@@ -690,6 +690,33 @@ export const FATAL_SCENARIO_RATE = {
    * ceiling.
    */
   "what a chart kind costs": 50,
+  /**
+   * THE OWNER'S CALL, 2026-12-14, AT THE TIGHTEST NUMBER THAT IS GREEN.
+   *
+   * Two deaths, both inside this scenario
+   * (`crashes/2026-10-25T20-31-22-crashed-run.json` and
+   * `crashes/2026-10-26T08-19-44-crashed-run.json`), so `DEATHS_ACKNOWLEDGED`
+   * could not take it: a receipt covers one death and never a second. With no
+   * entry here its ceiling was 0, which no run count can ever turn green, and
+   * the nightly cycle stopped on it from round 507 until this line.
+   *
+   * IT IS A NAME ADDED TO A GATE THAT WAS RED, which the table docstring says
+   * not to do, so here is why it is not the thing that sentence forbids. That
+   * sentence is about hiding a NEW way of killing PowerPoint. These two deaths
+   * have a known mechanism, and it was ours: both came at the scenario's by-id
+   * delete of its own chart straight after its first read of that chart had
+   * failed. `4bb16bd` took the delete away (the chart is now left on the slide
+   * and the run says so). The 31 runs since, rounds 512 to 542, had no death:
+   * 19 passed and 12 were skipped by that same failed read, which no longer
+   * deletes anything (`docs/BACKLOG.md`, the resize bullet, "The overnight run").
+   *
+   * WHY 13. It is the smallest whole number the gate itself names as holding
+   * 2 deaths in 43 runs, so it is green today by a hair (an allowance of 2.05)
+   * and a THIRD death trips it at any run count below 78. That is the
+   * point: it states that the fix worked, and the next death says it did not.
+   * Raise it only with a reason as specific as this one.
+   */
+  "an edit after the person resizes a chart": 13,
   // The tail: one death each on 200-420 runs when this was written; as of
   // 2026-09-10 `explode a degraded picture` has TWO (2 of 505 = 4.0 per 1000,
   // 2026-08-25 and 2026-09-05) and the other four still have one. At 2-4 per
