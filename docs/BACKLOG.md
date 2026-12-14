@@ -3284,14 +3284,21 @@ instrument problem the live rounds had shown:
   the only such skip in 518 archived rounds, so a base rate of one, and I have no
   cause for it), and 2 are the two scenarios that came after the stall in 524 and were
   "not reached". **The resize scenario itself: 14 passes, 10 skips, 0 deaths in 24
-  runs.** The 10 skips (522, 524, 527, 529, 530, 531, 534, 535, 536, 541) all say the
-  same thing and the trace says it the same way each time: slide 257, shape id 61,
-  `slideReadable: true, listed: 12, groupListed: true`, one id refusal, one general
-  exception, and the chart is left on the slide (no by-id delete, as designed). So
-  the host LISTS the group it refuses to READ by id, ten times of ten, and the
-  scenario reads only by id. The product's own recovery (`reReadRefusedShapes`) reads
-  from the slide's list when a by-id resolve is refused; the scenario has no such
-  fallback. On the whole no-sweep build (512 onward) that is 19 passes, 12 skips and 0
+  runs.** The 10 skips (522, 524, 527, 529, 530, 531, 534, 535, 536, 541) are one
+  event, and the first version of this paragraph named the wrong one. Each time the
+  scenario's chart DID NOT GROUP: the draw's cold re-read of slide 257 listed 3
+  shapes, two settled re-reads listed 3 again, and the grouping step gave up (`not
+  grouping: no member handle this host will accept`), leaving the chart as loose
+  shapes anchored on shape 61. The scenario then loaded `Shape.group` off that
+  anchor, which is not a group, the host answered `GeneralException` with
+  `errorLocation` `Shape.group`, and the scenario reported "the host would not read
+  the chart's group". The slide listed shape 61 (`groupListed: true`) because the
+  anchor is there; it was never a group. Checked over rounds 510 to 542: all 13
+  skips of this scenario have both the `not grouping` line and the `Shape.group`
+  throw, and no pass has either. **Corrected 2026-12-14** from a version that said
+  the host listed a group it refused to read by id, and that proposed reading the
+  group from the slide's list as the fix. There is no group to read, so that fix
+  would have changed nothing. On the whole no-sweep build (512 onward) that is 19 passes, 12 skips and 0
   deaths in 31 runs. The gate now reads 2 deaths in 43 runs (46.5 per 1000; it read 2
   in 19, 105 per 1000, yesterday evening), still exits 3, and the receipt still
   cannot cover a second death. `rounds-gate.mjs` found nothing else: no scenario that
@@ -3302,11 +3309,13 @@ instrument problem the live rounds had shown:
   archive), twelve in a row without a death would happen about 0.2% of the time if
   the delete were not the cause. That is evidence, not proof, and 12 of the 31
   runs asked nothing: the scenario is blind 39% of the time on this host, so its
-  pass count is what shows the edit works after a resize, not its run count. A fix
-  that would make it ask in all of them (read the group from the slide's list when
-  the by-id read is refused, as the product does) is a change to the scenario and not
-  to the product, and I did not make it: it needs a live pair on its own sha, and the
-  run had no time left for one. The choice between a ceiling, `pickedOnly` and leaving
+  pass count is what shows the edit works after a resize, not its run count. The
+  scenario is blind exactly when the add-in's own draw leaves the chart ungrouped on
+  this host, the short cold read that the `not grouping` entries above already
+  record. Making it ask in those runs means making that chart group, which is the
+  product's grouping step and not the scenario. The scenario's own share is smaller:
+  its `drawn.isGroup === false` branch ("not grouped on this host") is never reached,
+  because the read throws first, so its skip names the wrong cause. The choice between a ceiling, `pickedOnly` and leaving
   the gate red was the owner's. **Decided 2026-12-14: a ceiling of 13 per 1000** in
   `FATAL_SCENARIO_RATE` (`scripts/host-baseline.mjs`, with the reasoning beside it).
   It is the smallest whole number the gate names as holding 2 deaths in 43 runs, so
