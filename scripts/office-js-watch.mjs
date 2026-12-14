@@ -323,6 +323,63 @@ export const KNOWN_ISSUES = {
     "`Document.insertFileFromBase64()` strips web extension settings. WORD ON MAC. NO EXPOSURE: this repo calls " +
     "`Presentation.insertSlidesFromBase64`, a different method on a different host, and stores nothing in document " +
     "settings. Same shape of false positive as #4988, recorded for the same reason.",
+  6237:
+    "Loading the tags of a DATE PLACEHOLDER throws `InvalidParam passed to GetItem(id)` on PowerPoint for the web. Open. " +
+    "POSSIBLY EXPOSED, NOT MEASURED, and the one entry in this batch that is not a no-exposure. `chartTagsOf` queues three " +
+    "`shape.tags.getItemOrNullObject(...)` reads for EVERY shape of every slide in a deck-scan page (`readChartsPage`, `READBACK_PAGE` " +
+    "slides per sync), and a real deck's slides carry date, footer and slide-number placeholders. If the report holds on this host, " +
+    "that page's tag sync rejects as a whole. The damage is contained and disclosed rather than silent: the page is counted in " +
+    "`unread` and traced as `a page did not come back`, so Same Scale skips the charts on up to 20 slides and says so. The " +
+    "selection read (`listChartsInSelection`, `getSelectionBounds`) goes through the same tag read. What nobody here knows is " +
+    "whether the host answers a placeholder's tags at all, because the test decks never had placeholders. The thread was NOT read " +
+    "(the tracker is out of reach of an agent session), so this is a reading of the title. NEXT STEP is a host-probe question, " +
+    "not more reasoning: read the three tags on a date, a footer and a slide-number placeholder of a deck that has them, on the " +
+    "web, twice. Triaged 2026-12-14.",
+  6195:
+    "`Table.mergeCells` and `TableCell.resize` behave unlike the documentation. Closed. NO EXPOSURE: `addTable`, `mergeCells` and " +
+    "`TableCell` appear zero times in `src/`; the `table` element is drawn from native shapes (see #6130). Checked 2026-12-14.",
+  6129:
+    "TextRuns inside PowerPoint table cells are read-only. Closed. NO EXPOSURE, for the reason recorded at #6130: there is no " +
+    "PowerPoint table anywhere in this add-in, so there is no table cell text to modify. Checked 2026-12-14.",
+  6906:
+    "No way to select, or reach a TextRange for, text inside a table cell; `Shape.textFrame` throws for table shapes. Open. NO " +
+    "EXPOSURE as far as the title says: every `textFrame` call in `src/render/powerpoint.ts` is on a text box this add-in " +
+    "created, never on a shape that came from the user's slide, and the deck scan loads only `id`, geometry, `name` and `type` " +
+    "from those. It reaches the sweep on `addTextBox`, `setSelectedShapes` and `context.sync`, which the issue merely mentions. " +
+    "What it does NOT settle is whether a TABLE shape answers a tag read; that question belongs with #6237. Triaged " +
+    "2026-12-14 without reading the thread.",
+  6891:
+    "`insertSlidesFromBase64` does not preserve the source theme or fonts when called from an add-in. Closed. NO EXPOSURE ON " +
+    "APPEARANCE, with the thread unread: the generated deck writes an explicit `fontFace` on every text run " +
+    "(`skill/scripts/pptx-paint.mjs`) and explicit colours on every shape, so nothing depends on a theme surviving. Both call " +
+    "sites use `KeepSourceFormatting`; compare #3715, which is the `useDestinationTheme` case. The one thing that could still " +
+    "matter is whether the host imports the source master, and the add-in already measures it: `insertSlidesFromPptx` traces " +
+    "`mastersAfter`. REOPEN if the thread shows explicit run-level fonts being dropped as well. Checked 2026-12-14.",
+  6740:
+    "PowerPoint Online: `context.sync()` on read-only operations triggers autosave. Open. The independent duplicate of #6329, " +
+    "which is the entry to read: same mechanism, same exposure (the add-in's forced saves scale with its sync count, which " +
+    "`syncsSoFar` counts), nothing separate to do. Recorded so the sweep stops re-reporting it. Triaged 2026-12-14.",
+  6414:
+    "Windows versus Mac performance discrepancy around `getItemOrNullObject`. Closed. NO CODE DEPENDS ON IT, and the " +
+    "evidence here is BORROWED: this add-in's timeouts and budgets are sized from web and Windows rounds, and no Mac has ever " +
+    "answered a sheet, so a Mac-specific slowness would be unmeasured rather than ruled out. Triaged 2026-12-14 on the title.",
+  7015:
+    "PowerPoint Online: `context.sync()` never resolves or rejects after `exportAsBase64Presentation()` on large " +
+    "presentations (about 4MB and up). Open. NO EXPOSURE: that call is not made anywhere in this repo. The nearest are " +
+    "`slide.exportAsBase64()`, which is rung 2 of the slide-size ladder in `slideSize` and is only reached on a host without " +
+    "`pageSetup` (1.10, the manifest's floor, so effectively never), and `getFileAsync`, a Common API call. Both are bounded " +
+    "and fall through. Checked 2026-12-14.",
+  7040:
+    "`presentation.customXmlParts` omits custom XML parts not referenced in `p:custDataLst`, such as SharePoint document " +
+    "properties. Open. NO EXPOSURE: the only custom XML part this add-in reads or writes is the deck style, and it is added " +
+    "through `customXmlParts.add`, so the host references it. The add-in never enumerates the collection or reads a part " +
+    "another tool wrote. The related rule that a part written at the package root is invisible to Office.js is already in " +
+    "CLAUDE.md. Checked 2026-12-14.",
+  7049:
+    "PowerPoint on the web: when one `context.sync()` changes several slides, only the last slide is redrawn. Open. NO " +
+    "EXPOSURE ON THE DRAW: every write is one chart on one slide per sync. `updateChartsInSlides` deletes and redraws per " +
+    "chart, `renderShapesChunked` batches within a slide, and the syncs that do span slides only read or write tags, which " +
+    "draw nothing. A stale view after a deck-wide rescale is the same preview-versus-canvas gap as #6498. Checked 2026-12-14.",
 };
 
 /** Lower-cased haystack for one issue. */
