@@ -3307,7 +3307,11 @@ instrument problem the live rounds had shown:
   the by-id read is refused, as the product does) is a change to the scenario and not
   to the product, and I did not make it: it needs a live pair on its own sha, and the
   run had no time left for one. The choice between a ceiling, `pickedOnly` and leaving
-  the gate red is still the owner's.
+  the gate red was the owner's. **Decided 2026-12-14: a ceiling of 13 per 1000** in
+  `FATAL_SCENARIO_RATE` (`scripts/host-baseline.mjs`, with the reasoning beside it).
+  It is the smallest whole number the gate names as holding 2 deaths in 43 runs, so
+  `rounds-gate.mjs` exits 0 again and a third death trips it at any run count below
+  78. The nightly cycle can run again.
 
 **What the fixes left undone, found while reading them:**
 
