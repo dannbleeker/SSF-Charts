@@ -3504,6 +3504,17 @@ export function sameScaleNote(parts: { base: string; rescued?: string; degraded?
  * A chart with no value axis (a pie) answers null and is passed over without a
  * word, as it always was; one that THROWS is named in the note.
  */
+/**
+ * A tag the pane could not read, named for a person: by its title, else by
+ * what the tag says it is (an agenda slide's from an old deck is
+ * `kind "agenda"`), else as unreadable.
+ */
+function tagName(cfg: unknown): string {
+  const { title, kind } = (cfg && typeof cfg === "object" ? cfg : {}) as { title?: unknown; kind?: unknown };
+  if (typeof title === "string" && title.trim()) return title.trim();
+  return typeof kind === "string" ? `kind "${kind}"` : t("an unreadable chart");
+}
+
 function readChartsToRescale(charts: { target: EditTarget; configJson: string }[]): {
   parsed: { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } }[];
   skipped: string;
@@ -3517,15 +3528,8 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
       const extent = valueExtent(cfg);
       if (extent) parsed.push({ target: c.target, cfg, extent });
     } catch {
-      // Named by its title, else by what the tag says it is (an agenda slide's is
-      // `kind "agenda"`), else as unreadable; the same name twice is counted.
-      const { title, kind } = (cfg ?? {}) as { title?: unknown; kind?: unknown };
-      const name =
-        typeof title === "string" && title.trim()
-          ? title.trim()
-          : typeof kind === "string"
-            ? `kind "${kind}"`
-            : t("an unreadable chart");
+      // The same name twice is counted.
+      const name = tagName(cfg);
       unreadable.set(name, (unreadable.get(name) ?? 0) + 1);
     }
   }
@@ -3872,8 +3876,20 @@ async function doLoadSelection() {
     note("The selection is not an SSF chart — select an inserted chart group first.", "err");
     return;
   }
+  // A TAG IS NOT ALWAYS A CHART. The skill tagged agenda slides until 84d5359,
+  // and decks written before that still carry { kind: "agenda", chapters }:
+  // this said "Chart loaded" and then failed with a raw TypeError out of
+  // stateFromConfig. That throws before `state` is touched, so a refusal here
+  // leaves the pane as it was. Named the way Same Scale names it.
+  let cfg: unknown;
+  try {
+    cfg = JSON.parse(found.configJson);
+    applyConfig(cfg as ChartConfig, found.target);
+  } catch {
+    note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
+    return;
+  }
   note("Chart loaded — edits will update it in place.", "ok");
-  applyConfig(JSON.parse(found.configJson) as ChartConfig, found.target);
   // The banner offers to load the selected chart; once it is loaded the offer
   // is stale. Hiding it here rather than in the banner's own click handler
   // covers the other way in — the "Edit selected chart" button.

@@ -1945,6 +1945,22 @@ describe("a chart the person resized on the slide", () => {
     ).toEqual([960, 640]);
   });
 
+  it("says which tag it cannot open when the selection carries an agenda tag from an old deck", async () => {
+    // The skill tagged agenda slides until 84d5359, and decks written before
+    // that still carry { kind: "agenda", chapters }. Edit posted "Chart loaded"
+    // and then failed with a raw TypeError out of stateFromConfig.
+    host.loadSelectionResult = {
+      configJson: JSON.stringify({ kind: "agenda", chapters: ["Intro", "Plan"] }),
+      target: { slideId: "s1", shapeId: "shape-9", left: 10, top: 20 },
+    };
+    $("load-selection").click();
+    await settle();
+    await settle();
+    const text = $("host-note").textContent ?? "";
+    expect(text).not.toMatch(/Cannot read|TypeError/);
+    expect(text).toMatch(/not a chart this pane can open.*kind "agenda"/);
+  });
+
   it("does not push a chart nobody edited when the deck's style answers after it was opened", async () => {
     // The boot read of the deck's style is fired and forgotten. Landing, it
     // redrew through renderPreview, which arms Auto-update: a chart opened with
