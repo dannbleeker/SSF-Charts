@@ -389,11 +389,15 @@ export const KNOWN_ISSUES = {
     "read answers null. Triaged 2026-12-15 on the title and the APIs the sweep matched.",
   7111:
     'PowerPoint on the web: `setSelectedSlides()` leaves `context.sync()` pending, with an internal "SlideType is none" ' +
-    "error. Open. EXPOSED, AND ALREADY BOUNDED: the product calls it in `withSlideDeselected` (looking away before an " +
-    "off-screen redraw) and through `showSlide` (the scratch-slide fallback there, and `selectShape` in the harness). Every " +
-    "call is on `boundedRun` — `SELECTION_TIMEOUT_MS` in `withSlideDeselected` — and a hang falls through to drawing on the " +
-    "live canvas, which is slower and visible, not lost. This is the hang `withSlideDeselected`'s own comment records " +
-    "bounding before this issue was filed. Nothing further to do. Triaged 2026-12-15 on the title and the APIs matched.",
+    "error. Open. EXPOSED, AND NOW BOUNDED AT EVERY PRODUCT SITE: the product calls it in `withSlideDeselected` (looking " +
+    "away before an off-screen redraw, and its scratch-slide fallback on a one-slide deck, through `showSlide`) and in " +
+    "`dropShapeSelection`, the FIRST step of every Insert. Triaged that morning as already bounded, which was true of the " +
+    "park and the restore only: the Insert's re-select and the scratch-slide look passed no budget, so `showSlide` waited " +
+    "the 90s readback one. Both are on `SELECTION_TIMEOUT_MS` (4s) since 2026-12-15; 510 archived answers took at most " +
+    "3.2s. A hang falls through to drawing on the live canvas, which is slower and visible, not lost. THE SAME DAY the " +
+    "live host showed this hang eight times in eight, and each time PowerPoint's own crash dialog followed 65-80s later " +
+    '(crashes/2026-12-15T*, docs/ROUNDS.md "The wedge"), so a bounded wait is not the whole cost: whether the dialog ' +
+    "reaches a user is not determined. Re-triaged 2026-12-15.",
 };
 
 /** Lower-cased haystack for one issue. */

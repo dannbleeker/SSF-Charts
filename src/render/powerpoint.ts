@@ -9231,7 +9231,11 @@ export async function dropShapeSelection(budgetMs?: number): Promise<boolean> {
       budgetMs ?? SELECTION_TIMEOUT_MS,
     );
     if (typeof slideId !== "string" || !slideId) return false;
-    await clearShapeSelection(slideId, budgetMs);
+    // The SAME budget as the read above. This passed `budgetMs` through bare, so
+    // the everyday Insert (which passes nothing) gave the slide move the 90s
+    // readback budget, before drawing anything. office-js#7111 is that move
+    // never answering, and on 2026-12-15 it did not, eight times in eight.
+    await clearShapeSelection(slideId, budgetMs ?? SELECTION_TIMEOUT_MS);
     return true;
   } catch {
     return false;
@@ -10424,9 +10428,13 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
         // The host swallowed the add: nothing landed, nothing to clean up, and
         // the live canvas is still the only surface available.
         liveCanvas = true;
-      } else if (!(await showSlide(scratchId))) {
+      } else if (!(await showSlide(scratchId, SELECTION_TIMEOUT_MS))) {
         // It landed but the host will not look at it — an unusable scratch
         // slide is litter, so take it back out before falling through.
+        // On the selection budget, like the park above and the restore below:
+        // with none this waited the 90s readback budget, on every update to a
+        // chart on a one-slide deck whose host would not move the view
+        // (office-js#7111).
         await deleteSlideById(scratchId);
         scratchId = null;
         liveCanvas = true;

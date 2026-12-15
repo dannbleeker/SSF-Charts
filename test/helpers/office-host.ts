@@ -766,6 +766,18 @@ export const faults = {
    */
   selectionWedgesHost: false,
   /**
+   * `setSelectedSlides` never answers, and NOTHING ELSE is wedged.
+   *
+   * office-js#7111 ("`setSelectedSlides()` leaves `context.sync()` pending"),
+   * and what the live host did on 2026-12-15: in eight attempts out of eight the
+   * run's first move to another slide neither resolved nor rejected, while the
+   * same host went on answering draws, scans and selection READS. Narrower than
+   * `selectionWedgesHost`, which silences every selection call after a
+   * `setSelectedShapes`, and narrower than `wedgeAfterSyncs`, which silences
+   * everything: only the sync carrying the slide move hangs.
+   */
+  slideSelectNeverAnswers: false,
+  /**
    * `Slide.getImageAsBase64` answers with the same bytes whatever is on the
    * slide — a host that hands back a blank render, or a cached one.
    *
@@ -2477,6 +2489,8 @@ export const trips = {
    * line by seeing the call, not by inspecting what the call would have done.
    */
   emptyDeselects: 0,
+  /** Calls to `setSelectedSlides`, answered or not — see `faults.slideSelectNeverAnswers`. */
+  slideSelects: 0,
 };
 
 /** Proxy objects the renderer released via untrack(), by kind. */
@@ -3229,6 +3243,11 @@ export function installHost(
       }),
       setSelectedSlides: (ids: string[]) => {
         noteSelectionCall();
+        trips.slideSelects++;
+        if (faults.slideSelectNeverAnswers) {
+          wedgeThisSync = true;
+          return;
+        }
         const found = slides.find((sl) => ids.includes(sl.id));
         if (found) selectedSlide = found;
       },
@@ -3459,6 +3478,7 @@ export function installHost(
   };
   trips.syncs = 0;
   trips.emptyDeselects = 0;
+  trips.slideSelects = 0;
   trips.contexts = 0;
   untracked.shapes = 0;
   untracked.tags = 0;
@@ -3527,6 +3547,7 @@ export function installHost(
   faults.webIgnoresDeselect = false;
   faults.selectionIgnoresIds = false;
   faults.selectionWedgesHost = false;
+  faults.slideSelectNeverAnswers = false;
   selectionWedged = false;
   wedgeThisSync = false;
   faults.constantSlideImage = false;

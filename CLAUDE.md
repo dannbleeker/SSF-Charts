@@ -1377,6 +1377,12 @@ point label the name has taken the room from` measured 120x90, where the name
   the selection's bounds precisely so it can place the chart there. Reading the
   selection and holding it are different things; `dropShapeSelection` runs
   between them. Ordering is the whole protection, and the guard asserts it.
+  **Both of its host calls are on `SELECTION_TIMEOUT_MS`.** Until 2026-12-15
+  only the read was: the slide re-select got no budget, so `showSlide` fell back
+  to the 90s readback one, and office-js#7111 (`setSelectedSlides` never
+  answering, seen live eight times that morning) made every Insert sit for a
+  minute and a half before drawing. Any new caller of `showSlide` on a path a
+  user waits on passes the selection budget; only the harness waits longer.
 - **Anything that calls `setSelectedShapes` must run after the ladder.** That
   call wedges the web host's whole selection subsystem, so the ladder
   (`which selection call wedges the host`) has to be the FIRST such call in a

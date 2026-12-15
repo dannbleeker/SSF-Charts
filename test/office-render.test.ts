@@ -44,6 +44,7 @@ import {
   updateChartInSlide,
   updateChartsInSlides,
   withSlideDeselected,
+  dropShapeSelection,
   slideHoldsOnlyChart,
   shapesDrawnOn,
   replacedShapeCount,
@@ -1226,6 +1227,60 @@ describe("looking away while a chart redraws", () => {
       faults.wedgeAfterSyncs = null;
       _setSelectionTimeoutForTest(4_000);
     }
+  });
+
+  /**
+   * office-js#7111: `setSelectedSlides` leaves its sync pending, and the rest of
+   * the host keeps answering. Seen live on 2026-12-15, eight attempts out of
+   * eight. Across 510 archived answers the call took at most 3.2s (p99 1.9s),
+   * and none that missed a 10s budget ever answered late, so the 4s selection
+   * budget loses nothing a slower one would have caught.
+   *
+   * Two product callers handed the move NO budget, so `showSlide` fell back to
+   * the 90-second readback one: the slide re-select that lets go of the user's
+   * selection, which is the FIRST step of every Insert, and the look at a scratch
+   * slide when an update runs on a one-slide deck. On such a host the user
+   * pressed Insert and nothing happened for a minute and a half.
+   */
+  describe("a slide move the host never answers (office-js#7111)", () => {
+    afterEach(() => {
+      faults.slideSelectNeverAnswers = false;
+      _setSelectionTimeoutForTest(4_000);
+      _setReadbackTimeoutForTest(90_000);
+    });
+    const armed = () => {
+      _setSelectionTimeoutForTest(20);
+      // Long enough that a call on the readback budget cannot finish inside the
+      // race below, short enough that a red run does not stall the suite.
+      _setReadbackTimeoutForTest(2_000);
+      faults.slideSelectNeverAnswers = true;
+    };
+
+    it("lets go of the selection on the selection budget, before an Insert draws", async () => {
+      installHost([makeSlide("s1"), makeSlide("s2")]);
+      armed();
+      const saw = await returnedWithin(400, dropShapeSelection());
+      expect(trips.slideSelects, "the slide move was never made, so nothing was tested").toBe(1);
+      expect(saw, "the Insert's first step waited out the readback budget").not.toBe("never came back");
+    });
+
+    it("gives up on a scratch slide it cannot look at, on a one-slide deck, on the same budget", async () => {
+      const ctx = installHost([makeSlide("s1")]);
+      // The fake's own `setSelectedSlides` (the one the fault lives in), with a
+      // selection read that `withSlideDeselected` can load.
+      (ctx.presentation as unknown as Record<string, unknown>).getSelectedSlides = () => ({
+        items: [{ id: "s1" }],
+        load() {},
+      });
+      armed();
+      const saw = await returnedWithin(
+        400,
+        withSlideDeselected(["s1"], async (deselected) => deselected),
+      );
+      expect(trips.slideSelects, "the scratch slide was never looked at, so nothing was tested").toBeGreaterThan(0);
+      expect(saw, "an update on a one-slide deck waited out the readback budget").not.toBe("never came back");
+      expect(saw, "told the caller it was off-screen when it was not").toBe(false);
+    });
   });
 
   /**
