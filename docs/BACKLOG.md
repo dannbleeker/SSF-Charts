@@ -3231,7 +3231,8 @@ instrument problem the live rounds had shown:
   host would answer (slide, list, group) beside the skip. **It took the host
   down twice, and the slide is not the explanation.** Round 507's second attempt
   died at the sweep of its chart on slide 258; round 511's second attempt died at
-  the same step on slide 257, the deck's own: the chart drew, grouping failed
+  the same step on slide 257, which the round adds itself (it is in `deck.newSlides`
+  in rounds 510, 527 and 541; this said "the deck's own" until 2026-12-15): the chart drew, grouping failed
   through both settle retries (the slide listing stayed at 3 of 12 shapes),
   `Shape.group` threw, the scenario's diagnostic traced `slideReadable: true,
   listed: 12, groupListed: true`, and the host went down two seconds later
@@ -3321,6 +3322,44 @@ instrument problem the live rounds had shown:
   It is the smallest whole number the gate names as holding 2 deaths in 43 runs, so
   `rounds-gate.mjs` exits 0 again and a third death trips it at any run count below
   78. The nightly cycle can run again.
+  **Investigated 2026-12-15, and a first fix built on the owner's go (option b, then
+  "Go").** Why the chart does not group, read from rounds 500 to 542: right after the
+  draw, the drawing context lists slide 257 as it was BEFORE the draw. In all 13 skips
+  the end inventory holds ids 26, 43 and 60 below anchor 61, and a fresh read after
+  the skip listed all 12, 13 times in 13. Each re-read is stale for its whole run: the
+  cold read and both retries list 3, and the last of those three asks lands about 3.05s after the draw
+  settles. The same context then reaches anchor 61 BY ID in its tag batch a quarter of
+  a second later (11 of 13), but no listing was ever taken that late, and the tag
+  batch opens with `bindings.add(created[0])`, so time and the batch are confounded.
+  Every stale answer was fast (median 24-29ms) and every fresh one slow (223ms or
+  more). Across rounds 500-542 about 23 charts of about 895 ended loose (2.6%); 13 are
+  this one draw (39% of its runs) and the plain Insert path lost 5 of 1,049 (0.5%). A
+  loose chart keeps its config tag and parts list and loses its group and alt text;
+  clicking any part but the first says "not an SSF chart", and nothing tells the user.
+  **The build adds a fourth ask** (`REREAD_ATTEMPTS` 2 to 3) after a 2.5s pause
+  (`REREAD_LAST_RETRY_MS`), so the last read lands at about +5.5s; puts the listed ids,
+  the sync's duration and the time since the first read on every stale-read line; writes
+  `the re-read came back whole on a retry` when a retry finds the whole chart (no line
+  said so before, so the fresh answer's timing was never recorded); and, only while
+  tracing, lists a still-loose, ungrouped chart's slide once more after its tags commit
+  (`after its tags, the loose chart's slide lists`, observation only). `syncMs` is the
+  whole sync's, so it is a per-listing number only on lines where `charts` is 1. It
+  also fixes `reReadsRepaired`, which booked every chart on the last attempt as
+  repaired, failures included. That redefinition drops pooled totals across this build
+  and can move a self-test verdict: a failure carrying one id refusal and one chart
+  left short on the last read blamed us before and blames the host now. The round
+  reader now counts each ask's outcome per chart (one ask covers every pending chart)
+  and books a short last read as partial, neither rescue nor loss; older rounds wrote
+  no line for a whole match, so a mixed pass there still under-counts rescues.
+  **Predicted before any round ran:** in 4 to 6 rounds, about 3
+  charts reach the fourth ask (none at all about 3% of the time). If `attempt: 3` is
+  followed by `the re-read came back whole on a retry`, time clears the view and the change stays.
+  If it is followed by `the re-read named none`, time alone does not, and the look
+  after the tags says whether the tag batch does (`oursListed` equal to `oursKnown`):
+  then grouping after the tags is next. If both stay stale, the pane-side fix (any part
+  opens a loose chart, and the user is told) is next. `npm run rounds` prints the
+  fourth ask's rescues, losses and partials, and what the looks after the tags named. Not judged by this scenario's skip rate: at 13 in 33,
+  one or no skip in six rounds happens about a quarter of the time by chance.
 
 **What the fixes left undone, found while reading them:**
 

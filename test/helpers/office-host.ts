@@ -411,6 +411,31 @@ export const faults = {
    */
   unmatchedIdReads: 0,
   /**
+   * Answer this many `items/id` reads with the slide AS IT WAS BEFORE THE DRAW:
+   * the oldest `staleListingKeeps` shapes, and none drawn since. Then honestly.
+   *
+   * The FOURTH way the pre-grouping re-read fails, and the one the live host
+   * actually produced on the chart this fault was written for. None of the other
+   * three is it:
+   *
+   *     hollowReads        lists nothing          the host listed 3
+   *     readsMissing*      lists most of ours     it listed none of ours
+   *     unmatchedIdReads   lists ours, renamed    it listed THE OLD SHAPES
+   *
+   * Rounds 510-542, slide 257, the resize scenario's draw: the slide held 3
+   * shapes before the draw (ids 26, 43, 60), the chart drew 9 from id 61, and
+   * every re-read in the drawing context listed 3 until the third ask gave up. A
+   * fresh read after the skip listed 12, anchor included, 13 times in 13.
+   *
+   * Different from `unmatchedIdReads` in the way that decides the branch: the
+   * listing is SHORTER than the chart, so the positional guess never fires and
+   * the chart goes straight to "not grouping". Arm `staleListingKeeps` to the
+   * number of shapes the test put on the slide before drawing.
+   */
+  staleListingReads: 0,
+  /** How many of the slide's oldest shapes a stale listing names. See `staleListingReads`. */
+  staleListingKeeps: 0,
+  /**
    * The id a SELECTION reports for its slide, when that is not the deck's id.
    *
    * office-js#2474: a `SlideRange`'s id lacks the `#XYZ` suffix the same slide
@@ -1036,7 +1061,12 @@ export function applyWebProfile(): void {
   faults.strictGroup = true;
   faults.strictTags = true;
   // Shape collections read back shorter than they are, without throwing.
-  faults.hollowReads = 3;
+  //
+  // FOUR since 2026-12-15, when the grouping re-read went from three reads to
+  // four. A count of reads, not of asks: at three, the profile's first chart now
+  // healed on its fourth read, and the profile got milder without anyone
+  // deciding it should. Four keeps it exactly as hostile as it was.
+  faults.hollowReads = 4;
   // The first grouping attempt is refused outright.
   faults.refuseGroups = 1;
   // setSelectedShapes([]) is ignored — office-js#3083.
@@ -2006,6 +2036,11 @@ export function makeSlide(id: string) {
           const drop = faults.readsMissingFirst;
           faults.readsMissingFirst = 0;
           return live.slice(0, Math.max(0, live.length - drop));
+        }
+        // The slide as it was before the draw. See `staleListingReads`.
+        if (faults.staleListingReads > 0 && lastShapeLoad.startsWith("items/id")) {
+          faults.staleListingReads--;
+          return live.slice(0, faults.staleListingKeeps);
         }
         // Lists everything, under ids nothing can be joined to — the THIRD way
         // this re-read fails, and the one the fake could not express. See
@@ -3470,6 +3505,8 @@ export function installHost(
   faults.hollowReads = 0;
   faults.hollowReadsAfter = null;
   faults.readsMissing = 0;
+  faults.staleListingReads = 0;
+  faults.staleListingKeeps = 0;
   faults.slideReadsEmpty = null;
   faults.slideIdUnreadableBeforeFirstSync = false;
   faults.slideIdNeverReadable = false;

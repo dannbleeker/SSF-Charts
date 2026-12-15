@@ -2363,8 +2363,10 @@ export function poolDrawCostCurve(logs) {
  *
  * A round records its build, not the pull requests inside it, so this is the
  * only durable handle on "the era in which the change was live". Recheck it
- * with `git log --oneline -S "REREAD_ATTEMPTS = 2" -- src/render/powerpoint.ts`
- * if the constant ever stops matching a round in the archive.
+ * with `git log --reverse --oneline -S "REREAD_ATTEMPTS = 2" -- src/render/powerpoint.ts`
+ * if the constant ever stops matching a round in the archive, and take the
+ * FIRST line: the build of 2026-12-15 that raised the constant to 3 removed it,
+ * and `-S` lists a removal as readily as an addition.
  */
 export const SECOND_ASK_BUILD = "2912802";
 
@@ -2412,6 +2414,36 @@ export function poolSettleAsks(logs) {
     // and "it worked" is the distinction this whole section exists to draw.
     secondAskRescued: 0,
     secondAskLost: 0,
+    // THE THIRD RETRY (`attempt: 3`, the fourth read counting the cold one),
+    // added 2026-12-15. Its own pair, because its
+    // outcome is the whole reading of that build: `came back whole on a retry`
+    // after it says time cleared the stale listing; a survivor says time alone
+    // did not.
+    // Folding it into the second ask's pair would report a third-ask rescue as
+    // the second ask working.
+    third: 0,
+    // CHARTS THE SECOND ASK HANDED ON. From 2026-12-15 the second ask is not the
+    // last: a chart still stale after it goes to the third, and is booked
+    // neither rescued nor lost here. Said, or the second ask reads as never
+    // losing a chart on that build, and its rate pooled across both builds rises
+    // for the same host.
+    secondAskOnward: 0,
+    thirdAskRescued: 0,
+    thirdAskLost: 0,
+    // A LAST READ THAT NAMED MOST OF THE CHART and grouped that subset. Neither
+    // a rescue (the listing was still short, and `reReadsRepaired` does not count
+    // it) nor a loss (the chart grouped). Booked apart so it cannot pass for
+    // either. Counted for the second ask too, in the rounds where it was last.
+    secondAskPartial: 0,
+    thirdAskPartial: 0,
+    // THE OTHER HALF OF THE 2026-12-15 EXPERIMENT: the listing taken after the
+    // tags, on a chart that stayed loose. `lookNamedAll` is a look that named
+    // every shape of ours it had an id for, which says the tag batch (or the time
+    // it took) cleared the view the fourth ask still saw stale; `lookNamedNone`
+    // says it did not. Anything between is counted in `looks` alone.
+    looks: 0,
+    lookNamedAll: 0,
+    lookNamedNone: 0,
   };
   const all = logs ?? [];
   // The index of the LAST round that produced a survivor, of the first round on
@@ -2429,7 +2461,9 @@ export function poolSettleAsks(logs) {
   // change — an instrument answering a question it was not measuring, which is
   // the exact defect this file exists to catch. Verify with:
   //
-  //     git log --oneline -S "REREAD_ATTEMPTS = 2" -- src/render/powerpoint.ts
+  //     git log --reverse --oneline -S "REREAD_ATTEMPTS = 2" -- src/render/powerpoint.ts
+  //
+  // and take the first line (see `SECOND_ASK_BUILD`).
   //
   // The sha is a constant because nothing in a round's TRACE records which
   // source change it is running; the round records its BUILD, so the build is
@@ -2444,7 +2478,10 @@ export function poolSettleAsks(logs) {
     let any = false;
     for (const e of log?.trace?.entries ?? []) {
       const m = String(e.message ?? "");
-      if (/settle delay/.test(m)) {
+      // NOT an `error` line. A retry whose sync fails is traced by `step()` under
+      // the sync's own label, `re-reading the slide's shapes after a settle
+      // delay`, and was counted as an unlabelled ask in a fully labelled round.
+      if (/settle delay/.test(m) && e.scope !== "error") {
         any = true;
         out.charts += Number(e.data?.charts) || 0;
         const a = e.data?.attempt;
@@ -2453,7 +2490,10 @@ export function poolSettleAsks(logs) {
           if (labelledAt < 0) labelledAt = i;
           if (a <= 1) out.first++;
           else if (a === 2) out.second++;
-          else out.later++;
+          else {
+            out.later++;
+            if (a === 3) out.third++;
+          }
         }
       } else if (/re-read named none/.test(m)) {
         any = true;
@@ -2470,28 +2510,70 @@ export function poolSettleAsks(logs) {
   // Every gap BETWEEN survivor rounds, so the current quiet stretch can be read
   // against the quiet stretches this archive has already produced.
   out.survivorRounds = survivorAt.length;
-  // What FOLLOWED each second ask. The next decisive line wins: a group means it
-  // rescued the chart, a survivor line means it did not. Anything else is
-  // neither and is left uncounted rather than assumed either way.
+  // What FOLLOWED each second (and third) ask, PER CHART. An ask covers every
+  // chart still pending, so its window (the lines up to the next ask, or to the
+  // tag writes once grouping is over) holds one outcome per chart, and each is
+  // counted. It read the first decisive line and booked the whole pass by it,
+  // which lost a rescue whenever another chart in the same pass was lost.
+  //
+  //   came back whole on a retry          rescued (written from 2026-12-15)
+  //   named none / came back empty        lost
+  //   matched only some                   partial: grouped a subset, or nothing
+  //
+  // OLDER ROUNDS wrote no line for a whole match. There, and only when the
+  // window holds no outcome line at all, a group in it is the rescue, as this
+  // reader always booked it; a mixed pass in those rounds still under-counts
+  // rescues, and nothing in them can say by how much.
   for (const log of all) {
     const es = log?.trace?.entries ?? [];
     for (let i = 0; i < es.length; i++) {
       const e = es[i];
-      if (!/settle delay/.test(String(e?.message ?? ""))) continue;
-      if (!(Number(e?.data?.attempt) >= 2)) continue;
+      if (!/settle delay/.test(String(e?.message ?? "")) || e?.scope === "error") continue;
+      const a = Number(e?.data?.attempt);
+      // EXACTLY 2 or 3, each to its own pair. This read `>= 2` while 2 was the
+      // last ask, and would have booked the fourth ask's outcome as the second's.
+      if (a !== 2 && a !== 3) continue;
+      let rescued = 0;
+      let lost = 0;
+      let partial = 0;
+      let onward = 0;
+      let groupedLegacy = false;
       for (let j = i + 1; j < es.length; j++) {
         const m = String(es[j]?.message ?? "");
-        if (/re-read named none/.test(m)) {
-          out.secondAskLost++;
+        // A FAULTED re-read ends the pass with no outcome for anyone still
+        // pending: undecided. Without this a group of a chart that matched on an
+        // EARLIER read, later in the same call, was this ask's rescue.
+        if (/settle delay|config tags written|tagging failed|after its tags|re-read before grouping faulted/.test(m))
           break;
-        }
-        if (/grouped the chart's shapes/.test(m)) {
-          out.secondAskRescued++;
-          break;
-        }
-        // A further ask means this one is still in flight; stop looking.
-        if (/settle delay/.test(m)) break;
+        if (/came back whole on a retry/.test(m)) rescued++;
+        else if (/re-read named none|came back empty/.test(m)) lost++;
+        else if (/matched only some/.test(m)) partial++;
+        else if (/the cold re-read fell short/.test(m)) onward++;
+        else if (/grouped the chart's shapes/.test(m)) groupedLegacy = true;
       }
+      // THE LEGACY READING ONLY WHERE IT CAN BE TRUE: the second ask, in rounds
+      // from before 2026-12-15. The third ask exists only in builds that write
+      // the whole line, so for it a bare group can only be someone else's.
+      if (a === 2 && !rescued && !lost && !partial && !onward && groupedLegacy) rescued = 1;
+      if (a === 2) {
+        out.secondAskOnward += onward;
+        out.secondAskRescued += rescued;
+        out.secondAskLost += lost;
+        out.secondAskPartial += partial;
+      } else {
+        out.thirdAskRescued += rescued;
+        out.thirdAskLost += lost;
+        out.thirdAskPartial += partial;
+      }
+    }
+    for (const e of es) {
+      if (!/after its tags, the loose chart's slide lists/.test(String(e?.message ?? ""))) continue;
+      const listed = Number(e?.data?.oursListed);
+      const known = Number(e?.data?.oursKnown);
+      out.looks++;
+      if (known > 0 && listed === known) out.lookNamedAll++;
+      // Only with ids to name: a look with none of ours known can say nothing.
+      else if (known > 0 && listed === 0) out.lookNamedNone++;
     }
   }
   for (let i = 1; i < survivorAt.length; i++) {

@@ -3467,15 +3467,45 @@ function reportSettleAsks(logs) {
   // "by ids" with partial 0. Under the old REREAD_ATTEMPTS = 1 that chart would
   // have been a survivor. One event is not a rate — but it is the difference
   // between a change that works and a change nothing has ever exercised.
+  // Counted PER CHART since 2026-12-15: one ask covers every chart still
+  // pending, so the charts can outnumber the asks.
   if (a.second)
     console.log(
       "    of the " +
         a.second +
         " second ask(s): " +
         a.secondAskRescued +
-        " rescued the chart, " +
+        " chart(s) rescued, " +
         a.secondAskLost +
-        " still lost it.",
+        " lost" +
+        (a.secondAskPartial ? ", " + a.secondAskPartial + " named only in part" : "") +
+        (a.secondAskOnward ? ", " + a.secondAskOnward + " went on to the third ask" : "") +
+        ".",
+    );
+  // THE THIRD RETRY (attempt 3), 2026-12-15, the experiment that build exists for. A rescue
+  // here says time cleared the stale listing by about +5.5s; a loss says it did
+  // not, and the look after the tags (`after its tags, the loose chart's slide
+  // lists`) then says whether the tag batch did.
+  if (a.third)
+    console.log(
+      "    of the " +
+        a.third +
+        " THIRD ask(s) (attempt 3, the read 2.5s after the second, added 2026-12-15): " +
+        a.thirdAskRescued +
+        " chart(s) rescued, " +
+        a.thirdAskLost +
+        " lost" +
+        (a.thirdAskPartial ? ", " + a.thirdAskPartial + " named only in part." : "."),
+    );
+  if (a.looks)
+    console.log(
+      "    after the tags, " +
+        a.looks +
+        " look(s) at a loose chart's slide: " +
+        a.lookNamedAll +
+        " named all of the chart (the tag batch, or its time, cleared the view), " +
+        a.lookNamedNone +
+        " named none of it.",
     );
 
   // THE CLAIM, which needs every ask labelled to be worth making. An

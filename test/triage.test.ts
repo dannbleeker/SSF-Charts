@@ -3214,6 +3214,7 @@ describe("what it took to start each round", () => {
     });
     const grouped = { message: "grouped the chart's shapes", data: { charts: 1, partial: 0 } };
     const survivor = { message: "the re-read named none of the chart's shapes", data: {} };
+    const whole = { message: "the re-read came back whole on a retry", data: { attempt: 3 } };
 
     const rescued = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), grouped] } }]);
     expect(rescued.second).toBe(1);
@@ -3235,6 +3236,100 @@ describe("what it took to start each round", () => {
     const undecided = poolSettleAsks([{ trace: { entries: [ask(1), ask(2)] } }]);
     expect(undecided.second).toBe(1);
     expect(undecided.secondAskRescued + undecided.secondAskLost, "an undecided ask was counted").toBe(0);
+
+    // THE FOURTH ASK, 2026-12-15, on its own pair. A whole read after
+    // `attempt: 3` is the fourth ask working, and must not read as the second
+    // one working: that is the whole reading of the build that added it.
+    const fourth = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), ask(3), whole, grouped] } }]);
+    expect(fourth.third).toBe(1);
+    expect(fourth.thirdAskRescued).toBe(1);
+    expect(fourth.secondAskRescued, "the fourth ask's rescue was credited to the second").toBe(0);
+    expect(fourth.secondAskLost).toBe(0);
+    // A BARE GROUP after the third ask is not its rescue. That ask exists only in
+    // builds that write the whole line, so a group with no whole line before it
+    // belongs to a chart that matched on an earlier read.
+    const bare = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), ask(3), grouped] } }]);
+    expect(bare.thirdAskRescued, "a group with no whole read was booked as the fourth ask's rescue").toBe(0);
+    // Nor across a FAULTED re-read, which ends the pass with no outcome.
+    const faulted = { message: "the re-read before grouping faulted", data: {} };
+    const broke = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), ask(3), faulted, whole, grouped] } }]);
+    expect(broke.thirdAskRescued + broke.thirdAskLost, "an ask whose re-read faulted was given an outcome").toBe(0);
+    const fourthLost = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), ask(3), survivor] } }]);
+    expect(fourthLost.thirdAskLost).toBe(1);
+    expect(fourthLost.secondAskLost, "the fourth ask's loss was charged to the second").toBe(0);
+
+    // A LOSS THAT IS NOT `named none` IS STILL A LOSS, and the next chart's
+    // group is not this ask's rescue. An empty last read writes `came back
+    // empty` and then `not grouping`; the reader used to walk past both into
+    // whatever grouped next, and book it here.
+    const empty = { message: "the re-read before grouping came back empty", data: {} };
+    const decline = { message: "not grouping: no member handle this host will accept", data: {} };
+    const nextChart = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), ask(3), empty, decline, grouped] } }]);
+    expect(nextChart.thirdAskRescued, "another chart's group was booked as the fourth ask's rescue").toBe(0);
+    expect(nextChart.thirdAskLost).toBe(1);
+    // A SHORT LAST READ IS NEITHER, whether it grouped the subset it named (a
+    // majority) or declined (a minority). It is booked apart, as partial: the
+    // listing was still short, and `reReadsRepaired` does not count it either.
+    const some = { message: "the re-read matched only some of the chart's shapes", data: {} };
+    const short = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), ask(3), some, decline, grouped] } }]);
+    expect(short.thirdAskRescued).toBe(0);
+    expect(short.thirdAskLost).toBe(0);
+    expect(short.thirdAskPartial).toBe(1);
+    const subset = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), ask(3), some, grouped] } }]);
+    expect(subset.thirdAskRescued, "a subset group was booked as the fourth ask's rescue").toBe(0);
+    expect(subset.thirdAskPartial).toBe(1);
+
+    // PER CHART, not per pass. One ask covers every chart still pending; a pass
+    // where one chart came back whole and another named none is one of each.
+    // It booked the whole pass by the first decisive line, and lost the rescue.
+    const mixed = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), ask(3), whole, survivor, grouped] } }]);
+    expect(mixed.thirdAskRescued, "a rescue in a mixed pass was lost").toBe(1);
+    expect(mixed.thirdAskLost).toBe(1);
+    const both = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), ask(3), whole, whole, grouped] } }]);
+    expect(both.thirdAskRescued, "two rescues in one pass were not counted as exactly two").toBe(2);
+    // The whole line on an EARLIER ask is that ask's, not the next one's.
+    const early = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), whole, ask(3), survivor, grouped] } }]);
+    expect(early.secondAskRescued).toBe(1);
+    expect(early.thirdAskRescued, "the second ask's rescue was credited to the third").toBe(0);
+    expect(early.thirdAskLost).toBe(1);
+
+    // HANDED ON, from 2026-12-15: a chart still stale after the second ask goes
+    // to the third and is neither rescued nor lost by the second. Counted, so
+    // the second ask cannot read as never losing a chart on that build.
+    const cold = {
+      message: "the cold re-read fell short — asking again after the settle",
+      data: { kind: "zero-match" },
+    };
+    const handed = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), cold, ask(3), survivor] } }]);
+    expect(handed.secondAskOnward).toBe(1);
+    expect(handed.secondAskRescued + handed.secondAskLost, "a chart handed on was given the second ask's outcome").toBe(
+      0,
+    );
+    expect(handed.thirdAskLost).toBe(1);
+
+    // NOT AN ASK: a retry whose sync failed is traced under the sync's own label,
+    // which also says "settle delay". It was counted as an unlabelled ask.
+    const failedSync = { scope: "error", message: "re-reading the slide's shapes after a settle delay", data: {} };
+    const errored = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), failedSync] } }]);
+    expect(errored.unlabelled, "a failed sync's error line was counted as an ask").toBe(0);
+    expect(errored.first + errored.second).toBe(2);
+    // And once the tags are being written the grouping step is over: whatever
+    // groups after that belongs to someone else.
+    const tags = { message: "config tags written, by target route", data: {} };
+    const over = poolSettleAsks([{ trace: { entries: [ask(1), ask(2), ask(3), tags, grouped] } }]);
+    expect(over.thirdAskRescued + over.thirdAskLost, "an undecided ask was counted").toBe(0);
+
+    // THE LOOK AFTER THE TAGS, the other half of that build's experiment. A
+    // look that named every shape it had an id for says the view cleared; one
+    // that named none says it did not; anything between is a look and no more.
+    const look = (oursListed: number, oursKnown: number) => ({
+      message: "after its tags, the loose chart's slide lists",
+      data: { oursListed, oursKnown },
+    });
+    const looked = poolSettleAsks([{ trace: { entries: [look(9, 9), look(0, 9), look(4, 9), look(0, 0)] } }]);
+    expect(looked.looks).toBe(4);
+    expect(looked.lookNamedAll).toBe(1);
+    expect(looked.lookNamedNone, "a look with no ids of ours to name was read as naming none").toBe(1);
   });
   it("prices an in-place update WITHIN one chart size, never across two", async () => {
     // The in-place update path is the round's largest single cost —
