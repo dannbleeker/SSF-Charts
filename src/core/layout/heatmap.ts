@@ -1,4 +1,4 @@
-import type { ChartConfig, ChartStyle, Decorations } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, parseDateToken, resolveFormat } from "../format";
@@ -68,6 +68,56 @@ function signMark(
       // pair matches by construction and needs no second preset.
       { kind: "rect", x: cx - gs, y: cy - gs / 2, w: gs * 2, h: gs, fill: ink, name };
 }
+
+const sum = (vals: (number | null)[]) => vals.reduce((a: number, v) => a + (v ?? 0), 0);
+/**
+ * Whether a margin has anything to total — asked before the number is drawn.
+ *
+ * `sum` counts a null as zero, which is right for adding up what a row HAS
+ * and wrong the moment the answer becomes a label. A row or column whose
+ * every cell is blank sums to 0 and printed `row-total = "0"`, telling the
+ * reader that quarter measured nothing when the truth is nobody filled the
+ * cells in. The same defect as the stacked column's total, one file over —
+ * and `test/blank-is-not-zero.test.ts` did not see it at first, because these
+ * marginals are `heatmap: { totals }` and not `decorations.totals`.
+ */
+const anyData = (vals: (number | null)[]) => vals.some((v) => typeof v === "number" && Number.isFinite(v));
+
+/** Each margin's total as it is printed ("" for a margin with nothing in it), and the widest one's bold ink at `fs`. */
+function marginTotals(margins: (number | null)[][], fmt: NumberFormat, fs: number): { text: string[]; ink: number } {
+  const text = margins.map((vals) => (anyData(vals) ? formatNumber(sum(vals), fmt) : ""));
+  return { text, ink: Math.max(0, ...text.map((t) => textWidth(t, fs, true))) };
+}
+
+/**
+ * One margin's grey box and, at a legible size, its total: bold and centred in
+ * a box `textW` wide over the background's `bgW`. Below the legibility floor
+ * the figure is left out and the box keeps its shape, as a blank row's does;
+ * a margin with nothing in it has "" for its text (see `anyData`).
+ */
+function marginTotal(
+  name: string,
+  [x, y, bgW, textW, h]: [number, number, number, number, number],
+  text: string,
+  fontSize: number,
+  style: ChartStyle,
+): SceneNode[] {
+  const bg: SceneNode = {
+    kind: "rect",
+    x,
+    y,
+    w: bgW,
+    h,
+    fill: zoneFill(style.background, "#f0efec"),
+    name: name.replace("-total-", "-total-bg-"),
+  };
+  if (fontSize < MIN_LABEL_FS) return [bg];
+  const ink = { text, fontSize, bold: true, color: style.text, align: "center" as const, valign: "middle" as const };
+  return [bg, { kind: "text", x, y, w: textW, h, ...ink, name }];
+}
+
+/** `fs`, or the size at which ink measured at `fs` fills `room` when it is wider than room plus `slack`. */
+const shrunkTo = (ink: number, room: number, fs: number, slack = 0) => (ink > room + slack ? fs * (room / ink) : fs);
 
 export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
@@ -142,28 +192,12 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const rowLabelW = Math.min(cfg.width * 0.28, Math.max(fs, ...data.series.map((s) => textWidth(s.name, fs))) + 8);
   const legendH = fs * 3;
   // Marginal totals: neutral sum strips outside the color scale.
-  const sum = (vals: (number | null)[]) => vals.reduce((a: number, v) => a + (v ?? 0), 0);
-  /**
-   * Whether a margin has anything to total — asked before the number is drawn.
-   *
-   * `sum` counts a null as zero, which is right for adding up what a row HAS
-   * and wrong the moment the answer becomes a label. A row or column whose
-   * every cell is blank sums to 0 and printed `row-total = "0"`, telling the
-   * reader that quarter measured nothing when the truth is nobody filled the
-   * cells in. The same defect as the stacked column's total, one file over —
-   * and `test/blank-is-not-zero.test.ts` did not see it at first, because these
-   * marginals are `heatmap: { totals }` and not `decorations.totals`.
-   */
-  const anyData = (vals: (number | null)[]) => vals.some((v) => typeof v === "number" && Number.isFinite(v));
   /** The marginal totals are drawn bold at this size, so they are measured bold at it. */
   const totalFs = fs * 0.95;
   // Marginal totals reserve a strip on the right (row sums) / bottom (column sums).
   const wantRowTotals = opts.totals === "row" || opts.totals === "both";
   const wantColTotals = opts.totals === "column" || opts.totals === "both";
-  const rowTotalText = wantRowTotals
-    ? rows.map((s) => (anyData(s.values) ? formatNumber(sum(s.values), fmt) : ""))
-    : [];
-  const rowTotalInk = Math.max(0, ...rowTotalText.map((t) => textWidth(t, totalFs, true)));
+  const rowTotals = marginTotals(wantRowTotals ? rows.map((s) => s.values) : [], fmt, totalFs);
   /**
    * The row-total strip, sized from the widest total it has to hold.
    *
@@ -176,7 +210,7 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
    * Capped at the share of the chart every label-sized strip may take; what the
    * cap cannot hold is shrunk below, and left out under the floor — never cut.
    */
-  const totalsW = wantRowTotals ? stripWidth(fs * 4, fs * 4 - 6, rowTotalInk, 6, cfg.width * STRIP_CAP) : 0;
+  const totalsW = wantRowTotals ? stripWidth(fs * 4, fs * 4 - 6, rowTotals.ink, 6, cfg.width * STRIP_CAP) : 0;
   const totalsH = wantColTotals ? fs * 1.9 : 0;
   const dendroW = clusterOn ? fs * 4 : 0; // left gutter for the row dendrogram
   const plot = fitPlot(cfg, {
@@ -314,44 +348,26 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     const rowBox = totalsW - 6;
     const rowCentre = plot.x + plot.w + 2 + rowBox / 2;
     const rowRoom = Math.min(rowBox, 2 * Math.min(rowCentre, cfg.width - rowCentre));
-    const rowTotalFs = rowTotalInk > rowRoom + CLIP_SLACK ? totalFs * (rowRoom / rowTotalInk) : totalFs;
-    rows.forEach((s, ri) => {
-      const y = plot.y + ri * ch;
-      nodes.push({
-        kind: "rect",
-        x: plot.x + plot.w + 2,
-        y,
-        w: totalsW - 4,
-        h: ch - 1,
-        fill: zoneFill(style.background, "#f0efec"),
-        name: `row-total-bg-${ri}`,
-      });
-      // Below the legibility floor the figures are left out as a set and the
-      // strip keeps its shape, as a blank row's does.
-      if (rowTotalFs >= MIN_LABEL_FS)
-        nodes.push({
-          kind: "text",
-          x: plot.x + plot.w + 2,
-          y,
-          w: rowBox,
-          h: ch - 1,
-          // The BACKGROUND still draws — the margin keeps its shape — and only
-          // the figure is withheld. See `anyData`.
-          text: rowTotalText[ri],
-          fontSize: rowTotalFs,
-          bold: true,
-          color: style.text,
-          align: "center",
-          valign: "middle",
-          name: `row-total-${ri}`,
-        });
-    });
+    const rowTotalFs = shrunkTo(rowTotals.ink, rowRoom, totalFs, CLIP_SLACK);
+    const x = plot.x + plot.w + 2;
+    rows.forEach((_, ri) =>
+      nodes.push(
+        ...marginTotal(
+          `row-total-${ri}`,
+          [x, plot.y + ri * ch, totalsW - 4, rowBox, ch - 1],
+          rowTotals.text[ri],
+          rowTotalFs,
+          style,
+        ),
+      ),
+    );
   }
   if (wantColTotals) {
-    const colTotalText = data.categories.map((_, c) => {
-      const column = data.series.map((s) => s.values[c]);
-      return anyData(column) ? formatNumber(sum(column), fmt) : "";
-    });
+    const colTotals = marginTotals(
+      data.categories.map((_, c) => data.series.map((s) => s.values[c])),
+      fmt,
+      totalFs,
+    );
     /**
      * Fitted to the COLUMN, as the headers above it are. Each total was drawn in
      * a box `cw - 1` wide with no fit at all, so on an ordinary 12-month heatmap
@@ -369,35 +385,19 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
      * its shape, as a blank column's does. A total is never cut.
      */
     const colBox = cw - 1;
-    const widest = Math.max(0, ...colTotalText.map((t) => textWidth(t, totalFs, true)));
-    const colTotalFs = widest > colBox ? totalFs * (colBox / widest) : totalFs;
-    data.categories.forEach((_, c) => {
-      const x = plot.x + c * cw;
-      nodes.push({
-        kind: "rect",
-        x,
-        y: plot.y + plot.h + 2,
-        w: cw - 1,
-        h: totalsH - 4,
-        fill: zoneFill(style.background, "#f0efec"),
-        name: `col-total-bg-${c}`,
-      });
-      if (colTotalFs >= MIN_LABEL_FS)
-        nodes.push({
-          kind: "text",
-          x,
-          y: plot.y + plot.h + 2,
-          w: colBox,
-          h: totalsH - 4,
-          text: colTotalText[c],
-          fontSize: colTotalFs,
-          bold: true,
-          color: style.text,
-          align: "center",
-          valign: "middle",
-          name: `col-total-${c}`,
-        });
-    });
+    const colTotalFs = shrunkTo(colTotals.ink, colBox, totalFs);
+    const y = plot.y + plot.h + 2;
+    data.categories.forEach((_, c) =>
+      nodes.push(
+        ...marginTotal(
+          `col-total-${c}`,
+          [plot.x + c * cw, y, cw - 1, colBox, totalsH - 4],
+          colTotals.text[c],
+          colTotalFs,
+          style,
+        ),
+      ),
+    );
   }
 
   // Gradient legend: a strip of small steps with min/max (and 0) labels.

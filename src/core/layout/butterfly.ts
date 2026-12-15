@@ -18,6 +18,42 @@ import {
 } from "./frame";
 
 /**
+ * One size for the whole strip, fitted to the distance between its ticks.
+ *
+ * Each label is centred on its tick and nothing measured it against the next
+ * one, and this kind skips the decoration stage, so nothing de-collided them
+ * either: the sample's numbers x1e6 at 480x300 put "200,000,000" and
+ * "400,000,000" (50.5pt of ink) 46.6pt apart, and x1000 on a 320x200 chart ran
+ * "200,000" into "400,000", on both flanks. Asked of the whole strip left to
+ * right — the left flank's ticks mirrored outward, then the right's — so the
+ * two zeroes either side of the gutter are a pair like any other, with the
+ * 2pt of air the sideways value axis asks for. Shrunk together to the floor,
+ * then dropped whole with the gridlines kept, as that axis does. At any size
+ * where the labels already clear, this is `fs * 0.85` and nothing moves.
+ */
+function tickStrip(
+  ticks: number[],
+  format: (tk: number) => string,
+  qOf: (tk: number) => number,
+  leftEdge: number,
+  rightEdge: number,
+  start: number,
+): { shown: number[]; labels: string[]; fs: number } {
+  const labels = ticks.map(format);
+  const strip = [...labels].reverse().concat(labels);
+  const centres = [...ticks.map((tk) => leftEdge - qOf(tk)).reverse(), ...ticks.map((tk) => rightEdge + qOf(tk))];
+  const clears = (f: number) =>
+    labelsClear(
+      centres,
+      strip.map((l) => textWidth(l, f)),
+      2,
+    );
+  let fs = start;
+  while (fs > MIN_LABEL_FS && !clears(fs)) fs -= 0.5;
+  return { shown: clears(fs) ? ticks : [], labels, fs };
+}
+
+/**
  * Butterfly (tornado) chart: think-cell models this as two bar charts placed
  * back-to-back, one rotated 180°, sharing the same scale. Uses the first two
  * series; category labels sit in the center gutter.
@@ -337,34 +373,9 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
   // does not get the labels that live in it.
   if (axisH > 0) {
     const ty = plot.y + plot.h + 1;
-    /**
-     * One size for the whole strip, fitted to the distance between its ticks.
-     *
-     * Each label is centred on its tick and nothing measured it against the next
-     * one, and this kind skips the decoration stage, so nothing de-collided them
-     * either: the sample's numbers x1e6 at 480x300 put "200,000,000" and
-     * "400,000,000" (50.5pt of ink) 46.6pt apart, and x1000 on a 320x200 chart ran
-     * "200,000" into "400,000", on both flanks. Asked of the whole strip left to
-     * right — the left flank's ticks mirrored outward, then the right's — so the
-     * two zeroes either side of the gutter are a pair like any other, with the
-     * 2pt of air the sideways value axis asks for. Shrunk together to the floor,
-     * then dropped whole with the gridlines kept, as that axis does. At any size
-     * where the labels already clear, this is `fs * 0.85` and nothing moves.
-     */
-    const labels = ticks.map((tk) => formatNumber(tk, fmt));
-    const strip = [...labels].reverse().concat(labels);
-    const centres = [...ticks.map((tk) => leftEdge - qOf(tk)).reverse(), ...ticks.map((tk) => rightEdge + qOf(tk))];
-    const clears = (f: number) =>
-      labelsClear(
-        centres,
-        strip.map((l) => textWidth(l, f)),
-        2,
-      );
-    let tickFs = fs * 0.85;
-    while (tickFs > MIN_LABEL_FS && !clears(tickFs)) tickFs -= 0.5;
-    for (const [ti, tk] of clears(tickFs) ? ticks.entries() : []) {
+    const strip = tickStrip(ticks, (tk) => formatNumber(tk, fmt), qOf, leftEdge, rightEdge, fs * 0.85);
+    for (const [ti, tk] of strip.shown.entries()) {
       const q = qOf(tk);
-      const label = labels[ti];
       // 0 sits at the inner edges (the gutter sides); other ticks mirror outward.
       const xs = tk === 0 ? [leftEdge, rightEdge] : [leftEdge - q, rightEdge + q];
       xs.forEach((x, side) => {
@@ -374,8 +385,8 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
           y: ty,
           w: valueW,
           h: axisH,
-          text: label,
-          fontSize: tickFs,
+          text: strip.labels[ti],
+          fontSize: strip.fs,
           color: style.mutedText,
           align: "center",
           valign: "middle",
