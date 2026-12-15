@@ -348,35 +348,55 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     });
   }
   if (wantColTotals) {
+    const colTotalText = data.categories.map((_, c) => {
+      const column = data.series.map((s) => s.values[c]);
+      return anyData(column) ? formatNumber(sum(column), fmt) : "";
+    });
+    /**
+     * Fitted to the COLUMN, as the headers above it are. Each total was drawn in
+     * a box `cw - 1` wide with no fit at all, so on an ordinary 12-month heatmap
+     * with six-figure values every total ("113,000", 38.6pt bold in a 32.6pt
+     * box) ran into the totals on both sides while the cell labels above it were
+     * dropped for not fitting. Heatmap skips the decoration stage, so nothing
+     * caught it.
+     *
+     * Measured BOLD, because that is how the totals are drawn. A strip whose
+     * widest total fits its box keeps `fs * 0.95` exactly, so no chart that
+     * already fit moves; otherwise the strip is shrunk together, as the headers
+     * are, until the widest fills its box — neighbours abut and never overlap,
+     * the rule the column chart's and mekko's totals keep — and below the
+     * legibility floor the figures are left out as a set while the strip keeps
+     * its shape, as a blank column's does. A total is never cut.
+     */
+    const colBox = cw - 1;
+    const widest = Math.max(0, ...colTotalText.map((t) => textWidth(t, totalFs, true)));
+    const colTotalFs = widest > colBox ? totalFs * (colBox / widest) : totalFs;
     data.categories.forEach((_, c) => {
       const x = plot.x + c * cw;
-      const column = data.series.map((s) => s.values[c]);
-      const total = sum(column);
-      nodes.push(
-        {
-          kind: "rect",
-          x,
-          y: plot.y + plot.h + 2,
-          w: cw - 1,
-          h: totalsH - 4,
-          fill: zoneFill(style.background, "#f0efec"),
-          name: `col-total-bg-${c}`,
-        },
-        {
+      nodes.push({
+        kind: "rect",
+        x,
+        y: plot.y + plot.h + 2,
+        w: cw - 1,
+        h: totalsH - 4,
+        fill: zoneFill(style.background, "#f0efec"),
+        name: `col-total-bg-${c}`,
+      });
+      if (colTotalFs >= MIN_LABEL_FS)
+        nodes.push({
           kind: "text",
           x,
           y: plot.y + plot.h + 2,
-          w: cw - 1,
+          w: colBox,
           h: totalsH - 4,
-          text: anyData(column) ? formatNumber(total, fmt) : "",
-          fontSize: fs * 0.95,
+          text: colTotalText[c],
+          fontSize: colTotalFs,
           bold: true,
           color: style.text,
           align: "center",
           valign: "middle",
           name: `col-total-${c}`,
-        },
-      );
+        });
     });
   }
 

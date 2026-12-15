@@ -152,6 +152,76 @@ describe("a heatmap's row totals are never cut", () => {
   });
 });
 
+/**
+ * A heatmap's column totals, fitted to their column.
+ *
+ * Cell labels are drawn only where `cw >= textWidth(label) + 4` and the column
+ * headers shrink as a set to `cw - 2`; the column totals under them were bold
+ * text centred in a box `cw - 1` wide with no fit at all. On an ordinary
+ * 12-month, two-region heatmap with six-figure values each total ("113,000",
+ * 38.6pt of bold ink) was wider than its 33.6pt column and ran into the totals
+ * on both sides — all 11 adjacent pairs, 47.8pt² each. Heatmap skips the
+ * decoration stage, so `resolveLabelCollisions` never saw them.
+ */
+describe("a heatmap's column totals fit their columns", () => {
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthly: ChartConfig = {
+    kind: "heatmap",
+    width: 480,
+    height: 300,
+    data: {
+      categories: MONTHS,
+      series: [
+        { name: "North", values: MONTHS.map((_, i) => 61000 + 1300 * i) },
+        { name: "South", values: MONTHS.map((_, i) => 52000 + 900 * i) },
+      ],
+    },
+    heatmap: { totals: "both" },
+  };
+  const colTotals = (cfg: ChartConfig) => totalTexts(buildChart(cfg).nodes, /^col-total-\d+$/);
+
+  it("draws no column total over its neighbour", () => {
+    const totals = colTotals(monthly);
+    expect(totals, "nothing was drawn, so this proves nothing").toHaveLength(12);
+    const bad: string[] = [];
+    for (let i = 1; i < totals.length; i++) {
+      const p = ink(totals[i - 1]);
+      const q = ink(totals[i]);
+      const w = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0);
+      const h = Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0);
+      if (w > 0 && h > 0)
+        bad.push(
+          `${totals[i - 1].name}=${totals[i - 1].text} / ${totals[i].name}=${totals[i].text} (${(w * h).toFixed(1)}pt²)`,
+        );
+    }
+    expect(bad, "column totals are printed through each other").toEqual([]);
+  });
+
+  it("never prints a total wider than the column it sums, and keeps one size for the strip", () => {
+    const totals = colTotals(monthly);
+    const wider = totals
+      // 1e-9: a strip shrunk to fill its box measures the box to the last bit, give or take rounding.
+      .filter((t) => textWidth(t.text, t.fontSize, t.bold) > t.w + 1e-9)
+      .map((t) => `${t.name}=${t.text}: ${textWidth(t.text, t.fontSize, t.bold).toFixed(1)}pt in ${t.w.toFixed(1)}pt`);
+    expect(wider).toEqual([]);
+    expect(new Set(totals.map((t) => t.fontSize)).size).toBe(1);
+    expect(totals[0].text).toBe("113,000");
+  });
+
+  it("drops the figures as a set where even the floor cannot hold them, keeping the strip", () => {
+    const s = buildChart({ ...monthly, width: 200 });
+    expect(totalTexts(s.nodes, /^col-total-\d+$/)).toEqual([]);
+    expect(s.nodes.filter((n) => /^col-total-bg-\d+$/.test(n.name ?? ""))).toHaveLength(12);
+  });
+
+  it("control: the sample-sized totals are drawn whole and untouched", () => {
+    const totals = colTotals(scaledDown(monthly, 1000));
+    expect(totals).toHaveLength(12);
+    expect(totals[0].text).toBe("113");
+    expect(new Set(totals.map((t) => t.fontSize))).toEqual(new Set([9.5]));
+  });
+});
+
 describe("heatmap calendar layout", () => {
   const days = Array.from({ length: 21 }, (_, i) => {
     const d = new Date(Date.UTC(2025, 0, 6 + i));
