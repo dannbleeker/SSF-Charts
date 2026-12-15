@@ -530,7 +530,12 @@ export async function injectGroupsAndTags(
     // Beside the config, in the same part: one shape may reference only one tags
     // part, and the update path needs BOTH to take the fast path at all.
     if (item.sceneTag) groupTags.push(["POWERCHART_SCENE", item.sceneTag]);
-    if (groupTags.length) {
+    // NOT ON A SLIDE WITH NO SHAPE. An untitled chart with nothing to draw (a pie
+    // of zeros, a funnel with no data) has nothing to group and nothing to tag,
+    // so the part would be reachable from the slide's rels and from no element:
+    // a broken file by verify-deck's reading, and a config nothing can open.
+    const shapeCount = countSlideShapes(slide);
+    if (groupTags.length && shapeCount > 0) {
       const n = ++tagPartNo;
       groupRid = `rId${nextRelId(rels)}`;
       zip.file(`ppt/tags/tag${n}.xml`, tagPart(groupTags));
@@ -538,7 +543,7 @@ export async function injectGroupsAndTags(
       types = addContentTypeOverride(types, `/ppt/tags/tag${n}.xml`, TAGS_CONTENT_TYPE);
     }
 
-    shapesPerSlide.push(countSlideShapes(slide));
+    shapesPerSlide.push(shapeCount);
     if (item.group !== false) {
       const grouped = groupSlideShapes(slide, groupRid, item.desc);
       // A one-shape slide has nothing to group — an image-mode chart is a

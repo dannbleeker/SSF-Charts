@@ -557,3 +557,24 @@ describe("ooxml: hostile strings in a title, a config or a run token", () => {
     expect(bad.slice(0, 20)).toEqual([]);
   }, 120_000);
 });
+
+describe("a chart that draws no shapes at all", () => {
+  /**
+   * An untitled pie of all zeros draws nothing, so its slide has no shape to
+   * hang the config tag on. The tag part, its relationship and its content type
+   * were written anyway, and verify-deck read the deck as broken: a config tag
+   * no shape points to.
+   */
+  it("writes no config tag that no shape points to", async () => {
+    const cfg: ChartConfig = {
+      ...sampleConfig("pie"),
+      title: undefined,
+      data: { categories: ["A", "B"], series: [{ name: "Share", values: [0, 0] }] },
+    };
+    const scene = buildChart(cfg);
+    expect(scene.nodes, "set-up: the chart should draw nothing").toHaveLength(0);
+    const built = await buildDeckBase64([{ scene, title: "Chart", configJson: JSON.stringify(cfg) }]);
+    const bytes = Uint8Array.from(atob(built.base64), (c) => c.charCodeAt(0));
+    expect(faultsIn(await readDeckBytes(bytes))).toEqual([]);
+  });
+});
