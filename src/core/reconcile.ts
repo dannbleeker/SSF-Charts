@@ -300,6 +300,70 @@ export interface ReconcileOptions {
   run?: string;
 }
 
+/** Why a slide was not paired to one of this run's items. */
+export type ClaimRefusal = "no-slot-tag" | "unknown-slot" | "another-run" | "another-title";
+
+/**
+ * Which of this run's items a slide belongs to, or why it belongs to none.
+ *
+ * ONE rule, shared by `planReconcile` and `refusedClaims`, so the trace that
+ * explains a refusal can never disagree with the plan that made it.
+ */
+function claimFor(
+  s: SlideSnapshot,
+  known: Map<number, ExpectedItem>,
+  opts: ReconcileOptions,
+): { item: ExpectedItem } | { refused: ClaimRefusal } {
+  if (s.slot === null) return { refused: "no-slot-tag" };
+  // A slot tag naming an item the run never had is not identification — it
+  // is a stale slide from an EARLIER run sitting in the same range. Treat it
+  // as unclaimed so it can never be deleted as somebody's twin.
+  const item = known.get(s.slot);
+  if (!item) return { refused: "unknown-slot" };
+  // The run token, when the caller supplied one: slot+title names an ITEM, not
+  // an occurrence of it, so across two runs of the same deck every slide has a
+  // perfect twin. Without this check the pass deletes one of them. A slide
+  // whose token we cannot match is not ours to touch.
+  if (opts.run !== undefined && (s.run ?? null) !== opts.run) return { refused: "another-run" };
+  // The slot INDEX is not unique across runs: each results page is inserted by
+  // its own `insertDemoDeck` call and therefore lands with slot 0 — the same
+  // slot the title slide carries. Matching on the index alone would pair a
+  // Results slide with the Title item and, since Results holds more shapes,
+  // delete the title slide as its "duplicate". The title on the tag is what
+  // disambiguates them.
+  if (s.title !== null && s.title !== item.title) return { refused: "another-title" };
+  return { item };
+}
+
+/**
+ * The slides that carry a slot tag and were still not claimed, and why.
+ *
+ * WHY THIS EXISTS: a failure the archive could not explain. On 2026-12-15 (the
+ * eighth attempt of that morning, build `9b097ff`) `two slides claiming one
+ * slot` read four slides back, all four showing their slot tag
+ * (`read 4, withSlotTag 4`, the same line as every pass), and then queued NO
+ * duplicates. `planReconcile` is pure, so the four tags must have named another
+ * run, another title or an unknown slot, and nothing recorded which: the plan
+ * keeps only the orphan's index. Both callers pass a range of slides their own
+ * run has just added, so a slide here is always an anomaly, and a healthy pass
+ * returns nothing.
+ */
+export function refusedClaims(
+  snapshots: SlideSnapshot[],
+  expected: ExpectedItem[],
+  opts: ReconcileOptions = {},
+): { index: number; slot: number; reason: ClaimRefusal; run: string | null; title: string | null }[] {
+  const known = new Map(expected.map((e) => [e.slot, e]));
+  const out: { index: number; slot: number; reason: ClaimRefusal; run: string | null; title: string | null }[] = [];
+  for (const s of snapshots) {
+    if (s.slot === null) continue;
+    const verdict = claimFor(s, known, opts);
+    if ("refused" in verdict)
+      out.push({ index: s.index, slot: s.slot, reason: verdict.refused, run: s.run ?? null, title: s.title });
+  }
+  return out;
+}
+
 /**
  * Shapes that are actually the item's: the group's children when it landed
  * grouped, otherwise the top-level count less the banner.
@@ -394,25 +458,12 @@ export function planReconcile(
   const unclaimed: SlideSnapshot[] = [];
   const known = new Map(expected.map((e) => [e.slot, e]));
   for (const s of snapshots) {
-    // A slot tag naming an item the run never had is not identification — it
-    // is a stale slide from an EARLIER run sitting in the same range. Treat it
-    // as unclaimed so it can never be deleted as somebody's twin.
-    const claim = s.slot === null ? undefined : known.get(s.slot);
-    // The slot INDEX is not unique across runs: each results page is inserted
-    // by its own `insertDemoDeck` call and therefore lands with slot 0 — the
-    // same slot the title slide carries. Matching on the index alone would
-    // pair a Results slide with the Title item and, since Results holds more
-    // shapes, delete the title slide as its "duplicate". The title on the tag
-    // is what disambiguates them.
-    // And the run token, when the caller supplied one: slot+title names an
-    // ITEM, not an occurrence of it, so across two runs of the same deck every
-    // slide has a perfect twin. Without this check the pass deletes one of
-    // them. A slide whose token we cannot match is not ours to touch.
-    const sameRun = opts.run === undefined || (s.run ?? null) === opts.run;
-    if (!claim || !sameRun || (s.title !== null && s.title !== claim.title)) {
+    const verdict = claimFor(s, known, opts);
+    if ("refused" in verdict) {
       unclaimed.push(s);
       continue;
     }
+    const claim = verdict.item;
     const group = bySlot.get(claim.slot);
     if (group) group.push(s);
     else bySlot.set(claim.slot, [s]);

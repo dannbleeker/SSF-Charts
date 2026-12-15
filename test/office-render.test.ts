@@ -3891,7 +3891,7 @@ describe("reading a demo deck back and repairing it", () => {
   function demoSlide(
     id: string,
     opts: {
-      slot?: { i: number; title: string };
+      slot?: { i: number; title: string; run?: string };
       shapes?: number;
       stamped?: boolean;
       tagged?: boolean;
@@ -4125,6 +4125,46 @@ describe("reading a demo deck back and repairing it", () => {
       expect(outcome.applied.deleted, "an unclaimed slide was deleted").toBe(0);
       expect(deck.map((s) => s.id)).toEqual(["line", "line-dup"]);
       expect(seen.filter((e) => e.message === "the slot tags after a settle")).toHaveLength(1);
+    });
+
+    // 2026-12-15, attempt 8: `read 4, withSlotTag 4` and then no duplicates
+    // queued, with nothing in the log saying which claim the plan refused.
+    const refusedLine = "slides in the range carry a slot tag this run does not claim";
+
+    it("says which tagged slides it refused, and why, when the range holds another run's slides", async () => {
+      const deck = [
+        demoSlide("line", { slot: { i: 1, title: "Line", run: "run-a" }, shapes: 3, grouped: true, tagged: true }),
+        demoSlide("line-dup", { slot: { i: 1, title: "Line", run: "run-a" }, shapes: 3, stamped: true }),
+      ];
+      installHost(deck);
+      const seen = watch();
+      const outcome = await reconcileDeck([expect3(1, "Line")], { before: 0, after: 2 }, () => `{"kind":"line"}`, {
+        run: "run-b",
+      });
+      expect(outcome.applied.deleted, "another run's slide was deleted").toBe(0);
+      const line = seen.find((e) => e.message === refusedLine);
+      expect(line, "the refusal left no record").toBeDefined();
+      expect(line?.data).toMatchObject({
+        run: "run-b",
+        refused: [
+          { index: 0, slot: 1, reason: "another-run", run: "run-a" },
+          { index: 1, slot: 1, reason: "another-run", run: "run-a" },
+        ],
+      });
+    });
+
+    it("writes no such line when the run claims every tagged slide", async () => {
+      const deck = [
+        demoSlide("line", { slot: { i: 1, title: "Line", run: "run-b" }, shapes: 3, grouped: true, tagged: true }),
+        demoSlide("line-dup", { slot: { i: 1, title: "Line", run: "run-b" }, shapes: 3, stamped: true }),
+      ];
+      installHost(deck);
+      const seen = watch();
+      const outcome = await reconcileDeck([expect3(1, "Line")], { before: 0, after: 2 }, () => `{"kind":"line"}`, {
+        run: "run-b",
+      });
+      expect(outcome.applied.deleted).toBe(1);
+      expect(seen.some((e) => e.message === refusedLine)).toBe(false);
     });
   });
 

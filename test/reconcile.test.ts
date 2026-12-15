@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   describeReconcile,
   planReconcile,
+  refusedClaims,
   type ExpectedItem,
   type ReconcileAction,
   type SlideSnapshot,
@@ -521,6 +522,43 @@ describe("reconcile: telling one run's slides from another's", () => {
     const plan = planReconcile([slide(9, { grouped: true })], [], { run: "run-b" });
     expect(plan.orphans[0].shapes).toBe(0);
     expect(plan.orphans[0].blank).toBe(false);
+  });
+
+  // 2026-12-15, attempt 8 of `two slides claiming one slot`: four slides read
+  // back, all four showing their slot tag, and no duplicates queued. Nothing
+  // recorded WHICH tag the plan refused, so the failure could not be told apart
+  // from a misplaced insert, a mutated tag or a stale read.
+  describe("why a tagged slide was refused", () => {
+    it("names the reason for every slide that carries a slot tag and was not claimed", () => {
+      const snaps = [
+        slide(0, { slot: 0, title: "Title", shapes: 4, run: "run-a", tagged: true }),
+        slide(1, { slot: 1, title: "Lime", shapes: 36, run: "run-b", tagged: true }),
+        slide(2, { slot: 7, title: "Gantt", run: "run-b" }),
+        slide(3, { slot: 0, title: "Title", shapes: 4, run: "run-b", tagged: true }),
+        slide(4), // no slot tag: our own litter, not a refusal worth naming
+      ];
+      expect(refusedClaims(snaps, expected, { run: "run-b" })).toEqual([
+        { index: 0, slot: 0, reason: "another-run", run: "run-a", title: "Title" },
+        { index: 1, slot: 1, reason: "another-title", run: "run-b", title: "Lime" },
+        { index: 2, slot: 7, reason: "unknown-slot", run: "run-b", title: "Gantt" },
+      ]);
+    });
+
+    it("agrees with the plan: every refused slide is an orphan and every orphan with a tag is refused", () => {
+      const snaps = [...twoRuns(), slide(4, { slot: 9, title: "x", run: "run-b" }), slide(5)];
+      const plan = planReconcile(snaps, expected, { run: "run-b" });
+      const refused = refusedClaims(snaps, expected, { run: "run-b" }).map((r) => r.index);
+      const taggedOrphans = plan.orphans.map((o) => o.index).filter((i) => snaps[i].slot !== null);
+      expect(refused).toEqual(taggedOrphans);
+      expect(refused).toEqual([0, 1, 4]);
+    });
+
+    it("is empty on a healthy pass, which is what keeps its trace silent", () => {
+      const own = twoRuns().filter((s) => s.run === "run-b");
+      expect(refusedClaims(own, expected, { run: "run-b" })).toEqual([]);
+      // No token supplied: slot and title alone decide, as the plan does.
+      expect(refusedClaims(twoRuns(), expected)).toEqual([]);
+    });
   });
 });
 

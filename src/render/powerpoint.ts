@@ -58,7 +58,7 @@ import {
 } from "../core/scene-diff";
 import { toHex6, alphaOf, isNamedColor } from "../core/color";
 import type { PolygonNode, Scene, SceneNode, TextNode, WedgeNode } from "../core/scene";
-import { NOT_COMPLETE_NAME, planReconcile } from "../core/reconcile";
+import { NOT_COMPLETE_NAME, planReconcile, refusedClaims } from "../core/reconcile";
 import { trace, traceAbout, traceSubject, tracing } from "../core/trace";
 import type { Rect } from "../core/placement";
 import type { ExpectedItem, ReconcileOptions, ReconcilePlan, SlideSnapshot } from "../core/reconcile";
@@ -8491,6 +8491,17 @@ export async function reconcileDeck(
     if (claimed > 0) read = again;
   }
   const plan = planReconcile(read.snapshots, expected, opts);
+  // Silent on a healthy pass: every slide in this range was added by the
+  // caller's own run, so one carrying a slot tag the run does not claim is the
+  // anomaly itself. See `refusedClaims` for the failure that had no record.
+  const refused = refusedClaims(read.snapshots, expected, opts);
+  if (refused.length)
+    trace("repair", "slides in the range carry a slot tag this run does not claim", {
+      range: [range.before, range.after],
+      run: opts.run ?? null,
+      refused: refused.slice(0, 8),
+      ...(refused.length > 8 ? { more: refused.length - 8 } : {}),
+    });
   return { ...(await applyReconcilePlan(plan, tagFor, { left: 60, top: 90 }, read.snapshots)), unread: read.unread };
 }
 

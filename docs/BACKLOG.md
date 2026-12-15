@@ -3986,6 +3986,24 @@ and a day of rounds is not enough to see a change in that rate. `reconcileDeck`,
 `planReconcile` and `insertDemoDeck` are the harness's demo path (behind `?harness=1`),
 so this was instrument quality and not a product defect.
 
+**A THIRD SIGNATURE, 2026-12-15, and it matches neither mechanism.** The eighth attempt
+of that morning (build `9b097ff`, a round that was never filed; its log is the one the
+crash investigation rescued) failed with the same sentence as 487 and 500, `4 slides
+inserted, 4 kept, 4 of 2 still re-editable; 0 queued as duplicates`, but its read-back
+was `read 4, withSlotTag 4`: every slot tag answered, which is the line every pass
+writes, including round 542's, word for word. `planReconcile` is pure, so the four tags
+it was handed must have named another run, another title or a slot the run never had,
+and the log could not say which, because the plan keeps only an orphan's index. The end
+inventory puts slides 261 to 264 (the scenario's own) at indexes 5 to 8, the range read,
+so a misplaced insert is not the obvious answer either. That attempt ran on a host
+whose slide moves were not answering and with 69 leftover shapes on slide 1, so it may
+not recur. **Instrumented, not fixed:** `refusedClaims` (`src/core/reconcile.ts`)
+shares one claim rule with `planReconcile`, and `reconcileDeck` now traces `slides in
+the range carry a slot tag this run does not claim`, naming each such slide's index,
+slot, reason and the run token it carried. It is silent on a healthy pass, since both
+callers read a range their own run has just added. A run token is a base-36 timestamp
+first, so the next occurrence also says WHEN the foreign tags were written.
+
 ### The batch limit counts SHAPES and the cost is STATEMENTS — 3.4x, 2026-09-18
 
 `SHAPES_PER_SYNC` is 10. Measured on a real host with
