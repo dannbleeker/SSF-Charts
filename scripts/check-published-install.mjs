@@ -125,7 +125,7 @@ export async function sweepUrls(pairs, head = (url) => fetch(url, { method: "HEA
  * hand it a `fetch` that fails and read what the workflow would have seen.
  *
  * @param {{ repo?: string, get?: typeof fetch, read?: (p: string, enc: string) => string,
- *           out?: (s: string) => void, warn?: (s: string) => void }} [deps]
+ *           out?: (s: string) => void, warn?: (s: string) => void, token?: string }} [deps]
  * @returns {Promise<0 | 2 | 3>}
  */
 export async function main({
@@ -134,12 +134,22 @@ export async function main({
   read = readFileSync,
   out = (s) => process.stdout.write(s),
   warn = (s) => console.error(s),
+  token = process.env.GITHUB_TOKEN,
 } = {}) {
   let tag;
   const pairs = [];
   try {
+    // AUTHENTICATED when the workflow hands us a token. Unauthenticated, the
+    // API allows 60 requests an hour per IP, and a hosted runner's IP is shared
+    // with every other job on it — so on 2026-12-15 this call answered 403 and
+    // the weekly check reported "could not run" with nothing wrong anywhere.
+    // `office-js-watch.mjs` has sent the token all along. Only on the API call:
+    // the asset downloads and the URL sweep go to other hosts.
     const rel = await get(`https://api.github.com/repos/${repo}/releases/latest`, {
-      headers: { accept: "application/vnd.github+json" },
+      headers: {
+        accept: "application/vnd.github+json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
     });
     if (!rel.ok) throw new Error(`the releases API answered ${rel.status}`);
     const latest = await rel.json();

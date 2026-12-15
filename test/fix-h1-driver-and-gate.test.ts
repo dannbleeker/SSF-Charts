@@ -672,3 +672,34 @@ describe("r2-49: the manifest version rule enforces Microsoft's format", () => {
     expect(problems.some((p: string) => p.includes("at most four"))).toBe(true);
   });
 });
+
+describe("the install check authenticates its releases API call", () => {
+  // 2026-12-15: the weekly run got 403 from the releases API — the hosted
+  // runner's shared IP had spent its unauthenticated 60 an hour — and the job
+  // went red as "could not run". The token goes on the API call and nowhere
+  // else: asset downloads and the URL sweep are other hosts.
+  function capture(token: string | undefined) {
+    const seen: { url: string; auth?: string }[] = [];
+    const get = async (url: string, init?: { headers?: Record<string, string> }) => {
+      seen.push({ url, auth: init?.headers?.Authorization });
+      return { ok: false, status: 403 };
+    };
+    return {
+      seen,
+      code: checkInstall({ get: get as never, token, out: () => {}, warn: () => {} }) as Promise<number>,
+    };
+  }
+
+  it("sends the workflow's token as a bearer header", async () => {
+    const r = capture("t0k3n");
+    expect(await r.code).toBe(2);
+    expect(r.seen[0].url).toMatch(/^https:\/\/api\.github\.com\/.*\/releases\/latest$/);
+    expect(r.seen[0].auth, "the releases API was called unauthenticated").toBe("Bearer t0k3n");
+  });
+
+  it("sends no Authorization header when there is no token", async () => {
+    const r = capture("");
+    await r.code;
+    expect(r.seen[0].auth).toBeUndefined();
+  });
+});

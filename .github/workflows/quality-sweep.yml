@@ -189,6 +189,11 @@ jobs:
       - run: npm ci
       - name: Check what a user actually downloads
         id: install
+        # The releases API refuses an unauthenticated caller once the runner's
+        # shared IP has spent its 60 requests an hour — a 403 that reads as
+        # "the check could not run". The token lifts that to the repo's quota.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # `set +e` around the capture — see the flake job above. Under the
           # default `bash -e` the step dies on exit 3, which is the FINDING.
