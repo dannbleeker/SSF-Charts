@@ -387,6 +387,22 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     );
   });
 
+  it("does not promise Auto-update will apply an edit typed before the box was ticked", async () => {
+    // Ticking Auto-update arms nothing (`ticking on its own shouldn't push anything
+    // until the next edit`), so an edit typed with the box clear is still waiting
+    // for the Update button. The note was chosen by the box alone and said
+    // Auto-update was applying it, and nothing ever did.
+    const { deck, finish } = await explodeHeld();
+    typeTitle("typed before ticking");
+    await tickAutoUpdate();
+    await finish();
+    await sleep(1400);
+    expect(hold.updates, "set-up: ticking the box pushed the edit after all").toHaveLength(1);
+    expect(chartsOn(deck.slides[0])[0].cfg.title).toBe("A");
+    expect(noteText(), "promised an Auto-update that was never armed").not.toMatch(/being applied by Auto-update/);
+    expect(noteText()).toMatch(/has not been applied yet/);
+  });
+
   it("claims no edit when the pane only picked the exploded chart up while Explode ran", async () => {
     // The pane held B when Explode of A began; the person pressed Edit selected chart on
     // A mid-run. The pane then differs from how it STARTED (it held B), and nothing was

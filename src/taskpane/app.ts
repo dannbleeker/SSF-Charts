@@ -811,6 +811,28 @@ let sheetApi: { setSheet(next: SheetModel): void };
 let autoUpdateTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
+ * Cancel the pending push, and say so: `autoUpdateTimer` is undefined exactly when
+ * nothing is armed, which is how Explode's note knows whether an edit is really on
+ * its way (see `runExplode`). Every cancel goes through here for that reason.
+ */
+function cancelAutoUpdate(): void {
+  clearTimeout(autoUpdateTimer);
+  autoUpdateTimer = undefined;
+}
+
+/**
+ * Whether Auto-update is going to push the pane's edit without the person doing
+ * anything more: the box is ticked and either the push is armed, or the edit's
+ * render is still waiting out its debounce and arms it when it runs
+ * (`renderPreviewNow`). Ticking the box on its own arms nothing, so an edit typed
+ * with the box clear is not on its way however the box reads now.
+ */
+function autoUpdateOnItsWay(): boolean {
+  if (!($("auto-update") as HTMLInputElement | null)?.checked) return false;
+  return autoUpdateTimer !== undefined || renderTimer !== undefined;
+}
+
+/**
  * Writes that rewrite a chart on the slide — Update, Insert, Same Scale,
  * Explode — running now or waiting for their turn. See `inWriteTurn`.
  *
@@ -947,7 +969,8 @@ function applyConfig(cfg: ChartConfig, editTarget: EditTarget | null, fresh = fa
     // runs the host's delete-and-redraw. Nothing the pane had pending applies any
     // more either: it is a different chart, or the same one re-read.
     clearTimeout(renderTimer);
-    clearTimeout(autoUpdateTimer);
+    renderTimer = undefined;
+    cancelAutoUpdate();
     drawPreview();
   } else renderPreview();
   renderActionState();
@@ -2200,7 +2223,12 @@ function renderPreviewNow() {
 let renderTimer: ReturnType<typeof setTimeout> | undefined;
 function renderPreview() {
   clearTimeout(renderTimer);
-  renderTimer = setTimeout(renderPreviewNow, 80);
+  // Undefined again once it has fired, so a pending render can be asked about:
+  // see `autoUpdateOnItsWay`.
+  renderTimer = setTimeout(() => {
+    renderTimer = undefined;
+    renderPreviewNow();
+  }, 80);
 }
 
 function renderActionState() {
@@ -3996,7 +4024,12 @@ async function runExplode() {
   // With Auto-update ticked the edit's own timer pushes it the moment Explode is done
   // (`maybeAutoUpdate` waits out a write), so "press Update chart" would send the
   // person to redraw a chart that is already right.
-  const autoUpdating = !!($("auto-update") as HTMLInputElement | null)?.checked;
+  //
+  // ARMED, NOT TICKED. Ticking the box arms nothing (see its change handler), so an
+  // edit typed with the box clear and the box ticked afterwards is still waiting for
+  // the Update button. Choosing the note by the box alone told that person
+  // Auto-update was applying it, and nothing ever did.
+  const autoUpdating = autoUpdateOnItsWay();
   note(
     behind
       ? autoUpdating
@@ -4426,10 +4459,11 @@ function maybeAutoUpdate() {
   // a timer still armed against the previous one would go on to fire. doInsert
   // then finds no edit target, takes its new-chart branch, and drops a chart
   // nobody asked for onto the slide.
-  clearTimeout(autoUpdateTimer);
+  cancelAutoUpdate();
   const on = ($("auto-update") as HTMLInputElement | null)?.checked;
   if (!on || !state.editTarget || !isPowerPointHost()) return;
   autoUpdateTimer = setTimeout(() => {
+    autoUpdateTimer = undefined; // fired: nothing is armed now unless this re-arms
     // THE TARGET CAN HAVE GONE SINCE THIS WAS ARMED, and arming is the only
     // place it was ever asked. A write that is running when an edit lands ends
     // by clearing the target — a slide swap, a duplicate, a chart it lost track
@@ -4490,7 +4524,7 @@ function maybeAutoUpdate() {
 // Unticking has to cancel a push that is already in flight; ticking on its own
 // shouldn't push anything until the next edit.
 $("auto-update").addEventListener("change", () => {
-  if (!($("auto-update") as HTMLInputElement).checked) clearTimeout(autoUpdateTimer);
+  if (!($("auto-update") as HTMLInputElement).checked) cancelAutoUpdate();
 });
 
 // The picture/shapes choice changes nothing about the SCENE, so the preview is
