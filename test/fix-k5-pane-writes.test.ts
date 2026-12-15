@@ -693,3 +693,39 @@ describe("a size the pane holds and has not pushed survives Same Scale's kept si
     expect(($("chart-h") as HTMLInputElement).value).toBe("338");
   });
 });
+
+/**
+ * The end of Same Scale took keyboard focus from the box the person was in.
+ *
+ * `followRescale` rebuilt the whole options panel to show the pane's new scale
+ * in two number boxes, and a rebuild destroys the focused control with the
+ * rest. Same Scale runs for seconds on the web, which is exactly when someone
+ * goes on typing a footnote; their next keystrokes went to the page body.
+ */
+describe("Same Scale ending while the person types elsewhere in the pane", () => {
+  it("leaves focus where it was, and still shows the new scale", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const footnote = document.querySelector<HTMLInputElement>('input[placeholder^="e.g. Source"]');
+    expect(footnote, "set-up: the footnote box is not on the page").not.toBeNull();
+    const scaleMax = () => document.querySelector<HTMLInputElement>('input[data-number-key="scaleMax"]')!;
+    expect(scaleMax().value, "set-up: the pane already held a scale").toBe("");
+    // Pressed from the ⋯ menu, which hands focus back to its trigger; then the
+    // person clicks into the footnote and types while Same Scale runs.
+    $("same-scale").click();
+    footnote!.focus();
+    expect(document.activeElement, "set-up: the footnote box did not take focus").toBe(footnote);
+    await idle("Same Scale to finish");
+    expect(noteText()).toMatch(/Same scale applied to 2 charts/);
+    expect(scaleMax().value, "the pane does not show the scale Same Scale set").not.toBe("");
+    expect(document.activeElement, "Same Scale took focus from the box being typed in").toBe(footnote);
+  });
+});

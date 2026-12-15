@@ -1546,10 +1546,15 @@ function valueListHint(locale: string): string {
  * characters would now mean a different number) — and the Value-line list, which
  * has no state of its own, is read in the old locale and written in the new.
  */
-function respellNumberBoxes(was: string): void {
+/** Put each number box back to what `state` holds, in place: nothing rebuilt, focus left alone. */
+function refreshNumberBoxes(): void {
   optionsHost.querySelectorAll<HTMLInputElement>("input[data-number-key]").forEach((box) => {
     box.value = boxText(state[box.dataset.numberKey as NumberBoxKey]);
   });
+}
+
+function respellNumberBoxes(was: string): void {
+  refreshNumberBoxes();
   const list = optionsHost.querySelector<HTMLInputElement>("input[data-value-list]");
   if (!list) return;
   list.value = respellValueList(list.value, was, state.locale);
@@ -3792,7 +3797,11 @@ function followRescale(rescaled: { target: EditTarget; cfg: ChartConfig }[], app
   const scale = rescaled[i].cfg.scale;
   state.scaleMin = scale?.min != null ? String(scale.min) : "";
   state.scaleMax = scale?.max != null ? String(scale.max) : "";
-  renderOptions();
+  // The two scale boxes, in place. This was `renderOptions()`, which rebuilds the
+  // whole panel and so destroyed whichever control had focus: Same Scale runs
+  // for seconds, someone types a footnote meanwhile, and their next keystrokes
+  // went to the page. The scale is all that changed here.
+  refreshNumberBoxes();
   // The pane is learning what the slide now shows, not editing it: drawn, but
   // not pushed back by Auto-update. (`adoptKeptSize` draws too, at the size.)
   //
