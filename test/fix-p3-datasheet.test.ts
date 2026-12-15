@@ -1,7 +1,15 @@
 // @vitest-environment jsdom
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "fs";
-import { evaluateFormula, mountDatasheet, sheetToData, type SheetModel } from "../src/taskpane/datasheet";
+import {
+  evaluateFormula,
+  fromEuropeanNumber,
+  looksEuropean,
+  mountDatasheet,
+  parseClipboardGrid,
+  sheetToData,
+  type SheetModel,
+} from "../src/taskpane/datasheet";
 import { waterfallChain } from "../src/core/layout/waterfall";
 import { buildChart, normalizeConfig } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
@@ -897,5 +905,82 @@ describe("r1-55: 'Datamark axis' and 'Value axis' are two boxes over one field, 
     expect(exportConfig().decorations?.valueAxis).toBe(false);
     // Before the fix this box stayed ticked over a chart with no value axis at all.
     expect(boxFor(DATAMARK).checked).toBe(false);
+  });
+});
+
+/**
+ * A paste grows the sheet ONCE, and ends exactly where growing it cell by cell
+ * did.
+ *
+ * `pasteGrid` padded every row of the sheet for every pasted cell, so a block
+ * cost pasted cells x rows: 83ms for a 2000x20 block, 129ms for a 10,000-value
+ * column, growing faster than the block. It now pads once to the widest column written and appends
+ * the rows it needs. The per-cell loop is kept here as the definition, and the
+ * real paste event is checked against it on random sheets and blocks: ragged
+ * rows, blank lines, European numbers, pastes that run off the right and the
+ * bottom.
+ */
+describe("a paste grows the sheet as the per-cell definition does", () => {
+  /** The loop as it was: pad every row, for every cell. */
+  function definition(cells: string[][], grid: string[][], ri: number, ci: number): void {
+    const european = looksEuropean(grid);
+    const grewFrom = cells.length;
+    grid.forEach((row, dr) => {
+      row.forEach((val, dc) => {
+        const r = ri + dr;
+        const c = ci + dc;
+        while (cells.length <= r) cells.push(cells[0].map(() => ""));
+        cells.forEach((mr) => {
+          while (mr.length <= c) mr.push("");
+        });
+        cells[r][c] = european ? fromEuropeanNumber(val) : val;
+      });
+    });
+    const used = new Set(cells.map((r) => (r[0] ?? "").trim()));
+    for (let r = grewFrom; r < cells.length; r++) {
+      if (cells[r].some((v) => v.trim() !== "")) continue;
+      let n = r;
+      while (used.has(`Series ${n}`)) n++;
+      used.add(`Series ${n}`);
+      cells[r][0] = `Series ${n}`;
+    }
+  }
+
+  /** A small deterministic generator, so a failure names a seed that reproduces. */
+  const rng = (seed: number) => () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+
+  it("on 150 random sheets and pastes", () => {
+    let tookOver = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      const r = rng(seed);
+      const pick = (n: number) => Math.floor(r() * n);
+      const values = ["", "1", "2.5", "1.234", "987,5", "x", "=B2+1", " 7 "];
+      const rows = 2 + pick(4);
+      const cols = 2 + pick(4);
+      const cells = Array.from({ length: rows }, (_, i) =>
+        Array.from({ length: cols - (i > 0 && r() < 0.2 ? 1 : 0) }, (_, j) =>
+          i === 0 && j > 0 ? `C${j}` : j === 0 && i > 0 ? `S${i}` : values[pick(values.length)],
+        ),
+      );
+      const lines = Array.from({ length: 1 + pick(5) }, () =>
+        Array.from({ length: pick(5) }, () => values[pick(values.length)]).join("\t"),
+      );
+      const text = lines.join("\n");
+      const at = { r: 1 + pick(rows - 1), c: 1 + pick(Math.max(1, cols - 1)) };
+      const want = cells.map((row) => [...row]);
+      definition(want, parseClipboardGrid(text), at.r, at.c);
+      const model: SheetModel = { cells: cells.map((row) => [...row]) };
+      const host = mount(model).host;
+      const cell = input(host, at.r, at.c);
+      if (!cell) continue; // a ragged row has no input at that column
+      const e = pasteEvent(text);
+      cell.dispatchEvent(e);
+      host.remove();
+      // A single plain cell is left to the browser and never reaches `pasteGrid`.
+      if (!e.defaultPrevented) continue;
+      tookOver++;
+      expect(model.cells, `seed ${seed}: ${JSON.stringify({ cells, text, at })}`).toEqual(want);
+    }
+    expect(tookOver, "too few of the pastes reached the grid to say anything").toBeGreaterThan(90);
   });
 });

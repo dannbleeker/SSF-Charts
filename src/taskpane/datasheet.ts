@@ -1203,14 +1203,29 @@ function pasteGrid(cells: string[][], grid: string[][], ri: number, ci: number):
   const european = looksEuropean(grid);
   let converted = 0;
   const grewFrom = cells.length;
+  // THE SHEET GROWS ONCE, before anything is written: every row padded to the
+  // widest column the block writes, then the rows it runs past the end
+  // appended as wide as the header row. This padded every row of the sheet for
+  // every pasted CELL, so a block cost pasted cells times rows: 83ms for a
+  // 2000x20 block and 129ms for a 10,000-value column, against 1ms now. The end state is the one the
+  // per-cell loop reached, which fix-p3-datasheet.test.ts keeps as the
+  // definition and checks against.
+  let lastRow = -1;
+  let width = 0;
+  grid.forEach((row, dr) =>
+    row.forEach((_, dc) => {
+      lastRow = Math.max(lastRow, ri + dr);
+      width = Math.max(width, ci + dc + 1);
+    }),
+  );
+  if (lastRow >= 0) {
+    for (const mr of cells) while (mr.length < width) mr.push("");
+    while (cells.length <= lastRow) cells.push(cells[0].map(() => ""));
+  }
   grid.forEach((row, dr) => {
     row.forEach((val, dc) => {
       const r = ri + dr;
       const c = ci + dc;
-      while (cells.length <= r) cells.push(cells[0].map(() => ""));
-      cells.forEach((mr) => {
-        while (mr.length <= c) mr.push("");
-      });
       // Rewritten into the GRID, so the reading is visible and correctable —
       // see `fromEuropeanNumber`. A cell that is not a European number in the
       // first place comes back identical, so `converted` counts only what
