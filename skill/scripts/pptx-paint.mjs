@@ -10,6 +10,16 @@
 
 export const IN = 1 / 72; // points → inches
 
+/**
+ * The largest size, in inches, pptxgenjs still reads as inches: it takes any
+ * number of 100 or more as EMU already and writes it unrounded, which is not a
+ * valid coordinate. chart.ts clamps the chart below it (`MAX_DIM`, 7199pt), but a
+ * text box is sized to its text, and a legend entry for a series name of about
+ * 1,300 characters came out 7204pt wide: `cx="100.058…"`, which PowerPoint
+ * repairs. Found by the output hunt of 2026-12-15.
+ */
+const MAX_IN = 7199 * IN;
+
 const to2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
 
 export const hslToHex = (h, s, l) => {
@@ -412,8 +422,8 @@ export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrow
         slide.addText(xmlText(labelLines(n.text).join("\n")), {
           x: dx + n.x * IN,
           y: dy + n.y * IN,
-          w: Math.max(0.05, n.w * IN),
-          h: Math.max(0.05, n.h * IN),
+          w: Math.min(MAX_IN, Math.max(0.05, n.w * IN)),
+          h: Math.min(MAX_IN, Math.max(0.05, n.h * IN)),
           fontSize: fontPt(n.fontSize),
           // Alpha too. A text colour carrying one — `#0b0b0b80`, an `rgba()`,
           // an `hsla()` — was drawn translucent by the SVG renderer and OPAQUE

@@ -578,3 +578,31 @@ describe("a chart that draws no shapes at all", () => {
     expect(faultsIn(await readDeckBytes(bytes))).toEqual([]);
   });
 });
+
+describe("a text box wider than 100 inches", () => {
+  /**
+   * pptxgenjs reads any coordinate of 100 or more as EMU already and writes it
+   * unrounded. The chart is clamped below that (`MAX_DIM`), but a legend entry
+   * is sized to its label, so a series name of about 1,300 characters made a
+   * radar's legend box 7204pt wide: `<a:ext cx="100.058…">`, which is not an
+   * integer, and PowerPoint repairs the file.
+   */
+  it("writes every extent and offset as a whole number of EMU", async () => {
+    const cfg = sampleConfig("radar");
+    const name = "Revenue from continuing operations excluding one-off items ".repeat(23);
+    const long: ChartConfig = {
+      ...cfg,
+      data: { ...cfg.data, series: cfg.data.series.map((s, i) => (i === 0 ? { ...s, name } : s)) },
+    };
+    const scene = buildChart(long);
+    expect(
+      scene.nodes.some((n) => n.kind === "text" && n.w >= 7200),
+      "set-up: a text node should be at least 7200pt wide",
+    ).toBe(true);
+    const built = await buildDeckBase64([{ scene, title: "Chart" }]);
+    const zip = await JSZip.loadAsync(built.base64, { base64: true });
+    const xml = await zip.file("ppt/slides/slide1.xml")!.async("string");
+    const bad = [...xml.matchAll(/<a:(?:ext|off) [^>]*>/g)].map((m) => m[0]).filter((t) => /="-?\d+\.\d/.test(t));
+    expect(bad).toEqual([]);
+  });
+});
