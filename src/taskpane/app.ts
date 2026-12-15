@@ -4475,7 +4475,8 @@ function watchSelection() {
  * to ask.
  *
  * The event this answers is not only the user clicking a shape. The pane moves
- * the selection itself, constantly: `showSlide` on every deck-wide pass,
+ * the selection itself, constantly: `showSlide` after every insert (that is how
+ * `dropShapeSelection` lets go of the chart it just drew),
  * `withSlideDeselected` before every off-screen redraw, `selectShape` in the
  * self-test, and a slide swap on every resilient update. A deck run therefore
  * fires this handler dozens of times, and the old version answered every one of

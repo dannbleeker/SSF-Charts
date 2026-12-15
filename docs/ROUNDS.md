@@ -454,6 +454,23 @@ Earlier revisions of this file said to wait it out and specifically not to reloa
 has never cleared it". That was written the same morning, before anyone had looked at the document,
 and both halves of it were wrong.
 
+**A third shape, 2026-12-15, and "every Office.js call hangs" is not true of it.** On build
+`9b097ff`, eight attempts in one morning died the same way. The run's first `setSelectedSlides`, the
+self-test's move to the run's second slide in `edit a chart on the visible slide`, never answered.
+PowerPoint's ULS log wrote `UpdateNextPopulatedContextDetails` and then `OnServerFindSucceeded could not
+find target slide` within a second of that call, in every attempt whose log carried timestamps, and
+the crash dialog appeared 65-80s later. Unlike forms 1 and 2, the host kept ANSWERING other calls
+after the dialog: draws and deck scans completed. Only moves to another slide stayed silent, every
+one of them in every attempt, and none answered late. So a ping that answers is not proof the session
+is whole on this form. Also new that morning, in all eight crash files and in none of the 113 before
+them: the console error `Permissions policy violation: unload is not allowed in this document`.
+
+Not attributed to that build: no trace line the build added was written before any failure, and the
+slide-move code is unchanged since October. A control run of the previous build on the same host has
+not been taken. The crashed attempts left their next scenario's chart on slide 1 every time (6 shapes
+at the first scenario's scan in October, 69 to 73 by the eighth attempt), and the readiness check
+does not see that, because it counts slides, not shapes.
+
 ### What has been ruled out
 
 The add-in's most suspicious calls were replayed by hand against a healthy host, each on a loop, with

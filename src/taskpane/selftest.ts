@@ -4966,11 +4966,20 @@ const SCENARIOS: {
   //
   // The property that actually matters is narrower: **the ladder has to be the
   // first `setSelectedShapes` in the run.** That is the call this project
-  // measured wedging and the one office-js#3698 names; `setSelectedSlides`,
-  // which three earlier scenarios call through `showSlide`, has never wedged
-  // anything and the ladder's own second rung is there to notice if it starts.
-  // Sitting immediately before `editViaSelection` gives exactly that, because
-  // `editViaSelection` is the only other caller.
+  // measured wedging and the one office-js#3698 names. `setSelectedSlides`,
+  // which four earlier scenarios call through `showSlide` (the visible-slide
+  // edit, the insert onto a used slide, same scale, one chart alone), had never
+  // wedged anything in 518 archived rounds. **That stopped being true on
+  // 2026-12-15:** on build `9b097ff`, the run's first `setSelectedSlides` (the
+  // visible-slide edit's move to the run's second slide) went unanswered in eight
+  // attempts out of eight, PowerPoint's own fatal log line started within a
+  // second of the call in every attempt whose log carried timestamps (six), and
+  // its crash dialog followed 65-80s later
+  // (`crashes/2026-12-15T*`). Nothing in the run had touched `setSelectedShapes`
+  // by then, so the ladder's position argument still holds; its second rung is
+  // simply no longer the first place a slide move can fail. Sitting immediately
+  // before `editViaSelection` gives exactly that, because `editViaSelection` is
+  // the only other caller.
   //
   // Position 3 was considered and is worse than either. The ladder can wedge the
   // host, so putting it early means six scenarios run against a wedged host
