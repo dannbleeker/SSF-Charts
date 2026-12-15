@@ -3235,6 +3235,11 @@ interface BatchOutcome {
   stranded: number;
   rescued: number;
   degraded: number;
+  /**
+   * Of the landed charts, the ones the renderer drew but could not tag
+   * (`lost`): on the slide, and no longer SSF charts. Counted in `landed` too.
+   */
+  uneditable: number;
   /** Stop was pressed. The counts are then not a verdict, and `guard` words the stop. */
   stopped: boolean;
 }
@@ -3281,6 +3286,7 @@ async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOutcome> {
     stranded: 0,
     rescued: 0,
     degraded: 0,
+    uneditable: 0,
     stopped: false,
   };
   if (!configs.length) return out;
@@ -3315,7 +3321,7 @@ async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOutcome> {
           pic = await chartPicture(cfg, scene);
         }
       }
-      await insertSceneIntoSlide(scene, {
+      const inserted = await insertSceneIntoSlide(scene, {
         tagData: JSON.stringify(cfg),
         left: at.left,
         top: at.top,
@@ -3323,6 +3329,9 @@ async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOutcome> {
         ...(slideId ? { slideId } : {}),
       });
       out.landed++;
+      // Drawn, and not an SSF chart: the single insert says so in red, and this
+      // counted it as landed and said nothing. See `batchClauses`.
+      if (inserted?.lost) out.uneditable++;
       if (!slideId) out.crowded++;
       // A warn WITH a png is the rescue succeeding, not failing — see the same
       // distinction in doSameScale.
@@ -3367,6 +3376,13 @@ function batchClauses(r: BatchOutcome, total: number): { base: string; setback: 
   if (r.stranded)
     setbacks.push(
       t("{n} slide(s) added for a skipped chart may be empty or half-drawn — delete them if so.", { n: r.stranded }),
+    );
+  if (r.uneditable)
+    setbacks.push(
+      t(
+        "{n} chart(s) went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.",
+        { n: r.uneditable },
+      ),
     );
   const base = !r.landed
     ? t("Nothing inserted.")
@@ -3666,6 +3682,7 @@ async function runSameScale(scope: "deck" | "selection") {
   // a picture back.
   const rescued = pictures.filter((p) => p.warn && p.png).length;
   const degraded = pictures.filter((p) => p.warn && !p.png).length;
+  const uneditable = applied.filter((x) => x.lost).length;
   /**
    * ONE NOTE, NOT THREE. These used to be posted one after another into a
    * single slot, so the last silently erased the others — and each opened with
@@ -3685,8 +3702,20 @@ async function runSameScale(scope: "deck" | "selection") {
       : "",
     degraded: degraded ? t("{n} image chart(s) fell back to native shapes.", { n: degraded }) : "",
     // Work the user asked for that did not happen: the deck is not entirely on
-    // one scale, and a retry will not change that.
-    setback: skipped,
+    // one scale, and a retry will not change that. And charts that WERE
+    // rescaled and came back without their config: counted in `applied`, and
+    // no longer SSF charts, so the next Same Scale cannot find them.
+    setback: [
+      skipped,
+      uneditable
+        ? t(
+            "{n} chart(s) were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
+            { n: uneditable },
+          )
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
   });
   note(said.text, said.status);
 }

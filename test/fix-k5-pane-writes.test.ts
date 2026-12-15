@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "fs";
-import { installHost, makeSlide } from "./helpers/office-host";
+import { faults, installHost, makeSlide } from "./helpers/office-host";
 import type { FakeSlide } from "./helpers/office-host";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
@@ -549,5 +549,51 @@ describe("Same scale (deck) leaves out a chart whose config cannot be built and 
     $("same-scale").click();
     await idle("Same Scale to finish");
     expect(noteText()).toBe("Same scale applied to 2 charts (max 30).");
+  });
+});
+
+/* ─────────────── a chart that came back without its config ─────────────── */
+
+/**
+ * The renderer marks a chart it drew but could not tag `lost: "no-config"`, and
+ * that chart is no longer an SSF chart: nothing finds it again, and clicking it
+ * says so. The single-chart paths treat that as the error it is. Same Scale and
+ * the JSON batch counted it as a success and said so in green, which is how the
+ * 2026-08-06 round's four untagged charts would have read to a person.
+ */
+describe("a chart that came back without its config is not a success", () => {
+  afterEach(() => {
+    faults.refuseTagWrites = 0;
+  });
+
+  it("Same Scale says which charts lost their settings, in red", async () => {
+    await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    faults.refuseTagWrites = 1000;
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(noteText(), "charts that lost their settings were not mentioned").toMatch(/no longer editable/);
+    expect($("host-note").className, "a rescale that left charts uneditable was reported in green").toContain(
+      "status-err",
+    );
+  });
+
+  it("the JSON batch says which charts went in without their settings, in red", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    faults.refuseTagWrites = 1000;
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify([cfgOf("A", [1, 2, 3]), cfgOf("B", [4, 5, 6])]);
+    $("json-insert-batch").click();
+    await idle("the batch to finish");
+    expect(noteText(), "charts inserted without their settings were not mentioned").toMatch(/not editable/);
+    expect($("host-note").className, "a batch that left charts uneditable was reported in green").toContain(
+      "status-err",
+    );
   });
 });
