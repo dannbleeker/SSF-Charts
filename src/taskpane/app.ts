@@ -3935,9 +3935,17 @@ async function doLoadSelection() {
  * It rewrites a chart, so it takes a turn like any other write — see
  * `inWriteTurn`.
  */
-const doExplode = () => inWriteTurn(runExplode);
+const doExplode = () => {
+  // The pane as it was when Explode was PRESSED. Explode takes a write turn and
+  // can wait behind an Update for seconds, and an edit typed in that wait is the
+  // person's, not part of what Explode may replace. `render` with it, which the
+  // fingerprint leaves out (see `paneFingerprint`): ticking "Insert as picture"
+  // for the pane's own chart is a change too.
+  const pressed = { fingerprint: paneFingerprint(), render: state.renderImage };
+  return inWriteTurn(() => runExplode(pressed));
+};
 
-async function runExplode() {
+async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // The pane as it is NOW, before the first await: what the closing step compares
   // against to tell an edit typed while this ran from a pane that simply stayed put.
   const atStart = paneFingerprint();
@@ -4086,7 +4094,12 @@ async function runExplode() {
   let behind = false;
   let leftAlone = false;
   if (paneStillHolds(found.target)) behind = keepPaneThroughExplode(next, atStart, sizeAtStart, heldAtStart);
-  else if (paneStillHolds(targetAtStart) && paneFingerprint() === atStart)
+  else if (
+    paneStillHolds(targetAtStart) &&
+    paneFingerprint() === atStart &&
+    atStart === pressed.fingerprint &&
+    state.renderImage === pressed.render
+  )
     applyConfig(next.size ? { ...cfg, ...next.size } : cfg, next);
   else leftAlone = true;
   // Left alone, the banner is left as it was: it is still the cue to the exploded
@@ -4119,6 +4132,8 @@ async function runExplode() {
  * The pane's chart as text, to ask whether it changed while a write ran. `render`
  * is left out: it is the one field Explode sets itself, so a pane that is
  * otherwise as it was still compares equal once it goes from picture to shapes.
+ * Where the person may have changed it themselves, the caller compares it apart
+ * (see `doExplode`).
  * A sheet `currentConfig` cannot read answers "" rather than throwing out of an
  * action that only wanted the comparison.
  */

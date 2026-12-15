@@ -577,6 +577,63 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     expect(chartsOn(deck.slides[1])[0].cfg.title).toBe("B edited");
   });
 
+  it("leaves a pane edited after Explode was pressed, while Explode waited for its turn", async () => {
+    // Explode takes a write turn, so it can wait behind an Update. The pane it
+    // may replace is the one it was pressed over: comparing against the pane as
+    // it was when its turn BEGAN counted an edit typed in the wait as
+    // "unchanged", and handed the pane the exploded chart over it.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    typeTitle("B1");
+    $("insert").click();
+    await until("the Update of B1 to reach the renderer", () => hold.updates.length === 1);
+    userSelects(deck, "s1", deck.ids[0]);
+    $("explode").click(); // waits behind the Update
+    typeTitle("B2");
+    hold.updateGate = null;
+    slow.open();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 2, 4000);
+    await idle("Explode to finish");
+    expect(titleBox(), "Explode replaced an edit typed after it was pressed").toBe("B2");
+  });
+
+  it("leaves a pane whose picture/shapes choice changed while Explode ran", async () => {
+    // The fingerprint leaves `render` out (Explode sets it itself on the chart
+    // it explodes), so ticking "Insert as picture" for the pane's OWN chart
+    // meanwhile looked like no change, and the hand-over replaced it.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    userSelects(deck, "s1", deck.ids[0]);
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    $("explode").click();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
+    $("render-image").click();
+    hold.updateGate = null;
+    slow.open();
+    await idle("Explode to finish");
+    expect(titleBox(), "Explode replaced the pane's own chart").toBe("B");
+    expect(($("render-image") as HTMLInputElement).checked).toBe(true);
+  });
+
   it("leaves a new chart the person started in an empty pane while Explode ran", async () => {
     const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true }], ["s1"]);
     await bootPane();
