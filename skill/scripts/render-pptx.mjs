@@ -299,7 +299,10 @@ for (let i = 0; i < configs.length; i++) {
         // and nothing else, so a category holding U+000B (Shift+Enter in Word
         // and PowerPoint) went into descr raw and the slide part was not
         // well-formed XML: PowerPoint offered to repair the deck.
-        altText: xmlText(scene.desc),
+        // Line breaks first become spaces: xmlText DELETES VT and FF, which
+        // glued "North\u000bregion" into "Northregion" (the same set pptx-paint's
+        // LINE_BREAK names).
+        altText: xmlText(String(scene.desc ?? "").replace(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/g, " ")),
       });
       imageSlides++;
     } else {

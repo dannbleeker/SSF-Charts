@@ -210,7 +210,7 @@ describe('render-pptx.mjs — render:"image" mode', () => {
     // descr: slide3.xml was not well-formed, PowerPoint offered to repair the
     // deck, and the CLI reported success.
     const slide3 = await zip.file("ppt/slides/slide3.xml")!.async("string");
-    expect(slide3).toMatch(/descr="[^"]*North[^"]*region/);
+    expect(slide3, "the line break became nothing, not a space").toMatch(/descr="[^"]*North region/);
     // eslint-disable-next-line no-control-regex
     expect(slide3).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/);
   });
