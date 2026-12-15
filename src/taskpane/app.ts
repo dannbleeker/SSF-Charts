@@ -3847,12 +3847,15 @@ async function runExplode() {
   // against to tell an edit typed while this ran from a pane that simply stayed put.
   const atStart = paneFingerprint();
   const sizeAtStart = { width: state.width, height: state.height };
+  const targetAtStart = state.editTarget;
   const found = await loadChartFromSelection();
   // Whether the pane HELD this chart when Explode began, which is what makes "the
   // pane differs from how it was" mean "an edit was typed": a pane that picked the
   // chart up mid-run (Edit selected chart) differs from the chart it held before,
-  // and nothing was typed.
-  const heldAtStart = !!found && paneStillHolds(found.target);
+  // and nothing was typed. From the target read BEFORE the await above, like
+  // `atStart`: asked after it, a pick-up during this very read counted as holding
+  // the chart from the start, and the note claimed an edit nobody made.
+  const heldAtStart = !!found && sameChart(targetAtStart, found.target);
   if (!found) {
     note("Select an inserted chart first — Explode re-draws it as native shapes.", "err");
     return;

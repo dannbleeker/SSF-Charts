@@ -31,6 +31,14 @@ const hold = vi.hoisted(() => ({
   updateAnswer: undefined as undefined | (() => unknown),
   /** Every `updateChartInSlide` call, in the order the pane made it. */
   updates: [] as { target: EditTargetLike; tagData?: string; picture: boolean }[],
+  /**
+   * When set, the NEXT `loadChartFromSelection` made without a budget (Explode's,
+   * or Edit selected chart's) takes the real answer at once and then waits on
+   * this before handing it back. Later calls pass straight through.
+   */
+  selectionGate: null as null | Promise<void>,
+  /** Set once the gated read has taken its answer. */
+  selectionHeld: false,
 }));
 
 vi.mock("../src/render/powerpoint", async (importOriginal) => {
@@ -46,6 +54,18 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
       if (hold.updateGate) await hold.updateGate;
       if (hold.updateAnswer) return hold.updateAnswer();
       return (real.updateChartInSlide as (...a: unknown[]) => unknown)(scene, target, opts);
+    },
+    loadChartFromSelection: async (...args: unknown[]) => {
+      const answer = await (real.loadChartFromSelection as (...a: unknown[]) => Promise<unknown>)(...args);
+      // Not the selection banner's read, which passes its own budget and runs
+      // whenever the selection moves: only a read made with none (Explode, Edit).
+      const held = args[0] === undefined ? hold.selectionGate : null;
+      if (held) {
+        hold.selectionGate = null;
+        hold.selectionHeld = true;
+        await held;
+      }
+      return answer;
     },
   };
 });
@@ -218,6 +238,8 @@ const importConfig = (cfg: Partial<ChartConfig>) => {
 };
 
 beforeEach(() => {
+  hold.selectionGate = null;
+  hold.selectionHeld = false;
   hold.updateGate = null;
   hold.updateAnswer = undefined;
   hold.updates.length = 0;
@@ -387,6 +409,38 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     await loadSelected("A");
     hold.updateGate = null;
     slow.open();
+    await idle("Explode to finish");
+    expect(titleBox()).toBe("A");
+    expect(noteText(), "claimed an edit nobody made").toBe(
+      "Exploded to native shapes — edits now update them in place.",
+    );
+  });
+
+  it("claims no edit when the pane picked the chart up while Explode was still reading the selection", async () => {
+    // The same mistake one await earlier. Whether the pane held the chart was
+    // decided AFTER Explode's own selection read, so an Edit selected chart that
+    // landed during that read counted as holding it from the start, the closing
+    // step compared the pane against how it was (holding B), and the note said
+    // an edit was waiting.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    userSelects(deck, "s1", deck.ids[0]);
+    const slow = gate();
+    hold.selectionGate = slow.wait;
+    $("explode").click();
+    await until("Explode's selection read to take its answer", () => hold.selectionHeld);
+    await loadSelected("A");
+    slow.open();
+    // The load's own note makes the pane look idle for a moment; wait for the write.
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
     await idle("Explode to finish");
     expect(titleBox()).toBe("A");
     expect(noteText(), "claimed an edit nobody made").toBe(
