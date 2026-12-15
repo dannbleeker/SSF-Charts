@@ -680,6 +680,29 @@ describe("a sheet's formulas share one cache and answer as each would alone", ()
     expect(reads, `${reads} cell reads for ${n * 2} cells`).toBeLessThan(n * 2 * 10);
   });
 
+  it("reads a 365-column balance with interest a bounded number of times per cell", () => {
+    // =B2+(B2*0.05) names the cell before it twice, the second time a level
+    // deeper. Every hit was charged its height, so the bound grew two levels a
+    // hop while a walk alone grows one, passed the limit near column 250, and
+    // every cell after fell back to a fresh walk: n^2 again. A cell already met
+    // in the same formula is a cache hit in a walk alone too, and costs nothing.
+    const n = 365;
+    let reads = 0;
+    const bal = ["Balance", "100", ...Array.from({ length: n - 1 }, (_, k) => `=${col(k + 1)}2+(${col(k + 1)}2*0.05)`)];
+    const counted = (row: string[]) =>
+      new Proxy(row, {
+        get(target, prop, receiver) {
+          if (typeof prop === "string" && /^\d+$/.test(prop)) reads++;
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+    const cells = [header(n), counted(bal)];
+    agree([header(n), bal], "balance with interest");
+    const values = sheetToData({ cells }).series[0].values;
+    expect(values[n - 1], "set-up: the last balance should be read").not.toBeNull();
+    expect(reads, `${reads} cell reads for ${n} cells`).toBeLessThan(n * 10);
+  });
+
   // The next three are the sheets that showed the first version wrong: it took a
   // cell's height from a walk in which the cell's deep descendant was already a
   // free hit, and charged only cells an earlier formula had cached.

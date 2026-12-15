@@ -641,7 +641,7 @@ interface EvalContext {
 }
 
 /** Numeric value of a cell, following "=" formulas with cycle protection. */
-function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalContext): number {
+function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalContext, met?: Set<string>): number {
   const key = `${row},${col}`;
   // Memoised: the cycle guard is added before a descent and removed after, so a
   // formula naming the same cell twice re-walked its whole subtree twice, and a
@@ -665,10 +665,19 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
   // A HIT COSTS NOTHING TO WALK BUT IS CHARGED ITS HEIGHT, so `peak` stays an
   // upper bound on how deep this formula would go walked alone: see
   // `formulaReader`, which is what the bound is for.
+  //
+  // ONCE PER FORMULA (`met`, the cells this formula's text has already named).
+  // Walked alone, a cell named a second time in the same formula is a cache hit
+  // there too, so it reaches no deeper. Charged again, `=B2+(B2*0.05)` added
+  // two levels a hop where a walk alone adds one: past column 250 every balance
+  // fell back to a fresh walk, and the row cost n^2 again.
   const hit = ctx.memo.get(key);
   if (hit !== undefined) {
-    const reach = ctx.depth + hit.height;
-    if (reach > ctx.peak) ctx.peak = reach;
+    if (!met?.has(key)) {
+      const reach = ctx.depth + hit.height;
+      if (reach > ctx.peak) ctx.peak = reach;
+      met?.add(key);
+    }
     return hit.v;
   }
   if (ctx.visiting.has(key)) return NaN; // circular reference
@@ -695,6 +704,7 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
     v = rawCellValue(raw).n;
   }
   ctx.memo.set(key, { v, height });
+  met?.add(key);
   return v;
 }
 
@@ -759,6 +769,8 @@ export function formulaReader(cells: string[][]): (expr: string) => number | nul
 function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number | null {
   const s = expr.replace(/\s+/g, "");
   let i = 0;
+  /** The cells this formula has named so far: see `cellNumeric`. */
+  const met = new Set<string>();
 
   const ref = () => {
     const m = new RegExp(`^${REF}`).exec(s.slice(i));
@@ -769,7 +781,7 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
     const at = refCell(m[1], m[2]);
     if (!at) return null;
     i += m[0].length;
-    return cellNumeric(cells, at.row, at.col, ctx);
+    return cellNumeric(cells, at.row, at.col, ctx, met);
   };
   // A blank cell in a range is `null`, not 0: Excel's MIN/MAX/AVG ignore empty
   // cells (only SUM treats them as 0, which it still does below). Distinguish a
@@ -792,7 +804,7 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
     const cEnd = Math.min(Math.max(c1, c2), lastCol());
     for (let r = Math.max(0, Math.min(r1, r2)); r <= rEnd; r++)
       for (let c = Math.max(0, Math.min(c1, c2)); c <= cEnd; c++)
-        out.push((cells[r]?.[c] ?? "").trim() === "" ? null : cellNumeric(cells, r, c, ctx));
+        out.push((cells[r]?.[c] ?? "").trim() === "" ? null : cellNumeric(cells, r, c, ctx, met));
     return out;
   };
 
@@ -859,7 +871,7 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
           if (one && at) {
             i += one[0].length;
             const { row: rr, col: cc } = at;
-            args.push((cells[rr]?.[cc] ?? "").trim() === "" ? null : cellNumeric(cells, rr, cc, ctx));
+            args.push((cells[rr]?.[cc] ?? "").trim() === "" ? null : cellNumeric(cells, rr, cc, ctx, met));
           } else {
             args.push(expr0());
           }
