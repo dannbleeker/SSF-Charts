@@ -388,7 +388,7 @@ export const KNOWN_ISSUES = {
     "the insert's placeholder fit), each on `boundedRun` with `SELECTION_TIMEOUT_MS`, so a hang costs the budget and the " +
     "read answers null. Triaged 2026-12-15 on the title and the APIs the sweep matched.",
   7111:
-    "PowerPoint on the web: `setSelectedSlides()` leaves `context.sync()` pending, with an internal \"SlideType is none\" " +
+    'PowerPoint on the web: `setSelectedSlides()` leaves `context.sync()` pending, with an internal "SlideType is none" ' +
     "error. Open. EXPOSED, AND ALREADY BOUNDED: the product calls it in `withSlideDeselected` (looking away before an " +
     "off-screen redraw) and through `showSlide` (the scratch-slide fallback there, and `selectShape` in the harness). Every " +
     "call is on `boundedRun` — `SELECTION_TIMEOUT_MS` in `withSlideDeselected` — and a hang falls through to drawing on the " +
