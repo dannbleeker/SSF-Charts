@@ -3872,6 +3872,15 @@ describe("the style a deck carries", () => {
     expect($("host-note").textContent).toMatch(/cannot store a deck style/i);
   });
 
+  it("refuses a palette that is not a list, which no chart would draw with", async () => {
+    await bootHostPane({ deckStyle: null });
+    const before = await insertedPalette();
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ palette: "Blues" });
+    $("style-import").click();
+    expect($("host-note").textContent).toMatch(/import failed.*list of colours/i);
+    expect(await insertedPalette()).toEqual(before);
+  });
+
   it("does not put in force a style this browser would not store", async () => {
     // The import kept the style first and stored it second, so a browser that
     // refused the write (site data blocked in the Office frame, or storage full)

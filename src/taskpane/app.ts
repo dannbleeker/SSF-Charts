@@ -4363,6 +4363,11 @@ $("style-import").addEventListener("click", () => {
     // preview, written to storage and so still there after a reload, behind a
     // green "Style imported". Leaving the key out is the way to say none.
     if (parsed.palette === null) throw new Error('"palette" is null — list its colours, or leave "palette" out');
+    // And a palette that is not a list is no palette to the charts (see the
+    // engine's `dropPaletteThatIsNoList`), so "Style imported" would be untrue.
+    // `"Blues"`, the dropdown's own name for one, is the likely slip.
+    if (parsed.palette !== undefined && !Array.isArray(parsed.palette))
+      throw new Error('"palette" is a list of colours, like ["#1c5cab", "#7fb2e5"]');
     // STORED FIRST, KEPT AFTER. Kept first, a browser that refused the write
     // (site data blocked in the Office frame, or storage full) was told in red
     // that the import failed, while every chart made for the rest of the session

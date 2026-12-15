@@ -572,8 +572,8 @@ count of how many of its options are currently on.
 - **Export style / Import style**: a corporate style file (JSON: palette,
   font, negative/total colors) applied to every chart you make. Export gives you
   the style the pane is currently drawing with — which is not always your own
-  (see below). A style with `"palette": null` is refused with a message and not
-  stored; leave the key out to say "no palette".
+  (see below). A style whose `"palette"` is null or not a list of colours is
+  refused with a message and not stored; leave the key out to say "no palette".
 - **Save style to deck / Use deck style**: the same style file, stored **in the
   presentation** instead of in your browser. Your imported style follows the
   browser, so a branded deck sent to a colleague used to arrive with none of it

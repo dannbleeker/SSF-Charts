@@ -638,3 +638,42 @@ describe("a polygon with nothing to draw", () => {
     expect([...new Set(bad)], "a chart shipped a polygon with no geometry").toEqual([]);
   });
 });
+
+/**
+ * A STRING WHERE A COLOUR LIST BELONGS IS NOT A LIST OF ONE-LETTER COLOURS.
+ *
+ * `style.palette` and a series' `colors` are lists, and a string has a length
+ * and indexes, so every layout that reads `palette[i % palette.length]` painted
+ * the series "B", "l", "u" for `"palette": "Blues"` (the pane's own preset
+ * name) and "#", "1", "c" for `"palette": "#1c5cab"` (one brand colour): black
+ * in the SVG preview, grey on the slide. The sweeps above only ask that they do
+ * not throw. A list that is not a list is now no list: the default palette, and
+ * the series' own colour.
+ */
+describe("a colour list given as a string", () => {
+  const hexOnly = (cfg: ChartConfig) =>
+    (finiteNodes(buildChart(cfg).nodes) as SceneNode[])
+      .filter((n) => /^seg-/.test(n.name ?? ""))
+      .map((n) => (n as { fill?: string }).fill);
+
+  it("paints a series from the default palette, not from the letters of a string", () => {
+    for (const palette of ["Blues", "#1c5cab"]) {
+      const cfg = { ...sampleConfig("clustered"), style: { palette } } as unknown as ChartConfig;
+      const fills = hexOnly(cfg);
+      expect(fills.length, "set-up: no bars").toBeGreaterThan(0);
+      expect(
+        fills.filter((f) => !/^#[0-9a-f]{6}/i.test(f ?? "")),
+        `palette ${palette}`,
+      ).toEqual([]);
+    }
+  });
+
+  it("paints a bar with its series' colour, not a letter of a string of colours", () => {
+    const base = sampleConfig("clustered");
+    const cfg = {
+      ...base,
+      data: { ...base.data, series: base.data.series.map((s) => ({ ...s, colors: "#ff0000" })) },
+    } as unknown as ChartConfig;
+    expect(hexOnly(cfg).filter((f) => !/^#[0-9a-f]{6}/i.test(f ?? ""))).toEqual([]);
+  });
+});

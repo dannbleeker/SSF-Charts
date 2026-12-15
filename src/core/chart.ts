@@ -234,9 +234,12 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
       // does `series.map((s) => s.name).filter(Boolean)`, which drops an empty
       // name exactly as it dropped an absent one.
       const named = { ...s, name: labelText(s.name) };
-      if (named.colors) {
+      if (Array.isArray(named.colors)) {
         return { ...named, values, colors: Array.from({ length: n }, (_, c) => named.colors![c] ?? null) };
       }
+      // A list or nothing, as `style.palette` is (see `dropPaletteThatIsNoList`): a
+      // string's characters are not per-category colours.
+      if (named.colors != null) delete named.colors;
       return { ...named, values };
     });
   // `Array.isArray`, not truthiness. The guard used to be `arr ? … : arr`,
@@ -451,11 +454,16 @@ const authoredAxis = (v: unknown): "x" | "y" | undefined => (v === "x" || v === 
  * the defaults with a spread — which lets a `null` REPLACE the default palette
  * instead of leaving it, so twenty of the twenty-five kinds died on
  * `Cannot read properties of null (reading 'length')`. Dropped, the default
- * applies. A palette of the wrong type that is not null is another matter and
- * already survives (`paletteColor` answers a neutral grey for an unreadable one).
+ * applies.
+ *
+ * AND SO IS ANY PALETTE THAT IS NOT A LIST. This said a wrong-type palette
+ * already survived, `paletteColor` answering grey for it, and a dozen layouts
+ * read `palette[i % palette.length]` without it. A string has a length and
+ * indexes: `"palette": "Blues"` (the pane's own preset name) painted the series
+ * "B", "l", "u", and `"#1c5cab"` (one brand colour) painted them "#", "1", "c".
  */
-function dropNullPalette(style: Partial<ChartStyle> | undefined): Partial<ChartStyle> | undefined {
-  if (!style || typeof style !== "object" || !("palette" in style) || style.palette != null) return style;
+function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined): Partial<ChartStyle> | undefined {
+  if (!style || typeof style !== "object" || !("palette" in style) || Array.isArray(style.palette)) return style;
   const rest = { ...style };
   delete rest.palette;
   return rest;
@@ -515,7 +523,7 @@ export function normalizeConfig(cfg: ChartConfig): ChartConfig {
   // their own attributes (SVG does); none of them can put the chart back
   // where it belonged. Repaired here, once, on the way in, exactly as the
   // dimensions and the manual scale already are.
-  const style = dropNullPalette(
+  const style = dropPaletteThatIsNoList(
     cfg.style && clampFontSize(cfg.style.fontSize) !== cfg.style.fontSize
       ? { ...cfg.style, fontSize: clampFontSize(cfg.style.fontSize) }
       : cfg.style,
