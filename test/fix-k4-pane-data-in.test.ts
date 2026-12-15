@@ -680,6 +680,60 @@ describe("a sheet's formulas share one cache and answer as each would alone", ()
     expect(reads, `${reads} cell reads for ${n * 2} cells`).toBeLessThan(n * 2 * 10);
   });
 
+  // The next three are the sheets that showed the first version wrong: it took a
+  // cell's height from a walk in which the cell's deep descendant was already a
+  // free hit, and charged only cells an earlier formula had cached.
+  it("on a chain that continues from a cell first met as a cache hit", () => {
+    // Row 2: a 300-hop chain. B3 reads its end and then C3, which reads the same
+    // end; D3 onward chain on from C3, so walked alone D3+k goes 300 + k deep.
+    const n = 302;
+    const r2 = ["Year1", "1", ...Array.from({ length: 300 }, (_, k) => `=${col(k + 1)}2+1`)];
+    const end = `${col(301)}2`;
+    const r3 = ["Year2", `=${end}+C3`, `=${end}+1`, ...Array.from({ length: 299 }, (_, k) => `=${col(k + 2)}3+1`)];
+    const cells = [header(n - 1), r2, r3];
+    agree(cells, "continued chain");
+    const v = sheetToData({ cells }).series[1].values;
+    expect(v.slice(0, 3)).toEqual([603, 302, 303]);
+    expect(v.filter((x) => x == null)).toHaveLength(100);
+  });
+
+  it("on a cell that crosses the limit only through a cell cached inside another formula", () => {
+    // C2 is first evaluated inside B2's walk, after the chain's end is cached
+    // there; D2 reaches it 200 parentheses down. Alone: 200 + 1 + 400 > 500.
+    const chain = ["Chain", "1", ...Array.from({ length: 400 }, (_, k) => `=${col(k + 1)}3+1`)];
+    const end = `${col(401)}3`;
+    const row2 = ["R", `=${end}+C2`, `=${end}+1`, "=" + "(".repeat(200) + "C2" + ")".repeat(200)];
+    const cells = [header(401), [...row2, ...Array(chain.length - row2.length).fill("")], chain];
+    agree(cells, "parens over a cached cell");
+    expect(sheetToData({ cells }).series[0].values.slice(0, 3)).toEqual([803, 402, null]);
+  });
+
+  it("on a cell met twice in one formula, within a few levels of the limit", () => {
+    // B2 is 497 parentheses deep. E2 alone is 2; a cache that charged C2 again
+    // after B2 made it a gap. And the other way: with B2 498 deep, E2 alone is
+    // refused, and the 300 cells chained on it with it.
+    const deep = (n: number) => "=" + "(".repeat(n) + "1" + ")".repeat(n);
+    agree([header(4), ["R", deep(497), "=B2", "=C2", "=B2+(C2)"]], "met twice");
+    const chained = [
+      "R",
+      deep(498),
+      "=B2+D2",
+      "=B2",
+      "=D2",
+      ...Array.from({ length: 300 }, (_, k) => `=${col(k + 4)}2+1`),
+    ];
+    agree([header(chained.length - 1), chained], "refused, and chained on");
+  });
+
+  it("on a 600-row, two-column running total read down the rows", () => {
+    // B{i+1} = B{i} + 1 and C{i+1} = C{i} + B{i+1}: two chains, the second reading
+    // the first at every step. Transposed so the rows are columns of one sheet.
+    const n = 600;
+    const b = ["B", "1", ...Array.from({ length: n - 1 }, (_, k) => `=${col(k + 1)}2+1`)];
+    const c = ["C", "1", ...Array.from({ length: n - 1 }, (_, k) => `=${col(k + 1)}3+${col(k + 2)}2`)];
+    agree([header(n), b, c], "two-column running total");
+  });
+
   it("on 120 random sheets: chains, doubled references, ranges, cycles, text and bad formulas", () => {
     let seed = 7;
     const r = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;

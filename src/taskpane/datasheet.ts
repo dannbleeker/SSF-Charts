@@ -609,13 +609,13 @@ class FormulaTooDeep extends Error {}
 interface MemoEntry {
   v: number;
   /**
-   * How many levels below its own entry the walk that evaluated it went: what a
-   * walk that meets it already evaluated by ANOTHER formula is charged, so that
-   * sharing the cache does not let a chain past `MAX_NESTING` (see `cellNumeric`).
+   * At least as many levels as a walk from this cell could go below it, however
+   * much of its graph that walk finds cached: every level its own walk reached,
+   * and every cached cell it met charged at that cell's own height. An upper
+   * bound, which is all `formulaReader` needs to know an answer is the one a
+   * formula walked alone gives (see there).
    */
   height: number;
-  /** The top-level formula that evaluated (or last reached) it. */
-  walk: number;
 }
 
 /**
@@ -628,9 +628,8 @@ interface EvalContext {
   memo: Map<string, MemoEntry>;
   /** Levels in use right now — see `MAX_NESTING`. */
   depth: number;
-  /** The deepest level this pass has reached, for `MemoEntry.height`. */
+  /** The deepest level this pass could reach, cached cells charged their height. */
   peak: number;
-  walk: number;
 }
 
 /** Numeric value of a cell, following "=" formulas with cycle protection. */
@@ -655,24 +654,13 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
   // UI thread, on every keystroke, including the ones that typed the text into
   // the first cell — and so was a chain that ends in a cycle.
   //
-  // A CELL ANOTHER FORMULA EVALUATED IS CHARGED WHAT WALKING IT WOULD COST. The
-  // cache is shared across a whole sheet (`formulaReader`), because a fresh one
-  // per formula made a running total cost n^2: every cell of a 365-day cumulative
-  // row re-walked the row before it, 220ms of every keystroke. Shared and free,
-  // the cache would also have let the 600th cell of a 900-cell chain through on
-  // the back of the 599th, when walked alone it is past `MAX_NESTING` and refused.
-  // So a hit from an earlier formula costs its recorded height, which for a chain
-  // or a tree is exactly the depth a fresh walk would reach; in a graph that
-  // shares cells it is close, and the budget still holds the stack either way.
-  // Within one formula a hit stays free, as it always was.
+  // A HIT COSTS NOTHING TO WALK BUT IS CHARGED ITS HEIGHT, so `peak` stays an
+  // upper bound on how deep this formula would go walked alone: see
+  // `formulaReader`, which is what the bound is for.
   const hit = ctx.memo.get(key);
   if (hit !== undefined) {
-    if (hit.walk !== ctx.walk) {
-      const reach = ctx.depth + hit.height;
-      if (reach > MAX_NESTING) throw new FormulaTooDeep();
-      if (reach > ctx.peak) ctx.peak = reach;
-      hit.walk = ctx.walk;
-    }
+    const reach = ctx.depth + hit.height;
+    if (reach > ctx.peak) ctx.peak = reach;
     return hit.v;
   }
   if (ctx.visiting.has(key)) return NaN; // circular reference
@@ -698,7 +686,7 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
     // "n/a" in a referenced cell vanished into a computed total.
     v = rawCellValue(raw).n;
   }
-  ctx.memo.set(key, { v, height, walk: ctx.walk });
+  ctx.memo.set(key, { v, height });
   return v;
 }
 
@@ -709,29 +697,53 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
  * nested deeper than `MAX_NESTING` — never throws on the shape of the text.
  */
 export function evaluateFormula(cells: string[][], expr: string): number | null {
-  return formulaReader(cells)(expr);
+  const ctx: EvalContext = { visiting: new Set(), memo: new Map(), depth: 0, peak: 0 };
+  try {
+    return evaluateWith(cells, expr, ctx);
+  } catch (err) {
+    // The whole evaluation is refused, not just the level that ran out: a cell
+    // reached through a chain that is too deep would answer differently from a
+    // shorter one, and unwinding at once also stops the re-walk that a partial
+    // answer would invite. What it returns is what any formula it cannot read does.
+    if (err instanceof FormulaTooDeep) return null;
+    throw err;
+  }
 }
 
 /**
- * `evaluateFormula` for many formulas over one unchanging sheet: each answers as it
- * would alone, and a cell one of them has evaluated is not walked again by the
- * next (see `cellNumeric`). The reader must not outlive an edit to `cells`.
+ * `evaluateFormula` for many formulas over one unchanging sheet, answering
+ * exactly what each answers alone, without walking again what an earlier one
+ * walked. The reader must not outlive an edit to `cells`.
+ *
+ * ONE CACHE PER SHEET, because one per formula made a running total cost n^2:
+ * every cell of a 365-day cumulative row re-walked the row before it, about
+ * 200ms of every keystroke. What a shared cache cannot share is the REFUSAL: a
+ * formula walked alone is refused once it goes `MAX_NESTING` levels deep, and
+ * with the cell before it cached, the 600th cell of a 900-cell chain is two
+ * levels deep. So each walk carries an upper bound on the depth it would reach
+ * alone (`peak`, cached cells charged their `height`), and:
+ *  - a finite answer whose bound is within the limit is the lone walk's answer:
+ *    values do not depend on the path (see `cellNumeric`), and the lone walk
+ *    cannot go deeper than the bound;
+ *  - anything else, which is only ever a formula at or past the limit, is asked
+ *    again the old way, alone.
+ * The first version charged only cells another formula had cached, and took a
+ * cell's height from a walk where its deep descendant was already a free hit:
+ * hundreds of levels short, so it answered cells the lone walk refuses and
+ * refused one it answers. fix-k4-pane-data-in.test.ts holds those sheets.
  */
 export function formulaReader(cells: string[][]): (expr: string) => number | null {
   const memo = new Map<string, MemoEntry>();
-  let walk = 0;
   return (expr) => {
-    const ctx: EvalContext = { visiting: new Set(), memo, depth: 0, peak: 0, walk: ++walk };
+    const ctx: EvalContext = { visiting: new Set(), memo, depth: 0, peak: 0 };
+    let v: number | null;
     try {
-      return evaluateWith(cells, expr, ctx);
+      v = evaluateWith(cells, expr, ctx);
     } catch (err) {
-      // The whole evaluation is refused, not just the level that ran out: a cell
-      // reached through a chain that is too deep would answer differently from a
-      // shorter one, and unwinding at once also stops the re-walk that a partial
-      // answer would invite. What it returns is what any formula it cannot read does.
-      if (err instanceof FormulaTooDeep) return null;
-      throw err;
+      if (!(err instanceof FormulaTooDeep)) throw err;
+      return evaluateFormula(cells, expr);
     }
+    return v === null || ctx.peak <= MAX_NESTING ? v : evaluateFormula(cells, expr);
   };
 }
 
