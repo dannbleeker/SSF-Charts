@@ -8208,7 +8208,7 @@ async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<Sli
         async (context) => {
           const perSlide = page.map((s) => {
             const shapes = context.presentation.slides.getItemAt(s.index).shapes;
-            shapes.load("items/id");
+            shapes.load("items/id,items/type");
             return { want: s, shapes };
           });
           await context.sync();
@@ -8221,11 +8221,16 @@ async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<Sli
             return {
               want: p.want,
               seen: items.length,
-              tags: items.map((shape) => {
-                const t = shape.tags.getItemOrNullObject(CHART_TAG);
-                t.load("value");
-                return t;
-              }),
+              // Not a placeholder's: see `isPlaceholderShape`. One rejects the whole
+              // sync of a tag read addressed to it, and the page came back
+              // undetermined where it carries a chart.
+              tags: items
+                .filter((shape) => !isPlaceholderShape(shape))
+                .map((shape) => {
+                  const t = shape.tags.getItemOrNullObject(CHART_TAG);
+                  t.load("value");
+                  return t;
+                }),
             };
           });
           await context.sync();

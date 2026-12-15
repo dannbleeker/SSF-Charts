@@ -20,6 +20,7 @@ import {
   insertSceneIntoSlide,
   listChartsInDeck,
   loadChartFromSelection,
+  readAddedSlides,
   scanIsComplete,
   updateChartInSlide,
 } from "../src/render/powerpoint";
@@ -157,5 +158,24 @@ describe("a same-slide copy of an ungrouped chart, on a slide with a date placeh
     };
     await updateChartInSlide(buildChart(next), selected!.target, { tagData: JSON.stringify(next) });
     expect(original.map(look), "editing the copy rewrote the original's bars and labels").toEqual(before);
+  });
+});
+
+describe("the harness's readback of added slides, on a slide with a date placeholder", () => {
+  /**
+   * `tagPass` reads `CHART_TAG` off every top-level shape of a page of slides,
+   * and a date placeholder rejects the whole sync of any read addressed to it,
+   * so the slide came back "undetermined" (`tagRead: false`) where it carries a
+   * chart. Harness code only (the self-test, the demo deck), but the rule for
+   * every such sweep is the same: skip the placeholders.
+   */
+  it("reads a slide's chart tag past the placeholder", async () => {
+    const slide = makeSlide("s1");
+    installHost([slide]);
+    await insertSceneIntoSlide(buildChart(titled("A")), { tagData: JSON.stringify(titled("A")), slideId: "s1" });
+    slide.created.push(makeDatePlaceholder());
+    const { snapshots } = await readAddedSlides(0, 1);
+    expect(snapshots[0], "the placeholder hid the slide's chart from the readback").toMatchObject({ tagged: true });
+    expect(snapshots[0].tagRead).not.toBe(false);
   });
 });
