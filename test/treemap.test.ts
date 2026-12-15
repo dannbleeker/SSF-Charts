@@ -237,3 +237,76 @@ describe("treemap (group headers fit their group's width)", () => {
     }
   });
 });
+
+describe("treemap (tile labels fit their tiles)", () => {
+  // A tile's name was gated on its REGULAR width against `r.w - 4` and then drawn
+  // BOLD in a box `r.w - 6` wide. Bold runs 0.58em to regular's 0.54, so a name
+  // that passed the gate by a hair was drawn up to 2pt plus 7% of its own width
+  // past its box, and the tiles are packed edge to edge: at 320x200 and a 14pt
+  // chart font, "Enterprise software" was 131.1pt of bold ink in a 122.6pt box,
+  // printed 5.6pt into the "Consumer devices" tile beside it. Neither renderer
+  // clips a text box, so that ink lands on the neighbour.
+  const sales = (width: number, height: number, fontSize: number): ChartConfig =>
+    ({
+      kind: "treemap",
+      width,
+      height,
+      style: { fontSize },
+      data: {
+        categories: [
+          "Enterprise software",
+          "Consumer devices",
+          "Cloud services",
+          "Professional services",
+          "Hardware maintenance",
+          "Licensing",
+          "Training",
+          "Other",
+        ],
+        series: [{ name: "Revenue", values: [400, 220, 160, 90, 60, 30, 15, 8] }],
+      },
+      decorations: { segmentLabels: true },
+    }) as ChartConfig;
+  const labels = (nodes: SceneNode[]) =>
+    nodes.filter((n): n is TextNode => n.kind === "text" && /^tile-\d+-label$/.test(n.name ?? ""));
+  const frames: [number, number, number][] = [
+    [320, 200, 14],
+    [240, 160, 10],
+    [320, 200, 8],
+    [480, 300, 12],
+  ];
+
+  it.each(frames)("draws no tile label wider than the box it is drawn in at %ix%i, %ipt", (w, h, f) => {
+    const drawn = labels(buildChart(sales(w, h, f)).nodes);
+    expect(drawn.length, "set-up: the chart draws tile labels at all").toBeGreaterThan(0);
+    const bad = drawn
+      .filter((t) => textWidth(t.text, t.fontSize, t.bold) > t.w)
+      .map(
+        (t) => `${t.name}="${t.text}": ${textWidth(t.text, t.fontSize, t.bold).toFixed(1)}pt in ${t.w.toFixed(1)}pt`,
+      );
+    expect(bad, "a tile label is drawn wider than its box").toEqual([]);
+  });
+
+  it("a label that is only a little too wide is shrunk to fit, not dropped", () => {
+    // Every tile that carried a name still carries it: which tiles are named is
+    // not what was wrong, the size the name was drawn at was.
+    const drawn = labels(buildChart(sales(320, 200, 14)).nodes);
+    expect(
+      drawn.map((t) => t.text),
+      "both overrunning names are still drawn",
+    ).toEqual(["Enterprise software", "Consumer devices"]);
+    for (const t of drawn) {
+      expect(t.fontSize, `${t.text} is drawn smaller than 14 * 0.85`).toBeLessThan(14 * 0.85);
+      expect(t.fontSize).toBeGreaterThanOrEqual(MIN_LABEL_FS);
+    }
+  });
+
+  it("control: a label that fits is drawn exactly as before", () => {
+    const nodes = buildChart(sales(480, 300, 12)).nodes;
+    const t = labels(nodes).find((l) => l.text === "Cloud services");
+    expect(t, "set-up: the Cloud services label is drawn").toBeTruthy();
+    const tile = nodes.find((n): n is RectNode => n.kind === "rect" && n.name === "tile-2")!;
+    expect([t!.fontSize, t!.bold, t!.x, t!.y, t!.h]).toEqual([12 * 0.85, true, tile.x + 3, tile.y + 2, 12 * 1.3]);
+    expect(t!.w).toBeCloseTo(tile.w - 5, 9);
+  });
+});

@@ -76,23 +76,91 @@ function squarify<T extends { area: number; key: number }>(items: T[], rect: Rec
 }
 
 /**
- * The size a group's bold header is drawn at in a cell `room` wide: `drawnFs`
- * while the name fits, shrunk half a point at a time while it does not but never
- * below `MIN_LABEL_FS`, and ZERO — no header — when it still overruns, or when
- * there is no room at all.
+ * The size a label is drawn at in a box `room` wide: `drawnFs` while it fits,
+ * shrunk half a point at a time while it does not but never below
+ * `MIN_LABEL_FS`, and ZERO — no label — when it still overruns, or when there is
+ * no room at all. Measured in the weight it is drawn in (`bold`).
  *
- * The header used to be gated on the cell's HEIGHT only and drawn at `drawnFs`
- * whatever the width. Squarify gives a small group a tall, narrow column: a
- * 3-of-523 group at 480x300 was 4.1pt wide, and "LATAM" — 26.1pt of bold ink in
- * a box -0.9pt wide — was printed across the next group's "Americas" header.
- * Measured bold, as it is drawn; a header that fits comes back at `drawnFs`, so
- * a chart whose headers fit is laid out exactly as before.
+ * Written for the group header, which used to be gated on the cell's HEIGHT only
+ * and drawn at `drawnFs` whatever the width. Squarify gives a small group a tall,
+ * narrow column: a 3-of-523 group at 480x300 was 4.1pt wide, and "LATAM" — 26.1pt
+ * of bold ink in a box -0.9pt wide — was printed across the next group's
+ * "Americas" header. A tile's own name is fitted the same way (`tileText`). A
+ * label that fits comes back at `drawnFs`, so a chart whose labels fit is laid out
+ * exactly as before.
  */
-function groupHeaderFs(name: string, drawnFs: number, room: number): number {
-  const fits = (f: number) => textWidth(name, f, true) <= room;
+function fitFs(text: string, drawnFs: number, room: number, bold: boolean): number {
+  const fits = (f: number) => textWidth(text, f, bold) <= room;
   let f = drawnFs;
   while (f - 0.5 >= MIN_LABEL_FS && !fits(f)) f -= 0.5;
   return room > 0 && fits(f) ? f : 0;
+}
+
+/**
+ * The name and value printed inside a tile `r`, `roomH` tall below any header:
+ * the name at the top in bold, the value on the line under it.
+ *
+ * WHICH TILES CARRY A NAME IS DECIDED AS IT ALWAYS WAS — its REGULAR width at
+ * `fs * 0.85` within `r.w - 4`, and room for two lines — but the name is then
+ * drawn BOLD in a box `r.w - 6` wide, and nothing measured it there. Bold runs
+ * 0.58em to regular's 0.54, so a name that passed the gate by a hair was drawn up
+ * to 2pt plus 7% of its own width past its box, and tiles are packed edge to edge:
+ * at 320x200 and a 14pt chart font "Enterprise software" was 131.1pt of bold ink
+ * in a 122.6pt box, printed 5.6pt into the "Consumer devices" tile beside it.
+ * Neither renderer clips a text box, so that ink lands on the neighbour.
+ *
+ * The name is now fitted bold to the box it is drawn in, as a group header is
+ * (`fitFs`): shrunk while it overruns, dropped below `MIN_LABEL_FS`. The gate is
+ * kept as the rule for which tiles are named because measuring it bold instead
+ * would have DROPPED those names — at that 320x200 chart both of them, leaving a
+ * treemap with no names at all, where both fit at 10.9pt for 11.9 — and loosening
+ * it would name tiles that were correctly left bare. A name that fits comes back
+ * at `fs * 0.85`, so a chart whose names fit is drawn exactly as before.
+ */
+function tileText(
+  r: Rect,
+  text: string,
+  valText: string,
+  ink: string,
+  fs: number,
+  roomH: number,
+  top: number,
+  name: string,
+): SceneNode[] {
+  if (r.w - 4 < textWidth(text, fs * 0.85) || roomH < fs * 2.2) return [];
+  const labelFs = fitFs(text, fs * 0.85, r.w - 6, true);
+  if (labelFs === 0) return [];
+  const out: SceneNode[] = [
+    {
+      kind: "text",
+      x: r.x + 3,
+      y: top + 2,
+      w: r.w - 6,
+      h: fs * 1.3,
+      text,
+      fontSize: labelFs,
+      bold: true,
+      color: ink,
+      align: "left",
+      valign: "top",
+      name: `${name}-label`,
+    },
+  ];
+  if (roomH >= fs * 3.4)
+    out.push({
+      kind: "text",
+      x: r.x + 3,
+      y: top + fs * 1.4,
+      w: r.w - 6,
+      h: fs * 1.3,
+      text: valText,
+      fontSize: fs * 0.8,
+      color: ink,
+      align: "left",
+      valign: "top",
+      name: `${name}-value`,
+    });
+  return out;
 }
 
 /**
@@ -138,40 +206,8 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
       name,
     });
     if (!decor.segmentLabels) return;
-    const text = `${label}`;
-    const valText = formatNumber(value, fmt);
     const ink = contrastInk(fill);
-    if (r.w - 4 >= textWidth(text, fs * 0.85) && r.h - headerH >= fs * 2.2) {
-      nodes.push({
-        kind: "text",
-        x: r.x + 3,
-        y: r.y + headerH + 2,
-        w: r.w - 6,
-        h: fs * 1.3,
-        text,
-        fontSize: fs * 0.85,
-        bold: true,
-        color: ink,
-        align: "left",
-        valign: "top",
-        name: `${name}-label`,
-      });
-      if (r.h - headerH >= fs * 3.4) {
-        nodes.push({
-          kind: "text",
-          x: r.x + 3,
-          y: r.y + headerH + fs * 1.4,
-          w: r.w - 6,
-          h: fs * 1.3,
-          text: valText,
-          fontSize: fs * 0.8,
-          color: ink,
-          align: "left",
-          valign: "top",
-          name: `${name}-value`,
-        });
-      }
-    }
+    nodes.push(...tileText(r, `${label}`, formatNumber(value, fmt), ink, fs, r.h - headerH, r.y + headerH, name));
   };
 
   if (!grouped) {
@@ -229,10 +265,10 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // whole cell instead, so what a thin group has to say is its tiles, which the
       // flat path already draws that way.
       //
-      // AND ONLY IF ITS NAME FITS THE CELL'S WIDTH — see `groupHeaderFs`. A group
+      // AND ONLY IF ITS NAME FITS THE CELL'S WIDTH — see `fitFs`. A group
       // whose name does not fit even at the floor is tiled whole, the same way.
       const room = gr.w - 6;
-      const headerFs = gr.h >= headerH + 2 ? groupHeaderFs(g.name, fs * 0.9, room) : 0;
+      const headerFs = gr.h >= headerH + 2 ? fitFs(g.name, fs * 0.9, room, true) : 0;
       const headed = headerFs > 0;
       if (headed)
         nodes.push({
