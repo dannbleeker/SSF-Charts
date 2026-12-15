@@ -380,6 +380,20 @@ export const KNOWN_ISSUES = {
     "EXPOSURE ON THE DRAW: every write is one chart on one slide per sync. `updateChartsInSlides` deletes and redraws per " +
     "chart, `renderShapesChunked` batches within a slide, and the syncs that do span slides only read or write tags, which " +
     "draw nothing. A stale view after a deck-wide rescale is the same preview-versus-canvas gap as #6498. Checked 2026-12-14.",
+  7098:
+    "PowerPoint on the web: `setSelectedShapes` hangs when moving the selection to another shape. Open. NO PRODUCT " +
+    "EXPOSURE: nothing a user presses calls `setSelectedShapes` — the only callers are the harness's `selectShape` and the " +
+    "selection ladder, both bounded and both after the ladder by design (see the selection gotchas in CLAUDE.md, and " +
+    "#3083/#3698 for the same family). The product's own selection calls are READS (`getSelectedShapes` behind Edit it and " +
+    "the insert's placeholder fit), each on `boundedRun` with `SELECTION_TIMEOUT_MS`, so a hang costs the budget and the " +
+    "read answers null. Triaged 2026-12-15 on the title and the APIs the sweep matched.",
+  7111:
+    "PowerPoint on the web: `setSelectedSlides()` leaves `context.sync()` pending, with an internal \"SlideType is none\" " +
+    "error. Open. EXPOSED, AND ALREADY BOUNDED: the product calls it in `withSlideDeselected` (looking away before an " +
+    "off-screen redraw) and through `showSlide` (the scratch-slide fallback there, and `selectShape` in the harness). Every " +
+    "call is on `boundedRun` — `SELECTION_TIMEOUT_MS` in `withSlideDeselected` — and a hang falls through to drawing on the " +
+    "live canvas, which is slower and visible, not lost. This is the hang `withSlideDeselected`'s own comment records " +
+    "bounding before this issue was filed. Nothing further to do. Triaged 2026-12-15 on the title and the APIs matched.",
 };
 
 /** Lower-cased haystack for one issue. */
