@@ -3872,6 +3872,19 @@ describe("the style a deck carries", () => {
     expect($("host-note").textContent).toMatch(/cannot store a deck style/i);
   });
 
+  it("refuses a list of charts, or anything else that is not one style object", async () => {
+    await bootHostPane({ deckStyle: null });
+    const before = await insertedPalette();
+    for (const text of [JSON.stringify([{ kind: "clustered", title: "Q1" }]), "7", "null", '"Blues"']) {
+      ($("json-io") as HTMLTextAreaElement).value = text;
+      $("style-import").click();
+      expect($("host-note").textContent, text).toMatch(/import failed/i);
+      expect($("host-note").textContent, text).not.toMatch(/Cannot read/);
+    }
+    expect(localStorage.getItem("ssf-charts-style"), "stored").toBeNull();
+    expect(await insertedPalette()).toEqual(before);
+  });
+
   it("refuses a palette that is not a list, which no chart would draw with", async () => {
     await bootHostPane({ deckStyle: null });
     const before = await insertedPalette();

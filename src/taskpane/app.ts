@@ -4355,6 +4355,11 @@ $("style-export").addEventListener("click", () => {
 $("style-import").addEventListener("click", () => {
   try {
     const parsed = JSON.parse(($("json-io") as HTMLTextAreaElement).value);
+    // A style is one object. A list passed every check below (it has no `kind`),
+    // was stored, and was spread into every chart from then on as style
+    // {"0": {…the whole batch…}}: the box also takes Insert batch's list.
+    if (Array.isArray(parsed)) throw new Error("that is a list of charts — use Insert batch instead");
+    if (!parsed || typeof parsed !== "object") throw new Error('a style is an object, like {"palette": ["#1c5cab"]}');
     if (parsed.kind) throw new Error("that is a chart config — use Import instead");
     // Refused BEFORE it is kept or stored. `"palette": null` is what a serialiser
     // writes for a palette it does not have, and it is not "no palette": it
