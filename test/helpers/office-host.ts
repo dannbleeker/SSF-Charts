@@ -1141,6 +1141,14 @@ const selectionRef: FakeShape[] = [];
 let selectionWedged = false;
 /** A selection call joined the sync now being built, and it will never land. */
 let wedgeThisSync = false;
+/**
+ * Set when a batch touched a shape that will not be re-addressed by id — see
+ * `makeDatePlaceholder`. The sync carrying it rejects, whole, as the web
+ * host's does.
+ */
+let reAddressedARefuser = false;
+/** True while a collection load is populating its items, which the host does answer for a refuser. */
+let loadingCollection = false;
 /** A by-id shape lookup joined the sync now being built — see faults.refuseShapeById. */
 let refuseThisSync = false;
 
@@ -1330,6 +1338,8 @@ export function makeShape(
       this._rotation = v;
     },
     deleted: false,
+    /** See `makeDatePlaceholder`. */
+    refusesReAddressing: false,
     // The sync count at proxy creation — used to model the web host's
     // getItem(id) rewrite: a shape proxy is valid within the sync that queued
     // it plus the immediately following commit sync, and stale beyond that.
@@ -1338,6 +1348,10 @@ export function makeShape(
     // A created shape's id exists only on the host: the renderer must load()
     // it back before it can write one down (see the parts tag).
     load(props?: string) {
+      if (shape.refusesReAddressing && !loadingCollection) {
+        reAddressedARefuser = true;
+        return;
+      }
       // The host refusing to say WHERE a chart landed — `groupAndTagAll`'s
       // last-ditch "reading back where the charts landed", and only that,
       // which is why the fault is keyed on the property set it asks for.
@@ -1468,12 +1482,18 @@ export function makeShape(
           faults.refuseTagWrites--;
           throw new Error("InvalidParam passed to GetItem(id) | code=5010");
         }
+        if (shape.refusesReAddressing) {
+          reAddressedARefuser = true;
+          return;
+        }
         tagStore.set(k, v);
       },
-      getItemOrNullObject: (k: string) =>
-        makeTagProxy(tagStore, k, () => {
+      getItemOrNullObject: (k: string) => {
+        if (shape.refusesReAddressing) reAddressedARefuser = true;
+        return makeTagProxy(tagStore, k, () => {
           untracked.tags++;
-        }),
+        });
+      },
     },
     // Set by fill.setImage — the bare base64 the host received. Records what the
     // renderer actually handed over, so a test can prove the data:/image-prefix
@@ -1689,6 +1709,10 @@ function freshHandle(shape: FakeShape, override?: { id: string }): FakeShape {
               faults.refuseTagWrites--;
               throw new Error("InvalidParam passed to GetItem(id) | code=5010");
             }
+            if (target.refusesReAddressing) {
+              reAddressedARefuser = true;
+              return;
+            }
             target.tagStore.set(k, v);
           },
           getItemOrNullObject: target.tags.getItemOrNullObject,
@@ -1809,6 +1833,26 @@ function nullObjectProxy<T extends object>(found: T | undefined, kind: "slide" |
       return Reflect.get(target, prop, recv);
     },
   });
+}
+
+/**
+ * A header/footer DATE placeholder, as PowerPoint for the web has it
+ * (office-js#6237, open, its owner gone).
+ *
+ * `slide.shapes.load()` lists it like any shape, with `type` "Placeholder".
+ * What fails is addressing it again: Office.js turns an item of a loaded
+ * collection into `shapes.getItem(id)` in the next batch, and the host will not
+ * resolve this one, so ANY later read or write on it (a tag, a load) rejects
+ * the whole sync with `InvalidParam passed to GetItem(id)`. Title and subtitle
+ * placeholders read fine in this repo's archive; only the date one is reported.
+ * The web cannot add one, so a deck gets it from desktop's Header & Footer,
+ * whose "Apply to All" puts it on every slide.
+ */
+export function makeDatePlaceholder() {
+  const ph = makeShape("Placeholder", undefined, { left: 36, top: 500, width: 216, height: 29 });
+  ph.refusesReAddressing = true;
+  ph.name = "Date Placeholder 3";
+  return ph;
 }
 
 export function makeSlide(id: string) {
@@ -2111,7 +2155,14 @@ export function makeSlide(id: string) {
         // three passes, stable: after this read the creating handle still takes
         // a tag. Data readability is shared, because that is shape state; the
         // resolution is not, because that is handle state.
-        if (p?.includes("items/")) for (const s of created) freshHandle(s).load();
+        if (p?.includes("items/")) {
+          loadingCollection = true;
+          try {
+            for (const s of created) freshHandle(s).load();
+          } finally {
+            loadingCollection = false;
+          }
+        }
       },
       addGeometricShape(geo: string, box: FakeShape["box"]) {
         const s = makeShape("geometric", geo, box);
@@ -3422,6 +3473,15 @@ export function installHost(
       // number. `faults.failSyncOn` needs a sync index, which is the fragile
       // magic number this repo has been bitten by; this fires on the sync that
       // actually carries the offending call, wherever that lands.
+      if (reAddressedARefuser) {
+        reAddressedARefuser = false;
+        discard();
+        // Verbatim from office-js#6237's debugInfo.
+        throw new Error(
+          "InvalidParam passed to GetItem(id) | code=5010 | errorLocation=ShapeCollection.getItem | " +
+            'statement=var shape = shapes.getItem("6"); shape.load();',
+        );
+      }
       if (pendingSyncFailures.length) {
         const why = pendingSyncFailures.shift()!;
         pendingSyncFailures.length = 0;
@@ -3498,6 +3558,7 @@ export function installHost(
   trips.emptyDeselects = 0;
   trips.slideSelects = 0;
   trips.slideExports = 0;
+  reAddressedARefuser = false;
   trips.contexts = 0;
   untracked.shapes = 0;
   untracked.tags = 0;

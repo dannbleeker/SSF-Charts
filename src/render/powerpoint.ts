@@ -3038,7 +3038,7 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
   try {
     const reads = [...bySlide.keys()].map((slideId) => {
       const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
-      shapes.load("items/id");
+      shapes.load("items/id,items/type");
       return { slideId, shapes };
     });
     await boundedSync(context, "listing a slide whose charts name their parts");
@@ -3052,6 +3052,10 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
       for (const shape of items) {
         const id = loadedValue(() => shape.id);
         if (typeof id !== "string" || ours.has(id)) continue;
+        // Not a placeholder's: see `isPlaceholderShape`. One on the slide
+        // rejected this sync, the catch below answered "nobody else names these
+        // parts", and an edit of a Ctrl+D copy wrote over the original.
+        if (isPlaceholderShape(shape)) continue;
         const parts = shape.tags.getItemOrNullObject(CHART_PARTS_TAG);
         parts.load("value");
         asked.push({ slideId, id, parts });
@@ -4693,6 +4697,28 @@ function isGroupShape(shape: PowerPoint.Shape): boolean {
   return String(loadedValue(() => (shape as unknown as { type?: string }).type) ?? "").toLowerCase() === "group";
 }
 
+/**
+ * A slide placeholder, which a sweep over every shape on a slide must not
+ * address again.
+ *
+ * office-js#6237 (open; Microsoft said on 2026-08-31 that its owner has left):
+ * on PowerPoint for the web, a slide carrying a header/footer DATE placeholder
+ * lists it in `slide.shapes.load()` like any shape, and then rejects ANY later
+ * call addressed to it (a tag read, a load) with `InvalidParam passed to
+ * GetItem(id)`, because Office.js re-addresses a collection item as
+ * `shapes.getItem(id)` and the host will not resolve that one. The whole sync
+ * goes with it. Header & Footer's "Apply to All" puts one on every slide.
+ *
+ * Skipping every placeholder, not only the date one, is safe because this
+ * add-in never tags a placeholder: every tag it writes goes onto a shape it
+ * drew (addGeometricShape, addTextBox, addLine, addGroup), and a picture chart
+ * is a geometric shape with an image fill. The type is in every spec these
+ * sweeps load, so the test costs nothing.
+ */
+function isPlaceholderShape(shape: PowerPoint.Shape): boolean {
+  return String(loadedValue(() => (shape as unknown as { type?: string }).type) ?? "").toLowerCase() === "placeholder";
+}
+
 /** How many groups-inside-groups the scan follows before it calls the rest unknown. */
 const NESTED_GROUP_DEPTH = 3;
 
@@ -4911,7 +4937,12 @@ async function readChartsPage(
           ...(typeof n === "number" ? { count: n } : {}),
         });
       }
-      for (const shape of shapes) lookups.push({ slideId, slide: index + 1, shape, ...chartTagsOf(shape) });
+      // Not a placeholder's tags: see `isPlaceholderShape`. A date placeholder
+      // rejected this page's whole tag sync, so the page was counted unread,
+      // the scan was never complete, and deck-wide Same Scale refused with
+      // "Try again" on a deck where trying again could never work.
+      for (const shape of shapes)
+        if (!isPlaceholderShape(shape)) lookups.push({ slideId, slide: index + 1, shape, ...chartTagsOf(shape) });
     }
     // THE SECOND SYNC OF THE PAGE, and the heavier one: it settles a tag read
     // per shape rather than per slide, so its payload grows with what the deck

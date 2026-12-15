@@ -324,17 +324,20 @@ export const KNOWN_ISSUES = {
     "`Presentation.insertSlidesFromBase64`, a different method on a different host, and stores nothing in document " +
     "settings. Same shape of false positive as #4988, recorded for the same reason.",
   6237:
-    "Loading the tags of a DATE PLACEHOLDER throws `InvalidParam passed to GetItem(id)` on PowerPoint for the web. Open. " +
-    "POSSIBLY EXPOSED, NOT MEASURED, and the one entry in this batch that is not a no-exposure. `chartTagsOf` queues three " +
-    "`shape.tags.getItemOrNullObject(...)` reads for EVERY shape of every slide in a deck-scan page (`readChartsPage`, `READBACK_PAGE` " +
-    "slides per sync), and a real deck's slides carry date, footer and slide-number placeholders. If the report holds on this host, " +
-    "that page's tag sync rejects as a whole. The damage is contained and disclosed rather than silent: the page is counted in " +
-    "`unread` and traced as `a page did not come back`, so Same Scale skips the charts on up to 20 slides and says so. The " +
-    "selection read (`listChartsInSelection`, `getSelectionBounds`) goes through the same tag read. What nobody here knows is " +
-    "whether the host answers a placeholder's tags at all, because the test decks never had placeholders. The thread was NOT read " +
-    "(the tracker is out of reach of an agent session), so this is a reading of the title. NEXT STEP is a host-probe question, " +
-    "not more reasoning: read the three tags on a date, a footer and a slide-number placeholder of a deck that has them, on the " +
-    "web, twice. Triaged 2026-12-14.",
+    "Any per-shape read of a slide carrying a header/footer DATE placeholder fails on PowerPoint for the web with " +
+    "`InvalidParam passed to GetItem(id)` (5010). The thread's debugInfo puts it at `ShapeCollection.getItem`: Office.js " +
+    "re-addresses a listed shape as `shapes.getItem(id)` and the host will not resolve the placeholder, so the whole sync " +
+    "fails, while `slide.shapes.load()` itself succeeds and lists it. Open; Microsoft said on 2026-08-31 its owner has " +
+    "left. Title and subtitle placeholders read fine in this repo's archive; footer and slide number are untested. The " +
+    "2026-12-14 entry said Same Scale would SKIP the charts on such a page; it REFUSED: the page's tag sync rejected, " +
+    "the page counted unread, `scanIsComplete` was false, and deck-wide Same Scale said 'Try again', which could never " +
+    "work while the placeholder stood (Header & Footer's Apply to All puts it on every slide). It also missed " +
+    "`partsNamedByAnotherChart`, whose sweep lost its sync the same way and answered 'nobody else names these parts', so " +
+    "an edit of a Ctrl+D copy of an ungrouped chart wrote over the original. FIXED 2026-12-15: both sweeps skip shapes " +
+    "of type Placeholder (`isPlaceholderShape`), safe because the add-in never tags a placeholder; the fake host models " +
+    "the refusal (`makeDatePlaceholder`) and test/date-placeholder.test.ts failed without the skip. Selection reads fail " +
+    "only if the placeholder itself is selected. NEXT STEP: the thread's repro on the web (add the date on desktop, open " +
+    "the deck on the web, run deck-wide Same Scale). Thread read 2026-12-15.",
   6195:
     "`Table.mergeCells` and `TableCell.resize` behave unlike the documentation. Closed. NO EXPOSURE: `addTable`, `mergeCells` and " +
     "`TableCell` appear zero times in `src/`; the `table` element is drawn from native shapes (see #6130). Checked 2026-12-14.",

@@ -1383,6 +1383,13 @@ point label the name has taken the room from` measured 120x90, where the name
   answering, seen live eight times that morning) made every Insert sit for a
   minute and a half before drawing. Any new caller of `showSlide` on a path a
   user waits on passes the selection budget; only the harness waits longer.
+- **A sweep that reads a tag off every shape on a slide skips placeholders.** On
+  the web a header/footer DATE placeholder is listed by `slide.shapes.load()`
+  and then rejects any call addressed to it, taking the whole sync with it
+  (office-js#6237). The add-in never tags a placeholder, so `isPlaceholderShape`
+  is a free filter; `readChartsPage` and `partsNamedByAnotherChart` use it, and
+  a new sweep over a slide's shapes must too. `makeDatePlaceholder` in the fake
+  host fails the sync the same way.
 - **Anything that calls `setSelectedShapes` must run after the ladder.** That
   call wedges the web host's whole selection subsystem, so the ladder
   (`which selection call wedges the host`) has to be the FIRST such call in a
