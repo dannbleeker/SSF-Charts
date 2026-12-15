@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { contrastInk, polar, textWidth, type SceneNode } from "../scene";
+import { clipTextToFrame, contrastInk, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { authoredDecimals, formatNumber, resolveFormat, segmentLabel } from "../format";
 import { MIN_LABEL_FS, footnoteH, titleHeight, titleNode, titleInkBottom } from "./frame";
@@ -112,6 +112,101 @@ function breakoutLabelSizes(
     if (size[j] !== null) kept.push({ j, cy });
   });
   return size;
+}
+
+/** An outside ring label as drawn, with what it takes to draw it again smaller. */
+interface RingLabel {
+  node: TextNode;
+  /** The whole label, before it was clipped to `room`. */
+  text: string;
+  rightHalf: boolean;
+  /** The point on the ring it runs away from, and the middle of its box. */
+  px: number;
+  cy: number;
+  room: number;
+  /** The slice's value: of two labels that cannot both stay, the smaller share's goes. */
+  v: number;
+}
+
+/**
+ * Every outside label checked against its neighbours WHERE IT IS DRAWN, and the
+ * scene without the ones that had to go.
+ *
+ * WHY THIS EXISTS. `outsideFs` budgets each label from an anchor on the FULL
+ * radius, round the un-moved centre. Two things draw a label somewhere else. A
+ * variable-radius slice is drawn at its own radius, anywhere from half of `r` to
+ * all of it, and its label goes with it; an exploded slice is pushed out along
+ * its own midline, and so is its label. So labels the budget judged clear could
+ * meet: "Cat 6 1%" and "Cat 7 7%" on a 480x300 variable-radius pie were 3pt
+ * apart and shared 22pt² of ink, and an exploded slice's label on an ordinary
+ * pie landed 58pt² into its neighbour's.
+ *
+ * Measured on the drawn INK and in both directions, because at different radii
+ * two labels on the same side can sit level and still be a label's width apart
+ * — a check on height alone would shrink names that were never in each other's
+ * way. Only a pair whose ink actually meets is touched, so every chart the
+ * budget already got right is byte-identical, including the ones where it was
+ * stricter than it needed to be.
+ *
+ * The remedy is the budget's own — SHRINK, THEN DROP, nothing moves — in the
+ * sunburst's form, the same as the breakout bar's (`breakoutLabelSizes`): the
+ * pair is shrunk to the height between their centres, and where that is below
+ * the floor ONE goes, the smaller share's, and its leader line with it. The
+ * leader is `leader-` with the label's own suffix. Shrinking only ever takes ink
+ * away, so a pair once cleared stays clear and the passes end; a re-clip at the
+ * smaller size can show a few more letters, which is why it is checked again.
+ *
+ * AS THE FRAME CLIP WILL LEAVE IT, which is not always as it leaves here. The
+ * label's own room has a floor of `fs`, so on a narrow chart a label can run past
+ * the frame, and `clipTextToFrame` then shortens it or empties it. Measured
+ * before that, a 60x300 pie had pairs that met in this function and not on the
+ * slide — and shrinking one of them let the clip keep a "C…" it had always
+ * dropped. So each label is measured through that same clip, and one it empties
+ * takes no part: it is not drawn, so it is in nobody's way.
+ */
+function clearDrawnRingLabels(nodes: SceneNode[], labels: RingLabel[], width: number): SceneNode[] {
+  const ink = (l: RingLabel) => {
+    const t = clipTextToFrame([{ ...l.node }], width)[0];
+    if (!t) return null;
+    const w = textWidth(t.text, t.fontSize);
+    const x = t.align === "right" ? t.x + t.w - w : t.x;
+    const mid = t.y + t.h / 2;
+    return { x0: x, x1: x + w, y0: mid - t.fontSize * INK_UP, y1: mid + t.fontSize * INK_DOWN };
+  };
+  const meet = (a: RingLabel, b: RingLabel) => {
+    const p = ink(a);
+    const q = ink(b);
+    if (!p || !q) return false;
+    return Math.min(p.x1, q.x1) > Math.max(p.x0, q.x0) && Math.min(p.y1, q.y1) > Math.max(p.y0, q.y0);
+  };
+  const gone = new Set<RingLabel>();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let i = 0; i < labels.length; i++)
+      for (let j = i + 1; j < labels.length; j++) {
+        const [a, b] = [labels[i], labels[j]];
+        if (gone.has(a) || gone.has(b) || a.rightHalf !== b.rightHalf || !meet(a, b)) continue;
+        changed = true;
+        const fit = (Math.abs(a.cy - b.cy) / (INK_UP + INK_DOWN)) * SNUG;
+        if (fit < MIN_LABEL_FS) {
+          gone.add(a.v < b.v ? a : b);
+          continue;
+        }
+        for (const l of [a, b]) {
+          if (l.node.fontSize <= fit) continue;
+          // Re-clipped at the new size, as the sunburst does: a smaller font
+          // fits more of the name into the same room. Re-anchored from the ring
+          // point, because a right-aligned box's x is `px - w`.
+          const text = clipToWidth(l.text, fit, l.room);
+          const w = textWidth(text, fit) + 4;
+          Object.assign(l.node, { x: l.rightHalf ? l.px : l.px - w, y: l.cy - fit * 0.75, w, h: fit * 1.5, text });
+          l.node.fontSize = fit;
+        }
+      }
+  }
+  if (!gone.size) return nodes;
+  const names = new Set([...gone].flatMap((l) => [l.node.name, l.node.name?.replace(/^label-/, "leader-")]));
+  return nodes.filter((n) => !names.has(n.name));
 }
 
 export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
@@ -308,6 +403,12 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
    * Compared on the SAME SIDE only. Left and right labels are separated by the
    * whole pie horizontally and never collide however close their anchors sit in
    * y — comparing across would drop labels that were never in each other's way.
+   *
+   * AN ESTIMATE, judged from the full radius round the un-moved centre — which
+   * is where every label is drawn unless its slice is exploded or the pie has a
+   * variable radius. For those two the labels are checked again once they are
+   * drawn, by `clearDrawnRingLabels` at the end of this function; the budget is
+   * left as it is so that a chart it already got right does not move.
    */
   const outsideFs: (number | null)[] = (() => {
     if (!outerLabelsFit) return slices.map(() => null);
@@ -334,6 +435,7 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
 
   let angle = hasBreakout ? 90 + ((otherSum / denom) * 360) / 2 : 0;
   let otherStart = 0;
+  const ringLabels: RingLabel[] = [];
   slices.forEach(({ v, c }, sliceIndex) => {
     const span = (v / denom) * 360;
     if (span <= 0) return;
@@ -426,7 +528,7 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
             name: other ? "leader-other" : `leader-${c}`,
           });
         }
-        nodes.push({
+        const node: TextNode = {
           kind: "text",
           x: inside ? p.x - w / 2 : rightHalf ? p.x : p.x - w,
           y: p.y - lf * 0.75,
@@ -441,7 +543,10 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
           align: inside ? "center" : rightHalf ? "left" : "right",
           valign: "middle",
           name: other ? "label-other" : `label-${c}`,
-        });
+        };
+        nodes.push(node);
+        // Checked again where it is drawn — see `clearDrawnRingLabels`.
+        if (!inside) ringLabels.push({ node, text: label, rightHalf, px: p.x, cy: p.y, room, v });
       }
     }
     angle += span;
@@ -561,7 +666,7 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   }
 
   return {
-    nodes,
+    nodes: clearDrawnRingLabels(nodes, ringLabels, cfg.width),
     anchors: {
       categoryX: values.map(() => cx),
       categoryWidth: values.map(() => r),

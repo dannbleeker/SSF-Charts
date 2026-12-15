@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
+import { textWidth } from "../src/core/scene";
 import type { TextNode } from "../src/core/scene";
 
 /**
@@ -84,5 +85,109 @@ describe("a pie with more labels than ring", () => {
     // still shows all 24 shares — only the crowded names go.
     const wedges = buildChart(pie(24)).nodes.filter((n) => n.kind === "wedge");
     expect(wedges.length).toBe(24);
+  });
+});
+
+/**
+ * The text a label actually prints, not its box: the model the overlap and frame
+ * sweeps measure with (`inkBox` in `frame-fit.test.ts`).
+ */
+const inkOf = (t: TextNode) => {
+  const w = textWidth(t.text, t.fontSize, t.bold);
+  const x = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
+  const base = t.y + t.h / 2 + t.fontSize * 0.36;
+  return { x0: x, y0: base - t.fontSize * 0.8, x1: x + w, y1: base + t.fontSize * 0.21 };
+};
+
+const inkClashes = (labels: TextNode[]): string[] => {
+  const out: string[] = [];
+  for (let i = 0; i < labels.length; i++)
+    for (let j = i + 1; j < labels.length; j++) {
+      const a = inkOf(labels[i]);
+      const b = inkOf(labels[j]);
+      const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+      const h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      if (w > 0 && h > 0) out.push(`${labels[i].name} / ${labels[j].name}: ${(w * h).toFixed(0)}pt²`);
+    }
+  return out;
+};
+
+describe("outside labels measured where they are drawn", () => {
+  /**
+   * Found by the kinds hunt of 2026-12-15. The neighbour budget above judges
+   * every label from an anchor on the FULL radius, but a variable-radius slice
+   * is drawn at its own radius — anywhere from half of it to all of it — and its
+   * label goes with it. Two labels the budget judged clear sat 3pt apart:
+   * "Cat 6 1%" and "Cat 7 7%" shared 22pt² of ink.
+   */
+  const varR: ChartConfig = {
+    kind: "pie",
+    width: 480,
+    height: 300,
+    title: "Revenue by segment",
+    data: {
+      categories: ["Cat 0", "Cat 1", "Cat 2", "Cat 3", "Cat 4", "Cat 5", "Cat 6", "Cat 7"],
+      series: [
+        { name: "A", values: [97, 27.5, 45.2, 70.9, 90.6, 15.4, 2.6, 25.1] },
+        { name: "B", values: [4.2, 98.8, 41.5, 73.1, 47.6, 82.4, 88.1, 78] },
+      ],
+    },
+    pie: { variableRadius: true },
+  };
+
+  it("prints no label through another on a variable-radius pie", () => {
+    const s = buildChart(varR);
+    const radii = new Set(s.nodes.filter((n) => n.kind === "wedge").map((n) => (n as { r: number }).r));
+    expect(radii.size, "set-up: the slices share one radius, so this is not a variable-radius pie").toBeGreaterThan(1);
+    const labels = labelsOf(varR);
+    expect(labels.length, "set-up: fewer than two labels, so nothing can clash").toBeGreaterThan(1);
+    expect(inkClashes(labels), "outside labels print through each other").toEqual([]);
+  });
+
+  it("prints no label through another when a slice is exploded", () => {
+    // The same mistake on an ordinary pie: an exploded slice and its label move
+    // out by 8% of the radius along its midline, and the budget measured the
+    // label where it would have been. "Cat 3 3%" landed 58pt² into "Cat 4 2%".
+    const exploded: ChartConfig = {
+      kind: "pie",
+      width: 480,
+      height: 300,
+      title: "Revenue by segment",
+      data: {
+        categories: Array.from({ length: 13 }, (_, i) => (i % 3 === 2 ? `Category number ${i}` : `Cat ${i}`)),
+        series: [{ name: "A", values: [82.3, 76.5, 22.5, 15.4, 8.5, 24.5, 34.5, 47.8, 49.5, 6.3, 32.6, 62.5, 90.6] }],
+      },
+      pie: { explode: [0, 1, 3] },
+    };
+    const labels = labelsOf(exploded);
+    expect(labels.length, "set-up: fewer than two labels, so nothing can clash").toBeGreaterThan(1);
+    expect(inkClashes(labels), "an exploded slice's label prints through its neighbour's").toEqual([]);
+  });
+
+  it("takes a dropped label's leader line with it", () => {
+    // A leader is a pointer to a name; one pointing at nothing is a stray line.
+    const names = new Set(buildChart(varR).nodes.map((n) => n.name ?? ""));
+    for (const n of names) {
+      if (n.startsWith("leader-")) expect(names.has(n.replace("leader-", "label-")), `${n} names no label`).toBe(true);
+    }
+  });
+
+  it("leaves a variable-radius pie whose labels already clear exactly as it was", () => {
+    // Three wide slices: every label has room at its own radius, so none is
+    // shrunk or dropped by the check and each keeps the ring's own size.
+    const roomy: ChartConfig = {
+      kind: "pie",
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["A", "B", "C"],
+        series: [
+          { name: "Share", values: [50, 30, 20] },
+          { name: "Radius", values: [20, 80, 50] },
+        ],
+      },
+    };
+    const labels = labelsOf(roomy);
+    expect(labels.map((l) => l.fontSize)).toEqual([10, 10, 10]);
   });
 });
