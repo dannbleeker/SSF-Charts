@@ -641,3 +641,55 @@ describe("a size typed while an Update ran survives the size the slide kept", ()
     expect(($("chart-h") as HTMLInputElement).value).toBe("338");
   });
 });
+
+/**
+ * The same rule at Same Scale's door. `followRescale` says only the scale is
+ * taken over, because the pane may hold edits the slide has not seen, and then
+ * adopted the kept size whenever the rescale redrew a resized chart, over a width
+ * the person had typed and not pushed.
+ */
+describe("a size the pane holds and has not pushed survives Same Scale's kept size", () => {
+  /** The real batch, with the pane's chart answered as kept at 520 x 338. */
+  const keptAt520 = async (items: { target: unknown }[], real: (items: unknown[]) => Promise<unknown[]>) => {
+    const r = (await real(items)) as unknown[] & { perItem: (Record<string, unknown> | null)[] };
+    const i = r.perItem.findIndex((t) => t?.slideId === "s1");
+    expect(i, "set-up: the pane's chart was not in the batch's answer").toBeGreaterThanOrEqual(0);
+    r.perItem[i] = { ...r.perItem[i], size: { width: 520, height: 338 } };
+    return r;
+  };
+
+  async function twoCharts() {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    return deck;
+  }
+
+  it("keeps a width typed before Same Scale", async () => {
+    await twoCharts();
+    const w = $("chart-w") as HTMLInputElement;
+    w.value = "700";
+    w.dispatchEvent(new Event("input", { bubbles: true }));
+    hold.batchAnswer = keptAt520;
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(noteText()).toMatch(/Same scale applied to 2 charts/);
+    expect(w.value, "Same Scale replaced a width the pane had not pushed yet").toBe("700");
+  });
+
+  it("still takes the kept size when the pane held the slide's size", async () => {
+    await twoCharts();
+    hold.batchAnswer = keptAt520;
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(($("chart-w") as HTMLInputElement).value).toBe("520");
+    expect(($("chart-h") as HTMLInputElement).value).toBe("338");
+  });
+});

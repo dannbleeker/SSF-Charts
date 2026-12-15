@@ -3795,7 +3795,16 @@ function followRescale(rescaled: { target: EditTarget; cfg: ChartConfig }[], app
   renderOptions();
   // The pane is learning what the slide now shows, not editing it: drawn, but
   // not pushed back by Auto-update. (`adoptKeptSize` draws too, at the size.)
-  if (back.size) adoptKeptSize(back);
+  //
+  // The kept size only over a pane whose size is the one this rescale drew from,
+  // the slide's own. A different one is a size the person typed and has not
+  // pushed, before Same Scale or while it ran, and "only the scale is taken over"
+  // above is the promise that it survives. Same rule as `runInsert` and Explode.
+  const drewAt = rescaled[i].cfg;
+  const paneHeldSlideSize =
+    state.width === clampDim(drewAt.width, DEFAULT_SIZE.width) &&
+    state.height === clampDim(drewAt.height, DEFAULT_SIZE.height);
+  if (back.size && paneHeldSlideSize) adoptKeptSize(back);
   else drawPreview();
 }
 
