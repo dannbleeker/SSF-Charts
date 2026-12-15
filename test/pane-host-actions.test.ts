@@ -3907,6 +3907,32 @@ describe("the style a deck carries", () => {
     expect($("host-note").textContent).toMatch(/travels with the file/i);
   });
 
+  it("draws, after saving, with what the deck holds, and names what it does not", async () => {
+    // A deck style holds palette, fonts, negative and neutral. The pane kept
+    // drawing with the whole style it saved, so the session exported keys the
+    // deck did not hold, and a reload (the deck wins) changed the person's
+    // charts without a word.
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ palette: ["#22aa33"], background: "#000000" });
+    $("style-import").click();
+    $("style-to-deck").click();
+    await settle();
+    expect($("host-note").textContent).toMatch(/travels with the file.*background/i);
+    host.calls.insertScene = [];
+    $("insert").click();
+    await settle();
+    const tag = (host.calls.insertScene[0] as { tagData?: string }).tagData ?? "{}";
+    expect((JSON.parse(tag) as ChartConfig).style).toEqual({ palette: ["#22aa33"] });
+  });
+
+  it("does not replace the deck's style with one that holds nothing a deck can", async () => {
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ background: "#000000" });
+    $("style-import").click();
+    $("style-to-deck").click();
+    await settle();
+    expect($("host-note").textContent).toMatch(/nothing to save/i);
+    expect(host.deckStyleWrites).toEqual([]);
+  });
+
   it("says the deck was NOT updated on a host that cannot store one", async () => {
     host.deckStyleWritable = false;
     ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ palette: ["#22aa33"] });

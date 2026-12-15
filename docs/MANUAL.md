@@ -590,6 +590,10 @@ count of how many of its options are currently on.
   - With no style in force (none imported, and none read from the deck) there is
     nothing to save, and **Save style to deck** says so. It never clears a
     style the deck already carries.
+  - A deck style holds the palette, the fonts and the negative and neutral
+    colours, and nothing else. Saving one that also sets, say, a background
+    says which keys were left out, and the pane draws without them from then
+    on, as it will after a reload. A style with none of those keys is not saved.
   - Chart *data* is unaffected: each chart's config stays in its own shape tag,
     which is what lets a chart survive copy/paste into another deck.
 - **Templates** — the dropdown groups built-in **Starters** (polished, ready-to-

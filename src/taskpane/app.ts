@@ -2,7 +2,13 @@ import { buildChart, clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
 import { worthOwnSlide, offerSentence, insertOutcomeSentence } from "../core/insert-cost";
 import { DEFAULT_DECOR, PALETTES } from "../core/style";
 import type { ChartConfig, ChartKind, Decorations, Series } from "../core/types";
-import { resolveStyleFile, isEmptyStyle, type DeckStyle, type StylePreference } from "../core/deck-style";
+import {
+  resolveStyleFile,
+  isEmptyStyle,
+  normalizeDeckStyle,
+  type DeckStyle,
+  type StylePreference,
+} from "../core/deck-style";
 import { CHART_KINDS, sampleConfig } from "../core/samples";
 import { sceneToSvg } from "../render/svg";
 import {
@@ -4429,14 +4435,40 @@ $("style-to-deck").addEventListener("click", async () => {
     note("Nothing to save — no style is in force in this pane. Import one first.", "err");
     return;
   }
-  const ok = await writeDeckStyle(style);
+  // WHAT THE DECK HOLDS, which is less than a browser style can carry: palette,
+  // fonts, negative and neutral (see `normalizeDeckStyle`). A style with none of
+  // those would have replaced the deck's own with an empty one, under "saved".
+  const held = normalizeDeckStyle(style);
+  const dropped = Object.keys(style).filter((k) => !(k in held));
+  if (isEmptyStyle(held)) {
+    note(
+      "Nothing to save — a deck style holds a palette, fonts and the negative and neutral colours, and the style in force has none of them.",
+      "err",
+    );
+    return;
+  }
+  const ok = await writeDeckStyle(held);
   if (!ok) {
     note("This host cannot store a deck style (needs PowerPoint API 1.7).", "err");
     return;
   }
-  deckStyle = style;
+  // And the pane draws with what was saved. It kept the whole style in force, so
+  // the session exported keys the deck did not hold, and a reload, where the
+  // deck wins, changed the person's charts without a word.
+  deckStyle = held;
   stylePrefer = "deck";
-  note("Style saved into this deck — it travels with the file.", "ok");
+  // Drawn, not rendered: saving is not an edit of the chart that is open, and
+  // renderPreview would arm Auto-update to push it.
+  if (dropped.length) drawPreview();
+  if (dropped.length)
+    note(
+      "Style saved into this deck — it travels with the file. A deck style cannot hold {keys}, so they are left out.",
+      "ok",
+      {
+        keys: dropped.join(", "),
+      },
+    );
+  else note("Style saved into this deck — it travels with the file.", "ok");
 });
 
 // Host-only, like "Use deck theme" beside the palette: outside PowerPoint there
