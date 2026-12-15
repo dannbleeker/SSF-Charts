@@ -43,10 +43,10 @@ jobs:
       # is also invisible to every local reproduction, because a working clone
       # has the history: chasing this on a laptop finds a different failure and
       # invites you to believe it is the same one.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -146,7 +146,7 @@ jobs:
       # answers, and the console summary above gives the first line only.
       - name: Keep the run reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: flake-run-reports
           path: /tmp/run-*.json
@@ -181,8 +181,8 @@ jobs:
   published-install:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -246,10 +246,10 @@ jobs:
       # unexplained: either the sandbox still reached the real repo's git, or
       # the run stopped at the first failure it met. A deep clone costs seconds
       # and removes the question; leaving it costs a Monday to ask again.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -332,7 +332,7 @@ jobs:
           else
             gh issue create --title "$title" --body-file /tmp/mutants.md
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: mutation-report

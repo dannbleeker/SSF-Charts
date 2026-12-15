@@ -7,7 +7,13 @@ releases are in the git history and on the [releases page][releases]; there was
 no changelog before this one, and inventing entries for 451 commits after the
 fact would produce a document nobody could trust.
 
-## Unreleased
+## 0.7.0 — 2026-12-15
+
+**Re-install the manifest to pick up its new wording.** Both prod manifests
+changed text only: the PowerPoint store description now says the densest
+layouts arrive as a re-editable picture on the web, and the Excel getting-started
+string describes Generate from selection. Requirements and permissions are
+unchanged; the charts and the pane update without a re-install, as always.
 
 **123 defects from two read-only bug hunts, fixed.** Every one was reproduced
 before it was touched and every fix carries a test that fails without it. This
