@@ -3875,7 +3875,22 @@ async function runExplode() {
       tagData: JSON.stringify(cfg),
       ...(deselected ? { shapesPerSync: OFFSCREEN_BATCH } : {}),
     }),
-  );
+  ).catch(async (err: unknown) => {
+    // A THROW AFTER THE PICTURE'S DELETE leaves what the committed batches drew,
+    // untagged, so nothing can find it again. The Update path sweeps that and
+    // lets go of the dead target (`updateChartResilient`, `runInsert`), and so
+    // does Same Scale; Explode called the renderer bare and did neither, so a
+    // stall or a Stop left the debris on the slide while the note said the chart
+    // was "removed" and the button offered to Update a picture that was gone. No
+    // slide-swap or picture ladder: Explode was asked for shapes. A throw WITHOUT
+    // wreckage is a host that refused before touching the chart.
+    const w = wreckageOf(err);
+    if (w) {
+      if (w.strayIds.length) await deleteShapesById(w.slideId, w.strayIds);
+      dropTarget(found.target);
+    }
+    throw err;
+  });
   if (!next) {
     // The picture is gone from the slide. Only clear the pane's edit target if
     // it was pointing at this same chart — Explode works on the selection. Same

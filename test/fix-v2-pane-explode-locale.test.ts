@@ -486,6 +486,68 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
   });
 });
 
+/**
+ * An Explode that stops after the picture is gone.
+ *
+ * Explode is the one write that called `updateChartInSlide` bare. The update
+ * deletes the picture and commits that before it draws, so a stall or a Stop
+ * after that point carries wreckage: the shapes the committed batches drew. The
+ * Update path sweeps them and lets go of the dead target; Same Scale does too.
+ * Explode did neither, so the half-drawn shapes stayed on the slide, untagged
+ * (nothing could find them again), the note said the chart was "removed", and
+ * the button kept offering to Update a picture that no longer existed.
+ */
+describe("Explode that stops after the picture is gone", () => {
+  const big = (title: string) =>
+    cfgOf(
+      title,
+      Array.from({ length: 30 }, (_, i) => (i % 7) + 1),
+    );
+  const live = (s: FakeSlide) => s.created.filter((x) => !x.deleted);
+
+  async function stoppedExplode(when: "after-first-batch" | "after-delete-before-draw") {
+    const deck = await deckWith([{ slide: "s1", cfg: big("A"), picture: true }], ["s1", "s2"]);
+    const [s1] = deck.slides;
+    const picture = s1.created.find((s) => s.id === deck.ids[0])!;
+    await bootPane();
+    userSelects(deck, "s1", deck.ids[0]);
+    await loadSelected("A");
+
+    const ctx = deck.ctx as unknown as { sync: (...a: unknown[]) => Promise<unknown> };
+    const origSync = ctx.sync.bind(ctx);
+    let pressedWith: number | null = null;
+    ctx.sync = async (...args: unknown[]) => {
+      const r = await origSync(...args);
+      if (pressedWith === null && picture.deleted) {
+        const n = live(s1).length;
+        if (when === "after-first-batch" ? n > 0 : n === 0) {
+          pressedWith = n;
+          ($("status-stop") as HTMLButtonElement).click();
+        }
+      }
+      return r;
+    };
+    $("explode").click();
+    await idle("the stopped Explode to settle");
+    ctx.sync = origSync;
+    expect(pressedWith, "set-up: Stop was never pressed mid-explode").not.toBeNull();
+    return { s1, picture };
+  }
+
+  for (const when of ["after-first-batch", "after-delete-before-draw"] as const) {
+    it(`clears what it drew and lets go of the picture's dead target (${when})`, async () => {
+      const { s1, picture } = await stoppedExplode(when);
+      expect(picture.deleted, "set-up: the picture should have been replaced").toBe(true);
+      expect(live(s1).length, "the stopped Explode left its half-drawn shapes on the slide").toBe(0);
+      expect(noteText()).toMatch(/removed/i);
+      expect(noteText(), "did not say how to get it back").toMatch(/Ctrl\+Z/);
+      expect($("insert").textContent, "the pane still points an Update at the deleted picture").toBe(
+        "Insert into slide",
+      );
+    });
+  }
+});
+
 /* -------------------------------------------------------------------------- */
 
 describe("V2b: the locale control shows the locale in force", () => {
