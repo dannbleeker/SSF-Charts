@@ -342,6 +342,47 @@ describe("stacked waterfall", () => {
     const [eu] = byName(nodes, "bar-1-s0") as RectNode[];
     expect(eu.fill).toBe(DEFAULT_STYLE.palette[0]);
   });
+
+  /**
+   * A column with both signs stacks like a stacked column: the positive parts up
+   * from the level the column starts at, the negative parts down from it. Each
+   * part was chained from the one before whatever its sign, so US's -6 ran back
+   * down over EU's +8, was painted on top, and EU read as about +2.
+   */
+  it("draws each part of a column with both signs where no other part covers it", () => {
+    const overlap = (a: RectNode, b: RectNode) =>
+      Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) *
+      Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const [eu] = byName(nodes, "bar-1-s0") as RectNode[];
+    const [us] = byName(nodes, "bar-1-s1") as RectNode[];
+    expect(overlap(eu, us), "US's segment is drawn over EU's").toBeLessThan(0.01);
+    // And each part is its own size: +8 is 4/3 the height of -6.
+    expect(eu.h / us.h).toBeCloseTo(8 / 6, 3);
+    // The running level still moves by the column's sum.
+    expect(anchors.columnValue).toEqual([80, 82, 82]);
+  });
+
+  it("does the same inside an of-which group", () => {
+    const g = cfg({
+      kind: "waterfall",
+      data: {
+        categories: ["Base", "Delta", "of which", "End"],
+        series: [
+          { name: "EU", values: [50, 2, 8, 0] },
+          { name: "US", values: [30, 0, -6, 0] },
+        ],
+      },
+      waterfall: { totalIndices: [3], detailGroups: [{ of: 1, indices: [2] }] },
+    });
+    const out = layoutWaterfall(g, DEFAULT_STYLE, DEFAULT_DECOR);
+    const [eu] = byName(out.nodes, "bar-2-s0") as RectNode[];
+    const [us] = byName(out.nodes, "bar-2-s1") as RectNode[];
+    expect(eu && us, "set-up: the of-which column should draw both parts").toBeTruthy();
+    const ov =
+      Math.max(0, Math.min(eu.y + eu.h, us.y + us.h) - Math.max(eu.y, us.y)) *
+      Math.max(0, Math.min(eu.x + eu.w, us.x + us.w) - Math.max(eu.x, us.x));
+    expect(ov, "US's of-which segment is drawn over EU's").toBeLessThan(0.01);
+  });
 });
 
 describe("combo-waterfall with an overflowing line", () => {

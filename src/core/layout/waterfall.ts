@@ -40,6 +40,42 @@ export interface Bar {
   level: number;
 }
 
+/** Category → the chain column its detail group decomposes. */
+export function detailParents(cfg: ChartConfig): Map<number, number> {
+  const map = new Map<number, number>();
+  for (const g of cfg.waterfall?.detailGroups ?? []) {
+    for (const i of g.indices) map.set(i, g.of);
+  }
+  return map;
+}
+
+/**
+ * One column's parts, from the level the column starts at.
+ *
+ * STACKED AS A STACKED COLUMN STACKS THEM: the positive parts up from `start`,
+ * the negative parts down from it. Each part used to be chained from the end of
+ * the one before whatever its sign, so in a column of +8 and -6 the -6 ran back
+ * down over the +8, was painted on top of it, and the +8 read as about +2, its
+ * label under the other. The level the column leaves is the same either way.
+ */
+function stackColumn(cfg: ChartConfig, c: number, nSeries: number, start: number): { segs: Seg[]; end: number } {
+  const segs: Seg[] = [];
+  let up = start;
+  let down = start;
+  for (let si = 0; si < nSeries; si++) {
+    const v = cfg.data.series[si]?.values[c];
+    if (v == null || v === 0) continue;
+    if (v > 0) {
+      segs.push({ series: si, from: up, to: up + v, value: v });
+      up += v;
+    } else {
+      segs.push({ series: si, from: down, to: down + v, value: v });
+      down += v;
+    }
+  }
+  return { segs, end: up + down - start };
+}
+
 /**
  * Walk the bridge: one bar per category, each carrying its stacked segments and
  * the running level it leaves behind.
@@ -50,15 +86,6 @@ export interface Bar {
  * first series' total. Anything that needs to know how high a waterfall reaches
  * calls this.
  */
-/** Category → the chain column its detail group decomposes. */
-export function detailParents(cfg: ChartConfig): Map<number, number> {
-  const map = new Map<number, number>();
-  for (const g of cfg.waterfall?.detailGroups ?? []) {
-    for (const i of g.indices) map.set(i, g.of);
-  }
-  return map;
-}
-
 export function waterfallChain(cfg: ChartConfig): Bar[] {
   const { data } = cfg;
   const n = data.categories.length;
@@ -85,15 +112,9 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
       const base = p.isTotal ? 0 : p.level - p.value;
       // Chain within the group: pick up where the previous detail left off.
       const prev = detailOf.get(c - 1) === parent ? bars[c - 1] : null;
-      let level = prev ? prev.level : base;
-      const segs: Seg[] = [];
-      for (let si = 0; si < nSeries; si++) {
-        const v = data.series[si]?.values[c];
-        if (v == null || v === 0) continue;
-        segs.push({ series: si, from: level, to: level + v, value: v });
-        level += v;
-      }
-      bars.push({ segs, isTotal: false, value: level - (prev ? prev.level : base), level });
+      const from = prev ? prev.level : base;
+      const { segs, end } = stackColumn(cfg, c, nSeries, from);
+      bars.push({ segs, isTotal: false, value: end - from, level: end });
       continue;
     }
     if (totalSet.has(c)) {
@@ -105,16 +126,9 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
       });
       continue;
     }
-    const segs: Seg[] = [];
-    let level = running;
-    for (let si = 0; si < nSeries; si++) {
-      const v = data.series[si]?.values[c];
-      if (v == null || v === 0) continue;
-      segs.push({ series: si, from: level, to: level + v, value: v });
-      level += v;
-    }
-    bars.push({ segs, isTotal: false, value: level - running, level });
-    running = level;
+    const { segs, end } = stackColumn(cfg, c, nSeries, running);
+    bars.push({ segs, isTotal: false, value: end - running, level: end });
+    running = end;
   }
   return bars;
 }
