@@ -4564,6 +4564,12 @@ const SELECTION_WATCH_BUDGET_MS = 4_000;
 /** A selection read is already outstanding. */
 let selectionReadInFlight = false;
 
+/**
+ * The selection moved while that read was out, so its answer is about a selection
+ * that has gone. One more read once it is done, for the last change only.
+ */
+let selectionMovedDuringRead = false;
+
 /** think-cell's "click the chart" feel: watch the slide selection. */
 function watchSelection() {
   try {
@@ -4595,8 +4601,16 @@ function watchSelection() {
  * only one whose answer was ever going to be current anyway.
  */
 async function refreshSelectionBanner(): Promise<void> {
-  if (selectionReadInFlight) return;
+  // A READ ALREADY OUT IS ABOUT THE SELECTION BEFORE THIS ONE. This returned and
+  // kept nothing, so a click on another chart during a slow read was dropped and
+  // the banner went by the chart clicked before it. Kept as one flag, not a
+  // queue: only the last selection matters, as in `hostWorkFinished`.
+  if (selectionReadInFlight) {
+    selectionMovedDuringRead = true;
+    return;
+  }
   selectionReadInFlight = true;
+  selectionMovedDuringRead = false;
   try {
     const found = await loadChartFromSelection(SELECTION_WATCH_BUDGET_MS);
     const banner = $("selection-banner");
@@ -4613,6 +4627,12 @@ async function refreshSelectionBanner(): Promise<void> {
     // hiding it loses a true offer, showing it makes a false one.
   } finally {
     selectionReadInFlight = false;
+    // Through `onSelectionChanged`, so a pane that started writing meanwhile
+    // records it as missed instead of reading over its own work.
+    if (selectionMovedDuringRead) {
+      selectionMovedDuringRead = false;
+      void onSelectionChanged();
+    }
   }
 }
 

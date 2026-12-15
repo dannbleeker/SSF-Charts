@@ -39,6 +39,10 @@ const hold = vi.hoisted(() => ({
   selectionGate: null as null | Promise<void>,
   /** Set once the gated read has taken its answer. */
   selectionHeld: false,
+  /** The same for the NEXT read made WITH a budget: the selection banner's. */
+  bannerGate: null as null | Promise<void>,
+  /** Set once the gated banner read has taken its answer. */
+  bannerHeld: false,
 }));
 
 vi.mock("../src/render/powerpoint", async (importOriginal) => {
@@ -64,6 +68,12 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
         hold.selectionGate = null;
         hold.selectionHeld = true;
         await held;
+      }
+      const bannerHeld = args[0] !== undefined ? hold.bannerGate : null;
+      if (bannerHeld) {
+        hold.bannerGate = null;
+        hold.bannerHeld = true;
+        await bannerHeld;
       }
       return answer;
     },
@@ -240,6 +250,8 @@ const importConfig = (cfg: Partial<ChartConfig>) => {
 beforeEach(() => {
   hold.selectionGate = null;
   hold.selectionHeld = false;
+  hold.bannerGate = null;
+  hold.bannerHeld = false;
   hold.updateGate = null;
   hold.updateAnswer = undefined;
   hold.updates.length = 0;
@@ -729,5 +741,41 @@ describe("V2c: an i18n string nothing reads", () => {
     expect(Object.keys(EN)).toContain(
       "Exploded to native shapes — the edit you made while it ran has not been applied yet. Press Update chart to apply it.",
     );
+  });
+});
+
+/**
+ * The selection banner honours the LAST selection, also one made while its own
+ * read was out.
+ *
+ * `refreshSelectionBanner` returned at once while a read was in flight and kept
+ * nothing, and only a change made while the pane was busy writing was ever caught
+ * up on. A click on another chart during a slow banner read was dropped, and the
+ * read's answer, about the chart clicked before, decided the banner.
+ */
+describe("a selection change during the banner's own read", () => {
+  it("is read again once that read is done, so the banner offers the chart now selected", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", deck.ids[0]);
+    await loadSelected("A");
+    const banner = () => $("selection-banner").style.display;
+    await until("the banner to settle on the loaded chart", () => banner() === "none");
+    // A again: this read answers A and is held.
+    const slow = gate();
+    hold.bannerGate = slow.wait;
+    userSelects(deck, "s1", deck.ids[0]);
+    await until("the banner's read to take its answer", () => hold.bannerHeld);
+    // Then B, while that read is still out.
+    userSelects(deck, "s2", deck.ids[1]);
+    slow.open();
+    await sleep(1500);
+    expect(banner(), "the banner went by the chart selected before, not the one selected now").toBe("");
   });
 });
