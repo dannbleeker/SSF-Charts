@@ -42,7 +42,7 @@ export const MIN_LABEL_FS = 5;
 export const CLIP_SLACK = 0.5;
 
 /** The share of the chart's width a strip sized to its labels may take. */
-const STRIP_CAP = 0.4;
+export const STRIP_CAP = 0.4;
 
 /**
  * The width of a strip that has to hold a label `ink` wide, given the `room` the

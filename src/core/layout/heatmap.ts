@@ -4,7 +4,18 @@ import { clipToWidth } from "../elements";
 import { formatNumber, parseDateToken, resolveFormat } from "../format";
 import { divergingScale, lerpColor, noDataFill, sequentialScale, zoneFill } from "../color";
 import { maxOf, minOf } from "../agg";
-import { bandFontSize, fitPlot, footnoteH, MIN_LABEL_FS, titleHeight, titleNode, titleInkBottom } from "./frame";
+import {
+  bandFontSize,
+  CLIP_SLACK,
+  fitPlot,
+  footnoteH,
+  MIN_LABEL_FS,
+  STRIP_CAP,
+  stripWidth,
+  titleHeight,
+  titleNode,
+  titleInkBottom,
+} from "./frame";
 import type { LayoutResult } from "./column";
 
 /**
@@ -130,10 +141,42 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const headerH = decor.categoryAxis !== false ? fs * 1.5 : 2;
   const rowLabelW = Math.min(cfg.width * 0.28, Math.max(fs, ...data.series.map((s) => textWidth(s.name, fs))) + 8);
   const legendH = fs * 3;
+  // Marginal totals: neutral sum strips outside the color scale.
+  const sum = (vals: (number | null)[]) => vals.reduce((a: number, v) => a + (v ?? 0), 0);
+  /**
+   * Whether a margin has anything to total — asked before the number is drawn.
+   *
+   * `sum` counts a null as zero, which is right for adding up what a row HAS
+   * and wrong the moment the answer becomes a label. A row or column whose
+   * every cell is blank sums to 0 and printed `row-total = "0"`, telling the
+   * reader that quarter measured nothing when the truth is nobody filled the
+   * cells in. The same defect as the stacked column's total, one file over —
+   * and `test/blank-is-not-zero.test.ts` did not see it at first, because these
+   * marginals are `heatmap: { totals }` and not `decorations.totals`.
+   */
+  const anyData = (vals: (number | null)[]) => vals.some((v) => typeof v === "number" && Number.isFinite(v));
+  /** The marginal totals are drawn bold at this size, so they are measured bold at it. */
+  const totalFs = fs * 0.95;
   // Marginal totals reserve a strip on the right (row sums) / bottom (column sums).
   const wantRowTotals = opts.totals === "row" || opts.totals === "both";
   const wantColTotals = opts.totals === "column" || opts.totals === "both";
-  const totalsW = wantRowTotals ? fs * 4 : 0;
+  const rowTotalText = wantRowTotals
+    ? rows.map((s) => (anyData(s.values) ? formatNumber(sum(s.values), fmt) : ""))
+    : [];
+  const rowTotalInk = Math.max(0, ...rowTotalText.map((t) => textWidth(t, totalFs, true)));
+  /**
+   * The row-total strip, sized from the widest total it has to hold.
+   *
+   * It was a flat `fs * 4`, and a constant cannot know how wide a number is: a
+   * seven-figure total ("1,767,200", 49.6pt bold at the default font) in a 34pt
+   * box ran past the chart's right edge and the frame clip cut it to
+   * "1,767,2…", which reads as another number. `stripWidth` keeps `fs * 4`, to
+   * the last bit, while the widest total fits the `totalsW - 6` box it is drawn
+   * in; otherwise the ink plus a point of air either side of it inside that box.
+   * Capped at the share of the chart every label-sized strip may take; what the
+   * cap cannot hold is shrunk below, and left out under the floor — never cut.
+   */
+  const totalsW = wantRowTotals ? stripWidth(fs * 4, fs * 4 - 6, rowTotalInk, 6, cfg.width * STRIP_CAP) : 0;
   const totalsH = wantColTotals ? fs * 1.9 : 0;
   const dendroW = clusterOn ? fs * 4 : 0; // left gutter for the row dendrogram
   const plot = fitPlot(cfg, {
@@ -258,50 +301,50 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     });
   });
 
-  // Marginal totals: neutral sum strips outside the color scale.
-  const sum = (vals: (number | null)[]) => vals.reduce((a: number, v) => a + (v ?? 0), 0);
-  /**
-   * Whether a margin has anything to total — asked before the number is drawn.
-   *
-   * `sum` counts a null as zero, which is right for adding up what a row HAS
-   * and wrong the moment the answer becomes a label. A row or column whose
-   * every cell is blank sums to 0 and printed `row-total = "0"`, telling the
-   * reader that quarter measured nothing when the truth is nobody filled the
-   * cells in. The same defect as the stacked column's total, one file over —
-   * and `test/blank-is-not-zero.test.ts` did not see it at first, because these
-   * marginals are `heatmap: { totals }` and not `decorations.totals`.
-   */
-  const anyData = (vals: (number | null)[]) => vals.some((v) => typeof v === "number" && Number.isFinite(v));
   if (wantRowTotals) {
+    // One size for the strip, so it still reads as one column of figures: the
+    // drawn size while the widest fits its box (`stripWidth` made the box for it
+    // wherever the cap allowed), shrunk to the box where the cap did not.
+    //
+    // The room is asked in the clip's own terms as well as the box's: on a
+    // frame narrower than the strip's own `fs * 4` (60pt wide at 18pt),
+    // `fitPlot` pins the plot to the left edge and the box hangs off the right,
+    // where a centred figure can only be as wide as twice its distance from the
+    // edge. Everywhere else that is wider than the box and changes nothing.
+    const rowBox = totalsW - 6;
+    const rowCentre = plot.x + plot.w + 2 + rowBox / 2;
+    const rowRoom = Math.min(rowBox, 2 * Math.min(rowCentre, cfg.width - rowCentre));
+    const rowTotalFs = rowTotalInk > rowRoom + CLIP_SLACK ? totalFs * (rowRoom / rowTotalInk) : totalFs;
     rows.forEach((s, ri) => {
       const y = plot.y + ri * ch;
-      nodes.push(
-        {
-          kind: "rect",
-          x: plot.x + plot.w + 2,
-          y,
-          w: totalsW - 4,
-          h: ch - 1,
-          fill: zoneFill(style.background, "#f0efec"),
-          name: `row-total-bg-${ri}`,
-        },
-        {
+      nodes.push({
+        kind: "rect",
+        x: plot.x + plot.w + 2,
+        y,
+        w: totalsW - 4,
+        h: ch - 1,
+        fill: zoneFill(style.background, "#f0efec"),
+        name: `row-total-bg-${ri}`,
+      });
+      // Below the legibility floor the figures are left out as a set and the
+      // strip keeps its shape, as a blank row's does.
+      if (rowTotalFs >= MIN_LABEL_FS)
+        nodes.push({
           kind: "text",
           x: plot.x + plot.w + 2,
           y,
-          w: totalsW - 6,
+          w: rowBox,
           h: ch - 1,
           // The BACKGROUND still draws — the margin keeps its shape — and only
           // the figure is withheld. See `anyData`.
-          text: anyData(s.values) ? formatNumber(sum(s.values), fmt) : "",
-          fontSize: fs * 0.95,
+          text: rowTotalText[ri],
+          fontSize: rowTotalFs,
           bold: true,
           color: style.text,
           align: "center",
           valign: "middle",
           name: `row-total-${ri}`,
-        },
-      );
+        });
     });
   }
   if (wantColTotals) {
