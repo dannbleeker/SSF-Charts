@@ -77,6 +77,17 @@ before it was touched and carries a test that fails without it;
   with a raw error after saying "Chart loaded".
 - The skill's image mode writes **alt text** PowerPoint can open: a category
   name with a vertical tab or line break no longer makes the file invalid.
+- A **heatmap's** row totals are printed whole instead of cut to "1,767,2…", and
+  its column totals shrink to fit their columns instead of printing through
+  each other.
+- A **treemap** group's header is fitted to its group instead of running across
+  the labels beside it.
+- A **butterfly's** value-axis numbers shrink, and where even that cannot fit
+  them are left out with the gridlines kept, instead of printing through each
+  other at six figures and up.
+- A chart that draws nothing (an untitled pie of zeros) no longer leaves a broken
+  tag in the deck, and a legend entry for a very long series name no longer
+  makes PowerPoint repair the file.
 
 ### Faster
 

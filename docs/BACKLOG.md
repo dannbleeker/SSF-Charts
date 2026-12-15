@@ -3185,6 +3185,29 @@ was reproduced first and carries a test that fails without it; the branch is
   file invalid; it is escaped and a line break becomes a space (`97b7678`,
   `a0a1c88`).
 
+**Fixed, the layouts and the output** (found by round 2's kinds and output
+finders, fixed red-first by one agent each and checked again here):
+
+- A heatmap's row totals were cut to an ellipsis ("1,767,2…") by a flat `fs * 4`
+  strip; the strip is now sized from its widest total (`1854463`). Its column
+  totals were drawn through each other; they shrink together to fit their
+  columns, and below the floor are left out as a set with the strip kept
+  (`05ef997`).
+- A treemap group's header was printed across its neighbours; it is shrunk to its
+  group's width or, if even the floor cannot hold it, the cell is tiled whole
+  (`1f6bf71`).
+- A butterfly's value-axis ticks ran into each other at six figures and up; the
+  strip shrinks to 5pt and is then dropped, keeping the gridlines, as the
+  sideways value axis does (`6dc9ce1`). Ticks thinned to every other one would
+  keep more numbers, but no layout here thins ticks.
+- `6543b11` moves those fits out of `layoutHeatmap` and `layoutButterfly`, which
+  had grown past their ratchet; 864 configs built byte-identical before and
+  after.
+- A chart that draws no shapes (an untitled pie of zeros) wrote a config tag no
+  shape points to, which verify-deck reads as a broken file (`0d52cf2`). A
+  legend entry wider than 7200pt was written as fractional EMU, which PowerPoint
+  repairs (`4a49c6b`).
+
 **Fixed, the second review** (of the late fixes):
 
 - `2c749d7` made one case worse: a chart open in the pane that Same Scale could
@@ -3247,9 +3270,9 @@ was reproduced first and carries a test that fails without it; the branch is
   through pane state; the obvious one-liner loses them.
 - Pie breakout-bar labels are not de-collided, and a variable-radius pie fits its
   outside labels at the full radius while placing them at each slice's own.
-- A chart whose scene has no nodes still writes a config tag part nobody points
-  to (verify-deck reports two faults), and a legend entry wider than 7200pt is
-  written as raw fractional EMU. Both are low and need hostile input.
+- A treemap tile's label is measured regular and drawn bold, so one close to its
+  tile's width can overrun it by the difference (seen by the treemap fix, not
+  reproduced).
 
 **Not verified on a host:** the placeholder skips assume the web host reports a date
 placeholder's `type` as "Placeholder" and lists it in `getSelectedShapes` (#6237's
