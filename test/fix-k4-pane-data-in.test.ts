@@ -587,6 +587,130 @@ describe("a deeply nested formula is refused, never thrown (r3-51)", () => {
   });
 });
 
+/* ─────────────────────────── one cache per sheet ─────────────────────────── */
+
+/**
+ * `sheetToData` evaluates every formula over one cache (`formulaReader`), and
+ * each cell must still answer what its formula answers alone.
+ *
+ * Each formula used to get a fresh cache, so a running total cost n^2: every
+ * cell of a 365-day cumulative row re-walked the row before it, 220ms of every
+ * keystroke. Shared naively, the cache would also have answered the cells of a
+ * chain past MAX_NESTING that a formula walked alone refuses. `evaluateFormula`
+ * is that formula alone, and is the definition here.
+ */
+describe("a sheet's formulas share one cache and answer as each would alone", () => {
+  const col = (c: number) => {
+    let s = "";
+    for (let i = c; i >= 0; i = Math.floor(i / 26) - 1) s = String.fromCharCode(65 + (i % 26)) + s;
+    return s;
+  };
+  /** Every data cell's value as sheetToData reads it, against each formula on its own. */
+  function agree(cells: string[][], what: string) {
+    const got = sheetToData({ cells }).series.map((s) => s.values);
+    const rows = cells.slice(1).filter((r) => r.some((c) => (c ?? "").trim() !== ""));
+    const want = rows.map((r) =>
+      cells[0].slice(1).map((_, i) => {
+        const raw = (r[i + 1] ?? "").trim();
+        // Only formula cells are compared below.
+        return raw.startsWith("=") && raw.length > 1 ? evaluateFormula(cells, raw.slice(1)) : null;
+      }),
+    );
+    rows.forEach((r, ri) =>
+      r.slice(1).forEach((raw, ci) => {
+        if (!(raw ?? "").trim().startsWith("=")) return;
+        expect(got[ri][ci], `${what}: ${col(ci + 1)}${ri + 2} ${raw}`).toEqual(want[ri][ci]);
+      }),
+    );
+  }
+  /** One row, `n` cells after the first, each naming the cell `step` columns before it (or after, negative). */
+  const chainRow = (n: number, at: (c: number) => string) => [
+    "Chain",
+    "1",
+    ...Array.from({ length: n }, (_, k) => at(k + 2)),
+  ];
+  const header = (n: number) => ["", ...Array.from({ length: n }, (_, i) => `C${i}`)];
+
+  it("on chains either side of the nesting cap, walked forwards and backwards", () => {
+    for (const n of [10, 300, 499, 500, 501, 700]) {
+      const forwards = chainRow(n, (c) => `=${col(c - 1)}2+1`);
+      agree([header(n + 1), forwards], `forwards ${n}`);
+      // Each cell names the one AFTER it: the first cell read is the deepest.
+      const backwards = ["Chain", ...Array.from({ length: n }, (_, k) => `=${col(k + 2)}2+1`), "1"];
+      agree([header(n + 1), backwards], `backwards ${n}`);
+    }
+  });
+
+  it("on a chain whose root is a deeply nested formula, so the depth is not all in the hops", () => {
+    for (const nest of [400, 450, 480]) {
+      const row = [
+        "Chain",
+        "=" + "(".repeat(nest) + "1" + ")".repeat(nest),
+        ...Array.from({ length: 80 }, (_, k) => `=${col(k + 1)}2+1`),
+      ];
+      agree([header(81), row], `root nested ${nest}`);
+    }
+  });
+
+  it("on a 400-column cumulative over a daily row, and a second row reading both", () => {
+    const n = 400;
+    const daily = ["Daily", ...Array.from({ length: n }, (_, k) => String((k * 7) % 13))];
+    const cum = ["Cumulative", "=B2", ...Array.from({ length: n - 1 }, (_, k) => `=${col(k + 1)}3+${col(k + 2)}2`)];
+    const mixed = ["Mixed", "=B3", ...Array.from({ length: n - 1 }, (_, k) => `=${col(k + 1)}4*0.5+${col(k + 2)}3`)];
+    agree([header(n), daily, cum, mixed], "cumulative");
+  });
+
+  it("reads a 365-day running total a bounded number of times per cell, not once per cell before it", () => {
+    // A fresh cache per formula read the row n^2/2 times over (66,000 cells for
+    // a year); one shared cache reads each cell a few times.
+    const n = 365;
+    let reads = 0;
+    const daily = ["Daily", ...Array.from({ length: n }, (_, k) => String(k % 9))];
+    const cum = ["Cumulative", "=B2", ...Array.from({ length: n - 1 }, (_, k) => `=${col(k + 1)}3+${col(k + 2)}2`)];
+    const counted = (row: string[]) =>
+      new Proxy(row, {
+        get(target, prop, receiver) {
+          if (typeof prop === "string" && /^\d+$/.test(prop)) reads++;
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+    const cells = [header(n), counted(daily), counted(cum)];
+    const values = sheetToData({ cells }).series[1].values;
+    expect(values[n - 1]).toBe(Array.from({ length: n }, (_, k) => k % 9).reduce((a, b) => a + b, 0));
+    expect(reads, `${reads} cell reads for ${n * 2} cells`).toBeLessThan(n * 2 * 10);
+  });
+
+  it("on 120 random sheets: chains, doubled references, ranges, cycles, text and bad formulas", () => {
+    let seed = 7;
+    const r = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const pick = (k: number) => Math.floor(r() * k);
+    for (let t = 0; t < 120; t++) {
+      const rows = 1 + pick(4);
+      const cols = 2 + pick(40);
+      const ref = () => `${col(1 + pick(cols))}${2 + pick(rows)}`;
+      const cell = (ri: number, ci: number): string => {
+        const k = pick(10);
+        if (k === 0) return "";
+        if (k === 1) return ["TBD", "#DIV/0!", "n/a"][pick(3)];
+        if (k <= 3) return String(pick(100));
+        if (k === 4) return `=${ref()}+${ref()}`;
+        if (k === 5) return `=SUM(${ref()}:${ref()})`;
+        if (k === 6) return `=(${ref()}*2`; // unbalanced
+        if (k === 7 && ci > 1) return `=${col(ci - 1)}${ri + 2}+${col(ci - 1)}${ri + 2}*0.05`;
+        return `=${ref()}+1`;
+      };
+      const cells = [
+        header(cols),
+        ...Array.from({ length: rows }, (_, ri) => [
+          `S${ri}`,
+          ...Array.from({ length: cols }, (_, ci) => cell(ri, ci + 1)),
+        ]),
+      ];
+      agree(cells, `sheet ${t}`);
+    }
+  });
+});
+
 /* ──────────────────────────── r3-37 and r3-52 ────────────────────────────── */
 
 describe("a date format over a number that is no date does not throw (r3-37, r3-52)", () => {

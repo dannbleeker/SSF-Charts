@@ -605,12 +605,32 @@ const MAX_NESTING = 500;
 /** Thrown from deep inside the parser to unwind it, and caught at `evaluateFormula`'s door. */
 class FormulaTooDeep extends Error {}
 
-/** Shared state for one formula evaluation pass: cycle guard, value cache, nesting budget. */
+/** A cell's value, and what walking to it costs. */
+interface MemoEntry {
+  v: number;
+  /**
+   * How many levels below its own entry the walk that evaluated it went: what a
+   * walk that meets it already evaluated by ANOTHER formula is charged, so that
+   * sharing the cache does not let a chain past `MAX_NESTING` (see `cellNumeric`).
+   */
+  height: number;
+  /** The top-level formula that evaluated (or last reached) it. */
+  walk: number;
+}
+
+/**
+ * Shared state for one formula evaluation pass: cycle guard, value cache, nesting
+ * budget. One pass is one top-level formula; the cache may outlive it and serve
+ * the formulas after it (`formulaReader`), the cycle guard and budget may not.
+ */
 interface EvalContext {
   visiting: Set<string>;
-  memo: Map<string, number>;
+  memo: Map<string, MemoEntry>;
   /** Levels in use right now — see `MAX_NESTING`. */
   depth: number;
+  /** The deepest level this pass has reached, for `MemoEntry.height`. */
+  peak: number;
+  walk: number;
 }
 
 /** Numeric value of a cell, following "=" formulas with cycle protection. */
@@ -634,17 +654,42 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
   // re-walked 2^depth times again — 7 seconds at 20 columns and doubling, on the
   // UI thread, on every keystroke, including the ones that typed the text into
   // the first cell — and so was a chain that ends in a cycle.
+  //
+  // A CELL ANOTHER FORMULA EVALUATED IS CHARGED WHAT WALKING IT WOULD COST. The
+  // cache is shared across a whole sheet (`formulaReader`), because a fresh one
+  // per formula made a running total cost n^2: every cell of a 365-day cumulative
+  // row re-walked the row before it, 220ms of every keystroke. Shared and free,
+  // the cache would also have let the 600th cell of a 900-cell chain through on
+  // the back of the 599th, when walked alone it is past `MAX_NESTING` and refused.
+  // So a hit from an earlier formula costs its recorded height, which for a chain
+  // or a tree is exactly the depth a fresh walk would reach; in a graph that
+  // shares cells it is close, and the budget still holds the stack either way.
+  // Within one formula a hit stays free, as it always was.
   const hit = ctx.memo.get(key);
-  if (hit !== undefined) return hit;
+  if (hit !== undefined) {
+    if (hit.walk !== ctx.walk) {
+      const reach = ctx.depth + hit.height;
+      if (reach > MAX_NESTING) throw new FormulaTooDeep();
+      if (reach > ctx.peak) ctx.peak = reach;
+      hit.walk = ctx.walk;
+    }
+    return hit.v;
+  }
   if (ctx.visiting.has(key)) return NaN; // circular reference
   const raw = (cells[row]?.[col] ?? "").trim();
   let v: number;
+  let height = 0;
   if (raw === "") {
     v = 0;
   } else if (raw.startsWith("=")) {
+    const entry = ctx.depth;
+    const outerPeak = ctx.peak;
+    ctx.peak = entry;
     ctx.visiting.add(key);
     v = evaluateWith(cells, raw.slice(1), ctx) ?? NaN;
     ctx.visiting.delete(key);
+    height = ctx.peak - entry;
+    ctx.peak = Math.max(outerPeak, ctx.peak);
   } else {
     // A non-numeric NON-blank cell (text, an error token) is not a value — NaN
     // propagates as an error, the same stance parseRow takes when it returns
@@ -653,7 +698,7 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
     // "n/a" in a referenced cell vanished into a computed total.
     v = rawCellValue(raw).n;
   }
-  ctx.memo.set(key, v);
+  ctx.memo.set(key, { v, height, walk: ctx.walk });
   return v;
 }
 
@@ -663,23 +708,31 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
  * over ranges like B2:E2. Returns null on parse errors, cycles, or a formula
  * nested deeper than `MAX_NESTING` — never throws on the shape of the text.
  */
-export function evaluateFormula(
-  cells: string[][],
-  expr: string,
-  visiting: Set<string> = new Set(),
-  memo: Map<string, number> = new Map(),
-): number | null {
-  const ctx: EvalContext = { visiting, memo, depth: 0 };
-  try {
-    return evaluateWith(cells, expr, ctx);
-  } catch (err) {
-    // The whole evaluation is refused, not just the level that ran out: a cell
-    // reached through a chain that is too deep would answer differently from a
-    // shorter one, and unwinding at once also stops the re-walk that a partial
-    // answer would invite. What it returns is what any formula it cannot read does.
-    if (err instanceof FormulaTooDeep) return null;
-    throw err;
-  }
+export function evaluateFormula(cells: string[][], expr: string): number | null {
+  return formulaReader(cells)(expr);
+}
+
+/**
+ * `evaluateFormula` for many formulas over one unchanging sheet: each answers as it
+ * would alone, and a cell one of them has evaluated is not walked again by the
+ * next (see `cellNumeric`). The reader must not outlive an edit to `cells`.
+ */
+export function formulaReader(cells: string[][]): (expr: string) => number | null {
+  const memo = new Map<string, MemoEntry>();
+  let walk = 0;
+  return (expr) => {
+    const ctx: EvalContext = { visiting: new Set(), memo, depth: 0, peak: 0, walk: ++walk };
+    try {
+      return evaluateWith(cells, expr, ctx);
+    } catch (err) {
+      // The whole evaluation is refused, not just the level that ran out: a cell
+      // reached through a chain that is too deep would answer differently from a
+      // shorter one, and unwinding at once also stops the re-walk that a partial
+      // answer would invite. What it returns is what any formula it cannot read does.
+      if (err instanceof FormulaTooDeep) return null;
+      throw err;
+    }
+  };
 }
 
 /** `evaluateFormula` on a context that a cell's own formula continues, so the nesting budget is shared. */
@@ -746,6 +799,7 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
   // that is the one place the levels are counted.
   function factor(): number {
     if (++ctx.depth > MAX_NESTING) throw new FormulaTooDeep();
+    if (ctx.depth > ctx.peak) ctx.peak = ctx.depth;
     try {
       return factorAt();
     } finally {
@@ -978,6 +1032,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
   const nCats = Math.max(0, head.length - 1);
   const categories = Array.from({ length: nCats }, (_, i) => head[i + 1] ?? `Cat ${i + 1}`);
   let sawDate = false;
+  const formula = formulaReader(sheet.cells);
   const parseRow = (r: string[], catIdxTotals?: Set<number>) =>
     Array.from({ length: nCats }, (_, i) => {
       const raw = (r[i + 1] ?? "").trim();
@@ -987,7 +1042,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
         return 0;
       }
       if (raw.startsWith("=") && raw.length > 1) {
-        return evaluateFormula(sheet.cells, raw.slice(1));
+        return formula(raw.slice(1));
       }
       // A trailing percent sign is stripped the same way the thousands separator
       // is: Excel copies a percent-formatted cell as its DISPLAYED text ("35%"),

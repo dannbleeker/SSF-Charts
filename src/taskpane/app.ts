@@ -67,7 +67,7 @@ import {
   contiguousStacks,
   dataToSheet,
   decimalMark,
-  evaluateFormula,
+  formulaReader,
   mountDatasheet,
   sheetToData,
   spellNumber,
@@ -657,6 +657,7 @@ function tableCells(): string[][] {
     grouping: cfg.numberFormat?.grouping,
   };
   const bars = state.kind === "waterfall" ? waterfallChain(cfg) : [];
+  const formula = formulaReader(cells);
   return cells.map((row, r) =>
     row.map((raw, c) => {
       if (r === 0 || c === 0) return raw;
@@ -664,7 +665,7 @@ function tableCells(): string[][] {
       const bar = bars[c - 1];
       if (bar?.isTotal && isTotalToken(text)) return formatNumber(bar.value, fmt);
       if (text.startsWith("=") && text.length > 1) {
-        const v = evaluateFormula(cells, text.slice(1));
+        const v = formula(text.slice(1));
         if (v != null && Number.isFinite(v)) return formatNumber(v, fmt);
       }
       return raw;
