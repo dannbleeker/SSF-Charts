@@ -16,6 +16,104 @@ function clampToFrame(p: { x: number; y: number }, cfg: ChartConfig): { x: numbe
   return { x: Math.min(Math.max(p.x, 0), cfg.width), y: Math.min(Math.max(p.y, 0), cfg.height) };
 }
 
+/**
+ * A `valign: middle` label's INK, in multiples of its font size: 0.44 of it above
+ * the line through the middle of its box and 0.57 below. The same two figures the
+ * boxplot's mean marks and the sunburst's outside labels are fitted with — a box
+ * is `fs * 1.5` tall here, and two boxes overlapping says nothing about whether
+ * any ink does.
+ */
+const INK_UP = 0.44;
+const INK_DOWN = 0.57;
+/** How snugly a label shrunk to a gap fills it: just inside, as the sunburst's gap pass takes it. */
+const SNUG = 0.95;
+
+/**
+ * The size each label beside the breakout bar is drawn at, in `breakout` order
+ * (top segment first). `null` drops it. Each segment's middle is worked out with
+ * the bar's own arithmetic, step for step, so the centres judged here are the
+ * centres drawn.
+ *
+ * WHY THIS EXISTS. Every label was centred on its own segment at the chart font
+ * with nothing looking at the label next to it — and a breakout exists to detail
+ * the SMALL slices, so neighbouring segments thinner than a line of text are its
+ * ordinary case, not an edge. Slices of 0.6 and 0.5 under one of 20 drew
+ * "Benelux 0%" and "DACH 0%" 5.7pt apart at 10pt: 166pt² of ink through each
+ * other, on a 480x300 chart. The pie never reaches `resolveLabelCollisions`, so
+ * nothing downstream was going to catch it.
+ *
+ * NOTHING MOVES, which is the rule the ring's own labels keep (see `outsideFs`)
+ * and holds for a sharper reason here: these labels have no leader line. The one
+ * thing that says which segment a name belongs to is that it sits beside it, so
+ * spreading the names apart — the obvious remedy, and the one first proposed —
+ * would set a name beside its neighbour's segment with nothing to say it had
+ * moved. That is the mislabel `collide.ts` exists to prevent.
+ *
+ * So SHRINK, THEN DROP, in the sunburst's form of it: a pair whose ink meets is
+ * shrunk to the gap between their centres, and where even the floor cannot fit
+ * that gap, ONE of them goes — the smaller share's, ties to the lower. Dropping
+ * both, which a per-label budget like the ring's would do, loses a name the
+ * survivor's room could carry. The segment itself is always drawn, so no data
+ * leaves the chart; only a name does.
+ *
+ * A bar whose names already clear each other keeps every label at `fs`, so its
+ * scene is byte-identical to what it was.
+ *
+ * ONLY THE NAMES THAT ARE DRAWN TAKE PART. `room` is what lies between the
+ * label's left edge and the frame, and a name that cannot put even one letter
+ * and an ellipsis there at `fs` is emptied by the frame clip and never drawn.
+ * Fitting it anyway shrank it into a stub that the clip then let through — "C…"
+ * at 11pt beside a 160x120 bar that had shown no names at all — which is not a
+ * label recovered but one invented. It stays at `fs`, and the clip drops it as
+ * it always has.
+ */
+function breakoutLabelSizes(
+  segs: { v: number; text: string }[],
+  top: number,
+  barH: number,
+  total: number,
+  fs: number,
+  room: number,
+): (number | null)[] {
+  const values = segs.map((s) => s.v);
+  const size: (number | null)[] = values.map(() => fs);
+  // The labels still standing, in bar order: each new one is checked against
+  // the last of them, and checked again against the one before if that goes.
+  const kept: { j: number; cy: number }[] = [];
+  let y = top;
+  values.forEach((v, j) => {
+    const h = (v / total) * barH;
+    const cy = y + h / 2;
+    y += h;
+    if (!clipToWidth(segs[j].text, fs, room)) return;
+    while (kept.length) {
+      const prev = kept[kept.length - 1];
+      const gap = cy - prev.cy;
+      const upper = size[prev.j] as number;
+      const lower = size[j] as number;
+      // The upper label's ink hangs INK_DOWN below its centre, the lower one's
+      // rises INK_UP above its own: clear when the two fit in the gap.
+      if (upper * INK_DOWN + lower * INK_UP <= gap) break;
+      const fit = (gap / (INK_UP + INK_DOWN)) * SNUG;
+      if (fit >= MIN_LABEL_FS) {
+        size[prev.j] = Math.min(upper, fit);
+        size[j] = Math.min(lower, fit);
+        break;
+      }
+      if (values[prev.j] >= v) {
+        size[j] = null;
+        break;
+      }
+      // The one above is the smaller share and goes; this label is then judged
+      // against whatever stands above THAT.
+      size[prev.j] = null;
+      kept.pop();
+    }
+    if (size[j] !== null) kept.push({ j, cy });
+  });
+  return size;
+}
+
 export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
   const fs = style.fontSize;
@@ -385,6 +483,11 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       },
     );
     let y = barY;
+    // Each name fitted against the next one down — see `breakoutLabelSizes`. The
+    // text is the one a slice of the same size gets on the ring.
+    const labelX = barX + barW + 5;
+    const segs = breakout.map((c) => ({ v: values[c], text: sliceLabelText(values[c], c) }));
+    const labelFs = breakoutLabelSizes(segs, barY, barH, otherSum, fs, cfg.width - labelX);
     breakout.forEach((c, j) => {
       const h = (values[c] / otherSum) * barH;
       const fill = data.series[0]?.colors?.[c] ?? style.palette[(mainsCount + j) % style.palette.length];
@@ -399,23 +502,16 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
         strokeWidth: 1,
         name: `breakout-seg-${c}`,
       });
-      if (decor.segmentLabels) {
-        const label = segmentLabel(decor.labelContent ?? ["category", "percent"], {
-          value: values[c],
-          fraction: values[c] / denom,
-          series: data.series[0]?.name ?? "",
-          category: data.categories[c],
-          fmt,
-          percentDecimals: authoredDecimals(cfg.numberFormat),
-        });
+      const lf = labelFs[j];
+      if (decor.segmentLabels && lf != null) {
         nodes.push({
           kind: "text",
-          x: barX + barW + 5,
-          y: y + h / 2 - fs * 0.75,
+          x: labelX,
+          y: y + h / 2 - lf * 0.75,
           w: cfg.width - barX - barW - 7,
-          h: fs * 1.5,
-          text: label,
-          fontSize: fs,
+          h: lf * 1.5,
+          text: segs[j].text,
+          fontSize: lf,
           color: style.text,
           align: "left",
           valign: "middle",

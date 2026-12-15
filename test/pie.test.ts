@@ -65,6 +65,100 @@ describe("pie breakout (bar-of-pie)", () => {
   });
 });
 
+/**
+ * The text a label actually prints, not its box: the same model the overlap and
+ * frame sweeps measure with (`inkBox` in `frame-fit.test.ts`).
+ */
+const inkOf = (t: TextNode) => {
+  const w = textWidth(t.text, t.fontSize, t.bold);
+  const x = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
+  const base = t.y + t.h / 2 + t.fontSize * 0.36;
+  return { x0: x, y0: base - t.fontSize * 0.8, x1: x + w, y1: base + t.fontSize * 0.21 };
+};
+
+/** Every pair of `labels` whose ink shares a positive area, with that area. */
+const inkClashes = (labels: TextNode[]): string[] => {
+  const out: string[] = [];
+  for (let i = 0; i < labels.length; i++)
+    for (let j = i + 1; j < labels.length; j++) {
+      const a = inkOf(labels[i]);
+      const b = inkOf(labels[j]);
+      const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+      const h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      if (w > 0 && h > 0) out.push(`${labels[i].name} / ${labels[j].name}: ${(w * h).toFixed(0)}pt²`);
+    }
+  return out;
+};
+
+describe("the labels beside a breakout bar", () => {
+  /**
+   * Found by the kinds hunt of 2026-12-15. Each label was centred on its own
+   * segment at the chart font with nothing looking at the label next to it — and
+   * a breakout exists to detail SMALL slices, so segments thinner than a line of
+   * text are its ordinary case. Here 0.6 and 0.5 sit under 20: "Benelux 0%" and
+   * "DACH 0%" were drawn 5.7pt apart at 10pt, 166pt² of ink through each other.
+   */
+  const thin: ChartConfig = {
+    kind: "pie",
+    width: 480,
+    height: 300,
+    title: "Revenue split",
+    data: {
+      categories: ["EMEA", "Americas", "APAC", "Nordics", "Benelux", "DACH"],
+      series: [{ name: "Revenue", values: [80, 100, 60, 20, 0.6, 0.5] }],
+    },
+    pie: { breakout: [3, 4, 5] },
+  };
+  const barLabels = (c: ChartConfig) =>
+    buildChart(c).nodes.filter((n): n is TextNode => n.kind === "text" && /^breakout-label-/.test(n.name ?? ""));
+
+  it("prints no name through its neighbour's on a bar of thin segments", () => {
+    const labels = barLabels(thin);
+    expect(labels.length, "set-up: the bar drew fewer than two labels, so nothing can clash").toBeGreaterThan(1);
+    expect(inkClashes(labels), "breakout labels print through each other").toEqual([]);
+    // Fitted by shrinking, never past the floor every other label here keeps.
+    for (const l of labels) expect(l.fontSize, `${l.text} is below the legibility floor`).toBeGreaterThanOrEqual(5);
+  });
+
+  it("keeps the larger of two segments too thin for both names, rather than neither", () => {
+    // 0.45 and 0.35 put the two centres about 4pt apart, which no size above the
+    // 5pt floor can separate, so one name goes — the SMALLER share's. Dropping
+    // both would lose a label the survivor's room carries, and the survivor has
+    // nothing left to yield to, so it keeps the chart font.
+    const tighter: ChartConfig = {
+      ...thin,
+      data: { ...thin.data, series: [{ name: "Revenue", values: [80, 100, 60, 20, 0.45, 0.35] }] },
+    };
+    const labels = barLabels(tighter);
+    expect(
+      labels.map((l) => l.name),
+      "the smaller share's name should be the one that goes",
+    ).toEqual(["breakout-label-3", "breakout-label-4"]);
+    expect(labels[1].fontSize, "the surviving name was shrunk for a neighbour that is gone").toBe(
+      DEFAULT_STYLE.fontSize,
+    );
+    const segs = buildChart(tighter).nodes.filter((n) => /^breakout-seg-/.test(n.name ?? ""));
+    expect(segs.length, "a segment went with its label").toBe(3);
+  });
+
+  it("leaves a bar whose names already have room exactly as it was", () => {
+    // 20 / 15 / 25: every segment is taller than a line, so nothing is shrunk,
+    // dropped or moved — each label stays centred on its segment at the chart font.
+    const roomy: ChartConfig = {
+      ...thin,
+      data: { ...thin.data, series: [{ name: "Revenue", values: [80, 100, 60, 20, 15, 25] }] },
+    };
+    const s = buildChart(roomy);
+    for (const c of [3, 4, 5]) {
+      const seg = s.nodes.find((n) => n.name === `breakout-seg-${c}`) as RectNode;
+      const label = s.nodes.find((n) => n.name === `breakout-label-${c}`) as TextNode;
+      expect(label, `breakout-label-${c} was dropped from a roomy bar`).toBeDefined();
+      expect(label.fontSize, `breakout-label-${c} was shrunk on a roomy bar`).toBe(DEFAULT_STYLE.fontSize);
+      expect(label.y).toBe(seg.y + seg.h / 2 - DEFAULT_STYLE.fontSize * 0.75);
+    }
+  });
+});
+
 describe("variable-radius pie", () => {
   const cfg: ChartConfig = {
     kind: "pie",
