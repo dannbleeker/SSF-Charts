@@ -19,6 +19,7 @@ import {
   CHART_TAG,
   insertSceneIntoSlide,
   listChartsInDeck,
+  listChartsInSelection,
   loadChartFromSelection,
   readAddedSlides,
   scanIsComplete,
@@ -177,5 +178,28 @@ describe("the harness's readback of added slides, on a slide with a date placeho
     const { snapshots } = await readAddedSlides(0, 1);
     expect(snapshots[0], "the placeholder hid the slide's chart from the readback").toMatchObject({ tagged: true });
     expect(snapshots[0].tagRead).not.toBe(false);
+  });
+});
+
+describe("a selection that holds a date placeholder", () => {
+  /**
+   * The two selection reads (Edit selected chart, and Same Scale on a
+   * selection) read the chart tag off every selected shape, and a date
+   * placeholder rejects the whole sync of any read addressed to it. Selecting
+   * the placeholder took a deliberate click until Ctrl+A, which selects it with
+   * everything else: then both reads failed, whatever charts were selected.
+   */
+  it("reads the selected chart past a selected placeholder", async () => {
+    const slide = makeSlide("s1");
+    installHost([slide]);
+    await insertSceneIntoSlide(buildChart(titled("A")), { tagData: JSON.stringify(titled("A")), slideId: "s1" });
+    const placeholder = makeDatePlaceholder();
+    slide.created.push(placeholder);
+    const chart = slide.created.find((x) => !x.deleted && x.tagStore.has(CHART_TAG))!;
+    installHost([slide], [chart, placeholder], slide);
+    const listed = await listChartsInSelection();
+    expect(listed.map((c) => JSON.parse(c.configJson).title)).toEqual(["A"]);
+    const one = await loadChartFromSelection();
+    expect(one && JSON.parse(one.configJson).title).toBe("A");
   });
 });

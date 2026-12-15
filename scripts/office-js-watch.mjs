@@ -335,8 +335,9 @@ export const KNOWN_ISSUES = {
     "`partsNamedByAnotherChart`, whose sweep lost its sync the same way and answered 'nobody else names these parts', so " +
     "an edit of a Ctrl+D copy of an ungrouped chart wrote over the original. FIXED 2026-12-15: both sweeps skip shapes " +
     "of type Placeholder (`isPlaceholderShape`), safe because the add-in never tags a placeholder; the fake host models " +
-    "the refusal (`makeDatePlaceholder`) and test/date-placeholder.test.ts failed without the skip. Selection reads fail " +
-    "only if the placeholder itself is selected. NEXT STEP: the thread's repro on the web (add the date on desktop, open " +
+    "the refusal (`makeDatePlaceholder`) and test/date-placeholder.test.ts failed without the skip. The two selection " +
+    "reads (Edit selected chart, Same Scale on a selection) failed when the placeholder was selected too, which Ctrl+A " +
+    "does; they skip it as well since 2026-12-15. NEXT STEP: the thread's repro on the web (add the date on desktop, open " +
     "the deck on the web, run deck-wide Same Scale). Thread read 2026-12-15.",
   6195:
     "`Table.mergeCells` and `TableCell.resize` behave unlike the documentation. Closed. NO EXPOSURE: `addTable`, `mergeCells` and " +

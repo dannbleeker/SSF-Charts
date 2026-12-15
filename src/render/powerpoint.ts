@@ -4312,13 +4312,17 @@ export async function loadChartFromSelection(
       const deck = context.presentation.slides;
       deck.load("items/id");
       const shapes = context.presentation.getSelectedShapes();
-      shapes.load("items/id,items/left,items/top");
+      shapes.load("items/id,items/left,items/top,items/type");
       await context.sync();
 
       // The host may answer a shape-collection read with nothing at all; then
       // there is no selection to speak of, which is the same answer as "the
       // selection is not an SSF chart". See `loadedItems`.
-      const selected = loadedItems(shapes) ?? [];
+      //
+      // Past the placeholders, as every tag sweep is (`isPlaceholderShape`): a
+      // date placeholder rejects the whole sync of a tag read addressed to it,
+      // and Ctrl+A selects it with everything else.
+      const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
       const tags = selected.map((s) => chartTagsOf(s));
       await context.sync();
 
@@ -4496,9 +4500,10 @@ export async function listChartsInSelection(): Promise<{ configJson: string; tar
       const deck = context.presentation.slides;
       deck.load("items/id");
       const shapes = context.presentation.getSelectedShapes();
-      shapes.load("items/id,items/left,items/top");
+      shapes.load("items/id,items/left,items/top,items/type");
       await context.sync();
-      const selected = loadedItems(shapes) ?? [];
+      // Past the placeholders, as `loadChartFromSelection` reads them.
+      const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
       const tags = selected.map((s) => chartTagsOf(s));
       await context.sync();
       const rangeId = loadedValue(() => slide.id);

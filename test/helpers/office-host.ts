@@ -3303,11 +3303,22 @@ export function installHost(
           return selectionRef;
         },
         // Same contract as a slide's own collection: an `items/…` selector
-        // populates the shapes it names. See ShapeCollection.load.
+        // populates the shapes it names. See ShapeCollection.load. INCLUDING
+        // `loadingCollection`: #6237's refusal is of a shape RE-ADDRESSED by id
+        // (a tag read, a load of one shape), and a collection's own load answers
+        // for a placeholder. Without it this collection refused where the
+        // slide's answers, which is a difference the host has never shown.
         load(p?: string) {
           noteSelectionCall();
           if (faults.selectionReadThrows) throw new TypeError("e.load is not a function");
-          if (p?.includes("items/")) for (const s of selectionRef) s.load();
+          if (p?.includes("items/")) {
+            loadingCollection = true;
+            try {
+              for (const s of selectionRef) s.load();
+            } finally {
+              loadingCollection = false;
+            }
+          }
         },
       }),
       setSelectedSlides: (ids: string[]) => {
