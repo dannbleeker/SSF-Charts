@@ -17,13 +17,18 @@ before it was touched and carries a test that fails without it;
 
 - A slide with a **date, footer or slide-number placeholder** no longer hides its
   charts from Same scale and the deck scan, and copying a chart on such a slide
-  no longer lets an edit to the copy rewrite the original.
+  no longer lets an edit to the copy rewrite the original. Selecting everything
+  on such a slide (Ctrl+A) no longer stops Edit selected chart and Same scale
+  reading the charts in the selection.
 - **Explode** stopped part-way now clears the shapes it had drawn and lets go of
   the chart, as the manual says it does. Its closing note no longer says
   Auto-update is applying an edit that nothing is going to push.
 - Pressing **Explode** while the pane picked up the same chart no longer claims
   you made an edit, and Explode no longer replaces a chart you opened or started
-  in the pane while it ran (and the edit you typed into it).
+  in the pane while it ran (and the edit you typed into it), an edit typed while
+  it waited behind an update, or a switch of Insert as picture. A chart you
+  picked up while Explode ran and then edited is said to be ahead of the slide,
+  not up to date.
 - **Same scale** and inserting several charts from JSON now say in red when
   PowerPoint would not save some charts' settings, instead of reporting success.
   A chart whose settings did land is not counted, so the note never tells you
@@ -43,11 +48,42 @@ before it was touched and carries a test that fails without it;
   that never answers the slide export or the file read; an export that is only
   slow still gives the size, and a best-effort step that answers late no longer
   puts "Host answered late" in red over an insert that worked.
+- **Save style to deck** no longer deletes a deck style the pane could not read
+  (it saved "nothing" over it). It saves what a deck style can hold (palette,
+  fonts, and the negative and neutral colours), draws the charts with that, and
+  says what it left out; with none of them in force it says there is nothing to
+  save.
+- **Import style** no longer puts a style in force when the browser would not
+  store it, and refuses a palette that is not a list of colours, a list of
+  charts (use Insert batch) or anything else that is not one style object.
+- A **stacked waterfall** column with positive and negative parts stacks them up
+  and down from where the column starts, as a stacked column does, instead of
+  painting the negative part over the positive one.
+- A **palette** or a series' colours given as one string (`"palette": "Blues"`,
+  `"colors": "#ff0000"`) no longer paints the series with its letters (black in
+  the preview, grey on the slide) and no longer breaks + Column and − Column
+  in the datasheet.
+- **− Column** no longer moves a series' colour and combo type onto the series
+  below when the deleted column held an unnamed series' only value.
+- The datasheet reads a hexadecimal or binary literal (`0x1A`, `0b101`) or a
+  percent sign alone as no number, instead of as 26, 5 or 0.
+- An **axis break** given as strings in JSON (`"from": "50", "to": "100"`) is
+  read as numbers, so Insert batch and the skill draw the break the preview
+  shows instead of silently leaving it out.
+- Opening the pane on a deck whose style answers late no longer **pushes the
+  selected chart** with Auto-update when nobody edited it.
+- **Edit selected chart** on a shape carrying an SSF tag the pane cannot open (an
+  agenda from an old deck, for example) says which tag it is instead of failing
+  with a raw error after saying "Chart loaded".
+- The skill's image mode writes **alt text** PowerPoint can open: a category
+  name with a vertical tab or line break no longer makes the file invalid.
 
 ### Faster
 
 - Typing in a datasheet with a **running total in formulas** is fast again: a
   365-day cumulative row took about 200ms per keystroke and now takes about 3ms.
+  A balance that adds interest to itself (`=B2+(B2*0.05)`) is as fast past
+  column 250, where it fell back to reading the row again for every cell.
 - **Pasting** a large block (2000 rows by 20 columns) no longer spends 80ms
   padding the sheet one cell at a time.
 - Typing in a large datasheet no longer parses the whole sheet just to caption

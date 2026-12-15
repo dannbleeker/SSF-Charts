@@ -3116,6 +3116,148 @@ What ~290 rounds against the live host have established. Kept because the
 finding outlives the fix: each one says what was measured and how, so nobody
 re-derives it. Open questions among them are marked as such.
 
+### The fourth bug hunt, 2026-12-15: what was fixed on a branch, and what is left
+
+Run over `9b097ff` while live rounds were stopped (eight of eight had died at the
+first `setSelectedSlides`, office-js#7111), so nothing here has been seen on a real
+host. Two rounds of four read-only finders, each followed by a verifier who
+reproduced every finding before it counted, then two reviewers over the fixes
+themselves. Round 1 read the pane (write turns, Explode, Same Scale, the selection
+banner), the engine, the round trips an Insert makes, and the CPU cost of what
+runs per keystroke. Round 2 read the datasheet round trip, import (JSON, templates,
+styles), the layouts under hostile data, and the OOXML/SVG output. Every fix below
+was reproduced first and carries a test that fails without it; the branch is
+`claude/hunt-2026-12-15`, not pushed.
+
+**Fixed, round 1 and the first review** (oldest first):
+
+- Explode: a stopped Explode sweeps its half-drawn shapes and lets go of the
+  picture's dead target (`3c60be7`); whether the pane held the chart is decided
+  before the first await (`4349e6b`); the note promises Auto-update only when a
+  push is armed, not when the box is merely ticked (`cf6ad6c`); and a pane the
+  person changed while it ran is left alone (`6525c4c`, see the decision below).
+- Same Scale and the JSON batch say in red when charts came back without their
+  config (`0782d9c`), counting only `no-config`, not a chart whose settings landed
+  (`2c749d7`). Same Scale keeps a size the pane has not pushed (`fc7d46d`), keeps
+  focus (`46b998c`), and writes back only the two scale boxes (`0024c11`).
+- An Update keeps a size typed while it ran (`b318beb`). The selection banner reads
+  again when the selection moved during its own read (`b2914f4`).
+- The variance tier's percent is written in the chart's locale and decimals
+  (`bff887c`, MANUAL `6f4a43a`).
+- Faster: the combo keeper labels are measured once (`1572574`, 400 categories
+  52ms to 14ms); a paste grows the sheet once (`d8abf42`, 2000x20 83ms to 1.3ms);
+  the colour swatches are captioned without parsing the sheet (`6f820ba`, 19ms to
+  0.01ms on 20x1000); a sheet's formulas share one cache (`830cabb`, corrected by
+  `f55ba0d`: a 365-day running total 196ms to 2.7ms).
+- The review found `830cabb` was not exact: it answered cells a formula walked
+  alone refuses, and refused one it answers, near `MAX_NESTING`. `f55ba0d` charges
+  every cached cell its height and re-asks alone any formula whose bound passes
+  the limit, so the answer is the lone walk's by construction. It also found the
+  slide-size export latch of `11c0563` threw away a slow export's answer for the
+  session, and that today's tighter deadlines on best-effort calls put "Host
+  answered late" in red over an Insert that worked (`0d25f00`); and that the
+  harness readback skipped no placeholders (`c6cd203`).
+
+**Fixed, round 2** (oldest first):
+
+- Styles: Save style to deck wrote `null`, which deletes the deck's style, when
+  the pane had none in force, which is only when its boot read of the deck had
+  failed or not answered (`d2d83bb`). It now saves only what a deck style holds,
+  draws with that, and names the keys it left out (`e51acec`). Import style
+  stores before it puts a style in force (`af3dcae`), and refuses a palette that
+  is not a list (`fc85ff7`), a list of charts, or a scalar (`6a49b04`).
+- A colour list given as a string (`"palette": "Blues"`, a series'
+  `"colors": "#ff0000"`) painted series with its characters; the engine now drops
+  it (`fc85ff7`) and the pane keeps `colors` only as a list, where a string had
+  made + Column throw half-way through a grid edit (`485a2d2`).
+- A stacked waterfall column with both signs painted its negative part over its
+  positive one (`b88f771`).
+- Datasheet: − Column reports a series row it leaves blank, so colours and
+  combo types do not slide down a series (`4f3add9`); `0x1A`, `0b101` and a lone
+  `%` read as no number (`fe3576c`).
+- An axis break given as strings compared as text (`e1ec381`).
+- The boot deck-style read redrew with `renderPreview`, which arms Auto-update,
+  so a chart nobody edited was pushed when the style answered after it was
+  opened (`f79ec1d`).
+- Edit selected chart on a tag the pane cannot parse said "Chart loaded" and then
+  threw; it now names the tag (`07ef8da`).
+- The skill's image mode wrote alt text with a raw vertical tab, which made the
+  file invalid; it is escaped and a line break becomes a space (`97b7678`,
+  `a0a1c88`).
+
+**Fixed, the second review** (of the late fixes):
+
+- `2c749d7` made one case worse: a chart open in the pane that Same Scale could
+  not follow lost its red sentence, and the button turned into Insert without a
+  word (`a89a1c1`, never released).
+- Explode compared the pane with how it was when its turn began, not when it was
+  pressed, so an edit typed while it waited behind an Update was replaced; and
+  the fingerprint leaves `render` out, so a switch of Insert as picture was too
+  (`f61fffd`). A chart picked up mid-run and then edited was called up to date
+  (`7713510`, pre-existing).
+- The two selection reads, Edit selected chart and Same Scale on a selection,
+  did not skip placeholders, and Ctrl+A selects the date placeholder with
+  everything else (`006ca77`; KNOWN_ISSUES #6237 updated). The fake's selection
+  collection refused a placeholder at its own load, which the slide's does not.
+- The formula cache charged a cell named twice in one formula twice, so
+  `=B2+(B2*0.05)` passed the limit near column 250 and fell back to n² (`369eb69`;
+  a seeded fuzz of 55,145 formulas, 11,963 past the limit, agreed with the lone
+  walk on every one).
+- The other best-effort reads (rung 1, the selection and shape bounds, the slide
+  park and restore) were not quiet when late (`0f8c5c8`). A late slide export
+  asked before `_resetSlideSizeCache` wrote its size after it (`f7cb92f`,
+  test-only today).
+
+**Not changed, and yours to decide:**
+
+1. **`dropShapeSelection` when nothing is selected.** Skipping it saves about
+   760-876ms per Insert. Not done: an empty selection answer can hide a selected
+   shape (#4222), and drawing with a shape selected is #2775's data loss.
+2. **The tag write riding the last in-place chunk** when the corner cannot move
+   saves one sync per retitle or recolour, but depends on in-order batch
+   semantics on the real host, which cannot be checked while rounds are stopped.
+3. **Explode and a pane changed mid-run** (`6525c4c`, `f61fffd`). The decision
+   recorded in the third hunt (v2a below) hands the exploded chart to a pane that
+   held no chart or another. That still holds for a pane unchanged since Explode
+   was pressed; a pane the person moved on to another chart, began a chart in, or
+   edited after pressing is now left alone. Revert those two if the decision
+   meant that case too.
+4. **A series named "100%".** `HUNDRED_ROW` (`/^100\s*%\s*=?$/i`) takes a series
+   named "100%" or "100 %" as the 100%= row, so a pane round trip drops the series
+   and every later colour shifts. Requiring the documented "100%=" fixes it, but a
+   pasted Excel row labelled "100%" would then be a series, not the denominator
+   (excel.ts reads the same way).
+5. **An unnamed series with no values in range** is written as a blank row and read
+   back as a stack separator. No grid spelling tells the two apart; it needs a
+   decision on how a separator is spelled.
+6. **The gauge's label band.** An untitled semicircle gauge puts its top label on
+   its own arc, and two same-side labels can be clamped onto each other. Both
+   want a band reserved above the arc, which changes every gauge's layout.
+7. **"0%" on a drawn slice.** Pie, doughnut, gauge and breakout print "0%" for a
+   positive share under 0.5%, where the waffle prints one decimal. A cross-kind
+   choice.
+8. **A scale box typed into while Same Scale runs** is overwritten under the
+   cursor, so the next key turns 30 into 305 (pre-existing). The sizes already
+   keep what was typed meanwhile; the scale does not, by design or not.
+
+**Found and not fixed:**
+
+- A fractional epoch day in a Gantt date row is written as its ISO day and read
+  back floored, so a pane round trip moves the bar. The fix needs `dates` carried
+  through pane state; the obvious one-liner loses them.
+- Pie breakout-bar labels are not de-collided, and a variable-radius pie fits its
+  outside labels at the full radius while placing them at each slice's own.
+- A chart whose scene has no nodes still writes a config tag part nobody points
+  to (verify-deck reports two faults), and a legend entry wider than 7200pt is
+  written as raw fractional EMU. Both are low and need hostile input.
+
+**Not verified on a host:** the placeholder skips assume the web host reports a date
+placeholder's `type` as "Placeholder" and lists it in `getSelectedShapes` (#6237's
+thread does not say); the slide-size export's 5s budget and the 4s selection
+budget are taken from the archive's answer times, not from a host that was
+hanging; #7111's crash dialog after a hung `setSelectedSlides` is not known to
+reach a user.
+
 ### The third bug hunt, 2026-10-25: the fixes reviewed. 84 found, 79 fixed, and what is left
 
 A third read-only hunt ran over `8f05213`, the code AFTER the 123 fixes below and the
