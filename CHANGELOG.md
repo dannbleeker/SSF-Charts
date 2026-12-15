@@ -81,7 +81,11 @@ before it was touched and carries a test that fails without it;
   its column totals shrink to fit their columns instead of printing through
   each other.
 - A **treemap** group's header is fitted to its group instead of running across
-  the labels beside it.
+  the labels beside it, and a tile's name and the number under it are fitted to
+  the tile instead of printing into the next one.
+- A **pie's** names beside a breakout bar, and its outside labels on a
+  variable-radius or exploded pie, no longer print through each other: they
+  shrink, and as a last resort the smaller share's label is left out.
 - A **butterfly's** value-axis numbers shrink, and where even that cannot fit
   them are left out with the gridlines kept, instead of printing through each
   other at six figures and up.

@@ -3203,6 +3203,21 @@ finders, fixed red-first by one agent each and checked again here):
 - `6543b11` moves those fits out of `layoutHeatmap` and `layoutButterfly`, which
   had grown past their ratchet; 864 configs built byte-identical before and
   after.
+- Pie: the names beside a breakout bar were printed through each other (166pt²
+  on the finder's data); they shrink together, and where even 5pt cannot part
+  two the smaller share's name goes (`984892c`). A spread was rejected: the bar
+  has no leader lines, so a moved name would sit beside the wrong segment. The
+  outside labels' neighbour budget was measured at the full radius, so a
+  variable-radius or exploded slice's label could meet its neighbour's; a pass
+  over the labels as drawn now shrinks, then drops, only pairs whose ink meets
+  (`dbbef0a`). Over 2144 configs, those with any text overlap went from 497 to
+  41, and no plain pie or doughnut changed.
+- Treemap: a tile's name was admitted by its regular width and drawn bold in a
+  narrower box, so "Enterprise software" ran 5.6pt into the next tile; it is now
+  fitted bold to its box (`f1232e8`). The value under it was never measured
+  ("120,000,000" printed 32.6pt across its neighbour); it is fitted on its own
+  and dropped alone below 5pt, the name kept (`ca95867`, overlap budget lowered
+  by the four overlaps it removed).
 - A chart that draws no shapes (an untitled pie of zeros) wrote a config tag no
   shape points to, which verify-deck reads as a broken file (`0d52cf2`). A
   legend entry wider than 7200pt was written as fractional EMU, which PowerPoint
@@ -3268,11 +3283,11 @@ finders, fixed red-first by one agent each and checked again here):
 - A fractional epoch day in a Gantt date row is written as its ISO day and read
   back floored, so a pane round trip moves the bar. The fix needs `dates` carried
   through pane state; the obvious one-liner loses them.
-- Pie breakout-bar labels are not de-collided, and a variable-radius pie fits its
-  outside labels at the full radius while placing them at each slice's own.
-- A treemap tile's label is measured regular and drawn bold, so one close to its
-  tile's width can overrun it by the difference (seen by the treemap fix, not
-  reproduced).
+- A pie's INSIDE labels are fitted to their own chord but not to each other:
+  on pies of 160x120 and smaller they can meet (41 configs of the pie sweep,
+  worst 1.5pt²). Where the frame clip empties an outside label, its leader
+  stays. Breakout-bar names are not fitted to their width (the frame clip
+  ellipsizes them on narrow frames).
 
 **Not verified on a host:** the placeholder skips assume the web host reports a date
 placeholder's `type` as "Placeholder" and lists it in `getSelectedShapes` (#6237's
