@@ -3872,6 +3872,26 @@ describe("the style a deck carries", () => {
     expect($("host-note").textContent).toMatch(/cannot store a deck style/i);
   });
 
+  it("does not put in force a style this browser would not store", async () => {
+    // The import kept the style first and stored it second, so a browser that
+    // refused the write (site data blocked in the Office frame, or storage full)
+    // was told in red that the import failed, while every chart made for the rest
+    // of the session carried the style, and none after a reload did.
+    await bootHostPane({ deckStyle: null });
+    const before = await insertedPalette();
+    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("quota", "QuotaExceededError");
+    });
+    try {
+      ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ palette: ["#112233", "#445566"] });
+      $("style-import").click();
+    } finally {
+      refuse.mockRestore();
+    }
+    expect($("host-note").textContent).toMatch(/import failed/i);
+    expect(await insertedPalette(), "a style the pane said it did not import is in force").toEqual(before);
+  });
+
   it("leaves the browser's style in force when the deck carries none", async () => {
     await bootHostPane({ deckStyle: null });
     ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ palette: ["#22aa33"] });

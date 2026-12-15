@@ -4356,8 +4356,12 @@ $("style-import").addEventListener("click", () => {
     // preview, written to storage and so still there after a reload, behind a
     // green "Style imported". Leaving the key out is the way to say none.
     if (parsed.palette === null) throw new Error('"palette" is null — list its colours, or leave "palette" out');
+    // STORED FIRST, KEPT AFTER. Kept first, a browser that refused the write
+    // (site data blocked in the Office frame, or storage full) was told in red
+    // that the import failed, while every chart made for the rest of the session
+    // carried the style and none after a reload did.
+    localStorage.setItem(STYLE_KEY, JSON.stringify(parsed));
     styleFile = parsed;
-    localStorage.setItem(STYLE_KEY, JSON.stringify(styleFile));
     // An import is an explicit act by the person at the pane, so it wins over
     // the deck's style for this session — otherwise the deck would silently
     // undo what they just did, on the very chart they are looking at. "Use deck
