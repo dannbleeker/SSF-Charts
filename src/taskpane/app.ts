@@ -5582,7 +5582,13 @@ if (typeof Office !== "undefined" && Office.onReady) {
       .then((style) => {
         if (!style) return;
         deckStyle = style;
-        renderPreview();
+        // DRAWN, NOT RENDERED. renderPreview arms Auto-update, and this read
+        // can land long after a chart was opened: a chart nobody had edited was
+        // rewritten with the deck's style, depending only on whether the read
+        // or the person's click came first. The pane is learning here, not
+        // editing, as when a chart is opened (applyConfig draws with
+        // drawPreview for the same reason).
+        drawPreview();
       });
     try {
       localizePane(Office.context.displayLanguage);

@@ -86,6 +86,8 @@ const host = vi.hoisted(() => ({
   deckStyle: null as null | Record<string, unknown>,
   /** When true, the deck-style READ fails — not the same as a deck carrying none. */
   deckStyleUnreadable: false,
+  /** When set, readDeckStyle awaits this — the boot read that has taken 10s to 90s on the web host. */
+  deckStyleGate: null as null | Promise<void>,
   /** Every style handed to `writeDeckStyle`, in order. */
   deckStyleWrites: [] as unknown[],
   /** False for a host below PowerPointApi 1.7, which cannot store one at all. */
@@ -509,7 +511,10 @@ vi.mock("../src/render/powerpoint", () => ({
   // The deck's own style file. `null` is the ordinary answer — a deck nobody
   // has branded — and the pane must be usable before this resolves, which is
   // what the startup read being fire-and-forget is for.
-  readDeckStyle: vi.fn(async () => host.deckStyle),
+  readDeckStyle: vi.fn(async () => {
+    if (host.deckStyleGate) await host.deckStyleGate;
+    return host.deckStyle;
+  }),
   // The same read, saying why it came back empty. The button awaits THIS one,
   // because "the read failed" and "the deck carries none" send the person at
   // the pane to opposite conclusions about their own document.
@@ -670,6 +675,8 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
  */
 async function bootHostPane(opts?: {
   deckStyle?: Record<string, unknown> | null;
+  /** Hold the boot's deck-style read open until this settles. */
+  holdDeckStyle?: Promise<void>;
   keepPicturePref?: boolean;
   /** Override the pane's query string. Only the opt-in gate's own test uses it — see below. */
   search?: string;
@@ -711,6 +718,7 @@ async function bootHostPane(opts?: {
   // parameter is optional because `beforeEach(bootHostPane)` hands this a test
   // context, which carries no `deckStyle` and so resets it like everything else.
   host.deckStyle = opts?.deckStyle ?? null;
+  host.deckStyleGate = opts?.holdDeckStyle ?? null;
   host.deckStyleWrites = [];
   host.deckStyleWritable = true;
   // Reset with its siblings, or the one test that sets it leaves every later
@@ -1935,6 +1943,26 @@ describe("a chart the person resized on the slide", () => {
       [sentConfig(1).width, sentConfig(1).height],
       "the next edit was built at the old size, which redraws the chart back to it",
     ).toEqual([960, 640]);
+  });
+
+  it("does not push a chart nobody edited when the deck's style answers after it was opened", async () => {
+    // The boot read of the deck's style is fired and forgotten. Landing, it
+    // redrew through renderPreview, which arms Auto-update: a chart opened with
+    // Auto-update on before the read answered was rewritten with the deck's
+    // palette although nobody had edited it (r3-30 draws an opened chart with
+    // drawPreview for exactly this reason).
+    let release!: () => void;
+    await bootHostPane({
+      deckStyle: { palette: ["#dd1122", "#dd3344"] },
+      holdDeckStyle: new Promise<void>((r) => (release = r)),
+    });
+    await loadChart();
+    ($("auto-update") as HTMLInputElement).checked = true;
+    await new Promise((r) => setTimeout(r, 200));
+    expect(host.calls.updateChart, "set-up: opening the chart pushed").toHaveLength(0);
+    release();
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(host.calls.updateChart, "the late deck style pushed an unedited chart").toHaveLength(0);
   });
 
   it("does not arm auto-update to push back a size the slide already has", async () => {
@@ -3875,13 +3903,14 @@ describe("the style a deck carries", () => {
   it("refuses a list of charts, or anything else that is not one style object", async () => {
     await bootHostPane({ deckStyle: null });
     const before = await insertedPalette();
+    const stored = localStorage.getItem("ssf-charts-style");
     for (const text of [JSON.stringify([{ kind: "clustered", title: "Q1" }]), "7", "null", '"Blues"']) {
       ($("json-io") as HTMLTextAreaElement).value = text;
       $("style-import").click();
       expect($("host-note").textContent, text).toMatch(/import failed/i);
       expect($("host-note").textContent, text).not.toMatch(/Cannot read/);
     }
-    expect(localStorage.getItem("ssf-charts-style"), "stored").toBeNull();
+    expect(localStorage.getItem("ssf-charts-style"), "stored").toBe(stored);
     expect(await insertedPalette()).toEqual(before);
   });
 
