@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import pptxgen from "pptxgenjs";
 // Pure paint + node mapping (split out so it is unit-testable and measurable —
 // this CLI runs as a subprocess and can't be). Shipped alongside by build-skill.
-import { IN, hexOr, makeAddNode } from "./pptx-paint.mjs";
+import { IN, hexOr, makeAddNode, xmlText } from "./pptx-paint.mjs";
 
 // Engine location: packaged skill layout first, then repo layout.
 let engine;
@@ -293,7 +293,13 @@ for (let i = 0; i < configs.length; i++) {
         // A picture is the one object pptxgenjs WILL carry alt text on, and an
         // image-mode chart is a single picture with no group to hang it from —
         // so this is the only route to a text alternative on those slides.
-        altText: scene.desc,
+        //
+        // Through xmlText, as every other text sink is (the group descr in
+        // shapes mode goes through ooxml's xmlAttr). pptxgenjs escapes & < > " '
+        // and nothing else, so a category holding U+000B (Shift+Enter in Word
+        // and PowerPoint) went into descr raw and the slide part was not
+        // well-formed XML: PowerPoint offered to repair the deck.
+        altText: xmlText(scene.desc),
       });
       imageSlides++;
     } else {
