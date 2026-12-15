@@ -3493,6 +3493,17 @@ export function sameScaleNote(parts: { base: string; rescued?: string; degraded?
 }
 
 /**
+ * A tag the pane could not read, named for a person: by its title, else by
+ * what the tag says it is (an agenda slide's from an old deck is
+ * `kind "agenda"`), else as unreadable.
+ */
+function tagName(cfg: unknown): string {
+  const { title, kind } = (cfg && typeof cfg === "object" ? cfg : {}) as { title?: unknown; kind?: unknown };
+  if (typeof title === "string" && title.trim()) return title.trim();
+  return typeof kind === "string" ? `kind "${kind}"` : t("an unreadable chart");
+}
+
+/**
  * The charts Same Scale can put on one scale, read from the tags the scan found,
  * and the sentence about the ones it could not read (empty when there were none).
  *
@@ -3510,17 +3521,6 @@ export function sameScaleNote(parts: { base: string; rescued?: string; degraded?
  * A chart with no value axis (a pie) answers null and is passed over without a
  * word, as it always was; one that THROWS is named in the note.
  */
-/**
- * A tag the pane could not read, named for a person: by its title, else by
- * what the tag says it is (an agenda slide's from an old deck is
- * `kind "agenda"`), else as unreadable.
- */
-function tagName(cfg: unknown): string {
-  const { title, kind } = (cfg && typeof cfg === "object" ? cfg : {}) as { title?: unknown; kind?: unknown };
-  if (typeof title === "string" && title.trim()) return title.trim();
-  return typeof kind === "string" ? `kind "${kind}"` : t("an unreadable chart");
-}
-
 function readChartsToRescale(charts: { target: EditTarget; configJson: string }[]): {
   parsed: { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } }[];
   skipped: string;
@@ -3679,7 +3679,7 @@ async function runSameScale(scope: "deck" | "selection") {
   }
   // Before any of the early returns below: the pane's chart may have been
   // redrawn under a new id whichever way this ends.
-  followRescale(rescaled, applied);
+  const paneLost = followRescale(rescaled, applied);
   // Charts the host silently declined to resolve at all.
   //
   // `updateChartsInSlides` drops those — its `live`/`alive` filters are early
@@ -3752,6 +3752,15 @@ async function runSameScale(scope: "deck" | "selection") {
   // below, which ends in "Undo restores them", would send the person to revert a
   // rescale that worked.
   const uneditable = applied.filter((x) => x.lost === "no-config").length;
+  // But the pane's OWN chart coming back that way is one it has just let go of
+  // (see `followRescale`), and that needs saying, as Update and Explode say it.
+  // `no-config` for it is already in the sentence above.
+  const paneLostTrack =
+    paneLost === "unknown-shape"
+      ? t(
+          "The chart open in the pane was rescaled, but PowerPoint would not say where it landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.",
+        )
+      : "";
   /**
    * ONE NOTE, NOT THREE. These used to be posted one after another into a
    * single slot, so the last silently erased the others — and each opened with
@@ -3776,6 +3785,7 @@ async function runSameScale(scope: "deck" | "selection") {
     // no longer SSF charts, so the next Same Scale cannot find them.
     setback: [
       skipped,
+      paneLostTrack,
       uneditable
         ? t(
             "{n} chart(s) were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
@@ -3839,17 +3849,22 @@ async function runSameScale(scope: "deck" | "selection") {
  * user may have opened another chart while it ran, and that chart's target is
  * the stale one only if it was read before its redraw.
  */
-function followRescale(rescaled: { target: EditTarget; cfg: ChartConfig }[], applied: UpdatedTargets): void {
+function followRescale(
+  rescaled: { target: EditTarget; cfg: ChartConfig }[],
+  applied: UpdatedTargets,
+): EditTarget["lost"] | undefined {
   const i = rescaled.findIndex((c) => sameChart(c.target, state.editTarget));
-  if (i < 0) return;
+  if (i < 0) return undefined;
   const back = applied.perItem[i];
-  if (!back) return;
+  if (!back) return undefined;
   // Redrawn and not something the pane can come back to — the same two reasons
   // `runInsert` lets go of a lost target. The old id names a shape this very
-  // batch deleted.
+  // batch deleted. Said by the caller, which is why this answers which it was:
+  // let go of in silence, the button turned into Insert and the next press put
+  // a second copy of the chart on the slide.
   if (back.lost) {
     dropTarget(rescaled[i].target);
-    return;
+    return back.lost;
   }
   state.editTarget = back;
   const scale = rescaled[i].cfg.scale;

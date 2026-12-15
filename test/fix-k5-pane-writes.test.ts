@@ -612,6 +612,37 @@ describe("a chart that came back without its config is not a success", () => {
     expect($("host-note").className).not.toContain("status-err");
   });
 
+  it("Same Scale says so when the chart open in the pane comes back where the pane cannot follow it", async () => {
+    // The other half of the test above. When the unknown-shape chart is the one
+    // the pane holds, followRescale lets go of it (its old id names a shape the
+    // batch deleted), and the button turns into Insert. Saying nothing then
+    // left the person editing B and pressing a button that put a second B on
+    // the slide. Update and Explode both say this case in words.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", [deck.ids[1]]);
+    await loadSelected("B");
+    expect($("insert").textContent, "set-up: B is not open").toBe("Update chart");
+    hold.batchAnswer = async (items, real) => {
+      const back = (await real(items)) as EditTargetLike[] & { perItem: (EditTargetLike | null)[] };
+      const i = back.findIndex((t) => t.slideId === "s2");
+      const k = back.perItem.findIndex((t) => t?.slideId === "s2");
+      back[i] = { ...back[i], lost: "unknown-shape" };
+      back.perItem[k] = back[i];
+      return back;
+    };
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(noteText(), "the pane let go of its chart without a word").toMatch(/lost track of it.*Edit it/);
+    expect(noteText(), "and it is not a chart to undo").not.toMatch(/Undo/);
+  });
+
   it("the JSON batch says which charts went in without their settings, in red", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

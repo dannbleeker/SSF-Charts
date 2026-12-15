@@ -275,6 +275,8 @@ export const EN = {
   "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track of them. Click the chart and press Edit it to carry on.":
     "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track of them. Click the chart and press Edit it to carry on.",
   "Exploded to native shapes.": "Exploded to native shapes.",
+  "The chart open in the pane was rescaled, but PowerPoint would not say where it landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.":
+    "The chart open in the pane was rescaled, but PowerPoint would not say where it landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.",
   "Nothing to save — a deck style holds a palette, fonts and the negative and neutral colours, and the style in force has none of them.":
     "Nothing to save — a deck style holds a palette, fonts and the negative and neutral colours, and the style in force has none of them.",
   "Style saved into this deck — it travels with the file. A deck style cannot hold {keys}, so they are left out.":
