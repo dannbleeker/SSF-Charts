@@ -307,11 +307,16 @@ function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> {
     paletteName: paletteNameFor(cfg.style?.palette),
     style: cfg.style ? { ...cfg.style } : undefined,
     seriesColors: data.series.map((s) => s.color),
-    seriesMeta: data.series.map((s) =>
-      s.type || s.pattern || s.colors || s.scenario
-        ? { type: s.type, pattern: s.pattern, colors: s.colors, scenario: s.scenario }
-        : undefined,
-    ),
+    // `colors` only as a LIST: it is spliced per category when a column is
+    // added or removed, and a string there (`"colors": "#ff0000"`, a slip for
+    // `color`) threw from `splice` after the grid had already spliced its
+    // cells, leaving a category the grid did not show.
+    seriesMeta: data.series.map((s) => {
+      const colors = Array.isArray(s.colors) ? s.colors : undefined;
+      return s.type || s.pattern || colors || s.scenario
+        ? { type: s.type, pattern: s.pattern, colors, scenario: s.scenario }
+        : undefined;
+    }),
     axisTitle: cfg.valueAxisTitle ?? "",
     logScale: !!cfg.logScale,
     renderImage: cfg.render === "image",
@@ -2406,7 +2411,9 @@ sheetApi = mountDatasheet(
   // edit inherits its neighbour's colour and combo type, and a routine
   // datasheet edit silently changes what the chart draws.
   (change) => {
-    const colorsOf = (m: AppState["seriesMeta"][number]) => m?.colors;
+    // A list or nothing: see `stateFromConfig`. One bad field must not abort a
+    // grid edit half-way.
+    const colorsOf = (m: AppState["seriesMeta"][number]) => (Array.isArray(m?.colors) ? m.colors : undefined);
     switch (change.kind) {
       case "series-insert":
         state.seriesColors.splice(change.index, 0, undefined);

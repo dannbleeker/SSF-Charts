@@ -1026,3 +1026,37 @@ describe("the series names read without the values", () => {
     expect(reads).toBe(0);
   });
 });
+
+/* ─────────────── a colour list that is not a list ─────────────── */
+
+/**
+ * `colors` is a per-category list. A chart whose series carried a string there
+ * (`"colors": "#ff0000"`, an easy slip for `color`) loaded into the pane as it
+ * was, and "+ Column" spliced it as a list: `cs.splice is not a function`, AFTER
+ * the grid had spliced its cells, so the sheet held a category the grid did not
+ * show, and the next value typed went into it.
+ */
+describe("a series whose colours are not a list", () => {
+  it("lets + Column add a column the grid shows", async () => {
+    await bootPane();
+    importConfig({
+      kind: "clustered",
+      data: { categories: ["A", "B", "C"], series: [{ name: "S", values: [1, 2, 3], colors: "#ff0000" as never }] },
+    });
+    const errors: string[] = [];
+    const onError = (e: ErrorEvent) => errors.push(String(e.message));
+    window.addEventListener("error", onError);
+    try {
+      const add = [...document.querySelectorAll<HTMLButtonElement>("#datasheet button")].find(
+        (b) => b.textContent === "+ Column",
+      );
+      expect(add, "set-up: no + Column button").toBeTruthy();
+      add!.click();
+    } finally {
+      window.removeEventListener("error", onError);
+    }
+    expect(errors, "+ Column threw").toEqual([]);
+    const shown = document.querySelectorAll('#datasheet input[data-row="0"]').length;
+    expect(shown - 1, "the sheet holds a category the grid does not show").toBe(exportConfig().data.categories.length);
+  });
+});
