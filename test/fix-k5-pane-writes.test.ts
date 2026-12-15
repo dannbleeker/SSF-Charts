@@ -756,4 +756,29 @@ describe("Same Scale ending while the person types elsewhere in the pane", () =>
     expect(scaleMax().value, "the pane does not show the scale Same Scale set").not.toBe("");
     expect(document.activeElement, "Same Scale took focus from the box being typed in").toBe(footnote);
   });
+
+  it("leaves a number typed half-way into the Axis break box as it was typed", async () => {
+    // The scale is all Same Scale changes. Writing the break boxes back from
+    // state turned "5." into "5" and put the cursor at the end, so the next
+    // keystroke made 55 of what was going to be 5.5.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const breakFrom = document.querySelector<HTMLInputElement>('input[data-number-key="breakFrom"]')!;
+    $("same-scale").click();
+    breakFrom.focus();
+    breakFrom.value = "5.";
+    breakFrom.dispatchEvent(new Event("input", { bubbles: true }));
+    await idle("Same Scale to finish");
+    expect(noteText()).toMatch(/Same scale applied to 2 charts/);
+    expect(breakFrom.value, "Same Scale rewrote a box it did not change").toBe("5.");
+    expect(document.querySelector<HTMLInputElement>('input[data-number-key="scaleMax"]')!.value).not.toBe("");
+  });
 });

@@ -1564,6 +1564,19 @@ function valueListHint(locale: string): string {
 }
 
 /**
+ * Put the number boxes `keys` names (all four when it names none) back to what
+ * `state` holds, in place: nothing rebuilt, focus left alone. A box that is
+ * written is written whole, so a caller names only the boxes whose state it
+ * changed: "5." half-typed reads back as "5", and the next keystroke makes 55.
+ */
+function refreshNumberBoxes(keys?: readonly NumberBoxKey[]): void {
+  optionsHost.querySelectorAll<HTMLInputElement>("input[data-number-key]").forEach((box) => {
+    const key = box.dataset.numberKey as NumberBoxKey;
+    if (!keys || keys.includes(key)) box.value = boxText(state[key]);
+  });
+}
+
+/**
  * The chart's locale just changed from `was`: write every number box in the new
  * one. The state behind the four Axis boxes is plain digits and does not move —
  * only what the box SHOWS is spelled again ("1,5" in da-DK is "1.5" in en-US, and
@@ -1571,13 +1584,6 @@ function valueListHint(locale: string): string {
  * characters would now mean a different number) — and the Value-line list, which
  * has no state of its own, is read in the old locale and written in the new.
  */
-/** Put each number box back to what `state` holds, in place: nothing rebuilt, focus left alone. */
-function refreshNumberBoxes(): void {
-  optionsHost.querySelectorAll<HTMLInputElement>("input[data-number-key]").forEach((box) => {
-    box.value = boxText(state[box.dataset.numberKey as NumberBoxKey]);
-  });
-}
-
 function respellNumberBoxes(was: string): void {
   refreshNumberBoxes();
   const list = optionsHost.querySelector<HTMLInputElement>("input[data-value-list]");
@@ -3835,8 +3841,9 @@ function followRescale(rescaled: { target: EditTarget; cfg: ChartConfig }[], app
   // The two scale boxes, in place. This was `renderOptions()`, which rebuilds the
   // whole panel and so destroyed whichever control had focus: Same Scale runs
   // for seconds, someone types a footnote meanwhile, and their next keystrokes
-  // went to the page. The scale is all that changed here.
-  refreshNumberBoxes();
+  // went to the page. The scale is all that changed here, so only its two boxes
+  // are written: see `refreshNumberBoxes`.
+  refreshNumberBoxes(["scaleMin", "scaleMax"]);
   // The pane is learning what the slide now shows, not editing it: drawn, but
   // not pushed back by Auto-update. (`adoptKeptSize` draws too, at the size.)
   //
