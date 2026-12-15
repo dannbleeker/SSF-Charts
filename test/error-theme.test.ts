@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
-import { loadThemePalette } from "../src/render/powerpoint";
+import { _setSelectionTimeoutForTest, loadThemePalette } from "../src/render/powerpoint";
 import type { ChartConfig } from "../src/core/types";
 import type { LineNode, RectNode } from "../src/core/scene";
 
@@ -96,5 +96,30 @@ describe("loadThemePalette", () => {
       },
     });
     expect(await loadThemePalette()).toBeNull();
+  });
+
+  it("gives up on a host that never answers, so the button can say the theme is unavailable", async () => {
+    // It ran on bare `ppRun` with no deadline (office-js#7098's re-triage):
+    // a quiet host left the click with no answer and no feedback, and every
+    // further click started another read that would never come back.
+    const context = {
+      presentation: {
+        getSelectedSlides: () => ({
+          getItemAt: () => ({ themeColorScheme: { getThemeColor: () => ({ value: "2A78D6" }) } }),
+        }),
+      },
+      sync: () => new Promise<void>(() => {}),
+    };
+    vi.stubGlobal("PowerPoint", { run: async <T>(cb: (c: typeof context) => Promise<T>) => cb(context) });
+    _setSelectionTimeoutForTest(20);
+    try {
+      const saw = await Promise.race([
+        loadThemePalette(),
+        new Promise<"never came back">((r) => setTimeout(() => r("never came back"), 400)),
+      ]);
+      expect(saw, "the theme read never came back").toBeNull();
+    } finally {
+      _setSelectionTimeoutForTest(4_000);
+    }
   });
 });

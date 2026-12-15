@@ -26,6 +26,7 @@ import {
   scanIsComplete,
   listChartsInSelection,
   loadChartFromSelection,
+  isTimeout,
   onLateSync,
   READBACK_PAGE,
   wantsAutoPicture,
@@ -1282,6 +1283,55 @@ describe("looking away while a chart redraws", () => {
       expect(trips.slideSelects, "the scratch slide was never looked at, so nothing was tested").toBeGreaterThan(0);
       expect(saw, "an update on a one-slide deck waited out the readback budget").not.toBe("never came back");
       expect(saw, "told the caller it was off-screen when it was not").toBe(false);
+    });
+  });
+
+  /**
+   * THE SELECTION READS A PERSON WAITS ON, which were on the 90s readback budget.
+   *
+   * office-js#7098's re-triage: the entry said every product selection read was
+   * on `SELECTION_TIMEOUT_MS`. Three were not. Edit selected chart, the banner's
+   * Edit it and Explode read through `loadChartFromSelection()` with no budget,
+   * so `boundedRun` gave them ninety seconds of "Working…"; Same Scale on a
+   * selection did the same through `listChartsInSelection`. (Use deck theme,
+   * which had no deadline at all, is pinned in error-theme.test.ts.) The banner
+   * already makes the first read on four seconds, and the archive's 57 answered
+   * "reading the selected chart" calls took at most 2,323ms.
+   */
+  describe("a selection read the host never answers, behind a button the person pressed", () => {
+    afterEach(() => {
+      faults.wedgeAfterSyncs = null;
+      _setSelectionTimeoutForTest(4_000);
+      _setReadbackTimeoutForTest(90_000);
+    });
+    const armed = () => {
+      _setSelectionTimeoutForTest(20);
+      // Long enough that a read on the readback budget cannot finish inside the
+      // race, short enough that a red run does not stall the suite.
+      _setReadbackTimeoutForTest(2_000);
+      faults.wedgeAfterSyncs = 0;
+    };
+
+    it("Edit selected chart and Explode give up on the selection budget", async () => {
+      installHost([makeSlide("s1")]);
+      armed();
+      const saw = await returnedWithin(
+        400,
+        loadChartFromSelection().catch((e: unknown) => e),
+      );
+      expect(saw, "the read waited out the readback budget").not.toBe("never came back");
+      expect(isTimeout(saw), "it came back, but not as a give-up").toBe(true);
+    });
+
+    it("Same Scale on a selection gives up on the selection budget", async () => {
+      installHost([makeSlide("s1")]);
+      armed();
+      const saw = await returnedWithin(
+        400,
+        listChartsInSelection().catch((e: unknown) => e),
+      );
+      expect(saw, "the read waited out the readback budget").not.toBe("never came back");
+      expect(isTimeout(saw), "it came back, but not as a give-up").toBe(true);
     });
   });
 

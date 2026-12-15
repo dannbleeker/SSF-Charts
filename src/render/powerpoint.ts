@@ -4288,7 +4288,13 @@ export function deckIdForSelectedSlide(rangeId: string | undefined, deckIds: str
  * Requires PowerPointApi 1.5 (getSelectedShapes).
  */
 export async function loadChartFromSelection(
-  budgetMs?: number,
+  // THE SELECTION BUDGET BY DEFAULT. Without one this was the 90s readback
+  // budget, and Edit selected chart, the banner's Edit it and Explode all call
+  // it bare: a selection subsystem gone quiet (office-js#7111, eight times in
+  // eight on 2026-12-15) held "Working…" for a minute and a half. The banner
+  // already makes this same read on four seconds, and the archive's 57
+  // answered "reading the selected chart" calls took at most 2,323ms.
+  budgetMs: number = SELECTION_TIMEOUT_MS,
 ): Promise<{ configJson: string; target: EditTarget } | null> {
   return boundedRun(
     "reading the selected chart",
@@ -4457,68 +4463,77 @@ export async function getSelectionBounds(): Promise<{
 
 /** All SSF charts in the current selection (for Same Scale on a subset). */
 export async function listChartsInSelection(): Promise<{ configJson: string; target: EditTarget }[]> {
-  return boundedRun("reading the charts in the selection", async (context) => {
-    const slide = context.presentation.getSelectedSlides().getItemAt(0);
-    slide.load("id");
-    /**
-     * THE DECK'S IDS TOO — the same three lines `loadChartFromSelection`
-     * carries, and this was the call site that never got them.
-     *
-     * A SlideRange's id is not roundtrippable (office-js#2474): the deck's id
-     * is the range's id plus a `#suffix`, and `slides.getItem(rangeId)` answers
-     * InvalidArgument where `getItemAt(index)` works. Every target built below
-     * is resolved BY ID on a later edit, so an un-normalised id produces the
-     * silent failure `deckIdForSelectedSlide` documents — the update resolves
-     * it with `getItemOrNullObject`, gets a null object, and the chart is
-     * filtered out as "the slide is gone, nothing to do". The user clicks their
-     * chart, edits it, and nothing happens, with no error anywhere.
-     *
-     * The ids happen to round-trip on this web host today, which is precisely
-     * why it must not be left to luck on a host nobody here has run. Rides the
-     * sync this read already costs.
-     */
-    const deck = context.presentation.slides;
-    deck.load("items/id");
-    const shapes = context.presentation.getSelectedShapes();
-    shapes.load("items/id,items/left,items/top");
-    await context.sync();
-    const selected = loadedItems(shapes) ?? [];
-    const tags = selected.map((s) => chartTagsOf(s));
-    await context.sync();
-    const rangeId = loadedValue(() => slide.id);
-    // Matched against the deck's own list rather than trusted. A host that will
-    // not answer for the deck leaves the range's id as the only thing there is,
-    // which is the behaviour every round on this host has had.
-    const deckIds = (loadedItems(deck) ?? []).map((sl) => loadedValue(() => sl.id)).filter((id): id is string => !!id);
-    const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
-    if (rangeId && slideId !== rangeId)
-      trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
-    const charts = selected
-      .map((s, i) => ({ at: targetRef(s), configJson: tagValue(tags[i].config), ...tags[i] }))
-      // A shape whose position the host would not answer for cannot become an
-      // edit target: every later update resolves it by id and re-renders at
-      // that corner. Dropping it reports one chart fewer; keeping it would
-      // report a chart that cannot be edited.
-      .filter((c) => !!c.configJson && !!c.at && typeof slideId === "string")
-      .map((c) => ({
-        configJson: c.configJson!,
-        target: {
-          slideId: slideId as string,
-          shapeId: c.at!.id,
-          left: c.at!.left,
-          top: c.at!.top,
-          partIds: partIdsOf(c.parts),
-          origin: originOf(c.origin),
-        },
-      }));
-    for (const t of tags) {
-      untrack(t.config);
-      untrack(t.parts);
-      untrack(t.origin);
-    }
-    for (const s of selected) untrack(s);
-    return charts;
-  });
+  // On the selection budget, not the 90s readback default it had: Same Scale
+  // on a selection is a button a person waits on. Two syncs of the same shape
+  // as `loadChartFromSelection`'s, so the same evidence sizes it.
+  return boundedRun(
+    "reading the charts in the selection",
+    async (context) => {
+      const slide = context.presentation.getSelectedSlides().getItemAt(0);
+      slide.load("id");
+      /**
+       * THE DECK'S IDS TOO — the same three lines `loadChartFromSelection`
+       * carries, and this was the call site that never got them.
+       *
+       * A SlideRange's id is not roundtrippable (office-js#2474): the deck's id
+       * is the range's id plus a `#suffix`, and `slides.getItem(rangeId)` answers
+       * InvalidArgument where `getItemAt(index)` works. Every target built below
+       * is resolved BY ID on a later edit, so an un-normalised id produces the
+       * silent failure `deckIdForSelectedSlide` documents — the update resolves
+       * it with `getItemOrNullObject`, gets a null object, and the chart is
+       * filtered out as "the slide is gone, nothing to do". The user clicks their
+       * chart, edits it, and nothing happens, with no error anywhere.
+       *
+       * The ids happen to round-trip on this web host today, which is precisely
+       * why it must not be left to luck on a host nobody here has run. Rides the
+       * sync this read already costs.
+       */
+      const deck = context.presentation.slides;
+      deck.load("items/id");
+      const shapes = context.presentation.getSelectedShapes();
+      shapes.load("items/id,items/left,items/top");
+      await context.sync();
+      const selected = loadedItems(shapes) ?? [];
+      const tags = selected.map((s) => chartTagsOf(s));
+      await context.sync();
+      const rangeId = loadedValue(() => slide.id);
+      // Matched against the deck's own list rather than trusted. A host that will
+      // not answer for the deck leaves the range's id as the only thing there is,
+      // which is the behaviour every round on this host has had.
+      const deckIds = (loadedItems(deck) ?? [])
+        .map((sl) => loadedValue(() => sl.id))
+        .filter((id): id is string => !!id);
+      const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
+      if (rangeId && slideId !== rangeId)
+        trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
+      const charts = selected
+        .map((s, i) => ({ at: targetRef(s), configJson: tagValue(tags[i].config), ...tags[i] }))
+        // A shape whose position the host would not answer for cannot become an
+        // edit target: every later update resolves it by id and re-renders at
+        // that corner. Dropping it reports one chart fewer; keeping it would
+        // report a chart that cannot be edited.
+        .filter((c) => !!c.configJson && !!c.at && typeof slideId === "string")
+        .map((c) => ({
+          configJson: c.configJson!,
+          target: {
+            slideId: slideId as string,
+            shapeId: c.at!.id,
+            left: c.at!.left,
+            top: c.at!.top,
+            partIds: partIdsOf(c.parts),
+            origin: originOf(c.origin),
+          },
+        }));
+      for (const t of tags) {
+        untrack(t.config);
+        untrack(t.parts);
+        untrack(t.origin);
+      }
+      for (const s of selected) untrack(s);
+      return charts;
+    },
+    SELECTION_TIMEOUT_MS,
+  );
 }
 
 /**
@@ -15596,22 +15611,29 @@ export async function writeDeckStyle(style: DeckStyle | null): Promise<boolean> 
  */
 export async function loadThemePalette(): Promise<string[] | null> {
   try {
-    return await ppRun(async (context) => {
-      const slide = context.presentation.getSelectedSlides().getItemAt(0);
-      const scheme = (slide as unknown as { themeColorScheme: { getThemeColor(c: string): { value: string } } })
-        .themeColorScheme;
-      const accents = ["Accent1", "Accent2", "Accent3", "Accent4", "Accent5", "Accent6"].map((a) =>
-        scheme.getThemeColor(a),
-      );
-      await context.sync();
-      const palette = accents
-        .map((r) => r.value)
-        .filter(Boolean)
-        .map((c) => (c.startsWith("#") ? c : `#${c}`).toLowerCase());
-      return palette.length >= 3 ? palette : null;
-    });
+    // Bounded, on the selection budget: it reads off the selected slide and is
+    // one sync. On bare `ppRun` it had no deadline, so a quiet host left the
+    // Use deck theme click with no answer and no feedback.
+    return await boundedRun(
+      "reading the deck's theme colours",
+      async (context) => {
+        const slide = context.presentation.getSelectedSlides().getItemAt(0);
+        const scheme = (slide as unknown as { themeColorScheme: { getThemeColor(c: string): { value: string } } })
+          .themeColorScheme;
+        const accents = ["Accent1", "Accent2", "Accent3", "Accent4", "Accent5", "Accent6"].map((a) =>
+          scheme.getThemeColor(a),
+        );
+        await context.sync();
+        const palette = accents
+          .map((r) => r.value)
+          .filter(Boolean)
+          .map((c) => (c.startsWith("#") ? c : `#${c}`).toLowerCase());
+        return palette.length >= 3 ? palette : null;
+      },
+      SELECTION_TIMEOUT_MS,
+    );
   } catch {
-    return null; // no selection, or host below PowerPointApi 1.10
+    return null; // no selection, a host below PowerPointApi 1.10, or one that did not answer
   }
 }
 

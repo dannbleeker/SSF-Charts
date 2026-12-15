@@ -389,12 +389,18 @@ export const KNOWN_ISSUES = {
     "chart, `renderShapesChunked` batches within a slide, and the syncs that do span slides only read or write tags, which " +
     "draw nothing. A stale view after a deck-wide rescale is the same preview-versus-canvas gap as #6498. Checked 2026-12-14.",
   7098:
-    "PowerPoint on the web: `setSelectedShapes` hangs when moving the selection to another shape. Open. NO PRODUCT " +
-    "EXPOSURE: nothing a user presses calls `setSelectedShapes` — the only callers are the harness's `selectShape` and the " +
-    "selection ladder, both bounded and both after the ladder by design (see the selection gotchas in CLAUDE.md, and " +
-    "#3083/#3698 for the same family). The product's own selection calls are READS (`getSelectedShapes` behind Edit it and " +
-    "the insert's placeholder fit), each on `boundedRun` with `SELECTION_TIMEOUT_MS`, so a hang costs the budget and the " +
-    "read answers null. Triaged 2026-12-15 on the title and the APIs the sweep matched.",
+    "PowerPoint on the web: `slide.setSelectedShapes([otherId])` with one shape already selected leaves the next " +
+    "`context.sync()` pending (>30s; Firefox/macOS, build 20261201.13) and the selection unchanged. Open, Type: product " +
+    "bug. NO PRODUCT CALL: `setSelectedShapes` is reached only from the harness (`selectShape`, and `selectionLadder` " +
+    "through `setShapeSelection`, from selftest.ts behind ?harness=1) on `selectionBudgetMs()`. The product moves the " +
+    "selection BY SLIDE, in `dropShapeSelection` and `withSlideDeselected`: see #7111, the live exposure in this family. " +
+    "The first triage also said every product selection READ was on `SELECTION_TIMEOUT_MS` and answered null. Three were " +
+    "not: Edit selected chart, the banner's Edit it and Explode called `loadChartFromSelection()` with no budget and " +
+    "waited the 90s readback one, Same Scale on a selection did the same through `listChartsInSelection`, and Use deck " +
+    "theme ran `loadThemePalette` on bare `ppRun` with no deadline. All three are on `SELECTION_TIMEOUT_MS` since " +
+    "2026-12-15 (the archive's 57 answered 'reading the selected chart' calls took at most 2,323ms). A timed-out read " +
+    "rejects with the give-up, it does not answer null; only `getSelectionBounds` and `getSlideShapeBounds` catch to " +
+    "null. Re-triaged 2026-12-15 with the issue body read.",
   7111:
     'PowerPoint on the web: `setSelectedSlides()` leaves `context.sync()` pending, with an internal "SlideType is none" ' +
     "error. Open. EXPOSED, AND NOW BOUNDED AT EVERY PRODUCT SITE: the product calls it in `withSlideDeselected` (looking " +
