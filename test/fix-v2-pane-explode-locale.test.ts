@@ -540,6 +540,62 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     expect(noteText()).toBe("Exploded to native shapes — edits now update them in place.");
   });
 
+  /**
+   * A pane the person changed WHILE Explode ran is theirs. The two tests above hand
+   * the exploded chart to a pane that held another chart, or none, when Explode was
+   * pressed, and nothing changed it meanwhile. A pane the person moved on to another
+   * chart mid-run, or started a new chart in, was replaced the same way: the edit
+   * typed into it was thrown away and the Auto-update push it armed was cancelled.
+   */
+  it("leaves a pane the person moved on to another chart while Explode ran", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", deck.ids[0]);
+    await loadSelected("A");
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    $("explode").click();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    await tickAutoUpdate();
+    typeTitle("B edited");
+    hold.updateGate = null;
+    slow.open();
+    await idle("Explode to finish");
+    expect(titleBox(), "Explode took the pane back from the chart being edited").toBe("B edited");
+    expect(noteText()).toBe("Exploded to native shapes.");
+    await until("the edit to B to go out", () => hold.updates.length === 2, 4000);
+    await idle("the auto-update to finish");
+    expect(hold.updates[1].target.slideId).toBe("s2");
+    expect(chartsOn(deck.slides[1])[0].cfg.title).toBe("B edited");
+  });
+
+  it("leaves a new chart the person started in an empty pane while Explode ran", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", deck.ids[0]);
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    $("explode").click();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
+    typeTitle("my new chart");
+    hold.updateGate = null;
+    slow.open();
+    await idle("Explode to finish");
+    expect(titleBox(), "Explode replaced the chart being started").toBe("my new chart");
+    expect($("insert").textContent).toBe("Insert into slide");
+    expect(noteText()).toBe("Exploded to native shapes.");
+    // The exploded chart is still selected and not the pane's: the banner offers it.
+    await until("the banner to offer the exploded chart", () => $("selection-banner").style.display === "", 3000);
+  });
+
   it("does not take a chart on another slide with the pane's shape id for the chart the pane holds", async () => {
     // Shape ids are per slide on a real host (round 497's deck holds "26" as a
     // PowerChart on five slides); the fake numbers them deck-wide, so make it so.

@@ -4019,10 +4019,23 @@ async function runExplode() {
   // A pane that holds THIS chart keeps its own state and takes only the target —
   // see `keepPaneThroughExplode`. A pane that held none, or another, is handed the
   // chart Explode worked on, which is what Explode of the selection has always done.
+  //
+  // UNLESS THE PERSON CHANGED IT WHILE EXPLODE RAN. A pane moved on to another chart
+  // mid-run (Edit selected chart, and an edit typed into it), or a new chart begun
+  // in an empty one, was replaced all the same: the edit was thrown away and the
+  // Auto-update push it had armed was cancelled with it. What the pane held and
+  // showed when Explode was pressed is what Explode may replace; anything since is
+  // the person's, as `paneStillHolds` has every other action treat it. The
+  // exploded chart is still one click away.
   let behind = false;
+  let leftAlone = false;
   if (paneStillHolds(found.target)) behind = keepPaneThroughExplode(next, atStart, sizeAtStart, heldAtStart);
-  else applyConfig(next.size ? { ...cfg, ...next.size } : cfg, next);
-  $("selection-banner").style.display = "none";
+  else if (paneStillHolds(targetAtStart) && paneFingerprint() === atStart)
+    applyConfig(next.size ? { ...cfg, ...next.size } : cfg, next);
+  else leftAlone = true;
+  // Left alone, the banner is left as it was: it is still the cue to the exploded
+  // chart, which the pane does not hold.
+  if (!leftAlone) $("selection-banner").style.display = "none";
   // With Auto-update ticked the edit's own timer pushes it the moment Explode is done
   // (`maybeAutoUpdate` waits out a write), so "press Update chart" would send the
   // person to redraw a chart that is already right.
@@ -4032,6 +4045,10 @@ async function runExplode() {
   // the Update button. Choosing the note by the box alone told that person
   // Auto-update was applying it, and nothing ever did.
   const autoUpdating = autoUpdateOnItsWay();
+  if (leftAlone) {
+    note("Exploded to native shapes.", "ok");
+    return;
+  }
   note(
     behind
       ? autoUpdating

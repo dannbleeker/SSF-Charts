@@ -272,6 +272,7 @@ export const EN = {
     "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane. Undo (Ctrl+Z) restores the picture.",
   "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track of them. Click the chart and press Edit it to carry on.":
     "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track of them. Click the chart and press Edit it to carry on.",
+  "Exploded to native shapes.": "Exploded to native shapes.",
   "Exploded to native shapes — edits now update them in place.":
     "Exploded to native shapes — edits now update them in place.",
   "Exploded to native shapes — the edit you made while it ran has not been applied yet. Press Update chart to apply it.":

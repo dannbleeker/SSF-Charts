@@ -3445,7 +3445,9 @@ instrument problem the live rounds had shown:
   masked it). Finished afterwards (v2a): a pane that holds the exploded chart now
   keeps its own state and takes only the new target, as shapes, and the note says
   the edit has not been applied yet; Auto-update, or the next Update, sends it. A
-  pane that held no chart or another one is still handed the exploded chart.
+  pane that held no chart or another one is still handed the exploded chart,
+  unless the person changed the pane while Explode ran (2026-12-15: moved on to
+  another chart, or began one, and lost that edit and its Auto-update push).
 - The other value-axis call sites (`line.ts`, `boxplot.ts`, `candlestick.ts`,
   `violin.ts`) got the new shrink-then-drop fallback, so no number was cut, but did
   not yet ask the layout for its tick width to widen the gutter as the column and

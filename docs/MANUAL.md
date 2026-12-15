@@ -146,8 +146,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    is, so a change you type while it runs is still there afterwards; the slide
    shows the chart as it was read, so the note says the change has not been
    applied yet, and **Auto-update** or the next **Update chart** puts it on the
-   slide. An **Update chart** click that waited behind a push which lost the
-   chart (the note says why) does nothing more: it never turns into an
+   slide. **Explode** of another chart opens the exploded chart in the pane, unless
+   you opened another chart or typed into the pane while it ran: then the pane
+   stays as you left it. An **Update chart** click that waited behind a push which
+   lost the chart (the note says why) does nothing more: it never turns into an
    **Insert**, which would leave a second copy beside the first.
 7. Ctrl+Z / Ctrl+Y undo and redo datasheet edits, including the rows, columns
    and series colours that go with them; picking a series colour is a step of
