@@ -5509,6 +5509,27 @@ describe("reading the presentation's slide size", () => {
       }
     });
 
+    it("does not let an export that answers after the cache was dropped write the old size back", async () => {
+      // _resetSlideSizeCache is "for a deck whose setup changed": an export
+      // asked of the deck before it must not land in the cache after it.
+      installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
+      hostSlideSize.cx = 9144000; // 4:3 when the export is asked
+      try {
+        _setSlideExportTimeoutForTest(10);
+        stallSyncOn.add(trips.syncs + 1);
+        expect((await slideSize()).source, "set-up: the export should have run out its budget").toBe("assumed");
+        _resetSlideSizeCache();
+        hostSlideSize.cx = 12192000; // the deck's setup changed: 16:9 now
+        await waitForLateSync(500);
+        await _lateSlideExportForTest();
+        expect(await slideSize(), "an export from before the reset wrote its size after it").toMatchObject({
+          width: 960,
+        });
+      } finally {
+        hostSlideSize.cx = 12192000;
+      }
+    });
+
     it("does not call a slide move that answered late an error: every caller goes on without it", async () => {
       installHost([makeSlide("s1")]);
       const heard: string[] = [];

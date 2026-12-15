@@ -9638,6 +9638,13 @@ let slideExportHung = false;
 /** The handling of an export that answered after its budget, once it has. */
 let lateSlideExport: Promise<void> = Promise.resolve();
 
+/**
+ * Bumped by `_resetSlideSizeCache`. A late export answers for the deck as it
+ * was when it was asked, so one asked before a reset must not write its size,
+ * or its "not hung after all", into the cache after it.
+ */
+let slideSizeGeneration = 0;
+
 /** Test-only: wait for `lateSlideExport`. */
 export function _lateSlideExportForTest(): Promise<void> {
   return lateSlideExport;
@@ -9647,6 +9654,7 @@ export function _lateSlideExportForTest(): Promise<void> {
 export function _resetSlideSizeCache(): void {
   cachedSlideSize = undefined;
   slideExportHung = false;
+  slideSizeGeneration++;
 }
 
 /** Read `<p:sldSz>` out of a base64 .pptx, in points. */
@@ -9820,7 +9828,8 @@ export async function slideSize(opts: { refresh?: boolean } = {}): Promise<Slide
   }
 
   // Rung 2 — export one slide and read what it declares. On its own budget
-  // (`SLIDE_EXPORT_TIMEOUT_MS` says why), and not again once it has hung.
+  // (`SLIDE_EXPORT_TIMEOUT_MS` says why), and not again while an export it
+  // gave up on has not answered.
   if (supports("1.8") && !slideExportHung) {
     const exporting = ppRun(async (context) => {
       const slide = context.presentation.slides.getItemAt(0);
@@ -9840,13 +9849,16 @@ export async function slideSize(opts: { refresh?: boolean } = {}): Promise<Slide
       }
     } catch (err) {
       // An empty deck, or a host that will not export: try the next rung. One
-      // that never answered is also not asked again this session.
+      // that has not answered is not asked again until it does (see
+      // `slideExportHung`).
       if (isTimeout(err)) {
         slideExportHung = true;
         trace("host", "the slide export has not answered — not asked again until it does", { ms: took() });
+        const askedIn = slideSizeGeneration;
         lateSlideExport = exporting.then(
           async (late) => {
             const got = late ? await slideSizeFromPptxBase64(late) : null;
+            if (askedIn !== slideSizeGeneration) return; // the cache was dropped since
             // Over a fallback only: a measurement taken since stands.
             if (got && !(cachedSlideSize && AUTHORITATIVE_SIZE_SOURCES.has(cachedSlideSize.source))) {
               cachedSlideSize = got;
@@ -9855,7 +9867,7 @@ export async function slideSize(opts: { refresh?: boolean } = {}): Promise<Slide
             slideExportHung = false;
           },
           () => {
-            slideExportHung = false;
+            if (askedIn === slideSizeGeneration) slideExportHung = false;
           },
         );
       }
