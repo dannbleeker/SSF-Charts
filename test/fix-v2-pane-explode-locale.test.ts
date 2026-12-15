@@ -607,6 +607,59 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     expect(titleBox(), "Explode replaced an edit typed after it was pressed").toBe("B2");
   });
 
+  it("does not call a chart picked up while Explode ran, and then edited, up to date", async () => {
+    // A pane that did not hold the chart when Explode began was taken to be
+    // unable to differ from it, so the plain "edits now update them in place"
+    // note was posted over a title typed after Edit selected chart picked the
+    // chart up mid-run, which the slide did not have.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    userSelects(deck, "s1", deck.ids[0]);
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    $("explode").click();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
+    await loadSelected("A");
+    typeTitle("A edited after pick-up");
+    hold.updateGate = null;
+    slow.open();
+    await idle("Explode to finish");
+    expect(titleBox()).toBe("A edited after pick-up");
+    expect(chartsOn(deck.slides[0])[0].cfg.title, "set-up: the slide has the pre-edit chart").toBe("A");
+    expect(noteText(), "the note does not say the pane's edit is not on the slide").toMatch(/not been applied/);
+  });
+
+  it("calls a chart picked up while Explode ran, and left alone, up to date", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    userSelects(deck, "s1", deck.ids[0]);
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    $("explode").click();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
+    await loadSelected("A");
+    hold.updateGate = null;
+    slow.open();
+    await idle("Explode to finish");
+    expect(noteText()).not.toMatch(/not been applied/);
+  });
+
   it("leaves a pane whose picture/shapes choice changed while Explode ran", async () => {
     // The fingerprint leaves `render` out (Explode sets it itself on the chart
     // it explodes), so ticking "Insert as picture" for the pane's OWN chart

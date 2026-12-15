@@ -3910,6 +3910,7 @@ async function doLoadSelection() {
     note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
     return;
   }
+  lastLoad = { seq: lastLoad.seq + 1, fingerprint: paneFingerprint() };
   note("Chart loaded — edits will update it in place.", "ok");
   // The banner offers to load the selected chart; once it is loaded the offer
   // is stale. Hiding it here rather than in the banner's own click handler
@@ -3949,6 +3950,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // The pane as it is NOW, before the first await: what the closing step compares
   // against to tell an edit typed while this ran from a pane that simply stayed put.
   const atStart = paneFingerprint();
+  const loadAtStart = lastLoad.seq;
   const sizeAtStart = { width: state.width, height: state.height };
   const targetAtStart = state.editTarget;
   const found = await loadChartFromSelection();
@@ -4093,7 +4095,10 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // exploded chart is still one click away.
   let behind = false;
   let leftAlone = false;
-  if (paneStillHolds(found.target)) behind = keepPaneThroughExplode(next, atStart, sizeAtStart, heldAtStart);
+  // The pane as it last agreed with this chart: when Explode began if it held the
+  // chart then, or as Edit selected chart picked it up meanwhile.
+  const agreed = heldAtStart ? atStart : lastLoad.seq !== loadAtStart ? lastLoad.fingerprint : undefined;
+  if (paneStillHolds(found.target)) behind = keepPaneThroughExplode(next, agreed, sizeAtStart);
   else if (
     paneStillHolds(targetAtStart) &&
     paneFingerprint() === atStart &&
@@ -4137,6 +4142,13 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
  * A sheet `currentConfig` cannot read answers "" rather than throwing out of an
  * action that only wanted the comparison.
  */
+/**
+ * The last chart Edit selected chart loaded: a count, and the pane as the load
+ * left it. Explode reads it to know the pane as it last agreed with a chart it
+ * picked up mid-run (see `keepPaneThroughExplode`).
+ */
+let lastLoad = { seq: 0, fingerprint: "" };
+
 function paneFingerprint(): string {
   try {
     return JSON.stringify({ ...currentConfig(), render: undefined });
@@ -4175,19 +4187,20 @@ function paneFingerprint(): string {
  * reconstruction of a chart over one nothing had edited (see `applyConfig`).
  *
  * Returns whether the person changed the pane while Explode ran, so the note can say
- * the slide is behind it instead of claiming the two agree. A pane that did not hold
- * the chart when Explode began (`heldAtStart`) cannot have been edited into
- * differing, so it never claims an edit; and a size typed meanwhile is the person's
- * pending edit like any other, so the kept size is taken only over a size they left
- * alone.
+ * the slide is behind it instead of claiming the two agree. `agreed` is the pane
+ * as it last agreed with the chart: when Explode began, if it held the chart then,
+ * or as Edit selected chart picked it up while Explode ran. (A pane that picked it
+ * up meanwhile was taken to be unable to differ, and a title typed after the
+ * pick-up was called up to date while the slide lacked it: the review of the late
+ * fixes, 2026-12-15.) A size typed meanwhile is the person's pending edit like any
+ * other, so the kept size is taken only over a size they left alone.
  */
 function keepPaneThroughExplode(
   next: EditTarget,
-  atStart: string,
+  agreed: string | undefined,
   sizeAtStart: { width: number; height: number },
-  heldAtStart: boolean,
 ): boolean {
-  const behind = heldAtStart && paneFingerprint() !== atStart;
+  const behind = agreed !== undefined && paneFingerprint() !== agreed;
   state.editTarget = next;
   state.renderImage = false;
   const box = document.getElementById("render-image") as HTMLInputElement | null;
