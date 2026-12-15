@@ -7,6 +7,53 @@ releases are in the git history and on the [releases page][releases]; there was
 no changelog before this one, and inventing entries for 451 commits after the
 fact would produce a document nobody could trust.
 
+## Unreleased
+
+Fixes from the bug and performance hunt of 2026-12-15. Each was reproduced
+before it was touched and carries a test that fails without it;
+`docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
+
+### Fixed
+
+- A slide with a **date, footer or slide-number placeholder** no longer hides its
+  charts from Same scale and the deck scan, and copying a chart on such a slide
+  no longer lets an edit to the copy rewrite the original.
+- **Explode** stopped part-way now clears the shapes it had drawn and lets go of
+  the chart, as the manual says it does. Its closing note no longer says
+  Auto-update is applying an edit that nothing is going to push.
+- Pressing **Explode** while the pane picked up the same chart no longer claims
+  you made an edit, and Explode no longer replaces a chart you opened or started
+  in the pane while it ran (and the edit you typed into it).
+- **Same scale** and inserting several charts from JSON now say in red when
+  PowerPoint would not save some charts' settings, instead of reporting success.
+  A chart whose settings did land is not counted, so the note never tells you
+  to undo a rescale that worked.
+- A **width or height typed while an update or Same scale ran** is kept, instead
+  of being replaced by the size the chart had on the slide.
+- Same scale no longer **takes the keyboard focus** from the box you are typing
+  in when it finishes, or rewrites a number half-typed into the Axis break box.
+- The **selection banner** follows the chart you clicked last, also when you click
+  a second chart while the pane is still reading the first.
+- The **IBCS variance tier** in percent mode prints in the chart's locale and
+  decimals ("+5 %" on a German chart, "-0.3%" with one decimal) instead of
+  always as a whole English percent.
+- Edit selected chart, Explode, Same scale and Use deck theme **give up after
+  four seconds** on a host that never answers the selection read, instead of
+  waiting ninety. Reading the slide size can no longer hang an insert on a host
+  that never answers the slide export or the file read; an export that is only
+  slow still gives the size, and a best-effort step that answers late no longer
+  puts "Host answered late" in red over an insert that worked.
+
+### Faster
+
+- Typing in a datasheet with a **running total in formulas** is fast again: a
+  365-day cumulative row took about 200ms per keystroke and now takes about 3ms.
+- **Pasting** a large block (2000 rows by 20 columns) no longer spends 80ms
+  padding the sheet one cell at a time.
+- Typing in a large datasheet no longer parses the whole sheet just to caption
+  the colour swatches (about 19ms per keystroke on 20 series of 1000 values).
+- A wide **combo chart** with totals builds up to 3.7 times faster.
+
 ## 0.7.0 — 2026-12-15
 
 **Re-install the manifest to pick up its new wording.** Both prod manifests
