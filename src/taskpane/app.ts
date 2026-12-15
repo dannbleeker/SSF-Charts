@@ -3723,7 +3723,12 @@ async function runSameScale(scope: "deck" | "selection") {
   // a picture back.
   const rescued = pictures.filter((p) => p.warn && p.png).length;
   const degraded = pictures.filter((p) => p.warn && !p.png).length;
-  const uneditable = applied.filter((x) => x.lost).length;
+  // `no-config` only. `unknown-shape` here is a chart whose settings DID land
+  // (the settle wrote them) and whose new shape id was never read back: it is
+  // editable by clicking it and the next Same Scale finds it, so the sentence
+  // below, which ends in "Undo restores them", would send the person to revert a
+  // rescale that worked.
+  const uneditable = applied.filter((x) => x.lost === "no-config").length;
   /**
    * ONE NOTE, NOT THREE. These used to be posted one after another into a
    * single slot, so the last silently erased the others — and each opened with

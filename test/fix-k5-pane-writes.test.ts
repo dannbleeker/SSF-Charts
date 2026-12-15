@@ -584,6 +584,34 @@ describe("a chart that came back without its config is not a success", () => {
     );
   });
 
+  it("Same Scale does not tell a person to undo a chart whose settings did land", async () => {
+    // `lost: "unknown-shape"` after a settle that landed: the chart was redrawn
+    // and its config written, and only its new shape id was never read back.
+    // It is editable by clicking it, and the next Same Scale finds it, so
+    // "Undo restores them" would revert a rescale that worked.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    hold.batchAnswer = async (items, real) => {
+      const back = (await real(items)) as EditTargetLike[] & { perItem: (EditTargetLike | null)[] };
+      const i = back.findIndex((t) => t.slideId === "s2");
+      const k = back.perItem.findIndex((t) => t?.slideId === "s2");
+      back[i] = { ...back[i], lost: "unknown-shape" };
+      back.perItem[k] = back[i];
+      return back;
+    };
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(chartsOn(deck.slides[1])[0].cfg.title, "set-up: B should still carry its settings").toBe("B");
+    expect(noteText(), "a chart whose settings landed was called uneditable").not.toMatch(/no longer editable|Undo/);
+    expect($("host-note").className).not.toContain("status-err");
+  });
+
   it("the JSON batch says which charts went in without their settings, in red", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
