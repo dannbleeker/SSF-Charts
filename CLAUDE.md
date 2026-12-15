@@ -644,12 +644,16 @@ style` flips back. `resolveStyleFile` is the whole decision, and it never
   look like".
 
   **The trap for anything that GENERATES a deck:** Office.js enumerates only
-  parts related from `ppt/presentation.xml`. A part written at the package root
-  (`/customXml/itemN.xml`) is invisible to the API, so a generated deck that
-  drops one there produces a style no add-in can ever read. Nothing in
+  custom XML parts that `ppt/presentation.xml` references from
+  `<p:custDataLst><p:custData r:id="…"/></p:custDataLst>` (office-js#7040, the
+  reporter's finding on web and Mac). A relationship from
+  `ppt/_rels/presentation.xml.rels` alone leaves the part invisible to the
+  collection, `getByNamespace` and `getItemOrNullObject`, so a generated deck
+  that only relates its part produces a style no add-in can ever read. This
+  paragraph said until 2026-12-15 that relating it was enough. Nothing in
   `pptx-deck.ts` or `ooxml.ts` writes one today — the add-in's own write goes
-  through `customXmlParts.add`, which relates it correctly — and if that
-  changes, relate it from the presentation.
+  through `customXmlParts.add`, which the host lists — and if that changes,
+  relate it AND reference it from `p:custDataLst`.
 
   **`getOnlyItemOrNullObject` REFUSES a namespace holding two parts**, it does
   not pick one, so the write deletes every part in the namespace before adding.
