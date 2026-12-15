@@ -66,6 +66,8 @@ import {
   slideSize,
   _resetSlideSizeCache,
   _setSlideSizeTimeoutForTest,
+  _setSlideExportTimeoutForTest,
+  _setDocumentFileTimeoutForTest,
   _setReReadRetryDelayForTest,
 } from "../src/render/powerpoint";
 
@@ -5381,6 +5383,106 @@ describe("reading the presentation's slide size", () => {
       _setSlideSizeTimeoutForTest(1_500);
       _resetSlideSizeCache();
     }
+  });
+
+  /**
+   * A SLIDE EXPORT THE HOST NEVER ANSWERS, AND A DOCUMENT FILE IT NEVER HANDS OVER.
+   *
+   * office-js#7015: on the web, `context.sync()` never settles after
+   * `exportAsBase64Presentation` once the export passes about 4MB, whatever the
+   * content or the slide count. Rung 2 exports the deck's FIRST slide, and it
+   * runs on the session's first Insert whenever rung 1 does not answer inside
+   * its 1.5s, which is most sessions. Whether a single-slide export hangs the
+   * same way is not known; if it does, a deck whose first slide is a large
+   * photo hung that Insert for good, with nothing for Stop to interrupt. Rung 3
+   * waited on two Common API callbacks with no deadline at all.
+   */
+  describe("a rung the host never answers", () => {
+    /** The ladder's answer, or "hung" if it has not answered inside two seconds. */
+    const within2s = async (): Promise<string> => {
+      const sentinel = new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 2_000));
+      return Promise.race([slideSize().then((s) => s.source), sentinel]);
+    };
+    afterEach(() => {
+      _setSlideExportTimeoutForTest(5_000);
+      _setDocumentFileTimeoutForTest(60_000);
+    });
+
+    it("gives up on a slide export that never answers and falls through", async () => {
+      installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
+      faults.slideExportNeverAnswers = true;
+      _setSlideExportTimeoutForTest(40);
+      expect(await within2s(), "the ladder waited on the export for good").toBe("assumed");
+    });
+
+    it("does not export again in this session once an export has hung", async () => {
+      // Each later Insert would otherwise pay the whole export budget again for
+      // a slide that hangs every time: #7015 is about the size, not the moment.
+      installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
+      faults.slideExportNeverAnswers = true;
+      _setSlideExportTimeoutForTest(40);
+      expect(await within2s()).toBe("assumed");
+      expect(await within2s()).toBe("assumed");
+      expect(trips.slideExports, "asked for the export again after it hung").toBe(1);
+    });
+
+    it("still exports again after an export that FAILED rather than hung", async () => {
+      // A refusal is the host talking. Only silence is latched.
+      installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
+      faults.failSyncOn = trips.syncs + 1;
+      expect((await slideSize()).source).toBe("assumed");
+      expect((await slideSize()).source).toBe("exportedSlide");
+    });
+
+    it("gives up on a document file the host never hands over, and closes it if it arrives late", async () => {
+      installHost([makeSlide("s1")], [], undefined, () => false);
+      let handOver: ((r: unknown) => void) | undefined;
+      let closed = false;
+      vi.stubGlobal("Office", {
+        context: {
+          host: "PowerPoint",
+          requirements: { isSetSupported: () => false },
+          document: {
+            getFileAsync: (_t: unknown, _o: unknown, cb: (r: unknown) => void) => {
+              handOver = cb;
+            },
+          },
+        },
+        FileType: { Compressed: "compressed" },
+      });
+      _setDocumentFileTimeoutForTest(40);
+      expect(await within2s(), "the ladder waited on the document file for good").toBe("assumed");
+      // The handle arrives after the ladder gave up. A leaked one holds the
+      // host's copy of the document alive and can block later reads outright.
+      handOver!({
+        status: "succeeded",
+        value: { size: 1, sliceCount: 1, getSliceAsync: () => {}, closeAsync: () => (closed = true) },
+      });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(closed, "a handle handed over late was never closed").toBe(true);
+    });
+
+    it("gives up on a slice the host never hands over, and still closes the file", async () => {
+      installHost([makeSlide("s1")], [], undefined, () => false);
+      let closed = false;
+      vi.stubGlobal("Office", {
+        context: {
+          host: "PowerPoint",
+          requirements: { isSetSupported: () => false },
+          document: {
+            getFileAsync: (_t: unknown, _o: unknown, cb: (r: unknown) => void) =>
+              cb({
+                status: "succeeded",
+                value: { size: 1, sliceCount: 1, getSliceAsync: () => {}, closeAsync: () => (closed = true) },
+              }),
+          },
+        },
+        FileType: { Compressed: "compressed" },
+      });
+      _setDocumentFileTimeoutForTest(40);
+      expect(await within2s(), "the ladder waited on a slice for good").toBe("assumed");
+      expect(closed, "leaked the document file handle").toBe(true);
+    });
   });
 
   it("assumes 16:9 — and says so — when no rung can answer", async () => {

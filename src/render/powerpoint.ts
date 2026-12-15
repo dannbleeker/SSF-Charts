@@ -1349,6 +1349,45 @@ export function _setSlideSizeTimeoutForTest(ms: number): void {
 }
 
 /**
+ * How long RUNG TWO of the slide-size ladder, the export of the deck's first
+ * slide, may take before the ladder moves on.
+ *
+ * It had no deadline at all, and office-js#7015 is a reason to want one: on
+ * the web, a sync carrying `exportAsBase64Presentation` never settles once the
+ * export passes about 4MB, whatever the content or the slide count. Whether a
+ * single-slide export does the same is NOT KNOWN. If it does, a deck whose
+ * first slide is a large photo hung the session's first Insert for good,
+ * because this rung runs whenever rung 1 has not answered in its 1.5s, which
+ * is most sessions, and Stop is only read between batches.
+ *
+ * Five seconds against the archive: from rounds 450 on, every rung-2 answer
+ * came at most 2,440ms after `slideSize()` began, 1,500 of which were rung 1
+ * timing out, so the export itself took under a second. A bound five times
+ * that cuts no answer the archive has seen.
+ */
+let SLIDE_EXPORT_TIMEOUT_MS = 5_000;
+
+/** Test-only. */
+export function _setSlideExportTimeoutForTest(ms: number): void {
+  SLIDE_EXPORT_TIMEOUT_MS = ms;
+}
+
+/**
+ * How long RUNG THREE, the whole document through the Common API, may take for
+ * the handle and for each 4MB slice.
+ *
+ * A hang guard, not a tuned budget: the one timed rung-3 read in the archive
+ * took 21.9s for the whole ladder, and a slow answer is still an answer. What
+ * it rules out is the forever, which a callback the host never calls was.
+ */
+let DOCUMENT_FILE_TIMEOUT_MS = 60_000;
+
+/** Test-only. */
+export function _setDocumentFileTimeoutForTest(ms: number): void {
+  DOCUMENT_FILE_TIMEOUT_MS = ms;
+}
+
+/**
  * A labelled sync WITH a deadline.
  *
  * `step` says where an error came from; this also says that an answer has to
@@ -9515,9 +9554,19 @@ const AUTHORITATIVE_SIZE_SOURCES: ReadonlySet<SlideSizeSource> = new Set(["pageS
  */
 let cachedSlideSize: SlideSize | undefined;
 
+/**
+ * Set once rung 2's export has gone unanswered past its budget, and never
+ * cleared in the session: #7015's hang is about the size of what is exported,
+ * not the moment, so the same first slide hangs again, and every later Insert
+ * would pay the whole budget for nothing. A refusal does not set it. The host
+ * refusing is the host talking, and the next call may get an answer.
+ */
+let slideExportHung = false;
+
 /** Drop the cached slide size — for tests, and for a deck whose setup changed. */
 export function _resetSlideSizeCache(): void {
   cachedSlideSize = undefined;
+  slideExportHung = false;
 }
 
 /** Read `<p:sldSz>` out of a base64 .pptx, in points. */
@@ -9687,23 +9736,33 @@ export async function slideSize(opts: { refresh?: boolean } = {}): Promise<Slide
     return cachedSlideSize;
   }
 
-  // Rung 2 — export one slide and read what it declares.
-  if (supports("1.8")) {
+  // Rung 2 — export one slide and read what it declares. On its own budget
+  // (`SLIDE_EXPORT_TIMEOUT_MS` says why), and not again once it has hung.
+  if (supports("1.8") && !slideExportHung) {
     try {
-      const base64 = await ppRun(async (context) => {
-        const slide = context.presentation.slides.getItemAt(0);
-        const out = (slide as unknown as { exportAsBase64(): { value: string } }).exportAsBase64();
-        await context.sync();
-        return out.value;
-      });
+      const base64 = await boundedRun(
+        "exporting the first slide to read the slide size",
+        async (context) => {
+          const slide = context.presentation.slides.getItemAt(0);
+          const out = (slide as unknown as { exportAsBase64(): { value: string } }).exportAsBase64();
+          await context.sync();
+          return out.value;
+        },
+        SLIDE_EXPORT_TIMEOUT_MS,
+      );
       const got = base64 ? await slideSizeFromPptxBase64(base64) : null;
       if (got) {
         cachedSlideSize = got;
         trace("host", "slide size read", { ...cachedSlideSize, ms: took() });
         return cachedSlideSize;
       }
-    } catch {
-      /* empty deck, or a host that will not export — try the next rung */
+    } catch (err) {
+      // An empty deck, or a host that will not export: try the next rung. One
+      // that never answered is also not asked again this session.
+      if (isTimeout(err)) {
+        slideExportHung = true;
+        trace("host", "the slide export never answered — not asked again this session", { ms: took() });
+      }
     }
   }
 
@@ -9763,19 +9822,38 @@ async function slideSizeFromDocumentFile(): Promise<{ width: number; height: num
     const fileType = (Office as unknown as { FileType?: { Compressed?: unknown } }).FileType?.Compressed;
     if (!doc?.getFileAsync || fileType === undefined) return null;
 
-    file = await new Promise<OfficeFile>((resolve, reject) => {
+    // Both callbacks on a deadline. Neither had one, so a host that never
+    // called back held the ladder, and the Insert waiting on it, for good.
+    const handed = new Promise<OfficeFile>((resolve, reject) => {
       doc.getFileAsync(fileType, { sliceSize: 4194304 }, (r) =>
         r.status === "succeeded" ? resolve(r.value) : reject(new Error("getFileAsync failed")),
       );
     });
+    try {
+      file = await withTimeout(handed, DOCUMENT_FILE_TIMEOUT_MS, "reading the document file for the slide size");
+    } catch (err) {
+      // A handle handed over after we stopped waiting still has to be closed:
+      // the `finally` below never sees it, and a leaked one is exactly what the
+      // note above warns about.
+      if (isTimeout(err))
+        handed.then(
+          (late) => late.closeAsync(),
+          () => undefined,
+        );
+      throw err;
+    }
 
     const parts: Uint8Array[] = [];
     for (let i = 0; i < file.sliceCount; i++) {
-      const slice = await new Promise<Slice>((resolve, reject) => {
-        file!.getSliceAsync(i, (r) =>
-          r.status === "succeeded" ? resolve(r.value) : reject(new Error("slice failed")),
-        );
-      });
+      const slice = await withTimeout(
+        new Promise<Slice>((resolve, reject) => {
+          file!.getSliceAsync(i, (r) =>
+            r.status === "succeeded" ? resolve(r.value) : reject(new Error("slice failed")),
+          );
+        }),
+        DOCUMENT_FILE_TIMEOUT_MS,
+        "reading a slice of the document file for the slide size",
+      );
       parts.push(slice.data instanceof Uint8Array ? slice.data : Uint8Array.from(slice.data));
     }
     const total = parts.reduce((n, p) => n + p.length, 0);

@@ -364,11 +364,16 @@ export const KNOWN_ISSUES = {
     "evidence here is BORROWED: this add-in's timeouts and budgets are sized from web and Windows rounds, and no Mac has ever " +
     "answered a sheet, so a Mac-specific slowness would be unmeasured rather than ruled out. Triaged 2026-12-14 on the title.",
   7015:
-    "PowerPoint Online: `context.sync()` never resolves or rejects after `exportAsBase64Presentation()` on large " +
-    "presentations (about 4MB and up). Open. NO EXPOSURE: that call is not made anywhere in this repo. The nearest are " +
-    "`slide.exportAsBase64()`, which is rung 2 of the slide-size ladder in `slideSize` and is only reached on a host without " +
-    "`pageSetup` (1.10, the manifest's floor, so effectively never), and `getFileAsync`, a Common API call. Both are bounded " +
-    "and fall through. Checked 2026-12-14.",
+    "PowerPoint Online: `context.sync()` never resolves or rejects after `exportAsBase64Presentation()` once the " +
+    "export is over about 4MB (3-4MB intermittent), whatever the content or slide count. Open, no Microsoft answer. That " +
+    "call is not made in this repo, but a SLIDE export is: rung 2 of `slideSize` exports the deck's first slide whenever " +
+    "rung 1 (`pageSetup`, 1.5s) has not answered, which is most sessions' first Insert (rounds 450-542: exportedSlide 60 " +
+    "of 93 first reads, documentFile 17, pageSetup 15). The 2026-12-14 entry called that rung effectively unreachable and " +
+    "both it and rung 3 bounded; neither was. Whether the hang extends to a single-slide export is NOT KNOWN. If it does, " +
+    "a first slide over ~4MB hung that Insert for good. NOW BOUNDED: rung 2 on SLIDE_EXPORT_TIMEOUT_MS (5s; the archive's " +
+    "exports took under 1s) and not asked again in the session once it has hung; rung 3's handle and slices on " +
+    "DOCUMENT_FILE_TIMEOUT_MS (60s), a late handle closed. NEXT STEP: a host-probe question, export a >4MB single slide " +
+    "on the web, twice. Re-triaged 2026-12-15 with the issue body read.",
   7040:
     "`presentation.customXmlParts` omits custom XML parts not referenced in `p:custDataLst`, such as SharePoint document " +
     "properties. Open. NO EXPOSURE: the only custom XML part this add-in reads or writes is the deck style, and it is added " +

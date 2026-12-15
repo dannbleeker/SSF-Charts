@@ -778,6 +778,17 @@ export const faults = {
    */
   slideSelectNeverAnswers: false,
   /**
+   * `Slide.exportAsBase64` never answers: the sync carrying it neither resolves
+   * nor rejects.
+   *
+   * office-js#7015 is exactly that for `exportAsBase64Presentation` once the
+   * export passes about 4MB, whatever the content or slide count. Whether a
+   * single-slide export does the same is not known; this is what
+   * `slideSize`'s second rung must survive if it does, because it exports the
+   * deck's FIRST slide on the session's first Insert.
+   */
+  slideExportNeverAnswers: false,
+  /**
    * `Slide.getImageAsBase64` answers with the same bytes whatever is on the
    * slide — a host that hands back a blank render, or a cached one.
    *
@@ -1882,6 +1893,11 @@ export function makeSlide(id: string) {
      */
     exportAsBase64() {
       const result = { value: "" };
+      trips.slideExports++;
+      if (faults.slideExportNeverAnswers) {
+        wedgeThisSync = true;
+        return result;
+      }
       pendingExports.push({ result, build: exportedDeckBase64 });
       return result;
     },
@@ -2491,6 +2507,8 @@ export const trips = {
   emptyDeselects: 0,
   /** Calls to `setSelectedSlides`, answered or not — see `faults.slideSelectNeverAnswers`. */
   slideSelects: 0,
+  /** Calls to `Slide.exportAsBase64`, answered or not — see `faults.slideExportNeverAnswers`. */
+  slideExports: 0,
 };
 
 /** Proxy objects the renderer released via untrack(), by kind. */
@@ -3479,6 +3497,7 @@ export function installHost(
   trips.syncs = 0;
   trips.emptyDeselects = 0;
   trips.slideSelects = 0;
+  trips.slideExports = 0;
   trips.contexts = 0;
   untracked.shapes = 0;
   untracked.tags = 0;
@@ -3548,6 +3567,7 @@ export function installHost(
   faults.selectionIgnoresIds = false;
   faults.selectionWedgesHost = false;
   faults.slideSelectNeverAnswers = false;
+  faults.slideExportNeverAnswers = false;
   selectionWedged = false;
   wedgeThisSync = false;
   faults.constantSlideImage = false;
