@@ -5531,6 +5531,44 @@ describe("reading the presentation's slide size", () => {
       }
     });
 
+    it("does not call any other best-effort read that answered late an error", async () => {
+      // 0d25f00 quieted the export, showSlide and dropShapeSelection, and the
+      // CHANGELOG said a best-effort step that answers late no longer puts
+      // "Host answered late" in red over an insert that worked. Rung 1 of the
+      // same ladder, the Insert's two bounds reads and the deselect's park all
+      // still did, though every caller goes on without the answer.
+      const ctx = installHost([makeSlide("s1"), makeSlide("s2")]);
+      // The slide selection the deselect parks and restores (the fake has none).
+      let selected = ["s1"];
+      const p = ctx.presentation as unknown as Record<string, unknown>;
+      p.getSelectedSlides = () => ({ items: selected.map((id) => ({ id })), load() {} });
+      p.setSelectedSlides = (ids: string[]) => (selected = [...ids]);
+      const heard: string[] = [];
+      onLateSync((m) => heard.push(m));
+      _setSelectionTimeoutForTest(10);
+      _setSlideSizeTimeoutForTest(10);
+      try {
+        const seq = lastLateSyncSeq;
+        const late = async (what: string, call: () => Promise<unknown>) => {
+          const before = lastLateSyncSeq;
+          stallSyncOn.add(trips.syncs + 1);
+          await call();
+          await waitForLateSync(500);
+          expect(lastLateSyncSeq, `set-up: ${what} did not answer late`).toBeGreaterThan(before);
+        };
+        await late("rung 1 of the slide size", () => slideSize());
+        await late("the selection's bounds", () => getSelectionBounds());
+        await late("the slide's shape bounds", () => getSlideShapeBounds("s1"));
+        await late("the deselect's park", () => withSlideDeselected(["s1"], async () => 0));
+        expect(lastLateSyncSeq, "the late answers should still be recorded").toBeGreaterThan(seq);
+        expect(heard, "a best-effort read that answered late was reported as an error").toEqual([]);
+      } finally {
+        _setSelectionTimeoutForTest(4_000);
+        _setSlideSizeTimeoutForTest(5_000);
+        onLateSync(() => {});
+      }
+    });
+
     it("still exports again after an export that FAILED rather than hung", async () => {
       // A refusal is the host talking. Only silence is latched.
       installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");

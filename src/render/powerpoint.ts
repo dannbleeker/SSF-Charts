@@ -4459,6 +4459,7 @@ export async function getSelectionBounds(): Promise<{
         return { left: s.left, top: s.top, width: s.width, height: s.height };
       },
       SELECTION_TIMEOUT_MS,
+      true, // quiet: optional, as above; a late answer is not an error
     );
   } catch {
     return null;
@@ -4579,6 +4580,7 @@ export async function getSlideShapeBounds(slideId?: string): Promise<Rect[] | nu
           .filter((r) => [r.left, r.top, r.width, r.height].every((n) => typeof n === "number" && Number.isFinite(n)));
       },
       SELECTION_TIMEOUT_MS,
+      true, // quiet: optional, as above; a late answer is not an error
     );
   } catch {
     return null;
@@ -9691,6 +9693,9 @@ async function readPageSetupSize(): Promise<{ width: number; height: number } | 
       // NOT `SELECTION_TIMEOUT_MS`, which this borrowed until 2026-08-29 and
       // which bounds five genuine selection calls besides this one.
       SLIDE_SIZE_TIMEOUT_MS,
+      // Quiet: a rung whose answer the ladder can do without (see the export's
+      // rung). Its late answer is still recorded for the harness.
+      true,
     );
     if (Number.isFinite(got.width) && Number.isFinite(got.height) && got.width > 0 && got.height > 0) return got;
   } catch {
@@ -10602,6 +10607,9 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
         return { previous, parkedOn: elsewhere };
       },
       SELECTION_TIMEOUT_MS,
+      // Quiet: a park that does not answer falls back to the live canvas, and
+      // the redraw goes on. A late answer is recorded, not shown in red.
+      true,
     );
     if (moved.parkedOn === null) {
       // Every slide in the deck is one we are about to draw on. Make a blank
@@ -10674,6 +10682,7 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
           await context.sync();
         },
         SELECTION_TIMEOUT_MS,
+        true, // quiet: a cosmetic restore, below; its late answer is recorded, not shown in red
       ).catch(() => {
         // DELIBERATELY NOTHING, and the paragraph above is the reason: failing to
         // restore the view costs the user a scroll position, while not returning
