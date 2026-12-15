@@ -565,6 +565,17 @@ export function normalizeConfig(cfg: ChartConfig): ChartConfig {
     authoredDetailGroups,
   );
   const pie = cleanFields(cfg.pie, ["explode", "breakout"], authoredIndices);
+  // The break's ends are numbers too, and the layout's `to > from` compares two
+  // strings as text: { from: "50", to: "100" } drew no break, because "100"
+  // sorts before "50". Read both as numbers; a break without two is no break.
+  const breakFrom = authoredNumber(cfg.axisBreak?.from);
+  const breakTo = authoredNumber(cfg.axisBreak?.to);
+  const axisBreak =
+    cfg.axisBreak == null
+      ? cfg.axisBreak
+      : breakFrom !== undefined && breakTo !== undefined
+        ? { from: breakFrom, to: breakTo }
+        : undefined;
   // `numberFormat.decimals` is the one documented number that stayed out of that
   // sweep (`number | "auto"`): the string "2" printed no decimals at all while the
   // pane, which writes `Number()`, previewed two. See `authoredDecimalsCount`.
@@ -586,6 +597,7 @@ export function normalizeConfig(cfg: ChartConfig): ChartConfig {
     multiples,
     waterfall,
     pie,
+    axisBreak,
     data: normalizeData(cfg.data, locale),
     decorations:
       cfg.decorations && typeof cfg.decorations === "object" && !Array.isArray(cfg.decorations)

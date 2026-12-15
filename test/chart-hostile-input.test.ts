@@ -677,3 +677,37 @@ describe("a colour list given as a string", () => {
     expect(hexOnly(cfg).filter((f) => !/^#[0-9a-f]{6}/i.test(f ?? ""))).toEqual([]);
   });
 });
+
+/**
+ * AN AXIS BREAK WRITTEN AS STRINGS IS THE BREAK THE NUMBERS SPELL.
+ *
+ * The layout asked `to > from`, and for two strings that is a comparison of
+ * text: `{ from: "20", to: "60" }` drew a break and `{ from: "50", to: "100" }`
+ * did not ("100" sorts before "50"), with no message. Every other documented
+ * number already took its numeric string; the pane writes numbers, so the
+ * preview drew a break that Insert batch and the skill did not.
+ */
+describe("an axis break given as strings", () => {
+  const breakNodes = (axisBreak: unknown) => {
+    const cfg = {
+      kind: "clustered",
+      data: { categories: ["A", "B", "C", "D"], series: [{ name: "S", values: [10, 20, 30, 500] }] },
+      axisBreak,
+    } as unknown as ChartConfig;
+    return buildChart(cfg)
+      .nodes.filter((n) => /^axis-break/.test(n.name ?? ""))
+      .map((n) => n.name);
+  };
+
+  it("draws the break the numbers spell", () => {
+    const numeric = breakNodes({ from: 50, to: 100 });
+    expect(numeric.length, "set-up: the numeric break draws nothing").toBeGreaterThan(0);
+    expect(breakNodes({ from: "50", to: "100" })).toEqual(numeric);
+    expect(breakNodes({ from: "90", to: "400" })).toEqual(breakNodes({ from: 90, to: 400 }));
+  });
+
+  it("draws no break when an end is not a number", () => {
+    expect(breakNodes({ from: "auto", to: 100 })).toEqual([]);
+    expect(breakNodes({ from: 50 })).toEqual([]);
+  });
+});
