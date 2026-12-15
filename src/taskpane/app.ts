@@ -69,6 +69,7 @@ import {
   decimalMark,
   formulaReader,
   mountDatasheet,
+  seriesNamesOf,
   sheetToData,
   spellNumber,
   splitValueList,
@@ -2141,7 +2142,7 @@ function syncSeriesSwatches(): void {
  * charts whose author never gave the series one.
  */
 function currentSeriesNames(): string[] {
-  return sheetToData(state.sheet).series.map((s, i) => s.name || `Series ${i + 1}`);
+  return seriesNamesOf(state.sheet).map((name, i) => name || `Series ${i + 1}`);
 }
 
 function numInput(value: number, min = 1): HTMLInputElement {

@@ -1105,6 +1105,26 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
 }
 
 /**
+ * The names `sheetToData` gives its series, read without a single value. The
+ * colour swatch captions want only these, synchronously on every keystroke, and
+ * reading them through `sheetToData` parsed every cell to do it: 19ms a keystroke
+ * on a 20-series sheet of 1000 categories, before the debounced render parses it
+ * all again. The rows are skipped exactly as `sheetToData` skips them, which
+ * fix-p3-datasheet.test.ts checks against it.
+ */
+export function seriesNamesOf(sheet: SheetModel): string[] {
+  const [, ...rows] = sheet.cells;
+  const names: string[] = [];
+  rows.forEach((r) => {
+    if (r.every((c) => (c ?? "").trim() === "")) return;
+    const name = (r[0] ?? "").trim();
+    if (HUNDRED_ROW.test(name) || XEXTENT_ROW.test(name)) return;
+    names.push(name);
+  });
+  return names;
+}
+
+/**
  * Swap the row and column of every A1 reference in a formula. A cell at (r,c)
  * lands at (c,r) after a transpose, so each of its references has to make the
  * same move — carrying "=SUM(B2:B3)" over verbatim left it summing a different

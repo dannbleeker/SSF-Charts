@@ -7,6 +7,7 @@ import {
   looksEuropean,
   mountDatasheet,
   parseClipboardGrid,
+  seriesNamesOf,
   sheetToData,
   type SheetModel,
 } from "../src/taskpane/datasheet";
@@ -982,5 +983,46 @@ describe("a paste grows the sheet as the per-cell definition does", () => {
       expect(model.cells, `seed ${seed}: ${JSON.stringify({ cells, text, at })}`).toEqual(want);
     }
     expect(tookOver, "too few of the pastes reached the grid to say anything").toBeGreaterThan(90);
+  });
+});
+
+/**
+ * The swatch captions read the series names without parsing the sheet, and get
+ * exactly the names `sheetToData` gives. They went through `sheetToData` on every
+ * keystroke, synchronously, to throw every value away.
+ */
+describe("the series names read without the values", () => {
+  const rng = (seed: number) => () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+
+  it("are sheetToData's names on 300 random sheets", () => {
+    const names = ["", " ", "Sales", " EMEA ", "100%", "100% =", "X extent", "x-extent", "Total", "=B2"];
+    const values = ["", "", "1", "2.5", "x", "=B2+1", " "];
+    for (let seed = 1; seed <= 300; seed++) {
+      const r = rng(seed);
+      const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
+      const cols = 1 + Math.floor(r() * 4);
+      const rows = Math.floor(r() * 7);
+      const cells = [
+        ["", ...Array.from({ length: cols }, (_, i) => `C${i}`)],
+        ...Array.from({ length: rows }, () => [
+          pick(names),
+          ...Array.from({ length: cols - (r() < 0.2 ? 1 : 0) }, () => pick(values)),
+        ]),
+      ];
+      expect(seriesNamesOf({ cells }), JSON.stringify(cells)).toEqual(sheetToData({ cells }).series.map((s) => s.name));
+    }
+  });
+
+  it("do not read a value cell of a named row", () => {
+    let reads = 0;
+    const row = (name: string) =>
+      new Proxy([name, "1", "2", "3"], {
+        get(target, prop, receiver) {
+          if (prop !== "0" && typeof prop === "string" && /^\d+$/.test(prop)) reads++;
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+    expect(seriesNamesOf({ cells: [["", "A", "B", "C"], row("North"), row("South")] })).toEqual(["North", "South"]);
+    expect(reads).toBe(0);
   });
 });
