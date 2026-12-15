@@ -12,6 +12,7 @@ import { clipToWidth } from "../elements";
 import {
   authoredDecimals,
   formatNumber,
+  formatPercent,
   niceTicks,
   resolveFormat,
   resolveAxisFormat,
@@ -1150,10 +1151,19 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // a positive value, and the two met as "++20" (and "++20€m" with a suffix).
       // A signed delta is exactly where an author turns `forceSign` on. It also
       // keeps the "+0" a zero delta has always printed, which `forceSign` alone
-      // would have turned into "0". Percent mode never calls `formatNumber`.
+      // would have turned into "0".
+      //
+      // Percent mode goes through `formatPercent` with the chart's locale and
+      // its authored decimals (whole percent by default), as every other percent
+      // label in the engine does. It was built by hand as `${Math.round(d)}%`, so a
+      // German chart printed "+5%" beside its own CAGR's "+7,8 % p.a." and a
+      // small unfavourable delta printed "0%" under a red bar whatever the
+      // decimals said. Its sign stays this label's own, as above.
       const text =
         (d >= 0 ? "+" : "") +
-        (mode === "percent" ? `${Math.round(d)}%` : formatNumber(d, { ...fmt, forceSign: false }));
+        (mode === "percent"
+          ? formatPercent(d / 100, authoredDecimals(cfg.numberFormat) ?? 0, false, cfg.numberFormat?.locale)
+          : formatNumber(d, { ...fmt, forceSign: false }));
       nodes.push({
         kind: "text",
         x: centers[c] - slotLen / 2,

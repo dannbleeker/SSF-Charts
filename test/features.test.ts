@@ -581,6 +581,48 @@ describe("IBCS variance tier (decorations.variance)", () => {
     expect(label(nodes, 0)!.text).toBe("-4%"); // (82−85)/85 = −3.5% → −4%
   });
 
+  /**
+   * The percent mode's label in the chart's own number format. It was built by
+   * hand as `${Math.round(d)}%`, the one percent label in the engine that
+   * did not go through `formatPercent`: a German chart printed "+5%" beside
+   * its own CAGR's "+7,8 % p.a.", and an authored decimals count was ignored,
+   * so a small unfavourable delta printed "0%" under a red bar.
+   */
+  describe("percent mode in the chart's locale and decimals", () => {
+    const deltas = (numberFormat: Record<string, unknown>) =>
+      layoutColumns(
+        cfg({
+          kind: "clustered",
+          numberFormat,
+          data: {
+            categories: ["Q1", "Q2", "Q3"],
+            series: [
+              { name: "AC", values: [1082, 1004, 1260] },
+              { name: "PL", values: [1085, 1000, 1200] },
+            ],
+          },
+        } as never),
+        DEFAULT_STYLE,
+        { ...DEFAULT_DECOR, variance: { actual: 0, reference: 1, mode: "percent" } },
+      ).nodes;
+
+    it("writes the percent the way the locale does", () => {
+      const de = new Intl.NumberFormat("de-DE", { style: "percent", maximumFractionDigits: 0 }).format(0.05);
+      expect(de, "set-up: this ICU writes German percent like English").not.toBe("5%");
+      expect(label(deltas({ locale: "de-DE" }), 2)!.text).toBe("+" + de);
+    });
+
+    it("honours an authored decimals count", () => {
+      const nodes = deltas({ decimals: 1 });
+      expect([0, 1, 2].map((c) => label(nodes, c)!.text)).toEqual(["-0.3%", "+0.4%", "+5.0%"]);
+    });
+
+    it("control: whole percent in en-US, and a zero delta still says +0%", () => {
+      const nodes = deltas({});
+      expect([0, 1, 2].map((c) => label(nodes, c)!.text)).toEqual(["0%", "+0%", "+5%"]);
+    });
+  });
+
   it("skips a category with a null on either side, and is suppressed when horizontal", () => {
     const withNull = cfg({
       kind: "clustered",
