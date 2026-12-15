@@ -116,6 +116,21 @@ function fitFs(text: string, drawnFs: number, room: number, bold: boolean): numb
  * treemap with no names at all, where both fit at 10.9pt for 11.9 — and loosening
  * it would name tiles that were correctly left bare. A name that fits comes back
  * at `fs * 0.85`, so a chart whose names fit is drawn exactly as before.
+ *
+ * THE VALUE UNDER IT WAS NEVER MEASURED AT ALL: drawn at `fs * 0.8` in the same
+ * box whenever the tile was tall enough for a second line, however long the
+ * number. A one-letter name gets a tile as narrow as the letter, and its number
+ * does not shrink with it: at 320x200 and 14pt, "F" over "120,000,000" put 66.5pt
+ * of ink in a 30.9pt box, 32.6pt across the tile beside it. Where such a tile
+ * sat at the chart's right edge (240x160, 12pt) the frame clip cut the same
+ * number to "120,000,0…" instead, which reads as a different one.
+ *
+ * It is fitted ON ITS OWN, regular as it is drawn, shrunk to `MIN_LABEL_FS` and
+ * dropped below that with the name kept. Not shrunk together with the name: the
+ * name fits by itself and is what says which tile this is, and tying its size to
+ * the length of a number would shrink a line that is right to make room in one
+ * below it. The two lines sit at fixed offsets from the tile's top, so a smaller
+ * second line moves nothing. A value that fits comes back at `fs * 0.8`.
  */
 function tileText(
   r: Rect,
@@ -146,7 +161,8 @@ function tileText(
       name: `${name}-label`,
     },
   ];
-  if (roomH >= fs * 3.4)
+  const valueFs = roomH >= fs * 3.4 ? fitFs(valText, fs * 0.8, r.w - 6, false) : 0;
+  if (valueFs > 0)
     out.push({
       kind: "text",
       x: r.x + 3,
@@ -154,7 +170,7 @@ function tileText(
       w: r.w - 6,
       h: fs * 1.3,
       text: valText,
-      fontSize: fs * 0.8,
+      fontSize: valueFs,
       color: ink,
       align: "left",
       valign: "top",

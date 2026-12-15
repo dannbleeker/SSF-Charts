@@ -310,3 +310,85 @@ describe("treemap (tile labels fit their tiles)", () => {
     expect(t!.w).toBeCloseTo(tile.w - 5, 9);
   });
 });
+
+describe("treemap (tile values fit their tiles)", () => {
+  // The value under a tile's name was never measured at all: it was drawn at
+  // `fs * 0.8` in the same `r.w - 6` box whenever the tile was tall enough for a
+  // second line, however long the number. A one-letter name gets a tile as narrow
+  // as that letter, and the number under it does not: at 320x200 and a 14pt chart
+  // font "120,000,000" was 66.5pt of ink in a 30.9pt box, printed 32.6pt across the
+  // tile beside it. Where the tile sat at the chart's right edge the frame clip cut
+  // the number instead, and "120,000,0…" reads as a different one.
+  const sales = (width: number, height: number, fontSize: number): ChartConfig =>
+    ({
+      kind: "treemap",
+      width,
+      height,
+      style: { fontSize },
+      data: {
+        categories: ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"],
+        series: [
+          {
+            name: "Revenue",
+            values: [1234567, 900000, 700000, 400000, 250000, 120000, 80000, 30000, 12000, 5000].map((v) => v * 1000),
+          },
+        ],
+      },
+      decorations: { segmentLabels: true },
+    }) as ChartConfig;
+  const named = (nodes: SceneNode[], suffix: string) =>
+    nodes.filter((n): n is TextNode => n.kind === "text" && new RegExp(`^tile-\\d+-${suffix}$`).test(n.name ?? ""));
+  const frames: [number, number, number][] = [
+    [320, 200, 14],
+    [240, 160, 12],
+    [480, 300, 18],
+    [160, 120, 10],
+  ];
+
+  it.each(frames)("draws no tile value wider than the box it is drawn in at %ix%i, %ipt", (w, h, f) => {
+    const drawn = named(buildChart(sales(w, h, f)).nodes, "value");
+    expect(drawn.length, "set-up: the chart draws tile values at all").toBeGreaterThan(0);
+    const bad = drawn
+      .filter((t) => textWidth(t.text, t.fontSize, t.bold) > t.w)
+      .map(
+        (t) => `${t.name}="${t.text}": ${textWidth(t.text, t.fontSize, t.bold).toFixed(1)}pt in ${t.w.toFixed(1)}pt`,
+      );
+    expect(bad, "a tile value is drawn wider than its box").toEqual([]);
+  });
+
+  it("a value too long for its tile is shrunk on its own, and its name is left as it was", () => {
+    const nodes = buildChart(sales(320, 200, 14)).nodes;
+    const label = named(nodes, "label").find((t) => t.name === "tile-5-label");
+    expect(label?.text, "set-up: tile F is named").toBe("F");
+    expect(label!.fontSize).toBe(14 * 0.85);
+    const value = named(nodes, "value").find((t) => t.name === "tile-5-value");
+    expect(value?.text, "the number is printed whole, not cut").toBe("120,000,000");
+    expect(value!.fontSize, "the number is shrunk").toBeLessThan(14 * 0.8);
+    expect(value!.fontSize).toBeGreaterThanOrEqual(MIN_LABEL_FS);
+  });
+
+  it("a value that cannot fit at any readable size is dropped, and its name kept", () => {
+    const nodes = buildChart(sales(240, 160, 12)).nodes;
+    expect(
+      named(nodes, "label").some((t) => t.name === "tile-5-label"),
+      "set-up: tile F is named",
+    ).toBe(true);
+    const value = named(nodes, "value").find((t) => t.name === "tile-5-value");
+    expect(value, `"${value?.text}" at ${value?.fontSize}pt in ${value?.w.toFixed(1)}pt`).toBeUndefined();
+  });
+
+  it("control: a value that fits is drawn exactly as before", () => {
+    const nodes = buildChart(sales(480, 300, 18)).nodes;
+    const v = named(nodes, "value").find((t) => t.name === "tile-1-value");
+    expect(v?.text, "set-up: tile B's value is drawn").toBe("900,000,000");
+    const tile = nodes.find((n): n is RectNode => n.kind === "rect" && n.name === "tile-1")!;
+    expect([v!.fontSize, v!.bold, v!.x, v!.y, v!.h]).toEqual([
+      18 * 0.8,
+      undefined,
+      tile.x + 3,
+      tile.y + 18 * 1.4,
+      18 * 1.3,
+    ]);
+    expect(v!.w).toBeCloseTo(tile.w - 5, 9);
+  });
+});
