@@ -33,10 +33,10 @@ jobs:
       # against a commit whose CI was green minutes earlier — because CI clones
       # deep and this did not. One fix, two call sites, and only one of them got
       # it: the defect this repo names more often than any other.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -46,8 +46,8 @@ jobs:
       - run: npm run showcase
       # Regenerate the production manifests (custom-domain URLs) fresh for the release.
       - run: npm run build:manifest
-      # Pinned to a full commit SHA (current target of the v2 tag) — see ci.yml.
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      # Pinned to a full commit SHA (the v3.0.6 tag) — see ci.yml.
+      - uses: softprops/action-gh-release@ceb6a26d4ab1ac6773a072d0c1d6130913baae18 # v3.0.6 (Node 24; v2 is Node 20 and unmaintained)
         with:
           tag_name: ${{ inputs.version || github.ref_name }}
           generate_release_notes: true

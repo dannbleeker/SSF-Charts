@@ -32,10 +32,10 @@ jobs:
       # argument '6dfaa4b..HEAD'". The test passed locally and could never pass
       # here, and CI stayed red for 26 hours and twenty commits before anyone
       # read the log.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -60,7 +60,7 @@ jobs:
       # Package the Claude Agent Skill from the same sources the tests just
       # validated, so the artifact can never drift from the feature set.
       - run: npm run skill
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: ssf-charts-skill
           path: skill-dist/ssf-charts.zip
@@ -99,7 +99,7 @@ jobs:
         run: npx playwright-core install --no-shell chromium
       - name: Every sample chart is visibly drawn
         run: node scripts/visible-charts.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: failure()
         with:
           name: charts-that-are-not-visible
@@ -122,8 +122,8 @@ jobs:
   manifest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -148,17 +148,17 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run skill
-      # Pinned to a full commit SHA (the current target of the v2 tag): a mutable
+      # Pinned to a full commit SHA (the v3.0.6 tag; v2 was frozen on Node 20): a mutable
       # tag on a third-party action can be repointed to hostile code, and this job
       # runs with contents:write + the release token. Bump deliberately.
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      - uses: softprops/action-gh-release@ceb6a26d4ab1ac6773a072d0c1d6130913baae18 # v3.0.6 (Node 24; v2 is Node 20 and unmaintained)
         with:
           tag_name: skill-latest
           name: SSF Charts Agent Skill (latest)
