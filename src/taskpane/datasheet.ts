@@ -80,10 +80,18 @@ function numericValue(text: string): number {
   return d ? d.sign * plainNumber(d.core) : plainNumber(text.replace(/\s*%$/, ""));
 }
 
+/**
+ * Decimal syntax and nothing else: what the last resort below may hand to
+ * `Number()`, which also takes radix literals ("0x1A" is 26, "0b101" is 5) and
+ * reads an empty string as 0 (a cell holding only "%", once the percent is off).
+ * "Genuinely not a number" stays a gap (see `DRESSED_NUMBER`).
+ */
+const DECIMAL = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i;
+
 /** The number in text that carries nothing but digits and separators. */
 function plainNumber(text: string): number {
   if (US_GROUPED.test(text) || LAKH_GROUPED.test(text)) return Number(text.replace(/,/g, ""));
-  return text.includes(",") ? NaN : Number(text);
+  return DECIMAL.test(text) ? Number(text) : NaN;
 }
 
 /**

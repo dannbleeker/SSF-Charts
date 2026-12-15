@@ -169,6 +169,21 @@ describe("r1-2: numbers written the way Excel DISPLAYS them are numbers, not gap
     expect(readCell("(1 234)")).toBe(-1234);
   });
 
+  it("reads a radix literal, or a percent sign alone, as no number", () => {
+    // The last resort was a bare Number(), which takes 0x, 0b and 0o literals:
+    // "0x1A" read as 26 and "0b101" as 5. And with the percent sign taken off
+    // first, a cell holding only "%" was Number(""), which is 0.
+    for (const text of ["0x1A", "0X1a", "0b101", "0o17", "0x10%", "%", " % "])
+      expect(readCell(text), JSON.stringify(text)).toBeNull();
+    // What the decimal syntax still reads.
+    expect(readCell("010")).toBe(10);
+    expect(readCell("1e3")).toBe(1000);
+    expect(readCell(".5")).toBe(0.5);
+    expect(readCell("0.5e-1")).toBe(0.05);
+    expect(readCell("+7")).toBe(7);
+    expect(readCell("25%")).toBe(25);
+  });
+
   it("carries a percent sign inside the parentheses", () => {
     expect(readCell("(20%)")).toBe(-20);
   });
