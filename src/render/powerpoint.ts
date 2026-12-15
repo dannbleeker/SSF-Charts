@@ -58,7 +58,7 @@ import {
 } from "../core/scene-diff";
 import { toHex6, alphaOf, isNamedColor } from "../core/color";
 import type { PolygonNode, Scene, SceneNode, TextNode, WedgeNode } from "../core/scene";
-import { NOT_COMPLETE_NAME, planReconcile, refusedClaims } from "../core/reconcile";
+import { keptTwins, NOT_COMPLETE_NAME, planReconcile, refusedClaims } from "../core/reconcile";
 import { trace, traceAbout, traceSubject, tracing } from "../core/trace";
 import type { Rect } from "../core/placement";
 import type { ExpectedItem, ReconcileOptions, ReconcilePlan, SlideSnapshot } from "../core/reconcile";
@@ -8216,6 +8216,17 @@ async function countGroupChildren(snapshots: SlideSnapshot[]): Promise<void> {
     const page = wanted.slice(from, from + READBACK_PAGE);
     try {
       await countGroupChildrenPage(page);
+      // THE PAGE ANSWERED AND A SLIDE STILL HAS NO COUNT. The group was not in
+      // the listing it came back with (a hollow or nameless collection), or its
+      // count did not load. As unmeasured as a fault, and it was the one way
+      // through here that said nothing. See `keptTwins` for what it costs.
+      const silent = page.filter((s) => s.groupChildren === undefined);
+      if (silent.length)
+        trace("repair", "group children left unmeasured", {
+          of: page.length,
+          answered: true,
+          slides: silent.map((s) => `#${s.index}${s.slot === null ? "" : ` (slot ${s.slot})`}: no count came back`),
+        });
     } catch {
       // The page's sync faulted, which says nothing about any individual slide
       // on it. Retry one at a time so one unreadable group does not cost the
@@ -8501,6 +8512,14 @@ export async function reconcileDeck(
       run: opts.run ?? null,
       refused: refused.slice(0, 8),
       ...(refused.length > 8 ? { more: refused.length - 8 } : {}),
+    });
+  // The other half: twins that WERE claimed and were kept rather than deleted,
+  // with the facts the evidence rule read. Silent unless the plan kept one.
+  const kept = keptTwins(read.snapshots, expected, opts);
+  if (kept.length)
+    trace("repair", "kept a twin as evidence instead of deleting it", {
+      twins: kept.slice(0, 8),
+      ...(kept.length > 8 ? { more: kept.length - 8 } : {}),
     });
   return { ...(await applyReconcilePlan(plan, tagFor, { left: 60, top: 90 }, read.snapshots)), unread: read.unread };
 }

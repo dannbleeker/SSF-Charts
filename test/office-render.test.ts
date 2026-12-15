@@ -4221,6 +4221,61 @@ describe("reading a demo deck back and repairing it", () => {
       expect(outcome.applied.deleted).toBe(1);
       expect(seen.some((e) => e.message === refusedLine)).toBe(false);
     });
+
+    // The other way to queue nothing: every claim stands and the evidence rule
+    // keeps every twin. The generated probe slide is ONE group, so whether the
+    // scenario deletes rests entirely on pass C counting that group's children.
+    // A `PowerChart` that is not a group answers the page and gives no count,
+    // which is the one way through pass C that used to say nothing.
+    const keptLine = "kept a twin as evidence instead of deleting it";
+    const unmeasuredLine = "group children left unmeasured";
+
+    it("says which twin it kept and why, when pass C answered with no count", async () => {
+      const deck = [
+        demoSlide("dup-a", { slot: { i: 1, title: "Line", run: "run-b" }, picture: true, tagged: true }),
+        demoSlide("dup-b", { slot: { i: 1, title: "Line", run: "run-b" }, picture: true, tagged: true }),
+      ];
+      installHost(deck);
+      const seen = watch();
+      const outcome = await reconcileDeck([expect3(1, "Line")], { before: 0, after: 2 }, () => `{"kind":"line"}`, {
+        run: "run-b",
+      });
+      expect(outcome.applied.deleted, "an unmeasured twin was deleted").toBe(0);
+      expect(
+        seen.some((e) => e.message === refusedLine),
+        "a claimed slide was reported as refused",
+      ).toBe(false);
+      const counted = seen.find((e) => e.message === unmeasuredLine);
+      expect(counted, "pass C left both slides uncounted and said nothing").toBeDefined();
+      expect(counted?.data).toMatchObject({ answered: true, of: 2 });
+      const kept = seen.find((e) => e.message === keptLine);
+      expect(kept, "the plan kept a twin and left no record of why").toBeDefined();
+      expect(kept?.data).toMatchObject({
+        twins: [
+          {
+            slot: 1,
+            reason: "keeper-unmeasured",
+            keeper: { index: 0, grouped: true, groupChildren: null },
+            twin: { index: 1, grouped: true, groupChildren: null },
+          },
+        ],
+      });
+    });
+
+    it("writes neither line when pass C counts the twins and the duplicate goes", async () => {
+      const deck = [
+        demoSlide("line", { slot: { i: 1, title: "Line", run: "run-b" }, shapes: 3, grouped: true, tagged: true }),
+        demoSlide("line-dup", { slot: { i: 1, title: "Line", run: "run-b" }, shapes: 3, grouped: true, tagged: true }),
+      ];
+      installHost(deck);
+      const seen = watch();
+      const outcome = await reconcileDeck([expect3(1, "Line")], { before: 0, after: 2 }, () => `{"kind":"line"}`, {
+        run: "run-b",
+      });
+      expect(outcome.applied.deleted).toBe(1);
+      expect(seen.some((e) => e.message === keptLine)).toBe(false);
+      expect(seen.some((e) => e.message === unmeasuredLine)).toBe(false);
+    });
   });
 
   it("stops the readback when the user asks, and counts what it never looked at", async () => {

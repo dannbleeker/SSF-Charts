@@ -3991,18 +3991,27 @@ of that morning (build `9b097ff`, a round that was never filed; its log is the o
 crash investigation rescued) failed with the same sentence as 487 and 500, `4 slides
 inserted, 4 kept, 4 of 2 still re-editable; 0 queued as duplicates`, but its read-back
 was `read 4, withSlotTag 4`: every slot tag answered, which is the line every pass
-writes, including round 542's, word for word. `planReconcile` is pure, so the four tags
-it was handed must have named another run, another title or a slot the run never had,
-and the log could not say which, because the plan keeps only an orphan's index. The end
-inventory puts slides 261 to 264 (the scenario's own) at indexes 5 to 8, the range read,
-so a misplaced insert is not the obvious answer either. That attempt ran on a host
-whose slide moves were not answering and with 69 leftover shapes on slide 1, so it may
-not recur. **Instrumented, not fixed:** `refusedClaims` (`src/core/reconcile.ts`)
-shares one claim rule with `planReconcile`, and `reconcileDeck` now traces `slides in
-the range carry a slot tag this run does not claim`, naming each such slide's index,
-slot, reason and the run token it carried. It is silent on a healthy pass, since both
-callers read a range their own run has just added. A run token is a base-36 timestamp
-first, so the next occurrence also says WHEN the foreign tags were written.
+writes, including round 542's, word for word. The reconcile code did not change between
+`51eccab` (542, which deleted two) and `9b097ff`, so the host answered differently.
+`planReconcile` is pure, and it queues no delete for a slot tag it sees in exactly two
+ways, neither of which wrote anything: it REFUSED the claim (another run, another title,
+a slot the run never had), or it claimed both copies and KEPT the twin as evidence. The
+second is the likelier. The generated probe slide is one group, so every delete in this
+scenario rests on pass C counting that group's children, and a keeper whose count did not
+come back is `UNKNOWN_CONTENT`, against which no twin can be proven redundant. Pass C had
+a way to leave a count unset in silence: the page answers, and the group is not in the
+listing it came back with, or its count did not load. The end inventory puts slides 261
+to 264 (the scenario's own) at indexes 5 to 8, the range read, so a misplaced insert is
+not the answer. That attempt ran on a host whose slide moves were not answering and with
+69 leftover shapes on slide 1, so it may not recur. **Instrumented, not fixed,** at all
+three silent points. `reconcileDeck` traces `slides in the range carry a slot tag this
+run does not claim` (from `refusedClaims`, with each slide's index, slot, reason and run
+token; a run token is a base-36 timestamp first, so it also says WHEN a foreign tag was
+written) and `kept a twin as evidence instead of deleting it` (from `keptTwins`, with the
+keeper's and the twin's shape count, grouping and child count, and the reason). Pass C
+now writes `group children left unmeasured` with `answered: true` when a page answered
+without a count. Each shares its rule with the plan (`claimFor`, `twinVerdict`), so an
+explanation cannot disagree with the decision, and each is silent on a healthy pass.
 
 ### The batch limit counts SHAPES and the cost is STATEMENTS — 3.4x, 2026-09-18
 

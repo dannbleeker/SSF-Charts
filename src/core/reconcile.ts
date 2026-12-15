@@ -342,11 +342,12 @@ function claimFor(
  * eighth attempt of that morning, build `9b097ff`) `two slides claiming one
  * slot` read four slides back, all four showing their slot tag
  * (`read 4, withSlotTag 4`, the same line as every pass), and then queued NO
- * duplicates. `planReconcile` is pure, so the four tags must have named another
- * run, another title or an unknown slot, and nothing recorded which: the plan
- * keeps only the orphan's index. Both callers pass a range of slides their own
- * run has just added, so a slide here is always an anomaly, and a healthy pass
- * returns nothing.
+ * duplicates. `planReconcile` is pure, so one of two things happened and
+ * nothing recorded which: the tags were refused here (another run, another
+ * title, an unknown slot), or they were claimed and every twin was kept as
+ * evidence (see `keptTwins`). This names the first. Both callers pass a range
+ * of slides their own run has just added, so a slide here is always an
+ * anomaly, and a healthy pass returns nothing.
  */
 export function refusedClaims(
   snapshots: SlideSnapshot[],
@@ -420,6 +421,84 @@ function pickKeeper(group: SlideSnapshot[]): SlideSnapshot {
     if (editable(s) !== editable(best)) return editable(s) > editable(best) ? s : best;
     return s.index < best.index ? s : best;
   });
+}
+
+/**
+ * Why a twin of the keeper was kept rather than deleted.
+ *
+ * Only the first two are reached today: `pickKeeper` ranks an uncounted group
+ * and the fullest copy first, so the twin is never larger or uncounted when the
+ * keeper is not. The last two keep `twinVerdict` the plan's rule word for word.
+ */
+export type TwinKept = "keeper-unmeasured" | "keeper-incomplete" | "twin-unmeasured" | "twin-larger";
+
+/**
+ * Whether a twin may be deleted, or why it is kept as evidence.
+ *
+ * ONE rule, shared by `planReconcile` and `keptTwins`, so the trace that
+ * explains a kept twin can never disagree with the plan that kept it. `null`
+ * means delete it.
+ */
+function twinVerdict(keeper: SlideSnapshot, other: SlideSnapshot, item: ExpectedItem): TwinKept | null {
+  const kept = contentShapes(keeper);
+  if (kept === UNKNOWN_CONTENT) return "keeper-unmeasured";
+  if (kept < item.shapes) return "keeper-incomplete";
+  const theirs = contentShapes(other);
+  if (theirs === UNKNOWN_CONTENT) return "twin-unmeasured";
+  if (theirs > kept) return "twin-larger";
+  return null;
+}
+
+/**
+ * The twins the plan kept as evidence instead of deleting, and why.
+ *
+ * The other half of `refusedClaims`. When `two slides claiming one slot` reads
+ * every slide back with its slot tag and queues no duplicates, either the
+ * claims were refused (that function) or they were claimed and the plan's
+ * evidence rule kept every twin: a keeper whose group children pass C did not
+ * count is `UNKNOWN_CONTENT`, and no twin can be proven redundant against it.
+ * The generated probe slide is ONE group, so that scenario's every delete rests
+ * on pass C. A kept twin was silent until this; the plan carried only a count.
+ */
+export function keptTwins(
+  snapshots: SlideSnapshot[],
+  expected: ExpectedItem[],
+  opts: ReconcileOptions = {},
+): {
+  slot: number;
+  expected: number;
+  keeper: { index: number; shapes: number; grouped: boolean; groupChildren: number | null };
+  twin: { index: number; shapes: number; grouped: boolean; groupChildren: number | null };
+  reason: TwinKept;
+}[] {
+  const known = new Map(expected.map((e) => [e.slot, e]));
+  const bySlot = new Map<number, SlideSnapshot[]>();
+  for (const s of snapshots) {
+    const verdict = claimFor(s, known, opts);
+    if ("refused" in verdict) continue;
+    const group = bySlot.get(verdict.item.slot) ?? [];
+    group.push(s);
+    bySlot.set(verdict.item.slot, group);
+  }
+  const facts = (s: SlideSnapshot) => ({
+    index: s.index,
+    shapes: s.shapes,
+    grouped: s.grouped === true,
+    groupChildren: s.groupChildren ?? null,
+  });
+  const out: ReturnType<typeof keptTwins> = [];
+  for (const item of expected) {
+    const group = bySlot.get(item.slot) ?? [];
+    if (group.length < 2) continue;
+    const keeper = pickKeeper(group);
+    for (const other of group) {
+      if (other === keeper) continue;
+      const reason = twinVerdict(keeper, other, item);
+      if (reason)
+        out.push({ slot: item.slot, expected: item.shapes, keeper: facts(keeper), twin: facts(other), reason });
+    }
+  }
+  return out;
 }
 
 /**
@@ -499,7 +578,7 @@ export function planReconcile(
     for (const other of group) {
       if (other === keeper) continue;
       duplicates++;
-      if (!unmeasured && complete && contentShapes(other) <= kept && contentShapes(other) !== UNKNOWN_CONTENT) {
+      if (twinVerdict(keeper, other, item) === null) {
         actions.push({
           kind: "delete",
           index: other.index,
@@ -507,7 +586,8 @@ export function planReconcile(
           reason: `duplicate of slide ${keeper.index + 1} (${item.title})`,
         });
       }
-      // else: kept as evidence — reported through `duplicates`, never deleted.
+      // else: kept as evidence — reported through `duplicates`, never deleted,
+      // and named with its reason by `keptTwins`.
     }
 
     let tagged = keeper.tagged;
