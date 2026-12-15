@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
-import type { RectNode } from "../src/core/scene";
+import { textWidth, type RectNode, type SceneNode, type TextNode } from "../src/core/scene";
+import { MIN_LABEL_FS } from "../src/core/layout/frame";
 
 /** §3 treemap: squarified rect packing (area ∝ value), with 2-level grouping. */
 
@@ -107,6 +108,132 @@ describe("treemap (two-level edge cases)", () => {
         expect(n.w).toBeGreaterThanOrEqual(0);
         expect(n.h).toBeGreaterThanOrEqual(0);
       }
+    }
+  });
+});
+
+describe("treemap (group headers fit their group's width)", () => {
+  // The header was gated on HEIGHT only (`headed = gr.h >= headerH + 2`) and then
+  // drawn bold at `fs * 0.9` in a box `gr.w - 6` wide with no width check at all.
+  // Squarify gives a small group a tall, narrow cell, so its name ran out of it:
+  // at 480x300 below, LATAM (3 of 523) is a column 4.1pt wide, and "LATAM" — 26.1pt
+  // of bold ink in a box -0.9pt wide — was printed across the next group's
+  // "Americas" header, 190.9pt² of shared ink. The tile labels in the same file
+  // were width-checked; the hairline-HEIGHT case was fixed, the hairline-WIDTH one
+  // was not. Now the header shrinks to fit, down to MIN_LABEL_FS, and a group too
+  // narrow even for that has no header and is tiled over its whole cell, as a
+  // hairline-height group already is.
+  const regions = (width: number, height: number): ChartConfig => ({
+    kind: "treemap",
+    width,
+    height,
+    data: {
+      categories: [
+        "EMEA | Cloud",
+        "EMEA | Licenses",
+        "APAC | Cloud",
+        "APAC | Services",
+        "LATAM | Cloud",
+        "Americas | Cloud",
+        "Americas | Services",
+      ],
+      series: [{ name: "Revenue", values: [120, 80, 90, 60, 3, 100, 70] }],
+    },
+    decorations: { segmentLabels: true },
+  });
+  // At a 14pt chart font the "Americas" cell is 60.8pt wide and its 12.6pt header
+  // is 58.5pt of ink in a 54.8pt box, over the border into "Nordics". A size or
+  // two down it fits.
+  const bigFont: ChartConfig = {
+    kind: "treemap",
+    width: 480,
+    height: 300,
+    style: { fontSize: 14 },
+    data: {
+      categories: ["EMEA | Cloud", "EMEA | Licenses", "APAC | Cloud", "Americas | Cloud", "Nordics | Cloud"],
+      series: [{ name: "Revenue", values: [200, 120, 100, 20, 30] }],
+    },
+    decorations: { segmentLabels: true },
+  } as ChartConfig;
+
+  /** The ink a label puts on the slide (as the frame-fit sweep measures it), not its box. */
+  const ink = (t: TextNode) => {
+    const w = textWidth(t.text, t.fontSize, t.bold);
+    const x = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
+    const base =
+      t.valign === "top"
+        ? t.y + t.fontSize
+        : t.valign === "bottom"
+          ? t.y + t.h - t.fontSize * 0.25
+          : t.y + t.h / 2 + t.fontSize * 0.36;
+    return { x0: x, y0: base - t.fontSize * 0.8, x1: x + w, y1: base + t.fontSize * 0.21 };
+  };
+  const shared = (a: TextNode, b: TextNode) => {
+    const p = ink(a);
+    const q = ink(b);
+    const w = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0);
+    const h = Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0);
+    return w > 0 && h > 0 ? w * h : 0;
+  };
+  const texts = (nodes: SceneNode[]) => nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text.trim());
+  const headers = (nodes: SceneNode[]) => texts(nodes).filter((t) => /^group-label-\d+$/.test(t.name ?? ""));
+  const rect = (nodes: SceneNode[], name: string) =>
+    nodes.find((n): n is RectNode => n.kind === "rect" && n.name === name);
+
+  it.each([
+    [480, 300],
+    [320, 200],
+  ])("prints no group header across another label at %ix%i", (w, h) => {
+    const ts = texts(buildChart(regions(w, h)).nodes);
+    const bad: string[] = [];
+    for (let i = 0; i < ts.length; i++)
+      for (let j = i + 1; j < ts.length; j++) {
+        if (!/^group-label-/.test(ts[i].name ?? "") && !/^group-label-/.test(ts[j].name ?? "")) continue;
+        const a = shared(ts[i], ts[j]);
+        if (a > 1) bad.push(`${ts[i].name}=${ts[i].text} / ${ts[j].name}=${ts[j].text} (${a.toFixed(1)}pt²)`);
+      }
+    expect(bad, "a group header is printed across another label").toEqual([]);
+  });
+
+  it("never draws a header wider than its box, or in a box of no width", () => {
+    const bad = [regions(480, 300), regions(320, 200), bigFont].flatMap((cfg) =>
+      headers(buildChart(cfg).nodes)
+        .filter((t) => t.w <= 0 || textWidth(t.text, t.fontSize, t.bold) > t.w)
+        .map(
+          (t) =>
+            `${cfg.width}x${cfg.height} ${t.name}="${t.text}": ` +
+            `${textWidth(t.text, t.fontSize, t.bold).toFixed(1)}pt of ink in a ${t.w.toFixed(1)}pt box`,
+        ),
+    );
+    expect(bad).toEqual([]);
+  });
+
+  it("a group too narrow for its header at any readable size is tiled over its whole cell", () => {
+    const nodes = buildChart(regions(480, 300)).nodes;
+    expect(headers(nodes).map((t) => t.text)).not.toContain("LATAM");
+    // No empty header band left at the top of the cell: its tile starts under the
+    // border, as a hairline-height group's does.
+    const group = rect(nodes, "group-2")!;
+    expect(rect(nodes, "tile-4")!.y).toBe(group.y + 1);
+  });
+
+  it("a header that is only a little too wide is shrunk to fit, not dropped", () => {
+    const t = headers(buildChart(bigFont).nodes).find((h) => h.text === "Americas");
+    expect(t, "the Americas header is kept").toBeTruthy();
+    expect(t!.fontSize).toBeLessThan(14 * 0.9);
+    expect(t!.fontSize).toBeGreaterThanOrEqual(MIN_LABEL_FS);
+    expect(textWidth(t!.text, t!.fontSize, true)).toBeLessThanOrEqual(t!.w);
+  });
+
+  it("control: headers that fit are drawn exactly as before", () => {
+    const nodes = buildChart(regions(480, 300)).nodes;
+    const hs = headers(nodes).filter((t) => ["EMEA", "APAC", "Americas"].includes(t.text));
+    expect(hs.map((t) => t.text)).toEqual(["EMEA", "APAC", "Americas"]);
+    for (const t of hs) {
+      // The outline is drawn 1pt short of the cell, so the header box is that less 5.
+      const g = rect(nodes, `group-${t.name!.slice("group-label-".length)}`)!;
+      expect([t.fontSize, t.x, t.y, t.h]).toEqual([9, g.x + 3, g.y + 1, 15]);
+      expect(t.w).toBeCloseTo(g.w - 5, 9);
     }
   });
 });

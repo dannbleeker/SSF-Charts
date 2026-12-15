@@ -2,7 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { lerpColor } from "../color";
-import { fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
+import { MIN_LABEL_FS, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { PALETTE } from "../style";
 
@@ -73,6 +73,26 @@ function squarify<T extends { area: number; key: number }>(items: T[], rect: Rec
     i = end;
   }
   return out;
+}
+
+/**
+ * The size a group's bold header is drawn at in a cell `room` wide: `drawnFs`
+ * while the name fits, shrunk half a point at a time while it does not but never
+ * below `MIN_LABEL_FS`, and ZERO — no header — when it still overruns, or when
+ * there is no room at all.
+ *
+ * The header used to be gated on the cell's HEIGHT only and drawn at `drawnFs`
+ * whatever the width. Squarify gives a small group a tall, narrow column: a
+ * 3-of-523 group at 480x300 was 4.1pt wide, and "LATAM" — 26.1pt of bold ink in
+ * a box -0.9pt wide — was printed across the next group's "Americas" header.
+ * Measured bold, as it is drawn; a header that fits comes back at `drawnFs`, so
+ * a chart whose headers fit is laid out exactly as before.
+ */
+function groupHeaderFs(name: string, drawnFs: number, room: number): number {
+  const fits = (f: number) => textWidth(name, f, true) <= room;
+  let f = drawnFs;
+  while (f - 0.5 >= MIN_LABEL_FS && !fits(f)) f -= 0.5;
+  return room > 0 && fits(f) ? f : 0;
 }
 
 /**
@@ -208,16 +228,21 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // the next group's own header. Hairline cells draw no header and tile the
       // whole cell instead, so what a thin group has to say is its tiles, which the
       // flat path already draws that way.
-      const headed = gr.h >= headerH + 2;
+      //
+      // AND ONLY IF ITS NAME FITS THE CELL'S WIDTH — see `groupHeaderFs`. A group
+      // whose name does not fit even at the floor is tiled whole, the same way.
+      const room = gr.w - 6;
+      const headerFs = gr.h >= headerH + 2 ? groupHeaderFs(g.name, fs * 0.9, room) : 0;
+      const headed = headerFs > 0;
       if (headed)
         nodes.push({
           kind: "text",
           x: gr.x + 3,
           y: gr.y + 1,
-          w: gr.w - 6,
+          w: room,
           h: headerH,
           text: g.name,
-          fontSize: fs * 0.9,
+          fontSize: headerFs,
           bold: true,
           color: style.text,
           align: "left",
