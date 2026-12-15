@@ -383,7 +383,8 @@ export const KNOWN_ISSUES = {
     "of 93 first reads, documentFile 17, pageSetup 15). The 2026-12-14 entry called that rung effectively unreachable and " +
     "both it and rung 3 bounded; neither was. Whether the hang extends to a single-slide export is NOT KNOWN. If it does, " +
     "a first slide over ~4MB hung that Insert for good. NOW BOUNDED: rung 2 on SLIDE_EXPORT_TIMEOUT_MS (5s; the archive's " +
-    "exports took under 1s) and not asked again in the session once it has hung; rung 3's handle and slices on " +
+    "exports took under 1s) and not asked again while one it gave up on is unanswered; one that answers late is kept, " +
+    "and quietly (it is no failure of the Insert). Rung 3's handle and slices on " +
     "DOCUMENT_FILE_TIMEOUT_MS (60s), a late handle closed. NEXT STEP: a host-probe question, export a >4MB single slide " +
     "on the web, twice. Re-triaged 2026-12-15 with the issue body read.",
   7040:
@@ -418,8 +419,8 @@ export const KNOWN_ISSUES = {
     "waited the 90s readback one, Same Scale on a selection did the same through `listChartsInSelection`, and Use deck " +
     "theme ran `loadThemePalette` on bare `ppRun` with no deadline. All three are on `SELECTION_TIMEOUT_MS` since " +
     "2026-12-15 (the archive's 57 answered 'reading the selected chart' calls took at most 2,323ms). A timed-out read " +
-    "rejects with the give-up, it does not answer null; only `getSelectionBounds` and `getSlideShapeBounds` catch to " +
-    "null. Re-triaged 2026-12-15 with the issue body read.",
+    "rejects with the give-up, it does not answer null; only `getSelectionBounds`, `getSlideShapeBounds` and " +
+    "`loadThemePalette` catch to null. Re-triaged 2026-12-15 with the issue body read.",
   7111:
     'PowerPoint on the web: `setSelectedSlides()` leaves `context.sync()` pending, with an internal "SlideType is none" ' +
     "error. Open. EXPOSED, AND NOW BOUNDED AT EVERY PRODUCT SITE: the product calls it in `withSlideDeselected` (looking " +
@@ -427,7 +428,9 @@ export const KNOWN_ISSUES = {
     "`dropShapeSelection`, the FIRST step of every Insert. Triaged that morning as already bounded, which was true of the " +
     "park and the restore only: the Insert's re-select and the scratch-slide look passed no budget, so `showSlide` waited " +
     "the 90s readback one. Both are on `SELECTION_TIMEOUT_MS` (4s) since 2026-12-15; 510 archived answers took at most " +
-    "3.2s. A hang falls through to drawing on the live canvas, which is slower and visible, not lost. THE SAME DAY the " +
+    "3.2s. A hang in `withSlideDeselected` falls through to drawing on the live canvas, which is slower and visible, not " +
+    "lost. A hang in `dropShapeSelection` leaves the person's shape selected while the Insert draws, which is the " +
+    "#2775 case the drop exists to prevent, now after 4s where it was 90s. THE SAME DAY the " +
     "live host showed this hang eight times in eight, and each time PowerPoint's own crash dialog followed 65-80s later " +
     '(crashes/2026-12-15T*, docs/ROUNDS.md "The wedge"), so a bounded wait is not the whole cost: whether the dialog ' +
     "reaches a user is not determined. Re-triaged 2026-12-15.",

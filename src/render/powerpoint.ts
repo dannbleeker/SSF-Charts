@@ -1180,7 +1180,7 @@ export async function waitForLateSync(maxMs = 5_000): Promise<boolean> {
  * `lastLateSync` — the difference between "sync at 60s, chart on the slide"
  * (rendered late) and "sync never returned" (a real host death).
  */
-function withTimeout<T>(p: Promise<T>, ms: number, what: string, op?: string): Promise<T> {
+function withTimeout<T>(p: Promise<T>, ms: number, what: string, op?: string, quiet = false): Promise<T> {
   const started = Date.now();
   // Whose call this is — read now, while it is being issued. Reading it in
   // `describe` instead would credit the run that happened to be running when
@@ -1191,7 +1191,11 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string, op?: string): P
     trace("host", "a call we gave up on finally answered", { what, outcome, afterMs: Date.now() - started });
     lastLateSyncOwner = owner;
     lastLateSyncSeq += 1;
-    lateSubscriber?.(lastLateSync);
+    // QUIET IS FOR A CALL WHOSE CALLER WENT ON WITHOUT IT. The pane shows a late
+    // answer in red, because for a call the action needed the action has
+    // failed by then. A best-effort call's action has not: telling the person in
+    // red after an Insert that worked is a false alarm. Recorded all the same.
+    if (!quiet) lateSubscriber?.(lastLateSync);
   };
   // An ANSWER, not a success: a call the host refused still tells us it was
   // listening, which is the distinction a stall is measured against.
@@ -7519,8 +7523,9 @@ function boundedRun<T>(
   what: string,
   fn: (context: PowerPoint.RequestContext) => Promise<T>,
   budgetMs = READBACK_TIMEOUT_MS,
+  quiet = false,
 ): Promise<T> {
-  return withTimeout(ppRun(fn), budgetMs, what);
+  return withTimeout(ppRun(fn), budgetMs, what, undefined, quiet);
 }
 
 /**
@@ -8975,6 +8980,9 @@ export async function showSlide(slideId: string, budgetMs?: number): Promise<boo
         return true;
       },
       budgetMs,
+      // Every caller goes on without the move (it answers false), so a late
+      // answer is no failure of theirs: see `withTimeout`'s `quiet`.
+      true,
     );
   } catch {
     return false;
@@ -9333,6 +9341,7 @@ export async function dropShapeSelection(budgetMs?: number): Promise<boolean> {
         return loadedValue(() => slide.id);
       },
       budgetMs ?? SELECTION_TIMEOUT_MS,
+      true, // the Insert goes on without it: see `withTimeout`'s `quiet`
     );
     if (typeof slideId !== "string" || !slideId) return false;
     // The SAME budget as the read above. This passed `budgetMs` through bare, so
@@ -9601,13 +9610,26 @@ const AUTHORITATIVE_SIZE_SOURCES: ReadonlySet<SlideSizeSource> = new Set(["pageS
 let cachedSlideSize: SlideSize | undefined;
 
 /**
- * Set once rung 2's export has gone unanswered past its budget, and never
- * cleared in the session: #7015's hang is about the size of what is exported,
- * not the moment, so the same first slide hangs again, and every later Insert
- * would pay the whole budget for nothing. A refusal does not set it. The host
- * refusing is the host talking, and the next call may get an answer.
+ * Set while rung 2's export has gone unanswered past its budget: #7015's hang
+ * is about the size of what is exported, not the moment, so the same first
+ * slide hangs again, and every later Insert would pay the whole budget for
+ * nothing. A refusal does not set it. The host refusing is the host talking,
+ * and the next call may get an answer.
+ *
+ * CLEARED WHEN THE EXPORT ANSWERS AFTER ALL. It was set for the session, so an
+ * export that was merely slow (the archive's stall of rung 2 in round 115 was a
+ * host busy after a resize, not #7015) was filed as hung and its answer thrown
+ * away: a 4:3 deck was told 960 wide by every Insert after it.
  */
 let slideExportHung = false;
+
+/** The handling of an export that answered after its budget, once it has. */
+let lateSlideExport: Promise<void> = Promise.resolve();
+
+/** Test-only: wait for `lateSlideExport`. */
+export function _lateSlideExportForTest(): Promise<void> {
+  return lateSlideExport;
+}
 
 /** Drop the cached slide size — for tests, and for a deck whose setup changed. */
 export function _resetSlideSizeCache(): void {
@@ -9785,17 +9807,16 @@ export async function slideSize(opts: { refresh?: boolean } = {}): Promise<Slide
   // Rung 2 — export one slide and read what it declares. On its own budget
   // (`SLIDE_EXPORT_TIMEOUT_MS` says why), and not again once it has hung.
   if (supports("1.8") && !slideExportHung) {
+    const exporting = ppRun(async (context) => {
+      const slide = context.presentation.slides.getItemAt(0);
+      const out = (slide as unknown as { exportAsBase64(): { value: string } }).exportAsBase64();
+      await context.sync();
+      return out.value;
+    });
     try {
-      const base64 = await boundedRun(
-        "exporting the first slide to read the slide size",
-        async (context) => {
-          const slide = context.presentation.slides.getItemAt(0);
-          const out = (slide as unknown as { exportAsBase64(): { value: string } }).exportAsBase64();
-          await context.sync();
-          return out.value;
-        },
-        SLIDE_EXPORT_TIMEOUT_MS,
-      );
+      // Quiet: the ladder goes on without it, and a late answer is used below.
+      const what = "exporting the first slide to read the slide size";
+      const base64 = await withTimeout(exporting, SLIDE_EXPORT_TIMEOUT_MS, what, undefined, true);
       const got = base64 ? await slideSizeFromPptxBase64(base64) : null;
       if (got) {
         cachedSlideSize = got;
@@ -9807,7 +9828,21 @@ export async function slideSize(opts: { refresh?: boolean } = {}): Promise<Slide
       // that never answered is also not asked again this session.
       if (isTimeout(err)) {
         slideExportHung = true;
-        trace("host", "the slide export never answered — not asked again this session", { ms: took() });
+        trace("host", "the slide export has not answered — not asked again until it does", { ms: took() });
+        lateSlideExport = exporting.then(
+          async (late) => {
+            const got = late ? await slideSizeFromPptxBase64(late) : null;
+            // Over a fallback only: a measurement taken since stands.
+            if (got && !(cachedSlideSize && AUTHORITATIVE_SIZE_SOURCES.has(cachedSlideSize.source))) {
+              cachedSlideSize = got;
+              trace("host", "slide size read", { ...got, late: true, ms: took() });
+            }
+            slideExportHung = false;
+          },
+          () => {
+            slideExportHung = false;
+          },
+        );
       }
     }
   }

@@ -28,6 +28,7 @@ import {
   loadChartFromSelection,
   isTimeout,
   onLateSync,
+  showSlide,
   READBACK_PAGE,
   wantsAutoPicture,
   DEMO_SLOT_TAG,
@@ -68,6 +69,7 @@ import {
   _resetSlideSizeCache,
   _setSlideSizeTimeoutForTest,
   _setSlideExportTimeoutForTest,
+  _lateSlideExportForTest,
   _setDocumentFileTimeoutForTest,
   _setReReadRetryDelayForTest,
 } from "../src/render/powerpoint";
@@ -5465,7 +5467,7 @@ describe("reading the presentation's slide size", () => {
       expect(await within2s(), "the ladder waited on the export for good").toBe("assumed");
     });
 
-    it("does not export again in this session once an export has hung", async () => {
+    it("does not export again while an export it gave up on has not answered", async () => {
       // Each later Insert would otherwise pay the whole export budget again for
       // a slide that hangs every time: #7015 is about the size, not the moment.
       installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
@@ -5474,6 +5476,59 @@ describe("reading the presentation's slide size", () => {
       expect(await within2s()).toBe("assumed");
       expect(await within2s()).toBe("assumed");
       expect(trips.slideExports, "asked for the export again after it hung").toBe(1);
+    });
+
+    /**
+     * A SLOW EXPORT IS NOT A HUNG ONE. The budget is what the ladder will wait,
+     * not a verdict on the host: an export that answers after it has still
+     * answered, with the size the ladder wanted. It was latched as "never
+     * answered" for the session and its answer thrown away, so a 4:3 deck was
+     * told 960 wide by every Insert after, and the pane said in red that the host
+     * had answered late, over an Insert that had worked.
+     */
+    it("keeps the size an export answers after its budget, and does not call that an error", async () => {
+      installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
+      hostSlideSize.cx = 9144000; // 4:3: 720pt wide, where the assumption is 960
+      const heard: string[] = [];
+      onLateSync((m) => heard.push(m));
+      try {
+        _setSlideExportTimeoutForTest(10);
+        stallSyncOn.add(trips.syncs + 1); // the export's sync takes 40ms, then answers
+        expect((await slideSize()).source, "set-up: the export should have run out its budget").toBe("assumed");
+        await waitForLateSync(500);
+        await _lateSlideExportForTest();
+        expect(await slideSize(), "the export's late answer was thrown away").toMatchObject({
+          width: 720,
+          source: "exportedSlide",
+        });
+        expect(trips.slideExports).toBe(1);
+        expect(heard, "a best-effort read that answered late was reported as an error").toEqual([]);
+      } finally {
+        hostSlideSize.cx = 12192000;
+        onLateSync(() => {});
+      }
+    });
+
+    it("does not call a slide move that answered late an error: every caller goes on without it", async () => {
+      installHost([makeSlide("s1")]);
+      const heard: string[] = [];
+      onLateSync((m) => heard.push(m));
+      try {
+        const seq = lastLateSyncSeq;
+        stallSyncOn.add(trips.syncs + 1);
+        expect(await showSlide("s1", 10)).toBe(false);
+        await waitForLateSync(500);
+        expect(lastLateSyncSeq, "the late answer should still be recorded").toBe(seq + 1);
+        expect(heard).toEqual([]);
+        // And the Insert's own first step, which asks which slide is showing.
+        stallSyncOn.add(trips.syncs + 1);
+        expect(await dropShapeSelection(10)).toBe(false);
+        await waitForLateSync(500);
+        expect(lastLateSyncSeq).toBe(seq + 2);
+        expect(heard).toEqual([]);
+      } finally {
+        onLateSync(() => {});
+      }
     });
 
     it("still exports again after an export that FAILED rather than hung", async () => {
