@@ -1229,7 +1229,8 @@ const seriesRows = (cells: string[][]): boolean[] => cells.map((_, r) => isSerie
  * is where the owner's arrays are by the time it applies this one.
  *
  * A row the edit appended is a row that "was" not a series. Rows never go away
- * under an edit (only the buttons delete them, and they report for themselves).
+ * under an edit (only the row buttons delete them, and they report for
+ * themselves). "− Column" deletes none but can blank one, so it asks here too.
  */
 function reportRowFlips(was: boolean[], cells: string[][], onStructure: (change: SheetStructureChange) => void): void {
   let index = 0;
@@ -1543,8 +1544,13 @@ export function mountDatasheet(
       button("− Column", () => {
         if (model.cells[0].length > 2 && cursor.col > 0) {
           const at = Math.min(cursor.col, model.cells[0].length - 1);
+          // A row whose only content was in this column is blank afterwards, and
+          // a blank row is a stack separator: that series is gone, and the owner
+          // has to hear it or the next series takes its colour and type.
+          const was = seriesRows(model.cells);
           model.cells.forEach((r) => r.splice(at, 1));
           onStructure({ kind: "category-remove", index: at - 1 });
+          reportRowFlips(was, model.cells, onStructure);
           render();
           onChange(model);
         }

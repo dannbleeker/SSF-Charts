@@ -314,6 +314,27 @@ describe("r1-28: a row that becomes (or stops being) a series is reported, so co
     ]);
   });
 
+  it("reports a series row that − Column leaves blank as removed", () => {
+    // An unnamed series whose only value was in the deleted column is a blank row
+    // afterwards, which is a stack separator, so the series is gone; the column
+    // delete reported only itself, and B took the removed series' colour.
+    const m = mount({
+      cells: [
+        ["", "Q1", "Q2"],
+        ["", "5", ""],
+        ["B", "1", "2"],
+      ],
+    });
+    m.host.querySelector<HTMLInputElement>('input[data-row="1"][data-col="1"]')!.focus();
+    [...m.host.querySelectorAll<HTMLButtonElement>(".sheet-controls button")]
+      .find((b) => b.textContent === "− Column")!
+      .click();
+    expect(m.structure).toEqual([
+      { kind: "category-remove", index: 0 },
+      { kind: "series-remove", index: 0 },
+    ]);
+  });
+
   it("reports a series row whose every cell was cleared as removed", () => {
     const m = mount(stacked());
     typeInto(m.host, 3, 0, "");
