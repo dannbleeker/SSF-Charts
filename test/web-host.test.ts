@@ -28,6 +28,9 @@ import {
   _setBatchTimeoutForTest,
   _setReadbackTimeoutForTest,
   _setReReadRetryDelayForTest,
+  reReadWaitMs,
+  hostFrictionCounts,
+  idleSinceLastAnswer,
   needsPreGroupRefresh,
   addScratchSlide,
   chooseGroupMembers,
@@ -1751,6 +1754,334 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       _setReReadRetryDelayForTest(1_500);
       setTracing(false);
     }
+  });
+
+  describe("the fourth ask, for a listing that shows the slide as it was before the draw", () => {
+    // THE CASE THE LIVE HOST PRODUCES, which no fault could express until
+    // `staleListingReads`. Rounds 510-542, slide 257: the slide held 3 shapes,
+    // the chart drew 9 more, and every re-read in the drawing context listed the
+    // 3 until the third ask gave up and left the chart loose. A fresh read after
+    // the skip listed all 12, 13 times in 13.
+    //
+    // 2026-12-15 added a fourth ask, 2.5s after the third, on the bet that time
+    // alone clears that view. These tests pin what the ask does on each side of
+    // the bet; the rounds say which side the host is on.
+    const OLD = 3;
+    let slide: ReturnType<typeof makeSlide>;
+    let oldIds: string[];
+    beforeEach(() => {
+      slide = makeSlide("s1");
+      for (let k = 0; k < OLD; k++)
+        slide.created.push(makeShape("geometric", "rectangle", { left: k * 20, top: 0, width: 10, height: 10 }));
+      oldIds = slide.created.map((s) => String(s.id));
+      installHost([slide]);
+      faults.staleListingKeeps = OLD;
+      _setReReadRetryDelayForTest(0);
+      setTracing(true);
+    });
+    afterEach(() => {
+      faults.staleListingReads = 0;
+      faults.staleListingKeeps = 0;
+      _setReReadRetryDelayForTest(1);
+      setTracing(false);
+    });
+    const insert = async () => {
+      const cfg = { ...sampleConfig("clustered"), ...DEFAULT_SIZE };
+      return insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg) });
+    };
+    // The same starting slide on a fresh host: three shapes, nothing drawn. For
+    // the tests that read a sync index off one run and aim a fault at it in the
+    // next.
+    const reinstall = () => {
+      slide = makeSlide("s1");
+      for (let k = 0; k < OLD; k++)
+        slide.created.push(makeShape("geometric", "rectangle", { left: k * 20, top: 0, width: 10, height: 10 }));
+      installHost([slide]);
+      faults.staleListingKeeps = OLD;
+    };
+    const asks = (said: { message: string; data?: Record<string, unknown> }[]) =>
+      said
+        .filter((e) => e.message === "re-reading the slide's shapes again after a settle delay")
+        .map((e) => Number(e.data?.attempt));
+
+    it("groups the chart when the listing catches up by the fourth ask", async () => {
+      // Stale for the cold read and all three asks that came before 2026-12-15;
+      // honest on the fourth. Under `REREAD_ATTEMPTS = 2` this chart is loose.
+      faults.staleListingReads = 3;
+      const before = hostFrictionCounts();
+      const mark = traceMark();
+      await insert();
+      const said = traceLog(mark).entries;
+      expect(asks(said), "the fourth ask never fired").toEqual([1, 2, 3]);
+      expect(
+        slide.created.some((s) => s.type === "group" && !s.deleted),
+        "the fourth ask listed every shape and the chart still was not grouped",
+      ).toBe(true);
+      expect(said.some((e) => e.message === "the re-read named none of the chart's shapes")).toBe(false);
+      // AND SAYS SO, with the fresh answer's timing: the other half of the
+      // fast-means-stale contrast, and the line a round counts the rescue by.
+      const whole = said.filter((e) => e.message === "the re-read came back whole on a retry");
+      expect(whole.length, "a rescue on a retry wrote no line").toBe(1);
+      expect(whole[0].data).toMatchObject({
+        index: 0,
+        attempt: 3,
+        charts: 1,
+        drew: slide.created.slice(OLD).filter((sh) => sh.type !== "group").length,
+      });
+      expect(whole[0].data?.syncMs).toEqual(expect.any(Number));
+      const after = hostFrictionCounts();
+      expect(after.reReadsRepaired - before.reReadsRepaired, "a rescue the fourth ask made went uncounted").toBe(1);
+      expect(after.unmatchedReReads - before.unmatchedReReads).toBe(0);
+    });
+
+    it("says which shapes a stale listing named, and how fast, when even the fourth ask is stale", async () => {
+      faults.staleListingReads = 99;
+      const before = hostFrictionCounts();
+      const mark = traceMark();
+      await insert();
+      const said = traceLog(mark).entries;
+      expect(asks(said)).toEqual([1, 2, 3]);
+      // The outcome is today's, unchanged: loose.
+      expect(slide.created.some((s) => s.type === "group" && !s.deleted)).toBe(false);
+
+      // EVERY STALE ANSWER SAYS WHAT IT LISTED. "listed 3" was all the archive
+      // ever had, and which 3 had to be inferred from the end-of-round inventory.
+      const cold = said.filter((e) => /the cold re-read fell short/.test(e.message));
+      expect(
+        cold.map((e) => e.data?.attempt),
+        "the stale answers before the last do not say which ask they were",
+      ).toEqual([0, 1, 2]);
+      for (const e of cold) {
+        expect(e.data?.kind).toBe("zero-match");
+        expect(e.data?.listedIds, "a stale answer did not say which shapes it listed").toEqual(oldIds);
+        expect(e.data?.syncMs, "a stale answer did not say how long the host took").toEqual(expect.any(Number));
+        expect(e.data?.sinceFirstMs).toEqual(expect.any(Number));
+      }
+      const none = said.find((e) => e.message === "the re-read named none of the chart's shapes");
+      expect(none, "the chart that stayed loose was not reported").toBeDefined();
+      // NO `attempt` on a line only the last ask writes: it could only ever be 3.
+      expect(none!.data, "a field that cannot vary was put on the last ask's line").not.toHaveProperty("attempt");
+      expect(none!.data?.charts).toBe(1);
+      expect(none!.data?.listed).toBe(OLD);
+      expect(none!.data?.listedIds, "the final stale answer did not name the shapes it listed").toEqual(oldIds);
+      // AND OURS, so the listing can be placed against them: every id it named
+      // is older than the chart's anchor.
+      const drawn = slide.created.slice(OLD).map((s) => String(s.id));
+      expect(none!.data?.ourFirstId).toBe(drawn[0]);
+      expect(none!.data?.ourLastId).toBe(drawn[drawn.length - 1]);
+
+      // NOT BOOKED AS REPAIRED. The last attempt sends nothing round again, and
+      // "not sent round again" used to be what this counter counted.
+      const after = hostFrictionCounts();
+      expect(after.unmatchedReReads - before.unmatchedReReads).toBe(1);
+      expect(after.reReadsRepaired - before.reReadsRepaired, "a chart that stayed loose was counted as repaired").toBe(
+        0,
+      );
+    });
+
+    it("waits longer before the fourth ask than before the others, and says so", async () => {
+      faults.staleListingReads = 99;
+      _setReReadRetryDelayForTest(1, 60);
+      const mark = traceMark();
+      const t0 = performance.now();
+      await insert();
+      const took = performance.now() - t0;
+      const said = traceLog(mark).entries;
+      const waits = said
+        .filter((e) => e.message === "re-reading the slide's shapes again after a settle delay")
+        .map((e) => [Number(e.data?.attempt), Number(e.data?.waitedMs)]);
+      expect(waits, "the line reported a wait the loop did not take").toEqual([
+        [1, 1],
+        [2, 1],
+        [3, 60],
+      ]);
+      // AND THE PAUSE IS THE ONE REPORTED. A floor, never a ceiling: a timer
+      // fires no earlier than asked.
+      expect(took, "the fourth ask did not actually wait the longer pause").toBeGreaterThanOrEqual(55);
+      expect([1, 2, 3].map(reReadWaitMs)).toEqual([1, 1, 60]);
+    });
+
+    it("lists the loose chart's slide once more after its tags, and only while tracing", async () => {
+      // Stale for every re-read, honest from the next read on: the tag batch,
+      // or the time it took, cleared the view. The look after the tags is what
+      // can tell a round so.
+      faults.staleListingReads = 4;
+      const mark = traceMark();
+      const target = await insert();
+      const said = traceLog(mark).entries;
+      expect(
+        slide.created.some((s) => s.type === "group" && !s.deleted),
+        "nothing here should group",
+      ).toBe(false);
+      const look = said.find((e) => e.message === "after its tags, the loose chart's slide lists");
+      expect(look, "no look after the tags on a chart left loose").toBeDefined();
+      const drew = slide.created.length - OLD;
+      expect(look!.data?.oursListed, "the look did not count the chart's own shapes it saw").toBe(drew);
+      expect(look!.data?.oursKnown).toBe(drew);
+      expect(look!.data?.listed).toBe(OLD + drew);
+      expect(look!.data?.tagged).toBe(true);
+      expect(look!.data?.syncMs).toEqual(expect.any(Number));
+      // OBSERVATION ONLY: the chart is exactly what it was, loose and tagged
+      // with its parts.
+      expect(target?.partIds?.length, "the loose chart lost its parts list").toBe(drew - 1);
+    });
+
+    it("does not take that look when tracing is off, so no user ever pays for it", async () => {
+      setTracing(false);
+      // Four reads go to the re-read. A fifth would be the look.
+      faults.staleListingReads = 5;
+      await insert();
+      expect(faults.staleListingReads, "an untraced run still listed the slide after its tags").toBe(1);
+    });
+
+    it("moves no friction counter when the look itself fails", async () => {
+      // An observation must not change a verdict. `scenarioBlame` reads
+      // `idRefusals`, `emptyReReads` and `unmatchedReReads`, and a sync that went
+      // through `boundedSync` books its own failure as friction. So the look runs
+      // on a bare sync, and this pins it: the same run, with the look's sync
+      // refused, ends with exactly the counters of the run where it answered.
+      //
+      // The look is the run's last sync. Its index is read off a clean run
+      // rather than hard-coded, and the `could not be listed` line proves the
+      // refusal hit the look and not some other sync.
+      faults.staleListingReads = 4;
+      let before = hostFrictionCounts();
+      await insert();
+      let after = hostFrictionCounts();
+      const delta = (a: Record<string, number>, b: Record<string, number>) =>
+        Object.fromEntries(Object.keys(b).map((k) => [k, b[k] - (a[k] ?? 0)]));
+      const answered = delta(before, after);
+      const lookAt = trips.syncs;
+
+      reinstall();
+      faults.staleListingReads = 4;
+      failSyncsOn.add(lookAt);
+      const mark = traceMark();
+      before = hostFrictionCounts();
+      try {
+        await insert();
+      } finally {
+        failSyncsOn.clear();
+      }
+      after = hostFrictionCounts();
+      const said = traceLog(mark).entries;
+      expect(
+        said.some((e) => e.message === "after its tags, the loose chart's slide could not be listed"),
+        "the refused sync was not the look's, so this proves nothing",
+      ).toBe(true);
+      expect(delta(before, after), "a refused look was booked as host friction").toEqual(answered);
+    });
+
+    it("books the look's answer as the last thing the host answered", async () => {
+      // An observation moves no verdict, but an ANSWER is a fact about the host.
+      // A stall right after the look would otherwise count the look's round trip
+      // as host silence and name the call before it as the last one answered.
+      // Slowed by 40ms here so the two readings come apart.
+      faults.staleListingReads = 4;
+      await insert();
+      const lookAt = trips.syncs;
+      reinstall();
+      faults.staleListingReads = 4;
+      stallSyncOn.add(lookAt);
+      const mark = traceMark();
+      try {
+        await insert();
+      } finally {
+        stallSyncOn.clear();
+      }
+      const look = traceLog(mark).entries.find((e) => e.message === "after its tags, the loose chart's slide lists");
+      expect(Number(look?.data?.syncMs), "the slowed sync was not the look's").toBeGreaterThanOrEqual(35);
+      expect(idleSinceLastAnswer(), "the look answered and was not booked as the last answer").toBeLessThan(30);
+    });
+
+    it("books a refused look as an answer too, as the next draw reports it", async () => {
+      // A refusal is an answer: the host was listening. `withTimeout` books it
+      // so, and the look must too, or the next draw's `afterAnswering` names the
+      // call before the look and its `idleMs` counts the look as host silence.
+      faults.staleListingReads = 4;
+      await insert();
+      const lookAt = trips.syncs;
+      reinstall();
+      faults.staleListingReads = 4;
+      failSyncsOn.add(lookAt);
+      let mark = traceMark();
+      try {
+        await insert();
+      } finally {
+        failSyncsOn.clear();
+      }
+      expect(
+        traceLog(mark).entries.some((e) => e.message === "after its tags, the loose chart's slide could not be listed"),
+        "the refused sync was not the look's",
+      ).toBe(true);
+      mark = traceMark();
+      await insert();
+      const first = traceLog(mark).entries.find((e) => e.message === "batch issued");
+      expect(first?.data?.afterAnswering, "the refused look was not booked as the last answer").toBe(
+        "listing a loose chart's slide again after its tags",
+      );
+    });
+
+    it("does not take that look after a re-read that faulted", async () => {
+      // A faulted re-read never showed the chart stale, so a listing after the
+      // tags that names it would read as the tag batch clearing a view nobody
+      // saw.
+      faults.faultShapeCollectionLoad = true;
+      const mark = traceMark();
+      try {
+        await insert();
+      } finally {
+        faults.faultShapeCollectionLoad = false;
+      }
+      const said = traceLog(mark).entries;
+      expect(
+        said.some((e) => e.message === "the re-read before grouping faulted"),
+        "the re-read did not fault",
+      ).toBe(true);
+      expect(
+        said.some((e) => /after its tags, the loose chart's slide/.test(e.message)),
+        "looked after a re-read that never ran its asks",
+      ).toBe(false);
+    });
+
+    it("does not take that look on a chart grouped from the subset its last read named", async () => {
+      // A majority-short last read groups the shapes it named. Those members are
+      // inside the group now and off the slide's top-level listing, so a look
+      // could never name them all, and would read a cleared view as stale.
+      // NOT a repair either: the listing was still short.
+      faults.readsMissing = 1;
+      const before = hostFrictionCounts();
+      const mark = traceMark();
+      try {
+        await insert();
+      } finally {
+        faults.readsMissing = 0;
+      }
+      const said = traceLog(mark).entries;
+      const some = said.find((e) => e.message === "the re-read matched only some of the chart's shapes");
+      expect(some?.data?.grouping, "the setup did not produce a majority-short last read").toBe(
+        "the subset the host named",
+      );
+      expect(
+        slide.created.some((s) => s.type === "group" && !s.deleted),
+        "the subset did not group",
+      ).toBe(true);
+      expect(
+        said.some((e) => /after its tags, the loose chart's slide/.test(e.message)),
+        "looked at a chart that grouped",
+      ).toBe(false);
+      const after = hostFrictionCounts();
+      expect(after.reReadsRepaired - before.reReadsRepaired, "a short last read was booked as a repair").toBe(0);
+    });
+
+    it("does not take that look when every chart grouped", async () => {
+      faults.staleListingReads = 1;
+      const mark = traceMark();
+      await insert();
+      const said = traceLog(mark).entries;
+      expect(slide.created.some((s) => s.type === "group" && !s.deleted)).toBe(true);
+      expect(said.some((e) => /after its tags, the loose chart's slide/.test(e.message))).toBe(false);
+    });
   });
 
   it("says so when a zero match survives the retry, instead of looking like an empty read", async () => {

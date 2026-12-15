@@ -980,6 +980,21 @@ const hostFriction = {
    * real host — measured in production, on every round, rather than argued from
    * the fake. A round where this stays 0 while the two above climb is the round
    * that says the settling-slide theory is wrong.
+   *
+   * REDEFINED 2026-12-15, so it is not one series across the archive. Before,
+   * every chart still pending on the LAST attempt was counted, because nothing
+   * goes round again then: a chart whose re-read named none of its shapes was
+   * booked as repaired (round 541: `unmatchedReReads 1, reReadsRepaired 1`, one
+   * chart, which failed). Now only a chart whose re-read came back whole on a
+   * retry counts. A pooled drop across that build is the definition changing,
+   * not the host. One edge still counts: a positional guess on the last attempt
+   * is whole by construction, and is booked as repaired.
+   *
+   * IT ALSO MOVES VERDICTS, not only pooled totals. `scenarioBlame` offsets
+   * `idRefusals` by this. A failing scenario whose friction is one id refusal
+   * and one chart left SHORT on the last read was "ours" before (that chart was
+   * booked as repaired) and is "host" from this build. Neither the host nor our
+   * code changed there, only this count.
    */
   reReadsRepaired: 0,
 };
@@ -2237,8 +2252,162 @@ async function countSlideShapesOnce(ids: string[]): Promise<Map<string, number>>
  * came out fine would be the opposite error. Recording what happened is a
  * different thing from blaming the host for it.
  */
-function traceColdReRead(kind: "empty" | "zero-match" | "short", data: Record<string, unknown>): void {
-  trace("group", "the cold re-read fell short — asking again after the settle", { kind, ...data });
+function traceColdReRead(
+  kind: "empty" | "zero-match" | "short",
+  index: number,
+  created: readonly PowerPoint.Shape[],
+  items: readonly PowerPoint.Shape[] | undefined,
+  facts: ReReadFacts,
+  matched?: number,
+): void {
+  trace("group", "the cold re-read fell short — asking again after the settle", {
+    kind,
+    index,
+    drew: created.length,
+    ...(matched === undefined ? {} : { matched }),
+    listed: items?.length ?? 0,
+    ...facts,
+    // WHICH shapes, where that is the question: a listing that named none of
+    // ours. A short read names most of ours, and its ids would only be noise.
+    ...(kind === "short" ? {} : listingFacts(created, items)),
+  });
+}
+
+/** When and how fast one pre-grouping re-read answered. See `timedReReadSync`. */
+interface ReReadFacts {
+  attempt: number;
+  syncMs: number;
+  sinceFirstMs: number;
+  /**
+   * How many charts' slides that ONE sync listed. `syncMs` is the sync's, not
+   * one listing's: in a pass of several charts every line carries the same time,
+   * and a fresh listing's slow answer lands on a stale one's line too. Read
+   * `syncMs` as a per-listing signal only where this is 1.
+   */
+  charts: number;
+}
+
+/**
+ * The facts for a line only the LAST ask writes (`came back empty`, `matched
+ * only some`, `named none`). `attempt` is left off: it is `REREAD_ATTEMPTS` on
+ * every one of them by construction, and a field that cannot vary is what the
+ * flat-field report exists to flag. The settle-delay line before it says which
+ * ask it was.
+ */
+function lastAskFacts(f: ReReadFacts): Omit<ReReadFacts, "attempt"> {
+  return { syncMs: f.syncMs, sinceFirstMs: f.sinceFirstMs, charts: f.charts };
+}
+
+/**
+ * A retry that found the WHOLE chart. Said, because nothing else is: a whole
+ * match wrote no line, so a round could not tell which chart an ask rescued in
+ * a pass of several, and the fresh listing's timing (the other half of the
+ * fast-means-stale contrast) was never recorded. Not on the first read, where
+ * a whole match is the ordinary case and a line per chart would be noise.
+ */
+function traceWholeOnRetry(index: number, drew: number, facts: ReReadFacts): void {
+  trace("group", "the re-read came back whole on a retry", { index, drew, ...facts });
+}
+
+/**
+ * The pause before a retry of the pre-grouping re-read, and the line that says
+ * it happened. Out of `groupAndTagAll` so that function does not grow.
+ */
+async function pauseBeforeReRead(attempt: number, charts: number, slides: string): Promise<void> {
+  // THE WAIT THIS ATTEMPT ACTUALLY TAKES, named once and used for both the line
+  // and the pause. The line used to print `REREAD_RETRY_MS` whatever the pause
+  // was, which was true only while every pause was the same.
+  const waitMs = reReadWaitMs(attempt);
+  trace("group", "re-reading the slide's shapes again after a settle delay", {
+    // WHICH ASK THIS IS, without which the second one is invisible.
+    //
+    // `REREAD_ATTEMPTS` went 1 -> 2 in #709 to rescue the 97 charts whose
+    // re-read survives the first pause. Round 187 then recorded five retry passes
+    // and no survivors — and NOTHING IN THE TRACE COULD SAY whether any of those
+    // five was a second ask or whether all five were first asks from five
+    // separate update calls. The change would have read as working, or as inert,
+    // on identical evidence.
+    //
+    // That is the house defect aimed at a change made to cure it: a counter that
+    // cannot distinguish the thing it was raised to measure.
+    attempt,
+    charts,
+    waitedMs: waitMs,
+    slides,
+  });
+  if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
+}
+
+/**
+ * One sync of the pre-grouping re-read, TIMED.
+ *
+ * HOW LONG THE HOST TOOK, AND WHEN. Across rounds 500-542 every stale answer
+ * came back fast (median 24-29ms) and every answer that saw the new shapes took
+ * 223ms or more. A fast reply that looks like a local one is the cheapest sign
+ * of a stale view there is, and it was never recorded. `sinceFirstMs` counts
+ * from the start of the re-read, which places each ask on the clock the
+ * 2026-12-15 investigation used.
+ */
+async function timedReReadSync(
+  context: PowerPoint.RequestContext,
+  attempt: number,
+  startedAt: number,
+  charts: number,
+): Promise<ReReadFacts> {
+  const issuedAt = Date.now();
+  await boundedSync(
+    context,
+    attempt === 0
+      ? "re-reading the slide's shapes before grouping"
+      : "re-reading the slide's shapes after a settle delay",
+  );
+  const now = Date.now();
+  return { attempt, syncMs: now - issuedAt, sinceFirstMs: now - startedAt, charts };
+}
+
+/** What a listing named, against what the chart drew. See `listedIdsForTrace`. */
+function listingFacts(
+  created: readonly PowerPoint.Shape[],
+  items: readonly PowerPoint.Shape[] | undefined,
+): ReturnType<typeof listedIdsForTrace> & ReturnType<typeof ourIdsForTrace> {
+  return { ...listedIdsForTrace(items), ...ourIdsForTrace(created) };
+}
+
+/** How many listed ids a re-read line carries. A slide can hold hundreds. */
+const LISTED_IDS_CAP = 40;
+
+/**
+ * The ids a re-read LISTED, for its trace line, which kept only counts until
+ * 2026-12-15.
+ *
+ * A count cannot say what a stale listing is stale ABOUT. Round 540's slide 257
+ * listed 3 shapes where the chart had just drawn 9, and whether those 3 were the
+ * shapes the slide held before the draw (ids 26, 43 and 60) could only be
+ * inferred from the end-of-round inventory. With the ids on the line it is read
+ * off. The ids are already loaded, so this costs no host call.
+ *
+ * The TAIL when there are more than the cap: the newest shapes sit at the end of
+ * the listing, and they are the ones a stale view leaves out.
+ */
+function listedIdsForTrace(items: readonly PowerPoint.Shape[] | undefined): {
+  listedIds: (string | null)[];
+  listedIdsCut?: number;
+} {
+  const all = items ?? [];
+  const tail = all.slice(-LISTED_IDS_CAP).map((sh) => loadedValue(() => sh.id) ?? null);
+  return all.length > LISTED_IDS_CAP
+    ? { listedIds: tail, listedIdsCut: all.length - LISTED_IDS_CAP }
+    : { listedIds: tail };
+}
+
+/** The first and last id this chart drew, so a listing can be placed against them. */
+function ourIdsForTrace(created: readonly PowerPoint.Shape[]): { ourFirstId: string | null; ourLastId: string | null } {
+  const first = created[0];
+  const last = created[created.length - 1];
+  return {
+    ourFirstId: first ? (loadedValue(() => first.id) ?? null) : null,
+    ourLastId: last ? (loadedValue(() => last.id) ?? null) : null,
+  };
 }
 
 /**
@@ -5685,17 +5854,24 @@ function bindingShape(context: PowerPoint.RequestContext, bindingId: string): Po
  * archive and not one of them came through a binding.
  *
  * WHAT IS DELIBERATELY KEPT: `bindings.add` itself. The backlog established that
- * its value was never the settle handle but an upstream side effect — binding a
- * shape in the DRAWING BATCH stabilises its identity, so the pre-grouping
- * re-read stops listing shapes under ids we cannot match, and `cfg5010` went
- * from 8 per round to 0. Removing the write would give that back.
+ * its value was never the settle handle but an upstream side effect, and
+ * `cfg5010` went from 8 per round to 0 when it arrived. Removing the write would
+ * risk giving that back.
+ *
+ * WHERE IT RUNS, corrected 2026-12-15. This said the binding is taken in the
+ * DRAWING BATCH and so steadies the pre-grouping re-read. It is not. The one call,
+ * in `groupAndTagAll`, opens the TAG batch, after the re-read has already run.
+ * So whatever it does, it does for the tag batch it opens. That is now a live
+ * question: on stuck charts the tag batch reaches the anchor by id a fraction of
+ * a second after the re-read could not list it. See `REREAD_ATTEMPTS`.
  *
  * That is also why the obvious follow-up — isolating `bindings.add` in its own
  * sync so a refused binding cannot cost the chart's config tag — is NOT done
  * here. Since round 070 the bindings API is the only remaining cause of a lost
- * chart (63 of 63), so the motive is real; but the benefit above comes from
- * being in the drawing batch, and moving it out is exactly what would remove
- * it. That needs a round, not a drive-by.
+ * chart (63 of 63), so the motive is real; but the benefit above was measured
+ * with the binding in the same batch as the tag write, and moving it out is
+ * exactly what that measurement does not cover. That needs a round, not a
+ * drive-by.
  */
 
 /**
@@ -7487,13 +7663,83 @@ export function rasterGap(): Promise<void> {
  */
 let REREAD_RETRY_MS = 1_500;
 
-/** Test-only: a suite cannot spend a real 1.5s per short re-read. */
-export function _setReReadRetryDelayForTest(ms: number): void {
+/**
+ * The pause before the LAST re-read: 2.5s, where every earlier one is 1.5s.
+ *
+ * ADDED 2026-12-15 WITH THE FOURTH ASK, on the owner's go. A chart whose re-read
+ * is still stale after the third ask was, until then, left ungrouped about 3.05s
+ * after its draw settled. In every such case on record the drawing context then
+ * reached the chart's anchor BY ID a quarter of a second later, in the tag
+ * batch. Whether a LISTING would have seen the shapes by then has never been
+ * observed, because no listing was ever taken that late. This pause puts one
+ * there, at about +5.5s.
+ *
+ * Longer than the others rather than a fourth 1.5s, because a fourth 1.5s lands
+ * at about +4.5s, and the point of the ask is to land well clear of the window
+ * the archive has already sampled. It is paid only on charts still stale after
+ * three asks: about 0.4 of a pass per round across rounds 500-542.
+ */
+let REREAD_LAST_RETRY_MS = 2_500;
+
+/**
+ * Test-only: a suite cannot spend a real 1.5s per short re-read.
+ *
+ * The last pause follows the others unless a test names it, so every existing
+ * `_setReReadRetryDelayForTest(0)` keeps meaning "no waiting at all".
+ */
+export function _setReReadRetryDelayForTest(ms: number, lastMs = ms): void {
   REREAD_RETRY_MS = ms;
+  REREAD_LAST_RETRY_MS = lastMs;
+}
+
+/** The pause before re-read `attempt` (1 to `REREAD_ATTEMPTS`). The last waits longer. */
+export function reReadWaitMs(attempt: number): number {
+  return attempt >= REREAD_ATTEMPTS ? REREAD_LAST_RETRY_MS : REREAD_RETRY_MS;
 }
 
 /**
- * How many EXTRA attempts the pre-grouping re-read gets. One.
+ * How many EXTRA attempts the pre-grouping re-read gets. Three.
+ *
+ * RAISED FROM 2 TO 3 ON 2026-12-15, the owner's call, AS AN EXPERIMENT THAT
+ * NAMES ITS OWN REFUTATION.
+ *
+ * What it reaches: the charts whose re-read is still stale after the third ask.
+ * Rounds 500-542 declined 23 charts out of about 895 this way. 13 were one
+ * self-test draw, which ended ungrouped 13 times in 33. What the host did on all
+ * 13 is now known from the archive. The re-read listed slide 257 as it was
+ * BEFORE the draw: 3 shapes, while a fresh read after the skip listed 12,
+ * anchor included. The chart then kept its config tag and its parts list and
+ * lost its group and its alt text.
+ *
+ * The bet is that elapsed time alone clears that stale view by about +5.5s. The
+ * pause before this ask is longer, for the reason `REREAD_LAST_RETRY_MS` gives.
+ * The other candidate is something in the tag batch that follows (it opens with
+ * `bindings.add(created[0])`). The observation listing after the tags, at the
+ * end of `groupAndTagAll`, is there to separate the two in the same rounds.
+ *
+ * HOW TO READ IT, decided before any round ran:
+ *
+ *     `re-reading … after a settle delay` {attempt: 3}, then, per chart,
+ *       `the re-read came back whole on a retry`   time cleared it; keep this
+ *       `the re-read named none …`                 time alone did not, by +5.5s
+ *       `the re-read matched only some …`          partly; neither of the above
+ *
+ * This read `grouped the chart's shapes` as the success line until the whole
+ * line existed (the same day). That line is one per call, for every chart that
+ * grouped on any read, so in a pass of several it cannot say which chart the
+ * fourth ask cleared, and it also follows a subset group. A whole read whose
+ * group the host then REFUSES is a rescue of the listing and a different fault
+ * in the grouping: the listing question is answered either way.
+ *
+ * Judge it by those lines, not by the resize scenario's skip rate. At 13 in 33,
+ * one or no skip in six rounds happens by chance about a quarter of the time.
+ * And not by `reReadsRepaired` before this build: it counted every chart on
+ * the last attempt as repaired, failures included, and was corrected in the same
+ * change.
+ *
+ * Revert if the fourth ask never groups a chart in rounds where it fired, or if
+ * a round gets materially slower. If the chart is still loose after it, it ends
+ * exactly as it did before, 2.5s later.
  *
  * RAISED FROM 1 TO 2 ON 2026-08-23, and the argument it replaces was wrong on
  * both halves.
@@ -7531,7 +7777,7 @@ export function _setReReadRetryDelayForTest(ms: number): void {
  * shipped-broken fixes in this repo came from changing this path on a theory,
  * so this one names its refutation in advance.
  */
-const REREAD_ATTEMPTS = 2;
+const REREAD_ATTEMPTS = 3;
 
 /**
  * Fetch the slot tag value from a slide by position, in a settled sync. Absent
@@ -10824,10 +11070,14 @@ function spansBatches(created: PowerPoint.Shape[], opts: InsertOptions): boolean
  * re-read a chart did not need was "a way to LOSE a group, not gain one",
  * because this host answers a re-read short or empty and an empty answer used to
  * mean "group nothing". Two things protect that now: a short or empty answer is
- * asked AGAIN after a settle delay (`REREAD_RETRY_MS`), and if it is still empty
- * a chart whose proxies never crossed a sync falls back to `created` rather than
- * declining (`chooseGroupMembers`). The widening cannot leave a small chart
- * worse off than it was.
+ * asked AGAIN after a settle delay (`REREAD_RETRY_MS`, up to `REREAD_ATTEMPTS`
+ * times). If it is still empty the chart is left ungrouped and keeps its config
+ * through `created` and a parts list.
+ *
+ * This used to say that an empty answer falls back to `created` FOR THE GROUP
+ * (`chooseGroupMembers`). It does not: that fallback was tried on 2026-08-16
+ * and taken out, because this host refuses `created` for `addGroup`, and the
+ * function now declines. Corrected 2026-12-15.
  *
  * **The cost is a round trip per single-batch chart on the live insert path**,
  * which is the path a user waits on. Taken deliberately: a chart that cannot be
@@ -11583,6 +11833,9 @@ async function groupAndTagAll(
    *   of a twenty-four-shape chart.
    */
   const wholeMatch = new Set<number>();
+  /** When the re-read began, so every line it writes says how long after. */
+  const startedAt = Date.now();
+  let reReadFaulted = false;
   if (refresher.length) {
     try {
       // Inside the try, all of it. Resolving the collections and queueing their
@@ -11620,55 +11873,22 @@ async function groupAndTagAll(
       for (let attempt = 0; pending.length && attempt <= REREAD_ATTEMPTS; attempt++) {
         const lastAttempt = attempt === REREAD_ATTEMPTS;
         if (attempt > 0) {
-          trace("group", "re-reading the slide's shapes again after a settle delay", {
-            // WHICH ASK THIS IS, without which the second one is invisible.
-            //
-            // `REREAD_ATTEMPTS` went 1 -> 2 in #709 to rescue the 97 charts whose
-            // re-read survives the first pause. Round 187 then recorded five
-            // retry passes and no survivors — and NOTHING IN THE TRACE COULD SAY
-            // whether any of those five was a second ask or whether all five were
-            // first asks from five separate update calls. The change would have
-            // read as working, or as inert, on identical evidence.
-            //
-            // That is the house defect aimed at a change made to cure it: a
-            // counter that cannot distinguish the thing it was raised to measure.
-            attempt,
-            charts: pending.length,
-            waitedMs: REREAD_RETRY_MS,
-            slides: countBy(pending.map(({ it }) => slideKeyFor(it.opts, it.getSlide))),
-          });
-          if (REREAD_RETRY_MS > 0) await new Promise((r) => setTimeout(r, REREAD_RETRY_MS));
+          const slides = countBy(pending.map(({ it }) => slideKeyFor(it.opts, it.getSlide)));
+          await pauseBeforeReRead(attempt, pending.length, slides);
         }
         const collections = pending.map(({ it }) => it.getSlide().shapes);
         const retry: typeof pending = [];
-        // A bare `items`, and it is the only collection load in this file that does
-        // not name its properties. That was changed to `items/id` on 2026-08-07 on
-        // the reasoning that `id` is the only property this block reads and
-        // Office.js populates what was asked for — and it was changed BACK, because
-        // the reasoning rests on a fact nobody here has: whether `load("items")`
-        // populates the items' scalar properties or only the collection.
+        // `items/id`, named, since #309 (3710c3f, 2026-08-07). Microsoft's own
+        // guidance is that a bare `load("items")` loads the collection and not
+        // its items' properties, and `id` is the one property this block reads.
         //
-        // The suite answered a narrower question and answered it clearly. Under
-        // `applyWebProfile` the switch broke `still gets its degraded pictures
-        // tagged`: `hollowReads` models a short collection read and keys on
-        // `items/id`, so widening this projection pulled the grouping re-read into
-        // a blindness the bare form had been escaping — the re-read came back
-        // empty, the single-shape re-fetch below never ran, and the degraded
-        // picture's tag went through the stale proxy the host refuses. That is not
-        // the fake being unfair: a real host that reads short does not care which
-        // projection was asked for.
-        //
-        // So the change trades a guess about `load("items")` for a measured
-        // regression, which is the wrong way round. Ask the host instead — the
-        // three traces below now separate "came back empty" from "threw" from
-        // "matched nothing", and a run log that says which will settle it.
+        // A comment here said the opposite until 2026-12-15: that this was the one
+        // bare `items` load in the file, changed to `items/id` and changed BACK.
+        // It described a revert that #309 itself undid the same day, and it sat
+        // above a line that contradicted it for four months. The suite pins the
+        // current rule: `never loads a bare items`.
         for (const c of collections) c.load("items/id");
-        await boundedSync(
-          context,
-          attempt === 0
-            ? "re-reading the slide's shapes before grouping"
-            : "re-reading the slide's shapes after a settle delay",
-        );
+        const readFacts = await timedReReadSync(context, attempt, startedAt, pending.length);
         pending.forEach((entry, k) => {
           const { it, i } = entry;
           const items = collections[k].items;
@@ -11684,7 +11904,7 @@ async function groupAndTagAll(
             // on a chart that came out fine, and `emptyReReads` is read as a
             // per-round friction number.
             if (!lastAttempt) {
-              traceColdReRead("empty", { index: i, drew: it.created.length, listed: items?.length ?? 0 });
+              traceColdReRead("empty", i, it.created, items, readFacts);
               retry.push(entry);
               return;
             }
@@ -11701,6 +11921,7 @@ async function groupAndTagAll(
               // line could not say before. An empty read here has now survived a
               // settle delay, so it is not the host still catching up.
               afterRetry: true,
+              ...lastAskFacts(readFacts),
             });
             return;
           }
@@ -11730,7 +11951,7 @@ async function groupAndTagAll(
           // about to be declined anyway, and if the second look matches nothing
           // either then everything below behaves exactly as it did before.
           if (!matched.length && !lastAttempt) {
-            traceColdReRead("zero-match", { index: i, drew: it.created.length, listed: items?.length ?? 0 });
+            traceColdReRead("zero-match", i, it.created, items, readFacts);
             retry.push(entry);
             return;
           }
@@ -11739,6 +11960,7 @@ async function groupAndTagAll(
             // `ungroupedFallback`'s "everything after it is a part" holds.
             freshMembers.set(i, matched as PowerPoint.Shape[]);
             wholeMatch.add(i);
+            if (attempt > 0) traceWholeOnRetry(i, it.created.length, readFacts);
           } else if (matched.length) {
             // ASK AGAIN FIRST. A partial match is the OTHER shape of the same
             // fault the empty read is — chart 4 of 8 matched 20 of its 24 shapes
@@ -11747,7 +11969,7 @@ async function groupAndTagAll(
             // settled re-read has said the same thing twice is the trade below a
             // real trade.
             if (!lastAttempt) {
-              traceColdReRead("short", { index: i, drew: it.created.length, matched: matched.length });
+              traceColdReRead("short", i, it.created, items, readFacts, matched.length);
               retry.push(entry);
               return;
             }
@@ -11834,6 +12056,7 @@ async function groupAndTagAll(
               contextSyncs: syncsOf(context),
               // Survived a settle delay, so this is not the host still catching up.
               afterRetry: true,
+              ...lastAskFacts(readFacts),
             });
           } else if (!matched.length) {
             // SAID OUT LOUD, because a zero match has been invisible. The only
@@ -11853,6 +12076,10 @@ async function groupAndTagAll(
               withOwnId: it.created.filter((sh) => loadedValue(() => sh.id)).length,
               contextSyncs: syncsOf(context),
               afterRetry: true,
+              // WHAT IT LISTED INSTEAD, and how fast. See `listedIdsForTrace`
+              // and `readFacts`: the line said "listed 3" and not which 3.
+              ...lastAskFacts(readFacts),
+              ...listingFacts(it.created, items),
             });
             // The positional rule below is deliberately still reachable: it is
             // the honest last resort for a host that will not read ids back, and
@@ -11946,10 +12173,18 @@ async function groupAndTagAll(
         // repaired. It is the only number that can say whether the tracker's
         // settling-slide theory holds on the real host; the fake can only say
         // that the code does what it was written to do.
-        if (attempt > 0) hostFriction.reReadsRepaired += pending.length - retry.length;
+        //
+        // COUNTED BY OUTCOME, NOT BY ABSENCE FROM `retry`, since 2026-12-15. On
+        // the last attempt nothing goes round again, so "not in retry" was every
+        // chart, and a chart whose re-read named none of its shapes was booked as
+        // repaired. Round 541's skip read `unmatchedReReads 1, reReadsRepaired 1`
+        // for one chart that failed. A chart is repaired when its re-read came back
+        // whole; a majority subset is grouped but is not that.
+        if (attempt > 0) hostFriction.reReadsRepaired += pending.filter(({ i }) => wholeMatch.has(i)).length;
         pending = retry;
       }
     } catch (err) {
+      reReadFaulted = true;
       // Say so. This catch was silent, and silence here is the mistake this
       // project has now paid for twice: `refreshed=0` in a run log means
       // "freshMembers was never set", and a refresh that THREW and a refresh
@@ -12306,6 +12541,27 @@ async function groupAndTagAll(
       /* the host would not say where they are — the caller keeps its old target */
     }
   }
+  // AFTER THE TAGS, ONE MORE LOOK, AND IT CHANGES NOTHING.
+  //
+  // A chart whose re-read never came back whole, and that did not group, is
+  // left loose. In every such case on record the tag batch that follows then
+  // reaches its anchor by id. So
+  // either the view cleared with time, or something in the tag batch (it opens
+  // with `bindings.add`) cleared it. The fourth ask tests time. This listing,
+  // taken after the tag batch, tests the batch: if the fourth ask is still stale
+  // and this one lists the chart, the batch is what did it, and grouping after
+  // the tags is the fix to try next.
+  //
+  // OBSERVATION ONLY. It groups nothing, tags nothing and returns nothing: the
+  // outcome above is already final. Last in the run, so no write of ours comes
+  // after it in this context. Not after a re-read that FAULTED: that chart was
+  // never shown stale, so a listing that names it would read as the tag batch
+  // clearing a view nobody saw.
+  //
+  // ONLY WHILE TRACING, which is every round and never a user. Its one possible
+  // cost is a sync the host is slow to answer, on a chart that is already loose,
+  // and a user gains nothing from the answer. A round reads it.
+  await lookAfterTheTags(context, reReadFaulted ? [] : refresher, { wholeMatch, grouped, taggedOk, startedAt });
   return items.map((_, i) => ({
     // Resolved to plain values HERE, inside the context that can still read
     // them. A caller handed the proxy would read it after this run is gone.
@@ -12317,6 +12573,115 @@ async function groupAndTagAll(
     // ever set where the host took the binding; see `bindTagTarget`.
     bindingId: bindingIds[i],
   }));
+}
+
+/** How long the look after the tags waits for its one sync. */
+const LOOK_BUDGET_MS = 10_000;
+
+/**
+ * A sync with a deadline and NOTHING ELSE, for a call that only observes.
+ *
+ * `boundedSync` books a failure as host friction (`errors`, `idRefusals`,
+ * `generalExceptions`), and `scenarioBlame` reads those, so a refused look
+ * would have moved a scenario's verdict. `withTimeout` also books a missed
+ * deadline as a stall. An observation must move none of them, and its own trace
+ * line says what happened to it. It DOES record an answer (a refusal included)
+ * as the last answered call, because that is a fact about the host and not a
+ * verdict.
+ */
+async function bareSync(context: PowerPoint.RequestContext, budgetMs: number, what: string): Promise<void> {
+  // Counted, because it IS a sync of this context, and `contextSyncs` on any
+  // later line in the same context should say so.
+  syncsPerContext.set(context, syncsOf(context) + 1);
+  const startedAt = Date.now();
+  const sync = context.sync();
+  // A late answer or a late refusal, after the deadline, must not surface as an
+  // unhandled rejection.
+  sync.catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  try {
+    await Promise.race([
+      sync,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true;
+          reject(new Error(`no answer in ${budgetMs}ms`));
+        }, budgetMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    // AN ANSWER IS STILL AN ANSWER, a refusal included, as `withTimeout` books
+    // it: a call the host refused still says it was listening. So the next stall
+    // report names this as the last call answered and counts idle time from
+    // here. Left out, a stall right after the look would report the look's round
+    // trip as host silence and name the call before it. A missed deadline is
+    // not an answer, and is not booked.
+    if (!timedOut) {
+      lastAnsweredCall = what;
+      lastAnsweredAt = Date.now();
+      lastAnsweredMs = lastAnsweredAt - startedAt;
+    }
+  }
+}
+
+/**
+ * One listing of each loose chart's slide, after its tags are written. Traced,
+ * never acted on. See the call at the end of `groupAndTagAll`.
+ *
+ * ONE WAY IT CAN STILL TOUCH A WRITE, stated rather than engineered away. If the
+ * origin-tag loop above throws part way through queueing, the writes it did
+ * queue are left unsynced, and this sync is the one that carries them. Without
+ * tracing they go out with the caller's next sync instead. Same writes, a
+ * different batch; and a refusal among them would show here as "could not be
+ * listed", with the host's own error text. No round has recorded that loop
+ * throwing.
+ */
+async function lookAfterTheTags(
+  context: PowerPoint.RequestContext,
+  refresher: { it: Grouping; i: number }[],
+  o: { wholeMatch: Set<number>; grouped: Set<number>; taggedOk: Set<number>; startedAt: number },
+): Promise<void> {
+  // The charts whose re-read ran every ask, never came back whole, and did not
+  // group. A chart grouped from the subset its last read named is NOT here: its
+  // members now sit inside the group and off the slide's top-level listing, so
+  // `oursListed` could never reach `oursKnown` however fresh the view, and the
+  // line would read a cleared view as a stale one.
+  const unseen = refresher.filter(({ i }) => !o.wholeMatch.has(i) && !o.grouped.has(i));
+  if (!unseen.length || !tracing()) return;
+  try {
+    const collections = unseen.map(({ it }) => it.getSlide().shapes);
+    for (const c of collections) c.load("items/id");
+    const issuedAt = Date.now();
+    await bareSync(context, LOOK_BUDGET_MS, "listing a loose chart's slide again after its tags");
+    const syncMs = Date.now() - issuedAt;
+    unseen.forEach(({ it, i }, k) => {
+      const items = collections[k].items ?? [];
+      const listed = new Set(items.map((sh) => loadedValue(() => sh.id)).filter(Boolean));
+      const ours = it.created.map((sh) => loadedValue(() => sh.id)).filter((id): id is string => !!id);
+      trace("group", "after its tags, the loose chart's slide lists", {
+        index: i,
+        drew: it.created.length,
+        listed: items.length,
+        // THE ANSWER: how many of the chart's own shapes this listing names,
+        // against how many we have ids for. `oursListed === oursKnown` with the
+        // last re-read still stale says the tag batch is what cleared it.
+        oursListed: ours.filter((id) => listed.has(id)).length,
+        oursKnown: ours.length,
+        tagged: o.taggedOk.has(i),
+        syncMs,
+        sinceFirstMs: Date.now() - o.startedAt,
+        slide: slideKeyFor(it.opts, it.getSlide),
+        ...listingFacts(it.created, items),
+      });
+    });
+  } catch (err) {
+    trace("group", "after its tags, the loose chart's slide could not be listed", {
+      charts: unseen.length,
+      error: errorText(err),
+    });
+  }
 }
 
 /**

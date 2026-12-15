@@ -303,6 +303,13 @@ export function scenarioBlame(r: ScenarioResult): "passed" | "not-run" | "ours" 
    * catches — an `explode` failure whose only refusal was repaired — has not
    * happened yet. The point is that when it does, the old rule would still have
    * said "host", and nothing in the archive could have shown that it was wrong.
+   *
+   * WHAT `reReadsRepaired` COUNTS, which is narrower than "repaired a refusal"
+   * above: pre-grouping re-reads that came back whole on a retry. Until
+   * 2026-12-15 it also counted every chart still pending on the LAST read,
+   * repaired or not. From that build a chart left short on the last read no
+   * longer offsets a refusal, so a failure carrying one refusal and one such
+   * chart now blames the host where it blamed us. See `hostFriction`.
    */
   const unrepaired = !!f && (f.idRefusals ?? 0) > (f.reReadsRepaired ?? 0);
   const refused = !!f && (unrepaired || (f.emptyReReads ?? 0) > 0 || (f.unmatchedReReads ?? 0) > 0);
