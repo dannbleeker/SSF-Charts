@@ -356,9 +356,13 @@ export function unplaceableComboLabels(nodes: SceneNode[], priority: "columns" |
     // its column totals.
     ...texts.filter((t) => /^combo-series-label-/.test(t.name ?? "")),
   ];
+  // Measured once, not once per loser: `tightBox` measures the text, nothing
+  // moves in this loop, and on a wide combo whose point labels all survive the
+  // repeated measuring was most of the build (200 categories: 60ms, 15ms after).
+  const otherBoxes = others.map(tightBox);
   for (const l of losers) {
     const lb = tightBox(l);
-    if (others.some((k) => overlaps(lb, tightBox(k)))) drop.add(l);
+    if (otherBoxes.some((kb) => overlaps(lb, kb))) drop.add(l);
   }
   return drop;
 }
