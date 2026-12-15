@@ -2821,6 +2821,8 @@ async function runInsert(asNew: boolean, updating = false) {
   // Reading it after `await chartPicture` sent the config of the chart the
   // action began with to whichever chart the user had loaded in the meantime.
   const began = state.editTarget;
+  // The size the pane held then, for the same reason: see `adoptKeptSize` below.
+  const sizeAtStart = { width: state.width, height: state.height };
   /**
    * AN UPDATE THAT WAITED FOR ITS TURN AND FOUND NO CHART TO UPDATE IS OVER, NOT A
    * NEW INSERT.
@@ -2934,8 +2936,12 @@ async function runInsert(asNew: boolean, updating = false) {
       // config over A and never touched B.
       if (paneStillHolds(began)) {
         state.editTarget = next;
-        // …and the size it was redrawn at, if the person had resized the chart.
-        adoptKeptSize(next);
+        // …and the size it was redrawn at, if the person had resized the chart,
+        // unless they TYPED a size while this ran: that is a pending edit like
+        // any other, and Explode learned to keep it (`keepPaneThroughExplode`).
+        // Adopting over it lost the typed size, and with Auto-update on the
+        // push the typing armed then sent the kept size instead.
+        if (state.width === sizeAtStart.width && state.height === sizeAtStart.height) adoptKeptSize(next);
       }
       /**
        * THREE FACTS, AND TWO OF THEM USED TO BE UNREACHABLE.

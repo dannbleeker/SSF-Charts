@@ -597,3 +597,47 @@ describe("a chart that came back without its config is not a success", () => {
     );
   });
 });
+
+/* ──────────── a size typed while an update ran is the person's edit ──────────── */
+
+/**
+ * An update that finds the chart resized on the slide redraws it at that size
+ * and hands the size back (`EditTarget.size`), and the pane adopts it so its next
+ * edit does not shrink the chart back. Explode learned (f707170) that a size
+ * TYPED while the write ran is a pending edit like any other and must survive
+ * that adoption. The ordinary Update adopted unconditionally, so a width typed
+ * during it was replaced by the slide's, and with Auto-update on the typed width
+ * never reached the slide at all.
+ */
+describe("a size typed while an Update ran survives the size the slide kept", () => {
+  it("keeps the typed width rather than the kept one", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    hold.updateAnswer = () => ({ ...hold.updates[0].target, size: { width: 520, height: 338 } });
+    $("insert").click();
+    await until("the Update to reach the renderer", () => hold.updates.length === 1);
+    const w = $("chart-w") as HTMLInputElement;
+    w.value = "700";
+    w.dispatchEvent(new Event("input", { bubbles: true }));
+    hold.updateGate = null;
+    slow.open();
+    await idle("the Update to finish");
+    expect(w.value, "the slide's kept size replaced a width typed while the Update ran").toBe("700");
+  });
+
+  it("still takes the kept size when nothing was typed", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    hold.updateAnswer = () => ({ ...hold.updates[0].target, size: { width: 520, height: 338 } });
+    $("insert").click();
+    await idle("the Update to finish");
+    expect(($("chart-w") as HTMLInputElement).value).toBe("520");
+    expect(($("chart-h") as HTMLInputElement).value).toBe("338");
+  });
+});
