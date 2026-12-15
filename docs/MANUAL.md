@@ -587,6 +587,9 @@ count of how many of its options are currently on.
     **Use deck style** switches back.
   - Needs PowerPointApi 1.7. On an older host the button says the deck could not
     be updated rather than implying it was; your own style still applies.
+  - With no style in force (none imported, and none read from the deck) there is
+    nothing to save, and **Save style to deck** says so. It never clears a
+    style the deck already carries.
   - Chart *data* is unaffected: each chart's config stays in its own shape tag,
     which is what lets a chart survive copy/paste into another deck.
 - **Templates** — the dropdown groups built-in **Starters** (polished, ready-to-

@@ -4382,12 +4382,22 @@ $("style-import").addEventListener("click", () => {
  */
 $("style-to-deck").addEventListener("click", async () => {
   const style = resolveStyleFile(deckStyle, styleFile, stylePrefer).style;
-  const ok = await writeDeckStyle(isEmptyStyle(style) ? null : style);
+  // NOTHING IN FORCE IS NOTHING TO SAVE, NOT A STYLE TO SAVE AS NOTHING. This
+  // wrote `null`, which deletes every part of the deck's style. The resolved
+  // style is the deck's whenever the pane knows one, so it is only ever empty
+  // when the pane does not: its read failed, or has not answered yet (it is fired
+  // and forgotten, and has hung for 10s and 90s on the web host). A null write
+  // could only erase a style the pane could not see, under "Style saved".
+  if (isEmptyStyle(style)) {
+    note("Nothing to save — no style is in force in this pane. Import one first.", "err");
+    return;
+  }
+  const ok = await writeDeckStyle(style);
   if (!ok) {
     note("This host cannot store a deck style (needs PowerPoint API 1.7).", "err");
     return;
   }
-  deckStyle = isEmptyStyle(style) ? null : style;
+  deckStyle = style;
   stylePrefer = "deck";
   note("Style saved into this deck — it travels with the file.", "ok");
 });

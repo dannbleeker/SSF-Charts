@@ -134,6 +134,8 @@ export const EN = {
     "Style exported — share the JSON as your corporate style file.",
   "Style imported — applied to every chart from this pane.": "Style imported — applied to every chart from this pane.",
   "Style saved into this deck — it travels with the file.": "Style saved into this deck — it travels with the file.",
+  "Nothing to save — no style is in force in this pane. Import one first.":
+    "Nothing to save — no style is in force in this pane. Import one first.",
   "This host cannot store a deck style (needs PowerPoint API 1.7).":
     "This host cannot store a deck style (needs PowerPoint API 1.7).",
   "Using this deck's own style.": "Using this deck's own style.",

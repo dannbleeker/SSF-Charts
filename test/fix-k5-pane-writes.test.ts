@@ -782,3 +782,37 @@ describe("Same Scale ending while the person types elsewhere in the pane", () =>
     expect(document.querySelector<HTMLInputElement>('input[data-number-key="scaleMax"]')!.value).not.toBe("");
   });
 });
+
+/* ─────────────── saving a style the pane does not hold ─────────────── */
+
+/**
+ * "Save style to deck" writes the style in force, and with none in force it
+ * wrote `null`, which deletes every part of the deck's style. The pane has no
+ * other way to clear a deck style, so a null write can only ever erase one it
+ * could not see: the boot read failed, or had not answered yet (it is fired
+ * and forgotten, and has hung for 10s and 90s on the web host). The note then
+ * said "Style saved into this deck", and the deck's branding was gone for
+ * everyone who opens the file.
+ */
+describe("Save style to deck with no style in force", () => {
+  afterEach(() => {
+    faults.refuseCustomXmlReads = false;
+  });
+
+  it("does not delete a deck style the pane could not read", async () => {
+    installHost([makeSlide("s1")]);
+    const renderer = await import("../src/render/powerpoint");
+    expect(await renderer.writeDeckStyle({ palette: ["#dd1122", "#dd3344"] }), "set-up").toBe(true);
+    faults.refuseCustomXmlReads = true;
+    await bootPane();
+    await sleep(50);
+    faults.refuseCustomXmlReads = false;
+    expect($<HTMLButtonElement>("style-to-deck").disabled, "set-up: the button is disabled").toBe(false);
+    $("style-to-deck").click();
+    await sleep(100);
+    expect(await renderer.readDeckStyle(), "the deck's style was deleted").toEqual({
+      palette: ["#dd1122", "#dd3344"],
+    });
+    expect(noteText(), "nothing was saved, and the note said it was").not.toMatch(/saved/);
+  });
+});
