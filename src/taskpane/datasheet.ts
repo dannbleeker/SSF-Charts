@@ -1059,6 +1059,66 @@ export function dataToSheet(input: ChartData): SheetModel {
   return { cells };
 }
 
+/**
+ * The fractional epoch days of a calendar Gantt, per series, for the pane to keep.
+ *
+ * The grid shows a Gantt date cell as its ISO day and `sheetToData` reads that
+ * day back whole, so `19723.5` came out of a pane round trip as `19723`: opening
+ * a chart and applying it moved every bar that did not start at midnight.
+ *
+ * THE FRACTION CANNOT STAY IN THE CELL. Written as the bare number it reads back
+ * exactly, but a bare number is not a date to `sheetToData`, so a plan whose
+ * dates are all fractional came back with `dates` unset and a calendar timeline
+ * turned into a plain numeric one — one defect swapped for a worse. Written as a
+ * date-time the cell would have to be read for its time of day, which
+ * `parseDateToken` refuses on purpose (a cell names a whole day, the same on
+ * every machine) and which cannot hold an arbitrary fraction exactly anyway. So
+ * the cell keeps its ISO day, `dates` is still found the way it always was, and
+ * the fraction waits in `seriesMeta[i].days`, indexed by category, beside the
+ * other things the sheet cannot carry.
+ *
+ * `undefined` for a series with nothing to keep, so a whole-day Gantt allocates
+ * nothing and its pane state is byte-identical to before.
+ */
+export function fractionalDays(data: ChartData): ((number | null)[] | undefined)[] {
+  return data.series.map((s) => {
+    if (!data.dates || !GANTT_DATE_ROW.test(cellText(s.name).trim())) return undefined;
+    const days = data.categories.map((_, i) => {
+      const v = s.values[i];
+      return v != null && !Number.isInteger(v) && isoDay(v) != null ? v : null;
+    });
+    return days.some((d) => d != null) ? days : undefined;
+  });
+}
+
+/**
+ * Give back the fractions `fractionalDays` set aside, in place, to every cell that
+ * still shows the day it was written as.
+ *
+ * Both halves are checked against the SHEET, not trusted: the value read must be
+ * the kept day's floor, and the cell text must still be that day's ISO text. So a
+ * cell the user retyped to another day is read as typed (the same day typed
+ * again cannot be told from an untouched cell), a raw number typed over it is not mistaken
+ * for it, and a kept fraction that has drifted out of step with its column can
+ * only fail to apply — never apply to a cell that is not its own.
+ */
+export function restoreFractionalDays(
+  data: ChartData,
+  sheet: SheetModel,
+  metas: ({ days?: (number | null)[] } | undefined)[],
+): void {
+  if (!metas.some((m) => m?.days)) return;
+  const rows = sheet.cells.map((_, r) => r).filter((r) => isSeriesRow(sheet.cells, r));
+  data.series.forEach((s, i) => {
+    const days = metas[i]?.days;
+    const row = sheet.cells[rows[i]];
+    if (!days || !row || !GANTT_DATE_ROW.test(s.name.trim())) return;
+    days.forEach((d, c) => {
+      if (d != null && s.values[c] === Math.floor(d) && (row[c + 1] ?? "").trim() === isoDay(d)) s.values[c] = d;
+    });
+  });
+}
+
 export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): ChartData {
   const [head = [], ...rows] = sheet.cells;
   const nCats = Math.max(0, head.length - 1);

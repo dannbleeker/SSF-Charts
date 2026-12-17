@@ -270,6 +270,10 @@ Category cells support `Activity | Owner | Remark` columns, a leading `>`
 for indenting, and section-header rows (no Start/End). Calendar timelines
 pick weeks (with weekend shading), months, or quarters automatically.
 
+A config whose dates are epoch days with a fraction (`19723.5` for noon on 1 January 2024) opens in the datasheet as its day (`2024-01-01`), because the grid
+only writes whole days. The pane remembers the fraction and writes it back unchanged on Insert or Update chart, so opening a chart and applying it does
+not move its bars. The fraction is kept only while the cell still shows that day: type another date and the cell is read as typed (retyping the same day cannot be told from leaving it).
+
 `% Complete` is read in one unit per row. If any value in the row is above 1
 the whole row is percent, so a typed `1%` fills 1% of its bar. If every value
 is between 0 and 1 the row is fractions (0.4 is 40%). The `%` sign is dropped

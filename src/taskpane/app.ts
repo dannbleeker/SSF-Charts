@@ -1,7 +1,7 @@
 import { buildChart, clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
 import { worthOwnSlide, offerSentence, insertOutcomeSentence } from "../core/insert-cost";
 import { DEFAULT_DECOR, PALETTES } from "../core/style";
-import type { ChartConfig, ChartKind, Decorations, Series } from "../core/types";
+import type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "../core/types";
 import {
   resolveStyleFile,
   isEmptyStyle,
@@ -74,7 +74,9 @@ import {
   dataToSheet,
   decimalMark,
   formulaReader,
+  fractionalDays,
   mountDatasheet,
+  restoreFractionalDays,
   seriesNamesOf,
   sheetToData,
   spellNumber,
@@ -145,7 +147,18 @@ interface AppState {
    * scenario. (Two series sharing a name collapsed onto one entry for the same
    * reason.) The row index is what the datasheet actually preserves.
    */
-  seriesMeta: (Pick<Series, "type" | "pattern" | "colors" | "scenario"> | undefined)[];
+  seriesMeta: (
+    | (Pick<Series, "type" | "pattern" | "colors" | "scenario"> & {
+        /**
+         * The fractional epoch days of a Gantt date row, by CATEGORY (null where the
+         * day is whole): the grid shows each as its ISO day and reads it back
+         * floored, so they are kept here and given back to a cell that still shows
+         * that day. Spliced with the columns, like `colors`. See `fractionalDays`.
+         */
+        days?: (number | null)[];
+      })
+    | undefined
+  )[];
   axisTitle: string;
   logScale: boolean;
   /** `render: "image"` — insert one raster picture instead of native shapes.
@@ -258,6 +271,17 @@ const state: AppState = {
   editTarget: null,
 };
 
+/** The fields of each series the sheet cannot carry, in the sheet's series order. */
+function seriesMetaOf(data: ChartData): AppState["seriesMeta"] {
+  const days = fractionalDays(data);
+  return data.series.map((s, i) => {
+    const colors = Array.isArray(s.colors) ? s.colors : undefined;
+    return s.type || s.pattern || colors || s.scenario || days[i]
+      ? { type: s.type, pattern: s.pattern, colors, scenario: s.scenario, days: days[i] }
+      : undefined;
+  });
+}
+
 function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> {
   // ONE ordering for the sheet and for the two positional side-channels below.
   // `dataToSheet` regroups a non-contiguous stack so the grid can express it at
@@ -317,12 +341,7 @@ function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> {
     // added or removed, and a string there (`"colors": "#ff0000"`, a slip for
     // `color`) threw from `splice` after the grid had already spliced its
     // cells, leaving a category the grid did not show.
-    seriesMeta: data.series.map((s) => {
-      const colors = Array.isArray(s.colors) ? s.colors : undefined;
-      return s.type || s.pattern || colors || s.scenario
-        ? { type: s.type, pattern: s.pattern, colors, scenario: s.scenario }
-        : undefined;
-    }),
+    seriesMeta: seriesMetaOf(data),
     axisTitle: cfg.valueAxisTitle ?? "",
     logScale: !!cfg.logScale,
     renderImage: cfg.render === "image",
@@ -538,6 +557,7 @@ function currentConfig(): ChartConfig {
       if (m.scenario) s.scenario = m.scenario;
     }
   });
+  restoreFractionalDays(data, state.sheet, state.seriesMeta);
   // An EMPTY list is a statement — "no label parts" — where `undefined` is "the
   // kind's default", and the one string `state.labelContent` holds cannot say it:
   // "" already means the default. The loaded list stays on `decorations`, where
@@ -2419,7 +2439,8 @@ sheetApi = mountDatasheet(
   (change) => {
     // A list or nothing: see `stateFromConfig`. One bad field must not abort a
     // grid edit half-way.
-    const colorsOf = (m: AppState["seriesMeta"][number]) => (Array.isArray(m?.colors) ? m.colors : undefined);
+    const listsOf = (m: AppState["seriesMeta"][number]) =>
+      [m?.colors, m?.days].filter((l) => Array.isArray(l)) as (string | number | null)[][];
     switch (change.kind) {
       case "series-insert":
         state.seriesColors.splice(change.index, 0, undefined);
@@ -2433,10 +2454,10 @@ sheetApi = mountDatasheet(
       case "category-remove":
         // Per-point colours are indexed by CATEGORY, so they follow the column.
         for (const m of state.seriesMeta) {
-          const cs = colorsOf(m);
-          if (!cs) continue;
-          if (change.kind === "category-insert") cs.splice(change.index, 0, null);
-          else cs.splice(change.index, 1);
+          for (const list of listsOf(m)) {
+            if (change.kind === "category-insert") list.splice(change.index, 0, null);
+            else list.splice(change.index, 1);
+          }
         }
         break;
       case "reset":
