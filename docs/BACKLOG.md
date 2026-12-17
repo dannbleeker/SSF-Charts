@@ -3278,16 +3278,22 @@ finders, fixed red-first by one agent each and checked again here):
    cursor, so the next key turns 30 into 305 (pre-existing). The sizes already
    keep what was typed meanwhile; the scale does not, by design or not.
 
-**Found and not fixed:**
+**Fixed, the last round:**
 
-- A fractional epoch day in a Gantt date row is written as its ISO day and read
-  back floored, so a pane round trip moves the bar. The fix needs `dates` carried
-  through pane state; the obvious one-liner loses them.
-- A pie's INSIDE labels are fitted to their own chord but not to each other:
-  on pies of 160x120 and smaller they can meet (41 configs of the pie sweep,
-  worst 1.5pt²). Where the frame clip empties an outside label, its leader
-  stays. Breakout-bar names are not fitted to their width (the frame clip
-  ellipsizes them on narrow frames).
+- A fractional epoch day in a Gantt date row was written as its ISO day and read
+  back floored, so a pane round trip moved the bar. The pane now keeps the
+  fraction beside the cell and gives it back while the cell still shows that day
+  (`d2c80b4`). Writing the bare number instead would read back without
+  `dates`, turning the calendar into a numeric timeline. Retyping the same day
+  keeps the fraction; any other day takes effect as typed.
+- A pie's inside labels were fitted to their own slice but not to each other
+  (`57d0e95`); a leader line stayed where the frame clip emptied its label
+  (`3f0aeda`); breakout-bar names were cut to "Benelu…" rather than fitted to
+  the room beside the bar (`a29573c`). Over 2360 pie configs, the 239 scenes
+  with one of these changed and no other scene did. 50 breakout names still
+  cannot fit at 5pt and stay cut.
+
+**Found and not fixed:** nothing outside the decisions above.
 
 **Not verified on a host:** the placeholder skips assume the web host reports a date
 placeholder's `type` as "Placeholder" and lists it in `getSelectedShapes` (#6237's

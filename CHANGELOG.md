@@ -85,7 +85,12 @@ before it was touched and carries a test that fails without it;
   the tile instead of printing into the next one.
 - A **pie's** names beside a breakout bar, and its outside labels on a
   variable-radius or exploded pie, no longer print through each other: they
-  shrink, and as a last resort the smaller share's label is left out.
+  shrink, and as a last resort the smaller share's label is left out. The same
+  holds for labels inside small slices; a name beside a breakout bar is shrunk
+  to its room instead of cut short, and a leader line no longer points at a
+  label that did not fit.
+- A **Gantt** bar that starts or ends part-way through a day no longer moves to
+  the start of that day when the chart is opened in the pane and applied.
 - A **butterfly's** value-axis numbers shrink, and where even that cannot fit
   them are left out with the gridlines kept, instead of printing through each
   other at six figures and up.
