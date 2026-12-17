@@ -264,3 +264,41 @@ describe("inside labels measured against each other", () => {
     expect(names, "the largest slice lost its inside label").toContain("label-0");
   });
 });
+
+describe("a leader line needs its label", () => {
+  /**
+   * The frame clip empties an outside label that has no room, and it runs after
+   * the layout has already drawn the leader that points at it. On a 60x300
+   * variable-radius pie that left a line on the slide pointing at nothing.
+   */
+  const narrow = (fontSize: number): ChartConfig => ({
+    kind: "pie",
+    width: 60,
+    height: 300,
+    style: { fontSize } as ChartConfig["style"],
+    data: {
+      categories: ["Cat 0", "Cat 1", "Cat 2", "Cat 3", "Cat 4", "Cat 5", "Cat 6", "Cat 7"],
+      series: [
+        { name: "A", values: [97, 27.5, 45.2, 70.9, 90.6, 15.4, 2.6, 25.1] },
+        { name: "B", values: [4.2, 98.8, 41.5, 73.1, 47.6, 82.4, 88.1, 78] },
+      ],
+    },
+    pie: { variableRadius: true },
+  });
+
+  for (const fs of [10, 18]) {
+    it(`draws no leader without a label on a 60x300 variable-radius pie at ${fs}pt`, () => {
+      const names = new Set(buildChart(narrow(fs)).nodes.map((n) => n.name ?? ""));
+      const leaders = [...names].filter((n) => n.startsWith("leader-"));
+      for (const n of leaders) expect(names.has(n.replace("leader-", "label-")), `${n} names no label`).toBe(true);
+    });
+  }
+
+  it("keeps the leader of every label that is drawn", () => {
+    const s = buildChart({ ...narrow(10), width: 480, height: 300 });
+    const names = new Set(s.nodes.map((n) => n.name ?? ""));
+    const labels = [...names].filter((n) => n.startsWith("label-"));
+    expect(labels.length, "set-up: no outside labels").toBeGreaterThan(2);
+    for (const n of labels) expect(names.has(n.replace("label-", "leader-")), `${n} lost its leader`).toBe(true);
+  });
+});

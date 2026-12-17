@@ -250,6 +250,12 @@ function clearInsideLabels(nodes: SceneNode[], labels: RingLabel[], width: numbe
  * away, so a pair once cleared stays clear and the passes end; a re-clip at the
  * smaller size can show a few more letters, which is why it is checked again.
  *
+ * A LEADER NEEDS ITS LABEL. The frame clip runs after the layout and empties an
+ * outside label that has no room, so on a 60x300 variable-radius pie the leader
+ * line that was drawn for one stayed on the slide with nothing at its end. Each
+ * label the clip empties has its leader taken here, matched by the label's own
+ * name suffix; the label itself is left for the clip, which drops it as before.
+ *
  * AS THE FRAME CLIP WILL LEAVE IT, which is not always as it leaves here. The
  * label's own room has a floor of `fs`, so on a narrow chart a label can run past
  * the frame, and `clipTextToFrame` then shortens it or empties it. Measured
@@ -285,8 +291,13 @@ function clearDrawnRingLabels(nodes: SceneNode[], labels: RingLabel[], width: nu
         }
       }
   }
-  if (!gone.size) return nodes;
-  const names = new Set([...gone].flatMap((l) => [l.node.name, l.node.name?.replace(/^label-/, "leader-")]));
+  // A label the frame clip empties is dropped by it, after this, and its leader
+  // would be left pointing at nothing: the leader goes now, the label is the
+  // clip's to drop as it always was.
+  const emptied = labels.filter((l) => !gone.has(l) && !drawnInk(l.node, width));
+  if (!gone.size && !emptied.length) return nodes;
+  const leaderOf = (l: RingLabel) => l.node.name?.replace(/^label-/, "leader-");
+  const names = new Set([...gone].flatMap((l) => [l.node.name, leaderOf(l)]).concat(emptied.map(leaderOf)));
   return nodes.filter((n) => !names.has(n.name));
 }
 
