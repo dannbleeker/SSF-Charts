@@ -191,3 +191,76 @@ describe("outside labels measured where they are drawn", () => {
     expect(labels.map((l) => l.fontSize)).toEqual([10, 10, 10]);
   });
 });
+
+/**
+ * A label's ink as `pie.ts` models it: 0.44 of the font size above the middle of
+ * its box and 0.57 below (`INK_UP` / `INK_DOWN`) — the model the ring's own
+ * fit uses, so a clash here is a clash the layout is answerable for.
+ */
+const drawnInk = (t: TextNode) => {
+  const w = textWidth(t.text, t.fontSize, t.bold);
+  const x = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
+  const mid = t.y + t.h / 2;
+  return { x0: x, x1: x + w, y0: mid - t.fontSize * 0.44, y1: mid + t.fontSize * 0.57 };
+};
+const clashes = (labels: TextNode[]): string[] => {
+  const out: string[] = [];
+  for (let i = 0; i < labels.length; i++)
+    for (let j = i + 1; j < labels.length; j++) {
+      const a = drawnInk(labels[i]);
+      const b = drawnInk(labels[j]);
+      const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
+      const h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      if (w > 0 && h > 0)
+        out.push(
+          `${labels[i].name} "${labels[i].text}" / ${labels[j].name} "${labels[j].text}": ${(w * h).toFixed(2)}pt²`,
+        );
+    }
+  return out;
+};
+
+describe("inside labels measured against each other", () => {
+  /**
+   * Each inside label is fitted to the chord of its own slice and none to the
+   * next one's, so on a small frame, where the shared size has hit the floor and
+   * the slices sit a few points apart, two names can meet. On a 300x60 pie of
+   * 30/25/20/15/10 "De…" and "E…" shared 0.57pt² of ink.
+   */
+  const small = (width: number, height: number, fontSize = 10, explode?: number[]): ChartConfig => ({
+    kind: "pie",
+    width,
+    height,
+    style: { fontSize } as ChartConfig["style"],
+    data: {
+      categories: ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"],
+      series: [{ name: "S", values: [30, 25, 20, 15, 10] }],
+    },
+    ...(explode ? { pie: { explode } } : {}),
+  });
+  const inside = (cfg: ChartConfig) => labelsOf(cfg).filter((l) => l.align === "center");
+
+  for (const [w, h] of [
+    [300, 60],
+    [60, 300],
+  ]) {
+    it(`prints no inside label through another at ${w}x${h}`, () => {
+      const labels = inside(small(w, h));
+      expect(labels.length, "set-up: fewer than two inside labels, so nothing can clash").toBeGreaterThan(1);
+      expect(clashes(labels), "inside labels print through each other").toEqual([]);
+    });
+  }
+
+  it("leaves a pie whose inside labels already clear exactly as it was", () => {
+    const labels = inside(small(960, 540));
+    expect(labels.length, "set-up: no inside labels").toBeGreaterThan(2);
+    expect(labels.map((l) => l.fontSize)).toEqual(labels.map(() => 10));
+    expect(clashes(labels)).toEqual([]);
+  });
+
+  it("drops the smaller share's name, not the larger one's", () => {
+    const labels = inside(small(300, 60));
+    const names = labels.map((l) => l.name);
+    // 30/25/20/15/10: whichever pair had to give, the biggest slice keeps its name.
+    expect(names, "the largest slice lost its inside label").toContain("label-0");
+  });
+});

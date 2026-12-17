@@ -114,18 +114,112 @@ function breakoutLabelSizes(
   return size;
 }
 
-/** An outside ring label as drawn, with what it takes to draw it again smaller. */
+/** A ring label as drawn, with what it takes to draw it again smaller. */
 interface RingLabel {
   node: TextNode;
   /** The whole label, before it was clipped to `room`. */
   text: string;
+  /** Inside its slice (centred on `px`, no leader) rather than outside it. */
+  inside: boolean;
   rightHalf: boolean;
-  /** The point on the ring it runs away from, and the middle of its box. */
+  /** The point on the ring it runs away from (or is centred on), and the middle of its box. */
   px: number;
   cy: number;
   room: number;
   /** The slice's value: of two labels that cannot both stay, the smaller share's goes. */
   v: number;
+}
+
+/**
+ * A text node's ink as the frame clip will leave it, or `null` when the clip
+ * empties it — such a label is not drawn, so it is in nobody's way.
+ */
+function drawnInk(node: TextNode, width: number) {
+  const t = clipTextToFrame([{ ...node }], width)[0];
+  if (!t) return null;
+  const w = textWidth(t.text, t.fontSize);
+  const x = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
+  const mid = t.y + t.h / 2;
+  return { x0: x, x1: x + w, y0: mid - t.fontSize * INK_UP, y1: mid + t.fontSize * INK_DOWN };
+}
+
+/** Whether two labels' drawn ink meets, in both directions. */
+function inkMeets(a: TextNode, b: TextNode, width: number): boolean {
+  const p = drawnInk(a, width);
+  const q = drawnInk(b, width);
+  if (!p || !q) return false;
+  return Math.min(p.x1, q.x1) > Math.max(p.x0, q.x0) && Math.min(p.y1, q.y1) > Math.max(p.y0, q.y0);
+}
+
+/**
+ * Every label checked against its neighbours where it is drawn, and the scene
+ * without the ones that had to go: the outside labels (`clearDrawnRingLabels`)
+ * and the inside ones (`clearInsideLabels`).
+ */
+function clearDrawnLabels(nodes: SceneNode[], labels: RingLabel[], width: number): SceneNode[] {
+  const kept = clearInsideLabels(
+    nodes,
+    labels.filter((l) => l.inside),
+    width,
+  );
+  return clearDrawnRingLabels(
+    kept,
+    labels.filter((l) => !l.inside),
+    width,
+  );
+}
+
+/**
+ * Inside labels checked against each other, and the scene without the ones that
+ * had to go.
+ *
+ * WHY THIS EXISTS. Each inside label is fitted to the chord of its OWN slice
+ * (`insideFs`) and to nothing beside it. On a small frame the shared size has
+ * already reached the floor and the slices are a few points apart, so two names
+ * can meet: on a 300x60 pie of 30/25/20/15/10, "De…" and "E…" shared 0.57pt² of
+ * ink, and the same pair at 60x300. The pie skips the decoration stage, so
+ * nothing downstream was going to catch it.
+ *
+ * The remedy is the ring's own — SHRINK, THEN DROP, nothing moves — in the form
+ * the inside labels' own fit takes, half a point at a time: the pair is drawn
+ * smaller (the larger of the two first, re-clipped to its chord at each size)
+ * until their ink clears, and where even the floor will not do it the smaller
+ * share's label goes and the other returns to the size it had. Only a pair
+ * whose ink meets is touched, so a pie whose labels already clear is
+ * byte-identical. Measured through the frame clip, like the ring's: a label it
+ * empties takes no part.
+ */
+function clearInsideLabels(nodes: SceneNode[], labels: RingLabel[], width: number): SceneNode[] {
+  const draw = (l: RingLabel, fs: number) => {
+    // Re-clipped at the new size, as `clearDrawnRingLabels` does, and re-centred
+    // on the point the label was placed at.
+    const text = clipToWidth(l.text, fs, l.room);
+    const w = textWidth(text, fs) + 4;
+    Object.assign(l.node, { x: l.px - w / 2, y: l.cy - fs * 0.75, w, h: fs * 1.5, text, fontSize: fs });
+  };
+  const gone = new Set<RingLabel>();
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let i = 0; i < labels.length; i++)
+      for (let j = i + 1; j < labels.length; j++) {
+        const [a, b] = [labels[i], labels[j]];
+        if (gone.has(a) || gone.has(b) || !inkMeets(a.node, b.node, width)) continue;
+        changed = true;
+        const before = [{ ...a.node }, { ...b.node }];
+        let cleared = false;
+        for (let f = Math.min(a.node.fontSize, b.node.fontSize) - 0.5; f >= MIN_LABEL_FS && !cleared; f -= 0.5) {
+          for (const l of [a, b]) if (l.node.fontSize > f) draw(l, f);
+          cleared = !inkMeets(a.node, b.node, width);
+        }
+        if (cleared) continue;
+        Object.assign(a.node, before[0]);
+        Object.assign(b.node, before[1]);
+        gone.add(a.v < b.v ? a : b);
+      }
+  }
+  if (!gone.size) return nodes;
+  const names = new Set([...gone].map((l) => l.node.name));
+  return nodes.filter((n) => !names.has(n.name));
 }
 
 /**
@@ -165,20 +259,7 @@ interface RingLabel {
  * takes no part: it is not drawn, so it is in nobody's way.
  */
 function clearDrawnRingLabels(nodes: SceneNode[], labels: RingLabel[], width: number): SceneNode[] {
-  const ink = (l: RingLabel) => {
-    const t = clipTextToFrame([{ ...l.node }], width)[0];
-    if (!t) return null;
-    const w = textWidth(t.text, t.fontSize);
-    const x = t.align === "right" ? t.x + t.w - w : t.x;
-    const mid = t.y + t.h / 2;
-    return { x0: x, x1: x + w, y0: mid - t.fontSize * INK_UP, y1: mid + t.fontSize * INK_DOWN };
-  };
-  const meet = (a: RingLabel, b: RingLabel) => {
-    const p = ink(a);
-    const q = ink(b);
-    if (!p || !q) return false;
-    return Math.min(p.x1, q.x1) > Math.max(p.x0, q.x0) && Math.min(p.y1, q.y1) > Math.max(p.y0, q.y0);
-  };
+  const meet = (a: RingLabel, b: RingLabel) => inkMeets(a.node, b.node, width);
   const gone = new Set<RingLabel>();
   for (let changed = true; changed;) {
     changed = false;
@@ -545,8 +626,8 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
           name: other ? "label-other" : `label-${c}`,
         };
         nodes.push(node);
-        // Checked again where it is drawn — see `clearDrawnRingLabels`.
-        if (!inside) ringLabels.push({ node, text: label, rightHalf, px: p.x, cy: p.y, room, v });
+        // Checked again where it is drawn — see `clearDrawnLabels`.
+        ringLabels.push({ node, text: label, inside, rightHalf, px: p.x, cy: p.y, room, v });
       }
     }
     angle += span;
@@ -666,7 +747,7 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   }
 
   return {
-    nodes: clearDrawnRingLabels(nodes, ringLabels, cfg.width),
+    nodes: clearDrawnLabels(nodes, ringLabels, cfg.width),
     anchors: {
       categoryX: values.map(() => cx),
       categoryWidth: values.map(() => r),
