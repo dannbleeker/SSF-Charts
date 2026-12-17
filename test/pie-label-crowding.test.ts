@@ -302,3 +302,53 @@ describe("a leader line needs its label", () => {
     for (const n of labels) expect(names.has(n.replace("label-", "leader-")), `${n} lost its leader`).toBe(true);
   });
 });
+
+describe("the names beside a breakout bar fit the room beside it", () => {
+  /**
+   * The names were centred on their segments at the chart font whatever the room
+   * beside the bar, so on a narrow frame the frame clip cut them to "Benelux…"
+   * or emptied them. They are shrunk to the room, to the floor, like the rest.
+   */
+  const bar = (width: number, height: number, fontSize: number): ChartConfig => ({
+    kind: "pie",
+    width,
+    height,
+    style: { fontSize } as ChartConfig["style"],
+    data: {
+      categories: [
+        "Americas",
+        "Europe",
+        "Asia Pacific",
+        "Middle East and Africa",
+        "Benelux",
+        "DACH",
+        "Nordics",
+        "Iberia",
+      ],
+      series: [{ name: "S", values: [30, 20, 15, 12, 8, 6, 5, 4] }],
+    },
+    pie: { breakout: [4, 5, 6, 7] },
+  });
+  const names = (cfg: ChartConfig) =>
+    buildChart(cfg).nodes.filter((n): n is TextNode => n.kind === "text" && /^breakout-label-/.test(n.name ?? ""));
+
+  for (const [w, h, fs] of [
+    [300, 200, 14],
+    [240, 200, 12],
+  ] as const) {
+    it(`prints each name whole at ${w}x${h}, ${fs}pt`, () => {
+      const labels = names(bar(w, h, fs));
+      expect(labels.length, "set-up: no breakout names drawn").toBeGreaterThan(1);
+      for (const l of labels) {
+        expect(l.text, `${l.name} was cut to fit`).not.toMatch(/…$/);
+        expect(l.fontSize, `${l.name} is below the floor`).toBeGreaterThanOrEqual(5);
+      }
+    });
+  }
+
+  it("keeps a name that already fits at the chart font", () => {
+    const labels = names(bar(480, 300, 10));
+    expect(labels.length, "set-up: no breakout names drawn").toBe(4);
+    expect(labels.map((l) => l.fontSize)).toEqual([10, 10, 10, 10]);
+  });
+});

@@ -29,6 +29,22 @@ const INK_DOWN = 0.57;
 const SNUG = 0.95;
 
 /**
+ * The largest size a breakout name can be drawn at in the `room` beside the bar:
+ * `fs` where it already fits (the frame clip lets ink through to half a point
+ * past the frame, and so does this), otherwise the size at which it just does —
+ * continuous, like the neighbour fit it is held against, so a name the neighbour
+ * fit left uncut is not moved by a rounding of this one — and the floor where no
+ * size does, the clip then ellipsizing it as it would any name nothing can fit.
+ */
+function fitToRoom(text: string, fs: number, room: number): number {
+  const w = textWidth(text, fs);
+  if (w <= room + 0.5) return fs;
+  let f = (fs * (room + 0.5)) / w;
+  while (f > MIN_LABEL_FS && textWidth(text, f) > room + 0.5) f *= 0.999;
+  return Math.max(f, MIN_LABEL_FS);
+}
+
+/**
  * The size each label beside the breakout bar is drawn at, in `breakout` order
  * (top segment first). `null` drops it. Each segment's middle is worked out with
  * the bar's own arithmetic, step for step, so the centres judged here are the
@@ -59,6 +75,12 @@ const SNUG = 0.95;
  * A bar whose names already clear each other keeps every label at `fs`, so its
  * scene is byte-identical to what it was.
  *
+ * EACH NAME IS ALSO FITTED TO THE WIDTH BESIDE THE BAR, which `room` is. It was
+ * drawn at `fs` whatever the frame, and on a narrow one the frame clip then cut
+ * it to "Benelux…" or emptied it. It is held to the size its room allows, to
+ * the floor like the rest (`fitToRoom`), once the neighbour check below has
+ * run, so a name that was neither cut nor crowded keeps exactly the size it had.
+ *
  * ONLY THE NAMES THAT ARE DRAWN TAKE PART. `room` is what lies between the
  * label's left edge and the frame, and a name that cannot put even one letter
  * and an ellipsis there at `fs` is emptied by the frame clip and never drawn.
@@ -77,6 +99,8 @@ function breakoutLabelSizes(
 ): (number | null)[] {
   const values = segs.map((s) => s.v);
   const size: (number | null)[] = values.map(() => fs);
+  // The largest size each name can be drawn at in the room beside the bar.
+  const fit: number[] = values.map(() => fs);
   // The labels still standing, in bar order: each new one is checked against
   // the last of them, and checked again against the one before if that goes.
   const kept: { j: number; cy: number }[] = [];
@@ -86,6 +110,7 @@ function breakoutLabelSizes(
     const cy = y + h / 2;
     y += h;
     if (!clipToWidth(segs[j].text, fs, room)) return;
+    fit[j] = fitToRoom(segs[j].text, fs, room);
     while (kept.length) {
       const prev = kept[kept.length - 1];
       const gap = cy - prev.cy;
@@ -111,7 +136,7 @@ function breakoutLabelSizes(
     }
     if (size[j] !== null) kept.push({ j, cy });
   });
-  return size;
+  return size.map((sz, j) => (sz === null ? sz : Math.min(sz, fit[j])));
 }
 
 /** A ring label as drawn, with what it takes to draw it again smaller. */
