@@ -219,10 +219,10 @@ describe("the value axis's column is sized to the labels it holds (r3-4, r3-7, r
       },
     };
     const labels = textsNamed(cfg, "y-axis").map((t) => t.text);
-    // The topmost tick (800,000) would poke above the canvas on an untitled chart and
-    // is left out by the axis's own title/canvas rule; the rest are whole.
-    expect(labels).toEqual(["0", "200,000", "400,000", "600,000"]);
-    expect(baselineX(cfg)).toBeCloseTo(textWidth("600,000", 9) + 6, 9);
+    // The topmost tick (800,000) is printed: an untitled chart has no title for it to
+    // be printed on, and its box sits inside the canvas.
+    expect(labels).toEqual(["0", "200,000", "400,000", "600,000", "800,000"]);
+    expect(baselineX(cfg)).toBeCloseTo(textWidth("800,000", 9) + 6, 9);
   });
 
   it("covers the combo's secondary axis, whose strip was pinned 34pt wide at the canvas edge", () => {

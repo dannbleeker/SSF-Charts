@@ -786,6 +786,10 @@ export function titleFontSize(cfg: ChartConfig, style: ChartStyle): number {
  * whose axis sits well below both, is untouched.
  */
 export function printsOnTitle(cfg: ChartConfig, style: ChartStyle, inkTop: number): boolean {
+  // No title, no ink to print on: `titleInkBottom` is 0 there, which is the top
+  // edge of the chart, and a label whose box starts a hair above it (-0.3) is
+  // not ON anything — it was being dropped as if it were.
+  if (!cfg.title) return false;
   return inkTop < titleInkBottom(cfg, style);
 }
 

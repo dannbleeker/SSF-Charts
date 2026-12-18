@@ -174,6 +174,7 @@ describe("M2a: numberFormat.grouping switches the thousands separator off", () =
       "2000",
       "3000",
       "4000",
+      "5000",
     ]);
     const labels = textsNamed(on, /^label-\d+$/);
     expect(labels).toEqual(["a (2015, 1200)", "b (2016, 2300)", "c (2017, 3400)", "d (2018, 4500)"]);
