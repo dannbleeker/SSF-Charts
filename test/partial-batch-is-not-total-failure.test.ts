@@ -89,9 +89,8 @@ describe("a batch where one chart lands in place and another's redraw fails", ()
    * wrong and the thing a refactor would undo.
    */
   it("counts in-place successes in the nothing-landed test", async () => {
-    const { readFileSync } = await import("node:fs");
-    const { fileURLToPath } = await import("node:url");
-    const src = readFileSync(fileURLToPath(new URL("../src/render/powerpoint.ts", import.meta.url)), "utf8");
+    const { sourceDeclaring } = await import("./helpers/module-source");
+    const src = sourceDeclaring(/export async function updateChartsInSlides\(/, "src/render");
     expect(
       src,
       "the nothing-landed guard counts only redrawn charts again, so a batch that updated some charts " +

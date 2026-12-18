@@ -179,7 +179,11 @@ describe("watching the office-js tracker", () => {
     // report stops being read. Checked against the renderer itself rather than
     // against a list someone maintained by hand beside it.
     const { readFileSync } = await import("fs");
-    const source = ["src/render/powerpoint.ts", "src/render/host-probe.ts"]
+    const { sourceFiles } = await import("./helpers/module-source");
+    // The renderer (`powerpoint.ts` and the modules it was split into) and the probes.
+    const NOT_RENDERER = /\/(experiments|ooxml|pptx-deck|svg|lazy|office-error-text|office-proxy-read)\.ts$/;
+    const source = sourceFiles("src/render")
+      .filter((f) => !NOT_RENDERER.test(f.split("\\").join("/")))
       .map((f) => readFileSync(f, "utf8"))
       .join("\n")
       .toLowerCase();

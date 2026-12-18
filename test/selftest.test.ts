@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "fs";
 import { deckGrowth } from "../src/taskpane/selftest";
 import { rawSlideCountUses } from "./helpers/slide-count-sites";
+import { sourceDeclaring } from "./helpers/module-source";
 import {
   installHost,
   makeSlide,
@@ -3621,7 +3622,7 @@ describe("the host-friction counters", () => {
     // property actually wanted is not a runtime value at all: it is that the
     // reset CANNOT NAME FIELDS ONE BY ONE, because a list is what went stale.
     // So that is what is asserted.
-    const src = readFileSync("src/render/powerpoint.ts", "utf8");
+    const src = sourceDeclaring(/function resetHostFriction\(\): void \{/, "src/render");
     const fn = src.slice(src.indexOf("function resetHostFriction(): void {"));
     const body = fn.slice(0, fn.indexOf("\n}"));
     expect(body, "the reset went back to a hand-maintained list").not.toMatch(/hostFriction\.\w+ = 0;/);
@@ -3646,7 +3647,7 @@ describe("the host-friction counters", () => {
     // the trace line beside it, which makes it a second source for a number this
     // project reasons about constantly — and it reached no archive, so the
     // cross-check could not be run at all.
-    const src = readFileSync("src/render/powerpoint.ts", "utf8");
+    const src = sourceDeclaring(/async function runDemoDeck\(/, "src/render");
     expect(src, "the run-finished line no longer emits the counters").toContain("frictionSoFar: hostFrictionCounts(),");
     // The emitted value is the whole snapshot, so its keys are the real keys —
     // named individually here only because these four are the ones that were

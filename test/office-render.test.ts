@@ -86,7 +86,7 @@ import {
  */
 const ADDS_TO_DEFEAT_ONE_SLIDE = 1 + MAX_ADD_RETRY_ROUNDS;
 import { readFileSync } from "fs";
-import { describeOffenders, sourceDeclaring, sweep } from "./helpers/module-source";
+import { describeOffenders, sourceDeclaring, sourceFiles, sweep } from "./helpers/module-source";
 import { syncsSoFar, resetSyncCount, slideCount } from "../src/render/powerpoint";
 import { onTrace, setTracing, traceAbout, traceLog } from "../src/core/trace";
 import { planReconcile } from "../src/core/reconcile";
@@ -5258,7 +5258,7 @@ describe("stopping work in flight", () => {
     // Checked against the SOURCE because the labels only reach a log when a
     // write is refused, and arming a fake to refuse both halves in one run
     // exercises the fake's error plumbing rather than this property.
-    const src = readFileSync("src/render/powerpoint.ts", "utf8");
+    const src = sourceDeclaring(/async function settleAndTagChart\(/, "src/render");
     // The whole settle path: the by-id write, the collection re-read, and the
     // write through a member of that read. Sliced by function rather than
     // matched on wording, so renaming a label cannot quietly stop this looking.
@@ -5399,7 +5399,7 @@ describe("saying why a chart got no parts list", () => {
     // an exit losing its report — which is the specific way this gap reopens,
     // because two of the three exits are early returns that are easy to add to
     // and easy to forget.
-    const src = readFileSync("src/render/powerpoint.ts", "utf8");
+    const src = sourceDeclaring(/async function ungroupedFallback\(/, "src/render");
     const fn = src.slice(src.indexOf("async function ungroupedFallback"));
     const body = fn.slice(0, fn.indexOf("function tracePartsOutcome"));
     const returns = (body.match(/return partsJson;/g) ?? []).length;
@@ -6853,7 +6853,7 @@ describe("updating only what changed", () => {
  * it should" by counting what a real call sends. Neither replaces the other.
  */
 describe("the in-place applier and the adders it mirrors", () => {
-  const source = readFileSync("src/render/powerpoint.ts", "utf8");
+  const source = sourceDeclaring(/function applyNodeInPlace\(/, "src/render");
   const body = (start: RegExp): string => {
     const at = source.search(start);
     expect(at, `could not find ${start} in powerpoint.ts`).toBeGreaterThan(-1);
@@ -8388,7 +8388,14 @@ describe("a host that cannot rotate", () => {
  * because nothing has ever counted syncs.
  */
 describe("counting what the round asks of the host", () => {
-  const source = readFileSync("src/render/powerpoint.ts", "utf8");
+  // `powerpoint.ts` is a façade over the modules it was split into, and the
+  // rule is about all of them: every file under src/render/ that is not one of
+  // the older siblings was part of it.
+  const OLDER_SIBLINGS = /\/(host-probe|experiments|ooxml|pptx-deck|svg|lazy|office-error-text|office-proxy-read)\.ts$/;
+  const source = sourceFiles("src/render")
+    .filter((f) => !OLDER_SIBLINGS.test(f.split("\\").join("/")))
+    .map((f) => readFileSync(f, "utf8"))
+    .join("\n");
 
   it("lets the value a batch returns ride out through one last sync", async () => {
     /**
@@ -8506,7 +8513,7 @@ describe("counting what the round asks of the host", () => {
     // escapes the patch entirely.
     //
     // WIDENED FROM THIS FILE TO ALL OF `src/`, 2026-09-29. `source` is
-    // `powerpoint.ts` alone, and the rule is about the sync COUNTER — the number
+    // the renderer modules alone, and the rule is about the sync COUNTER — the number
     // every round file reports as `syncs`. Counted 2026-09-29: `powerpoint.ts`
     // 97 `.sync()` calls, `host-probe.ts` 67, `experiments.ts` 34 — the last two
     // on contexts `withProbeContext` hands them, so they are counted by the same

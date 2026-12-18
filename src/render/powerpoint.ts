@@ -10,7 +10,6 @@
  * addTextBox) — marker symbols are preset geometry, so they need only 1.4 too.
  * Grouping (1.8+) and shape rotation (1.10+) degrade gracefully on older hosts.
  */
-import { errorText, STEP_KEY } from "./office-error-text";
 import { trace, traceAbout, tracing } from "../core/trace";
 import {
   hostAnswered,
@@ -44,6 +43,7 @@ import {
   sceneInkOffset,
   worthUpdating,
 } from "../core/scene-diff";
+import { errorText } from "./office-error-text";
 import type { Rect } from "../core/placement";
 import {
   type ExpectedItem,
@@ -69,7 +69,6 @@ import {
   hostFriction,
   hostFrictionCounts,
   replacedShapeCount,
-  resetHostFriction,
   shapesDrawnOn,
   shapesDrawnOnSlide,
   slideKeyFor,
@@ -77,6 +76,7 @@ import {
   VISIBLE_SLIDE_KEY,
   wreck,
 } from "./run-state";
+import { forgetGroupReadRefusal, groupReadRefused, ppRun, step, syncsOf, syncsSoFar } from "./host-run";
 import {
   type EditTarget,
   type InsertOptions,
@@ -86,6 +86,37 @@ import {
   type TargetRef,
   type UpdatedTargets,
 } from "./render-types";
+import {
+  bareSync,
+  boundedRun,
+  boundedSync,
+  deadlinesFired,
+  enterActiveRun,
+  idleSinceLastAnswer,
+  isTimeout,
+  lastAnsweredCall,
+  lastAnsweredMs,
+  lastLateSync,
+  lastLateSyncOwner,
+  lastLateSyncSeq,
+  RASTERISE_OP,
+  waitForLateSync,
+  withTimeout,
+  withTimeoutOrVerify,
+} from "./host-deadline";
+import {
+  BATCH_TIMEOUT_MS,
+  COUNT_SETTLE_MS,
+  deckStyleTimeoutMs,
+  DOCUMENT_FILE_TIMEOUT_MS,
+  rasteriseTimeoutMs,
+  READBACK_PAGE,
+  READBACK_TIMEOUT_MS,
+  readbackTimeoutMs,
+  SELECTION_TIMEOUT_MS,
+  SLIDE_EXPORT_TIMEOUT_MS,
+  SLIDE_SIZE_TIMEOUT_MS,
+} from "./host-timing";
 import {
   CHART_ORIGIN_TAG,
   CHART_PARTS_TAG,
@@ -102,6 +133,16 @@ import {
   tagAnswered,
 } from "./chart-tags";
 import { isStopRequested, throwIfStopped } from "./run-stop";
+import {
+  canInsertPicture,
+  canInsertSlidesFromBase64,
+  canRotate,
+  canSelectShapes,
+  canWatchSelection,
+  requirementSets,
+  slotTagsLookUnpublished,
+  supports,
+} from "./host-support";
 /**
  * RE-EXPORTED, so the move cost no call site anything.
  *
@@ -112,8 +153,34 @@ import { isStopRequested, throwIfStopped } from "./run-stop";
  * green gate.
  */
 export { errorText, stepOf, trimDebugInfo } from "./office-error-text";
+export {
+  syncsSoFar,
+  resetSyncCount,
+  _ppRunForTest,
+  syncsOf,
+  isGroupReadRefusal,
+  _setGroupReadRefusedForTest,
+  groupReadHasBeenRefused,
+} from "./host-run";
 export type { InsertOptions, EditTarget, UpdatedTargets, InsertPhase } from "./render-types";
 export { CHART_TAG, CHART_PARTS_TAG, CHART_ORIGIN_TAG, CHART_SCENE_TAG, DEMO_SLOT_TAG } from "./chart-tags";
+export {
+  deadlinesFired,
+  _resetDeadlinesFiredForTest,
+  lastLateSync,
+  lastLateSyncSeq,
+  lastLateSyncOwner,
+  RASTERISE_OP,
+  lastStall,
+  _setLastStallForTest,
+  stallShape,
+  idleSinceLastAnswer,
+  _resetStallContextForTest,
+  onLateSync,
+  waitForLateSync,
+  isTimeout,
+} from "./host-deadline";
+export type { StallContext } from "./host-deadline";
 export {
   replacedShapeCount,
   VISIBLE_SLIDE_KEY,
@@ -123,253 +190,29 @@ export {
   wreckageOf,
 } from "./run-state";
 export type { UpdateWreckage } from "./run-state";
+export {
+  _setBatchTimeoutForTest,
+  _setSelectionTimeoutForTest,
+  _setSlideSizeTimeoutForTest,
+  _setSlideExportTimeoutForTest,
+  _setDocumentFileTimeoutForTest,
+  _setCountSettleDelayForTest,
+  READBACK_PAGE,
+  _setReadbackTimeoutForTest,
+  readbackTimeoutMs,
+  deckStyleTimeoutMs,
+  rasteriseTimeoutMs,
+} from "./host-timing";
 export { requestStop, resetStop, isStopRequested, isStopped } from "./run-stop";
-
-/**
- * How many `context.sync()` calls this round has made.
- *
- * WHY COUNT SYNCS AND NOT SHAPES. office-js#6329 reports that on PowerPoint for
- * the web every `context.sync()` forces a FULL PRESENTATION SAVE, read-only
- * syncs included; its independent duplicate #6740 measured autosave firing once
- * per iteration of a sync loop. Microsoft marked #6329 fixed on 2026-08-10 and
- * the reporter rebutted it with video thirty minutes later; it still carries
- * both "Status: fixed" and "Needs: author feedback".
- *
- * If that is true here, the load this add-in puts on the save channel is
- * proportional to SYNCS, not to shapes — and every crash number this repo owns
- * is indexed by shapes. The archive cannot answer "does crash risk track sync
- * count" for a single round, because nothing has ever counted them.
- *
- * It also points `SHAPES_PER_SYNC` the wrong way if true: that constant is 10
- * because the live canvas stops answering past roughly twenty shapes in one
- * batch, which is a REPAINT limit — but a smaller batch means MORE syncs, and
- * therefore more forced saves. The two failure modes pull in opposite
- * directions and nothing has ever measured the second. This is that instrument.
- */
-let SYNCS = 0;
-
-/** The round's sync count so far. Banked with the outcome; see `app.ts`. */
-export function syncsSoFar(): number {
-  return SYNCS;
-}
-
-/** Zero the counter at the top of a run, so a count belongs to one round. */
-export function resetSyncCount(): void {
-  SYNCS = 0;
-}
-
-/**
- * `PowerPoint.run`, with the context's `sync` counted.
- *
- * EVERY run goes through here, and a test asserts that by allowing exactly one
- * bare call to Office.js's own runner in this file — the one below, which the
- * test matches literally, so do not name it in prose here or the count is two.
- * That matters more than
- * the usual amount: an instrument that misses a call site does not read low, it
- * reads WRONG, and a sync count that silently omits one path would be used to
- * exonerate the very path it cannot see.
- *
- * PATCHED ON THE CONTEXT rather than counted at each of the 90 call sites,
- * because 90 edits is 90 chances to miss one and this is a single seam. All 90
- * are `context.sync()` or `retryContext.sync()`, both handed to the callback by
- * this function, and nothing destructures `sync` — so wrapping it here before
- * the callback runs is complete by construction.
- *
- * The wrapper adds no host call and changes no behaviour: it increments a
- * number and returns the original promise.
- */
-function ppRun<T>(fn: (context: PowerPoint.RequestContext) => Promise<T>): Promise<T> {
-  return PowerPoint.run(async (context: PowerPoint.RequestContext) => {
-    /**
-     * IDEMPOTENT, because wrapping a wrapper counts twice.
-     *
-     * Real Office.js hands out a fresh context per run, so this never arises
-     * there — but nothing in the contract PROMISES that, and the moment a host
-     * reuses one, every sync through it is counted once more than the run
-     * before. A double-counting instrument is worse than none: it would make
-     * sync load look like it climbed through a session that was flat.
-     *
-     * The flag rides on the function so the check costs a property read.
-     */
-    type Counted = typeof context.sync & { counted?: true };
-    if (!(context.sync as Counted).counted) {
-      const sync = context.sync.bind(context);
-      /**
-       * THE ARGUMENT IS FORWARDED, AND DROPPING IT BROKE THE WHOLE ADD-IN.
-       *
-       * `sync` is declared `sync<T>(passThroughValue?: T): Promise<T>` and that
-       * parameter is not decoration — it is how `PowerPoint.run` returns a
-       * value at all. Office.js's `_runCommon` ends every batch with
-       * `.then(runBodyResult => ctx.sync(runBodyResult))`, and
-       * `ClientRequestContext.sync` resolves with exactly what it was handed.
-       * The batch callback's result rides OUT through one last sync.
-       *
-       * The first version of this wrapper took no parameters and called
-       * `sync()`, so that final auto-sync resolved undefined and EVERY
-       * `ppRun` in the build returned undefined. Not some — every one.
-       *
-       * WHAT THAT COST, on 2026-09-02, in one afternoon: `slideCount()` gave
-       * undefined, so `deckSlides` read `unreadable` and the self-test's
-       * counts became `deck grew by NaN`; `slideSize()`'s top rung threw on an
-       * undefined result and fell through to the saved file, so the pane
-       * reported the deck's OLD profile and looked like it was disagreeing
-       * with the driver; the probe harness got undefined where an answer
-       * belonged and aborted a round with `Cannot read properties of undefined
-       * (reading 'answer')`. Rounds 360 and 361 measured none of what they
-       * claimed to. The crossed-deck experiment they were run for was written
-       * up as void, blamed on a damaged document, and the document was fine.
-       *
-       * The signature is the whole story: `deckSlides` reads 1 in round 359
-       * and `unreadable` in 360 and 361, and `ppRun` landed between them.
-       *
-       * WHY NOTHING CAUGHT IT. A grep of this repo for `.sync(` with an
-       * argument finds nothing — all 197 of OUR calls are argless, which is
-       * what made the omission look safe. The caller that passes one lives
-       * inside Office.js. And the shared test fake's `run` simply returns the
-       * callback's value with no final auto-sync at all, so the suite could not
-       * see it.
-       *
-       * THAT IS STILL TRUE — do not read this paragraph as coverage. The fake's
-       * `sync` now forwards its argument, but its `run` still has no final
-       * auto-sync, so the shared suite remains blind to a wrapper that drops
-       * the pass-through. Adopting the faithful version turns this bug into 123
-       * failing tests and is worth doing; it also renumbers every fault index
-       * and breaks 11 tests pinning wedge behaviour, so it is filed rather than
-       * rushed. Until then ONE test guards this, and it brings its own host:
-       * "lets the value a batch returns ride out through one last sync" in
-       * `test/office-render.test.ts`.
-       */
-      const counted = (<T>(passThroughValue?: T) => {
-        SYNCS++;
-        return sync(passThroughValue);
-      }) as Counted;
-      counted.counted = true;
-      context.sync = counted;
-    }
-    return fn(context);
-  });
-}
-
-/**
- * `ppRun` itself, for the one test that has to exercise the REAL wrapper.
- *
- * Exported only for `test/office-render.test.ts`'s pass-through guard. That
- * test brings its own minimal host because the shared fake cannot express the
- * defect, and a test that reimplemented this function would have passed
- * happily while the shipped one returned undefined for every host call — which
- * is exactly how the bug it guards reached a real round.
- */
-export const _ppRunForTest = ppRun;
-
-/**
- * Run a host operation under a label, so an error escaping it carries WHERE.
- *
- * The run log used to record what the host said and nothing about what the
- * add-in was doing when it said it. Three self-test scenarios failed on a real
- * host with `PropertyNotLoaded` on three different proxies, and placing each
- * one took reasoning from timestamps and call order back to a line — the log
- * could not say. `errorLocation` names the Office.js type; this names the
- * phase, and between them a failure is located rather than reconstructed.
- *
- * The INNERMOST label wins: an error is annotated once, by the first `step`
- * it unwinds through, so nesting narrows the answer instead of widening it.
- * The same moment is traced, so the log carries the phase in timeline order
- * even when the error is later swallowed by a best-effort catch — which is
- * exactly the case that used to leave nothing behind at all.
- */
-async function step<T>(label: string, fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (err) {
-    if (err && typeof err === "object" && !(STEP_KEY in err)) {
-      try {
-        Object.defineProperty(err, STEP_KEY, { value: label, enumerable: false, configurable: true });
-      } catch {
-        /* a frozen error still carries its own message */
-      }
-      const text = errorText(err);
-      hostFriction.errors += 1;
-      // The two refusals this host is made of, counted apart from everything
-      // else. Both are named in a dozen places in this file as the cause of a
-      // lost chart; neither has ever been a NUMBER a reader could compare
-      // between one scenario and the next.
-      //
-      // MATCHED ON THE ERROR, NOT ON THE ECHOED SOURCE. The test was
-      // `/InvalidParam|GetItem/i`, and `text` is `errorText(err)`, which embeds
-      // Office.js `debugInfo` — including `surroundingStatements`, the echoed
-      // source of the failing batch. Any error whose neighbouring statements
-      // merely MENTION `getItemOrNullObject` was therefore counted as an id
-      // refusal.
-      //
-      // Measured over 180 archived rounds: 1,079 counted, 929 real, **150
-      // false positives** — Shape.group 62, Presentation.bindings 52,
-      // ShapeCollection.addGroup 31, Shape.textFrame 5. None of the 150
-      // contains `InvalidParam` anywhere; every one matched on a lowercase
-      // `getItemOrNullObject` inside the echo.
-      //
-      // The inflation is time-skewed, which is what made it invisible: rounds
-      // 023-069 counted 14.00/round against 13.98 real (0.2%), but rounds
-      // 143-204 count 2.34 against 1.15 — **104%**. As the real 5010 storm was
-      // fixed the noise floor stayed, so the counter now says this host refuses
-      // ids about twice as often as it does.
-      //
-      // That matters because 88 of the 150 are counted HERE AND NOWHERE ELSE
-      // (bindings, addGroup, textFrame — the Shape.group 62 also increment
-      // `generalExceptions`). `scenarioBlame` ORs the two, so the 62 cannot
-      // change a verdict and the 88 are exactly the ones that can.
-      //
-      // Every real refusal in the archive reads `InvalidParam passed to
-      // GetItem` at errorLocation `ShapeCollection.getItem`, so the narrow test
-      // loses nothing: 929 of 929.
-      if (/InvalidParam passed to GetItem/i.test(text)) hostFriction.idRefusals += 1;
-      if (/GeneralException/i.test(text)) hostFriction.generalExceptions += 1;
-      // A HOST THAT WILL NOT READ `Shape.group` SAYS SO ONCE, AND IS BELIEVED.
-      //
-      // `queueGroupMembers` queues `shape.group.shapes` behind a try/catch and
-      // its comment calls the attempt best-effort and silent, because "on a
-      // host that has not implemented it the property access itself can throw
-      // synchronously". On this host it does not: the access only QUEUES a
-      // proxy read, and the GeneralException arrives later at the sync — under
-      // a different label, outside that try, in a batch it can poison.
-      //
-      // Measured across 180 archived rounds: **0 in the 118 rounds before build
-      // 408d00b, and exactly 1 in every one of the 62 rounds since** — the
-      // build that added the group read (#642). Every one is
-      // `errorLocation: Shape.group` on `var group = itemOrNullObject1.group;`.
-      // The probe sheet had already settled the same fact from the other side:
-      // `group-of-existing-shape-readable = no-group-id` and
-      // `group-reports-its-children = threw`.
-      //
-      // THAT CONCLUSION WAS WRONG, corrected 2026-08-26. "The feature has never
-      // once worked here" rested on the two probe answers quoted above, and both
-      // are measured on the SCRATCH slide. Asked on a real slide the same day:
-      //
-      //     group-members-real-slide  — yes: listed 4 child(ren), 4 named
-      //     group-members-aged-proxy  — yes: listed 3 child(ren), 3 named
-      //
-      // It works, fresh or re-resolved by id. The one exception a round costs is
-      // real and worth latching WITHIN its batch — the throw arrives at the sync
-      // and poisons it — but the session-wide latch was turning off a working
-      // feature: in-place updates after the first refusal ran 0 across rounds
-      // 254-261. See `forgetGroupReadRefusal`.
-      //
-      // THIS CORRECTION IS ONE INSTANCE OF A GENERAL ONE, connected 2026-09-10.
-      // "Both are measured on the SCRATCH slide" is the whole of the round-254
-      // wall: `77f9ca4` changed how the probe acquires that slide, and a group
-      // of probe questions change their answer there — our commit, not the
-      // host. This comment found it from the product side on 2026-08-26 without
-      // knowing that; `docs/BACKLOG.md` §"ROUND 254 IS OUR OWN COMMIT" has the
-      // list and says ELEVEN. A 2026-09-10 changepoint pass put it at sixteen;
-      // that figure has not been independently re-derived, so take eleven as
-      // the number this repo stands behind and sixteen as a lead. Any other
-      // comment quoting a probe answer as a fact about PowerPoint is suspect
-      // for the same reason.
-      if (isGroupReadRefusal(text)) groupReadRefused = true;
-      trace("error", label, { error: text });
-    }
-    throw err;
-  }
-}
+export {
+  requirementSets,
+  marksThisHostWillDrop,
+  canInsertPicture,
+  canInsertSlidesFromBase64,
+  canSelectShapes,
+  canWatchSelection,
+  isPowerPointHost,
+} from "./host-support";
 
 const DEFAULT_FONT = "Segoe UI";
 
@@ -496,614 +339,6 @@ export function _resetNamedShapeForTest(): void {
  */
 export function _rememberNamedShapeForTest(slideId: string, shapeId: string): void {
   rememberNamedShape(slideId, shapeId);
-}
-
-/**
- * Reported when a timed-out call finally settles — see `withTimeout`.
- * `null` while nothing has been abandoned.
- */
-/**
- * How many bounded waits have hit their deadline since the pane loaded.
- *
- * A COUNT, deliberately, and read by diffing it around a piece of work: "did a
- * deadline fire while that ran" is a fact, and every previous way of asking it
- * was an inference from prose.
- *
- * The self-test's host-sickness breaker is why this exists. It decided whether
- * the host was in trouble by matching the words a scenario happened to choose
- * for its verdict — `/did not respond|gave up/` — and a real run walked
- * straight through it: two scenarios timed out and said so, a third timed out
- * after 49.8 seconds and reported *"the host stopped answering selection
- * calls"*, which matches neither phrase. The counter reset one short of the
- * limit, the battery ran two more scenarios on a host that had been dead for
- * three, and PowerPoint killed the tab and took the remaining verdicts with it.
- *
- * Adding that third phrase to the pattern would have been the same bug with a
- * longer list. There is exactly one place a deadline fires; count it there.
- */
-export let deadlinesFired = 0;
-
-/** Test-only: forget the deadlines counted so far. */
-export function _resetDeadlinesFiredForTest(): void {
-  deadlinesFired = 0;
-}
-
-export let lastLateSync: string | null = null;
-
-/**
- * Monotonically incremented each time `describe` fires — an abandoned sync
- * reported success or a RichApi error. Callers snapshot it before an item and
- * compare after, so an identical `lastLateSync` string across two consecutive
- * items (same `what` + same rounded seconds) doesn't read as "no late-sync
- * happened". Two identical stalls back-to-back would silently miss lateFired
- * otherwise — a real ordering bug the pane's test fleet surfaced.
- */
-export let lastLateSyncSeq = 0;
-
-/**
- * Which run ISSUED the call that reported the most recent late sync.
- *
- * A demo run degrades to pictures when a call it gave up on answers late — a
- * good signal that the host is drowning. But the counter above is global and
- * carries no owner, so ANY abandoned promise settling during a run bumped it:
- * a chart the user edited before the run started, whose stalled sync happened
- * to answer during item 0, degraded a perfectly healthy 37-item deck to
- * rasters from item 1 and reported "the host answered after we gave up
- * waiting" about an operation the run never made.
- *
- * Captured at ISSUE time, not at settle time — that is what distinguishes a
- * call this run made from one that merely finished during it.
- */
-export let lastLateSyncOwner: string | null = null;
-
-/** The run currently issuing host calls, or null outside a demo run. */
-let activeRun: string | null = null;
-
-/**
- * Make `runId` the run that owns the host calls issued from now on, and hand
- * back the function that restores the run that owned them before. Restored
- * rather than nulled: a run that stomped an outer owner would recreate the very
- * bug `lastLateSyncOwner` exists to fix. A function, not a wrapper around the
- * run, so entering a run adds no await to it.
- */
-export function enterActiveRun(runId: string): () => void {
-  const outerRun = activeRun;
-  activeRun = runId;
-  return () => {
-    activeRun = outerRun;
-  };
-}
-
-/**
- * The last bounded call the host actually ANSWERED, and when it finished.
- *
- * Every draw stall this project has recorded — thirteen of them, across seven
- * real-host rounds — is the FIRST batch of a scenario's draw, never a later
- * one. Which makes the interesting question "what did the host do immediately
- * before the sync it then refused to answer", and no round file can say: the
- * log records nothing at all between a scenario announcing itself and its first
- * `batch issued`, so three to five seconds of probe reads, deck inventories
- * and selection calls happen invisibly.
- *
- * That absence is why the only account of the stalls anyone could give was at
- * SCENARIO level — "it follows the selection ladder" — and scenario order is
- * fixed, so predecessor and position in the battery are the same variable and
- * nothing in seven rounds separates them. A call-level record does separate
- * them, in every round, with no experiment to design: the stall names the call
- * before it.
- *
- * Read at TIMEOUT time, when it still holds the previous COMPLETED call —
- * a call that never answered never writes here.
- */
-let lastAnsweredCall: string | null = null;
-let lastAnsweredAt = 0;
-
-/**
- * How long that last answered call TOOK.
- *
- * `afterAnswering` names the call a draw followed and nothing else about it,
- * which left the round of 2026-08-11 unable to split its own control apart: the
- * four arms of `does a rasterise poison the next draw` took 22.7s, 25.6s and
- * 28.9s each, and a rasterise plus a seven-shape draw is a single lump in that
- * number. Which half is growing is the whole question the arm exists to answer.
- *
- * It costs nothing — `withTimeout` already stamps the start of every named call
- * and the moment it answers, so the duration is a subtraction at a seam that is
- * already there. Recorded on the same line as the name, on every first batch and
- * on every stall, so it has the baseline `idleMs` spent two rounds acquiring.
- */
-let lastAnsweredMs = 0;
-
-/**
- * What the host was doing either side of the most recent stall.
- *
- * `idleMs` is measured from the last answer to the moment the stalled call was
- * ISSUED, not to the moment we gave up on it — otherwise every stall would
- * report the 45-second budget back to us and say nothing.
- */
-export interface StallContext {
-  /** The call that stalled. */
-  what: string;
-  /**
-   * WHAT KIND OF CALL IT WAS, as a machine token rather than prose.
-   *
-   * `what` is a human label, and labels change. When every rasterise traced the
-   * single string `"rasterising a slide"`, two separate consumers identified
-   * one by testing `/rasteris/i` against that prose — and both silently stopped
-   * working the day each call site was given its own name. Round 113 is the
-   * proof: its visibility control render stalled at the full 20s budget, and
-   * the scenario that exists to report exactly that printed "no control render,
-   * so an unstable rasteriser cannot be ruled out" — the branch for when the
-   * cause is UNKNOWN — while the cause sat in the trace one field away.
-   *
-   * Anchor on structure, not on wording. `op` is set by the call site and is
-   * not read by humans, so it has no reason to drift.
-   */
-  op?: string;
-  /** The last call the host answered before it, or null if it never has. */
-  afterAnswering: string | null;
-  /** Gap between that answer and this call being issued. */
-  idleMs: number;
-  /** How long that preceding call itself took. */
-  afterAnsweringMs: number;
-}
-
-/**
- * The `op` token every rasterise stamps on its traces and its stall.
- *
- * ONE CONSTANT, because the drift this repairs was caused by the same knowledge
- * being written twice — once as a label at the call site and once as a regex in
- * a consumer far away. Exported so the consumers assert on the same value the
- * producer writes, and a rename moves both.
- */
-export const RASTERISE_OP = "rasterise";
-
-export let lastStall: StallContext | null = null;
-
-/** Test-only: set what the host last stalled on, so a verdict that reads it can be driven. */
-export function _setLastStallForTest(v: StallContext | null): void {
-  lastStall = v;
-}
-
-/**
- * The two stalls this project keeps confusing, told apart by the sign of a number.
- *
- * `idleMs` is `issued - lastAnswered`, and `lastAnswered` is sampled when the
- * DEADLINE fires, not when the call went out. So a NEGATIVE value means the host
- * answered something else AFTER this call was issued — while it was still
- * waiting. The host is alive and one call is stuck, which is a completely
- * different fault from a host that has gone quiet, and it wants a completely
- * different fix.
- *
- * The comment on `lastStall` assumed sequential code, where that cannot happen.
- * The pane's deck-style read is fire-and-forget (`void readDeckStyle()...`), so
- * it runs alongside everything else and breaks the assumption — which is how
- * rounds 089 and 090 came to report `idleMs: -89057` and `-89xxx`, a number
- * nobody could read.
- *
- * That number was the answer. It says PowerPoint answered `listing the deck's
- * slides` in 44ms, 89 SECONDS INTO the deck-style read's 90-second wait, a
- * second before it was abandoned. Not a wedged host. One call that never
- * completes while the host cheerfully serves others.
- */
-export function stallShape(idleMs: number): string {
-  if (!Number.isFinite(idleMs)) return "the host had answered nothing at all yet this run";
-  if (idleMs < 0)
-    return `THIS CALL ALONE is stuck — the host answered something else ${Math.round(-idleMs)}ms AFTER this call was issued, while it was still waiting`;
-  if (idleMs < 250) return "issued immediately after the previous answer — an ordinary sequential gap, says little";
-  return `the host had already been quiet for ${Math.round(idleMs)}ms before this call went out`;
-}
-
-/**
- * How long the host has been idle — from its last answer to now.
- *
- * Exported because the stall record alone is not evidence. The first round to
- * carry it reported `afterAnswering: "rasterising a slide", idleMs: 1`, which
- * looks damning and may be meaningless: sequential code issues its next call
- * the instant the previous one answers, so a 1ms gap could be true of every
- * draw in the round. A number with no baseline is not a measurement, and this
- * project has been wrong exactly that way before.
- *
- * So the first batch of every draw records the same gap, stalled or not, and
- * one round says whether it discriminates.
- */
-export function idleSinceLastAnswer(now = Date.now()): number {
-  return lastAnsweredAt ? now - lastAnsweredAt : Infinity;
-}
-
-/** Forget the stall record. Test seam, and reset alongside the deadline count. */
-export function _resetStallContextForTest(): void {
-  lastAnsweredCall = null;
-  lastAnsweredAt = 0;
-  lastAnsweredMs = 0;
-  lastStall = null;
-  shapesDrawnOnSlide.clear();
-  slidesWithALostChart.clear();
-  resetHostFriction();
-}
-
-let lateSubscriber: ((msg: string) => void) | null = null;
-
-/** Be told when a call we already gave up on finally settles. */
-export function onLateSync(cb: (msg: string) => void): void {
-  lateSubscriber = cb;
-}
-
-/**
- * The most recent abandoned sync's settle promise — resolves when the sync
- * eventually reports success OR a RichApi error. Callers that catch a timeout
- * can `await waitForLateSync()` before deciding what to do, so `lastLateSync`
- * carries the host's actual verdict rather than a stale null.
- */
-let pendingLateSyncSettle: Promise<void> | null = null;
-
-/**
- * Wait up to `maxMs` for the last abandoned sync (see `withTimeout`) to report
- * its outcome, so `lastLateSync` reflects reality before the caller reads it.
- * No-op if nothing is outstanding. Returns whether the settle actually landed.
- */
-export async function waitForLateSync(maxMs = 5_000): Promise<boolean> {
-  if (!pendingLateSyncSettle) return false;
-  const p = pendingLateSyncSettle;
-  let settled = false;
-  await Promise.race([
-    p.then(() => {
-      settled = true;
-    }),
-    new Promise<void>((r) => setTimeout(r, maxMs)),
-  ]);
-  return settled;
-}
-
-/**
- * Reject if `p` has not settled within `ms` — a hung host must not hang the
- * pane.
- *
- * Racing alone throws away the answer, and the answer is the whole point: the
- * abandoned promise keeps running, and whatever it does NEXT is the only
- * evidence we get about a host that went quiet. If it resolves at 45s the host
- * is merely slow and the timeout is wrong; if it rejects with a RichApi error,
- * that error names the real bug and would otherwise be lost forever, because
- * Office.js reports queued-command failures HERE and nowhere else. So keep
- * listening after giving up, and record what arrives.
- *
- * On timeout, `pendingLateSyncSettle` tracks the abandoned promise's eventual
- * outcome so a caller can `await waitForLateSync()` before reading
- * `lastLateSync` — the difference between "sync at 60s, chart on the slide"
- * (rendered late) and "sync never returned" (a real host death).
- */
-function withTimeout<T>(p: Promise<T>, ms: number, what: string, op?: string, quiet = false): Promise<T> {
-  const started = Date.now();
-  // Whose call this is — read now, while it is being issued. Reading it in
-  // `describe` instead would credit the run that happened to be running when
-  // the answer arrived, which is exactly the misattribution to avoid.
-  const owner = activeRun;
-  const describe = (outcome: string): void => {
-    lastLateSync = `${what}: ${outcome} after ${Math.round((Date.now() - started) / 1000)}s`;
-    trace("host", "a call we gave up on finally answered", { what, outcome, afterMs: Date.now() - started });
-    lastLateSyncOwner = owner;
-    lastLateSyncSeq += 1;
-    // QUIET IS FOR A CALL WHOSE CALLER WENT ON WITHOUT IT. The pane shows a late
-    // answer in red, because for a call the action needed the action has
-    // failed by then. A best-effort call's action has not: telling the person in
-    // red after an Insert that worked is a false alarm. Recorded all the same.
-    if (!quiet) lateSubscriber?.(lastLateSync);
-  };
-  // An ANSWER, not a success: a call the host refused still tells us it was
-  // listening, which is the distinction a stall is measured against.
-  const answered = (): void => {
-    lastAnsweredCall = what;
-    lastAnsweredAt = Date.now();
-    lastAnsweredMs = lastAnsweredAt - started;
-  };
-  return new Promise<T>((resolve, reject) => {
-    let done = false;
-    p.then(
-      (v) => {
-        if (!done) {
-          done = true;
-          clearTimeout(timer);
-          answered();
-          resolve(v);
-        } else {
-          describe("the host eventually SUCCEEDED");
-        }
-      },
-      (err: unknown) => {
-        if (!done) {
-          done = true;
-          clearTimeout(timer);
-          answered();
-          reject(err);
-        } else {
-          describe(`the host eventually FAILED — ${errorText(err)}`);
-        }
-      },
-    );
-    const timer = setTimeout(() => {
-      if (done) return;
-      done = true;
-      // Track the abandoned promise's eventual settle so waitForLateSync can
-      // await it before the caller reads lastLateSync.
-      pendingLateSyncSettle = p.then(
-        () => undefined,
-        () => undefined,
-      );
-      deadlinesFired += 1;
-      // What the host last answered, and how long ago. `lastAnsweredCall` still
-      // holds the PREVIOUS completed call here, because this one never wrote to
-      // it — which is exactly the fact no round file has ever carried.
-      lastStall = {
-        what,
-        ...(op ? { op } : {}),
-        afterAnswering: lastAnsweredCall,
-        idleMs: lastAnsweredAt ? started - lastAnsweredAt : Infinity,
-        afterAnsweringMs: lastAnsweredMs,
-      };
-      trace("host", "gave up waiting", {
-        what,
-        // The machine token beside the prose, so a reader of the ARCHIVE can
-        // classify a stall without guessing at wording. See `StallContext.op`.
-        ...(op ? { op } : {}),
-        afterMs: ms,
-        afterAnswering: lastAnsweredCall ?? "nothing yet this run",
-        afterAnsweringMs: lastAnsweredMs,
-        idleMs: Math.round(lastStall.idleMs),
-        // WHICH OF THE TWO STALLS THIS IS, in words, because the sign of a
-        // number is not something a reader notices. See `stallShape`.
-        shape: stallShape(lastStall.idleMs),
-      });
-      reject(new Error(`PowerPoint did not respond while ${what} (${ms / 1000}s)`));
-    }, ms);
-  });
-}
-
-/**
- * How long one batch may take before we call the host stalled.
- *
- * A constant, because the batch is a constant: SHAPES_PER_SYNC caps what we
- * hand over at a size the live canvas is known to swallow, so there is nothing
- * left for the budget to scale WITH. (This was briefly a function of the shape
- * count — a flat 20s had killed a 40-shape chart at almost exactly the moment
- * it would have finished. Chunking made that whole question moot: the fix was
- * never a bigger number, it was a smaller batch.)
- *
- * Generous, because its only job is to stop an infinite spinner. Being late
- * costs a user nothing; being wrong costs them their chart.
- */
-let BATCH_TIMEOUT_MS = 45_000;
-
-/**
- * Test-only: shorten the batch timeout so a stalled-sync scenario is testable
- * inside a normal vitest run. Production callers never touch it; the default is
- * the 45s ceiling above. Restore by passing 45_000 back in.
- */
-export function _setBatchTimeoutForTest(ms: number): void {
-  BATCH_TIMEOUT_MS = ms;
-}
-
-/**
- * How long a SELECTION round trip may take.
- *
- * Much shorter than everything else here, and deliberately so. These calls sit
- * on a click path, they each have a cheap "I do not know" answer already
- * (`null` bounds, the live canvas, a cascade), and a real host stopped
- * answering them twice at ninety seconds and once at ten. Ninety is
- * `READBACK_TIMEOUT_MS`, the budget for a twenty-slide repair page; a question
- * about one shape borrowing it means a user watches "Working…" for a minute and
- * a half over something the pane can shrug off in four seconds.
- *
- * The failure this bounds is not an error. On the web these syncs neither
- * resolve nor reject — office-js#3698 and the wedge measured on this project's
- * own build — so no `catch` can see them, `finally` never runs, and Stop cannot
- * break in because it is checked at batch boundaries this never reaches.
- */
-let SELECTION_TIMEOUT_MS = 4_000;
-
-/** Test-only: shorten the selection budget so a wedged host is testable. */
-export function _setSelectionTimeoutForTest(ms: number): void {
-  SELECTION_TIMEOUT_MS = ms;
-}
-
-/**
- * How long RUNG ONE of the slide-size ladder may take, and why it is not the
- * budget above.
- *
- * Rung 1 times out in almost every round that reads a slide size — 162 of 163
- * in the archive to 2026-08-29 — and always for the full four seconds. That
- * looked like the price of the answer until the rungs were timed, and they say
- * otherwise:
- *
- *     a SUCCESSFUL rung-1 read      246-504ms   (rounds 297-303)
- *     rung 2's export               ~280ms      (round 301, in the same call)
- *     the stall                     4,000ms flat
- *
- * `ms` counts from `slideSize()`'s own entry, so a read that traced 270ms is
- * not the call that waited 4,000 — **the stall and the answer are different
- * calls**, and the bound is not what buys the answer. It is paid by a first
- * call meeting a host that has been sitting. Round 300, run seconds after a
- * crash-recovery reload, had no stall at all and read the size in 138ms.
- *
- * SEPARATE FROM `SELECTION_TIMEOUT_MS` ON PURPOSE. That constant bounds six
- * calls and five of them are real selection and view work — the selection's
- * bounds, what is on the slide, which slide is showing, looking away, putting
- * the view back. Nothing here has measured any of those, and lowering a shared
- * budget on a good measurement of one of its users is the `UPDATE_SHARE_LIMIT`
- * mistake this repo already records.
- *
- * 1,500 rather than 1,000: three times the worst successful read yet seen, on
- * a sample of four. Falling through costs rung 2's ~280ms, so the worst case
- * becomes about 1.8s against today's 4.28s. Every round now traces `ms` on all
- * four rungs, so this can be lowered against a real distribution later rather
- * than guessed at twice.
- */
-let SLIDE_SIZE_TIMEOUT_MS = 1_500;
-
-/** Test-only, and distinct from the selection setter so a test can tell them apart. */
-export function _setSlideSizeTimeoutForTest(ms: number): void {
-  SLIDE_SIZE_TIMEOUT_MS = ms;
-}
-
-/**
- * How long RUNG TWO of the slide-size ladder, the export of the deck's first
- * slide, may take before the ladder moves on.
- *
- * It had no deadline at all, and office-js#7015 is a reason to want one: on
- * the web, a sync carrying `exportAsBase64Presentation` never settles once the
- * export passes about 4MB, whatever the content or the slide count. Whether a
- * single-slide export does the same is NOT KNOWN. If it does, a deck whose
- * first slide is a large photo hung the session's first Insert for good,
- * because this rung runs whenever rung 1 has not answered in its 1.5s, which
- * is most sessions, and Stop is only read between batches.
- *
- * Five seconds against the archive: from rounds 450 on, every rung-2 answer
- * came at most 2,440ms after `slideSize()` began, 1,500 of which were rung 1
- * timing out, so the export itself took under a second. A bound five times
- * that cuts no answer the archive has seen.
- */
-let SLIDE_EXPORT_TIMEOUT_MS = 5_000;
-
-/** Test-only. */
-export function _setSlideExportTimeoutForTest(ms: number): void {
-  SLIDE_EXPORT_TIMEOUT_MS = ms;
-}
-
-/**
- * How long RUNG THREE, the whole document through the Common API, may take for
- * the handle and for each 4MB slice.
- *
- * A hang guard, not a tuned budget: the one timed rung-3 read in the archive
- * took 21.9s for the whole ladder, and a slow answer is still an answer. What
- * it rules out is the forever, which a callback the host never calls was.
- */
-let DOCUMENT_FILE_TIMEOUT_MS = 60_000;
-
-/** Test-only. */
-export function _setDocumentFileTimeoutForTest(ms: number): void {
-  DOCUMENT_FILE_TIMEOUT_MS = ms;
-}
-
-/**
- * A labelled sync WITH a deadline.
- *
- * `step` says where an error came from; this also says that an answer has to
- * come at all. The two were separate for most of this file's life and the gap
- * between them was the whole post-draw phase — grouping, tagging, the readback
- * — which had a label on every sync and a deadline on none.
- */
-/**
- * How many syncs each context has been through — the x-axis the decay curve
- * needs, and the one thing the archive cannot supply.
- *
- * `same scale across the deck` degrades chart by chart inside a single context:
- * charts 1-3 re-read all 24 of their shapes and group, chart 4 matches 20 of 24,
- * chart 5 gets nothing back, and 6-8 are never attempted — identical in six
- * rounds. That is the shape of a context wearing out, and `updateChartsInSlides`
- * was deliberately made ONE context flat in N, so this project's own perf work
- * is the suspect.
- *
- * IT CANNOT BE ASKED FROM A PROBE. Three questions have died on one harness
- * limit — `shapes-items-count-honest`, `which-end-a-short-read-drops` and
- * `how-many-collection-reads-a-context-survives` all answer `unreadable`, the
- * last at its FIRST read — because the scratch slide will not enumerate a
- * collection at all on this host, while a real slide's enumerates fine for the
- * first three charts. The harness is strictly worse than production here, so the
- * measurement has to be taken in production.
- *
- * **THAT PREMISE IS DEAD — corrected 2026-09-10, and it did not die where a
- * first draft of this correction said it did.** That draft claimed the premise
- * "died at round 254 and nobody noticed for 200 rounds". Both halves are wrong.
- * The paragraph above entered at `3ee11e6` on 2026-08-15, when **26 archived
- * rounds existed** — 27 files, one of them `predictions.json`, which
- * `loadRounds` does not count — so it was fair on the evidence it had. And all
- * three questions had
- * already begun answering long before 254 — `short-at-1` from round 54, with 21
- * pre-254 readings, `short-0` 19 and `none` 29. It died around round 54. Nobody
- * noticed for roughly four hundred rounds, not two hundred.
- *
- * What happens at 254 is that the DOMINANT answer flips, which is a different
- * and weaker claim. Per round, by side of the boundary:
- *
- *                                                    ≤253                 ≥254
- *     shapes-items-count-honest             unreadable 210 / short-0 19   short-3 139
- *     which-end-a-short-read-drops          unreadable 182 / none 29      all 87 / not-a-short-read 83
- *     how-many-collection-reads-a-context-… unreadable-at-1 184 / short-at-1 21   short-at-1 186
- *
- * The boundary is 77f9ca4, OUR commit — the probe stopped buying a fresh scratch
- * slide per question and started re-acquiring one, and a re-acquired slide
- * enumerates. `short-at-1` is a direct probe reading of the very thing this
- * paragraph says only production can see: the FIRST collection read in a context
- * already comes back short. **186 is a TOTAL, not a streak** — the longest
- * consecutive run is 48, and 9 post-254 rounds answer `survives-12`, which is
- * the opposite reading and is not mentioned by the tally. The denominators also
- * differ per question; none of the three is answered in all 429 files.
- *
- * SO THE STATED REASON FOR DEFERRING THIS TO PRODUCTION IS GONE. The CONCLUSION
- * may still stand — a real slide holding three charts is a different population
- * from a scratch slide holding one, and none of the answers above settles that —
- * but it now has to be re-derived rather than inherited. Do not read the
- * paragraph above as evidence; read it as history.
- *
- * A WeakMap keyed by the context, so the count dies with it and never leaks
- * across calls.
- *
- * **IT DOES NOT COUNT MOST OF THIS FILE'S SYNCS, and the line that used to sit
- * here said the opposite.** It read: "Every sync in this file goes through
- * `boundedSync`, which is what makes one counter enough." Counted on 2026-08-23:
- * **27 `boundedSync` call sites against 74 direct `context.sync()` calls** — so about
- * three quarters of the syncs in this file increment nothing.
- *
- * That matters most where this counter was aimed. The docstring above is about
- * `same scale across the deck` degrading inside one context, and
- * `tryInPlaceUpdate` — the whole of that scenario — syncs through
- * `step(…, () => context.sync())` directly. **The decay hypothesis has never been
- * measurable on the path it was written about.**
- *
- * Found by shipping it: a commit put `syncsOf(context)` on the update's trace line
- * to ask whether the first chart of a run issues more syncs or slower ones, and
- * round 202 answered `syncs: 0, contextSyncs: 0` for eight charts costing 12-37
- * seconds each. Zero there meant NOT MEASURED. That path now counts its own
- * syncs locally, beside the calls it counts, where it cannot go blind.
- *
- * Left as it is rather than widened, and the reasons are stronger than the ones
- * first given here. All 65 bare sites were classified and the SAFE verdicts
- * adversarially attacked; **20 of 30 were overturned.** Three objections, each
- * disqualifying alone:
- *
- * - `withTimeout` does not cancel the promise — deliberately, so it can keep
- *   listening after giving up. A fired deadline leaves an in-flight
- *   `context.sync()` on a context that then gets a second batch queued on top of
- *   it: a new concurrency state, on the very object whose degradation this
- *   counter exists to investigate.
- * - An inner deadline is often a BUDGET CUT. Many sites sit inside
- *   `boundedRun(…, READBACK_TIMEOUT_MS)` at 90s, and the archive holds
- *   `did not respond while reading the deck's style (90s)` four times — so a 45s
- *   inner deadline would throw on work that completes today. Others sit inside a
- *   4s selection run, where 45s is unreachable dead code.
- * - `boundedSync` routes through `step()`, which increments `hostFriction.errors` and
- *   `generalExceptions` on a rejected sync. Those are differenced across rounds and
- *   stamped into every round record, so new counting sites move a baseline that
- *   a live investigation is reading.
- *
- * **AND THE ORIGINAL PREMISE WAS WRONG.** This paragraph used to imply the bare
- * sites are unbounded. They are not: `boundedRun` has 21 call sites and three
- * budgets, and a bare sync inside a bounded run is bounded BY THE RUN. What
- * these sites actually lack is attribution, counting and per-sync granularity —
- * real, and nothing like a hang that never returns.
- *
- * What is fixed here is the CLAIM — a counter that admits its blind spot can be
- * reasoned about; one that denies it cannot.
- */
-const syncsPerContext = new WeakMap<PowerPoint.RequestContext, number>();
-
-/** How many syncs this context has completed. See `syncsPerContext`. */
-export function syncsOf(context: PowerPoint.RequestContext): number {
-  return syncsPerContext.get(context) ?? 0;
-}
-
-function boundedSync(context: PowerPoint.RequestContext, what: string, budgetMs = BATCH_TIMEOUT_MS): Promise<void> {
-  syncsPerContext.set(context, syncsOf(context) + 1);
-  return step(what, () => withTimeout(context.sync(), budgetMs, what));
 }
 
 /**
@@ -1732,49 +967,6 @@ async function updateChartInSlideInner(
       idRefusals: hostFrictionCounts().idRefusals,
     });
   return next ?? null;
-}
-
-/**
- * What each slide's shape count is RIGHT NOW, settled, in a context of its own.
- *
- * Its own context on purpose, and the reason is written down twice already in
- * this file: a `getCount()` queued in the same sync as the adds returns the
- * count from BEFORE them. `insertSlidesFromPptx` takes its before-and-after the
- * same way, for the same reason — "a host that silently drops the call reports
- * no error, and the delta is the only evidence either way".
- *
- * Best-effort. A count that cannot be taken is `undefined` and the reading that
- * needed it is simply not reported; nothing here may cost an update.
- */
-/**
- * How long the shape count gets to settle between its two reads.
- *
- * ITS OWN CONSTANT, and measured rather than borrowed. This used
- * `REREAD_RETRY_MS`, which is 1.5s and is tuned for a different question — how
- * long a short collection read needs before it is worth asking again.
- *
- * Timing the archive says 1.5s is not enough here. Taking the gap between a
- * `grouped the chart's shapes` line and the count that followed it, across every
- * round that carries both:
- *
- *     consistent              n=49  min 1058ms  median 2403ms
- *     stale, deck disagreed   n=10  min 1278ms  median 1395ms  MAX 3193ms
- *
- * A count taken 3.2 seconds after a group commit was still stale. Two reads
- * 1.5s apart therefore both fit inside one lag, agree on the stale number, and
- * the reading is marked settled — which is exactly what round 086's chart 8/8
- * did.
- *
- * The two ranges OVERLAP, so no fixed wait separates them: a consistent read has
- * been seen at 1058ms and a stale one at 3193ms. This delay is a cheap first
- * filter, not the guarantee. The end-of-round deck inventory is the backstop,
- * and it costs nothing because the round already collects it.
- */
-let COUNT_SETTLE_MS = 4_000;
-
-/** Test-only: a suite cannot spend four real seconds per update. */
-export function _setCountSettleDelayForTest(ms: number): void {
-  COUNT_SETTLE_MS = ms;
 }
 
 async function countSlideShapesOnce(ids: string[]): Promise<Map<string, number>> {
@@ -6272,143 +5464,6 @@ function blanksFromSnapshots(outcome: ReconcileOutcome): {
 }
 
 /**
- * Slides read per sync in the readback.
- *
- * THE REASON THIS COMMENT USED TO GIVE WAS ON THE WRONG AXIS. It read "kept
- * modest to stay clear of the web >50-item load ceiling (office-js#4272)". That
- * issue was read directly on 2026-09-05 and it is not about slides: its words
- * are "Whenever there are items more than 51 items to be loaded in the load
- * function, context.sync hangs", and its repro loads
- * `slides.items.shapes.items...tags.items` against "more than 50 items in the
- * slide". The threshold is ITEMS IN ONE LOAD, driven by shapes and tags. This
- * constant bounds SLIDES per sync and places no bound at all on shapes per
- * sync, so it never implemented the protection it claimed: twenty slides
- * holding ten shapes each is two hundred items in one load.
- *
- * Paging is still right, and for a plainer reason — fewer slides per sync is
- * fewer items per sync, and a page that fails costs one page rather than the
- * whole deck. What is arbitrary is the NUMBER: 20 is not derived from 50 and
- * never was. Left at 20 because it has read every deck this project has ever
- * scanned without a short page, and moving it on no evidence would be trading a
- * number that works for one that merely sounds better.
- *
- * Worth knowing about #4272 before leaning on it again: open since 2024-03-19,
- * ZERO comments, no Microsoft reply, no reproduction by anyone, still labelled
- * `Needs: attention`. It is a lead, not a finding.
- */
-export const READBACK_PAGE = 20;
-
-/**
- * How long one repair-pass page may take before the run gives up on it.
- *
- * The drawing phase has had a per-batch bound since the first stalled host;
- * everything AFTER it — grouping, tagging, the readback, the repair — had none
- * at all. 75 of this file's 79 syncs were unbounded, and the four that were not
- * are all in the insert path. A run that got past drawing could therefore sit
- * forever on a single unanswered sync with nothing to break the wait: observed,
- * at 1819 seconds and climbing, on a deck run that had to be abandoned by
- * closing the tab.
- *
- * Generous, and deliberately larger than `BATCH_TIMEOUT_MS`: a page here reads
- * twenty slides and their tags, where a draw batch is ten shapes. Its only job
- * is to stop an infinite wait, not to police a slow host — and every caller
- * already has an honest answer for a page it could not read ("unread",
- * "undetermined", "unmeasured"), which is why abandoning one is safe.
- */
-let READBACK_TIMEOUT_MS = 90_000;
-
-/** Test-only: shorten the repair-pass page budget so a stall is testable. */
-export function _setReadbackTimeoutForTest(ms: number): void {
-  READBACK_TIMEOUT_MS = ms;
-}
-
-/**
- * The current default budget, for callers that want a SHORTER one.
- *
- * A caller with its own budget must not out-wait this one — a hard-coded ten
- * seconds is shorter than ninety in production and much longer than the
- * milliseconds a test shortens this to, which would make a bounded wait
- * untestable at exactly the site that needed bounding.
- */
-export const readbackTimeoutMs = (): number => READBACK_TIMEOUT_MS;
-
-/**
- * How long the deck-style READ is given, which is not the readback budget.
- *
- * ROUNDS 089 AND 090, BOTH: `reading the deck's style` consumed its entire
- * 90-second budget and never answered, while the host went on serving other
- * calls THROUGHOUT the wait.
- *
- * NOT PERMANENT, THOUGH — corrected after rounds 091 and 092, which recorded no
- * deck-style failure at all, and after driving the pane's button by hand: the
- * read answers in 428ms. So it is INTERMITTENT, and the two rounds that hung are
- * the two that also had a host crash and a browser death. That correlation is
- * n=4 and is a hypothesis, not a finding.
- *
- * (This comment first said the host answered "~50ms before" the stall. That read
- * the fields backwards. `idleMs` was -89057: the host answered `listing the
- * deck's slides`, in 44ms, 89 seconds INTO this call's wait. See `stallShape`.)
- *
- * So the 90s buys nothing here and costs twice. The pane-load caller is
- * fire-and-forget, and holds a `PowerPoint.run` context open for a minute and a
- * half on EVERY load for a call that will not answer; `style-from-deck` makes a
- * person wait that long before being told it could not be read.
- *
- * SIZED FROM EVIDENCE NOW. This comment used to say no successful read had ever
- * been observed here, so ten seconds bounded harm rather than fitting a
- * distribution. Measured on the real host on 2026-08-19, after round 092, by
- * driving the pane's own button four times: **428ms**, and three further clicks
- * all answered well inside a second.
- *
- * So the distribution is bimodal — sub-second, or never — which is the shape
- * that makes a timeout easy: ten seconds is ~23x the observed success and still
- * fails fast against a hang. Not tightened further on one measurement; a single
- * sample from a healthy host is not a distribution either.
- *
- * Both callers degrade safely when it expires: the pane keeps the browser's
- * style, the button says it could not read and invites a retry.
- *
- * `PW_DECK_STYLE_TIMEOUT_MS` overrides, so a slow host can be given more without
- * a rebuild.
- */
-export const deckStyleTimeoutMs = (): number => Number(globalThis.process?.env?.PW_DECK_STYLE_TIMEOUT_MS) || 10_000;
-
-/**
- * How long to wait for the host to draw a slide, which is much less than how
- * long to wait for it to read one.
- *
- * A rasterise either answers quickly or does not answer. There is no middle:
- * every successful `getImageAsBase64` this project has recorded came back in
- * about a second, and PowerPoint on the web has now failed the same call three
- * different ways across three rounds — `GeneralException` at
- * `SlideCollection.getItem`, then taking the call and silently producing
- * nothing, then (2026-08-06) never answering the sync at all.
- *
- * That last one cost a whole round. It burned the full ninety-second readback
- * budget and the tab died moments later on the delete that followed, taking the
- * run's own report with it — for a scenario whose honest verdict is one word,
- * `skipped`. Waiting ninety seconds buys nothing here and costs everything
- * after it.
- *
- * Capped by the readback budget rather than replacing it, for the reason
- * `readbackTimeoutMs` gives: a fixed number would be longer than the
- * milliseconds a test shortens the budget to, and the wait would stop being
- * testable at the one site that most needed bounding.
- */
-export const rasteriseTimeoutMs = (): number => Math.min(20_000, READBACK_TIMEOUT_MS);
-
-/**
- * Every PowerPointApi set this host admits to.
- *
- * Half of what the add-in does is gated on these, so a run log or an answer
- * sheet that does not carry them cannot be read: the same verdict means
- * different things on 1.4 and on 1.10.
- */
-export function requirementSets(): string[] {
-  return ["1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10"].filter((v) => supports(v));
-}
-
-/**
  * What this tab is, and how long it has been one.
  *
  * Recorded once per round because half the hypotheses this project has
@@ -6801,66 +5856,6 @@ export async function timeShapeRounds(
   if (!cutShort && out.length < rounds) cutShort = `only ${out.length} of ${rounds} rounds came back`;
   trace("host", "timed shape rounds", { label, oneContext, got: out.length, of: rounds, cutShort });
   return cutShort ? { rounds: out, cutShort } : { rounds: out };
-}
-
-/**
- * `PowerPoint.run`, with a deadline and a name.
- *
- * Same shape as the call it replaces, so a site adopts it by changing the
- * function name and nothing else. The label is what the run log will carry when
- * the deadline fires, and what `lastLateSync` will credit if the host answers
- * afterwards.
- */
-function boundedRun<T>(
-  what: string,
-  fn: (context: PowerPoint.RequestContext) => Promise<T>,
-  budgetMs = READBACK_TIMEOUT_MS,
-  quiet = false,
-): Promise<T> {
-  return withTimeout(ppRun(fn), budgetMs, what, undefined, quiet);
-}
-
-/**
- * The message `withTimeout` rejects with, recognised by callers that need to
- * tell "the host refused" from "the host never answered".
- *
- * A refusal is a fact about the request; silence is a fact about the host, and
- * only the second one is a reason to report a known platform limitation rather
- * than a defect of ours.
- */
-export function isTimeout(err: unknown): boolean {
-  return err instanceof Error && /did not respond while/.test(err.message);
-}
-
-/**
- * A bounded MUTATION whose result is decided by re-reading the document, not by
- * the promise.
- *
- * On this platform a `context.sync()` that never resolves does not mean the
- * work did not happen. office-js#1650 is exactly that, on exactly the call this
- * add-in leans on hardest: *"the first time `context.sync()` is called the
- * promise resolves, but in subsequent calls the promise doesn't resolve,
- * although **the slide still gets added successfully**."* The same shape is
- * reported for shape work after an image insert (office-js#5022).
- *
- * Every timeout this file had treated silence as failure and threw. For a read
- * that is right — an unread page is unread. For a WRITE it is wrong twice over:
- * it discards work that landed, and it sends the caller off to do the work
- * again, which is how one stalled insert becomes two copies of a chart.
- *
- * So a bounded mutation swallows its own silence and lets the caller's
- * verification decide. Every site that uses this already measures what actually
- * happened — `slideCount()` before and after, a fresh-context re-read — it just
- * never used to reach the measurement. A refusal still throws: the host said no
- * and is still talking, and that is a different fact.
- */
-async function withTimeoutOrVerify<T>(p: Promise<T>, ms: number, what: string): Promise<void> {
-  try {
-    await withTimeout(p, ms, what);
-  } catch (err) {
-    if (!isTimeout(err)) throw err;
-    trace("host", "no answer — asking the document what actually happened", { what, waitedMs: ms });
-  }
 }
 
 /** Top-level shape counts for slides [start, end), read in one settled sync. */
@@ -7889,114 +6884,6 @@ export async function reconcileDeck(
 }
 
 /**
- * Whether a readback that found slides and none of their slot tags is more likely
- * the host being late than the slides being untagged. See `reconcileDeck`.
- * Slide tags are PowerPointApi 1.3; below that every slide reads unclaimed by
- * design and there is nothing to wait for.
- */
-function slotTagsLookUnpublished(snapshots: SlideSnapshot[], expected: ExpectedItem[]): boolean {
-  return supports("1.3") && expected.length > 0 && snapshots.length > 0 && snapshots.every((s) => s.slot === null);
-}
-
-/**
- * `Shape.rotation` is PowerPointApi **1.10**, and since 2026-09-13 so is the
- * manifest floor — so on every host the manifest now admits this is **always
- * true**, and the branches below it are unreachable.
- *
- * IT STAYS ANYWAY, and deliberately. The gate is what made the degradation
- * safe, and the reasoning has to survive the floor moving: wrapping catches
- * nothing, because Office.js proxy setters do not throw synchronously. The
- * assignment is a queued command the host rejects at the NEXT `context.sync()`,
- * and that sync carries the whole batch — so on a 1.8–1.9 host a single rotated
- * shape took down every pie, doughnut, sunburst, gauge, arrowhead and diagonal
- * line with it, instead of degrading. Delete the gate and a future floor
- * change silently re-arms that. `wantsAltText` applies the same reasoning to
- * `altTextDescription` from the same 1.10 set.
- *
- * **WHY THE FLOOR MOVED, because it is the opposite of the obvious reason.**
- * At the 1.8 floor the only hosts that could install AND answer `false` here
- * were **Mac 16.96 through 16.104** — the web reports 1.10, every serviced
- * Windows channel is past 2601, and volume-licensed/LTSC and iPad cannot
- * install at either floor. That made every branch below this gate — the wedge
- * fan bailing out, `marksThisHostWillDrop`, the whole
- * `pictureForUndrawableMarks` path — Mac-only code on the one platform with
- * zero readings and a different engine (WKWebView / JavaScriptCore, where
- * Windows and the web are both Chromium). A lower floor did not hedge the Mac
- * risk, it concentrated it. At 1.10 every certified platform runs the path that
- * 425+ web rounds and the Windows desktop reading actually measured.
- *
- * The tests for this gate drive `supports()` directly rather than the shipped
- * floor, so they still mean something now that the floor answers for them.
- */
-const canRotate = (): boolean => supports("1.10");
-
-/**
- * The marks THIS host will silently drop from this scene, in the user's words.
- *
- * Two node kinds need `Shape.rotation`, and both trace and return nothing
- * without it: a `wedge` (`addWedgeFan`) and an `arrowhead`. A `line` segment
- * does NOT belong here — `addSegment` falls back to a real line and still
- * draws — and neither does anything else, which is why this asks the node kinds
- * rather than guessing from the chart kind.
- *
- * MEASURED ACROSS THE SHIPPED DECK, 2026-08-31: 18 of 123 charts lose ink below
- * 1.10, and 8 of them lose their subject — pie 4/4, doughnut 2/2, sunburst 2/2
- * keep nothing but their labels, because the wedge IS the chart. The other 10
- * (gantt, stacked, waterfall, scatter, radar) lose annotation arrows and keep
- * their marks. Elements are not in that count: a Harvey ball is an empty ring at
- * every fraction between 1% and 99%, and a table `[up]`/`[down]` cell keeps its
- * text and loses its glyph.
- *
- * Not urgent for PowerPoint on the web, which reports 1.10. This is desktop,
- * Mac, and every volume-licensed build, where 1.10 is absent permanently.
- *
- * The WORDS are the point of returning them. "This chart needs pie slices your
- * PowerPoint cannot draw" is actionable; "wedge nodes were dropped" is not.
- */
-export function marksThisHostWillDrop(scene: Scene): { what: string[]; nodes: number } {
-  if (canRotate()) return { what: [], nodes: 0 };
-  const wedges = scene.nodes.filter((n) => n.kind === "wedge").length;
-  const arrows = scene.nodes.filter((n) => n.kind === "arrowhead").length;
-  const what: string[] = [];
-  // Slices first: where both are present the slices are the subject and the
-  // arrows are the annotation, and a message reads best worst-first.
-  if (wedges) what.push(wedges === 1 ? "a pie slice" : `${wedges} pie slices`);
-  if (arrows) what.push(arrows === 1 ? "an arrow" : `${arrows} arrows`);
-  return { what, nodes: wedges + arrows };
-}
-
-/**
- * True when the host can paint pixels into a shape: `ShapeFill.setImage` is
- * PowerPointApi **1.8** (@types/office-js: "Sets the fill formatting of the
- * shape to an image. This changes the fill type to `PictureAndTexture`") and the
- * manifests admit hosts from **1.10** since 2026-09-13. Same gate-not-wrap
- * reasoning as `canRotate`.
- *
- * **AT THE CURRENT FLOOR THIS IS ALWAYS TRUE**, and now with room to spare —
- * the floor is 1.10 and the requirement is 1.8. It is kept rather than inlined
- * for the reason the gate was written: the floor is a manifest value that has
- * moved twice in one day, and a gate that is presently constant is free,
- * whereas rediscovering why the picture fallback vanished would not be. Its
- * tests drive `supports()` directly instead of relying on the shipped floor —
- * see `test/office-render.test.ts`.
- *
- * ONE of its callers goes unreachable with the floor, and it is worth being
- * precise about which. The UNDRAWABLE-MARKS path (`app.ts`, beside
- * `marksThisHostWillDrop`) cannot fire any more: at a 1.10 floor `canRotate()`
- * is always true, so that function always returns empty. Everything else stays
- * live — the DENSITY rescue in `wantsAutoPicture`, which rasterises a chart
- * with too many shapes for the host to swallow and has nothing to do with
- * requirement sets, and the user-requested "insert as image" path, which is a
- * choice rather than a fallback. Do not read "the picture fallback is gone" off
- * the floor change; only one of the three reasons to make a picture is.
- *
- * Exported so a caller can skip a pointless rasterisation AND say so: an image
- * insert that silently became native shapes is the failure mode that would be
- * undiagnosable from a bug report.
- */
-export const canInsertPicture = (): boolean => supports("1.8");
-
-/**
  * Ceiling on the base64 payload handed to one sync — a GUARD, not a limit we
  * measured on the host. The real cap is undocumented (office-js #225 is fixed
  * with no published threshold), and `BATCH_TIMEOUT_MS`'s rationale ("the budget
@@ -8053,34 +6940,6 @@ function wantsPicture(opts: InsertOptions, scene: Scene): boolean {
     return false;
   }
   return true;
-}
-
-/**
- * Whole-deck insert in ONE host call: `Presentation.insertSlidesFromBase64`.
- *
- * Everything else in this file draws a chart the only way Office.js allows —
- * shape by shape, batch by batch, sync by sync — and that is precisely what
- * PowerPoint on the web cannot be trusted with. A 12-item run issues 19 slide
- * adds and hundreds of queued commands, and every one of them is a chance for
- * the host to drop an add, stall a sync past its timeout, or refuse a group.
- * The 2026-07-30 run took 680 seconds and shipped duplicate slides.
- *
- * A .pptx handed over as base64 has none of those failure surfaces. The
- * grouping is in the file. The tags are in the file. There is one call to
- * lose, and a slide-count delta proves whether it landed.
- *
- * The requirement set is deliberately probed rather than asserted: Microsoft's
- * own docs disagree about which set carries this method (the 1.2 "what's new"
- * page announces slide insertion; the API reference cites 1.5), and the
- * manifests admit hosts from **1.8** since 2026-09-13 — which is above both
- * candidates, so the disagreement no longer bites at the shipped floor. The
- * probe stays anyway: it was written because the DOCS disagree, and raising a
- * floor does not settle a documentation conflict. Check the method actually
- * exists on the proxy, and treat any host that lacks it as a fallback case
- * rather than an error.
- */
-export function canInsertSlidesFromBase64(): boolean {
-  return isPowerPointHost() && (supports("1.5") || supports("1.2"));
 }
 
 /**
@@ -8258,33 +7117,6 @@ export async function showSlide(slideId: string, budgetMs?: number): Promise<boo
       // answer is no failure of theirs: see `withTimeout`'s `quiet`.
       true,
     );
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Whether this host can be told which SHAPE is selected.
- *
- * `Slide.setSelectedShapes` is PowerPointApi **1.5** — the same set this add-in
- * already needs for `getSelectedShapes` and `setSelectedSlides`, so in practice
- * a host that can read the selection can also set it. It is gated anyway
- * because "in practice" is how the last four host assumptions were written.
- */
-export const canSelectShapes = (): boolean => supports("1.5");
-
-/**
- * Whether the host will tell us when the user changes the selection.
- *
- * `DocumentSelectionChanged` is a **Common API** event, not a PowerPointApi
- * one — so it is available on hosts far below 1.5, and, more to the point, it
- * does not go through the selection subsystem that a programmatic
- * `setSelectedShapes` wedges. The pane has used it for the "A SSF Charts is
- * selected" banner all along.
- */
-export function canWatchSelection(): boolean {
-  try {
-    return typeof Office?.context?.document?.addHandlerAsync === "function";
   } catch {
     return false;
   }
@@ -10497,15 +9329,6 @@ export function enableExtendedErrorLogging(): boolean {
   }
 }
 
-/** True when the host advertises the given PowerPointApi requirement set. */
-function supports(version: string): boolean {
-  try {
-    return Office.context.requirements.isSetSupported("PowerPointApi", version);
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Shapes committed per sync when drawing onto the slide the user is LOOKING at.
  *
@@ -12021,54 +10844,6 @@ async function groupAndTagAll(
 const LOOK_BUDGET_MS = 10_000;
 
 /**
- * A sync with a deadline and NOTHING ELSE, for a call that only observes.
- *
- * `boundedSync` books a failure as host friction (`errors`, `idRefusals`,
- * `generalExceptions`), and `scenarioBlame` reads those, so a refused look
- * would have moved a scenario's verdict. `withTimeout` also books a missed
- * deadline as a stall. An observation must move none of them, and its own trace
- * line says what happened to it. It DOES record an answer (a refusal included)
- * as the last answered call, because that is a fact about the host and not a
- * verdict.
- */
-async function bareSync(context: PowerPoint.RequestContext, budgetMs: number, what: string): Promise<void> {
-  // Counted, because it IS a sync of this context, and `contextSyncs` on any
-  // later line in the same context should say so.
-  syncsPerContext.set(context, syncsOf(context) + 1);
-  const startedAt = Date.now();
-  const sync = context.sync();
-  // A late answer or a late refusal, after the deadline, must not surface as an
-  // unhandled rejection.
-  sync.catch(() => undefined);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let timedOut = false;
-  try {
-    await Promise.race([
-      sync,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          timedOut = true;
-          reject(new Error(`no answer in ${budgetMs}ms`));
-        }, budgetMs);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-    // AN ANSWER IS STILL AN ANSWER, a refusal included, as `withTimeout` books
-    // it: a call the host refused still says it was listening. So the next stall
-    // report names this as the last call answered and counts idle time from
-    // here. Left out, a stall right after the look would report the look's round
-    // trip as host silence and name the call before it. A missed deadline is
-    // not an answer, and is not booked.
-    if (!timedOut) {
-      lastAnsweredCall = what;
-      lastAnsweredAt = Date.now();
-      lastAnsweredMs = lastAnsweredAt - startedAt;
-    }
-  }
-}
-
-/**
  * One listing of each loose chart's slide, after its tags are written. Traced,
  * never acted on. See the call at the end of `groupAndTagAll`.
  *
@@ -12813,151 +11588,6 @@ function strokeColor(lf: PowerPoint.ShapeLineFormat, color: string, replacing = 
       /* line transparency unsupported — opaque is the graceful floor */
     }
   }
-}
-
-/**
- * Redraw a chart by writing only what changed, or say no.
- *
- * The add-in's normal update deletes every shape and adds every shape back. On
- * PowerPoint for the web that costs ~50 seconds for a 24-shape chart, and the
- * measured diffs say almost none of it is needed: a retitle changes one node of
- * twenty-four, a single edited data point changes two.
- *
- * Returns the target to hand back only when the chart is now correct on the
- * slide. Every other answer is false, and false means the caller deletes and
- * redraws exactly as it always has — so this can only ever make an update
- * faster, never wrong. It refuses when:
- *
- * - the chart carries no stored config, so there is no old scene to diff;
- * - the stored config does not parse, or renders to a different node count than
- *   the shapes the chart actually has;
- * - the scene fingerprint is missing or does not match what the stored config
- *   renders to NOW — the engine has changed since this chart was drawn, and the
- *   scene being diffed is not the one on the slide;
- * - `planSceneUpdate` refuses, or the change is too much of the chart to be
- *   worth it;
- * - any shape it would have to write to is one the host will not confirm;
- * - a shape carries another node's name (a child brought to the front), or —
- *   only when geometry has to be written — a rect is not the size the stored
- *   config draws (the user resized the chart). The fingerprint vouches for the
- *   config and the tags, never for the shapes, so these are asked of the shapes:
- *   see `checkShapesAgainstScene`.
- *
- * Whichever way it says no, `seen` carries what the shapes said about a resize,
- * so the redraw that follows can be drawn at the person's size and not at the
- * one the chart was drawn at: see `keepResizedSize`.
- *
- * The tag writes ride in the same sync as the property writes, deliberately. A
- * chart whose picture is new and whose config is old is the worst outcome
- * available here — re-opening it would silently revert the edit — so if the
- * host refuses the batch, nothing has been deleted, this returns false, and the
- * redraw does the whole job.
- */
-/**
- * Queue a read of a shape's group members, or nothing if it has no group.
- *
- * WHY THIS EXISTS. A grouped chart carries no CHART_PARTS_TAG — correctly, since
- * its shapes live inside the group and are deleted with it — so the in-place
- * update refused every grouped chart for want of a parts list. On this host
- * grouping nearly always succeeds (18 of 21 charts in round 142), which is why
- * the feature had never run once in 117 archived rounds.
- *
- * office-js#3014 says grouped sub-shapes "cannot be reached". THAT NOTE IS FROM
- * 2022 AND IS OUT OF DATE: `ShapeGroup.shapes` is a `ShapeScopedCollection` in
- * the current type definitions, reachable through `shape.group` at PowerPointApi
- * 1.8 — the set this project already requires for `getImageAsBase64`.
- *
- * BEST-EFFORT AND SILENT. A shape that is not grouped has no `group`, and on a
- * host that has not implemented it the property access itself can throw
- * synchronously. Either way the answer is "no members", and the caller falls
- * back to the redraw it has always done. This can only ADD updates that were
- * previously refused; it can never make one that used to work stop working.
- */
-/**
- * Has this host already refused a `Shape.group` read in this session?
- *
- * Set from the error classifier, which is where the refusal actually lands —
- * the queue site's own try/catch never sees it, because the throw arrives at
- * the sync rather than at the property access. See the comment there.
- */
-let groupReadRefused = false;
-
-/**
- * Forget the refusal at the start of each update BATCH.
- *
- * THE LATCH WAS COSTING EVERY IN-PLACE UPDATE AFTER THE FIRST REFUSAL, and the
- * archive is unambiguous. Across the last 25 rounds, 23 latched, and of the
- * redraws blaming "no readable group members":
- *
- *     BEFORE the latch fired:  0
- *     AFTER  the latch fired: 46
- *     in-place updates after the latch: 0
- *
- * Not one redraw of that kind happens before the latch, and not one in-place
- * update happens after it. Since the parts list is never consumed
- * (`parts-list-never-consumed`, 0 of 1091), `queueGroupMembers` is the ONLY
- * route an in-place update has — so the group read demonstrably works, until one
- * refusal turns it off for the rest of the session and every remaining chart in
- * the round redraws.
- *
- * The latch's stated premise was "the feature has never once worked here",
- * citing `group-of-existing-shape-readable = no-group-id` and
- * `group-reports-its-children = threw`. Both are SCRATCH-SLIDE answers, and
- * 2026-08-26 put the same question to a real slide directly:
- *
- *     group-members-real-slide  — yes: listed 4 child(ren), 4 named
- *     group-members-aged-proxy  — yes: listed 3 child(ren), 3 named
- *
- * It works on a real slide, fresh or re-resolved by id. The premise was measured
- * on the one slide this host treats differently.
- *
- * THE SELF-TEST ALREADY KNEW THIS. `selectionWedged` latches the same way when
- * the selection ladder finds a host that hangs, and it is reset PER RUN, with a
- * comment that could have been written for this bug: "a stale \"this host
- * wedges\" from the last round would make the next one skip a scenario on
- * evidence it no longer has — which is exactly the sort of quiet, sticky wrong
- * answer this file is about". The renderer latched for the session instead, and
- * for the same kind of evidence.
- *
- * KEPT WITHIN A BATCH, and that part was right. The refusal arrives at the SYNC
- * rather than at the property access, so it poisons the batch it lands in;
- * re-asking for every chart in the same batch would spend the same exception
- * again with nothing new to learn. Forgetting it between batches costs at most
- * one exception per batch and buys back every update after the first refusal.
- */
-function forgetGroupReadRefusal(): void {
-  groupReadRefused = false;
-}
-
-/**
- * Is this error the host refusing to read `Shape.group`?
- *
- * Matched on the PARSED error location, not on the flattened text. The
- * `idRefusals` counter beside this one spent 180 rounds matching `/GetItem/i`
- * against a string that embeds Office.js `debugInfo` — including
- * `surroundingStatements`, the echoed source of the failing batch — and so
- * counted 150 errors that merely MENTIONED `getItemOrNullObject`. The same trap
- * is one character away here: a batch that touches `.group` anywhere would echo
- * it. Anchoring on the `errorLocation` field cannot match an echo.
- */
-export function isGroupReadRefusal(text: string): boolean {
-  return /"errorLocation":"Shape\.group"/.test(String(text ?? ""));
-}
-
-/**
- * Test seam: LATCH the refusal, so a case can prove it is forgotten.
- *
- * Without this the test that matters can only assert the flag is false, which
- * it already is at rest — it passes whether or not the batch forgets anything.
- * The first version of that test did exactly that.
- */
-export function _setGroupReadRefusedForTest(): void {
-  groupReadRefused = true;
-}
-
-/** Whether the group read has been refused this session. Exported for tests. */
-export function groupReadHasBeenRefused(): boolean {
-  return groupReadRefused;
 }
 
 /**
@@ -14922,9 +13552,4 @@ export async function loadThemePalette(): Promise<string[] | null> {
   } catch {
     return null; // no selection, a host below PowerPointApi 1.10, or one that did not answer
   }
-}
-
-/** True when running inside an Office host with the PowerPoint JS API. */
-export function isPowerPointHost(): boolean {
-  return typeof Office !== "undefined" && typeof PowerPoint !== "undefined" && !!Office.context?.host;
 }
