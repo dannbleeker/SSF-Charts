@@ -204,8 +204,10 @@ export function findCycle(graph: Map<string, string[]>): string[] | null {
  * listed: a type import is erased before anything runs and cannot be a cycle.
  */
 const ACCEPTED_CYCLE_EDGES: ReadonlyArray<readonly [string, string]> = [
-  ["src/core/layout/waterfall.ts", "src/core/layout/column.ts"],
   ["src/core/layout/mekko.ts", "src/core/layout/column.ts"],
+  // `column.ts` re-exports `layoutCombo`, whose base (`combo-base.ts`) calls `layoutColumns` back;
+  // both only at call time, like the others here.
+  ["src/core/layout/combo-base.ts", "src/core/layout/column.ts"],
   ["src/core/layout/line.ts", "src/core/layout/column.ts"],
 ];
 

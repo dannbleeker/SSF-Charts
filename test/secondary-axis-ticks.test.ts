@@ -184,7 +184,7 @@ describe("the secondary value axis fits its own numbers", () => {
     expect(byWidth, "the width rule did not notice numbers wider than their gap").toBeLessThan(1);
     expect(byWidth, "the width rule shrank past the point of dropping").toBeGreaterThan(0);
     // And the caller has to pass the right one for each orientation.
-    const src = readFileSync("src/core/layout/column.ts", "utf8");
+    const src = readFileSync("src/core/layout/combo-axis.ts", "utf8");
     expect(src, "the sideways strip stopped measuring its labels' width").toMatch(
       /H \? \(t\) => textWidth\(formatNumber\(t, fmt2\), fs \* 0\.9\) \+ 2 : \(\) => fs \* 1\.4/,
     );
@@ -195,7 +195,7 @@ describe("the secondary value axis fits its own numbers", () => {
     // the labels are spaced along x, so pulling the last one left closes the gap
     // the fit had just opened. A horizontal pareto at 80x60 was fitted to a
     // 19.8pt gap, clamped into 14.8, and its numbers touched anyway.
-    const src = readFileSync("src/core/layout/column.ts", "utf8");
+    const src = readFileSync("src/core/layout/combo-axis.ts", "utf8");
     expect(src, "the per-label clamp is back on the sideways strip").toMatch(
       /const tx = H\s*\? q - fs \* 1\.7 \* tickScale2 \+ stripShift/,
     );
