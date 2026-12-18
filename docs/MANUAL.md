@@ -429,6 +429,10 @@ count of how many of its options are currently on.
 - **CAGR arrow** and **Difference arrow** between two categories (the
   difference arrow can compare totals, one series' level, or start from a
   value line).
+  The difference arrow reads in the direction you set: *from* 2 *to* 1 is the
+  change from category 2 to category 1 (50 → 100 prints "+100%"), and the head
+  points the way the number went. The arrow itself always stands beside the
+  later of the two categories.
 - **Value line**: at the mean (drawn as "Ø") and/or fixed values. The mean is
   of the categories that have data: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or

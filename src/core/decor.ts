@@ -194,8 +194,10 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
   const fs = style.fontSize;
   // --- CAGR arrow: diagonal arrow between two column tops with "+x.x% p.a." ---
   const cagrPair = decor.cagr ? clampPair(decor.cagr, a) : null;
-  if (decor.cagr && cagrPair && anchorsDiffer(a, cagrPair.from, cagrPair.to)) {
-    const { from, to } = cagrPair;
+  if (decor.cagr && cagrPair && anchorsDiffer(a, cagrPair.first, cagrPair.last)) {
+    // A rate over n periods is the same read either way round (the reverse pair is
+    // n negative and a reciprocal ratio), so the arrow always runs forward in time.
+    const { first: from, last: to } = cagrPair;
     // Per-series CAGR when requested (think-cell computes on totals by default).
     const si = decor.cagr.series;
     const sVals = si != null ? cfg.data.series[si]?.values : undefined;
@@ -350,7 +352,7 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
     diffMeasured &&
     (anchorsDiffer(a, diffPair.from, diffPair.to) || spansValueLine)
   ) {
-    const { from, to } = diffPair;
+    const { from, to, last } = diffPair;
     // The pixel anchor and the number the arrow prints have to describe the same
     // mark, so take BOTH from `columnValue` wherever the layout publishes a
     // value→y map. `columnTop` is the drawn top, and the two part company more
@@ -387,7 +389,7 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
     // has no margin, so its last category sits at the edge and the arrow, its level
     // line (4pt past it) and its head (5pt wide) were drawn off the chart. The
     // caption below flips to the arrow's other side where its right has no room.
-    const x = Math.min(a.categoryX[to] + a.categoryWidth[to] / 2 + 10, cfg.width - 5);
+    const x = Math.min(a.categoryX[last] + a.categoryWidth[last] / 2 + 10, cfg.width - 5);
     nodes.push(
       {
         kind: "line",
@@ -780,10 +782,23 @@ function categoryAt(index: unknown, n: number): number | null {
   return Number.isNaN(v) ? null : Math.max(0, Math.min(n - 1, Math.round(v)));
 }
 
-function clampPair(p: { from: number; to: number }, a: LayoutAnchors): { from: number; to: number } | null {
+/**
+ * The two categories an arrow names, as the author wrote them (`from`, `to`)
+ * and left to right (`first`, `last`).
+ *
+ * The pair used to be returned sorted, and the difference arrow read its values
+ * from the sorted ends: {from: 1, to: 0} on [100, 50, 150] printed "-50%" where
+ * 50 -> 100 is "+100%". The DIRECTION belongs to the value and the arrow head, so
+ * they take `from`/`to`; only the geometry — where the arrow stands and how far a
+ * level line reaches — is ordered, and takes `first`/`last`.
+ */
+function clampPair(
+  p: { from: number; to: number },
+  a: LayoutAnchors,
+): { from: number; to: number; first: number; last: number } | null {
   const n = a.categoryX.length;
   const from = categoryAt(p.from, n);
   const to = categoryAt(p.to, n);
   if (from == null || to == null) return null;
-  return from <= to ? { from, to } : { from: to, to: from };
+  return { from, to, first: Math.min(from, to), last: Math.max(from, to) };
 }
