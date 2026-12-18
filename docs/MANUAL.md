@@ -1163,6 +1163,20 @@ numbers Excel stores:
 - **Whole-column or whole-row selections** such as `A:D` chart the cells in them
   that hold data, and blank rows and columns around a table are ignored.
 
+## Limits
+
+- **Text length** — every text on a chart (title, footnote, value-axis title,
+  category and series names, the "Other" label, callout and band text, quadrant
+  corners, extra legend entries, the number suffix) holds at most **2,000
+  characters**. Text past that is cut and ends in `…`. Nothing a person writes
+  for a slide comes near it; it exists so that a pasted document in a cell
+  cannot make a chart take seconds to draw.
+- **Line breaks in a title or footnote** — an Alt+Enter line break in the
+  title or footnote is kept, and the chart makes room for every line: the plot
+  starts below the last title line and ends above the first footnote line.
+- **Grid size** — at most 4,096 categories and 256 series per chart; the rest
+  are ignored.
+
 ## Troubleshooting
 
 - **The add-in does not appear under My Add-ins, or the upload is refused** —

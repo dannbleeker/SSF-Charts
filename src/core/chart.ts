@@ -125,6 +125,67 @@ function clampFontSize(v: unknown): number {
   return Math.min(MAX_FONT, Math.max(MIN_FONT, v));
 }
 
+/**
+ * The longest text any one chart field may hold, in UTF-16 code units. Far above
+ * any label, title or note a person writes, so a normal chart never meets it; it
+ * is there because every text is measured, clipped and drawn character by
+ * character, and a megabyte title took 5 to 12 seconds to lay out. Text past the
+ * cap is cut and ends in an ellipsis. Documented in MANUAL.md ("Limits").
+ */
+export const MAX_TEXT_CHARS = 2000;
+
+/** `text` cut to `MAX_TEXT_CHARS` with an ellipsis, never through a surrogate pair; anything else is returned as it came. */
+function capText(text: string): string;
+function capText(text: unknown): unknown;
+function capText(text: unknown): unknown {
+  if (typeof text !== "string" || text.length <= MAX_TEXT_CHARS) return text;
+  let end = MAX_TEXT_CHARS - 1;
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end--;
+  return `${text.slice(0, end)}…`;
+}
+
+/**
+ * Every free-text field of a config held to `MAX_TEXT_CHARS`. Category and series
+ * names are capped where the data is read (`labelText`); these are the rest. The
+ * SAME object comes back for each part that needs no change.
+ */
+function capTexts(cfg: ChartConfig): ChartConfig {
+  const top = cleanFields(cfg, ["title", "footnote", "valueAxisTitle"], capText);
+  const labels = cleanFields(top.labels, ["other"], capText);
+  const numberFormat = cleanFields(top.numberFormat, ["suffix"], capText);
+  const decorations = capDecorationText(top.decorations);
+  if (labels === top.labels && numberFormat === top.numberFormat && decorations === top.decorations) return top;
+  return {
+    ...top,
+    ...(labels !== top.labels ? { labels } : {}),
+    ...(numberFormat !== top.numberFormat ? { numberFormat } : {}),
+    ...(decorations !== top.decorations ? { decorations } : {}),
+  };
+}
+
+function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Decorations> | undefined {
+  if (!decor || typeof decor !== "object") return decor;
+  let out: Partial<Decorations> | undefined;
+  const entries = <T>(list: T[] | undefined, keys: readonly string[]): T[] | undefined => {
+    if (!Array.isArray(list)) return list;
+    const fixed = list.map((e) => cleanFields(e, keys, capText));
+    return fixed.every((e, i) => e === list[i]) ? list : fixed;
+  };
+  const callouts = entries(decor.callouts, ["text"]);
+  const bands = entries(decor.bands, ["label"]);
+  const legendAlso = entries(decor.legendAlso, ["label"]);
+  if (callouts !== decor.callouts) out = { ...decor, callouts };
+  if (bands !== decor.bands) out = { ...(out ?? decor), bands };
+  if (legendAlso !== decor.legendAlso) out = { ...(out ?? decor), legendAlso };
+  const q = decor.quadrants;
+  if (q && typeof q === "object" && Array.isArray(q.labels)) {
+    const labels = q.labels.map((l) => capText(l)) as typeof q.labels;
+    if (labels.some((l, i) => l !== q.labels![i])) out = { ...(out ?? decor), quadrants: { ...q, labels } };
+  }
+  return out ?? decor;
+}
+
 /** Coerce a data block to trustworthy arrays: every series padded to the
  *  category count, non-finite cells nulled, per-category arrays aligned. */
 // Hard ceilings on grid size. buildChart is fed arbitrary authored JSON (the
@@ -146,7 +207,7 @@ const MAX_SERIES = 256;
  * layout. `String()` gives back the label the author meant; null and undefined
  * become blank, which is what a gap in a category strip should look like.
  */
-const labelText = (v: unknown): string => (v == null ? "" : typeof v === "string" ? v : String(v));
+const labelText = (v: unknown): string => capText(v == null ? "" : typeof v === "string" ? v : String(v));
 
 function normalizeData(raw: ChartData, locale?: string): ChartData {
   // A config with no data at all is REFUSED, deliberately and by name.
@@ -329,7 +390,42 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     if (kept.length) out[key] = kept;
     else delete out[key];
   }
+  // The legacy single value line is held to the same rule as the list.
+  const legacy: unknown = (out ?? decor).valueLine;
+  if (legacy && typeof legacy === "object" && cleanEntryNumbers("valueLines", legacy) === null) {
+    out ??= { ...decor } as Record<string, unknown>;
+    delete out.valueLine;
+  }
   return (out as Partial<Decorations> | undefined) ?? decor;
+}
+
+/** A number JSON cannot hold: null, NaN or an infinity. `JSON.stringify` turns the last two into null. */
+function isLostNumber(v: unknown): boolean {
+  return v === null || (typeof v === "number" && !Number.isFinite(v));
+}
+
+/**
+ * One decoration entry with the numbers JSON would change put right, or null when
+ * the entry cannot be drawn without one.
+ *
+ * A shape tag stores the config as JSON, where Infinity and NaN become null, so a
+ * chart drawn live from `dx: Infinity` and the same chart re-drawn from its tag
+ * (`dx: null`) were two different charts. Both spellings are one answer here, and
+ * it is the one the stored form always had: a callout nudge that is no number is
+ * not applied; a value line with no value and a band with no end have nothing to
+ * draw and are dropped. The SAME object comes back when nothing needs changing.
+ */
+function cleanEntryNumbers(key: (typeof OBJECT_LIST_DECORATIONS)[number], entry: unknown): object | null {
+  const e = entry as Record<string, unknown>;
+  if (key === "callouts") {
+    if (!isLostNumber(e.dx) && !isLostNumber(e.dy)) return e;
+    const fixed = { ...e };
+    if (isLostNumber(e.dx)) delete fixed.dx;
+    if (isLostNumber(e.dy)) delete fixed.dy;
+    return fixed;
+  }
+  if (key === "valueLines") return e.mode === "value" && (e.value === undefined || isLostNumber(e.value)) ? null : e;
+  return isLostNumber(e.from) || isLostNumber(e.to) ? null : e;
 }
 
 /**
@@ -390,44 +486,9 @@ function cleanNumbers<T>(obj: T, keys: readonly string[]): T {
 function cleanFields<T>(obj: T, keys: readonly string[], repair: (v: unknown) => unknown): T {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return obj;
   const rec = obj as Record<string, unknown>;
-  // The legacy single value line is held to the same rule as the list.
-  const legacy: unknown = (out ?? decor).valueLine;
-  if (legacy && typeof legacy === "object" && cleanEntryNumbers("valueLines", legacy) === null) {
-    out ??= { ...decor } as Record<string, unknown>;
-    delete out.valueLine;
-  }
   let out: Record<string, unknown> | undefined;
   for (const key of keys) {
     const v = rec[key];
-/** A number JSON cannot hold: null, NaN or an infinity. `JSON.stringify` turns the last two into null. */
-function isLostNumber(v: unknown): boolean {
-  return v === null || (typeof v === "number" && !Number.isFinite(v));
-}
-
-/**
- * One decoration entry with the numbers JSON would change put right, or null when
- * the entry cannot be drawn without one.
- *
- * A shape tag stores the config as JSON, where Infinity and NaN become null, so a
- * chart drawn live from `dx: Infinity` and the same chart re-drawn from its tag
- * (`dx: null`) were two different charts. Both spellings are one answer here, and
- * it is the one the stored form always had: a callout nudge that is no number is
- * not applied; a value line with no value and a band with no end have nothing to
- * draw and are dropped. The SAME object comes back when nothing needs changing.
- */
-function cleanEntryNumbers(key: (typeof OBJECT_LIST_DECORATIONS)[number], entry: unknown): object | null {
-  const e = entry as Record<string, unknown>;
-  if (key === "callouts") {
-    if (!isLostNumber(e.dx) && !isLostNumber(e.dy)) return e;
-    const fixed = { ...e };
-    if (isLostNumber(e.dx)) delete fixed.dx;
-    if (isLostNumber(e.dy)) delete fixed.dy;
-    return fixed;
-  }
-  if (key === "valueLines") return e.mode === "value" && (e.value === undefined || isLostNumber(e.value)) ? null : e;
-  return isLostNumber(e.from) || isLostNumber(e.to) ? null : e;
-}
-
     if (v == null) continue;
     const n = repair(v);
     if (n === v) continue;
@@ -617,7 +678,7 @@ export function normalizeConfig(cfg: ChartConfig): ChartConfig {
   const numberFormat = cleanFields(cfg.numberFormat, ["decimals"], authoredDecimalsCount);
   const locale = typeof numberFormat?.locale === "string" ? numberFormat.locale : undefined;
 
-  return {
+  return capTexts({
     ...authored,
     width,
     height,
@@ -639,7 +700,7 @@ export function normalizeConfig(cfg: ChartConfig): ChartConfig {
         ? cleanDecorations(cfg.decorations)
         : cfg.decorations,
     labelOffsets: cfg.labelOffsets ? cleanOffsets(cfg.labelOffsets) : cfg.labelOffsets,
-  };
+  });
 }
 
 const SORTABLE: ChartKind[] = ["stacked", "clustered", "stacked100", "mekko", "pie", "doughnut", "butterfly"];
