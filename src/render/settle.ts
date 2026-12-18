@@ -1,0 +1,383 @@
+/**
+ * Settling a chart's tag after the fact: re-tagging, collection reads, and rescue.
+ */
+import { trace } from "../core/trace";
+import { errorText } from "./office-error-text";
+import { loadedValue } from "./office-proxy-read";
+import { NOT_COMPLETE_NAME } from "../core/reconcile";
+import { supports } from "./host-support";
+import { ppRun } from "./host-run";
+import { CHART_ORIGIN_TAG, CHART_TAG, GROUP_NAME } from "./chart-tags";
+import { boundedSync } from "./host-deadline";
+
+/**
+ * Fresh-context group+tag rescue for a slide whose addAndRenderItem context died
+ * with shapes on the slide but no group (a lateSettled render, or a retry whose
+ * grouping sync was swallowed). The original context is dead by the time we
+ * decide to rescue; open a new one, re-load the slide's shape collection,
+ * addGroup them, and write the CHART_TAG so the chart is re-editable.
+ *
+ * Best-effort: returns false when the host lacks grouping (pre-1.8), addGroup
+ * throws, the slide has fewer than 2 shapes, or any sync in the rescue path
+ * rejects. Called AFTER the per-item status has been decided — never used to
+ * turn a "failed" into a "rendered", only to lift a "rendered" that stayed
+ * ungrouped into a re-editable one.
+ */
+/**
+ * Write the config tag onto a slide's single SSF Charts object.
+ *
+ * The other half of `rescueGroupAndTag`, for the case where there is nothing
+ * to group: a degraded picture, or a group whose tagging sync was dropped
+ * while the shapes themselves committed. Both are ONE shape named
+ * `PowerChart` carrying no `POWERCHART_CONFIG` — visibly a chart, and not
+ * re-editable, with no repair that could reach them until this existed.
+ *
+ * Needs only PowerPointApi 1.3 (shape tags), not 1.8 — there is no grouping
+ * here, so a host that cannot group can still have its charts made editable.
+ */
+export async function retagSlideChart(slideIndex: number, tagData: string | undefined): Promise<boolean> {
+  if (!supports("1.3") || !tagData) return false;
+  try {
+    return await ppRun(async (context) => {
+      const shapes = context.presentation.slides.getItemAt(slideIndex).shapes;
+      shapes.load("items/name");
+      await context.sync();
+      // The chart object, never the banner: tagging the NOT COMPLETE stripe
+      // would make the stripe the editable "chart".
+      const target = shapes.items.find((sh) => (sh as unknown as { name?: string }).name === GROUP_NAME) as
+        PowerPoint.Shape | undefined;
+      if (!target) return false;
+      // ONLY the config tag. The origin is deliberately not written here, and
+      // takes no parameter, so it cannot be.
+      //
+      // It used to write `[caller.left, caller.top, shape.left, shape.top]`
+      // using the repair's DEFAULT origin of (60, 90). That is not where the
+      // chart was drawn — a generated deck centres its charts — so the pair
+      // stopped agreeing and `origin + (live - anchor)` no longer resolved to
+      // where the chart sits. On a real 38-slide run it rewrote 14 charts to
+      // `[60, 90, 239.988, 120]` against a correct `[239.988, 120, 239.988,
+      // 120]`, which would have teleported every one of them ~180pt left on
+      // its first edit.
+      //
+      // A repair pass reads a settled deck; it cannot know where a chart was
+      // originally drawn, so it must not claim to. Left absent or untouched,
+      // an update falls back to the shape's own position — a slightly
+      // different corner, not a different place on the slide.
+      target.tags.add(CHART_TAG, tagData);
+      try {
+        await context.sync();
+      } catch {
+        return false;
+      }
+      return true;
+    });
+  } catch {
+    return false;
+  }
+}
+
+async function settleAndTagChart(slideId: string, tagData: string, shapeId?: string): Promise<boolean> {
+  if (!supports("1.3") || !tagData) return false;
+  // THE BINDING FIRST, because the two routes below are the ones this host has
+  // been measured refusing: an id it will not give back, and a collection read
+  // that lists shapes under ids that are not ours. A binding was taken from the
+  // live proxy and needs neither.
+
+  // With an id, try the cheap thing first — one batch, resolve and write, no
+  // collection read at all.
+  //
+  // Not merely fewer round trips. A shape-collection read is the one thing on
+  // this host that comes back SHORT without saying so (`hollowReads` models a
+  // readback that asked about 19 shapes and was told 3), and a chart missing
+  // from a short answer looks exactly like a chart that is gone. So the id path
+  // stays first, and the collection read is what happens when it is refused.
+  //
+  // The whole chain is resolved inside the batch that uses it — slide, then
+  // shape, then the write — because a handle resolved by an earlier sync is
+  // what this host refuses (`shape-add-held-slide-proxy`: GeneralException).
+  if (shapeId) {
+    let refusal: unknown;
+    try {
+      const wrote = await ppRun(async (context) => {
+        context.presentation.slides
+          .getItemOrNullObject(slideId)
+          .shapes.getItemOrNullObject(shapeId)
+          .tags.add(CHART_TAG, tagData);
+        // Named apart from the collection-read write below, and that is the
+        // whole point of the wording. Both used to say "settling the chart's
+        // config tag", so a refusal in the round log could be either — and
+        // round 8 turned on exactly that: one chart's settle failed with the
+        // shared label and nothing said whether the by-id write had been
+        // refused, or whether it had been skipped for want of an id and the
+        // collection read's write refused instead. Those are different bugs
+        // wanting different fixes, and the two readings cost a forensic pass
+        // over Office.js statement annotations that could not settle it either.
+        await boundedSync(context, "settling the config tag by shape id");
+        return true;
+      });
+      if (wrote) return true;
+    } catch (err) {
+      refusal = err;
+    }
+    // Refused — and on the web that is the ordinary case, not the rare one.
+    // Run 9 refused all five of them: `InvalidParam passed to GetItem(id)`,
+    // code 5010, at `ShapeCollection.getItem`, on a slide and a shape both
+    // resolved fresh inside a first sync of their own. That run's verdict was
+    // "3 of 8 charts carry the shared scale ... the update reported
+    // 5×no-config", which is those five refusals and nothing else.
+    //
+    // This used to give up here, on the grounds that "a collection search would
+    // only find a DIFFERENT shape to put this chart's config on". That is true
+    // with no id and false with one: the read below loads `items/id`, so the
+    // caller's id picks its own shape out of the answer, and a chart that is
+    // not in the answer is simply not tagged. The objection does not apply to
+    // this branch, and falling through is the difference between a chart that
+    // is re-editable and one that is not.
+    //
+    // Not a retry of the refused write, either — the same distinction the
+    // header draws, and the reason the fallback runs in a context of its own.
+    // The write above resolved the shape by id; the one below re-READS the
+    // slide and writes through a member of that read, which is the one proxy
+    // pattern this host has been observed to honour.
+    trace("group", "the host refused a settle by id — re-reading the slide", {
+      slideId,
+      error: errorText(refusal),
+    });
+  }
+  return settleByCollectionRead(slideId, tagData, shapeId);
+}
+
+/**
+ * Find the chart by re-reading the slide's shapes, and tag the one that matches.
+ *
+ * With a `shapeId` this is exact: the read loads `items/id` and the caller's id
+ * picks its own shape out. Without one it falls back to the reach the repair
+ * pass's `retag` has — the slide must hold exactly ONE thing that calls itself
+ * a chart, because with several nothing here can say which of them lost its
+ * config and a guess overwrites a bystander's.
+ */
+/**
+ * May this shape take the config the settle is carrying?
+ *
+ * The settle finds its shape two ways, and only one of them is proof. By ID it
+ * is exactly ours — the read loads `items/id` and the caller's id picks its own
+ * shape out. By NAME it is a guess, and the guard for that guess used to be
+ * "the slide holds exactly one thing that calls itself a chart".
+ *
+ * That stops the guess when there are several. It does not stop it when the one
+ * on the slide is somebody ELSE'S: our chart is ungrouped — which is why it has
+ * no shape id, and why the name search cannot see it — while the group that is
+ * there belongs to a chart whose own config landed perfectly well. Writing over
+ * it reports a repair and hands the user a chart that opens as a different one.
+ *
+ * A shape that already carries a config is by definition not the shape that
+ * lost one. `undefined` means the host would not say, and that is refused too:
+ * an ungrouped chart carrying no config can be inserted again, while a
+ * bystander carrying the WRONG config means editing one chart silently
+ * rewrites another.
+ *
+ * Extracted because the end-to-end path resolves by id and never reaches the
+ * name branch — the same reason `chooseGroupMembers` and `targetWithNoTagResult`
+ * are their own functions. The rule is what is worth checking; driving four
+ * simultaneous host failures through the fake to reach it tells you less.
+ */
+export function mayTakeConfig(o: { foundById: boolean; hasConfig?: boolean }): boolean {
+  return o.foundById || o.hasConfig === false;
+}
+
+async function settleByCollectionRead(slideId: string, tagData: string, shapeId?: string): Promise<boolean> {
+  try {
+    return await ppRun(async (context) => {
+      const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
+      shapes.load("items/id,name");
+      await boundedSync(context, "re-reading a slide to tag the chart it would not tag");
+      let items: PowerPoint.Shape[];
+      try {
+        items = shapes.items;
+      } catch (err) {
+        trace("group", "the settle's re-read would not answer", { slideId, error: errorText(err) });
+        return false;
+      }
+      // Say it. This was a bare `return false`, and reconstructing what the
+      // settle had actually done on a real host then took a forensic pass over
+      // the statement shapes in a run log — because a settle that never ran, one
+      // that ran and found nothing, and one that ran and was refused all end at
+      // `settled=0 lost=1` with nothing between them. Four of five settles in
+      // that round ended HERE, on the same empty collection read that defeats
+      // the grouping, and the log did not say so once.
+      if (!items?.length) {
+        trace("group", "the settle's re-read came back empty", { slideId, askedById: Boolean(shapeId) });
+        return false;
+      }
+      // By id where there is one. Note this is the ONLY way an ungrouped chart
+      // can be settled: its anchor is a plain shape with an ordinary name, so
+      // the name search below cannot see it at all.
+      const byId = shapeId
+        ? items.find((sh) => loadedValue(() => (sh as unknown as { id?: string }).id) === shapeId)
+        : undefined;
+      // Only ever a GROUP or a degraded picture — see above for why the name
+      // search cannot reach anything else.
+      const named = items.filter((sh) => loadedValue(() => (sh as unknown as { name?: string }).name) === GROUP_NAME);
+      const target = byId ?? (named.length === 1 ? named[0] : undefined);
+      if (!target) {
+        trace("group", "no single untagged chart to settle a tag onto", {
+          slideId,
+          named: named.length,
+          askedById: Boolean(shapeId),
+        });
+        return false;
+      }
+      // A chart found BY NAME is not provably ours, and the header above only
+      // guarded half of that.
+      //
+      // "Exactly one thing that calls itself a chart" stops the guess when there
+      // are several. It does not stop the guess when the one on the slide is
+      // somebody else's: our chart is ungrouped — which is WHY it has no
+      // shapeId, and why the name search cannot see it — while the group that
+      // is there belongs to a chart whose own config landed perfectly well. The
+      // settle would then write our config over theirs and report a repair, so
+      // the user opens that chart and gets a different one's data.
+      //
+      // A shape that already carries a config is by definition not the shape
+      // that lost one. Asked only on the name branch, and only after a
+      // candidate exists, so the by-id path — the one that carries real charts
+      // — pays nothing.
+      if (!byId) {
+        const existing = target.tags.getItemOrNullObject(CHART_TAG);
+        existing.load("value");
+        let hasConfig: boolean | undefined;
+        try {
+          await boundedSync(context, "checking the chart found by name is not already someone else's");
+          hasConfig = !loadedValue(() => existing.isNullObject);
+        } catch (err) {
+          trace("group", "could not read the name-matched chart's tags", { slideId, error: errorText(err) });
+          hasConfig = undefined;
+        }
+        if (!mayTakeConfig({ foundById: false, hasConfig })) {
+          trace("group", "the chart found by name is not ours to tag", { slideId, hasConfig });
+          return false;
+        }
+      }
+      // Only the config tag. The origin pair is deliberately not rewritten
+      // here, for the reason `retagSlideChart` spells out: this context cannot
+      // know where the chart was originally drawn, and a wrong origin
+      // teleports the chart on its first edit.
+      target.tags.add(CHART_TAG, tagData);
+      // See the by-id write's label: these two must not share a name.
+      await boundedSync(context, `settling the config tag on a shape found by ${byId ? "id" : "name"}`);
+      return true;
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Tag every chart whose config did not land, once the drawing context is gone.
+ *
+ * Traced as a group rather than per chart: on a host that refuses the whole
+ * batch this runs once per chart in the run, and one line each would bury the
+ * run log it shares with the drawing.
+ */
+export async function settleUntaggedCharts(
+  pending: { key: string; slideId: string; tagData: string; shapeId?: string }[],
+): Promise<Set<string>> {
+  const settled = new Set<string>();
+  if (!pending.length) return settled;
+  // Keyed by the CALLER's own key, not by `shapeId`. A chart whose new shapes
+  // could not be read back has no shape id to be keyed by — `shapeId` is
+  // legitimately undefined there — and keying on it collapsed every such chart
+  // into one bucket, so one settle landing would have cleared the `lost` marker
+  // off all of them.
+  for (const p of pending) if (await settleAndTagChart(p.slideId, p.tagData, p.shapeId)) settled.add(p.key);
+  // Say which of the three happened, in the MESSAGE. It used to be one
+  // sentence — "settled the config tag the drawing context could not write" —
+  // with the numbers underneath, and the 2026-08-08 round printed it five times
+  // carrying `settled: 0, lost: 1` every time. Anyone scanning messages, which
+  // is how a 190-entry run log is read, saw five repairs that never happened.
+  // A message that names an outcome has to be the outcome.
+  //
+  // All three share the `settle pass:` prefix, and that is load-bearing rather
+  // than tidy. The absence of this trace is itself a diagnosis — it is
+  // unconditional whenever `settleUntaggedCharts` is handed anything, so a run
+  // with `tagging failed` events and no line here proves the pass was never
+  // INVOKED, which is a different bug from a pass that ran and failed. That
+  // reading only survives if one search still finds every form.
+  const lost = pending.length - settled.size;
+  trace(
+    "group",
+    settled.size === 0
+      ? "settle pass: could not repair any config tag the drawing context lost"
+      : lost === 0
+        ? "settle pass: repaired every config tag the drawing context lost"
+        : "settle pass: repaired SOME of the config tags the drawing context lost",
+    // `withId` is what separates the settle's two routes, and the round of
+    // 2026-08-11 shows why the summary needs it. Four charts in that scenario
+    // hit `the settle's re-read came back empty` and were lost; a fifth was
+    // repaired — and the call that repaired it was `settling the config tag on
+    // a shape found by NAME`, not by id. So the discriminator there was not
+    // whether the chart had been grouped (it had): it was whether the settle's
+    // own fresh-context collection read answered at all. Reading that out took
+    // a hand pass over `afterAnswering` strings; the count says it directly.
+    { charts: pending.length, settled: settled.size, lost, withId: pending.filter((p) => p.shapeId).length },
+  );
+  return settled;
+}
+
+export async function rescueGroupAndTag(
+  slideIndex: number,
+  tagData: string | undefined,
+  origin: { left: number; top: number },
+): Promise<boolean> {
+  if (!supports("1.8")) return false;
+  try {
+    return await ppRun(async (context) => {
+      const slide = context.presentation.slides.getItemAt(slideIndex);
+      const shapes = slide.shapes as unknown as PowerPoint.ShapeCollection & {
+        items: PowerPoint.Shape[];
+        addGroup(items: PowerPoint.Shape[]): PowerPoint.Shape;
+      };
+      shapes.load("items/name");
+      await context.sync();
+      // Never group the banner in with the chart. Once inside, it is invisible
+      // to every later repair (a snapshot reads top-level names) and it rides
+      // along with the chart forever. A real run shipped a Line chart whose
+      // group held 37 shapes — 36 of them the chart, one a NOT COMPLETE stripe.
+      const items = shapes.items.filter((s) => (s as unknown as { name?: string }).name !== NOT_COMPLETE_NAME);
+      if (items.length < 2) return false;
+      let group: PowerPoint.Shape;
+      try {
+        group = shapes.addGroup(items);
+      } catch {
+        trace("group", "the host refused addGroup", { slideIndex, shapes: items.length });
+        return false;
+      }
+      group.name = GROUP_NAME;
+      const canTag = supports("1.3") && !!tagData;
+      if (canTag) {
+        group.tags.add(CHART_TAG, tagData);
+        // load left/top to write the CHART_ORIGIN_TAG below.
+        group.load("id,left,top");
+      }
+      try {
+        await context.sync();
+      } catch {
+        // Group did not commit (host refused the addGroup) — leave the slide
+        // with its loose shapes. Caller's `grouped` stays false.
+        return false;
+      }
+      if (canTag) {
+        group.tags.add(CHART_ORIGIN_TAG, JSON.stringify([origin.left, origin.top, group.left, group.top]));
+        try {
+          await context.sync();
+        } catch {
+          /* origin tag didn't land — chart is grouped and re-editable, drag
+           * behavior degrades gracefully to updating without an anchor. */
+        }
+      }
+      return true;
+    });
+  } catch {
+    return false;
+  }
+}
