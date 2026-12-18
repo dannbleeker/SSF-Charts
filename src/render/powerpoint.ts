@@ -14214,6 +14214,13 @@ export function keepResizedSize(
   }
 }
 
+/** A bounded sync, its milliseconds pushed onto `into`: the in-place update's `syncMs`. */
+async function timedSync(context: PowerPoint.RequestContext, what: string, into: number[]): Promise<void> {
+  const at = Date.now();
+  await boundedSync(context, what);
+  into.push(Date.now() - at);
+}
+
 async function tryInPlaceUpdate(
   context: PowerPoint.RequestContext,
   entry: {
@@ -14286,7 +14293,7 @@ async function tryInPlaceUpdate(
   // the fix is elsewhere. Proposing either from the mean would be the defect
   // this file keeps recording: a number asserted about a population it does
   // not describe.
-  const syncMs = [];
+  const syncMs: number[] = [];
   // AND THE CONTEXT'S WEAR, which is a real number again as of this commit.
   //
   // It was removed one commit ago for reading 0 on every chart of a 37-second
@@ -14516,21 +14523,32 @@ async function tryInPlaceUpdate(
     // shapes and draws the whole chart again. Nothing has been deleted at this
     // point, which is the same reason the whole attempt is made before the
     // delete rather than after it.
+    //
+    // THE TAGS RIDE THE LAST CHUNK when nothing is read back after them (the corner
+    // cannot have moved, so `cornerMayMove` is false): they are queued behind that
+    // chunk's writes in the same sync, one sync fewer per retitle or recolour. That
+    // leans on the host running a batch's commands IN ORDER, so a write that fails
+    // stops the tags queued after it and the redraw below starts clean. Unverified on
+    // a real host (no round has been run); the fake applies commands as they are
+    // queued and cannot show it.
+    const tagsRideLast = !cornerMayMove && plan.changed.length > 0;
+    const tagData = it.opts.tagData;
+    const queueTags = () => {
+      old.tags.add(CHART_TAG, tagData);
+      old.tags.add(CHART_SCENE_TAG, sceneFingerprint(it.scene));
+      applyAltText(old, opts);
+    };
     for (let i = 0; i < plan.changed.length; i += IN_PLACE_WRITES_PER_SYNC) {
       for (let k = i; k < Math.min(i + IN_PLACE_WRITES_PER_SYNC, plan.changed.length); k++)
         applyNodeInPlace(shapes[plan.changed[k]], it.scene.nodes[plan.changed[k]], dx, dy, opts, plan.parts[k]);
+      if (tagsRideLast && i + IN_PLACE_WRITES_PER_SYNC >= plan.changed.length) queueTags();
       syncsHere++;
-      {
-        const at = Date.now();
-        await boundedSync(context, "updating the shapes a chart actually changed");
-        syncMs.push(Date.now() - at);
-      }
+      await timedSync(context, "updating the shapes a chart actually changed", syncMs);
     }
-    // The tags LAST, and in their own sync. They are what makes the chart
-    // re-editable, so committing them before the shapes they describe would
-    // leave a chart whose config claims an edit its shapes have not taken.
-    old.tags.add(CHART_TAG, it.opts.tagData);
-    old.tags.add(CHART_SCENE_TAG, sceneFingerprint(it.scene));
+    // The tags LAST: after the shapes they describe, in their own sync, or (see
+    // `tagsRideLast`) queued behind the last chunk's writes. They are what makes the
+    // chart re-editable, so committing them before those shapes would leave a chart
+    // whose config claims an edit its shapes have not taken.
     // THE ALT TEXT IS PART OF WHAT THE EDIT CHANGED, and neither the differ nor
     // the fingerprint can say so: `Scene.title` and `Scene.desc` are not nodes.
     // A retitle or a renamed category is a correct in-place write that left the
@@ -14538,15 +14556,13 @@ async function tryInPlaceUpdate(
     // the redraw route rewrites both. Unconditional, as the redraw is, and queued
     // after the tags. Gated and wrapped inside `applyAltText`, for the reason
     // given there.
-    applyAltText(old, opts);
+    if (!tagsRideLast) queueTags();
     // Read in THIS sync, which runs after every geometry write has committed, so
     // the group's box is the one the edit left rather than the one before it.
     if (cornerMayMove) old.load("left,top");
-    syncsHere++;
-    {
-      const at = Date.now();
-      await boundedSync(context, "writing the chart's tags after an in-place update");
-      syncMs.push(Date.now() - at);
+    if (!tagsRideLast) {
+      syncsHere++;
+      await timedSync(context, "writing the chart's tags after an in-place update", syncMs);
     }
     if (cornerMayMove) {
       const moved = cornerAfterEdit(it.target, old, dx, dy);
@@ -14561,11 +14577,7 @@ async function tryInPlaceUpdate(
         // config and fingerprint, for the reason they are after the shapes.
         old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([dx, dy, moved.left, moved.top]));
         syncsHere++;
-        {
-          const at = Date.now();
-          await boundedSync(context, "writing the chart's origin tag after an in-place update");
-          syncMs.push(Date.now() - at);
-        }
+        await timedSync(context, "writing the chart's origin tag after an in-place update", syncMs);
         landed = moved;
       }
     }
@@ -14644,9 +14656,9 @@ async function tryInPlaceUpdate(
     // Counted locally as well, so a future blindness in the WeakMap shows up as
     // a DISAGREEMENT between the two rather than as a quiet zero.
     contextSyncs: syncsAtStart,
-    // In order. The last one is always a tag write — the config's, or the origin
-    // tag's when the edit moved the chart's corner — and the ones before it are
-    // the shape writes, `IN_PLACE_WRITES_PER_SYNC` at a time.
+    // In order. The last one carries the tags — the config's, or the origin tag's
+    // when the edit moved the chart's corner; with `tagsRideLast` it is the last
+    // shape chunk — and the ones before it are the shape writes, `IN_PLACE_WRITES_PER_SYNC` at a time.
     syncMs,
     // WHAT THE SHAPES WERE ASKED BEFORE ANYTHING WAS WRITTEN. `checkShapesAgainstScene`
     // returns no disagreement both when every shape agreed and when the host
