@@ -45,9 +45,8 @@ import {
   refusedClaims,
   type SlideSnapshot,
 } from "../core/reconcile";
-import type { ChartConfig } from "../core/types";
-import { buildDeckBase64 } from "./pptx-deck";
 import { buildChart, clampDim } from "../core/chart";
+import type { ChartConfig } from "../core/types";
 import { DECK_STYLE_NS, type DeckStyle, isEmptyStyle, styleFromXml, styleToXml } from "../core/deck-style";
 import {
   type EditTarget,
@@ -64,7 +63,6 @@ import {
   hostFriction,
   hostFrictionCounts,
   replacedShapeCount,
-  shapesDrawnOn,
   slideKeyFor,
   slidesWithALostChart,
   wreck,
@@ -78,9 +76,7 @@ import {
   deleteSlideById,
   getTargetSlide,
   lastAddsLost,
-  masterCount,
   resetAddsLost,
-  settledSlideCount,
   slideCount,
   slideIds,
   slideShapeCounts,
@@ -96,10 +92,7 @@ import {
   lastLateSync,
   lastLateSyncOwner,
   lastLateSyncSeq,
-  RASTERISE_OP,
   waitForLateSync,
-  withTimeout,
-  withTimeoutOrVerify,
 } from "./host-deadline";
 import {
   CHART_ORIGIN_TAG,
@@ -122,10 +115,8 @@ import {
   supports,
 } from "./host-support";
 import {
-  BATCH_TIMEOUT_MS,
   COUNT_SETTLE_MS,
   deckStyleTimeoutMs,
-  rasteriseTimeoutMs,
   READBACK_PAGE,
   READBACK_TIMEOUT_MS,
   SELECTION_TIMEOUT_MS,
@@ -232,6 +223,15 @@ export {
   canWatchSelection,
   isPowerPointHost,
 } from "./host-support";
+export { _setRasterGapForTest, rasterGap, slideImageBase64, slideShots } from "./slide-image";
+export type { SlideShot } from "./slide-image";
+export {
+  _setDeckInsertPerSlideForTest,
+  chartOnItsOwnSlideAsFile,
+  insertSlidesFromPptx,
+  replaceSlideWithDeck,
+} from "./pptx-insert";
+export type { SwapOutcome } from "./pptx-insert";
 export {
   showSlide,
   awaitSelectedChart,
@@ -245,6 +245,7 @@ export type { SelectionWait, LadderRung } from "./selection";
 export { _lateSlideExportForTest, _resetSlideSizeCache, slideSize } from "./slide-size";
 export type { SlideSizeSource, SlideSize } from "./slide-size";
 export { OFFSCREEN_BATCH, SHAPES_PER_SYNC, needsPreGroupRefresh } from "./render-shapes";
+export { shapeGeometryByName, slideShapeList, slideShapeNames, slideHoldsOnlyChart } from "./slide-shapes";
 export { applyNodeInPlace } from "./shape-draw";
 
 export async function insertSceneIntoSlide(
@@ -4483,60 +4484,6 @@ export function _setBlankReReadDelayForTest(ms: number): void {
 }
 
 /**
- * How long to leave the host alone after a structural change to the deck.
- *
- * THE CITATION THAT STOOD HERE HAS BEEN CORRECTED THREE WAYS, 2026-09-07, and
- * what it justifies is now weaker than it read.
- *
- * It said: the only workaround anyone has for office-js#5022 — `context.sync()`
- * running forever after add → delete → re-read — is a pause, quoting the
- * reporter's *"I had better result by adding a timer of 1-2 seconds between the
- * `shape.delete()` and the next `await context.sync()`"*, and adding that
- * Microsoft "has it under investigation and has offered nothing else".
- *
- * 1. **The quote stops one sentence early.** The reporter's next words are *"But
- *    sometimes it still struggling and never finish."* A workaround its own
- *    author says still hangs is not the cheapest known answer.
- * 2. **#5022 is closed, and not by a fix.** Closed as completed 2024-11-18,
- *    five hours after the reporter self-diagnosed: *"I forgot an effect that
- *    occur everytime an element is selected and that use PowerPoint.run &&
- *    context.sync. So everytime my code created a Shape, Powerpoint select it
- *    and a parallel sync occured. By removing this effect everything work
- *    well."* The bug was a second `PowerPoint.run` racing the first. So the
- *    issue is not evidence of a host defect at all — and `issue-status.mjs`
- *    reporting it as FIXED UPSTREAM is its own kind of wrong: nothing was
- *    fixed, the report was withdrawn.
- * 3. **This add-in already prevents that cause.** `onSelectionChanged` returns
- *    early while `hostBusy()` and replays the last event afterwards, which is
- *    exactly the guard the reporter was missing.
- *
- * AND THE PROBE BUILT TO WATCH FOR THE SYMPTOM HAS NEVER SEEN IT.
- * `picture-then-shape-read` drives add-picture-then-re-read every round and
- * answers `silent` on a hang. Across 401 rounds:
- *
- *     327  unreadable      the load did not land — office-js#6363's signature
- *      47  yes             the re-read answered
- *      23  threw
- *       4  no-scratch-slide
- *       0  silent          the hang this constant is paid against
- *
- * So the second is spent on a failure this host has not once produced, while the
- * failure it does produce is a different one that a pause is not the remedy for.
- *
- * LEFT AT ONE SECOND ANYWAY, deliberately. It is spent only where two
- * structural changes meet back to back, nothing here measures what removing it
- * would do, and a cost removed on the strength of a corrected citation is
- * exactly as unevidenced as a cost kept on one. This wants a pair of rounds at
- * `SETTLE_MS = 0`, not an edit made while reading a GitHub thread.
- */
-const SETTLE_MS = 1_000;
-
-/** Leave the host alone for a moment. See `SETTLE_MS`. */
-function settle(): Promise<void> {
-  return SETTLE_MS > 0 ? new Promise((r) => setTimeout(r, SETTLE_MS)) : Promise.resolve();
-}
-
-/**
  * The gap before rasterising a slide that was JUST rasterised.
  *
  * THE ONE FAULT BEHIND EVERY BLIND VISIBILITY GATE. Across 104 archived rounds
@@ -4582,18 +4529,6 @@ function settle(): Promise<void> {
  * so.
  */
 const IN_PLACE_WRITES_PER_SYNC = 6;
-
-let RASTER_GAP_MS = 3_000;
-
-/** Test-only: a suite cannot spend three real seconds proving a gap exists. */
-export function _setRasterGapForTest(ms: number): void {
-  RASTER_GAP_MS = ms;
-}
-
-/** Leave the rasteriser alone before asking it for the same slide again. */
-export function rasterGap(): Promise<void> {
-  return RASTER_GAP_MS > 0 ? new Promise((r) => setTimeout(r, RASTER_GAP_MS)) : Promise.resolve();
-}
 
 /**
  * How long to wait before asking a slide for its shapes a SECOND time, when the
@@ -5485,346 +5420,6 @@ export async function reconcileDeck(
 }
 
 /**
- * How long one deck insert may take before the host counts as stalled. Scales
- * with the deck, because unlike a shape batch this call's size is not capped —
- * handing over 40 slides is legitimately more work than handing over one.
- */
-/** Allowance per slide in a one-call deck insert. See `DECK_INSERT_TIMEOUT_MS`. */
-let DECK_INSERT_PER_SLIDE_MS = 5_000;
-
-/** Test-only: a suite cannot spend five seconds per slide finding out. */
-export function _setDeckInsertPerSlideForTest(ms: number): void {
-  DECK_INSERT_PER_SLIDE_MS = ms;
-}
-
-const DECK_INSERT_TIMEOUT_MS = (slides: number): number =>
-  Math.max(BATCH_TIMEOUT_MS, slides * DECK_INSERT_PER_SLIDE_MS);
-
-/**
- * Put one chart on a slide of its own by handing PowerPoint a generated file.
- *
- * Returns how many slides the deck actually GAINED — from a before-and-after
- * count inside `insertSlidesFromPptx`, not from the call failing to throw,
- * because a host that drops the call reports no error. Anything other than
- * exactly 1 means the chart is not where it was meant to be and the caller
- * must fall back.
- *
- * WHY THIS IS A FUNCTION RATHER THAN THE BODY OF AN `if`. It is the only
- * user-facing insert path in this pane that no round can reach: it lives
- * behind a button in `offerNativeInsteadOfPicture`, and the self-test cannot
- * press buttons. Extracted so a scenario can drive THE SHIPPED CODE instead of
- * a copy of it — this project has been caught four times by a double that
- * could not fail the way the real thing fails, and a re-implementation in the
- * self-test would have been the fifth.
- *
- * Swallows its own errors on purpose: every failure here is a fallback, and
- * the caller's floor is the picture. The reason still reaches the console.
- */
-export async function chartOnItsOwnSlideAsFile(scene: Scene, cfg: ChartConfig): Promise<number> {
-  try {
-    const built = await buildDeckBase64(
-      [{ scene, title: cfg.title ?? "Chart", configJson: JSON.stringify(cfg) }],
-      await slideSize(),
-    );
-    return await insertSlidesFromPptx(built.base64, 1);
-  } catch (err) {
-    console.warn("SSF Charts: the generated slide failed — falling back to a picture", err);
-    return 0;
-  }
-}
-/**
- * Insert a whole .pptx and return how many slides the deck actually gained.
- *
- * The count is measured, not assumed: a settled `getCount()` before and after,
- * in their own contexts, for the same reason `addSlides` does it — a host that
- * silently drops the call reports no error, and the delta is the only evidence
- * either way. `expectedSlides` only sizes the timeout.
- *
- * `formatting` defaults to keeping the source's own formatting: SSF Charts
- * writes explicit colours and fonts on every shape, so adopting the
- * destination theme would override deliberate choices rather than harmonise
- * them.
- */
-export async function insertSlidesFromPptx(
-  base64: string,
-  expectedSlides: number,
-  formatting: "KeepSourceFormatting" | "UseDestinationTheme" = "KeepSourceFormatting",
-): Promise<number> {
-  const before = await slideCount();
-  await withTimeoutOrVerify(
-    ppRun(async (context) => {
-      const presentation = context.presentation as unknown as {
-        insertSlidesFromBase64(b64: string, opts?: { formatting?: string; targetSlideId?: string }): void;
-      };
-      if (typeof presentation.insertSlidesFromBase64 !== "function") {
-        throw new Error("this host has no insertSlidesFromBase64");
-      }
-      // APPEND. Without a target the host inserts at the FRONT of the deck,
-      // which is not where a demo deck belongs and quietly breaks anything
-      // that reasons about "the slides this run added" by position — the first
-      // real run put 37 generated slides ahead of the user's own title slide.
-      let targetSlideId: string | undefined;
-      try {
-        const last = context.presentation.slides.getItemAt(before - 1);
-        last.load("id");
-        await context.sync();
-        targetSlideId = last.id;
-      } catch {
-        /* empty deck, or a host that will not name the slide — front it is */
-      }
-      presentation.insertSlidesFromBase64(base64, targetSlideId ? { formatting, targetSlideId } : { formatting });
-      await context.sync();
-    }),
-    DECK_INSERT_TIMEOUT_MS(expectedSlides),
-    `inserting ${expectedSlides} slide(s) from a generated deck`,
-  );
-  // SETTLED, because a raw count here reports slides that landed as slides that
-  // did not. `settledSlideCount` was written for this host behaviour and its
-  // docstring cites round 297 — an insert on this very path reporting
-  // `landed: 0` for two slides that were on the deck — and then this call was
-  // left reading `slideCount()` anyway.
-  //
-  // The archive shows what that costs, and it is not a cosmetic number. Four
-  // rounds — 148, 315, 375 and 422 — trace `landed: 0` here, the scenario
-  // `insert on top of an earlier run` failing with a GeneralException, and then
-  // the NEXT scenario's insert of two slides measuring `landed: 4`. Those two
-  // extra slides are the ones this call had just said did not arrive. Four of
-  // 1,641 traced inserts, and 4 of the 4 GeneralException failures that
-  // scenario has ever had.
-  //
-  // It also settles the question the other way. A retry on this path was staged
-  // on those same four rounds, read as "the insert failed and the next attempt
-  // passed". It did not fail: a retry would have handed the host a second copy
-  // of a deck already on the slide, and the `landed: 4` reading is what a
-  // duplicate looks like. The change was dropped.
-  //
-  // Costs nothing when the count is honest — the re-read is conditional on it
-  // being short. `before` unread stays unread: NaN is not >= anything, so this
-  // re-reads once and still returns a number the caller can see is not one,
-  // which is what `slideCount` refuses a default for in the first place.
-  const after = await settledSlideCount(before + expectedSlides);
-  trace("insert", "handed the host a generated deck", {
-    expectedSlides,
-    landed: after - before,
-    base64Bytes: base64.length,
-    formatting,
-    // DID THE FILE BRING ITS OWN MASTER IN WITH IT?
-    //
-    // A generated .pptx carries `ppt/slideMasters/slideMaster1.xml` and a
-    // `theme1.xml` of its own — measured, not assumed — and this call defaults
-    // to `KeepSourceFormatting`. If PowerPoint imported that master, every
-    // insert would push a deck one master further from the template its owner
-    // chose, and a two-master deck is the state that crashed 90-100% of this
-    // archive's rounds until 2026-09-04.
-    //
-    // Read here rather than hoped for. The archive answers this only by
-    // accident, when a later slide add happens to log a master count: on the
-    // two-master deck it stayed at 2 across rounds 377 and 378 (n=3 after the
-    // last insert, against 35-37 before), and on the ONE-master deck no such
-    // reading has ever landed after an insert at all. 1 becoming 2 is exactly
-    // the case a customer with a clean template would meet, and it is the one
-    // the archive cannot currently see.
-    mastersAfter: await masterCount(),
-  });
-  return after - before;
-}
-
-/**
- * A PNG of one slide, as the host itself draws it.
- *
- * `Slide.getImageAsBase64` is PowerPointApi **1.8**. This is the only way an
- * add-in can see its own output: every other check in this file counts shapes
- * and reads tags, which says a chart was CONSTRUCTED and says nothing about
- * whether anything is visible. A chart drawn entirely in white, or off the
- * slide, or with every shape at zero size, passes every structural assertion
- * this project has.
- *
- * Undefined rather than throwing on any host that will not do it — the caller
- * reports that as skipped, which is a different answer from a failure.
- */
-export async function slideImageBase64(
-  slideId: string,
-  width?: number,
-  /**
-   * WHICH RASTERISE THIS IS, because every stall in the archive used to say the
-   * same thing and it was not enough.
-   *
-   * AND NAMING THEM HAD A COST NOBODY PRICED — read this before adding another
-   * label. Two consumers identified a rasterise by testing `/rasteris/i`
-   * against this very string, so giving each call site its own name broke both,
-   * silently: `chartIsVisible` stopped being able to say WHY it had gone blind,
-   * and `poolEveryDraw` began filing draws that followed a visibility render
-   * under "anything else" — in the pooled answer to "does a rasterise poison
-   * the next draw". Round 113 is the first archived proof of the first one.
-   * That is why `RASTERISE_OP` now travels beside the label: prose for people,
-   * a token for code. A new label is free; a new consumer matching on prose is
-   * not.
-   *
-   * All 34 rasterise stalls across the first 86 rounds traced `what: "rasterising a slide"`
-   * — one generic label for five different call sites. The strong claim that
-   * every stall lands on the visibility control (the same slide rendered twice,
-   * back to back) is an INFERENCE from ordering, and the trace cannot confirm
-   * or refute it. That is the whole diagnosis resting on something no round file
-   * can be asked about.
-   *
-   * A caller that names itself makes the next stall say where it happened.
-   */
-  label = "rasterising a slide",
-): Promise<string | undefined> {
-  if (!supports("1.8")) {
-    trace("host", "no rasteriser on this host", { slideId, need: "PowerPointApi 1.8" });
-    return undefined;
-  }
-  try {
-    return await ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemOrNullObject(slideId);
-      queueNullCheck(slide);
-      await context.sync();
-      if (!isLive(slide)) {
-        trace("host", "cannot rasterise: the host would not resolve the slide", { slideId });
-        return undefined;
-      }
-      // Rasterise through a FRESH handle, never the one just resolved.
-      //
-      // Resolving a `getItemOrNullObject` proxy is what makes Office.js rewrite
-      // its object path to `getItem(id)`, and a freshly-added slide's id does
-      // not round-trip through `getItem` on the web — the same trap `SlideThunk`
-      // exists for. It cost the last scenario of a real self-test run: the
-      // visibility check adds a scratch slide, rasterises it, and PowerPoint on
-      // the web answered "GeneralException | errorLocation: SlideCollection.-
-      // getItem | statement: var slide = slides.getItem(...); slide.getImageAs-
-      // Base64(...)" — the liveness check above having passed a moment earlier
-      // on the very same id, through the very same proxy.
-      const img = (
-        context.presentation.slides.getItemOrNullObject(slideId) as unknown as {
-          getImageAsBase64(options?: { width?: number }): { value: string };
-        }
-      ).getImageAsBase64(width ? { width } : undefined);
-      // Bounded, and this is the one that most needed it: rasterising a whole
-      // slide is the heaviest single call the add-in makes, it is brand new, and
-      // it had no deadline and no stop check. A self-test that wedges here
-      // cannot be cancelled and cannot be timed out — which is exactly what a
-      // real host did at 1819 seconds.
-      // HOW LONG A SUCCESSFUL ONE TAKES, which this archive has never recorded.
-      //
-      // 35 rasterise STALLS are on record across 86 rounds, every one burning the
-      // full 20s budget, and not a single successful duration — so the budget
-      // cannot be sized from evidence, only from harm. That is the same position
-      // the deck-style timeout was in, and the answer there was to measure first
-      // and tune second.
-      //
-      // It matters because the visibility gate is blind in more than half of all
-      // rounds waiting on a call that never answers. Knowing whether a good
-      // rasterise costs 200ms or 8s is the difference between "cut the budget"
-      // and "leave it alone".
-      const rasterFrom = Date.now();
-      // `RASTERISE_OP` is what makes a stall here identifiable WITHOUT reading
-      // `label`. Every caller names itself now, so the labels are all different
-      // and no regex over them is stable. See `StallContext.op`.
-      await step(label, () => withTimeout(context.sync(), rasteriseTimeoutMs(), label, RASTERISE_OP));
-      const v = loadedValue(() => img.value);
-      if (typeof v === "string" && v.length) {
-        trace("host", "rasterised a slide", {
-          slideId,
-          label,
-          op: RASTERISE_OP,
-          ms: Date.now() - rasterFrom,
-          bytes: v.length,
-          width,
-        });
-        return v;
-      }
-      // Took the call, raised nothing, produced nothing.
-      //
-      // The quietest of the four ways this returns undefined, and the one that
-      // had no line at all. A real run's visibility scenario went straight from
-      // "rasterising the empty slide" to "removing the scratch slide" with
-      // nothing in between — a skipped verdict whose reason existed nowhere.
-      // The round before, the same call at least said `GeneralException`; the
-      // fresh handle stopped it throwing without making it work, and traded a
-      // loud wrong answer for a silent one. Both are failures; only one can be
-      // diagnosed.
-      trace("host", "the host took the rasterise and returned nothing", {
-        slideId,
-        width,
-        read: typeof v,
-      });
-      return undefined;
-    });
-  } catch (err) {
-    trace("host", "rasterising a slide threw", { slideId, error: errorText(err) });
-    return undefined;
-  }
-}
-
-/**
- * One slide's picture, or the reason there isn't one — for every id asked about.
- *
- * Never a shorter array than it was given. A run that comes back with four
- * pictures for six slides leaves the reader guessing which two are missing and
- * why, and "the host has no rasteriser" and "that slide would not resolve" are
- * different findings that a gap in an array cannot tell apart.
- */
-export interface SlideShot {
-  slideId: string;
-  /** Base64 PNG, absent when the host would not produce one. */
-  png?: string;
-}
-
-/**
- * Ask the host to draw the slides a diagnostic round touched.
- *
- * The point is to stop asking a person to take screenshots. Several real bugs
- * this project has fixed were visible only in a picture — a chart drawn where
- * nothing else could see it, a slide that ended up blank, 41 shapes that became
- * 79 — and every one of them cost a round trip because the run log carried
- * counts and the screenshot lived in a different message.
- *
- * Bounded three ways, because it is the heaviest call the add-in makes and this
- * is a diagnostic, not a feature: a cap on how many slides, a width, and
- * `slideImageBase64`'s own deadline per slide. Over the cap, the EXTRA IDS ARE
- * STILL RETURNED, without pictures and marked — a capped run that silently
- * showed the first twelve of twenty would read as a deck of twelve.
- */
-export async function slideShots(
-  slideIds: string[],
-  opts: { max?: number; width?: number } = {},
-): Promise<SlideShot[]> {
-  const max = opts.max ?? 12;
-  const out: SlideShot[] = [];
-  // Three different reasons a slide comes back without a picture, counted
-  // apart. They used to share one line — `slides the host would not draw
-  // {asked: 22, drew: 12, max: 12}` — which reads as a host refusing ten
-  // slides, and every real round said exactly that while the host had refused
-  // nothing at all: ten slides were over OUR cap and never asked about. That is
-  // the same "never asked looks like answered no" mistake the contract gate
-  // used to make, in the message a reader reaches for first.
-  let overCap = 0;
-  let stopped = 0;
-  for (const slideId of slideIds) {
-    if (out.length >= max) {
-      overCap++;
-      out.push({ slideId });
-      continue;
-    }
-    if (isStopRequested()) {
-      stopped++;
-      out.push({ slideId });
-      continue;
-    }
-    const png = await slideImageBase64(slideId, opts.width ?? 480, "an end-of-round slide shot");
-    if (!png) out.push({ slideId });
-    else out.push({ slideId, png });
-  }
-  const drew = out.filter((s) => s.png).length;
-  const refused = out.length - drew - overCap - stopped;
-  if (refused > 0) trace("host", "slides the host would not draw", { asked: out.length, drew, refused });
-  if (overCap > 0 || stopped > 0)
-    trace("host", "slides never asked about", { asked: out.length, drew, overCap, stopped, max });
-  return out;
-}
-
-/**
  * How long one demo item may take before the run stops trusting the host.
  *
  * Healthy items in this project's real runs land in 2-9 seconds. Sick ones
@@ -5832,392 +5427,6 @@ export async function slideShots(
  * is genuinely struggling rather than on one that is merely busy.
  */
 const SICK_ITEM_MS = 30_000;
-
-/**
- * The names of every shape on a slide, or `null` when the host would not say.
- *
- * Two answers, kept apart on purpose. "The slide holds these shapes" and "the
- * host did not answer for this slide's shapes" are different facts, and this
- * host produces the second constantly — the shape collection is the one thing
- * PowerPoint on the web reliably refuses (`the re-read before grouping came
- * back empty drew=24`), while the slide itself answers fine. A caller that
- * collapses them into a list reads a refusal as an empty slide.
- *
- * `null` covers all of it: the slide would not resolve, the collection did not
- * load, or the list could not be corroborated against the slide's own count.
- * That last one is what catches a collection answering SHORT without throwing
- * — observed on a stalled host as `shapesExpected=19 shapesSeen=15`, and
- * indistinguishable by name alone from a slide that really is that bare.
- * `getCount` is a scalar rather than a load, so it does not count against the
- * >50-item load ceiling (office-js#4272); it can throw outright on a host that
- * does not offer it, which costs the corroboration and nothing else.
- */
-/**
- * A named shape's geometry AS THE HOST HOLDS IT, rotation included.
- *
- * Written for one question nobody could answer after 333 rounds: when this host
- * is handed a rotated shape, does `left`/`top` mean the box BEFORE rotation —
- * which is what this renderer assumes everywhere — or the bounding box after it?
- *
- * It matters far past a diagnostic. `addSegment` draws a solid diagonal as a
- * rectangle of the segment's LENGTH, placed at the midpoint and then rotated;
- * `arrowheadBox` offsets its box on the same assumption. If the host means the
- * rotated box, every diagonal in every line, scatter, radar and violin chart is
- * placed wrong — and no round could ever have seen it, because the harness draws
- * only `clustered`, whose one line node is the horizontal baseline.
- *
- * `rotation` is itself PowerPointApi 1.10, so it is loaded in its own try: a
- * host that lacks it must still answer the geometry rather than failing the
- * whole read.
- */
-export async function shapeGeometryByName(
-  slideId: string,
-  match: (name: string) => boolean,
-): Promise<
-  { name: string; left: number; top: number; width: number; height: number; rotation: number | null }[] | null
-> {
-  try {
-    return await ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemOrNullObject(slideId);
-      slide.load("id");
-      await context.sync();
-      if (!isLive(slide)) return null;
-      // `items/type` alongside the geometry, because the shapes worth measuring
-      // are usually not on the slide — see the descent below.
-      slide.shapes.load("items/name,items/left,items/top,items/width,items/height,items/type");
-      // Separate load, separate failure: on a host below 1.10 asking for
-      // `rotation` can reject the sync it rides in, and the geometry is the
-      // half worth having either way.
-      let rotated = true;
-      try {
-        slide.shapes.load("items/rotation");
-      } catch {
-        rotated = false;
-      }
-      await context.sync();
-      const items = loadedItems(slide.shapes);
-      if (!items) return null;
-      const read = (s: PowerPoint.Shape) => ({
-        name: String(loadedValue(() => (s as unknown as { name: string }).name) ?? ""),
-        left: Number(loadedValue(() => s.left)),
-        top: Number(loadedValue(() => s.top)),
-        width: Number(loadedValue(() => s.width)),
-        height: Number(loadedValue(() => s.height)),
-        rotation: rotated ? (loadedValue(() => (s as unknown as { rotation: number }).rotation) ?? null) : null,
-      });
-      const keep = (g: { name: string; left: number; top: number; width: number; height: number }) =>
-        match(g.name) && [g.left, g.top, g.width, g.height].every((n) => Number.isFinite(n));
-      const top = items.map(read).filter(keep);
-      if (top.length) return top;
-
-      /**
-       * NOTHING ON THE SLIDE MATCHED, WHICH IS THE NORMAL CASE FOR A CHART.
-       *
-       * `insertSceneIntoSlide` groups what it draws, so a slide holding six
-       * charts lists six shapes, all called `PowerChart`, and not one of the
-       * parts. Round 334 and 335 both skipped `where a rotated shape lands` on
-       * exactly this — "the host would not report the line segments' geometry"
-       * — when the host had reported everything it was asked for and the
-       * segments were simply never in the collection.
-       *
-       * ONLY ON SHAPES THE HOST CALLS A GROUP. `Shape.group` on anything else
-       * returns GeneralException and POISONS THE SYNC it was queued in;
-       * `queueGroupMembers` carries the archive's count of that — 76 times
-       * across 38 rounds. Case-folded because `PowerPoint.ShapeType` spells it
-       * `group`, the same fold `contentShapes` needs.
-       */
-      if (!supports("1.8")) return [];
-      const groups = items.filter(
-        (s) => String(loadedValue(() => (s as unknown as { type?: string }).type) ?? "").toLowerCase() === "group",
-      );
-      if (!groups.length) return [];
-      const collections: PowerPoint.ShapeScopedCollection[] = [];
-      for (const g of groups) {
-        try {
-          const members = (g as unknown as { group?: { shapes?: PowerPoint.ShapeScopedCollection } }).group?.shapes;
-          if (!members) continue;
-          members.load("items/name,items/left,items/top,items/width,items/height");
-          if (rotated) {
-            try {
-              members.load("items/rotation");
-            } catch {
-              /* the geometry is still worth having — see above */
-            }
-          }
-          collections.push(members);
-        } catch {
-          // One group refusing is not the others refusing, and it must not cost
-          // the whole reading.
-        }
-      }
-      // No early return on an empty `collections`: the loop below produces an
-      // empty reading from it anyway, and the sync costs nothing when nothing
-      // was queued. A guard that only restates what the code already does is a
-      // branch to keep honest for no gain.
-      await context.sync();
-      const inner: ReturnType<typeof read>[] = [];
-      for (const c of collections) {
-        const members = loadedItems(c as unknown as PowerPoint.ShapeCollection);
-        if (!members) continue;
-        for (const m of members) {
-          const g = read(m);
-          if (keep(g)) inner.push(g);
-        }
-      }
-      return inner;
-    });
-  } catch {
-    return null;
-  }
-}
-
-export async function slideShapeList(slideId: string): Promise<{ id: string; name: string }[] | null> {
-  try {
-    return await ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemOrNullObject(slideId);
-      slide.load("id");
-      await context.sync();
-      if (!isLive(slide)) return null;
-      slide.shapes.load("items/id,items/name");
-      let count: { value: number } | undefined;
-      try {
-        count = slide.shapes.getCount();
-      } catch {
-        count = undefined;
-      }
-      await context.sync();
-      const items = loadedItems(slide.shapes);
-      if (!items) return null;
-      const read = items.map((s) => ({
-        id: loadedValue(() => (s as unknown as { id: string }).id),
-        name: loadedValue(() => (s as unknown as { name: string }).name),
-      }));
-      const n = count ? loadedValue(() => count.value) : undefined;
-      if (typeof n !== "number" || n !== read.length) {
-        trace("insert", "the host would not corroborate a slide's shapes", { slideId, seen: read.length, count: n });
-        return null;
-      }
-      return read.map((s) => ({
-        id: typeof s.id === "string" ? s.id : "",
-        name: typeof s.name === "string" ? s.name : "",
-      }));
-    });
-  } catch {
-    return null;
-  }
-}
-
-/** The names alone, for callers that do not need to tell one shape from another. */
-export async function slideShapeNames(slideId: string): Promise<string[] | null> {
-  return (await slideShapeList(slideId))?.map((s) => s.name) ?? null;
-}
-
-/**
- * True when the slide holds ONE shape and that shape is an SSF Charts group —
- * i.e. replacing the whole slide loses nothing but the chart itself.
- *
- * The gate on `replaceSlideWithDeck`. A slide swap is the fastest possible
- * update (one host call instead of a redraw), but the new slide is a NEW
- * slide: speaker notes, transitions and anything else the old one carried do
- * not come with it. So it is only ever offered where there is demonstrably
- * nothing else to lose.
- *
- * An unreadable slide answers NO. This gate authorises DELETING the user's
- * slide — their logo, their title, their footnote, replaced by a generated one
- * that carries none of it and no speaker notes either — and it is consulted
- * only AFTER the host has already stalled, which is exactly when the shape
- * collection stops answering. It is the one gate in the file where being wrong
- * cannot be undone by anything but Ctrl-Z, so "I could not check" is not a
- * licence.
- *
- * An EMPTY slide counts — but only on a slide THIS RUN has not drawn on. The
- * question is "would replacing this slide lose anything the user put here", and
- * for a bare slide the answer is no; the gate used to insist on seeing exactly
- * one chart group, so the moment a failed redraw had deleted that group (and
- * its litter had been swept) the swap disqualified itself on the evidence of
- * its own damage, which left the one case this fallback exists for as the one
- * case it refused.
- *
- * The qualification is round `957aca0`, which broke the premise the empty case
- * rested on. `slideShapeNames` corroborates the collection against
- * `getCount()`, and that is what catches a hollow read — but on that round BOTH
- * answered zero for a slide holding a shape named `PowerChart`, so an empty
- * answer and an empty slide were byte-for-byte the same answer. The fake can
- * now produce it (`faults.slideReadsEmptyAfterPicture`) and no amount of
- * reading tells them apart.
- *
- * `shapesDrawnOn` is the one signal outside the collection, and it separates
- * them along the pathology's own documented line: this host does not list the
- * shapes A RUN JUST ADDED. So a zero on a slide this run has added shapes to is
- * not credible — it is the refusal, and believing it deletes the user's logo,
- * title and speaker notes for a slide that still holds them. A zero on a slide
- * this run never touched is credible, and that is exactly the case the empty
- * branch was added for: a chart whose delete landed and whose adds did not
- * leaves nothing drawn and nothing on the slide.
- *
- * Costs no host call — the count is bookkeeping this run already keeps.
- *
- * The count being NET is what keeps the fallback alive rather than merely
- * safe. `deleteShapesById` gives the slide's count back what it sweeps, and the
- * caller sweeps the stalled redraw's litter immediately before asking this
- * question — so a run that put shapes on the slide and took all of them off
- * again reads zero here and its empty read is believed, which is exactly the
- * "failed redraw, litter swept" case the empty branch was added for. A run
- * whose shapes are still sitting there unlisted reads non-zero and is refused.
- * Both halves come from the same subtraction.
- *
- * A LONE `PowerChart` IS THE CHART BEING UPDATED ONLY IF NONE WAS DESTROYED. The
- * single-group branch dates from before an update deleted its chart first, and
- * it never asked WHICH chart the one left was. It is asked after the failed
- * redraw's litter is swept, so on a slide that held charts A and B a failed
- * redraw of A leaves B alone — one group, or one picture, named `PowerChart` —
- * and the gate authorised replacing the slide with a generated one holding only
- * A. The user's note names notes, transitions and animation as the cost; a
- * second chart is not on the list. The slide cannot say which is which, so the
- * update's own record (`slidesWithALostChart`) decides: where a chart was
- * destroyed, whatever one is left is not it. The empty branch needs no such
- * record, because an empty slide has nothing else on it to lose.
- */
-export async function slideHoldsOnlyChart(slideId: string): Promise<boolean> {
-  const names = await slideShapeNames(slideId);
-  if (!names) return false;
-  if (names.length === 0) {
-    const drew = shapesDrawnOn(slideId);
-    if (drew > 0) {
-      trace("insert", "not offering the slide swap: the slide read EMPTY after this run drew on it", {
-        slideId,
-        drew,
-      });
-      return false;
-    }
-    return true;
-  }
-  if (names.length !== 1 || names[0] !== GROUP_NAME) return false;
-  if (slidesWithALostChart.has(slideId)) {
-    trace("insert", "not offering the slide swap: the chart being updated was destroyed, so the one left is another", {
-      slideId,
-    });
-    return false;
-  }
-  return true;
-}
-
-/**
- * Replace one slide with the single slide of a generated deck.
- *
- * Insert after the target, then delete the target — the order matters, since
- * deleting first would leave nothing to insert after and drop the new slide at
- * the front of the deck. Verified by slide count: the deck must end the same
- * size it started, or the swap half-happened and the caller is told so.
- *
- * Three outcomes, not two. "Nothing landed" and "the new slide landed but the
- * old one would not go" both used to answer `false`, and the caller treated
- * them identically — falling through to its picture fallback, which drew a
- * picture over the ORIGINAL chart while the new slide sat there holding the
- * same chart in native shapes. One stall, two charts, and a success message.
- * `duplicated` is that case named, so a caller can stop instead of making it
- * worse.
- */
-export type SwapOutcome = "swapped" | "failed" | "duplicated";
-
-export async function replaceSlideWithDeck(slideId: string, base64: string): Promise<SwapOutcome> {
-  const before = await slideCount();
-  try {
-    // Silence is not failure here — office-js#1650 is this exact call not
-    // answering while the slide lands anyway. The count check below is what
-    // decides, and it used to be unreachable on the runs that needed it most.
-    await withTimeoutOrVerify(
-      ppRun(async (context) => {
-        const presentation = context.presentation as unknown as {
-          insertSlidesFromBase64(b64: string, opts?: { formatting?: string; targetSlideId?: string }): void;
-        };
-        presentation.insertSlidesFromBase64(base64, {
-          formatting: "KeepSourceFormatting",
-          targetSlideId: slideId,
-        });
-        await context.sync();
-      }),
-      DECK_INSERT_TIMEOUT_MS(1),
-      "replacing a slide from a generated deck",
-    );
-  } catch {
-    return "failed";
-  }
-  // SETTLED, for the same reason `insertSlidesFromPptx` is: this host reports
-  // slides late, and the raw read there returned `landed: 0` for slides that
-  // were on the deck in rounds 148, 315, 375 and 422 — the same
-  // `insertSlidesFromBase64` call, on the same host. Here the consequence is
-  // worse than a wrong number: the swap returns "failed" BEFORE the delete, so
-  // the user is told nothing happened and left with the new slide and the
-  // original both sitting there.
-  //
-  // Said plainly, because the evidence is borrowed rather than direct: THIS
-  // PATH HAS NEVER RUN IN THE ARCHIVE — 0 trace events across 401 rounds — so
-  // no round has measured it and none will judge this. What carries the change
-  // is that the defect is proven on the same API call on the same host, and
-  // that the repair is an existing helper with the same semantics: it costs one
-  // settle when the count is short and nothing at all when it is not.
-  if ((await settledSlideCount(before + 1)) !== before + 1) return "failed";
-  // Let the host settle before deleting. office-js#5022's only known workaround
-  // is "a timer of 1-2 seconds between the shape.delete() and the next
-  // context.sync()", and this is the same shape of thing one step up: a
-  // structural change to the deck immediately after another one. A second is
-  // cheap against a swap that already costs several, and against the failure it
-  // avoids — a sync that never comes back and a duplicate slide left on screen.
-  await settle();
-  // Through `deleteSlideById`, which knows that a refused lookup is not a
-  // verdict.
-  //
-  // This used to open its own context, call `getItemOrNullObject(slideId)`, and
-  // throw "original slide is gone" the moment the flag was not `false` — on the
-  // very id `insertSlidesFromBase64` had just accepted as `targetSlideId`, with
-  // the count check above already proving the deck had grown by one. So the
-  // original was demonstrably still there, and the user was told to sort out two
-  // identical slides by hand. This host does exactly that: it resolved a slide's
-  // id once and refused it ever after, while still listing it among the deck's
-  // slides. `deleteSlideById` answers from that list and falls back to deleting
-  // by position, which is the whole reason it was written.
-  // TRACED, because the cost of this failing is a slide the USER has to deal
-  // with. It read `.catch(() => {})`: the replacement deck lands, the original
-  // stays, and the user is looking at two slides where they asked for one —
-  // which is the exact outcome the paragraph above says this function exists to
-  // avoid, reported nowhere.
-  //
-  // Swallowed rather than rethrown is still right. The replacement is already in
-  // the deck and the chart is already on it, so failing the whole insert over a
-  // leftover would trade a tidy deck for no chart at all. What was missing was
-  // the record, not a rethrow — an untraced leftover is one nobody can attribute
-  // later, which is how "the deck grew by two" becomes a mystery in the archive
-  // instead of a known cost of a known path.
-  await withTimeoutOrVerify(
-    deleteSlideById(slideId),
-    DECK_INSERT_TIMEOUT_MS(1),
-    "removing the slide a generated deck replaced",
-  ).catch((err: unknown) => {
-    trace("repair", "could not remove the slide a generated deck replaced", {
-      slideId,
-      error: errorText(err),
-    });
-  });
-  // NOT SETTLED, and the asymmetry is the reason rather than an oversight.
-  // `settledSlideCount` re-reads when the count is BELOW a floor, which is the
-  // shape of a late ADD. A late DELETE leaves the count too HIGH, so the helper
-  // would never fire on it, and the mirror of it does not exist. Building one
-  // for a path that has never run in 401 rounds would be a guess with no way to
-  // be judged; what this line can be wrong about is calling a swap that worked
-  // "duplicated", which is a wrong label on a deck the user can see, not a
-  // wrong action. Left as it is, said out loud.
-  //
-  // The deck's own answer, and now the only one — for the refusal case as much
-  // as for the success case. A delete whose sync went unanswered still lands
-  // often enough that reading the count is strictly better information than
-  // reading the promise, and the old code returned "duplicated" out of its catch
-  // WITHOUT re-counting, so a delete that did land was still reported as a
-  // duplicate.
-  if ((await slideCount()) === before) return "swapped";
-  trace("insert", "slide swap left the original behind", { slideId });
-  return "duplicated";
-}
 
 /**
  * Write the host's identity and capabilities into the trace.
