@@ -46,13 +46,34 @@ export function isDateFormat(code: unknown): boolean {
 export function formatPattern(code: unknown): string {
   const raw = typeof code === "string" ? code : "";
   if (!raw || raw === "General") return "";
-  return raw
-    .split(/"[^"]*"/)
-    .join("")
-    .replace(/\[(?:h+|m+|s+)\]/gi, "h")
-    .split(/\[[^\]]*\]/)
-    .join("")
-    .replace(/[\\_].?/g, "");
+  return withoutBrackets(
+    raw
+      .split(/"[^"]*"/)
+      .join("")
+      .replace(/\[(?:h+|m+|s+)\]/gi, "h"),
+  ).replace(/[\\_].?/g, "");
+}
+
+/**
+ * `text` with every `[...]` block removed: from a `[` to the first `]` after it.
+ *
+ * What `text.split(/\[[^\]]*\]/).join("")` does, minus its cost: a code made of
+ * unclosed `[` made that regex rescan to the end of the string from each one, a
+ * quadratic walk on a number format that arrives from a workbook. A `[` with no
+ * `]` after it means no later `[` has one either, so the rest is kept as it is.
+ */
+function withoutBrackets(text: string): string {
+  let out = "";
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf("[", at);
+    if (open < 0) break;
+    const close = text.indexOf("]", open + 1);
+    if (close < 0) break;
+    out += text.slice(at, open);
+    at = close + 1;
+  }
+  return out + text.slice(at);
 }
 
 /**
