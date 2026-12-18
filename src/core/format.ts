@@ -1,7 +1,7 @@
 import type { NumberFormat } from "./types";
 import { maxOf } from "./agg";
 
-export const DEFAULT_FORMAT: NumberFormat = { decimals: "auto" };
+const DEFAULT_FORMAT: NumberFormat = { decimals: "auto" };
 
 /**
  * Coerce a decimals count into the range `toFixed`/`Intl.NumberFormat` accept
@@ -258,7 +258,7 @@ export function formatPercent(v: number, decimals = 0, forceSign = false, locale
  * Below this share, a whole-percent label would print "0%" for a slice that is
  * drawn: half a percent rounds to zero.
  */
-export const ROUNDS_TO_ZERO_SHARE = 0.005;
+const ROUNDS_TO_ZERO_SHARE = 0.005;
 
 /**
  * The decimals a share's percent label needs, so a drawn slice never reads 0%.
