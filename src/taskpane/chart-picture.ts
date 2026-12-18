@@ -5,6 +5,7 @@ import type { Scene } from "../core/scene";
 import { estimateOfficeShapes } from "../core/scene";
 import { $ } from "./dom";
 import { t } from "./i18n";
+import { rasterSize } from "./raster-size";
 import { PICTURE_PREF_KEY, setNewChartPicturePref, state } from "./pane-state";
 
 /**
@@ -12,10 +13,6 @@ import { PICTURE_PREF_KEY, setNewChartPicturePref, state } from "./pane-state";
  * and deciding when it should: the browser rasteriser, its bounded wrapper, and
  * `chartPicture`, the one question every write path asks before it draws.
  */
-
-/** Oversample for rasterized output: 2× the scene's point size, i.e. 144 dpi.
- *  A point-for-pixel PNG looks fuzzy the moment a slide is zoomed. */
-const RASTER_SCALE = 2;
 
 /**
  * Rasterize a scene to a bare base64 PNG for `InsertOptions.pictureBase64`.
@@ -43,11 +40,13 @@ export function rasterizeScene(scene: Scene): Promise<string> {
     img.onload = () => {
       try {
         const canvas = document.createElement("canvas");
-        canvas.width = Math.round(scene.width * RASTER_SCALE);
-        canvas.height = Math.round(scene.height * RASTER_SCALE);
+        // 2x the point size (a point-for-pixel PNG looks fuzzy once a slide is zoomed), capped.
+        const size = rasterSize(scene);
+        canvas.width = size.width;
+        canvas.height = size.height;
         const ctx = canvas.getContext("2d");
         if (!ctx) throw new Error("no 2d canvas context");
-        ctx.scale(RASTER_SCALE, RASTER_SCALE);
+        ctx.scale(size.scale, size.scale);
         ctx.drawImage(img, 0, 0, scene.width, scene.height);
         const uri = canvas.toDataURL("image/png");
         if (!uri || !uri.startsWith("data:image/png")) throw new Error("canvas could not encode a PNG");

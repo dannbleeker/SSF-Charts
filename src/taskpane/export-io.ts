@@ -5,6 +5,7 @@ import { applyConfig } from "./apply-config";
 import { $ } from "./dom";
 import { currentConfig } from "./pane-state";
 import { canvasColor } from "./preview";
+import { rasterSize } from "./raster-size";
 import { note } from "./status";
 
 /**
@@ -36,7 +37,7 @@ export function wireExportIo(): void {
   /**
    * PNG export: the native-shapes output is the real deliverable, but SVG doesn't
    * render in email/chat, so a rasterized fallback earns its place. Rasterize the
-   * SAME preview SVG through a canvas at 2× for a crisp bitmap. The SVG carries no
+   * SAME preview SVG through a canvas at 2× (capped, see `rasterSize`) for a crisp bitmap. The SVG carries no
    * foreignObject or external refs, so the canvas never tags as tainted and
    * toBlob() is allowed. Best-effort: a decode failure surfaces as an error note
    * rather than a silent no-op.
@@ -45,17 +46,17 @@ export function wireExportIo(): void {
     const cfg = currentConfig();
     const scene = buildChart(cfg);
     const svg = sceneToSvg(scene, { background: canvasColor(cfg) });
-    const scale = 2;
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     const img = new Image();
     img.onload = () => {
       try {
         const canvas = document.createElement("canvas");
-        canvas.width = Math.round(scene.width * scale);
-        canvas.height = Math.round(scene.height * scale);
+        const size = rasterSize(scene);
+        canvas.width = size.width;
+        canvas.height = size.height;
         const ctx = canvas.getContext("2d");
         if (!ctx) throw new Error("no 2d canvas context");
-        ctx.scale(scale, scale);
+        ctx.scale(size.scale, size.scale);
         ctx.drawImage(img, 0, 0, scene.width, scene.height);
         canvas.toBlob((png) => {
           if (!png) {
