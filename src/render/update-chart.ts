@@ -26,6 +26,7 @@ import { groupAndTagAll, type Grouping } from "./group-tag";
 import { isStopRequested } from "./run-stop";
 import type { SeenOnTheSlide } from "./shape-evidence";
 import { keepResizedSize, tryInPlaceUpdate } from "./in-place";
+import { drawnByScene, sceneNameStems } from "./part-evidence";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { settleUntaggedCharts } from "./settle";
 
@@ -262,7 +263,7 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
       // `left,top` alongside the id, because the caller reads the live position
       // off whatever proxy it ends up with — and a recovered shape that cannot
       // say where it is costs that chart its drag delta for no reason.
-      shapes.load("items/id,left,top");
+      shapes.load("items/id,name,left,top");
       return { slideId, shapes };
     });
     await boundedSync(context, "re-reading a slide whose shape ids were refused");
@@ -314,6 +315,32 @@ function confirmedParts(parts: PowerPoint.Shape[], listed: (PowerPoint.Shape | u
     if (shape) there.push(shape);
   });
   return there;
+}
+
+/**
+ * The chart's listed parts with every one that is readable and NOT demonstrably
+ * the chart's own taken out, `parts` and `listed` kept aligned. A part the host
+ * has not answered for (null, or not in the re-read) is passed through: it is
+ * never deleted or written either (`confirmedParts`, `isLive`), and dropping it
+ * would only change the one-for-one count the in-place path checks.
+ */
+function ownParts(
+  parts: PowerPoint.Shape[],
+  listed: (PowerPoint.Shape | undefined)[],
+  scene: Scene,
+): { parts: PowerPoint.Shape[]; listed: (PowerPoint.Shape | undefined)[] } {
+  const stems = sceneNameStems(scene);
+  const keep = parts.map((p, k) => {
+    const shape = isLive(p) ? p : listed[k];
+    if (!shape) return true;
+    const ok = drawnByScene(shape, stems);
+    if (!ok) trace("update", "a listed part does not carry a name this chart draws — leaving it alone", { index: k });
+    return ok;
+  });
+  return {
+    parts: parts.filter((_, k) => keep[k]),
+    listed: listed.length ? listed.filter((_, k) => keep[k]) : listed,
+  };
 }
 
 /** The number a shape id ends in, or undefined when it does not end in one. */
@@ -884,9 +911,13 @@ async function resolveChartsToUpdate(
   const withOldSettled = withOld.map((e) => {
     const again = recovered.get(e);
     const base = foreign.has(e) ? { ...e, parts: [] as PowerPoint.Shape[] } : e;
+    const listedParts = again && !foreign.has(e) ? again.parts : ([] as (PowerPoint.Shape | undefined)[]);
+    // The tag is read from a deck the user may not have written: keep only the
+    // listed shapes that show they are this chart's own. See `part-evidence.ts`.
+    const own = ownParts(base.parts, listedParts, e.it.scene);
     return again
-      ? { ...base, old: again.shape, reacquired: true, listedParts: foreign.has(e) ? [] : again.parts }
-      : { ...base, reacquired: false, listedParts: [] as (PowerPoint.Shape | undefined)[] };
+      ? { ...base, parts: own.parts, old: again.shape, reacquired: true, listedParts: own.listed }
+      : { ...base, parts: own.parts, reacquired: false, listedParts: own.listed };
   });
 
   // A GROUP REFUSED IN THIS BATCH CANNOT BE RE-ASKED IN THIS BATCH. It is
