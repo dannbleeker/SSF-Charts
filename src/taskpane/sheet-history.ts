@@ -1,8 +1,8 @@
 import type { SheetModel } from "./datasheet";
 import { mountDatasheet } from "./datasheet";
 import { $ } from "./dom";
-import { restoreIndexFields, shiftIndexFields } from "./index-shift";
-import { endColourPick, redoStep, snapshot, undoStep } from "./history";
+import { isShiftable, redoStructureStep, restoreIndexFields, shiftIndexFields, undoStructureStep } from "./index-shift";
+import { endColourPick, noteStructure, redoStep, snapshot, undoStep, type HistoryMove } from "./history";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { state, type AppState } from "./pane-state";
 import { note } from "./status";
@@ -17,8 +17,8 @@ import { transposeSideChannels } from "./transpose-meta";
 /** The mounted grid; assigned once, by `wireDatasheet`, before anything else in the pane can reach it. */
 let sheetApi: { setSheet(next: SheetModel): void };
 
-function restore(snap: string) {
-  const { cells, seriesColors, seriesMeta, idx } = JSON.parse(snap) as {
+function restore(move: HistoryMove, direction: "undo" | "redo") {
+  const { cells, seriesColors, seriesMeta, idx } = JSON.parse(move.snap) as {
     cells: string[][];
     idx?: unknown;
     seriesColors: AppState["seriesColors"];
@@ -30,7 +30,14 @@ function restore(snap: string) {
   // A same-shape step is a typed value, and must not overwrite a CAGR arrow or an
   // explode list the user set in the panel since.
   const old = state.sheet.cells;
-  if (cells.length !== old.length || (cells[0]?.length ?? 0) !== (old[0]?.length ?? 0)) restoreIndexFields(idx);
+  const reshaped = cells.length !== old.length || (cells[0]?.length ?? 0) !== (old[0]?.length ?? 0);
+  const step = move.step;
+  if (reshaped && step && isShiftable(step.changes)) {
+    // Move the fields as they are NOW by the inverse (or the repeat) of the edit; the
+    // snapshot's copy predates whatever the panel did after it.
+    if (direction === "undo") undoStructureStep(step.changes, step.pre, step.post);
+    else redoStructureStep(step.changes);
+  } else if (reshaped) restoreIndexFields(idx);
   state.sheet = { cells };
   state.seriesColors = seriesColors;
   state.seriesMeta = seriesMeta;
@@ -86,15 +93,15 @@ export function wireDatasheet(): void {
     // the other standard redo, so Shift decides which way "z" goes.
     const key = e.key.toLowerCase();
     if (key === "z" && !e.shiftKey) {
-      const snap = undoStep();
-      if (snap === undefined) return;
+      const move = undoStep();
+      if (move === undefined) return;
       e.preventDefault();
-      restore(snap);
+      restore(move, "undo");
     } else if (key === "y" || (key === "z" && e.shiftKey)) {
-      const snap = redoStep();
-      if (snap === undefined) return;
+      const move = redoStep();
+      if (move === undefined) return;
       e.preventDefault();
-      restore(snap);
+      restore(move, "redo");
     }
   });
 
@@ -116,6 +123,8 @@ export function wireDatasheet(): void {
     (change) => {
       // A list or nothing: see `stateFromConfig`. One bad field must not abort a
       // grid edit half-way.
+      // Said to the history first: it keeps the fields as they stand, for the undo.
+      noteStructure(change);
       shiftIndexFields(change);
       const listsOf = (m: AppState["seriesMeta"][number]) =>
         [m?.colors, m?.days, m?.carry].filter((l) => Array.isArray(l)) as (string | number | null)[][];

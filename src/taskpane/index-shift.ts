@@ -151,43 +151,99 @@ export function shiftIndexFields(change: { kind: string; index?: number }): void
   else if (change.kind.startsWith("series")) shiftSeriesFields(state, e);
 }
 
+/** One structure change the grid reported, as `shiftIndexFields` takes it. */
+export type StructureChange = { kind: string; index?: number };
+
+const DECORATION_KEYS = ["cagr", "difference", "callouts", "bands", "forecastFrom", "variance", "fillBetween"] as const;
+
+/** The index-bearing fields, one entry per field: `dec.<name>` for decorations, the rest by their own name. */
+export type IndexFields = Record<string, unknown>;
+
+const copy = <T>(v: T): T => (v === undefined ? v : structuredClone(v));
+
 /** The index-bearing fields as a JSON-safe value, for the undo snapshot. */
-export function indexFieldsOf(s: AppState): unknown {
+export function indexFieldsOf(s: AppState): IndexFields {
   const d = s.decorations;
-  const dec: Record<string, unknown> = {};
-  for (const k of ["cagr", "difference", "callouts", "bands", "forecastFrom", "variance", "fillBetween"] as const) {
-    if (d[k] !== undefined) dec[k] = d[k];
-  }
   const w = s.extras.waterfall;
-  return {
-    dec,
-    spacer: isObj(w) ? w.spacerIndices : undefined,
-    groups: isObj(w) ? w.detailGroups : undefined,
-    breakout: isObj(s.extras.pie) ? s.extras.pie.breakout : undefined,
-    explode: s.pieExplode,
-  };
+  const out: IndexFields = {};
+  for (const k of DECORATION_KEYS) out["dec." + k] = copy(d[k]);
+  out.spacerIndices = copy(isObj(w) ? w.spacerIndices : undefined);
+  out.detailGroups = copy(isObj(w) ? w.detailGroups : undefined);
+  out.breakout = copy(isObj(s.extras.pie) ? s.extras.pie.breakout : undefined);
+  out.pieExplode = s.pieExplode;
+  out.labelOffsets = copy(s.extras.labelOffsets);
+  out.butterflySplit = isObj(s.extras.butterfly) ? s.extras.butterfly.split : undefined;
+  return out;
+}
+
+/** Write one field of `indexFieldsOf` back; `undefined` removes it. */
+function setIndexField(k: string, v: unknown): void {
+  const value = copy(v);
+  if (k.startsWith("dec.")) {
+    const d = state.decorations as Record<string, unknown>;
+    if (value === undefined) delete d[k.slice(4)];
+    else d[k.slice(4)] = value;
+  } else if (k === "spacerIndices" || k === "detailGroups") {
+    const w: Record<string, unknown> = isObj(state.extras.waterfall) ? { ...state.extras.waterfall } : {};
+    if (value === undefined) delete w[k];
+    else w[k] = value;
+    if (isObj(state.extras.waterfall) || value !== undefined) state.extras.waterfall = w as never;
+  } else if (k === "breakout") {
+    const p: Record<string, unknown> = isObj(state.extras.pie) ? { ...state.extras.pie } : {};
+    if (value === undefined) delete p.breakout;
+    else p.breakout = value;
+    if (isObj(state.extras.pie) || value !== undefined) state.extras.pie = p as never;
+  } else if (k === "pieExplode") {
+    if (typeof value === "string") state.pieExplode = value;
+  } else if (k === "labelOffsets") {
+    if (value === undefined) delete state.extras.labelOffsets;
+    else state.extras.labelOffsets = value as never;
+  } else if (k === "butterflySplit") {
+    const b: Record<string, unknown> = isObj(state.extras.butterfly) ? { ...state.extras.butterfly } : {};
+    if (value === undefined) delete b.split;
+    else b.split = value;
+    if (isObj(state.extras.butterfly) || value !== undefined) state.extras.butterfly = b as never;
+  }
 }
 
 /** Put a snapshot's index fields back — only what `indexFieldsOf` wrote, and only when the snapshot has them. */
 export function restoreIndexFields(snap: unknown): void {
   if (!isObj(snap)) return;
-  const d = state.decorations as Record<string, unknown>;
-  for (const k of ["cagr", "difference", "callouts", "bands", "forecastFrom", "variance", "fillBetween"]) {
-    if (isObj(snap.dec) && snap.dec[k] !== undefined) d[k] = snap.dec[k];
-    else delete d[k];
+  for (const k of Object.keys(indexFieldsOf(state))) setIndexField(k, snap[k]);
+}
+
+const inverseOf = (c: StructureChange): StructureChange => ({
+  ...c,
+  kind: c.kind.endsWith("insert") ? c.kind.replace("insert", "remove") : c.kind.replace("remove", "insert"),
+});
+
+/** Whether a step of structure changes can be undone by moving the live fields: every change is a plain insert or remove. */
+export function isShiftable(changes: StructureChange[]): boolean {
+  return (
+    changes.length > 0 &&
+    changes.every((c) => /^(series|category)-(insert|remove)$/.test(c.kind) && c.index !== undefined)
+  );
+}
+
+/**
+ * Undo a structure edit on the fields as they are NOW.
+ *
+ * The undo snapshot's copy of the index fields predates everything the user did in
+ * the panel after the step, so restoring it wiped a CAGR arrow ticked since. The
+ * edit is a shift; its inverse is a shift, applied to what is there. A field the
+ * edit DROPPED (an arrow with an end on a removed column) cannot come back by
+ * shifting, so a field the user has not touched since the step — still exactly what
+ * the edit left — is put back as it stood before it (`pre`).
+ */
+export function undoStructureStep(changes: StructureChange[], pre: IndexFields, post: IndexFields): void {
+  const now = indexFieldsOf(state);
+  for (const c of [...changes].reverse()) shiftIndexFields(inverseOf(c));
+  for (const k of new Set([...Object.keys(pre), ...Object.keys(post)])) {
+    if (JSON.stringify(now[k]) === JSON.stringify(post[k])) setIndexField(k, pre[k]);
   }
-  if (isObj(state.extras.waterfall)) {
-    const w = { ...state.extras.waterfall, spacerIndices: snap.spacer, detailGroups: snap.groups };
-    if (w.spacerIndices === undefined) delete w.spacerIndices;
-    if (w.detailGroups === undefined) delete w.detailGroups;
-    state.extras.waterfall = w;
-  } else if (snap.spacer !== undefined || snap.groups !== undefined) {
-    state.extras.waterfall = { spacerIndices: snap.spacer, detailGroups: snap.groups } as never;
-  }
-  if (isObj(state.extras.pie)) {
-    const p = { ...state.extras.pie, breakout: snap.breakout };
-    if (p.breakout === undefined) delete p.breakout;
-    state.extras.pie = p;
-  } else if (snap.breakout !== undefined) state.extras.pie = { breakout: snap.breakout } as never;
-  if (typeof snap.explode === "string") state.pieExplode = snap.explode;
+}
+
+/** Redo a structure edit: the same shift the grid applied the first time, on the fields as they are now. */
+export function redoStructureStep(changes: StructureChange[]): void {
+  for (const c of changes) shiftIndexFields(c);
 }

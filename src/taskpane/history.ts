@@ -1,4 +1,4 @@
-import { indexFieldsOf } from "./index-shift";
+import { indexFieldsOf, type IndexFields, type StructureChange } from "./index-shift";
 import { state } from "./pane-state";
 
 /**
@@ -11,8 +11,44 @@ import { state } from "./pane-state";
  * other than the grid, which keeps its own (see `ownsTextUndo`).
  */
 
-const undoStack: string[] = [];
-const redoStack: string[] = [];
+/**
+ * What a row or column edit did to the index fields (`index-shift.ts`): the
+ * changes the grid reported, and the fields before the first and after the last.
+ * Undo applies the INVERSE of the changes to the fields as they are then — a
+ * snapshot of the fields from before the step knows nothing the panel did since.
+ */
+export interface StructureStep {
+  changes: StructureChange[];
+  pre: IndexFields;
+  post: IndexFields;
+}
+
+/** One undo step: the serialised state, and the structure edit that produced it (if it was one). */
+interface Entry {
+  text: string;
+  step?: StructureStep;
+}
+
+/** What Ctrl+Z / Ctrl+Y hands the pane: the snapshot to put back, and the structure step it crosses. */
+export interface HistoryMove {
+  snap: string;
+  step?: StructureStep;
+}
+
+const undoStack: Entry[] = [];
+const redoStack: Entry[] = [];
+
+/** Structure changes reported by the grid since the last snapshot: they belong to the next one. */
+let pending: { changes: StructureChange[]; pre: IndexFields } | undefined;
+
+/**
+ * The grid has reported a row or column edit. Called BEFORE the index fields are
+ * shifted, so the fields as they stood are kept; the next `snapshot` takes the step.
+ */
+export function noteStructure(change: StructureChange): void {
+  if (!pending) pending = { changes: [], pre: indexFieldsOf(state) };
+  pending.changes.push(change);
+}
 
 /**
  * What an undo step has to restore — the grid AND the two arrays that hang off
@@ -51,9 +87,11 @@ let colourStep = -1;
 
 export function snapshot(): boolean {
   colourStep = -1;
-  const snap = snapshotText();
-  if (undoStack[undoStack.length - 1] === snap) return false;
-  undoStack.push(snap);
+  const text = snapshotText();
+  const taken = pending;
+  pending = undefined;
+  if (undoStack[undoStack.length - 1]?.text === text) return false;
+  undoStack.push({ text, step: taken && { changes: taken.changes, pre: taken.pre, post: indexFieldsOf(state) } });
   if (undoStack.length > 100) undoStack.shift();
   redoStack.length = 0;
   return true;
@@ -73,7 +111,7 @@ export function snapshot(): boolean {
  * — so the events of one drag extend ONE step. The picker's `change` closes it.
  */
 export function recordColourPick(i: number) {
-  if (colourStep === i && undoStack.length > 1) undoStack[undoStack.length - 1] = snapshotText();
+  if (colourStep === i && undoStack.length > 1) undoStack[undoStack.length - 1] = { text: snapshotText() };
   else if (snapshot()) colourStep = i;
 }
 
@@ -91,23 +129,25 @@ export function resetHistory() {
   undoStack.length = 0;
   redoStack.length = 0;
   colourStep = -1;
-  undoStack.push(snapshotText());
+  pending = undefined;
+  undoStack.push({ text: snapshotText() });
 }
 
 /**
  * Step back: the snapshot to restore, or undefined when there is nothing earlier
  * than the baseline. The step just undone moves to the redo stack.
  */
-export function undoStep(): string | undefined {
+export function undoStep(): HistoryMove | undefined {
   if (undoStack.length <= 1) return undefined;
-  redoStack.push(undoStack.pop()!);
-  return undoStack[undoStack.length - 1];
+  const undone = undoStack.pop()!;
+  redoStack.push(undone);
+  return { snap: undoStack[undoStack.length - 1].text, step: undone.step };
 }
 
 /** Step forward: the snapshot to restore, or undefined when nothing was undone. */
-export function redoStep(): string | undefined {
+export function redoStep(): HistoryMove | undefined {
   if (!redoStack.length) return undefined;
-  const snap = redoStack.pop()!;
-  undoStack.push(snap);
-  return snap;
+  const entry = redoStack.pop()!;
+  undoStack.push(entry);
+  return { snap: entry.text, step: entry.step };
 }
