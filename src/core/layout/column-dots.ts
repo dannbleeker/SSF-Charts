@@ -69,7 +69,7 @@ function dotLineEnd(
  * where that cannot carry a readable number it keeps its place on the line, as it
  * did, rather than vanishing.
  */
-export function dotLabel(
+function dotLabel(
   ctx: DotLabelContext,
   label: string,
   fs: number,
