@@ -14,12 +14,7 @@ import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { trace, traceAbout, tracing } from "../core/trace";
 import {
   checkShapesAgainstScene,
-  groupScaleOfScene,
-  type LiveScale,
   liveScaleOfScene,
-  type LiveShape,
-  measureGroup,
-  memberSizesRead,
   planSceneUpdate,
   sceneFingerprint,
   worthUpdating,
@@ -67,7 +62,7 @@ import {
   slidesWithALostChart,
   wreck,
 } from "./run-state";
-import { forgetGroupReadRefusal, groupReadRefused, ppRun, step, syncsOf } from "./host-run";
+import { forgetGroupReadRefusal, ppRun, step, syncsOf } from "./host-run";
 import {
   addSlides,
   askWhatTheDeckStillHolds,
@@ -101,12 +96,19 @@ import {
   CHART_TAG,
   DEMO_SLOT_TAG,
   GROUP_NAME,
-  isGroupShape,
   isPlaceholderShape,
   partIdsOf,
 } from "./chart-tags";
+import {
+  chooseGroupMembers,
+  groupMembersInOrder,
+  positionalGuessNamesOurs,
+  queueGroupMembers,
+  queuePartReads,
+} from "./group-members";
 import { cornerAfterEdit, type Frame, frameOrigin, frameOriginAt, withTrueAnchor } from "./frame-origin";
 import { isStopRequested } from "./run-stop";
+import { groupScaleIfMembersSilent, hostEvidence, type SeenOnTheSlide } from "./shape-evidence";
 import {
   canInsertPicture,
   canInsertSlidesFromBase64,
@@ -122,7 +124,17 @@ import {
   SELECTION_TIMEOUT_MS,
 } from "./host-timing";
 import { slideSize } from "./slide-size";
+import {
+  lastAskFacts,
+  listingFacts,
+  pauseBeforeReRead,
+  REREAD_ATTEMPTS,
+  timedReReadSync,
+  traceColdReRead,
+  traceWholeOnRetry,
+} from "./group-reread";
 import { applyAltText, applyNodeInPlace, wantsAltText } from "./shape-draw";
+import { bindingShape, bindTagTarget, mintBindingId } from "./tag-binding";
 /**
  * RE-EXPORTED, so the move cost no call site anything.
  *
@@ -214,6 +226,9 @@ export {
 export type { InsertSelection } from "./selection-read";
 export { scanIsComplete, scanGap, listChartsInDeck } from "./deck-scan";
 export type { DeckScan, SlideInventory } from "./deck-scan";
+export { mintBindingId } from "./tag-binding";
+export { moveShapeBy, resizeShapeBy, readChartShapes } from "./chart-shapes";
+export type { ChartReading } from "./chart-shapes";
 export {
   requirementSets,
   marksThisHostWillDrop,
@@ -225,6 +240,7 @@ export {
 } from "./host-support";
 export { _setRasterGapForTest, rasterGap, slideImageBase64, slideShots } from "./slide-image";
 export type { SlideShot } from "./slide-image";
+export { _setReReadRetryDelayForTest, reReadWaitMs } from "./group-reread";
 export {
   _setDeckInsertPerSlideForTest,
   chartOnItsOwnSlideAsFile,
@@ -246,6 +262,10 @@ export { _lateSlideExportForTest, _resetSlideSizeCache, slideSize } from "./slid
 export type { SlideSizeSource, SlideSize } from "./slide-size";
 export { OFFSCREEN_BATCH, SHAPES_PER_SYNC, needsPreGroupRefresh } from "./render-shapes";
 export { shapeGeometryByName, slideShapeList, slideShapeNames, slideHoldsOnlyChart } from "./slide-shapes";
+export { chooseGroupMembers, positionalGuessNamesOurs } from "./group-members";
+export type { GroupMembers } from "./group-members";
+export { rawRead } from "./shape-evidence";
+export type { SeenOnTheSlide, RawShape, HostEvidence } from "./shape-evidence";
 export { applyNodeInPlace } from "./shape-draw";
 
 export async function insertSceneIntoSlide(
@@ -689,224 +709,6 @@ async function updateChartInSlideInner(
       idRefusals: hostFrictionCounts().idRefusals,
     });
   return next ?? null;
-}
-
-/**
- * TWICE, AND ONLY WHERE THE TWO AGREE — because one read of this host is not a
- * measurement.
- *
- * Round 084 is the whole reason. Four slides reported growing by 23 shapes; the
- * deck inventory taken at the end of that same round showed each of them holding
- * ONE shape named `PowerChart`, which is what a group is called. Every one of
- * them had logged `grouped the chart's shapes {partial:0, by:"ids"}` 1.3 seconds
- * BEFORE the count was taken, in a sync that had already resolved, from a
- * context that had already closed.
- *
- * The count was 24 — exactly `drewInner`, and 24 rather than 25. That single
- * digit is the diagnosis: the host had caught up with the delete of the old
- * group and with all three draw batches, and not with the `addGroup`. So
- * `getCount()` can lag a commit this code has already awaited, and a single read
- * inside that window invents a chart-sized leak that never happened.
- *
- * A phantom is worse than a gap here. The reading exists to answer whether an
- * update strands shapes, and a false positive sends someone hunting a bug that
- * is not there — which is what this instrument did on its first outing, in the
- * one round it has ever produced a non-zero number.
- *
- * Two reads a settle-delay apart. A slide whose reads disagree used to be
- * dropped entirely — and that threw away the only half that is ever right.
- *
- * MEASURED ACROSS THE ARCHIVE: 76 readings were discarded this way, the deck can
- * adjudicate ALL 76, and
- *
- *     the SECOND read matched the deck's final count   48 times
- *     the FIRST read matched it                         0 times, never once
- *
- * (the other 28 are slides whose count changed again afterwards, where neither
- * read can be checked — not cases where the first was right). The first read is
- * the known-stale one: it is taken before the host has caught up with an
- * `addGroup` it has already committed, which is why it reads 24 where the slide
- * holds 1.
- *
- * So the second read is kept and MARKED as unsettled, rather than thrown away.
- * The pool decides what an unsettled reading is worth; discarding a fifth of the
- * instrument's output — concentrated on exactly the freshly-added slides it
- * exists to measure — was deciding that for it.
- */
-/**
- * What the COLD re-read said, before the settled retry got its turn.
- *
- * THE HOLE THIS FILLS MADE A SENTENCE UNREADABLE. Every claim of the form "no
- * re-read has come back short since the retry shipped" compares a POST-SETTLE
- * read against the 42 archived short reads, which were all COLD — different
- * units, and the archive cannot tell you whether the cold read still comes back
- * short, because attempt 0 pushed to `retry` and returned in silence.
- *
- * So #586's subset branch being unexercised may mean the fault has gone, or may
- * mean the retry hides it. Those want opposite responses and nothing could
- * separate them.
- *
- * TRACED, NOT COUNTED. `hostFriction` deliberately ignores a first answer that a
- * settled re-read then fills in — reporting the host as failing on a chart that
- * came out fine would be the opposite error. Recording what happened is a
- * different thing from blaming the host for it.
- */
-function traceColdReRead(
-  kind: "empty" | "zero-match" | "short",
-  index: number,
-  created: readonly PowerPoint.Shape[],
-  items: readonly PowerPoint.Shape[] | undefined,
-  facts: ReReadFacts,
-  matched?: number,
-): void {
-  trace("group", "the cold re-read fell short — asking again after the settle", {
-    kind,
-    index,
-    drew: created.length,
-    ...(matched === undefined ? {} : { matched }),
-    listed: items?.length ?? 0,
-    ...facts,
-    // WHICH shapes, where that is the question: a listing that named none of
-    // ours. A short read names most of ours, and its ids would only be noise.
-    ...(kind === "short" ? {} : listingFacts(created, items)),
-  });
-}
-
-/** When and how fast one pre-grouping re-read answered. See `timedReReadSync`. */
-interface ReReadFacts {
-  attempt: number;
-  syncMs: number;
-  sinceFirstMs: number;
-  /**
-   * How many charts' slides that ONE sync listed. `syncMs` is the sync's, not
-   * one listing's: in a pass of several charts every line carries the same time,
-   * and a fresh listing's slow answer lands on a stale one's line too. Read
-   * `syncMs` as a per-listing signal only where this is 1.
-   */
-  charts: number;
-}
-
-/**
- * The facts for a line only the LAST ask writes (`came back empty`, `matched
- * only some`, `named none`). `attempt` is left off: it is `REREAD_ATTEMPTS` on
- * every one of them by construction, and a field that cannot vary is what the
- * flat-field report exists to flag. The settle-delay line before it says which
- * ask it was.
- */
-function lastAskFacts(f: ReReadFacts): Omit<ReReadFacts, "attempt"> {
-  return { syncMs: f.syncMs, sinceFirstMs: f.sinceFirstMs, charts: f.charts };
-}
-
-/**
- * A retry that found the WHOLE chart. Said, because nothing else is: a whole
- * match wrote no line, so a round could not tell which chart an ask rescued in
- * a pass of several, and the fresh listing's timing (the other half of the
- * fast-means-stale contrast) was never recorded. Not on the first read, where
- * a whole match is the ordinary case and a line per chart would be noise.
- */
-function traceWholeOnRetry(index: number, drew: number, facts: ReReadFacts): void {
-  trace("group", "the re-read came back whole on a retry", { index, drew, ...facts });
-}
-
-/**
- * The pause before a retry of the pre-grouping re-read, and the line that says
- * it happened. Out of `groupAndTagAll` so that function does not grow.
- */
-async function pauseBeforeReRead(attempt: number, charts: number, slides: string): Promise<void> {
-  // THE WAIT THIS ATTEMPT ACTUALLY TAKES, named once and used for both the line
-  // and the pause. The line used to print `REREAD_RETRY_MS` whatever the pause
-  // was, which was true only while every pause was the same.
-  const waitMs = reReadWaitMs(attempt);
-  trace("group", "re-reading the slide's shapes again after a settle delay", {
-    // WHICH ASK THIS IS, without which the second one is invisible.
-    //
-    // `REREAD_ATTEMPTS` went 1 -> 2 in #709 to rescue the 97 charts whose
-    // re-read survives the first pause. Round 187 then recorded five retry passes
-    // and no survivors — and NOTHING IN THE TRACE COULD SAY whether any of those
-    // five was a second ask or whether all five were first asks from five
-    // separate update calls. The change would have read as working, or as inert,
-    // on identical evidence.
-    //
-    // That is the house defect aimed at a change made to cure it: a counter that
-    // cannot distinguish the thing it was raised to measure.
-    attempt,
-    charts,
-    waitedMs: waitMs,
-    slides,
-  });
-  if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
-}
-
-/**
- * One sync of the pre-grouping re-read, TIMED.
- *
- * HOW LONG THE HOST TOOK, AND WHEN. Across rounds 500-542 every stale answer
- * came back fast (median 24-29ms) and every answer that saw the new shapes took
- * 223ms or more. A fast reply that looks like a local one is the cheapest sign
- * of a stale view there is, and it was never recorded. `sinceFirstMs` counts
- * from the start of the re-read, which places each ask on the clock the
- * 2026-12-15 investigation used.
- */
-async function timedReReadSync(
-  context: PowerPoint.RequestContext,
-  attempt: number,
-  startedAt: number,
-  charts: number,
-): Promise<ReReadFacts> {
-  const issuedAt = Date.now();
-  await boundedSync(
-    context,
-    attempt === 0
-      ? "re-reading the slide's shapes before grouping"
-      : "re-reading the slide's shapes after a settle delay",
-  );
-  const now = Date.now();
-  return { attempt, syncMs: now - issuedAt, sinceFirstMs: now - startedAt, charts };
-}
-
-/** What a listing named, against what the chart drew. See `listedIdsForTrace`. */
-function listingFacts(
-  created: readonly PowerPoint.Shape[],
-  items: readonly PowerPoint.Shape[] | undefined,
-): ReturnType<typeof listedIdsForTrace> & ReturnType<typeof ourIdsForTrace> {
-  return { ...listedIdsForTrace(items), ...ourIdsForTrace(created) };
-}
-
-/** How many listed ids a re-read line carries. A slide can hold hundreds. */
-const LISTED_IDS_CAP = 40;
-
-/**
- * The ids a re-read LISTED, for its trace line, which kept only counts until
- * 2026-12-15.
- *
- * A count cannot say what a stale listing is stale ABOUT. Round 540's slide 257
- * listed 3 shapes where the chart had just drawn 9, and whether those 3 were the
- * shapes the slide held before the draw (ids 26, 43 and 60) could only be
- * inferred from the end-of-round inventory. With the ids on the line it is read
- * off. The ids are already loaded, so this costs no host call.
- *
- * The TAIL when there are more than the cap: the newest shapes sit at the end of
- * the listing, and they are the ones a stale view leaves out.
- */
-function listedIdsForTrace(items: readonly PowerPoint.Shape[] | undefined): {
-  listedIds: (string | null)[];
-  listedIdsCut?: number;
-} {
-  const all = items ?? [];
-  const tail = all.slice(-LISTED_IDS_CAP).map((sh) => loadedValue(() => sh.id) ?? null);
-  return all.length > LISTED_IDS_CAP
-    ? { listedIds: tail, listedIdsCut: all.length - LISTED_IDS_CAP }
-    : { listedIds: tail };
-}
-
-/** The first and last id this chart drew, so a listing can be placed against them. */
-function ourIdsForTrace(created: readonly PowerPoint.Shape[]): { ourFirstId: string | null; ourLastId: string | null } {
-  const first = created[0];
-  const last = created[created.length - 1];
-  return {
-    ourFirstId: first ? (loadedValue(() => first.id) ?? null) : null,
-    ourLastId: last ? (loadedValue(() => last.id) ?? null) : null,
-  };
 }
 
 /**
@@ -2893,318 +2695,6 @@ async function retagSlideChart(slideIndex: number, tagData: string | undefined):
   }
 }
 
-/**
- * Settle, then tag — the ordinary path's version of the repair pass's `retag`.
- *
- * `groupAndTagAll` writes the config tag inside the context that drew the
- * chart, through a shape proxy that is by then several syncs old. PowerPoint on
- * the web refuses those: `InvalidParam passed to GetItem(id)`, code 5010, at
- * `ShapeCollection.getItem` — 46 of them in one 38-item run, and the same
- * failure is what the self-test's `same scale across the deck` scenario reports
- * as "3 of 8 charts carry the shared scale; 3 still re-editable".
- *
- * The demo path already survives it, because `insertDemoDeck` re-reads the
- * settled deck afterwards and plans a `retag`. The ordinary insert and update
- * paths had no such pass, so on that host they simply shipped charts with no
- * config — visibly charts, and not re-editable, with nothing to recover them.
- * That is the whole of this function: give those two paths the recovery the
- * demo path has had all along.
- *
- * Not a retry of the write that just failed. The context that failed is gone;
- * this opens a new one and re-reads the slide, which is the same distinction
- * `groupAndTagAll`'s "no retry here on purpose" comment draws — a retry against
- * a host that just dropped a sync is what gave this project duplicate slides,
- * and a settled re-read is not one.
- *
- * The read-then-write shape is copied from `retagSlideChart` deliberately: a
- * shape handle from an `items` read, used in the batch after it, is the ONE
- * proxy pattern this host has been observed to honour — the repair pass landed
- * 23 retags that way in the same run that lost 46 tag writes.
- *
- * Best-effort, and silent about a chart it cannot identify: tagging the wrong
- * shape would make some other chart answer to this one's config.
- */
-/**
- * A binding id for one chart, unique within the presentation.
- *
- * The id is OURS to choose — `BindingCollection.add` takes it rather than
- * returning one — so it only has to be unique and to survive being carried from
- * the drawing batch to the settle. It is never parsed.
- */
-let bindingSeq = 0;
-export function mintBindingId(): string {
-  bindingSeq += 1;
-  return `powerchart-${bindingSeq}-${Math.floor(performance.now())}`;
-}
-
-/**
- * Bind the chart's tag target, so a later pass has a handle that is not an id.
- *
- * THE PROBLEM THIS IS FOR, stated as the rounds measured it. The settle pass
- * exists to put a config tag back on a chart the drawing context could not tag,
- * and it resolves the chart BY ID — but this host gives no usable id back for a
- * shape it has just made. `withId: 0` on every failure across six rounds is that
- * fact as a number: the repair is not failing, it is unreachable.
- *
- * Rounds 068/069 then named the same wall from the other side. The pre-grouping
- * re-read lists a freshly drawn slide's shapes under ids that are NOT the ones
- * it handed back at creation — `withOwnId` 7 of 7 with zero matches — so neither
- * an id nor a collection read reaches our own shapes.
- *
- * `BindingCollection.add` takes the LIVE Shape proxy inside the batch that made
- * it, so it needs neither. The document persists the binding, and PowerPoint
- * removes it when the shape is deleted, so there is nothing to clean up.
- *
- * **1.8, and that gate is free.** `addGroup` is already 1.8 and already behind
- * `supports("1.8")`, so any chart reaching this path is on a 1.8 host by
- * construction. The manifest stays pinned at 1.4 — that governs whether the
- * add-in LOADS, and this is a runtime feature check, the same shape grouping
- * already uses.
- *
- * **What is NOT known, and is the whole reason to ship it:** whether
- * `binding.getShape()` returns a handle that dodges `shapes.getItem(id)`, or is
- * that lookup wearing a different name. Nothing here can answer it — the probe
- * asked eight times across eight rounds and never once reached its own question.
- * Production can, which is what the settled retry established as the cheaper
- * route. The trace says `from: "binding"` when it works.
- */
-function bindTagTarget(context: PowerPoint.RequestContext, target: PowerPoint.Shape, bindingId: string): boolean {
-  if (!supports("1.8")) return false;
-  try {
-    const bindings = (
-      context.presentation as unknown as {
-        bindings?: { add(shape: PowerPoint.Shape, type: string, id: string): unknown };
-      }
-    ).bindings;
-    if (!bindings?.add) return false;
-    // "Shape" as a literal: `PowerPoint.BindingType.shape` is 1.8 and this file
-    // runs against hosts that do not define the enum at all, where reading it
-    // would throw before the `supports` guard could help anyone.
-    bindings.add(target, "Shape", bindingId);
-    return true;
-  } catch {
-    // Best effort, exactly like the tag write it accompanies. A host that
-    // refuses the binding must not cost the chart the tag that was about to be
-    // written in the same batch.
-    return false;
-  }
-}
-
-/**
- * The shape a binding names, inside THIS context — or undefined if unavailable.
- *
- * Separate from `settleByBinding` because the two want different things: that
- * one opens its own `PowerPoint.run` for the repair pass, this one has to join
- * the batch already in flight so the write lands in the same sync as everything
- * around it.
- */
-function bindingShape(context: PowerPoint.RequestContext, bindingId: string): PowerPoint.Shape | undefined {
-  if (!supports("1.8")) return undefined;
-  try {
-    const bindings = (
-      context.presentation as unknown as {
-        bindings?: { getItem(id: string): { getShape(): PowerPoint.Shape } };
-      }
-    ).bindings;
-    return bindings?.getItem ? bindings.getItem(bindingId).getShape() : undefined;
-  } catch {
-    // Best effort, like the binding itself. A host that will not resolve it
-    // leaves the caller on the handle it already had.
-    return undefined;
-  }
-}
-
-/**
- * ~~settleByBinding~~ — REMOVED. It rescued 0 config tags in 180 rounds.
- *
- * `docs/BACKLOG.md` asked for this decision in as many words: "the
- * settle-by-binding route is dead weight riding along with a one-line side
- * effect. Worth deciding deliberately rather than leaving both." The archive
- * decides it.
- *
- *     succeeded                                    0   in 180 rounds
- *     refused (`the binding could not name the chart`)  16   all in rounds 077-078
- *     config tags written, by route                group 225, created 25, binding 0
- *
- * The route census is an independent second source: 250 tags written across the
- * archive and not one of them came through a binding.
- *
- * WHAT IS DELIBERATELY KEPT: `bindings.add` itself. The backlog established that
- * its value was never the settle handle but an upstream side effect, and
- * `cfg5010` went from 8 per round to 0 when it arrived. Removing the write would
- * risk giving that back.
- *
- * WHERE IT RUNS, corrected 2026-12-15. This said the binding is taken in the
- * DRAWING BATCH and so steadies the pre-grouping re-read. It is not. The one call,
- * in `groupAndTagAll`, opens the TAG batch, after the re-read has already run.
- * So whatever it does, it does for the tag batch it opens. That is now a live
- * question: on stuck charts the tag batch reaches the anchor by id a fraction of
- * a second after the re-read could not list it. See `REREAD_ATTEMPTS`.
- *
- * That is also why the obvious follow-up — isolating `bindings.add` in its own
- * sync so a refused binding cannot cost the chart's config tag — is NOT done
- * here. Since round 070 the bindings API is the only remaining cause of a lost
- * chart (63 of 63), so the motive is real; but the benefit above was measured
- * with the binding in the same batch as the tag write, and moving it out is
- * exactly what that measurement does not cover. That needs a round, not a
- * drive-by.
- */
-
-/**
- * Move a shape by a delta — the self-test's stand-in for a user's drag.
- *
- * WHY THIS EXISTS. `CHART_ORIGIN_TAG` records where a chart was first drawn so a
- * later update can shift the redraw by how far the user has since dragged it.
- * `docs/PUBLISHING.md` says that round trip "needs a real drag and so cannot be
- * scripted at all", and it has therefore never been checked by anything — which
- * became the problem worth solving when rounds 070-072 moved every remaining
- * failure onto exactly that tag: `writing the chart's origin tag` 5010s three to
- * seven times a round while the config tag stopped failing entirely.
- *
- * **A drag is only a shape whose `left`/`top` changed.** Setting them here
- * produces the same document state a mouse would, so the update path cannot tell
- * the difference — which is the whole point. It does NOT prove a mouse drag, and
- * the manual test that does is still owed; it proves the ARITHMETIC, which is
- * what is failing.
- *
- * Deliberately no selection call. `setSelectedShapes` wedges this host's whole
- * selection subsystem (`docs/RESEARCH.md`), and a check that risked that to
- * simulate a drag would cost more than it measures.
- */
-export async function moveShapeBy(slideId: string, shapeId: string, dx: number, dy: number): Promise<boolean> {
-  if (!supports("1.3")) return false;
-  try {
-    return await ppRun(async (context) => {
-      const shape = context.presentation.slides.getItemOrNullObject(slideId).shapes.getItemOrNullObject(shapeId);
-      shape.load("left,top");
-      await boundedSync(context, "reading a shape's position before moving it");
-      const left = loadedValue(() => shape.left);
-      const top = loadedValue(() => shape.top);
-      if (typeof left !== "number" || typeof top !== "number") return false;
-      shape.left = left + dx;
-      shape.top = top + dy;
-      await boundedSync(context, "moving a shape, the way a drag would");
-      return true;
-    });
-  } catch (err) {
-    trace("selftest", "the shape could not be moved, so the drag round trip cannot be checked", {
-      slideId,
-      shapeId,
-      error: errorText(err),
-    });
-    return false;
-  }
-}
-
-/**
- * Resize a shape about its own corner — the self-test's stand-in for a person
- * dragging a group's handle.
- *
- * WHY THIS EXISTS. Nothing in 500 rounds has resized a chart, so the whole of
- * `liveScaleOfScene`, `groupScaleOfScene` and `keepResizedSize` rests on a
- * premise about the host that nobody has put to it: that resizing a group
- * scales its members, and that the members then SAY so. The fake host's
- * `userResizes` is written from the same premise, so it cannot test it.
- * `an edit after the person resizes a chart` calls this and then reads what the
- * host reports.
- *
- * **A resize is only a width and a height that changed.** Setting them on the
- * group is what PowerPoint's handles do, and the update path cannot tell the
- * difference — the same argument `moveShapeBy` makes for a drag. Left and top
- * are not touched, so the chart grows down and to the right. No selection call,
- * for `moveShapeBy`'s reason.
- *
- * Returns whether the writes were accepted. It does NOT say they took effect:
- * `office-js#6183` reports a host that accepts one axis of a move and drops the
- * other, and the caller reads the size back for that reason.
- */
-export async function resizeShapeBy(slideId: string, shapeId: string, fx: number, fy: number): Promise<boolean> {
-  if (!supports("1.3")) return false;
-  try {
-    return await ppRun(async (context) => {
-      const shape = context.presentation.slides.getItemOrNullObject(slideId).shapes.getItemOrNullObject(shapeId);
-      shape.load("width,height");
-      await boundedSync(context, "reading a shape's size before resizing it");
-      const width = loadedValue(() => shape.width);
-      const height = loadedValue(() => shape.height);
-      if (typeof width !== "number" || typeof height !== "number") return false;
-      shape.width = width * fx;
-      shape.height = height * fy;
-      await boundedSync(context, "resizing a shape, the way a handle would");
-      return true;
-    });
-  } catch (err) {
-    trace("selftest", "the shape could not be resized, so the edit after a resize cannot be checked", {
-      slideId,
-      shapeId,
-      error: errorText(err),
-    });
-    return false;
-  }
-}
-
-/**
- * A chart's group and its members, read the way `tryInPlaceUpdate` reads them, and
- * handed back with the raw readings beside the numbers.
- *
- * ONE READ, THE UPDATE'S OWN: the group resolved by id, `left,top,type,name,
- * width,height` loaded off it, and `items/id,items/name,items/width,items/height`
- * off its members in the same sync (`queueGroupMembers`). A scenario that asked
- * for something else — `shapeGeometryByName` descends into groups with a
- * different property list and has reported "this host will not report a group's
- * children" for 30 rounds while the update read them every time — would measure
- * the scenario's read and not the product's.
- *
- * `members` is absent when the collection never populated, which is a different
- * fact from a collection whose members answered no size; `first` and `group.raw`
- * are `rawRead`'s words, so `threw PropertyNotLoaded` and `undefined` stay
- * apart.
- */
-export interface ChartReading {
-  /** Whether the host calls the shape a group; absent when it did not say. */
-  isGroup?: boolean;
-  group: { width?: number; height?: number; raw: RawShape };
-  members?: { id?: string; name?: string; width?: number; height?: number }[];
-  first?: RawShape;
-}
-
-export async function readChartShapes(slideId: string, shapeId: string): Promise<ChartReading | null> {
-  if (!supports("1.8")) return null;
-  // A refusal in an earlier batch says nothing about this one: the same rule the
-  // update batch applies at its top, for the same reason.
-  forgetGroupReadRefusal();
-  try {
-    return await ppRun(async (context) => {
-      const group = context.presentation.slides.getItemOrNullObject(slideId).shapes.getItemOrNullObject(shapeId);
-      group.load("left,top,type,name,width,height");
-      const collection = queueGroupMembers(group);
-      await boundedSync(context, "reading a chart's group and its members, as an update does");
-      if (!isLive(group)) return null;
-      const items = collection ? loadedValue(() => collection.items) : undefined;
-      const members = Array.isArray(items)
-        ? items.map((m) => ({
-            id: loadedValue(() => m.id),
-            name: loadedValue(() => (m as unknown as { name?: string }).name),
-            ...liveBox(m),
-          }))
-        : undefined;
-      return {
-        isGroup: loadedValue(() => group.type) === undefined ? undefined : isGroupShape(group),
-        group: { ...liveBox(group), raw: rawShape(group) },
-        ...(members ? { members } : {}),
-        ...(Array.isArray(items) && items.length ? { first: rawShape(items[0]) } : {}),
-      };
-    });
-  } catch (err) {
-    trace("selftest", "a chart's group could not be read the way an update reads it", {
-      slideId,
-      shapeId,
-      error: errorText(err),
-    });
-    return null;
-  }
-}
-
 async function settleAndTagChart(slideId: string, tagData: string, shapeId?: string): Promise<boolean> {
   if (!supports("1.3") || !tagData) return false;
   // THE BINDING FIRST, because the two routes below are the ones this host has
@@ -4531,163 +4021,6 @@ export function _setBlankReReadDelayForTest(ms: number): void {
 const IN_PLACE_WRITES_PER_SYNC = 6;
 
 /**
- * How long to wait before asking a slide for its shapes a SECOND time, when the
- * first answer was short or empty.
- *
- * This is the same remedy as `SETTLE_MS` and `BLANK_REREAD_DELAY_MS` applied to
- * the one read that had never had it — and it is the first thing here that came
- * out of the office-js tracker rather than out of a round.
- *
- * **What the tracker says.** PowerPoint Online does not populate a slide's
- * shapes collection immediately after the slide is added; the workaround
- * everyone converges on is to wait a second or two before reading it
- * (office-js#2903, echoed in #5022 — the same issue `SETTLE_MS` above already
- * quotes for a different symptom).
- *
- * **Why it was not applied here sooner.** This repo had read #2903 and filed it
- * as "upstream has nothing, `sleep(2000)` only". That was a fair reading while
- * the failure looked like a TAG problem. It is the wrong reading now: the
- * failure has been isolated to exactly the state the workaround addresses.
- * **SUPERSEDED 2026-08-25: that 1% is now 36 of 36.** The measurement below is
- * — see `scripts/claims.mjs`, claim `fresh-slides-group`, re-checked every round.
- * kept because it is why the code exists, not because it describes the host
- * today — see `docs/WHAT-WE-KNOW.md`, checked every round by `scripts/claims.mjs`.
- *
- * Measured over the whole round archive on 2026-08-15:
- *
- *     slide already had shapes   82 chart(s), 81 grouped = 99%
- *     freshly added, empty       74 chart(s),  1 grouped =  1%
- *
- * A chart drawn onto a slide this run has just added gets a pre-grouping re-read
- * that comes back short or empty, so it is not grouped, so its tag falls back to
- * a `created` handle — which this host refuses about seven times in ten.
- *
- * **1500ms, and the cost is bounded and rare.** It is paid per PASS and not per
- * chart, because the whole batch re-reads in one sync — so a deck-wide update
- * that loses five charts waits once, not five times. It is paid ONLY when the
- * first read came back short or empty; a complete read costs nothing at all. And
- * when the second read is short too, everything falls through to the behaviour
- * that was there before, so the worst case is today plus a second and a half.
- */
-let REREAD_RETRY_MS = 1_500;
-
-/**
- * The pause before the LAST re-read: 2.5s, where every earlier one is 1.5s.
- *
- * ADDED 2026-12-15 WITH THE FOURTH ASK, on the owner's go. A chart whose re-read
- * is still stale after the third ask was, until then, left ungrouped about 3.05s
- * after its draw settled. In every such case on record the drawing context then
- * reached the chart's anchor BY ID a quarter of a second later, in the tag
- * batch. Whether a LISTING would have seen the shapes by then has never been
- * observed, because no listing was ever taken that late. This pause puts one
- * there, at about +5.5s.
- *
- * Longer than the others rather than a fourth 1.5s, because a fourth 1.5s lands
- * at about +4.5s, and the point of the ask is to land well clear of the window
- * the archive has already sampled. It is paid only on charts still stale after
- * three asks: about 0.4 of a pass per round across rounds 500-542.
- */
-let REREAD_LAST_RETRY_MS = 2_500;
-
-/**
- * Test-only: a suite cannot spend a real 1.5s per short re-read.
- *
- * The last pause follows the others unless a test names it, so every existing
- * `_setReReadRetryDelayForTest(0)` keeps meaning "no waiting at all".
- */
-export function _setReReadRetryDelayForTest(ms: number, lastMs = ms): void {
-  REREAD_RETRY_MS = ms;
-  REREAD_LAST_RETRY_MS = lastMs;
-}
-
-/** The pause before re-read `attempt` (1 to `REREAD_ATTEMPTS`). The last waits longer. */
-export function reReadWaitMs(attempt: number): number {
-  return attempt >= REREAD_ATTEMPTS ? REREAD_LAST_RETRY_MS : REREAD_RETRY_MS;
-}
-
-/**
- * How many EXTRA attempts the pre-grouping re-read gets. Three.
- *
- * RAISED FROM 2 TO 3 ON 2026-12-15, the owner's call, AS AN EXPERIMENT THAT
- * NAMES ITS OWN REFUTATION.
- *
- * What it reaches: the charts whose re-read is still stale after the third ask.
- * Rounds 500-542 declined 23 charts out of about 895 this way. 13 were one
- * self-test draw, which ended ungrouped 13 times in 33. What the host did on all
- * 13 is now known from the archive. The re-read listed slide 257 as it was
- * BEFORE the draw: 3 shapes, while a fresh read after the skip listed 12,
- * anchor included. The chart then kept its config tag and its parts list and
- * lost its group and its alt text.
- *
- * The bet is that elapsed time alone clears that stale view by about +5.5s. The
- * pause before this ask is longer, for the reason `REREAD_LAST_RETRY_MS` gives.
- * The other candidate is something in the tag batch that follows (it opens with
- * `bindings.add(created[0])`). The observation listing after the tags, at the
- * end of `groupAndTagAll`, is there to separate the two in the same rounds.
- *
- * HOW TO READ IT, decided before any round ran:
- *
- *     `re-reading … after a settle delay` {attempt: 3}, then, per chart,
- *       `the re-read came back whole on a retry`   time cleared it; keep this
- *       `the re-read named none …`                 time alone did not, by +5.5s
- *       `the re-read matched only some …`          partly; neither of the above
- *
- * This read `grouped the chart's shapes` as the success line until the whole
- * line existed (the same day). That line is one per call, for every chart that
- * grouped on any read, so in a pass of several it cannot say which chart the
- * fourth ask cleared, and it also follows a subset group. A whole read whose
- * group the host then REFUSES is a rescue of the listing and a different fault
- * in the grouping: the listing question is answered either way.
- *
- * Judge it by those lines, not by the resize scenario's skip rate. At 13 in 33,
- * one or no skip in six rounds happens by chance about a quarter of the time.
- * And not by `reReadsRepaired` before this build: it counted every chart on
- * the last attempt as repaired, failures included, and was corrected in the same
- * change.
- *
- * Revert if the fourth ask never groups a chart in rounds where it fired, or if
- * a round gets materially slower. If the chart is still loose after it, it ends
- * exactly as it did before, 2.5s later.
- *
- * RAISED FROM 1 TO 2 ON 2026-08-23, and the argument it replaces was wrong on
- * both halves.
- *
- * It read: "a third would only be waiting on a host that has already answered
- * the same way twice, at a second and a half a go, on the path a deck-wide
- * update runs for every chart."
- *
- * THE HOST DOES NOT ANSWER THE SAME WAY TWICE. Pooled over 161 archived rounds:
- *
- *     settle retries fired                 1057
- *     failures that SURVIVED the retry       97
- *     rescue rate                          90.8%
- *
- * The first ask fails on roughly half the charts this loop sees, and the pause
- * plus a fresh slide handle fixes nine in ten of them. A host that changes its
- * answer 91% of the time is the opposite of one that has settled.
- *
- * AND THE PAUSE IS NOT PER CHART. Look at the loop: the `await` sits under
- * `if (attempt > 0)`, once per PASS, covering every chart still pending — and
- * `pending` shrinks to `retry` each time round. A further attempt therefore
- * costs one pause only while charts remain, which across the archive is 97
- * events in 161 rounds — **about one second per round**, not a second and a half
- * per chart.
- *
- * What it buys is the population that currently ends as loose rectangles: those
- * 97 are the charts whose re-read named nothing, which then take the positional
- * guess, throw `addGroup`, and lose both the group and the config tag.
- *
- * STAKED IN THE JOURNAL, NOT THE LEDGER, and deliberately. The claim is that a
- * RATE falls; `trace-line-present` can only assert a line is absent, and staking
- * an absolute where the data supports a rate is what made #684 read `held` on
- * evidence recorded before the change existed. Revert if `re-read named none` does not fall, if a
- * round gets materially slower, or if any counter moves the wrong way. Three
- * shipped-broken fixes in this repo came from changing this path on a theory,
- * so this one names its refutation in advance.
- */
-const REREAD_ATTEMPTS = 3;
-
-/**
  * Fetch the slot tag value from a slide by position, in a settled sync. Absent
  * when the host lacks Slide.tags (pre-1.3) or the tag write itself was lost.
  */
@@ -5553,107 +4886,6 @@ interface Grouping {
    * on ownership would improve the measurement and not the product.
    */
   refreshShapes?: boolean;
-}
-
-/**
- * Which handles `addGroup` may be given — or none, meaning do not group.
- *
- * A shape proxy carries its PARENT's object path, and that is the whole
- * problem. `freshMembers` comes out of `collections[k].items`, whose parent is
- * the slide handle the re-read sync resolved — so Office.js has since rewritten
- * that path to `slides.getItem(id)`, which PowerPoint on the web refuses for a
- * slide this run added. `it.created` carries the same wound for the same
- * reason: those proxies were made in the drawing batches, off a handle that has
- * been resolved since.
- *
- * A real host listed the statements it refused, which is how the shape of it is
- * known at all:
- *
- *   var itemOrNullObject = slides.getItemOrNullObject(...);   // fresh
- *   var slide            = slides.getItem(...);               // rewritten
- *   var shapes1          = slide.shapes;
- *   var shape            = shapes1.getItem(...);              // refused, 5010
- *
- * Only an ID may cross a sync. Where every member can be named, they are
- * re-resolved off a handle taken in the grouping batch and grouping is safe.
- * Where they cannot, the answer is to group NOTHING — because handing a refused
- * handle to `addGroup` does not merely fail to group, it throws, and the throw
- * takes the batch's tagging with it. Five charts in one run lost their group
- * AND their config that way, where grouping nothing loses at most one chart's.
- *
- * "WHERE THEY CANNOT" MEANS THE MEMBER LIST IT IS GIVEN. Since 2026-08-19 the
- * caller may hand over a SUBSET of the chart — the shapes the host was willing
- * to name — and this function groups that subset like any other list, because
- * every id in it is one the host has just answered for. What it will not do is
- * silently drop a member of the list it was given; see the comment on that
- * branch for why the two decisions differ.
- *
- * THAT COMPARISON USED TO END "…than an ungrouped chart that is still
- * re-editable", and the archive refutes the second half: an ungrouped chart
- * keeps its config about one time in three, not as a rule (97 charts on an
- * established slide, 96 grouped; 84 on a freshly added one, 1 grouped —
- * `npm run rounds`). **The freshly-added half of that is SUPERSEDED as of
- * 2026-08-25: it is 36 of 36.** The comparison it supports still holds, because
- * it is about grouped versus ungrouped, not about which slide.
- * Grouping nothing is still the better of the two, because a
- * throw costs every chart in the batch rather than one, but it is a choice
- * between two losses and not a safe fallback. The way out is upstream: the
- * members cannot be named because the slide was added by this run, and that is
- * where a fix belongs. See `docs/BACKLOG.md`.
- *
- * The one case that may still use `created`: a chart that never asked for a
- * refresh. Nothing has been re-resolved behind it, so `created` is the only
- * handle there has ever been — the small-chart path that has always worked.
- */
-export type GroupMembers = { use: "ids"; ids: string[] } | { use: "created" } | { use: "none" };
-
-export function chooseGroupMembers(o: {
-  /** Ids read off the re-read members, or undefined when the re-read produced nothing. */
-  refreshedIds?: (string | undefined)[];
-  askedForRefresh: boolean;
-}): GroupMembers {
-  if (o.refreshedIds) {
-    const named = o.refreshedIds.filter((id): id is string => typeof id === "string" && !!id);
-    // Every member or none — and this is NOT the rule the matcher above now
-    // applies, which is worth a sentence because they look like the same
-    // decision.
-    //
-    // The matcher groups a subset the host named, on the owner's call of
-    // 2026-08-19: stranding a few shapes beats losing the chart's config. It can
-    // afford that because it knows both numbers — 20 matched of 24 drawn — so it
-    // knows the group will still BE the chart.
-    //
-    // This function is handed the re-read's members and nothing else. `["a",
-    // undefined]` could be two of a two-shape chart or two of twenty-four; there
-    // is no `created.length` here to say. Grouping the named ones would
-    // therefore be a trade made blind, and the bad end of it — a group holding
-    // one shape while twenty-three sit loose around it — is a chart whose drag
-    // moves a label. So it declines, and the caller that CAN see both numbers is
-    // the one that takes the trade.
-    return named.length === o.refreshedIds.length && named.length > 0 ? { use: "ids", ids: named } : { use: "none" };
-  }
-  // Asked for a refresh and did not get one. That is the answer of a host which
-  // has just refused to list the slide's shapes at all — this one answered
-  // `shapes-items-count-honest` with `short-0`, twenty-four drawn and none
-  // reported — and it is exactly the host that will refuse `created` too.
-  //
-  // FALLING BACK TO `created` HERE WAS TRIED ON 2026-08-16 AND IS WRONG, twice
-  // over. Every groupable chart now asks for the refresh, so it seemed only fair
-  // that a small chart whose proxies never crossed a sync should drop back to
-  // what it used before rather than be made worse by asking.
-  //
-  // It cannot work, and it would hurt if it did. **The re-read itself costs a
-  // sync**, so by the time `addGroup` runs those proxies are a sync old and this
-  // host rejects them anyway — `strictGroup` in the fake models exactly that,
-  // and it is not a modelling artifact: on the real host a single-batch chart
-  // grouping through same-sync creation proxies succeeded 49 times in 204.
-  //
-  // And a doomed attempt is worse than none. A refused `addGroup` does not just
-  // fail — it takes the tag with it: `target.tags` comes back undefined 155
-  // times out of 155 across the archive, every one immediately after a 5010
-  // group. An ungrouped chart still gets a tag write attempted; a failed group
-  // loses the group AND the tag. So declining is strictly better than trying.
-  return o.askedForRefresh ? { use: "none" } : { use: "created" };
 }
 
 async function groupAndTagAll(
@@ -6939,151 +6171,6 @@ function tracePartsOutcome(
 }
 
 /**
- * Queue the reads an ungrouped chart's loose part is resolved for: that the host
- * answers for it at all, and the name and size `tryInPlaceUpdate` compares with
- * the scene before it writes — the loose-chart counterpart of what
- * `queueGroupMembers` loads for a group's members.
- *
- * ONE load, with `id` first: that is the whole of what `queueNullCheck` asks
- * for, so `isNullObject` populates exactly as it did, and a host that answers a
- * request answers it whole rather than one property list at a time.
- */
-function queuePartReads(part: PowerPoint.Shape): void {
-  part.load("id,name,width,height");
-}
-
-function queueGroupMembers(shape: PowerPoint.Shape): PowerPoint.ShapeScopedCollection | undefined {
-  if (!supports("1.8")) return undefined;
-  // Asked once per session, not once per round. The refusal is a fact about
-  // the host, and repeating a question it has already answered costs an
-  // exception inside somebody else's batch.
-  if (groupReadRefused) return undefined;
-  try {
-    const members = (shape as unknown as { group?: { shapes?: PowerPoint.ShapeScopedCollection } }).group?.shapes;
-    if (!members) return undefined;
-    // The ids, in the group's own order — which is drawing order, the same
-    // order the parts tag records. And the names and sizes, because that order
-    // is an assumption a person can break from inside the group (Bring to Front
-    // on one child) and the group can be resized, and both are checked against
-    // the scene before anything is written: see `checkShapesAgainstScene`.
-    members.load("items/id,items/name,items/width,items/height");
-    return members;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * The group's members as shapes, with the chart's own anchor removed.
- *
- * The mapping the update path uses is positional: node 0 is the anchor, and the
- * remaining nodes line up with the parts in drawing order. A group contains the
- * anchor as well, so it has to come out — by id, because order alone cannot say
- * which member it is.
- *
- * Returns an empty array on anything unexpected. The caller's existing
- * one-for-one check (`prev.nodes.length !== parts.length + 1`) is what makes
- * that safe: a group that does not line up with the scene is refused exactly as
- * a short parts tag already is, so a wrong mapping cannot reach the writer.
- */
-/**
- * May the positional guess be trusted — does its pick name any shape of ours?
- *
- * THE GUESS HAS BEEN OBSERVED PICKING ANOTHER CHART'S SHAPES ENTIRELY. Round
- * 179, the first round after the ids were traced, verbatim:
- *
- *     mine  ["35","36","37","38","39","40","41"]
- *     chose ["27","28","29","30","31","32","33"]
- *
- * Zero overlap — not a near miss, a different chart's seven shapes, taken
- * because the host's listing was one grouping-event stale and its tail named the
- * chart drawn before this one.
- *
- * That round threw: 27-33 had already been absorbed into their own group, so
- * every `getItemOrNullObject` returned a null object and `addGroup` refused the
- * lot. **The same guess on shapes that are still LOOSE would SUCCEED** — it
- * would group another chart's shapes under this chart's name and write them into
- * its parts tag, silently, with nothing thrown and nothing traced.
- *
- * REFUSING IS STRICTLY BETTER THAN GUESSING WRONG. An ungrouped chart keeps its
- * own shapes and loses its group — a known, measured, recoverable state this
- * project has instrumented for months. A wrongly grouped one takes another chart
- * apart, claims its shapes, and reports success.
- *
- * NARROW ON PURPOSE. `false` only when we HAVE ids of our own and the pick
- * contains none of them. When the host would not read any id back, `mine` is all
- * nulls, there is nothing to compare, and the positional rule stays the honest
- * last resort it was written to be — which is the case it was added for.
- */
-export function positionalGuessNamesOurs(mine: (string | null)[], chose: (string | null)[]): boolean {
-  const own = new Set(mine.filter((id) => id != null).map(String));
-  if (!own.size) return true;
-  return chose.some((id) => id != null && own.has(String(id)));
-}
-
-function groupMembersInOrder(members: PowerPoint.ShapeScopedCollection | undefined): PowerPoint.Shape[] {
-  const items = members ? loadedValue(() => members.items) : undefined;
-  if (!Array.isArray(items) || items.length < 2) return [];
-  // THE FIRST MEMBER IS THE ANCHOR — returned, not dropped.
-  //
-  // It used to be sliced off here, which left the caller using the GROUP as
-  // node 0. Round 145 caught it on the host: a title edit changes node 0 alone,
-  // and the write went to the group, which has `fill` and `lineFormat` but no
-  // `textFrame` — `InvalidArgument | errorLocation=Shape.textFrame`, three
-  // times, every one of them `changed 1 of 24`. Nodes 1..n were right the whole
-  // time, so only an edit that touched node 0 could show it.
-  //
-  // The first version filtered by the TAGGED SHAPE'S id and removed nothing,
-  // because for a grouped chart the tagged shape IS THE GROUP and a group is
-  // never among its own members. Round 143 said so in five of five cases —
-  // parts 25 against nodes 24, parts 17 against nodes 16, off by exactly one
-  // every time — and the one-for-one guard refused every one of them.
-  //
-  // Nothing at update time records WHICH member is the anchor: the parts tag
-  // that would have said so is exactly what a grouped chart does not carry. So
-  // position is the only answer available, and it is the same assumption the
-  // parts tag itself is built on — `ungroupedFallback` takes `created.slice(1)`
-  // and the tag "lists the rest in drawing order".
-  //
-  // THE DOCUMENTATION DOES NOT GUARANTEE THE ORDER. Checked 2026-08-21: the
-  // `PowerPoint.ShapeGroup` reference describes `shapes` only as "the collection
-  // of Shape objects in the group" and says nothing about ordering. What the
-  // assumption actually rests on is the classic Office object model, where a
-  // shape's index in a Shapes collection IS its z-order position (index 1 is the
-  // backmost) — and the anchor is drawn first, so it is at the back. Consistent,
-  // but inferred rather than promised.
-  //
-  // THE LEAD THAT WOULD RETIRE IT: `Shape.creationId` (PowerPointApi 1.10) is a
-  // durable per-shape identifier. Recording creation ids at draw time would make
-  // the mapping explicit and ordering irrelevant. Not done here — this host is
-  // gated at 1.8 for the paths that reach this code.
-  //
-  // THAT ASSUMPTION IS NOT PROVEN ON THE HOST, and it is worth saying plainly:
-  // if `ShapeGroup.shapes` ever answered in some other order, the mapping would
-  // be wrong rather than absent, and a wrong mapping writes a scrambled chart
-  // instead of refusing.
-  //
-  // THIS PARAGRAPH USED TO CALL THAT SURVIVABLE, on two grounds, and neither
-  // held for the case that matters. The one-for-one count guard refuses a group
-  // that is the wrong LENGTH, and a reorder keeps the length: select one child,
-  // Bring to Front, and every member after its old slot is off by one with the
-  // count intact. And the self-test battery edits charts and checks the result,
-  // but no scenario reorders a shape, so it could not fail on one. The write
-  // landed bar geometry on text boxes and label strings on bars, traced
-  // `updated only the shapes that changed`, and every later edit renamed more of
-  // them.
-  //
-  // What makes the assumption survivable is that the shapes carry the evidence:
-  // a chart drawn live names every shape for its node, so `tryInPlaceUpdate`
-  // reads the names back and refuses a group in which two have traded places
-  // (`checkShapesAgainstScene`). The mapping is still positional; it is now
-  // positional AND verified — wherever the shapes are named. A chart the deck
-  // builder inserted has default names until its first redraw, and for that edit
-  // the order is trusted exactly as it always was.
-  return items;
-}
-
-/**
  * The options one chart's redraw is drawn with: the caller's own, and the four
  * things only the batch knows. One reader for the first attempt and for the
  * redraw that keeps a resized chart's size, which has a different scene to
@@ -7116,168 +6203,6 @@ function redrawOptions(it: { scene: Scene; target: EditTarget; opts?: InsertOpti
     top: frame.top,
     altText: it.scene.desc,
     altTitle: it.scene.title,
-  };
-}
-
-/**
- * What `tryInPlaceUpdate` learned about the chart on the slide on its way to
- * saying no, handed to the caller that owns the redraw.
- *
- * `prev` is the scene the stored config draws, which the fingerprint has just
- * vouched for as the scene the shapes were drawn from; `scale` is how far the
- * person has stretched those shapes since. Each is absent unless the function got
- * that far and the shapes said so. Absent is "no evidence", and the redraw is
- * then what it has always been: drawn at the size the config gives it.
- */
-export interface SeenOnTheSlide {
-  prev?: Scene;
-  scale?: LiveScale;
-  /** What the host handed back for the shapes this decision rests on: see `hostEvidence`. */
-  host?: HostEvidence;
-}
-
-/**
- * A property exactly as the host handed it back, in a form a trace carries and a
- * reader can tell apart: the number itself, `"undefined"`, `string:<first 24
- * characters>`, or `threw <code>` for a read that raised.
- *
- * WHY THE RAW VALUE, when `loadedValue` already turns every one of those into
- * "the host did not say". That is the right thing for the product to do and the
- * wrong thing to record. The in-place update's success line said
- * `checked {names: 0, sizes: 0}`, which three different hosts produce: one whose
- * members never load a name, one whose load lands and reads `undefined`, and one
- * that answers a name the scene has no node for. They want three different fixes
- * and the line could not choose between them — and it was read, for a day, as the
- * first.
- */
-export function rawRead(read: () => unknown): number | string {
-  try {
-    const v = read();
-    if (typeof v === "number") return Number.isFinite(v) ? Math.round(v * 100) / 100 : String(v);
-    if (typeof v === "string") return `string:${v.slice(0, 24)}`;
-    return v === undefined ? "undefined" : typeof v;
-  } catch (err) {
-    const code = (err as { code?: unknown } | null)?.code;
-    return `threw ${typeof code === "string" ? code : (/code=(\w+)/.exec(errorText(err))?.[1] ?? "Error")}`;
-  }
-}
-
-/** One shape's name, width and height as `rawRead` reports them. */
-export interface RawShape {
-  name: number | string;
-  width: number | string;
-  height: number | string;
-}
-
-/**
- * What the host said about the shapes an in-place decision rests on, carried on
- * the update's trace lines (the success line and every decline after the shapes
- * were read) so that a round answers what the host returns instead of leaving it
- * to be argued from a count.
- *
- * - `first` and `group` are raw readings of the first member (node 0) and, for a
- *   grouped chart, the group itself.
- * - `answered` is how many of the `of` shapes gave a name, a width and a height.
- * - `ids` is whether the members' ids ascend in the order the host listed them.
- *   The mapping from nodes to shapes is positional, and a Bring to Front moves a
- *   child to the end of that list without changing its id — so an ascending list
- *   is what an un-reordered chart WOULD show if this host numbers shapes in the
- *   order they were drawn. That premise has no evidence yet, which is why this is
- *   recorded and not acted on.
- * - `drawn`, `live` and `ratio` are the group-size detector's measurement
- *   (`measureGroup`): the box the scene would draw, the box the group has, and
- *   the second over the first. On an unresized chart the ratio reading 1 is the
- *   evidence that the detector is quiet on this host.
- */
-export interface HostEvidence {
-  first: RawShape;
-  group?: RawShape;
-  answered: { of: number; names: number; widths: number; heights: number };
-  ids: "ascending" | "not ascending" | "unread";
-  drawn?: [number, number] | null;
-  live?: [number, number] | null;
-  ratio?: [number, number] | null;
-}
-
-/** A shape's width and height as loaded; a side the host did not answer is absent. */
-function liveBox(shape: PowerPoint.Shape): { width?: number; height?: number } {
-  return { width: loadedValue(() => shape.width), height: loadedValue(() => shape.height) };
-}
-
-/**
- * THE GROUP'S OWN BOX AS A HAND-RESIZE READING, for a host whose members said
- * nothing about their size, and for no other host.
- *
- * A box cannot tell a resize from one dragged bar, and the members can, so this
- * abstains the moment ANY member gave a size: text boxes and ellipses count as
- * much as rects, because whether a host answers is a fact about the host and not
- * about the node kind. The gate used to be "no RECT size was read" (`rectSizesRead`),
- * and a scene with no rect in it — showcase scatter #41 and #117, bubble #116 and
- * clustered #56, four of 123 — read zero on the live host, which answers every
- * member's size (29 of 29 geometry-writing updates in rounds 498, 500 and 501
- * carry `sizes: 8`). Those charts consulted a box nobody has compared with the
- * live host's, and the live effect was no longer what 0557c3e and 693c813
- * shipped. Closed here, it is nil for a host that answers sizes.
- *
- * The measurement does not wait on the gate: `hostEvidence` records the box, the
- * drawn extent and their ratio whenever the group's size was read, so the next
- * round measures the group box for scatter and bubble charts without acting on it.
- *
- * `group` is the tagged shape when it IS the group, and absent for a chart that is
- * a loose set of shapes.
- */
-function groupScaleIfMembersSilent(
-  prev: Scene,
-  group: PowerPoint.Shape | undefined,
-  live: readonly LiveShape[],
-): LiveScale | null {
-  return group && memberSizesRead(live) === 0 ? groupScaleOfScene(prev, liveBox(group)) : null;
-}
-
-/** One shape's name, width and height, raw. */
-function rawShape(s: PowerPoint.Shape): RawShape {
-  return { name: rawRead(() => s.name), width: rawRead(() => s.width), height: rawRead(() => s.height) };
-}
-
-function hostEvidence(
-  prev: Scene,
-  group: PowerPoint.Shape | undefined,
-  shapes: readonly PowerPoint.Shape[],
-): HostEvidence {
-  const count = (read: (s: PowerPoint.Shape) => unknown, ok: (v: unknown) => boolean) =>
-    shapes.filter((s) => ok(loadedValue(() => read(s)))).length;
-  // The trailing integer: the host's ids are plain numbers ("27") and the fake's
-  // end in one ("shape-27"). An id with none reads as NaN, which is "unread".
-  const ids = shapes.map((s) => Number(/(\d+)$/.exec(String(loadedValue(() => s.id) ?? ""))?.[1]));
-  const thousandth = (n: number) => Math.round(n * 1000) / 1000;
-  const pair = (a: number | undefined, b: number | undefined): [number, number] | null =>
-    Number.isFinite(a) && Number.isFinite(b) ? [thousandth(a as number), thousandth(b as number)] : null;
-  const live = group && liveBox(group);
-  const m = live && measureGroup(prev, live);
-  return {
-    first: rawShape(shapes[0]),
-    ...(group ? { group: rawShape(group) } : {}),
-    answered: {
-      of: shapes.length,
-      names: count(
-        (s) => s.name,
-        (v) => typeof v === "string" && v !== "",
-      ),
-      widths: count((s) => s.width, Number.isFinite),
-      heights: count((s) => s.height, Number.isFinite),
-    },
-    ids: ids.some(Number.isNaN)
-      ? "unread"
-      : ids.every((id, i) => i === 0 || id > ids[i - 1])
-        ? "ascending"
-        : "not ascending",
-    ...(m && live
-      ? {
-          drawn: m.drawn ? pair(m.drawn.width, m.drawn.height) : null,
-          live: pair(live.width, live.height),
-          ratio: m.ratio ? pair(m.ratio.x, m.ratio.y) : null,
-        }
-      : {}),
   };
 }
 
