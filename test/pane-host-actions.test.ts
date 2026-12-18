@@ -55,6 +55,14 @@ const traceRef = vi.hoisted(() => ({
 
 const host = vi.hoisted(() => ({
   selectionBounds: null as null | { left: number; top: number; width: number; height: number },
+  /**
+   * Whether the selection read ANSWERED, in time, with an empty list: the only
+   * answer `readInsertSelection` lets the Insert skip `dropShapeSelection` on.
+   * False is every other answer, the null of `selectionBounds` included
+   * (nothing there is "not trustworthy": a host that would not say, a chart, a
+   * pair of shapes), so the default is the guarded path every older test needs.
+   */
+  selectionEmpty: false,
   /** What is already on the slide the next insert would draw onto. */
   /**
    * What `getSlideShapeBounds` answers — `null` for a host that would not read
@@ -294,6 +302,7 @@ vi.mock("../src/render/powerpoint", () => ({
   }),
   canInsertPicture: vi.fn(() => host.canPicture),
   getSelectionBounds: vi.fn(async () => host.selectionBounds),
+  readInsertSelection: vi.fn(async () => ({ bounds: host.selectionBounds, empty: host.selectionEmpty })),
   dropShapeSelection: vi.fn(async () => {
     host.selectionDropped.push(host.calls.insertScene.length);
     return true;
@@ -687,6 +696,7 @@ async function bootHostPane(opts?: {
   dontWaitForHarness?: boolean;
 }) {
   host.selectionBounds = null;
+  host.selectionEmpty = false;
   host.slideShapes = [];
   host.deckCharts = [];
   host.deckScanUnread = 0;
@@ -1464,6 +1474,33 @@ describe("Insert", () => {
     // been drawn yet when the selection was dropped"; a `[1]` here would be a
     // pane that let go after the damage.
     expect(host.selectionDropped, "drew with the user's shape still selected").toEqual([0]);
+  });
+
+  /**
+   * THE SKIP, and what it must not skip. `dropShapeSelection` costs 760-876ms of
+   * every Insert (a read of which slide is showing, then a slide move), and it
+   * has nothing to drop when nothing is selected. Only an answer that arrived,
+   * in time, as an empty list counts as nothing selected: every other answer
+   * keeps the drop, because office-js#2775 (a text box deletes the selected
+   * shape) is data loss and office-js#4222 (an empty answer while a shape IS
+   * selected) is what an empty answer cannot rule out.
+   */
+  it("does not spend the selection drop on an Insert when the read found nothing selected", async () => {
+    host.selectionBounds = null;
+    host.selectionEmpty = true;
+    $("insert").click();
+    await settle();
+    expect(host.calls.insertScene, "the chart was not drawn").toHaveLength(1);
+    expect(host.selectionDropped, "dropped a selection the read found empty").toEqual([]);
+  });
+
+  it("still drops the selection when the read could not say nothing was selected", async () => {
+    // A host that would not answer, a chart, two shapes: bounds null, not empty.
+    host.selectionBounds = null;
+    host.selectionEmpty = false;
+    $("insert").click();
+    await settle();
+    expect(host.selectionDropped, "drew with a selection the read could not rule out").toEqual([0]);
   });
 
   it("ignores a selection too small to be a real placeholder", async () => {

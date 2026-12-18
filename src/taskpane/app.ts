@@ -13,7 +13,7 @@ import { CHART_KINDS, sampleConfig } from "../core/samples";
 import { sceneToSvg } from "../render/svg";
 import {
   canInsertPicture,
-  getSelectionBounds,
+  readInsertSelection,
   addSlideForChart,
   getSlideShapeBounds,
   insertAgendaSlides,
@@ -3064,7 +3064,7 @@ async function runInsert(asNew: boolean, updating = false) {
     return;
   }
   // New chart: use the selected placeholder's bounds when one is selected.
-  const bounds = await getSelectionBounds();
+  const { bounds, empty: nothingSelected } = await readInsertSelection();
   const intoPlaceholder = !!bounds && bounds.width > 40 && bounds.height > 40;
   // Read the selection, then let go of it — see `dropShapeSelection`.
   //
@@ -3074,7 +3074,12 @@ async function runInsert(asNew: boolean, updating = false) {
   // office-js#3698 refuses a picture insert while one is selected (this same
   // call inserts a picture for a chart too dense to draw). The bounds have
   // already been read by this line, so nothing downstream wants the selection.
-  await dropShapeSelection();
+  //
+  // Not when that read ANSWERED with nothing selected: there is nothing to let go
+  // of, and the drop is 760-876ms. Any other outcome (no answer, an error, a
+  // chart, one shape, several) still drops. `readInsertSelection` says what the
+  // skip trusts, and office-js#4222 is what it cannot rule out.
+  if (!nothingSelected) await dropShapeSelection();
   // Where the chart goes, and at what size — decided BEFORE the scene is built,
   // because both branches can change the size and the raster has to be of the
   // scene that sizes the picture's rect. A raster of a differently-sized scene

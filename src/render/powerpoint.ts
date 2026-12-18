@@ -4429,16 +4429,37 @@ function originOf(origin: PowerPoint.Tag): EditTarget["origin"] {
   }
 }
 
+/** What the Insert's first read of the selection found: see `readInsertSelection`. */
+export interface InsertSelection {
+  /** The one plain shape's bounds, or null: nothing, a chart, several, or no answer. */
+  bounds: { left: number; top: number; width: number; height: number } | null;
+  /**
+   * The read ANSWERED, inside its budget, with a loaded, empty list of shapes.
+   * False for every other outcome, and in particular for silence, a refusal, a
+   * collection that never loaded, one shape, a chart and several shapes: only
+   * a positive "nothing is selected" lets the Insert skip `dropShapeSelection`.
+   */
+  empty: boolean;
+}
+
 /**
- * Bounds of the currently selected shape when it is NOT an SSF chart —
- * used to insert a new chart into a selected placeholder/frame.
+ * The selection read the Insert starts with, and whether it can prove there is
+ * nothing to let go of.
+ *
+ * `dropShapeSelection` costs 760-876ms (a read of which slide is showing, then
+ * a slide move) and has nothing to do when no shape is selected, so the Insert
+ * skips it on `empty`. What that trusts: the host's own answer to this read, as
+ * an array of length zero. It does NOT trust a missing answer, which is why a
+ * timeout, an error or an unloaded collection are `empty: false` and still take
+ * the drop. What it cannot rule out is office-js#4222: `getSelectedShapes()`
+ * "sometimes answers an EMPTY array while a shape is selected", web and
+ * desktop, closed COMPLETED. Nothing here can tell that answer from a true
+ * empty one, and no host round has been run to see whether it still happens,
+ * so on such a host the skip leaves office-js#2775 (adding a text box deletes
+ * the selected shape) exposed for that one Insert. The owner accepted that
+ * on 2026-12-18.
  */
-export async function getSelectionBounds(): Promise<{
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-} | null> {
+export async function readInsertSelection(): Promise<InsertSelection> {
   try {
     // Bounded, and on the short selection budget. This was the only selection
     // read in the file not on `boundedRun`, and it is the FIRST host call the
@@ -4449,25 +4470,35 @@ export async function getSelectionBounds(): Promise<{
     // giving up costs nothing but the placeholder convenience.
     return await boundedRun(
       "reading the selection's bounds",
-      async (context) => {
+      async (context): Promise<InsertSelection> => {
         const shapes = context.presentation.getSelectedShapes();
         shapes.load("items/left,items/top,items/width,items/height");
         await context.sync();
         const items = loadedItems(shapes);
-        if (!items || items.length !== 1) return null;
+        if (!items) return { bounds: null, empty: false };
+        if (items.length === 0) return { bounds: null, empty: true };
+        if (items.length !== 1) return { bounds: null, empty: false };
         const s = items[0];
         const tag = s.tags.getItemOrNullObject(CHART_TAG);
         tag.load("value");
         await context.sync();
-        if (tagValue(tag)) return null; // it's a chart — edit, don't cover
-        return { left: s.left, top: s.top, width: s.width, height: s.height };
+        if (tagValue(tag)) return { bounds: null, empty: false }; // it's a chart — edit, don't cover
+        return { bounds: { left: s.left, top: s.top, width: s.width, height: s.height }, empty: false };
       },
       SELECTION_TIMEOUT_MS,
       true, // quiet: optional, as above; a late answer is not an error
     );
   } catch {
-    return null;
+    return { bounds: null, empty: false };
   }
+}
+
+/**
+ * Bounds of the currently selected shape when it is NOT an SSF chart —
+ * used to insert a new chart into a selected placeholder/frame.
+ */
+export async function getSelectionBounds(): Promise<InsertSelection["bounds"]> {
+  return (await readInsertSelection()).bounds;
 }
 
 /** All SSF charts in the current selection (for Same Scale on a subset). */
@@ -9340,6 +9371,10 @@ export async function clearShapeSelection(slideId: string, budgetMs?: number): P
  * makes twice, and the failure it prevents is the user losing their own
  * content. Best-effort throughout — a host that will not say which slide is
  * showing leaves the selection exactly as it was, which is today's behaviour.
+ *
+ * The single Insert no longer calls this when its selection read answered with
+ * an empty list (`readInsertSelection`): there is nothing to drop, and the drop
+ * is 760-876ms. Every other outcome of that read still calls it.
  */
 export async function dropShapeSelection(budgetMs?: number): Promise<boolean> {
   if (!canSelectShapes()) return false;

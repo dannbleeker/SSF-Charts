@@ -16,6 +16,7 @@ import {
   CHART_TAG,
   CHART_ORIGIN_TAG,
   getSelectionBounds,
+  readInsertSelection,
   insertAgendaSlides,
   insertDemoDeck,
   insertSceneIntoSlide,
@@ -1382,6 +1383,19 @@ describe("looking away while a chart redraws", () => {
     }
   });
 
+  it("does not take a silent selection read for an empty selection", async () => {
+    // The Insert skips `dropShapeSelection` on `empty`: silence has to keep it.
+    installHost([makeSlide("s1")], []);
+    _setSelectionTimeoutForTest(20);
+    faults.wedgeAfterSyncs = 0;
+    try {
+      expect(await returnedWithin(200, readInsertSelection()), "a silent read").toEqual({ bounds: null, empty: false });
+    } finally {
+      faults.wedgeAfterSyncs = null;
+      _setSelectionTimeoutForTest(4_000);
+    }
+  });
+
   /**
    * A slide the host will not hand back by id is not necessarily gone, and
    * treating it as gone is how an add-in litters someone's deck.
@@ -2124,6 +2138,40 @@ describe("selection readers", () => {
 
     installHost([slide], [box, makeShape("geometric", "rectangle", { left: 0, top: 0, width: 1, height: 1 })]);
     expect(await getSelectionBounds()).toBeNull();
+  });
+
+  /**
+   * The Insert skips `dropShapeSelection` on `empty`, so `empty` must be a
+   * positive answer and never the absence of one. Every row but the first is a
+   * way the read can come back without proving nothing is selected.
+   */
+  it("readInsertSelection calls the selection empty only when the host answered an empty list", async () => {
+    const slide = makeSlide("s1");
+    installHost([slide], []);
+    expect(await readInsertSelection()).toEqual({ bounds: null, empty: true });
+
+    const box = makeShape("geometric", "rectangle", { left: 7, top: 8, width: 100, height: 60 });
+    installHost([slide], [box]);
+    expect(await readInsertSelection(), "one plain shape").toEqual({
+      bounds: { left: 7, top: 8, width: 100, height: 60 },
+      empty: false,
+    });
+
+    box.tagStore.set(CHART_TAG, "{}");
+    installHost([slide], [box]);
+    expect(await readInsertSelection(), "a chart").toEqual({ bounds: null, empty: false });
+
+    installHost([slide], [box, makeShape("geometric", "rectangle", { left: 0, top: 0, width: 1, height: 1 })]);
+    expect(await readInsertSelection(), "two shapes").toEqual({ bounds: null, empty: false });
+  });
+
+  it("readInsertSelection does not call the selection empty when the read threw, or never answered", async () => {
+    vi.stubGlobal("PowerPoint", {
+      run: async () => {
+        throw new Error("no selection");
+      },
+    });
+    expect(await readInsertSelection(), "a refused read").toEqual({ bounds: null, empty: false });
   });
 
   it("getSelectionBounds swallows host errors", async () => {
