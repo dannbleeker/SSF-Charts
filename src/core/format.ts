@@ -824,6 +824,47 @@ export function monthStarts(minDay: number, maxDay: number, stepMonths = 1): num
   return out;
 }
 
+/**
+ * The days of a list of date categories, or null unless every one is a date AND
+ * they strictly increase. The one rule for "this category axis is a time axis":
+ * the line layout spaces its x positions by it, and the CAGR arrow reads its
+ * period count from it, so the two cannot disagree about what is a date axis.
+ */
+export function forwardDays(categories: readonly string[]): number[] | null {
+  if (categories.length < 2) return null;
+  const days = categories.map((c) => parseDateToken(c));
+  if (!days.every((d): d is number => d != null)) return null;
+  for (let c = 1; c < days.length; c++) if ((days[c] as number) <= (days[c - 1] as number)) return null;
+  return days as number[];
+}
+
+const MEAN_YEAR_DAYS = 365.2425;
+
+/**
+ * How many YEARS lie between category `from` and category `to` (from < to), when
+ * the categories say so — or null, which means "count the categories".
+ *
+ * Two readings, both only where the axis is unambiguous:
+ *
+ * - every category is a plain four-digit year ("2019", "2024") and they strictly
+ *   increase: the difference of the two years, so 2018 -> 2020 -> 2025 is two
+ *   and then five periods, not one and one;
+ * - `byDate` is set (the caller says the axis is date-spaced) and the categories
+ *   are dates running forward (see `forwardDays`): the elapsed days over the mean
+ *   Gregorian year, so "2024-01" -> "2024-07" is half a period, not one.
+ */
+export function yearsBetween(categories: readonly string[], from: number, to: number, byDate: boolean): number | null {
+  if (!(from < to) || from < 0 || to >= categories.length) return null;
+  const isYear = (c: string) => /^\d{4}$/.test(String(c ?? "").trim());
+  if (categories.every(isYear)) {
+    const y = categories.map((c) => Number(String(c).trim()));
+    return y.every((v, i) => i === 0 || v > y[i - 1]) ? y[to] - y[from] : null;
+  }
+  if (!byDate) return null;
+  const days = forwardDays(categories);
+  return days ? ((days[to] as number) - (days[from] as number)) / MEAN_YEAR_DAYS : null;
+}
+
 /** Compound annual growth rate between two values over `periods` steps. */
 export function cagr(from: number, to: number, periods: number): number | null {
   if (periods <= 0 || from <= 0 || to <= 0) return null;

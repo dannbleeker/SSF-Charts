@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartData, ChartStyle, Decorations, NumberFormat } from "../types";
 import { maxOf, minOf } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
-import { formatNumber, parseDateToken, resolveFormat, segmentLabel } from "../format";
+import { formatNumber, forwardDays, resolveFormat, segmentLabel } from "../format";
 import { seriesColor } from "../style";
 import { lerpColor } from "../color";
 import { clipToWidth } from "../elements";
@@ -101,10 +101,8 @@ const measuredAnchors = (data: ChartData, area: boolean, seriesLevels: number[][
  * the chart agreed with.
  */
 function dateSpacing(categories: string[]): number[] | null {
-  if (categories.length < 2) return null;
-  const days = categories.map((c) => parseDateToken(c));
-  if (!days.every((d): d is number => d != null)) return null;
-  for (let c = 1; c < days.length; c++) if ((days[c] as number) <= (days[c - 1] as number)) return null;
+  const days = forwardDays(categories);
+  if (!days) return null;
   const d0 = days[0] as number;
   const d1 = days[days.length - 1] as number;
   return days.map((d) => ((d as number) - d0) / (d1 - d0));

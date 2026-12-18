@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { textWidth, type SceneNode } from "./scene";
-import { cagr, formatNumber, formatPercent, resolveFormat } from "./format";
+import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
 import { MIN_LABEL_FS, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
@@ -203,7 +203,12 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     const sVals = si != null ? cfg.data.series[si]?.values : undefined;
     const vFrom = sVals ? (sVals[from] ?? 0) : a.columnValue[from];
     const vTo = sVals ? (sVals[to] ?? 0) : a.columnValue[to];
-    const rate = cagr(vFrom, vTo, to - from);
+    // "p.a." is per YEAR, so the period count is the years between the two
+    // categories where they say so — plain years (2018, 2020, 2025) or, on a line
+    // chart that spaces its dates by time, the elapsed time. Anywhere else the
+    // categories are steps and n is how many of them lie between the two.
+    const periods = yearsBetween(cfg.data.categories, from, to, cfg.kind === "line") ?? to - from;
+    const rate = cagr(vFrom, vTo, periods);
     // Where each end is anchored, and whether it stands on a measurement — see
     // `cagrEnd`, which carries the reasons for both.
     const fromEnd = cagrEnd(cfg, a, from, si);
