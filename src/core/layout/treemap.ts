@@ -1,8 +1,8 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { contrastInk, textWidth, type SceneNode } from "../scene";
+import { contrastInk, extraLinesHeight, lineCount, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { lerpColor } from "../color";
-import { MIN_LABEL_FS, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
+import { MIN_LABEL_FS, fitPlot, footnoteH, titleHeight, titleNode, widestLine } from "./frame";
 import type { LayoutResult } from "./column";
 import { PALETTE } from "../style";
 
@@ -90,7 +90,7 @@ function squarify<T extends { area: number; key: number }>(items: T[], rect: Rec
  * exactly as before.
  */
 function fitFs(text: string, drawnFs: number, room: number, bold: boolean): number {
-  const fits = (f: number) => textWidth(text, f, bold) <= room;
+  const fits = (f: number) => widestLine(text, f, bold) <= room;
   let f = drawnFs;
   while (f - 0.5 >= MIN_LABEL_FS && !fits(f)) f -= 0.5;
   return room > 0 && fits(f) ? f : 0;
@@ -142,16 +142,21 @@ function tileText(
   top: number,
   name: string,
 ): SceneNode[] {
-  if (r.w - 4 < textWidth(text, fs * 0.85) || roomH < fs * 2.2) return [];
+  // A name with a line break (Alt+Enter in a datasheet cell) is taller than one
+  // line: the room gate, the label box and the value line under it all take the
+  // lines past the first. A one-line name adds exactly 0 and keeps every number.
+  const lines = lineCount(text);
+  if (r.w - 4 < widestLine(text, fs * 0.85, false) || roomH < fs * 2.2 + extraLinesHeight(lines, fs * 0.85)) return [];
   const labelFs = fitFs(text, fs * 0.85, r.w - 6, true);
   if (labelFs === 0) return [];
+  const extra = extraLinesHeight(lines, labelFs);
   const out: SceneNode[] = [
     {
       kind: "text",
       x: r.x + 3,
       y: top + 2,
       w: r.w - 6,
-      h: fs * 1.3,
+      h: fs * 1.3 + extra,
       text,
       fontSize: labelFs,
       bold: true,
@@ -161,12 +166,12 @@ function tileText(
       name: `${name}-label`,
     },
   ];
-  const valueFs = roomH >= fs * 3.4 ? fitFs(valText, fs * 0.8, r.w - 6, false) : 0;
+  const valueFs = roomH >= fs * 3.4 + extra ? fitFs(valText, fs * 0.8, r.w - 6, false) : 0;
   if (valueFs > 0)
     out.push({
       kind: "text",
       x: r.x + 3,
-      y: top + fs * 1.4,
+      y: top + fs * 1.4 + extra,
       w: r.w - 6,
       h: fs * 1.3,
       text: valText,

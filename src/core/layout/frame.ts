@@ -721,7 +721,7 @@ export function titleHeight(cfg: ChartConfig, style: ChartStyle): number {
 }
 
 /** The widest of `text`'s lines at `fontSize` - the width a multi-line label needs. */
-function widestLine(text: string, fontSize: number, bold: boolean): number {
+export function widestLine(text: string, fontSize: number, bold: boolean): number {
   if (lineCount(text) <= 1) return textWidth(text, fontSize, bold);
   return Math.max(...labelLines(text).map((l) => textWidth(l, fontSize, bold)));
 }

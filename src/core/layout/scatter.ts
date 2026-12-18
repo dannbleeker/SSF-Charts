@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations, MarkerSymbol, NumberFormat } from "../types";
 import { arrowheadFits, markerScale, markerSymbolOf } from "../geometry";
-import { textWidth, type SceneNode, type TextNode } from "../scene";
+import { extraLinesHeight, lineCount, textWidth, type SceneNode, type TextNode } from "../scene";
 import { tightBox } from "../collide";
 import {
   chartWideFormat,
@@ -34,6 +34,7 @@ import {
   tickGapScale,
   tickWidthFit,
   bandFontSize,
+  widestLine,
 } from "./frame";
 import type { LayoutResult } from "./column";
 
@@ -1713,13 +1714,18 @@ function pointLabelNodes(
   // beeswarm relief exists precisely to separate co-located points, so the
   // spot a spread point vacated is typically taken by a NEIGHBOUR — and a
   // label placed there named one bubble while sitting on another.
-  const reqs: LabelRequest[] = order.map((i) => ({
-    cx: place.px(pts[i], i),
-    cy: place.py(pts[i], i),
-    r: bubbles.radius(pts[i]),
-    w: textWidth(pointLabel(pts[i]), fs) + 2,
-    h: fs * 1.3,
-  }));
+  // A label with a line break is as wide as its widest line and as tall as all of
+  // them, so the placer finds it a spot that holds the whole of it.
+  const reqs: LabelRequest[] = order.map((i) => {
+    const text = pointLabel(pts[i]);
+    return {
+      cx: place.px(pts[i], i),
+      cy: place.py(pts[i], i),
+      r: bubbles.radius(pts[i]),
+      w: widestLine(text, fs, false) + 2,
+      h: fs * 1.3 + extraLinesHeight(lineCount(text), fs),
+    };
+  });
   // The band is a line and a half TALLER than the plot on purpose, and that
   // extra strip is where the x-axis tick labels live — so a point label at
   // the foot of the plot can be drawn on one. Confining the band to the plot
