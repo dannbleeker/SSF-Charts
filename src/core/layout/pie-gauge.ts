@@ -1,9 +1,17 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { polar, textWidth, type SceneNode } from "../scene";
+import { polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { MIN_LABEL_FS, footnoteH, titleHeight, titleInkBottom, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
-import { isRightHalf, leaderNode, neighbourBudget, ringAnchors, sliceLabeller } from "./pie-labels";
+import {
+  clearDrawnLabels,
+  isRightHalf,
+  leaderNode,
+  neighbourBudget,
+  ringAnchors,
+  sliceLabeller,
+  type RingLabel,
+} from "./pie-labels";
 
 /**
  * Where a gauge's slice labels sit, in multiples of the chart font: the centre of
@@ -150,20 +158,31 @@ function gaugeTotal(cfg: ChartConfig, style: ChartStyle, frame: GaugeFrame, text
   };
 }
 
+/** One slice's leader and name, and what the pairwise pass needs to draw the name again smaller. */
+interface GaugeLabel {
+  leader: SceneNode;
+  node: TextNode;
+  ring: RingLabel;
+}
+
 /**
- * One slice's leader and, if it can be placed, its name — as the nodes to add after the wedge.
+ * One slice's leader and name, or null when the name cannot be placed — in which
+ * case NEITHER is drawn: a leader that points at nothing is a stub on the slide.
  *
- * FITTED TO THE CHART, then dropped.
+ * FITTED TO THE ROOM BESIDE IT, then dropped.
  *
- * The x below is clamped into the frame, and a clamp cannot place a box
- * wider than the frame: `Math.min(cfg.width - w, …)` goes negative, the
- * `Math.max(0, …)` pins it to the left edge, and the label runs off the
- * right — 60.6pt past a 60x300 gauge, 40.6pt past an 80x60 one. The side
- * margin sizes the arc so the labels fit, but it cannot make room
- * that a 60-point-wide chart does not have.
+ * A label runs away from the arc, so the room it has is the frame's edge on its
+ * own side: the rest of the width is the arc's. It was clamped into the frame
+ * instead, and a clamp cannot place a box wider than the room. It slid the label
+ * back over the arc, and a left name and a right name that were each too wide
+ * slid across the middle and were drawn through each other. Now the name is
+ * shrunk to that room, to the floor, and goes if the floor will not do it — so a
+ * left label stays left of the middle and a right one right of it, and the sides
+ * never meet. The margin that sizes the arc is measured to make this room; it
+ * only falls short on a chart too narrow to hold the names at all.
  *
- * Same shrink-then-drop as every other label here: a gauge with no room
- * for its legends is still a gauge, and its total is drawn in the middle.
+ * The same shrink-then-drop is asked vertically: a short chart's band between the
+ * title and the foot may be shorter than a label's box.
  */
 function gaugeSliceLabel(
   cfg: ChartConfig,
@@ -175,70 +194,66 @@ function gaugeSliceLabel(
   /** The neighbour budget: the largest the label may be, or null when it is dropped. */
   budget: number | null,
   name: number,
-): SceneNode[] {
+  v: number,
+): GaugeLabel | null {
   const fs = style.fontSize;
   const { cx, cy, r } = frame;
   const p = polar(cx, cy, r + fs * GAUGE_LABEL_OUT, mid);
   // Starts from the neighbour budget rather than the chart font, then the
   // frame fit below narrows it further if the chart is also too narrow.
-  if (budget == null) return [];
-  let lf = budget;
-  while (lf > MIN_LABEL_FS && textWidth(label, lf) + 4 > cfg.width) lf -= 0.5;
-  if (textWidth(label, lf) + 4 > cfg.width) return [];
-  const w = textWidth(label, lf) + 4;
+  if (budget == null) return null;
   const rightHalf = isRightHalf(mid);
+  const room = (rightHalf ? cfg.width - p.x : p.x) - 4;
+  const top = titleInkBottom(cfg, style);
+  let lf = Math.min(budget, (cfg.height - top) / GAUGE_LABEL_BOX);
+  while (lf > MIN_LABEL_FS && textWidth(label, lf) > room) lf -= 0.5;
+  if (lf < MIN_LABEL_FS || textWidth(label, lf) > room) return null;
+  const w = textWidth(label, lf) + 4;
   // Both ends held inside the chart, exactly as the pie's own leaders are: a
   // pointer that is a little shorter still points.
   const leader = leaderNode(cfg, style, cx, cy, r + 1, r + fs * 0.65, mid, `leader-${name}`);
-  // Clamped as a floor: the margin above sizes the arc so the labels fit,
-  // but on a chart too narrow to hold them at all the arc bottoms out at
-  // its 20pt minimum and the label would still leave the canvas.
-  const lx = Math.max(0, Math.min(cfg.width - w, rightHalf ? p.x : p.x - w));
-  // Clamped vertically too. A slice ending near the gauge's flat side puts
-  // its label level with the centre line, and on a short chart the centre
-  // line is close enough to the foot that the box hangs 6pt below it. The
-  // leader above says which slice this names, so a label nudged up off the
-  // edge still reads as that slice's.
-  // CLEAR OF THE TITLE, not merely on the canvas — the fourth time this
-  // engine has clamped a label to y=0 and found the title already there. A
-  // slice near the top of the arc puts its label above the arc's peak, and on
-  // a short gauge `Math.max(0, …)` pinned it into the title's band: 16 pairs
-  // in the variant sweep, every one of them a gauge.
-  //
-  // Moved rather than dropped, because the leader line is already drawn and
-  // still points at the wedge — a label a few points lower still reads as
-  // that slice's, which is the same argument the vertical clamp below makes.
-  const ly = Math.max(
-    titleInkBottom(cfg, style),
-    Math.min(cfg.height - lf * GAUGE_LABEL_BOX, p.y - lf * (GAUGE_LABEL_BOX / 2)),
-  );
+  const lx = rightHalf ? p.x : p.x - w;
+  // Clamped vertically. A slice ending near the gauge's flat side puts its label
+  // level with the centre line, and on a short chart the centre line is close
+  // enough to the foot that the box hangs below it; a slice near the top puts it
+  // above the arc's peak, in the title's band. Held between the title's ink and
+  // the foot — the fit above made sure there is a box's height between them.
+  const ly = Math.max(top, Math.min(cfg.height - lf * GAUGE_LABEL_BOX, p.y - lf * (GAUGE_LABEL_BOX / 2)));
   // THE CENTRE TOTAL WINS. Its box is clamped into the chart too, and on a
-  // short gauge that carries it down into this band. The leader line is
-  // already drawn and still points at the wedge, so what is lost is a name,
-  // not the identification.
+  // short gauge that carries it down into this band. It is the headline; a slice
+  // name is one wedge's, and it goes with its leader (an orphaned stub is worse
+  // than no pointer).
   if (
     lx < totalBox.x + totalBox.w &&
     totalBox.x < lx + w &&
     ly < totalBox.y + totalBox.h &&
     totalBox.y < ly + lf * GAUGE_LABEL_BOX
   )
-    return [leader];
-  return [
-    leader,
-    {
-      kind: "text",
-      x: lx,
-      y: ly,
-      w,
-      h: lf * GAUGE_LABEL_BOX,
-      text: label,
-      fontSize: lf,
-      color: style.text,
-      align: rightHalf ? "left" : "right",
-      valign: "middle",
-      name: `label-${name}`,
-    },
-  ];
+    return null;
+  const node: TextNode = {
+    kind: "text",
+    x: lx,
+    y: ly,
+    w,
+    h: lf * GAUGE_LABEL_BOX,
+    text: label,
+    fontSize: lf,
+    color: style.text,
+    align: rightHalf ? "left" : "right",
+    valign: "middle",
+    name: `label-${name}`,
+  };
+  const ring: RingLabel = {
+    node,
+    text: label,
+    inside: false,
+    rightHalf,
+    px: p.x,
+    cy: ly + (lf * GAUGE_LABEL_BOX) / 2,
+    room,
+    v,
+  };
+  return { leader, node, ring };
 }
 
 /**
@@ -271,6 +286,7 @@ export function layoutGauge(
   const centre = gaugeTotal(cfg, style, frame, totalText);
   const gaugeFs = gaugeLabelSizes(values, denom, cx, cy, r, fs, !!decor.segmentLabels);
 
+  const ringLabels: RingLabel[] = [];
   let angle = 270; // start at 9 o'clock, sweep clockwise over the top to 3 o'clock
   values.forEach((v, c) => {
     const span = (v / denom) * 180;
@@ -290,8 +306,13 @@ export function layoutGauge(
       strokeWidth: 1,
       name: `slice-${c}`,
     });
-    if (decor.segmentLabels)
-      nodes.push(...gaugeSliceLabel(cfg, style, frame, centre.box, sliceLabel(v, c), angle + span / 2, gaugeFs[c], c));
+    if (decor.segmentLabels) {
+      const l = gaugeSliceLabel(cfg, style, frame, centre.box, sliceLabel(v, c), angle + span / 2, gaugeFs[c], c, v);
+      if (l) {
+        nodes.push(l.leader, l.node);
+        ringLabels.push(l.ring);
+      }
+    }
     angle += span;
   });
   // Big total in the open centre of the arc.
@@ -320,7 +341,9 @@ export function layoutGauge(
   });
 
   return {
-    nodes,
+    // Checked again where the labels are drawn, as the ring's are: a label that
+    // was clamped is not where the neighbour budget judged it.
+    nodes: clearDrawnLabels(nodes, ringLabels, cfg.width),
     anchors: {
       categoryX: values.map(() => cx),
       categoryWidth: values.map(() => r),

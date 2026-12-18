@@ -491,7 +491,10 @@ count of how many of its options are currently on.
   it has slice labels, the arc starts below a band tall enough for a full-size
   label, so a label for a slice near the top never sits on the arc and two labels
   on one side are never drawn onto each other. A gauge with no slice labels, or
-  one too short to pay for the band, keeps the old tighter layout.
+  one too short to pay for the band, keeps the old tighter layout. A name is
+  shrunk to the room between its arc and the frame's edge and dropped if the label
+  floor will not fit it; the centre total wins where they meet. A name that is
+  dropped takes its leader line with it.
 - **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
   positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
   does, instead of "0%"; a share too small even for that ("0.03%", "0.001%") gets
