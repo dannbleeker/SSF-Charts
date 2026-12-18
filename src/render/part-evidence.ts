@@ -8,39 +8,44 @@
  *
  * What it can say is its name. Every node the layouts emit carries a name, and
  * the live adders write it to the shape (`shape.name = n.name`), possibly with a
- * suffix when one node draws several shapes (`-f0`, `-e1`, `-edge`). A shape
- * PowerPoint names itself ("TextBox 5", "Rectangle 12") or one a person renamed
- * is therefore not drawn by this chart, and is left alone.
+ * suffix when one node draws several shapes (`-f0`, `-e1`, `-edge`).
  *
- * The comparison is by STEM, not by whole name: an edit that removes a series
- * must still be able to remove `seg-0-2`, which the new scene no longer has, so
- * what counts is that the name has the shape of a name this scene's nodes carry
- * (`seg-<n>-<n>` against `seg-0-0`). A host that did not answer for the name is
- * no evidence either, and the shape stays.
+ * THE TEST IS THE ENGINE'S NAME GRAMMAR, NOT THE NEW SCENE'S NAMES. An earlier
+ * version compared against the stems of the scene being drawn NOW, and so left
+ * every old part the redraw no longer draws on the slide as an orphan (totals or
+ * CAGR switched off, a kind change, a legend that went, a removed title). What
+ * Update must delete is what the OLD drawing contained, which the new scene
+ * cannot name. The grammar is every name any kind can emit: a lowercase word
+ * followed by hyphen-separated alphanumeric segments (`seg-0-2`, `cagr-line`,
+ * `legend-chip-3`, `title`, `tile-DE`). It also covers charts drawn by older
+ * versions of the add-in, whose names differ only in their segments.
+ * `test/update-deletes-own-parts.test.ts` builds every kind with a broad set of
+ * options and fails if an emitted name falls outside it, so the grammar cannot
+ * fall behind the engine.
+ *
+ * A name PowerPoint gives itself ("TextBox 5", "Rectangle 12", "Picture 2",
+ * "Google Shape;12;p3", a localized "Tekstfelt 4") or that a person typed with a
+ * space or a capital first letter is outside the grammar, and is left alone. A
+ * host that did not answer for the name is no evidence either, and the shape
+ * stays.
+ *
+ * RESIDUAL: a user shape deliberately named in the engine's style ("title",
+ * "bar-3") and listed in a hostile tag can still be deleted. The tag cannot be
+ * authenticated and the name is all the shape carries; that is accepted.
  */
-import type { Scene } from "../core/scene";
 import { loadedValue } from "./office-proxy-read";
 
-/** A name with its index and suffix segments (`-0`, `-12`, `-f1`, `-e3`, `-edge`) taken off. */
-export function drawnNameStem(name: string): string {
-  let stem = name;
-  for (;;) {
-    const next = stem.replace(/-(?:\d+|[ef]\d+|edge)$/, "");
-    if (next === stem || !next) return stem;
-    stem = next;
-  }
+/** The names the engine emits: a lowercase word, then hyphen-separated alphanumeric segments. */
+const ENGINE_NAME = /^[a-z][a-z0-9]*(?:-[A-Za-z0-9]+)*$/;
+
+/** True when `name` has the shape of a name this add-in gives its chart nodes. */
+export function isEngineName(name: string): boolean {
+  return ENGINE_NAME.test(name);
 }
 
-/** The stems of every name the scene's nodes carry. */
-export function sceneNameStems(scene: Scene): Set<string> {
-  const out = new Set<string>();
-  for (const n of scene.nodes) if (n.name) out.add(drawnNameStem(n.name));
-  return out;
-}
-
-/** True when the shape's loaded name has the stem of a node this scene draws. */
-export function drawnByScene(shape: { name?: string } | undefined, stems: Set<string>): boolean {
+/** True when the shape's loaded name is one the engine's naming grammar produces. */
+export function drawnByEngine(shape: { name?: string } | undefined): boolean {
   if (!shape) return false;
   const name = loadedValue(() => shape.name);
-  return typeof name === "string" && name !== "" && stems.has(drawnNameStem(name));
+  return typeof name === "string" && isEngineName(name);
 }

@@ -26,7 +26,7 @@ import { groupAndTagAll, type Grouping } from "./group-tag";
 import { isStopRequested } from "./run-stop";
 import type { SeenOnTheSlide } from "./shape-evidence";
 import { keepResizedSize, tryInPlaceUpdate } from "./in-place";
-import { drawnByScene, sceneNameStems } from "./part-evidence";
+import { drawnByEngine } from "./part-evidence";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { settleUntaggedCharts } from "./settle";
 
@@ -327,14 +327,12 @@ function confirmedParts(parts: PowerPoint.Shape[], listed: (PowerPoint.Shape | u
 function ownParts(
   parts: PowerPoint.Shape[],
   listed: (PowerPoint.Shape | undefined)[],
-  scene: Scene,
 ): { parts: PowerPoint.Shape[]; listed: (PowerPoint.Shape | undefined)[] } {
-  const stems = sceneNameStems(scene);
   const keep = parts.map((p, k) => {
     const shape = isLive(p) ? p : listed[k];
     if (!shape) return true;
-    const ok = drawnByScene(shape, stems);
-    if (!ok) trace("update", "a listed part does not carry a name this chart draws — leaving it alone", { index: k });
+    const ok = drawnByEngine(shape);
+    if (!ok) trace("update", "a listed part does not carry an engine-style name — leaving it alone", { index: k });
     return ok;
   });
   return {
@@ -913,8 +911,8 @@ async function resolveChartsToUpdate(
     const base = foreign.has(e) ? { ...e, parts: [] as PowerPoint.Shape[] } : e;
     const listedParts = again && !foreign.has(e) ? again.parts : ([] as (PowerPoint.Shape | undefined)[]);
     // The tag is read from a deck the user may not have written: keep only the
-    // listed shapes that show they are this chart's own. See `part-evidence.ts`.
-    const own = ownParts(base.parts, listedParts, e.it.scene);
+    // listed shapes that show they carry an engine-style name. See `part-evidence.ts`.
+    const own = ownParts(base.parts, listedParts);
     return again
       ? { ...base, parts: own.parts, old: again.shape, reacquired: true, listedParts: own.listed }
       : { ...base, parts: own.parts, reacquired: false, listedParts: own.listed };
