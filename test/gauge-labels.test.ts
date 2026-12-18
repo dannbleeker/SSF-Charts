@@ -177,3 +177,151 @@ describe("a gauge's labels and its total", () => {
     expect(nodes.filter((n) => /^leader-/.test(n.name ?? "")).length).toBeGreaterThan(2);
   });
 });
+
+/**
+ * THE LABEL BAND (decided 2026-12-18, BACKLOG "The fourth bug hunt" item 6).
+ *
+ * The arc's peak sat `fs * 0.3` below the top of an untitled chart, and a label
+ * for a slice near the top is centred `fs * 0.8` OUTSIDE the arc, so its box
+ * started above y=0. The vertical clamp pinned it to y=0, which is on the arc
+ * (480x300 at 10pt: "Americas 38%" drawn 0 to 15 against a peak at 3), and two
+ * labels both pinned there were drawn onto each other (320x540 at 18pt, values
+ * 28/28/28/86: label-1 at y=4 and label-2 at y=0, each 20pt tall). The shrink
+ * and drop rule above compares UNCLAMPED anchors, so it could not see either.
+ */
+const arcOf = (cfg: ChartConfig) => {
+  const w = buildChart(cfg).nodes.find((n) => n.kind === "wedge") as { cx: number; cy: number; r: number };
+  return w;
+};
+/** Nearest the label's ink comes to the centre, minus the arc's radius: negative is inside the arc. */
+const intrusion = (cfg: ChartConfig, l: TextNode) => {
+  const { cx, cy, r } = arcOf(cfg);
+  const i = ink(l);
+  if (i.y0 >= cy) return Infinity;
+  const nx = Math.max(i.x0, Math.min(cx, i.x1));
+  const ny = Math.max(i.y0, Math.min(cy, i.y1));
+  return Math.hypot(nx - cx, ny - cy) - r;
+};
+const withValues = (w: number, h: number, fontSize: number, values: number[], title?: string): ChartConfig => {
+  const cfg = {
+    ...sampleConfig("doughnut"),
+    pie: { semi: true },
+    width: w,
+    height: h,
+    style: { fontSize },
+    data: { categories: values.map((_, i) => `Cat${i}`), series: [{ name: "S", values }] },
+  } as ChartConfig;
+  if (title) cfg.title = title;
+  else delete (cfg as { title?: unknown }).title;
+  return cfg;
+};
+const DATA = [
+  [84, 110, 70, 22],
+  [28, 28, 28, 86],
+  [28, 16],
+  [30, 9, 6],
+  [8, 11, 15, 34, 22],
+  [36, 38, 19, 22, 14],
+  [50, 25, 31, 8],
+  [45, 54, 35, 29, 6, 14, 29],
+];
+const ROOMY: [number, number][] = [
+  [320, 150],
+  [320, 300],
+  [320, 540],
+  [480, 300],
+  [480, 540],
+  [960, 540],
+];
+
+describe("a gauge's label band", () => {
+  it("keeps a top label off its own arc, untitled", () => {
+    const cfg = gauge(480, 300, 10);
+    delete (cfg as { title?: unknown }).title;
+    for (const l of textsOf(cfg, /^label-/))
+      expect(intrusion(cfg, l), `${l.name} "${l.text}" is drawn on the arc`).toBeGreaterThanOrEqual(-0.5);
+  });
+
+  it("keeps every label off the arc across data, frames and fonts", () => {
+    for (const values of DATA)
+      for (const [w, h] of ROOMY)
+        for (const fontSize of [10, 18])
+          for (const title of [undefined, "A title"]) {
+            const cfg = withValues(w, h, fontSize, values, title);
+            for (const l of textsOf(cfg, /^label-/))
+              expect(
+                intrusion(cfg, l),
+                `${w}x${h} fs=${fontSize} ${JSON.stringify(values)} title=${!!title}: ${l.name} is on the arc`,
+              ).toBeGreaterThanOrEqual(-0.5);
+          }
+  });
+
+  it("does not clamp two same-side labels onto each other", () => {
+    // The exact pair: 320x540 at 18pt, values 28/28/28/86.
+    const cfg = withValues(320, 540, 18, [28, 28, 28, 86]);
+    const labels = textsOf(cfg, /^label-/);
+    for (let i = 0; i < labels.length; i++)
+      for (let j = i + 1; j < labels.length; j++)
+        expect(collides(labels[i], labels[j]), `${labels[i].name} and ${labels[j].name} overlap`).toBe(false);
+  });
+
+  it("keeps same-side labels apart across data, frames and fonts", () => {
+    for (const values of DATA)
+      for (const [w, h] of ROOMY)
+        for (const fontSize of [10, 18])
+          for (const title of [undefined, "A title"]) {
+            const labels = textsOf(withValues(w, h, fontSize, values, title), /^label-/);
+            for (let i = 0; i < labels.length; i++)
+              for (let j = i + 1; j < labels.length; j++)
+                expect(
+                  collides(labels[i], labels[j]),
+                  `${w}x${h} fs=${fontSize} ${JSON.stringify(values)} title=${!!title}: ${labels[i].name}/${labels[j].name}`,
+                ).toBe(false);
+          }
+  });
+
+  it("keeps every label and the arc inside the chart", () => {
+    for (const values of DATA)
+      for (const [w, h] of ROOMY)
+        for (const fontSize of [10, 18]) {
+          const cfg = withValues(w, h, fontSize, values);
+          const { cy } = arcOf(cfg);
+          expect(cy, `${w}x${h} fs=${fontSize}: the flat side is off the chart`).toBeLessThanOrEqual(h);
+          for (const l of textsOf(cfg, /^label-/)) {
+            expect(l.y, `${l.name} above the chart`).toBeGreaterThanOrEqual(0);
+            expect(l.y + l.h, `${l.name} below the chart`).toBeLessThanOrEqual(h + 0.01);
+          }
+        }
+  });
+
+  // CONTROLS: what the band must not touch.
+  it("leaves a gauge without slice labels where it was", () => {
+    // No labels, no band: the arc's peak stays `fs * 0.3` from the top.
+    const cfg = {
+      ...withValues(480, 300, 10, [84, 110, 70, 22]),
+      decorations: { segmentLabels: false },
+    } as ChartConfig;
+    const { cy, r } = arcOf(cfg);
+    expect(cy - r).toBeCloseTo(3, 5);
+    expect(r).toBeCloseTo(210, 5);
+  });
+
+  it("still centres the total in the arc and keeps it full size", () => {
+    const cfg = withValues(480, 300, 10, [84, 110, 70, 22]);
+    const { cy, r } = arcOf(cfg);
+    const total = textsOf(cfg, /^gauge-total$/)[0];
+    expect(total.fontSize).toBeCloseTo(17, 5);
+    expect(total.x + total.w / 2).toBeCloseTo(240, 5);
+    expect(total.y).toBeLessThan(cy);
+    expect(total.y + total.h).toBeGreaterThan(cy - 1);
+    expect(r).toBeGreaterThan(100);
+  });
+
+  it("keeps a titled gauge's labels below its title", () => {
+    const cfg = withValues(480, 300, 10, [84, 110, 70, 22], "Revenue by region");
+    const title = buildChart(cfg).nodes.find((n) => n.kind === "text" && n.name === "title") as TextNode | undefined;
+    expect(title, "the title is gone").toBeTruthy();
+    for (const l of textsOf(cfg, /^label-/))
+      expect(collides(l, title!), `${l.name} is printed through the title`).toBe(false);
+  });
+});

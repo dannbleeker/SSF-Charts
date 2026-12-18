@@ -487,7 +487,11 @@ count of how many of its options are currently on.
   for it would cost the tiles their bars.
 - **100% charts with negatives**: `stacked100` now shows negative segments
   below the zero line instead of clamping them away.
-- **Semi-circle gauge** (`doughnut` + `pie.semi`): a half-doughnut scorecard.
+- **Semi-circle gauge** (`doughnut` + `pie.semi`): a half-doughnut scorecard. When
+  it has slice labels, the arc starts below a band tall enough for a full-size
+  label, so a label for a slice near the top never sits on the arc and two labels
+  on one side are never drawn onto each other. A gauge with no slice labels, or
+  one too short to pay for the band, keeps the old tighter layout.
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view).
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart

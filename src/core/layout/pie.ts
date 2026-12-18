@@ -796,6 +796,67 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
 }
 
 /**
+ * Where a gauge's slice labels sit, in multiples of the chart font: the centre of
+ * a label is `GAUGE_LABEL_OUT` outside the arc, and its box is
+ * `GAUGE_LABEL_BOX` tall. A label for a slice at the very top is therefore
+ * `OUT + BOX / 2` above the arc's peak, and one at the flat side hangs
+ * `BOX / 2` below the centre line — the two bands the layout reserves.
+ */
+const GAUGE_LABEL_OUT = 0.8;
+const GAUGE_LABEL_BOX = 1.5;
+
+/**
+ * How big each slice label may be, given the one next to it. `null` drops it.
+ *
+ * The gauge is a doughnut drawn over half a circle, and its labels crowd for
+ * exactly the reason the full pie's outside labels did — 46 pairs of `label`
+ * on `label` in the sweep, the same shape and the same cause. It never got the
+ * fix the pie had because `layoutGauge` is a separate function that leaves
+ * before any of that code runs.
+ *
+ * Same rule, then: SHRINK, THEN DROP, and nothing moves — so no name can end
+ * up beside the wrong wedge with its leader pointing at it. Compared on the
+ * SAME SIDE only, because the two halves are separated by the whole arc and
+ * never collide however close their anchors sit in y.
+ *
+ * "Nothing moves" is true because the label band (`GAUGE_LABEL_OUT`) keeps the
+ * vertical clamp from engaging: a clamped label is not where this compared it.
+ */
+function gaugeLabelSizes(
+  values: number[],
+  denom: number,
+  cx: number,
+  cy: number,
+  r: number,
+  fs: number,
+  enabled: boolean,
+): (number | null)[] {
+  if (!enabled) return values.map(() => null);
+  let a = 270;
+  const anchors = values.map((v) => {
+    const span = (v / denom) * 180;
+    const mid = a + span / 2;
+    a += span;
+    const p = polar(cx, cy, r + fs * GAUGE_LABEL_OUT, mid);
+    return { y: p.y, right: ((mid % 360) + 360) % 360 < 180, span };
+  });
+  return anchors.map((me, i) => {
+    if (me.span <= 0) return null;
+    let gap = Infinity;
+    for (let j = 0; j < anchors.length; j++) {
+      if (j === i || anchors[j].span <= 0 || anchors[j].right !== me.right) continue;
+      gap = Math.min(gap, Math.abs(anchors[j].y - me.y));
+    }
+    // A lone label on its side has no neighbour to yield to.
+    // 1.5, not the pie's 1.25: a gauge label's box is `lf * 1.5` tall where an
+    // outside pie label's is 1.25, and a divisor copied from the other rule
+    // leaves the pairs it was supposed to separate touching by the difference.
+    const size = gap === Infinity ? fs : Math.min(fs, gap / GAUGE_LABEL_BOX);
+    return size >= MIN_LABEL_FS ? size : null;
+  });
+}
+
+/**
  * Semi-circle gauge (half doughnut): categories fill a 180° arc across the top
  * (9 o'clock → 12 → 3 o'clock), with a big total in the open centre. A
  * scorecard staple.
@@ -833,8 +894,24 @@ function layoutGauge(
   const sideMargin = decor.segmentLabels
     ? Math.max(fs * 3, values.reduce((m, v, c) => Math.max(m, textWidth(sliceLabel(v, c), fs) + 4), 0) + fs * 0.8)
     : fs * 3;
-  const r = Math.max(20, Math.min(cfg.width / 2 - sideMargin, availH * 0.82));
-  const cy = titleH + r + fs * 0.3; // arc peak at the top, flat side at cy
+  /**
+   * THE LABEL BAND. A label for a slice near the top is centred `GAUGE_LABEL_OUT`
+   * outside the arc, so on an untitled gauge it started above y=0, was clamped
+   * onto the arc, and two such labels were clamped onto each other. The arc now
+   * starts below a band tall enough for a full-size label, and stops short of the
+   * foot by the half a label that hangs below the flat side — so no label needs
+   * the vertical clamp. A gauge with no slice labels needs neither and keeps
+   * its old `fs * 0.3` and its old height, and so does one too short to pay for
+   * the band and still leave the arc its 20pt floor — it is still a gauge, and
+   * its labels are clamped as they always were.
+   */
+  const hang = fs * (GAUGE_LABEL_BOX / 2);
+  const fullBand = fs * GAUGE_LABEL_OUT + hang;
+  const banded = !!decor.segmentLabels && availH - fullBand - hang >= 20;
+  const band = banded ? fullBand : fs * 0.3;
+  const rMax = banded ? Math.min(availH * 0.82, availH - band - hang) : availH * 0.82;
+  const r = Math.max(20, Math.min(cfg.width / 2 - sideMargin, rMax));
+  const cy = titleH + r + band; // arc peak below the label band, flat side at cy
   const innerR = r * 0.58;
 
   const nodes: SceneNode[] = [];
@@ -888,45 +965,7 @@ function layoutGauge(
     h: totalHPre,
   };
 
-  /**
-   * How big each slice label may be, given the one next to it. `null` drops it.
-   *
-   * The gauge is a doughnut drawn over half a circle, and its labels crowd for
-   * exactly the reason the full pie's outside labels did — 46 pairs of `label`
-   * on `label` in the sweep, the same shape and the same cause. It never got the
-   * fix the pie had because `layoutGauge` is a separate function that leaves
-   * before any of that code runs.
-   *
-   * Same rule, then: SHRINK, THEN DROP, and nothing moves — so no name can end
-   * up beside the wrong wedge with its leader pointing at it. Compared on the
-   * SAME SIDE only, because the two halves are separated by the whole arc and
-   * never collide however close their anchors sit in y.
-   */
-  const gaugeFs: (number | null)[] = (() => {
-    if (!decor.segmentLabels) return values.map(() => null);
-    let a = 270;
-    const anchors = values.map((v) => {
-      const span = (v / denom) * 180;
-      const mid = a + span / 2;
-      a += span;
-      const p = polar(cx, cy, r + fs * 0.8, mid);
-      return { y: p.y, right: ((mid % 360) + 360) % 360 < 180, span };
-    });
-    return anchors.map((me, i) => {
-      if (me.span <= 0) return null;
-      let gap = Infinity;
-      for (let j = 0; j < anchors.length; j++) {
-        if (j === i || anchors[j].span <= 0 || anchors[j].right !== me.right) continue;
-        gap = Math.min(gap, Math.abs(anchors[j].y - me.y));
-      }
-      // A lone label on its side has no neighbour to yield to.
-      // 1.5, not the pie's 1.25: a gauge label's box is `lf * 1.5` tall where an
-      // outside pie label's is 1.25, and a divisor copied from the other rule
-      // leaves the pairs it was supposed to separate touching by the difference.
-      const size = gap === Infinity ? fs : Math.min(fs, gap / 1.5);
-      return size >= MIN_LABEL_FS ? size : null;
-    });
-  })();
+  const gaugeFs = gaugeLabelSizes(values, denom, cx, cy, r, fs, !!decor.segmentLabels);
 
   let angle = 270; // start at 9 o'clock, sweep clockwise over the top to 3 o'clock
   values.forEach((v, c) => {
@@ -950,7 +989,7 @@ function layoutGauge(
     if (decor.segmentLabels) {
       const mid = angle + span / 2;
       const label = sliceLabel(v, c);
-      const p = polar(cx, cy, r + fs * 0.8, mid);
+      const p = polar(cx, cy, r + fs * GAUGE_LABEL_OUT, mid);
       /**
        * FITTED TO THE CHART, then dropped.
        *
@@ -1013,7 +1052,10 @@ function layoutGauge(
       // Moved rather than dropped, because the leader line is already drawn and
       // still points at the wedge — a label a few points lower still reads as
       // that slice's, which is the same argument the vertical clamp below makes.
-      const ly = Math.max(titleInkBottom(cfg, style), Math.min(cfg.height - lf * 1.5, p.y - lf * 0.75));
+      const ly = Math.max(
+        titleInkBottom(cfg, style),
+        Math.min(cfg.height - lf * GAUGE_LABEL_BOX, p.y - lf * (GAUGE_LABEL_BOX / 2)),
+      );
       // THE CENTRE TOTAL WINS. Its box is clamped into the chart too, and on a
       // short gauge that carries it down into this band. The leader line is
       // already drawn and still points at the wedge, so what is lost is a name,
@@ -1022,7 +1064,7 @@ function layoutGauge(
         lx < totalBox.x + totalBox.w &&
         totalBox.x < lx + w &&
         ly < totalBox.y + totalBox.h &&
-        totalBox.y < ly + lf * 1.5
+        totalBox.y < ly + lf * GAUGE_LABEL_BOX
       ) {
         angle += span;
         return;
@@ -1032,7 +1074,7 @@ function layoutGauge(
         x: lx,
         y: ly,
         w,
-        h: lf * 1.5,
+        h: lf * GAUGE_LABEL_BOX,
         text: label,
         fontSize: lf,
         color: style.text,
