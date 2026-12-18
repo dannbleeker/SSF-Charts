@@ -136,6 +136,9 @@ export function chartTagsOf(shape: PowerPoint.Shape): ChartTags {
   return { config, parts, origin };
 }
 
+export const MAX_PART_IDS = 5000;
+export const MAX_PART_ID_LENGTH = 64;
+
 /**
  * The sibling shape ids a parts tag carries, or undefined for anything else.
  *
@@ -150,12 +153,19 @@ export function partIdsOf(parts: PowerPoint.Tag): string[] | undefined {
   try {
     const ids: unknown = JSON.parse(raw);
     if (!Array.isArray(ids)) return undefined;
-    const ok = ids.filter((id): id is string => typeof id === "string" && id.length > 0);
+    // Bounded: the list is read from a deck we may not have written, and it is
+    // compared against every shape on the slide.
+    const ok = ids
+      .slice(0, MAX_PART_IDS)
+      .filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= MAX_PART_ID_LENGTH);
     return ok.length ? ok : undefined;
   } catch {
     return undefined;
   }
 }
+
+/** Twice the largest slide PowerPoint allows (56 in = 4032 pt). */
+export const MAX_ORIGIN = 8064;
 
 /**
  * The frame origin a chart recorded, or undefined for anything else. Parsed as
@@ -174,6 +184,9 @@ export function originOf(origin: PowerPoint.Tag): EditTarget["origin"] {
     if (!Array.isArray(v) || v.length < 4) return undefined;
     const [left, top, anchorLeft, anchorTop] = v;
     if (![left, top, anchorLeft, anchorTop].every((n) => typeof n === "number" && Number.isFinite(n))) return undefined;
+    // A position no slide can hold is a forged tag, not a drag: reject it and
+    // the update falls back to the shape's own position.
+    if (![left, top, anchorLeft, anchorTop].every((n) => Math.abs(n) <= MAX_ORIGIN)) return undefined;
     return { left, top, anchorLeft, anchorTop };
   } catch {
     return undefined;

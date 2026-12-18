@@ -327,8 +327,11 @@ function confirmedParts(parts: PowerPoint.Shape[], listed: (PowerPoint.Shape | u
 function ownParts(
   parts: PowerPoint.Shape[],
   listed: (PowerPoint.Shape | undefined)[],
+  ids: string[],
+  anchors: Set<string> | undefined,
 ): { parts: PowerPoint.Shape[]; listed: (PowerPoint.Shape | undefined)[] } {
   const keep = parts.map((p, k) => {
+    if (anchors?.has(ids[k])) return false;
     const shape = isLive(p) ? p : listed[k];
     if (!shape) return true;
     const ok = drawnByEngine(shape);
@@ -389,10 +392,11 @@ function shapeOrdinal(id: string): number | undefined {
 async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }>(
   context: PowerPoint.RequestContext,
   entries: E[],
-): Promise<Set<E>> {
+): Promise<{ foreign: Set<E>; anchors: Map<E, Set<string>> }> {
   const foreign = new Set<E>();
+  const anchors = new Map<E, Set<string>>();
   const listed = entries.filter((e) => e.it.target.partIds?.length && e.it.target.shapeId);
-  if (!listed.length) return foreign;
+  if (!listed.length) return { foreign, anchors };
   const bySlide = new Map<string, E[]>();
   for (const e of listed) bySlide.set(e.it.target.slideId, [...(bySlide.get(e.it.target.slideId) ?? []), e]);
   try {
@@ -403,6 +407,7 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
     });
     await boundedSync(context, "listing a slide whose charts name their parts");
     const asked: { slideId: string; id: string; parts: PowerPoint.Tag }[] = [];
+    const askedAnchor: { slideId: string; id: string; config: PowerPoint.Tag }[] = [];
     for (const { slideId, shapes } of reads) {
       const items = loadedItems(shapes);
       if (!items) continue;
@@ -411,7 +416,17 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
       const ours = new Set(bySlide.get(slideId)!.flatMap((e) => e.it.target.partIds ?? []));
       for (const shape of items) {
         const id = loadedValue(() => shape.id);
-        if (typeof id !== "string" || ours.has(id)) continue;
+        if (typeof id !== "string") continue;
+        // A listed id that is ITSELF a chart's anchor (it carries a config tag)
+        // is another chart, never this chart's part: see `anchors` below.
+        if (ours.has(id)) {
+          if (!isPlaceholderShape(shape)) {
+            const config = shape.tags.getItemOrNullObject(CHART_TAG);
+            config.load("value");
+            askedAnchor.push({ slideId, id, config });
+          }
+          continue;
+        }
         // Not a placeholder's: see `isPlaceholderShape`. One on the slide
         // rejected this sync, the catch below answered "nobody else names these
         // parts", and an edit of a Ctrl+D copy wrote over the original.
@@ -422,12 +437,26 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
       }
     }
     await boundedSync(context, "reading which shapes name a chart's parts");
+    for (const { slideId, id, config } of askedAnchor) {
+      if (loadedValue(() => config.isNullObject) !== false) continue;
+      for (const e of bySlide.get(slideId)!) {
+        if (id === e.it.target.shapeId || !e.it.target.partIds!.includes(id)) continue;
+        anchors.set(e, (anchors.get(e) ?? new Set<string>()).add(id));
+        trace("update", "a chart's parts list names another chart's anchor — leaving it alone", {
+          slideId,
+          shapeId: e.it.target.shapeId,
+          anchor: id,
+        });
+      }
+    }
+    for (const { config } of askedAnchor) untrack(config);
     for (const { slideId, id, parts } of asked) {
       const named = partIdsOf(parts);
       if (!named) continue;
+      const namedSet = new Set(named);
       for (const e of bySlide.get(slideId)!) {
         const own = e.it.target.shapeId;
-        if (id === own || !named.some((n) => e.it.target.partIds!.includes(n))) continue;
+        if (id === own || !e.it.target.partIds!.some((n) => namedSet.has(n))) continue;
         // The chart keeps its list only when it is provably the older of the two.
         // An id with no number in it cannot be ordered, and then nobody owns it.
         const mine = shapeOrdinal(own);
@@ -438,7 +467,7 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
           slideId,
           shapeId: own,
           alsoNamedBy: id,
-          shared: named.filter((n) => e.it.target.partIds!.includes(n)).length,
+          shared: e.it.target.partIds!.filter((n) => namedSet.has(n)).length,
           of: e.it.target.partIds!.length,
         });
       }
@@ -447,7 +476,7 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
   } catch (err) {
     trace("update", "could not ask who else names a chart's parts", { error: errorText(err) });
   }
-  return foreign;
+  return { foreign, anchors };
 }
 
 /**
@@ -905,14 +934,14 @@ async function resolveChartsToUpdate(
   // A parts list another chart on the slide names too is not this chart's to
   // write to or delete — see `partsNamedByAnotherChart`. Asked of the ENTRIES
   // before they are re-wrapped below, because the set is keyed by them.
-  const foreign = await partsNamedByAnotherChart(context, withOld);
+  const { foreign, anchors } = await partsNamedByAnotherChart(context, withOld);
   const withOldSettled = withOld.map((e) => {
     const again = recovered.get(e);
     const base = foreign.has(e) ? { ...e, parts: [] as PowerPoint.Shape[] } : e;
     const listedParts = again && !foreign.has(e) ? again.parts : ([] as (PowerPoint.Shape | undefined)[]);
     // The tag is read from a deck the user may not have written: keep only the
     // listed shapes that show they carry an engine-style name. See `part-evidence.ts`.
-    const own = ownParts(base.parts, listedParts);
+    const own = ownParts(base.parts, listedParts, e.it.target.partIds ?? [], anchors.get(e));
     return again
       ? { ...base, parts: own.parts, old: again.shape, reacquired: true, listedParts: own.listed }
       : { ...base, parts: own.parts, reacquired: false, listedParts: own.listed };

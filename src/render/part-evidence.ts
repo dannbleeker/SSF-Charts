@@ -32,15 +32,24 @@
  * RESIDUAL: a user shape deliberately named in the engine's style ("title",
  * "bar-3") and listed in a hostile tag can still be deleted. The tag cannot be
  * authenticated and the name is all the shape carries; that is accepted.
+ *
+ * ALSO OPEN: a chart A whose tag lists the untagged PARTS of a neighbouring
+ * chart B whose own parts tag is gone. A listed id that is another chart's
+ * anchor, or that another chart's parts tag names, is never deleted
+ * (`partsNamedByAnotherChart`); B's bare parts carry nothing that tells them
+ * from A's own, so that case cannot be closed from the shapes alone.
  */
 import { loadedValue } from "./office-proxy-read";
+
+/** Longer than any name the engine emits; a longer one is not ours (and is not worth testing). */
+const MAX_NAME_LENGTH = 256;
 
 /** The names the engine emits: a lowercase word, then hyphen-separated alphanumeric segments. */
 const ENGINE_NAME = /^[a-z][a-z0-9]*(?:-[A-Za-z0-9]+)*$/;
 
 /** True when `name` has the shape of a name this add-in gives its chart nodes. */
 export function isEngineName(name: string): boolean {
-  return ENGINE_NAME.test(name);
+  return name.length <= MAX_NAME_LENGTH && ENGINE_NAME.test(name);
 }
 
 /** True when the shape's loaded name is one the engine's naming grammar produces. */
