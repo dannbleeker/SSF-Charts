@@ -1621,7 +1621,7 @@ const PROBES: Probe[] = [
     // those three no longer do the thing (corrected 2026-08-22):
     //
     //   - the in-place update path takes a DELIBERATELY FRESH handle for its
-    //     lookups and says so at the call site — see `powerpoint.ts`, "A FRESH
+    //     lookups and says so at the call site — see `update-chart.ts`, "A FRESH
     //     handle for the lookups, not the one the liveness check above just
     //     resolved";
     //   - `setShapeSelection` never resolves a SHAPE through the aged handle at
@@ -1851,7 +1851,7 @@ const PROBES: Probe[] = [
     // so `getItem` has never been asked about in either direction.
     //
     // It is not academic. `getTargetSlide` — the only `slides.getItem(id)` in
-    // `powerpoint.ts` — is how `insertSceneIntoSlide` finds the slide it draws
+    // `deck-slides.ts` — is how `insertSceneIntoSlide` finds the slide it draws
     // on, and it holds that handle for the whole draw. Every held-handle
     // failure this host has reported names `errorLocation:
     // SlideCollection.getItem`, which reads as though this must fail; but the
@@ -2174,7 +2174,7 @@ const PROBES: Probe[] = [
       // the whole probe context is built on resolving it fresh every batch — so
       // asking there costs nothing and answers the same question. It is also
       // closer to production than the old form: `Slide.tags` is a real
-      // dependency here, carrying `DEMO_SLOT_TAG` in `powerpoint.ts`.
+      // dependency here, carrying `DEMO_SLOT_TAG` in `chart-tags.ts`.
       //
       // "ANSWERS THE SAME QUESTION" IS FALSE, MEASURED 2026-08-26. It does not.
       //
@@ -2204,7 +2204,7 @@ const PROBES: Probe[] = [
       // came back `other`, `value=undefined`, stably on all three passes in
       // 411-614ms. Two readings fit that and they are not close in consequence:
       // either this host takes a tag write on a Slide and does not give it back
-      // — which would matter, because `powerpoint.ts` puts `DEMO_SLOT_TAG` on
+      // — which would matter, because `demo-deck.ts` puts `DEMO_SLOT_TAG` on
       // slides and reads it back — or the scratch slide was REPLACED between the
       // write batch and the read batch, in which case the undefined is the
       // probe reading a different slide and says nothing about the host.
@@ -2233,7 +2233,7 @@ const PROBES: Probe[] = [
         // UNINFORMATIVE — and it covers two unrelated facts.
         //
         // A null-object tag means the key is NOT ON THE SLIDE: the write did not
-        // land, which is a real finding, because `powerpoint.ts` puts
+        // land, which is a real finding, because `demo-deck.ts` puts
         // `DEMO_SLOT_TAG` on slides and reads it back. A tag that is NOT null
         // with an unreadable value means the host took the write and will not
         // give it back, which is a different bug with a different owner.
@@ -3538,7 +3538,7 @@ const PROBES: Probe[] = [
      */
     resample: true,
     ask: async (ctx) => {
-      // `requirementSets()` rather than powerpoint.ts's private `supports`, for
+      // `requirementSets()` rather than host-support.ts's private `supports`, for
       // the reason the 1.8 probe already gives: same source, and this module
       // answers from what the host declared rather than from a helper the host
       // cannot see.

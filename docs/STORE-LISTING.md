@@ -112,7 +112,7 @@ org-wide admin deploy (see `PUBLISHING.md` "Distribution beyond sideloading").
 >
 > **And it named the web as a safe host when the web is the ONLY host with a
 > picture path left.** `wantsAutoPicture` returns false unless `opts.web`
-> (`src/render/powerpoint.ts`) and `isWebHost()` is `OfficeOnline` alone
+> (`src/render/demo-deck.ts`) and `isWebHost()` is `OfficeOnline` alone
 > (`src/taskpane/app.ts`), so the density rescue fires on PowerPoint on the web
 > and nowhere else. The old qualifier named exactly the wrong platform — and the
 > web is where most reviewers test.
@@ -200,7 +200,7 @@ consulting charts, CAGR, editable charts, data visualization
   be.
 
   **What was wrong: "a screenshot showing an inserted chart is not [capturable]".
-  It is.** `slideImageBase64` (`src/render/powerpoint.ts`) wraps
+  It is.** `slideImageBase64` (`src/render/slide-image.ts`) wraps
   `Slide.getImageAsBase64` — PowerPointApi 1.8, and its own docstring calls it
   "the only way an add-in can see its own output". It renders through Office.js
   rather than through the screen, so the compositing problem does not reach it,
@@ -424,7 +424,7 @@ consulting charts, CAGR, editable charts, data visualization
       decision to submit with Mac unmeasured it is worth naming rather than
       leaving inside a paragraph that says everything is sourced. "They insert
       as native shapes in the desktop apps" comes from `wantsAutoPicture` in
-      `src/render/powerpoint.ts`, which returns false on `!opts.web` — the
+      `src/render/demo-deck.ts`, which returns false on `!opts.web` — the
       auto-picture rescue is web-only, and all three call sites in `app.ts` pass
       `web: isWebHost()`. On Windows that inference was then CHECKED, one
       reading, `docs/evidence/windows-desktop-2026-09-13.json`. On Mac it stands

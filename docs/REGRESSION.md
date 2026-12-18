@@ -166,7 +166,7 @@ Area            0    skipped     false     2   ← too dense, stamped
 deck grew by 33, issued 35 adds — 2 LOST; blank slots 24, 34 · total 78.4s
 ```
 
-Read `insertDemoDeck`'s `DemoReport` (`src/render/powerpoint.ts`): `results[i]` is
+Read `insertDemoDeck`'s `DemoReport` (`src/render/demo-deck.ts`): `results[i]` is
 `{created, status, ms, grouped}`; `slidesAdded` is the deck's ACTUAL growth (settled
 `getCount`, after − before); `totalMs` is the whole run's wall-clock.
 

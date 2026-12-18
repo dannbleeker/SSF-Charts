@@ -164,7 +164,7 @@ writes fiction into the deck (a duplicate slide, a banner contradicting its
 own content, a chart reported failed that landed twice). SSF Charts
 therefore now also runs a **settled reconciliation pass after the run
 finishes** — `src/core/reconcile.ts` plus `reconcileDeck` in
-`src/render/powerpoint.ts`. It re-reads the added range once the host has
+`src/render/deck-reconcile.ts`. It re-reads the added range once the host has
 stopped moving, pairs each slide with the item its `POWERCHART_DEMO_SLOT`
 tag names, and repairs the difference: delete provably redundant twins,
 clear stale banners, re-group charts left loose. The same pass is exposed

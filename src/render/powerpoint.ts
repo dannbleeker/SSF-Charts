@@ -9,6 +9,31 @@
  * Requires PowerPointApi 1.4+ (ShapeCollection.addGeometricShape / addLine /
  * addTextBox) — marker symbols are preset geometry, so they need only 1.4 too.
  * Grouping (1.8+) and shape rotation (1.10+) degrade gracefully on older hosts.
+ *
+ * THIS FILE IS THE PUBLIC FAÇADE. The renderer was one 15,700-line file; it now
+ * lives in the modules below, and everything it used to export is re-exported
+ * from here so no caller changes. Each module's own header says what it holds.
+ * Listed bottom-up: a module imports only from the ones above it, which
+ * `test/import-cycles.test.ts` holds.
+ *
+ *   Foundations   chart-tags, render-types, run-state, run-stop
+ *   Host calls    host-run (syncs, `step`), host-support (capability gates),
+ *                 host-timing (deadlines), host-deadline (`withTimeout`)
+ *   Slides        deck-slides, slide-size, deck-scan, named-shape
+ *   Drawing       shape-draw (one node), frame-origin, render-shapes (batches),
+ *                 slide-image, slide-shapes, pptx-insert
+ *   Selection     selection-read, selection
+ *   Grouping      shape-evidence, group-members, chart-shapes, tag-binding,
+ *                 group-reread, ungrouped-fallback, group-tag, settle
+ *   Operations    in-place, insert-chart, update-chart
+ *   Deck-wide     deck-reconcile, demo-deck, probe-context, deck-style,
+ *                 host-environment
+ *
+ * Module-level state (caches, generation counters, the test resets) lives in
+ * exactly one module each; the façade holds none.
+ *
+ * `host-probe.ts` and `experiments.ts` import from HERE, not from the modules:
+ * tests mock this path, and the probe must see the same functions they do.
  */
 
 /**

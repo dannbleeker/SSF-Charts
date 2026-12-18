@@ -330,7 +330,7 @@ generated deck must be related from the presentation, not dropped at the root.
 | Finding | Status in SSF Charts |
 |---|---|
 | Layout/labeling engine is the core IP | Pure-TS engine in `src/core`, unit-tested |
-| Native grouped shapes + tags persistence | `src/render/powerpoint.ts` (tags: `POWERCHART_CONFIG` on the group) |
+| Native grouped shapes + tags persistence | `src/render/chart-tags.ts` (tags: `POWERCHART_CONFIG` on the group) |
 | Unified stacked model | `layoutColumns` handles stacked/clustered/100% from one code path |
 | Mekko: width ∝ total, area ∝ value | `layoutMekko` implements the %-axis variant |
 | Waterfall with computed totals | `e` cells → running-total bars + dashed connectors |

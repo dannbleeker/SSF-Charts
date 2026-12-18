@@ -80,7 +80,7 @@ export function parseSlideSizeEmu(presentationXml: string): { cx: number; cy: nu
  *  `snapshotAddedSlides` recognises a generated chart as a grouped one.
  *
  *  NOT renamed with the product on 2026-08-27: it is written into the deck and
- *  matched on read. See `CHART_TAG` in `powerpoint.ts`. */
+ *  matched on read. See `CHART_TAG` in `chart-tags.ts`. */
 const GROUP_NAME = "PowerChart";
 
 /** What to add to one slide of the generated deck. */
@@ -327,8 +327,8 @@ export function tagFirstShape(slideXml: string, rid: string): string {
   // And NAME it, because a tag nobody can find is not a chart.
   //
   // Every downstream consumer keys on the single string "PowerChart":
-  // `retagSlideChart`, `rescueGroupAndTag`, `slideHoldsOnlyChart` and
-  // `snapshotAddedSlides` in `powerpoint.ts`, and `verify-deck`'s own
+  // `retagSlideChart`, `rescueGroupAndTag` (both `settle.ts`), `slideHoldsOnlyChart` (`slide-shapes.ts`) and
+  // `snapshotAddedSlides` in `deck-reconcile.ts`, and `verify-deck`'s own
   // chart-object test. This fallback hung the config on whatever pptxgenjs had
   // called the shape — `Text 0` — so an ordinary "no data yet" chart (a pie,
   // treemap, funnel or violin with empty categories or all-zero values, which
