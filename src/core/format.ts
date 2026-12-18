@@ -260,17 +260,25 @@ export function formatPercent(v: number, decimals = 0, forceSign = false, locale
  */
 const ROUNDS_TO_ZERO_SHARE = 0.005;
 
+/** The most decimals a share label is given to keep a drawn slice from reading zero. */
+const MAX_SHARE_DECIMALS = 3;
+
 /**
  * The decimals a share's percent label needs, so a drawn slice never reads 0%.
  *
- * A positive share under `below` gets one decimal where `decimals` is none; any
- * other share keeps what it was given, and a true zero is left alone. The waffle
- * sets `below` to 1% (a share that small gets no cell of its own); pie,
- * doughnut, gauge and breakout use the default, where the whole-percent label
- * would otherwise print "0%".
+ * A positive share under `below` gets one decimal where `decimals` is none, and
+ * a share that STILL rounds to zero at that precision gets decimals added until
+ * a nonzero digit shows ("0.03%", "0.001%"), up to three. Any other share keeps
+ * what it was given, and a true zero is left alone. The waffle sets `below` to
+ * 1% (a share that small gets no cell of its own); pie, doughnut, gauge and
+ * breakout use the default, where the whole-percent label would otherwise print
+ * "0%".
  */
 export function shareDecimals(fraction: number, decimals = 0, below = ROUNDS_TO_ZERO_SHARE): number {
-  return fraction > 0 && fraction < below && decimals < 1 ? 1 : decimals;
+  if (!(fraction > 0)) return decimals;
+  let d = fraction < below && decimals < 1 ? 1 : decimals;
+  while (d < MAX_SHARE_DECIMALS && Number((fraction * 100).toFixed(d)) === 0) d++;
+  return d;
 }
 
 /**

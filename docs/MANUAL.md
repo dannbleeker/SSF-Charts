@@ -494,7 +494,9 @@ count of how many of its options are currently on.
   one too short to pay for the band, keeps the old tighter layout.
 - **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
   positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
-  does, instead of "0%". A true zero draws no slice and no label.
+  does, instead of "0%"; a share too small even for that ("0.03%", "0.001%") gets
+  decimals added until a nonzero digit shows, up to three. A true zero draws no
+  slice and no label.
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view).
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
