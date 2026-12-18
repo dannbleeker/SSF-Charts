@@ -49,7 +49,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    Text with no tabs that is really CSV — lines that all split into the same
    number of fields, at least two, on `;` or on `,` (a field in double quotes keeps
    its commas) — fills the cells as a table. One line is one value (`1,234` stays
-   `1,234`), and so do a column of numbers, a column of `Last, First` names and
+   `1,234`), and so do a column of numbers (also with a unit or currency beside
+   them: `3,5 kg`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
    lines of uneven length. A tab-separated paste is never reinterpreted.
 
    Numbers are read the way Excel shows them: `(1,234)` is minus 1,234, so is
@@ -219,7 +220,12 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
   them along; **− Column** / **− Row** on the very column or row a setting
   points at removes that setting (an arrow cannot lose an end and stay an arrow;
   a callout keeps its text and drops back to the column top when only its
-  series goes), and Ctrl+Z puts them back with the sheet. **⇄ Transpose** does
+  series goes), and Ctrl+Z puts them back with the sheet — moved by the
+  inverse of the edit, so a setting you changed in the panel after it stays. The
+  panel's own boxes (the arrows' from and to, the exploded slices) show the moved
+  numbers. Label nudges (`labelOffsets`, keyed `label-<series>-<category>` and so
+  on) and a butterfly chart's `split` (a count of series on the left flank) follow
+  the same edits. **⇄ Transpose** does
   not carry them: after a transpose they would point at a different thing.
   What the grid cannot hold does survive a transpose: per-point colours and a
   Gantt bar's half days swap with their cells, and a series' own colour, combo
@@ -605,7 +611,8 @@ count of how many of its options are currently on.
   deck marked as a chart — is left out and named in the note, and the rest are
   rescaled.
 - **Download SVG / Download PNG** (overflow menu) save the preview as a vector
-  or a 2× raster image — handy for email or chat, where the native-shape output
+  or a 2× raster image (a chart over 2,000 pt on its longer side is rastered smaller, so the
+  picture's longer side stays within 4,000 px, as in image mode) — handy for email or chat, where the native-shape output
   can't go. The real deliverable is still **Insert into slide** (editable shapes).
 - **Copy chart link** (overflow menu) copies a URL that reopens the exact chart
   on the hosted gallery — the config rides in the link's `#c=` hash (never a
@@ -1143,6 +1150,10 @@ operation:
   there is no chart left on the slide for **Update chart** to write to; the data
   stays in the pane. A Stop that lands before the chart is touched leaves it
   exactly as it was, and the pane says *anything already drawn was kept*.
+- **Inserting one chart** that PowerPoint refuses part-way takes back the shapes
+  it had already drawn, so the next **Insert** does not land beside them. If
+  PowerPoint will not let them go either, the *Failed* note says the partly drawn
+  chart remains on the slide. A Stop keeps what was drawn, as above.
 
 Stop never falls back to rebuilding the slide or drawing a picture. Those exist
 to get a stalled chart drawn some other way, which is the opposite of what you
@@ -1173,6 +1184,10 @@ numbers Excel stores:
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate
   ExcelApi 1.2 cannot report them; the note says so and every row is kept.)
+- **A selection with nothing to chart** — one cell, blank cells, a header row with
+  no numbers under it — says so (*There is nothing to chart in …*) and leaves the
+  JSON box empty, as does any other failure: the box never holds the previous
+  chart's JSON under a *Failed* note.
 - **Whole-column or whole-row selections** such as `A:D` chart the cells in them
   that hold data, and blank rows and columns around a table are ignored.
 
