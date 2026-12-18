@@ -86,7 +86,7 @@ function numericValue(text: string): number {
  * reads an empty string as 0 (a cell holding only "%", once the percent is off).
  * "Genuinely not a number" stays a gap (see `DRESSED_NUMBER`).
  */
-const DECIMAL = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i;
+const DECIMAL = /^\s*[+-]?(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?\s*$/i;
 
 /** The number in text that carries nothing but digits and separators. */
 function plainNumber(text: string): number {
