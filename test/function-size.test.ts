@@ -25,9 +25,11 @@ import { functionSizes, keyOf, largeFunctions, toMark, type SizeMark } from "./h
  * `test/helpers/function-sizes.ts`.
  *
  * ── THE FLOOR ───────────────────────────────────────────────────────────────
- * 150 code lines. Below that the noise of ordinary editing would dominate and
- * the fixture would churn on every commit. Above it, a function is something a
- * reader has to hold in their head.
+ * 100 code lines. It was 150 until the refactor of 2026-12-18 brought every
+ * function in src/ under 150, which left this suite with nothing over its floor
+ * and so nothing to guard. At 100 it watches the 25 largest functions; below
+ * that the noise of ordinary editing would dominate and the fixture would churn
+ * on every commit.
  *
  * ── WHEN IT GOES RED ────────────────────────────────────────────────────────
  * Either split the function, or re-record deliberately:
@@ -39,7 +41,7 @@ import { functionSizes, keyOf, largeFunctions, toMark, type SizeMark } from "./h
  * what this exists to prevent.
  */
 const FIXTURE = "test/fixtures/function-sizes.json";
-const FLOOR = 150;
+const FLOOR = 100;
 
 /**
  * Slack, in code lines.

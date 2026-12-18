@@ -74,12 +74,12 @@ wired, so the round driver — which finds buttons by name in the accessibility
 tree — cannot find one it could click into nothing.
 
 **Function size is ratcheted.** `test/function-size.test.ts` records every
-function in `src/` at or over 150 CODE lines (comments and blanks excluded,
+function in `src/` at or over 100 CODE lines (comments and blanks excluded,
 measured from the TypeScript AST) and fails when one grows or a new one appears.
 Re-record deliberately with
 `UPDATE_FUNCTION_SIZES=1 node ./node_modules/vitest/vitest.mjs run test/function-size.test.ts`
 — growth is allowed, hiding it is not. Note that raw lines and code lines rank
-very differently here: `groupAndTagAll` is 827 lines and 267 of code.
+very differently here: this source is about half comment.
 
 **Adding a `SceneNode` kind: seven seams fail loudly, one does not.** Five fail
 at the SOURCE, as compile errors — `nodeToSvg` (`src/render/svg.ts`), `addNode`
