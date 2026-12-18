@@ -1,0 +1,141 @@
+import { buildChart, DEFAULT_SIZE } from "../core/chart";
+import type { ChartConfig } from "../core/types";
+import { sceneToSvg } from "../render/svg";
+import { applyConfig } from "./apply-config";
+import { $ } from "./dom";
+import { currentConfig } from "./pane-state";
+import { canvasColor } from "./preview";
+import { note } from "./status";
+
+/**
+ * Getting a chart out of the pane and a config into it without PowerPoint:
+ * download as SVG or PNG, the shareable link, and the JSON box's export/import.
+ */
+
+/**
+ * Encode the current chart into a shareable deep link. The config rides in the
+ * URL hash (base64 of the JSON) so it never hits a server log, and the hash is
+ * decoded on boot — reopening the exact chart on the hosted gallery. Round-trips
+ * are UTF-8-safe via encodeURIComponent before btoa.
+ */
+export const CONFIG_HASH = "#c=";
+
+/** Wire the download, share-link and JSON buttons. Called once, at boot. */
+export function wireExportIo(): void {
+  $("download").addEventListener("click", () => {
+    const cfg = currentConfig();
+    const svg = sceneToSvg(buildChart(cfg), { background: canvasColor(cfg) });
+    const blob = new Blob([svg], { type: "image/svg+xml" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "ssf-charts.svg";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  /**
+   * PNG export: the native-shapes output is the real deliverable, but SVG doesn't
+   * render in email/chat, so a rasterized fallback earns its place. Rasterize the
+   * SAME preview SVG through a canvas at 2× for a crisp bitmap. The SVG carries no
+   * foreignObject or external refs, so the canvas never tags as tainted and
+   * toBlob() is allowed. Best-effort: a decode failure surfaces as an error note
+   * rather than a silent no-op.
+   */
+  $("download-png").addEventListener("click", () => {
+    const cfg = currentConfig();
+    const scene = buildChart(cfg);
+    const svg = sceneToSvg(scene, { background: canvasColor(cfg) });
+    const scale = 2;
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(scene.width * scale);
+        canvas.height = Math.round(scene.height * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("no 2d canvas context");
+        ctx.scale(scale, scale);
+        ctx.drawImage(img, 0, 0, scene.width, scene.height);
+        canvas.toBlob((png) => {
+          if (!png) {
+            note("Couldn't encode the PNG on this browser.", "err");
+            return;
+          }
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(png);
+          a.download = "ssf-charts.png";
+          a.click();
+          URL.revokeObjectURL(a.href);
+        }, "image/png");
+      } catch (err) {
+        note("Couldn't render PNG: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      note("Couldn't render the preview to PNG.", "err");
+    };
+    img.src = url;
+  });
+
+  $("copy-link").addEventListener("click", async () => {
+    const json = JSON.stringify(currentConfig());
+    const link = location.origin + location.pathname + location.search + CONFIG_HASH + btoa(encodeURIComponent(json));
+    try {
+      await navigator.clipboard.writeText(link);
+      note("Shareable chart link copied to the clipboard.", "ok");
+    } catch {
+      // Clipboard blocked (no permission / not focused): drop the link into the
+      // JSON box so it can still be copied by hand.
+      ($("json-io") as HTMLTextAreaElement).value = link;
+      note("Clipboard blocked — the link is in the JSON box, copy it from there.", "err");
+    }
+  });
+
+  // --- Automation (JSON in / out, the open .ppttc idea) -------------------------
+
+  $("json-export").addEventListener("click", () => {
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify(currentConfig(), null, 2);
+  });
+
+  $("json-import").addEventListener("click", () => {
+    /**
+     * TWO FAILURES, TWO MESSAGES. One `try` covered both, so anything
+     * `applyConfig` threw was reported as a SYNTAX error. Measured on configs
+     * that are perfectly valid JSON:
+     *
+     *   {"kind":"clustered","data":null}
+     *     -> Invalid JSON: Cannot read properties of null (reading 'series')
+     *   {"kind":"clustered","data":{"categories":"A","series":"x"}}
+     *     -> Invalid JSON: data.series.some is not a function
+     *
+     * That sends the user hunting a syntax error that is not there, in text any
+     * validator will tell them is fine. `stateFromConfig`'s own comment records
+     * this symptom ("palette.join is not a function") and `asArray` made the
+     * common shapes survivable — it did not make the MESSAGE honest, and the
+     * shapes it does not cover still arrive here.
+     */
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(($("json-io") as HTMLTextAreaElement).value);
+    } catch (err) {
+      note("Invalid JSON: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
+      return;
+    }
+    try {
+      const one = (Array.isArray(parsed) ? parsed[0] : parsed) as ChartConfig;
+      applyConfig({ ...DEFAULT_SIZE, ...one }, null);
+      if (Array.isArray(parsed))
+        note('Loaded chart 1 of {total} — use "Insert batch" for all.', "ok", { total: parsed.length });
+      else note("Chart config loaded.", "ok");
+    } catch (err) {
+      // The JSON parsed; the chart it describes is not one this pane can open.
+      note("That is valid JSON, but not a chart this pane can open: {error}", "err", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+}

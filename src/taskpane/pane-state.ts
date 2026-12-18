@@ -354,6 +354,9 @@ export type StyleFile = DeckStyle;
  *   belongs.
  * - `theme`: deck theme accents loaded via "Use deck theme" (session-scoped).
  */
+/** The browser-storage key for the corporate style file (the pre-rename key is read through as a fallback). */
+export const STYLE_KEY = "ssf-charts-style";
+
 export const styleSources: {
   file: StyleFile;
   deck: DeckStyle | null;
@@ -361,9 +364,7 @@ export const styleSources: {
   theme: string[] | null;
 } = { file: {}, deck: null, prefer: "deck", theme: null };
 try {
-  styleSources.file = JSON.parse(
-    localStorage.getItem("ssf-charts-style") ?? localStorage.getItem("powerchart-style") ?? "{}",
-  );
+  styleSources.file = JSON.parse(localStorage.getItem(STYLE_KEY) ?? localStorage.getItem("powerchart-style") ?? "{}");
 } catch {
   /* corrupted style file — start fresh */
 }

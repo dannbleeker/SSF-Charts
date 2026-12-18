@@ -1,0 +1,308 @@
+import { buildChart } from "../core/chart";
+import { insertOutcomeSentence } from "../core/insert-cost";
+import type { Scene } from "../core/scene";
+import type { ChartConfig } from "../core/types";
+import { buildDeckBase64 } from "../render/pptx-deck";
+import {
+  canInsertSlidesFromBase64,
+  deleteShapesById,
+  insertSceneIntoSlide,
+  isStopped,
+  OFFSCREEN_BATCH,
+  replaceSlideWithDeck,
+  slideHoldsOnlyChart,
+  slideSize,
+  updateChartInSlide,
+  withSlideDeselected,
+  wreckageOf,
+  type EditTarget,
+  type UpdateWreckage,
+} from "../render/powerpoint";
+import { chartPicture, rasterizeScene } from "./chart-picture";
+import { adoptKeptSize, dropTarget, paneStillHolds } from "./edit-target";
+import { t } from "./i18n";
+import { state } from "./pane-state";
+import { note } from "./status";
+
+/**
+ * Updating the chart the pane is bound to, in place on its slide — and what to do
+ * when PowerPoint will not redraw it in place (swap the slide, then fall back to
+ * a picture). The pane's Update button and the auto-update timer both end here.
+ */
+
+/**
+ * Update a chart in place without asking the live canvas to do the impossible.
+ *
+ * Redrawing a chart is the add-in's worst case on PowerPoint web: every shape
+ * replaced, onto the one slide guaranteed to be on screen. A real run died on
+ * the FIRST batch — "did not respond while drawing shapes 1-10 of 39". Three
+ * attempts, least destructive first:
+ *
+ *  1. Look away and redraw. Selecting another slide puts the target
+ *     off-screen, where the host swallows 40 shapes a sync instead of choking
+ *     at 10, and the selection is restored afterwards. Nothing is lost.
+ *  2. Swap the slide. Generate a one-slide .pptx and replace the slide with
+ *     it — one host call, no drawing at all. Only offered when the slide holds
+ *     NOTHING but the chart, because the replacement is a new slide and does
+ *     not carry the old one's notes or transitions. The user is told when this
+ *     happens, since their edit target moves with it.
+ *  3. Draw it as a picture. Never stalls, keeps the config tag so the chart is
+ *     still re-editable and can be exploded back to shapes — but it is a
+ *     raster, and that is a real cost, so it is the floor and not the default.
+ */
+async function updateChartResilient(
+  scene: Scene,
+  target: EditTarget,
+  opts: { tagData?: string; pictureBase64?: string },
+): Promise<{
+  next: EditTarget | null;
+  swapped?: boolean;
+  duplicated?: boolean;
+  picture?: boolean;
+  /** The chart was re-drawn from scratch after a failed update destroyed it. */
+  recovered?: boolean;
+}> {
+  let stall: unknown;
+  /**
+   * What layer 1 destroyed before it failed, when it destroyed anything.
+   *
+   * Everything below used to assume the chart was still on the slide, and layer
+   * 1's first act is to delete it — so once layer 1 had run at all, layer 2
+   * disqualified itself on the litter and layer 3 re-resolved a shape id that
+   * no longer existed and reported the chart "no longer on the slide". Three
+   * fallbacks, none of them reachable, in exactly the case they are for.
+   */
+  let wreckage: UpdateWreckage | undefined;
+  try {
+    const next = await withSlideDeselected([target.slideId], (deselected) =>
+      updateChartInSlide(scene, target, deselected ? { ...opts, shapesPerSync: OFFSCREEN_BATCH } : opts),
+    );
+    return { next };
+  } catch (err) {
+    console.warn("SSF Charts: in-place redraw stalled — trying the slide swap", err);
+    stall = err;
+    wreckage = wreckageOf(err);
+  }
+
+  // Clear the half-drawn chart before anything else draws over it. Whatever
+  // comes next puts a whole chart back on this slide, and without the sweep the
+  // user keeps the wreckage underneath it — the failure made visible twice.
+  if (wreckage?.strayIds.length) {
+    const swept = await deleteShapesById(wreckage.slideId, wreckage.strayIds);
+    console.warn(`SSF Charts: swept ${swept} of ${wreckage.strayIds.length} shapes left by the stalled redraw`);
+  }
+
+  // A stop is not a stall, and the ladder below is for stalls. Every rung of it
+  // exists to get the chart drawn by some other means — rebuild the slide,
+  // rasterize it — which is the one thing a user who just pressed Stop has said
+  // they do not want. Running it anyway would make Stop mean "draw this a
+  // different way", and the slowest rungs would then run AFTER the cancel.
+  //
+  // The sweep above still happens: stopping mid-batch leaves the same debris a
+  // stall does, and leaving it there would make Stop destructive.
+  if (isStopped(stall)) throw stall;
+
+  if (canInsertSlidesFromBase64() && opts.tagData && (await slideHoldsOnlyChart(target.slideId))) {
+    try {
+      note("Rebuilding that slide…", "busy");
+      const built = await buildDeckBase64([{ scene, title: "Chart", configJson: opts.tagData }], await slideSize());
+      const swap = await replaceSlideWithDeck(target.slideId, built.base64);
+      if (swap === "swapped") return { next: null, swapped: true };
+      // The new slide landed; only the old one's removal failed. Falling
+      // through to the picture layer here would rasterize the chart onto that
+      // surviving original — leaving the user with the chart twice, once as
+      // shapes and once as a picture, and a message saying it went fine. Stop
+      // and say what happened instead.
+      if (swap === "duplicated") return { next: null, duplicated: true };
+    } catch (err) {
+      console.warn("SSF Charts: slide swap failed — falling back to a picture", err);
+    }
+  }
+
+  try {
+    // Bounded: a canvas that never fires `onload` would otherwise hang the
+    // update forever, which is a worse outcome than the stall we are already
+    // recovering from.
+    const png = await Promise.race([
+      rasterizeScene(scene),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("rasterizing timed out")), 10_000)),
+    ]);
+    // UPDATE only while there is something left to update. Once layer 1 has
+    // deleted the chart, an update resolves a dead shape id, decides the user
+    // must have deleted the chart themselves, and does nothing — which is how
+    // the floor of this ladder came to report "that chart is no longer on the
+    // slide" about a chart it had just removed. With the slide and the position
+    // both known, drawing it back is an insert, and the picture makes it one
+    // shape that no live canvas can stall on.
+    const next = wreckage
+      ? await insertSceneIntoSlide(scene, {
+          ...opts,
+          pictureBase64: png,
+          slideId: wreckage.slideId,
+          left: wreckage.at.left,
+          top: wreckage.at.top,
+        })
+      : await updateChartInSlide(scene, target, { ...opts, pictureBase64: png });
+    return { next, picture: true, recovered: !!wreckage };
+  } catch (err) {
+    // Nothing left to try. Surface the host's own words rather than a
+    // rasterizer error the user can do nothing about.
+    console.warn("SSF Charts: picture fallback failed too", err);
+    throw stall;
+  }
+}
+
+/**
+ * The Update half of `runInsert`: redraw `began` (the chart the action started
+ * with, read before its first await) from `cfg`, and say what happened to it.
+ *
+ * Every exit ends with a note or an adopted target — a silent return here would
+ * leave the pane believing a chart is editable that is not. `sizeAtStart` is the
+ * size the pane held when the action began, so a size the person TYPED while it
+ * ran is not overwritten (see `adoptKeptSize`).
+ */
+export async function updateChartOnSlide(
+  cfg: ChartConfig,
+  began: EditTarget,
+  sizeAtStart: { width: number; height: number },
+): Promise<void> {
+  const scene = buildChart(cfg);
+  const { png, warn } = await chartPicture(cfg, scene);
+  // Adopt the target the update hands back. Every shape was replaced, so the
+  // one we just used is dead: keeping it made the SECOND update resolve a
+  // shape id that no longer existed, get filtered out as "the user deleted
+  // this chart", and do nothing — silently. With auto-update on, that meant
+  // only the first debounced push ever landed.
+  const { next, swapped, duplicated, picture, recovered } = await updateChartResilient(scene, began, {
+    tagData: JSON.stringify(cfg),
+    pictureBase64: png,
+  }).catch((err: unknown) => {
+    // AN UPDATE THAT THROWS AFTER ITS DELETE HAS NO CHART LEFT TO COME BACK TO.
+    // `wreckageOf` is the proof: the renderer attaches it only once the old
+    // shapes' delete has committed, and `updateChartResilient` has swept what
+    // the redraw drew before it rethrows. The target still names the shape
+    // that delete removed, so the next push resolved a dead id and said "that
+    // chart is no longer on the slide" — after `guard` had said "Failed", or,
+    // for a Stop, that anything drawn was kept. A throw WITHOUT wreckage is a
+    // host that refused before touching the chart, whose target is still good.
+    if (wreckageOf(err)) dropTarget(began);
+    throw err;
+  });
+  if (duplicated) {
+    // Both slides hold the chart: the rebuilt one and the original PowerPoint
+    // would not remove. Nothing here can safely pick one — deleting the wrong
+    // slide loses the user's notes or transitions — so name it and let them.
+    dropTarget(began);
+    note(
+      "Rebuilt that slide, but PowerPoint would not remove the original — the chart is now on two slides. Delete whichever you don't want.",
+      "err",
+    );
+    return;
+  }
+  if (swapped) {
+    // The chart is on a NEW slide, so the old target is dead. Say so rather
+    // than leaving a stale target that makes every later push no-op.
+    dropTarget(began);
+    // Say what was LOST, not just what was done.
+    //
+    // A swap replaces the slide: the chart comes back, and anything the
+    // slide carried that is not a shape does not. Speaker notes, the
+    // transition, animations, slide-level formatting. The guard in front of
+    // this checks the slide holds no other SHAPES, and that is all it can
+    // check — Office.js offers no way to read notes at all (office-js#3269,
+    // in backlog), so the add-in cannot see what it is about to discard and
+    // cannot ask first.
+    //
+    // Which leaves telling the user afterwards. Losing a slide's notes is
+    // survivable if you know it happened and silent data loss if you do not,
+    // and this is the whole difference between the two.
+    note(
+      "Rebuilt that slide — PowerPoint would not redraw it in place. The chart is back, but the slide was " +
+        "REPLACED, so any speaker notes, transition or animation on it are gone (undo restores them). " +
+        "Select the chart to keep editing.",
+      "err",
+    );
+    return;
+  }
+  if (next?.lost) {
+    // Redrawn, and not something the pane can come back to. Two different
+    // reasons, and neither may be kept as the live edit target: an untagged
+    // chart cannot be re-opened at all, and a target whose shape id was never
+    // read back names the shape this very update deleted — pushing to it
+    // again would resolve a dead id, or a group member, and draw a second
+    // chart over the first.
+    //
+    // Both used to print "Done." in green over a chart that was quietly no
+    // longer editable, and the `no-config` half is the one a real host
+    // produced: four charts in one run lost their config tag and nothing
+    // said so.
+    dropTarget(began);
+    note(
+      next.lost === "no-config"
+        ? "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable " +
+            "from the pane. Undo (Ctrl+Z) restores the version that was."
+        : "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. " +
+            "Click the chart and press Edit it to carry on.",
+      "err",
+    );
+    return;
+  }
+  if (next) {
+    // Only while the pane still shows THIS chart. Adopting `next` over a chart
+    // the user opened mid-write re-pointed the pane, now showing B, at A's
+    // redrawn shape — and the next push, manual or the timer's, wrote B's
+    // config over A and never touched B.
+    if (paneStillHolds(began)) {
+      state.editTarget = next;
+      // …and the size it was redrawn at, if the person had resized the chart,
+      // unless they TYPED a size while this ran: that is a pending edit like
+      // any other, and Explode learned to keep it (`keepPaneThroughExplode`).
+      // Adopting over it lost the typed size, and with Auto-update on the
+      // push the typing armed then sent the kept size instead.
+      if (state.width === sizeAtStart.width && state.height === sizeAtStart.height) adoptKeptSize(next);
+    }
+    /**
+     * THREE FACTS, AND TWO OF THEM USED TO BE UNREACHABLE.
+     *
+     * `updateChartResilient` returns `{ next, picture, recovered }` together
+     * (see its `return { next, picture: true, recovered: !!wreckage }`), but
+     * this ladder returned on the first match. So `recovered` — the chart was
+     * DESTROYED by the failed in-place update and redrawn from scratch — was
+     * only ever said when `next` was null, and the `warn` explaining a
+     * too-dense chart was swallowed by an `else if` whenever the ladder had
+     * fallen to a picture.
+     *
+     * `recovered` leads: "your chart was destroyed and rebuilt" outranks how
+     * it was drawn, and it is the one a user would want to know about their
+     * own document.
+     *
+     * The standalone `if (recovered)` below is untouched — it still handles
+     * the `next === null` case it was written for, and its comment explains
+     * why that case must be told apart from "gone".
+     */
+    const setbacks = [
+      recovered && t("PowerPoint would not redraw that chart in place, so it was redrawn from scratch."),
+      picture && !png && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
+    ].filter((s): s is string => !!s);
+    const said = insertOutcomeSentence(setbacks, warn ? t(warn) : "");
+    if (said) note(said, "err");
+    return;
+  }
+  if (recovered) {
+    // The chart IS on the slide — redrawn from scratch after the in-place
+    // update destroyed it — the host just would not tag it, so there is no
+    // target to keep editing from. Distinguishing this from "gone" is the
+    // whole point: telling the user to insert it again would give them two.
+    dropTarget(began);
+    note("Redrawn as a picture — PowerPoint would not redraw it in place. Select the chart to keep editing.", "err");
+    return;
+  }
+  // null means the target slide or shape is gone — nothing was written. The
+  // caller's guard saw an unchanged note and printed "Done." in green, and the
+  // stale target kept the button reading "Update chart", so every later push
+  // (including every auto-update) no-opped just as silently. Say so, and fall
+  // back to inserting a new chart.
+  dropTarget(began);
+  note("That chart is no longer on the slide — insert it again.", "err");
+  return;
+}

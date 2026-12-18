@@ -1,0 +1,190 @@
+import { buildChart, clampDim, DEFAULT_SIZE } from "../core/chart";
+import { placeChart } from "../core/placement";
+import { trace } from "../core/trace";
+import type { ChartConfig } from "../core/types";
+import {
+  addSlideForChart,
+  dropShapeSelection,
+  errorText,
+  insertSceneIntoSlide,
+  isStopped,
+  isStopRequested,
+  slideSize,
+} from "../render/powerpoint";
+import { chartPicture } from "./chart-picture";
+import { t } from "./i18n";
+import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
+
+/**
+ * Insert batch: one chart per slide for a JSON list, and the sentence that
+ * reports how it went.
+ */
+
+/** What one Insert batch did, counted — everything its single note reports. */
+export interface BatchOutcome {
+  /** Charts that reached the deck. */
+  landed: number;
+  /** Of those, the ones that went on the user's own slide because no slide could be added. */
+  crowded: number;
+  /** Charts that could not be inserted: where they stood in the list, their title, and why. */
+  skipped: { n: number; title: string; why: string }[];
+  /** Skipped charts whose slide had already been added when they failed. */
+  stranded: number;
+  rescued: number;
+  degraded: number;
+  /**
+   * Of the landed charts, the ones the renderer drew but could not tag
+   * (`lost`): on the slide, and no longer SSF charts. Counted in `landed` too.
+   */
+  uneditable: number;
+  /** Stop was pressed. The counts are then not a verdict, and `guard` words the stop. */
+  stopped: boolean;
+}
+
+/**
+ * Insert each chart in `configs` on a slide of its own, fitted to it, and count
+ * what became of every one.
+ *
+ * THE BATCH HAD NO PLACEMENT AT ALL. It handed every chart to the renderer
+ * with no left or top, and the renderer's default origin is (60, 90) —
+ * so a pasted array of N charts drew N charts on the same point, and one wider
+ * than the slide ran 240pt off a 4:3 edge. The single insert had been given the
+ * whole rule ("they are built on top of each other", a2078a6) and this handler
+ * predates it. Each chart now gets a slide of its own, which is what makes a
+ * batch legible, and the single insert's own rule on it: `placeChart` on an
+ * empty slide, which keeps the origin and shrinks a chart the slide cannot hold.
+ *
+ * WHERE NO SLIDE CAN BE ADDED, the chart goes where the user is, placed by
+ * `placeOnCurrentSlide` — the single insert's fallback, for the same reason it
+ * has one: this host DROPS `slides.add()` calls, and losing the chart is worse
+ * than losing the slide. Counted, and said.
+ *
+ * ONE CHART THAT CANNOT BE INSERTED DOES NOT END THE BATCH. The loop had no
+ * per-item isolation, so the first config to throw — one with no `data`,
+ * which `normalizeData` refuses on purpose "so a batch isolates a bad chart" — or
+ * the first insert the host refused ended it with every earlier chart already on
+ * the deck, every later one untried, and "Failed: …" over the lot. The natural
+ * retry then inserted the earlier ones a second time. `render-batch.mjs` and the
+ * skill's `render-pptx.mjs` isolate each config; so does the demo deck ("fails
+ * ALONE and is reported") and Same Scale ("reached {n} of {total}"). This is the
+ * one batch that did not.
+ *
+ * BUILT BEFORE THE SLIDE IS ADDED, so the commonest reason to skip — a config
+ * that cannot be built — leaves no blank slide behind. A host failure after the
+ * slide exists can, and `stranded` counts those so the note can say.
+ *
+ * Only the user's Stop escapes the loop as a throw. It is not a chart that failed.
+ */
+export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOutcome> {
+  const out: BatchOutcome = {
+    landed: 0,
+    crowded: 0,
+    skipped: [],
+    stranded: 0,
+    rescued: 0,
+    degraded: 0,
+    uneditable: 0,
+    stopped: false,
+  };
+  if (!configs.length) return out;
+  // Once: it does not change mid-batch, and a host that answers only from its
+  // slow rung would otherwise charge that wait per chart.
+  const slide = await slideSize();
+  // As the single insert does, for the same two published bugs — see `runInsert`.
+  await dropShapeSelection();
+  for (const [i, c] of configs.entries()) {
+    if (isStopRequested()) {
+      out.stopped = true;
+      break;
+    }
+    let slideAdded = false;
+    try {
+      const requested = { ...DEFAULT_SIZE, ...c };
+      const size = {
+        width: clampDim(requested.width, DEFAULT_SIZE.width),
+        height: clampDim(requested.height, DEFAULT_SIZE.height),
+      };
+      let at: Placed = placeChart([], size, INSERT_ORIGIN, INSERT_ORIGIN, slide);
+      let cfg: ChartConfig = { ...requested, width: at.width, height: at.height };
+      let scene = buildChart(cfg);
+      let pic = await chartPicture(cfg, scene);
+      const slideId = (await addSlideForChart()) ?? undefined;
+      slideAdded = !!slideId;
+      if (!slideId) {
+        at = (await placeOnCurrentSlide(requested)).at;
+        if (at.width !== cfg.width || at.height !== cfg.height) {
+          cfg = { ...requested, width: at.width, height: at.height };
+          scene = buildChart(cfg);
+          pic = await chartPicture(cfg, scene);
+        }
+      }
+      const inserted = await insertSceneIntoSlide(scene, {
+        tagData: JSON.stringify(cfg),
+        left: at.left,
+        top: at.top,
+        pictureBase64: pic.png,
+        ...(slideId ? { slideId } : {}),
+      });
+      out.landed++;
+      // Drawn, and not an SSF chart: the single insert says so in red, and this
+      // counted it as landed and said nothing. See `batchClauses`.
+      if (inserted?.lost) out.uneditable++;
+      if (!slideId) out.crowded++;
+      // A warn WITH a png is the rescue succeeding, not failing — see the same
+      // distinction in doSameScale.
+      if (pic.warn && !pic.png) out.degraded++;
+      else if (pic.warn) out.rescued++;
+    } catch (err) {
+      if (isStopped(err)) throw err;
+      const why = errorText(err);
+      trace("pane", "a batch chart was skipped", { chart: i + 1, why, slideAdded });
+      out.skipped.push({ n: i + 1, title: typeof c?.title === "string" ? c.title : "", why });
+      if (slideAdded) out.stranded++;
+    }
+  }
+  return out;
+}
+
+/**
+ * The two clauses of the batch note that are not about pictures: what was
+ * inserted, and what was not.
+ *
+ * Only the first few skipped charts are named. The note is one line in a narrow
+ * pane, and a list of fifty identical host errors is not more informative than
+ * three and a count — the trace carries every one.
+ */
+export function batchClauses(r: BatchOutcome, total: number): { base: string; setback: string } {
+  const setbacks: string[] = [];
+  if (!total) setbacks.push(t("The JSON box holds an empty list."));
+  if (r.crowded)
+    setbacks.push(
+      t("{n} chart(s) went on the current slide because PowerPoint would not add a slide for them.", { n: r.crowded }),
+    );
+  if (r.skipped.length) {
+    const named = r.skipped.slice(0, 3).map((s) => `chart ${s.n}${s.title ? ` "${s.title}"` : ""}: ${s.why}`);
+    const more = r.skipped.length - named.length;
+    setbacks.push(
+      t("Skipped {n} — {which}.", {
+        n: r.skipped.length,
+        which: named.join("; ") + (more > 0 ? t("; and {more} more", { more }) : ""),
+      }),
+    );
+  }
+  if (r.stranded)
+    setbacks.push(
+      t("{n} slide(s) added for a skipped chart may be empty or half-drawn — delete them if so.", { n: r.stranded }),
+    );
+  if (r.uneditable)
+    setbacks.push(
+      t(
+        "{n} chart(s) went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.",
+        { n: r.uneditable },
+      ),
+    );
+  const base = !r.landed
+    ? t("Nothing inserted.")
+    : r.skipped.length || r.crowded
+      ? t("Inserted {n} of {total} chart(s).", { n: r.landed, total })
+      : t("Inserted {n} chart(s), one per slide.", { n: r.landed });
+  return { base, setback: setbacks.join(" ") };
+}

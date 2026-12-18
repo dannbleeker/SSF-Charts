@@ -1,0 +1,149 @@
+import type { SheetModel } from "./datasheet";
+import { mountDatasheet } from "./datasheet";
+import { $ } from "./dom";
+import { endColourPick, redoStep, snapshot, undoStep } from "./history";
+import { renderPreview, syncSeriesSwatches } from "./preview";
+import { state, type AppState } from "./pane-state";
+import { note } from "./status";
+
+/**
+ * The datasheet as the pane wires it: the grid's mount, the positional
+ * side-channels its structure edits must move, and Ctrl+Z / Ctrl+Y over the
+ * history in `history.ts`.
+ */
+
+/** The mounted grid; assigned once, by `wireDatasheet`, before anything else in the pane can reach it. */
+let sheetApi: { setSheet(next: SheetModel): void };
+
+function restore(snap: string) {
+  const { cells, seriesColors, seriesMeta } = JSON.parse(snap) as {
+    cells: string[][];
+    seriesColors: AppState["seriesColors"];
+    seriesMeta: AppState["seriesMeta"];
+  };
+  endColourPick();
+  state.sheet = { cells };
+  state.seriesColors = seriesColors;
+  state.seriesMeta = seriesMeta;
+  sheetApi.setSheet(state.sheet);
+  // The swatches show the colours that were just put back — and the series: an
+  // undone pick left its colour on the swatch while the chart beside it had gone
+  // back, and an undone "+ Row" left a picker for a series that no longer exists.
+  syncSeriesSwatches();
+  renderPreview();
+}
+
+/** Input types with no text of their own to undo — Ctrl+Z over them means the pane's undo. */
+const NON_TEXT_INPUTS = new Set([
+  ...["checkbox", "radio", "range", "button", "submit", "reset", "color", "file", "image", "hidden"],
+  ...["date", "datetime-local", "month", "time", "week"],
+]);
+
+/**
+ * Whether Ctrl+Z / Ctrl+Y landed in a text box that has an undo of its own.
+ *
+ * The listener below sits on `document` and answered every Ctrl+Z in the pane: in
+ * the Agenda box, the JSON box, the chart title, the template name, a KPI or flow
+ * field it reverted the DATASHEET by a step and cancelled the keystroke, so the
+ * text the user was typing was not undone and their data changed on a tab they
+ * were not looking at. With "Auto-update chart" on, `restore` ends in
+ * `renderPreview` and the reverted data reached the slide too. Redo did the same.
+ *
+ * Only a text box is exempt. The grid's own cells are not: their edits ARE the
+ * pane's history (`snapshot` runs on every `input`), so the grid keeps the pane's
+ * undo and a native one there would fight it. And everywhere the page has no text
+ * to undo — a checkbox, a select, a button, the page itself — the shortcut still
+ * means "undo the last datasheet edit", which is what the README promises.
+ */
+function ownsTextUndo(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement) || target.closest("#datasheet")) return false;
+  if (target.isContentEditable || target instanceof HTMLTextAreaElement) return true;
+  return target instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(target.type);
+}
+
+/** Put a snapshot's sheet back into the grid and the pane. */
+export function setSheet(next: SheetModel): void {
+  sheetApi.setSheet(next);
+}
+
+/**
+ * Register Ctrl+Z / Ctrl+Y, mount the grid onto `#datasheet`, and take the
+ * baseline snapshot the first undo returns to. Called once, at boot.
+ */
+export function wireDatasheet(): void {
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || ownsTextUndo(e.target)) return;
+    if (e.key === "z") {
+      const snap = undoStep();
+      if (snap === undefined) return;
+      e.preventDefault();
+      restore(snap);
+    } else if (e.key === "y") {
+      const snap = redoStep();
+      if (snap === undefined) return;
+      e.preventDefault();
+      restore(snap);
+    }
+  });
+
+  sheetApi = mountDatasheet(
+    $("datasheet"),
+    state.sheet,
+    (sheet) => {
+      state.sheet = sheet;
+      snapshot();
+      // After the structure handler below, which the grid calls first: the pickers
+      // are positional, and the series colours they show have just been moved.
+      syncSeriesSwatches();
+      renderPreview();
+    },
+    // seriesColors / seriesMeta are POSITIONAL, so a row or column the grid
+    // splices in or out has to move them too — otherwise every series below the
+    // edit inherits its neighbour's colour and combo type, and a routine
+    // datasheet edit silently changes what the chart draws.
+    (change) => {
+      // A list or nothing: see `stateFromConfig`. One bad field must not abort a
+      // grid edit half-way.
+      const listsOf = (m: AppState["seriesMeta"][number]) =>
+        [m?.colors, m?.days].filter((l) => Array.isArray(l)) as (string | number | null)[][];
+      switch (change.kind) {
+        case "series-insert":
+          state.seriesColors.splice(change.index, 0, undefined);
+          state.seriesMeta.splice(change.index, 0, undefined);
+          break;
+        case "series-remove":
+          state.seriesColors.splice(change.index, 1);
+          state.seriesMeta.splice(change.index, 1);
+          break;
+        case "category-insert":
+        case "category-remove":
+          // Per-point colours are indexed by CATEGORY, so they follow the column.
+          for (const m of state.seriesMeta) {
+            for (const list of listsOf(m)) {
+              if (change.kind === "category-insert") list.splice(change.index, 0, null);
+              else list.splice(change.index, 1);
+            }
+          }
+          break;
+        case "reset":
+          // A transpose turns series into categories: no positional mapping survives.
+          state.seriesColors = [];
+          state.seriesMeta = [];
+          break;
+      }
+    },
+    // The sheet's own voice — today only the European-paste reading, which
+    // rewrites the user's cells and therefore has to say so.
+    //
+    // "none", not "ok" and not "busy". Not "ok" because a green tick over a
+    // reinterpretation of the user's numbers reads as confirmation rather than as
+    // the flag it is. Not "busy" either, which was the first choice here and was
+    // picked for its colour without reading what it DOES: "busy" un-hides the
+    // progress bar and skips the settled count, so the pane would have implied
+    // work in flight for a paste that had already finished. A neutral hint says
+    // the one true thing — this happened, look at it — and claims nothing else.
+    (message, params) => note(message, "none", params),
+  );
+
+  snapshot();
+}

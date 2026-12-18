@@ -1,0 +1,579 @@
+import { DEFAULT_DECOR, PALETTES } from "../core/style";
+import type { Decorations } from "../core/types";
+import { isPowerPointHost, loadThemePalette } from "../render/powerpoint";
+import { localeTag } from "../core/format";
+import { optionsHost } from "./dom";
+import { localizeTree, t } from "./i18n";
+import { spellNumber } from "./datasheet";
+import { numberPair, respellNumberBoxes } from "./number-boxes";
+import { state, styleSources, valueLinesOf, type AppState } from "./pane-state";
+import { renderPreview, syncSeriesSwatches } from "./preview";
+import { layOutValueLines, valueListHint, valueSeparator } from "./value-lines";
+
+/**
+ * The options panel: the five collapsible groups (Labels, Axes & scale,
+ * Analysis, Layout, Colours & style) and the controls inside them. Each control
+ * writes straight into `state` and asks for a preview; none talks to PowerPoint.
+ */
+
+/** One collapsible Format group (Labels / Axes / Analysis / Layout / Colours). */
+interface OptGroup {
+  details: HTMLDetailsElement;
+  togs: HTMLDivElement;
+  body: HTMLDivElement;
+}
+
+const FGROUP_ICON: Record<string, string> = {
+  labels: '<path d="M3 4h10M8 4v9" stroke-linecap="round"/>',
+  axes: '<path d="M4 3v10h9M4 10l3-3 2 2 4-4" stroke-linecap="round" stroke-linejoin="round"/>',
+  analysis: '<path d="M3 12l4-4 2 2 5-6M11 4h3v3" stroke-linecap="round" stroke-linejoin="round"/>',
+  layout: '<rect x="3" y="3" width="10" height="10" rx="1.5"/><path d="M3 8h10M8 3v10" stroke-width="1.1"/>',
+  colours: '<circle cx="8" cy="8" r="5"/><path d="M8 3a5 5 0 010 10z" fill="currentColor" stroke="none"/>',
+};
+
+function optGroup(name: string, iconKey: string): OptGroup {
+  const details = document.createElement("details");
+  details.className = "fgroup";
+  // What `renderOptions` keys the open state on across a rebuild.
+  details.dataset.group = iconKey;
+  const summary = document.createElement("summary");
+  summary.innerHTML =
+    `<svg class="fgroup-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${FGROUP_ICON[iconKey]}</svg>` +
+    `<span class="fgroup-name">${name}</span><span class="fgroup-count"></span><span class="fgroup-chev"></span>`;
+  const body = document.createElement("div");
+  body.className = "fgroup-body";
+  const togs = document.createElement("div");
+  togs.className = "togs";
+  body.appendChild(togs);
+  details.append(summary, body);
+  return { details, togs, body };
+}
+
+/** Reflect each group's enabled-checkbox count in its "N on" pill. */
+export function updateGroupCounts() {
+  for (const g of optionsHost.querySelectorAll<HTMLDetailsElement>(".fgroup")) {
+    const on = g.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:checked').length;
+    const pill = g.querySelector(".fgroup-count");
+    if (pill) {
+      pill.textContent = on ? `${on} on` : "";
+      pill.classList.toggle("zero", on === 0);
+    }
+  }
+}
+
+/** The label locales the pane offers by name. */
+const LABEL_LOCALES = ["en-US", "de-DE", "fr-FR", "da-DK"];
+
+/**
+ * Fill the label-locale `<select>` so that it names the locale that is IN FORCE.
+ *
+ * It offered the four locales above and nothing else, so a chart that said any
+ * other left the select on no option at all: `de_DE` (the POSIX spelling `$LANG`,
+ * Java and Python write, which the engine reads as de-DE — `localeTag`), `en-GB`,
+ * `sv-SE`. `state.locale` kept the value and the chart printed in that locale, and
+ * the control said nothing about a setting that was in force. The m2 run met it
+ * and left it (docs/BACKLOG.md, "Closed afterwards").
+ *
+ * The match is on the engine's own reading: `localeTag`, then the canonical form
+ * Intl uses, which also settles case (`da-dk` is da-DK). A tag the list does not
+ * carry gets an option of its own, labelled with that tag and selected. The
+ * option list is rebuilt only when the options are (a chart loaded, a rescale), so
+ * picking another locale leaves the extra option listed and selectable until the
+ * next load drops it. A tag Intl rejects is not in force at all — the engine
+ * prints en-US for it (`numberFormatter`'s catch), and an empty one is such a tag —
+ * so the control says en-US, which is what the chart shows.
+ *
+ * NAMES THE TAG, NOT ALWAYS THE PRINTED LOCALE. Intl accepts a tag that is
+ * well-formed and has no data (`xx-YY`, a hand-typed `dk-DK`), and a locale that is
+ * not a string at all; the engine's `Intl.NumberFormat` then resolves the HOST's
+ * default locale, which this control cannot know. Rare, cosmetic, and nothing is
+ * lost: `state.locale` and the export are untouched.
+ *
+ * Only the CONTROL is spelled this way. `state.locale` keeps what was loaded and
+ * `currentConfig` writes that, so a chart that said `de_DE` exports `de_DE` unless
+ * the person changes the control.
+ */
+function fillLocaleSelect(sel: HTMLSelectElement, locale: string): void {
+  let tag = "en-US";
+  try {
+    tag = Intl.getCanonicalLocales(localeTag(locale))[0] ?? tag;
+  } catch {
+    /* a tag Intl rejects is en-US to the engine too */
+  }
+  for (const v of LABEL_LOCALES.includes(tag) ? LABEL_LOCALES : [...LABEL_LOCALES, tag]) {
+    const opt = document.createElement("option");
+    opt.value = v;
+    opt.textContent = v;
+    sel.appendChild(opt);
+  }
+  sel.value = tag;
+}
+
+/**
+ * Tick or untick "Datamark axis (ticks only)", which shares `valueAxis` with the
+ * "Value axis" box: the field is false, true or "datamarks", and the datamark
+ * style REPLACES a plain axis rather than adding to it.
+ *
+ * Unticking wrote `false` whatever the field had been, so a chart that arrived
+ * with a value axis (the built-in Line and Area samples both do) lost it to a
+ * tick and an untick, and the "Value axis" box read unticked afterwards. The axis
+ * the chart had is remembered when the datamark style takes it and given back
+ * when the style is dropped.
+ */
+function setDatamarkAxis(d: Partial<Decorations>, on: boolean): void {
+  if (on) state.axisUnderDatamarks = d.valueAxis === true;
+  d.valueAxis = on ? "datamarks" : state.axisUnderDatamarks;
+}
+
+export function renderOptions() {
+  // Read before the panel is emptied: which groups the person has open.
+  const openGroups = new Map(
+    Array.from(optionsHost.querySelectorAll<HTMLDetailsElement>(".fgroup"), (g) => [g.dataset.group ?? "", g.open]),
+  );
+  optionsHost.innerHTML = "";
+  const d = state.decorations;
+  const nCats = () => Math.max(0, state.sheet.cells[0].length - 1);
+  // think-cell surfaces these controls contextually on the chart; in the pane
+  // they're grouped so the long list stays scannable.
+  const G = {
+    labels: optGroup("Labels", "labels"),
+    axes: optGroup("Axes & scale", "axes"),
+    analysis: optGroup("Analysis", "analysis"),
+    layout: optGroup("Layout", "layout"),
+    colours: optGroup("Colours & style", "colours"),
+  };
+  G.labels.details.open = true;
+
+  const toggles: { key: keyof Decorations; label: string; group: OptGroup }[] = [
+    { key: "segmentLabels", label: "Segment labels", group: G.labels },
+    { key: "seriesLabels", label: "Series labels", group: G.labels },
+    { key: "totals", label: "Column totals", group: G.labels },
+    { key: "grandTotal", label: "Grand total", group: G.labels },
+    { key: "categoryAxis", label: "Category labels", group: G.labels },
+    { key: "valueAxis", label: "Value axis", group: G.axes },
+    { key: "gridlines", label: "Gridlines", group: G.axes },
+    { key: "connectors", label: "Connector lines", group: G.layout },
+    { key: "hundredPercentNote", label: "100% = note", group: G.labels },
+  ];
+  // Made ahead of the toggles, appended after them: "Value axis" and "Datamark
+  // axis" are two boxes over ONE field, so the first has to be able to keep the
+  // second honest (see `setDatamarkAxis`).
+  const dmCb = document.createElement("input");
+  const toggleBoxes = new Map<keyof Decorations, HTMLInputElement>();
+  for (const t of toggles) {
+    const label = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    toggleBoxes.set(t.key, cb);
+    // THE ENGINE'S DEFAULT WHEN THE CONFIG IS SILENT, not `false`.
+    //
+    // `buildChart` draws with `{ ...DEFAULT_DECOR, ...cfg.decorations }`, and
+    // three of those defaults are ON: segment labels, series labels and category
+    // labels. A config that simply omits `decorations` — 97 of the 123 charts in
+    // the committed showcase omit `segmentLabels` alone, and so does every
+    // config an agent writes without thinking about decoration — therefore drew
+    // all three while these boxes read UNCHECKED. The box was not describing the
+    // chart in front of the user, and turning one of them OFF took two clicks:
+    // one to set the flag it already had, one to clear it.
+    //
+    // Read-side only. The change handler below still writes an explicit boolean,
+    // so an untouched chart exports byte-identically and the key appears only
+    // once the user has actually said something about it.
+    cb.checked = !!(d[t.key] ?? DEFAULT_DECOR[t.key]);
+    cb.addEventListener("change", () => {
+      (d as Record<string, unknown>)[t.key] = cb.checked;
+      // Unticking "Value axis" over a datamark axis writes `false`, and the
+      // datamark box next to it used to stay ticked over a chart with no axis.
+      dmCb.checked = d.valueAxis === "datamarks";
+      renderPreview();
+    });
+    label.append(cb, t.label);
+    t.group.togs.appendChild(label);
+  }
+
+  // Tufte-style datamark axis: tick dashes + labels, no axis line.
+  const dm = document.createElement("label");
+  dmCb.type = "checkbox";
+  dmCb.checked = d.valueAxis === "datamarks";
+  dmCb.addEventListener("change", () => {
+    setDatamarkAxis(d, dmCb.checked);
+    // The "Value axis" box next to it reads the same field, so it is set here and
+    // the panel is NOT rebuilt: the rebuild destroyed the box the person had just
+    // ticked (keyboard focus fell to the page) and shut the Axes group they were
+    // working in — the sibling toggles above already update in place.
+    const axisBox = toggleBoxes.get("valueAxis");
+    if (axisBox) axisBox.checked = !!(d.valueAxis ?? DEFAULT_DECOR.valueAxis);
+    renderPreview();
+  });
+  dm.append(dmCb, "Datamark axis (ticks only)");
+  G.axes.togs.appendChild(dm);
+
+  // think-cell's rotation handle, as a toggle: column ⇄ bar.
+  const rot = document.createElement("label");
+  const rotCb = document.createElement("input");
+  rotCb.type = "checkbox";
+  rotCb.checked = state.horizontal;
+  rotCb.addEventListener("change", () => {
+    state.horizontal = rotCb.checked;
+    renderPreview();
+  });
+  rot.append(rotCb, "Horizontal (bar)");
+  G.layout.togs.appendChild(rot);
+
+  // pairControl only knows from/to, but decorations.cagr also carries the series
+  // the arrow is anchored to — and core/decor.ts reads it. Emitting the bare pair
+  // dropped that anchor the moment the spinner was touched, so the arrow silently
+  // switched to the column totals and printed a different growth rate.
+  const cagrSeries = d.cagr?.series;
+  G.analysis.body.appendChild(
+    pairControl("CAGR arrow", d.cagr, nCats(), (pair) => {
+      d.cagr = pair ? { ...pair, series: cagrSeries } : undefined;
+      renderPreview();
+    }),
+  );
+
+  // Difference arrow: totals by default, or a level arrow at a series.
+  const diff = document.createElement("label");
+  diff.className = "wide";
+  const diffCb = document.createElement("input");
+  diffCb.type = "checkbox";
+  diffCb.checked = !!d.difference;
+  const dFrom = numInput((d.difference?.from ?? 0) + 1);
+  const dTo = numInput((d.difference?.to ?? Math.max(0, nCats() - 1)) + 1);
+  const dSeries = numInput((d.difference?.series ?? -1) + 1, 0);
+  dSeries.title = "0 = column totals, 1+ = level of that series";
+  // The two fields of the arrow that no control here sets — see `layOutValueLines`
+  // for the anchor. Rebuilding the arrow from the three spinners alone dropped
+  // them on the first touch, and `percent` defaults to ON in `core/decor.ts`: a
+  // chart that said `percent: false` drew a percentage the moment a spinner was
+  // pressed, and an arrow anchored on a value line stopped being drawn.
+  const loadedDiff = d.difference;
+  const carried = () => ({ percent: loadedDiff?.percent, fromValueLine: valueLineLayout().anchor });
+  const emitDiff = () => {
+    const s = Number(dSeries.value) - 1;
+    d.difference = diffCb.checked
+      ? { from: Number(dFrom.value) - 1, to: Number(dTo.value) - 1, series: s >= 0 ? s : undefined, ...carried() }
+      : undefined;
+    renderPreview();
+  };
+  [diffCb, dFrom, dTo, dSeries].forEach((el) => el.addEventListener(el === diffCb ? "change" : "input", emitDiff));
+  dFrom.setAttribute("aria-label", "Difference arrow from category");
+  dTo.setAttribute("aria-label", "Difference arrow to category");
+  dSeries.setAttribute("aria-label", "Difference arrow series");
+  diff.append(diffCb, "Difference arrow from ", dFrom, " to ", dTo, " series ", dSeries);
+  G.analysis.body.appendChild(diff);
+
+  // Value lines: mean and/or comma-separated fixed values.
+  const vl = document.createElement("label");
+  vl.className = "wide";
+  const vlMean = document.createElement("input");
+  vlMean.type = "checkbox";
+  // Through `valueLinesOf`, and not the raw field: `stateFromConfig` repairs it,
+  // but this is the line that threw when it did not, and it empties the panel.
+  const existing = valueLinesOf(d);
+  vlMean.checked = existing.some((v) => v.mode === "mean");
+  const vlValues = document.createElement("input");
+  vlValues.type = "text";
+  vlValues.placeholder = valueListHint(state.locale);
+  vlValues.dataset.valueList = "";
+  vlValues.style.width = "80px";
+  vlValues.value = existing
+    .filter((v): v is { mode: "value"; value: number } => v.mode === "value")
+    .map((v) => spellNumber(v.value, state.locale))
+    .join(valueSeparator(state.locale));
+  const valueLineLayout = () =>
+    layOutValueLines(existing, vlMean.checked, vlValues.value, loadedDiff?.fromValueLine, state.locale);
+  const emitVl = () => {
+    const { lines, anchor } = valueLineLayout();
+    d.valueLines = lines.length ? lines : undefined;
+    d.valueLine = undefined;
+    // The arrow's anchor is an INDEX into the list just rebuilt.
+    if (d.difference) d.difference = { ...d.difference, fromValueLine: anchor };
+    renderPreview();
+  };
+  vlMean.addEventListener("change", emitVl);
+  vlValues.addEventListener("input", emitVl);
+  vlValues.setAttribute("aria-label", "Value line at fixed values");
+  vl.append(vlMean, "Value line: mean Ø", " + values ", vlValues);
+  G.analysis.body.appendChild(vl);
+
+  // Segment order (think-cell's mini-toolbar menu).
+  const so = document.createElement("label");
+  so.className = "wide";
+  const soSel = document.createElement("select");
+  for (const [value, label] of [
+    ["sheet", "Sheet order"],
+    ["reverse", "Reversed"],
+    ["ascending", "Ascending"],
+    ["descending", "Descending"],
+  ]) {
+    const opt = document.createElement("option");
+    opt.value = value;
+    opt.textContent = label;
+    soSel.appendChild(opt);
+  }
+  soSel.value = state.segmentOrder;
+  soSel.addEventListener("change", () => {
+    state.segmentOrder = soSel.value as AppState["segmentOrder"];
+    renderPreview();
+  });
+  so.append("Segment order ", soSel);
+  G.layout.body.appendChild(so);
+
+  // Manual axis scale (think-cell's axis-handle dragging).
+  const [sc, , scMax] = numberPair(["Axis scale min ", " max "], "auto", ["scaleMin", "scaleMax"]);
+  scMax.setAttribute("aria-label", "Axis scale maximum");
+  G.axes.body.appendChild(sc);
+
+  // Axis break (compresses the given value range).
+  const [ab, , abTo] = numberPair(["Axis break from ", " to "], "none", ["breakFrom", "breakTo"]);
+  abTo.setAttribute("aria-label", "Axis break to value");
+  G.axes.body.appendChild(ab);
+
+  // Number format.
+  const nf = document.createElement("label");
+  nf.className = "wide";
+  const nfDec = document.createElement("select");
+  const decOptions = ["auto", "0", "1", "2"];
+  // An imported chart may carry decimals outside the four presets (3, say).
+  // Without an option of its own the select falls to value "", and emitNf — which
+  // writes BOTH controls — then rewrote decimals to 0 as soon as the suffix box
+  // was touched. Carry the loaded value as its own option instead.
+  if (!decOptions.includes(state.decimals)) decOptions.push(state.decimals);
+  for (const v of decOptions) {
+    const opt = document.createElement("option");
+    opt.value = v;
+    opt.textContent = v === "auto" ? "auto" : `${v} dp`;
+    nfDec.appendChild(opt);
+  }
+  nfDec.value = state.decimals;
+  const nfSuffix = document.createElement("input");
+  nfSuffix.type = "text";
+  nfSuffix.style.width = "48px";
+  nfSuffix.placeholder = "e.g. €m";
+  nfSuffix.value = state.suffix;
+  const emitNf = () => {
+    state.decimals = nfDec.value;
+    state.suffix = nfSuffix.value;
+    renderPreview();
+  };
+  nfDec.addEventListener("change", emitNf);
+  nfSuffix.addEventListener("input", emitNf);
+  const nfLoc = document.createElement("select");
+  fillLocaleSelect(nfLoc, state.locale);
+  nfLoc.addEventListener("change", () => {
+    const was = state.locale;
+    state.locale = nfLoc.value;
+    respellNumberBoxes(was);
+    renderPreview();
+  });
+  nfSuffix.setAttribute("aria-label", "Label suffix");
+  nfLoc.setAttribute("aria-label", "Label locale");
+  nf.append("Labels: decimals ", nfDec, " suffix ", nfSuffix, " locale ", nfLoc);
+  G.labels.body.appendChild(nf);
+
+  // `numberFormat.grouping`: untick it for numbers that are not quantities. A scatter
+  // whose X values are years prints "2,015" on its axis and beside its points, and
+  // nothing in the data says otherwise. Ticked is the default and is spelled by
+  // omission (`currentConfig`), so no existing chart changes.
+  const grp = document.createElement("label");
+  const grpCb = document.createElement("input");
+  grpCb.type = "checkbox";
+  grpCb.checked = state.grouping;
+  grpCb.addEventListener("change", () => {
+    state.grouping = grpCb.checked;
+    renderPreview();
+  });
+  grp.append(grpCb, "Thousands separator");
+  G.labels.togs.appendChild(grp);
+
+  // Footnote / source line — good charts always cite their source.
+  const fn = document.createElement("label");
+  fn.className = "wide";
+  const fnInput = document.createElement("input");
+  fnInput.type = "text";
+  fnInput.placeholder = "e.g. Source: Statistics Denmark, 2024";
+  fnInput.style.width = "180px";
+  fnInput.value = state.footnote;
+  fnInput.addEventListener("input", () => {
+    state.footnote = fnInput.value;
+    renderPreview();
+  });
+  fn.append("Footnote / source ", fnInput);
+  G.colours.body.appendChild(fn);
+
+  // Exploding slices (pie/doughnut only).
+  if (state.kind === "pie" || state.kind === "doughnut") {
+    const ex = document.createElement("label");
+    ex.className = "wide";
+    const exInput = document.createElement("input");
+    exInput.type = "text";
+    exInput.placeholder = "e.g. 1";
+    exInput.style.width = "48px";
+    exInput.value = state.pieExplode;
+    exInput.addEventListener("input", () => {
+      state.pieExplode = exInput.value;
+      renderPreview();
+    });
+    ex.append("Explode slices ", exInput);
+    G.layout.body.appendChild(ex);
+  }
+
+  // Label content (think-cell's label dropdown).
+  const lc = document.createElement("label");
+  lc.className = "wide";
+  const lcSel = document.createElement("select");
+  for (const [value, label] of [
+    ["", "Default"],
+    ["value", "Value"],
+    ["percent", "%"],
+    ["value,percent", "Value + %"],
+    ["series,value", "Series + value"],
+    ["category,percent", "Category + %"],
+  ]) {
+    const opt = document.createElement("option");
+    opt.value = value;
+    opt.textContent = label;
+    lcSel.appendChild(opt);
+  }
+  lcSel.value = state.labelContent;
+  lcSel.addEventListener("change", () => {
+    state.labelContent = lcSel.value;
+    // A pick replaces what the chart arrived with — including an empty list that
+    // `currentConfig` was carrying, which would otherwise come back on "Default".
+    delete d.labelContent;
+    renderPreview();
+  });
+  lc.append("Label content ", lcSel);
+  G.labels.body.appendChild(lc);
+
+  // Axis title + log scale.
+  const ax = document.createElement("label");
+  ax.className = "wide";
+  const axTitle = document.createElement("input");
+  axTitle.type = "text";
+  axTitle.style.width = "56px";
+  axTitle.placeholder = "e.g. €m";
+  axTitle.value = state.axisTitle;
+  axTitle.addEventListener("input", () => {
+    state.axisTitle = axTitle.value;
+    renderPreview();
+  });
+  const axLog = document.createElement("input");
+  axLog.type = "checkbox";
+  axLog.checked = state.logScale;
+  axLog.addEventListener("change", () => {
+    state.logScale = axLog.checked;
+    renderPreview();
+  });
+  axLog.setAttribute("aria-label", "Logarithmic scale");
+  ax.append("Axis title ", axTitle, " ", axLog, " log scale");
+  G.axes.body.appendChild(ax);
+
+  // Palette preset + per-series color overrides.
+  const pal = document.createElement("label");
+  pal.className = "wide";
+  const palSel = document.createElement("select");
+  const palNames = [...Object.keys(PALETTES), ...(styleSources.theme ? ["Theme"] : [])];
+  for (const name of palNames) {
+    const opt = document.createElement("option");
+    opt.value = name;
+    opt.textContent = name;
+    palSel.appendChild(opt);
+  }
+  palSel.value = state.paletteName;
+  palSel.addEventListener("change", () => {
+    state.paletteName = palSel.value;
+    // An explicit pick — "Default" included — replaces a custom palette the
+    // loaded chart brought with it.
+    delete state.style?.palette;
+    renderPreview();
+  });
+  // Read the deck's theme accent colors (PowerPointApi 1.10) as a palette.
+  const themeBtn = document.createElement("button");
+  themeBtn.type = "button";
+  // THE SAME TRAP AS THE TWO DECK-STYLE BUTTONS, and found by sweeping for it:
+  // `renderOptions()` is called at module scope, so this gate is first evaluated
+  // before `Office.context` exists and answers false inside PowerPoint. It is
+  // less visible than those two only because an incidental re-render can undo
+  // it — which makes it worse to diagnose, not better. An id puts it under
+  // `syncHostOnlyButtons` with its siblings.
+  themeBtn.id = "style-deck-theme";
+  themeBtn.textContent = "Use deck theme";
+  themeBtn.disabled = !isPowerPointHost();
+  themeBtn.addEventListener("click", async () => {
+    const loaded = await loadThemePalette();
+    if (!loaded) {
+      themeBtn.textContent = t("Theme unavailable");
+      return;
+    }
+    styleSources.theme = loaded;
+    if (![...palSel.options].some((o) => o.value === "Theme")) {
+      const opt = document.createElement("option");
+      opt.value = "Theme";
+      opt.textContent = "Theme";
+      palSel.appendChild(opt);
+    }
+    state.paletteName = "Theme";
+    palSel.value = "Theme";
+    // The panel is NOT rebuilt for this: the Theme option was added above and the
+    // swatches follow the palette from the preview. The rebuild shut the Colours
+    // group the person was working in and destroyed the button they had just
+    // pressed, taking keyboard focus with it. It was also what put a "Theme
+    // unavailable" from an earlier try back to the button's own words, so that
+    // is done by hand.
+    themeBtn.textContent = t("Use deck theme");
+    renderPreview();
+  });
+  pal.append("Palette ", palSel, " ", themeBtn);
+  G.colours.body.appendChild(pal);
+
+  // The per-series swatches are FILLED by `syncSeriesSwatches`, below and from
+  // every place the sheet or the palette changes — not built here once.
+  const colors = document.createElement("div");
+  colors.className = "wide series-colors";
+  G.colours.body.appendChild(colors);
+
+  for (const g of [G.labels, G.axes, G.analysis, G.layout, G.colours]) {
+    // The groups the person had open stay open: this panel is rebuilt for a
+    // chart type pick and a load, and it used to snap all but Labels shut under
+    // the pointer.
+    const was = openGroups.get(g.details.dataset.group ?? "");
+    if (was !== undefined) g.details.open = was;
+    optionsHost.appendChild(g.details);
+  }
+  localizeTree(optionsHost);
+  updateGroupCounts();
+  syncSeriesSwatches();
+}
+
+function numInput(value: number, min = 1): HTMLInputElement {
+  const el = document.createElement("input");
+  el.type = "number";
+  el.min = String(min);
+  el.value = String(value);
+  return el;
+}
+
+function pairControl(
+  label: string,
+  current: { from: number; to: number } | undefined,
+  nCats: number,
+  onChange: (pair: { from: number; to: number } | undefined) => void,
+): HTMLElement {
+  const wrap = document.createElement("label");
+  wrap.className = "wide";
+  const cb = document.createElement("input");
+  cb.type = "checkbox";
+  cb.checked = !!current;
+  const from = numInput((current?.from ?? 0) + 1);
+  const to = numInput((current?.to ?? Math.max(0, nCats - 1)) + 1);
+  const emit = () => onChange(cb.checked ? { from: Number(from.value) - 1, to: Number(to.value) - 1 } : undefined);
+  cb.addEventListener("change", emit);
+  from.addEventListener("input", emit);
+  to.addEventListener("input", emit);
+  from.setAttribute("aria-label", "From category");
+  to.setAttribute("aria-label", "To category");
+  wrap.append(cb, label, " from ", from, " to ", to);
+  return wrap;
+}

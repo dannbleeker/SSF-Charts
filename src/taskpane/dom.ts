@@ -7,3 +7,8 @@
  * (`document.getElementById(...)` with a null check) say so at the call site.
  */
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** The chart-type gallery, the live preview, and the options panel: the three hosts the pane redraws. */
+export const gallery = $("gallery");
+export const preview = $("preview");
+export const optionsHost = $("options");

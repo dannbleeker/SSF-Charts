@@ -1,0 +1,75 @@
+import type { ChartConfig } from "../core/types";
+import { loadChartFromSelection } from "../render/powerpoint";
+import { applyConfig } from "./apply-config";
+import { $ } from "./dom";
+import { currentConfig } from "./pane-state";
+import { note } from "./status";
+import { t } from "./i18n";
+
+/**
+ * "Edit selected chart": read the chart config off the selected shape's tag and
+ * make it the chart the pane holds — plus the two small things Explode needs to
+ * tell whether the pane changed while a write ran (`lastLoad`, `paneFingerprint`).
+ */
+
+/**
+ * A tag the pane could not read, named for a person: by its title, else by
+ * what the tag says it is (an agenda slide's from an old deck is
+ * `kind "agenda"`), else as unreadable.
+ */
+export function tagName(cfg: unknown): string {
+  const { title, kind } = (cfg && typeof cfg === "object" ? cfg : {}) as { title?: unknown; kind?: unknown };
+  if (typeof title === "string" && title.trim()) return title.trim();
+  return typeof kind === "string" ? `kind "${kind}"` : t("an unreadable chart");
+}
+
+export async function doLoadSelection() {
+  const found = await loadChartFromSelection();
+  if (!found) {
+    note("The selection is not an SSF chart — select an inserted chart group first.", "err");
+    return;
+  }
+  // A TAG IS NOT ALWAYS A CHART. The skill tagged agenda slides until 84d5359,
+  // and decks written before that still carry { kind: "agenda", chapters }:
+  // this said "Chart loaded" and then failed with a raw TypeError out of
+  // stateFromConfig. That throws before `state` is touched, so a refusal here
+  // leaves the pane as it was. Named the way Same Scale names it.
+  let cfg: unknown;
+  try {
+    cfg = JSON.parse(found.configJson);
+    applyConfig(cfg as ChartConfig, found.target);
+  } catch {
+    note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
+    return;
+  }
+  lastLoad = { seq: lastLoad.seq + 1, fingerprint: paneFingerprint() };
+  note("Chart loaded — edits will update it in place.", "ok");
+  // The banner offers to load the selected chart; once it is loaded the offer
+  // is stale. Hiding it here rather than in the banner's own click handler
+  // covers the other way in — the "Edit selected chart" button.
+  $("selection-banner").style.display = "none";
+}
+
+/**
+ * The last chart Edit selected chart loaded: a count, and the pane as the load
+ * left it. Explode reads it to know the pane as it last agreed with a chart it
+ * picked up mid-run (see `keepPaneThroughExplode`).
+ */
+export let lastLoad = { seq: 0, fingerprint: "" };
+
+/**
+ * The pane's chart as text, to ask whether it changed while a write ran. `render`
+ * is left out: it is the one field Explode sets itself, so a pane that is
+ * otherwise as it was still compares equal once it goes from picture to shapes.
+ * Where the person may have changed it themselves, the caller compares it apart
+ * (see `doExplode`).
+ * A sheet `currentConfig` cannot read answers "" rather than throwing out of an
+ * action that only wanted the comparison.
+ */
+export function paneFingerprint(): string {
+  try {
+    return JSON.stringify({ ...currentConfig(), render: undefined });
+  } catch {
+    return "";
+  }
+}
