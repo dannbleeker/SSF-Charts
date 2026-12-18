@@ -151,7 +151,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    picture** after pressing it: then the pane stays as you left it. An **Update chart** click that waited behind a push which
    lost the chart (the note says why) does nothing more: it never turns into an
    **Insert**, which would leave a second copy beside the first.
-7. Ctrl+Z / Ctrl+Y undo and redo datasheet edits, including the rows, columns
+7. Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z, with Caps Lock on or off) undo and redo datasheet edits, including the rows, columns
    and series colours that go with them; picking a series colour is a step of
    its own (one drag of the picker is one step). Inside any other text box — the chart
    title, the Agenda box, the Automation JSON box — they undo that box's own

@@ -81,12 +81,15 @@ export function setSheet(next: SheetModel): void {
 export function wireDatasheet(): void {
   document.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || ownsTextUndo(e.target)) return;
-    if (e.key === "z") {
+    // Lower-cased, because Caps Lock reports Ctrl+Z as "Z"; and Ctrl+Shift+Z is
+    // the other standard redo, so Shift decides which way "z" goes.
+    const key = e.key.toLowerCase();
+    if (key === "z" && !e.shiftKey) {
       const snap = undoStep();
       if (snap === undefined) return;
       e.preventDefault();
       restore(snap);
-    } else if (e.key === "y") {
+    } else if (key === "y" || (key === "z" && e.shiftKey)) {
       const snap = redoStep();
       if (snap === undefined) return;
       e.preventDefault();
