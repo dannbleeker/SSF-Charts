@@ -383,7 +383,11 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
       vFrom = vl.mode === "mean" ? meanOfMeasured(a) : vl.value;
       yFrom = a.valueToY(vFrom);
     }
-    const x = a.categoryX[to] + a.categoryWidth[to] / 2 + 10;
+    // Ten points right of the last category, but held inside the frame: a sparkline
+    // has no margin, so its last category sits at the edge and the arrow, its level
+    // line (4pt past it) and its head (5pt wide) were drawn off the chart. The
+    // caption below flips to the arrow's other side where its right has no room.
+    const x = Math.min(a.categoryX[to] + a.categoryWidth[to] / 2 + 10, cfg.width - 5);
     nodes.push(
       {
         kind: "line",
