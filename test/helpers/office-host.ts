@@ -819,6 +819,8 @@ export const faults = {
    * is the pattern this project keeps finding. The scenario has to notice.
    */
   refuseSlideDelete: false,
+  /** `Shape.delete()` is taken and does nothing: a sweep of a half-drawn chart finds every shape still there. */
+  refuseShapeDelete: false,
   /**
    * The deck has TWO slide masters, and its slides belong to the second.
    *
@@ -1579,6 +1581,7 @@ export function makeShape(
       };
     },
     delete() {
+      if (faults.refuseShapeDelete) return;
       shape.deleted = true;
       // Deleting a group deletes what it contains — otherwise an in-place update
       // leaves every child on the slide and the fake shows orphans the host
@@ -3646,6 +3649,7 @@ export function installHost(
   faults.emptySlideImage = false;
   faults.slideImageGate = null;
   faults.refuseSlideDelete = false;
+  faults.refuseShapeDelete = false;
   faults.slideTagReadsHidden = 0;
   faults.deletedSlidesLinger = 0;
   faults.slideVanishesInsteadOfDeleting = false;
