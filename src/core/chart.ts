@@ -1,4 +1,4 @@
-import type { ChartConfig, ChartData, ChartKind, ChartStyle, Decorations } from "./types";
+import type { ChartConfig, ChartData, ChartKind, ChartStyle, Decorations, LayoutAnchors } from "./types";
 import type { Scene } from "./scene";
 import { maxOf, minOf } from "./agg";
 import { DEFAULT_DECOR, DEFAULT_STYLE, resolveStyle, seriesColor } from "./style";
@@ -77,7 +77,6 @@ export const ROTATABLE_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>([
  */
 const MAX_DIM = 7199;
 
-/** A positive, finite dimension within the ceiling, or the fallback. */
 /**
  * A chart dimension the rest of the engine can rely on.
  *
@@ -121,7 +120,7 @@ export function clampDim(v: number | undefined, fallback: number): number {
  */
 const MIN_FONT = 2;
 const MAX_FONT = 2000;
-export function clampFontSize(v: unknown): number {
+function clampFontSize(v: unknown): number {
   if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) return DEFAULT_STYLE.fontSize;
   return Math.min(MAX_FONT, Math.max(MIN_FONT, v));
 }
@@ -1239,13 +1238,268 @@ export function describeChart(cfg: ChartConfig): string {
   return bits.join(". ") + ".";
 }
 
+type LayoutFn = (cfg: ChartConfig, style: ChartStyle, decor: Decorations) => LayoutResult;
+
+/**
+ * The layout each kind is drawn by. A kind with no entry (stacked, clustered,
+ * 100%, and anything unrecognised) is a column chart. A Map and not an object, so
+ * a hostile `kind` of "constructor" finds nothing rather than a function.
+ */
+const LAYOUT_BY_KIND = new Map<ChartKind, LayoutFn>([
+  ["waterfall", layoutWaterfall],
+  ["mekko", layoutMekko],
+  ["line", layoutLine],
+  ["area", layoutLine],
+  ["butterfly", layoutButterfly],
+  ["scatter", layoutScatter],
+  ["bubble", layoutScatter],
+  ["gantt", layoutGantt],
+  ["combo", layoutCombo],
+  ["pie", layoutPie],
+  ["doughnut", layoutPie],
+  ["boxplot", layoutBoxplot],
+  ["radar", layoutRadar],
+  ["heatmap", layoutHeatmap],
+  ["tilemap", layoutTilemap],
+  ["cascade", layoutCascade],
+  ["funnel", layoutFunnel],
+  ["treemap", layoutTreemap],
+  ["sunburst", layoutSunburst],
+  ["violin", layoutViolin],
+  ["candlestick", layoutCandlestick],
+  ["waffle", layoutWaffle],
+]);
+
+/**
+ * The kinds that take no decoration stage (cagr and difference arrows, value
+ * lines, callouts, label de-collision) and no background bands.
+ *
+ * Two different reasons to skip, and they were one flag. Most decorations really
+ * do assume a vertical value axis. The Error and Target marks do not — they
+ * follow whichever axis carries the value, and the anchors already publish both
+ * maps. Folding "this kind has no decorations" together with "this chart is on
+ * its side" meant a `Target` row on a bar chart was extracted from the data and
+ * then never drawn back: the numbers the user typed vanished from the chart
+ * entirely, which is worse than undecorated, because the row would at least have
+ * rendered as a bar. That is the documented bullet-chart recipe, and a bullet
+ * graph is conventionally horizontal.
+ */
+const DECORLESS_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>([
+  "butterfly",
+  "scatter",
+  "bubble",
+  "gantt",
+  "pie",
+  "doughnut",
+  "radar",
+  "heatmap",
+  "tilemap",
+  "cascade",
+  "funnel",
+  "waffle",
+]);
+
+/** The Error / Error+ / Error− rows' per-category deltas, as `extractErrorRows` leaves them. */
+type ErrorDeltas = { plus: (number | null)[]; minus: (number | null)[] };
+
+/**
+ * Widen the auto scale so error bars and target ticks stay inside the plot.
+ * valueExtent already folds the whiskers and ticks in — it has to, since Same
+ * Scale reads it — so this only has to round the result to nice ticks.
+ *
+ * The `!cfg.horizontal` this carried was the THIRD place that assumption was
+ * written down, and the last one to bite: with the marks now drawn on a bar
+ * chart, an unwidened axis put a whisker for 34 at x = 530.9 on a 480-wide
+ * canvas. The widening was never orientation-specific — it is arithmetic on
+ * the value domain — it was only unreachable while nothing drew there.
+ */
+function widenScaleForMarks(
+  cfg: ChartConfig,
+  errors: ErrorDeltas | null,
+  targets: (number | null)[] | null,
+): ChartConfig {
+  if (!(errors || targets) || (cfg.scale?.max != null && cfg.scale?.min != null)) return cfg;
+  const ext = drawnExtent(cfg, errors, targets);
+  if (!ext) return cfg;
+  const ticks = niceTicks(ext.min, ext.max, 5);
+  return {
+    ...cfg,
+    scale: { ...cfg.scale, min: cfg.scale?.min ?? ticks[0], max: cfg.scale?.max ?? ticks[ticks.length - 1] },
+  };
+}
+
+/**
+ * Error bars from Error / Error+ / Error− rows: a whisker with caps at the
+ * column total (or line point), on the shared value scale.
+ */
+function errorBarNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  a: LayoutAnchors,
+  errors: ErrorDeltas,
+  valueToPos: (v: number) => number,
+): SceneNode[] {
+  const nodes: SceneNode[] = [];
+  const H = !!cfg.horizontal;
+  cfg.data.categories.forEach((_, c) => {
+    const plus = errors.plus[c];
+    const minus = errors.minus[c];
+    if (plus == null && minus == null) return;
+    const base = a.columnValue[c];
+    // `categoryX` is the category's centre on the CROSS axis — its x on a
+    // column chart, its y on a bar. `types.ts` says so where it is declared.
+    const mid = a.categoryX[c];
+    const capW = Math.min(a.categoryWidth[c] * 0.35, 10);
+    const hi = valueToPos(base + (plus ?? 0));
+    const lo = valueToPos(base - (minus ?? 0));
+    /** A line along the VALUE axis, at `mid` on the cross axis. */
+    const along = (v1: number, v2: number) =>
+      H ? { x1: v1, y1: mid, x2: v2, y2: mid } : { x1: mid, y1: v1, x2: mid, y2: v2 };
+    /** A cap ACROSS the value axis, at value `v`. */
+    const across = (v: number) =>
+      H
+        ? { x1: v, y1: mid - capW / 2, x2: v, y2: mid + capW / 2 }
+        : { x1: mid - capW / 2, y1: v, x2: mid + capW / 2, y2: v };
+    nodes.push({ kind: "line", ...along(hi, lo), stroke: style.axis, strokeWidth: 1, name: `error-${c}` });
+    if (plus != null)
+      nodes.push({ kind: "line", ...across(hi), stroke: style.axis, strokeWidth: 1, name: `error-cap-hi-${c}` });
+    if (minus != null)
+      nodes.push({ kind: "line", ...across(lo), stroke: style.axis, strokeWidth: 1, name: `error-cap-lo-${c}` });
+  });
+  return nodes;
+}
+
+/**
+ * Budget-vs-actual bridge: on a waterfall, a hatched gap segment shows the
+ * distance from the achieved level to the target, with its signed size above it.
+ */
+function targetGapNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  a: LayoutAnchors,
+  c: number,
+  t: number,
+  valueToPos: (v: number) => number,
+): SceneNode[] {
+  const H = !!cfg.horizontal;
+  const mid = a.categoryX[c];
+  const actual = a.columnValue[c];
+  const gap = t - actual;
+  if (Math.abs(gap) <= 1e-9) return [];
+  const v = valueToPos(t);
+  const vA = valueToPos(actual);
+  const thick = a.categoryWidth[c];
+  const lo = Math.min(v, vA);
+  const span = Math.abs(vA - v);
+  // The hatched gap runs ALONG the value axis and is as thick as the
+  // bar, whichever way round that is.
+  const box = H ? { x: lo, y: mid - thick / 2, w: span, h: thick } : { x: mid - thick / 2, y: lo, w: thick, h: span };
+  const fs = style.fontSize;
+  // Just clear of the bar on the cross axis, centred on the gap along
+  // the value axis — the same relationship in both orientations.
+  const labelBox = H
+    ? { x: lo - 4, y: mid - thick / 2 - fs * 1.5, w: span + 8, h: fs * 1.4 }
+    : { x: mid - thick / 2 - 4, y: lo - fs * 1.5, w: thick + 8, h: fs * 1.4 };
+  return [
+    {
+      kind: "rect",
+      ...box,
+      fill: style.neutral,
+      pattern: "diagonal",
+      stroke: style.mutedText,
+      strokeWidth: 0.75,
+      name: `target-gap-${c}`,
+    },
+    {
+      kind: "text",
+      ...labelBox,
+      text: `Gap ${formatNumber(gap, { ...resolveFormat([t, actual], cfg.numberFormat), forceSign: true })}`,
+      fontSize: fs * 0.95,
+      bold: true,
+      color: style.text,
+      align: "center",
+      valign: "bottom",
+      name: `target-gap-label-${c}`,
+    },
+  ];
+}
+
+/**
+ * Bullet-chart target ticks: a bold marker across each column at the target
+ * value (combine with decorations.bands for the range zones).
+ */
+function targetTickNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  a: LayoutAnchors,
+  targets: (number | null)[],
+  valueToPos: (v: number) => number,
+): SceneNode[] {
+  const nodes: SceneNode[] = [];
+  const H = !!cfg.horizontal;
+  cfg.data.categories.forEach((_, c) => {
+    const t = targets[c];
+    if (t == null) return;
+    const mid = a.categoryX[c];
+    const half = Math.min(a.categoryWidth[c] * 0.62, 26);
+    const v = valueToPos(t);
+    // ACROSS the bar at the target value: a horizontal rule on a column
+    // chart, a vertical one on a bar. Same mark, same meaning, turned.
+    const tick = H
+      ? { x1: v, y1: mid - half, x2: v, y2: mid + half }
+      : { x1: mid - half, y1: v, x2: mid + half, y2: v };
+    nodes.push({ kind: "line", ...tick, stroke: style.text, strokeWidth: 2.25, name: `target-${c}` });
+    if (cfg.kind === "waterfall") nodes.push(...targetGapNodes(cfg, style, a, c, t, valueToPos));
+  });
+  return nodes;
+}
+
+/** The footnote line's parts: the "100% = N" note, the author's source, the spread disclosure. */
+function footnoteParts(cfg: ChartConfig, decor: Decorations): string[] {
+  const parts: string[] = [];
+  if (decor.hundredPercentNote) {
+    const total = hundredPercentTotal(cfg);
+    if (total != null) parts.push(`100% = ${formatNumber(total, resolveFormat([total], cfg.numberFormat))}`);
+  }
+  if (cfg.footnote) parts.push(cfg.footnote);
+  // Overlap relief is an approximation, so the chart discloses it — quoting
+  // the cap the layout actually enforces, not a restatement of it.
+  const sc = spreadCap(cfg);
+  if (sc) {
+    parts.push(
+      `${sc.axis.toUpperCase()} positions approximate: markers spread by up to ±${formatNumber(sc.limit, resolveFormat([sc.limit], cfg.numberFormat))} to reduce overlap`,
+    );
+  }
+  return parts;
+}
+
+/**
+ * Take `drop` out of the scene in place. Spliced rather than reassigned:
+ * `nodes` is the scene array the whole builder has been appending to, and later
+ * passes hold the same reference.
+ */
+function removeNodes(nodes: SceneNode[], drop: ReadonlySet<SceneNode>): void {
+  if (drop.size) for (let i = nodes.length - 1; i >= 0; i--) if (drop.has(nodes[i])) nodes.splice(i, 1);
+}
+
+/** Manual label nudges (think-cell's label dragging, config-driven). */
+function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig["labelOffsets"]>): void {
+  for (const n of nodes) {
+    const off = n.name && offsets[n.name];
+    if (off && n.kind === "text") {
+      n.x += off.dx;
+      n.y += off.dy;
+    }
+  }
+}
+
 /** Build a renderer-agnostic scene from a chart config. Pure and synchronous. */
 export function buildChart(rawCfg: ChartConfig): Scene {
   const cfg0 = normalizeConfig(rawCfg);
   const multiples = buildMultiples(cfg0);
   if (multiples) return { ...multiples, title: cfg0.title };
   const extracted = extractErrorRows(sortCategories(applyPareto(applyGanttLanes(cfg0))));
-  let cfg = collapseOther(extracted.cfg);
+  const collapsed = collapseOther(extracted.cfg);
   // Described from the config the chart is DRAWN from, not the one it arrived
   // as. Every transform above changes what a reader sees: `sortCategories` and
   // `applyPareto` reorder the categories, `applyPareto` also turns a clustered
@@ -1255,250 +1509,37 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // while drawing a combo with two series and the categories in the order
   // C1, C2, C0, C3 — so the one reader who cannot check it against the picture
   // got the wrong chart, the wrong series count and the wrong order.
-  const a11y = { title: cfg.title, desc: describeChart(cfg) };
-  const errors = extracted.errors;
-  const targets = extracted.targets;
+  const a11y = { title: collapsed.title, desc: describeChart(collapsed) };
+  const { errors, targets } = extracted;
+  const cfg = widenScaleForMarks(collapsed, errors, targets);
   // `resolveStyle` reads every spelling of "no canvas" as one answer for the maths
   // in the layouts below; the SVG and the slide still take their canvas from
   // `cfg.style.background` itself.
   const style: ChartStyle = resolveStyle(cfg.style);
   const decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations };
 
-  // Widen the auto scale so error bars and target ticks stay inside the plot.
-  // valueExtent already folds the whiskers and ticks in — it has to, since Same
-  // Scale reads it — so this only has to round the result to nice ticks.
-  //
-  // The `!cfg.horizontal` this carried was the THIRD place that assumption was
-  // written down, and the last one to bite: with the marks now drawn on a bar
-  // chart, an unwidened axis put a whisker for 34 at x = 530.9 on a 480-wide
-  // canvas. The widening was never orientation-specific — it is arithmetic on
-  // the value domain — it was only unreachable while nothing drew there.
-  if ((errors || targets) && (cfg.scale?.max == null || cfg.scale?.min == null)) {
-    const ext = drawnExtent(cfg, errors, targets);
-    if (ext) {
-      const ticks = niceTicks(ext.min, ext.max, 5);
-      cfg = {
-        ...cfg,
-        scale: { ...cfg.scale, min: cfg.scale?.min ?? ticks[0], max: cfg.scale?.max ?? ticks[ticks.length - 1] },
-      };
-    }
-  }
+  const result = (LAYOUT_BY_KIND.get(cfg.kind) ?? layoutColumns)(cfg, style, decor);
 
-  let result: LayoutResult;
-  switch (cfg.kind) {
-    case "waterfall":
-      result = layoutWaterfall(cfg, style, decor);
-      break;
-    case "mekko":
-      result = layoutMekko(cfg, style, decor);
-      break;
-    case "line":
-    case "area":
-      result = layoutLine(cfg, style, decor);
-      break;
-    case "butterfly":
-      result = layoutButterfly(cfg, style, decor);
-      break;
-    case "scatter":
-    case "bubble":
-      result = layoutScatter(cfg, style, decor);
-      break;
-    case "gantt":
-      result = layoutGantt(cfg, style, decor);
-      break;
-    case "combo":
-      result = layoutCombo(cfg, style, decor);
-      break;
-    case "pie":
-    case "doughnut":
-      result = layoutPie(cfg, style, decor);
-      break;
-    case "boxplot":
-      result = layoutBoxplot(cfg, style, decor);
-      break;
-    case "radar":
-      result = layoutRadar(cfg, style, decor);
-      break;
-    case "heatmap":
-      result = layoutHeatmap(cfg, style, decor);
-      break;
-    case "tilemap":
-      result = layoutTilemap(cfg, style, decor);
-      break;
-    case "cascade":
-      result = layoutCascade(cfg, style, decor);
-      break;
-    case "funnel":
-      result = layoutFunnel(cfg, style, decor);
-      break;
-    case "treemap":
-      result = layoutTreemap(cfg, style, decor);
-      break;
-    case "sunburst":
-      result = layoutSunburst(cfg, style, decor);
-      break;
-    case "violin":
-      result = layoutViolin(cfg, style, decor);
-      break;
-    case "candlestick":
-      result = layoutCandlestick(cfg, style, decor);
-      break;
-    case "waffle":
-      result = layoutWaffle(cfg, style, decor);
-      break;
-    default:
-      result = layoutColumns(cfg, style, decor);
-  }
-
-  // Two different reasons to skip, and they were one flag.
-  //
-  // Most decorations really do assume a vertical value axis. The Error and
-  // Target marks do not — they follow whichever axis carries the value, and the
-  // anchors already publish both maps. Folding "this kind has no decorations"
-  // together with "this chart is on its side" meant a `Target` row on a bar
-  // chart was extracted from the data and then never drawn back: the numbers
-  // the user typed vanished from the chart entirely, which is worse than
-  // undecorated, because the row would at least have rendered as a bar. That is
-  // the documented bullet-chart recipe, and a bullet graph is conventionally
-  // horizontal.
-  const decorlessKind = [
-    "butterfly",
-    "scatter",
-    "bubble",
-    "gantt",
-    "pie",
-    "doughnut",
-    "radar",
-    "heatmap",
-    "tilemap",
-    "cascade",
-    "funnel",
-    "waffle",
-  ].includes(cfg.kind);
-  const skipDecor = cfg.horizontal || decorlessKind;
+  const decorless = DECORLESS_KINDS.has(cfg.kind);
+  const skipDecor = cfg.horizontal || decorless;
   /** The map from a value to its position, whichever way the value axis runs. */
   const valueToPos = cfg.horizontal ? result.anchors.valueToX : result.anchors.valueToY;
   /** Where a value mark may be drawn: any kind that has them, either orientation. */
-  const markValues = !decorlessKind && !!valueToPos;
+  const markPos = decorless ? undefined : valueToPos;
   // Background bands go BEFORE the layout's nodes so they render behind the
   // data (scatter/bubble draw their own, in value units).
   // Bands are the other half of the bullet recipe and follow the same rule:
   // `bandNodes` reads the orientation itself now, so only the kind gates them.
-  const bands = !decorlessKind && decor.bands?.length ? bandNodes(cfg, style, decor, result.anchors) : [];
+  const bands = !decorless && decor.bands?.length ? bandNodes(cfg, style, decor, result.anchors) : [];
   const nodes = skipDecor
     ? [...bands, ...result.nodes]
     : [...bands, ...result.nodes, ...decorationNodes(cfg, style, decor, result.anchors)];
 
-  // Error bars from Error / Error+ / Error− rows: a whisker with caps at the
-  // column total (or line point), on the shared value scale.
-  if (errors && markValues) {
-    const a = result.anchors;
-    const H = !!cfg.horizontal;
-    cfg.data.categories.forEach((_, c) => {
-      const plus = errors.plus[c];
-      const minus = errors.minus[c];
-      if (plus == null && minus == null) return;
-      const base = a.columnValue[c];
-      // `categoryX` is the category's centre on the CROSS axis — its x on a
-      // column chart, its y on a bar. `types.ts` says so where it is declared.
-      const mid = a.categoryX[c];
-      const capW = Math.min(a.categoryWidth[c] * 0.35, 10);
-      const hi = valueToPos!(base + (plus ?? 0));
-      const lo = valueToPos!(base - (minus ?? 0));
-      /** A line along the VALUE axis, at `mid` on the cross axis. */
-      const along = (v1: number, v2: number) =>
-        H ? { x1: v1, y1: mid, x2: v2, y2: mid } : { x1: mid, y1: v1, x2: mid, y2: v2 };
-      /** A cap ACROSS the value axis, at value `v`. */
-      const across = (v: number) =>
-        H
-          ? { x1: v, y1: mid - capW / 2, x2: v, y2: mid + capW / 2 }
-          : { x1: mid - capW / 2, y1: v, x2: mid + capW / 2, y2: v };
-      nodes.push({ kind: "line", ...along(hi, lo), stroke: style.axis, strokeWidth: 1, name: `error-${c}` });
-      if (plus != null)
-        nodes.push({ kind: "line", ...across(hi), stroke: style.axis, strokeWidth: 1, name: `error-cap-hi-${c}` });
-      if (minus != null)
-        nodes.push({ kind: "line", ...across(lo), stroke: style.axis, strokeWidth: 1, name: `error-cap-lo-${c}` });
-    });
-  }
-
-  // Bullet-chart target ticks: a bold marker across each column at the
-  // target value (combine with decorations.bands for the range zones).
-  if (targets && markValues) {
-    const a = result.anchors;
-    const H = !!cfg.horizontal;
-    cfg.data.categories.forEach((_, c) => {
-      const t = targets[c];
-      if (t == null) return;
-      const mid = a.categoryX[c];
-      const half = Math.min(a.categoryWidth[c] * 0.62, 26);
-      const v = valueToPos!(t);
-      // ACROSS the bar at the target value: a horizontal rule on a column
-      // chart, a vertical one on a bar. Same mark, same meaning, turned.
-      const tick = H
-        ? { x1: v, y1: mid - half, x2: v, y2: mid + half }
-        : { x1: mid - half, y1: v, x2: mid + half, y2: v };
-      nodes.push({ kind: "line", ...tick, stroke: style.text, strokeWidth: 2.25, name: `target-${c}` });
-      // Budget-vs-actual bridge: on a waterfall, a hatched gap segment shows
-      // the distance from the achieved level to the target.
-      if (cfg.kind === "waterfall") {
-        const actual = a.columnValue[c];
-        const gap = t - actual;
-        if (Math.abs(gap) > 1e-9) {
-          const vA = valueToPos!(actual);
-          const thick = a.categoryWidth[c];
-          const lo = Math.min(v, vA);
-          const span = Math.abs(vA - v);
-          // The hatched gap runs ALONG the value axis and is as thick as the
-          // bar, whichever way round that is.
-          const box = H
-            ? { x: lo, y: mid - thick / 2, w: span, h: thick }
-            : { x: mid - thick / 2, y: lo, w: thick, h: span };
-          nodes.push({
-            kind: "rect",
-            ...box,
-            fill: style.neutral,
-            pattern: "diagonal",
-            stroke: style.mutedText,
-            strokeWidth: 0.75,
-            name: `target-gap-${c}`,
-          });
-          const fs = style.fontSize;
-          // Just clear of the bar on the cross axis, centred on the gap along
-          // the value axis — the same relationship in both orientations.
-          const labelBox = H
-            ? { x: lo - 4, y: mid - thick / 2 - fs * 1.5, w: span + 8, h: fs * 1.4 }
-            : { x: mid - thick / 2 - 4, y: lo - fs * 1.5, w: thick + 8, h: fs * 1.4 };
-          nodes.push({
-            kind: "text",
-            ...labelBox,
-            text: `Gap ${formatNumber(gap, { ...resolveFormat([t, actual], cfg.numberFormat), forceSign: true })}`,
-            fontSize: fs * 0.95,
-            bold: true,
-            color: style.text,
-            align: "center",
-            valign: "bottom",
-            name: `target-gap-label-${c}`,
-          });
-        }
-      }
-    });
-  }
+  if (errors && markPos) nodes.push(...errorBarNodes(cfg, style, result.anchors, errors, markPos));
+  if (targets && markPos) nodes.push(...targetTickNodes(cfg, style, result.anchors, targets, markPos));
 
   // Footnote line: source citation and/or the "100% = N" note, bottom-left.
-  const footParts: string[] = [];
-  if (decor.hundredPercentNote) {
-    const total = hundredPercentTotal(cfg);
-    if (total != null) footParts.push(`100% = ${formatNumber(total, resolveFormat([total], cfg.numberFormat))}`);
-  }
-  if (cfg.footnote) footParts.push(cfg.footnote);
-  // Overlap relief is an approximation, so the chart discloses it — quoting
-  // the cap the layout actually enforces, not a restatement of it.
-  const sc = spreadCap(cfg);
-  if (sc) {
-    footParts.push(
-      `${sc.axis.toUpperCase()} positions approximate: markers spread by up to ±${formatNumber(sc.limit, resolveFormat([sc.limit], cfg.numberFormat))} to reduce overlap`,
-    );
-  }
+  const footParts = footnoteParts(cfg, decor);
   if (footParts.length) {
     const foot = footnoteNode(cfg, style, footParts.join("   ·   "));
     if (foot) nodes.push(foot);
@@ -1517,12 +1558,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // that are still unreadable after every legal move — and a horizontal combo
   // needs it as much as an upright one: its line name sits at the line's last
   // point, in the same few points of canvas the last point labels want.
-  {
-    const drop = unplaceableComboLabels(nodes, decor.tightLabelPriority ?? "columns");
-    // Spliced rather than reassigned: `nodes` is the scene array the whole
-    // builder has been appending to, and later passes hold the same reference.
-    if (drop.size) for (let i = nodes.length - 1; i >= 0; i--) if (drop.has(nodes[i])) nodes.splice(i, 1);
-  }
+  removeNodes(nodes, unplaceableComboLabels(nodes, decor.tightLabelPriority ?? "columns"));
 
   // The other half of a trade this engine had already decided but not carried
   // out: a scatter or bubble point label is allowed into the strip where the
@@ -1532,27 +1568,14 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // After de-collision and after the combo drop, for the same reason those run
   // in that order: only a tick number still covered once every legal move has
   // been made is worth removing.
-  {
-    const drop = tickLabelsUnderPointLabels(nodes);
-    if (drop.size) for (let i = nodes.length - 1; i >= 0; i--) if (drop.has(nodes[i])) nodes.splice(i, 1);
-  }
+  removeNodes(nodes, tickLabelsUnderPointLabels(nodes));
 
-  // Manual label nudges (think-cell's label dragging, config-driven).
-  if (cfg.labelOffsets) {
-    for (const n of nodes) {
-      const off = n.name && cfg.labelOffsets[n.name];
-      if (off && n.kind === "text") {
-        n.x += off.dx;
-        n.y += off.dy;
-      }
-    }
-  }
+  if (cfg.labelOffsets) applyLabelOffsets(nodes, cfg.labelOffsets);
   // Last gate before the scene leaves the engine — see `finiteNodes`. The
   // PowerPoint renderers write a file, and a NaN coordinate makes it one
   // PowerPoint may refuse to open.
   return { width: cfg.width, height: cfg.height, nodes: clipTextToFrame(finiteNodes(nodes), cfg.width), ...a11y };
 }
-
 /** The data's own range, ignoring the anatomy drawn on top of it. */
 function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {
   const { data, kind } = cfg;

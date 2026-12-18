@@ -50,7 +50,7 @@ export const NOT_COMPLETE_NAME = "PowerChart:not-complete";
  * in the renderer: at 85%, one dropped 40-shape batch out of a typical
  * ~40-shape chart is still a chart worth keeping and grouping.
  */
-export const PARTIAL_CONTENT_THRESHOLD = 0.85;
+const PARTIAL_CONTENT_THRESHOLD = 0.85;
 
 /**
  * One slide in the run's added range, as read back AFTER the run — top-level

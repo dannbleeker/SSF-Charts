@@ -154,60 +154,47 @@ function cagrEnd(
 }
 
 /**
- * think-cell's signature annotations, computed from layout anchors so they
- * work identically across chart types.
+ * Do these two categories sit at DIFFERENT places on the chart?
+ *
+ * A CAGR arrow and a difference arrow both say "between here and there", and
+ * both are drawn from `categoryX`. Seven kinds — pie, doughnut, funnel,
+ * sunburst, tilemap, treemap, waffle — have no category axis to anchor to and
+ * publish a PLACEHOLDER instead: every category at the middle of the plot,
+ * `categoryWidth` the whole plot. The decorations that only need somewhere to
+ * point (callouts, bands) are fine with that; an arrow between two of them is
+ * not, because "here" and "there" are the same point.
+ *
+ * What it produced was worse than meaningless. The difference arrow puts
+ * itself at `categoryX[to] + categoryWidth[to] / 2 + 10`, which on a
+ * placeholder anchor is the middle of the plot plus half the plot plus ten —
+ * ten points past the RIGHT EDGE of the chart. On a 480x300 treemap, an
+ * entirely ordinary size, it drew a zero-length arrow at x=488 with its label
+ * clipped to `-5…`: a claim about growth, drawn off the chart, in a chart that
+ * has no such comparison to make.
+ *
+ * So the arrow is not drawn — the same answer every reservation in this engine
+ * gives when it cannot be met. It also covers `{ from: 1, to: 1 }` on a
+ * perfectly ordinary column chart, which is the same degenerate arrow reached
+ * by a different route.
+ *
+ * ONE ARROW LEGITIMATELY HAS BOTH ENDS ON ONE CATEGORY, and the test suite
+ * said so before this shipped: a difference arrow anchored at a VALUE LINE
+ * (`fromValueLine`) measures a single column against that line, so its two
+ * ends are the same x and different values. That is a real comparison drawn on
+ * a real anchor, and it is why the difference arrow asks a slightly different
+ * question from the CAGR arrow below rather than sharing one predicate.
  */
-export function decorationNodes(
-  cfg: ChartConfig,
-  style: ChartStyle,
-  decor: Decorations,
-  a: LayoutAnchors,
-): SceneNode[] {
+function anchorsDiffer(a: LayoutAnchors, from: number, to: number): boolean {
+  return a.categoryX[from] !== a.categoryX[to];
+}
+
+/** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */
+function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
-
-  // Every decoration here anchors to the category geometry (categoryX / columnTop
-  // / seriesLevels). A chart that drew NO segments — a single-0 pie or sunburst,
-  // say — has empty anchor arrays, so any anchored read comes back undefined and
-  // the decoration would emit NaN geometry. There is nothing to annotate.
-  if (!a.categoryX.length) return nodes;
-
-  /**
-   * Do these two categories sit at DIFFERENT places on the chart?
-   *
-   * A CAGR arrow and a difference arrow both say "between here and there", and
-   * both are drawn from `categoryX`. Seven kinds — pie, doughnut, funnel,
-   * sunburst, tilemap, treemap, waffle — have no category axis to anchor to and
-   * publish a PLACEHOLDER instead: every category at the middle of the plot,
-   * `categoryWidth` the whole plot. The decorations that only need somewhere to
-   * point (callouts, bands) are fine with that; an arrow between two of them is
-   * not, because "here" and "there" are the same point.
-   *
-   * What it produced was worse than meaningless. The difference arrow puts
-   * itself at `categoryX[to] + categoryWidth[to] / 2 + 10`, which on a
-   * placeholder anchor is the middle of the plot plus half the plot plus ten —
-   * ten points past the RIGHT EDGE of the chart. On a 480x300 treemap, an
-   * entirely ordinary size, it drew a zero-length arrow at x=488 with its label
-   * clipped to `-5…`: a claim about growth, drawn off the chart, in a chart that
-   * has no such comparison to make.
-   *
-   * So the arrow is not drawn — the same answer every reservation in this engine
-   * gives when it cannot be met. It also covers `{ from: 1, to: 1 }` on a
-   * perfectly ordinary column chart, which is the same degenerate arrow reached
-   * by a different route.
-   *
-   * ONE ARROW LEGITIMATELY HAS BOTH ENDS ON ONE CATEGORY, and the test suite
-   * said so before this shipped: a difference arrow anchored at a VALUE LINE
-   * (`fromValueLine`) measures a single column against that line, so its two
-   * ends are the same x and different values. That is a real comparison drawn on
-   * a real anchor, and it is why the difference arrow asks a slightly different
-   * question from the CAGR arrow below rather than sharing one predicate.
-   */
-  const anchorsDiffer = (from: number, to: number) => a.categoryX[from] !== a.categoryX[to];
-
   // --- CAGR arrow: diagonal arrow between two column tops with "+x.x% p.a." ---
   const cagrPair = decor.cagr ? clampPair(decor.cagr, a) : null;
-  if (decor.cagr && cagrPair && anchorsDiffer(cagrPair.from, cagrPair.to)) {
+  if (decor.cagr && cagrPair && anchorsDiffer(a, cagrPair.from, cagrPair.to)) {
     const { from, to } = cagrPair;
     // Per-series CAGR when requested (think-cell computes on totals by default).
     const si = decor.cagr.series;
@@ -247,10 +234,11 @@ export function decorationNodes(
     const lowest = Math.max(fromEnd.y, toEnd.y);
     const liftMax = highest - ARROW * 1.8;
     const liftMin = lowest + ARROW * 1.8 - cfg.height;
-    // A CONDITION ON THE BLOCK, never an early return. `decorationNodes` builds
-    // one list for every decoration, so returning here would silently take the
-    // difference arrow, the callouts and the bands with it — the same trap the
-    // pie's slice loop records, one file over.
+    // ONE FLAG gates the arrow and its caption together. It was a condition on
+    // the block, never an early return, while `decorationNodes` built one list
+    // for every decoration and a return here took the difference arrow and the
+    // callouts with it; each decoration is its own function now, and the flag
+    // is what still keeps the arrow and its caption from parting company.
     const arrowFits = fromEnd.measured && toEnd.measured && liftMin <= liftMax;
     const lift = Math.max(liftMin, Math.min(wantLift, liftMax));
     const x1 = a.categoryX[from];
@@ -325,7 +313,13 @@ export function decorationNodes(
       });
     }
   }
+  return nodes;
+}
 
+/** The difference arrow: a dashed level line and a vertical arrow between two ends. */
+function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
+  const nodes: SceneNode[] = [];
+  const fs = style.fontSize;
   // --- Difference arrow: dashed level line + vertical arrow ---
   // Total (column totals) by default; a level difference arrow when `series`
   // names a series — it compares the cumulative stack level at that series.
@@ -350,7 +344,12 @@ export function decorationNodes(
     diffPair != null &&
     (spansValueLine || levelEndMeasured(cfg, a, diffPair.from, diffSi)) &&
     levelEndMeasured(cfg, a, diffPair.to, diffSi);
-  if (decor.difference && diffPair && diffMeasured && (anchorsDiffer(diffPair.from, diffPair.to) || spansValueLine)) {
+  if (
+    decor.difference &&
+    diffPair &&
+    diffMeasured &&
+    (anchorsDiffer(a, diffPair.from, diffPair.to) || spansValueLine)
+  ) {
     const { from, to } = diffPair;
     // The pixel anchor and the number the arrow prints have to describe the same
     // mark, so take BOTH from `columnValue` wherever the layout publishes a
@@ -456,7 +455,13 @@ export function decorationNodes(
       name: "diff-label",
     });
   }
+  return nodes;
+}
 
+/** Dashed horizontals at fixed values, or at the mean of what was measured. */
+function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
+  const nodes: SceneNode[] = [];
+  const fs = style.fontSize;
   // --- Value lines: dashed horizontals at fixed values or the mean of totals ---
   const valueLines = decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []);
   if (valueLines.length && a.valueToY) {
@@ -510,7 +515,13 @@ export function decorationNodes(
       );
     });
   }
+  return nodes;
+}
 
+/** Speech-bubble callouts: a comment anchored to a column or level. */
+function calloutNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
+  const nodes: SceneNode[] = [];
+  const fs = style.fontSize;
   // --- Speech-bubble callouts: a comment anchored to a column or level ---
   decor.callouts?.forEach((co, i) => {
     const c = categoryAt(co.category, a.categoryX.length);
@@ -612,8 +623,30 @@ export function decorationNodes(
       },
     );
   });
-
   return nodes;
+}
+
+/**
+ * think-cell's signature annotations, computed from layout anchors so they
+ * work identically across chart types.
+ */
+export function decorationNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  a: LayoutAnchors,
+): SceneNode[] {
+  // Every decoration here anchors to the category geometry (categoryX / columnTop
+  // / seriesLevels). A chart that drew NO segments — a single-0 pie or sunburst,
+  // say — has empty anchor arrays, so any anchored read comes back undefined and
+  // the decoration would emit NaN geometry. There is nothing to annotate.
+  if (!a.categoryX.length) return [];
+  return [
+    ...cagrArrowNodes(cfg, style, decor, a),
+    ...differenceArrowNodes(cfg, style, decor, a),
+    ...valueLineNodes(cfg, style, decor, a),
+    ...calloutNodes(cfg, style, decor, a),
+  ];
 }
 
 /**
