@@ -204,6 +204,15 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
 - **Navigation**: Enter/↓, ↑, and ←/→ at the text edges move between cells,
   Excel-style. **+ Row / + Column** insert at the cursor; **− Row / −
   Column** delete at the cursor; **⇄ Transpose** swaps rows and columns.
+  The chart settings that point at a column or a row follow it: a CAGR or
+  difference arrow, a callout, a band over categories, the forecast start, a
+  waterfall spacer or *of which* group, an exploded or broken-out pie slice, a
+  variance pair and a fill-between pair. **+ Column** in front of a column moves
+  them along; **− Column** / **− Row** on the very column or row a setting
+  points at removes that setting (an arrow cannot lose an end and stay an arrow;
+  a callout keeps its text and drops back to the column top when only its
+  series goes), and Ctrl+Z puts them back with the sheet. **⇄ Transpose** does
+  not carry them: after a transpose they would point at a different thing.
 - **Formulas**: cells starting with `=` evaluate A1-style references,
   `+ - * /`, and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`). A
   reference reads a cell exactly as the chart does, so a percent-formatted

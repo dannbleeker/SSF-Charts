@@ -1,6 +1,7 @@
 import type { SheetModel } from "./datasheet";
 import { mountDatasheet } from "./datasheet";
 import { $ } from "./dom";
+import { restoreIndexFields, shiftIndexFields } from "./index-shift";
 import { endColourPick, redoStep, snapshot, undoStep } from "./history";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { state, type AppState } from "./pane-state";
@@ -16,12 +17,19 @@ import { note } from "./status";
 let sheetApi: { setSheet(next: SheetModel): void };
 
 function restore(snap: string) {
-  const { cells, seriesColors, seriesMeta } = JSON.parse(snap) as {
+  const { cells, seriesColors, seriesMeta, idx } = JSON.parse(snap) as {
     cells: string[][];
+    idx?: unknown;
     seriesColors: AppState["seriesColors"];
     seriesMeta: AppState["seriesMeta"];
   };
   endColourPick();
+  // A step that changed the grid's SHAPE was a row or column edit, which moved the
+  // index fields with it (`shiftIndexFields`); undoing it has to move them back.
+  // A same-shape step is a typed value, and must not overwrite a CAGR arrow or an
+  // explode list the user set in the panel since.
+  const old = state.sheet.cells;
+  if (cells.length !== old.length || (cells[0]?.length ?? 0) !== (old[0]?.length ?? 0)) restoreIndexFields(idx);
   state.sheet = { cells };
   state.seriesColors = seriesColors;
   state.seriesMeta = seriesMeta;
@@ -104,6 +112,7 @@ export function wireDatasheet(): void {
     (change) => {
       // A list or nothing: see `stateFromConfig`. One bad field must not abort a
       // grid edit half-way.
+      shiftIndexFields(change);
       const listsOf = (m: AppState["seriesMeta"][number]) =>
         [m?.colors, m?.days].filter((l) => Array.isArray(l)) as (string | number | null)[][];
       switch (change.kind) {

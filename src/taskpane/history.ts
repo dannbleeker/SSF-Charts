@@ -1,3 +1,4 @@
+import { indexFieldsOf } from "./index-shift";
 import { state } from "./pane-state";
 
 /**
@@ -37,6 +38,8 @@ function snapshotText(): string {
     cells: state.sheet.cells,
     seriesColors: state.seriesColors,
     seriesMeta: state.seriesMeta,
+    // The index-valued config fields that follow a row or column edit (`index-shift.ts`).
+    idx: indexFieldsOf(state),
   });
 }
 
