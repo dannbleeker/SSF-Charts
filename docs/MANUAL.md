@@ -217,7 +217,11 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
   series goes), and Ctrl+Z puts them back with the sheet. **⇄ Transpose** does
   not carry them: after a transpose they would point at a different thing.
 - **Formulas**: cells starting with `=` evaluate A1-style references,
-  `+ - * /`, and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`). A
+  `+ - * /`, percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
+  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`). Absolute
+  references (`$B$2`, `B$2`, `$B2`) read the cell they name — an index row such
+  as `=C2/$B$2*100` works — and **⇄ Transpose** keeps each `$` on the row or
+  column it was written on. A
   reference reads a cell exactly as the chart does, so a percent-formatted
   cell (`35%`) counts as 35 and a date cell counts as its day — `=B3-B2`
   over two dates is a duration in days. A range may run past the end of the

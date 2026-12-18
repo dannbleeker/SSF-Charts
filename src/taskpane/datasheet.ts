@@ -55,8 +55,14 @@ const LAST_INDEX = 998;
  * that prefix and left the digit behind — so `=A1000` came back as `=CV10`, a
  * real cell holding a real number where there had been a blank. Wrong in the
  * worse direction than blank.
+ *
+ * An optional `$` before the letters and before the digits (`$B$2`, `B$2`, `$B2`) is
+ * Excel's "absolute" marker. It changes nothing about WHICH cell is meant, only
+ * how Excel moves the reference when it is copied, so the evaluator ignores it and
+ * `transposeFormula` carries it along. The `$`s are not capture groups, so the
+ * groups the evaluator reads stay the letters and the digits.
  */
-const REF = "([A-Za-z]{1,3})([0-9]{1,3})(?![0-9])";
+const REF = "\\$?([A-Za-z]{1,3})\\$?([0-9]{1,3})(?![0-9])";
 /** A reference's cell, or null when it is outside the address space above. */
 function refCell(letters: string, digits: string): { row: number; col: number } | null {
   const col = colIndex(letters);
@@ -833,7 +839,14 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
     if (++ctx.depth > MAX_NESTING) throw new FormulaTooDeep();
     if (ctx.depth > ctx.peak) ctx.peak = ctx.depth;
     try {
-      return factorAt();
+      let v = factorAt();
+      // A trailing percent sign is Excel's postfix operator: `10%` is 0.1, and so is
+      // `(5+5)%` or `B2%`. It binds tighter than `*`, so `=B2*10%` is B2 times 0.1.
+      while (s[i] === "%") {
+        i++;
+        v /= 100;
+      }
+      return v;
     } finally {
       ctx.depth--;
     }
@@ -1246,14 +1259,18 @@ export function seriesNamesOf(sheet: SheetModel): string[] {
  * set of cells, silently changing the very numbers the transpose preserves.
  */
 function transposeFormula(text: string): string {
-  return text.replace(new RegExp(`(?<![A-Za-z0-9])${REF}`, "g"), (m, letters: string, digits: string) => {
+  // The `$` markers belong to the ROW or COLUMN they were written on, and those swap,
+  // so `$B2` (column fixed) becomes `2$B`'s transposed twin, `B$2`: the marker that
+  // stood in front of the letters now stands in front of the digits, and back.
+  const absolute = new RegExp(`(?<![A-Za-z0-9$])(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,3})(?![0-9])`, "g");
+  return text.replace(absolute, (m, colAbs: string, letters: string, rowAbs: string, digits: string) => {
     // Left verbatim when the reference is outside the shared address space (see
     // LAST_INDEX): the parser does not accept it either, so moving it would turn
     // one unreadable reference into a different unreadable reference. Inside the
     // space the swap is total — a transposed reference always parses, and
     // transposing twice gives the text back.
     const at = refCell(letters, digits);
-    return at ? `${colLetters(at.row)}${at.col + 1}` : m;
+    return at ? `${rowAbs}${colLetters(at.row)}${colAbs}${at.col + 1}` : m;
   });
 }
 
