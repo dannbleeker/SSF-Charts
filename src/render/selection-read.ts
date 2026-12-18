@@ -1,0 +1,315 @@
+/**
+ * Reading what is selected on the slide: the selected chart, the insert point, and selected charts.
+ */
+import { loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read";
+import { trace } from "../core/trace";
+import type { Rect } from "../core/placement";
+import { SELECTION_TIMEOUT_MS } from "./host-timing";
+import { type EditTarget, targetRef } from "./render-types";
+import { boundedRun } from "./host-deadline";
+import { CHART_TAG, chartTagsOf, isPlaceholderShape, originOf, partIdsOf } from "./chart-tags";
+import { getTargetSlide } from "./deck-slides";
+
+/**
+ * The deck's own id for a slide named by a SELECTION.
+ *
+ * office-js#2474: a `SlideRange`'s `id` is not roundtrippable — it lacks the
+ * `#XYZ` suffix the same slide carries when read from `presentation.slides`, so
+ * `slides.getItem(rangeId)` answers InvalidArgument where `getItemAt(index)`
+ * works. Reported on Windows desktop, closed `not planned`, and this repo hands
+ * exactly such an id back as an EditTarget's `slideId` from
+ * `loadChartFromSelection` — the pane's most-used read.
+ *
+ * The failure it produces is the silent kind. An update resolves that id with
+ * `getItemOrNullObject`, gets a null object, and the chart is filtered out as
+ * "the slide is gone, nothing to do": the user clicks their chart, edits it,
+ * and nothing happens, with no error anywhere. On this web host the ids happen
+ * to round-trip today — `edit the chart the user selected` has passed every
+ * round — which is precisely why this must not be left to luck on a host
+ * nobody here has run.
+ *
+ * The repair is the issue's own observation turned into a rule: the deck's id
+ * is the range's id plus a `#suffix`, so an id that is not in the deck's list
+ * is matched by that prefix. Pure, because the alternative is discovering on
+ * someone's desktop that Edit does nothing.
+ */
+export function deckIdForSelectedSlide(rangeId: string | undefined, deckIds: string[]): string | undefined {
+  if (!rangeId) return undefined;
+  if (deckIds.includes(rangeId)) return rangeId;
+  const withSuffix = deckIds.filter((id) => id.startsWith(`${rangeId}#`));
+  // Exactly one, or nothing. Two slides answering to one prefix means the
+  // assumption behind this whole repair is wrong on that host, and guessing
+  // between them would put the user's edit on the wrong slide — which is worse
+  // than the silent no-op this exists to prevent.
+  return withSuffix.length === 1 ? withSuffix[0] : undefined;
+}
+
+/**
+ * Read the SSF Charts config back from the current selection (the tag written
+ * at insert time). Returns null when the selection is not an SSF chart.
+ * Requires PowerPointApi 1.5 (getSelectedShapes).
+ */
+export async function loadChartFromSelection(
+  // THE SELECTION BUDGET BY DEFAULT. Without one this was the 90s readback
+  // budget, and Edit selected chart, the banner's Edit it and Explode all call
+  // it bare: a selection subsystem gone quiet (office-js#7111, eight times in
+  // eight on 2026-12-15) held "Working…" for a minute and a half. The banner
+  // already makes this same read on four seconds, and the archive's 57
+  // answered "reading the selected chart" calls took at most 2,323ms.
+  budgetMs: number = SELECTION_TIMEOUT_MS,
+): Promise<{ configJson: string; target: EditTarget } | null> {
+  return boundedRun(
+    "reading the selected chart",
+    async (context) => {
+      const slides = context.presentation.getSelectedSlides();
+      const slide = slides.getItemAt(0);
+      slide.load("id");
+      // The DECK's ids too, in the sync this read already costs. A SlideRange's
+      // id is not roundtrippable (office-js#2474) and the target built below is
+      // resolved by id on every later edit — see `deckIdForSelectedSlide`.
+      const deck = context.presentation.slides;
+      deck.load("items/id");
+      const shapes = context.presentation.getSelectedShapes();
+      shapes.load("items/id,items/left,items/top,items/type");
+      await context.sync();
+
+      // The host may answer a shape-collection read with nothing at all; then
+      // there is no selection to speak of, which is the same answer as "the
+      // selection is not an SSF chart". See `loadedItems`.
+      //
+      // Past the placeholders, as every tag sweep is (`isPlaceholderShape`): a
+      // date placeholder rejects the whole sync of a tag read addressed to it,
+      // and Ctrl+A selects it with everything else.
+      const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
+      const tags = selected.map((s) => chartTagsOf(s));
+      await context.sync();
+
+      // The selected slide's id, once. A host that will not name the slide leaves
+      // no target to hand back — the pane's "not an SSF chart" answer, which is
+      // survivable, rather than a throw out of the pane's most-used read.
+      const rangeId = loadedValue(() => slide.id);
+      // Matched against the deck's own list rather than trusted. A host that
+      // will not answer for the deck leaves the range's id as the only thing
+      // there is, which is the behaviour every round on this host has had.
+      const deckIds = (loadedItems(deck) ?? [])
+        .map((sl) => loadedValue(() => sl.id))
+        .filter((id): id is string => !!id);
+      const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
+      if (rangeId && slideId !== rangeId)
+        trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
+      for (let i = 0; i < selected.length; i++) {
+        const { config, parts, origin } = tags[i];
+        const configJson = tagValue(config);
+        const at = targetRef(selected[i]);
+        if (!configJson || !at || typeof slideId !== "string") continue;
+        return {
+          configJson,
+          target: {
+            slideId,
+            shapeId: at.id,
+            left: at.left,
+            top: at.top,
+            partIds: partIdsOf(parts),
+            origin: originOf(origin),
+          },
+        };
+      }
+      return null;
+    },
+    budgetMs,
+  );
+}
+
+/** What the Insert's first read of the selection found: see `readInsertSelection`. */
+export interface InsertSelection {
+  /** The one plain shape's bounds, or null: nothing, a chart, several, or no answer. */
+  bounds: { left: number; top: number; width: number; height: number } | null;
+  /**
+   * The read ANSWERED, inside its budget, with a loaded, empty list of shapes.
+   * False for every other outcome, and in particular for silence, a refusal, a
+   * collection that never loaded, one shape, a chart and several shapes: only
+   * a positive "nothing is selected" lets the Insert skip `dropShapeSelection`.
+   */
+  empty: boolean;
+}
+
+/**
+ * The selection read the Insert starts with, and whether it can prove there is
+ * nothing to let go of.
+ *
+ * `dropShapeSelection` costs 760-876ms (a read of which slide is showing, then
+ * a slide move) and has nothing to do when no shape is selected, so the Insert
+ * skips it on `empty`. What that trusts: the host's own answer to this read, as
+ * an array of length zero. It does NOT trust a missing answer, which is why a
+ * timeout, an error or an unloaded collection are `empty: false` and still take
+ * the drop. What it cannot rule out is office-js#4222: `getSelectedShapes()`
+ * "sometimes answers an EMPTY array while a shape is selected", web and
+ * desktop, closed COMPLETED. Nothing here can tell that answer from a true
+ * empty one, and no host round has been run to see whether it still happens,
+ * so on such a host the skip leaves office-js#2775 (adding a text box deletes
+ * the selected shape) exposed for that one Insert. The owner accepted that
+ * on 2026-12-18.
+ */
+export async function readInsertSelection(): Promise<InsertSelection> {
+  try {
+    // Bounded, and on the short selection budget. This was the only selection
+    // read in the file not on `boundedRun`, and it is the FIRST host call the
+    // Insert button makes — so a host that went quiet on it took the whole
+    // insert with it: buttons disabled, "Working…" counting up forever, nothing
+    // drawn and nothing said, and `guard()` has no deadline on `fn()` either.
+    // Its answer is already optional (null means "no placeholder to fit"), so
+    // giving up costs nothing but the placeholder convenience.
+    return await boundedRun(
+      "reading the selection's bounds",
+      async (context): Promise<InsertSelection> => {
+        const shapes = context.presentation.getSelectedShapes();
+        shapes.load("items/left,items/top,items/width,items/height");
+        await context.sync();
+        const items = loadedItems(shapes);
+        if (!items) return { bounds: null, empty: false };
+        if (items.length === 0) return { bounds: null, empty: true };
+        if (items.length !== 1) return { bounds: null, empty: false };
+        const s = items[0];
+        const tag = s.tags.getItemOrNullObject(CHART_TAG);
+        tag.load("value");
+        await context.sync();
+        if (tagValue(tag)) return { bounds: null, empty: false }; // it's a chart — edit, don't cover
+        return { bounds: { left: s.left, top: s.top, width: s.width, height: s.height }, empty: false };
+      },
+      SELECTION_TIMEOUT_MS,
+      true, // quiet: optional, as above; a late answer is not an error
+    );
+  } catch {
+    return { bounds: null, empty: false };
+  }
+}
+
+/**
+ * Bounds of the currently selected shape when it is NOT an SSF chart —
+ * used to insert a new chart into a selected placeholder/frame.
+ */
+export async function getSelectionBounds(): Promise<InsertSelection["bounds"]> {
+  return (await readInsertSelection()).bounds;
+}
+
+/** All SSF charts in the current selection (for Same Scale on a subset). */
+export async function listChartsInSelection(): Promise<{ configJson: string; target: EditTarget }[]> {
+  // On the selection budget, not the 90s readback default it had: Same Scale
+  // on a selection is a button a person waits on. Two syncs of the same shape
+  // as `loadChartFromSelection`'s, so the same evidence sizes it.
+  return boundedRun(
+    "reading the charts in the selection",
+    async (context) => {
+      const slide = context.presentation.getSelectedSlides().getItemAt(0);
+      slide.load("id");
+      /**
+       * THE DECK'S IDS TOO — the same three lines `loadChartFromSelection`
+       * carries, and this was the call site that never got them.
+       *
+       * A SlideRange's id is not roundtrippable (office-js#2474): the deck's id
+       * is the range's id plus a `#suffix`, and `slides.getItem(rangeId)` answers
+       * InvalidArgument where `getItemAt(index)` works. Every target built below
+       * is resolved BY ID on a later edit, so an un-normalised id produces the
+       * silent failure `deckIdForSelectedSlide` documents — the update resolves
+       * it with `getItemOrNullObject`, gets a null object, and the chart is
+       * filtered out as "the slide is gone, nothing to do". The user clicks their
+       * chart, edits it, and nothing happens, with no error anywhere.
+       *
+       * The ids happen to round-trip on this web host today, which is precisely
+       * why it must not be left to luck on a host nobody here has run. Rides the
+       * sync this read already costs.
+       */
+      const deck = context.presentation.slides;
+      deck.load("items/id");
+      const shapes = context.presentation.getSelectedShapes();
+      shapes.load("items/id,items/left,items/top,items/type");
+      await context.sync();
+      // Past the placeholders, as `loadChartFromSelection` reads them.
+      const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
+      const tags = selected.map((s) => chartTagsOf(s));
+      await context.sync();
+      const rangeId = loadedValue(() => slide.id);
+      // Matched against the deck's own list rather than trusted. A host that will
+      // not answer for the deck leaves the range's id as the only thing there is,
+      // which is the behaviour every round on this host has had.
+      const deckIds = (loadedItems(deck) ?? [])
+        .map((sl) => loadedValue(() => sl.id))
+        .filter((id): id is string => !!id);
+      const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
+      if (rangeId && slideId !== rangeId)
+        trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
+      const charts = selected
+        .map((s, i) => ({ at: targetRef(s), configJson: tagValue(tags[i].config), ...tags[i] }))
+        // A shape whose position the host would not answer for cannot become an
+        // edit target: every later update resolves it by id and re-renders at
+        // that corner. Dropping it reports one chart fewer; keeping it would
+        // report a chart that cannot be edited.
+        .filter((c) => !!c.configJson && !!c.at && typeof slideId === "string")
+        .map((c) => ({
+          configJson: c.configJson!,
+          target: {
+            slideId: slideId as string,
+            shapeId: c.at!.id,
+            left: c.at!.left,
+            top: c.at!.top,
+            partIds: partIdsOf(c.parts),
+            origin: originOf(c.origin),
+          },
+        }));
+      for (const t of tags) {
+        untrack(t.config);
+        untrack(t.parts);
+        untrack(t.origin);
+      }
+      for (const s of selected) untrack(s);
+      return charts;
+    },
+    SELECTION_TIMEOUT_MS,
+  );
+}
+
+/**
+ * Every shape's rectangle on the slide the next insert would draw onto.
+ *
+ * What the placement rule needs, and nothing else: the insert path had no idea
+ * what was already on the slide, so its only answer to "where does this chart
+ * go" was a fixed 14pt cascade that stacked charts on top of each other.
+ *
+ * **`null` when the host would not answer, and never `[]`.** This used to
+ * return an empty array on any refusal, with a comment claiming placement then
+ * "falls back to the cascade, which is what it always did". That sentence was
+ * false, and the failure it hid is the exact pile the placement rule exists to
+ * prevent: with nothing occupied, `placeBeside` succeeds on its first pass and
+ * hands back the origin UNMOVED, so the caller's cascade is unreachable. Two
+ * inserts onto a slide the host will not describe therefore land on precisely
+ * the same point, one on top of the other — worse than the fixed cascade it
+ * replaced. A real host refused every shape read on a whole deck
+ * (`unread=8 slides=8`), so this is its ordinary behaviour, not a corner.
+ *
+ * "No shapes here" and "I could not look" have to reach the caller as different
+ * answers, because only the second one means "do not trust the geometry".
+ */
+export async function getSlideShapeBounds(slideId?: string): Promise<Rect[] | null> {
+  try {
+    // On the selection budget, not the readback one: this runs on the Insert
+    // click, its answer is optional, and a host that will not give it should
+    // cost four seconds and a cascade rather than ninety and a dead button.
+    return await boundedRun(
+      "reading what is already on the slide",
+      async (context) => {
+        const slide = getTargetSlide(context, slideId);
+        slide.shapes.load("items/left,items/top,items/width,items/height");
+        await context.sync();
+        const items = loadedItems(slide.shapes);
+        if (!items) return null;
+        return items
+          .map((s) => ({ left: s.left, top: s.top, width: s.width, height: s.height }))
+          .filter((r) => [r.left, r.top, r.width, r.height].every((n) => typeof n === "number" && Number.isFinite(n)));
+      },
+      SELECTION_TIMEOUT_MS,
+      true, // quiet: optional, as above; a late answer is not an error
+    );
+  } catch {
+    return null;
+  }
+}
