@@ -82,8 +82,9 @@ function numericValue(text: string): number {
   // The trailing "%" is taken off HERE and not by the caller, so that a percent
   // sign inside accounting parentheses ("(20%)") and one beside a currency sign
   // ("$5%", which is no number) are judged by the same reader that judges the
-  // rest of the dressing.
-  return d ? d.sign * plainNumber(d.core) : plainNumber(text.replace(/\s*%$/, ""));
+  // rest of the dressing. Not `replace(/\s*%$/, "")`: that backtracks from every space of a
+  // long run and took seconds on one cell of whitespace.
+  return d ? d.sign * plainNumber(d.core) : plainNumber(text.endsWith("%") ? text.slice(0, -1).trimEnd() : text);
 }
 
 /**
