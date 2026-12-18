@@ -87,7 +87,7 @@ export function traceColdReRead(
 }
 
 /** When and how fast one pre-grouping re-read answered. See `timedReReadSync`. */
-interface ReReadFacts {
+export interface ReReadFacts {
   attempt: number;
   syncMs: number;
   sinceFirstMs: number;
