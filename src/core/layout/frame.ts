@@ -624,6 +624,15 @@ export function categoryLines(cfg: ChartConfig): number {
 
 /** `categoryAxisHeight` for THIS chart's names — the number a frame reserves. */
 function categoryStripHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+  if (!decor.categoryAxis && decor.valueAxis) {
+    // No category names, but the lowest value-axis tick is centred on the plot's
+    // foot, so half its ink hangs below it: the bare 4pt gap left that number
+    // 1.1pt off the frame. The gap is whatever that half-label needs (the tick
+    // is drawn at most at `fs * 0.9`, with its own extra lines if the suffix breaks).
+    const lines = lineCount(`0${cfg.numberFormat?.suffix ?? ""}`);
+    const half = style.fontSize * 0.45 + extraLinesHeight(lines, style.fontSize * 0.9) / 2 + 1;
+    return Math.max(categoryAxisHeight(decor, style, 1), half);
+  }
   return categoryAxisHeight(decor, style, decor.categoryAxis ? categoryLines(cfg) : 1);
 }
 
