@@ -202,3 +202,20 @@ export function horizontalChrome(
   }
   return nodes;
 }
+
+/**
+ * The zero baseline of a sideways chart: a vertical line at `x`, the whole height
+ * of the plot. (`baselineNode` in `frame.ts` is the upright one.)
+ */
+export function sidewaysBaselineNode(frame: Frame, x: number, style: ChartStyle): SceneNode {
+  return {
+    kind: "line",
+    x1: x,
+    y1: frame.y,
+    x2: x,
+    y2: frame.y + frame.h,
+    stroke: style.axis,
+    strokeWidth: 1,
+    name: "baseline",
+  };
+}

@@ -6,7 +6,16 @@
 import type { ChartConfig, ChartStyle, NumberFormat } from "../types";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber } from "../format";
-import { bandFontSize, endLabelNode, type EndLabel, type Frame, type ValueScale } from "./frame";
+import {
+  MIN_LABEL_FS,
+  aboveMarkFontSize,
+  bandFontSize,
+  endLabelNode,
+  titleInkBottom,
+  type EndLabel,
+  type Frame,
+  type ValueScale,
+} from "./frame";
 import { columnHasData, columnPositiveTotal, columnSignedTotal } from "./totals";
 
 /**
@@ -180,4 +189,141 @@ export function totalEnds(totals: readonly SideTotal[], scale: ValueScale): EndL
       // The same clamp `qOf` applies, as a share of the plot.
       reach: Math.max(0, Math.min(1, (Math.max(0, t.top) - scale.min) / (scale.max - scale.min || 1))),
     }));
+}
+
+/**
+ * Clustered-stacked, upright: one total per stack sub-column of category `c`, each
+ * standing over the top of its own stack (`ups` is every stack's running positive
+ * level, in value units).
+ */
+export function stackTotalNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  fmt: NumberFormat,
+  c: number,
+  centre: number,
+  geom: { frame: Frame; colThick: number; stackThick: number; qOf: (v: number) => number },
+  stackIds: readonly number[],
+  ups: readonly number[],
+): SceneNode[] {
+  const { data } = cfg;
+  const { frame, colThick, stackThick, qOf } = geom;
+  const fs = style.fontSize;
+  const out: SceneNode[] = [];
+  stackIds.forEach((id, sp) => {
+    /**
+     * THE SAME GATE THE BRANCH BELOW HAS, AND THIS ONE WENT WITHOUT IT.
+     *
+     * The `else if` below reads `columnHasData(data.series, c)`, and its
+     * comment says it "gates BOTH branches below ... so a third one cannot
+     * be added past it". This branch is not below it — it is ABOVE it, and
+     * was written afterwards, so it slipped past the guard that comment
+     * promised.
+     *
+     * Measured 2026-09-28, four series in two stacks with Q2 blank in all
+     * of them: `total-1-s0 = "0"` and `total-1-s1 = "0"`, while the
+     * single-stack control over the same blank column correctly printed no
+     * `total-1` at all. It is the defect `totals.ts` already records — a sum
+     * of nothing is 0, which is right for the stack's reach and wrong for a
+     * label, because it tells the reader the business measured zero where
+     * the truth is that nobody filled the cells in.
+     *
+     * Gated PER SUB-STACK, because that is the column this label sits over:
+     * one stack can be blank while its neighbour is not, and only the blank
+     * one should go unlabelled.
+     */
+    if (
+      !columnHasData(
+        data.series.filter((s) => (s.stack ?? 0) === id),
+        c,
+      )
+    )
+      return;
+    const subX = centre - colThick / 2 + sp * stackThick;
+    const subTopQ = qOf(Math.max(0, ups[sp]));
+    const total = data.series.reduce((a, s) => a + ((s.stack ?? 0) === id ? (s.values[c] ?? 0) : 0), 0);
+    // Same band as the per-category total below, for the same reason: this
+    // one sits over a sub-column, which reaches the top of the plot just as
+    // readily.
+    const subFs = aboveMarkFontSize(fs * 0.95, frame.y + frame.h - subTopQ, titleInkBottom(cfg, style), 1.53);
+    // As a RATIO of the unshrunk size, so the box and the font move together
+    // and a label that needed no shrinking is byte-identical. Written as
+    // `subFs * 1.53` first, and 0.95 * 1.53 is 1.4535 against the 1.45 that
+    // was there — four labels on a showcase slide moved three hundredths of
+    // a point, which is the radar's tick lesson repeated one file over.
+    const subScale = subFs / (fs * 0.95);
+    if (subFs > 0)
+      out.push({
+        kind: "text",
+        x: subX - 4,
+        y: frame.y + frame.h - subTopQ - fs * 1.45 * subScale,
+        w: stackThick + 8,
+        h: fs * 1.4 * subScale,
+        text: formatNumber(total, fmt),
+        fontSize: subFs,
+        bold: true,
+        color: style.text,
+        align: "center",
+        valign: "bottom",
+        name: `total-${c}-s${sp}`,
+      });
+  });
+  return out;
+}
+
+/**
+ * Upright, the total of category `c`, centred on its column SLOT (`slotLen` wide,
+ * at `slotX`) over a column whose top is `topQ` up from the foot of the plot.
+ * Null where it cannot be read.
+ *
+ * It was drawn at the chart font however narrow that slot is — so on a small frame a
+ * three-digit total ran into its neighbour's. `"113"` is 17.4pt at the default font
+ * in a 13pt slot at 80x60, and the totals are the one family here that never scaled
+ * while the title, the category names and the series labels all did.
+ *
+ * Fit to the slot, then drop past the floor: the same two-step the clustered in-bar
+ * labels take, and the horizontal branch already takes against its row pitch. Last
+ * resort — a total that already fits keeps `fs` exactly, so no ordinary chart moves.
+ */
+export function uprightTotalNode(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  text: string,
+  c: number,
+  frame: Frame,
+  topQ: number,
+  slot: { x: number; len: number },
+): SceneNode | null {
+  const fs = style.fontSize;
+  // Two bounds, in order: the SLOT sideways, and the band between the
+  // title and the column's own top upright. The second used to be a clamp
+  // to y=0, which is where the TITLE is — so a total that could not fit
+  // over its column was drawn across the chart's own title instead of off
+  // the top of it. Both defects, and the clamp traded one for the other.
+  let tf = aboveMarkFontSize(fs, frame.y + frame.h - topQ, titleInkBottom(cfg, style), 1.45);
+  while (tf > MIN_LABEL_FS && textWidth(text, tf, true) > slot.len) tf -= 0.5;
+  // The box and the font move TOGETHER: `tf === fs` reproduces the old
+  // geometry byte for byte, and a smaller label needs less clearance over
+  // the bar it names.
+  if (!(tf >= MIN_LABEL_FS && textWidth(text, tf, true) <= slot.len)) return null;
+  return {
+    kind: "text",
+    x: slot.x,
+    // `aboveMarkFontSize` has already guaranteed this lands under the
+    // title and inside the chart, so there is no clamp here any more.
+    // The total sits `tf * 1.45` over its column's top, and where that
+    // band cannot carry a readable number the total is not drawn — an
+    // overlapping label does not "still read" when what it overlaps is
+    // the title.
+    y: frame.y + frame.h - topQ - tf * 1.45,
+    w: slot.len,
+    h: tf * 1.4,
+    text,
+    fontSize: tf,
+    bold: true,
+    color: style.text,
+    align: "center",
+    valign: "bottom",
+    name: `total-${c}`,
+  };
 }

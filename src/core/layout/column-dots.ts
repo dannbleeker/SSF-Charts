@@ -2,8 +2,8 @@
  * Dot, lollipop and range marks of a clustered column chart, and the label that
  * sits beside one. Split out of `column.ts`.
  */
-import type { ChartConfig, Series } from "../types";
-import { textWidth, type TextNode } from "../scene";
+import type { ChartConfig, ChartStyle, Series } from "../types";
+import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { bandFontSize, labelBesidePoint, type Frame } from "./frame";
 
 /**
@@ -112,4 +112,122 @@ export interface DotLabelContext {
   /** Where the baseline is along x, which a stem runs back to. */
   baseline: number;
   color: string;
+}
+
+/** A rectangle, as the column layout lays bars out. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** What one dot, lollipop or range mark needs to know about the cell it stands for. */
+export interface DotMark {
+  barStyle: "lollipop" | "dot" | "range";
+  /** Series and category index of the cell. */
+  si: number;
+  c: number;
+  /** The bar the cell would have been; the dot stands on its value end. */
+  bar: Box;
+  /** The (clustered-share) value drawn, which says which end of `bar` the dot sits on. */
+  v: number;
+  /** Centre of the category's slot, where a range's two dots share one place across. */
+  centre: number;
+  fill: string;
+  /** The text beside the dot, or null where the chart prints no segment labels. */
+  label: string | null;
+  fs: number;
+  /** Distance from this mark's centre line to its nearest neighbour across the category axis. */
+  pitch: number;
+}
+
+/**
+ * Lollipop / dot / dumbbell-range rendering for clustered charts: the value point
+ * is a dot; lollipops add a stem from the baseline; range connects the two series'
+ * dots with a line (drawn once, by series 1). `anchor` is where the series' name is
+ * anchored when this is the last category.
+ *
+ * Two coordinates rather than an x and a y: `cross` is the position on the
+ * CATEGORY axis (a bar's x on a column chart, its y on a bar) and `val` is the
+ * position on the VALUE axis. The rest of the block places marks in those terms and
+ * maps them once, which is what lets the same dot, stem and connector serve both
+ * orientations.
+ */
+export function dotMarkNodes(
+  m: DotMark,
+  ctx: DotLabelContext,
+  style: ChartStyle,
+): { nodes: SceneNode[]; anchor: number } {
+  const { barStyle, si, c, bar: r, v, fill } = m;
+  const H = ctx.sideways;
+  const nodes: SceneNode[] = [];
+  const cross = barStyle === "range" ? m.centre : H ? r.y + r.h / 2 : r.x + r.w / 2;
+  const val = H ? (v >= 0 ? r.x + r.w : r.x) : v >= 0 ? r.y : r.y + r.h;
+  const dotR = 4;
+  /** A line along the value axis, at `cross` on the category axis. */
+  const alongValue = (v1: number, v2: number) =>
+    H ? { x1: v1, y1: cross, x2: v2, y2: cross } : { x1: cross, y1: v1, x2: cross, y2: v2 };
+  if (barStyle === "lollipop") {
+    nodes.push({
+      kind: "line",
+      // `baseline` is the baseline in whichever direction the value axis runs.
+      ...alongValue(ctx.baseline, val),
+      stroke: fill,
+      strokeWidth: 1.5,
+      name: `stem-${si}-${c}`,
+    });
+  }
+  const first = ctx.series[0].values[c];
+  if (barStyle === "range" && si === 1 && first != null) {
+    const other = H ? ctx.frame.x + ctx.qOf(first) : ctx.frame.y + ctx.frame.h - ctx.qOf(first);
+    nodes.push({
+      kind: "line",
+      ...alongValue(other, val),
+      stroke: style.mutedText,
+      strokeWidth: 1.5,
+      name: `range-${c}`,
+    });
+  }
+  nodes.push({
+    kind: "ellipse",
+    cx: H ? val : cross,
+    cy: H ? cross : val,
+    rx: dotR,
+    ry: dotR,
+    fill,
+    stroke: style.background,
+    strokeWidth: 1,
+    name: `seg-${si}-${c}`,
+  });
+  if (m.label != null) {
+    /**
+     * BOUND BY THE ROW, sideways — the bound every other horizontal label
+     * in this file got and this one did not.
+     *
+     * The label is centred on its dot in a box `fs * 1.4` tall. Turned
+     * sideways that box sits on the category's row, so once the font
+     * outgrows the row the labels of adjacent categories are drawn through
+     * each other and the last one is drawn off the foot of the chart —
+     * 5.4pt below a 300x60 lollipop at 18pt, and the same on three other
+     * frames. Upright the label sits BESIDE its dot with the next category
+     * a column away, so nothing there wants this and `fs` stands.
+     *
+     * Dropped rather than clamped past the floor: `bandFontSize` answers 0
+     * below `MIN_LABEL_FS`, and a two-point number over a dot is ink, not
+     * a value anyone can read.
+     */
+    const dotFs = H ? bandFontSize(m.fs, r.h, 1.4) : m.fs;
+    if (dotFs > 0)
+      nodes.push({
+        kind: "text",
+        // Beside the dot along the value axis, centred on it across — and on
+        // the other side of it when the canvas ends first, which a dot at the
+        // scale maximum always meets; sideways, lifted off its own stem or
+        // connector (see `dotLabel`).
+        ...dotLabel(ctx, m.label, dotFs, barStyle, si, c, val, cross, dotR, m.pitch),
+        name: `label-${si}-${c}`,
+      });
+  }
+  return { nodes, anchor: H ? cross : val };
 }
