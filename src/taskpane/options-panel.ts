@@ -125,25 +125,15 @@ function setDatamarkAxis(d: Partial<Decorations>, on: boolean): void {
   d.valueAxis = on ? "datamarks" : state.axisUnderDatamarks;
 }
 
-export function renderOptions() {
-  // Read before the panel is emptied: which groups the person has open.
-  const openGroups = new Map(
-    Array.from(optionsHost.querySelectorAll<HTMLDetailsElement>(".fgroup"), (g) => [g.dataset.group ?? "", g.open]),
-  );
-  optionsHost.innerHTML = "";
-  const d = state.decorations;
-  const nCats = () => Math.max(0, state.sheet.cells[0].length - 1);
-  // think-cell surfaces these controls contextually on the chart; in the pane
-  // they're grouped so the long list stays scannable.
-  const G = {
-    labels: optGroup("Labels", "labels"),
-    axes: optGroup("Axes & scale", "axes"),
-    analysis: optGroup("Analysis", "analysis"),
-    layout: optGroup("Layout", "layout"),
-    colours: optGroup("Colours & style", "colours"),
-  };
-  G.labels.details.open = true;
+type Decor = typeof state.decorations;
+type Groups = Record<"labels" | "axes" | "analysis" | "layout" | "colours", OptGroup>;
 
+/**
+ * The checkboxes: one per decoration, plus the datamark-axis, horizontal and
+ * thousands-separator boxes that sit beside them. Each is appended to its own
+ * group, in the order the panel has always listed them.
+ */
+function addToggles(G: Groups, d: Decor): void {
   const toggles: { key: keyof Decorations; label: string; group: OptGroup }[] = [
     { key: "segmentLabels", label: "Segment labels", group: G.labels },
     { key: "seriesLabels", label: "Series labels", group: G.labels },
@@ -220,6 +210,24 @@ export function renderOptions() {
   rot.append(rotCb, "Horizontal (bar)");
   G.layout.togs.appendChild(rot);
 
+  // `numberFormat.grouping`: untick it for numbers that are not quantities. A scatter
+  // whose X values are years prints "2,015" on its axis and beside its points, and
+  // nothing in the data says otherwise. Ticked is the default and is spelled by
+  // omission (`currentConfig`), so no existing chart changes.
+  const grp = document.createElement("label");
+  const grpCb = document.createElement("input");
+  grpCb.type = "checkbox";
+  grpCb.checked = state.grouping;
+  grpCb.addEventListener("change", () => {
+    state.grouping = grpCb.checked;
+    renderPreview();
+  });
+  grp.append(grpCb, "Thousands separator");
+  G.labels.togs.appendChild(grp);
+}
+
+/** Analysis: CAGR arrow, difference arrow, and the value lines they can anchor to. */
+function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   // pairControl only knows from/to, but decorations.cagr also carries the series
   // the arrow is anchored to — and core/decor.ts reads it. Emitting the bare pair
   // dropped that anchor the moment the spinner was touched, so the arrow silently
@@ -296,7 +304,10 @@ export function renderOptions() {
   vlValues.setAttribute("aria-label", "Value line at fixed values");
   vl.append(vlMean, "Value line: mean Ø", " + values ", vlValues);
   G.analysis.body.appendChild(vl);
+}
 
+/** Axis scale and break, axis title and log scale, segment order, and pie explode. */
+function addScaleAndLayout(G: Groups): void {
   // Segment order (think-cell's mini-toolbar menu).
   const so = document.createElement("label");
   so.className = "wide";
@@ -330,6 +341,52 @@ export function renderOptions() {
   abTo.setAttribute("aria-label", "Axis break to value");
   G.axes.body.appendChild(ab);
 
+  // Exploding slices (pie/doughnut only).
+  if (state.kind === "pie" || state.kind === "doughnut") {
+    const ex = document.createElement("label");
+    ex.className = "wide";
+    const exInput = document.createElement("input");
+    exInput.type = "text";
+    exInput.placeholder = "e.g. 1";
+    exInput.style.width = "48px";
+    exInput.value = state.pieExplode;
+    exInput.addEventListener("input", () => {
+      state.pieExplode = exInput.value;
+      renderPreview();
+    });
+    ex.append("Explode slices ", exInput);
+    G.layout.body.appendChild(ex);
+  }
+
+  // Axis title + log scale.
+  const ax = document.createElement("label");
+  ax.className = "wide";
+  const axTitle = document.createElement("input");
+  axTitle.type = "text";
+  axTitle.style.width = "56px";
+  axTitle.placeholder = "e.g. €m";
+  axTitle.value = state.axisTitle;
+  axTitle.addEventListener("input", () => {
+    state.axisTitle = axTitle.value;
+    renderPreview();
+  });
+  const axLog = document.createElement("input");
+  axLog.type = "checkbox";
+  axLog.checked = state.logScale;
+  axLog.addEventListener("change", () => {
+    state.logScale = axLog.checked;
+    renderPreview();
+  });
+  axLog.setAttribute("aria-label", "Logarithmic scale");
+  ax.append("Axis title ", axTitle, " ", axLog, " log scale");
+  G.axes.body.appendChild(ax);
+}
+
+/**
+ * Label number format and content, the footnote, the palette (with the deck
+ * theme button) and the per-series swatch row.
+ */
+function addLabelsAndColours(G: Groups, d: Decor): void {
   // Number format.
   const nf = document.createElement("label");
   nf.className = "wide";
@@ -372,53 +429,6 @@ export function renderOptions() {
   nf.append("Labels: decimals ", nfDec, " suffix ", nfSuffix, " locale ", nfLoc);
   G.labels.body.appendChild(nf);
 
-  // `numberFormat.grouping`: untick it for numbers that are not quantities. A scatter
-  // whose X values are years prints "2,015" on its axis and beside its points, and
-  // nothing in the data says otherwise. Ticked is the default and is spelled by
-  // omission (`currentConfig`), so no existing chart changes.
-  const grp = document.createElement("label");
-  const grpCb = document.createElement("input");
-  grpCb.type = "checkbox";
-  grpCb.checked = state.grouping;
-  grpCb.addEventListener("change", () => {
-    state.grouping = grpCb.checked;
-    renderPreview();
-  });
-  grp.append(grpCb, "Thousands separator");
-  G.labels.togs.appendChild(grp);
-
-  // Footnote / source line — good charts always cite their source.
-  const fn = document.createElement("label");
-  fn.className = "wide";
-  const fnInput = document.createElement("input");
-  fnInput.type = "text";
-  fnInput.placeholder = "e.g. Source: Statistics Denmark, 2024";
-  fnInput.style.width = "180px";
-  fnInput.value = state.footnote;
-  fnInput.addEventListener("input", () => {
-    state.footnote = fnInput.value;
-    renderPreview();
-  });
-  fn.append("Footnote / source ", fnInput);
-  G.colours.body.appendChild(fn);
-
-  // Exploding slices (pie/doughnut only).
-  if (state.kind === "pie" || state.kind === "doughnut") {
-    const ex = document.createElement("label");
-    ex.className = "wide";
-    const exInput = document.createElement("input");
-    exInput.type = "text";
-    exInput.placeholder = "e.g. 1";
-    exInput.style.width = "48px";
-    exInput.value = state.pieExplode;
-    exInput.addEventListener("input", () => {
-      state.pieExplode = exInput.value;
-      renderPreview();
-    });
-    ex.append("Explode slices ", exInput);
-    G.layout.body.appendChild(ex);
-  }
-
   // Label content (think-cell's label dropdown).
   const lc = document.createElement("label");
   lc.className = "wide";
@@ -447,28 +457,20 @@ export function renderOptions() {
   lc.append("Label content ", lcSel);
   G.labels.body.appendChild(lc);
 
-  // Axis title + log scale.
-  const ax = document.createElement("label");
-  ax.className = "wide";
-  const axTitle = document.createElement("input");
-  axTitle.type = "text";
-  axTitle.style.width = "56px";
-  axTitle.placeholder = "e.g. €m";
-  axTitle.value = state.axisTitle;
-  axTitle.addEventListener("input", () => {
-    state.axisTitle = axTitle.value;
+  // Footnote / source line — good charts always cite their source.
+  const fn = document.createElement("label");
+  fn.className = "wide";
+  const fnInput = document.createElement("input");
+  fnInput.type = "text";
+  fnInput.placeholder = "e.g. Source: Statistics Denmark, 2024";
+  fnInput.style.width = "180px";
+  fnInput.value = state.footnote;
+  fnInput.addEventListener("input", () => {
+    state.footnote = fnInput.value;
     renderPreview();
   });
-  const axLog = document.createElement("input");
-  axLog.type = "checkbox";
-  axLog.checked = state.logScale;
-  axLog.addEventListener("change", () => {
-    state.logScale = axLog.checked;
-    renderPreview();
-  });
-  axLog.setAttribute("aria-label", "Logarithmic scale");
-  ax.append("Axis title ", axTitle, " ", axLog, " log scale");
-  G.axes.body.appendChild(ax);
+  fn.append("Footnote / source ", fnInput);
+  G.colours.body.appendChild(fn);
 
   // Palette preset + per-series color overrides.
   const pal = document.createElement("label");
@@ -533,6 +535,30 @@ export function renderOptions() {
   const colors = document.createElement("div");
   colors.className = "wide series-colors";
   G.colours.body.appendChild(colors);
+}
+
+export function renderOptions() {
+  // Read before the panel is emptied: which groups the person has open.
+  const openGroups = new Map(
+    Array.from(optionsHost.querySelectorAll<HTMLDetailsElement>(".fgroup"), (g) => [g.dataset.group ?? "", g.open]),
+  );
+  optionsHost.innerHTML = "";
+  const d = state.decorations;
+  const nCats = () => Math.max(0, state.sheet.cells[0].length - 1);
+  // think-cell surfaces these controls contextually on the chart; in the pane
+  // they're grouped so the long list stays scannable.
+  const G = {
+    labels: optGroup("Labels", "labels"),
+    axes: optGroup("Axes & scale", "axes"),
+    analysis: optGroup("Analysis", "analysis"),
+    layout: optGroup("Layout", "layout"),
+    colours: optGroup("Colours & style", "colours"),
+  };
+  G.labels.details.open = true;
+  addToggles(G, d);
+  addAnalysis(G, d, nCats);
+  addScaleAndLayout(G);
+  addLabelsAndColours(G, d);
 
   for (const g of [G.labels, G.axes, G.analysis, G.layout, G.colours]) {
     // The groups the person had open stay open: this panel is rebuilt for a

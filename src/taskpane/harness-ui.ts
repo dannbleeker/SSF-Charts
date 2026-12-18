@@ -142,6 +142,8 @@ declare const __BUILD_STAMP__: string;
  * Moved from `app.ts` with `repairDeckSpan` on 2026-09-29: once that left,
  * nothing in `app.ts` referenced this type at all.
  */
+type DemoResults = Awaited<ReturnType<typeof insertDemoDeck>>["results"];
+
 type VerifyResult =
   { kind: "ok"; outcome: ReconcileOutcome } | { kind: "unidentified"; why: string } | { kind: "error"; why: string };
 
@@ -1418,6 +1420,198 @@ function wireRoundButton(guard: HarnessDeps["guard"], revealSteps: () => void): 
 }
 
 /**
+ * The fast half of the demo run: one generated .pptx, one host call.
+ *
+ * The slowest thing the pane can do — say where it has got to, or a
+ * multi-minute run is indistinguishable from a hang.
+ * Fast path first: one generated .pptx, one host call. Falls through
+ * to the shape-by-shape renderer when the host cannot take it, or when
+ * the attempt landed nothing — never after a partial insert, which
+ * would draw the whole deck again on top of what is already there.
+ * "Both" is the one case where drawing it again IS the intent: the two
+ * runs carry different tokens, so nothing confuses one for the other.
+ *
+ * `finished` is true when that was the whole run (file mode). Otherwise the
+ * shape path goes on, from `traceFrom` — a fresh mark after a file run that
+ * landed, the caller's own when this one did not.
+ */
+async function runFileHalf(
+  items: ReturnType<typeof demoItems>,
+  mode: "file" | "shapes" | "both",
+  record: (r: RunLog) => void,
+  traceFrom: number,
+): Promise<{ finished: boolean; traceFrom: number }> {
+  const outcome = await insertDemoDeckAsFile(items);
+  if (outcome) {
+    // A log for THIS path too. The fast path is the default — the
+    // checkbox ships checked and every current host advertises
+    // insertSlidesFromBase64 — so it is what a real run takes, and it
+    // was the one path that produced no downloadable record at all.
+    // Success or failure: the failing run is the one worth having.
+    const settled = outcome.verified.kind === "ok" ? outcome.verified.outcome : undefined;
+    const verdicts = settled?.plan.verdicts ?? [];
+    record({
+      run: outcome.run,
+      totalMs: outcome.totalMs,
+      items: items.map((it, i) => {
+        const v = verdicts.find((x) => x.slot === i);
+        return {
+          title: it.title,
+          // The settled verdict, which is the honest answer here —
+          // there is no per-item render to report on a file insert.
+          status: v ? v.status : "unverified",
+          shapes: v?.shapes ?? 0,
+          ms: 0,
+          grouped: v?.tagged ?? false,
+          // On this path the deck was BUILT with the tag, so intent is
+          // simply whether the item had a config at all. The generator
+          // writes it into the .pptx directly — there is no sync to
+          // drop — so `tagged` true here against a false snapshot is
+          // a readback fault and nothing else.
+          tagged: !!it.configJson,
+          chart: !!it.configJson,
+          // The file path draws no item individually — there is one
+          // insert for the whole deck — so no item can have abandoned
+          // a call of its own.
+          abandoned: false,
+          lateOutcome: "",
+        };
+      }),
+      deck: {
+        slidesAdded: outcome.added,
+        addsIssued: items.length,
+        lost: Math.max(0, items.length - outcome.added),
+        blank: [],
+      },
+      reconcile: settled,
+      // Why there is no settled verdict, when there is none — the same
+      // sentence the user sees, kept with the data it explains.
+      unverified: outcome.verified.kind === "ok" ? undefined : outcome.verified.why,
+      path: "file",
+      trace: tracing() ? traceLog(traceFrom) : undefined,
+    });
+    if (mode === "file") {
+      endCrashLog();
+      note(outcome.text, outcome.status);
+      return { finished: true, traceFrom };
+    }
+    // Both: the shape path runs next, on top of what just landed, and
+    // gets its own slice of the trace. Without a fresh mark the second
+    // run's log would open with the first run's entries.
+    note(`${outcome.text} Now drawing the same deck shape by shape…`, "busy");
+    return { finished: false, traceFrom: traceMark() };
+  } else if (mode === "both") {
+    note("The host would not take a generated deck — running the shape path only.", "busy");
+  } else {
+    note("The host would not take a generated deck — drawing it shape by shape instead.", "busy");
+  }
+  return { finished: false, traceFrom };
+}
+
+/** Self-check, to the console: what the HOST did, per chart, and what the deck as a whole came to. */
+function logSelfCheck(
+  items: ReturnType<typeof demoItems>,
+  results: DemoResults,
+  deck: {
+    slidesAdded: number;
+    addsIssued: number;
+    lost: number;
+    blankSlides: unknown[];
+    blanksRead: boolean;
+    secs: string;
+  },
+): void {
+  const { slidesAdded, addsIssued, lost, blankSlides, blanksRead, secs } = deck;
+  console.log("SSF Charts demo self-check:");
+  console.table(
+    results.map((r, i) => ({
+      chart: items[i].title,
+      shapes: r.created,
+      status: r.status,
+      grouped: !!r.grouped,
+      tagged: !!r.tagged,
+      ms: r.ms,
+      abandoned: !!r.abandoned,
+      lateOutcome: r.lateOutcome ?? "",
+    })),
+  );
+  console.log(
+    `deck grew by ${slidesAdded}, issued ${addsIssued} adds${lost > 0 ? ` — ${lost} LOST` : ""}; blank slots ${blankSlides.length ? blankSlides.join(", ") : "none"}${blanksRead ? "" : " (blank check incomplete)"} · total ${secs}s`,
+  );
+}
+
+/**
+ * Close the deck with the results page(s), and say how that went.
+ *
+ * Returns the sentence to append to the run's message — empty when every page
+ * landed.
+ */
+async function insertResultsSlides(
+  items: ReturnType<typeof demoItems>,
+  results: DemoResults,
+  tally: Omit<ResultsSummary, "items">,
+): Promise<string> {
+  // Close the deck with a self-contained results slide so the exported PDF is
+  // a complete run record. A second insertDemoDeck reuses the same add/render/
+  // self-check machinery; wrap it so a host stall here can't swallow the run's
+  // own summary (its failure is itself just another data point).
+  const rows: ResultRow[] = results.map((r, i) => ({
+    title: items[i].title,
+    status: r.status,
+    shapes: r.created,
+    ms: r.ms,
+  }));
+  const summary: ResultsSummary = { ...tally, items: items.length };
+  // Each results page inserts in its OWN insertDemoDeck call. A single
+  // page failing must NOT drop the rest — insertDemoDeck throws when
+  // every item in its batch failed, so batching all pages together
+  // meant page 2's failure lost page 1. Presentation_3.pptx surfaced
+  // this: "(results slide not added)" with zero pages landed.
+  let resultsPages: Scene[] = [];
+  try {
+    resultsPages = buildResultsScenes(rows, summary);
+  } catch (e) {
+    console.warn("SSF Charts: results scene build failed", e);
+  }
+  let resultsLanded = 0;
+  for (const [i, scene] of resultsPages.entries()) {
+    try {
+      await insertDemoDeck(
+        [
+          {
+            scene,
+            title: resultsPages.length === 1 ? "Results" : `Results (page ${i + 1} of ${resultsPages.length})`,
+          },
+        ],
+        undefined,
+        {
+          // The same protections the run itself gets. This insert runs at
+          // the WORST moment — right after a run that has just finished
+          // exhausting the host — and it used to get none of them.
+          //
+          // Without `reconcile`, a page whose add landed but whose shapes
+          // did not left a stamped, untagged slide at the end of the deck
+          // that nothing ever cleaned: the main run's repair had already
+          // finished, and its range stopped short of this slide. A real
+          // 38-item run ended exactly that way.
+          reconcile: true,
+          // And without a picture to fall back on, the run's own summary
+          // is the first casualty of a failure-heavy run — it is being
+          // drawn precisely because things went badly.
+          pictureFor: isWebHost() ? () => boundedRaster(scene) : undefined,
+        },
+      );
+      resultsLanded += 1;
+    } catch (e) {
+      console.warn(`SSF Charts: results page ${i + 1} failed to insert`, e);
+    }
+  }
+  if (!resultsPages.length || resultsLanded === 0) return " (results slide not added)";
+  if (resultsLanded < resultsPages.length) return ` (${resultsLanded} of ${resultsPages.length} results pages added)`;
+  return "";
+}
+
+/**
  * The demo-deck button — the long half, 393 lines of the same 970.
  *
  * Two insert paths (a generated file and shape-by-shape), each with its own
@@ -1515,79 +1709,10 @@ function wireDemoInsert(guard: HarnessDeps["guard"], revealSteps: () => void): v
       // runs' entries too — and reading one run's numbers against another's
       // trace is a genuinely expensive mistake.
       let traceFrom = traceMark();
-      // The slowest thing the pane can do — say where it has got to, or a
-      // multi-minute run is indistinguishable from a hang.
-      // Fast path first: one generated .pptx, one host call. Falls through
-      // to the shape-by-shape renderer when the host cannot take it, or when
-      // the attempt landed nothing — never after a partial insert, which
-      // would draw the whole deck again on top of what is already there.
-      // "Both" is the one case where drawing it again IS the intent: the two
-      // runs carry different tokens, so nothing confuses one for the other.
       if (mode !== "shapes" && canInsertSlidesFromBase64()) {
-        const outcome = await insertDemoDeckAsFile(items);
-        if (outcome) {
-          // A log for THIS path too. The fast path is the default — the
-          // checkbox ships checked and every current host advertises
-          // insertSlidesFromBase64 — so it is what a real run takes, and it
-          // was the one path that produced no downloadable record at all.
-          // Success or failure: the failing run is the one worth having.
-          const settled = outcome.verified.kind === "ok" ? outcome.verified.outcome : undefined;
-          const verdicts = settled?.plan.verdicts ?? [];
-          record({
-            run: outcome.run,
-            totalMs: outcome.totalMs,
-            items: items.map((it, i) => {
-              const v = verdicts.find((x) => x.slot === i);
-              return {
-                title: it.title,
-                // The settled verdict, which is the honest answer here —
-                // there is no per-item render to report on a file insert.
-                status: v ? v.status : "unverified",
-                shapes: v?.shapes ?? 0,
-                ms: 0,
-                grouped: v?.tagged ?? false,
-                // On this path the deck was BUILT with the tag, so intent is
-                // simply whether the item had a config at all. The generator
-                // writes it into the .pptx directly — there is no sync to
-                // drop — so `tagged` true here against a false snapshot is
-                // a readback fault and nothing else.
-                tagged: !!it.configJson,
-                chart: !!it.configJson,
-                // The file path draws no item individually — there is one
-                // insert for the whole deck — so no item can have abandoned
-                // a call of its own.
-                abandoned: false,
-                lateOutcome: "",
-              };
-            }),
-            deck: {
-              slidesAdded: outcome.added,
-              addsIssued: items.length,
-              lost: Math.max(0, items.length - outcome.added),
-              blank: [],
-            },
-            reconcile: settled,
-            // Why there is no settled verdict, when there is none — the same
-            // sentence the user sees, kept with the data it explains.
-            unverified: outcome.verified.kind === "ok" ? undefined : outcome.verified.why,
-            path: "file",
-            trace: tracing() ? traceLog(traceFrom) : undefined,
-          });
-          if (mode === "file") {
-            endCrashLog();
-            note(outcome.text, outcome.status);
-            return;
-          }
-          // Both: the shape path runs next, on top of what just landed, and
-          // gets its own slice of the trace. Without a fresh mark the second
-          // run's log would open with the first run's entries.
-          note(`${outcome.text} Now drawing the same deck shape by shape…`, "busy");
-          traceFrom = traceMark();
-        } else if (mode === "both") {
-          note("The host would not take a generated deck — running the shape path only.", "busy");
-        } else {
-          note("The host would not take a generated deck — drawing it shape by shape instead.", "busy");
-        }
+        const file = await runFileHalf(items, mode, record, traceFrom);
+        if (file.finished) return;
+        traceFrom = file.traceFrom;
       }
       // NO budget exemption for the harness's own slides any more. It existed
       // because a large deck's contents page ran past the limit, and it is
@@ -1650,22 +1775,7 @@ function wireDemoInsert(guard: HarnessDeps["guard"], revealSteps: () => void): v
       // counts adds that never landed (strays that landed cancel out).
       const lost = Math.max(0, addsIssued - slidesAdded);
       const secs = (totalMs / 1000).toFixed(1);
-      console.log("SSF Charts demo self-check:");
-      console.table(
-        results.map((r, i) => ({
-          chart: items[i].title,
-          shapes: r.created,
-          status: r.status,
-          grouped: !!r.grouped,
-          tagged: !!r.tagged,
-          ms: r.ms,
-          abandoned: !!r.abandoned,
-          lateOutcome: r.lateOutcome ?? "",
-        })),
-      );
-      console.log(
-        `deck grew by ${slidesAdded}, issued ${addsIssued} adds${lost > 0 ? ` — ${lost} LOST` : ""}; blank slots ${blankSlides.length ? blankSlides.join(", ") : "none"}${blanksRead ? "" : " (blank check incomplete)"} · total ${secs}s`,
-      );
+      logSelfCheck(items, results, { slidesAdded, addsIssued, lost, blankSlides, blanksRead, secs });
       // The headline comes from the settled read when there is one. Every
       // number above was computed while the host was still committing, and
       // the run that produced Presentation_4.pptx got three of them wrong:
@@ -1717,73 +1827,14 @@ function wireDemoInsert(guard: HarnessDeps["guard"], revealSteps: () => void): v
       // Keep the whole run, not just the sentence. A run that ends badly is
       // the one worth reporting, and it is also the one whose results slide
       // is most likely to be the thing the host drops.
-      // Close the deck with a self-contained results slide so the exported PDF is
-      // a complete run record. A second insertDemoDeck reuses the same add/render/
-      // self-check machinery; wrap it so a host stall here can't swallow the run's
-      // own summary (its failure is itself just another data point).
-      const rows: ResultRow[] = results.map((r, i) => ({
-        title: items[i].title,
-        status: r.status,
-        shapes: r.created,
-        ms: r.ms,
-      }));
-      const summary: ResultsSummary = {
+      msg += await insertResultsSlides(items, results, {
         buildStamp,
-        items: items.length,
         rendered,
         skipped: skipped.length,
         failed: failedNames.length,
         lost,
         totalMs,
-      };
-      // Each results page inserts in its OWN insertDemoDeck call. A single
-      // page failing must NOT drop the rest — insertDemoDeck throws when
-      // every item in its batch failed, so batching all pages together
-      // meant page 2's failure lost page 1. Presentation_3.pptx surfaced
-      // this: "(results slide not added)" with zero pages landed.
-      let resultsPages: Scene[] = [];
-      try {
-        resultsPages = buildResultsScenes(rows, summary);
-      } catch (e) {
-        console.warn("SSF Charts: results scene build failed", e);
-      }
-      let resultsLanded = 0;
-      for (const [i, scene] of resultsPages.entries()) {
-        try {
-          await insertDemoDeck(
-            [
-              {
-                scene,
-                title: resultsPages.length === 1 ? "Results" : `Results (page ${i + 1} of ${resultsPages.length})`,
-              },
-            ],
-            undefined,
-            {
-              // The same protections the run itself gets. This insert runs at
-              // the WORST moment — right after a run that has just finished
-              // exhausting the host — and it used to get none of them.
-              //
-              // Without `reconcile`, a page whose add landed but whose shapes
-              // did not left a stamped, untagged slide at the end of the deck
-              // that nothing ever cleaned: the main run's repair had already
-              // finished, and its range stopped short of this slide. A real
-              // 38-item run ended exactly that way.
-              reconcile: true,
-              // And without a picture to fall back on, the run's own summary
-              // is the first casualty of a failure-heavy run — it is being
-              // drawn precisely because things went badly.
-              pictureFor: isWebHost() ? () => boundedRaster(scene) : undefined,
-            },
-          );
-          resultsLanded += 1;
-        } catch (e) {
-          console.warn(`SSF Charts: results page ${i + 1} failed to insert`, e);
-        }
-      }
-      if (!resultsPages.length) msg += " (results slide not added)";
-      else if (resultsLanded === 0) msg += " (results slide not added)";
-      else if (resultsLanded < resultsPages.length)
-        msg += ` (${resultsLanded} of ${resultsPages.length} results pages added)`;
+      });
       // Written LAST, so the trace it carries covers the whole run including
       // the results pages. Taken before them, the log ended at the repair
       // read — and when a results page then failed, the file said
