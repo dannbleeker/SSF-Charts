@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { clipTextToFrame, contrastInk, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { authoredDecimals, formatNumber, resolveFormat, segmentLabel } from "../format";
+import { authoredDecimals, formatNumber, resolveFormat, segmentLabel, shareDecimals } from "../format";
 import { MIN_LABEL_FS, footnoteH, titleHeight, titleNode, titleInkBottom } from "./frame";
 import type { LayoutResult } from "./column";
 
@@ -457,7 +457,7 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       series: data.series[0]?.name ?? "",
       category: c === "other" ? (cfg.labels?.other ?? "Other") : data.categories[c as number],
       fmt,
-      percentDecimals: authoredDecimals(cfg.numberFormat),
+      percentDecimals: shareDecimals(v / denom, authoredDecimals(cfg.numberFormat)),
     });
 
   /**
@@ -884,7 +884,7 @@ function layoutGauge(
       series: data.series[0]?.name ?? "",
       category: data.categories[c],
       fmt,
-      percentDecimals: authoredDecimals(cfg.numberFormat),
+      percentDecimals: shareDecimals(v / denom, authoredDecimals(cfg.numberFormat)),
     });
   // The side margin has to hold the LABELS. `fs * 3` is 30pt at the default
   // font, and "Others 12%" is 58 — so the outer labels of the shipped showcase

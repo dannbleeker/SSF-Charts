@@ -587,3 +587,62 @@ describe("a pie label drawn inside its slice", () => {
     }
   });
 });
+
+/**
+ * A SHARE THAT WOULD ROUND TO 0% (decided 2026-12-18, BACKLOG "The fourth bug
+ * hunt" item 7). Pie, doughnut, gauge and breakout printed "0%" for a drawn
+ * slice under 0.5%, where the waffle prints one decimal. They share the
+ * waffle's rule now: a positive share that would print as 0% gets one decimal.
+ * A true zero draws no slice and so no label, as before.
+ */
+describe("a slice under half a percent", () => {
+  const build = (partial: Partial<ChartConfig>, values = [997, 3]) =>
+    buildChart({
+      kind: "pie",
+      ...DEFAULT_SIZE,
+      data: { categories: ["Big", "Tiny", "Mid"].slice(0, values.length), series: [{ name: "S", values }] },
+      ...partial,
+    } as ChartConfig);
+  const labelOf = (s: ReturnType<typeof buildChart>, name: string) =>
+    (s.nodes.find((n) => n.name === name) as TextNode | undefined)?.text;
+
+  it("prints one decimal on a pie", () => {
+    expect(labelOf(build({}), "label-1")).toBe("Tiny 0.3%");
+  });
+  it("prints one decimal on a doughnut", () => {
+    expect(labelOf(build({ kind: "doughnut" }), "label-1")).toBe("Tiny 0.3%");
+  });
+  it("prints one decimal on a gauge", () => {
+    expect(labelOf(build({ kind: "doughnut", pie: { semi: true } }), "label-1")).toBe("Tiny 0.3%");
+  });
+  it("prints one decimal on a breakout bar's segment", () => {
+    const s = build({ pie: { breakout: [1] } }, [997, 3, 500]);
+    expect(labelOf(s, "breakout-label-1")).toBe("Tiny 0.2%");
+  });
+  it("prints one decimal on the breakout's Other slice when that is under half a percent", () => {
+    const s = build({ pie: { breakout: [1] } });
+    const other = s.nodes.filter((n): n is TextNode => n.kind === "text" && /Other/.test(String(n.text)));
+    expect(other.map((n) => n.text)).toContain("Other 0.3%");
+  });
+
+  // CONTROLS: what must not change.
+  it("still prints a whole percent from half a percent up", () => {
+    expect(labelOf(build({}, [993, 7]), "label-1")).toBe("Tiny 1%");
+    expect(labelOf(build({}, [995, 5]), "label-1")).toBe("Tiny 1%");
+  });
+  it("keeps an authored decimal count", () => {
+    expect(labelOf(build({ numberFormat: { decimals: 2 } }), "label-1")).toBe("Tiny 0.30%");
+  });
+  it("draws no label for a true zero", () => {
+    const s = build({}, [100, 0]);
+    expect(labelOf(s, "label-1")).toBeUndefined();
+    expect(labelOf(s, "label-0")).toBe("Big 100%");
+  });
+  it("leaves the waffle's own rule where it was", () => {
+    // The waffle prints one decimal under 1%, not 0.5%, because a share under
+    // 1% gets no cell. It uses the same helper with its own threshold.
+    const w = build({ kind: "waffle" }, [993, 7]);
+    const texts = w.nodes.filter((n): n is TextNode => n.kind === "text").map((n) => n.text);
+    expect(texts.some((t) => /0\.7%/.test(String(t)))).toBe(true);
+  });
+});

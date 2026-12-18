@@ -255,6 +255,25 @@ export function formatPercent(v: number, decimals = 0, forceSign = false, locale
 }
 
 /**
+ * Below this share, a whole-percent label would print "0%" for a slice that is
+ * drawn: half a percent rounds to zero.
+ */
+export const ROUNDS_TO_ZERO_SHARE = 0.005;
+
+/**
+ * The decimals a share's percent label needs, so a drawn slice never reads 0%.
+ *
+ * A positive share under `below` gets one decimal where `decimals` is none; any
+ * other share keeps what it was given, and a true zero is left alone. The waffle
+ * sets `below` to 1% (a share that small gets no cell of its own); pie,
+ * doughnut, gauge and breakout use the default, where the whole-percent label
+ * would otherwise print "0%".
+ */
+export function shareDecimals(fraction: number, decimals = 0, below = ROUNDS_TO_ZERO_SHARE): number {
+  return fraction > 0 && fraction < below && decimals < 1 ? 1 : decimals;
+}
+
+/**
  * "Nice" axis ticks covering [min, max] with roughly `count` steps.
  * Returns the tick values including the padded ends.
  */

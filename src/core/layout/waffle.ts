@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { textWidth, type SceneNode } from "../scene";
-import { formatPercent } from "../format";
+import { formatPercent, shareDecimals } from "../format";
 import { noDataFill } from "../color";
 import { MIN_LABEL_FS, firstSeriesValues, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
@@ -62,7 +62,7 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     pct:
       raw[c] === null || raw[c]! < 0
         ? ""
-        : formatPercent(values[c] / denom, quotas[c] > 0 && quotas[c] < 1 ? 1 : 0, false, cfg.numberFormat?.locale),
+        : formatPercent(values[c] / denom, shareDecimals(values[c] / denom, 0, 0.01), false, cfg.numberFormat?.locale),
     color: data.series[0]?.colors?.[c] ?? style.palette[c % style.palette.length],
   }));
   const legendW =

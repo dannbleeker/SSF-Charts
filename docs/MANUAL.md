@@ -492,6 +492,9 @@ count of how many of its options are currently on.
   label, so a label for a slice near the top never sits on the arc and two labels
   on one side are never drawn onto each other. A gauge with no slice labels, or
   one too short to pay for the band, keeps the old tighter layout.
+- **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
+  positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
+  does, instead of "0%". A true zero draws no slice and no label.
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view).
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
