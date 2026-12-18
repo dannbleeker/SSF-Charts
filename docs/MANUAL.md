@@ -273,6 +273,12 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
   `Feb 29 2023`) reads as empty rather than being moved into the next month. Digits alone are a date only when they carry a year in full or all
   three parts: `1/2`, `1:100` and `5 12` are not dates, and read as empty.
 
+  **A date with no year** (`15 Dec`, `Mar 1`) is placed in 2001, the year the browser's
+  date reader assumes. Several of them compare correctly inside one calendar year, but
+  across New Year they do not: `10 Jan` reads as 11 months BEFORE `15 Dec`, so a Gantt
+  or a line spanning December to January is drawn in the wrong order. Write the year
+  (`15 Dec 2025`, `10 Jan 2026`) whenever the data crosses one.
+
 ### Special rows (magic series names)
 
 | Row name | Effect |
@@ -434,7 +440,11 @@ count of how many of its options are currently on.
   the Value line box (a comma list, `50, 100`) are read in the *Labels* locale:
   with a decimal-comma locale (da-DK, de-DE, fr-FR) `3.000` is three thousand
   and the Value line list is separated by semicolons (`1,5; 2,5`); in en-US
-  `3.000` is three and `1,500` is fifteen hundred. A number with only one
+  `3.000` is three, and the axis boxes read `1,500` as fifteen hundred. The
+  Value line box is different: it is a LIST, and in en-US a comma separates
+  entries, so `1,500` there is two lines, at 1 and at 500 (and `50,100` is two
+  lines, not fifty thousand one hundred). Type `1500`, or separate with a
+  semicolon, to mean one line at fifteen hundred. A number with only one
   reading (`0,5`, `1.25`, `1.234,5`) is read the same in any locale.
 - **Unit label** (`valueAxisTitle`) — a *short* unit at the top of the value
   axis: "€m", "%", "$m (log)". It shares the narrow band above the plot with
