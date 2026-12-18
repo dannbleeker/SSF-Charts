@@ -3248,12 +3248,13 @@ finders, fixed red-first by one agent each and checked again here):
 
 **Not changed, and yours to decide:**
 
-1. **`dropShapeSelection` when nothing is selected.** Skipping it saves about
-   760-876ms per Insert. Not done: an empty selection answer can hide a selected
-   shape (#4222), and drawing with a shape selected is #2775's data loss.
-2. **The tag write riding the last in-place chunk** when the corner cannot move
-   saves one sync per retitle or recolour, but depends on in-order batch
-   semantics on the real host, which cannot be checked while rounds are stopped.
+1. **`dropShapeSelection` when nothing is selected.** Decided 2026-12-18: applied in
+   `d0e6023`. The Insert skips it when its selection read answered with an empty
+   list; any other answer still drops. #4222 (an empty answer while a shape is
+   selected) is not ruled out, and no host round has checked it.
+2. **The tag write riding the last in-place chunk** when the corner cannot move.
+   Decided 2026-12-18: applied in `9cd611b`. Relies on in-order batch semantics
+   on the real host, unverified while rounds are stopped.
 3. **Explode and a pane changed mid-run** (`6525c4c`, `f61fffd`). The decision
    recorded in the third hunt (v2a below) hands the exploded chart to a pane that
    held no chart or another. That still holds for a pane unchanged since Explode
@@ -3273,9 +3274,9 @@ finders, fixed red-first by one agent each and checked again here):
 7. **"0%" on a drawn slice.** Pie, doughnut, gauge and breakout print "0%" for a
    positive share under 0.5%, where the waffle prints one decimal. A cross-kind
    choice.
-8. **A scale box typed into while Same Scale runs** is overwritten under the
-   cursor, so the next key turns 30 into 305 (pre-existing). The sizes already
-   keep what was typed meanwhile; the scale does not, by design or not.
+8. **A scale box typed into while Same Scale runs.** Decided 2026-12-18: applied in
+   `9ae9b98`. The pane takes the shared scale only while its boxes still hold the
+   slide's own, as the size does.
 
 **Fixed, the last round:**
 
