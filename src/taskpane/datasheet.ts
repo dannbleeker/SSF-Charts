@@ -914,7 +914,11 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
 }
 
 /** think-cell's special datasheet rows, matched by row name. */
-const HUNDRED_ROW = /^100\s*%\s*=?$/i;
+// The "=" is REQUIRED, as "extent" is for XEXTENT_ROW below: a series called
+// "100%" or "100 %" is a series (decided 2026-12-18). With it optional, a pane round
+// trip took that series for the denominator row, dropped it and shifted every
+// later colour. dataToSheet always writes "100%=".
+const HUNDRED_ROW = /^100\s*%\s*=$/i;
 // "extent" is REQUIRED: scatter/bubble use a series literally named "X"
 // (layout/scatter.ts matches /^x$/i), and a lenient pattern here silently ate it
 // into the Mekko-only xExtent field on every pane round-trip. dataToSheet only

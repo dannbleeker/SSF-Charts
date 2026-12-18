@@ -247,7 +247,7 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
 
 | Row name | Effect |
 |---|---|
-| `100%=` | per-category denominators for 100% charts |
+| `100%=` | per-category denominators for 100% charts. The `=` is part of the name: a series called just `100%` (or `100 %`) is an ordinary series, so a row labelled `100%` pasted from Excel is a series, not the denominator |
 | `X extent` | Mekko-with-units column widths |
 | `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area, point groups |
 | `X line`, `Y line` | scatter partition lines |

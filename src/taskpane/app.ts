@@ -673,8 +673,8 @@ function currentConfig(): ChartConfig {
  *
  * NOT DROPPED: the "100%=" and "X extent" rows and the blank stack separators
  * still go in as cells. They are chart annotations in a chart and ordinary rows
- * in a table — `HUNDRED_ROW` also matches a plain "100%" row label, which is a
- * perfectly good thing to label a row of text.
+ * in a table. A plain "100%" row label is not one of them (only "100%=" is), and
+ * is a perfectly good thing to label a row of text.
  *
  * Numbers are printed the way the chart prints them (its decimals, locale and
  * thousands separator, through the same `formatNumber`), without the suffix or
