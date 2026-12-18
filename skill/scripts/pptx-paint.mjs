@@ -20,6 +20,30 @@ export const IN = 1 / 72; // points → inches
  */
 const MAX_IN = 7199 * IN;
 
+/** A position or size, in inches, held to what pptxgenjs reads as inches. */
+const inRange = (v) => (typeof v === "number" ? Math.max(-MAX_IN, Math.min(MAX_IN, v)) : v);
+
+/**
+ * `opts` with every position and size held to `inRange`, freeform points too.
+ * pptxgenjs takes a number of 100 or more as EMU and writes it unrounded, so ANY
+ * shape's `x`, `y`, `w` or `h` past 100in (7200pt) — a line, a legend entry,
+ * a node the layout placed off a very wide chart — was a fractional EMU in the
+ * XML, which PowerPoint repairs. Only a text box's `w` and `h` were held; the
+ * engine's own charts stay under it (`MAX_DIM`), so nothing built by it moves.
+ */
+function inBounds(opts) {
+  const out = { ...opts };
+  for (const k of ["x", "y", "w", "h"]) if (k in out) out[k] = inRange(out[k]);
+  if (Array.isArray(out.points)) out.points = out.points.map((p) => (p && "x" in p ? { ...p, x: inRange(p.x), y: inRange(p.y) } : p));
+  return out;
+}
+
+/** `slide`, with every shape and text it is given held in bounds. */
+const bounded = (slide) => ({
+  addShape: (kind, opts) => slide.addShape(kind, inBounds(opts)),
+  addText: (text, opts) => slide.addText(text, inBounds(opts)),
+});
+
 const to2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
 
 export const hslToHex = (h, s, l) => {
@@ -379,7 +403,8 @@ const fontPt = (v) => Math.min(4000, Math.max(1, typeof v === "number" && Number
  * engine load, so it stays importable and measurable.
  */
 export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox }) {
-  return function addNode(slide, n, dx, dy) {
+  return function addNode(rawSlide, n, dx, dy) {
+    const slide = bounded(rawSlide);
     switch (n.kind) {
       case "rect": {
         slide.addShape("rect", {
