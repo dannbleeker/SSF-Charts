@@ -913,6 +913,20 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
   return i >= s.length && Number.isFinite(result) ? result : null;
 }
 
+/**
+ * How the name cell of an unnamed series that has no values is written, and read
+ * as no name. A fully blank row is the stack separator (typed by hand, documented
+ * in the manual), so a series that is blank all the way across needs a mark to be
+ * told from one; the empty-string literal of a CSV or a formula is the least
+ * surprising one, and it is shown only on that row. A series literally named
+ * `""` therefore reads back unnamed, which no one asked for.
+ */
+const EMPTY_NAME = `""`;
+const seriesNameOfCell = (cell: string | undefined): string => {
+  const name = (cell ?? "").trim();
+  return name === EMPTY_NAME ? "" : name;
+};
+
 /** think-cell's special datasheet rows, matched by row name. */
 // The "=" is REQUIRED, as "extent" is for XEXTENT_ROW below: a series called
 // "100%" or "100 %" is a series (decided 2026-12-18). With it optional, a pane round
@@ -1042,8 +1056,16 @@ export function dataToSheet(input: ChartData): SheetModel {
     // Calendar Gantt round trip: show epoch-day values as ISO dates again.
     const name = cellText(s.name);
     const asDate = data.dates && GANTT_DATE_ROW.test(name.trim());
+    const values = data.categories.map((_, i) => {
+      const v = s.values[i];
+      return v == null ? "" : ((asDate ? isoDay(v) : null) ?? String(v));
+    });
+    // An UNNAMED series with nothing in range would be a fully blank row, which
+    // is the stack separator: it read back as a split between its neighbours
+    // and the series was gone. Its name cell says so instead (EMPTY_NAME).
+    const nameCell = name.trim() === "" && values.every((v) => v === "") ? EMPTY_NAME : name;
     cells.push([
-      name,
+      nameCell,
       // One cell per CATEGORY, as `numRow` above already does. Walking the
       // values instead produced a row shorter than the header whenever a series
       // carried fewer values than there are categories — and `mountDatasheet`
@@ -1054,10 +1076,7 @@ export function dataToSheet(input: ChartData): SheetModel {
       //
       // A date row cell that is not a representable day falls back to its raw
       // number, which round-trips as a number rather than taking the load down.
-      ...data.categories.map((_, i) => {
-        const v = s.values[i];
-        return v == null ? "" : ((asDate ? isoDay(v) : null) ?? String(v));
-      }),
+      ...values,
     ]);
   }
   return { cells };
@@ -1193,7 +1212,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
       // column A is blank). The two grid buttons that add a row never relied on
       // it — "+ Row" and the paste-grown row both SEED the name cell, for the
       // separate reason that a fully blank row is the stack separator.
-      series.push({ name, values: parseRow(r, waterfallTotals), stack });
+      series.push({ name: seriesNameOfCell(name), values: parseRow(r, waterfallTotals), stack });
     }
   });
   if (!usedStacks) for (const s of series) delete s.stack;
@@ -1215,7 +1234,7 @@ export function seriesNamesOf(sheet: SheetModel): string[] {
     if (r.every((c) => (c ?? "").trim() === "")) return;
     const name = (r[0] ?? "").trim();
     if (HUNDRED_ROW.test(name) || XEXTENT_ROW.test(name)) return;
-    names.push(name);
+    names.push(seriesNameOfCell(name));
   });
   return names;
 }

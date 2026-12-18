@@ -216,6 +216,10 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
   count together) — reads as empty, and the cells beside it are unaffected.
 - **Blank rows split stacks**: in a stacked chart, series separated by a
   blank row form side-by-side sub-stacks (clustered-stacked).
+  Only a row that is blank all the way across is a separator. A series that has
+  no name and no values in range is written as a row whose name cell is `""`
+  (two double quotes), which reads back as that unnamed, empty series and keeps
+  its place and colour; type `""` in the name cell to make one yourself.
 - **Dates**: ISO (`2026-01-15`), `15.01.2026`, and `Jan 2026` parse as
   calendar dates for Gantt timelines. A date written as three numbers with
   slashes, hyphens, dots or spaces, optionally followed by a time of day
