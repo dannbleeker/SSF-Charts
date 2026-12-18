@@ -687,11 +687,12 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
   if (decor.categoryAxis !== false) nodes.push(...columnHeaderNodes(cfg, style, grid));
-  nodes.push(...cellNodes(cfg, style, decor, grid, rows, scale, wantSign));
-  if (grid.wantRowTotals) nodes.push(...rowTotalNodes(cfg, style, grid, rows));
-  if (grid.wantColTotals) nodes.push(...colTotalNodes(cfg, style, scale.fmt, grid));
+  // Pushed one by one: a spread of a per-cell array overflows the call stack on a large grid.
+  for (const n of cellNodes(cfg, style, decor, grid, rows, scale, wantSign)) nodes.push(n);
+  if (grid.wantRowTotals) for (const n of rowTotalNodes(cfg, style, grid, rows)) nodes.push(n);
+  if (grid.wantColTotals) for (const n of colTotalNodes(cfg, style, scale.fmt, grid)) nodes.push(n);
   nodes.push(...heatLegendNodes(cfg, style, decor, grid, scale));
-  if (cl) nodes.push(...dendrogramNodes(cl, grid, style));
+  if (cl) for (const n of dendrogramNodes(cl, grid, style)) nodes.push(n);
 
   return {
     nodes,

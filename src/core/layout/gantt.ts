@@ -1160,15 +1160,17 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   nodes.push(...bracketNodes(rows.brackets, scale.toX, geo.titleH, fs, style, spanLabel));
   if (!scale.workdays) nodes.push(...holidayNodes(rows.holidays, scale.toX, plot, style));
   if (span.weeks && !scale.workdays) nodes.push(...weekendNodes(span, scale.toX, plot, style));
-  nodes.push(...timelineHeaderNodes(span, scale.toX, tickLabel, geo, style, cfg.width));
+  // Pushed one by one throughout: a spread of a data-sized array overflows the call stack.
+  for (const n of timelineHeaderNodes(span, scale.toX, tickLabel, geo, style, cfg.width)) nodes.push(n);
 
   const columnTop: number[] = [];
   data.categories.forEach((_, c) => {
     const cy = plot.y + slotH * (c + 0.5);
     columnTop.push(cy - barH / 2);
-    nodes.push(...(rows.isHeader[c] ? sectionRowNodes(env, c, cy) : taskRowNodes(env, c, cy)));
+    for (const n of rows.isHeader[c] ? sectionRowNodes(env, c, cy) : taskRowNodes(env, c, cy)) nodes.push(n);
   });
-  nodes.push(...gutterColumnNodes(env), ...dependencyNodes(env, predOf));
+  for (const n of gutterColumnNodes(env)) nodes.push(n);
+  for (const n of dependencyNodes(env, predOf)) nodes.push(n);
   nodes.push(...todayNodes(rows.today, span, scale.toX, plot, style));
 
   return {

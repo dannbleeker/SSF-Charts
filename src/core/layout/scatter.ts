@@ -1891,10 +1891,20 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
     );
 
   const marks = markNodes(cfg, style, pts, enc, bubbles, place);
-  nodes.push(...marks.nodes);
-  nodes.push(
-    ...pointLabelNodes(cfg, style, decor, pts, bubbles, place, plot, [...sizeLegend.boxes, ...marks.boxes], nodes),
+  // Pushed one by one: a spread of a per-point array overflows the call stack on a large cloud.
+  for (const n of marks.nodes) nodes.push(n);
+  const labels = pointLabelNodes(
+    cfg,
+    style,
+    decor,
+    pts,
+    bubbles,
+    place,
+    plot,
+    [...sizeLegend.boxes, ...marks.boxes],
+    nodes,
   );
+  for (const n of labels) nodes.push(n);
   settleTrendStats(nodes, plot, fs);
 
   return {

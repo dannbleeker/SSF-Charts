@@ -567,14 +567,16 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
-  nodes.push(...ringNodes(cfg, style, decor, web, scale, perSpoke), ...spokeNodes(cfg, style, web));
-  if (band) nodes.push(...peerBandNodes(cfg, style, web, min, toRc));
+  // Pushed one by one: a spread of a cells-sized array overflows the call stack on a large grid.
+  for (const n of ringNodes(cfg, style, decor, web, scale, perSpoke)) nodes.push(n);
+  for (const n of spokeNodes(cfg, style, web)) nodes.push(n);
+  if (band) for (const n of peerBandNodes(cfg, style, web, min, toRc)) nodes.push(n);
   if (stacked) {
-    nodes.push(...stackedSeriesNodes(cfg, style, decor, web, toR));
+    for (const n of stackedSeriesNodes(cfg, style, decor, web, toR)) nodes.push(n);
   } else {
     // In band mode only the last series ("us") is drawn over the band.
     const drawIdx = band ? [data.series.length - 1] : data.series.map((_, i) => i);
-    nodes.push(...seriesPolygonNodes(cfg, style, decor, web, min, toRc, drawIdx));
+    for (const n of seriesPolygonNodes(cfg, style, decor, web, min, toRc, drawIdx)) nodes.push(n);
   }
   nodes.push(...radarLegendNodes(cfg, style, web));
 

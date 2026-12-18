@@ -630,7 +630,8 @@ function boxNodes(
       ? meanMark(cfg, style, frame, planePoint(H, p, qOf(b.mean)), slot.pitch, H, `mean-${c}${suffix}`)
       : null;
   if (mean) nodes.push(mean);
-  nodes.push(...observationNodes(b, slot, plane, opts, style));
+  // Pushed one by one: jitter draws a dot per raw sample, too many to spread.
+  for (const n of observationNodes(b, slot, plane, opts, style)) nodes.push(n);
   if (decor.segmentLabels && labelled) {
     const median = medianLabelNode(cfg, style, b, slot, plane, fmt, mean?.fontSize ?? 0);
     if (median) nodes.push(median);
@@ -698,7 +699,7 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
         fill: nG > 1 ? seriesColor(style, gi) : singleFill,
         suffix: nG > 1 ? `-g${gi}` : "",
       };
-      nodes.push(...boxNodes(cfg, style, decor, b, slot, plane, fmt, nG === 1));
+      for (const n of boxNodes(cfg, style, decor, b, slot, plane, fmt, nG === 1)) nodes.push(n);
     }),
   );
 
