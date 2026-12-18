@@ -397,7 +397,11 @@ function rowTotalNodes(cfg: ChartConfig, style: ChartStyle, grid: HeatGrid, rows
   const rowBox = totalsW - 6;
   const rowCentre = plot.x + plot.w + 2 + rowBox / 2;
   const rowRoom = Math.min(rowBox, 2 * Math.min(rowCentre, cfg.width - rowCentre));
-  const rowTotalFs = shrunkTo(rowTotals.ink, rowRoom, totalFs, CLIP_SLACK);
+  // Bound by the ROW as well as the strip: the figure is `fs` tall and centred in a
+  // row-high box, so on a row shorter than it the totals print through each other
+  // (and the first rises past the top). The same bound the row names carry; zero
+  // below the label floor, where the grey box stays and the figure goes.
+  const rowTotalFs = Math.min(shrunkTo(rowTotals.ink, rowRoom, totalFs, CLIP_SLACK), bandFontSize(totalFs, ch, 1.15));
   const x = plot.x + plot.w + 2;
   return rows.flatMap((_, ri) =>
     marginTotal(
