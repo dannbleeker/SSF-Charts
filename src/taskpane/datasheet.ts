@@ -424,7 +424,8 @@ export function parseClipboardGrid(text: string): string[][] {
  * commas: a block whose every line is ONE number ("1,234", "1,5" — a column of
  * thousands or of Danish decimals), and a block whose every comma is followed by
  * a space ("Smith, John" — a column of names). Fields in double quotes keep their
- * commas, as in CSV.
+ * commas, as in CSV. A block of "3,5 kg" / "DKK 1.234,50" / "1,234 units" is refused
+ * like a block of bare numbers: the comma is inside the number (`isOneValue`).
  */
 function csvBlock(text: string, whole: string[][]): string[][] | null {
   if (whole.length < 2) return null;
@@ -432,12 +433,28 @@ function csvBlock(text: string, whole: string[][]): string[][] | null {
     const grid = parseDelimited(text, delim);
     const width = grid[0].length;
     if (width < 2 || grid.some((r) => r.length !== width)) continue;
-    if (delim === "," && whole.every((r) => readNumberText((r[0] ?? "").trim()) !== null)) continue;
+    if (delim === "," && whole.every((r) => readNumberText((r[0] ?? "").trim()) !== null || isOneValue(r[0] ?? "")))
+      continue;
     if (delim === "," && grid.every((r) => r.slice(1).every((c) => c.startsWith(" ")))) continue;
     return grid;
   }
   return null;
 }
+
+/** A number written with a comma — decimal ("3,5", "1.234,50") or thousands ("1,234") — and not a year ahead of a comma. */
+const COMMA_NUMBER = String.raw`[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:\.\d{3})*,\d+|(?!(?:19|20)\d\d,)\d+,\d+)`;
+const ONE_VALUE = new RegExp(
+  // A currency sign, or a short word followed by a space ("DKK 1.234,50"), then the number, then a unit ("3,5 kg", "1,234 units").
+  String.raw`^\s*(?:\p{L}{1,5}\.?\s+|[^\p{L}\p{N}\s,;]{1,3}\s*)?${COMMA_NUMBER}(?:\s*[^\p{N}\s,;][^\p{N},;]{0,15})?\s*$`,
+  "u",
+);
+
+/**
+ * One value that has a comma INSIDE its number and a unit or currency beside it. `readNumberText`
+ * takes the dressing Excel puts on a displayed number, not a unit, so a column of "3,5 kg" was read
+ * as two fields, "3" and "5 kg", and split into two columns.
+ */
+const isOneValue = (line: string): boolean => ONE_VALUE.test(line);
 
 /** `parseClipboardGrid`'s reader: quoted cells, one terminator, `delim` between cells. */
 function parseDelimited(text: string, delim: string): string[][] {
