@@ -1,9 +1,264 @@
-import type { ChartConfig, ChartStyle, Decorations } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, formatPercent, resolveFormat } from "../format";
 import { titleInkBottom, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
+
+/** What every stage of a cascade is drawn against. */
+interface CascadeDraw {
+  cfg: ChartConfig;
+  style: ChartStyle;
+  fs: number;
+  plot: { x: number; y: number; w: number; h: number };
+  /** One stage's slot and the bar width inside it. */
+  slotW: number;
+  barW: number;
+  /** A volume's height on the one scale every bar shares. */
+  toH: (v: number) => number;
+  fmt: NumberFormat;
+}
+
+/** Spanning group header bands over consecutive same-group stages. */
+function groupHeaderNodes(d: CascadeDraw, groups: string[], titleH: number): SceneNode[] {
+  const { style, fs, plot, slotW, barW } = d;
+  const n = groups.length;
+  const nodes: SceneNode[] = [];
+  let start = 0;
+  for (let c = 1; c <= n; c++) {
+    if (c === n || groups[c] !== groups[start]) {
+      if (groups[start]) {
+        const x1 = plot.x + slotW * start + (slotW - barW) / 2;
+        const x2 = plot.x + slotW * (c - 1) + (slotW + barW) / 2;
+        nodes.push(
+          { kind: "rect", x: x1, y: titleH, w: x2 - x1, h: fs * 1.5, fill: style.neutral, name: `group-${start}` },
+          {
+            kind: "text",
+            x: x1,
+            y: titleH,
+            w: x2 - x1,
+            h: fs * 1.5,
+            // Centred in its band, so a header wider than the stages it spans
+            // spilled out of both ends of the chart — 50pt on a 120pt-wide
+            // cascade. Clipped to the band it names; a header that fits is
+            // untouched.
+            text: clipToWidth(groups[start], fs, x2 - x1, true),
+            fontSize: fs,
+            bold: true,
+            color: contrastInk(style.neutral),
+            align: "center",
+            valign: "middle",
+            name: `group-label-${start}`,
+          },
+        );
+      }
+      start = c;
+    }
+  }
+  return nodes;
+}
+
+/**
+ * Stage `c`'s bar at `x`, `h` tall, with its in-bar text: the stage name near the top,
+ * the value and the share of the previous stage (`pct`) centred.
+ */
+function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: number, h: number, pct: number | null) {
+  const { cfg, style, fs, plot, barW, fmt } = d;
+  const fill = cfg.data.series[0]?.colors?.[c] ?? style.palette[c % style.palette.length];
+  const ink = contrastInk(fill);
+  const nodes: SceneNode[] = [{ kind: "rect", x, y: plot.y, w: barW, h, fill, name: `stage-${c}` }];
+  const lines = [
+    { text: stage, y: plot.y + h * 0.18, bold: false, size: fs },
+    { text: formatNumber(v, fmt), y: plot.y + h * 0.5 - fs * 0.75, bold: true, size: fs * 1.05 },
+    ...(pct != null
+      ? [
+          {
+            text: `(${formatPercent(pct, 1, false, cfg.numberFormat?.locale)})`,
+            y: plot.y + h * 0.5 + fs * 0.7,
+            bold: false,
+            size: fs,
+          },
+        ]
+      : []),
+  ];
+  // The bar-height guard below is a cheap pre-filter and is NOT the test that
+  // matters: the lines sit at FRACTIONS of the bar's height, so the gap between
+  // them shrinks with the bar while their ink does not. A bar could clear the
+  // height guard and still stack its own name on its own value — four such
+  // pairs at the DEFAULT font on a 200x150 cascade. So the real check is the
+  // gap each line leaves the last one, measured rather than inferred.
+  let lastCentre = -Infinity;
+  for (const [i, line] of lines.entries()) {
+    if (h < fs * (2.2 + i * 1.4)) break; // bar too short for more lines
+    // Both are centred in a `fs * 1.4` box, so their centres carry the spacing.
+    const centre = line.y + fs * 0.7;
+    if (centre - lastCentre < line.size * 1.05) break;
+    lastCentre = centre;
+    nodes.push({
+      kind: "text",
+      x: x + 2,
+      y: line.y,
+      w: barW - 4,
+      h: fs * 1.4,
+      // Centred in the bar, so a stage name wider than its own bar spills out
+      // of both sides — off the left of the chart for the first stage, 21pt on
+      // a 120pt-wide cascade. Clipped to the bar it labels.
+      text: clipToWidth(line.text, line.size, barW - 4, line.bold),
+      fontSize: line.size,
+      bold: line.bold,
+      color: ink,
+      align: "center",
+      valign: "middle",
+      name: `stage-label-${c}-${i}`,
+    });
+  }
+  return nodes;
+}
+
+/**
+ * A caption under the block ending at `blockBottom`, centred on the bar at `x` — so a
+ * caption wider than the block spills equally both ways, off the LEFT of the chart for
+ * the first column and off the right for the last (21pt and 62pt on a 120pt-wide
+ * cascade). Clipped to what the chart can hold, then the centre nudged by exactly the
+ * overflow, which is the same pair of moves the gantt's last tick label uses: a caption
+ * that already fits is centred on its block as before.
+ */
+function captionBelow(d: CascadeDraw, x: number, blockBottom: number, text: string, name: string): SceneNode {
+  const { cfg, style, fs, barW, slotW } = d;
+  const boxW = barW + slotW * 0.09;
+  const lf = fs * 0.85;
+  const shown = clipToWidth(text, lf, Math.min(boxW, cfg.width));
+  const half = textWidth(shown, lf) / 2;
+  const mid = Math.min(Math.max(x + barW / 2, half), Math.max(half, cfg.width - half));
+  return {
+    kind: "text",
+    x: mid - boxW / 2,
+    y: blockBottom + 1,
+    w: boxW,
+    h: fs * 1.2,
+    text: shown,
+    fontSize: lf,
+    color: style.text,
+    align: "center",
+    valign: "top",
+    name,
+  };
+}
+
+/**
+ * The text of a remainder block, adapted to the room it has: inside it where it fits, the
+ * caption just below it where it does not, and nothing at all inside the title's band.
+ */
+function remainderLabels(
+  d: CascadeDraw,
+  c: number,
+  x: number,
+  seg: { y: number; h: number },
+  words: { caption: string; numbers: string },
+): SceneNode[] {
+  const { cfg, style, fs, barW } = d;
+  const { caption, numbers } = words;
+  const oneLine = `${caption}: ${numbers}`;
+  const ink = contrastInk(style.neutral);
+  const segY = seg.y;
+  const segH = seg.h;
+  // Labels adapt to the segment — never the other way around, and none of
+  // them is drawn inside the TITLE's band.
+  //
+  // `fitPlot` grows the plot up from its bottom edge when the frame cannot
+  // pay for its chrome, and this chart's own comment calls that overlap
+  // "ugly and honest" — the bars end up over the title. What is neither is
+  // a CAPTION there: at 18pt on a 300x60 frame three of them were drawn
+  // across the title, at nearly the title's own size, over hairline blocks
+  // a point tall. The blocks stay (they are the data); the words that
+  // would be read as the title's do not.
+  const fitsOneLine = textWidth(oneLine, fs * 0.9) <= barW - 6;
+  const clearOfTitle = segY >= titleInkBottom(cfg, style);
+  if (!clearOfTitle) return []; // nothing: the block is inside the title's band
+  if (segH >= fs * 2.9 && !fitsOneLine) {
+    // Tall enough for two lines: caption over numbers, inside.
+    return [
+      {
+        kind: "text",
+        x: x + 2,
+        y: segY + segH / 2 - fs * 1.35,
+        w: barW - 4,
+        h: fs * 1.4,
+        text: clipToWidth(caption, fs * 0.9, barW - 4),
+        fontSize: fs * 0.9,
+        color: ink,
+        align: "center",
+        valign: "middle",
+        name: `drop-label-${c}`,
+      },
+      {
+        kind: "text",
+        x: x + 2,
+        y: segY + segH / 2,
+        w: barW - 4,
+        h: fs * 1.4,
+        text: clipToWidth(numbers, fs * 0.9, barW - 4),
+        fontSize: fs * 0.9,
+        color: ink,
+        align: "center",
+        valign: "middle",
+        name: `drop-value-${c}`,
+      },
+    ];
+  }
+  const inside = (text: string, name: string): SceneNode => ({
+    kind: "text",
+    x: x + 2,
+    y: segY,
+    w: barW - 4,
+    h: segH,
+    text: clipToWidth(text, fs * 0.9, barW - 4),
+    fontSize: fs * 0.9,
+    color: ink,
+    align: "center",
+    valign: "middle",
+    name,
+  });
+  // One comfortable line, inside.
+  if (segH >= fs * 1.3 && fitsOneLine) return [inside(oneLine, `drop-label-${c}`)];
+  // Room for one line but the caption is long: numbers inside, caption just below the block.
+  if (segH >= fs * 1.3)
+    return [inside(numbers, `drop-value-${c}`), captionBelow(d, x, segY + segH, caption, `drop-label-${c}`)];
+  // Segment too thin for any text: full label below the block.
+  return [captionBelow(d, x, segY + segH, oneLine, `drop-label-${c}`)];
+}
+
+/**
+ * The remainder box of stage `c`: what the previous stage lost at this split, hanging
+ * from the bottom of the stage's bar (`h` tall, at `x`), and its caption.
+ */
+function remainderNodes(d: CascadeDraw, c: number, x: number, h: number, rem: number, prev: number, dropLabel: string) {
+  const { cfg, style, plot, barW, fmt } = d;
+  // The column is ONE bar split in two: the colored segment above is
+  // what continues, this gray segment is what stops here. They are
+  // flush, share the bar width, and their heights are exact — so the
+  // block's span is identical to the previous column's continuing
+  // segment, and a column can never outgrow what feeds it.
+  const segY = plot.y + h;
+  const segH = d.toH(rem);
+  const remPct = prev > 0 ? rem / prev : null;
+  const caption = dropLabel || cfg.labels?.other || "Other";
+  const numbers = `${formatNumber(rem, fmt)}${
+    remPct != null ? ` (${formatPercent(remPct, 1, false, cfg.numberFormat?.locale)})` : ""
+  }`;
+  const block: SceneNode = {
+    kind: "rect",
+    x,
+    y: segY,
+    w: barW,
+    h: segH,
+    fill: style.neutral,
+    stroke: style.background,
+    strokeWidth: 0.75,
+    name: `drop-${c}`,
+  };
+  return [block, ...remainderLabels(d, c, x, { y: segY, h: segH }, { caption, numbers })];
+}
 
 /**
  * Cascade / decomposition chart: each stage's bar is a subset of the
@@ -33,7 +288,6 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // value axis to show why: [0.09, 0.06, 0.03] drew its first stage, which is the
   // chart's whole reference, at 25.6pt of a 284pt plot.
   const v0 = Math.max(0, ...values) || 1;
-  const fmt = resolveFormat(values, cfg.numberFormat);
 
   const titleH = titleHeight(cfg, style);
   const hasGroups = groups.some(Boolean);
@@ -43,7 +297,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     y: titleH + groupH + (hasGroups ? 4 : 0),
     w: cfg.width - 4,
     // The last term is the OUTSIDE drop label. A block too thin for text inside
-    // it gets its caption underneath (see `outside` below), and the plot did not
+    // it gets its caption underneath (see `captionBelow`), and the plot did not
     // reserve for that — so on an ordinary 480x300 cascade the caption was drawn
     // 7.5pt into the footnote's band, dark text over dark text.
     //
@@ -70,60 +324,29 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const groupsFit = !hasGroups || plot.y >= titleH + groupH;
   const slotW = plot.w / Math.max(1, n);
   const barW = slotW * 0.91;
-  const toH = (v: number) => (v / v0) * plot.h;
+  const draw: CascadeDraw = {
+    cfg,
+    style,
+    fs,
+    plot,
+    slotW,
+    barW,
+    toH: (v) => (v / v0) * plot.h,
+    fmt: resolveFormat(values, cfg.numberFormat),
+  };
 
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
-
-  // Spanning group header bands over consecutive same-group stages.
-  if (groupsFit && hasGroups) {
-    let start = 0;
-    for (let c = 1; c <= n; c++) {
-      if (c === n || groups[c] !== groups[start]) {
-        if (groups[start]) {
-          const x1 = plot.x + slotW * start + (slotW - barW) / 2;
-          const x2 = plot.x + slotW * (c - 1) + (slotW + barW) / 2;
-          nodes.push(
-            { kind: "rect", x: x1, y: titleH, w: x2 - x1, h: fs * 1.5, fill: style.neutral, name: `group-${start}` },
-            {
-              kind: "text",
-              x: x1,
-              y: titleH,
-              w: x2 - x1,
-              h: fs * 1.5,
-              // Centred in its band, so a header wider than the stages it spans
-              // spilled out of both ends of the chart — 50pt on a 120pt-wide
-              // cascade. Clipped to the band it names; a header that fits is
-              // untouched.
-              text: clipToWidth(groups[start], fs, x2 - x1, true),
-              fontSize: fs,
-              bold: true,
-              color: contrastInk(style.neutral),
-              align: "center",
-              valign: "middle",
-              name: `group-label-${start}`,
-            },
-          );
-        }
-        start = c;
-      }
-    }
-  }
+  if (groupsFit && hasGroups) nodes.push(...groupHeaderNodes(draw, groups, titleH));
 
   const columnTop: number[] = [];
   const centers: number[] = [];
   values.forEach((v, c) => {
     const x = plot.x + slotW * c + (slotW - barW) / 2;
-    const center = x + barW / 2;
-    centers.push(center);
+    centers.push(x + barW / 2);
     columnTop.push(plot.y);
-    const h = Math.max(2, toH(v));
-    const fill = data.series[0]?.colors?.[c] ?? style.palette[c % style.palette.length];
-    const ink = contrastInk(fill);
-    nodes.push({ kind: "rect", x, y: plot.y, w: barW, h, fill, name: `stage-${c}` });
-
-    // In-bar text: stage name near the top, value + % of previous centered.
+    const h = Math.max(2, draw.toH(v));
     /**
      * KNOWN — and something a share can honestly be taken OF.
      *
@@ -139,196 +362,15 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
      */
     const known = raw[c] !== null && raw[c - 1] !== null && raw[c]! >= 0 && raw[c - 1]! >= 0;
     const pct = c > 0 && known && values[c - 1] > 0 ? values[c] / values[c - 1] : null;
-    const lines = [
-      { text: stages[c], y: plot.y + h * 0.18, bold: false, size: fs },
-      { text: formatNumber(v, fmt), y: plot.y + h * 0.5 - fs * 0.75, bold: true, size: fs * 1.05 },
-      ...(pct != null
-        ? [
-            {
-              text: `(${formatPercent(pct, 1, false, cfg.numberFormat?.locale)})`,
-              y: plot.y + h * 0.5 + fs * 0.7,
-              bold: false,
-              size: fs,
-            },
-          ]
-        : []),
-    ];
-    // The bar-height guard below is a cheap pre-filter and is NOT the test that
-    // matters: the lines sit at FRACTIONS of the bar's height, so the gap between
-    // them shrinks with the bar while their ink does not. A bar could clear the
-    // height guard and still stack its own name on its own value — four such
-    // pairs at the DEFAULT font on a 200x150 cascade. So the real check is the
-    // gap each line leaves the last one, measured rather than inferred.
-    let lastCentre = -Infinity;
-    for (const [i, line] of lines.entries()) {
-      if (h < fs * (2.2 + i * 1.4)) break; // bar too short for more lines
-      // Both are centred in a `fs * 1.4` box, so their centres carry the spacing.
-      const centre = line.y + fs * 0.7;
-      if (centre - lastCentre < line.size * 1.05) break;
-      lastCentre = centre;
-      nodes.push({
-        kind: "text",
-        x: x + 2,
-        y: line.y,
-        w: barW - 4,
-        h: fs * 1.4,
-        // Centred in the bar, so a stage name wider than its own bar spills out
-        // of both sides — off the left of the chart for the first stage, 21pt on
-        // a 120pt-wide cascade. Clipped to the bar it labels.
-        text: clipToWidth(line.text, line.size, barW - 4, line.bold),
-        fontSize: line.size,
-        bold: line.bold,
-        color: ink,
-        align: "center",
-        valign: "middle",
-        name: `stage-label-${c}-${i}`,
-      });
-    }
+    nodes.push(...stageNodes(draw, c, stages[c], v, x, h, pct));
 
     // Remainder box: what the previous stage lost at this split.
     // `known`, or the remainder is invented: with a blank stage clamped to 0 the
     // subtraction said the whole of the previous stage was lost and captioned it
     // "Other: 1,000 (100.0%)". If we do not know this stage, we do not know what
     // stopped here.
-    if (c > 0 && known) {
-      const rem = Math.max(0, values[c - 1] - v);
-      if (rem > 0) {
-        // The column is ONE bar split in two: the colored segment above is
-        // what continues, this gray segment is what stops here. They are
-        // flush, share the bar width, and their heights are exact — so the
-        // block's span is identical to the previous column's continuing
-        // segment, and a column can never outgrow what feeds it.
-        const segY = plot.y + h;
-        const segH = toH(rem);
-        const remPct = values[c - 1] > 0 ? rem / values[c - 1] : null;
-        const caption = dropLabels[c] || cfg.labels?.other || "Other";
-        const numbers = `${formatNumber(rem, fmt)}${
-          remPct != null ? ` (${formatPercent(remPct, 1, false, cfg.numberFormat?.locale)})` : ""
-        }`;
-        const oneLine = `${caption}: ${numbers}`;
-        const ink = contrastInk(style.neutral);
-        nodes.push({
-          kind: "rect",
-          x,
-          y: segY,
-          w: barW,
-          h: segH,
-          fill: style.neutral,
-          stroke: style.background,
-          strokeWidth: 0.75,
-          name: `drop-${c}`,
-        });
-        // Labels adapt to the segment — never the other way around, and none of
-        // them is drawn inside the TITLE's band.
-        //
-        // `fitPlot` grows the plot up from its bottom edge when the frame cannot
-        // pay for its chrome, and this chart's own comment calls that overlap
-        // "ugly and honest" — the bars end up over the title. What is neither is
-        // a CAPTION there: at 18pt on a 300x60 frame three of them were drawn
-        // across the title, at nearly the title's own size, over hairline blocks
-        // a point tall. The blocks stay (they are the data); the words that
-        // would be read as the title's do not.
-        const fitsOneLine = textWidth(oneLine, fs * 0.9) <= barW - 6;
-        const clearOfTitle = segY >= titleInkBottom(cfg, style);
-        // A label under the block, centred on it — so a caption wider than the
-        // block spills equally both ways, off the LEFT of the chart for the
-        // first column and off the right for the last (21pt and 62pt on a
-        // 120pt-wide cascade). Clipped to what the chart can hold, then the
-        // centre nudged by exactly the overflow, which is the same pair of
-        // moves the gantt's last tick label uses: a caption that already fits
-        // is centred on its block as before.
-        const outside = (text: string, name: string): SceneNode => {
-          const boxW = barW + slotW * 0.09;
-          const lf = fs * 0.85;
-          const shown = clipToWidth(text, lf, Math.min(boxW, cfg.width));
-          const half = textWidth(shown, lf) / 2;
-          const mid = Math.min(Math.max(x + barW / 2, half), Math.max(half, cfg.width - half));
-          return {
-            kind: "text",
-            x: mid - boxW / 2,
-            y: segY + segH + 1,
-            w: boxW,
-            h: fs * 1.2,
-            text: shown,
-            fontSize: lf,
-            color: style.text,
-            align: "center",
-            valign: "top",
-            name,
-          };
-        };
-        if (!clearOfTitle) {
-          // nothing: the block is inside the title's band
-        } else if (segH >= fs * 2.9 && !fitsOneLine) {
-          // Tall enough for two lines: caption over numbers, inside.
-          nodes.push(
-            {
-              kind: "text",
-              x: x + 2,
-              y: segY + segH / 2 - fs * 1.35,
-              w: barW - 4,
-              h: fs * 1.4,
-              text: clipToWidth(caption, fs * 0.9, barW - 4),
-              fontSize: fs * 0.9,
-              color: ink,
-              align: "center",
-              valign: "middle",
-              name: `drop-label-${c}`,
-            },
-            {
-              kind: "text",
-              x: x + 2,
-              y: segY + segH / 2,
-              w: barW - 4,
-              h: fs * 1.4,
-              text: clipToWidth(numbers, fs * 0.9, barW - 4),
-              fontSize: fs * 0.9,
-              color: ink,
-              align: "center",
-              valign: "middle",
-              name: `drop-value-${c}`,
-            },
-          );
-        } else if (segH >= fs * 1.3 && fitsOneLine) {
-          // One comfortable line, inside.
-          nodes.push({
-            kind: "text",
-            x: x + 2,
-            y: segY,
-            w: barW - 4,
-            h: segH,
-            text: clipToWidth(oneLine, fs * 0.9, barW - 4),
-            fontSize: fs * 0.9,
-            color: ink,
-            align: "center",
-            valign: "middle",
-            name: `drop-label-${c}`,
-          });
-        } else if (segH >= fs * 1.3) {
-          // Room for one line but the caption is long: numbers inside,
-          // caption just below the block.
-          nodes.push(
-            {
-              kind: "text",
-              x: x + 2,
-              y: segY,
-              w: barW - 4,
-              h: segH,
-              text: clipToWidth(numbers, fs * 0.9, barW - 4),
-              fontSize: fs * 0.9,
-              color: ink,
-              align: "center",
-              valign: "middle",
-              name: `drop-value-${c}`,
-            },
-            outside(caption, `drop-label-${c}`),
-          );
-        } else {
-          // Segment too thin for any text: full label below the block.
-          nodes.push(outside(oneLine, `drop-label-${c}`));
-        }
-      }
-    }
+    const rem = c > 0 && known ? Math.max(0, values[c - 1] - v) : 0;
+    if (rem > 0) nodes.push(...remainderNodes(draw, c, x, h, rem, values[c - 1], dropLabels[c]));
   });
 
   return {
