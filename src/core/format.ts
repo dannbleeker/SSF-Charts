@@ -650,7 +650,10 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   const month = iso ? Number(iso[2]) : null;
   if (month != null && (month < 1 || month > 12)) return null;
   const ms = iso
-    ? Date.UTC(Number(iso[1]), Number(iso[2]) - 1, iso[3] ? Number(iso[3]) : 1)
+    ? // `setUTCFullYear`, not `Date.UTC`: that reads a year of 0 to 99 as 1900 to 1999, so
+      // the four digits `0001-01-01` (which `dataToSheet` writes for epoch day
+      // -719162) came back as 1901-01-01. A four-digit year is read as written.
+      new Date(0).setUTCFullYear(Number(iso[1]), Number(iso[2]) - 1, iso[3] ? Number(iso[3]) : 1)
     : // Everything else ("Jan 2026", "Mon 5 Jan") still needs the UTC anchor
       // to avoid the same local-timezone drift.
       Date.parse(`${t} UTC`);

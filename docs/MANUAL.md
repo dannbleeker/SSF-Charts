@@ -258,7 +258,7 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
     day-first reading is never "the only one": `15/01/26` could also be 26
     January 2015, so it needs the locale too.
 
-  A year first (`2026/01/15`, `2026-1-5`) has one reading and is always fine. A
+  A year first (`2026/01/15`, `2026-1-5`) has one reading and is always fine. A year written with four digits is read as written, so `0001-01-01` is year 1 and not 1901; only a two-digit year follows the pivot above. A
   day that does not exist in its month (`04/31/2026`, `2026-02-30`, `2026-2-30`,
   `Feb 29 2023`) reads as empty rather than being moved into the next month. Digits alone are a date only when they carry a year in full or all
   three parts: `1/2`, `1:100` and `5 12` are not dates, and read as empty.
