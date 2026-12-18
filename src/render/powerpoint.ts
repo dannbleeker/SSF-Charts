@@ -778,6 +778,21 @@ export let lastLateSyncOwner: string | null = null;
 let activeRun: string | null = null;
 
 /**
+ * Make `runId` the run that owns the host calls issued from now on, and hand
+ * back the function that restores the run that owned them before. Restored
+ * rather than nulled: a run that stomped an outer owner would recreate the very
+ * bug `lastLateSyncOwner` exists to fix. A function, not a wrapper around the
+ * run, so entering a run adds no await to it.
+ */
+export function enterActiveRun(runId: string): () => void {
+  const outerRun = activeRun;
+  activeRun = runId;
+  return () => {
+    activeRun = outerRun;
+  };
+}
+
+/**
  * The last bounded call the host actually ANSWERED, and when it finished.
  *
  * Every draw stall this project has recorded — thirteen of them, across seven
@@ -5241,6 +5256,11 @@ type SlideThunk = () => PowerPoint.Slide;
  */
 let lastAddsLost = 0;
 
+/** Forget the previous run's confirmed losses; see above. */
+export function resetAddsLost(): void {
+  lastAddsLost = 0;
+}
+
 /**
  * How many retry rounds `addSlides` gets after the initial add.
  *
@@ -6687,7 +6707,7 @@ export async function insertDemoDeck(
   // Reset the module-scope lost-adds counter at the start of every run, so
   // `addsLostAtCommit` below reports only THIS run's confirmed losses, not a
   // stale accumulation from an earlier insertDemoDeck call.
-  lastAddsLost = 0;
+  resetAddsLost();
   // Stamped into every slot tag this run writes, so the settled repair pass at
   // the end can tell this run's slides from an earlier run's sitting in the
   // same deck — see `SlideSnapshot.run`.
@@ -6696,16 +6716,15 @@ export async function insertDemoDeck(
   // stalled call cannot be read as this host drowning — see lastLateSyncOwner.
   // Restored rather than nulled: nothing else sets it today, but a run that
   // stomped an outer owner would recreate the very bug this fixes.
-  const outerRun = activeRun;
-  activeRun = runId;
+  const leaveRun = enterActiveRun(runId);
   try {
     return await runDemoDeck(items, onProgress, runOpts, runId);
   } finally {
-    activeRun = outerRun;
+    leaveRun();
   }
 }
 
-/** The run itself. Split out only so `activeRun` has a scope to be restored in. */
+/** The run itself. Split out only so the active run has a scope to be restored in. */
 async function runDemoDeck(
   items: DemoItem[],
   onProgress: ((done: number, total: number) => void) | undefined,
@@ -7679,12 +7698,7 @@ export function _setBlankReReadDelayForTest(ms: number): void {
  * exactly as unevidenced as a cost kept on one. This wants a pair of rounds at
  * `SETTLE_MS = 0`, not an edit made while reading a GitHub thread.
  */
-let SETTLE_MS = 1_000;
-
-/** Test-only: a suite cannot spend a real second per structural change. */
-export function _setSettleDelayForTest(ms: number): void {
-  SETTLE_MS = ms;
-}
+const SETTLE_MS = 1_000;
 
 /** Leave the host alone for a moment. See `SETTLE_MS`. */
 function settle(): Promise<void> {
@@ -13774,11 +13788,6 @@ export function isGroupReadRefusal(text: string): boolean {
  */
 export function _setGroupReadRefusedForTest(): void {
   groupReadRefused = true;
-}
-
-/** Test seam: forget the refusal, so a case can exercise both sides. */
-export function _resetGroupReadRefusedForTest(): void {
-  groupReadRefused = false;
 }
 
 /** Whether the group read has been refused this session. Exported for tests. */
