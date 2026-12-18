@@ -6856,7 +6856,7 @@ describe("the in-place applier and the adders it mirrors", () => {
   const source = sourceDeclaring(/function applyNodeInPlace\(/, "src/render");
   const body = (start: RegExp): string => {
     const at = source.search(start);
-    expect(at, `could not find ${start} in powerpoint.ts`).toBeGreaterThan(-1);
+    expect(at, `could not find ${start} in the renderer`).toBeGreaterThan(-1);
     const rest = source.slice(at + 1);
     const end = rest.search(/\n(?:export )?(?:async )?function /);
     return rest.slice(0, end === -1 ? undefined : end);
@@ -6873,8 +6873,8 @@ describe("the in-place applier and the adders it mirrors", () => {
   // to count what it sends. The end pattern below already allowed for it; the
   // start did not, and the whole suite failed to LOAD rather than to assert.
   const applier = writes(body(/\n(?:export )?function applyNodeInPlace\(/));
-  const rectCase = writes(body(/\nfunction addNode\(/).split('case "line"')[0]);
-  const textAdder = writes(body(/\nfunction addText\(/));
+  const rectCase = writes(body(/\n(?:export )?function addNode\(/).split('case "line"')[0]);
+  const textAdder = writes(body(/\n(?:export )?function addText\(/));
 
   it("writes everything the rect adder writes", () => {
     const missing = [...rectCase].filter((p) => !applier.has(p));
