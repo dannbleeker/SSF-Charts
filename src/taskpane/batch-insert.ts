@@ -21,7 +21,7 @@ import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placeme
  */
 
 /** What one Insert batch did, counted — everything its single note reports. */
-export interface BatchOutcome {
+interface BatchOutcome {
   /** Charts that reached the deck. */
   landed: number;
   /** Of those, the ones that went on the user's own slide because no slide could be added. */

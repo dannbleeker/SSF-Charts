@@ -18,7 +18,7 @@ const redoStack: string[] = [];
  * it by position.
  *
  * It used to be the cells alone, and `seriesColors`/`seriesMeta` are kept in
- * step only by the `onStructure` handler below, which fires on the EDIT and has
+ * step only by the `onStructure` handler in `sheet-history.ts`, which fires on the EDIT and has
  * no inverse. So undo rewound the grid and left the side-channels spliced: take
  * a three-series combo, delete the middle row, press Ctrl+Z, and the row comes
  * back wearing the colour and the combo type of the series that followed it —

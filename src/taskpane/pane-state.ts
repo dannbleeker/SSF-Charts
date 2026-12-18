@@ -437,7 +437,7 @@ export function asArray<T>(v: unknown): T[] {
  * pushed the kind's default labels onto a slide that had not asked for them.
  * An empty list is NOT repaired here: `currentConfig` carries it, see there.
  */
-export function labelContentList(v: unknown): string[] {
+function labelContentList(v: unknown): string[] {
   return typeof v === "string" ? [v] : asArray<string>(v);
 }
 
@@ -447,7 +447,7 @@ export function labelContentList(v: unknown): string[] {
  * reading of `decorations.valueLines` — the engine's own (`cleanDecorations` in
  * `core/chart.ts`) is private to it, so the two rules are kept in step by hand.
  */
-export function objectList<T>(v: unknown): T[] {
+function objectList<T>(v: unknown): T[] {
   return Array.isArray(v) ? (v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) as T[]) : [];
 }
 
@@ -466,7 +466,7 @@ export function objectList<T>(v: unknown): T[] {
  * JSON box all come through here. An entry that is not an object is dropped, a
  * list with none left is dropped, and a list that was fine is left as it was.
  */
-export function ingestDecorations(raw: Partial<Decorations> | undefined): Partial<Decorations> {
+function ingestDecorations(raw: Partial<Decorations> | undefined): Partial<Decorations> {
   const out = { ...raw };
   const lines: unknown = out.valueLines;
   if (lines !== undefined) {

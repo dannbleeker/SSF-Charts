@@ -37,7 +37,7 @@ function boxValue(typed: string): string {
   return typed.trim() !== "" && Number.isFinite(n) ? String(n) : typed;
 }
 
-export type NumberBoxKey = "scaleMin" | "scaleMax" | "breakFrom" | "breakTo";
+type NumberBoxKey = "scaleMin" | "scaleMax" | "breakFrom" | "breakTo";
 
 /**
  * One label holding two text boxes that each take a number — Axis scale min and

@@ -23,7 +23,7 @@
  * see. Nothing here may import `./app`, and neither may `harness-ui.ts`.
  *
  * ── WHAT DID NOT MOVE ───────────────────────────────────────────────────────
- * `guard()` stayed in `app.ts`. It is the pane's action wrapper — it disables
+ * `guard()` stayed in `action-guard.ts`. It is the pane's action wrapper — it disables
  * buttons, counts host work and runs the insert — and it USES the strip rather
  * than being part of it. Everything below is DOM plus the decisions about what
  * the DOM is allowed to say.
