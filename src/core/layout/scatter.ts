@@ -8,6 +8,7 @@ import {
   formatP,
   histogramBins,
   niceTicks,
+  tickStepFloor,
   polyTrend,
   resolveFormat,
   resolveAxisFormat,
@@ -63,7 +64,7 @@ export function spreadCap(cfg: ChartConfig): { axis: "x" | "y"; limit: number } 
   // disclosed number matches what the viewer sees. (This used to force a zero
   // baseline of its own, which — once the plot became data-driven — let the cap
   // exceed the whole visible range on a tight cluster.)
-  const ticks = niceTicks(...scatterDomain(cfg, axis), 5);
+  const ticks = niceTicks(...scatterDomain(cfg, axis), 5, tickStepFloor(cfg.numberFormat));
   const range = ticks[ticks.length - 1] - ticks[0];
   if (!(range > 0)) return null;
   const limit = cfg.scatter?.spreadLimit ?? range * 0.02;
@@ -895,8 +896,8 @@ function scatterFrame(
   // Asked HERE, before the plot, because the y axis's gutter is sized from the
   // labels these ticks print: `scatterDomain` reads the config alone, so the ticks
   // are known before any plot is.
-  const xTicks = niceTicks(...scatterDomain(cfg, "x"), 5);
-  const yTicks = niceTicks(...scatterDomain(cfg, "y"), 5);
+  const xTicks = niceTicks(...scatterDomain(cfg, "x"), 5, tickStepFloor(cfg.numberFormat));
+  const yTicks = niceTicks(...scatterDomain(cfg, "y"), 5, tickStepFloor(cfg.numberFormat));
   const xFmt = resolveAxisFormat(xTicks, cfg.numberFormat);
   const yFmt = resolveAxisFormat(yTicks, cfg.numberFormat);
   const axisW = yAxisColumn(yTicks, yFmt, fs, cfg.width);

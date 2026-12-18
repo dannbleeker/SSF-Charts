@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { formatNumber, niceTicks, resolveFormat } from "../format";
+import { formatNumber, niceTicks, resolveFormat, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { legendRow, type LayoutResult, type LegendEntry } from "./column";
 import {
@@ -435,7 +435,7 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
   // chart has its guard; a floor of 1 on top forced every chart whose data is
   // BELOW 1 onto a 0..1 axis. Shares and rates typed as 0.08 drew their longest
   // bar at 22pt where the same numbers as 8 drew 149 — the unit set the picture.
-  const ticks = niceTicks(0, Math.max(0, ...sums), 4);
+  const ticks = niceTicks(0, Math.max(0, ...sums), 4, tickStepFloor(cfg.numberFormat));
   const max = ticks[ticks.length - 1];
   const fmt = resolveFormat(all, cfg.numberFormat);
   const qOf = (v: number) => (Math.abs(v) / max) * halfW;

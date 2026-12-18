@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
-import { formatNumber, resolveFormat } from "../format";
+import { formatNumber, resolveFormat, tickStepFloor } from "../format";
 import { maxOf, minOf } from "../agg";
 import { seriesColor } from "../style";
 import { lerpColor } from "../color";
@@ -272,7 +272,7 @@ function boxplotBoxes(cfg: ChartConfig): {
 function boxplotScaleOf(cfg: ChartConfig, drawn: readonly number[]): (frame: Frame) => ValueScale {
   const lo = drawn.length ? minOf(drawn) : 0;
   const hi = drawn.length ? maxOf(drawn) : 1;
-  return (f) => valueScale(f, lo, hi, cfg.scale, undefined, undefined, false);
+  return (f) => valueScale(f, lo, hi, cfg.scale, undefined, undefined, false, tickStepFloor(cfg.numberFormat));
 }
 
 /** The plane the boxes are drawn on: which way the value axis runs, the plot rectangle, and the value → coordinate map. */

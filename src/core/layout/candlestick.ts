@@ -1,5 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { type SceneNode } from "../scene";
+import { tickStepFloor } from "../format";
 import { chromeNodes, computeFrame, valueScale, type Frame } from "./frame";
 import type { LayoutResult } from "./column";
 
@@ -25,7 +26,8 @@ export function layoutCandlestick(cfg: ChartConfig, style: ChartStyle, decor: De
   const dataMax = Math.max(...(all.length ? all : [1]));
   // A function of the frame, because the value-axis column is sized from the ticks
   // it prints (see `computeFrame`). No forced zero: OHLC prices rarely include 0.
-  const scaleOf = (f: Frame) => valueScale(f, dataMin, dataMax, cfg.scale, undefined, undefined, false);
+  const scaleOf = (f: Frame) =>
+    valueScale(f, dataMin, dataMax, cfg.scale, undefined, undefined, false, tickStepFloor(cfg.numberFormat));
   const { frame } = computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf);
   const scale = scaleOf(frame);
   const slotLen = frame.w / Math.max(1, n);

@@ -397,6 +397,9 @@ export function valueScale(
   // 0 into the range squashes the data into the top of the plot — those callers
   // pass zeroFloor:false to keep the domain data-driven. cfg.scale still overrides.
   zeroFloor = true,
+  // The finest tick step the chart's authored decimals can show (`tickStepFloor`),
+  // so a fixed `decimals: 0` never gets two gridlines with one label.
+  minStep?: number,
 ): ValueScale {
   /**
    * DECLARED HERE, above both branches, because it was written for one of them
@@ -444,7 +447,7 @@ export function valueScale(
   const autoHi = zeroFloor ? Math.max(0, dataMax) : dataMax;
   const lo = override?.min ?? autoLo;
   const hi = override?.max ?? autoHi;
-  let ticks = niceTicks(lo, hi, 5).filter(
+  let ticks = niceTicks(lo, hi, 5, minStep).filter(
     (t) => (override?.min == null || t >= override.min - 1e-9) && (override?.max == null || t <= override.max + 1e-9),
   );
   let min = override?.min ?? ticks[0];
@@ -457,7 +460,7 @@ export function valueScale(
   // non-finite scale; repair an unusable one the same way, by falling back to the
   // range the data itself asks for.
   if (!(max > min)) {
-    ticks = niceTicks(autoLo, autoHi, 5);
+    ticks = niceTicks(autoLo, autoHi, 5, minStep);
     min = ticks[0];
     max = ticks[ticks.length - 1];
   }

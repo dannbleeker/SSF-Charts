@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
-import { authoredDecimals, formatNumber, niceTicks, resolveFormat, segmentLabel } from "../format";
+import { authoredDecimals, formatNumber, niceTicks, resolveFormat, segmentLabel, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import {
   baselineNode,
@@ -220,8 +220,14 @@ function columnDomain(cfg: ChartConfig, shape: ColumnShape, allValues: number[])
   return { dataMin: minOf(allValues, 0), dataMax: maxOf(allValues, 0) };
 }
 
+/** `tickStepFloor` for an axis whose ticks are fractions printed as percent: a hundredth of it. */
+const percentStepFloor = (fmt?: ChartConfig["numberFormat"]): number | undefined => {
+  const f = tickStepFloor(fmt);
+  return f === undefined ? undefined : f / 100;
+};
+
 /** A 100% chart's value scale, as a function of the frame (see `columnScaleOf`). */
-function percentScaleOf(shape: ColumnShape): (f: Frame) => ValueScale {
+function percentScaleOf(shape: ColumnShape, numberFormat?: ChartConfig["numberFormat"]): (f: Frame) => ValueScale {
   const { posTotals, negTotals, denominators } = shape;
   // 100% charts: negatives are shares below the zero line. The axis drops to
   // the most-negative column share (0 when all data is positive → unchanged).
@@ -243,7 +249,9 @@ function percentScaleOf(shape: ColumnShape): (f: Frame) => ValueScale {
     // canvas, with its label sitting on the category row.
     ticks:
       pctNegMin < 0 || pctPosMax > 1
-        ? niceTicks(pctNegMin, pctPosMax, 5).filter((t) => t >= pctNegMin - 1e-9 && t <= pctPosMax + 1e-9)
+        ? niceTicks(pctNegMin, pctPosMax, 5, percentStepFloor(numberFormat)).filter(
+            (t) => t >= pctNegMin - 1e-9 && t <= pctPosMax + 1e-9,
+          )
         : [0, 0.25, 0.5, 0.75, 1],
     toY: (v: number) => f.y + f.h - ((v - pctNegMin) / (pctPosMax - pctNegMin)) * f.h,
   });
@@ -257,7 +265,7 @@ function percentScaleOf(shape: ColumnShape): (f: Frame) => ValueScale {
  * on both.
  */
 function columnScaleOf(cfg: ChartConfig, shape: ColumnShape): (f: Frame) => ValueScale {
-  if (shape.pct) return percentScaleOf(shape);
+  if (shape.pct) return percentScaleOf(shape, cfg.numberFormat);
   const { stacked, H } = shape;
   const allValues = cfg.data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
   const logOn = !stacked && !H && !!cfg.logScale;
@@ -270,6 +278,8 @@ function columnScaleOf(cfg: ChartConfig, shape: ColumnShape): (f: Frame) => Valu
       cfg.scale,
       H ? undefined : cfg.axisBreak,
       logOn,
+      undefined,
+      tickStepFloor(cfg.numberFormat),
     );
 }
 

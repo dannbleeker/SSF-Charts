@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { formatNumber, resolveFormat } from "../format";
+import { formatNumber, resolveFormat, tickStepFloor } from "../format";
 import { maxOf, minOf } from "../agg";
 import { seriesColor } from "../style";
 import {
@@ -413,7 +413,17 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
 
   // A function of the frame, because the value-axis column is sized from the ticks
   // it prints (see `computeFrame`).
-  const scaleOf = (f: Frame) => valueScale(f, lo, hi, cfg.scale, H ? undefined : cfg.axisBreak);
+  const scaleOf = (f: Frame) =>
+    valueScale(
+      f,
+      lo,
+      hi,
+      cfg.scale,
+      H ? undefined : cfg.axisBreak,
+      undefined,
+      undefined,
+      tickStepFloor(cfg.numberFormat),
+    );
   const frame = H
     ? computeFrameHorizontal(cfg, style, { ...decor, seriesLabels: false })
     : computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf).frame;

@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { type SceneNode } from "../scene";
-import { resolveFormat } from "../format";
+import { resolveFormat, tickStepFloor } from "../format";
 import { maxOf, minOf } from "../agg";
 import { seriesColor } from "../style";
 import { lerpColor } from "../color";
@@ -48,7 +48,8 @@ export function layoutViolin(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   // A function of the frame, because the value-axis column is sized from the ticks
   // it prints (see `computeFrame`). No forced zero: a distribution's domain is its
   // data range.
-  const scaleOf = (f: Frame) => valueScale(f, dataMin, dataMax, cfg.scale, undefined, undefined, false);
+  const scaleOf = (f: Frame) =>
+    valueScale(f, dataMin, dataMax, cfg.scale, undefined, undefined, false, tickStepFloor(cfg.numberFormat));
   const { frame } = computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf);
   const scale = scaleOf(frame);
   const slotLen = frame.w / Math.max(1, n);

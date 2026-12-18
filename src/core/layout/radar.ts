@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { polar, textWidth, type SceneNode } from "../scene";
-import { formatNumber, niceTicks, resolveAxisFormat } from "../format";
+import { formatNumber, niceTicks, resolveAxisFormat, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { bandFontSize, fitPlot, footnoteH, legendRowCount, titleHeight, titleNode } from "./frame";
 import { legendRow, type LayoutResult, type LegendEntry } from "./column";
@@ -243,7 +243,12 @@ function radarScale(cfg: ChartConfig, r: number, stacked: boolean): RadarScale {
   // stacks the positive parts (`columnPositiveTotal`), so its floor stays 0.
   const tickMax = stacked ? Math.max(0, ...spokeSum) : maxOf(all, 0);
   const tickMin = stacked ? 0 : minOf(all, 0);
-  const rawTicks = niceTicks(Math.min(0, cfg.scale?.min ?? tickMin), cfg.scale?.max ?? tickMax, 4);
+  const rawTicks = niceTicks(
+    Math.min(0, cfg.scale?.min ?? tickMin),
+    cfg.scale?.max ?? tickMax,
+    4,
+    tickStepFloor(cfg.numberFormat),
+  );
   const min = cfg.scale?.min ?? rawTicks[0];
   const max = cfg.scale?.max ?? rawTicks[rawTicks.length - 1];
   // Clamp to the RESOLVED domain, as valueScale does. niceTicks rounds outward
@@ -623,7 +628,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // Scale reaches the per-category stack sums (a single series is its own sum).
   const catSum = data.categories.map((_, c) => columnPositiveTotal(data.series, c));
   // No floor of 1 — see the radar web above: it only clamped data below 1.
-  const rawTicks = niceTicks(0, cfg.scale?.max ?? Math.max(0, ...catSum), 4);
+  const rawTicks = niceTicks(0, cfg.scale?.max ?? Math.max(0, ...catSum), 4, tickStepFloor(cfg.numberFormat));
   const max = cfg.scale?.max ?? rawTicks[rawTicks.length - 1];
   // Same clamp as the radar web above: a pinned scale.max must not leave rings
   // outside the outer radius.

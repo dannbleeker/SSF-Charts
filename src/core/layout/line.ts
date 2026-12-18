@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartData, ChartStyle, Decorations, NumberFormat } from "../types";
 import { maxOf, minOf } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
-import { formatNumber, forwardDays, resolveFormat, segmentLabel } from "../format";
+import { formatNumber, forwardDays, resolveFormat, segmentLabel, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { lerpColor } from "../color";
 import { clipToWidth } from "../elements";
@@ -130,7 +130,7 @@ function lineScaleOf(
   logOn: boolean,
 ): (frame: Frame) => ValueScale {
   const lo = logOn ? logFloor(all, dataMin) : dataMin;
-  return (f) => valueScale(f, lo, dataMax, cfg.scale, undefined, logOn);
+  return (f) => valueScale(f, lo, dataMax, cfg.scale, undefined, logOn, undefined, tickStepFloor(cfg.numberFormat));
 }
 
 /** The label of an upright line point: above its mark, never above the canvas. */
@@ -642,7 +642,16 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const fs = style.fontSize;
 
   const frame = computeFrameHorizontal(drawn, style, decor);
-  const scale = valueScale(frame, dataMin, dataMax, cfg.scale);
+  const scale = valueScale(
+    frame,
+    dataMin,
+    dataMax,
+    cfg.scale,
+    undefined,
+    undefined,
+    undefined,
+    tickStepFloor(cfg.numberFormat),
+  );
   // Clamped like `scale.toY` is — see the note on the same map in column.ts. A
   // manual scale narrower than the data extrapolated off the slide here too.
   const toX = (v: number) =>

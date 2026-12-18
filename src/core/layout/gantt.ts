@@ -8,6 +8,7 @@ import {
   formatNumber,
   monthStarts,
   niceTicks,
+  tickStepFloor,
   resolveFormat,
   resolveAxisFormat,
   weekStarts,
@@ -530,7 +531,7 @@ function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
     ? weeks
       ? weekStarts(lo - 7, hi + 7)
       : monthStarts(lo - 31, hi + 31, years ? 12 : quarters ? 3 : 1)
-    : niceTicks(lo, hi, 6);
+    : niceTicks(lo, hi, 6, tickStepFloor(cfg.numberFormat));
   const t0 = dates ? Math.min(lo, ticks[0] ?? lo) : ticks[0];
   const t1 = dates ? Math.max(hi, ticks[ticks.length - 1] ?? hi) : ticks[ticks.length - 1];
   return { dates, lo, hi, weeks, quarters, years, ticks, t0, t1 };

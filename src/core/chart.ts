@@ -24,7 +24,7 @@ import { layoutCandlestick } from "./layout/candlestick";
 import { MIN_LABEL_FS, footnoteNode, hundredPercentTotal, titleHeight, titleNode } from "./layout/frame";
 import { bandNodes, decorationNodes } from "./decor";
 import { resolveLabelCollisions, unplaceableComboLabels, tickLabelsUnderPointLabels } from "./collide";
-import { formatNumber, niceTicks, parseDateToken, resolveFormat, GANTT_DATE_ROW } from "./format";
+import { formatNumber, niceTicks, parseDateToken, resolveFormat, tickStepFloor, GANTT_DATE_ROW } from "./format";
 import type { SceneNode } from "./scene";
 import { clipTextToFrame, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
@@ -1418,7 +1418,7 @@ function widenScaleForMarks(
   if (!(errors || targets) || (cfg.scale?.max != null && cfg.scale?.min != null)) return cfg;
   const ext = drawnExtent(cfg, errors, targets);
   if (!ext) return cfg;
-  const ticks = niceTicks(ext.min, ext.max, 5);
+  const ticks = niceTicks(ext.min, ext.max, 5, tickStepFloor(cfg.numberFormat));
   return {
     ...cfg,
     scale: { ...cfg.scale, min: cfg.scale?.min ?? ticks[0], max: cfg.scale?.max ?? ticks[ticks.length - 1] },

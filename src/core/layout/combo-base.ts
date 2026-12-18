@@ -3,7 +3,7 @@
  * lines share, and the base laid out from them. Split out of `column-combo.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
-import { niceTicks } from "../format";
+import { niceTicks, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { maxOf, minOf } from "../agg";
 import { layoutWaterfall, detailParents } from "./waterfall";
@@ -93,6 +93,7 @@ function waterfallScale(
   p: Pick<ComboPlan, "secondary" | "independent" | "lineMin" | "lineMax">,
 ): ChartConfig["scale"] {
   const { lineMin, lineMax } = p;
+  const minStep = tickStepFloor(cfg.numberFormat);
   // Waterfall columns reach their running cumulative total, not the per-category
   // positive sum, so `stackMax` understates them; track the cumulative peak so a
   // shared-axis line taller than it isn't clipped off the top of the plot.
@@ -112,11 +113,12 @@ function waterfallScale(
   // fires with a line that actually reaches past the waterfall, so the range is
   // never empty, and a line below 1 is stretched to its own top, not to 1.
   if (overflow && underflow) {
-    const t = niceTicks(Math.min(lineMin, wf.min), Math.max(lineMax, wf.max));
+    const t = niceTicks(Math.min(lineMin, wf.min), Math.max(lineMax, wf.max), 5, minStep);
     return { ...cfg.scale, min: t[0], max: t[t.length - 1] };
   }
-  if (overflow) return { ...cfg.scale, max: niceTicks(0, Math.max(lineMax, wf.max)).pop() };
-  if (underflow) return { ...cfg.scale, min: niceTicks(Math.min(lineMin, wf.min), Math.max(lineMax, wf.max))[0] };
+  if (overflow) return { ...cfg.scale, max: niceTicks(0, Math.max(lineMax, wf.max), 5, minStep).pop() };
+  if (underflow)
+    return { ...cfg.scale, min: niceTicks(Math.min(lineMin, wf.min), Math.max(lineMax, wf.max), 5, minStep)[0] };
   return cfg.scale;
 }
 
@@ -160,7 +162,10 @@ function comboColumnConfig(
   // tall where the same numbers x100 drew 91pt, and a secondary strip read 0.0 / 0.5 /
   // 1.0 against 0 / 40 / 60. The unit set the picture. butterfly, radar and cascade
   // lost the same floor in 47aa582.
-  const sharedFloor = lineMin < colMin ? niceTicks(lineMin, Math.max(stackMax, lineMax))[0] : undefined;
+  const sharedFloor =
+    lineMin < colMin
+      ? niceTicks(lineMin, Math.max(stackMax, lineMax), 5, tickStepFloor(cfg.numberFormat))[0]
+      : undefined;
   return {
     ...cfg,
     kind: columnsKind,
@@ -177,7 +182,7 @@ function comboColumnConfig(
               : {
                   ...cfg.scale,
                   min: cfg.scale?.min ?? sharedFloor,
-                  max: niceTicks(0, Math.max(stackMax, lineMax)).pop(),
+                  max: niceTicks(0, Math.max(stackMax, lineMax), 5, tickStepFloor(cfg.numberFormat)).pop(),
                 },
   };
 }

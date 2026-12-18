@@ -302,7 +302,23 @@ export function shareDecimals(fraction: number, decimals = 0, below = ROUNDS_TO_
 /** More gridlines than any axis can show. A ceiling, not a target. */
 const MAX_TICKS = 1000;
 
-export function niceTicks(min: number, max: number, count = 5): number[] {
+/**
+ * The finest tick step an AUTHORED decimals count can show: ticks `step` apart
+ * print as distinct labels only when `step` is at least one unit of the last
+ * printed digit. Undefined on "auto", where `resolveAxisFormat` widens the
+ * decimals to fit the step instead. Pass it as `niceTicks`'s `minStep`.
+ *
+ * `decimals: 0` on y = 0.5, 1, 1.5, 2.5 gave steps of 0.5 and the labels
+ * "1, 1, 2, 2, 3"; a clustered chart of 0.2..1.1 gave "0, 1, 1, 2". An author who
+ * fixes the decimals has said how precise the axis reads, so the axis takes
+ * the coarser step rather than print two gridlines with one name.
+ */
+export function tickStepFloor(fmt?: Partial<NumberFormat> | null): number | undefined {
+  const d = authoredDecimals(fmt);
+  return d === undefined ? undefined : Math.pow(10, -d);
+}
+
+export function niceTicks(min: number, max: number, count = 5, minStep?: number): number[] {
   // A non-finite bound (from a NaN in the data extent) or an inverted range
   // (a reversed manual scale.min>max) makes `Math.log10(span)` NaN and turns
   // every tick into NaN — invisible geometry for the whole value axis. Repair
@@ -319,7 +335,11 @@ export function niceTicks(min: number, max: number, count = 5): number[] {
   const rawStep = span / Math.max(1, count);
   const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
   const norm = rawStep / mag;
-  const step = (norm >= 5 ? 10 : norm >= 2 ? 5 : norm >= 1 ? 2 : 1) * mag;
+  let step = (norm >= 5 ? 10 : norm >= 2 ? 5 : norm >= 1 ? 2 : 1) * mag;
+  // A coarser step than the range asked for, never a finer one: `minStep` is a
+  // power of ten, so it is itself a nice step, and every multiple of it prints
+  // distinctly at the decimals it came from. See `tickStepFloor`.
+  if (minStep != null && minStep > 0 && step < minStep * (1 - 1e-9)) step = minStep;
   const lo = Math.floor(min / step) * step;
   const hi = Math.ceil(max / step) * step;
   // Rounding OUTWARDS can overflow where the raw bound did not, and a span

@@ -466,7 +466,10 @@ count of how many of its options are currently on.
   the numbers are written; month names and words such as "Today" stay English;
   a chart that carries another locale, `en-GB` or `de_DE` say, shows it in the
   box — `de_DE` as de-DE, `en-GB` as an entry of its own — and keeps what it
-  says until you change the box),
+  says until you change the box). A decimals count you set is also the finest
+  step a value axis takes: with 0 decimals the gridlines fall on whole numbers,
+  so two of them never carry the same label (on "auto" the axis adds decimals
+  instead),
   **Thousands separator** (`numberFormat.grouping`, ticked unless the chart says
   `false`: untick it for numbers that are not quantities, so a scatter whose X
   values are years reads 2015 … 2018 on its axis and beside its points, not

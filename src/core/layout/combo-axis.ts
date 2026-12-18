@@ -4,7 +4,7 @@
  */
 import type { ChartConfig, ChartStyle, LayoutAnchors, NumberFormat } from "../types";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
-import { formatNumber, niceTicks, resolveAxisFormat } from "../format";
+import { formatNumber, niceTicks, resolveAxisFormat, tickStepFloor } from "../format";
 import { CLIP_SLACK, MIN_LABEL_FS, printsOnTitle, tickGapScale, type Frame } from "./frame";
 import { tightBox } from "../collide";
 
@@ -67,7 +67,7 @@ export function secondaryStripRoom(
   plot: Frame,
   canvasW: number,
 ): number {
-  const ticks = niceTicks(Math.min(0, lineMin), lineMax, 5);
+  const ticks = niceTicks(Math.min(0, lineMin), lineMax, 5, tickStepFloor(fmt));
   const axisFmt = resolveAxisFormat(ticks, fmt);
   const min = ticks[0];
   const max = ticks[ticks.length - 1];
@@ -153,7 +153,7 @@ export function secondaryAxis(
   // The top is the line's own maximum (seeded 0, so `niceTicks(0, 0)` = [0, 1]
   // still guards an all-zero line). It was `Math.max(1, lineMax)`, which put a
   // line of fractions on a 0.0 / 0.5 / 1.0 strip — see the shared scale in `comboColumnConfig`.
-  const ticks2 = niceTicks(Math.min(0, lineMin), lineMax, 5);
+  const ticks2 = niceTicks(Math.min(0, lineMin), lineMax, 5, tickStepFloor(cfg.numberFormat));
   const min2 = ticks2[0];
   const max2 = ticks2[ticks2.length - 1];
   const plot = anchors.plot;
