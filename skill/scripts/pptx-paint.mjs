@@ -578,3 +578,22 @@ export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrow
     }
   };
 }
+
+/** The longest side, in pixels, image mode will rasterise: a 4000 x 4000 RGBA pixmap is 64 MB. */
+const MAX_RASTER_SIDE = 4000;
+
+/**
+ * The width, in pixels, to rasterise a scene at for image mode.
+ *
+ * 2x the scene's point size (144 dpi), so the picture stays crisp on a zoomed
+ * slide, but never so large that its longer side passes `MAX_RASTER_SIDE`. The
+ * engine lets a scene be 7199pt on a side, and 2x of that is a 14398 x 14398
+ * pixmap: 830 MB of RGBA for resvg and about 1.7 GB with its copies, from one
+ * config that asked for a width of 1e9. Anything up to 2000pt on its longer side
+ * (every slide-sized chart) keeps exactly 2x.
+ */
+export function rasterWidth(scene) {
+  const longest = Math.max(scene.width, scene.height);
+  if (!(longest * 2 > MAX_RASTER_SIDE)) return Math.ceil(scene.width * 2);
+  return Math.max(1, Math.floor((scene.width * MAX_RASTER_SIDE) / longest));
+}

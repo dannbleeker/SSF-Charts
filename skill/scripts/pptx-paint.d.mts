@@ -93,3 +93,6 @@ export interface PptxSlide {
 export function makeAddNode(
   engine: PptxEngine,
 ): (slide: PptxSlide, n: unknown, dx: number, dy: number) => void;
+
+/** The width in pixels image mode rasterises a scene at: 2x its point size, capped so the pixmap stays bounded. */
+export function rasterWidth(scene: { width: number; height: number }): number;

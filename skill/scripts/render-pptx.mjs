@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import pptxgen from "pptxgenjs";
 // Pure paint + node mapping (split out so it is unit-testable and measurable —
 // this CLI runs as a subprocess and can't be). Shipped alongside by build-skill.
-import { IN, hexOr, makeAddNode, xmlText } from "./pptx-paint.mjs";
+import { IN, hexOr, makeAddNode, rasterWidth, xmlText } from "./pptx-paint.mjs";
 
 // Engine location: packaged skill layout first, then repo layout.
 let engine;
@@ -97,7 +97,7 @@ async function rasterScene(scene, background) {
   // 2× oversample: the scene is authored in points (72 dpi native), so a PNG at
   // point-size looks fuzzy on any zoomed slide. 2× = 144 dpi, matching what the
   // pane's PNG download uses via canvas.toDataURL.
-  const png = new RESVG(svg, { fitTo: { mode: "width", value: Math.ceil(scene.width * 2) } }).render().asPng();
+  const png = new RESVG(svg, { fitTo: { mode: "width", value: rasterWidth(scene) } }).render().asPng();
   return png;
 }
 
