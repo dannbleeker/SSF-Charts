@@ -450,6 +450,32 @@ function twinVerdict(keeper: SlideSnapshot, other: SlideSnapshot, item: Expected
 }
 
 /**
+ * Every slide paired to the item it claims, in deck order, and the ones that
+ * claim none. ONE pairing, shared by `planReconcile` and `keptTwins`, so the
+ * trace that explains a kept twin is reading the groups the plan judged.
+ */
+function pairSlides(
+  snapshots: SlideSnapshot[],
+  expected: ExpectedItem[],
+  opts: ReconcileOptions,
+): { bySlot: Map<number, SlideSnapshot[]>; unclaimed: SlideSnapshot[] } {
+  const known = new Map(expected.map((e) => [e.slot, e]));
+  const bySlot = new Map<number, SlideSnapshot[]>();
+  const unclaimed: SlideSnapshot[] = [];
+  for (const s of snapshots) {
+    const verdict = claimFor(s, known, opts);
+    if ("refused" in verdict) {
+      unclaimed.push(s);
+      continue;
+    }
+    const group = bySlot.get(verdict.item.slot);
+    if (group) group.push(s);
+    else bySlot.set(verdict.item.slot, [s]);
+  }
+  return { bySlot, unclaimed };
+}
+
+/**
  * The twins the plan kept as evidence instead of deleting, and why.
  *
  * The other half of `refusedClaims`. When `two slides claiming one slot` reads
@@ -471,15 +497,7 @@ export function keptTwins(
   twin: { index: number; shapes: number; grouped: boolean; groupChildren: number | null };
   reason: TwinKept;
 }[] {
-  const known = new Map(expected.map((e) => [e.slot, e]));
-  const bySlot = new Map<number, SlideSnapshot[]>();
-  for (const s of snapshots) {
-    const verdict = claimFor(s, known, opts);
-    if ("refused" in verdict) continue;
-    const group = bySlot.get(verdict.item.slot) ?? [];
-    group.push(s);
-    bySlot.set(verdict.item.slot, group);
-  }
+  const { bySlot } = pairSlides(snapshots, expected, opts);
   const facts = (s: SlideSnapshot) => ({
     index: s.index,
     shapes: s.shapes,
@@ -499,6 +517,209 @@ export function keptTwins(
     }
   }
   return out;
+}
+
+/** The verdict on one expected item, and whether its tag state was left undetermined. */
+interface ItemJudgement {
+  verdict: SlotVerdict;
+  /** A chart whose readback could not establish its tag either way. */
+  undetermined: boolean;
+}
+
+/** An item no slide claims: `lost`, with nothing to repair. */
+function lostVerdict(item: ExpectedItem): SlotVerdict {
+  return {
+    slot: item.slot,
+    title: item.title,
+    status: "lost",
+    shapes: 0,
+    // A lost item was measured in the only sense that matters: the deck was
+    // read and no slide claimed this slot. Nothing was assumed.
+    measured: true,
+    expected: item.shapes,
+    index: null,
+    tagged: false,
+    duplicates: 0,
+  };
+}
+
+/**
+ * What became of one item, given the slides that claim it — and, pushed onto
+ * `actions` in the order the plan reads them, every repair its slides need.
+ */
+function judgeItem(item: ExpectedItem, group: SlideSnapshot[], actions: ReconcileAction[]): ItemJudgement {
+  if (group.length === 0) return { verdict: lostVerdict(item), undetermined: false };
+
+  const keeper = pickKeeper(group);
+  const kept = contentShapes(keeper);
+  // A grouped slide whose children we could not count. It needs no repair
+  // (it is already grouped, which is the repair) and authorises none: with
+  // no number to compare against, no twin can be PROVEN redundant.
+  const unmeasured = kept === UNKNOWN_CONTENT;
+  const complete = unmeasured || kept >= item.shapes;
+  let duplicates = 0;
+  for (const other of group) {
+    if (other === keeper) continue;
+    duplicates++;
+    if (twinVerdict(keeper, other, item) === null) {
+      actions.push({
+        kind: "delete",
+        index: other.index,
+        slot: item.slot,
+        reason: `duplicate of slide ${keeper.index + 1} (${item.title})`,
+      });
+    }
+    // else: kept as evidence — reported through `duplicates`, never deleted,
+    // and named with its reason by `keptTwins`.
+  }
+
+  let tagged = keeper.tagged;
+  // What a report should print for an unmeasurable slide: the intent, since
+  // the group proves the render reached the end.
+  const shown = unmeasured ? item.shapes : kept;
+  const verdictWith = (status: SlotVerdict["status"]): SlotVerdict => ({
+    slot: item.slot,
+    title: item.title,
+    status,
+    shapes: shown,
+    expected: item.shapes,
+    measured: !unmeasured,
+    index: keeper.index,
+    tagged,
+    duplicates,
+  });
+  if (item.skipped) return { verdict: verdictWith("skipped"), undetermined: false };
+
+  if (keeper.stamped && complete) {
+    actions.push({
+      kind: "unstamp",
+      index: keeper.index,
+      slot: item.slot,
+      // `shown`, not `kept`: an unmeasured slide's `kept` is the -1 "cannot
+      // tell" sentinel, and this reason is read by a human.
+      reason: `${shown} of ${item.shapes} shapes present — the banner is stale`,
+    });
+  }
+
+  const worthGrouping = unmeasured || (item.shapes > 0 && kept >= Math.ceil(item.shapes * PARTIAL_CONTENT_THRESHOLD));
+  // Grouped and tagged are two different facts, and conflating them left a
+  // whole class of chart permanently un-re-editable. A degraded picture is
+  // ONE shape named `PowerChart`, so `grouped` is true and this rule used to
+  // skip it — even though the same pass had just recorded `tagged: false`.
+  // A real 38-item run ended with 19 charts in exactly that state: the run
+  // reported them, and the repair could not touch a single one.
+  //
+  // So split the repair. Loose shapes need grouping AND tagging; something
+  // already whole needs only the tag.
+  // Never repair on evidence we do not have. `tagRead === false` means the
+  // readback could not see this slide's shapes and so learned nothing about
+  // its tags — acting on that rewrites charts that were already correct. A
+  // real run did exactly that to fourteen of them.
+  // The run's own knowledge first: a write it watched fail needs no second
+  // opinion. Only where the run believes it succeeded does an unreadable
+  // slide mean "do not touch" — see `ExpectedItem.wroteTag`.
+  const tagKnown = keeper.tagRead !== false || item.wroteTag === false;
+  if (item.chart && worthGrouping && !keeper.tagged && tagKnown) {
+    actions.push(
+      keeper.grouped
+        ? {
+            kind: "retag",
+            index: keeper.index,
+            slot: item.slot,
+            reason: "chart is one object but carries no config tag",
+          }
+        : {
+            kind: "regroup",
+            index: keeper.index,
+            slot: item.slot,
+            reason: `chart is loose and untagged (${kept} shapes)`,
+          },
+    );
+    tagged = true;
+  }
+
+  const undetermined = item.chart && !keeper.tagged && !tagKnown;
+  const status: SlotVerdict["status"] =
+    kept === 0 ? "empty" : complete ? "rendered" : worthGrouping ? "partial" : "wreckage";
+  return { verdict: verdictWith(status), undetermined };
+}
+
+/**
+ * The slides in range that claim no item, reported as orphans — and, for an
+ * empty one that is provably ours, a delete pushed onto `actions`.
+ */
+function reportOrphans(unclaimed: SlideSnapshot[], opts: ReconcileOptions, actions: ReconcileAction[]): OrphanSlide[] {
+  const orphans: OrphanSlide[] = [];
+  for (const s of unclaimed) {
+    const content = contentShapes(s);
+    const blank = content === 0;
+    // Never report the "could not measure" sentinel as a shape count.
+    orphans.push({ index: s.index, shapes: Math.max(0, content), stamped: s.stamped, blank });
+    // A blank slide that carries somebody else's identity is an earlier run's,
+    // or a copy the user made. It is identified, and identified as NOT ours —
+    // the one thing that must never be swept as our own litter. Only a slide
+    // with no identity at all can be, and only inside our own span.
+    //
+    // Identity is the slot tag OR the run token, not the slot alone. The two
+    // travel together in a well-formed tag, so this only parts company when
+    // one of them did not survive — a half-written tag, or one whose slot is
+    // not a number. That is exactly when the surviving half is the only thing
+    // saying whose slide this is, and reading only the slot threw it away and
+    // deleted the slide as our own litter.
+    const foreignRun = opts.run !== undefined && s.run != null && s.run !== opts.run;
+    const somebodyElses = s.slot !== null || foreignRun;
+    if (blank && !somebodyElses && opts.dropOrphanBlanks) {
+      actions.push({
+        kind: "delete",
+        index: s.index,
+        slot: null,
+        reason: "empty slide left behind by a lost add",
+      });
+    }
+  }
+  return orphans;
+}
+
+/**
+ * Deletes last and in descending index, so each one's index is still valid when
+ * it runs — the applier relies on this ordering and a test pins it. Every other
+ * action keeps its deck order.
+ */
+function orderActions(actions: ReconcileAction[]): void {
+  actions.sort((a, b) => {
+    if (a.kind === "delete" && b.kind === "delete") return b.index - a.index;
+    if (a.kind === "delete") return 1;
+    if (b.kind === "delete") return -1;
+    return a.index - b.index;
+  });
+}
+
+/** The plan's headline counts, read off the verdicts and actions it holds. */
+function summarize(
+  expected: ExpectedItem[],
+  verdicts: SlotVerdict[],
+  actions: ReconcileAction[],
+  orphans: OrphanSlide[],
+  undetermined: number,
+): ReconcilePlan["summary"] {
+  const count = (s: SlotVerdict["status"]): number => verdicts.filter((v) => v.status === s).length;
+  return {
+    items: expected.length,
+    rendered: count("rendered"),
+    partial: count("partial"),
+    lost: count("lost"),
+    skipped: count("skipped"),
+    wreckage: count("wreckage"),
+    empty: count("empty"),
+    duplicates: actions.filter((a) => a.kind === "delete" && a.slot !== null).length,
+    falseStamps: actions.filter((a) => a.kind === "unstamp").length,
+    untagged: actions.filter((a) => a.kind === "regroup" || a.kind === "retag").length,
+    orphans: orphans.length,
+    undetermined,
+    // Counted off the verdicts rather than tracked in the loop, so it cannot
+    // drift from the `measured` flag a reader is looking at.
+    assumed: verdicts.filter((v) => v.status === "rendered" && !v.measured).length,
+  };
 }
 
 /**
@@ -529,210 +750,18 @@ export function planReconcile(
 ): ReconcilePlan {
   const actions: ReconcileAction[] = [];
   const verdicts: SlotVerdict[] = [];
-  const orphans: OrphanSlide[] = [];
   /** Charts whose tag state the readback could not establish either way. */
   let undetermined = 0;
 
-  const bySlot = new Map<number, SlideSnapshot[]>();
-  const unclaimed: SlideSnapshot[] = [];
-  const known = new Map(expected.map((e) => [e.slot, e]));
-  for (const s of snapshots) {
-    const verdict = claimFor(s, known, opts);
-    if ("refused" in verdict) {
-      unclaimed.push(s);
-      continue;
-    }
-    const claim = verdict.item;
-    const group = bySlot.get(claim.slot);
-    if (group) group.push(s);
-    else bySlot.set(claim.slot, [s]);
-  }
-
+  const { bySlot, unclaimed } = pairSlides(snapshots, expected, opts);
   for (const item of expected) {
-    const group = bySlot.get(item.slot) ?? [];
-    if (group.length === 0) {
-      verdicts.push({
-        slot: item.slot,
-        title: item.title,
-        status: "lost",
-        shapes: 0,
-        // A lost item was measured in the only sense that matters: the deck was
-        // read and no slide claimed this slot. Nothing was assumed.
-        measured: true,
-        expected: item.shapes,
-        index: null,
-        tagged: false,
-        duplicates: 0,
-      });
-      continue;
-    }
-
-    const keeper = pickKeeper(group);
-    const kept = contentShapes(keeper);
-    // A grouped slide whose children we could not count. It needs no repair
-    // (it is already grouped, which is the repair) and authorises none: with
-    // no number to compare against, no twin can be PROVEN redundant.
-    const unmeasured = kept === UNKNOWN_CONTENT;
-    const complete = unmeasured || kept >= item.shapes;
-    let duplicates = 0;
-    for (const other of group) {
-      if (other === keeper) continue;
-      duplicates++;
-      if (twinVerdict(keeper, other, item) === null) {
-        actions.push({
-          kind: "delete",
-          index: other.index,
-          slot: item.slot,
-          reason: `duplicate of slide ${keeper.index + 1} (${item.title})`,
-        });
-      }
-      // else: kept as evidence — reported through `duplicates`, never deleted,
-      // and named with its reason by `keptTwins`.
-    }
-
-    let tagged = keeper.tagged;
-    // What a report should print for an unmeasurable slide: the intent, since
-    // the group proves the render reached the end.
-    const shown = unmeasured ? item.shapes : kept;
-    if (item.skipped) {
-      verdicts.push({
-        slot: item.slot,
-        title: item.title,
-        status: "skipped",
-        shapes: shown,
-        expected: item.shapes,
-        measured: !unmeasured,
-        index: keeper.index,
-        tagged,
-        duplicates,
-      });
-      continue;
-    }
-
-    if (keeper.stamped && complete) {
-      actions.push({
-        kind: "unstamp",
-        index: keeper.index,
-        slot: item.slot,
-        // `shown`, not `kept`: an unmeasured slide's `kept` is the -1 "cannot
-        // tell" sentinel, and this reason is read by a human.
-        reason: `${shown} of ${item.shapes} shapes present — the banner is stale`,
-      });
-    }
-
-    const worthGrouping = unmeasured || (item.shapes > 0 && kept >= Math.ceil(item.shapes * PARTIAL_CONTENT_THRESHOLD));
-    // Grouped and tagged are two different facts, and conflating them left a
-    // whole class of chart permanently un-re-editable. A degraded picture is
-    // ONE shape named `PowerChart`, so `grouped` is true and this rule used to
-    // skip it — even though the same pass had just recorded `tagged: false`.
-    // A real 38-item run ended with 19 charts in exactly that state: the run
-    // reported them, and the repair could not touch a single one.
-    //
-    // So split the repair. Loose shapes need grouping AND tagging; something
-    // already whole needs only the tag.
-    // Never repair on evidence we do not have. `tagRead === false` means the
-    // readback could not see this slide's shapes and so learned nothing about
-    // its tags — acting on that rewrites charts that were already correct. A
-    // real run did exactly that to fourteen of them.
-    // The run's own knowledge first: a write it watched fail needs no second
-    // opinion. Only where the run believes it succeeded does an unreadable
-    // slide mean "do not touch" — see `ExpectedItem.wroteTag`.
-    const tagKnown = keeper.tagRead !== false || item.wroteTag === false;
-    if (item.chart && worthGrouping && !keeper.tagged && tagKnown) {
-      actions.push(
-        keeper.grouped
-          ? {
-              kind: "retag",
-              index: keeper.index,
-              slot: item.slot,
-              reason: "chart is one object but carries no config tag",
-            }
-          : {
-              kind: "regroup",
-              index: keeper.index,
-              slot: item.slot,
-              reason: `chart is loose and untagged (${kept} shapes)`,
-            },
-      );
-      tagged = true;
-    }
-
-    if (item.chart && !keeper.tagged && !tagKnown) undetermined++;
-    const status: SlotVerdict["status"] =
-      kept === 0 ? "empty" : complete ? "rendered" : worthGrouping ? "partial" : "wreckage";
-    verdicts.push({
-      slot: item.slot,
-      title: item.title,
-      status,
-      shapes: shown,
-      expected: item.shapes,
-      measured: !unmeasured,
-      index: keeper.index,
-      tagged,
-      duplicates,
-    });
+    const judged = judgeItem(item, bySlot.get(item.slot) ?? [], actions);
+    verdicts.push(judged.verdict);
+    if (judged.undetermined) undetermined++;
   }
-
-  for (const s of unclaimed) {
-    const content = contentShapes(s);
-    const blank = content === 0;
-    // Never report the "could not measure" sentinel as a shape count.
-    orphans.push({ index: s.index, shapes: Math.max(0, content), stamped: s.stamped, blank });
-    // A blank slide that carries somebody else's identity is an earlier run's,
-    // or a copy the user made. It is identified, and identified as NOT ours —
-    // the one thing that must never be swept as our own litter. Only a slide
-    // with no identity at all can be, and only inside our own span.
-    //
-    // Identity is the slot tag OR the run token, not the slot alone. The two
-    // travel together in a well-formed tag, so this only parts company when
-    // one of them did not survive — a half-written tag, or one whose slot is
-    // not a number. That is exactly when the surviving half is the only thing
-    // saying whose slide this is, and reading only the slot threw it away and
-    // deleted the slide as our own litter.
-    const foreignRun = opts.run !== undefined && s.run != null && s.run !== opts.run;
-    const somebodyElses = s.slot !== null || foreignRun;
-    if (blank && !somebodyElses && opts.dropOrphanBlanks) {
-      actions.push({
-        kind: "delete",
-        index: s.index,
-        slot: null,
-        reason: "empty slide left behind by a lost add",
-      });
-    }
-  }
-
-  // Descending, so each delete's index is still valid when it runs — the
-  // applier relies on this ordering and a test pins it.
-  actions.sort((a, b) => {
-    if (a.kind === "delete" && b.kind === "delete") return b.index - a.index;
-    if (a.kind === "delete") return 1;
-    if (b.kind === "delete") return -1;
-    return a.index - b.index;
-  });
-
-  const count = (s: SlotVerdict["status"]): number => verdicts.filter((v) => v.status === s).length;
-  return {
-    actions,
-    verdicts,
-    orphans,
-    summary: {
-      items: expected.length,
-      rendered: count("rendered"),
-      partial: count("partial"),
-      lost: count("lost"),
-      skipped: count("skipped"),
-      wreckage: count("wreckage"),
-      empty: count("empty"),
-      duplicates: actions.filter((a) => a.kind === "delete" && a.slot !== null).length,
-      falseStamps: actions.filter((a) => a.kind === "unstamp").length,
-      untagged: actions.filter((a) => a.kind === "regroup" || a.kind === "retag").length,
-      orphans: orphans.length,
-      undetermined,
-      // Counted off the verdicts rather than tracked in the loop, so it cannot
-      // drift from the `measured` flag a reader is looking at.
-      assumed: verdicts.filter((v) => v.status === "rendered" && !v.measured).length,
-    },
-  };
+  const orphans = reportOrphans(unclaimed, opts, actions);
+  orderActions(actions);
+  return { actions, verdicts, orphans, summary: summarize(expected, verdicts, actions, orphans, undetermined) };
 }
 
 /**
