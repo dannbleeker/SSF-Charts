@@ -1662,7 +1662,9 @@ function drawnExtent(
   targets: (number | null)[] | null,
 ): { min: number; max: number } | null {
   const base = dataExtent(clean);
-  return base ? widenForAnatomy(base, clean, errors, targets) : null;
+  // Nothing finite to report (every end overflowed or is not a number): no extent.
+  if (!base || !(Number.isFinite(base.min) || Number.isFinite(base.max))) return null;
+  return widenForAnatomy(base, clean, errors, targets);
 }
 
 /**
@@ -1678,19 +1680,30 @@ function widenForAnatomy(
   errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
   targets: (number | null)[] | null,
 ): { min: number; max: number } {
-  const nums = (xs: (number | null)[] | null | undefined) => (xs ?? []).filter((v): v is number => v != null);
+  // Only FINITE numbers widen an extent. A value line with no number is NaN to
+  // `Math.min`/`Math.max`, and an overflowing sum is Infinity; Same Scale takes
+  // the min and max of every chart's extent, so either one written through here
+  // would poison the scale of every chart on the slide.
+  const nums = (xs: (number | null | undefined)[] | null | undefined) =>
+    (xs ?? []).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
   const maxPlus = Math.max(0, ...nums(errors?.plus));
   const maxMinus = Math.max(0, ...nums(errors?.minus));
   const targetVals = nums(targets);
   // Same normalization decor.ts applies to the legacy single valueLine. Only an
   // explicit threshold can sit outside the data — a "mean" line never can.
   const decor = cfg.decorations;
-  const lineVals = (decor?.valueLines ?? (decor?.valueLine ? [decor.valueLine] : []))
-    .filter((l): l is { mode: "value"; value: number } => l.mode === "value")
-    .map((l) => l.value);
+  const lineVals = nums(
+    (decor?.valueLines ?? (decor?.valueLine ? [decor.valueLine] : []))
+      .filter((l): l is { mode: "value"; value: number } => l.mode === "value")
+      .map((l) => l.value),
+  );
+  // A data end that is itself not finite (values that overflow when summed) is
+  // dropped like any other non-finite contribution; 0 is always in the range.
+  const low = Number.isFinite(base.min - maxMinus) ? base.min - maxMinus : 0;
+  const high = Number.isFinite(base.max + maxPlus) ? base.max + maxPlus : 0;
   return {
-    min: Math.min(base.min - maxMinus, 0, ...targetVals, ...lineVals),
-    max: Math.max(base.max + maxPlus, 0, ...targetVals, ...lineVals),
+    min: Math.min(low, 0, ...targetVals, ...lineVals),
+    max: Math.max(high, 0, ...targetVals, ...lineVals),
   };
 }
 
