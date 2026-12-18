@@ -12,16 +12,6 @@
  */
 import { trace, traceAbout, tracing } from "../core/trace";
 import {
-  hostAnswered,
-  isConfirmedMember,
-  isLive,
-  loadedItems,
-  loadedValue,
-  queueNullCheck,
-  tagValue,
-  untrack,
-} from "./office-proxy-read";
-import {
   estimateOfficeShapes,
   type PolygonNode,
   type Scene,
@@ -43,6 +33,16 @@ import {
   sceneInkOffset,
   worthUpdating,
 } from "../core/scene-diff";
+import {
+  hostAnswered,
+  isConfirmedMember,
+  isLive,
+  loadedItems,
+  loadedValue,
+  queueNullCheck,
+  tagValue,
+  untrack,
+} from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import type { Rect } from "../core/placement";
 import {
@@ -57,8 +57,6 @@ import {
 } from "../core/reconcile";
 import type { ChartConfig } from "../core/types";
 import { buildDeckBase64 } from "./pptx-deck";
-import { lazy } from "./lazy";
-import { EMU_PER_POINT, parseSlideSizeEmu } from "./ooxml";
 import { arrowheadBox, dashKind, polar, symbolPreset, wedgeFanChord, wedgeFanSteps } from "../core/geometry";
 import { alphaOf, isNamedColor, toHex6 } from "../core/color";
 import { buildChart, clampDim } from "../core/chart";
@@ -76,7 +74,6 @@ import {
   VISIBLE_SLIDE_KEY,
   wreck,
 } from "./run-state";
-import { forgetGroupReadRefusal, groupReadRefused, ppRun, step, syncsOf, syncsSoFar } from "./host-run";
 import {
   type EditTarget,
   type InsertOptions,
@@ -86,6 +83,23 @@ import {
   type TargetRef,
   type UpdatedTargets,
 } from "./render-types";
+import { forgetGroupReadRefusal, groupReadRefused, ppRun, step, syncsOf, syncsSoFar } from "./host-run";
+import {
+  addScratchSlide,
+  addSlides,
+  askWhatTheDeckStillHolds,
+  blankLayoutTarget,
+  countSlideShapesOnce,
+  deleteSlideById,
+  getTargetSlide,
+  lastAddsLost,
+  masterCount,
+  resetAddsLost,
+  settledSlideCount,
+  slideCount,
+  slideIds,
+  slideShapeCounts,
+} from "./deck-slides";
 import {
   bareSync,
   boundedRun,
@@ -105,19 +119,6 @@ import {
   withTimeoutOrVerify,
 } from "./host-deadline";
 import {
-  BATCH_TIMEOUT_MS,
-  COUNT_SETTLE_MS,
-  deckStyleTimeoutMs,
-  DOCUMENT_FILE_TIMEOUT_MS,
-  rasteriseTimeoutMs,
-  READBACK_PAGE,
-  READBACK_TIMEOUT_MS,
-  readbackTimeoutMs,
-  SELECTION_TIMEOUT_MS,
-  SLIDE_EXPORT_TIMEOUT_MS,
-  SLIDE_SIZE_TIMEOUT_MS,
-} from "./host-timing";
-import {
   CHART_ORIGIN_TAG,
   CHART_PARTS_TAG,
   CHART_SCENE_TAG,
@@ -134,6 +135,15 @@ import {
 } from "./chart-tags";
 import { isStopRequested, throwIfStopped } from "./run-stop";
 import {
+  BATCH_TIMEOUT_MS,
+  COUNT_SETTLE_MS,
+  deckStyleTimeoutMs,
+  rasteriseTimeoutMs,
+  READBACK_PAGE,
+  READBACK_TIMEOUT_MS,
+  SELECTION_TIMEOUT_MS,
+} from "./host-timing";
+import {
   canInsertPicture,
   canInsertSlidesFromBase64,
   canRotate,
@@ -143,6 +153,7 @@ import {
   slotTagsLookUnpublished,
   supports,
 } from "./host-support";
+import { slideSize } from "./slide-size";
 /**
  * RE-EXPORTED, so the move cost no call site anything.
  *
@@ -203,6 +214,18 @@ export {
   deckStyleTimeoutMs,
   rasteriseTimeoutMs,
 } from "./host-timing";
+export {
+  slideOccupancy,
+  MAX_ADD_RETRY_ROUNDS,
+  slideCount,
+  settleCountReads,
+  settledSlideCount,
+  deckSlideIds,
+  scratchSlideIdByPosition,
+  addScratchSlide,
+  deleteSlideById,
+  deleteTrailingSlides,
+} from "./deck-slides";
 export { requestStop, resetStop, isStopRequested, isStopped } from "./run-stop";
 export {
   requirementSets,
@@ -213,6 +236,8 @@ export {
   canWatchSelection,
   isPowerPointHost,
 } from "./host-support";
+export { _lateSlideExportForTest, _resetSlideSizeCache, slideSize } from "./slide-size";
+export type { SlideSizeSource, SlideSize } from "./slide-size";
 
 const DEFAULT_FONT = "Segoe UI";
 
@@ -339,191 +364,6 @@ export function _resetNamedShapeForTest(): void {
  */
 export function _rememberNamedShapeForTest(slideId: string, shapeId: string): void {
   rememberNamedShape(slideId, shapeId);
-}
-
-/**
- * How many slide masters the deck holds, or `undefined` if the host will not
- * say.
- *
- * One number, and it decides a product question: whether inserting a generated
- * .pptx quietly adds that file's own master to someone's deck. See the
- * `mastersAfter` reading in `insertSlidesFromPptx`, and `blankLayoutTarget`
- * for why a second master used to be fatal.
- *
- * Its own context, because it is called from a trace after another call has
- * already finished, and it must not be able to fail that call.
- */
-async function masterCount(): Promise<number | undefined> {
-  try {
-    return await ppRun(async (context) => {
-      const masters = context.presentation.slideMasters;
-      masters.load("items/id");
-      await context.sync();
-      return loadedItems(masters)?.length;
-    });
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * The blank layout to add a slide with, AND THE MASTER IT BELONGS TO.
- *
- * A slide added with no layout inherits the previous slide's — which on a fresh
- * deck is the title slide, so an agenda lands on top of "Click to add title"
- * with the placeholder showing through. We draw every element ourselves and
- * want no placeholders at all. Matched on `type`, not on the name: the name is
- * localised ("Tom" on a Danish master) and matching English would silently do
- * nothing for most of the world.
- *
- * THE MASTER IS RETURNED WITH IT BECAUSE SENDING THE LAYOUT ALONE IS A
- * DOCUMENTED ERROR, and that was this add-in's worst live defect.
- *
- * `AddSlideOptions` says it in as many words:
- *
- *     If no `slideMasterId` is provided, but a `layoutId` is provided, then the
- *     specified layout needs to be available for the default Slide Master ...
- *     Otherwise, an error will be thrown.
- *
- * and the default is "the previous slide's Slide Master". So a layout taken
- * from the FIRST master and sent without its master is only valid while the
- * deck's last slide happens to use that same master. On a one-master deck it
- * always does, and this worked for months. On a two-master deck it need not,
- * and then the add is a server-side error.
- *
- * That is not a theory about a host. Measured over 220 archived rounds,
- * bucketed by the `layouts-readable` probe, on whether the round crashed:
- *
- *     1 master  /  1 layout   @ 16:9     9 of 182   =   5%
- *     2 masters / 12 layouts  @ 16:9     4 of   4   = 100%
- *     2 masters / 12 layouts  @ 4:3     27 of  30   =  90%
- *
- * Hold the deck and the aspect ratio changes nothing; hold the ratio at 16:9
- * and the deck moves it from 5% to 100%. The failure had been filed as "the
- * 4:3 crash" for two weeks. It is the two-master crash, and 4:3 was along for
- * the ride because the 4:3 arm has only ever run on one deck.
- *
- * What the host does with the rejected add is `errorLocalChangeLostSingleUser`
- * — its own ULS says so in 17 crash logs, and it is the only `ErrorName` in the
- * whole corpus. PowerPoint discards the revision, resets undo history and rolls
- * the deck back, which is why the slide is listed twice and then gone, and why
- * `getItemAt(index)` lands past the end. See `docs/BACKLOG.md`.
- */
-async function blankLayoutTarget(
-  context: PowerPoint.RequestContext,
-): Promise<{ layoutId: string; slideMasterId: string } | undefined> {
-  try {
-    const masters = context.presentation.slideMasters;
-    masters.load("items/id,items/layouts/items/id,items/layouts/items/type");
-    await context.sync();
-    /**
-     * THE DECK'S OWN MASTER FIRST, so the chart's slide looks like its
-     * neighbours.
-     *
-     * Sending the master alongside the layout made the add legal. It did not
-     * make it RIGHT: the loop below takes the first master carrying a blank
-     * layout, and on a two-master deck that need not be the one the deck
-     * itself uses. A slide built from a foreign master carries that master's
-     * theme — different fonts, different colours — on a slide the user asked
-     * to have their chart on.
-     *
-     * THEY DO NOT DIFFER ON THE DECK THAT PROMPTED THIS, and I argued they
-     * must. The reasoning was that `slides.add` had been rejected for a layout
-     * "not available for the default Slide Master", so the default could not be
-     * the master the layout came from. Round 377 measured it and the deck's
-     * master IS the first one — the two ids merely render differently
-     * (`2147483660` against `2147483660#2460954070`), which is why the
-     * comparison below keys on the part before the `#`.
-     *
-     * So sending `slideMasterId` did not fix a WRONG master. It disambiguated
-     * a layout id that the host would not resolve against the default on its
-     * own. The fix is the same either way and is measured — slides persist,
-     * round 377 swept 17 of 17 on the deck that had never managed one — but
-     * the mechanism is "the pair resolves where the layout alone did not",
-     * not "we were naming another master".
-     *
-     * This preference still earns its keep: on a deck whose slides really do
-     * sit on a later master it takes the right one, and it costs one read.
-     *
-     * So: ask the last slide what master it uses and prefer a blank layout
-     * from THAT. It also happens to be what Office.js would have defaulted to
-     * with no `layoutId` at all, which is a good sign rather than a
-     * coincidence. Falls through to the old first-master choice when the
-     * deck's master has no blank layout, or when the host will not say.
-     *
-     * Costs one extra round trip on a path the user explicitly asked for.
-     */
-    let deckMasterId: string | undefined;
-    try {
-      const slides = context.presentation.slides;
-      slides.load("items/id");
-      await context.sync();
-      const items = loadedItems(slides);
-      // THE LOADED ITEM, not a fresh `getItemAt`. A by-index handle on this
-      // host is the windowed kind this file spends so much effort on, and it
-      // does not reliably carry `slideMaster`; the item the collection already
-      // handed back does.
-      const last = items?.length ? items[items.length - 1] : undefined;
-      if (last) {
-        last.slideMaster.load("id");
-        await context.sync();
-        deckMasterId = loadedValue(() => last.slideMaster.id);
-      }
-    } catch {
-      /* the host will not say which master the deck uses — fall back below */
-    }
-    /**
-     * COMPARED ON THE PART BEFORE THE `#`, because one master answers to two
-     * names depending on who is asked — the same id-space split this file
-     * already carries for slides.
-     *
-     * Round 377 measured it: the master walked out of `slideMasters` reported
-     * `2147483660#2460954070` while the very same master, read through
-     * `Slide.slideMaster`, reported `2147483660`. A plain `===` calls those
-     * different and reports `matchedTheDeck: false` about a deck that matched
-     * perfectly — which it did, and which corrects the claim in `6dfaa4b` that
-     * the rejection proved the two differed. They never differed here.
-     */
-    const masterKey = (id: string | undefined) => String(id ?? "").split("#")[0];
-    const preferred = deckMasterId ? masters.items.find((m) => masterKey(m.id) === masterKey(deckMasterId)) : undefined;
-    const ordered = preferred ? [preferred, ...masters.items.filter((m) => m !== preferred)] : masters.items;
-    for (const master of ordered) {
-      const blank = master.layouts.items.find((l) => l.type === PowerPoint.SlideLayoutType.blank);
-      if (blank) {
-        /**
-         * WHICH MASTER THIS CAME FROM — the reading that named the defect.
-         *
-         * Added as a bare diagnostic because no round had ever recorded which
-         * layout an add used or how many masters were on offer. Its first
-         * appearance on a real host said `masters=2 fromMaster=0
-         * layoutsOnThatMaster=11`, against `1 master(s), 1 layout(s)` on the
-         * deck that has never had this problem — which is the whole finding.
-         */
-        trace("host", "the layout an added slide will be built from", {
-          masters: masters.items.length,
-          fromMaster: masters.items.indexOf(master),
-          layoutsOnThatMaster: master.layouts.items.length,
-          layoutId: blank.id,
-          slideMasterId: master.id,
-          moreThanOneMaster: masters.items.length > 1,
-          // The two readings that say whether the deck got its OWN master, and
-          // whether that was ever in doubt. `matchedTheDeck: false` on a
-          // two-master deck is a chart slide wearing a different theme from
-          // the slides around it.
-          deckMasterId: deckMasterId ?? "unreadable",
-          // Keyed on the part before the `#`. A raw `===` here reported a
-          // mismatch on round 377 against a deck that matched perfectly, on
-          // nothing but two renderings of one id.
-          matchedTheDeck: deckMasterId ? masterKey(master.id) === masterKey(deckMasterId) : "unreadable",
-        });
-        return { layoutId: blank.id, slideMasterId: master.id };
-      }
-    }
-    trace("host", "no blank layout on any master — the add will inherit", { masters: masters.items.length });
-  } catch {
-    /* no master/layout access on this host — fall back to the inherited layout */
-  }
-  return undefined;
 }
 
 export async function insertSceneIntoSlide(
@@ -969,23 +809,6 @@ async function updateChartInSlideInner(
   return next ?? null;
 }
 
-async function countSlideShapesOnce(ids: string[]): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
-  try {
-    await ppRun(async (context) => {
-      const asked = ids.map((id) => ({ id, c: context.presentation.slides.getItemOrNullObject(id).shapes.getCount() }));
-      await boundedSync(context, "counting a slide's shapes for the orphan check");
-      for (const { id, c } of asked) {
-        const n = loadedValue(() => c.value);
-        if (typeof n === "number") out.set(id, n);
-      }
-    });
-  } catch {
-    /* an instrument that fails is a reading not taken, never a failed update */
-  }
-  return out;
-}
-
 /**
  * TWICE, AND ONLY WHERE THE TWO AGREE — because one read of this host is not a
  * measurement.
@@ -1202,34 +1025,6 @@ function ourIdsForTrace(created: readonly PowerPoint.Shape[]): { ourFirstId: str
     ourFirstId: first ? (loadedValue(() => first.id) ?? null) : null,
     ourLastId: last ? (loadedValue(() => last.id) ?? null) : null,
   };
-}
-
-/**
- * The host's own count of what each slide holds — exported for the SCENARIO that
- * needs it, not for the renderer.
- *
- * The position-vs-load question survived four corrections on 2026-08-25 for one
- * reason: nothing recorded what a slide held when an update began. The only
- * proxy available, `priorDrawsOnSlide`, counts what a run's batches happened to
- * record and reports the same slide as 10 and as 42.
- *
- * This is the real reading, and it already existed — used by the orphan check,
- * on slides holding a single grouped chart, which is exactly where occupancy is
- * least interesting. Exporting it lets `same scale across the deck` take the
- * reading where it matters: the first chart's slide, before the run.
- *
- * TAKEN IN THE SCENARIO, NOT THE RENDERER, and that placement is the whole care
- * here. A `getCount()` inside `updateChartsInSlides` would add a sync to the path
- * being timed — the "adding counting sites moves the baseline" hazard this
- * archive has been bitten by — and the number it produced would partly be a
- * measurement of the instrument. From the scenario it costs one call before the
- * run and nothing inside it.
- *
- * Groups count as ONE shape to the host, so this under-represents what a slide
- * holds. It is still a host reading rather than a guess.
- */
-export async function slideOccupancy(slideIds: string[]): Promise<Map<string, number>> {
-  return (await slideShapeCounts(slideIds)).counts;
 }
 
 /**
@@ -1478,38 +1273,6 @@ async function claimAppendedSlide(before: string[], after: string[]): Promise<st
     notBlank: kept.length,
   });
   return claimed;
-}
-
-async function slideShapeCounts(
-  slideIds: string[],
-  settle = false,
-): Promise<{ counts: Map<string, number>; unsettled: Set<string> }> {
-  const ids = [...new Set(slideIds)].filter(Boolean);
-  if (!ids.length) return { counts: new Map(), unsettled: new Set() };
-  // The BEFORE reading needs no second opinion: nothing has just been committed
-  // for the host to be behind on. Only the after-reading follows an addGroup,
-  // and only it pays the delay.
-  if (!settle) return { counts: await countSlideShapesOnce(ids), unsettled: new Set() };
-  const first = await countSlideShapesOnce(ids);
-  await new Promise((r) => setTimeout(r, COUNT_SETTLE_MS));
-  const second = await countSlideShapesOnce(ids);
-  const counts = new Map<string, number>();
-  const unsettled = new Set<string>();
-  for (const [id, n] of second) {
-    // The second read either way — it is the one the deck has never contradicted
-    // in favour of the first. A slide whose reads disagree is KEPT and flagged,
-    // so the reader can weigh it instead of never seeing it.
-    counts.set(id, n);
-    if (first.get(id) !== n) {
-      unsettled.add(id);
-      trace("update", "a slide's shape count would not settle — taking the second read", {
-        slideId: id,
-        first: first.get(id) ?? null,
-        second: n,
-      });
-    }
-  }
-  return { counts, unsettled };
 }
 
 /**
@@ -3670,143 +3433,6 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
 }
 
 /**
- * How many `slides.add()` calls issued by `addSlides` did NOT survive to a
- * settled, fresh-context readback — even after every retry round. This is a
- * DIFFERENT count from `DemoReport.addsIssued − slidesAdded`: that pair
- * measures overall deck-growth shortfall across a whole `insertDemoDeck` run
- * (a retry/fail elsewhere can cancel it out — see the comment on
- * `addsIssued`). `lastAddsLost` instead accumulates only the adds `addSlides`
- * itself confirmed missing at commit time, post-retry — the corruption the
- * fresh verify below exists to catch and recover from. Reset by
- * `insertDemoDeck` at the start of every run; surfaced via
- * `DemoReport.addsLostAtCommit` once the run finishes.
- */
-let lastAddsLost = 0;
-
-/** Forget the previous run's confirmed losses; see above. */
-export function resetAddsLost(): void {
-  lastAddsLost = 0;
-}
-
-/**
- * How many retry rounds `addSlides` gets after the initial add.
- *
- * Was 1, which assumed a dropped `slides.add()` is a one-off. The host this
- * project actually runs on does not behave that way: Presentation_3.pptx lost
- * 10 of 20 adds in a single burst, and a drop rate that high is not something
- * one retry reliably clears — the retry is issued under the same load that
- * caused the drop, so it can be dropped too, and then the run gives up with
- * slides missing and charts drawn onto the wrong ones.
- *
- * Three rounds is cheap in the only case that matters. A round costs one fresh
- * context plus one `slideCount()`, and rounds 2 and 3 only ever run on a deck
- * that is ALREADY short — a healthy insert exits the loop on the first
- * verification and pays for none of them. The bound stays small because the
- * failure it recovers from is transient by hypothesis: if three rounds under
- * three separate contexts all get dropped, the host is not dropping adds under
- * load, it is refusing them, and retrying harder will not change that.
- */
-export const MAX_ADD_RETRY_ROUNDS = 3;
-
-/**
- * Append `count` blank slides and return a fresh-proxy thunk for each.
- *
- * By index, off a `getCount()` taken in its OWN sync BEFORE the adds —
- * `slides.add()` always appends to the end, so the new slides are
- * `start .. start+count-1`. The adds then get their own commit sync.
- *
- * The count as seen by THIS context right after that commit sync is not
- * trusted: `getCount()` queued in the SAME sync as the adds returns the
- * PRE-add total on PowerPoint web — the adds are queued but not yet reflected
- * in the count — so a delta assertion there throws "added 0 of N" while the
- * slides are in fact appearing. Instead, once the 2 syncs above land, open a
- * FRESH context (the same settled-read trick as `slideCount()`) and compare
- * its count against `start + count`. PowerPoint on the web silently drops some
- * `slides.add()` calls under load — observed in Presentation_3.pptx, where
- * the deck grew by 10 slides for 20 issued adds — and a fresh context is the
- * only reliable way to see that it happened.
- *
- * A deficit gets up to `MAX_ADD_RETRY_ROUNDS` retry rounds: issue the missing
- * adds in another fresh context and re-verify from a third, repeating while the
- * deck is still short. Each round re-reads the deficit, so a round that lands
- * half the missing slides only re-issues the rest. If the deficit outlives
- * every round (the drop was not transient, or the retries got dropped too),
- * give up — log via `console.warn`, add whatever is still missing to
- * `lastAddsLost`, and return thunks for only the slides that actually landed
- * (fewer than `count`).
- *
- * Also NOT via `slides.items` (a snapshot, stale in the adds' sync — the bug that
- * returned zero new slides) and NOT by loading ids to re-acquire `getItem(id)`
- * (that id is the very thing the web host mis-round-trips).
- */
-async function addSlides(
-  context: PowerPoint.RequestContext,
-  count: number,
-  layout: { layoutId: string; slideMasterId: string } | undefined,
-): Promise<SlideThunk[]> {
-  if (count <= 0) return [];
-  const slides = context.presentation.slides;
-  const before = slides.getCount();
-  await context.sync();
-  const start = before.value;
-  for (let i = 0; i < count; i++) slides.add(layout ? { ...layout } : undefined);
-  await context.sync();
-
-  let landed = await slideCount();
-  let have = landed - start;
-  let deficit = count - have;
-  // Every add this add-in makes, traced — not only the ones that go wrong.
-  //
-  // The 2026-08-09 evening round left 43 slides in the owner's deck and its own
-  // log accounted for four of them: the two `handed the host a generated deck`
-  // pairs. Every other add came through here and said nothing unless it FAILED,
-  // so "36 of these came back empty" could be measured from the deck evidence
-  // and attributed to nothing. A record that only speaks up on failure cannot
-  // answer "which part of the run made this slide".
-  trace("host", "slides added", { requested: count, landed: have, from: start });
-  for (let round = 0; deficit > 0 && round < MAX_ADD_RETRY_ROUNDS; round++) {
-    const toAdd = deficit;
-    await ppRun(async (retryContext) => {
-      const retrySlides = retryContext.presentation.slides;
-      for (let i = 0; i < toAdd; i++) retrySlides.add(layout ? { ...layout } : undefined);
-      await retryContext.sync();
-    });
-    landed = await slideCount();
-    have = landed - start;
-    deficit = count - have;
-  }
-  if (deficit > 0) {
-    lastAddsLost += deficit;
-    trace("host", "slide add(s) never landed", { requested: count, lost: deficit });
-    console.warn(
-      `SSF Charts: addSlides lost ${deficit} of ${count} requested slide${count === 1 ? "" : "s"} — ` +
-        `the host dropped the add() and the retry did not recover it. Returning ${have} thunk${have === 1 ? "" : "s"}.`,
-    );
-  }
-  // Confirm the deck really is that long FROM THIS CONTEXT before handing out
-  // indices into it. `landed` comes from slideCount(), which opens a context of
-  // its own, and the thunks below index the collection in THIS one — so a deck
-  // the two contexts disagree about produced `getItemAt(i)` for an `i` the host
-  // would not address, and answered with a bare GeneralException from inside the
-  // draw. Reading the count here costs one sync against the many the render is
-  // about to spend, and it is the only number the thunks are actually indexing.
-  const seen = context.presentation.slides.getCount();
-  await context.sync();
-  const addressable = Math.max(0, seen.value - start);
-  const actual = Math.min(have, count, addressable);
-  if (actual < Math.min(have, count)) {
-    trace("host", "slide count disagreed between contexts", {
-      start,
-      requested: count,
-      countedGlobally: landed,
-      countedHere: seen.value,
-      handingOut: actual,
-    });
-  }
-  return Array.from({ length: actual }, (_, i) => () => context.presentation.slides.getItemAt(start + i));
-}
-
-/**
  * Append one agenda slide per chapter, each highlighting its own chapter
  * (think-cell's agenda). Slides land at the END of the deck: PowerPointApi's
  * slides.add has no insert-at-position (AddSlideOptions.index is preview-only),
@@ -4167,62 +3793,6 @@ export interface DemoReport {
   degradeReason?: string;
   /** Wall-clock time for the whole run, ms — the headline regression metric. */
   totalMs: number;
-}
-
-/** The current slide count, read in its own settled sync (reliable on web). */
-export async function slideCount(): Promise<number> {
-  return ppRun(async (context) => {
-    const c = context.presentation.slides.getCount();
-    await boundedSync(context, "counting the deck's slides", READBACK_TIMEOUT_MS);
-    // No safe default here, deliberately. Every caller uses this to measure a
-    // delta — slides added, slides lost, pages to scan — and a fabricated 0
-    // would read as "the deck is empty", which is an answer that gets acted on.
-    // Not knowing has to stay distinguishable from knowing.
-    return c.value;
-  });
-}
-
-/**
- * `slideCount()`, re-read once after a settle when it comes back SHORT.
- *
- * THIS HOST REPORTS SLIDES LATE, and that is a different failure from refusing
- * to answer. Round 297: two inserts of two slides each, the first reporting
- * `landed: 0` for slides that did land, and `slideCount()` answering 5 when the
- * deck held 7. Every value was a real reading; the deck simply had not caught
- * up. `unread` was 0 throughout — nothing was refused.
- *
- * A caller that sizes a range from that count then examines half the slides it
- * asked about and draws a confident conclusion from the wrong population, which
- * is exactly what stopped a whole cycle.
- *
- * The remedy is the one `slideShapeCounts` already applies to shape counts for
- * the same host behaviour: read, wait `COUNT_SETTLE_MS`, read again. Only when
- * the first read is short, so a healthy run pays nothing.
- *
- * Returns whatever the second read says, short or not — deciding what a
- * persistent shortfall MEANS belongs to the caller, which knows what it asked
- * the host for.
- */
-/**
- * Wait the settle the count reads use, for a caller whose answer has to be taken
- * again afterwards (a scenario that read the deck straight after deleting from it).
- */
-export async function settleCountReads(): Promise<void> {
-  await new Promise((r) => setTimeout(r, COUNT_SETTLE_MS));
-}
-
-export async function settledSlideCount(atLeast: number): Promise<number> {
-  const first = await slideCount();
-  if (first >= atLeast) return first;
-  trace("host", "the deck's count came back short — re-reading after a settle", {
-    counted: first,
-    wanted: atLeast,
-    settleMs: COUNT_SETTLE_MS,
-  });
-  await new Promise((r) => setTimeout(r, COUNT_SETTLE_MS));
-  const second = await slideCount();
-  trace("host", "the deck's count after a settle", { first, second, wanted: atLeast });
-  return second;
 }
 
 /**
@@ -7660,971 +7230,6 @@ export async function slideShots(
   return out;
 }
 
-/** Every slide id in the deck, in order — or undefined if the host would not list them. */
-export async function deckSlideIds(): Promise<string[] | undefined> {
-  return slideIds();
-}
-
-/** Where a slide-size answer came from — recorded so a wrong placement can be
- *  traced to the rung that produced the number. */
-export type SlideSizeSource = "pageSetup" | "exportedSlide" | "documentFile" | "assumed";
-
-export interface SlideSize {
-  /** Points. */
-  width: number;
-  /** Points. */
-  height: number;
-  source: SlideSizeSource;
-}
-
-/**
- * 16:9, the overwhelmingly common default, used when nothing can be read.
- *
- * Only ever the floor of the ladder below, and always labelled `assumed` so no
- * caller mistakes it for a measurement.
- */
-const ASSUMED_SLIDE_SIZE: SlideSize = { width: 960, height: 540, source: "assumed" };
-
-/**
- * The rungs whose answer is a MEASUREMENT of the live deck.
- *
- * `pageSetup` asks the host what the deck is. `exportedSlide` reads it out of a
- * slide the host just exported. Both describe the presentation as it is now.
- *
- * `documentFile` does not: it reads the SAVED file, which lags the session by
- * however long PowerPoint takes to persist a change — and after a programmatic
- * resize that lag is exactly when the question gets asked. `assumed` is not a
- * reading at all. Neither may end the ladder permanently.
- */
-const AUTHORITATIVE_SIZE_SOURCES: ReadonlySet<SlideSizeSource> = new Set(["pageSetup", "exportedSlide"]);
-
-/**
- * Cached because two of the three rungs below are expensive, and slide size is
- * a property of the deck rather than of any one operation.
- *
- * Not permanent: a user can change slide size mid-session from PowerPoint's own
- * Design tab, and a cached 16:9 would then place charts off the edge of a deck
- * that is now 4:3. `slideSize({ refresh: true })` walks the whole ladder again,
- * and every other call asks the cheap rung (`readPageSetupSize`) again before it
- * answers from the cache.
- *
- * THAT SECOND CLAUSE WAS A SENTENCE WITH NO CODE BEHIND IT, and it stood here
- * for weeks. The early return in `slideSize` skipped every rung whenever a
- * measurement was cached, so the "re-read" never happened: no product caller
- * passes `refresh` (`placeChart`'s call, the slide-swap deck and
- * `chartOnItsOwnSlideAsFile` all call it bare), so a deck resized from 16:9 to
- * 4:3 kept answering 960 until the pane reloaded. The next chart went beside the
- * first at full size and ended 177pt past a 720pt slide. The test that pinned
- * the behaviour asserted the stale 960 by design.
- */
-let cachedSlideSize: SlideSize | undefined;
-
-/**
- * Set while rung 2's export has gone unanswered past its budget: #7015's hang
- * is about the size of what is exported, not the moment, so the same first
- * slide hangs again, and every later Insert would pay the whole budget for
- * nothing. A refusal does not set it. The host refusing is the host talking,
- * and the next call may get an answer.
- *
- * CLEARED WHEN THE EXPORT ANSWERS AFTER ALL. It was set for the session, so an
- * export that was merely slow (the archive's stall of rung 2 in round 115 was a
- * host busy after a resize, not #7015) was filed as hung and its answer thrown
- * away: a 4:3 deck was told 960 wide by every Insert after it.
- */
-let slideExportHung = false;
-
-/** The handling of an export that answered after its budget, once it has. */
-let lateSlideExport: Promise<void> = Promise.resolve();
-
-/**
- * Bumped by `_resetSlideSizeCache`. A late export answers for the deck as it
- * was when it was asked, so one asked before a reset must not write its size,
- * or its "not hung after all", into the cache after it.
- */
-let slideSizeGeneration = 0;
-
-/** Test-only: wait for `lateSlideExport`. */
-export function _lateSlideExportForTest(): Promise<void> {
-  return lateSlideExport;
-}
-
-/** Drop the cached slide size — for tests, and for a deck whose setup changed. */
-export function _resetSlideSizeCache(): void {
-  cachedSlideSize = undefined;
-  slideExportHung = false;
-  slideSizeGeneration++;
-}
-
-/** Read `<p:sldSz>` out of a base64 .pptx, in points. */
-async function slideSizeFromPptxBase64(base64: string): Promise<SlideSize | null> {
-  try {
-    const { default: JSZip } = await lazy(() => import("jszip"), "the file reader");
-    const zip = await JSZip.loadAsync(base64, { base64: true });
-    const part = zip.file("ppt/presentation.xml");
-    if (!part) return null;
-    const emu = parseSlideSizeEmu(await part.async("string"));
-    if (!emu) return null;
-    return {
-      width: emu.cx / EMU_PER_POINT,
-      height: emu.cy / EMU_PER_POINT,
-      source: "exportedSlide",
-    };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Rung 1 of `slideSize` on its own: ask `presentation.pageSetup`, bounded.
- *
- * `undefined` when the host cannot answer — below PowerPointApi 1.10, a throw,
- * the bound expiring, or numbers that are not a size — and never a guess, so the
- * ladder falls through and the cache re-check keeps what it already holds.
- *
- * Its own function because two callers ask this exact question: the ladder, on
- * its way down, and the cache, which re-asks before it vouches for a measurement
- * taken minutes ago. See `cachedSlideSize`.
- */
-async function readPageSetupSize(): Promise<{ width: number; height: number } | undefined> {
-  if (!supports("1.10")) return undefined;
-  try {
-    // Bounded: this is rung ONE of a ladder whose whole design is "fall
-    // through to the next rung", and it runs on the Insert click path. An
-    // unbounded first rung turns a graceful degradation into a hang — the
-    // ladder never reaches rungs 2, 3 or 4, and the pane never draws.
-    const got = await boundedRun(
-      "reading the slide size",
-      async (context) => {
-        const setup = (context.presentation as unknown as { pageSetup: { slideWidth: number; slideHeight: number } })
-          .pageSetup;
-        (setup as unknown as { load(p: string): void }).load("slideWidth,slideHeight");
-        await context.sync();
-        return { width: setup.slideWidth, height: setup.slideHeight };
-      },
-      // NOT `SELECTION_TIMEOUT_MS`, which this borrowed until 2026-08-29 and
-      // which bounds five genuine selection calls besides this one.
-      SLIDE_SIZE_TIMEOUT_MS,
-      // Quiet: a rung whose answer the ladder can do without (see the export's
-      // rung). Its late answer is still recorded for the harness.
-      true,
-    );
-    if (Number.isFinite(got.width) && Number.isFinite(got.height) && got.width > 0 && got.height > 0) return got;
-  } catch {
-    /* 1.10 advertised but the property is not there — the caller tries the next rung */
-  }
-  return undefined;
-}
-
-/**
- * The presentation's slide dimensions, in points.
- *
- * This add-in spent its life assuming them. `placeChart` still says why that
- * was survivable — every standard slide is 540pt tall, 4:3 and 16:9 alike — but
- * it was only ever true of the HEIGHT, and width is the dimension that decides
- * whether a second chart can sit beside the first or has to go underneath it.
- * The assumption is also what makes the generated-deck fast path rescale on a
- * 4:3 deck, since the file it builds declares 16:9.
- *
- * Three rungs, cheapest and most exact first:
- *
- *  1. **`presentation.pageSetup`** (PowerPointApi 1.10) states both dimensions
- *     in points. One property load on a sync we are opening anyway.
- *  2. **`slide.exportAsBase64()`** (1.8) hands back the slide as its own .pptx,
- *     and that file's `ppt/presentation.xml` carries the SOURCE deck's
- *     `<p:sldSz>`. Exact, and jszip is already a dependency, but it is a whole
- *     file round-trip for two numbers.
- *  3. **`Office.context.document.getFileAsync`** (Common API, no PowerPointApi
- *     gate at all) returns the entire deck in 4MB slices. Same parse, and the
- *     only rung that works below 1.8 — but it copies the whole presentation,
- *     which on a large deck is seconds and tens of MB, so it is genuinely last.
- *
- * Anything that fails falls through to the next rung, and a total failure
- * answers 16:9 marked `assumed` rather than throwing: a wrong-but-labelled
- * width degrades placement to what it did before, while a throw would take down
- * an insert over a layout hint.
- */
-export async function slideSize(opts: { refresh?: boolean } = {}): Promise<SlideSize> {
-  // ONLY AN AUTHORITATIVE READING IS ALLOWED TO END THE LADDER FOR GOOD.
-  //
-  // Round 115 is what this repairs. The driver had just changed the deck to
-  // 16:9 and confirmed it twice against live `PageSetup`; the round then filed
-  // itself as `720x540, source: "documentFile"` — the WRONG PROFILE, in the
-  // field every later comparison is grouped by. What happened is that the first
-  // `slideSize()` after the resize found the host still busy: rung 1 threw,
-  // rung 2's export stalled, and rung 3 read the SAVED FILE, which PowerPoint
-  // had not yet written the new size into. That fallback was then cached, so
-  // one unlucky moment became the round's permanent answer.
-  //
-  // A fallback is a reading taken when the good ones were unavailable. Caching
-  // it as though it were a measurement is this project's oldest mistake wearing
-  // a new hat: a low-confidence answer promoted to a fact because nothing
-  // recorded how it was obtained. It IS recorded here — that is what `source`
-  // is for — so the cache can simply respect it.
-  //
-  // The cost of re-trying is small and the comment on `cachedSlideSize` already
-  // says so: rung 1 is one property load riding on a sync that happens anyway.
-  // Rung 3 is the expensive one, and it is precisely the one no longer allowed
-  // to stick.
-  //
-  // AND A MEASUREMENT IS AN ANSWER FOR THE MOMENT IT WAS TAKEN, NOT FOR THE
-  // SESSION. This used to be `return cachedSlideSize` and nothing else, which
-  // is what made the sentence above only half true: the fallbacks could no
-  // longer stick, and the authoritative readings could never be corrected. A
-  // user changing Design > Slide Size with the pane open (16:9 to 4:3 is the
-  // ordinary case) kept being told 960 wide — `placeChart` put the next chart
-  // beside the first at full size and 177pt past the edge of the new slide —
-  // because nothing in the product passes `refresh`.
-  //
-  // So the cheap rung is asked again, and ONLY the cheap rung. Falling through
-  // to the export on every call would charge a whole-file round trip per
-  // insert for a question that almost always has the same answer; if rung 1
-  // cannot answer this time the last good measurement stands, which is what the
-  // cache was for. Rung 2's reading is upgraded when rung 1 can speak, for the
-  // reason the fallbacks are: a direct read outranks an exported file.
-  if (!opts.refresh && cachedSlideSize && AUTHORITATIVE_SIZE_SOURCES.has(cachedSlideSize.source)) {
-    const kept = cachedSlideSize;
-    const live = await readPageSetupSize();
-    if (!live) return kept;
-    cachedSlideSize = { ...live, source: "pageSetup" };
-    // Said only when it MOVED. Every insert asks, so a line per answer would
-    // bury the one the archive can use: that a deck was resized mid-session.
-    if (live.width !== kept.width || live.height !== kept.height)
-      trace("host", "slide size changed since it was read", { was: kept, now: cachedSlideSize });
-    return cachedSlideSize;
-  }
-
-  // HOW LONG EACH RUNG TOOK, because the archive can count these and cannot
-  // time them.
-  //
-  // The sweep of 2026-08-29 over 270 rounds found something sharper than the
-  // "hangs about twice as often as it answers" this was filed under:
-  //
-  //     rounds that hang on rung 1 and then record pageSetup        82
-  //     rounds that hang on rung 1 and then record exportedSlide    75
-  //     rounds that record a size without hanging on rung 1          0
-  //
-  // Every round that reads a slide size times out on rung 1 first — 157 of 157,
-  // always the full 4000ms — and rung 1 still supplies the final answer in 82 of
-  // them. So the four seconds is universal rather than occasional, and the rung
-  // paying it is also the rung that wins half the time. Neither "lower the
-  // bound" nor "drop the rung" follows from that.
-  //
-  // What decides it is the one number nobody has: how long a SUCCESSFUL rung-1
-  // read takes. Under 4000ms and the timeout is being paid by a different call
-  // than the one that answers, so the bound can come down for free. Over it, and
-  // the bound is what makes those 82 answers possible and lowering it would
-  // trade them for exports. One field, and the next round says which.
-  const rungStarted = Date.now();
-  const took = () => Date.now() - rungStarted;
-
-  // Rung 1 — the direct read.
-  const direct = await readPageSetupSize();
-  if (direct) {
-    cachedSlideSize = { ...direct, source: "pageSetup" };
-    trace("host", "slide size read", { ...cachedSlideSize, ms: took() });
-    return cachedSlideSize;
-  }
-
-  // Rung 2 — export one slide and read what it declares. On its own budget
-  // (`SLIDE_EXPORT_TIMEOUT_MS` says why), and not again while an export it
-  // gave up on has not answered.
-  if (supports("1.8") && !slideExportHung) {
-    const exporting = ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemAt(0);
-      const out = (slide as unknown as { exportAsBase64(): { value: string } }).exportAsBase64();
-      await context.sync();
-      return out.value;
-    });
-    try {
-      // Quiet: the ladder goes on without it, and a late answer is used below.
-      const what = "exporting the first slide to read the slide size";
-      const base64 = await withTimeout(exporting, SLIDE_EXPORT_TIMEOUT_MS, what, undefined, true);
-      const got = base64 ? await slideSizeFromPptxBase64(base64) : null;
-      if (got) {
-        cachedSlideSize = got;
-        trace("host", "slide size read", { ...cachedSlideSize, ms: took() });
-        return cachedSlideSize;
-      }
-    } catch (err) {
-      // An empty deck, or a host that will not export: try the next rung. One
-      // that has not answered is not asked again until it does (see
-      // `slideExportHung`).
-      if (isTimeout(err)) {
-        slideExportHung = true;
-        trace("host", "the slide export has not answered — not asked again until it does", { ms: took() });
-        const askedIn = slideSizeGeneration;
-        lateSlideExport = exporting.then(
-          async (late) => {
-            const got = late ? await slideSizeFromPptxBase64(late) : null;
-            if (askedIn !== slideSizeGeneration) return; // the cache was dropped since
-            // Over a fallback only: a measurement taken since stands.
-            if (got && !(cachedSlideSize && AUTHORITATIVE_SIZE_SOURCES.has(cachedSlideSize.source))) {
-              cachedSlideSize = got;
-              trace("host", "slide size read", { ...got, late: true, ms: took() });
-            }
-            slideExportHung = false;
-          },
-          () => {
-            if (askedIn === slideSizeGeneration) slideExportHung = false;
-          },
-        );
-      }
-    }
-  }
-
-  // KEEP THE FALLBACK, DO NOT PAY FOR IT TWICE. Rungs 1 and 2 have just had
-  // another go and failed again, so the cheap upgrade path is exhausted for
-  // now. Re-reading the entire deck in 4MB slices to re-learn what we already
-  // have would turn a correctness fix into a performance fault — the point of
-  // the change above is that a fallback stops being FINAL, not that it stops
-  // being USED.
-  if (cachedSlideSize) return cachedSlideSize;
-
-  // Rung 3 — the whole document, through the Common API.
-  const fromFile = await slideSizeFromDocumentFile();
-  if (fromFile) {
-    cachedSlideSize = { ...fromFile, source: "documentFile" };
-    trace("host", "slide size read", { ...cachedSlideSize, ms: took() });
-    return cachedSlideSize;
-  }
-
-  trace("host", "slide size unavailable — assuming 16:9", { ...ASSUMED_SLIDE_SIZE, ms: took() });
-  cachedSlideSize = ASSUMED_SLIDE_SIZE;
-  return cachedSlideSize;
-}
-
-/**
- * The deepest rung: pull the whole presentation through the Common API.
- *
- * `Office.context.document.getFileAsync` predates the PowerPointApi requirement
- * sets entirely, so this is the only read available on a 1.4 host. It is also
- * by far the most expensive — the entire deck, in 4MB slices, copied to reach
- * two numbers in the first part — which is why nothing calls it until the two
- * cheaper rungs have declined.
- *
- * The file handle MUST be closed. An add-in that leaves one open holds the
- * host's copy of the document alive, and the docs are explicit that a leaked
- * handle can block later `getFileAsync` calls outright.
- */
-async function slideSizeFromDocumentFile(): Promise<{ width: number; height: number } | null> {
-  type Slice = { data: number[] | Uint8Array };
-  type OfficeFile = {
-    size: number;
-    sliceCount: number;
-    getSliceAsync(i: number, cb: (r: { status: string; value: Slice }) => void): void;
-    closeAsync(cb?: () => void): void;
-  };
-  let file: OfficeFile | undefined;
-  try {
-    const doc = (
-      Office as unknown as {
-        context?: {
-          document?: {
-            getFileAsync(t: unknown, o: unknown, cb: (r: { status: string; value: OfficeFile }) => void): void;
-          };
-        };
-      }
-    ).context?.document;
-    const fileType = (Office as unknown as { FileType?: { Compressed?: unknown } }).FileType?.Compressed;
-    if (!doc?.getFileAsync || fileType === undefined) return null;
-
-    // Both callbacks on a deadline. Neither had one, so a host that never
-    // called back held the ladder, and the Insert waiting on it, for good.
-    const handed = new Promise<OfficeFile>((resolve, reject) => {
-      doc.getFileAsync(fileType, { sliceSize: 4194304 }, (r) =>
-        r.status === "succeeded" ? resolve(r.value) : reject(new Error("getFileAsync failed")),
-      );
-    });
-    try {
-      file = await withTimeout(handed, DOCUMENT_FILE_TIMEOUT_MS, "reading the document file for the slide size");
-    } catch (err) {
-      // A handle handed over after we stopped waiting still has to be closed:
-      // the `finally` below never sees it, and a leaked one is exactly what the
-      // note above warns about.
-      if (isTimeout(err))
-        handed.then(
-          (late) => late.closeAsync(),
-          () => undefined,
-        );
-      throw err;
-    }
-
-    const parts: Uint8Array[] = [];
-    for (let i = 0; i < file.sliceCount; i++) {
-      const slice = await withTimeout(
-        new Promise<Slice>((resolve, reject) => {
-          file!.getSliceAsync(i, (r) =>
-            r.status === "succeeded" ? resolve(r.value) : reject(new Error("slice failed")),
-          );
-        }),
-        DOCUMENT_FILE_TIMEOUT_MS,
-        "reading a slice of the document file for the slide size",
-      );
-      parts.push(slice.data instanceof Uint8Array ? slice.data : Uint8Array.from(slice.data));
-    }
-    const total = parts.reduce((n, p) => n + p.length, 0);
-    const bytes = new Uint8Array(total);
-    let at = 0;
-    for (const p of parts) {
-      bytes.set(p, at);
-      at += p.length;
-    }
-    const { default: JSZip } = await lazy(() => import("jszip"), "the file reader");
-    const zip = await JSZip.loadAsync(bytes);
-    const part = zip.file("ppt/presentation.xml");
-    if (!part) return null;
-    const emu = parseSlideSizeEmu(await part.async("string"));
-    if (!emu) return null;
-    return { width: emu.cx / EMU_PER_POINT, height: emu.cy / EMU_PER_POINT };
-  } catch {
-    return null;
-  } finally {
-    try {
-      file?.closeAsync();
-    } catch {
-      /* nothing useful to do — the host will reclaim it */
-    }
-  }
-}
-
-/**
- * Append a blank slide and return its id, or null if it did not land.
- *
- * Exists so `withSlideDeselected` has somewhere to look on a deck that offers
- * nowhere. Verified the way `addSlides` verifies: a settled `slideCount()` in a
- * fresh context, because a count queued in the add's own sync reports the
- * PRE-add total on PowerPoint web, and because the web host drops `slides.add()`
- * outright under load. A scratch slide that did not land must report null
- * rather than hand back an id nobody can select or delete.
- *
- * The id is found by DIFFING the deck's ids before and after, from contexts
- * either side of the add, and then proved by resolving it once more.
- *
- * Both of those replaced weaker steps, and a real host is why. The first
- * version counted slides and read `getItemAt(count - 1).id` — "the last slide
- * is the one I just made". That is an assumption about where `slides.add()`
- * puts a slide, made by a function whose whole output is later passed to
- * `deleteSlideById`; if the host ever appends anywhere but the end, this hands
- * back one of the user's own slides to be deleted. A diff cannot make that
- * mistake: it names a slide that was not in the deck a moment ago.
- *
- * The second version stopped at reading the id, and the id was the problem. A
- * real PowerPoint on the web answered thirteen of fourteen host-probe questions
- * with "the host would not resolve the scratch slide" — the same id, read this
- * way, resolved once and then never again. Reading an id is not the same as
- * having a usable handle on a slide, and the only way to tell the two apart is
- * to go back and ask.
- *
- * **Position is back, and the warning above still stands — read both.** The
- * diff alone stopped being enough: this host renumbers an existing slide when
- * it appends one, so the deck grows by exactly ONE while TWO ids read as new,
- * eleven times across five rounds with no exception. The diff then names two
- * candidates, cannot choose, and refuses — which cost the probe's whole second
- * pass on 2026-08-10.
- *
- * So the fallback claims the LAST slide, and it is not the first version
- * returning. That one asked position ALONE, which is the thing this comment
- * warns about. This one may only claim a slide the diff has already proved was
- * not in the deck a moment ago, and only when the deck grew by exactly one — so
- * a host that appends somewhere other than the end hands back nothing rather
- * than one of the user's slides. `test/host-probe.test.ts` arms
- * `renumbersOnAdd` and `addsAtFront` together to prove that second half: drop
- * the freshness check and the probe deletes a slide it never added.
- *
- * `budgetMs` bounds the add for callers who cannot afford the default. The
- * probe is one: `READBACK_TIMEOUT_MS` is ninety seconds, sized for a
- * twenty-slide repair page, and a per-question budget of eight seconds means
- * nothing while the slide the question needs can take ninety on its own. One
- * question on 2026-08-10 took 95.6 seconds against that eight-second budget.
- * Measured, the choice is easy: successful adds in that run ran 0.21s to 4.0s
- * and failures took the full ninety, so the two are nowhere near each other.
- */
-/**
- * The scratch slide's id as the deck lists it NOW, without adding anything.
- *
- * The id `addScratchSlide` hands back is real when it is captured and stops
- * resolving later. Round 253 measured what that costs: 61 of 64 scratch
- * replacements happened because `getItemOrNullObject(<held id>)` answered
- * `isNullObject: true`, and the clean-up then found 107 slides in a deck that
- * started with one — `returned: 0, swept: 107`, every one of them removed by
- * POSITION because delete-by-id recovered none.
- *
- * The two id lists in that trace are not near-misses, they are different
- * spaces: the run held `4123571114#123571113` while the deck listed
- * `256#2587447327`. So the slide is there and the host is not lying when it
- * says the held id names nothing.
- *
- * `slides.add()` APPENDS — the same fact the sweep already relies on — and the
- * probe is the only thing in a round that adds slides, so the last slide in the
- * deck IS the scratch slide. Reading its id back costs one listing where the
- * alternative costs a slide add on a host that takes 0.2-4.0s to do one, and
- * leaves another slide behind for the sweep.
- *
- * Returns undefined when the deck will not list, or when it holds nothing the
- * run could have added — a deck of one slide has no scratch slide in it, and
- * claiming the user's own slide as scratch is the one mistake worth more than
- * every add this saves.
- */
-export async function scratchSlideIdByPosition(deckAtStart: number): Promise<string | undefined> {
-  const ids = await slideIds();
-  if (!ids || ids.length <= Math.max(0, deckAtStart)) return undefined;
-  return ids[ids.length - 1];
-}
-
-export async function addScratchSlide(
-  budgetMs?: number,
-  /**
-   * Called for a slide this run added, could not use, and could not take back
-   * out — i.e. one it has LEFT BEHIND.
-   *
-   * The clean-up sweep deletes by position and clamps at "no more than this run
-   * added", so its notion of what this run added has to include every slide the
-   * run put in the deck — including the ones it then refused to use. It did not:
-   * a slide that lands and will not resolve is removed here, and when that
-   * removal fails (which on this host is every time — delete-by-id cannot work)
-   * the function returns null and the caller never hears the id. The 2026-08-11
-   * round left exactly two slides behind for that reason: the deck grew by 70
-   * while the run could account for 68, so the clamp correctly refused the
-   * other two.
-   *
-   * Reported here rather than in the return value because the return value
-   * means "an id you may use", and these are precisely the ids you may not.
-   * They are still slides this run created and left in the deck, which is the
-   * question the sweep is asking.
-   */
-  onAdded?: (id: string) => void,
-  /**
-   * Called for a slide that LANDED and could not be named.
-   *
-   * Separate from `onAdded` because there is no id to give — that is the whole
-   * condition. The clean-up needs the COUNT regardless: its positional sweep
-   * clamps at "no more than this run added", and a slide nobody counted is one
-   * the clamp will refuse to remove. See the `!id` branch for the measurement
-   * that found this.
-   */
-  onLeftBehindUnnamed?: () => void,
-): Promise<string | null> {
-  try {
-    const before = await slideIds();
-    // Bounded, and then ASKED — the same treatment the other three slide-adds
-    // in this file get, and the only one that was missing it.
-    //
-    // office-js#1650 verbatim: "the promise doesn't resolve, although the slide
-    // still gets added successfully". A raw `await context.sync()` here hangs
-    // `runHostProbes` forever on a host that does that, and the whole promise
-    // of the answer sheet is that it comes back from a host that is
-    // misbehaving. Nothing is lost by not waiting: the before/after id diff
-    // below is what names the slide, and it never trusted the promise anyway.
-    await withTimeoutOrVerify(
-      ppRun(async (context) => {
-        const layout = await blankLayoutTarget(context);
-        context.presentation.slides.add(layout ? { ...layout } : undefined);
-        await context.sync();
-      }),
-      budgetMs ?? readbackTimeoutMs(),
-      "adding a scratch slide",
-    );
-    const after = await slideIds();
-    // A host that will not list its slides cannot be diffed. Nothing was
-    // necessarily lost — the add may well have landed — but nothing here can
-    // name what landed, and a scratch slide nobody can name is litter.
-    if (!before || !after) {
-      trace("host", "scratch slide: the deck would not list its slides", { before: !!before, after: !!after });
-      return null;
-    }
-    const known = new Set(before);
-    const fresh = after.filter((id) => !known.has(id));
-    // Exactly one new slide, or give up. None means the host swallowed the add;
-    // more than one USED to mean something else was adding slides at the same
-    // time, and neither case leaves a slide this function can claim to own —
-    // deleting one later would then delete the user's work.
-    //
-    // On this host "more than one" means something else entirely, and it is
-    // common. One id has to leave the list for the arithmetic to add up:
-    // appending a slide makes this host RENUMBER an existing one. Nothing else
-    // is adding slides — the probe is the only caller — so refusing both cost
-    // the question and left the slide behind anyway. On 2026-08-10 it took the
-    // probe's whole second pass: three attempts, five questions never re-asked.
-    //
-    // THE ORIGINAL SEVEN OBSERVATIONS SAID "always exactly two", and they were
-    // everything there was: this comment was written on 2026-08-10 in 6f9ee01,
-    // and `git ls-tree 6f9ee01 rounds/` is empty — the round archive did not
-    // exist yet. 119 events across 63 archived rounds now say otherwise:
-    //
-    //   fresh=2   97 events   deck before: min 3,  median 12, max 77
-    //   fresh=3   22 events   deck before: min 16, median 77, max 95
-    //
-    // So ONE APPEND IN FIVE RENUMBERS TWO, and the churn scales with the deck:
-    // the two populations barely overlap, and every one of the original seven
-    // was taken at before=3..37 — small decks, where fresh=3 is nearly absent.
-    // The honest rule is "at least one id leaves the list, more on a big deck",
-    // not "exactly one".
-    //
-    // Nothing below branches on the count, so this is a correction to what the
-    // host DOES rather than to what the code does. It matters because the next
-    // person to reason about delete-by-id here will reason from this paragraph.
-    // `poolIdChurn` reads the trace line so the numbers stay current.
-    //
-    // So claim by POSITION rather than by set difference, and only in the case
-    // the evidence actually covers. `slides.add()` APPENDS, so the slide we just
-    // added is the last one; a renumbered pre-existing slide keeps the place it
-    // always had. Requiring the deck to have grown by exactly one, and the last
-    // id to be one of the new ones, is a stricter test than "pick a fresh id"
-    // and strictly safer than the old rule in the direction that matters —
-    // it never claims a slide that was already in the deck.
-    let id = fresh.length === 1 ? fresh[0] : undefined;
-    if (!id && after.length - before.length === 1) {
-      const last = after[after.length - 1];
-      if (!known.has(last)) {
-        id = last;
-        trace("host", "claimed the appended slide though the id list churned", {
-          before: before.length,
-          after: after.length,
-          fresh: fresh.length,
-        });
-      }
-    }
-    if (!id) {
-      // GREW BUT UNNAMEABLE IS NOT "DID NOT LAND", AND THE DIFFERENCE IS A LEAK.
-      //
-      // This branch is reached when the id diff cannot pick out which slide
-      // arrived, and that happens for two completely different reasons while
-      // reporting one of them for both: the add genuinely failed, or the add
-      // worked and this host will not say which slide it was — the same
-      // renumbering that makes delete-by-id useless here.
-      //
-      // In the second case a slide sits in the deck that the run has no record
-      // of, because `onAdded` fires only on the branch below. The clean-up's
-      // sweep clamps at "no more than this run added", so a slide it was never
-      // told about is one it will not remove.
-      //
-      // Measured rather than reasoned: logging the deck either side of every
-      // call in one run showed two of fifteen adds grow the deck by one, return
-      // null, and report nothing. It is very likely also the already-recorded
-      // "the deck grew by 70 while the run could account for 68" — the clamp was
-      // right, and the count it clamped was two short.
-      // HOW MANY LANDED, not whether any did. This reported ONE per event, and
-      // the deck has never once grown by one here: across the archive the
-      // `after - before` histogram for this branch is `{2: 10}` — ten events in
-      // nine rounds, every one of them two slides.
-      //
-      // The comment above cites a 2026-08-11 measurement of "grow the deck by
-      // one", and the inference drawn from it — one event, one slide — is what
-      // went stale. `unnamedLeftBehind` feeds the sweep clamp, so an undercount
-      // there is the clamp declining to remove a slide this run added: round 085
-      // planned `count: 102` against a deck that had grown by 103, and shipped
-      // the remainder. Its own inventory carries `257#3837665135` with zero
-      // shapes, listed in `newSlides` — ours, blank, and left in the deck.
-      const landedCount = after.length - before.length;
-      trace("host", landedCount > 0 ? "scratch slide landed but could not be named" : "scratch slide did not land", {
-        before: before.length,
-        after: after.length,
-        fresh: fresh.length,
-        // Named, because the whole defect was that this number existed and
-        // nothing carried it out of here.
-        landed: landedCount,
-      });
-      for (let i = 0; i < landedCount; i++) onLeftBehindUnnamed?.();
-      return null;
-    }
-    // NO settle here, and the reason is measured rather than argued.
-    //
-    // office-js#2903's workaround is to wait a couple of seconds after adding a
-    // slide before touching it, and on 2026-08-07 this function did exactly
-    // that. The next real-host round answered **1 of 25** questions, against 19
-    // of 26 on the build before it: `addScratchSlide` returned null every time,
-    // so every question came back `no-scratch-slide` and the only row with an
-    // answer was the cleanup's own.
-    //
-    // So this host is not the host that issue describes. Its freshly-added
-    // slide does not need time — it resolves once and is refused ever after
-    // (the behaviour `deleteSlideById` and `SlideThunk` are already built
-    // around), and spending two seconds first only moves the one resolution
-    // later, by which point the id is gone. Waiting made it strictly worse.
-    //
-    // Left as a comment rather than a switched-off constant: a knob nobody
-    // should turn is worse than a paragraph saying why.
-    // Prove the id is worth handing out. Every caller's next move is to resolve
-    // it in a context of its own, so do that once here, where the answer is
-    // still cheap and a `null` is survivable.
-    const usable = await ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemOrNullObject(id);
-      queueNullCheck(slide);
-      await context.sync();
-      return isLive(slide);
-    });
-    if (!usable) {
-      trace("host", "scratch slide landed but its id will not resolve", { id });
-      // Take it back out. It landed — the diff named it — so refusing to hand
-      // out the id without also removing the slide would leave a blank one in
-      // the deck on every attempt, which is the litter this whole function is
-      // careful about everywhere else. `deleteSlideById` has a path that does
-      // not need the id to resolve, which is exactly the case here.
-      if (!(await deleteSlideById(id))) {
-        trace("host", "could not remove the unusable scratch slide", { id });
-        // Still in the deck, still this run's. Told to the caller here and only
-        // here: a slide that was successfully taken back out is not left
-        // behind, and counting it would make the clean-up owe a delete for a
-        // slide already gone.
-        onAdded?.(id);
-      }
-      return null;
-    }
-    return id;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Every slide id in the deck, or undefined when the host would not say.
- *
- * Undefined rather than an empty array: "the deck has no slides" and "the deck
- * would not answer" are different facts, and `addScratchSlide` diffs two of
- * these — an unanswered read silently read as "empty" would make every existing
- * slide look brand new.
- */
-async function slideIds(): Promise<string[] | undefined> {
-  return ppRun(async (context) => {
-    const slides = context.presentation.slides;
-    slides.load("items/id");
-    await boundedSync(context, "listing the deck's slides", READBACK_TIMEOUT_MS);
-    const items = loadedItems(slides);
-    if (!items) return undefined;
-    const ids = items.map((s) => loadedValue(() => s.id));
-    return ids.every((id): id is string => typeof id === "string" && !!id) ? ids : undefined;
-  });
-}
-
-/**
- * After a draw fails, ask the deck what it still holds — the one measurement
- * that separates the two candidate causes of the own-slide crash.
- *
- * ROUND 370 LEFT A FORK NOTHING COULD SETTLE. On the 4:3 deck the add reports
- * `landed=1`, the listing puts the new slide at index 7 of 8, `getItemAt(7)`
- * throws `GeneralException`, and the next scenario opens on a deck of SEVEN.
- * Two readings fit that equally well:
- *
- *   the slide is GONE          — `slides.add()` acknowledged and absent under
- *                                load, which this archive has receipts for
- *   the slide is THERE and the host will not hand it over yet
- *
- * They need completely different fixes — one is a lost write, the other a
- * settle window — and nothing recorded so far can tell them apart. Reading the
- * deck length at the moment of failure does:
- *
- *   still listed under the same id       there, named — the slide survived, so
- *                                        nothing may be drawn again (if the deck
- *                                        shrank ahead of it, the index is what
- *                                        went stale, not the slide)
- *   not listed, deckSlides <= index      the index is past the end: it is gone
- *   not listed, deckSlides >  index      still there, re-keyed under a new name
- *
- * WHY HERE AND NOT IN A PROBE. The probe sheet asks its questions early, on a
- * scratch slide, in a healthy session. This failure arrives 670 seconds in, on
- * a 4:3 deck, behind a 103-shape batch — conditions a probe does not reproduce
- * and may never sample. This runs in the real conditions or not at all.
- *
- * Costs nothing on the success path: it is only reached once the draw has
- * already thrown. A FRESH context, because the one that just failed is spent.
- * And it swallows its own errors — a diagnostic that replaces the error it was
- * called to explain is worse than no diagnostic.
- */
-async function askWhatTheDeckStillHolds(
-  slideId: string | undefined,
-  index: number,
-): Promise<"gone" | "there" | "re-keyed" | "unreadable"> {
-  try {
-    const ids = await slideIds();
-    // THE LISTING IS ASKED BEFORE THE INDEX. "Gone" is a claim about the SLIDE,
-    // and `ownSlideVanished` acts on it by redrawing the whole chart on the
-    // visible slide, on the premise that "whatever had landed went with it".
-    // This used to test `index >= ids.length` first, which is the same fact as
-    // "our slide is missing" only when nothing else left the deck: a slide is
-    // appended last, so ANY earlier slide deleted mid-draw moves it down one
-    // place, `getItemAt(index)` runs off the end, and the old order read that
-    // as gone while the deck still listed the slide under the same id with
-    // every batch that had committed. The retry then drew the chart a second
-    // time. Round 370's vanish is unaffected: there the id is missing too.
-    const listed = ids?.includes(slideId ?? "") ?? false;
-    const verdict = !ids ? "unreadable" : listed ? "there" : index >= ids.length ? "gone" : "re-keyed";
-    trace("insert", "the draw failed — asking the deck what it still holds", {
-      slideId,
-      index,
-      deckSlides: ids?.length ?? "unreadable",
-      indexInRange: ids ? index < ids.length : "unreadable",
-      stillListedUnderTheSameId: ids ? listed : "unreadable",
-      reading: {
-        unreadable: "unreadable",
-        gone: "gone — the index is past the end of the deck",
-        there:
-          ids && index >= ids.length
-            ? "there, listed under the same id, but the deck shrank ahead of it and the index no longer reaches it"
-            : "there, listed under the same id, and refused anyway",
-        "re-keyed": "there, but re-keyed under a name we do not hold",
-      }[verdict],
-    });
-    return verdict;
-  } catch {
-    /* A diagnostic must never replace the error it is diagnosing. */
-    return "unreadable";
-  }
-}
-
-/** Delete one slide by id, best-effort. True when it is gone (or already was). */
-export async function deleteSlideById(slideId: string): Promise<boolean> {
-  try {
-    const deleted = await ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemOrNullObject(slideId);
-      queueNullCheck(slide);
-      await context.sync();
-      // Not a verdict, only a failed handle: the host either says it is gone or
-      // will not say, and neither is a reason to stop trying to clean up. The
-      // deck's own slide list settles it below.
-      if (!isLive(slide)) return false;
-      slide.delete();
-      await boundedSync(context, "deleting a slide", READBACK_TIMEOUT_MS);
-      return true;
-    });
-    // Verify from a FRESH read, and answer from the deck rather than from the
-    // fact that nothing threw.
-    //
-    // This used to `return true` straight after the delete's sync, which is not
-    // a report — it is an assumption wearing one. A queued `delete()` the host
-    // accepts and does not perform raises nothing, and this project has the
-    // receipts for exactly that shape of failure: `slides.add()` silently
-    // dropped under load, whole decks taken and never landed, tag writes
-    // acknowledged and absent. The self-test's visibility scenario is the one
-    // that made it visible: it borrows a slide and gives it back, and it could
-    // not tell a returned slide from a leaked one.
-    if (deleted && (await slideIsGone(slideId))) return true;
-  } catch {
-    /* fall through — a context that failed has not proved the slide is still there */
-  }
-  return deleteSlideByPosition(slideId);
-}
-
-/**
- * Whether the slide is confirmed absent — never "probably".
- *
- * The deck's own list is asked first because it is the stronger question: it is
- * one read of one collection, and a real host went on listing an id it had
- * stopped resolving individually. The single-object read is the fallback rather
- * than the primary for exactly that reason, but it stays, because a host that
- * will not describe its whole deck may still answer about one slide — and
- * dropping it would trade one blind spot for another.
- *
- * Both roads end at false when nobody will answer. A caller told "done" stops
- * looking, and every caller of this is cleaning something up.
- */
-async function slideIsGone(slideId: string): Promise<boolean> {
-  const ids = await slideIds().catch(() => undefined);
-  if (ids) return !ids.includes(slideId);
-  try {
-    return await ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemOrNullObject(slideId);
-      queueNullCheck(slide);
-      await context.sync();
-      return loadedValue(() => slide.isNullObject) === true;
-    });
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Delete `count` slides ending at the deck's end, by POSITION, highest first.
- *
- * The only clean-up that survives 2026-08-11's finding. Delete-by-id cannot
- * work on this host — `the deck still lists 0 of 62 of these ids`, so every
- * by-id delete reports "already gone" and removes nothing — and position needs
- * no id at all: `slides.add()` appends, so a run's own slides are the last N.
- *
- * WHICH slides is decided by `positionalSweepPlan`, away from any host call and
- * under test, because that decision is the safety and this function is only the
- * hands. It never chooses for itself.
- *
- * Highest index first, so removing one cannot shift the index of another still
- * to go. Each delete is queued into one batch and committed together: on a host
- * that stops answering mid-sweep this leaves the deck consistent, and the
- * caller's own before/after count is what says how much actually went.
- *
- * Returns how many the DECK lost, never how many deletes were issued. This file
- * has now twice shipped a clean-up that reported work it had not done, and both
- * times the deck was the thing that knew.
- */
-export async function deleteTrailingSlides(from: number, count: number): Promise<number> {
-  if (count <= 0 || from < 0) return 0;
-  const before = (await slideIds().catch(() => undefined))?.length;
-  try {
-    await ppRun(async (context) => {
-      for (let i = from + count - 1; i >= from; i--) {
-        context.presentation.slides.getItemAt(i).delete();
-      }
-      await boundedSync(context, `deleting ${count} trailing slide(s)`, READBACK_TIMEOUT_MS);
-    });
-  } catch {
-    /* fall through to the count — a throw does not say nothing was removed */
-  }
-  const after = (await slideIds().catch(() => undefined))?.length;
-  if (before === undefined || after === undefined) return 0;
-  return Math.max(0, before - after);
-}
-
-/**
- * Take out a slide the host will not hand back by id, by finding it in the
- * deck's own list and deleting it where it stands.
- *
- * Needed because `getItemOrNullObject` is not the last word on whether a slide
- * exists. A real PowerPoint on the web resolved a freshly-added slide's id once
- * and then refused it — while still listing that same id in
- * `slides.load("items/id")`. The slide was plainly there; only the lookup was
- * broken. `deleteSlideById` treated the refusal as "gone, nothing to do" and
- * reported success, so a host-probe run left fourteen blank slides in the deck
- * and said it had cleaned up after itself. `withSlideDeselected` has the same
- * cleanup on the same call, on the user's own deck.
- *
- * Positional deletes are how an add-in destroys someone's work, so the index is
- * re-read and matched against the id before anything is deleted. One extra
- * round trip is the price of never deleting the wrong slide.
- */
-async function deleteSlideByPosition(slideId: string): Promise<boolean> {
-  const ids = await slideIds().catch(() => undefined);
-  if (!ids) return false;
-  const index = ids.indexOf(slideId);
-  // NOT in the deck's list, which this used to read as "already gone" — the one
-  // reading that came from the deck rather than from a proxy that would not
-  // answer. On this host that reading is false, and 2026-08-11 (`756682e`)
-  // measured it rather than arguing it: of the 62 scratch slides a probe run
-  // was deleting, `the deck still lists 0 of 62 of these ids`. Zero. Every one
-  // of those deletes took this branch, returned true, and deleted nothing; the
-  // deck went from 65 slides to 65 while the run reported a clean sweep.
-  //
-  // Both id lists come from the SAME `slideIds()` projection minutes apart —
-  // the add captured its id from it, this reads it back — so "the id is not
-  // there" cannot mean the slide is not there. It means the deck is answering
-  // about the same slide under a different name.
-  //
-  // So: UNKNOWN, not gone. This makes the function claim less and delete no
-  // more, which is the only safe direction on a call that removes slides from
-  // someone's presentation. The caller's count check (`slidesActuallyReturned`)
-  // is what turns the honest false into an honest report.
-  if (index < 0) return false;
-  try {
-    await ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemAt(index);
-      slide.load("id");
-      await context.sync();
-      if (loadedValue(() => slide.id) !== slideId) return;
-      slide.delete();
-      await boundedSync(context, "deleting a slide by position", READBACK_TIMEOUT_MS);
-    });
-  } catch {
-    return false;
-  }
-  return slideIsGone(slideId);
-}
-
 /**
  * Run `fn` with the given slides NOT selected, then put the selection back.
  *
@@ -11308,33 +9913,6 @@ function tracePartsOutcome(
     looseWithNoSiblings: items.filter((_, i) => !grouped.has(i) && tagTargets[i] && !siblings[i]?.length).length,
     gotPartsList: partsJson.filter(Boolean).length,
   });
-}
-
-function getTargetSlide(context: PowerPoint.RequestContext, slideId?: string): PowerPoint.Slide {
-  if (slideId) {
-    // getItem, not getItemOrNullObject: this returns synchronously, before any
-    // sync could tell us whether the id resolved, so there is no null to check.
-    //
-    // THIS CATCH ONLY EVER FIRES AGAINST THE TEST FAKE. Office.js `getItem`
-    // hands back a proxy and a dead id is refused at the first sync that uses it
-    // ("GeneralException at SlideCollection.getItem on the FIRST batch" is in the
-    // crash records), long after this has returned. The comment here used to say
-    // "a dead id throws here and the selected slide is the honest fallback",
-    // which is a description of the fake. A caller that wants the selected slide
-    // for a slide that is not there must establish that from the deck's listing
-    // and pass NO id — `insertSceneIntoSlideInner` does. The catch stays because
-    // a host that does throw here should still land on the selected slide.
-    try {
-      return context.presentation.slides.getItem(slideId);
-    } catch {
-      /* the slide is gone — fall through to whatever the user is looking at */
-    }
-  }
-  try {
-    return context.presentation.getSelectedSlides().getItemAt(0);
-  } catch {
-    return context.presentation.slides.getItemAt(0);
-  }
 }
 
 /** A straight segment's appearance — the subset of a line node the host needs. */
