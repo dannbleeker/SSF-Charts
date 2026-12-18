@@ -95,6 +95,18 @@ export interface AppState {
          * that day. Spliced with the columns, like `colors`. See `fractionalDays`.
          */
         days?: (number | null)[];
+        /**
+         * What a ⇄ Transpose parked here: the series-level colour, type, pattern and
+         * scenario of the series that are now categories, by CATEGORY, for the next
+         * transpose to give back. Spliced with the columns, like `colors`. See
+         * `transposeSideChannels`.
+         */
+        carry?: ({
+          color?: string;
+          type?: Series["type"];
+          pattern?: Series["pattern"];
+          scenario?: Series["scenario"];
+        } | null)[];
       })
     | undefined
   )[];

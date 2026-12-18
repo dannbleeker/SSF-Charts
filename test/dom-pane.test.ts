@@ -323,8 +323,8 @@ describe("mountDatasheet", () => {
       expect(events({ row: 1, col: 2 }, "− Column")).toEqual([{ kind: "category-remove", index: 1 }]);
     });
 
-    it("reports a transpose as a full reset", () => {
-      expect(events({ row: 1, col: 1 }, "⇄ Transpose")).toEqual([{ kind: "reset" }]);
+    it("reports a transpose as a reset, with the series and category counts it swapped", () => {
+      expect(events({ row: 1, col: 1 }, "⇄ Transpose")).toEqual([{ kind: "reset", series: 3, categories: 2 }]);
     });
   });
 

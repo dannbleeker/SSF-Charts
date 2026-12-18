@@ -6,6 +6,7 @@ import { endColourPick, redoStep, snapshot, undoStep } from "./history";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { state, type AppState } from "./pane-state";
 import { note } from "./status";
+import { transposeSideChannels } from "./transpose-meta";
 
 /**
  * The datasheet as the pane wires it: the grid's mount, the positional
@@ -117,7 +118,7 @@ export function wireDatasheet(): void {
       // grid edit half-way.
       shiftIndexFields(change);
       const listsOf = (m: AppState["seriesMeta"][number]) =>
-        [m?.colors, m?.days].filter((l) => Array.isArray(l)) as (string | number | null)[][];
+        [m?.colors, m?.days, m?.carry].filter((l) => Array.isArray(l)) as (string | number | null)[][];
       switch (change.kind) {
         case "series-insert":
           state.seriesColors.splice(change.index, 0, undefined);
@@ -137,11 +138,19 @@ export function wireDatasheet(): void {
             }
           }
           break;
-        case "reset":
-          // A transpose turns series into categories: no positional mapping survives.
-          state.seriesColors = [];
-          state.seriesMeta = [];
+        case "reset": {
+          // A transpose turns series into categories: the per-cell lists swap with the
+          // cells, and the per-series ones are parked for the way back.
+          const next = transposeSideChannels(
+            state.seriesColors,
+            state.seriesMeta,
+            change.series ?? state.seriesMeta.length,
+            change.categories ?? 0,
+          );
+          state.seriesColors = next.seriesColors;
+          state.seriesMeta = next.seriesMeta;
           break;
+        }
       }
     },
     // The sheet's own voice — today only the European-paste reading, which

@@ -221,6 +221,10 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
   a callout keeps its text and drops back to the column top when only its
   series goes), and Ctrl+Z puts them back with the sheet. **⇄ Transpose** does
   not carry them: after a transpose they would point at a different thing.
+  What the grid cannot hold does survive a transpose: per-point colours and a
+  Gantt bar's half days swap with their cells, and a series' own colour, combo
+  type, pattern and scenario are parked and come back when you transpose again,
+  so there and back leaves the chart as it was.
 - **Formulas**: cells starting with `=` evaluate A1-style references,
   `+ - * /`, percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
   than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`). Absolute

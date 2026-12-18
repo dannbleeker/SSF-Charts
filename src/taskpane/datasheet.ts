@@ -1342,7 +1342,7 @@ export function transposeSheet(sheet: SheetModel): SheetModel {
  */
 export type SheetStructureChange =
   | { kind: "series-insert" | "series-remove" | "category-insert" | "category-remove"; index: number }
-  | { kind: "reset" };
+  | { kind: "reset"; series?: number; categories?: number };
 
 /**
  * How many SERIES rows precede sheet row `row` — i.e. the series index a row
@@ -1730,9 +1730,11 @@ export function mountDatasheet(
         }
       }),
       button("⇄ Transpose", () => {
+        // Said BEFORE the swap, because the owner carries its per-series and per-category
+        // lists across by these two counts.
+        const was = { series: seriesNamesOf(model).length, categories: Math.max(0, model.cells[0].length - 1) };
         model = transposeSheet(model);
-        // Series become categories: nothing positional survives.
-        onStructure({ kind: "reset" });
+        onStructure({ kind: "reset", ...was });
         render();
         onChange(model);
       }),
