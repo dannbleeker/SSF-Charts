@@ -1195,7 +1195,13 @@ export function restoreFractionalDays(
 export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): ChartData {
   const [head = [], ...rows] = sheet.cells;
   const nCats = Math.max(0, head.length - 1);
-  const categories = Array.from({ length: nCats }, (_, i) => head[i + 1] ?? `Cat ${i + 1}`);
+  // `""` is how a series with no name and no values keeps its row (see `EMPTY_NAME`), and
+  // transposing carries that cell into the header row, where it would otherwise be a
+  // category literally called two quote marks.
+  const categories = Array.from({ length: nCats }, (_, i) => {
+    const c = head[i + 1] ?? `Cat ${i + 1}`;
+    return c.trim() === EMPTY_NAME ? "" : c;
+  });
   let sawDate = false;
   const formula = formulaReader(sheet.cells);
   const parseRow = (r: string[], catIdxTotals?: Set<number>) =>
