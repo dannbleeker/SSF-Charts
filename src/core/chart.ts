@@ -320,10 +320,11 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   for (const key of OBJECT_LIST_DECORATIONS) {
     const v: unknown = decor[key];
     if (v === undefined) continue;
-    const kept = Array.isArray(v) ? v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) : [];
+    const objects = Array.isArray(v) ? v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) : [];
+    const kept = objects.map((e) => cleanEntryNumbers(key, e)).filter((e) => e !== null);
     // A no-op unless something was actually wrong, so a valid config keeps its
     // own array object and renders byte-identically.
-    if (Array.isArray(v) && kept.length === v.length) continue;
+    if (Array.isArray(v) && kept.length === v.length && kept.every((e, i) => e === v[i])) continue;
     out ??= { ...decor } as Record<string, unknown>;
     if (kept.length) out[key] = kept;
     else delete out[key];
@@ -389,9 +390,44 @@ function cleanNumbers<T>(obj: T, keys: readonly string[]): T {
 function cleanFields<T>(obj: T, keys: readonly string[], repair: (v: unknown) => unknown): T {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return obj;
   const rec = obj as Record<string, unknown>;
+  // The legacy single value line is held to the same rule as the list.
+  const legacy: unknown = (out ?? decor).valueLine;
+  if (legacy && typeof legacy === "object" && cleanEntryNumbers("valueLines", legacy) === null) {
+    out ??= { ...decor } as Record<string, unknown>;
+    delete out.valueLine;
+  }
   let out: Record<string, unknown> | undefined;
   for (const key of keys) {
     const v = rec[key];
+/** A number JSON cannot hold: null, NaN or an infinity. `JSON.stringify` turns the last two into null. */
+function isLostNumber(v: unknown): boolean {
+  return v === null || (typeof v === "number" && !Number.isFinite(v));
+}
+
+/**
+ * One decoration entry with the numbers JSON would change put right, or null when
+ * the entry cannot be drawn without one.
+ *
+ * A shape tag stores the config as JSON, where Infinity and NaN become null, so a
+ * chart drawn live from `dx: Infinity` and the same chart re-drawn from its tag
+ * (`dx: null`) were two different charts. Both spellings are one answer here, and
+ * it is the one the stored form always had: a callout nudge that is no number is
+ * not applied; a value line with no value and a band with no end have nothing to
+ * draw and are dropped. The SAME object comes back when nothing needs changing.
+ */
+function cleanEntryNumbers(key: (typeof OBJECT_LIST_DECORATIONS)[number], entry: unknown): object | null {
+  const e = entry as Record<string, unknown>;
+  if (key === "callouts") {
+    if (!isLostNumber(e.dx) && !isLostNumber(e.dy)) return e;
+    const fixed = { ...e };
+    if (isLostNumber(e.dx)) delete fixed.dx;
+    if (isLostNumber(e.dy)) delete fixed.dy;
+    return fixed;
+  }
+  if (key === "valueLines") return e.mode === "value" && (e.value === undefined || isLostNumber(e.value)) ? null : e;
+  return isLostNumber(e.from) || isLostNumber(e.to) ? null : e;
+}
+
     if (v == null) continue;
     const n = repair(v);
     if (n === v) continue;
