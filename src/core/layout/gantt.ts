@@ -723,17 +723,23 @@ function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const { rows, geo, scale, style, decor, width } = env;
   const { slotH, barH, rowFs } = geo;
   const { starts, ends, milestones, isHeader } = rows;
-  const nodes: SceneNode[] = [
-    {
-      kind: "rect",
-      x: 0,
-      y: cy - slotH / 2 + 1,
-      w: width,
-      h: slotH - 2,
-      fill: zoneFill(style.background, "#f0efec"),
-      name: `section-${c}`,
-    },
-  ];
+  // The band is the slot less a point of air either side; a slot under two points
+  // has no room for one (the height went negative), and a header with no band is
+  // still a header: its bold name and summary bar say so.
+  const nodes: SceneNode[] =
+    slotH > 2
+      ? [
+          {
+            kind: "rect",
+            x: 0,
+            y: cy - slotH / 2 + 1,
+            w: width,
+            h: slotH - 2,
+            fill: zoneFill(style.background, "#f0efec"),
+            name: `section-${c}`,
+          },
+        ]
+      : [];
   if (rowFs > 0)
     nodes.push({
       kind: "text",
