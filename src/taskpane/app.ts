@@ -1,14 +1,8 @@
 import { buildChart, clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
 import { worthOwnSlide, offerSentence, insertOutcomeSentence } from "../core/insert-cost";
 import { DEFAULT_DECOR, PALETTES } from "../core/style";
-import type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "../core/types";
-import {
-  resolveStyleFile,
-  isEmptyStyle,
-  normalizeDeckStyle,
-  type DeckStyle,
-  type StylePreference,
-} from "../core/deck-style";
+import type { ChartConfig, ChartKind, Decorations } from "../core/types";
+import { isEmptyStyle, normalizeDeckStyle } from "../core/deck-style";
 import { CHART_KINDS, sampleConfig } from "../core/samples";
 import { sceneToSvg } from "../render/svg";
 import {
@@ -61,8 +55,7 @@ import { estimateOfficeShapes } from "../core/scene";
 import { setTracing, trace } from "../core/trace";
 import { buildDeckBase64 } from "../render/pptx-deck";
 import { buildTableScene } from "../core/elements";
-import { formatNumber, localeTag } from "../core/format";
-import { isTotalToken, waterfallChain } from "../core/layout/waterfall";
+import { localeTag } from "../core/format";
 // The Testing panel is NOT imported here — it is loaded on demand, and that is
 // what keeps ~13,400 lines of harness out of every user's bundle. See the
 // `import("./harness-ui")` in `wireInsert`.
@@ -70,15 +63,9 @@ import { lazy } from "../render/lazy";
 import { localizePane, localizeTree, t } from "./i18n";
 import { note, onStopRequested, setProgress, settledNotes, showStop, startElapsed, stopElapsed } from "./status";
 import {
-  contiguousStacks,
-  dataToSheet,
   decimalMark,
-  formulaReader,
-  fractionalDays,
   mountDatasheet,
-  restoreFractionalDays,
   seriesNamesOf,
-  sheetToData,
   spellNumber,
   splitValueList,
   typedNumber,
@@ -87,627 +74,26 @@ import {
 import { BUILTIN_TEMPLATES } from "./templates";
 import { harveyScene, checkScene, flowScene, kpiScene, wireElementPreviews } from "./elements-ui";
 import { agendaChapters, wireAgendaPreview } from "./agenda-ui";
-
-interface AppState {
-  kind: ChartKind;
-  sheet: SheetModel;
-  decorations: Partial<Decorations>;
-  /**
-   * Whether `decorations.valueAxis` was a plain `true` before "Datamark axis"
-   * replaced it. Two boxes write one three-valued field (false, true, "datamarks"),
-   * and unticking the datamark box wrote `false` whatever it had been, so the
-   * built-in Line and Area samples lost their axis to a tick and an untick. Not
-   * part of a chart: it is per loaded chart and starts false with each one.
-   */
-  axisUnderDatamarks: boolean;
-  horizontal: boolean;
-  title: string;
-  /**
-   * Frame size in points. The single source of truth — the size inputs write
-   * here and currentConfig() reads here. It used to be read straight off the DOM
-   * inputs while every other field lived in state, and that split silently
-   * resized loaded charts to the previous chart's dimensions.
-   */
-  width: number;
-  height: number;
-  segmentOrder: NonNullable<ChartConfig["segmentOrder"]>;
-  scaleMin: string;
-  scaleMax: string;
-  breakFrom: string;
-  breakTo: string;
-  decimals: string; // "auto" | "0" | "1" | "2"
-  suffix: string;
-  locale: string;
-  /**
-   * `numberFormat.grouping`, ticked unless the chart says `false`. The same read
-   * the engine makes (`!== false`), so a hand-written `"no"` is a ticked box over
-   * a chart that groups, and the box never describes a chart other than the one
-   * in front of the user.
-   */
-  grouping: boolean;
-  labelContent: string; // comma-joined parts, "" = default
-  paletteName: string;
-  /**
-   * Style carried in from a loaded chart — fonts, negative/neutral, and a
-   * palette matching no preset. Overrides the corporate style file's defaults;
-   * `paletteName` still wins over `style.palette` once the user picks one.
-   */
-  style?: NonNullable<ChartConfig["style"]>;
-  /** Per-series color overrides, by ROW INDEX (see seriesMeta). */
-  seriesColors: (string | undefined)[];
-  /**
-   * Series fields the datasheet can't carry (combo `type`, hatch `pattern`,
-   * per-point `colors`). The pane rebuilds ChartConfig from the sheet on every
-   * preview/insert — without this these fields would be silently dropped from an
-   * imported chart and destroyed on re-save.
-   *
-   * Indexed by ROW, not by series NAME: renaming a series in the datasheet is the
-   * sheet's core edit, and a name key meant the rename found no entry, so the
-   * overlay line collapsed back into a column and lost its colour/pattern/
-   * scenario. (Two series sharing a name collapsed onto one entry for the same
-   * reason.) The row index is what the datasheet actually preserves.
-   */
-  seriesMeta: (
-    | (Pick<Series, "type" | "pattern" | "colors" | "scenario"> & {
-        /**
-         * The fractional epoch days of a Gantt date row, by CATEGORY (null where the
-         * day is whole): the grid shows each as its ISO day and reads it back
-         * floored, so they are kept here and given back to a cell that still shows
-         * that day. Spliced with the columns, like `colors`. See `fractionalDays`.
-         */
-        days?: (number | null)[];
-      })
-    | undefined
-  )[];
-  axisTitle: string;
-  logScale: boolean;
-  /** `render: "image"` — insert one raster picture instead of native shapes.
-   *  Owns the key outright now that #render-image exists, so it leaves `extras`. */
-  renderImage: boolean;
-  /** Footnote / source line ("Kilde: …"). */
-  footnote: string;
-  /** Comma-separated slice indices to explode (pie/doughnut), 1-based in the UI. */
-  pieExplode: string;
-  /**
-   * Kind-specific / advanced config that has no pane control, preserved verbatim
-   * across a load→edit→export (and the shape-tag re-save). Without this, importing
-   * an authored chart and re-saving it silently strips these shipped features.
-   * pie / waterfall / numberFormat are carried here too but MERGED with their
-   * pane-driven parts (explode, total "e" tokens, decimals/suffix/locale) in
-   * currentConfig, so the control still wins for the fields it owns.
-   */
-  extras: Pick<
-    ChartConfig,
-    | "boxplot"
-    | "heatmap"
-    | "map"
-    | "combo"
-    | "gapWidth"
-    | "overlap"
-    | "multiples"
-    | "scatter"
-    | "radar"
-    | "gantt"
-    | "butterfly"
-    | "tilemap"
-    | "otherBucket"
-    | "pareto"
-    | "categorySort"
-    | "secondaryAxis"
-    | "labelOffsets"
-    | "pie"
-    | "waterfall"
-    | "numberFormat"
-    | "labels"
-  >;
-  /** When set, "Update chart" replaces this shape in place. */
-  editTarget: EditTarget | null;
-}
-
-/**
- * Whether NEW charts default to a picture — the standing half of the choice.
- *
- * `Insert as picture` has always existed as a per-chart tick, and it still is
- * one: loading a chart that went in as a picture shows it ticked, because that
- * is a fact about that chart rather than a preference. What was missing was
- * anywhere to say "I always want this", so the box reset on every new chart and
- * anyone who wanted pictures had to remember, every time.
- *
- * A DEFAULT, NOT AN OVERRIDE, and that distinction is the design. It seeds a new
- * chart's state and nothing else: open an existing chart and that chart's own
- * `render` still wins, because otherwise the preference would silently rewrite
- * work already sitting on a slide.
- *
- * Default OFF, because a picture is not editable in PowerPoint and a preference
- * that quietly turns every chart into a flat image is not one to acquire by
- * accident.
- *
- * DECLARED HERE, ABOVE ITS FIRST USE, and not down with the other storage keys.
- * `rememberedPicturePref` runs at module init while building `state`; a `const`
- * defined 2,400 lines lower is in its temporal dead zone at that moment, and the
- * `catch` below would have swallowed the ReferenceError and returned `false`
- * every time — a preference that silently never loaded, which is worse than one
- * that never existed.
- */
-const PICTURE_PREF_KEY = "ssf-charts-render-image";
-
-/**
- * The remembered "insert as picture" default, for a NEW chart only.
- *
- * Read here rather than inside `stateFromConfig`, and that placement is the
- * whole point: `stateFromConfig` also runs when a chart is LOADED off a slide or
- * out of a JSON config, and seeding the preference there would silently rewrite
- * an existing shapes chart into a picture the moment its owner opened it.
- *
- * Storage can throw outright — a private window, or a browser set to block site
- * data — and the pane must open regardless. An unreadable preference is simply
- * the default, which is off.
- */
-function rememberedPicturePref(): boolean {
-  try {
-    return localStorage.getItem(PICTURE_PREF_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The preference as the pane holds it NOW: read from storage once, here, and set
- * by the checkbox from then on.
- *
- * It is what every NEW chart is seeded from (`applyConfig`'s `fresh`), and kept
- * apart from the checkbox on purpose. The box shows the chart in front of the
- * user — a chart loaded off a slide shows that chart's own `render` — so reading
- * the preference back from it would hand the next new chart whatever the last
- * LOADED one happened to be. And it is not re-read from storage, which may be
- * blocked: a tick the pane could not store would then be forgotten on the very
- * next chart type.
- */
-let picturePref = rememberedPicturePref();
-
-const state: AppState = {
-  ...stateFromConfig(sampleConfig("stacked")),
-  renderImage: picturePref,
-  editTarget: null,
-};
-
-/** The fields of each series the sheet cannot carry, in the sheet's series order. */
-function seriesMetaOf(data: ChartData): AppState["seriesMeta"] {
-  const days = fractionalDays(data);
-  return data.series.map((s, i) => {
-    const colors = Array.isArray(s.colors) ? s.colors : undefined;
-    return s.type || s.pattern || colors || s.scenario || days[i]
-      ? { type: s.type, pattern: s.pattern, colors, scenario: s.scenario, days: days[i] }
-      : undefined;
-  });
-}
-
-function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> {
-  // ONE ordering for the sheet and for the two positional side-channels below.
-  // `dataToSheet` regroups a non-contiguous stack so the grid can express it at
-  // all; deriving `seriesColors`/`seriesMeta` from the ORIGINAL order would put
-  // them out of step with the rows the user sees, which is the same class of
-  // bug the undo history had.
-  const data = contiguousStacks(cfg.data);
-  const sheet = dataToSheet(data);
-  if (cfg.kind === "waterfall") {
-    // Show "e" tokens in the sheet where totals are computed.
-    // Bounded as well as coerced. The write had no bound on `i`, so an
-    // out-of-range index wrote past the row's end and left `cells[1]` SPARSE —
-    // `mountDatasheet`'s `row.forEach` skips holes, so the grid rendered one
-    // stray cell under no column header while every other row was short. The
-    // index is also dropped in silence, which is the honest outcome for an
-    // index naming a category that is not there.
-    const cols = sheet.cells[0]?.length ?? 0;
-    // THE FIRST SERIES ROW, which is not always row 1. `dataToSheet` writes the
-    // "100%=" row and then the "X extent" row ahead of every series whenever the
-    // data carries them, so a token written at a fixed row 1 landed in one of
-    // those: `sheetToData` reads that row without the totals set, took the "e"
-    // for a blank, and exported `totalIndices: []` — the closing total bar and
-    // its label gone from a chart that had drawn them a moment before. A
-    // "100%=" row on a waterfall is inert to the engine (nothing in the waterfall
-    // layouts reads it), which is why it takes a paste from elsewhere to meet it.
-    const firstSeries = 1 + (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0);
-    for (const i of asArray<number>(cfg.waterfall?.totalIndices)) {
-      if (!Number.isInteger(i) || i < 0 || i + 1 >= cols) continue;
-      if (sheet.cells[firstSeries]) sheet.cells[firstSeries][i + 1] = "e";
-    }
-  }
-  return {
-    kind: cfg.kind,
-    sheet,
-    decorations: ingestDecorations(cfg.decorations),
-    axisUnderDatamarks: false,
-    horizontal: !!cfg.horizontal,
-    title: cfg.title ?? "",
-    // Same clamp as the engine — the state these fields hold is written back
-    // into a config, so a NaN here becomes a NaN in the user's saved template.
-    width: clampDim(cfg.width, DEFAULT_SIZE.width),
-    height: clampDim(cfg.height, DEFAULT_SIZE.height),
-    segmentOrder: cfg.segmentOrder ?? "sheet",
-    scaleMin: cfg.scale?.min != null ? String(cfg.scale.min) : "",
-    scaleMax: cfg.scale?.max != null ? String(cfg.scale.max) : "",
-    breakFrom: cfg.axisBreak ? String(cfg.axisBreak.from) : "",
-    breakTo: cfg.axisBreak ? String(cfg.axisBreak.to) : "",
-    decimals: cfg.numberFormat?.decimals != null ? String(cfg.numberFormat.decimals) : "auto",
-    suffix: cfg.numberFormat?.suffix ?? "",
-    locale: cfg.numberFormat?.locale ?? "en-US",
-    grouping: cfg.numberFormat?.grouping !== false,
-    labelContent: labelContentList(cfg.decorations?.labelContent).join(","),
-    paletteName: paletteNameFor(cfg.style?.palette),
-    style: cfg.style ? { ...cfg.style } : undefined,
-    seriesColors: data.series.map((s) => s.color),
-    // `colors` only as a LIST: it is spliced per category when a column is
-    // added or removed, and a string there (`"colors": "#ff0000"`, a slip for
-    // `color`) threw from `splice` after the grid had already spliced its
-    // cells, leaving a category the grid did not show.
-    seriesMeta: seriesMetaOf(data),
-    axisTitle: cfg.valueAxisTitle ?? "",
-    logScale: !!cfg.logScale,
-    renderImage: cfg.render === "image",
-    footnote: cfg.footnote ?? "",
-    pieExplode: asArray<number>(cfg.pie?.explode)
-      .map((i) => i + 1)
-      .join(","),
-    extras: {
-      boxplot: cfg.boxplot,
-      heatmap: cfg.heatmap,
-      map: cfg.map,
-      combo: cfg.combo,
-      gapWidth: cfg.gapWidth,
-      overlap: cfg.overlap,
-      multiples: cfg.multiples,
-      scatter: cfg.scatter,
-      radar: cfg.radar,
-      gantt: cfg.gantt,
-      butterfly: cfg.butterfly,
-      tilemap: cfg.tilemap,
-      otherBucket: cfg.otherBucket,
-      pareto: cfg.pareto,
-      categorySort: cfg.categorySort,
-      secondaryAxis: cfg.secondaryAxis,
-      labelOffsets: cfg.labelOffsets,
-      pie: cfg.pie,
-      waterfall: cfg.waterfall,
-      numberFormat: cfg.numberFormat,
-      labels: cfg.labels,
-    },
-  };
-}
-
-/**
- * Corporate style file: persisted defaults merged into every chart.
- *
- * The same shape the DECK carries, deliberately — the pane's exported style
- * file, the browser's copy and the deck's part are one format, so a user can
- * paste between them and a second spelling cannot drift from the first.
- */
-type StyleFile = DeckStyle;
-let styleFile: StyleFile = {};
-try {
-  styleFile = JSON.parse(localStorage.getItem("ssf-charts-style") ?? localStorage.getItem("powerchart-style") ?? "{}");
-} catch {
-  /* corrupted style file — start fresh */
-}
-
-/**
- * The style THIS DECK carries, read once on load from its custom XML part.
- *
- * `styleFile` above follows the browser; this follows the presentation. A deck
- * sent to a colleague used to arrive with no style at all, so their charts drew
- * with their defaults and every chart they added drifted further — the sharing
- * gap `src/core/deck-style.ts` exists to close.
- */
-let deckStyle: DeckStyle | null = null;
-/**
- * Which of the two is in force. The deck by default, and the pane says so.
- *
- * Importing a style in the pane is an explicit act, so it flips this to "mine"
- * for the session; "Use deck style" flips it back. The reasoning behind the
- * default is in `resolveStyleFile`, which is where the decision belongs.
- */
-let stylePrefer: StylePreference = "deck";
-
-/** Deck theme accents loaded via "Use deck theme" (session-scoped). */
-let themePalette: string[] | null = null;
-
-/** Style-file defaults + the palette preset chosen in the pane. */
-function mergedStyle(): ChartConfig["style"] {
-  // The loaded chart's own style beats the corporate defaults; an explicit
-  // palette pick beats both.
-  const style = {
-    ...resolveStyleFile(deckStyle, styleFile, stylePrefer).style,
-    ...state.style,
-  } as NonNullable<ChartConfig["style"]>;
-  if (state.paletteName === "Theme" && themePalette) style.palette = themePalette;
-  else if (state.paletteName !== "Default") style.palette = namedPalette(state.paletteName);
-  return Object.keys(style).length ? style : undefined;
-}
-
-/**
- * A palette by name, or the default.
- *
- * `PALETTES[name]` alone reaches Object.prototype — and the name is not always
- * one of the dropdown's options: a template or an imported style file supplies
- * it, and both are user JSON. `PALETTES["constructor"]` is a function, so the
- * `??` fallback does not fire, and every colour lookup then indexes a function
- * by number and gets `undefined`.
- */
-function namedPalette(name: string): string[] {
-  return Object.prototype.hasOwnProperty.call(PALETTES, name)
-    ? PALETTES[name as keyof typeof PALETTES]
-    : PALETTES.Default;
-}
-
-/**
- * Whatever arrived where an array belongs, as an array.
- *
- * `stateFromConfig` is the pane's ingest boundary and it trusted its own types.
- * The engine does not — `test/chart-hostile-input.test.ts` pins that
- * `{ palette: "red" }` renders fine everywhere — so a config that draws
- * correctly in the preview, in the deck and in the skill's .pptx could not be
- * OPENED in the pane that has to edit it. The JSON box reported the user's
- * perfectly valid JSON as "Invalid JSON: palette.join is not a function",
- * sending them to hunt a syntax error that is not there, and through the
- * template picker and "Edit selected chart" the same throw is uncaught and
- * silent — no message at all.
- *
- * The pane WRITES these configs, which is what makes it more than a hostile-
- * input case: `style-import` accepts a colleague's style file with no shape
- * check and persists it to localStorage, after which every export, every saved
- * template and every POWERCHART_CONFIG shape tag carries it.
- */
-function asArray<T>(v: unknown): T[] {
-  return Array.isArray(v) ? (v as T[]) : [];
-}
-
-/**
- * `decorations.labelContent` as the engine reads it: a list, where a bare
- * string is a list of one.
- *
- * `segmentLabel` accepts `"value"` for `["value"]` on purpose — "an easy thing to
- * write by hand or to generate" — and the skill's callers do write it. The
- * ingest boundary coerced every array field with `asArray` (1fc21b9, to stop
- * `palette.join is not a function`), which answers `[]` for anything that is not
- * an array, so the same config the engine
- * draws with value labels opened in the pane as "Default", and the next Update
- * pushed the kind's default labels onto a slide that had not asked for them.
- * An empty list is NOT repaired here: `currentConfig` carries it, see there.
- */
-function labelContentList(v: unknown): string[] {
-  return typeof v === "string" ? [v] : asArray<string>(v);
-}
-
-/**
- * The entries of a list of OBJECTS that something can actually read: non-null
- * objects, in order, or nothing at all when `v` is not an array. The pane's
- * reading of `decorations.valueLines` — the engine's own (`cleanDecorations` in
- * `core/chart.ts`) is private to it, so the two rules are kept in step by hand.
- */
-function objectList<T>(v: unknown): T[] {
-  return Array.isArray(v) ? (v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) as T[]) : [];
-}
-
-/**
- * `decorations` as the pane keeps it: a copy, with `valueLines` repaired the way
- * the engine repairs it.
- *
- * The engine draws `"valueLines": "mean"` — the obvious guess for anyone writing
- * the JSON by hand, since the pane's checkbox is labelled "mean" — by not drawing
- * the lines at all (`cleanDecorations`, 117c0d5). This boundary kept the raw
- * value, so `renderOptions` threw `existing.some is not a function` on it (and
- * `Cannot read properties of null` on `[null]`): the new title and sheet were
- * already in place and the options panel, emptied first, stayed empty — a
- * half-loaded pane, on a config the preview next to it would have drawn. A saved
- * template, a share link, "Edit selected chart" on a skill-built deck, and the
- * JSON box all come through here. An entry that is not an object is dropped, a
- * list with none left is dropped, and a list that was fine is left as it was.
- */
-function ingestDecorations(raw: Partial<Decorations> | undefined): Partial<Decorations> {
-  const out = { ...raw };
-  const lines: unknown = out.valueLines;
-  if (lines !== undefined) {
-    const kept = objectList<ValueLine>(lines);
-    if (!(Array.isArray(lines) && kept.length === lines.length)) {
-      if (kept.length) out.valueLines = kept;
-      else delete out.valueLines;
-    }
-  }
-  return out;
-}
-
-/** The value lines a decorations object describes: `valueLines`, else the legacy single `valueLine` as a list of one. */
-function valueLinesOf(d: Partial<Decorations>): ValueLine[] {
-  return objectList<ValueLine>(d.valueLines ?? (d.valueLine ? [d.valueLine] : []));
-}
-
-/**
- * The preset name for a palette, or "Default" when it matches none — including
- * a chart's own custom palette, which `state.style` carries instead.
- */
-function paletteNameFor(palette?: string[]): string {
-  const list = asArray<string>(palette);
-  if (!list.length) return "Default";
-  return Object.entries(PALETTES).find(([, p]) => p.join() === list.join())?.[0] ?? "Default";
-}
-
-function currentConfig(): ChartConfig {
-  const totals = new Set<number>();
-  const data = sheetToData(state.sheet, state.kind === "waterfall" ? totals : undefined);
-  // Size is state now, not a DOM read — the inputs write state on edit.
-  const size = { width: state.width, height: state.height };
-  const min = state.scaleMin.trim() === "" ? undefined : Number(state.scaleMin);
-  const max = state.scaleMax.trim() === "" ? undefined : Number(state.scaleMax);
-  const bFrom = Number(state.breakFrom);
-  const bTo = Number(state.breakTo);
-  const axisBreak =
-    state.breakFrom.trim() && state.breakTo.trim() && Number.isFinite(bFrom) && Number.isFinite(bTo) && bTo > bFrom
-      ? { from: bFrom, to: bTo }
-      : undefined;
-  data.series.forEach((s, i) => {
-    const c = state.seriesColors[i];
-    if (c) s.color = c;
-    // Re-attach the fields the datasheet can't carry (combo type, pattern,
-    // per-point colors) so an imported chart survives the sheet round-trip.
-    const m = state.seriesMeta[i];
-    if (m) {
-      if (m.type) s.type = m.type;
-      if (m.pattern) s.pattern = m.pattern;
-      if (m.colors) s.colors = m.colors;
-      if (m.scenario) s.scenario = m.scenario;
-    }
-  });
-  restoreFractionalDays(data, state.sheet, state.seriesMeta);
-  // An EMPTY list is a statement — "no label parts" — where `undefined` is "the
-  // kind's default", and the one string `state.labelContent` holds cannot say it:
-  // "" already means the default. The loaded list stays on `decorations`, where
-  // `stateFromConfig` left it, and is carried back out while the select has not
-  // been touched; the select drops it the moment the user picks anything.
-  const noLabelParts = Array.isArray(state.decorations.labelContent) && state.decorations.labelContent.length === 0;
-  const labelParts = state.labelContent
-    ? (state.labelContent.split(",") as NonNullable<Decorations["labelContent"]>)
-    : noLabelParts
-      ? []
-      : undefined;
-  const explode = state.pieExplode
-    .split(",")
-    .map((v) => Number(v.trim()) - 1)
-    .filter((v) => Number.isInteger(v) && v >= 0);
-  // pie / waterfall / numberFormat are half pane-driven, half carried in extras:
-  // the control owns explode / total "e" tokens / decimals+suffix+locale+grouping,
-  // but an imported chart's semi, breakout, variableRadius, detailGroups,
-  // spacerIndices and forceSign live only in extras and would be lost if the
-  // control overwrote the whole object. Merge so the pane wins its own fields and
-  // the rest survives.
-  const pieBase = { ...(state.extras.pie ?? {}) };
-  delete pieBase.explode;
-  const pie =
-    explode.length || Object.keys(pieBase).length ? { ...pieBase, ...(explode.length ? { explode } : {}) } : undefined;
-  const numberFormat: ChartConfig["numberFormat"] =
-    state.decimals !== "auto" ||
-    state.suffix ||
-    state.locale !== "en-US" ||
-    !state.grouping ||
-    state.extras.numberFormat
-      ? {
-          ...(state.extras.numberFormat ?? {}),
-          decimals: state.decimals === "auto" ? "auto" : Number(state.decimals),
-          suffix: state.suffix || undefined,
-          locale: state.locale !== "en-US" ? state.locale : undefined,
-          // Written only when OFF, like `render: "image"`: the default is spelled by
-          // omission, so a chart nobody touched exports byte-identically. Over the
-          // spread above, so ticking the box again also clears a loaded `false`.
-          grouping: state.grouping ? undefined : false,
-        }
-      : undefined;
-  // The engine's one injected word ("Other"); pass a localized override only when
-  // a non-English pane is active, so English configs stay byte-identical.
-  const otherLabel = t("Other");
-  const labels =
-    otherLabel !== "Other" || state.extras.labels
-      ? { ...state.extras.labels, ...(otherLabel !== "Other" ? { other: otherLabel } : {}) }
-      : undefined;
-  return {
-    kind: state.kind,
-    data,
-    ...state.extras,
-    labels,
-    horizontal: state.horizontal || undefined,
-    footnote: state.footnote || undefined,
-    pie,
-    valueAxisTitle: state.axisTitle || undefined,
-    logScale: state.logScale || undefined,
-    // Omitted rather than written as "shapes": the key is optional and the
-    // engine treats undefined as shapes, so spelling out the default would add
-    // noise to every exported config.
-    render: state.renderImage ? "image" : undefined,
-    style: mergedStyle(),
-    ...size,
-    title: state.title || undefined,
-    decorations: { ...state.decorations, labelContent: labelParts },
-    // Only the WATERFALL kind owns this field, because only its grid encodes the
-    // totals: `sheetToData` fills `totals` from the sheet's "e" tokens, and those
-    // are seeded only when `state.kind === "waterfall"`. Writing it
-    // unconditionally therefore replaced the author's list with an EMPTY one for
-    // every other kind — and `combo` with `combo.columns: "waterfall"` is a
-    // documented recipe that reads it (`src/core/layout/column.ts` uses it for
-    // the bridge's column bases). Slide 90 of the committed showcase is exactly
-    // that chart, and opening it in the pane and re-inserting dropped its
-    // closing total column and the label on it. It was the only one of the 123
-    // showcase configs that did not round-trip through the pane.
-    waterfall:
-      state.kind === "waterfall"
-        ? { ...(state.extras.waterfall ?? {}), totalIndices: [...totals] }
-        : state.extras.waterfall,
-    segmentOrder: state.segmentOrder === "sheet" ? undefined : state.segmentOrder,
-    axisBreak,
-    scale:
-      (min != null && Number.isFinite(min)) || (max != null && Number.isFinite(max))
-        ? { min: Number.isFinite(min!) ? min : undefined, max: Number.isFinite(max!) ? max : undefined }
-        : undefined,
-    numberFormat,
-  };
-}
-
-/**
- * The datasheet as the TABLE element prints it: every cell as typed, except the
- * two kinds the chart COMPUTES.
- *
- * "Table from datasheet" was handed `state.sheet.cells` — the raw input text —
- * and only `sheetToData` evaluates anything, so the two documented features that
- * meet in a totals row met badly: `=SUM(B2:B3)` went onto the slide as the
- * formula, where the chart beside it draws 40, and a waterfall's total cell
- * went on as a lone "e", where the chart draws 93. The "e" needs no typing at
- * all: `stateFromConfig` seeds it for every total, so the built-in EBITDA bridge
- * made a table whose closing cell read "e".
- *
- * The raw text has to stay the default, and that is why this is a pass over the
- * cells rather than `sheetToData`: a table cell is TEXT, and `[up] +14%`, a
- * label or a year must reach `buildTableScene` as typed for its effect tokens to
- * be read. `sheetToData` would turn all of those into blanks.
- *
- * A formula the evaluator cannot read stays as typed — the chart takes it for a
- * blank, but a table is the user's words, and a cell that silently vanished
- * would hide the typo that caused it. Row names and the header are never
- * evaluated, as in `sheetToData`.
- *
- * NOT DROPPED: the "100%=" and "X extent" rows and the blank stack separators
- * still go in as cells. They are chart annotations in a chart and ordinary rows
- * in a table. A plain "100%" row label is not one of them (only "100%=" is), and
- * is a perfectly good thing to label a row of text.
- *
- * Numbers are printed the way the chart prints them (its decimals, locale and
- * thousands separator, through the same `formatNumber`), without the suffix or
- * forced sign that the typed cells beside them do not carry.
- */
-function tableCells(): string[][] {
-  const { cells } = state.sheet;
-  const cfg = currentConfig();
-  const fmt = {
-    decimals: cfg.numberFormat?.decimals ?? "auto",
-    locale: cfg.numberFormat?.locale,
-    grouping: cfg.numberFormat?.grouping,
-  };
-  const bars = state.kind === "waterfall" ? waterfallChain(cfg) : [];
-  const formula = formulaReader(cells);
-  return cells.map((row, r) =>
-    row.map((raw, c) => {
-      if (r === 0 || c === 0) return raw;
-      const text = (raw ?? "").trim();
-      const bar = bars[c - 1];
-      if (bar?.isTotal && isTotalToken(text)) return formatNumber(bar.value, fmt);
-      if (text.startsWith("=") && text.length > 1) {
-        const v = formula(text.slice(1));
-        if (v != null && Number.isFinite(v)) return formatNumber(v, fmt);
-      }
-      return raw;
-    }),
-  );
-}
+import { $ } from "./dom";
+import {
+  PICTURE_PREF_KEY,
+  currentConfig,
+  mergedStyle,
+  namedPalette,
+  newChartPicturePref,
+  setNewChartPicturePref,
+  state,
+  stateFromConfig,
+  styleInForce,
+  styleSources,
+  tableCells,
+  valueLinesOf,
+  type AppState,
+  type StyleFile,
+  type ValueLine,
+} from "./pane-state";
 
 // --- UI wiring ------------------------------------------------------------
-
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /**
  * Ask whether to put this chart on its own slide, and wait for the answer.
@@ -974,7 +360,7 @@ function hostWorkFinished(): void {
  */
 function applyConfig(cfg: ChartConfig, editTarget: EditTarget | null, fresh = false) {
   Object.assign(state, stateFromConfig(cfg), { editTarget });
-  if (fresh && cfg.render == null) state.renderImage = picturePref;
+  if (fresh && cfg.render == null) state.renderImage = newChartPicturePref();
   sheetApi.setSheet(state.sheet);
   const titleField = document.getElementById("chart-title") as HTMLInputElement | null;
   if (titleField) titleField.value = state.title;
@@ -1438,8 +824,6 @@ function updateGroupCounts() {
     }
   }
 }
-
-type ValueLine = NonNullable<Decorations["valueLines"]>[number];
 
 /**
  * The value lines the pane's two controls describe, in the order the chart
@@ -2036,7 +1420,7 @@ function renderOptions() {
   const pal = document.createElement("label");
   pal.className = "wide";
   const palSel = document.createElement("select");
-  const palNames = [...Object.keys(PALETTES), ...(themePalette ? ["Theme"] : [])];
+  const palNames = [...Object.keys(PALETTES), ...(styleSources.theme ? ["Theme"] : [])];
   for (const name of palNames) {
     const opt = document.createElement("option");
     opt.value = name;
@@ -2069,7 +1453,7 @@ function renderOptions() {
       themeBtn.textContent = t("Theme unavailable");
       return;
     }
-    themePalette = loaded;
+    styleSources.theme = loaded;
     if (![...palSel.options].some((o) => o.value === "Theme")) {
       const opt = document.createElement("option");
       opt.value = "Theme";
@@ -4447,8 +3831,8 @@ $("style-export").addEventListener("click", () => {
   // not always the browser's copy. Exporting the copy while the preview shows
   // the deck's would hand the user a file that does not describe what they can
   // see — and this is the text they are about to send a colleague.
-  const current: StyleFile = { ...resolveStyleFile(deckStyle, styleFile, stylePrefer).style };
-  if (state.paletteName === "Theme" && themePalette) current.palette = themePalette;
+  const current: StyleFile = { ...styleInForce() };
+  if (state.paletteName === "Theme" && styleSources.theme) current.palette = styleSources.theme;
   else if (state.paletteName !== "Default") current.palette = namedPalette(state.paletteName);
   ($("json-io") as HTMLTextAreaElement).value = JSON.stringify(current, null, 2);
   note("Style exported — share the JSON as your corporate style file.", "ok");
@@ -4479,12 +3863,12 @@ $("style-import").addEventListener("click", () => {
     // that the import failed, while every chart made for the rest of the session
     // carried the style and none after a reload did.
     localStorage.setItem(STYLE_KEY, JSON.stringify(parsed));
-    styleFile = parsed;
+    styleSources.file = parsed;
     // An import is an explicit act by the person at the pane, so it wins over
     // the deck's style for this session — otherwise the deck would silently
     // undo what they just did, on the very chart they are looking at. "Use deck
     // style" is the way back, which is why the flip needs no confirmation.
-    stylePrefer = "mine";
+    styleSources.prefer = "mine";
     renderPreview();
     note("Style imported — applied to every chart from this pane.", "ok");
   } catch (err) {
@@ -4503,7 +3887,7 @@ $("style-import").addEventListener("click", () => {
  * the outside, and only one of them is worth retrying.
  */
 $("style-to-deck").addEventListener("click", async () => {
-  const style = resolveStyleFile(deckStyle, styleFile, stylePrefer).style;
+  const style = styleInForce();
   // NOTHING IN FORCE IS NOTHING TO SAVE, NOT A STYLE TO SAVE AS NOTHING. This
   // wrote `null`, which deletes every part of the deck's style. The resolved
   // style is the deck's whenever the pane knows one, so it is only ever empty
@@ -4534,8 +3918,8 @@ $("style-to-deck").addEventListener("click", async () => {
   // And the pane draws with what was saved. It kept the whole style in force, so
   // the session exported keys the deck did not hold, and a reload, where the
   // deck wins, changed the person's charts without a word.
-  deckStyle = held;
-  stylePrefer = "deck";
+  styleSources.deck = held;
+  styleSources.prefer = "deck";
   // Drawn, not rendered: saving is not an edit of the chart that is open, and
   // renderPreview would arm Auto-update to push it.
   if (dropped.length) drawPreview();
@@ -4588,10 +3972,10 @@ $("style-from-deck").addEventListener("click", async () => {
     note("Could not read this deck's style — leaving yours in place. Try again.", "err");
     return;
   }
-  deckStyle = style;
-  stylePrefer = "deck";
+  styleSources.deck = style;
+  styleSources.prefer = "deck";
   renderPreview();
-  note(deckStyle ? "Using this deck's own style." : "This deck carries no style — using yours.", "ok");
+  note(styleSources.deck ? "Using this deck's own style." : "This deck carries no style — using yours.", "ok");
 });
 
 // --- Automation (JSON in / out, the open .ppttc idea) -------------------------
@@ -4721,7 +4105,7 @@ $("auto-update").addEventListener("change", () => {
 // insert hands PowerPoint, which is why this touches state and nothing else.
 $("render-image").addEventListener("change", () => {
   state.renderImage = ($("render-image") as HTMLInputElement).checked;
-  picturePref = state.renderImage;
+  setNewChartPicturePref(state.renderImage);
   // REMEMBERED, so it is a preference rather than something to re-tick on every
   // chart. It seeds a NEW chart only — see `PICTURE_PREF_KEY`; a chart loaded
   // off a slide still shows its own `render`, because that is a fact about that
@@ -5708,7 +5092,7 @@ if (typeof Office !== "undefined" && Office.onReady) {
       .then(() => readDeckStyle())
       .then((style) => {
         if (!style) return;
-        deckStyle = style;
+        styleSources.deck = style;
         // DRAWN, NOT RENDERED. renderPreview arms Auto-update, and this read
         // can land long after a chart was opened: a chart nobody had edited was
         // rewritten with the deck's style, depending only on whether the read
