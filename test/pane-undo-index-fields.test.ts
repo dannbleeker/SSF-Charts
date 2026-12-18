@@ -100,3 +100,26 @@ describe("undo of a column edit moves the CURRENT index fields back", () => {
     expect(exportConfig().decorations?.cagr).toMatchObject({ from: 0, to: 3 });
   });
 });
+
+describe("undo of a keystroke that blanks a series row", () => {
+  it("brings back the fillBetween the removal dropped, though the grid kept its shape", async () => {
+    await bootPane();
+    importConfig(stacked({ fillBetween: [0, 1] } as never, { kind: "line" }));
+    expect(exportConfig().decorations?.fillBetween).toEqual([0, 1]);
+    // Blank every cell of series T (row 2), one keystroke each: the last one turns the row into a separator.
+    for (let c = 0; c <= 6; c++) {
+      const i = cell(2, c);
+      i.value = "";
+      i.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    expect(exportConfig().decorations?.fillBetween, "dropped with the series").toBeUndefined();
+    undo();
+    expect(exportConfig().decorations?.fillBetween, "one undo of the blanking keystroke").toEqual([0, 1]);
+    for (let n = 0; n < 6; n++) undo();
+    const out = exportConfig();
+    expect(out.data.series.length).toBe(2);
+    expect(out.decorations?.fillBetween).toEqual([0, 1]);
+    redo();
+    expect(exportConfig().decorations?.fillBetween, "redo of the first keystroke leaves it alone").toEqual([0, 1]);
+  });
+});

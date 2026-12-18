@@ -32,9 +32,11 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
   const old = state.sheet.cells;
   const reshaped = cells.length !== old.length || (cells[0]?.length ?? 0) !== (old[0]?.length ?? 0);
   const step = move.step;
-  if (reshaped && step && isShiftable(step.changes)) {
+  if (step && isShiftable(step.changes)) {
     // Move the fields as they are NOW by the inverse (or the repeat) of the edit; the
-    // snapshot's copy predates whatever the panel did after it.
+    // snapshot's copy predates whatever the panel did after it. Not gated on the grid's
+    // shape: a keystroke that blanks a series' last cell removes the series (the row
+    // stays, as a separator) and drops its fill and variance, with the shape unchanged.
     if (direction === "undo") undoStructureStep(step.changes, step.pre, step.post);
     else redoStructureStep(step.changes);
   } else if (reshaped) restoreIndexFields(idx);
