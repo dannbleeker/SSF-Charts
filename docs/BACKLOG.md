@@ -3268,12 +3268,11 @@ finders, fixed red-first by one agent each and checked again here):
 5. **An unnamed series with no values in range.** Decided 2026-12-18: applied in
    cc25049. The blank row stays the stack separator; such a series is written
    with `""` in its name cell, which reads back as no name.
-6. **The gauge's label band.** An untitled semicircle gauge puts its top label on
-   its own arc, and two same-side labels can be clamped onto each other. Both
-   want a band reserved above the arc, which changes every gauge's layout.
-7. **"0%" on a drawn slice.** Pie, doughnut, gauge and breakout print "0%" for a
-   positive share under 0.5%, where the waffle prints one decimal. A cross-kind
-   choice.
+6. **The gauge's label band.** Decided 2026-12-18: applied in `535a1ad`. The arc
+   starts below a label band sized from the font; gauges too short to pay for it
+   (about 60pt of room at 18pt) keep the old layout.
+7. **"0%" on a drawn slice.** Decided 2026-12-18: applied in `4cfd1e8`. A positive
+   share under 0.5% prints one decimal on pie, doughnut, gauge and breakout.
 8. **A scale box typed into while Same Scale runs.** Decided 2026-12-18: applied in
    `9ae9b98`. The pane takes the shared scale only while its boxes still hold the
    slide's own, as the size does.
