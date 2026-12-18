@@ -63,8 +63,50 @@ function shiftArrow(d: AppState["decorations"], key: "cagr" | "difference", fiel
   else d[key] = { ...v, from, to } as never;
 }
 
+type Axis = "series" | "category";
+
+/**
+ * The shapes of the node names a label nudge can be keyed on (`labelOffsets`), with
+ * the axis each number in the name counts along (null: a counter of something else,
+ * which an edit to the grid does not move). The names are the engine's; see the
+ * `name:` of each text node in `core/layout`. A key of any other shape is not ours
+ * to move and is left as it is.
+ */
+const NODE_NAMES: { re: RegExp; axes: (Axis | null)[] }[] = [
+  { re: /^((?:label|seg|marker|stem)-)(\d+)-(\d+)()$/, axes: ["series", "category"] },
+  // `li` counts the LINES of a combo, not the series.
+  { re: /^(combo-label-)(\d+)-(\d+)()$/, axes: [null, "category"] },
+  {
+    re: /^((?:label|category|median-label|variance-label|stage-value|target-gap-label)-)(\d+)()$/,
+    axes: ["category"],
+  },
+  { re: /^(total-)(\d+)(-s\d+|)$/, axes: ["category"] },
+  { re: /^(stage-label-)(\d+)-(\d+)()$/, axes: ["category", null] },
+  { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["series"] },
+];
+
+/** The nudges, with every key that counts along `axis` moved by the edit, and those on the removed one dropped. */
+function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
+  const offsets = s.extras.labelOffsets;
+  if (!isObj(offsets)) return;
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(offsets)) {
+    let name: string | null = key;
+    for (const { re, axes } of NODE_NAMES) {
+      const m = re.exec(key);
+      if (!m) continue;
+      const nums = axes.map((a, i) => (a === axis ? move(Number(m[i + 2]), e) : Number(m[i + 2])));
+      name = nums.includes(null) ? null : m[1] + nums.join("-") + m[axes.length + 2];
+      break;
+    }
+    if (name !== null) next[name] = value;
+  }
+  s.extras.labelOffsets = next as never;
+}
+
 function shiftCategoryFields(s: AppState, e: Edit) {
   const d = s.decorations;
+  shiftOffsets(s, e, "category");
   shiftArrow(d, "cagr", "category", e);
   shiftArrow(d, "difference", "category", e);
   if (Array.isArray(d.callouts)) {
@@ -118,6 +160,13 @@ function shiftCategoryFields(s: AppState, e: Edit) {
 
 function shiftSeriesFields(s: AppState, e: Edit) {
   const d = s.decorations;
+  shiftOffsets(s, e, "series");
+  // `butterfly.split` is a COUNT of series (the left flank's), not an index: a series added
+  // or removed before it changes how many the left flank holds.
+  const b = s.extras.butterfly;
+  if (isObj(b) && typeof b.split === "number" && Number.isInteger(b.split) && e.at < b.split) {
+    s.extras.butterfly = { ...b, split: Math.max(0, b.split + (e.insert ? 1 : -1)) };
+  }
   shiftArrow(d, "cagr", "series", e);
   shiftArrow(d, "difference", "series", e);
   if (Array.isArray(d.callouts)) {
