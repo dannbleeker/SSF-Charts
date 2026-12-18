@@ -69,6 +69,18 @@ export function localeTag(locale: string): string {
   return typeof locale === "string" ? locale.replace(/_/g, "-") : locale;
 }
 
+/**
+ * Would `nf` print `v` exactly as it prints zero? Asked of the formatter
+ * itself, not of `toFixed`: `toFixed` rounds the binary value (5e-7 sits a hair
+ * under the half-way point and gives "0.000000") while Intl rounds the shortest
+ * decimal ("0.000001"), so a `toFixed` guard zeroed values Intl prints as
+ * non-zero. Comparing the two outputs is also locale-proof: sign glyph, digits
+ * and direction marks cancel out because both sides are rendered by `nf`.
+ */
+function printsAsZero(nf: Intl.NumberFormat, v: number): boolean {
+  return nf.format(Math.abs(v)) === nf.format(0);
+}
+
 /** Format a value the way think-cell's default label format does: compact, thousands-separated. */
 export function formatNumber(v: number, fmt: Partial<NumberFormat> = {}): string {
   // A non-finite value (a divide-by-zero, an empty average, a stray Infinity in
@@ -85,10 +97,11 @@ export function formatNumber(v: number, fmt: Partial<NumberFormat> = {}): string
   // locales, prefixes an invisible directional mark in RTL ones, and uses
   // non-Latin digits in others — no pattern match on the output survives all
   // three, and -0 leaked through in every locale that does any of them.
-  if (Number(v.toFixed(decimals)) === 0) v = 0;
+  const nf = numberFormatter(f.locale ?? "en-US", decimals, undefined, f.grouping !== false);
+  if (printsAsZero(nf, v)) v = 0;
   // `!== false`, not truthiness: a config is JSON, and only the documented `false`
   // takes the separator off. See `NumberFormat.grouping`.
-  let s = numberFormatter(f.locale ?? "en-US", decimals, undefined, f.grouping !== false).format(v);
+  let s = nf.format(v);
   if (f.forceSign && v > 0) s = "+" + s;
   if (f.suffix) s += f.suffix;
   return s;
@@ -249,8 +262,9 @@ export function formatPercent(v: number, decimals = 0, forceSign = false, locale
   // VALUE, not the formatted string — the same reason formatNumber does: the
   // sign glyph, digits and percent spacing are all locale-dependent, so no
   // pattern match on the output survives every locale.
-  if (Number((v * 100).toFixed(decimals)) === 0) v = 0;
-  const s = numberFormatter(locale ?? "en-US", decimals, "percent").format(v);
+  const nf = numberFormatter(locale ?? "en-US", decimals, "percent");
+  if (printsAsZero(nf, v)) v = 0;
+  const s = nf.format(v);
   return forceSign && v > 0 ? "+" + s : s;
 }
 
