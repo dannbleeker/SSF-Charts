@@ -13,6 +13,18 @@ Fixes from the bug and performance hunt of 2026-12-15. Each was reproduced
 before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
+### Changed
+
+- The **100%= row** of a datasheet must be spelled "100%=": a row named just
+  "100%" is a series like any other, in the pane and from Excel.
+- An **unnamed series with no values** is written with `""` in its name cell, so
+  it no longer reads back as a stack separator. A blank row still separates.
+- A **semicircle gauge** reserves a band above its arc for its labels, so a label
+  is no longer drawn on the arc or on the label beside it.
+- A **slice under 0.5%** on a pie, doughnut, gauge or breakout prints one decimal
+  ("0.3%") instead of "0%".
+- A **scale typed into its box** while Same Scale runs is kept, as the sizes are.
+
 ### Fixed
 
 - A slide with a **date, footer or slide-number placeholder** no longer hides its
@@ -100,6 +112,8 @@ before it was touched and carries a test that fails without it;
 
 ### Faster
 
+- **Insert** skips dropping the selection when nothing is selected, saving most
+  of a second, and a retitle or recolour saves one round trip to PowerPoint.
 - Typing in a datasheet with a **running total in formulas** is fast again: a
   365-day cumulative row took about 200ms per keystroke and now takes about 3ms.
   A balance that adds interest to itself (`=B2+(B2*0.05)`) is as fast past

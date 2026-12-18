@@ -3246,14 +3246,14 @@ finders, fixed red-first by one agent each and checked again here):
   asked before `_resetSlideSizeCache` wrote its size after it (`f7cb92f`,
   test-only today).
 
-**Not changed, and yours to decide:**
+**Decided 2026-12-18 (all eight applied; item 3 kept as it is):**
 
 1. **`dropShapeSelection` when nothing is selected.** Decided 2026-12-18: applied in
-   `d0e6023`. The Insert skips it when its selection read answered with an empty
+   `6fe1350`. The Insert skips it when its selection read answered with an empty
    list; any other answer still drops. #4222 (an empty answer while a shape is
    selected) is not ruled out, and no host round has checked it.
 2. **The tag write riding the last in-place chunk** when the corner cannot move.
-   Decided 2026-12-18: applied in `9cd611b`. Relies on in-order batch semantics
+   Decided 2026-12-18: applied in `cc6ea56`. Relies on in-order batch semantics
    on the real host, unverified while rounds are stopped.
 3. **Explode and a pane changed mid-run** (`6525c4c`, `f61fffd`). The decision
    recorded in the third hunt (v2a below) hands the exploded chart to a pane that
@@ -3261,20 +3261,20 @@ finders, fixed red-first by one agent each and checked again here):
    was pressed; a pane the person moved on to another chart, began a chart in, or
    edited after pressing is now left alone. Revert those two if the decision
    meant that case too.
-4. **A series named "100%".** Decided 2026-12-18: applied in 99430e4. The denominator
+4. **A series named "100%".** Decided 2026-12-18: applied in `47abdde`. The denominator
    row is spelled "100%=" and only that, in the datasheet and in excel.ts (which
    reads through the same `sheetToData`); a pasted Excel row labelled "100%" is
    now a series.
 5. **An unnamed series with no values in range.** Decided 2026-12-18: applied in
-   cc25049. The blank row stays the stack separator; such a series is written
+   `cccaaf1`. The blank row stays the stack separator; such a series is written
    with `""` in its name cell, which reads back as no name.
-6. **The gauge's label band.** Decided 2026-12-18: applied in `535a1ad`. The arc
+6. **The gauge's label band.** Decided 2026-12-18: applied in `a3ef436`. The arc
    starts below a label band sized from the font; gauges too short to pay for it
    (about 60pt of room at 18pt) keep the old layout.
-7. **"0%" on a drawn slice.** Decided 2026-12-18: applied in `4cfd1e8`. A positive
+7. **"0%" on a drawn slice.** Decided 2026-12-18: applied in `09df181`. A positive
    share under 0.5% prints one decimal on pie, doughnut, gauge and breakout.
 8. **A scale box typed into while Same Scale runs.** Decided 2026-12-18: applied in
-   `9ae9b98`. The pane takes the shared scale only while its boxes still hold the
+   `19a1113`. The pane takes the shared scale only while its boxes still hold the
    slide's own, as the size does.
 
 **Fixed, the last round:**
