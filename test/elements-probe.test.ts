@@ -216,10 +216,10 @@ describe("what the Elements probe concludes", () => {
   });
 
   it("keeps its copy of the group name equal to the renderer's", () => {
-    // Three copies of one lookup key: `ooxml.ts`, `powerpoint.ts`, and this
+    // Three copies of one lookup key: `ooxml.ts`, `chart-tags.ts`, and this
     // probe. If the renderer renames the group, a probe still looking for
     // "PowerChart" would report every insert as ungrouped.
-    for (const file of ["src/render/powerpoint.ts", "src/render/ooxml.ts"]) {
+    for (const file of ["src/render/chart-tags.ts", "src/render/ooxml.ts"]) {
       const src = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
       expect(src, file).toContain(`const GROUP_NAME = ${JSON.stringify(GROUP_NAME)}`);
     }

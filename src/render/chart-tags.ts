@@ -1,0 +1,239 @@
+/**
+ * The tag keys a drawn chart carries and the readers of them, plus the group name and the shape-kind predicates every reader shares.
+ */
+import { loadedValue, tagValue } from "./office-proxy-read";
+import type { EditTarget } from "./render-types";
+
+/**
+ * Tag key under which the chart's serialized config is persisted.
+ *
+ * THE `POWERCHART_` PREFIX STAYS, and this is not an oversight left over from
+ * the rename to SSF Charts on 2026-08-27. Every one of these strings is written
+ * INTO THE USER'S DECK and read back to recognise a chart as ours. Rename one
+ * and every chart inserted by every earlier build stops being found: the tag is
+ * still on the shape, the add-in no longer asks for it, and re-editability —
+ * the thing this product is for — breaks silently in decks nobody has open.
+ *
+ * The same applies to `GROUP_NAME`, to `NOT_COMPLETE_NAME`, and to the
+ * manifest's `<Id>` GUID, each of which carries its own note. A display string
+ * can be renamed freely; a key written into someone else's file cannot.
+ *
+ * If these ever DO need to change, the change is a migration — read both names
+ * for a release or two, write only the new one — not a find-and-replace.
+ */
+export const CHART_TAG = "POWERCHART_CONFIG";
+
+/**
+ * Tag key under which an UNGROUPED chart records its other shapes' ids.
+ *
+ * A grouped chart is one shape, so deleting the tagged shape deletes the chart.
+ * Without grouping (PowerPoint on the web, or an addGroup the host refuses) the
+ * config tag can only sit on ONE of the chart's shapes — and an in-place update
+ * that deletes just that one leaves the other twelve on the slide, underneath
+ * the redraw, so the slide gains a whole chart's worth of orphans on every edit.
+ * The tagged shape therefore also carries its siblings' ids: the group the host
+ * would not make, written down. Absent on a grouped chart, and absent on charts
+ * inserted before this existed — both fall back to deleting the tagged shape.
+ */
+export const CHART_PARTS_TAG = "POWERCHART_PARTS";
+
+/**
+ * Tag key under which a chart records the FRAME ORIGIN it was drawn at.
+ *
+ * An in-place update re-renders the scene at an origin, and the only origin it
+ * had was the tagged shape's `left`/`top` — which is not the frame origin. For a
+ * grouped chart that is the group's bounding box, i.e. the frame origin plus the
+ * scene's ink offset; ungrouped it is whatever `created[0]` happens to be. Either
+ * way, feeding it back as the frame origin shifts the chart by that offset, and
+ * the shift COMPOUNDS: every Same Scale run or select-and-update cycle moved the
+ * chart again (measured: +8pt per cycle grouped, +285pt ungrouped — off the slide
+ * in one run on the web host).
+ *
+ * Writing the origin down makes the update idempotent: re-rendering lands the
+ * chart exactly where it already was. Absent on charts inserted before this
+ * existed, which fall back to the old shape-position behaviour.
+ */
+export const CHART_ORIGIN_TAG = "POWERCHART_ORIGIN";
+
+/**
+ * THE TAG ANCHOR IS `created[0]`, AND MOVING IT TO THE LAST SHAPE WAS TRIED AND
+ * MEASURED AT NO EFFECT. Recorded here because the reasoning is good enough that
+ * somebody will have it again — it took four rounds and a host probe to build.
+ *
+ * The theory: the tag write goes through the handle that DREW the shape, and
+ * this host refuses such a handle once a `load()` has resolved it into
+ * `shapes.getItem(id)`. The draw loop loaded every shape's id as it went, the
+ * anchor included, several batches before the write. So `tagAnchorIndex` moved
+ * the anchor to the LAST shape drawn and ran the draw loop's `load("id")` one
+ * shape behind, leaving exactly that shape unresolved. Four measured facts
+ * supported it and none of them were guesses:
+ *
+ *   survives-8                                    an unresolved creation handle keeps taking
+ *                                                 writes for at least eight syncs
+ *   tag-through-refetched-shape: no-id            there is no id to re-fetch a fresh shape by
+ *   collection-read-poisons-the-creation-handle:  the pre-grouping re-read does NOT resolve it,
+ *     yes                                         so holding one load back is enough
+ *   from: created×1, four rounds running          production's failures all went through it
+ *
+ * **It changed nothing on the host it was built for** — five rounds across four
+ * builds, with zero within-build spread, run as same-build pairs so the noise
+ * floor was known. It shipped a deferred id load in the draw loop and a
+ * contiguity deduction in the pre-grouping matcher for a difference this host
+ * does not pay.
+ *
+ * What the archive says instead, and why this was aimed a level too low:
+ * **grouping is what saves a config, not the tag handle** — grouped charts lose
+ * it 2% of the time, ungrouped ones 66%. The anchor only ever affected the
+ * ungrouped fallback, i.e. the path a chart takes once it has already lost. See
+ * `docs/BACKLOG.md`; the fake still models the refusal
+ * (`refuseTagWritesOnResolvedProxy`), so a future attempt has its reproduction
+ * waiting.
+ */
+
+/**
+ * A fingerprint of the scene this chart was DRAWN from.
+ *
+ * Read by the in-place update to decide whether the scene it rebuilds from the
+ * stored config is the one actually on the slide. See `sceneFingerprint` — an
+ * update that skipped unchanged nodes without this check would leave a chart
+ * drawn by an older engine stale forever, where redraw-everything repairs it.
+ *
+ * Its own tag rather than a field inside the config, because the config is a
+ * document the user edits, exports and pastes between decks; a rendering detail
+ * has no business in it. A chart without this tag simply takes the redraw.
+ */
+export const CHART_SCENE_TAG = "POWERCHART_SCENE";
+
+/**
+ * Slide-level tag written on every demo-deck slide at creation time — a JSON
+ * envelope carrying the item's title so a blank readback can NAME the missing
+ * chart instead of just its 1-based deck position. Requires PowerPointApi 1.3;
+ * a host without slide tags silently skips it and blanks stay position-only.
+ * Not read by the update path — this exists purely for regression self-check.
+ */
+export const DEMO_SLOT_TAG = "POWERCHART_DEMO_SLOT";
+
+/** Both SSF Charts tags of one shape, queued for the next sync. */
+export interface ChartTags {
+  config: PowerPoint.Tag;
+  parts: PowerPoint.Tag;
+  origin: PowerPoint.Tag;
+}
+
+/**
+ * Queue a shape's SSF Charts tags for reading: the config, and the sibling ids
+ * an ungrouped chart carries alongside it. Both in the same sync — an update
+ * needs the parts wherever it needs the config, and a second round-trip per
+ * scan is exactly what the batching elsewhere in this file exists to avoid.
+ */
+export function chartTagsOf(shape: PowerPoint.Shape): ChartTags {
+  const config = shape.tags.getItemOrNullObject(CHART_TAG);
+  config.load("value");
+  const parts = shape.tags.getItemOrNullObject(CHART_PARTS_TAG);
+  parts.load("value");
+  const origin = shape.tags.getItemOrNullObject(CHART_ORIGIN_TAG);
+  origin.load("value");
+  return { config, parts, origin };
+}
+
+/**
+ * The sibling shape ids a parts tag carries, or undefined for anything else.
+ *
+ * Parsed defensively although we wrote it: a shape tag is editable in the host,
+ * survives a copy into another deck, and reaches this code from a file we did
+ * not author — a malformed one must degrade to "no siblings", never throw
+ * inside the update's first sync.
+ */
+export function partIdsOf(parts: PowerPoint.Tag): string[] | undefined {
+  const raw = tagValue(parts);
+  if (!raw) return undefined;
+  try {
+    const ids: unknown = JSON.parse(raw);
+    if (!Array.isArray(ids)) return undefined;
+    const ok = ids.filter((id): id is string => typeof id === "string" && id.length > 0);
+    return ok.length ? ok : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The frame origin a chart recorded, or undefined for anything else. Parsed as
+ * defensively as partIdsOf: a shape tag is editable in the host and can arrive
+ * from a deck we did not author, so a malformed one must degrade to "no recorded
+ * origin" (falling back to the shape position), never throw inside a sync.
+ */
+export function originOf(origin: PowerPoint.Tag): EditTarget["origin"] {
+  const raw = tagValue(origin);
+  if (!raw) return undefined;
+  try {
+    const v: unknown = JSON.parse(raw);
+    // [originLeft, originTop, anchorLeft, anchorTop]. All four or nothing: without
+    // the anchor an update cannot tell "untouched" from "the user dragged it",
+    // so a partial tag falls back to the shape's own position.
+    if (!Array.isArray(v) || v.length < 4) return undefined;
+    const [left, top, anchorLeft, anchorTop] = v;
+    if (![left, top, anchorLeft, anchorTop].every((n) => typeof n === "number" && Number.isFinite(n))) return undefined;
+    return { left, top, anchorLeft, anchorTop };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Which of the three answers a tag read actually gave.
+ *
+ * `tagValue` collapses "the host says there is no such tag" and "the host would
+ * not say" into `undefined`, which is right for its callers — either way there
+ * is no config to read. It is wrong for COUNTING: a shape that is genuinely not
+ * a chart and a shape nobody could ask about are the same answer there, and a
+ * scan that cannot tell them apart cannot report its own completeness.
+ */
+export function tagAnswered(tag: { isNullObject: boolean; value: string }): boolean {
+  return loadedValue(() => tag.isNullObject) !== undefined;
+}
+
+/** Whether the host calls this shape a group. Case-folded: `ShapeType` spells it `group`. */
+export function isGroupShape(shape: PowerPoint.Shape): boolean {
+  return String(loadedValue(() => (shape as unknown as { type?: string }).type) ?? "").toLowerCase() === "group";
+}
+
+/**
+ * A slide placeholder, which a sweep over every shape on a slide must not
+ * address again.
+ *
+ * office-js#6237 (open; Microsoft said on 2026-08-31 that its owner has left):
+ * on PowerPoint for the web, a slide carrying a header/footer DATE placeholder
+ * lists it in `slide.shapes.load()` like any shape, and then rejects ANY later
+ * call addressed to it (a tag read, a load) with `InvalidParam passed to
+ * GetItem(id)`, because Office.js re-addresses a collection item as
+ * `shapes.getItem(id)` and the host will not resolve that one. The whole sync
+ * goes with it. Header & Footer's "Apply to All" puts one on every slide.
+ *
+ * Skipping every placeholder, not only the date one, is safe because this
+ * add-in never tags a placeholder: every tag it writes goes onto a shape it
+ * drew (addGeometricShape, addTextBox, addLine, addGroup), and a picture chart
+ * is a geometric shape with an image fill. The type is in every spec these
+ * sweeps load, so the test costs nothing.
+ */
+export function isPlaceholderShape(shape: PowerPoint.Shape): boolean {
+  return String(loadedValue(() => (shape as unknown as { type?: string }).type) ?? "").toLowerCase() === "placeholder";
+}
+
+/**
+ * Name `groupAndTagAll` and `rescueGroupAndTag` give the chart's group shape.
+ *
+ * STILL "PowerChart" AFTER THE RENAME, deliberately. This looks like a display
+ * string and is a LOOKUP KEY: `shapes.items.find(sh => sh.name === GROUP_NAME)`
+ * is how a chart already on a slide is found again, here and in `ooxml.ts`.
+ * Rename it and the add-in stops recognising every chart it has ever inserted.
+ * See `CHART_TAG` for the full note.
+ *
+ * EVERY WRITER GOES THROUGH THIS CONSTANT. Three sites used to assign the
+ * literal `"PowerChart"` instead — `group.name` twice and `shape.name` for the
+ * picture path. They were correct only because the strings happened to match,
+ * which is the same duplication that let the scratch-slide `why` formula drift
+ * apart from its twin and file 27% of replacements as `unrecorded`. A name that
+ * must equal the name we search for should exist once.
+ */
+export const GROUP_NAME = "PowerChart";

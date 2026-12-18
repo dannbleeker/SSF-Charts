@@ -10,23 +10,98 @@
  * addTextBox) — marker symbols are preset geometry, so they need only 1.4 too.
  * Grouping (1.8+) and shape rotation (1.10+) degrade gracefully on older hosts.
  */
-// `isStaleBuild` and `StaleBuildError` left with `errorText` when it moved —
-// they were only ever read there.
-import { lazy } from "./lazy";
-import { STEP_KEY, errorText, stepOf, trimDebugInfo } from "./office-error-text";
-// The eight ways this file reads a proxy that may not answer. Moved out on
-// 2026-09-07; nothing outside this file has ever imported them, so unlike
-// `office-error-text` they are not re-exported.
+import { errorText, STEP_KEY } from "./office-error-text";
+import { trace, traceAbout, tracing } from "../core/trace";
 import {
-  untrack,
-  queueNullCheck,
+  hostAnswered,
+  isConfirmedMember,
+  isLive,
   loadedItems,
   loadedValue,
-  isLive,
-  isConfirmedMember,
-  hostAnswered,
+  queueNullCheck,
   tagValue,
+  untrack,
 } from "./office-proxy-read";
+import {
+  estimateOfficeShapes,
+  type PolygonNode,
+  type Scene,
+  type SceneNode,
+  type TextNode,
+  type WedgeNode,
+} from "../core/scene";
+import {
+  checkShapesAgainstScene,
+  groupScaleOfScene,
+  type LiveScale,
+  liveScaleOfScene,
+  type LiveShape,
+  measureGroup,
+  memberSizesRead,
+  type NodeChange,
+  planSceneUpdate,
+  sceneFingerprint,
+  sceneInkOffset,
+  worthUpdating,
+} from "../core/scene-diff";
+import type { Rect } from "../core/placement";
+import {
+  type ExpectedItem,
+  keptTwins,
+  NOT_COMPLETE_NAME,
+  planReconcile,
+  type ReconcileOptions,
+  type ReconcilePlan,
+  refusedClaims,
+  type SlideSnapshot,
+} from "../core/reconcile";
+import type { ChartConfig } from "../core/types";
+import { buildDeckBase64 } from "./pptx-deck";
+import { lazy } from "./lazy";
+import { EMU_PER_POINT, parseSlideSizeEmu } from "./ooxml";
+import { arrowheadBox, dashKind, polar, symbolPreset, wedgeFanChord, wedgeFanSteps } from "../core/geometry";
+import { alphaOf, isNamedColor, toHex6 } from "../core/color";
+import { buildChart, clampDim } from "../core/chart";
+import { DECK_STYLE_NS, type DeckStyle, isEmptyStyle, styleFromXml, styleToXml } from "../core/deck-style";
+import {
+  drawKey,
+  forgetShapesDrawnOn,
+  hostFriction,
+  hostFrictionCounts,
+  replacedShapeCount,
+  resetHostFriction,
+  shapesDrawnOn,
+  shapesDrawnOnSlide,
+  slideKeyFor,
+  slidesWithALostChart,
+  VISIBLE_SLIDE_KEY,
+  wreck,
+} from "./run-state";
+import {
+  type EditTarget,
+  type InsertOptions,
+  type InsertPhase,
+  type SlideThunk,
+  targetRef,
+  type TargetRef,
+  type UpdatedTargets,
+} from "./render-types";
+import {
+  CHART_ORIGIN_TAG,
+  CHART_PARTS_TAG,
+  CHART_SCENE_TAG,
+  CHART_TAG,
+  type ChartTags,
+  chartTagsOf,
+  DEMO_SLOT_TAG,
+  GROUP_NAME,
+  isGroupShape,
+  isPlaceholderShape,
+  originOf,
+  partIdsOf,
+  tagAnswered,
+} from "./chart-tags";
+import { isStopRequested, throwIfStopped } from "./run-stop";
 /**
  * RE-EXPORTED, so the move cost no call site anything.
  *
@@ -36,36 +111,19 @@ import {
  * that nothing changed. They can move later, one caller at a time, against a
  * green gate.
  */
-export { errorText, stepOf, trimDebugInfo };
-import { polar, arrowheadBox, wedgeFanSteps, wedgeFanChord, symbolPreset, dashKind } from "../core/geometry";
-import { estimateOfficeShapes } from "../core/scene";
-import { buildChart, clampDim } from "../core/chart";
-import { buildDeckBase64 } from "./pptx-deck";
-import type { ChartConfig } from "../core/types";
-import {
-  checkShapesAgainstScene,
-  groupScaleOfScene,
-  liveScaleOfScene,
-  measureGroup,
-  memberSizesRead,
-  planSceneUpdate,
-  sceneFingerprint,
-  sceneInkOffset,
-  worthUpdating,
-  type LiveScale,
-  type LiveShape,
-  type NodeChange,
-} from "../core/scene-diff";
-import { toHex6, alphaOf, isNamedColor } from "../core/color";
-import type { PolygonNode, Scene, SceneNode, TextNode, WedgeNode } from "../core/scene";
-import { keptTwins, NOT_COMPLETE_NAME, planReconcile, refusedClaims } from "../core/reconcile";
-import { trace, traceAbout, traceSubject, tracing } from "../core/trace";
-import type { Rect } from "../core/placement";
-import type { ExpectedItem, ReconcileOptions, ReconcilePlan, SlideSnapshot } from "../core/reconcile";
-import { parseSlideSizeEmu, EMU_PER_POINT } from "./ooxml";
-import { DECK_STYLE_NS, isEmptyStyle, styleFromXml, styleToXml, type DeckStyle } from "../core/deck-style";
-
-/* global PowerPoint, Office */
+export { errorText, stepOf, trimDebugInfo } from "./office-error-text";
+export type { InsertOptions, EditTarget, UpdatedTargets, InsertPhase } from "./render-types";
+export { CHART_TAG, CHART_PARTS_TAG, CHART_ORIGIN_TAG, CHART_SCENE_TAG, DEMO_SLOT_TAG } from "./chart-tags";
+export {
+  replacedShapeCount,
+  VISIBLE_SLIDE_KEY,
+  slideKeyFor,
+  shapesDrawnOn,
+  hostFrictionCounts,
+  wreckageOf,
+} from "./run-state";
+export type { UpdateWreckage } from "./run-state";
+export { requestStop, resetStop, isStopRequested, isStopped } from "./run-stop";
 
 /**
  * How many `context.sync()` calls this round has made.
@@ -202,185 +260,6 @@ function ppRun<T>(fn: (context: PowerPoint.RequestContext) => Promise<T>): Promi
  * is exactly how the bug it guards reached a real round.
  */
 export const _ppRunForTest = ppRun;
-
-export interface InsertOptions {
-  /** Top-left of the chart frame on the slide, in points. */
-  left?: number;
-  top?: number;
-  /**
-   * Draw onto THIS slide instead of the one the user is looking at.
-   *
-   * The insert path targets the selection, which is right for a user pressing
-   * Insert and wrong for a recovery: when an in-place update has already
-   * deleted a chart and then failed to redraw it, the replacement has to go
-   * back to the slide the chart came from, whatever is on screen by then.
-   * Falls back to the selected slide when the deck's own listing no longer
-   * holds the id. If the listing itself cannot be read the id is tried as given,
-   * and a slide that is not there fails the draw rather than falling back.
-   */
-  slideId?: string;
-  /**
-   * Fingerprint of the scene being drawn, written alongside the config tag.
-   *
-   * Set by whoever HAS the scene — the tagging pass only sees `opts`. Absent is
-   * fine and means the chart's next update takes the redraw, which is what
-   * every chart drawn before this existed will do once, on its first edit.
-   */
-  sceneTag?: string;
-  /** Group the shapes after insertion (default true). */
-  group?: boolean;
-  fontFamily?: string;
-  /**
-   * Serialized chart model stored as a tag on the inserted group
-   * (PowerPointApi 1.3+), so a future version can re-open and re-edit
-   * the chart — the think-cell "live chart" pattern.
-   */
-  tagData?: string;
-  /**
-   * Accessible description set on the chart group (Shape.altTextDescription), so
-   * a screen reader announces the chart in PowerPoint instead of reading a pile
-   * of unnamed shapes. Comes from the scene's `desc` (see describeChart).
-   */
-  altText?: string;
-  /** Accessible title (Shape.altTextTitle); comes from the chart title. */
-  altTitle?: string;
-  /**
-   * Batch size for renderShapesChunked. Defaults to SHAPES_PER_SYNC (10),
-   * calibrated for the LIVE canvas — PowerPoint web repaints as shapes arrive
-   * and stops answering past roughly twenty in one batch. Off-screen slides
-   * (demo, agenda) don't repaint mid-render and swallow far larger batches,
-   * so the demo/agenda paths pass a larger value to cut ~4-7 syncs per chart.
-   */
-  shapesPerSync?: number;
-  /**
-   * A PNG of the WHOLE scene, base64. Accepts a bare payload, a `data:` URI, or
-   * the prefix-without-scheme form the skill's pptxgen path emits
-   * (`image/png;base64,…`) — `barePng` normalises all three, because Office.js
-   * wants the bare payload ("A string that is a Base64 encoding of the image
-   * data", @types/office-js).
-   *
-   * When set, AND the host advertises PowerPointApi 1.8 (`ShapeFill.setImage`),
-   * AND the payload is under MAX_PICTURE_BASE64, the chart is inserted as ONE
-   * picture shape instead of the scene's nodes. Otherwise it is ignored and the
-   * native-shape path runs unchanged — see `wantsPicture`.
-   *
-   * The raster MUST be of the same scene that sizes the box: the rect is
-   * `scene.width` x `scene.height` points, so a caller that resizes between
-   * rasterising and inserting distorts the chart. Never stored in ChartConfig
-   * and therefore never in a shape tag — it is derived from the config at
-   * insert time and thrown away.
-   */
-  pictureBase64?: string;
-}
-
-/**
- * Tag key under which the chart's serialized config is persisted.
- *
- * THE `POWERCHART_` PREFIX STAYS, and this is not an oversight left over from
- * the rename to SSF Charts on 2026-08-27. Every one of these strings is written
- * INTO THE USER'S DECK and read back to recognise a chart as ours. Rename one
- * and every chart inserted by every earlier build stops being found: the tag is
- * still on the shape, the add-in no longer asks for it, and re-editability —
- * the thing this product is for — breaks silently in decks nobody has open.
- *
- * The same applies to `GROUP_NAME`, to `NOT_COMPLETE_NAME`, and to the
- * manifest's `<Id>` GUID, each of which carries its own note. A display string
- * can be renamed freely; a key written into someone else's file cannot.
- *
- * If these ever DO need to change, the change is a migration — read both names
- * for a release or two, write only the new one — not a find-and-replace.
- */
-export const CHART_TAG = "POWERCHART_CONFIG";
-
-/**
- * Tag key under which an UNGROUPED chart records its other shapes' ids.
- *
- * A grouped chart is one shape, so deleting the tagged shape deletes the chart.
- * Without grouping (PowerPoint on the web, or an addGroup the host refuses) the
- * config tag can only sit on ONE of the chart's shapes — and an in-place update
- * that deletes just that one leaves the other twelve on the slide, underneath
- * the redraw, so the slide gains a whole chart's worth of orphans on every edit.
- * The tagged shape therefore also carries its siblings' ids: the group the host
- * would not make, written down. Absent on a grouped chart, and absent on charts
- * inserted before this existed — both fall back to deleting the tagged shape.
- */
-export const CHART_PARTS_TAG = "POWERCHART_PARTS";
-
-/**
- * Tag key under which a chart records the FRAME ORIGIN it was drawn at.
- *
- * An in-place update re-renders the scene at an origin, and the only origin it
- * had was the tagged shape's `left`/`top` — which is not the frame origin. For a
- * grouped chart that is the group's bounding box, i.e. the frame origin plus the
- * scene's ink offset; ungrouped it is whatever `created[0]` happens to be. Either
- * way, feeding it back as the frame origin shifts the chart by that offset, and
- * the shift COMPOUNDS: every Same Scale run or select-and-update cycle moved the
- * chart again (measured: +8pt per cycle grouped, +285pt ungrouped — off the slide
- * in one run on the web host).
- *
- * Writing the origin down makes the update idempotent: re-rendering lands the
- * chart exactly where it already was. Absent on charts inserted before this
- * existed, which fall back to the old shape-position behaviour.
- */
-export const CHART_ORIGIN_TAG = "POWERCHART_ORIGIN";
-
-/**
- * THE TAG ANCHOR IS `created[0]`, AND MOVING IT TO THE LAST SHAPE WAS TRIED AND
- * MEASURED AT NO EFFECT. Recorded here because the reasoning is good enough that
- * somebody will have it again — it took four rounds and a host probe to build.
- *
- * The theory: the tag write goes through the handle that DREW the shape, and
- * this host refuses such a handle once a `load()` has resolved it into
- * `shapes.getItem(id)`. The draw loop loaded every shape's id as it went, the
- * anchor included, several batches before the write. So `tagAnchorIndex` moved
- * the anchor to the LAST shape drawn and ran the draw loop's `load("id")` one
- * shape behind, leaving exactly that shape unresolved. Four measured facts
- * supported it and none of them were guesses:
- *
- *   survives-8                                    an unresolved creation handle keeps taking
- *                                                 writes for at least eight syncs
- *   tag-through-refetched-shape: no-id            there is no id to re-fetch a fresh shape by
- *   collection-read-poisons-the-creation-handle:  the pre-grouping re-read does NOT resolve it,
- *     yes                                         so holding one load back is enough
- *   from: created×1, four rounds running          production's failures all went through it
- *
- * **It changed nothing on the host it was built for** — five rounds across four
- * builds, with zero within-build spread, run as same-build pairs so the noise
- * floor was known. It shipped a deferred id load in the draw loop and a
- * contiguity deduction in the pre-grouping matcher for a difference this host
- * does not pay.
- *
- * What the archive says instead, and why this was aimed a level too low:
- * **grouping is what saves a config, not the tag handle** — grouped charts lose
- * it 2% of the time, ungrouped ones 66%. The anchor only ever affected the
- * ungrouped fallback, i.e. the path a chart takes once it has already lost. See
- * `docs/BACKLOG.md`; the fake still models the refusal
- * (`refuseTagWritesOnResolvedProxy`), so a future attempt has its reproduction
- * waiting.
- */
-
-/**
- * A fingerprint of the scene this chart was DRAWN from.
- *
- * Read by the in-place update to decide whether the scene it rebuilds from the
- * stored config is the one actually on the slide. See `sceneFingerprint` — an
- * update that skipped unchanged nodes without this check would leave a chart
- * drawn by an older engine stale forever, where redraw-everything repairs it.
- *
- * Its own tag rather than a field inside the config, because the config is a
- * document the user edits, exports and pastes between decks; a rendering detail
- * has no business in it. A chart without this tag simply takes the redraw.
- */
-export const CHART_SCENE_TAG = "POWERCHART_SCENE";
-
-/**
- * Slide-level tag written on every demo-deck slide at creation time — a JSON
- * envelope carrying the item's title so a blank readback can NAME the missing
- * chart instead of just its 1-based deck position. Requires PowerPointApi 1.3;
- * a host without slide tags silently skips it and blanks stay position-only.
- * Not read by the update path — this exists purely for regression self-check.
- */
-export const DEMO_SLOT_TAG = "POWERCHART_DEMO_SLOT";
 
 /**
  * Run a host operation under a label, so an error escaping it carries WHERE.
@@ -619,103 +498,6 @@ export function _rememberNamedShapeForTest(slideId: string, shapeId: string): vo
   rememberNamedShape(slideId, shapeId);
 }
 
-export interface EditTarget {
-  slideId: string;
-  shapeId: string;
-  left: number;
-  top: number;
-  /**
-   * The rest of the chart's shapes when it is UNGROUPED — read back from the
-   * parts tag, so an in-place update deletes the whole chart. See
-   * CHART_PARTS_TAG.
-   */
-  partIds?: string[];
-  /**
-   * The frame origin the chart was drawn at, from CHART_ORIGIN_TAG. Present on
-   * charts inserted since that tag existed; an in-place update re-renders here
-   * so it lands where it already is instead of walking across the slide.
-   */
-  origin?: { left: number; top: number; anchorLeft: number; anchorTop: number };
-  /**
-   * Why this target cannot be used to edit the chart again — absent when it can.
-   *
-   * The chart is ON THE SLIDE in both cases. What is missing is the ability to
-   * come back to it, and it used to go missing silently, in green:
-   *
-   * - `"no-config"` — the shapes landed but `POWERCHART_CONFIG` did not.
-   *   `groupAndTagAll` has always answered this honestly (`tagged`), and the
-   *   answer had nowhere to go: `EditTarget` carried no such field, so the demo
-   *   path (which has a repair pass) consumed it and the everyday insert and
-   *   in-place update (which have none) did not. The user gets "Done." in
-   *   green, clicking the chart says "the selection is not an SSF chart", and
-   *   reopening the deck loses the config permanently. A real host produced
-   *   this four times in one run.
-   * - `"unknown-shape"` — the chart was redrawn and the host would not say
-   *   where. **`shapeId` names the shape this same call already deleted**, so
-   *   it must not be kept: the next update would resolve a dead id, or worse,
-   *   resolve a group member and draw a second chart over the rest. There is no
-   *   correct id to return here — the new one was never read back — so the
-   *   honest move is to say the target is spent.
-   *
-   * Kept as a reason rather than a boolean because the two need different
-   * sentences: one says "your chart is fine but not editable", the other says
-   * "the pane has lost track of it".
-   */
-  lost?: "no-config" | "unknown-shape";
-  /**
-   * The size the chart was redrawn at when that is NOT the size the caller's
-   * scene was built at — absent on every other update.
-   *
-   * It is the person's own resize, kept: the update found the chart stretched on
-   * the slide, drew it again at that size, and wrote that size into the config
-   * tag (see `keepResizedSize`). The caller's copy of the config still names the
-   * size the chart was DRAWN at, so its next edit would be built at the old
-   * size and redraw the chart back to it. This is how the caller finds out; the
-   * pane takes it over as its own width and height.
-   *
-   * OUTPUT ONLY: a target handed back in has it stripped, so it is never echoed.
-   */
-  size?: { width: number; height: number };
-}
-
-/**
- * What `updateChartsInSlides` answers: the targets of the charts it resolved,
- * exactly as it has always returned them, and which of the charts it was ASKED
- * about each one is.
- *
- * The list alone could not say. A chart whose slide or shape the host would not
- * resolve is dropped from it, one a Stop came before is in it with the target it
- * went in with, and so is a chart written in place where it stands — so a caller
- * holding N charts and getting fewer than N back could pair them up by position
- * only where nothing had been dropped. `followRescale` was that caller: a slide
- * with two asked charts and one answer left the pane unable to tell a chart that
- * was redrawn (its id is dead) from one that was never touched (its id is live),
- * and it could only say it did not know.
- *
- * `perItem` is one entry per chart asked, in the order asked:
- *
- * - **a target** — the chart was written: redrawn, or updated in place. It is
- *   the entry the list carries for it, `lost` and all, so a chart whose delete
- *   committed and whose redraw then failed answers with its spent target
- *   (`unknown-shape`), not with `null`.
- * - **`null`** — the call never touched it: the host would not resolve its slide
- *   or its shape, a Stop came before it, or a redraw failed before the delete
- *   committed. The target the caller passed in is still the truth about it.
- *
- * A property on the list rather than a different return, so every caller that
- * reads the targets keeps reading them. Not enumerable, so the list is still
- * exactly what a comparison, a spread or `JSON.stringify` sees it as.
- */
-export type UpdatedTargets = EditTarget[] & { readonly perItem: readonly (EditTarget | null)[] };
-
-/**
- * Where an insert has got to. A host that stops answering does not throw — the
- * sync promise simply never settles — so without this a stall is
- * indistinguishable from slow work, and there is nothing to report but a
- * spinner. Every phase is named so the pane can say which one it died in.
- */
-export type InsertPhase = "context" | "queue" | "commit" | "group" | "done";
-
 /**
  * Reported when a timed-out call finally settles — see `withTimeout`.
  * `null` while nothing has been abandoned.
@@ -831,211 +613,6 @@ let lastAnsweredAt = 0;
  * on every stall, so it has the baseline `idleMs` spent two rounds acquiring.
  */
 let lastAnsweredMs = 0;
-
-/**
- * How many shapes THIS RUN has already put on each slide.
- *
- * The input to this project's main performance claim and the one number it has
- * never recorded. `what makes a long run slow down` measured that drawing cost
- * grows with the shapes already on the slide — a round costs about
- * `2339 + 630(n-1)` ms for the nth twelve — and every reading of a stalled draw
- * since has had to guess at n. It is free: the draw loop already knows how many
- * shapes it queued and onto which slide.
- *
- * Counts this run's NET contribution to a slide, which is the honest limit and
- * is stated on the trace line: a slide that arrived with fifty shapes reads as
- * zero here.
- *
- * Net, not cumulative, and that took a round to notice. The line used to say
- * "a chart redrawn in place accumulates exactly as the host sees it", which is
- * the opposite of true — a redraw deletes twenty-four shapes and adds
- * twenty-four, the slide does not change size, and the counter went up by
- * twenty-four anyway. Round `957aca0` drove slide 257's counter to **92** while
- * the deck inventory taken at the end of the same run shows that slide holding
- * **3** shapes, so every reading of "shapes already on the slide" taken from an
- * update path was inflated — including the flip in `same scale across the
- * deck`, which is the one measurement that turns on it.
- *
- * `forgetShapesDrawnOn` is the other half. Flooring at zero is what makes the
- * arithmetic right in both directions: a chart this run drew nets out to what
- * it drew, and a chart that predates the run nets out to zero rather than
- * going negative, which is the correct answer for a slide whose size the run
- * has not changed.
- */
-const shapesDrawnOnSlide = new Map<string, number>();
-
-/**
- * Take shapes back off a slide's count when the run deletes them.
- *
- * Floored at zero: the deleted shapes are not necessarily ones this run drew,
- * and a count that can go negative is worse than one that under-reports.
- */
-function forgetShapesDrawnOn(slideId: string | undefined, n: number): void {
-  if (n <= 0) return;
-  const key = slideId ?? "(visible)";
-  shapesDrawnOnSlide.set(key, Math.max(0, (shapesDrawnOnSlide.get(key) ?? 0) - n));
-}
-
-/**
- * How many shapes a redraw's delete took off the slide — which is NOT the
- * number of `delete()` calls it made.
- *
- * Deleting a GROUP takes its children with it in a single call, and a grouped
- * chart's parts tag does not list those children (that is the same absence
- * `tryInPlaceUpdate` refuses on), so the call count says 1 for a chart that
- * occupied twenty-four shapes. Left at 1 the counter keeps 23 shapes that are
- * no longer there, which is the inflation round `957aca0` recorded — slide
- * 257's counter at 92 against 3 shapes in the deck.
- *
- * Two ways of knowing, and the caller cannot pick between them:
- *
- * - **More than one delete went out.** The parts tag enumerated the chart, so
- *   the calls ARE the shapes and the count is exact.
- * - **Exactly one did.** Either a group went (children unknown) or the chart
- *   really was one shape. Both are a chart being replaced by a chart, so the
- *   least-wrong answer is the size of the one going back — a same-size redraw
- *   then nets to zero, which is the truth about the slide, and a chart that
- *   grew nets the growth.
- *
- * `forgetShapesDrawnOn` floors at zero, so the second case cannot drive the
- * count negative when it overshoots (a one-shape picture exploded into
- * twenty-four is the case that does).
- */
-export function replacedShapeCount(deleteCalls: number, redrawnShapes: number): number {
-  return deleteCalls > 1 ? deleteCalls : redrawnShapes;
-}
-
-/**
- * Which slide a draw's shapes should be counted against.
- *
- * `opts.slideId` when the caller named one. Otherwise the slide's OWN id, if
- * the host has answered it — `insertSceneIntoSlide` queues `slide.load("id")`
- * before the first batch, so every batch after the first can have it for free.
- * `(visible)` only when neither is available, which is the first batch of an
- * unnamed draw and any caller that never queued the load.
- *
- * Read through `loadedValue` because an unloaded property THROWS
- * `PropertyNotLoaded` on access rather than answering undefined, and a counter
- * must never be able to take a draw down with it. An empty-string id is
- * rejected for the same reason a null one is: it is not a slide.
- */
-/** What `slideKeyFor` says when the host would not name the slide. */
-export const VISIBLE_SLIDE_KEY = "(visible)";
-
-export function slideKeyFor(opts: InsertOptions, getSlide: SlideThunk): string {
-  if (opts.slideId) return opts.slideId;
-  const id = loadedValue(() => (getSlide() as unknown as { id?: string }).id);
-  return typeof id === "string" && id ? id : VISIBLE_SLIDE_KEY;
-}
-
-/**
- * How many shapes THIS RUN has already drawn on a slide.
- *
- * Exported so a caller can avoid the slide it has been filling. Drawing cost on
- * this host grows with what is already on the target — about +0.44s per shape
- * present, measured — so a long run that keeps picking the same slide makes
- * each of its own later draws slower than the last, quadratically.
- *
- * The self-test was doing exactly that: eight of its ten scenarios take the
- * FIRST chart the deck scan returns, which is the same chart on the same slide
- * every time. Round `275a76a` recorded that slide going 20 → 68 → 92 → 116 →
- * 140 → 144 → 165 shapes while nothing else in the deck passed 34, and the
- * draw at 144 stalled — a nine-shape chart, timed out at 45 seconds, which
- * ~63 seconds of per-slide overhead entirely accounts for.
- *
- * A count this run kept itself, with no host call to make. It cannot see what
- * the user's deck already held, which is the honest limit: it steers away from
- * slides this run has loaded, not from slides that were busy to begin with.
- */
-export function shapesDrawnOn(slideId: string | undefined): number {
-  return shapesDrawnOnSlide.get(slideId ?? "(visible)") ?? 0;
-}
-
-/**
- * Running counts of the ways this host refuses, since the run began.
- *
- * The self-test's scenarios are the things that actually fail, and they carry
- * no host-state context at all — the probe's `regime` is stamped on probe
- * answers, and no probe answer happens while the battery runs. So a verdict
- * says "the host stopped answering" with nothing beside it saying how the host
- * had been behaving in the seconds before.
- *
- * These are cumulative on purpose. A scenario records the delta across itself,
- * which makes the number comparable between a scenario that passed and one that
- * did not — the property four fields in this project have been built without.
- */
-const hostFriction = {
-  errors: 0,
-  idRefusals: 0,
-  generalExceptions: 0,
-  emptyReReads: 0,
-  /**
-   * Re-reads that named SOME of a chart's shapes and not all, after the settled
-   * retry had its go. The sibling of `emptyReReads`: the two are the only ways
-   * the pre-grouping re-read fails, they drive different branches, and a round
-   * that reports one total cannot say which it hit.
-   */
-  shortReReads: 0,
-  /**
-   * Re-reads that listed shapes but named NONE of ours, after the retry.
-   *
-   * The third way the pre-grouping re-read fails, and the one that hid behind
-   * the other two: it produced only `not grouping … refreshed: 0`, which reads
-   * exactly like an empty read. Rounds 066/067 could distinguish them only by
-   * the ABSENCE of a settle-delay line beside the decline.
-   *
-   * It is a different fault with a different fix — the host listed the slide
-   * quite happily, and the join to our own ids is what failed.
-   */
-  unmatchedReReads: 0,
-  /**
-   * Charts whose re-read was short or empty FIRST and complete after a pause.
-   *
-   * The number that says whether `REREAD_RETRY_MS` is buying anything on the
-   * real host — measured in production, on every round, rather than argued from
-   * the fake. A round where this stays 0 while the two above climb is the round
-   * that says the settling-slide theory is wrong.
-   *
-   * REDEFINED 2026-12-15, so it is not one series across the archive. Before,
-   * every chart still pending on the LAST attempt was counted, because nothing
-   * goes round again then: a chart whose re-read named none of its shapes was
-   * booked as repaired (round 541: `unmatchedReReads 1, reReadsRepaired 1`, one
-   * chart, which failed). Now only a chart whose re-read came back whole on a
-   * retry counts. A pooled drop across that build is the definition changing,
-   * not the host. One edge still counts: a positional guess on the last attempt
-   * is whole by construction, and is booked as repaired.
-   *
-   * IT ALSO MOVES VERDICTS, not only pooled totals. `scenarioBlame` offsets
-   * `idRefusals` by this. A failing scenario whose friction is one id refusal
-   * and one chart left SHORT on the last read was "ours" before (that chart was
-   * booked as repaired) and is "host" from this build. Neither the host nor our
-   * code changed there, only this count.
-   */
-  reReadsRepaired: 0,
-};
-
-/** A snapshot a caller can difference against a later one. */
-export function hostFrictionCounts(): Readonly<typeof hostFriction> {
-  return { ...hostFriction };
-}
-
-/**
- * Reset alongside the stall context — same lifetime, same reason.
- *
- * WRITTEN AS A LOOP BECAUSE THE HAND-MAINTAINED LIST WENT STALE. It named four
- * of the eight counters: `shortReReads`, `unmatchedReReads`, `settledByBinding` and
- * `reReadsRepaired` were each added later, each with a docstring about what it
- * measures, and none was added here. Only `_resetStallContextForTest` calls this,
- * so the cost was test isolation rather than production — one test's re-read
- * failures leaking into the next one's counts, which is the kind of pollution
- * that makes a suite pass in one order and fail in another.
- *
- * A list you must remember to extend is a list that will be short. This one
- * cannot be.
- */
-function resetHostFriction(): void {
-  for (const key of Object.keys(hostFriction) as (keyof typeof hostFriction)[]) hostFriction[key] = 0;
-}
 
 /**
  * What the host was doing either side of the most recent stall.
@@ -1712,39 +1289,6 @@ async function blankLayoutTarget(
     /* no master/layout access on this host — fall back to the inherited layout */
   }
   return undefined;
-}
-
-/**
- * A per-draw key for the trace, minted only when the caller has not named one.
- *
- * WHY IT IS HERE AND NOT AT THE CALL SITES. `traceAbout({ item: "i/n" })` wraps
- * `runDemoDeck`, and `.item` has appeared in **0 of 203 archived rounds** — the
- * self-test never calls `insertDemoDeck`, so the label lives on a path no round
- * exercises. Every draw a round makes comes through `insertSceneIntoSlide`
- * unlabelled, which means the `onSlide` readings those draws emit cannot be
- * attributed to a chart.
- *
- * That blinded `WHICH SLIDE THE CHART LANDED ON`. Its pooling keys on `chart`,
- * so it only ever saw the rescale's redraw fallback; when in-place updates
- * started succeeding the redraws stopped, the window fell to 0/0, and the report
- * printed "freshly added, empty — 5 chart(s), 5 grouped = 100%" against a
- * documented 1% baseline. A flagship finding looked reversed on five samples
- * from one unrepresentative path.
- *
- * At the RENDERER, because a label at the call sites is how this happened: it
- * has to be remembered by every scenario, and the scenario added on 2026-08-24
- * would have forgotten it exactly as the others did. A renderer cannot forget.
- *
- * ONLY WHEN ABSENT. `traceAbout` merges inner over outer, so minting
- * unconditionally would clobber the rescale's readable `1/8` with an opaque
- * ordinal — losing the label that makes a deck run's trace readable in order to
- * fix a different one. The caller's name wins; this only guarantees there is a
- * name at all.
- */
-let drawSeq = 0;
-function drawKey(): Record<string, unknown> {
-  const named = traceSubject()?.chart;
-  return named === undefined ? { chart: `draw-${++drawSeq}` } : {};
 }
 
 export async function insertSceneIntoSlide(
@@ -3198,190 +2742,6 @@ function chartsToSettle(
 }
 
 /**
- * Replace any number of existing SSF charts in place, in ONE request context.
- *
- * Every Office.js sync is a round-trip to PowerPoint, so the thing that must not
- * scale with the chart count is the number of syncs — not the number of shapes,
- * which ride along in a batch for free. Re-rendering charts one at a time (a
- * loop around the single-chart update) cost 4 syncs and a whole PowerPoint.run
- * context EACH: Same Scale across a 20-chart deck was 80 round-trips. This is
- * four, whatever N is.
- *
- * The phases are ordered, and that order is load-bearing: every old shape
- * resolves before any is deleted, and every new shape COMMITS before anything is
- * grouped — so a host without grouping cannot roll back the charts themselves.
- * Batching happens across charts WITHIN a phase, never across phases.
- *
- * The one thing NOT batched across charts is the delete, and that is deliberate
- * — see the loop below.
- *
- * `onFailed` is called for each chart whose redraw did not finish. Charts are
- * independent here: one that stalls no longer takes the rest of the batch with
- * it. The call throws only when EVERY chart failed, which is what keeps the
- * single-chart wrapper's contract — `updateChartResilient` needs that throw to
- * reach its slide-swap and picture fallbacks.
- */
-/**
- * What a failed in-place update left on the slide.
- *
- * An update deletes before it draws, and the delete COMMITS. So a redraw that
- * dies half way is not a no-op that can be retried — it is a hole in the deck
- * with some of a chart in it. Every recovery above this layer needs to know
- * that, and none of it could: the call reported the same empty result for "the
- * user deleted this chart, nothing to do" as for "I deleted it and could not
- * put it back", so the pane told the user their chart was gone while half of it
- * sat on the slide, and the picture fallback re-resolved a shape id that this
- * very call had destroyed.
- */
-export interface UpdateWreckage {
-  /** The slide the chart was on — where a replacement has to go back. */
-  slideId: string;
-  /**
-   * The FRAME ORIGIN the chart was being redrawn at, so the replacement lands in
-   * the same place — pass it as `left`/`top` to `insertSceneIntoSlide`.
-   *
-   * Not the position of the tagged shape, which is the group's bounding box or
-   * `created[0]` and sits off the origin by the scene's ink margin; see
-   * `frameOriginAt`.
-   */
-  at: { left: number; top: number };
-  /** The partial chart the failed redraw committed, by shape id. */
-  strayIds: string[];
-}
-
-const WRECKAGE_KEY = "__powerchartWreckage";
-
-/**
- * Slides on which this run has deleted a chart's shapes and not yet drawn it
- * back — the one thing the slide-swap gate cannot read off the slide.
- *
- * `slideHoldsOnlyChart` is asked AFTER a failed redraw, and by then the chart
- * being updated is gone and its litter swept. A lone `PowerChart` still on the
- * slide is therefore a DIFFERENT chart — a second group, or a picture chart,
- * which is one shape of that name — and the gate used to take it for the one
- * being updated, so the swap replaced a slide that held a chart the user never
- * touched with a generated one holding only the first. The slide cannot say
- * which chart is which: nothing on a shape names the chart an update was for.
- * Only the update knows, so it records the fact here.
- *
- * Module state rather than a parameter, for the reason `stopRequested` is: one
- * pane, one host, one operation at a time, and the gate's caller already holds
- * everything it is allowed to ask. Set where `wreck()` tags a failure that
- * destroyed a chart; cleared when the next update on the slide starts, so a
- * wreck that was dealt with (or a Ctrl-Z that undid it) cannot leave the slide
- * refusing swaps for ever.
- */
-const slidesWithALostChart = new Set<string>();
-
-const STOPPED_KEY = "__powerchartStopped";
-
-/**
- * Whether the user has asked the work in flight to stop.
- *
- * Cooperative, and it has to be: Office.js has no abort. A `context.sync()`
- * already handed to PowerPoint runs to completion (or to `BATCH_TIMEOUT_MS`)
- * whatever we want, so the only honest place to stop is BETWEEN batches — and
- * the only honest promise to make the user is "no more after this one".
- *
- * Module state rather than a token threaded through every signature, for the
- * same reason `lastAddsLost` is: one pane, one host, one operation at a time.
- * `guard()` clears it before every action, so a stop can never leak into the
- * next one.
- */
-let stopRequested = false;
-
-/** Ask the render in flight to stop at its next batch boundary. */
-export function requestStop(): void {
-  stopRequested = true;
-  trace("pane", "stop requested", {});
-}
-
-/** Clear any pending stop. Called at the start of every guarded pane action. */
-export function resetStop(): void {
-  stopRequested = false;
-}
-
-export function isStopRequested(): boolean {
-  return stopRequested;
-}
-
-/**
- * The error a stopped render throws.
- *
- * Marked with an own property rather than an `instanceof` check: the same
- * reason `wreckageOf` uses one. `wreck()` may re-carry a stall on a fresh Error
- * of its own, and a marker survives that where a subclass would not.
- */
-function stopped(): Error {
-  const e = new Error("Stopped.") as Error & Record<string, unknown>;
-  e[STOPPED_KEY] = true;
-  return e;
-}
-
-/** True when this error is the user's own stop, not a host failure. */
-export function isStopped(err: unknown): boolean {
-  if (!err || typeof err !== "object") return false;
-  return Object.prototype.hasOwnProperty.call(err, STOPPED_KEY);
-}
-
-/** Throw if a stop is pending. Call at a point where stopping is SAFE. */
-function throwIfStopped(): void {
-  if (stopRequested) throw stopped();
-}
-
-/**
- * Tag the host's own error with what the failure destroyed, rather than
- * replacing it. The message, `code` and `debugInfo` of a RichApi.Error are the
- * only evidence anyone gets about a host that stopped answering — wrapping it
- * in an error of our own would throw exactly that away.
- */
-function wreck(
-  err: unknown,
-  destroyed: boolean,
-  target: EditTarget,
-  at: { left: number; top: number },
-  drawn: PowerPoint.Shape[],
-): unknown {
-  if (!destroyed) return err;
-  slidesWithALostChart.add(target.slideId);
-  const strayIds: string[] = [];
-  for (const s of drawn) {
-    // Only the batches that COMMITTED have ids: `load("id")` resolves on the
-    // batch's own sync, and the batch that stalled never got one. Those shapes
-    // are unaddressable, so they are not sweepable either — read past them
-    // rather than letting a PropertyNotLoaded lose the ids we do have.
-    try {
-      if (typeof s.id === "string" && s.id) strayIds.push(s.id);
-    } catch {
-      /* never came back from the host — nothing to sweep by */
-    }
-  }
-  const wreckage: UpdateWreckage = { slideId: target.slideId, at, strayIds };
-  if (err && typeof err === "object") {
-    try {
-      (err as Record<string, unknown>)[WRECKAGE_KEY] = wreckage;
-      return err;
-    } catch {
-      /* frozen error — fall through and carry the wreckage on a fresh one */
-    }
-  }
-  const carrier = new Error(errorText(err)) as Error & Record<string, unknown>;
-  carrier[WRECKAGE_KEY] = wreckage;
-  return carrier;
-}
-
-/** What an update destroyed before it failed, if it destroyed anything. */
-export function wreckageOf(err: unknown): UpdateWreckage | undefined {
-  if (!err || typeof err !== "object") return undefined;
-  // hasOwnProperty, not `in` or a bare read: an error whose prototype chain
-  // happens to carry this name would otherwise hand back something that is not
-  // a wreckage at all, and the recovery path would act on it.
-  if (!Object.prototype.hasOwnProperty.call(err, WRECKAGE_KEY)) return undefined;
-  const w = (err as Record<string, unknown>)[WRECKAGE_KEY];
-  return w && typeof w === "object" ? (w as UpdateWreckage) : undefined;
-}
-
-/**
  * Delete named shapes from one slide, in a context of its own.
  *
  * A fresh context on purpose: this runs after a redraw that stalled, and the
@@ -4377,73 +3737,6 @@ export async function loadChartFromSelection(
   );
 }
 
-/** Both SSF Charts tags of one shape, queued for the next sync. */
-interface ChartTags {
-  config: PowerPoint.Tag;
-  parts: PowerPoint.Tag;
-  origin: PowerPoint.Tag;
-}
-
-/**
- * Queue a shape's SSF Charts tags for reading: the config, and the sibling ids
- * an ungrouped chart carries alongside it. Both in the same sync — an update
- * needs the parts wherever it needs the config, and a second round-trip per
- * scan is exactly what the batching elsewhere in this file exists to avoid.
- */
-function chartTagsOf(shape: PowerPoint.Shape): ChartTags {
-  const config = shape.tags.getItemOrNullObject(CHART_TAG);
-  config.load("value");
-  const parts = shape.tags.getItemOrNullObject(CHART_PARTS_TAG);
-  parts.load("value");
-  const origin = shape.tags.getItemOrNullObject(CHART_ORIGIN_TAG);
-  origin.load("value");
-  return { config, parts, origin };
-}
-
-/**
- * The sibling shape ids a parts tag carries, or undefined for anything else.
- *
- * Parsed defensively although we wrote it: a shape tag is editable in the host,
- * survives a copy into another deck, and reaches this code from a file we did
- * not author — a malformed one must degrade to "no siblings", never throw
- * inside the update's first sync.
- */
-function partIdsOf(parts: PowerPoint.Tag): string[] | undefined {
-  const raw = tagValue(parts);
-  if (!raw) return undefined;
-  try {
-    const ids: unknown = JSON.parse(raw);
-    if (!Array.isArray(ids)) return undefined;
-    const ok = ids.filter((id): id is string => typeof id === "string" && id.length > 0);
-    return ok.length ? ok : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * The frame origin a chart recorded, or undefined for anything else. Parsed as
- * defensively as partIdsOf: a shape tag is editable in the host and can arrive
- * from a deck we did not author, so a malformed one must degrade to "no recorded
- * origin" (falling back to the shape position), never throw inside a sync.
- */
-function originOf(origin: PowerPoint.Tag): EditTarget["origin"] {
-  const raw = tagValue(origin);
-  if (!raw) return undefined;
-  try {
-    const v: unknown = JSON.parse(raw);
-    // [originLeft, originTop, anchorLeft, anchorTop]. All four or nothing: without
-    // the anchor an update cannot tell "untouched" from "the user dragged it",
-    // so a partial tag falls back to the shape's own position.
-    if (!Array.isArray(v) || v.length < 4) return undefined;
-    const [left, top, anchorLeft, anchorTop] = v;
-    if (![left, top, anchorLeft, anchorTop].every((n) => typeof n === "number" && Number.isFinite(n))) return undefined;
-    return { left, top, anchorLeft, anchorTop };
-  } catch {
-    return undefined;
-  }
-}
-
 /** What the Insert's first read of the selection found: see `readInsertSelection`. */
 export interface InsertSelection {
   /** The one plain shape's bounds, or null: nothing, a chart, several, or no answer. */
@@ -4749,46 +4042,6 @@ export function scanGap(scan: DeckScan): string {
     );
   }
   return parts.join("; ");
-}
-
-/**
- * Which of the three answers a tag read actually gave.
- *
- * `tagValue` collapses "the host says there is no such tag" and "the host would
- * not say" into `undefined`, which is right for its callers — either way there
- * is no config to read. It is wrong for COUNTING: a shape that is genuinely not
- * a chart and a shape nobody could ask about are the same answer there, and a
- * scan that cannot tell them apart cannot report its own completeness.
- */
-function tagAnswered(tag: { isNullObject: boolean; value: string }): boolean {
-  return loadedValue(() => tag.isNullObject) !== undefined;
-}
-
-/** Whether the host calls this shape a group. Case-folded: `ShapeType` spells it `group`. */
-function isGroupShape(shape: PowerPoint.Shape): boolean {
-  return String(loadedValue(() => (shape as unknown as { type?: string }).type) ?? "").toLowerCase() === "group";
-}
-
-/**
- * A slide placeholder, which a sweep over every shape on a slide must not
- * address again.
- *
- * office-js#6237 (open; Microsoft said on 2026-08-31 that its owner has left):
- * on PowerPoint for the web, a slide carrying a header/footer DATE placeholder
- * lists it in `slide.shapes.load()` like any shape, and then rejects ANY later
- * call addressed to it (a tag read, a load) with `InvalidParam passed to
- * GetItem(id)`, because Office.js re-addresses a collection item as
- * `shapes.getItem(id)` and the host will not resolve that one. The whole sync
- * goes with it. Header & Footer's "Apply to All" puts one on every slide.
- *
- * Skipping every placeholder, not only the date one, is safe because this
- * add-in never tags a placeholder: every tag it writes goes onto a shape it
- * drew (addGeometricShape, addTextBox, addLine, addGroup), and a picture chart
- * is a geometric shape with an image fill. The type is in every spec these
- * sweeps load, so the test costs nothing.
- */
-function isPlaceholderShape(shape: PowerPoint.Shape): boolean {
-  return String(loadedValue(() => (shape as unknown as { type?: string }).type) ?? "").toLowerCase() === "placeholder";
 }
 
 /** How many groups-inside-groups the scan follows before it calls the rest unknown. */
@@ -5223,24 +4476,6 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
   });
   return scan;
 }
-
-/**
- * A slide reference that is RE-ACQUIRED on every call, never held.
- *
- * This is the crux of drawing onto a freshly-added slide. `slides.getItemAt(i)`
- * is a positional proxy, and the moment the host resolves one Office.js rewrites
- * its object path to `getItem(id)` (`createChildItemObjectPathUsingIndexerOr-
- * GetItemAt` / `fixObjectPathIfNecessary` in office-js). For a slide that was
- * just `add()`ed, PowerPoint on the web returns an id that does not round-trip
- * through `getItem`, so every *later* use of that same proxy throws "InvalidParam
- * passed to GetItem(id)" (code 5010). A *brand-new* `getItemAt(i)` proxy has not
- * been resolved, so it is still positional and executes cleanly — which is why
- * the fix is to call this thunk again for each sync-batch instead of holding one
- * proxy across them. Pre-existing slides never hit this (their id round-trips),
- * which is why inserting onto the current slide and editing in place always
- * worked.
- */
-type SlideThunk = () => PowerPoint.Slide;
 
 /**
  * How many `slides.add()` calls issued by `addSlides` did NOT survive to a
@@ -8008,24 +7243,6 @@ async function findBlankAddedSlides(
   }
   return { positions, items, complete };
 }
-
-/**
- * Name `groupAndTagAll` and `rescueGroupAndTag` give the chart's group shape.
- *
- * STILL "PowerChart" AFTER THE RENAME, deliberately. This looks like a display
- * string and is a LOOKUP KEY: `shapes.items.find(sh => sh.name === GROUP_NAME)`
- * is how a chart already on a slide is found again, here and in `ooxml.ts`.
- * Rename it and the add-in stops recognising every chart it has ever inserted.
- * See `CHART_TAG` for the full note.
- *
- * EVERY WRITER GOES THROUGH THIS CONSTANT. Three sites used to assign the
- * literal `"PowerChart"` instead — `group.name` twice and `shape.name` for the
- * picture path. They were correct only because the strings happened to match,
- * which is the same duplication that let the scratch-slide `why` formula drift
- * apart from its twin and file 27% of replacements as `unrecorded`. A name that
- * must equal the name we search for should exist once.
- */
-const GROUP_NAME = "PowerChart";
 
 /**
  * Read the added range back as `SlideSnapshot`s — the settled truth a repair
@@ -11863,58 +11080,6 @@ interface Grouping {
    * on ownership would improve the measurement and not the product.
    */
   refreshShapes?: boolean;
-}
-
-/**
- * Group the inserted shapes and persist the config tag for ANY number of charts
- * — grouping in one sync, tagging in a second, however many charts there are.
- *
- * Two properties, and the ORDER of these syncs is what buys them:
- * - A host that lacks grouping (e.g. PowerPoint on the web) or tags must never
- *   roll back the already-committed shapes. So the shapes must already be
- *   committed (a prior context.sync) before this runs, and group/tag get their
- *   own syncs after.
- * - Round-trips must not scale with the chart count. Each sync is a trip to
- *   PowerPoint; a per-chart sync is what made Same Scale 4N of them.
- *
- * The cost of batching is granularity: one chart's addGroup throwing now leaves
- * every chart in the batch ungrouped rather than just its own. That is the same
- * outcome the per-chart catch already produced, just wider — and in both cases
- * the charts are on the slide, because their shapes committed a phase earlier.
- */
-/**
- * Where a chart's tagged shape ended up — PLAIN VALUES, read off the proxy
- * while it was still readable.
- *
- * Never the proxy itself, and that distinction is the bug this type exists to
- * make impossible. `groupAndTagAll` used to hand back `PowerPoint.Shape`, whose
- * `id`/`left`/`top` are only populated by the `load` queued in the TAGGING
- * sync. When that sync failed — `InvalidParam passed to GetItem(id)`, the web
- * host refusing a stale proxy, which is a documented and CAUGHT outcome here —
- * the catch logged it and the function returned the proxy anyway. Every caller
- * then read `t.left` off a shape that had never loaded and threw
- * `PropertyNotLoaded` at `Shape.left`, out of a call whose charts were on the
- * slide and whose only real loss was re-editability.
- *
- * So a deck-wide rescale in PowerPoint on the web reported a crash for work
- * that had, on the slide, succeeded — and the same read is on the everyday
- * insert path, one sync away from the same fate.
- */
-interface TargetRef {
-  id: string;
-  left: number;
-  top: number;
-}
-
-/** A tagged shape's position, or undefined when the host never answered for it. */
-function targetRef(shape: PowerPoint.Shape | undefined): TargetRef | undefined {
-  if (!shape) return undefined;
-  const id = loadedValue(() => shape.id);
-  const left = loadedValue(() => shape.left);
-  const top = loadedValue(() => shape.top);
-  if (typeof id !== "string" || !id) return undefined;
-  if (!Number.isFinite(left) || !Number.isFinite(top)) return undefined;
-  return { id, left: left as number, top: top as number };
 }
 
 /**
