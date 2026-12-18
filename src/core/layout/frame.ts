@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { LINE_PITCH, extraLinesHeight, lineCount, maxLineCount, textWidth, type SceneNode } from "../scene";
+import { LINE_PITCH, extraLinesHeight, labelLines, lineCount, maxLineCount, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { niceTicks, axisTickLabel, segmentLabel } from "../format";
 
@@ -714,7 +714,16 @@ export function firstSeriesValues(data: ChartConfig["data"], n: number): { plot:
 
 /** Height reserved above the plot for the chart title (0 when untitled). */
 export function titleHeight(cfg: ChartConfig, style: ChartStyle): number {
-  return cfg.title ? style.fontSize * 1.6 + 6 : 0;
+  // A title that holds line breaks is drawn one line under another, so the band
+  // grows by the lines past the first, at the size the title is DRAWN at. A
+  // one-line title adds exactly 0 and keeps its old reservation.
+  return cfg.title ? style.fontSize * 1.6 + 6 + extraLinesHeight(lineCount(cfg.title), titleFontSize(cfg, style)) : 0;
+}
+
+/** The widest of `text`'s lines at `fontSize` - the width a multi-line label needs. */
+function widestLine(text: string, fontSize: number, bold: boolean): number {
+  if (lineCount(text) <= 1) return textWidth(text, fontSize, bold);
+  return Math.max(...labelLines(text).map((l) => textWidth(l, fontSize, bold)));
 }
 
 /** The size the title is actually drawn at, once it has been fitted to the width. */
@@ -729,8 +738,9 @@ export function titleFontSize(cfg: ChartConfig, style: ChartStyle): number {
   // font. Bounded here rather than in `titleNode` so `titleInkBottom` and
   // `printsOnTitle` — which decide what other chrome may be drawn — agree with
   // what is actually drawn.
-  let tf = Math.min(style.fontSize * 1.2, cfg.height / 1.21);
-  while (tf > 6 && textWidth(text, tf, true) > cfg.width) tf -= 0.5;
+  const lines = lineCount(text);
+  let tf = Math.min(style.fontSize * 1.2, cfg.height / (1.21 + (lines - 1) * LINE_PITCH));
+  while (tf > 6 && widestLine(text, tf, true) > cfg.width) tf -= 0.5;
   return tf;
 }
 
@@ -771,7 +781,9 @@ export function printsOnTitle(cfg: ChartConfig, style: ChartStyle, inkTop: numbe
 }
 
 export function titleInkBottom(cfg: ChartConfig, style: ChartStyle): number {
-  return cfg.title ? titleFontSize(cfg, style) * 1.21 : 0;
+  if (!cfg.title) return 0;
+  const tf = titleFontSize(cfg, style);
+  return tf * 1.21 + extraLinesHeight(lineCount(cfg.title), tf);
 }
 
 /**
@@ -805,7 +817,7 @@ export function titleNode(cfg: ChartConfig, style: ChartStyle): SceneNode | null
     x: 0,
     y: 0,
     w: cfg.width,
-    h: fs * 1.6,
+    h: fs * 1.6 + extraLinesHeight(lineCount(text), tf),
     text: clipToWidth(text, tf, cfg.width, true),
     fontSize: tf,
     bold: true,
@@ -833,13 +845,16 @@ export function footnoteNode(cfg: ChartConfig, style: ChartStyle, text: string):
   const fs = style.fontSize;
   const room = Math.max(1, cfg.width - 4);
   let ff = fs * 0.85;
-  while (ff > 5 && textWidth(text, ff) > room) ff -= 0.5;
+  while (ff > 5 && widestLine(text, ff, false) > room) ff -= 0.5;
+  // A footnote with line breaks is anchored to the bottom edge, so its extra
+  // lines must be given to the box or they grow UP into the axis.
+  const extra = extraLinesHeight(lineCount(text), ff);
   return {
     kind: "text",
     x: 2,
-    y: cfg.height - fs * 1.15,
+    y: cfg.height - fs * 1.15 - extra,
     w: room,
-    h: fs * 1.1,
+    h: fs * 1.1 + extra,
     text: clipToWidth(text, ff, room),
     fontSize: ff,
     color: style.mutedText,
@@ -888,7 +903,10 @@ export function footnoteH(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // The reservation and the draw ask one question now, which is the rule the
   // horizontal legend already follows and the reason it stopped drifting.
   const note = decor.hundredPercentNote && hundredPercentTotal(cfg) != null;
-  return cfg.footnote || note || cfg.scatter?.spread ? style.fontSize * 1.3 : 0;
+  // Lines past the first are reserved at the largest size the note is drawn at.
+  return cfg.footnote || note || cfg.scatter?.spread
+    ? style.fontSize * 1.3 + extraLinesHeight(lineCount(cfg.footnote), style.fontSize * 0.85)
+    : 0;
 }
 
 /**
