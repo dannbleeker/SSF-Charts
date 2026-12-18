@@ -1,8 +1,16 @@
 import type { SheetModel } from "./datasheet";
 import { mountDatasheet } from "./datasheet";
 import { $ } from "./dom";
-import { isShiftable, redoStructureStep, restoreIndexFields, shiftIndexFields, undoStructureStep } from "./index-shift";
+import {
+  indexFieldsOf,
+  isShiftable,
+  redoStructureStep,
+  restoreIndexFields,
+  shiftIndexFields,
+  undoStructureStep,
+} from "./index-shift";
 import { endColourPick, noteStructure, redoStep, snapshot, undoStep, type HistoryMove } from "./history";
+import { renderOptions } from "./options-panel";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { state, type AppState } from "./pane-state";
 import { note } from "./status";
@@ -16,6 +24,9 @@ import { transposeSideChannels } from "./transpose-meta";
 
 /** The mounted grid; assigned once, by `wireDatasheet`, before anything else in the pane can reach it. */
 let sheetApi: { setSheet(next: SheetModel): void };
+
+/** A row or column edit moved an index field; its `onChange` follows, and the panel has to be told. */
+let fieldsMoved = false;
 
 function restore(move: HistoryMove, direction: "undo" | "redo") {
   const { cells, seriesColors, seriesMeta, idx } = JSON.parse(move.snap) as {
@@ -32,6 +43,7 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
   const old = state.sheet.cells;
   const reshaped = cells.length !== old.length || (cells[0]?.length ?? 0) !== (old[0]?.length ?? 0);
   const step = move.step;
+  const before = JSON.stringify(indexFieldsOf(state));
   if (step && isShiftable(step.changes)) {
     // Move the fields as they are NOW by the inverse (or the repeat) of the edit; the
     // snapshot's copy predates whatever the panel did after it. Not gated on the grid's
@@ -48,6 +60,10 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
   // undone pick left its colour on the swatch while the chart beside it had gone
   // back, and an undone "+ Row" left a picker for a series that no longer exists.
   syncSeriesSwatches();
+  // The arrow's from/to boxes, the exploded-slice list: they were filled when the panel was
+  // built and do not know the fields moved. Rebuilt only when they did, so a plain row edit
+  // leaves the colour pickers (and whoever has focus in them) alone.
+  if (JSON.stringify(indexFieldsOf(state)) !== before) renderOptions();
   renderPreview();
 }
 
@@ -116,6 +132,10 @@ export function wireDatasheet(): void {
       // After the structure handler below, which the grid calls first: the pickers
       // are positional, and the series colours they show have just been moved.
       syncSeriesSwatches();
+      // A row or column edit moved an index field (CAGR arrow, explode list); the panel's
+      // boxes still show where it was, and an edit to one end would write the other back.
+      if (fieldsMoved) renderOptions();
+      fieldsMoved = false;
       renderPreview();
     },
     // seriesColors / seriesMeta are POSITIONAL, so a row or column the grid
@@ -127,7 +147,9 @@ export function wireDatasheet(): void {
       // grid edit half-way.
       // Said to the history first: it keeps the fields as they stand, for the undo.
       noteStructure(change);
+      const before = JSON.stringify(indexFieldsOf(state));
       shiftIndexFields(change);
+      if (JSON.stringify(indexFieldsOf(state)) !== before) fieldsMoved = true;
       const listsOf = (m: AppState["seriesMeta"][number]) =>
         [m?.colors, m?.days, m?.carry].filter((l) => Array.isArray(l)) as (string | number | null)[][];
       switch (change.kind) {
