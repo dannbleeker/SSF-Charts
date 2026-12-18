@@ -613,13 +613,15 @@ describe("a hidden or filtered-out row or column is not in the chart (r2-28)", (
     expect(note()).not.toContain("cannot report");
   });
 
-  it("keeps the header row when it is the only one showing", async () => {
+  it("keeps the header row when it is the only one showing, and says there is nothing to chart under it", async () => {
     const book = table();
     book.hiddenRows = Array.from({ length: 20 }, (_, i) => i + 1);
     install(book);
     await generate();
-    expect(output().data.series).toEqual([]);
-    expect(output().data.categories).toEqual(["Q1", "Q2", "Q3"]);
+    // The header row stays (the next test hides it too and gets the "everything hidden" answer),
+    // but a header over no data is no chart: it used to be generated as a config with no series.
+    expect(note()).toMatch(/^Failed: There is nothing to chart in Sheet1!A1:D21/);
+    expect(el<HTMLTextAreaElement>("output").value).toBe("");
   });
 
   it("says so, rather than charting nothing silently, when every row is hidden", async () => {

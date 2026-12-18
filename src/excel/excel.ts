@@ -52,6 +52,13 @@ function rangeToConfig(sel: SelectedRange, kind: ChartKind, title: string, trans
   const sheet = transpose ? transposeSheet({ cells }) : { cells };
   const totals = new Set<number>();
   const data = sheetToData(sheet, kind === "waterfall" ? totals : undefined);
+  // A single cell, a blank range, a header row on its own: a config with no categories or no
+  // series is not a chart, and "Generated" over it sent an empty one to the clipboard.
+  if (!data.categories.length || !data.series.length) {
+    throw new Error(
+      `There is nothing to chart in ${sel.address} — select a header row (the categories) with at least one row of numbers under it.`,
+    );
+  }
   // Name a row whose column-A cell was blank. `sheetToData` used to do this and
   // no longer does — an invented name is wrong where its answer is written back
   // into a chart the user already authored (see the note at that call) and right
@@ -167,6 +174,9 @@ function leftOut(sel: SelectedRange): string {
 
 async function generate() {
   const note = $("note");
+  // Cleared first, so a failure below cannot leave the previous chart's JSON under a "Failed"
+  // note for Copy to hand on.
+  ($("output") as HTMLTextAreaElement).value = "";
   try {
     await Excel.run(async (context) => {
       const sel = await readSelection(context);
