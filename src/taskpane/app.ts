@@ -3624,8 +3624,10 @@ async function runSameScale(scope: "deck" | "selection") {
   // would capture the pre-scale scene — an image chart would be re-inserted
   // showing the old axis while the pane reported success.
   const rescaled = parsed.map((c) => {
+    // What the slide held before, which `followRescale` compares the pane's boxes to.
+    const was = c.cfg.scale;
     c.cfg.scale = { min: min < 0 ? min : undefined, max };
-    return { ...c, scene: buildChart(c.cfg) };
+    return { ...c, was, scene: buildChart(c.cfg) };
   });
   // Rasterise every image-mode chart before opening the request context — one
   // context for the whole deck is the property doSameScale exists to protect,
@@ -3876,7 +3878,7 @@ async function runSameScale(scope: "deck" | "selection") {
  * the stale one only if it was read before its redraw.
  */
 function followRescale(
-  rescaled: { target: EditTarget; cfg: ChartConfig }[],
+  rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"] }[],
   applied: UpdatedTargets,
 ): EditTarget["lost"] | undefined {
   const i = rescaled.findIndex((c) => sameChart(c.target, state.editTarget));
@@ -3893,15 +3895,23 @@ function followRescale(
     return back.lost;
   }
   state.editTarget = back;
-  const scale = rescaled[i].cfg.scale;
-  state.scaleMin = scale?.min != null ? String(scale.min) : "";
-  state.scaleMax = scale?.max != null ? String(scale.max) : "";
-  // The two scale boxes, in place. This was `renderOptions()`, which rebuilds the
-  // whole panel and so destroyed whichever control had focus: Same Scale runs
-  // for seconds, someone types a footnote meanwhile, and their next keystrokes
-  // went to the page. The scale is all that changed here, so only its two boxes
-  // are written: see `refreshNumberBoxes`.
-  refreshNumberBoxes(["scaleMin", "scaleMax"]);
+  // The scale only over a pane that still held the slide's own, as the size is
+  // (below). A scale the person typed and has not pushed, before Same Scale or
+  // while it ran, is theirs: written over, the next key turned the 30 being typed
+  // into 305 (the box is rewritten under the cursor).
+  const scaleText = (n: number | undefined) => (n != null ? String(n) : "");
+  const was = rescaled[i].was;
+  if (state.scaleMin === scaleText(was?.min) && state.scaleMax === scaleText(was?.max)) {
+    const scale = rescaled[i].cfg.scale;
+    state.scaleMin = scaleText(scale?.min);
+    state.scaleMax = scaleText(scale?.max);
+    // The two scale boxes, in place. This was `renderOptions()`, which rebuilds the
+    // whole panel and so destroyed whichever control had focus: Same Scale runs
+    // for seconds, someone types a footnote meanwhile, and their next keystrokes
+    // went to the page. The scale is all that changed here, so only its two boxes
+    // are written: see `refreshNumberBoxes`.
+    refreshNumberBoxes(["scaleMin", "scaleMax"]);
+  }
   // The pane is learning what the slide now shows, not editing it: drawn, but
   // not pushed back by Auto-update. (`adoptKeptSize` draws too, at the size.)
   //

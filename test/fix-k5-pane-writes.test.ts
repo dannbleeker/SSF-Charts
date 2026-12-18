@@ -788,6 +788,55 @@ describe("Same Scale ending while the person types elsewhere in the pane", () =>
     expect(document.activeElement, "Same Scale took focus from the box being typed in").toBe(footnote);
   });
 
+  /**
+   * A scale typed into while Same Scale ran was written over, under the cursor:
+   * `followRescale` set both boxes to the shared scale whatever they held, so the
+   * next key turned the 30 being typed into 305. The sizes already keep what was
+   * typed (see "a size the pane holds and has not pushed survives Same Scale's
+   * kept size"); the scale is held to the same rule, against the scale the slide
+   * had before the rescale.
+   */
+  it("leaves a scale typed into its box while Same Scale ran as it was typed", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const scaleMax = document.querySelector<HTMLInputElement>('input[data-number-key="scaleMax"]')!;
+    $("same-scale").click();
+    scaleMax.focus();
+    scaleMax.value = "7";
+    scaleMax.dispatchEvent(new Event("input", { bubbles: true }));
+    await idle("Same Scale to finish");
+    expect(noteText()).toMatch(/Same scale applied to 2 charts/);
+    expect(scaleMax.value, "Same Scale wrote over a scale being typed").toBe("7");
+  });
+
+  it("keeps a scale typed before Same Scale, which the slide has not seen", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const scaleMax = document.querySelector<HTMLInputElement>('input[data-number-key="scaleMax"]')!;
+    scaleMax.value = "7";
+    scaleMax.dispatchEvent(new Event("input", { bubbles: true }));
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(noteText()).toMatch(/Same scale applied to 2 charts/);
+    expect(scaleMax.value, "Same Scale wrote over a scale the pane held and had not pushed").toBe("7");
+  });
+
   it("leaves a number typed half-way into the Axis break box as it was typed", async () => {
     // The scale is all Same Scale changes. Writing the break boxes back from
     // state turned "5." into "5" and put the cursor at the end, so the next
