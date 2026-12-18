@@ -322,8 +322,17 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   const label = ctx.sliceText(v, c);
   const p = polar(ecx, ecy, inside ? rr * 0.62 : rr + outerFs * 0.8, mid);
   const rightHalf = isRightHalf(mid);
-  const lf = inside ? ctx.insideFs : (s.budget ?? outerFs);
-  const room = inside ? insideChord(frame.r, span) : Math.max(style.fontSize, (rightHalf ? cfg.width - p.x : p.x) - 4);
+  let lf = inside ? ctx.insideFs : (s.budget ?? outerFs);
+  let room = inside ? insideChord(frame.r, span) : Math.max(style.fontSize, (rightHalf ? cfg.width - p.x : p.x) - 4);
+  // "Other" faces the breakout bar, which stands in the way of the frame's edge:
+  // shrink the label to the gap, and only clip what no size above the floor fits.
+  const bar = other && ctx.model.hasBreakout ? breakoutBarBox(ctx) : null;
+  if (bar) {
+    const gap = bar.barX - p.x - 4;
+    const need = textWidth(label, lf);
+    if (gap > 0 && need > gap && lf * (gap / need) >= MIN_LABEL_FS) lf = lf * (gap / need);
+    room = Math.min(room, Math.max(gap, 0));
+  }
   const shown = clipToWidth(label, lf, room);
   const w = textWidth(shown, lf) + 4;
   // `clipToWidth` answers the EMPTY STRING when not even one character and
@@ -409,16 +418,41 @@ function sliceNodes(ctx: SliceCtx): number {
   return otherStart;
 }
 
-/** The detail bar for the breakout categories, joined to the "Other" slice by connector lines. */
+/** A bar shorter than this cannot be told apart, let alone labelled; it is left out. */
+const MIN_BREAKOUT_BAR_H = 4;
+
+/**
+ * The breakout's detail bar box, or null where it does not fit. Asked by the bar
+ * itself and by the "Other" label, which must stop short of the bar where there is one.
+ */
+function breakoutBarBox(ctx: Pick<SliceCtx, "cfg" | "style" | "frame">) {
+  const { cfg, style, frame } = ctx;
+  const fs = style.fontSize;
+  const barW = fs * 2.8;
+  const barH = Math.max(0, Math.min(frame.r * 1.9, cfg.height - frame.titleH - frame.footH - fs * 2));
+  const barX = cfg.width * 0.64;
+  return barH < MIN_BREAKOUT_BAR_H || barX + barW > cfg.width ? null : { barX, barW, barH };
+}
+
+/**
+ * The detail bar for the breakout categories, joined to the "Other" slice by
+ * connector lines.
+ *
+ * The bar is `fs * 2.8` wide at 64% of the frame and as tall as the ring allows
+ * less two lines of text, so a small frame at a large font leaves it a NEGATIVE
+ * height, and a narrow one leaves it hanging off the right edge. A bar that does
+ * not fit is not drawn — nor its connectors and labels: "Other" is still there,
+ * labelled, and says what the slice is.
+ */
 function breakoutBarNodes(ctx: SliceCtx, otherStart: number): SceneNode[] {
   const { cfg, style, decor, model, frame } = ctx;
-  const { cx, cy, r, titleH, footH } = frame;
+  const { cx, cy, r } = frame;
   const { values, breakout, otherSum, denom } = model;
   const fs = style.fontSize;
   const nodes: SceneNode[] = [];
-  const barW = fs * 2.8;
-  const barH = Math.min(r * 1.9, cfg.height - titleH - footH - fs * 2);
-  const barX = cfg.width * 0.64;
+  const box = breakoutBarBox(ctx);
+  if (!box) return nodes;
+  const { barX, barW, barH } = box;
   const barY = cy - barH / 2;
   const mainsCount = model.slices.length - 1;
   // Other's boundary edges → bar corners. The slice is centered at
