@@ -155,8 +155,13 @@ async function runSameScale(scope: "deck" | "selection") {
     );
     return;
   }
-  const min = Math.min(...parsed.map((c) => c.extent.min));
-  const max = Math.max(...parsed.map((c) => c.extent.max));
+  // A stacked column's extent is the SUM of its series, so the union carries float noise
+  // (0.1 + 0.2 is 0.30000000000000004) that would be stored in every tag and printed in
+  // the note and the Axis-scale box. Twelve significant digits is below anything a
+  // chart can show and above the noise.
+  const tidy = (n: number) => Number(n.toPrecision(12));
+  const min = tidy(Math.min(...parsed.map((c) => c.extent.min)));
+  const max = tidy(Math.max(...parsed.map((c) => c.extent.max)));
   // One request context for the whole deck, not one per chart: each chart's
   // update costs four round-trips to PowerPoint, and awaiting them in a loop
   // made Same Scale across 20 charts eighty of them.
