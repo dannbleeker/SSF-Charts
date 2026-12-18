@@ -3260,14 +3260,13 @@ finders, fixed red-first by one agent each and checked again here):
    was pressed; a pane the person moved on to another chart, began a chart in, or
    edited after pressing is now left alone. Revert those two if the decision
    meant that case too.
-4. **A series named "100%".** `HUNDRED_ROW` (`/^100\s*%\s*=?$/i`) takes a series
-   named "100%" or "100 %" as the 100%= row, so a pane round trip drops the series
-   and every later colour shifts. Requiring the documented "100%=" fixes it, but a
-   pasted Excel row labelled "100%" would then be a series, not the denominator
-   (excel.ts reads the same way).
-5. **An unnamed series with no values in range** is written as a blank row and read
-   back as a stack separator. No grid spelling tells the two apart; it needs a
-   decision on how a separator is spelled.
+4. **A series named "100%".** Decided 2026-12-18: applied in 99430e4. The denominator
+   row is spelled "100%=" and only that, in the datasheet and in excel.ts (which
+   reads through the same `sheetToData`); a pasted Excel row labelled "100%" is
+   now a series.
+5. **An unnamed series with no values in range.** Decided 2026-12-18: applied in
+   cc25049. The blank row stays the stack separator; such a series is written
+   with `""` in its name cell, which reads back as no name.
 6. **The gauge's label band.** An untitled semicircle gauge puts its top label on
    its own arc, and two same-side labels can be clamped onto each other. Both
    want a band reserved above the arc, which changes every gauge's layout.
