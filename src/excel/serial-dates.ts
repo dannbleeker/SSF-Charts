@@ -82,7 +82,10 @@ function withoutBrackets(text: string): string {
  * The epoch is 1899-12-30, not 1900-01-01: Excel deliberately reproduces Lotus
  * 1-2-3's belief that 1900 was a leap year, so serial 60 is a day that never
  * existed and every later serial sits one further out than the arithmetic
- * suggests. Anchoring two days early is what absorbs that.
+ * suggests. Anchoring two days early is what absorbs that. That holds from serial 61
+ * on; serials 1 to 59 (1900-01-01 to 1900-02-28) come BEFORE the phantom day and
+ * are anchored one day early, and serial 60 is the phantom day itself, which has
+ * no date ("").
  *
  * A WORKBOOK ON THE 1904 DATE SYSTEM counts from 1904-01-01 instead (Excel's
  * "Use 1904 date system", and the default of Mac Excel before 2011). There is
@@ -108,8 +111,22 @@ function withoutBrackets(text: string): string {
  */
 export function excelSerialToISO(serial: number, date1904 = false): string {
   if (!Number.isFinite(serial) || Math.abs(serial) > 1e8) return "";
-  const epoch = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
-  const when = new Date(epoch + Math.round(serial * 86400000));
+  const ms = Math.round(serial * 86400000);
+  const day = Math.floor(ms / 86400000);
+  // The phantom day sits at serial 60 (Excel's 1900-02-29), so the "two days early"
+  // anchor below is right only from serial 61 on. Before it every serial is one day
+  // closer to the real calendar: 1 is 1900-01-01 and 59 is 1900-02-28, where the
+  // plain anchor said 1899-12-31 and 1900-02-27. Serial 60 itself is no date at
+  // all, so it is answered as none and the caller keeps the number, like any other
+  // serial that names no calendar day. A time-only value (a serial below 1) keeps
+  // the plain anchor: it has no day to get wrong.
+  if (!date1904 && day === 60) return "";
+  const epoch = date1904
+    ? Date.UTC(1904, 0, 1)
+    : day >= 1 && day < 60
+      ? Date.UTC(1899, 11, 31)
+      : Date.UTC(1899, 11, 30);
+  const when = new Date(epoch + ms);
   if (Number.isNaN(when.getTime())) return "";
   const iso = when.toISOString().slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : "";

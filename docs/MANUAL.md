@@ -1134,7 +1134,9 @@ numbers Excel stores:
 - **Dates** in the data become calendar days, which is what a Gantt needs, and
   follow the workbook's date system (1900 or 1904). A date-formatted cell that
   holds a number which is no date (a Unix timestamp, `20260105` — Excel shows
-  `########`) stays that number.
+  `########`) stays that number. So does serial 60, which is Excel's
+  fictitious 29 February 1900 and has no calendar date; serials 1 to 59 are
+  1 January to 28 February 1900 as Excel shows them.
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate
   ExcelApi 1.2 cannot report them; the note says so and every row is kept.)

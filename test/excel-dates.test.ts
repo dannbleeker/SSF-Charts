@@ -69,23 +69,16 @@ describe("telling an Excel date from a number", () => {
   });
 
   /**
-   * NO SINGLE OFFSET IS RIGHT ON BOTH SIDES OF THE PHANTOM DAY, and pretending
-   * otherwise is how this gets "fixed" wrongly later.
-   *
-   * Excel numbers 1900-02-29, a day that did not exist. So serials 1..59 are
-   * one day ahead of the arithmetic and 61 onwards are exact, against a single
-   * 1899-12-30 anchor. Serial 1 comes back 1899-12-31 here where Excel shows
-   * 1900-01-01 — a real one-day discrepancy, confined entirely to the first
-   * two months of 1900.
-   *
-   * Left alone deliberately. Every date a chart is built from is far past
-   * serial 61, and special-casing the phantom window would add a branch whose
-   * only exercise is a test. Written down so the next reader knows it was
-   * measured rather than missed.
+   * NO SINGLE OFFSET IS RIGHT ON BOTH SIDES OF THE PHANTOM DAY. Excel numbers
+   * 1900-02-29, a day that did not exist, so serials 1..59 sit one day nearer the
+   * real calendar than the 1899-12-30 anchor that is right from 61 on. This was
+   * once accepted as a known one-day error; it is fixed now (see
+   * excel-serial-1900.test.ts), and serial 60, the phantom day, names no date.
    */
-  it("is one day out below serial 61, which is the phantom-day window and is accepted", () => {
-    expect(excelSerialToISO(1)).toBe("1899-12-31");
-    expect(excelSerialToISO(59)).toBe("1900-02-27");
+  it("reads serials below the phantom day against their own anchor", () => {
+    expect(excelSerialToISO(1)).toBe("1900-01-01");
+    expect(excelSerialToISO(59)).toBe("1900-02-28");
+    expect(excelSerialToISO(60)).toBe("");
   });
 
   it("uses UTC, so the day does not move with the reader's timezone", () => {
