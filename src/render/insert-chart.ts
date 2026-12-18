@@ -21,6 +21,8 @@ import { needsPreGroupRefresh, renderShapesChunked, SHAPES_PER_SYNC_OFFSCREEN } 
 import { groupAndTagAll } from "./group-tag";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
+import { isStopped } from "./run-stop";
+import { deleteShapesById } from "./update-chart";
 
 export async function insertSceneIntoSlide(
   scene: Scene,
@@ -250,10 +252,17 @@ async function insertSceneIntoSlideInner(
     // will not take. Each batch reports, so progress here is measured, not
     // guessed — see renderShapesChunked.
     let created: Awaited<ReturnType<typeof renderShapesChunked>>;
+    // Filled as the shapes are queued; only the batches that committed have an id.
+    const drawn: PowerPoint.Shape[] = [];
     try {
       created = await step("drawing the chart's shapes", () =>
-        renderShapesChunked(context, getSlide, scene, opts, (sending, total) =>
-          onPhase?.("commit", `${sending} of ${total} shapes`),
+        renderShapesChunked(
+          context,
+          getSlide,
+          scene,
+          opts,
+          (sending, total) => onPhase?.("commit", `${sending} of ${total} shapes`),
+          drawn,
         ),
       );
     } catch (err) {
@@ -303,6 +312,12 @@ async function insertSceneIntoSlideInner(
       });
       if (reading === "gone" && err && typeof err === "object") {
         (err as { ownSlideVanished?: boolean }).ownSlideVanished = true;
+      }
+      // A fresh insert has nothing before it to keep: what it drew is loose, untagged shapes that
+      // the next Insert would land beside. Taken back unless the user stopped it (a Stop keeps
+      // what was drawn, as the pane says) or the slide itself is gone (nothing left to sweep).
+      if (!isStopped(err) && reading !== "gone") {
+        await sweepFailedDraw(err, loadedValue(() => slide.id) ?? opts.slideId, drawn);
       }
       throw err;
     }
@@ -692,4 +707,26 @@ export async function insertAgendaSlides(scenes: Scene[]): Promise<void> {
       });
     }
   });
+}
+
+/**
+ * Take the shapes a refused draw committed off the slide, and say so when some stay.
+ *
+ * Only the batches that COMMITTED have an id (`load("id")` resolves on a batch's own sync); the
+ * one the host refused was never created. A sweep that cannot finish, or a slide whose id is
+ * unknown, leaves the partial chart where it is, and the error the pane prints says that, because
+ * "Failed: …" alone reads as a clean failure.
+ */
+async function sweepFailedDraw(err: unknown, slideId: string | undefined, drawn: PowerPoint.Shape[]): Promise<void> {
+  const ids = drawn.map((s) => loadedValue(() => s.id)).filter((id): id is string => typeof id === "string" && !!id);
+  if (!ids.length) return;
+  const swept = slideId ? await deleteShapesById(slideId, ids) : 0;
+  trace("insert", "swept the shapes a refused draw had committed", { drawn: ids.length, swept });
+  if (swept >= ids.length || !err || typeof err !== "object") return;
+  const e = err as { message?: unknown };
+  try {
+    e.message = `${String(e.message ?? "")} The partly drawn chart remains on the slide (${ids.length - swept} of its shapes could not be removed).`;
+  } catch {
+    /* a frozen error: the trace above is all that says so */
+  }
 }
