@@ -1382,6 +1382,17 @@ function editCell(
 }
 
 /**
+ * The pasted block with the cells that land on a LABEL blanked: row 0 is the
+ * category names and column 0 the series names, and a name is text. "0,5" as a bin
+ * label, "1.000" as a series called that, are words, and rewriting them into
+ * "0.5" / "1000" changed what the axis said; they are also not evidence about how
+ * the numbers beside them are written, so they are left out of that vote too.
+ */
+function dataCells(grid: string[][], ri: number, ci: number): string[][] {
+  return grid.map((row, dr) => row.map((v, dc) => (ri + dr === 0 || ci + dc === 0 ? "" : v)));
+}
+
+/**
  * Write a pasted block into the sheet at (`ri`, `ci`), growing it to fit, and
  * return how many cells were rewritten out of the European convention.
  */
@@ -1391,7 +1402,7 @@ function pasteGrid(cells: string[][], grid: string[][], ri: number, ci: number):
    * evidence exists. A single cell cannot say whether "1.234" is a thousand
    * or a fraction; a paste that also carries "987,5" can. See `looksEuropean`.
    */
-  const european = looksEuropean(grid);
+  const european = looksEuropean(dataCells(grid, ri, ci));
   let converted = 0;
   const grewFrom = cells.length;
   // THE SHEET GROWS ONCE, before anything is written: every row padded to the
@@ -1421,7 +1432,7 @@ function pasteGrid(cells: string[][], grid: string[][], ri: number, ci: number):
       // see `fromEuropeanNumber`. A cell that is not a European number in the
       // first place comes back identical, so `converted` counts only what
       // actually moved.
-      const stored = european ? fromEuropeanNumber(val) : val;
+      const stored = european && r > 0 && c > 0 ? fromEuropeanNumber(val) : val;
       if (stored !== val) converted++;
       cells[r][c] = stored;
     });
@@ -1683,7 +1694,7 @@ export function mountDatasheet(
     // as one cell was taken over (it carries a terminator) and converted, and
     // the browser's default would leave it as a gap; `looksEuropean` is as sure
     // of one cell as of a column when the cell is "987,5".
-    if (isPlainCell(text, grid) && !looksEuropean(grid)) return;
+    if (isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci))) return;
     e.preventDefault();
     // A block can blank a series row, fill a separator or append rows, and the
     // owner's per-series colours and types follow the series BY POSITION — so the

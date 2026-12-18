@@ -55,7 +55,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    `1'234.50`). Indian grouping (`12,34,567.89`) and Arabic-Indic digits (`٢٥`,
    `٣٫٥`) are read too. A paste written the European way
    (`1.234,50`, `987,5`) is converted when the whole block says so, and the pane
-   tells you how many cells it rewrote. A cell that is not a number stays a
+   tells you how many cells it rewrote. Only data cells are converted: a category in
+   row 1 or a series name in column A is a label and stays as pasted (`0,5` as a bin
+   name stays `0,5`), and labels do not count towards deciding whether the block
+   is European. A cell that is not a number stays a
    gap, and is never taken for a date unless it is spelled like one (see
    *Dates* below). A line break inside a pasted cell (Alt+Enter in Excel) shows as `↵` in
    the grid and stays a line break in the label; delete the `↵` to remove it.
