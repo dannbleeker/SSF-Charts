@@ -3758,12 +3758,16 @@ export interface ProbeRunOptions {
   passes?: number;
 }
 
-export async function runHostProbes(
-  source: string,
-  build: string,
-  opts: ProbeRunOptions = {},
-): Promise<HostAnswerSheet> {
-  const answers: HostAnswer[] = [];
+/** What one question came back as — see `ask`. */
+type ProbeResult = { answer: string; detail?: string; why?: "gone" | "silent" };
+
+/**
+ * One run of the question list against the host: the answers so far, the scratch
+ * slides it holds, and what it has watched the host do. A class so each phase of
+ * the run can be its own method without the state becoming a dozen parameters.
+ */
+class ProbeRun {
+  readonly answers: HostAnswer[] = [];
   /**
    * Every scratch slide this run has made, so all of them come back out.
    *
@@ -3788,9 +3792,9 @@ export async function runHostProbes(
    * would make the clean-up owe a delete for a slide that is already gone, and
    * report "some" where the truth is "all".
    */
-  const scratchIds: string[] = [];
-  const noteScratch = (id: string): void => {
-    if (!scratchIds.includes(id)) scratchIds.push(id);
+  readonly scratchIds: string[] = [];
+  readonly noteScratch = (id: string): void => {
+    if (!this.scratchIds.includes(id)) this.scratchIds.push(id);
   };
   /**
    * Scratch slides already handed back, before the clean-up runs.
@@ -3800,7 +3804,7 @@ export async function runHostProbes(
    * `outstandingScratch` for why the clean-up cannot simply count `scratchIds`
    * once anything returns a slide early.
    */
-  const returnedEarly = new Set<string>();
+  readonly returnedEarly = new Set<string>();
   /**
    * Slides that landed and could not be named, so they have no id to record.
    *
@@ -3815,9 +3819,9 @@ export async function runHostProbes(
    * event and left a blank slide of ours in the finished deck — round 085's own
    * inventory carries it, `257#3837665135`, zero shapes, listed in `newSlides`.
    */
-  let unnamedLeftBehind = 0;
-  const noteUnnamed = (): void => {
-    unnamedLeftBehind++;
+  unnamedLeftBehind = 0;
+  readonly noteUnnamed = (): void => {
+    this.unnamedLeftBehind++;
   };
   /**
    * The scratch slide's own history, for `ScratchState`.
@@ -3833,38 +3837,14 @@ export async function runHostProbes(
    * silently missed one of them would report `reused-slide` for a slide that
    * was in fact brand new, which is the answer this question turns on.
    */
-  let scratchGeneration = 0;
-  let scratchUsed = false;
+  scratchGeneration = 0;
+  scratchUsed = false;
   /**
    * The route the slide currently in hand arrived by. `unknown` until the first
    * take, which is honest rather than tidy: it means no take has happened yet,
    * and `record` only ever writes it out alongside a non-null `scratchId`.
    */
-  let scratchAcquired: ScratchAcquisition = "unknown";
-  const takeScratch = (
-    id: string | null,
-    { sameSlide = false, via }: { sameSlide?: boolean; via: ScratchAcquisition },
-  ): string | null => {
-    // THE ROUTE IS RECORDED EVEN WHEN THE TAKE FAILED TO PRODUCE A SLIDE, and
-    // then `record` overrides it with `no-slide` for the sample. Two different
-    // questions: this variable answers "how did we last try", the sample answers
-    // "what was this measured on". Keeping them separate is why a failed replace
-    // does not silently label the next sample with the route before it.
-    scratchAcquired = via;
-    // `sameSlide` is the re-acquire: the deck listing handed back the id the
-    // scratch slide is CURRENTLY listed under, and it is the slide this run has
-    // been using all along. Bumping the generation there would report the next
-    // sample as `fresh-slide` on a slide that is nothing of the kind, and
-    // `scratch` is one of the few columns a reader uses to tell "the host
-    // refused a new slide" from "the host refused a slide it has had for a
-    // while". Everything else about the bookkeeping is unchanged, which is why
-    // this still goes through here rather than around it.
-    if (id && !sameSlide) {
-      scratchGeneration++;
-      scratchUsed = false;
-    }
-    return id;
-  };
+  scratchAcquired: ScratchAcquisition = "unknown";
   // Read BEFORE the first scratch slide is added, so it cannot pick one up.
   // Follow-up questions use it as the control for "was that about the call, or
   // about the slide being new" — the one distinction this project has paid for
@@ -3874,45 +3854,14 @@ export async function runHostProbes(
   // about: a host that goes silent made this throw before a single question had
   // been asked, and the run produced NO SHEET. A control nobody can name costs
   // the follow-up. It must never cost the sheet.
-  let durableSlideId: string | undefined;
-  try {
-    durableSlideId = (await deckSlideIds())?.[0];
-  } catch {
-    trace("probe", "no durable slide to use as a control — the deck would not list itself", {});
-  }
-  // The deck's size before this run added anything — the floor the positional
-  // sweep may never reach past. Read here rather than in the clean-up because
-  // by then the run's own slides are already in the count.
-  // IS THE HOST AWAKE, BEFORE A SINGLE QUESTION IS PUT?
-  //
-  // Three rounds have wedged — 24, 25 and 29 — and each was read as the probe
-  // walking into trouble somewhere around question six. Round 29 showed that is
-  // not what happens: `shape-add-fresh-slide-proxy`, which has answered `yes` in
-  // every round on record, came back SILENT at question four. The host was
-  // already not answering before the run had asked it anything worth asking, and
-  // nothing in the sheet could say so.
-  //
-  // The cheapest call there is, timed, before anything else touches the host.
-  // `deckSlideIds` is what the run was about to do anyway, so this costs one
-  // extra round trip and turns "it wedged" into "it was already slow when we
-  // opened", which are different facts and want different responses: a bad host
-  // is worth waiting out, a provoked one is worth investigating.
-  //
-  // The number, not a verdict. A threshold here would be a guess with no rounds
-  // behind it; three healthy rounds and three wedged ones are what will set one,
-  // and until then the sheet carries the milliseconds and the reader decides.
-  const openedAt = Date.now();
-  const opened = await deckSlideIds().catch(() => undefined);
-  const openedMs = Date.now() - openedAt;
-  trace("host", opened ? "answered before the first question" : "did not answer before the first question", {
-    ms: openedMs,
-    slides: opened?.length,
-  });
-  const deckAtStart = opened?.length;
-  let scratchId = takeScratch(await addScratchSlide(SCRATCH_ADD_BUDGET_MS, noteScratch, noteUnnamed), {
-    via: "first-add",
-  });
-  if (scratchId) scratchIds.push(scratchId);
+  durableSlideId: string | undefined;
+  /** The slide this run is asking on now; null when it has none. */
+  scratchId: string | null = null;
+  /** What the deck listed before the first question, and how long it took to say. */
+  opened: Awaited<ReturnType<typeof deckSlideIds>> | undefined;
+  openedMs = 0;
+  /** How many slides the deck held at the start. */
+  deckAtStart: number | undefined;
   /**
    * Consecutive questions that could not get an answer out of the host at all.
    *
@@ -3929,27 +3878,33 @@ export async function runHostProbes(
    * question, it is a finding about the host — the same argument, and the same
    * number, as the self-test's SICK_LIMIT.
    */
-  let mute = 0;
-  let abandoned: string | null = null;
-  const runStarted = Date.now();
+  mute = 0;
+  abandoned: string | null = null;
+  runStarted = 0;
   /**
    * A sample's timestamp, on the run log's clock so it can be read beside the
    * trace lines around it. See `ProbeSample.atMs` for what that cost.
    */
-  const stampNow = (): number => traceElapsed() ?? Date.now() - runStarted;
+  readonly stampNow = (): number => traceElapsed() ?? Date.now() - this.runStarted;
   /**
    * What the run has already watched the host do. Never a guess, never a call.
    */
   /** When this run last SAW each thing. Timestamps, not flags — see `regimeFrom`. */
-  let lastRefusalAt: number | undefined;
-  let lastSlideTroubleAt: number | undefined;
-  let lastGoodAt: number | undefined;
+  lastRefusalAt: number | undefined;
+  lastSlideTroubleAt: number | undefined;
+  lastGoodAt: number | undefined;
   /** Only the shape collection answering — see `regimeFrom` for why it is separate. */
-  let lastCollectionGoodAt: number | undefined;
-  const regimeNow = (at: number): HostRegime =>
-    regimeFrom({ at, lastRefusalAt, lastSlideTroubleAt, lastGoodAt, lastCollectionGoodAt });
+  lastCollectionGoodAt: number | undefined;
+  readonly regimeNow = (at: number): HostRegime =>
+    regimeFrom({
+      at,
+      lastRefusalAt: this.lastRefusalAt,
+      lastSlideTroubleAt: this.lastSlideTroubleAt,
+      lastGoodAt: this.lastGoodAt,
+      lastCollectionGoodAt: this.lastCollectionGoodAt,
+    });
   /** Answers that mean the shape collection has stopped answering. */
-  const REFUSAL = new Set(["unreadable", "short-0", "not-listed"]);
+  readonly REFUSAL = new Set(["unreadable", "short-0", "not-listed"]);
   /**
    * One row per question, however many times it is asked.
    *
@@ -3959,43 +3914,43 @@ export async function runHostProbes(
    * this generalises it to three passes without the diff, the contract gate or
    * any reader of a sheet noticing. The repeats go to `samples`.
    */
-  const rows = new Map<string, HostAnswer>();
-  const record = (row: HostAnswer, pass: number): HostAnswer => {
-    const atMs = stampNow();
+  readonly rows = new Map<string, HostAnswer>();
+  readonly record = (row: HostAnswer, pass: number): HostAnswer => {
+    const atMs = this.stampNow();
     // Each observation stamped with WHEN, so a later reading can tell a host
     // that is refusing now from one that refused a minute ago.
     const aboutTheCollection = /^shapes?-/.test(row.id);
-    if (aboutTheCollection && REFUSAL.has(row.answer)) lastRefusalAt = atMs;
+    if (aboutTheCollection && this.REFUSAL.has(row.answer)) this.lastRefusalAt = atMs;
     else if (aboutTheCollection && !NOT_ASKED.has(row.answer)) {
-      lastGoodAt = atMs;
-      lastCollectionGoodAt = atMs;
+      this.lastGoodAt = atMs;
+      this.lastCollectionGoodAt = atMs;
     }
-    if (row.answer === "no-scratch-slide") lastSlideTroubleAt = atMs;
-    else if (!NOT_ASKED.has(row.answer)) lastGoodAt = atMs;
+    if (row.answer === "no-scratch-slide") this.lastSlideTroubleAt = atMs;
+    else if (!NOT_ASKED.has(row.answer)) this.lastGoodAt = atMs;
     // Read BEFORE `scratchUsed` is set below, so this sample describes the
     // slide as it was when this question ran, not as the next one will find it.
-    const scratch: ScratchState = !scratchId
+    const scratch: ScratchState = !this.scratchId
       ? "no-slide"
-      : scratchUsed
+      : this.scratchUsed
         ? "reused-slide"
-        : scratchGeneration <= 1
+        : this.scratchGeneration <= 1
           ? "first-slide"
           : "fresh-slide";
     // THE ROUTE, alongside the state. `scratchAcquired` is set by `takeScratch`
     // at whichever of its six call sites actually produced the slide this run is
     // holding; with no slide the route is `no-slide` regardless of what the last
     // successful take recorded, because the sample was not taken on that slide.
-    const acquired: ScratchAcquisition = scratchId ? scratchAcquired : "no-slide";
-    const sample: ProbeSample = { answer: row.answer, pass, atMs, regime: regimeNow(atMs), scratch, acquired };
+    const acquired: ScratchAcquisition = this.scratchId ? this.scratchAcquired : "no-slide";
+    const sample: ProbeSample = { answer: row.answer, pass, atMs, regime: this.regimeNow(atMs), scratch, acquired };
     // Marked here rather than at the ask, because `record` is the one path every
     // question's outcome goes through — a retry, a partner and a second-pass
     // rescue all land here, and each of them genuinely has used the slide.
-    if (scratchId) scratchUsed = true;
-    const seen = rows.get(row.id);
+    if (this.scratchId) this.scratchUsed = true;
+    const seen = this.rows.get(row.id);
     if (!seen) {
       const created: HostAnswer = { ...row, samples: [sample] };
-      rows.set(row.id, created);
-      answers.push(created);
+      this.rows.set(row.id, created);
+      this.answers.push(created);
       return created;
     }
     seen.samples = [...(seen.samples ?? []), sample];
@@ -4014,7 +3969,55 @@ export async function runHostProbes(
     }
     return seen;
   };
-  try {
+  /** Look at the deck, add the first scratch slide, and start the clock. */
+  async start(): Promise<void> {
+    try {
+      this.durableSlideId = (await deckSlideIds())?.[0];
+    } catch {
+      trace("probe", "no durable slide to use as a control — the deck would not list itself", {});
+    }
+    // The deck's size before this run added anything — the floor the positional
+    // sweep may never reach past. Read here rather than in the clean-up because
+    // by then the run's own slides are already in the count.
+    // IS THE HOST AWAKE, BEFORE A SINGLE QUESTION IS PUT?
+    //
+    // Three rounds have wedged — 24, 25 and 29 — and each was read as the probe
+    // walking into trouble somewhere around question six. Round 29 showed that is
+    // not what happens: `shape-add-fresh-slide-proxy`, which has answered `yes` in
+    // every round on record, came back SILENT at question four. The host was
+    // already not answering before the run had asked it anything worth asking, and
+    // nothing in the sheet could say so.
+    //
+    // The cheapest call there is, timed, before anything else touches the host.
+    // `deckSlideIds` is what the run was about to do anyway, so this costs one
+    // extra round trip and turns "it wedged" into "it was already slow when we
+    // opened", which are different facts and want different responses: a bad host
+    // is worth waiting out, a provoked one is worth investigating.
+    //
+    // The number, not a verdict. A threshold here would be a guess with no rounds
+    // behind it; three healthy rounds and three wedged ones are what will set one,
+    // and until then the sheet carries the milliseconds and the reader decides.
+    const openedAt = Date.now();
+    this.opened = await deckSlideIds().catch(() => undefined);
+    this.openedMs = Date.now() - openedAt;
+    trace("host", this.opened ? "answered before the first question" : "did not answer before the first question", {
+      ms: this.openedMs,
+      slides: this.opened?.length,
+    });
+    this.deckAtStart = this.opened?.length;
+    this.scratchId = takeScratch(
+      this,
+      await addScratchSlide(SCRATCH_ADD_BUDGET_MS, this.noteScratch, this.noteUnnamed),
+      {
+        via: "first-add",
+      },
+    );
+    if (this.scratchId) this.scratchIds.push(this.scratchId);
+    this.runStarted = Date.now();
+  }
+
+  /** Put every question, pass after pass, until the passes run out or the host is given up on. */
+  async askAllPasses(opts: ProbeRunOptions): Promise<void> {
     /** Questions the current pass will put. Pass 1 is always the whole list. */
     /**
      * The questions this run is allowed to put, before any per-pass shortening.
@@ -4031,7 +4034,7 @@ export async function runHostProbes(
         // Decided from the pass just finished, not from the run's whole
         // history: pressure comes and goes here in fifteen-second windows, and
         // a run that struggled early and recovered should get its repeats.
-        const put = [...rows.values()].filter((r) => r.samples?.some((x) => x.pass === pass - 1));
+        const put = [...this.rows.values()].filter((r) => r.samples?.some((x) => x.pass === pass - 1));
         const lostLast = put.filter((r) => NOT_ASKED.has(r.samples!.find((x) => x.pass === pass - 1)!.answer)).length;
         const pressured = put.length > 0 && lostLast / put.length > PASS_PRESSURE_LIMIT;
         list = pressured ? asking.filter((pr) => pr.resample) : [...asking];
@@ -4043,285 +4046,316 @@ export async function runHostProbes(
         });
         if (!list.length) break;
       }
-      for (const probe of list) {
-        const started = Date.now();
-        // Stop asking a host that has stopped answering.
-        //
-        // The probe had no rung for this at all while the self-test has had one
-        // for weeks, and PowerPoint's own "Sorry, we ran into a problem" dialog is
-        // what exposed the gap: the host was gone, the pane's timer kept counting,
-        // and the run went on putting questions to a dead document — every one of
-        // them spending its full budget to record an answer about nothing.
-        if (!abandoned && mute >= PROBE_MUTE_LIMIT) {
-          abandoned = `${mute} questions in a row got no answer out of the host`;
-          trace("probe", "giving up on the host", { after: answers.length, why: abandoned });
-        }
-        if (abandoned) {
-          record(
-            {
-              id: probe.id,
-              question: probe.question,
-              answer: "not-asked",
-              ms: 0,
-              detail: `not reached — ${abandoned}`,
-            },
-            pass,
-          );
-          continue;
-        }
-        const deadlinesBefore = deadlinesFired;
-        trace("probe", "asking", { id: probe.id });
-        let result: { answer: string; detail?: string; why?: "gone" | "silent" };
-        // One more attempt at a slide, every question, rather than writing the
-        // rest of the sheet off.
-        //
-        // `scratchId` goes null when a replacement also failed to resolve, and
-        // nothing used to set it back — so a single bad moment cost every
-        // question after it, all of them recorded `no-scratch-slide` as though
-        // the host had been asked. That is the same shape as the failure this
-        // whole rung exists to prevent, one level up: an answer that describes
-        // the run's own state rather than the host's.
-        //
-        // A host that genuinely will not keep a slide pays one `addScratchSlide`
-        // per question for the honest answer, which is what the budget is for.
-        if (!scratchId) {
-          const recovered = await addScratchSlide(SCRATCH_ADD_BUDGET_MS, noteScratch, noteUnnamed);
-          if (recovered) {
-            noteScratch(recovered);
-            scratchId = takeScratch(recovered, { via: "recovered" });
-            trace("probe", "took another scratch slide after giving up on the last", { id: probe.id });
-          }
-        }
-        if (!scratchId && !probe.noSlideNeeded) {
-          result = { answer: "no-scratch-slide", detail: "the host would not add a slide to work on" };
-        } else if (probe.noSlideNeeded) {
-          // Not gated on a scratch slide at any level — not on having one, and
-          // not on its liveness. The id is passed through because `ProbeContext`
-          // carries one, but nothing here resolves it. See `Probe.noSlideNeeded`.
-          result = await ask(probe, scratchId ?? "", durableSlideId);
-        } else {
-          result = await ask(probe, scratchId as string, durableSlideId);
-          // A slide that stopped resolving costs one question, not the sheet.
-          //
-          // It cost thirteen once: a real host lost the scratch slide after the
-          // first probe and the remaining thirteen questions each reported the
-          // same failure as if it were their own answer. Thirteen apparent
-          // divergences, one cause, and none of the questions actually asked.
-          // Replacing the slide is the difference between a sheet that reports a
-          // finding and a sheet that IS the finding.
-          //
-          // Either kind of never-asked gets the replacement: a slide the host
-          // will not resolve, and a slide that resolves and will not take a
-          // shape. The second is a weaker reason to suspect the slide, but the
-          // cost is one add and one question, and the alternative is a sheet
-          // that gives up on eight questions because one slide went bad.
-          if (NOT_ASKED.has(result.answer)) {
-            // ASK THE DECK BEFORE BUYING A SLIDE, when the held id is what went
-            // bad. See `scratchSlideIdByPosition`: the id this run holds stops
-            // resolving while the slide is still in the deck, and round 253
-            // measured the bill — 61 of 64 replacements were `gone`, and the
-            // clean-up swept 107 slides out of a deck that started with one,
-            // recovering none of them by id.
-            //
-            // ONLY on `gone`. A `no-scratch-shape` means the slide resolved
-            // perfectly well and refused a shape, so re-acquiring the same slide
-            // asks the same question of the same slide and learns nothing.
-            if (result.why !== "gone") {
-              // SAID OUT LOUD, because the alternative is an untestable
-              // optimisation. Skipping the listing here is the whole value of
-              // gating on the cause — a round refuses shape adds often, and
-              // spending a deck listing on each would trade one cheap call for
-              // another. Without this line nothing distinguishes "we decided not
-              // to look" from "we looked and the id was the same".
-              trace("probe", "did not re-acquire — the slide resolved and the shape is what failed", {
-                id: probe.id,
-                answer: result.answer,
-              });
-            } else if (typeof deckAtStart === "number") {
-              const settled = await scratchSlideIdByPosition(deckAtStart);
-              if (settled && settled !== scratchId) {
-                const onSettled = await ask(probe, settled, durableSlideId);
-                trace("probe", "re-acquired the scratch slide by position instead of adding one", {
-                  id: probe.id,
-                  was: scratchId,
-                  now: settled,
-                  answer: onSettled.answer,
-                  worked: !NOT_ASKED.has(onSettled.answer),
-                });
-                if (!NOT_ASKED.has(onSettled.answer)) {
-                  // Recorded under the id the deck actually lists, which is also
-                  // the id the clean-up would need to delete it by.
-                  noteScratch(settled);
-                  scratchId = takeScratch(settled, { sameSlide: true, via: "re-acquired" });
-                  result = onSettled;
-                }
-              }
-            }
-          }
-          // Re-checked, because the re-acquire above may have answered it.
-          if (NOT_ASKED.has(result.answer)) {
-            const replacement = await addScratchSlide(SCRATCH_ADD_BUDGET_MS, noteScratch, noteUnnamed);
-            if (replacement) {
-              noteScratch(replacement);
-              scratchId = takeScratch(replacement, { via: "replaced" });
-              trace("probe", "replaced the scratch slide", {
-                id: probe.id,
-                scratchId: replacement,
-                after: result.answer,
-                // WHICH KIND of unavailable, so the archive can say whether this
-                // is a slide being deleted or a proxy going unanswered. Only the
-                // second is the case the update path already knows how to
-                // recover from without adding a slide at all.
-                // `unrecorded` must mean UNKNOWN, not "known and unsaid".
-                // A `no-scratch-shape` has no `why` because it never reached
-                // `ScratchSlideUnavailable` — the slide was fine and the shape
-                // was refused — and calling that unrecorded put 12 events a
-                // round into the bucket reserved for rounds that predate the
-                // instrument.
-                why: scratchReplacementWhy(result),
-              });
-              const retry = await ask(probe, replacement, durableSlideId);
-              // DID BUYING THE SLIDE HELP? Counted, because the decision to buy
-              // one rests on it and nothing has ever measured it.
-              //
-              // Round 255 bought 18 slides and every one of them followed a
-              // SHAPE refusal, not a slide one — the code buys on either, on the
-              // theory that a slide which will not take a shape may itself be
-              // bad. That theory may be right; it has simply never been checked,
-              // and it is the same shape as the re-read whose successes went
-              // uncounted for 227 rounds while its failures were tallied.
-              trace("probe", "the replacement slide answered", {
-                id: probe.id,
-                after: result.answer,
-                answer: retry.answer,
-                rescued: !NOT_ASKED.has(retry.answer),
-              });
-              // Only adopt a retry that actually got somewhere. A second failure
-              // on a brand-new slide is a stronger statement than the first, and
-              // overwriting it with a never-asked would hide that.
-              if (!NOT_ASKED.has(retry.answer)) result = retry;
-              // Give up on the SLIDE only when the slide is what failed. A host
-              // that resolves slides and refuses shapes has nothing wrong with
-              // its slides, and writing off the scratch slide there would turn
-              // one refusal into "no-scratch-slide" for every question after it —
-              // the very noise this whole rung exists to prevent.
-              else if (retry.answer === "no-scratch-slide") scratchId = null;
-            } else if (result.answer === "no-scratch-slide") {
-              scratchId = null;
-            }
-          }
-        }
-        const askedMs = Date.now() - started;
-        record({ id: probe.id, question: probe.question, ms: askedMs, ...result }, pass);
-        // THIS PASS's answer, not the row's.
-        //
-        // `record` returns the accumulated ROW, whose `answer` is deliberately
-        // the FIRST real answer so a sheet means today what it meant yesterday.
-        // Every line below wants the opposite — what the host said just now —
-        // and for three passes they all read the row instead. The 2026-08-11
-        // round is the proof: the samples say `threw, yes, yes` for
-        // `shape-add-held-slide-proxy` while the run log says `answered: threw`
-        // three times, with an identical `ms: 637` on asks forty-five seconds
-        // apart. A reader of that log concludes the opposite of what the host
-        // did. Same family as `batch committed`: a line asserting something it
-        // does not know.
-        trace("probe", "answered", { id: probe.id, answer: result.answer, ms: askedMs, pass });
-        // A question that wrecks the slide on its way out gives up the slide, so
-        // the next one starts on a fresh handle instead of inheriting the damage.
-        //
-        // Dropped AFTER the answer is recorded, and only on `burnsTheSlide`: this
-        // question succeeded, so nothing else here would have replaced anything.
-        // The `if (!scratchId)` at the top of the loop takes the new one, which is
-        // the same path a lost slide already uses — no second mechanism.
-        if (givesUpTheSlide(probe, scratchId)) scratchId = null;
-        // Reset on ANY question that came back inside its budget, including one
-        // that could not be set up: a host still refusing questions promptly is a
-        // host still talking to us.
-        mute = deadlinesFired > deadlinesBefore ? mute + 1 : 0;
-        // The partner question, in the same run, when the answer admits two
-        // readings. Never asked when the question was never PUT: a follow-up to
-        // `no-scratch-shape` would be a second question about the probe's own
-        // setup, dressed as a fact about the host.
-        const follow = probe.follow;
-        // Gated on THIS pass's answer for the same reason. Reading the row here
-        // meant a partner conditioned on a later pass's answer could never fire
-        // on it, and one conditioned on the first answer fired on every pass
-        // regardless of what the host had just said — a follow-up asked
-        // "because X answered yes" when X had, that time, answered no.
-        if (follow && !NOT_ASKED.has(result.answer) && follow.when(result.answer)) {
-          const at = Date.now();
-          trace("probe", "asking the partner question", { after: probe.id, id: follow.probe.id, was: result.answer });
-          let r = scratchId
-            ? await ask(follow.probe, scratchId, durableSlideId)
-            : { answer: "no-scratch-slide", detail: "the host would not add a slide to work on" };
-          // The same replacement the main loop gets, and for the same reason.
-          //
-          // A follow-up went unasked in three consecutive rounds:
-          // `getitem-durable-slide` reads the DURABLE slide and never touches the
-          // scratch one, yet `ask` liveness-checks the scratch slide first, so a
-          // question with no use for that slide was refused for its absence. On a
-          // host that loses a scratch slide after almost every question — this one
-          // replaced seventeen in one run — that is not an edge case, it is the
-          // normal path.
-          if (NOT_ASKED.has(r.answer)) {
-            const replacement = await addScratchSlide(SCRATCH_ADD_BUDGET_MS, noteScratch, noteUnnamed);
-            if (replacement) {
-              noteScratch(replacement);
-              scratchId = takeScratch(replacement, { via: "replaced" });
-              trace("probe", "replaced the scratch slide for a partner question", {
-                id: follow.probe.id,
-                scratchId: replacement,
-                after: r.answer,
-                // THE SAME FORMULA THE MAIN LOOP USES, and it was missing here.
-                // `WHAT THE PROBE SPENDS ON SLIDES IT COULD NOT KEEP` pools both
-                // traces, so every partner replacement landed in `unrecorded` —
-                // 68 of the last ten rounds' 248 replacements, 27%, saying
-                // nothing about why a slide was bought. The main line has
-                // carried this since the `unrecorded`-means-UNKNOWN fix and this
-                // one was simply never given it.
-                why: scratchReplacementWhy(r),
-              });
-              const retry = await ask(follow.probe, replacement, durableSlideId);
-              // DID BUYING IT HELP, asked here too. The main loop's own note
-              // says this measurement is what the decision to buy a slide rests
-              // on — "the same shape as the re-read whose successes went
-              // uncounted for 227 rounds while its failures were tallied" — and
-              // the partner path buys about seven slides a round without it.
-              trace("probe", "the replacement slide answered", {
-                id: follow.probe.id,
-                after: r.answer,
-                answer: retry.answer,
-                rescued: !NOT_ASKED.has(retry.answer),
-                partner: true,
-              });
-              // Same rule as the main loop: only adopt a retry that got somewhere.
-              if (!NOT_ASKED.has(retry.answer)) r = retry;
-            }
-          }
-          record(
-            {
-              id: follow.probe.id,
-              question: follow.probe.question,
-              ms: Date.now() - at,
-              ...r,
-              // Which answer triggered it, in the sheet itself. Two rows that do
-              // not say they are a pair are two unrelated facts to whoever reads
-              // them a week later.
-              detail: `asked because ${probe.id} answered "${result.answer}" — ${follow.because}${r.detail ? `; ${r.detail}` : ""}`,
-            },
-            pass,
-          );
-          trace("probe", "partner answered", { id: follow.probe.id, answer: r.answer });
-          // The partner's own flag, which nothing read: it asked on a slide of its
-          // own and the loop went on to hand that slide to the next question.
-          if (givesUpTheSlide(follow.probe, scratchId)) scratchId = null;
-        }
-      }
+      for (const probe of list) await this.askProbe(probe, pass);
       // The breaker is a fact about the host, not about a pass: once the run has
       // given up there is nothing for a later pass to sample.
-      if (abandoned) break;
+      if (this.abandoned) break;
     }
+  }
 
+  /** Put one question: breaker check, the ask, the sample, then its partner question. */
+  private async askProbe(probe: Probe, pass: number): Promise<void> {
+    const started = Date.now();
+    // Stop asking a host that has stopped answering.
+    //
+    // The probe had no rung for this at all while the self-test has had one
+    // for weeks, and PowerPoint's own "Sorry, we ran into a problem" dialog is
+    // what exposed the gap: the host was gone, the pane's timer kept counting,
+    // and the run went on putting questions to a dead document — every one of
+    // them spending its full budget to record an answer about nothing.
+    if (!this.abandoned && this.mute >= PROBE_MUTE_LIMIT) {
+      this.abandoned = `${this.mute} questions in a row got no answer out of the host`;
+      trace("probe", "giving up on the host", { after: this.answers.length, why: this.abandoned });
+    }
+    if (this.abandoned) {
+      this.record(
+        {
+          id: probe.id,
+          question: probe.question,
+          answer: "not-asked",
+          ms: 0,
+          detail: `not reached — ${this.abandoned}`,
+        },
+        pass,
+      );
+      return;
+    }
+    const deadlinesBefore = deadlinesFired;
+    trace("probe", "asking", { id: probe.id });
+    const result = await this.putProbe(probe);
+    const askedMs = Date.now() - started;
+    this.record({ id: probe.id, question: probe.question, ms: askedMs, ...result }, pass);
+    // THIS PASS's answer, not the row's.
+    //
+    // `record` returns the accumulated ROW, whose `answer` is deliberately
+    // the FIRST real answer so a sheet means today what it meant yesterday.
+    // Every line below wants the opposite — what the host said just now —
+    // and for three passes they all read the row instead. The 2026-08-11
+    // round is the proof: the samples say `threw, yes, yes` for
+    // `shape-add-held-slide-proxy` while the run log says `answered: threw`
+    // three times, with an identical `ms: 637` on asks forty-five seconds
+    // apart. A reader of that log concludes the opposite of what the host
+    // did. Same family as `batch committed`: a line asserting something it
+    // does not know.
+    trace("probe", "answered", { id: probe.id, answer: result.answer, ms: askedMs, pass });
+    // A question that wrecks the slide on its way out gives up the slide, so
+    // the next one starts on a fresh handle instead of inheriting the damage.
+    //
+    // Dropped AFTER the answer is recorded, and only on `burnsTheSlide`: this
+    // question succeeded, so nothing else here would have replaced anything.
+    // The `if (!scratchId)` at the top of the loop takes the new one, which is
+    // the same path a lost slide already uses — no second mechanism.
+    if (givesUpTheSlide(probe, this.scratchId)) this.scratchId = null;
+    // Reset on ANY question that came back inside its budget, including one
+    // that could not be set up: a host still refusing questions promptly is a
+    // host still talking to us.
+    this.mute = deadlinesFired > deadlinesBefore ? this.mute + 1 : 0;
+    await this.askPartner(probe, result, pass);
+  }
+
+  /** Ask one question on a scratch slide, getting a slide first if the run has none. */
+  private async putProbe(probe: Probe): Promise<ProbeResult> {
+    let result: ProbeResult;
+    // One more attempt at a slide, every question, rather than writing the
+    // rest of the sheet off.
+    //
+    // `scratchId` goes null when a replacement also failed to resolve, and
+    // nothing used to set it back — so a single bad moment cost every
+    // question after it, all of them recorded `no-scratch-slide` as though
+    // the host had been asked. That is the same shape as the failure this
+    // whole rung exists to prevent, one level up: an answer that describes
+    // the run's own state rather than the host's.
+    //
+    // A host that genuinely will not keep a slide pays one `addScratchSlide`
+    // per question for the honest answer, which is what the budget is for.
+    if (!this.scratchId) {
+      const recovered = await addScratchSlide(SCRATCH_ADD_BUDGET_MS, this.noteScratch, this.noteUnnamed);
+      if (recovered) {
+        this.noteScratch(recovered);
+        this.scratchId = takeScratch(this, recovered, { via: "recovered" });
+        trace("probe", "took another scratch slide after giving up on the last", { id: probe.id });
+      }
+    }
+    if (!this.scratchId && !probe.noSlideNeeded) {
+      result = { answer: "no-scratch-slide", detail: "the host would not add a slide to work on" };
+    } else if (probe.noSlideNeeded) {
+      // Not gated on a scratch slide at any level — not on having one, and
+      // not on its liveness. The id is passed through because `ProbeContext`
+      // carries one, but nothing here resolves it. See `Probe.noSlideNeeded`.
+      result = await ask(probe, this.scratchId ?? "", this.durableSlideId);
+    } else {
+      result = await ask(probe, this.scratchId as string, this.durableSlideId);
+      result = await this.reacquireByPosition(probe, result);
+      result = await this.replaceAndRetry(probe, result);
+    }
+    return result;
+  }
+
+  /** A never-asked answer on a slide the deck may still hold: look it up by position before buying another. */
+  private async reacquireByPosition(probe: Probe, was: ProbeResult): Promise<ProbeResult> {
+    let result = was;
+    if (NOT_ASKED.has(result.answer)) {
+      // ASK THE DECK BEFORE BUYING A SLIDE, when the held id is what went
+      // bad. See `scratchSlideIdByPosition`: the id this run holds stops
+      // resolving while the slide is still in the deck, and round 253
+      // measured the bill — 61 of 64 replacements were `gone`, and the
+      // clean-up swept 107 slides out of a deck that started with one,
+      // recovering none of them by id.
+      //
+      // ONLY on `gone`. A `no-scratch-shape` means the slide resolved
+      // perfectly well and refused a shape, so re-acquiring the same slide
+      // asks the same question of the same slide and learns nothing.
+      if (result.why !== "gone") {
+        // SAID OUT LOUD, because the alternative is an untestable
+        // optimisation. Skipping the listing here is the whole value of
+        // gating on the cause — a round refuses shape adds often, and
+        // spending a deck listing on each would trade one cheap call for
+        // another. Without this line nothing distinguishes "we decided not
+        // to look" from "we looked and the id was the same".
+        trace("probe", "did not re-acquire — the slide resolved and the shape is what failed", {
+          id: probe.id,
+          answer: result.answer,
+        });
+      } else if (typeof this.deckAtStart === "number") {
+        const settled = await scratchSlideIdByPosition(this.deckAtStart);
+        if (settled && settled !== this.scratchId) {
+          const onSettled = await ask(probe, settled, this.durableSlideId);
+          trace("probe", "re-acquired the scratch slide by position instead of adding one", {
+            id: probe.id,
+            was: this.scratchId,
+            now: settled,
+            answer: onSettled.answer,
+            worked: !NOT_ASKED.has(onSettled.answer),
+          });
+          if (!NOT_ASKED.has(onSettled.answer)) {
+            // Recorded under the id the deck actually lists, which is also
+            // the id the clean-up would need to delete it by.
+            this.noteScratch(settled);
+            this.scratchId = takeScratch(this, settled, { sameSlide: true, via: "re-acquired" });
+            result = onSettled;
+          }
+        }
+      }
+    }
+    return result;
+  }
+
+  /** A never-asked answer still standing: take a fresh slide and ask again on it. */
+  private async replaceAndRetry(probe: Probe, was: ProbeResult): Promise<ProbeResult> {
+    let result = was;
+    // A slide that stopped resolving costs one question, not the sheet.
+    //
+    // It cost thirteen once: a real host lost the scratch slide after the
+    // first probe and the remaining thirteen questions each reported the
+    // same failure as if it were their own answer. Thirteen apparent
+    // divergences, one cause, and none of the questions actually asked.
+    // Replacing the slide is the difference between a sheet that reports a
+    // finding and a sheet that IS the finding.
+    //
+    // Either kind of never-asked gets the replacement: a slide the host
+    // will not resolve, and a slide that resolves and will not take a
+    // shape. The second is a weaker reason to suspect the slide, but the
+    // cost is one add and one question, and the alternative is a sheet
+    // that gives up on eight questions because one slide went bad.
+    // Re-checked, because the re-acquire above may have answered it.
+    if (NOT_ASKED.has(result.answer)) {
+      const replacement = await addScratchSlide(SCRATCH_ADD_BUDGET_MS, this.noteScratch, this.noteUnnamed);
+      if (replacement) {
+        this.noteScratch(replacement);
+        this.scratchId = takeScratch(this, replacement, { via: "replaced" });
+        trace("probe", "replaced the scratch slide", {
+          id: probe.id,
+          scratchId: replacement,
+          after: result.answer,
+          // WHICH KIND of unavailable, so the archive can say whether this
+          // is a slide being deleted or a proxy going unanswered. Only the
+          // second is the case the update path already knows how to
+          // recover from without adding a slide at all.
+          // `unrecorded` must mean UNKNOWN, not "known and unsaid".
+          // A `no-scratch-shape` has no `why` because it never reached
+          // `ScratchSlideUnavailable` — the slide was fine and the shape
+          // was refused — and calling that unrecorded put 12 events a
+          // round into the bucket reserved for rounds that predate the
+          // instrument.
+          why: scratchReplacementWhy(result),
+        });
+        const retry = await ask(probe, replacement, this.durableSlideId);
+        // DID BUYING THE SLIDE HELP? Counted, because the decision to buy
+        // one rests on it and nothing has ever measured it.
+        //
+        // Round 255 bought 18 slides and every one of them followed a
+        // SHAPE refusal, not a slide one — the code buys on either, on the
+        // theory that a slide which will not take a shape may itself be
+        // bad. That theory may be right; it has simply never been checked,
+        // and it is the same shape as the re-read whose successes went
+        // uncounted for 227 rounds while its failures were tallied.
+        trace("probe", "the replacement slide answered", {
+          id: probe.id,
+          after: result.answer,
+          answer: retry.answer,
+          rescued: !NOT_ASKED.has(retry.answer),
+        });
+        // Only adopt a retry that actually got somewhere. A second failure
+        // on a brand-new slide is a stronger statement than the first, and
+        // overwriting it with a never-asked would hide that.
+        if (!NOT_ASKED.has(retry.answer)) result = retry;
+        // Give up on the SLIDE only when the slide is what failed. A host
+        // that resolves slides and refuses shapes has nothing wrong with
+        // its slides, and writing off the scratch slide there would turn
+        // one refusal into "no-scratch-slide" for every question after it —
+        // the very noise this whole rung exists to prevent.
+        else if (retry.answer === "no-scratch-slide") this.scratchId = null;
+      } else if (result.answer === "no-scratch-slide") {
+        this.scratchId = null;
+      }
+    }
+    return result;
+  }
+
+  /** The question that follows a probe's answer, when that answer is the one it was waiting for. */
+  private async askPartner(probe: Probe, result: ProbeResult, pass: number): Promise<void> {
+    // The partner question, in the same run, when the answer admits two
+    // readings. Never asked when the question was never PUT: a follow-up to
+    // `no-scratch-shape` would be a second question about the probe's own
+    // setup, dressed as a fact about the host.
+    const follow = probe.follow;
+    // Gated on THIS pass's answer for the same reason. Reading the row here
+    // meant a partner conditioned on a later pass's answer could never fire
+    // on it, and one conditioned on the first answer fired on every pass
+    // regardless of what the host had just said — a follow-up asked
+    // "because X answered yes" when X had, that time, answered no.
+    if (follow && !NOT_ASKED.has(result.answer) && follow.when(result.answer)) {
+      const at = Date.now();
+      trace("probe", "asking the partner question", { after: probe.id, id: follow.probe.id, was: result.answer });
+      let r = this.scratchId
+        ? await ask(follow.probe, this.scratchId, this.durableSlideId)
+        : { answer: "no-scratch-slide", detail: "the host would not add a slide to work on" };
+      // The same replacement the main loop gets, and for the same reason.
+      //
+      // A follow-up went unasked in three consecutive rounds:
+      // `getitem-durable-slide` reads the DURABLE slide and never touches the
+      // scratch one, yet `ask` liveness-checks the scratch slide first, so a
+      // question with no use for that slide was refused for its absence. On a
+      // host that loses a scratch slide after almost every question — this one
+      // replaced seventeen in one run — that is not an edge case, it is the
+      // normal path.
+      if (NOT_ASKED.has(r.answer)) {
+        const replacement = await addScratchSlide(SCRATCH_ADD_BUDGET_MS, this.noteScratch, this.noteUnnamed);
+        if (replacement) {
+          this.noteScratch(replacement);
+          this.scratchId = takeScratch(this, replacement, { via: "replaced" });
+          trace("probe", "replaced the scratch slide for a partner question", {
+            id: follow.probe.id,
+            scratchId: replacement,
+            after: r.answer,
+            // THE SAME FORMULA THE MAIN LOOP USES, and it was missing here.
+            // `WHAT THE PROBE SPENDS ON SLIDES IT COULD NOT KEEP` pools both
+            // traces, so every partner replacement landed in `unrecorded` —
+            // 68 of the last ten rounds' 248 replacements, 27%, saying
+            // nothing about why a slide was bought. The main line has
+            // carried this since the `unrecorded`-means-UNKNOWN fix and this
+            // one was simply never given it.
+            why: scratchReplacementWhy(r),
+          });
+          const retry = await ask(follow.probe, replacement, this.durableSlideId);
+          // DID BUYING IT HELP, asked here too. The main loop's own note
+          // says this measurement is what the decision to buy a slide rests
+          // on — "the same shape as the re-read whose successes went
+          // uncounted for 227 rounds while its failures were tallied" — and
+          // the partner path buys about seven slides a round without it.
+          trace("probe", "the replacement slide answered", {
+            id: follow.probe.id,
+            after: r.answer,
+            answer: retry.answer,
+            rescued: !NOT_ASKED.has(retry.answer),
+            partner: true,
+          });
+          // Same rule as the main loop: only adopt a retry that got somewhere.
+          if (!NOT_ASKED.has(retry.answer)) r = retry;
+        }
+      }
+      this.record(
+        {
+          id: follow.probe.id,
+          question: follow.probe.question,
+          ms: Date.now() - at,
+          ...r,
+          // Which answer triggered it, in the sheet itself. Two rows that do
+          // not say they are a pair are two unrelated facts to whoever reads
+          // them a week later.
+          detail: `asked because ${probe.id} answered "${result.answer}" — ${follow.because}${r.detail ? `; ${r.detail}` : ""}`,
+        },
+        pass,
+      );
+      trace("probe", "partner answered", { id: follow.probe.id, answer: r.answer });
+      // The partner's own flag, which nothing read: it asked on a slide of its
+      // own and the loop went on to hand that slide to the next question.
+      if (givesUpTheSlide(follow.probe, this.scratchId)) this.scratchId = null;
+    }
+  }
+
+  /** A last pass over the questions that were never put, at the end of the run. */
+  async secondPass(): Promise<void> {
     // A LAST pass over the questions this run never managed to put, at the
     // END of the run rather than beside the failure.
     //
@@ -4345,7 +4379,7 @@ export async function runHostProbes(
     // Skipped entirely when the breaker fired: `not-asked` means the run gave up
     // on a host that had stopped answering, and asking it thirteen more times is
     // the behaviour the breaker exists to stop.
-    const lost = abandoned ? [] : answers.filter((a) => NOT_ASKED.has(a.answer));
+    const lost = this.abandoned ? [] : this.answers.filter((a) => NOT_ASKED.has(a.answer));
     if (lost.length) {
       trace("probe", "second pass over the questions that were never put", { count: lost.length });
       let rescued = 0;
@@ -4353,11 +4387,11 @@ export async function runHostProbes(
       for (const entry of lost) {
         const probe = PROBE_BY_ID.get(entry.id);
         if (!probe) continue;
-        if (mute >= PROBE_MUTE_LIMIT) {
+        if (this.mute >= PROBE_MUTE_LIMIT) {
           trace("probe", "stopping the second pass — the host is not answering", { at: entry.id });
           break;
         }
-        const replacement = await addScratchSlide(SCRATCH_ADD_BUDGET_MS, noteScratch, noteUnnamed);
+        const replacement = await addScratchSlide(SCRATCH_ADD_BUDGET_MS, this.noteScratch, this.noteUnnamed);
         // One refused slide is not a dead host, and treating it as one made
         // this whole pass theatre.
         //
@@ -4382,12 +4416,12 @@ export async function runHostProbes(
           continue;
         }
         noSlide = 0;
-        noteScratch(replacement);
-        scratchId = takeScratch(replacement, { via: "replaced" });
+        this.noteScratch(replacement);
+        this.scratchId = takeScratch(this, replacement, { via: "replaced" });
         const deadlinesBefore = deadlinesFired;
         const started = Date.now();
-        const retry = await ask(probe, replacement, durableSlideId);
-        mute = deadlinesFired > deadlinesBefore ? mute + 1 : 0;
+        const retry = await ask(probe, replacement, this.durableSlideId);
+        this.mute = deadlinesFired > deadlinesBefore ? this.mute + 1 : 0;
         // Only an answer replaces a never-asked. A second failure is the same
         // fact the first one already recorded, and overwriting the row with it
         // would lose the original `ms` for no gain.
@@ -4395,14 +4429,14 @@ export async function runHostProbes(
         // as the late sample it is rather than as an answer with no provenance.
         // `record` applies the same rule this block always did — only a real
         // answer replaces a never-asked — so the row reads exactly as before.
-        const retriedAt = stampNow();
+        const retriedAt = this.stampNow();
         entry.samples = [
           ...(entry.samples ?? []),
           {
             answer: retry.answer,
             pass: PROBE_PASSES + 1,
             atMs: retriedAt,
-            regime: regimeNow(retriedAt),
+            regime: this.regimeNow(retriedAt),
             // The second pass takes a REPLACEMENT slide for every question it
             // retries, so this sample is by construction on a slide nothing
             // else has used — the one place the stamp is known rather than
@@ -4428,7 +4462,11 @@ export async function runHostProbes(
       // log, and the difference is the whole question of whether to keep it.
       trace("probe", "second pass finished", { of: lost.length, rescued });
     }
-  } finally {
+  }
+
+  /** Give the scratch slides back, and file how that went as an answer. Runs whatever happened. */
+  async giveBackScratch(): Promise<void> {
+    const deckAtStart = this.deckAtStart;
     // The scratch slides go back whatever happened. A diagnostic that litters
     // the user's deck is one they will stop running.
     //
@@ -4464,7 +4502,7 @@ export async function runHostProbes(
     // through `314#195537992`, and both come from the SAME `slideIds()`
     // projection minutes apart. Reasoning cannot choose between "the host
     // renumbers" and "two readers disagree"; one count can.
-    const outstanding = outstandingScratch(scratchIds, returnedEarly);
+    const outstanding = outstandingScratch(this.scratchIds, this.returnedEarly);
     const stillListed = idsBefore ? outstanding.filter((id) => idsBefore.includes(id)).length : undefined;
     let returned = 0;
     for (const id of outstanding) if (await deleteSlideById(id).catch(() => false)) returned++;
@@ -4492,7 +4530,7 @@ export async function runHostProbes(
     // keeps its own `outstanding.length` deliberately — its question is whether
     // delete-by-id returned the slides it could NAME, and the unnamed ones have
     // no id for it to try.
-    const added = outstanding.length + unnamedLeftBehind;
+    const added = outstanding.length + this.unnamedLeftBehind;
     // The sweep, and ONLY when delete-by-id left something behind. On a host
     // where the ids work this never runs and nothing about the old path
     // changes; on this one it is the only thing that can work, because the ids
@@ -4535,16 +4573,16 @@ export async function runHostProbes(
       deckBefore,
       deckAfter,
     });
-    answers.push({
+    this.answers.push({
       id: SCRATCH_CLEANUP_ID,
       question: "Does the host give back the scratch slides this probe added?",
-      answer: scratchCleanupAnswer({ addedAny: scratchIds.length > 0, left, actually }),
+      answer: scratchCleanupAnswer({ addedAny: this.scratchIds.length > 0, left, actually }),
       ms: Date.now() - cleanupStarted,
       detail:
         // `added`, not `scratchIds.length` — the same correction as `left`
         // above, and the half a reader sees first. "98 of 94" is what an
         // unnamed add looks like in a denominator that does not count it.
-        `${actually + returnedEarly.size} of ${added} scratch slide(s) deleted` +
+        `${actually + this.returnedEarly.size} of ${added} scratch slide(s) deleted` +
         // "left in the deck" is a claim about the deck, and round 029 caught it
         // being false: `left=73` beside `deckBefore=1 deckAfter=1
         // stillListed=0`. Seventy-three slides were counted as abandoned while
@@ -4572,7 +4610,7 @@ export async function runHostProbes(
         // Only when some came back before the clean-up ran. Silent otherwise, so
         // the sentence a reader has seen a hundred times does not change shape
         // for a number that is zero.
-        (returnedEarly.size ? `; ${returnedEarly.size} of them handed back during the run` : "") +
+        (this.returnedEarly.size ? `; ${this.returnedEarly.size} of them handed back during the run` : "") +
         // Only when the deck lost LESS than the deletes claimed. That clause was
         // written when the by-id path was the only one, where any disagreement
         // meant an over-claim — and the sweep made it read backwards on its
@@ -4608,28 +4646,71 @@ export async function runHostProbes(
       // `4123571115#123571113` while the deck listed `256#109857222`, and
       // nothing in the file put those two facts next to each other. Three of
       // each is enough to see it and small enough never to crowd the buffer.
-      heldIds: scratchIds.slice(0, 3),
+      heldIds: this.scratchIds.slice(0, 3),
       deckIds: (idsBefore ?? []).slice(0, 3),
     });
   }
-  // Said by the sheet, from its own samples — the fact `UNSTABLE_ANSWERS` was
-  // assembled by hand across ten rounds to say. Only REAL answers count: a
-  // question that was put once and refused twice is not unstable, it is a
-  // question this run mostly could not ask.
-  for (const row of answers) {
-    const verdict = stabilityOf(row.samples);
-    if (verdict !== undefined) row.stable = verdict;
-    const support = thinSupport(row.samples);
-    if (support) row.support = support;
+
+  /** Say, from each row's own samples, whether its answer held and how thin its support was. */
+  stampStability(): void {
+    for (const row of this.answers) {
+      const verdict = stabilityOf(row.samples);
+      if (verdict !== undefined) row.stable = verdict;
+      const support = thinSupport(row.samples);
+      if (support) row.support = support;
+    }
   }
+}
+
+/** Take a scratch slide for the run, booking how it was got. Every acquisition goes through here. */
+function takeScratch(
+  run: ProbeRun,
+  id: string | null,
+  { sameSlide = false, via }: { sameSlide?: boolean; via: ScratchAcquisition },
+): string | null {
+  // THE ROUTE IS RECORDED EVEN WHEN THE TAKE FAILED TO PRODUCE A SLIDE, and
+  // then `record` overrides it with `no-slide` for the sample. Two different
+  // questions: this variable answers "how did we last try", the sample answers
+  // "what was this measured on". Keeping them separate is why a failed replace
+  // does not silently label the next sample with the route before it.
+  run.scratchAcquired = via;
+  // `sameSlide` is the re-acquire: the deck listing handed back the id the
+  // scratch slide is CURRENTLY listed under, and it is the slide this run has
+  // been using all along. Bumping the generation there would report the next
+  // sample as `fresh-slide` on a slide that is nothing of the kind, and
+  // `scratch` is one of the few columns a reader uses to tell "the host
+  // refused a new slide" from "the host refused a slide it has had for a
+  // while". Everything else about the bookkeeping is unchanged, which is why
+  // this still goes through here rather than around it.
+  if (id && !sameSlide) {
+    run.scratchGeneration++;
+    run.scratchUsed = false;
+  }
+  return id;
+}
+
+export async function runHostProbes(
+  source: string,
+  build: string,
+  opts: ProbeRunOptions = {},
+): Promise<HostAnswerSheet> {
+  const run = new ProbeRun();
+  await run.start();
+  try {
+    await run.askAllPasses(opts);
+    await run.secondPass();
+  } finally {
+    await run.giveBackScratch();
+  }
+  run.stampStability();
   return {
     kind: HOST_ANSWERS_KIND,
     source,
     build,
     requirementSets: requirementSets(),
     // How the host was BEFORE the first question — see the call that measures it.
-    opened: { ms: openedMs, answered: opened !== undefined },
-    answers,
+    opened: { ms: run.openedMs, answered: run.opened !== undefined },
+    answers: run.answers,
   };
 }
 
