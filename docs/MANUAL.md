@@ -46,6 +46,11 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    previews.
 2. **Type or paste your data** into the datasheet — row 1 is categories,
    column A is series names. Pasting a range from Excel (Ctrl+V) works.
+   Text with no tabs that is really CSV — lines that all split into the same
+   number of fields, at least two, on `;` or on `,` (a field in double quotes keeps
+   its commas) — fills the cells as a table. One line is one value (`1,234` stays
+   `1,234`), and so do a column of numbers, a column of `Last, First` names and
+   lines of uneven length. A tab-separated paste is never reinterpreted.
 
    Numbers are read the way Excel shows them: `(1,234)` is minus 1,234, so is
    `1,234-` (the trailing minus ERP exports write), a currency sign (`$`, `€`,

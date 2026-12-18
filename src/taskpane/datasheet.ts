@@ -404,6 +404,43 @@ export function splitValueList(text: string, locale = "en-US"): string[] {
  * dropped now, because exactly one is what is appended.
  */
 export function parseClipboardGrid(text: string): string[][] {
+  const tabbed = parseDelimited(text, "\t");
+  // Tab-separated is the clipboard's own format and is never second-guessed.
+  if (tabbed.some((r) => r.length > 1)) return tabbed;
+  return csvBlock(text, tabbed) ?? tabbed;
+}
+
+/**
+ * A pasted block with NO tab that is really CSV — a table copied out of an email,
+ * a web page, a .csv opened in Notepad — as its columns; null when it is not one.
+ *
+ * Without this every line landed whole in one cell, "Region,2024,2025" under
+ * column A. The test is deliberately strict, because the same text is also what a
+ * single column of ordinary values looks like. A comma or a semicolon splits only
+ * when EVERY line has the same number of fields, at least two, over at least two
+ * lines: one line is one value ("1,234"), and ragged lines are prose. The
+ * semicolon is tried first (a decimal-comma Excel writes `1,5;2,5`), then the
+ * comma. Two further refusals, both for single-column data that happens to hold
+ * commas: a block whose every line is ONE number ("1,234", "1,5" — a column of
+ * thousands or of Danish decimals), and a block whose every comma is followed by
+ * a space ("Smith, John" — a column of names). Fields in double quotes keep their
+ * commas, as in CSV.
+ */
+function csvBlock(text: string, whole: string[][]): string[][] | null {
+  if (whole.length < 2) return null;
+  for (const delim of [";", ","]) {
+    const grid = parseDelimited(text, delim);
+    const width = grid[0].length;
+    if (width < 2 || grid.some((r) => r.length !== width)) continue;
+    if (delim === "," && whole.every((r) => readNumberText((r[0] ?? "").trim()) !== null)) continue;
+    if (delim === "," && grid.every((r) => r.slice(1).every((c) => c.startsWith(" ")))) continue;
+    return grid;
+  }
+  return null;
+}
+
+/** `parseClipboardGrid`'s reader: quoted cells, one terminator, `delim` between cells. */
+function parseDelimited(text: string, delim: string): string[][] {
   const s = String(text ?? "")
     .replace(/\r\n/g, "\n")
     .replace(/\r/g, "\n");
@@ -425,7 +462,7 @@ export function parseClipboardGrid(text: string): string[][] {
     // A quote only OPENS a cell at its start. A stray quote mid-cell is data,
     // which is how a cell like `5" pipe` survives.
     if (ch === '"' && cell === "") quoted = true;
-    else if (ch === "\t") {
+    else if (ch === delim) {
       row.push(cell);
       cell = "";
     } else if (ch === "\n") {

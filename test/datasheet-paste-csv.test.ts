@@ -1,0 +1,64 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { mountDatasheet, parseClipboardGrid, type SheetModel } from "../src/taskpane/datasheet";
+
+describe("a pasted block with no tabs that is really CSV", () => {
+  it("comma-separated lines split into columns", () => {
+    expect(parseClipboardGrid("Region,2024,2025\nEMEA,10,12\n")).toEqual([
+      ["Region", "2024", "2025"],
+      ["EMEA", "10", "12"],
+    ]);
+  });
+  it("semicolon-separated lines (decimal-comma Excel) split on the semicolon", () => {
+    expect(parseClipboardGrid("Region;2024;2025\r\nEMEA;1,5;2,5\r\n")).toEqual([
+      ["Region", "2024", "2025"],
+      ["EMEA", "1,5", "2,5"],
+    ]);
+  });
+  it("a double-quoted field keeps its commas", () => {
+    expect(parseClipboardGrid('Name,Sales\n"Smith, John",10\n')).toEqual([
+      ["Name", "Sales"],
+      ["Smith, John", "10"],
+    ]);
+  });
+  it("tab paste is unchanged, whatever commas the cells hold", () => {
+    expect(parseClipboardGrid("a,b\tc\nd,e\tf\n")).toEqual([
+      ["a,b", "c"],
+      ["d,e", "f"],
+    ]);
+  });
+  it("one line is one value: 1,234 and a single CSV-looking line stay whole", () => {
+    expect(parseClipboardGrid("1,234")).toEqual([["1,234"]]);
+    expect(parseClipboardGrid("1,234\r\n")).toEqual([["1,234"]]);
+    expect(parseClipboardGrid("a,b,c")).toEqual([["a,b,c"]]);
+  });
+  it("a column of numbers with commas stays a column (thousands or decimal commas)", () => {
+    expect(parseClipboardGrid("1,234\n5,678\n")).toEqual([["1,234"], ["5,678"]]);
+    expect(parseClipboardGrid("1,5\n2,5\n3,5")).toEqual([["1,5"], ["2,5"], ["3,5"]]);
+  });
+  it("a column of names written 'Last, First' stays a column", () => {
+    expect(parseClipboardGrid("Smith, John\nDoe, Jane\n")).toEqual([["Smith, John"], ["Doe, Jane"]]);
+  });
+  it("ragged lines are not a table", () => {
+    expect(parseClipboardGrid("a,b,c\nd,e\n")).toEqual([["a,b,c"], ["d,e"]]);
+  });
+  it("pasting CSV into the grid fills the cells", () => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    let model: SheetModel = {
+      cells: [
+        ["", "A"],
+        ["S", "1"],
+      ],
+    };
+    mountDatasheet(host, model, (m) => (model = m));
+    const ev = new Event("paste", { bubbles: true, cancelable: true }) as any;
+    ev.clipboardData = { getData: () => "x,2024,2025\nEMEA,10,12\n" };
+    host.querySelector<HTMLInputElement>('input[data-row="0"][data-col="0"]')!.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(model.cells.slice(0, 2)).toEqual([
+      ["x", "2024", "2025"],
+      ["EMEA", "10", "12"],
+    ]);
+  });
+});
