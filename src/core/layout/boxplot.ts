@@ -1,4 +1,4 @@
-import type { ChartConfig, ChartStyle, Decorations } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf } from "../agg";
@@ -275,15 +275,61 @@ function boxplotScaleOf(cfg: ChartConfig, drawn: readonly number[]): (frame: Fra
   return (f) => valueScale(f, lo, hi, cfg.scale, undefined, undefined, false);
 }
 
-export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
-  const { data } = cfg;
-  const n = data.categories.length;
+/** The plane the boxes are drawn on: which way the value axis runs, the plot rectangle, and the value → coordinate map. */
+interface BoxPlane {
+  /** Sideways: the value axis runs along x and the categories down y. */
+  H: boolean;
+  frame: Frame;
+  /** Value coordinate along the value axis (x when horizontal, y otherwise). */
+  qOf: (v: number) => number;
+}
+
+/** Category-axis point p + value-axis point q → chart coordinates. */
+const planePoint = (H: boolean, p: number, q: number) => (H ? { x: q, y: p } : { x: p, y: q });
+
+function segLine(
+  H: boolean,
+  p1: number,
+  q1: number,
+  p2: number,
+  q2: number,
+  weight: number,
+  stroke: string,
+  name: string,
+): SceneNode {
+  const a = planePoint(H, p1, q1);
+  const b = planePoint(H, p2, q2);
+  return { kind: "line", x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke, strokeWidth: weight, name };
+}
+
+/** Where one box sits: its category, its position along the category axis, its width and colour. */
+interface BoxSlot {
+  c: number;
+  /** Centre along the category axis. */
+  p: number;
+  /** Box width, and the width of the next marker along the category axis. */
+  w: number;
+  pitch: number;
+  fill: string;
+  /** "-g<i>" in a grouped chart, "" otherwise: keeps node names unique per group. */
+  suffix: string;
+}
+
+/**
+ * The frame (and the value scale it carries) the boxes are drawn in. Grouped
+ * boxplots draw a wrapping group legend at the top; the frame only budgets its
+ * usual single-row headroom, so one extra row per wrapped row is reserved and the
+ * plot pushed down. A one-row legend reserves nothing extra, keeping existing
+ * decks byte-identical.
+ */
+function boxplotPlane(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  groupNames: string[],
+  drawn: readonly number[],
+): BoxPlane & { scale: ValueScale } {
   const fs = style.fontSize;
-  const opts = cfg.boxplot ?? {};
-  const { groupNames, grouped, all, drawn } = boxplotBoxes(cfg);
-  const nG = groupNames.length;
-  const boxes = grouped[0] ?? []; // group 0 keeps the single-group code path's shape
-  const fmt = resolveFormat(all, cfg.numberFormat);
   const H = !!cfg.horizontal;
   // One shared value scale across every box — that is the point of putting
   // them in one chart.
@@ -291,11 +337,7 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   let frame = H
     ? computeFrameHorizontal(cfg, style, { ...decor, seriesLabels: false, totals: false })
     : computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf).frame;
-  // Grouped boxplots draw a wrapping group legend at the top (below); the frame
-  // above only budgets its usual single-row headroom, so reserve one extra row
-  // per wrapped row and push the plot down. A one-row legend reserves nothing
-  // extra, keeping existing decks byte-identical.
-  if (nG > 1) {
+  if (groupNames.length > 1) {
     const extraRows = legendRowCount(groupNames, fs, frame.x, cfg.width - 4) - 1;
     if (extraRows > 0) {
       const band = extraRows * fs * 1.6;
@@ -309,6 +351,302 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
     ? (v: number) =>
         frame.x + Math.max(0, Math.min(frame.w, ((v - scale.min) / (scale.max - scale.min || 1)) * frame.w))
     : scale.toY;
+  return { H, frame, qOf, scale };
+}
+
+/** The whiskers, with caps. */
+function whiskerNodes(b: Box, slot: BoxSlot, plane: BoxPlane, style: ChartStyle): SceneNode[] {
+  const { H, qOf } = plane;
+  const { c, p, suffix } = slot;
+  const capW = slot.w * 0.45;
+  return [
+    segLine(H, p, qOf(b.max), p, qOf(b.q3), 0.75, style.axis, `whisker-hi-${c}${suffix}`),
+    segLine(H, p, qOf(b.q1), p, qOf(b.min), 0.75, style.axis, `whisker-lo-${c}${suffix}`),
+    segLine(H, p - capW / 2, qOf(b.max), p + capW / 2, qOf(b.max), 0.75, style.axis, `cap-hi-${c}${suffix}`),
+    segLine(H, p - capW / 2, qOf(b.min), p + capW / 2, qOf(b.min), 0.75, style.axis, `cap-lo-${c}${suffix}`),
+  ];
+}
+
+/**
+ * The Q1–Q3 box (notched at the median CI when raw samples give us n), and the
+ * half-width the median line is drawn at: the notch's waist when notched, the
+ * box's width otherwise.
+ */
+function boxBodyNodes(
+  b: Box,
+  slot: BoxSlot,
+  plane: BoxPlane,
+  opts: NonNullable<ChartConfig["boxplot"]>,
+  style: ChartStyle,
+): { nodes: SceneNode[]; medHalf: number } {
+  const { H, qOf } = plane;
+  const { c, p, suffix, fill } = slot;
+  const gBoxW = slot.w;
+  const boxFill = lerpColor(style.background, fill, 0.22);
+  const qQ1 = qOf(b.q1);
+  const qQ3 = qOf(b.q3);
+  const qMed = qOf(b.median);
+  const notch = !!opts.notch && !opts.meanSd && !!b.samples && b.samples.length >= 3;
+  if (notch) {
+    const ci = (1.57 * (b.q3 - b.q1)) / Math.sqrt(b.samples!.length);
+    const qMedHi = qOf(Math.min(b.q3, b.median + ci));
+    const qMedLo = qOf(Math.max(b.q1, b.median - ci));
+    const nx = gBoxW * 0.25;
+    const pt = (pp: number, q: number) => planePoint(H, pp, q);
+    return {
+      medHalf: nx,
+      nodes: [
+        {
+          kind: "polygon",
+          points: [
+            pt(p - gBoxW / 2, qQ3),
+            pt(p + gBoxW / 2, qQ3),
+            pt(p + gBoxW / 2, qMedHi),
+            pt(p + nx, qMed),
+            pt(p + gBoxW / 2, qMedLo),
+            pt(p + gBoxW / 2, qQ1),
+            pt(p - gBoxW / 2, qQ1),
+            pt(p - gBoxW / 2, qMedLo),
+            pt(p - nx, qMed),
+            pt(p - gBoxW / 2, qMedHi),
+          ],
+          fill: boxFill,
+          stroke: fill,
+          strokeWidth: 1,
+          name: `box-${c}${suffix}`,
+        },
+      ],
+    };
+  }
+  const boxLo = Math.min(qQ1, qQ3);
+  return {
+    medHalf: gBoxW / 2,
+    nodes: [
+      H
+        ? {
+            kind: "rect",
+            x: boxLo,
+            y: p - gBoxW / 2,
+            w: Math.abs(qQ1 - qQ3),
+            h: gBoxW,
+            fill: boxFill,
+            stroke: fill,
+            strokeWidth: 1,
+            name: `box-${c}${suffix}`,
+          }
+        : {
+            kind: "rect",
+            x: p - gBoxW / 2,
+            y: boxLo,
+            w: gBoxW,
+            h: Math.abs(qQ1 - qQ3),
+            fill: boxFill,
+            stroke: fill,
+            strokeWidth: 1,
+            name: `box-${c}${suffix}`,
+          },
+    ],
+  };
+}
+
+/**
+ * The observations drawn over the box: with jitter, every raw observation as a
+ * deterministically offset dot (golden-ratio spacing keeps it byte-deterministic,
+ * no RNG); otherwise just the outlier dots.
+ */
+function observationNodes(
+  b: Box,
+  slot: BoxSlot,
+  plane: BoxPlane,
+  opts: NonNullable<ChartConfig["boxplot"]>,
+  style: ChartStyle,
+): SceneNode[] {
+  const { H, qOf } = plane;
+  const { c, p, suffix, fill } = slot;
+  if (opts.jitter && b.samples) {
+    const jw = slot.w * 0.8;
+    return b.samples.map((v, j): SceneNode => {
+      const off = ((((j + 1) * 0.6180339887) % 1) - 0.5) * jw;
+      const d = planePoint(H, p + off, qOf(v));
+      return {
+        kind: "ellipse",
+        cx: d.x,
+        cy: d.y,
+        rx: 1.5,
+        ry: 1.5,
+        fill,
+        stroke: style.background,
+        strokeWidth: 0.5,
+        name: `dot-${c}${suffix}-${j}`,
+      };
+    });
+  }
+  // Separate outlier dots — skipped when jitter already draws every point.
+  return b.outliers.map((v, i): SceneNode => {
+    const o = planePoint(H, p, qOf(v));
+    return { kind: "ellipse", cx: o.x, cy: o.y, rx: 2.2, ry: 2.2, fill, name: `outlier-${c}-${i}${suffix}` };
+  });
+}
+
+/**
+ * The median's number, or null when it cannot be placed legibly.
+ *
+ * Upright the number sits ABOVE the median line, and a box whose median
+ * is near the top of the plot has nothing above it but the edge of the
+ * chart — 10pt over the top of a 300x60 frame at 24pt. Fitted to the
+ * band the median leaves and dropped when that band cannot carry a
+ * readable number, which is what `gBoxW` already does sideways.
+ */
+function medianLabelNode(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  b: Box,
+  slot: BoxSlot,
+  plane: BoxPlane,
+  fmt: NumberFormat,
+  meanFs: number,
+): SceneNode | null {
+  const fs = style.fontSize;
+  const { H, qOf } = plane;
+  const { c, p } = slot;
+  const gBoxW = slot.w;
+  const qMed = qOf(b.median);
+  const label = formatNumber(b.median, fmt);
+  /**
+   * AND THE MEAN MARKER IS IN THAT BAND TOO, when the mean sits above the
+   * median.
+   *
+   * The label was fitted against the title alone, and the shipped
+   * showcase is what caught it: `Boxplot from raw samples` draws both
+   * marks, and three of its boxes put the `×` exactly where the median's
+   * number goes. The two are pushed by the same loop a few lines apart and
+   * neither knew about the other.
+   *
+   * Its INK bottom, not its box. The `×` is a `valign: middle` glyph in a
+   * `fs * 1.4` box, so its ink runs to `y + fs * 0.57`; measuring the box
+   * would drop labels that clear the mark perfectly well. That is the
+   * distinction the gauge total and the gantt nudge each got wrong once.
+   *
+   * Only when the mean is ABOVE the median. Below it the marker is inside
+   * the box and nowhere near this label, and taking the max with it would
+   * collapse the band and drop a number for no reason.
+   *
+   * A MUTANT SURVIVES HERE AND IT IS NOT EQUIVALENT — the gates simply
+   * cannot see what it costs. Removing this line leaves every overlap
+   * count identical, because the drop below catches the same cases. What
+   * changes is how many labels SURVIVE: 19 median numbers in the shipped
+   * deck with it, 17 without. This shrinks a label that the drop would
+   * delete, which is the whole difference between fitting and refusing,
+   * and no overlap gate can measure it. Counted by hand rather than left
+   * to a mutation run's verdict.
+   */
+  // A marker that was not drawn (see `meanMark`) is nothing to clear.
+  const meanY = b.mean != null && meanFs > 0 ? qOf(b.mean) : null;
+  const meanInkBottom = meanY != null && meanY < qMed ? meanY + meanFs * MEAN_INK_DOWN : -Infinity;
+  const medBandTop = Math.max(titleInkBottom(cfg, style), meanInkBottom);
+  const medFs = H ? fs * 0.9 : aboveMarkFontSize(fs * 0.9, qMed, medBandTop, 1.3);
+  const medScale = medFs / (fs * 0.9);
+  /**
+   * AND THE FIT IS TESTED ON THE PLACED LABEL, not on the band.
+   *
+   * Shrinking to the band clears the marker where the two are far enough
+   * apart, and cannot where they are not: the label is anchored just
+   * above the median line and the `×` sits at the mean, so a mean within
+   * a line-height of the median leaves nowhere to be. Two of the
+   * showcase's three collisions went to the shrink and the third did not.
+   *
+   * So the drop is the answer, and it is the median NUMBER that goes —
+   * the median LINE is still drawn, and the `×` is the only thing that
+   * says where the mean is. This is remedy three from the pattern this
+   * repo keeps meeting: where a fit and a placement disagree, test the fit
+   * on the placed position.
+   */
+  const medInkClearsMean = (() => {
+    if (H || meanY == null || medFs <= 0) return true;
+    const boxY = qMed - fs * 1.5 * medScale;
+    const base = boxY + fs * 1.3 * medScale - medFs * 0.25;
+    return base + medFs * 0.21 <= meanY - meanFs * 0.8 || base - medFs * 0.8 >= meanY + meanFs * MEAN_INK_DOWN;
+  })();
+  if (!(medFs > 0 && medInkClearsMean && gBoxW >= fs * 1.2 && (H || gBoxW >= textWidth(label, medFs) + 4))) return null;
+  return H
+    ? {
+        kind: "text",
+        x: qMed - 30,
+        y: p - gBoxW / 2 - fs * 1.35,
+        w: 60,
+        h: fs * 1.3,
+        text: label,
+        fontSize: medFs,
+        color: style.text,
+        align: "center",
+        valign: "bottom",
+        name: `median-label-${c}`,
+      }
+    : {
+        kind: "text",
+        x: p - gBoxW / 2,
+        // As a RATIO of the unshrunk size — exactly 1 where nothing
+        // needed shrinking, so the box and the font move together and
+        // the geometry is byte-identical on every chart that already
+        // fits. Written as `medFs * 1.667` first, and that rounding
+        // moved the boxplot's snapshot by a hundredth of a point on a
+        // chart nothing was wrong with.
+        y: qMed - fs * 1.5 * medScale,
+        w: gBoxW,
+        h: fs * 1.3 * medScale,
+        text: label,
+        fontSize: medFs,
+        color: style.text,
+        align: "center",
+        valign: "bottom",
+        name: `median-label-${c}`,
+      };
+}
+
+/** One box with everything drawn on it: whiskers, body, median line, mean mark, observations and median number. */
+function boxNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  b: Box,
+  slot: BoxSlot,
+  plane: BoxPlane,
+  fmt: NumberFormat,
+  labelled: boolean,
+): SceneNode[] {
+  const opts = cfg.boxplot ?? {};
+  const { H, frame, qOf } = plane;
+  const { c, p, suffix, fill } = slot;
+  const nodes = whiskerNodes(b, slot, plane, style);
+  const body = boxBodyNodes(b, slot, plane, opts, style);
+  nodes.push(...body.nodes);
+  const qMed = qOf(b.median);
+  nodes.push(segLine(H, p - body.medHalf, qMed, p + body.medHalf, qMed, 1.75, fill, `median-${c}${suffix}`));
+  // Settled before the median number below, which has to clear it. The nearest
+  // other marker along the category axis is the next slot, or the next group's
+  // sub-slot, and a lone box has none.
+  const mean =
+    b.mean != null
+      ? meanMark(cfg, style, frame, planePoint(H, p, qOf(b.mean)), slot.pitch, H, `mean-${c}${suffix}`)
+      : null;
+  if (mean) nodes.push(mean);
+  nodes.push(...observationNodes(b, slot, plane, opts, style));
+  if (decor.segmentLabels && labelled) {
+    const median = medianLabelNode(cfg, style, b, slot, plane, fmt, mean?.fontSize ?? 0);
+    if (median) nodes.push(median);
+  }
+  return nodes;
+}
+
+export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+  const { data } = cfg;
+  const n = data.categories.length;
+  const { groupNames, grouped, all, drawn } = boxplotBoxes(cfg);
+  const nG = groupNames.length;
+  const boxes = grouped[0] ?? []; // group 0 keeps the single-group code path's shape
+  const fmt = resolveFormat(all, cfg.numberFormat);
+  const plane = boxplotPlane(cfg, style, decor, groupNames, drawn);
+  const { H, frame, qOf, scale } = plane;
 
   const catStart = H ? frame.y : frame.x;
   const catLen = H ? frame.h : frame.w;
@@ -330,22 +668,6 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
     : chromeNodes(cfg, style, { ...decor, seriesLabels: false }, frame, centers, scale);
   const columnTop: number[] = [];
 
-  /** Category-axis point p + value-axis point q → chart coordinates. */
-  const pt = (p: number, q: number) => (H ? { x: q, y: p } : { x: p, y: q });
-  const segLine = (
-    p1: number,
-    q1: number,
-    p2: number,
-    q2: number,
-    weight: number,
-    stroke: string,
-    nm: string,
-  ): SceneNode => {
-    const a = pt(p1, q1);
-    const b = pt(p2, q2);
-    return { kind: "line", x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke, strokeWidth: weight, name: nm };
-  };
-
   // Group legend (grouped mode only) — wrapping, via the shared row.
   if (nG > 1) {
     nodes.push(
@@ -356,233 +678,27 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
     );
   }
 
+  const singleFill = seriesColor(style, 0, data.series.find((s) => s.color)?.color);
   grouped.forEach((groupBoxes, gi) =>
     groupBoxes.forEach((b, c) => {
       // Sub-slot offset: groups sit side by side within the category slot.
       const subW = nG > 1 ? (slotW * 0.7) / nG : boxW;
-      const p0 = nG > 1 ? centers[c] - (slotW * 0.7) / 2 + subW * (gi + 0.5) : centers[c];
-      const gBoxW = nG > 1 ? Math.max(4, subW - 3) : boxW;
-      const gCapW = gBoxW * 0.45;
-      const p = p0;
+      const p = nG > 1 ? centers[c] - (slotW * 0.7) / 2 + subW * (gi + 0.5) : centers[c];
+      const w = nG > 1 ? Math.max(4, subW - 3) : boxW;
       if (!b) {
         if (gi === 0) columnTop.push(frame.y + frame.h);
         return;
       }
-      const gSuffix = nG > 1 ? `-g${gi}` : "";
-      const fill = nG > 1 ? seriesColor(style, gi) : seriesColor(style, 0, data.series.find((s) => s.color)?.color);
-      const boxFill = lerpColor(style.background, fill, 0.22);
-      const qQ1 = qOf(b.q1);
-      const qQ3 = qOf(b.q3);
-      const qMed = qOf(b.median);
-      if (gi === 0) columnTop.push(H ? p - gBoxW / 2 : Math.min(qOf(b.max), ...b.outliers.map(qOf)));
-      const boxLo = Math.min(qQ1, qQ3);
-      nodes.push(
-        // Whiskers with caps.
-        segLine(p, qOf(b.max), p, qQ3, 0.75, style.axis, `whisker-hi-${c}${gSuffix}`),
-        segLine(p, qQ1, p, qOf(b.min), 0.75, style.axis, `whisker-lo-${c}${gSuffix}`),
-        segLine(p - gCapW / 2, qOf(b.max), p + gCapW / 2, qOf(b.max), 0.75, style.axis, `cap-hi-${c}${gSuffix}`),
-        segLine(p - gCapW / 2, qOf(b.min), p + gCapW / 2, qOf(b.min), 0.75, style.axis, `cap-lo-${c}${gSuffix}`),
-      );
-      // Q1–Q3 box (notched at the median CI when raw samples give us n).
-      const notch = !!opts.notch && !opts.meanSd && !!b.samples && b.samples.length >= 3;
-      let medHalf = gBoxW / 2;
-      if (notch) {
-        const ci = (1.57 * (b.q3 - b.q1)) / Math.sqrt(b.samples!.length);
-        const qMedHi = qOf(Math.min(b.q3, b.median + ci));
-        const qMedLo = qOf(Math.max(b.q1, b.median - ci));
-        const nx = gBoxW * 0.25;
-        medHalf = nx;
-        nodes.push({
-          kind: "polygon",
-          points: [
-            pt(p - gBoxW / 2, qQ3),
-            pt(p + gBoxW / 2, qQ3),
-            pt(p + gBoxW / 2, qMedHi),
-            pt(p + nx, qMed),
-            pt(p + gBoxW / 2, qMedLo),
-            pt(p + gBoxW / 2, qQ1),
-            pt(p - gBoxW / 2, qQ1),
-            pt(p - gBoxW / 2, qMedLo),
-            pt(p - nx, qMed),
-            pt(p - gBoxW / 2, qMedHi),
-          ],
-          fill: boxFill,
-          stroke: fill,
-          strokeWidth: 1,
-          name: `box-${c}${gSuffix}`,
-        });
-      } else {
-        nodes.push(
-          H
-            ? {
-                kind: "rect",
-                x: boxLo,
-                y: p - gBoxW / 2,
-                w: Math.abs(qQ1 - qQ3),
-                h: gBoxW,
-                fill: boxFill,
-                stroke: fill,
-                strokeWidth: 1,
-                name: `box-${c}${gSuffix}`,
-              }
-            : {
-                kind: "rect",
-                x: p - gBoxW / 2,
-                y: boxLo,
-                w: gBoxW,
-                h: Math.abs(qQ1 - qQ3),
-                fill: boxFill,
-                stroke: fill,
-                strokeWidth: 1,
-                name: `box-${c}${gSuffix}`,
-              },
-        );
-      }
-      nodes.push(segLine(p - medHalf, qMed, p + medHalf, qMed, 1.75, fill, `median-${c}${gSuffix}`));
-      // Settled before the median number below, which has to clear it. The nearest
-      // other marker along the category axis is the next slot, or the next group's
-      // sub-slot, and a lone box has none.
-      const pitch = nG > 1 ? subW : n > 1 ? slotW : Infinity;
-      const mean =
-        b.mean != null ? meanMark(cfg, style, frame, pt(p, qOf(b.mean)), pitch, H, `mean-${c}${gSuffix}`) : null;
-      if (mean) nodes.push(mean);
-      const meanFs = mean?.fontSize ?? 0;
-      // Jitter overlay: every raw observation as a deterministically offset dot
-      // over the box. Golden-ratio spacing keeps it byte-deterministic (no RNG).
-      const jitter = !!opts.jitter && !!b.samples;
-      if (jitter) {
-        const jw = gBoxW * 0.8;
-        b.samples!.forEach((v, j) => {
-          const off = ((((j + 1) * 0.6180339887) % 1) - 0.5) * jw;
-          const d = pt(p + off, qOf(v));
-          nodes.push({
-            kind: "ellipse",
-            cx: d.x,
-            cy: d.y,
-            rx: 1.5,
-            ry: 1.5,
-            fill,
-            stroke: style.background,
-            strokeWidth: 0.5,
-            name: `dot-${c}${gSuffix}-${j}`,
-          });
-        });
-      }
-      // Separate outlier dots — skipped when jitter already draws every point.
-      if (!jitter) {
-        b.outliers.forEach((v, i) => {
-          const o = pt(p, qOf(v));
-          nodes.push({
-            kind: "ellipse",
-            cx: o.x,
-            cy: o.y,
-            rx: 2.2,
-            ry: 2.2,
-            fill,
-            name: `outlier-${c}-${i}${gSuffix}`,
-          });
-        });
-      }
-      if (decor.segmentLabels && nG === 1) {
-        const label = formatNumber(b.median, fmt);
-        // Upright the number sits ABOVE the median line, and a box whose median
-        // is near the top of the plot has nothing above it but the edge of the
-        // chart — 10pt over the top of a 300x60 frame at 24pt. Fitted to the
-        // band the median leaves and dropped when that band cannot carry a
-        // readable number, which is what `gBoxW` already does sideways.
-        /**
-         * AND THE MEAN MARKER IS IN THAT BAND TOO, when the mean sits above the
-         * median.
-         *
-         * The label was fitted against the title alone, and the shipped
-         * showcase is what caught it: `Boxplot from raw samples` draws both
-         * marks, and three of its boxes put the `×` exactly where the median's
-         * number goes. The two are pushed by the same loop a few lines apart and
-         * neither knew about the other.
-         *
-         * Its INK bottom, not its box. The `×` is a `valign: middle` glyph in a
-         * `fs * 1.4` box, so its ink runs to `y + fs * 0.57`; measuring the box
-         * would drop labels that clear the mark perfectly well. That is the
-         * distinction the gauge total and the gantt nudge each got wrong once.
-         *
-         * Only when the mean is ABOVE the median. Below it the marker is inside
-         * the box and nowhere near this label, and taking the max with it would
-         * collapse the band and drop a number for no reason.
-         *
-         * A MUTANT SURVIVES HERE AND IT IS NOT EQUIVALENT — the gates simply
-         * cannot see what it costs. Removing this line leaves every overlap
-         * count identical, because the drop below catches the same cases. What
-         * changes is how many labels SURVIVE: 19 median numbers in the shipped
-         * deck with it, 17 without. This shrinks a label that the drop would
-         * delete, which is the whole difference between fitting and refusing,
-         * and no overlap gate can measure it. Counted by hand rather than left
-         * to a mutation run's verdict.
-         */
-        // A marker that was not drawn (see `meanMark`) is nothing to clear.
-        const meanY = b.mean != null && meanFs > 0 ? qOf(b.mean) : null;
-        const meanInkBottom = meanY != null && meanY < qMed ? meanY + meanFs * MEAN_INK_DOWN : -Infinity;
-        const medBandTop = Math.max(titleInkBottom(cfg, style), meanInkBottom);
-        const medFs = H ? fs * 0.9 : aboveMarkFontSize(fs * 0.9, qMed, medBandTop, 1.3);
-        const medScale = medFs / (fs * 0.9);
-        /**
-         * AND THE FIT IS TESTED ON THE PLACED LABEL, not on the band.
-         *
-         * Shrinking to the band clears the marker where the two are far enough
-         * apart, and cannot where they are not: the label is anchored just
-         * above the median line and the `×` sits at the mean, so a mean within
-         * a line-height of the median leaves nowhere to be. Two of the
-         * showcase's three collisions went to the shrink and the third did not.
-         *
-         * So the drop is the answer, and it is the median NUMBER that goes —
-         * the median LINE is still drawn, and the `×` is the only thing that
-         * says where the mean is. This is remedy three from the pattern this
-         * repo keeps meeting: where a fit and a placement disagree, test the fit
-         * on the placed position.
-         */
-        const medInkClearsMean = (() => {
-          if (H || meanY == null || medFs <= 0) return true;
-          const boxY = qMed - fs * 1.5 * medScale;
-          const base = boxY + fs * 1.3 * medScale - medFs * 0.25;
-          return base + medFs * 0.21 <= meanY - meanFs * 0.8 || base - medFs * 0.8 >= meanY + meanFs * MEAN_INK_DOWN;
-        })();
-        if (medFs > 0 && medInkClearsMean && gBoxW >= fs * 1.2 && (H || gBoxW >= textWidth(label, medFs) + 4)) {
-          nodes.push(
-            H
-              ? {
-                  kind: "text",
-                  x: qMed - 30,
-                  y: p - gBoxW / 2 - fs * 1.35,
-                  w: 60,
-                  h: fs * 1.3,
-                  text: label,
-                  fontSize: medFs,
-                  color: style.text,
-                  align: "center",
-                  valign: "bottom",
-                  name: `median-label-${c}`,
-                }
-              : {
-                  kind: "text",
-                  x: p - gBoxW / 2,
-                  // As a RATIO of the unshrunk size — exactly 1 where nothing
-                  // needed shrinking, so the box and the font move together and
-                  // the geometry is byte-identical on every chart that already
-                  // fits. Written as `medFs * 1.667` first, and that rounding
-                  // moved the boxplot's snapshot by a hundredth of a point on a
-                  // chart nothing was wrong with.
-                  y: qMed - fs * 1.5 * medScale,
-                  w: gBoxW,
-                  h: fs * 1.3 * medScale,
-                  text: label,
-                  fontSize: medFs,
-                  color: style.text,
-                  align: "center",
-                  valign: "bottom",
-                  name: `median-label-${c}`,
-                },
-          );
-        }
-      }
+      if (gi === 0) columnTop.push(H ? p - w / 2 : Math.min(qOf(b.max), ...b.outliers.map(qOf)));
+      const slot: BoxSlot = {
+        c,
+        p,
+        w,
+        pitch: nG > 1 ? subW : n > 1 ? slotW : Infinity,
+        fill: nG > 1 ? seriesColor(style, gi) : singleFill,
+        suffix: nG > 1 ? `-g${gi}` : "",
+      };
+      nodes.push(...boxNodes(cfg, style, decor, b, slot, plane, fmt, nG === 1));
     }),
   );
 
