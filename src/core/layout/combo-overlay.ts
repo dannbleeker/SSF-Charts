@@ -502,7 +502,7 @@ function comboLineName(ov: ComboOverlay, s: Series, li: number, end: { x: number
   // no position for it, so no size for it either.
   const nameFs = H ? bandFontSize(fs, Math.max(0, rowPitch - pointFs * 1.4), 1.05) : fs;
   let lf = nameFs;
-  while (lf > 5 && textWidth(s.name, lf) > lw) lf -= 0.5;
+  while (lf > MIN_LABEL_FS && textWidth(s.name, lf) > lw) lf = Math.max(MIN_LABEL_FS, lf - 0.5);
   let nameY = H
     ? horizontalNameY(end.y, nameFs, cfg.height, rowPitch)
     : uprightNameY(end.y, fs, cfg.height, titleInkBottom(cfg, style));

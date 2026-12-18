@@ -303,7 +303,7 @@ function quadrantNodes(
      */
     const room = z.w - 8;
     let qf = fs * 0.9;
-    if (label) while (qf > MIN_LABEL_FS && textWidth(label, qf, true) > room) qf -= 0.5;
+    if (label) while (qf > MIN_LABEL_FS && textWidth(label, qf, true) > room) qf = Math.max(MIN_LABEL_FS, qf - 0.5);
     if (label && room > 0 && textWidth(label, qf, true) <= room) {
       out.push({
         kind: "text",
@@ -1347,7 +1347,8 @@ function groupLegendNodes(
   const legendBudget = Math.max(fs, cfg.height - titleH - MIN_PLOT_SIDE);
   const legendFs = (() => {
     let f = fs;
-    while (f > 5 && blockH(f, walk(f)[labels.length - 1].row + 1) > legendBudget) f -= 0.5;
+    while (f > MIN_LABEL_FS && blockH(f, walk(f)[labels.length - 1].row + 1) > legendBudget)
+      f = Math.max(MIN_LABEL_FS, f - 0.5);
     return f;
   })();
   const slots = walk(legendFs);

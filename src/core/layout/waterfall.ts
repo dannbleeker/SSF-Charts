@@ -5,6 +5,7 @@ import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf } from "../agg";
 import { seriesColor } from "../style";
 import {
+  MIN_LABEL_FS,
   titleInkBottom,
   aboveMarkFontSize,
   bandFontSize,
@@ -172,7 +173,7 @@ function sideLabelFit(label: string, labelFs: number, fs: number, roomRight: num
   // clip it by one ulp and cut a character.
   const need = (f: number) => Math.ceil(textWidth(label, f)) + 2;
   let f = labelFs;
-  while (f > 5 && need(f) > roomRight) f -= 0.5;
+  while (f > MIN_LABEL_FS && need(f) > roomRight) f = Math.max(MIN_LABEL_FS, f - 0.5);
   return { fs: f, w: Math.max(fs * 4, Math.min(need(f), roomRight)) };
 }
 
@@ -247,7 +248,7 @@ function waterfallLabelFs(
   const labelRoom = Math.max(1, Math.min(colThick + 12, slotLen) - 2);
   const labels = bars.flatMap((b, c) => b.segs.map((seg) => labelFor(b.isTotal, c, seg.value)));
   let f = fs;
-  while (f > 5 && labels.some((l) => textWidth(l, f) > labelRoom)) f -= 0.5;
+  while (f > MIN_LABEL_FS && labels.some((l) => textWidth(l, f) > labelRoom)) f = Math.max(MIN_LABEL_FS, f - 0.5);
   return f;
 }
 

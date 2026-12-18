@@ -854,7 +854,9 @@ export function footnoteNode(cfg: ChartConfig, style: ChartStyle, text: string):
   const fs = style.fontSize;
   const room = Math.max(1, cfg.width - 4);
   let ff = fs * 0.85;
-  while (ff > 5 && widestLine(text, ff, false) > room) ff -= 0.5;
+  // Stops AT the floor, not past it: the next half-point down is below `MIN_LABEL_FS`,
+  // and what still does not fit there is clipped (`clipToWidth`), not shrunk further.
+  while (ff > MIN_LABEL_FS && widestLine(text, ff, false) > room) ff = Math.max(MIN_LABEL_FS, ff - 0.5);
   // A footnote with line breaks is anchored to the bottom edge, so its extra
   // lines must be given to the box or they grow UP into the axis.
   const extra = extraLinesHeight(lineCount(text), ff);
@@ -1277,7 +1279,7 @@ export function roomForEnds(cfg: ChartConfig, frame: Frame, ends: readonly EndLa
 export function endLabelFontSize(text: string, bold: boolean, fs: number, barEnd: number, canvasW: number): number {
   const fits = (f: number) => barEnd + 3 + textWidth(text, f, bold) <= canvasW + CLIP_SLACK;
   let f = fs;
-  while (f > MIN_LABEL_FS && !fits(f)) f -= 0.5;
+  while (f > MIN_LABEL_FS && !fits(f)) f = Math.max(MIN_LABEL_FS, f - 0.5);
   return f >= MIN_LABEL_FS && fits(f) ? f : 0;
 }
 
@@ -1615,7 +1617,8 @@ export function chromeNodes(
     const catFs = (() => {
       const counts = rooms.map((room) => room >= textWidth("…", 5));
       let f = fs;
-      while (f > 5 && names.some((c, i) => counts[i] && textWidth(c, f) > rooms[i])) f -= 0.5;
+      while (f > MIN_LABEL_FS && names.some((c, i) => counts[i] && textWidth(c, f) > rooms[i]))
+        f = Math.max(MIN_LABEL_FS, f - 0.5);
       return f;
     })();
     names.forEach((name, i) => {

@@ -285,7 +285,8 @@ function columnTotalNode(env: MekkoEnv, col: MekkoColumn): SceneNode | null {
   // rule this file's own legend already follows.
   const totalText = formatNumber(totals[c], fmt);
   let totalFs = aboveMarkFontSize(fs, colTop, titleInkBottom(cfg, style), 1.45);
-  while (totalFs > MIN_LABEL_FS && textWidth(totalText, totalFs, true) > ext) totalFs -= 0.5;
+  while (totalFs > MIN_LABEL_FS && textWidth(totalText, totalFs, true) > ext)
+    totalFs = Math.max(MIN_LABEL_FS, totalFs - 0.5);
   // `measured[c]`: the same gate as the sideways branch above, for the same reason.
   if (!(measured[c] && totalFs >= MIN_LABEL_FS && textWidth(totalText, totalFs, true) <= ext)) return null;
   return {

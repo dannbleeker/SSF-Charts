@@ -399,7 +399,7 @@ const BUDGET: Record<string, number> = {
   "value-axis-title / median-label#": 6,
   // The tail.
   "combo-series-label# / combo-series-label#": 33,
-  "label# / label#": 22,
+  "label# / label#": 2,
   "title / series-label#": 10,
   "title / total#": 8,
   "series-label# / series-label#": 4,

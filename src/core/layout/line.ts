@@ -492,7 +492,8 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
   const nameW = Math.min(cfg.width * 0.34, Math.max(fs * 3, ...data.series.map((s) => textWidth(s.name, fs))) + fs);
   const nameRoom = Math.max(1, nameW - fs * 0.5);
   let nameFs = fs;
-  while (nameFs > MIN_LABEL_FS && data.series.some((s) => textWidth(s.name, nameFs) > nameRoom)) nameFs -= 0.5;
+  while (nameFs > MIN_LABEL_FS && data.series.some((s) => textWidth(s.name, nameFs) > nameRoom))
+    nameFs = Math.max(MIN_LABEL_FS, nameFs - 0.5);
   const plot = fitPlot(cfg, {
     x: nameW,
     y: titleH + headerH,

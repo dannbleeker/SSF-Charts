@@ -21,7 +21,7 @@ import { layoutTreemap } from "./layout/treemap";
 import { layoutSunburst } from "./layout/sunburst";
 import { layoutViolin } from "./layout/violin";
 import { layoutCandlestick } from "./layout/candlestick";
-import { footnoteNode, hundredPercentTotal, titleHeight, titleNode } from "./layout/frame";
+import { MIN_LABEL_FS, footnoteNode, hundredPercentTotal, titleHeight, titleNode } from "./layout/frame";
 import { bandNodes, decorationNodes } from "./decor";
 import { resolveLabelCollisions, unplaceableComboLabels, tickLabelsUnderPointLabels } from "./collide";
 import { formatNumber, niceTicks, parseDateToken, resolveFormat, GANTT_DATE_ROW } from "./format";
@@ -1268,7 +1268,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   return {
     width: cfg.width,
     height: cfg.height,
-    nodes: clipTextToFrame(nodes, cfg.width),
+    nodes: clipTextToFrame(aboveLabelFloor(nodes, style.fontSize), cfg.width),
     // Described from what the panels DRAW, as `buildChart` describes a single
     // chart (see the comment there): the categories in the order the panels plot
     // them, and the series that became panels — the Error, Target and Band rows
@@ -1571,6 +1571,28 @@ function footnoteParts(cfg: ChartConfig, decor: Decorations): string[] {
 }
 
 /**
+ * The last gate on label size: text smaller than `MIN_LABEL_FS` is not drawn.
+ *
+ * Every layout that shrinks a label to fit steps down in half points, and a loop
+ * written `while (f > 5 && !fits(f)) f -= 0.5` walks from 5.3 to 4.8 and draws
+ * there — below the documented floor, as ink no reader can resolve. There are
+ * dozens of those loops (footnote, series and category names, segment labels,
+ * sunburst rings, butterfly ticks, small-multiples titles), so the floor is
+ * enforced once, here, where every scene passes, and not loop by loop. Ordinary
+ * charts never draw below it, so this drops nothing from them.
+ *
+ * Only for a chart whose own font is above the floor to begin with. A font the
+ * author set at 1pt or 5pt is a request for tiny text, not a label that shrank,
+ * and dropping every label of it would leave no chart at all.
+ */
+function aboveLabelFloor(nodes: SceneNode[], baseFontSize: number): SceneNode[] {
+  if (baseFontSize < MIN_LABEL_FS + 1) return nodes;
+  return nodes.some((n) => n.kind === "text" && !!n.text && n.fontSize < MIN_LABEL_FS - 1e-9)
+    ? nodes.filter((n) => n.kind !== "text" || !n.text || n.fontSize >= MIN_LABEL_FS - 1e-9)
+    : nodes;
+}
+
+/**
  * Take `drop` out of the scene in place. Spliced rather than reassigned:
  * `nodes` is the scene array the whole builder has been appending to, and later
  * passes hold the same reference.
@@ -1671,7 +1693,12 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // Last gate before the scene leaves the engine — see `finiteNodes`. The
   // PowerPoint renderers write a file, and a NaN coordinate makes it one
   // PowerPoint may refuse to open.
-  return { width: cfg.width, height: cfg.height, nodes: clipTextToFrame(finiteNodes(nodes), cfg.width), ...a11y };
+  return {
+    width: cfg.width,
+    height: cfg.height,
+    nodes: clipTextToFrame(aboveLabelFloor(finiteNodes(nodes), style.fontSize), cfg.width),
+    ...a11y,
+  };
 }
 /** The data's own range, ignoring the anatomy drawn on top of it. */
 function dataExtent(cfg: ChartConfig): { min: number; max: number } | null {

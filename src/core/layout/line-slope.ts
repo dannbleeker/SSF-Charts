@@ -79,7 +79,7 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat): Sl
       (s) => textWidth(endLabel(s, 0), f) <= gutterL - 6 && textWidth(endLabel(s, last), f) <= gutterR - 6,
     );
   let endFs = fs;
-  while (endFs > MIN_LABEL_FS && !endFits(endFs)) endFs -= 0.5;
+  while (endFs > MIN_LABEL_FS && !endFits(endFs)) endFs = Math.max(MIN_LABEL_FS, endFs - 0.5);
   return { endLabel, gutterL, gutterR, endFs };
 }
 

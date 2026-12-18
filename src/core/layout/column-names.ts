@@ -210,7 +210,8 @@ export function seriesLabelNodes(
   // already fit is untouched.
   const room = Math.max(1, cfg.width - x);
   let nameFs = labelFs;
-  while (nameFs > 5 && entries.some((e) => textWidth(e.name, nameFs) > room)) nameFs -= 0.5;
+  while (nameFs > MIN_LABEL_FS && entries.some((e) => textWidth(e.name, nameFs) > room))
+    nameFs = Math.max(MIN_LABEL_FS, nameFs - 0.5);
   return entries.map((e) => {
     // Centred on the mark it names, so a name with a line break grows both ways.
     const h = lineH + extraLinesHeight(lineCount(e.name), nameFs);

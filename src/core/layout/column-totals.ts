@@ -301,7 +301,7 @@ export function uprightTotalNode(
   // over its column was drawn across the chart's own title instead of off
   // the top of it. Both defects, and the clamp traded one for the other.
   let tf = aboveMarkFontSize(fs, frame.y + frame.h - topQ, titleInkBottom(cfg, style), 1.45);
-  while (tf > MIN_LABEL_FS && textWidth(text, tf, true) > slot.len) tf -= 0.5;
+  while (tf > MIN_LABEL_FS && textWidth(text, tf, true) > slot.len) tf = Math.max(MIN_LABEL_FS, tf - 0.5);
   // The box and the font move TOGETHER: `tf === fs` reproduces the old
   // geometry byte for byte, and a smaller label needs less clearance over
   // the bar it names.

@@ -169,7 +169,9 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
         // an inside label may stand a little proud of its band).
         bandFontSize(fs * LABEL_SCALE, band, 1.05),
       );
-  if (lf <= 0) return null;
+  // An outside label fitted to a thin wedge may come out under the floor, where an
+  // inside one is already 0 or at least the floor (`bandFontSize`): not drawn.
+  if (!(lf >= MIN_LABEL_FS)) return null;
   const room = outside ? Math.max(lf, (rightHalf ? cfg.width - p.x : p.x) - 2) : Math.max(1, chord);
   const lfScale = lf / (fs * LABEL_SCALE);
   const shown = clipToWidth(text, lf, room);

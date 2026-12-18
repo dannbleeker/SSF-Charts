@@ -48,7 +48,7 @@ function tickStrip(
       2,
     );
   let fs = start;
-  while (fs > MIN_LABEL_FS && !clears(fs)) fs -= 0.5;
+  while (fs > MIN_LABEL_FS && !clears(fs)) fs = Math.max(MIN_LABEL_FS, fs - 0.5);
   return { shown: clears(fs) ? ticks : [], labels, fs };
 }
 
@@ -250,7 +250,7 @@ function headerNodes(
     const band = Math.max(0, Math.min(headerH, cfg.height - titleH - footnoteH(cfg, style, decor)));
     let hf = bandFontSize(fs, band, 1.6);
     if (!hf) return;
-    while (hf > 5 && textWidth(name, hf) > half - 2) hf -= 0.5;
+    while (hf > MIN_LABEL_FS && textWidth(name, hf) > half - 2) hf = Math.max(MIN_LABEL_FS, hf - 0.5);
     if (textWidth(name, hf) > half - 2) return;
     nodes.push({
       kind: "text",
@@ -316,7 +316,7 @@ function gridlineNodes(
  */
 function categoryFontSize(categories: string[], fs: number, gutterW: number, rowFs: number): number {
   let f = fs;
-  while (f > 5 && categories.some((c) => textWidth(c, f) > gutterW)) f -= 0.5;
+  while (f > MIN_LABEL_FS && categories.some((c) => textWidth(c, f) > gutterW)) f = Math.max(MIN_LABEL_FS, f - 0.5);
   return rowFs > 0 ? Math.min(f, rowFs) : 0;
 }
 

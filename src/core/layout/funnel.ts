@@ -102,7 +102,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     const gutter = catW - 4;
     const tooWide = (f: number) => decor.categoryAxis && data.categories.some((c) => textWidth(c, f) > gutter);
     let f = Math.min(fs, bandH / 1.15);
-    while (f > MIN_LABEL_FS && tooWide(f)) f -= 0.5;
+    while (f > MIN_LABEL_FS && tooWide(f)) f = Math.max(MIN_LABEL_FS, f - 0.5);
     return f >= MIN_LABEL_FS ? f : 0;
   })();
 

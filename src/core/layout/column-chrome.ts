@@ -160,7 +160,8 @@ export function horizontalChrome(
       // the rest of the axis with it.
       const carried = rowFs.filter((f) => f > 0);
       let f = carried.length ? minOf(carried) : 0;
-      while (f > MIN_LABEL_FS && cfg.data.categories.some((c) => textWidth(String(c ?? ""), f) > gutter)) f -= 0.5;
+      while (f > MIN_LABEL_FS && cfg.data.categories.some((c) => textWidth(String(c ?? ""), f) > gutter))
+        f = Math.max(MIN_LABEL_FS, f - 0.5);
       return f;
     })();
     // Zero means the rows cannot carry a legible name at any size, so the axis

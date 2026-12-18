@@ -1174,6 +1174,10 @@ numbers Excel stores:
 - **Line breaks in a title or footnote** — an Alt+Enter line break in the
   title or footnote is kept, and the chart makes room for every line: the plot
   starts below the last title line and ends above the first footnote line.
+- **Smallest text** — a label is never drawn smaller than 5pt. A label that
+  would have to shrink below that to fit is left out (a footnote is clipped
+  with `…` instead). A chart whose own font size is set below 6pt is
+  taken at its word and keeps its labels.
 - **Grid size** — at most 4,096 categories and 256 series per chart; the rest
   are ignored.
 
