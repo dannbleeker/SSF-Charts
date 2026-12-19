@@ -1298,6 +1298,11 @@ numbers Excel stores:
   taken at its word and keeps its labels.
 - **Grid size** — at most 4,096 categories and 256 series per chart; the rest
   are ignored.
+- **Lists you write by hand** — at most **256** entries each of value lines,
+  callouts, bands, waterfall "of which" groups (and the indices in each group),
+  waterfall total and spacer indices, and the pie's explode and breakout
+  indices; the rest are ignored. A chart that needs more than that is not a
+  chart a slide can carry. They count toward the shapes-per-chart estimate below.
 - **Shapes per chart** — a chart that would need more than **131,072**
   shapes on the slide is refused, before anything is drawn or deleted, with
   the line "This chart is too large to draw". The chart already on the slide

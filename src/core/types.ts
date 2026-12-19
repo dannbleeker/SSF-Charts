@@ -150,7 +150,8 @@ export interface WaterfallOptions {
    *
    * The parent is named, never inferred: guessing it (say, "the nearest
    * preceding chain column") is what would make this look broken on the cases
-   * where the guess is wrong. `indices` should be contiguous and sit after
+   * where the guess is wrong. At most 256 groups, of 256 indices each, are kept
+   * (as for `totalIndices` and `spacerIndices`). `indices` should be contiguous and sit after
    * `of`. A group whose values don't sum to the parent's delta renders exactly
    * as authored — the engine draws your numbers, it doesn't reconcile them.
    */
@@ -277,7 +278,7 @@ export interface Decorations {
     /** Anchor the arrow's start at valueLines[fromValueLine] instead of a column. */
     fromValueLine?: number;
   };
-  /** Value lines: at fixed values or at the mean of column totals. */
+  /** Value lines: at fixed values or at the mean of column totals. At most 256 entries are kept. */
   valueLines?: ({ mode: "mean" } | { mode: "value"; value: number })[];
   /** @deprecated legacy single value line; normalized into valueLines. */
   valueLine?: { mode: "mean" } | { mode: "value"; value: number };
@@ -290,13 +291,13 @@ export interface Decorations {
   /**
    * Speech-bubble callouts commenting on a value: anchored to a column top,
    * or to the cumulative level of `series` within it. dx/dy nudge the bubble
-   * from its default spot above the anchor.
+   * from its default spot above the anchor. At most 256 entries are kept.
    */
   callouts?: { text: string; category: number; series?: number; dx?: number; dy?: number }[];
   /**
    * Shaded background bands highlighting a region of an axis, drawn behind
    * the data. axis "y" spans a value range; axis "x" spans category indices
-   * (scatter/bubble: both axes are in value units).
+   * (scatter/bubble: both axes are in value units). At most 256 are kept.
    */
   bands?: { axis: "x" | "y"; from: number; to: number; color?: string; label?: string }[];
   /**

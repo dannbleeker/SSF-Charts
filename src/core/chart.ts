@@ -1,6 +1,7 @@
 import type { ChartConfig, ChartData, ChartKind, ChartStyle, Decorations, LayoutAnchors } from "./types";
 import type { Scene } from "./scene";
 import { maxOf, minOf } from "./agg";
+import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
 import { isReadableColor } from "./color";
 import { layoutColumns, layoutCombo } from "./layout/column";
@@ -418,7 +419,10 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     const v: unknown = decor[key];
     if (v === undefined) continue;
     const objects = Array.isArray(v) ? v.filter((e) => !!e && typeof e === "object" && !Array.isArray(e)) : [];
-    const kept = objects.map((e) => cleanEntryNumbers(key, e)).filter((e) => e !== null);
+    const kept = objects
+      .slice(0, MAX_DECORATION_ITEMS)
+      .map((e) => cleanEntryNumbers(key, e))
+      .filter((e) => e !== null);
     // A no-op unless something was actually wrong, so a valid config keeps its
     // own array object and renders byte-identically.
     if (Array.isArray(v) && kept.length === v.length && kept.every((e, i) => e === v[i])) continue;
@@ -562,7 +566,7 @@ function cleanFields<T>(obj: T, keys: readonly string[], repair: (v: unknown) =>
 function authoredIndices(v: unknown): number[] | undefined {
   if (typeof v === "number") return Number.isFinite(v) ? [v] : undefined;
   if (!Array.isArray(v)) return undefined;
-  const kept = v.filter((i): i is number => typeof i === "number" && Number.isFinite(i));
+  const kept = v.filter((i): i is number => typeof i === "number" && Number.isFinite(i)).slice(0, MAX_DECORATION_ITEMS);
   return kept.length === v.length ? (v as number[]) : kept;
 }
 
@@ -576,7 +580,7 @@ function authoredIndices(v: unknown): number[] | undefined {
 function authoredDetailGroups(v: unknown): unknown[] | undefined {
   const list = Array.isArray(v) ? v : v && typeof v === "object" ? [v] : undefined;
   if (!list) return undefined;
-  const kept = list.flatMap((g: unknown) => {
+  const kept = list.slice(0, MAX_DECORATION_ITEMS).flatMap((g: unknown) => {
     if (!g || typeof g !== "object" || Array.isArray(g)) return [];
     const group = g as { of?: unknown; indices?: unknown };
     const indices = authoredIndices(group.indices);

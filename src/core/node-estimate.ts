@@ -5,6 +5,18 @@ import { smoothSteps } from "./layout/line-draw";
 const MAX_CATEGORIES = 4096;
 const MAX_SERIES = 256;
 
+/**
+ * The most entries kept of any list a person writes by hand: `valueLines`,
+ * `callouts`, `bands`, `waterfall.detailGroups` (and the indices in each), `totalIndices`,
+ * `spacerIndices` and the pie's `explode` / `breakout`. `normalizeConfig` cuts to it and the estimate
+ * prices the same cut, so a stored config cannot ask for more than this many of anything.
+ * Documented in the manual's Limits.
+ */
+export const MAX_DECORATION_ITEMS = 256;
+
+/** Nodes one hand-written list entry can draw: measured at 3 at most (a callout), padded. */
+const PER_LIST_ENTRY = 12;
+
 /** The most native shapes one wedge fans out into (`wedgeFanSteps` 60, plus two stroke edges). */
 const WEDGE_SHAPES = 62;
 
@@ -74,7 +86,22 @@ export function estimateNodeCount(config: ChartConfig): number {
   if (config.decorations?.smooth && (kind === "line" || kind === "combo" || kind === "area")) {
     total += cells * smoothSteps(cells);
   }
+  total += listEntryNodes(config);
   // Small multiples draw each series in a panel of its own, each with its own chrome.
   if (config.multiples) total += S * 600;
   return total;
+}
+
+/** The list lengths, each cut where `normalizeConfig` cuts it. */
+function listEntryNodes(config: ChartConfig): number {
+  const len = (v: unknown) => (Array.isArray(v) ? Math.min(v.length, MAX_DECORATION_ITEMS) : 0);
+  const d = config.decorations;
+  let entries =
+    len(d?.valueLines) + len(d?.callouts) + len(d?.bands) + len(config.pie?.explode) + len(config.pie?.breakout);
+  entries += len(config.waterfall?.totalIndices) + len(config.waterfall?.spacerIndices);
+  const groups = config.waterfall?.detailGroups;
+  if (Array.isArray(groups)) {
+    for (const g of groups.slice(0, MAX_DECORATION_ITEMS)) entries += 1 + len((g as { indices?: unknown })?.indices);
+  }
+  return entries * PER_LIST_ENTRY;
 }
