@@ -1,5 +1,5 @@
 import type { SheetModel } from "./datasheet";
-import { mountDatasheet } from "./datasheet";
+import { mountDatasheet, sheetToData } from "./datasheet";
 import { $ } from "./dom";
 import {
   indexFieldsOf,
@@ -43,6 +43,12 @@ export function onRestoreChart(fn: (chart: HeldChart) => void): void {
   chartRestorer = fn;
 }
 
+/** How many categories and series a grid holds: a row, column or transpose edit changes it. */
+function dataShape(cells: string[][]): string {
+  const data = sheetToData({ cells });
+  return `${data.categories.length}x${data.series.length}`;
+}
+
 function restore(move: HistoryMove, direction: "undo" | "redo") {
   if (move.chart && chartRestorer) {
     endColourPick();
@@ -64,6 +70,7 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
   const reshaped = cells.length !== old.length || (cells[0]?.length ?? 0) !== (old[0]?.length ?? 0);
   const step = move.step;
   const before = JSON.stringify(indexFieldsOf(state));
+  const shapeBefore = dataShape(old);
   if (step && isShiftable(step.changes)) {
     // Move the fields as they are NOW by the inverse (or the repeat) of the edit; the
     // snapshot's copy predates whatever the panel did after it. Not gated on the grid's
@@ -83,7 +90,10 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
   // The arrow's from/to boxes, the exploded-slice list: they were filled when the panel was
   // built and do not know the fields moved. Rebuilt only when they did, so a plain row edit
   // leaves the colour pickers (and whoever has focus in them) alone.
-  if (JSON.stringify(indexFieldsOf(state)) !== before) renderOptions();
+  // Also when the number of categories or series differs: the panel's ranges (an arrow's "to" box,
+  // the exploded-slice list, per-series pickers) were built for the OLD count, and an index field
+  // that happens not to move (a column inserted past the arrow) leaves them stale otherwise.
+  if (JSON.stringify(indexFieldsOf(state)) !== before || dataShape(cells) !== shapeBefore) renderOptions();
   renderPreview();
 }
 
