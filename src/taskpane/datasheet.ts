@@ -306,6 +306,44 @@ export function decimalMark(locale: string): "." | "," {
 }
 
 /**
+ * A locale whose grouping is NOT every three digits: the pattern of a number written in it, and its marks.
+ * Null for one whose grouping is.
+ *
+ * en-IN and hi-IN write a lakh as 1,00,000: a group of three, then groups of two. The
+ * three-digit rule below read that as no number at all, in the locale whose own
+ * output it is. Read off the runtime's own formatting (the integer parts of a
+ * sample), so no locale is hard-coded; only a "," or "." group mark is taken, the
+ * two the rest of this reader understands.
+ */
+interface IrregularGrouping {
+  pattern: RegExp;
+  group: string;
+  decimal: string;
+}
+const irregularGrouping = new Map<string, IrregularGrouping | null>();
+function localeGrouping(locale: string): IrregularGrouping | null {
+  if (irregularGrouping.has(locale)) return irregularGrouping.get(locale)!;
+  let found: IrregularGrouping | null = null;
+  try {
+    const parts = new Intl.NumberFormat(localeTag(locale)).formatToParts(123456789.5);
+    const sizes = parts.filter((p) => p.type === "integer").map((p) => p.value.length);
+    const group = parts.find((p) => p.type === "group")?.value;
+    const decimal = parts.find((p) => p.type === "decimal")?.value;
+    const primary = sizes[sizes.length - 1];
+    const secondary = sizes[sizes.length - 2];
+    if (group && decimal && sizes.length > 2 && secondary !== primary && (group === "," || group === ".")) {
+      const [g, d] = [`\\${group}`, `\\${decimal}`];
+      const grouped = `[1-9]\\d{0,${secondary - 1}}(?:${g}\\d{${secondary}})*${g}\\d{${primary}}`;
+      found = { pattern: new RegExp(`^${grouped}(?:${d}\\d+)?$`), group, decimal };
+    }
+  } catch {
+    // an unparseable tag: the three-digit rule stands
+  }
+  irregularGrouping.set(locale, found);
+  return found;
+}
+
+/**
  * A NUMBER TYPED INTO ONE OF THE PANE'S OWN BOXES — Axis scale, Axis break, a
  * Value line — read in the convention of the chart's locale.
  *
@@ -347,7 +385,10 @@ export function typedNumber(text: string, locale = "en-US"): number {
   const dots = body.split(".").length - 1;
   const commas = body.split(",").length - 1;
   let n: number;
-  if (dots && commas) {
+  const own = localeGrouping(locale);
+  if (own?.pattern.test(body)) {
+    n = Number(body.split(own.group).join("").replace(own.decimal, "."));
+  } else if (dots && commas) {
     const mark = body.lastIndexOf(".") > body.lastIndexOf(",") ? "." : ",";
     const group = mark === "." ? "," : ".";
     if (!new RegExp(`^[1-9]\\d{0,2}(?:\\${group}\\d{3})+\\${mark}\\d+$`).test(body)) return NaN;

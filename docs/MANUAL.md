@@ -498,6 +498,9 @@ count of how many of its options are currently on.
   lines, not fifty thousand one hundred). Type `1500`, or separate with a
   semicolon, to mean one line at fifteen hundred. A number with only one
   reading (`0,5`, `1.25`, `1.234,5`) is read the same in any locale.
+  A locale that groups other than by threes is read in its own grouping: with *Labels*
+  set to en-IN or hi-IN, `1,00,000` is one lakh (100000), where in any other locale it is
+  refused as not a number.
 - **Unit label** (`valueAxisTitle`) — a *short* unit at the top of the value
   axis: "€m", "%", "$m (log)". It shares the narrow band above the plot with
   the chart title and the topmost tick, so it is drawn at no more than 40% of
