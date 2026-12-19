@@ -109,6 +109,7 @@ import {
   blankReadbackAt,
   failSyncsOn,
   faults,
+  hostShape,
   hostSlideSize,
   installHost,
   makeShape,
@@ -1670,8 +1671,8 @@ describe("looking away while a chart redraws", () => {
      */
     const slide = makeSlide("s1");
     installHost([slide]);
-    const a = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 });
-    const b = slide.shapes.addGeometricShape("rectangle", { left: 6, top: 0, width: 5, height: 5 });
+    const a = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 }));
+    const b = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 6, top: 0, width: 5, height: 5 }));
     unansweredNullChecks.add(a.id); // this one the host will not describe
     try {
       const swept = await deleteShapesById("s1", [a.id, b.id]);
@@ -1697,7 +1698,7 @@ describe("looking away while a chart redraws", () => {
     // rounds of nothing and no way to tell the two apart.
     const slide = makeSlide("s1");
     installHost([slide]);
-    const a = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 });
+    const a = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 }));
     setTracing(true);
     try {
       expect(await deleteShapesById("s1", [a.id])).toBe(1);
@@ -2704,7 +2705,7 @@ describe("Office round-trips do not scale with the chart count", () => {
   const targetsOn = (slide: FakeSlide, n: number) =>
     Array.from({ length: n }, (_, i) => {
       // A real target names a shape that exists on the slide; make one per chart.
-      const s = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+      const s = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
       return {
         scene: buildChart(cfgFor(i)),
         target: { slideId: slide.id, shapeId: s.id, left: 10, top: 20 },
@@ -2773,7 +2774,7 @@ describe("Office round-trips do not scale with the chart count", () => {
 
     const slide2 = makeSlide("s2");
     installHost([slide2]);
-    const s = slide2.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+    const s = hostShape(slide2.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
     await updateChartInSlide(buildChart(config), { slideId: "s2", shapeId: s.id, left: 0, top: 0 }, { tagData: "{}" });
     expect(trips.contexts).toBe(1);
   });
@@ -3893,7 +3894,7 @@ describe("EVERY insert path batches its shapes", () => {
     ).toBeLessThanOrEqual(10);
 
     const s2 = makeSlide("s2");
-    const old = s2.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+    const old = hostShape(s2.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
     expect(
       await maxPerSync(
         () => updateChartInSlide(scene(), { slideId: "s2", shapeId: old.id, left: 0, top: 0 }, {}),
@@ -3962,7 +3963,7 @@ describe("a target whose slide is gone is nothing to do, not a crash", () => {
     // take one deleted chart and lose every OTHER chart's rescale with it.
     const live = makeSlide("s-live");
     installHost([live]);
-    const s = live.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+    const s = hostShape(live.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
     await expect(
       updateChartsInSlides([
         {
@@ -5106,7 +5107,7 @@ describe("stopping work in flight", () => {
   });
   const targetsOn = (slide: FakeSlide, n: number) =>
     Array.from({ length: n }, (_, i) => {
-      const s = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+      const s = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
       return {
         scene: buildChart(cfgFor(i)),
         target: { slideId: slide.id, shapeId: s.id, left: 10, top: 20 },
@@ -7719,7 +7720,7 @@ describe("the wreckage sweep and the named id", () => {
       await import("../src/render/powerpoint");
     const slide = makeSlide("s1");
     installHost([slide]);
-    const a = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 });
+    const a = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 }));
     _resetNamedShapeForTest();
     _rememberNamedShapeForTest("s1", a.id);
     // These ids are wreckage from a redraw that stalled. Forgetting BEFORE the
@@ -7737,7 +7738,7 @@ describe("the wreckage sweep and the named id", () => {
       await import("../src/render/powerpoint");
     const slide = makeSlide("s1");
     installHost([slide]);
-    const a = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 });
+    const a = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 }));
     _resetNamedShapeForTest();
     _rememberNamedShapeForTest("s1", "kept-shape");
     await deleteShapesById("s1", [a.id]);

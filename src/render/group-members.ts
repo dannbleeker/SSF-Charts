@@ -114,12 +114,18 @@ export function chooseGroupMembers(o: {
  *
  * The `type` is read so a placeholder a forged parts list names is never taken for a part (`drawnByEngine`).
  *
+ * The `left` and `top` are read because an identical parts list is judged on where
+ * the listed shapes sit (`placedOf` in `parts-named.ts`). They were not, and a
+ * property no load named is `PropertyNotLoaded` on the proxy that did not load
+ * it: on a real host a Ctrl+D original and its copy both failed the proof and
+ * every update left strays, while the fake answered from the shape.
+ *
  * ONE load, with `id` first: that is the whole of what `queueNullCheck` asks
  * for, so `isNullObject` populates exactly as it did, and a host that answers a
  * request answers it whole rather than one property list at a time.
  */
 export function queuePartReads(part: PowerPoint.Shape): void {
-  part.load("id,name,width,height,type");
+  part.load("id,name,left,top,width,height,type");
 }
 
 export function queueGroupMembers(shape: PowerPoint.Shape): PowerPoint.ShapeScopedCollection | undefined {

@@ -141,8 +141,19 @@ function judgeReRead(
   // its grouping and its config tag on every chart big enough to need
   // more than one batch.
   const byId = new Map<string, PowerPoint.Shape>();
-  for (const sh of items) if (sh.id) byId.set(sh.id, sh);
-  const matched = it.created.map((sh) => (sh.id ? byId.get(sh.id) : undefined)).filter(Boolean);
+  // Read through `loadedValue`: a shape whose id no load was answered for THROWS
+  // `PropertyNotLoaded` on a host rather than answering undefined, and an
+  // unresolved id is exactly the case this join is written to survive.
+  for (const sh of items) {
+    const id = loadedValue(() => sh.id);
+    if (id) byId.set(id, sh);
+  }
+  const matched = it.created
+    .map((sh) => {
+      const id = loadedValue(() => sh.id);
+      return id ? byId.get(id) : undefined;
+    })
+    .filter(Boolean);
   // A ZERO MATCH IS ALSO WORTH ASKING AGAIN, and it was the one case the
   // retry did not cover. Rounds 066 and 067 both showed five of five
   // single-batch charts declining with `not grouping` and NO settle-delay

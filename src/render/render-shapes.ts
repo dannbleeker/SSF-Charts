@@ -262,6 +262,12 @@ async function renderPictureShape(
     // the host rejects it the whole picture degrades to shapes rather than
     // landing with a stray border.
     shape.lineFormat.visible = false;
+    // The id, on this sync, as every native batch does (`created[k].load("id")`
+    // below). Without it the picture's proxy has no id the pre-group re-read can
+    // join on: it read `id` off a proxy no load had named, which is
+    // `PropertyNotLoaded` on a host, the re-read faulted, and the picture was
+    // tagged through a proxy a sync old and refused.
+    shape.load("id");
     await context.sync();
     return [shape];
   } catch (err) {

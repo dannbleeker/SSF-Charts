@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "fs";
-import { failSyncsOn, installHost, makeSlide } from "./helpers/office-host";
+import { failSyncsOn, hostShape, installHost, makeSlide } from "./helpers/office-host";
 import type { FakeSlide } from "./helpers/office-host";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
@@ -224,7 +224,7 @@ describe("updateChartsInSlides answers for every chart it was asked about, in th
     const slide = makeSlide("s1");
     installHost([slide]);
     const items = Array.from({ length: n }, (_, i) => {
-      const s = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+      const s = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
       return {
         scene: buildChart(stacked(i)),
         target: { slideId: "s1", shapeId: s.id as string, left: 10, top: 20 } as EditTarget,

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installHost, makeSlide, applyWebProfile, faults } from "./helpers/office-host";
+import { hostShape, installHost, makeSlide, applyWebProfile, faults } from "./helpers/office-host";
 import { addScratchSlide } from "../src/render/powerpoint";
 import {
   runHostProbes,
@@ -2990,7 +2990,7 @@ describe("resolving a shape through a tagged chart's own slide", () => {
     const { _rememberNamedShapeForTest } = await import("../src/render/powerpoint");
     const deck = [makeSlide("s1")];
     installHost(deck);
-    const real = deck[0].shapes.addGeometricShape("Rectangle", { left: 1, top: 1, width: 9, height: 9 });
+    const real = hostShape(deck[0].shapes.addGeometricShape("Rectangle", { left: 1, top: 1, width: 9, height: 9 }));
     _rememberNamedShapeForTest("s1", real.id);
     faults.shapeIdNeverPopulates = true;
     try {
@@ -3059,7 +3059,7 @@ describe("a detail that agrees with its own verdict", () => {
     const { _rememberNamedShapeForTest } = await import("../src/render/powerpoint");
     const deck = [makeSlide("s1")];
     installHost(deck);
-    const real = deck[0].shapes.addGeometricShape("Rectangle", { left: 1, top: 1, width: 9, height: 9 });
+    const real = hostShape(deck[0].shapes.addGeometricShape("Rectangle", { left: 1, top: 1, width: 9, height: 9 }));
     _rememberNamedShapeForTest("s1", real.id);
     const sheet = await runHostProbes("fake", "test", {
       only: ["shape-resolve-held-slide-proxy"],
