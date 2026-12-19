@@ -184,6 +184,10 @@ export function wireDatasheet(): void {
       const before = JSON.stringify(indexFieldsOf(state));
       shiftIndexFields(change);
       if (JSON.stringify(indexFieldsOf(state)) !== before) fieldsMoved = true;
+      // The "to category" boxes of an arrow that is not ticked are built from the category count,
+      // which these changes move even when no index field does.
+      if (change.kind === "category-insert" || change.kind === "category-remove" || change.kind === "reset")
+        fieldsMoved = true;
       const listsOf = (m: AppState["seriesMeta"][number]) =>
         [m?.colors, m?.days, m?.carry].filter((l) => Array.isArray(l)) as (string | number | null)[][];
       switch (change.kind) {

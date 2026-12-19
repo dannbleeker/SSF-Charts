@@ -256,6 +256,10 @@ does nothing at all, and leaves the chart exactly as it was.
   Column** delete at the cursor; **⇄ Transpose** swaps rows and columns.
   A transpose that would make more series than a chart holds (256) or more categories
   than it holds (4,096) is refused: the sheet stays as it is and a note says so.
+  The CAGR and difference arrow boxes follow the sheet as well: with an arrow unticked, its
+  "to category" box names the last category after a column is added or removed or the sheet is
+  transposed; with it ticked your chosen categories stay and only the largest number the box
+  accepts changes.
   The chart settings that point at a column or a row follow it: a CAGR or
   difference arrow, a callout, a band over categories, the forecast start, a
   waterfall spacer or *of which* group, an exploded or broken-out pie slice, a

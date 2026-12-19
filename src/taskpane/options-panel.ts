@@ -390,8 +390,8 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   const diffCb = document.createElement("input");
   diffCb.type = "checkbox";
   diffCb.checked = !!d.difference;
-  const dFrom = numInput((d.difference?.from ?? 0) + 1);
-  const dTo = numInput((d.difference?.to ?? Math.max(0, nCats() - 1)) + 1);
+  const dFrom = numInput((d.difference?.from ?? 0) + 1, 1, nCats());
+  const dTo = numInput((d.difference?.to ?? Math.max(0, nCats() - 1)) + 1, 1, nCats());
   const dSeries = numInput((d.difference?.series ?? -1) + 1, 0);
   dSeries.title = "0 = column totals, 1+ = level of that series";
   // The two fields of the arrow that no control here sets — see `layOutValueLines`
@@ -812,10 +812,11 @@ export function renderOptions() {
   restoreFocus();
 }
 
-function numInput(value: number, min = 1): HTMLInputElement {
+function numInput(value: number, min = 1, max?: number): HTMLInputElement {
   const el = document.createElement("input");
   el.type = "number";
   el.min = String(min);
+  if (max !== undefined) el.max = String(Math.max(min, max));
   el.value = String(value);
   return el;
 }
@@ -831,8 +832,11 @@ function pairControl(
   const cb = document.createElement("input");
   cb.type = "checkbox";
   cb.checked = !!current;
-  const from = numInput((current?.from ?? 0) + 1);
-  const to = numInput((current?.to ?? Math.max(0, nCats - 1)) + 1);
+  // Bounded by the sheet as it is NOW: renderOptions runs again after a category is added or
+  // removed or the sheet is transposed, so an unticked pair names the new last category and a
+  // ticked one keeps the person's indices under a max that is true.
+  const from = numInput((current?.from ?? 0) + 1, 1, nCats);
+  const to = numInput((current?.to ?? Math.max(0, nCats - 1)) + 1, 1, nCats);
   const emit = () => onChange(cb.checked ? { from: Number(from.value) - 1, to: Number(to.value) - 1 } : undefined);
   cb.addEventListener("change", emit);
   from.addEventListener("input", emit);
