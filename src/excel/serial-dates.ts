@@ -50,6 +50,9 @@ export function formatPattern(code: unknown): string {
   if (known !== undefined) return known;
   patternsComputed++;
   const pattern = takeApart(raw);
+  // Excel's own number-format limit is 255 characters, so a longer code is no real format: it is
+  // computed but never pinned (1500 distinct 200 KB codes would hold ~300M characters as keys).
+  if (raw.length > PATTERN_KEY_MAX) return pattern;
   // Bounded: a workbook whose formats are all distinct must not grow this without limit.
   if (PATTERNS.size >= PATTERN_CACHE_MAX) PATTERNS.clear();
   PATTERNS.set(raw, pattern);
@@ -64,6 +67,8 @@ export function formatPattern(code: unknown): string {
  */
 const PATTERNS = new Map<string, string>();
 const PATTERN_CACHE_MAX = 2000;
+/** Longest format code worth remembering: Excel limits a number format to 255 characters. */
+const PATTERN_KEY_MAX = 256;
 let patternsComputed = 0;
 
 /** How many times a pattern was actually taken apart rather than remembered; for tests. */

@@ -6,7 +6,7 @@ import { _patternsComputedForTest, formatPattern, isDateFormat } from "../src/ex
  * A selection repeats a few number formats across hundreds of thousands of cells; each format is taken
  * apart once, not once per cell. Counted, not timed: the take-apart count is what a slow run would multiply.
  */
-const LONG = '[$-409]"x"[Red]' + "[h]".repeat(40) + "\\_m".repeat(40) + '"abc"'.repeat(10) + "0.00%";
+const LONG = '[$-409]"x"[Red]' + "[h]".repeat(30) + "\\_m".repeat(30) + '"abc"'.repeat(8) + "0.00%"; // 240 chars, inside Excel's 255 limit so it is cached
 
 describe("number format patterns are remembered per distinct format", () => {
   it("20,000 cells in one long format take the format apart once", () => {
