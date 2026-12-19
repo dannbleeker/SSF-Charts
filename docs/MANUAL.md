@@ -136,8 +136,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 
    A chart PowerPoint would not group stays a loose set of shapes, and a copy of
    one made on the same slide (Ctrl+D) carries the original's list of shapes.
-   The pane works out which of the two is the original — the older one — and
-   edits that one as usual. The copy is redrawn without touching the
+   The pane works out which of the two is the original — the one whose shapes sit
+   where its own drawing puts them, the copy having been moved — and edits that
+   one as usual. When it cannot tell (a copy pasted exactly over its original), it
+   edits neither's old shapes. The copy is redrawn without touching the
    original, which leaves the copy's old shapes behind under the new drawing;
    delete them, or insert the copy afresh. The original is never edited by
    accident.

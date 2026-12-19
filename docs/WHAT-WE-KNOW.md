@@ -253,20 +253,45 @@ we did not write can carry any tag. The guards, in the order they act
   shape's parts tag is read into ONE inverted index per slide
   (`parts-claims.ts`), so the cost is the lists and not shapes x charts x list
   (120 charts and 3,120 shapes, every shape listing every id: 25 s before, about
-  the clean slide's time after). Parsing is budgeted at 262,144 ids a slide; a
-  slide past it is not read to the end and rules out nothing, so its charts keep
-  their parts. A list that names another chart's anchor id used to keep that
+  the clean slide's time after). Parsing is budgeted at 262,144 ids and 8 MiB of
+  tag text a slide (300 decoy tags of 2 MiB naming one id each cost about 5 s
+  before the byte budget); a slide past either is not read to the end and rules
+  out nothing, so its charts keep their parts. The read fails CLOSED: a refused
+  sync, the batch deadline or a slide the host will not list marks the charts
+  concerned foreign (parts kept, anchor redrawn alone), where it once answered
+  "nobody names them" and let A's update rewrite or delete B's parts. A list that names another chart's anchor id used to keep that
   chart's tag from being read. The shared ids are never deleted, and a listed
   anchor never is.
-- **An identical list needs evidence.** Two anchors with the same list are a
-  Ctrl+D copy or a forgery, and the lower id is what a forgery arranges. The
-  owner is the chart whose own stored scene finds the listed shapes around its
-  anchor where it puts them (names and offsets from node 0, 3 pt), and only if no
-  other holder of the list fits as well. A copy that moved, a forgery elsewhere or
-  of another kind, a host that read no geometry: no proof, nothing deleted, a
+- **An identical list needs evidence, and the claimant cannot supply it alone.**
+  Two anchors with the same list are a Ctrl+D copy or a forgery, and the lower id
+  is what a forgery arranges. A owns the list only if A's parts fit A's stored
+  scene (names, and offsets from where node 0's FIRST SHAPE is drawn, 3 pt) AND no
+  peer sharing the list fits its own stored scene. The second half is the one a
+  claimant cannot write: A's config tag is A's to write, and a config that is B's
+  plus gridlines draws every named node where B's does with node 0 elsewhere, so
+  with the anchor dragged 71.5 pt B's shapes fitted A's scene and A's update
+  deleted all 17 of them. A real copy is offset, does not fit its own scene, and
+  the original owns. Peers' config tags cost one extra sync, only when a chart has
+  an identical-list peer, at most 16 a slide; a peer that is not read, will not
+  answer or is too large to be a config counts as fitting (unknown blocks). A scene
+  whose first node is a wedge or an outline (an untitled pie, doughnut, sunburst,
+  radar) is measured from the first shape that node really draws (`fan-geometry.ts`,
+  shared with the drawing), where it once had no corner and could never prove
+  ownership; all 25 kinds, titled and untitled, are tested for a copy update of
+  the original and of the copy. A copy that moved, a forgery elsewhere or of
+  another kind, a host that read no geometry: no proof, nothing deleted, a
   visible stray. Residual: a forgery lying exactly over its victim, and a copy
   pasted exactly over its original, are indistinguishable; neither deletes, so
   editing either leaves the old parts under the redraw until the copy is moved.
+  Residual: a peer past the 16th, or whose tag the host would not read, blocks
+  every claimant of that list, so an honest original beside 17 copies of itself
+  keeps its stray parts until the copies are removed.
+- **A stored config is sized before it is built.** `assertBuildable` (in
+  `scene-limit.ts`) asks an estimator about a config read out of a deck before
+  `buildChart`, at the five sites that build one (`buildStoredScene`). The
+  estimator is a placeholder that answers 0 until core's `estimateNodeCount` is
+  passed in with `useNodeEstimator`; until then a hostile 4096 x 256 tag is
+  still built (about 3.1 million nodes) before `assertDrawable` refuses it.
 - **The shape has to say it is the chart's.** `isEngineName` accepts a closed
   list of shapes (`ENGINE_NAME_SHAPES`), not a stem plus anything, and never a
   slide placeholder (its type is read: this add-in draws and tags none).

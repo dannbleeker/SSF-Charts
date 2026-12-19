@@ -3,11 +3,11 @@
  */
 import { loadedValue, tagValue } from "./office-proxy-read";
 import type { Scene } from "../core/scene";
-import { buildChart } from "../core/chart";
 import type { ChartConfig } from "../core/types";
 import { sceneFingerprint, sceneInkOffset } from "../core/scene-diff";
 import { trace } from "../core/trace";
 import type { EditTarget, InsertOptions } from "./render-types";
+import { buildStoredScene } from "./scene-limit";
 import { configTagValue, isGroupShape } from "./chart-tags";
 
 /** A frame origin on the slide, as `frameOriginAt` answers it. */
@@ -229,7 +229,7 @@ export function withTrueAnchor<I extends { target: EditTarget }>(
   if (Math.abs(o.anchorLeft - o.left) >= ANCHOR_HAIR || Math.abs(o.anchorTop - o.top) >= ANCHOR_HAIR) return it;
   let scene: Scene;
   try {
-    scene = buildChart(JSON.parse(config) as ChartConfig);
+    scene = buildStoredScene(JSON.parse(config) as ChartConfig);
   } catch {
     return it;
   }

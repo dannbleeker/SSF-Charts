@@ -67,11 +67,15 @@
  * whose own parts tag is gone, and whose list no other shape shares. A listed id that
  * is another chart's anchor, or that another chart's parts tag names, is never
  * deleted (`partsNamedByAnotherChart`), and two IDENTICAL lists are owned only by
- * the chart whose own stored scene finds the shapes around its anchor, and only if
- * no other holder of the list fits as well (`parts-claims.ts`); but B's bare parts
+ * a chart whose own stored scene finds the shapes around its anchor AND when no
+ * other holder of the list finds them around ITS anchor in ITS OWN scene
+ * (`ownsIdenticalList`: the claimant writes its own scene, so its fit alone proves
+ * nothing, and a peer that cannot be read counts as fitting); but B's bare parts
  * carry nothing that tells them from A's own when nothing else names them, so that
  * case cannot be closed from the shapes alone. A forgery lying exactly over its
- * victim and a same-spot paste are indistinguishable, and neither deletes.
+ * victim and a same-spot paste are indistinguishable, and neither deletes. The
+ * question is asked closed: a read that fails, or a slide the host will not list,
+ * leaves the chart's parts where they are.
  */
 import { isPlaceholderShape } from "./chart-tags";
 import { loadedValue } from "./office-proxy-read";

@@ -4,11 +4,11 @@
  * Split out of `update-chart.ts`; the index and the evidence it reads are pure
  * and live in `parts-claims.ts`.
  */
-import { buildChart } from "../core/chart";
 import type { Scene } from "../core/scene";
 import { trace } from "../core/trace";
 import type { ChartConfig } from "../core/types";
 import { CHART_PARTS_TAG, CHART_TAG, configTagValue, isPlaceholderShape, partIdsOf } from "./chart-tags";
+import { buildStoredScene } from "./scene-limit";
 import { boundedSync } from "./host-deadline";
 import { errorText } from "./office-error-text";
 import { isLive, loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read";
@@ -296,7 +296,7 @@ function storedScene(config: PowerPoint.Tag | undefined): Scene | undefined {
   const raw = config && configTagValue(config);
   if (!raw) return undefined;
   try {
-    return buildChart(JSON.parse(raw) as ChartConfig);
+    return buildStoredScene(JSON.parse(raw) as ChartConfig);
   } catch {
     return undefined;
   }

@@ -2,7 +2,7 @@
  * Updating a drawn chart in place instead of redrawing it.
  */
 import type { Scene } from "../core/scene";
-import { buildChart, clampDim } from "../core/chart";
+import { clampDim } from "../core/chart";
 import type { ChartConfig } from "../core/types";
 import {
   checkShapesAgainstScene,
@@ -15,6 +15,7 @@ import { trace } from "../core/trace";
 import { isConfirmedMember, isLive, loadedValue, tagValue } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import type { EditTarget, InsertOptions } from "./render-types";
+import { buildStoredScene } from "./scene-limit";
 import { groupScaleIfMembersSilent, hostEvidence, type SeenOnTheSlide } from "./shape-evidence";
 import { boundedSync } from "./host-deadline";
 import { syncsOf } from "./host-run";
@@ -133,7 +134,7 @@ export function keepResizedSize(
     factor === 1 ? side : clampDim(Math.round(side * factor * 10) / 10, side);
   try {
     const asked = JSON.parse(tagData) as ChartConfig;
-    if (sceneFingerprint(buildChart(asked)) !== sceneFingerprint(it.scene)) return null;
+    if (sceneFingerprint(buildStoredScene(asked)) !== sceneFingerprint(it.scene)) return null;
     const size = { width: fit(prev.width, scale.x), height: fit(prev.height, scale.y) };
     if (size.width < KEPT_MIN_WIDTH || size.height < KEPT_MIN_HEIGHT) return null;
     const kept = { ...asked, ...size };
@@ -146,7 +147,7 @@ export function keepResizedSize(
       // whose members said nothing about size, the group's own box.
       via: scale.via ?? "members",
     });
-    return { it: { ...it, scene: buildChart(kept), opts: { ...it.opts, tagData: JSON.stringify(kept) } }, size };
+    return { it: { ...it, scene: buildStoredScene(kept), opts: { ...it.opts, tagData: JSON.stringify(kept) } }, size };
   } catch {
     return null;
   }
@@ -350,7 +351,7 @@ export async function tryInPlaceUpdate(
   if (!tags.scene) return no("the chart carries no scene fingerprint to compare against");
   let prev: Scene;
   try {
-    prev = buildChart(JSON.parse(tags.config) as ChartConfig);
+    prev = buildStoredScene(JSON.parse(tags.config) as ChartConfig);
   } catch {
     return no("the stored config will not parse");
   }
