@@ -1311,7 +1311,10 @@ export function contiguousStacks(data: ChartData): ChartData {
  * does hold strings. A no-op on any label that already is one, so a well-formed
  * config produces a byte-identical grid.
  */
-const cellText = (v: unknown): string => (v == null ? "" : typeof v === "string" ? v : String(v));
+// A name or category is text. A hand-edited config can hold anything there, and String({}) is
+// "[object Object]" in the grid, the swatch captions and the drawn axis; only text-like values are shown.
+const cellText = (v: unknown): string =>
+  typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "";
 
 export function dataToSheet(input: ChartData): SheetModel {
   const data = contiguousStacks(input);

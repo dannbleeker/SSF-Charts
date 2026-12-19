@@ -157,6 +157,14 @@ export const EN = {
 
   // Runtime status — {placeholder} templates (filled by t(key, params)).
   "Failed: {error}": "Failed: {error}",
+  // JSON import: valid JSON that is not a chart, said without the JavaScript exception (export-io.ts).
+  "That list has no charts in it.": "That list has no charts in it.",
+  'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.':
+    'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
+  'That is valid JSON, but not a chart: "data" must hold a list of "categories" and a list of "series".':
+    'That is valid JSON, but not a chart: "data" must hold a list of "categories" and a list of "series".',
+  'That is valid JSON, but not a chart: every entry of "series" must be an object with a name and values.':
+    'That is valid JSON, but not a chart: every entry of "series" must be an object with a name and values.',
   // What `errorText` says for a throw that carries no message and no code (office-error-text.ts).
   "The action failed, and the host gave no reason.": "The action failed, and the host gave no reason.",
   // Auto-update is the one write path with no button behind it, so a failure

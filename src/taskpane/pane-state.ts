@@ -241,9 +241,15 @@ function seriesMetaOf(data: ChartData): AppState["seriesMeta"] {
   });
 }
 
-/** A number's text for a box, or "" for anything that is not a finite number. */
+/** A number's text for a box, or "" for anything that is not a finite number (or the text of one). */
 function finiteText(v: unknown): string {
-  return typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+  if (typeof v === "number") return Number.isFinite(v) ? String(v) : "";
+  return typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? v : "";
+}
+
+/** A text field as the box shows it: text and numbers as themselves, anything else (an object) as nothing. */
+function plainText(v: unknown): string {
+  return typeof v === "string" ? v : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
 }
 
 export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> {
@@ -283,19 +289,19 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     decorations: ingestDecorations(cfg.decorations),
     axisUnderDatamarks: false,
     horizontal: !!cfg.horizontal,
-    title: cfg.title ?? "",
+    title: plainText(cfg.title),
     // Same clamp as the engine — the state these fields hold is written back
     // into a config, so a NaN here becomes a NaN in the user's saved template.
     width: clampDim(cfg.width, DEFAULT_SIZE.width),
     height: clampDim(cfg.height, DEFAULT_SIZE.height),
     segmentOrder: cfg.segmentOrder ?? "sheet",
-    scaleMin: cfg.scale?.min != null ? String(cfg.scale.min) : "",
-    scaleMax: cfg.scale?.max != null ? String(cfg.scale.max) : "",
+    scaleMin: finiteText(cfg.scale?.min),
+    scaleMax: finiteText(cfg.scale?.max),
     // A partial break ({from: 100}) must not print "undefined"/"null" into the box.
     breakFrom: finiteText(cfg.axisBreak?.from),
     breakTo: finiteText(cfg.axisBreak?.to),
     decimals: cfg.numberFormat?.decimals != null ? String(cfg.numberFormat.decimals) : "auto",
-    suffix: cfg.numberFormat?.suffix ?? "",
+    suffix: plainText(cfg.numberFormat?.suffix),
     locale: cfg.numberFormat?.locale ?? "en-US",
     grouping: cfg.numberFormat?.grouping !== false,
     labelContent: labelContentList(cfg.decorations?.labelContent).join(","),
@@ -307,10 +313,10 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     // `color`) threw from `splice` after the grid had already spliced its
     // cells, leaving a category the grid did not show.
     seriesMeta: seriesMetaOf(data),
-    axisTitle: cfg.valueAxisTitle ?? "",
+    axisTitle: plainText(cfg.valueAxisTitle),
     logScale: !!cfg.logScale,
     renderImage: cfg.render === "image",
-    footnote: cfg.footnote ?? "",
+    footnote: plainText(cfg.footnote),
     pieExplode: asArray<number>(cfg.pie?.explode)
       .map((i) => i + 1)
       .join(","),

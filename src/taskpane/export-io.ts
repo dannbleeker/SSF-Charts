@@ -22,6 +22,47 @@ import { note, noteUntilEdit } from "./status";
 export const CONFIG_HASH = "#c=";
 
 /** Wire the download, share-link and JSON buttons. Called once, at boot. */
+/**
+ * THE SHAPE A CHART CONFIG MUST HAVE BEFORE THE PANE TRIES TO READ IT, said in plain words.
+ *
+ * Valid JSON that is not a chart (`null`, `5`, `{}`, `"data": null`, `"categories": 5`)
+ * used to reach `stateFromConfig` and come back as the JavaScript exception that
+ * tripped there: "Cannot read properties of undefined (reading 'series')". True, and
+ * useless to the person who pasted it. The three things every chart must have are
+ * checked first; anything subtler still falls to the generic note below.
+ * Returns true when it refused (and has said why); nothing has been touched then.
+ */
+function refusedShape(parsed: unknown, one: unknown): boolean {
+  const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  if (Array.isArray(parsed) && parsed.length === 0) {
+    noteUntilEdit("That list has no charts in it.", "err");
+    return true;
+  }
+  if (!isObject(one) || !isObject(one.data)) {
+    noteUntilEdit(
+      'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
+      "err",
+    );
+    return true;
+  }
+  const { categories, series } = one.data;
+  if (!Array.isArray(categories) || !Array.isArray(series)) {
+    noteUntilEdit(
+      'That is valid JSON, but not a chart: "data" must hold a list of "categories" and a list of "series".',
+      "err",
+    );
+    return true;
+  }
+  if (!series.every(isObject)) {
+    noteUntilEdit(
+      'That is valid JSON, but not a chart: every entry of "series" must be an object with a name and values.',
+      "err",
+    );
+    return true;
+  }
+  return false;
+}
+
 export function wireExportIo(): void {
   $("download").addEventListener("click", () => {
     const cfg = currentConfig();
@@ -126,8 +167,9 @@ export function wireExportIo(): void {
       noteUntilEdit("Invalid JSON: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
       return;
     }
+    const one = (Array.isArray(parsed) ? parsed[0] : parsed) as ChartConfig;
+    if (refusedShape(parsed, one)) return;
     try {
-      const one = (Array.isArray(parsed) ? parsed[0] : parsed) as ChartConfig;
       applyConfig({ ...DEFAULT_SIZE, ...one }, null);
       if (Array.isArray(parsed))
         note('Loaded chart 1 of {total} — use "Insert batch" for all.', "ok", { total: parsed.length });
