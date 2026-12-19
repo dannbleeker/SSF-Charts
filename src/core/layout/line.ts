@@ -334,14 +334,21 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
 
   const nodes: SceneNode[] = [];
   if (label) {
+    // The gutter is capped at 38% of the width, so a descriptive title is wider than the room reserved
+    // for it and ran under the plot. Shrunk first (to three quarters of the font, never below the 5pt
+    // floor), then clipped with an ellipsis to the room; a title that already fits is untouched.
+    const room = Math.max(1, labelW - 6);
+    const labelFloor = Math.max(MIN_LABEL_FS, fs * 0.75);
+    let labelFs = fs;
+    while (labelFs > labelFloor && textWidth(label, labelFs) > room) labelFs = Math.max(labelFloor, labelFs - 0.5);
     nodes.push({
       kind: "text",
       x: 0,
       y: plot.y + plot.h / 2 - fs * 0.75,
-      w: labelW - 6,
+      w: room,
       h: fs * 1.5,
-      text: label,
-      fontSize: fs,
+      text: clipToWidth(label, labelFs, room),
+      fontSize: labelFs,
       color: style.text,
       align: "left",
       valign: "middle",
