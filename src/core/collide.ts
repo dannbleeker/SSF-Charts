@@ -516,23 +516,28 @@ export function clearGrandTotal(nodes: SceneNode[]): void {
 }
 
 /**
- * A callout bubble, stepped sideways off a column total it sits on.
+ * A callout bubble, stepped sideways off the text it sits on.
  *
  * A bubble hovers 4.2 font sizes over its anchor, and the clamp that keeps it on
- * the canvas (decor `calloutNodes`) pushes it DOWN onto the totals row when the
- * anchor is the tallest column, whose total is already in the top few points of
- * the chart. The total cannot give way (nudging it up leaves the canvas) and the
- * bubble's text is a fixed label, so on a 960x540 stack of [100, 40, 20] the
- * bubble on the first column covered that column's "100" (125 pt2).
+ * the canvas (decor `calloutNodes`) pushes it DOWN into whatever else is up there
+ * when the anchor is the tallest mark: the column totals first (a 960x540 stack
+ * of [100, 40, 20] covered the first column's "100"), and, once those were
+ * cleared, a boxplot's median label, a treemap tile's name and a value line's
+ * label. Every one of those is a fixed label by now — the passes before this one
+ * have settled — and the bubble is the only thing left that can give way.
  *
- * The bubble has room on either side of the total: it is a comment ABOUT the
- * column and its tail still points at it from a little way along. So the whole
- * bubble (box, text and the tail's start) moves to the nearest spot that covers
- * no label and stays on the canvas, and stays where it is when there is none. A
- * bubble covering no total is not touched.
+ * The bubble has room on either side: it is a comment ABOUT its anchor and its
+ * tail still points there from a little way along. So the whole bubble (box, text
+ * and the tail's start) moves to the spot that overlaps least, text and data marks
+ * together, and stays on the canvas. It moves only where that spot is better on
+ * the TEXT and no worse on the marks: a spot that clears a label by covering the
+ * neighbouring column trades one defect for another (a 405x301 stack went from 0
+ * to 121 pt2 over bars that way), so then the bubble stays where it is. A bubble
+ * covering no label is not touched.
  */
-export function clearCalloutsOfTotals(nodes: SceneNode[], canvasW: number): void {
+export function clearCallouts(nodes: SceneNode[], canvasW: number): void {
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const marks = nodes.filter(isDataMark).map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h }));
   for (const text of texts) {
     const at = /^callout-text-(\d+)$/.exec(text.name ?? "");
     if (!at) continue;
@@ -541,18 +546,45 @@ export function clearCalloutsOfTotals(nodes: SceneNode[], canvasW: number): void
     const i = at[1];
     const box = nodes.find((n) => n.kind === "rect" && n.name === `callout-box-${i}`);
     const tail = nodes.find((n) => n.kind === "line" && n.name === `callout-tail-${i}`);
-    const mine: Box = { x: text.x, y: text.y, w: text.w, h: text.h };
+    const mine = tightBox(text);
     const others = texts.filter((t) => t !== text).map(tightBox);
-    const totals = texts.filter((t) => /^total-|^grand-total$/.test(t.name ?? "")).map(tightBox);
-    if (!totals.some((o) => overlaps(mine, o))) continue;
+    const rowMarks = marks.filter((m) => m.y < mine.y + mine.h && m.y + m.h > mine.y);
+    const text0 = overlapArea(mine, others);
+    if (text0 <= 1) continue;
+    const mark0 = overlapArea(mine, rowMarks);
     const at0 = mine.x;
-    const shifts = others.flatMap((o) => [o.x - AIR_GAP - mine.w - at0, o.x + o.w + AIR_GAP - at0]);
-    const fits = (d: number) => at0 + d >= 0 && at0 + d + mine.w <= canvasW;
-    const clear = (d: number) => !others.some((o) => overlaps({ ...mine, x: at0 + d }, o));
-    const best = shifts.filter((d) => fits(d) && clear(d)).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
-    if (best === undefined) continue;
+    const edges = [...others, ...rowMarks].flatMap((o) => [o.x - AIR_GAP - mine.w - at0, o.x + o.w + AIR_GAP - at0]);
+    const scored = edges
+      // The BOX (text node) is wider than the ink; it is the box that stays on the canvas.
+      .filter((d) => text.x + d >= 0 && text.x + d + text.w <= canvasW)
+      .map((d) => {
+        const moved = { ...mine, x: at0 + d };
+        return { d, text: overlapArea(moved, others), mark: overlapArea(moved, rowMarks) };
+      })
+      .filter((s) => s.text < text0 && s.mark <= mark0 + 0.5);
+    if (!scored.length) continue;
+    const least = Math.min(...scored.map((s) => s.text + s.mark));
+    const best = scored
+      .filter((s) => s.text + s.mark <= least + 0.5)
+      .sort((a, b) => Math.abs(a.d) - Math.abs(b.d))[0].d;
     text.x += best;
     if (box?.kind === "rect") box.x += best;
     if (tail?.kind === "line") tail.x1 += best;
   }
+}
+
+/** A filled mark the data is drawn with — not a band, a bubble or a legend chip. */
+function isDataMark(n: SceneNode): n is Extract<SceneNode, { kind: "rect" }> {
+  return n.kind === "rect" && !/^(band|callout-box|legend|plot|bg|background)/.test(n.name ?? "") && n.w > 0 && n.h > 0;
+}
+
+/** The area `a` shares with `others`, summed. */
+function overlapArea(a: Box, others: Box[]): number {
+  let area = 0;
+  for (const o of others) {
+    const w = Math.min(a.x + a.w, o.x + o.w) - Math.max(a.x, o.x);
+    const h = Math.min(a.y + a.h, o.y + o.h) - Math.max(a.y, o.y);
+    if (w > 0 && h > 0) area += w * h;
+  }
+  return area;
 }
