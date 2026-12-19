@@ -156,10 +156,11 @@ describe("decorations travel with a reordered category", () => {
   it("computes CAGR from the columns the author named, not the slots they vacated", () => {
     const scene = buildChart(cfg({ categorySort: "descending", data, decorations: { cagr: { from: 0, to: 2 } } }));
     // Categories 0 and 2 are Small (10) and Mid (50). Descending puts Mid before
-    // Small, and the arrow reads left-to-right, so the rate is 50 → 10 over one
-    // period. Reading slots 0 and 2 instead gave the rate between Big and Small.
+    // Small, but the arrow keeps the direction it was authored with — Small to
+    // Mid, 10 → 50 over one period — wherever the sort stands them. Reading slots
+    // 0 and 2 instead gave the rate between Big and Small.
     const label = (scene.nodes as TextNode[]).find((n) => n.name === "cagr-label")!;
-    expect(label.text).toBe("-80.0% p.a.");
+    expect(label.text).toBe("+400.0% p.a.");
   });
 
   it("moves a Pareto chart's callout with the ranked bar", () => {

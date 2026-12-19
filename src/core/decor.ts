@@ -195,9 +195,11 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
   // --- CAGR arrow: diagonal arrow between two column tops with "+x.x% p.a." ---
   const cagrPair = decor.cagr ? clampPair(decor.cagr, a) : null;
   if (decor.cagr && cagrPair && anchorsDiffer(a, cagrPair.first, cagrPair.last)) {
-    // A rate over n periods is the same read either way round (the reverse pair is
-    // n negative and a reciprocal ratio), so the arrow always runs forward in time.
-    const { first: from, last: to } = cagrPair;
+    // The pair arrives oriented (`cleanDecorations` puts an authored reverse pair
+    // the right way round, and a category sort moves both ends without swapping
+    // them), so it is read as it stands: the arrow runs from the start of the
+    // period to its end, wherever each now sits on the axis.
+    const { from, to } = cagrPair;
     // Per-series CAGR when requested (think-cell computes on totals by default).
     const si = decor.cagr.series;
     const sVals = si != null ? cfg.data.series[si]?.values : undefined;
@@ -207,7 +209,9 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     // categories where they say so — plain years (2018, 2020, 2025) or, on a line
     // chart that spaces its dates by time, the elapsed time. Anywhere else the
     // categories are steps and n is how many of them lie between the two.
-    const periods = yearsBetween(cfg.data.categories, from, to, cfg.kind === "line") ?? to - from;
+    const periods =
+      yearsBetween(cfg.data.categories, cagrPair.first, cagrPair.last, cfg.kind === "line") ??
+      cagrPair.last - cagrPair.first;
     const rate = cagr(vFrom, vTo, periods);
     // Where each end is anchored, and whether it stands on a measurement — see
     // `cagrEnd`, which carries the reasons for both.

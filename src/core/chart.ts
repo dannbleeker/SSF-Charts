@@ -396,6 +396,15 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
     out ??= { ...decor } as Record<string, unknown>;
     delete out.valueLine;
   }
+  // A CAGR pair reads left to right however it was written (the reverse pair is
+  // the same rate), and it is put that way round HERE, before any category sort,
+  // so the sort can move its ends without turning the growth into a decline.
+  const cg: unknown = (out ?? decor).cagr;
+  if (cg && typeof cg === "object" && Number((cg as { from: unknown }).from) > Number((cg as { to: unknown }).to)) {
+    const c = cg as { from: number; to: number };
+    out ??= { ...decor } as Record<string, unknown>;
+    out.cagr = { ...c, from: c.to, to: c.from };
+  }
   return (out as Partial<Decorations> | undefined) ?? decor;
 }
 
@@ -729,6 +738,13 @@ function positionMap(order: number[]): (i: number) => number {
 function remapDecorations<T extends Partial<Decorations> | undefined>(decor: T, order: number[]): T {
   if (!decor) return decor;
   const at = positionMap(order);
+  // A band is a span, so its ends are put back in order. An arrow is a reading,
+  // not a span: `from -> to` is the direction the number went, and re-sorting the
+  // moved ends turned "2022 -> 2025" into "2025 -> 2022" whenever the sort
+  // reversed the two (a descending sort printed +60% as -38%). Arrows keep the
+  // orientation they were authored with; only where they stand is ordered, and
+  // the layout does that itself.
+  const moved = <T extends { from: number; to: number }>(p: T): T => ({ ...p, from: at(p.from), to: at(p.to) });
   const pair = <T extends { from: number; to: number }>(p: T): T => {
     const [from, to] = [at(p.from), at(p.to)].sort((a, b) => a - b);
     return { ...p, from, to };
@@ -736,8 +752,8 @@ function remapDecorations<T extends Partial<Decorations> | undefined>(decor: T, 
   return {
     ...decor,
     ...(decor.callouts ? { callouts: decor.callouts.map((c) => ({ ...c, category: at(c.category) })) } : {}),
-    ...(decor.cagr ? { cagr: pair(decor.cagr) } : {}),
-    ...(decor.difference ? { difference: pair(decor.difference) } : {}),
+    ...(decor.cagr ? { cagr: moved(decor.cagr) } : {}),
+    ...(decor.difference ? { difference: moved(decor.difference) } : {}),
     ...(decor.bands ? { bands: decor.bands.map((b) => (b.axis === "x" ? pair(b) : b)) } : {}),
   };
 }
