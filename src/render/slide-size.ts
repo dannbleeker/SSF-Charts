@@ -160,6 +160,59 @@ async function readPageSetupSize(): Promise<{ width: number; height: number } | 
 }
 
 /**
+ * Rung 2 on its own: export the first slide and read the size it declares.
+ *
+ * On its own budget (`SLIDE_EXPORT_TIMEOUT_MS` says why), and not again while an
+ * export it gave up on has not answered. `null` when the host cannot, will not,
+ * or has not answered in time; a late answer is kept for a later call.
+ *
+ * Its own function because two callers ask it: the ladder, and the cache of a
+ * host below PowerPointApi 1.10, which has no cheap rung to re-ask.
+ */
+async function readExportedSize(rungStarted: number): Promise<SlideSize | null> {
+  if (!supports("1.8") || slideExportHung) return null;
+  const exporting = ppRun(async (context) => {
+    const slide = context.presentation.slides.getItemAt(0);
+    const out = (slide as unknown as { exportAsBase64(): { value: string } }).exportAsBase64();
+    await context.sync();
+    return out.value;
+  });
+  try {
+    // Quiet: the ladder goes on without it, and a late answer is used below.
+    const what = "exporting the first slide to read the slide size";
+    const base64 = await withTimeout(exporting, SLIDE_EXPORT_TIMEOUT_MS, what, undefined, true);
+    return base64 ? await slideSizeFromPptxBase64(base64) : null;
+  } catch (err) {
+    // An empty deck, or a host that will not export: try the next rung. One
+    // that has not answered is not asked again until it does (see
+    // `slideExportHung`).
+    if (isTimeout(err)) {
+      slideExportHung = true;
+      trace("host", "the slide export has not answered — not asked again until it does", {
+        ms: Date.now() - rungStarted,
+      });
+      const askedIn = slideSizeGeneration;
+      lateSlideExport = exporting.then(
+        async (late) => {
+          const got = late ? await slideSizeFromPptxBase64(late) : null;
+          if (askedIn !== slideSizeGeneration) return; // the cache was dropped since
+          // Over a fallback only: a measurement taken since stands.
+          if (got && !(cachedSlideSize && AUTHORITATIVE_SIZE_SOURCES.has(cachedSlideSize.source))) {
+            cachedSlideSize = got;
+            trace("host", "slide size read", { ...got, late: true, ms: Date.now() - rungStarted });
+          }
+          slideExportHung = false;
+        },
+        () => {
+          if (askedIn === slideSizeGeneration) slideExportHung = false;
+        },
+      );
+    }
+    return null;
+  }
+}
+
+/**
  * The presentation's slide dimensions, in points.
  *
  * This add-in spent its life assuming them. `placeChart` still says why that
@@ -228,7 +281,20 @@ export async function slideSize(opts: { refresh?: boolean } = {}): Promise<Slide
   if (!opts.refresh && cachedSlideSize && AUTHORITATIVE_SIZE_SOURCES.has(cachedSlideSize.source)) {
     const kept = cachedSlideSize;
     const live = await readPageSetupSize();
-    if (!live) return kept;
+    if (!live) {
+      // BELOW POWERPOINTAPI 1.10 THERE IS NO CHEAP RUNG TO RE-ASK, and an export-read size
+      // would otherwise stand for the whole session: Design > Slide Size to 4:3 left every
+      // later chart placed at 960-wide geometry, 177pt past the new edge. A host that read
+      // its size by export reads it by export again, bounded like the first time (about
+      // 280ms, on the insert path only), and keeps the last good size if the export fails.
+      if (kept.source !== "exportedSlide") return kept;
+      const again = await readExportedSize(Date.now());
+      if (!again) return kept;
+      cachedSlideSize = again;
+      if (again.width !== kept.width || again.height !== kept.height)
+        trace("host", "slide size changed since it was read", { was: kept, now: again });
+      return again;
+    }
     cachedSlideSize = { ...live, source: "pageSetup" };
     // Said only when it MOVED. Every insert asks, so a line per answer would
     // bury the one the archive can use: that a deck was resized mid-session.
@@ -272,48 +338,11 @@ export async function slideSize(opts: { refresh?: boolean } = {}): Promise<Slide
   // Rung 2 — export one slide and read what it declares. On its own budget
   // (`SLIDE_EXPORT_TIMEOUT_MS` says why), and not again while an export it
   // gave up on has not answered.
-  if (supports("1.8") && !slideExportHung) {
-    const exporting = ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemAt(0);
-      const out = (slide as unknown as { exportAsBase64(): { value: string } }).exportAsBase64();
-      await context.sync();
-      return out.value;
-    });
-    try {
-      // Quiet: the ladder goes on without it, and a late answer is used below.
-      const what = "exporting the first slide to read the slide size";
-      const base64 = await withTimeout(exporting, SLIDE_EXPORT_TIMEOUT_MS, what, undefined, true);
-      const got = base64 ? await slideSizeFromPptxBase64(base64) : null;
-      if (got) {
-        cachedSlideSize = got;
-        trace("host", "slide size read", { ...cachedSlideSize, ms: took() });
-        return cachedSlideSize;
-      }
-    } catch (err) {
-      // An empty deck, or a host that will not export: try the next rung. One
-      // that has not answered is not asked again until it does (see
-      // `slideExportHung`).
-      if (isTimeout(err)) {
-        slideExportHung = true;
-        trace("host", "the slide export has not answered — not asked again until it does", { ms: took() });
-        const askedIn = slideSizeGeneration;
-        lateSlideExport = exporting.then(
-          async (late) => {
-            const got = late ? await slideSizeFromPptxBase64(late) : null;
-            if (askedIn !== slideSizeGeneration) return; // the cache was dropped since
-            // Over a fallback only: a measurement taken since stands.
-            if (got && !(cachedSlideSize && AUTHORITATIVE_SIZE_SOURCES.has(cachedSlideSize.source))) {
-              cachedSlideSize = got;
-              trace("host", "slide size read", { ...got, late: true, ms: took() });
-            }
-            slideExportHung = false;
-          },
-          () => {
-            if (askedIn === slideSizeGeneration) slideExportHung = false;
-          },
-        );
-      }
-    }
+  const exported = await readExportedSize(rungStarted);
+  if (exported) {
+    cachedSlideSize = exported;
+    trace("host", "slide size read", { ...cachedSlideSize, ms: took() });
+    return cachedSlideSize;
   }
 
   // KEEP THE FALLBACK, DO NOT PAY FOR IT TWICE. Rungs 1 and 2 have just had

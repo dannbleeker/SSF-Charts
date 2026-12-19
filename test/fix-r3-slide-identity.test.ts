@@ -136,17 +136,18 @@ describe("r1-27 — a slide-size change made while the pane is open", () => {
     expect(Date.now() - at, "waited past the slide-size budget").toBeLessThan(1_000);
   });
 
-  it("does not re-export the slide for a measurement it already holds", async () => {
-    // Falling through to rung 2 on every call would charge a whole-file round
-    // trip per insert. With rung 1 unavailable the exported reading stands.
+  it("re-exports the slide once per call when rung 1 cannot answer, so a resize is seen", async () => {
+    // Below PowerPointApi 1.10 there is no cheap rung to re-ask, and an export-read size that
+    // stood for the session put every chart past the edge of a deck changed to 4:3 (or back).
+    // One export per call, on the insert path only; the old size stands if it fails.
     installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
     hostSlideSize.cx = 9144000;
     expect((await slideSize()).source).toBe("exportedSlide");
     hostSlideSize.cx = 12192000;
-    const before = trips.syncs;
+    const before = trips.slideExports;
     const again = await slideSize();
-    expect(again.width, "re-exported the slide instead of keeping what it held").toBe(720);
-    expect(trips.syncs - before, "synced although rung 1 cannot answer on this host").toBe(0);
+    expect(again.width, "kept the size read before the deck was resized").toBe(960);
+    expect(trips.slideExports - before, "more than one export for one call").toBe(1);
   });
 
   it("upgrades an exported reading as soon as the direct read can answer", async () => {

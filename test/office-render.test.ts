@@ -5550,7 +5550,8 @@ describe("reading the presentation's slide size", () => {
           width: 720,
           source: "exportedSlide",
         });
-        expect(trips.slideExports).toBe(1);
+        // The late export is counted once; this call re-measured an export-read size (one more).
+        expect(trips.slideExports).toBe(2);
         expect(heard, "a best-effort read that answered late was reported as an error").toEqual([]);
       } finally {
         hostSlideSize.cx = 12192000;
