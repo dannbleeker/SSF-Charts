@@ -957,7 +957,10 @@ function scatterFrame(
   const roomForLegend = cfg.height - titleH - 6 - fs * 1.6 - footnoteH(cfg, style, decor) - MIN_PLOT;
   const showGroupLegend = !colorScale && legendWant > 0 ? legendWant <= roomForLegend : true;
   const legendH = showGroupLegend ? legendWant : 0;
-  const chromeTop = titleH + 6 + legendH;
+  // The top y tick sits ON the plot's top edge and its label is centred there, so
+  // its ink reaches 0.4 of the font above it: past the top of an untitled chart
+  // once the font outgrows the 6pt margin (5.5pt at 32pt). Never less than that.
+  const chromeTop = Math.max(titleH + 6 + legendH, fs * 0.4);
   // Marginal gutters, in font-size units like the heatmap's already-shipped
   // marginal totals, so they scale with the style instead of being a magic 34.
   const GUT = fs * 3.4;
