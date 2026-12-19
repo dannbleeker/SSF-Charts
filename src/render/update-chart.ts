@@ -396,8 +396,9 @@ function overlapVerdict(
  * NOTHING ELSE ON THE SHAPES CAN SAY SO. The parts carry no tag of their own, and
  * the copy's anchor tag is a verbatim copy of the original's — fingerprint,
  * origin and all. The only evidence is that a SECOND shape on the slide names the
- * same ids, so that is what is read: the parts tag of every top-level shape that
- * is not one of the chart's own parts, two syncs for the whole batch and none at
+ * same ids, so that is what is read: the parts tag of EVERY top-level shape on the
+ * slide (a chart is never compared with itself, and no list exempts a shape: a
+ * list is what a hostile deck controls), two syncs for the whole batch and none at
  * all when no chart in it has a parts list (a grouped chart has none, and is not
  * exposed — its members are read off the group).
  *
@@ -444,26 +445,27 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
     for (const { slideId, shapes } of reads) {
       const items = loadedItems(shapes);
       if (!items) continue;
-      // A chart's own parts are never the claimant: the question is who ELSE
-      // names them.
-      const ours = new Set(bySlide.get(slideId)!.flatMap((e) => e.it.target.partIds ?? []));
+      // EVERY shape on the slide has its parts tag read, whatever any list says.
+      // This used to skip the shapes the updated charts' lists NAMED (they were
+      // "ours"), and a list is the one thing a hostile deck controls: naming
+      // victim B's anchor id kept B's tag from being read, `overlapVerdict`
+      // never ran, and B's parts were deleted. The loop below skips a chart
+      // against ITSELF (`id === own`), which is the only exemption there is.
+      const listedBy = new Set(bySlide.get(slideId)!.flatMap((e) => e.it.target.partIds ?? []));
       for (const shape of items) {
         const id = loadedValue(() => shape.id);
         if (typeof id !== "string") continue;
-        // A listed id that is ITSELF a chart's anchor (it carries a config tag)
-        // is another chart, never this chart's part: see `anchors` below.
-        if (ours.has(id)) {
-          if (!isPlaceholderShape(shape)) {
-            const config = shape.tags.getItemOrNullObject(CHART_TAG);
-            config.load("value");
-            askedAnchor.push({ slideId, id, config });
-          }
-          continue;
-        }
         // Not a placeholder's: see `isPlaceholderShape`. One on the slide
         // rejected this sync, the catch below answered "nobody else names these
         // parts", and an edit of a Ctrl+D copy wrote over the original.
         if (isPlaceholderShape(shape)) continue;
+        // A listed id that is ITSELF a chart's anchor (it carries a config tag)
+        // is another chart, never this chart's part: see `anchors` below.
+        if (listedBy.has(id)) {
+          const config = shape.tags.getItemOrNullObject(CHART_TAG);
+          config.load("value");
+          askedAnchor.push({ slideId, id, config });
+        }
         const parts = shape.tags.getItemOrNullObject(CHART_PARTS_TAG);
         parts.load("value");
         asked.push({ slideId, id, parts });
