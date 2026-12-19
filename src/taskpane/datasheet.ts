@@ -2369,7 +2369,7 @@ export function mountDatasheet(
     reportRowFlips(was, model.cells, onStructure);
     render();
     onChange(model);
-    if (cut) onNote(...(budget ? blockNote(grid) : cutNote(grid)));
+    if (cut) onNote(...(budget ? blockNote(grid, !!sheetWindow(model.cells)) : cutNote(grid)));
     // SAID, not just done. The pane read the user's numbers in a convention it
     // inferred, and rewrote their cells to match — that is a judgement about
     // their data and it has to be visible. The count is what makes it checkable:

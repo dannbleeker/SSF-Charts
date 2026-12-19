@@ -192,11 +192,21 @@ export function fitBlockToBudget(grid: string[][], ri: number, ci: number, cells
   return grid.slice(0, rows).map((r) => (r.length > cols ? r.slice(0, cols) : r));
 }
 
-/** The note for a block the budget cut: how much of it went in. */
-export function blockNote(grid: string[][]): SheetNote {
+/**
+ * The note for a block the budget cut: how much of it went in. On a windowed sheet the budget is not what stopped
+ * it (the sheet is already past it): the block was cut at the sheet's own extent, because it cannot grow while
+ * only part of the chart is shown.
+ */
+export function blockNote(grid: string[][], windowed = false): SheetNote {
+  const cols = grid.reduce((w, r) => Math.max(w, r.length), 0);
+  if (windowed)
+    return [
+      "Pasted the first {rows} rows and {cols} columns; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.",
+      { rows: grid.length, cols },
+    ];
   return [
     "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
-    { rows: grid.length, cols: grid.reduce((w, r) => Math.max(w, r.length), 0), maxCells: cellBudget() },
+    { rows: grid.length, cols, maxCells: cellBudget() },
   ];
 }
 
