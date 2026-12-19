@@ -384,3 +384,28 @@ export function wreckageOf(err: unknown): UpdateWreckage | undefined {
   const w = (err as Record<string, unknown>)[WRECKAGE_KEY];
   return w && typeof w === "object" ? (w as UpdateWreckage) : undefined;
 }
+
+/**
+ * Whether the last Insert drew a chart it could neither NAME nor TAG.
+ *
+ * `insertSceneIntoSlide` answers `null` when the host will not say where the new shape landed (no id
+ * to hand back), and that one answer covers two charts the pane has to tell apart. If the config tag
+ * landed, the chart is on the slide and can be selected and edited; "Done." is true. If it did not,
+ * the chart is on the slide and is not an SSF chart, and with no id the settle has nothing to write
+ * the tag onto. A target carries `lost` for that; `null` cannot, so the renderer says it here, the
+ * way `slidesWithALostChart` says its fact: one pane, one host, one operation at a time, read once
+ * by the caller straight after the insert returns and reset by the next insert.
+ */
+let unnamedAndUntagged = false;
+
+/** Record what the Insert now ending could say about a chart it returned no target for. */
+export function noteUnnamedInsert(untagged: boolean): void {
+  unnamedAndUntagged = untagged;
+}
+
+/** Whether the Insert that just returned `null` left a chart on the slide that carries no config. Reads once. */
+export function takeUnnamedUntaggedInsert(): boolean {
+  const was = unnamedAndUntagged;
+  unnamedAndUntagged = false;
+  return was;
+}

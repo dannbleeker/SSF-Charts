@@ -11,6 +11,7 @@ import {
   isStopped,
   isStopRequested,
   slideSize,
+  takeUnnamedUntaggedInsert,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { errorLine, t } from "./i18n";
@@ -134,7 +135,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       out.landed++;
       // Drawn, and not an SSF chart: the single insert says so in red, and this
       // counted it as landed and said nothing. See `batchClauses`.
-      if (inserted?.lost) out.uneditable++;
+      if (inserted?.lost || (!inserted && takeUnnamedUntaggedInsert())) out.uneditable++;
       else if (inserted?.partsUnlisted) out.unlisted = (out.unlisted ?? 0) + 1;
       if (!slideId) out.crowded++;
       // A warn WITH a png is the rescue succeeding, not failing — see the same

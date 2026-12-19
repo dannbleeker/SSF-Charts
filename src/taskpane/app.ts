@@ -27,6 +27,7 @@ import {
   requestStop,
   warmCustomXmlSurface,
   wantsAutoPicture,
+  takeUnnamedUntaggedInsert,
 } from "../render/powerpoint";
 import { createGuard, keepDisabled, phaseNote } from "./action-guard";
 import { applyTypeFilter, renderGallery, applyConfig } from "./apply-config";
@@ -369,7 +370,7 @@ async function runInsert(asNew: boolean, updating = false) {
    * CHOSEN BELOW, POSTED ONCE, so a setback can lead it. `undefined` is an ordinary insert with
    * nothing to report. See `insertOutcome`.
    */
-  const outcome = insertOutcome(inserted, warn, at);
+  const outcome = insertOutcome(inserted, warn, at, !inserted && takeUnnamedUntaggedInsert());
   /**
    * SETBACK FIRST, and RED whenever there is one.
    *
@@ -403,8 +404,11 @@ function insertOutcome(
   inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>,
   warn: string | undefined,
   at: Placed,
+  unnamedAndUntagged: boolean,
 ): { text: string; status: "ok" | "err" } | undefined {
-  if (inserted?.lost === "no-config")
+  // No id was read back, and no config either: on the slide and not an SSF chart, which a target
+  // would have said by `lost`. A chart that is tagged and merely unnamed has nothing to report.
+  if (inserted?.lost === "no-config" || unnamedAndUntagged)
     return {
       text:
         "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open " +

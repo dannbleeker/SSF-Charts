@@ -96,6 +96,7 @@ export {
   shapesDrawnOn,
   hostFrictionCounts,
   wreckageOf,
+  takeUnnamedUntaggedInsert,
 } from "./run-state";
 export type { UpdateWreckage } from "./run-state";
 export {

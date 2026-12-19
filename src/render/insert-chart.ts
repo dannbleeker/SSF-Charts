@@ -6,7 +6,8 @@ import { trace, traceAbout } from "../core/trace";
 import { sceneFingerprint } from "../core/scene-diff";
 import { loadedItems, loadedValue } from "./office-proxy-read";
 import type { EditTarget, InsertOptions, InsertPhase, SlideThunk } from "./render-types";
-import { drawKey } from "./run-state";
+import { drawKey, noteUnnamedInsert } from "./run-state";
+import { explainUnnamedInsert } from "./unnamed-insert";
 import { ppRun, step } from "./host-run";
 import {
   addSlides,
@@ -33,6 +34,7 @@ export async function insertSceneIntoSlide(
   onPhase?: (phase: InsertPhase, detail?: string) => void,
 ): Promise<EditTarget | null> {
   assertDrawable(scene);
+  noteUnnamedInsert(false);
   try {
     return await traceAbout(drawKey(), () => insertSceneIntoSlideInner(scene, opts, onPhase));
   } catch (err) {
@@ -384,12 +386,9 @@ async function insertSceneIntoSlideInner(
       // place, which a deck-wide search could in principle still reach. The
       // archive cannot say which of those the 27 were, because nothing
       // recorded it. Now it does.
-      trace("insert", "not queueing a settle: the chart cannot be named and placed", {
-        haveTarget: !!t,
-        haveSlideId: typeof slideId === "string",
-        shapeId: t?.id,
-        wouldHaveNeededSettle: !tagged?.tagged && !!opts.tagData,
-      });
+      // Null cannot say whether the chart on the slide carries its config, so the slide is asked and the
+      // pane reads the answer. See `unnamed-insert.ts`.
+      await explainUnnamedInsert({ target: t, slideId, tagged: tagged?.tagged, opts, before });
       return null;
     }
     if (!tagged?.tagged && opts.tagData) untagged.push({ key: t.id, slideId, tagData: opts.tagData, shapeId: t.id });

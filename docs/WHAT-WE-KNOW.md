@@ -385,6 +385,19 @@ we did not write can carry any tag. The guards, in the order they act
   the error says "Up to N shapes from the failed draw remain on the slide" (the pane's Update
   note does too, from `UpdateWreckage.unidentified`). A failure whose ids were never read back
   costs one slide read; `office-render.test.ts` carries the sync index it moved.
+- **An Insert that returns `null` has a chart on the slide, and the pane says which kind.** When
+  the host will not read where the new shape landed (`refuseIdLeftTopLoads` 2 in the fake: the
+  read inside the tag sync and the read-back after it) there is no id to name the chart by, and
+  `insertSceneIntoSlide` returns `null`; the pane printed "Done." (green) either way. That is true
+  when the config tag landed (the chart can be selected and edited; `tagged` cannot say, because
+  the write can land on a later sync than the one it was queued in) and false when it did not: the
+  chart is not an SSF chart, and with no id the settle has nothing to write the tag onto. The
+  renderer now asks the slide (`unnamed-insert.ts`: the shapes it gained since the draw, and
+  whether any carries `POWERCHART_CONFIG`) and records only a clear "none does"
+  (`takeUnnamedUntaggedInsert`); the pane's Insert and the batch insert then say the chart "would
+  not save its settings" exactly as they do for a target marked `lost`. A listing or tag read the
+  host will not answer claims nothing. Module state, not a field, because `null` has nowhere to
+  carry it; reset by every Insert.
 - **A stored config is sized before it is built.** `assertBuildable` (in
   `scene-limit.ts`) asks an estimator about a config read out of a deck before
   `buildChart`, at every site that builds one (`buildStoredScene`: frame-origin,
