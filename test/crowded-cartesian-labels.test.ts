@@ -213,7 +213,9 @@ describe("a scatter's point labels over its axis numbers", () => {
     // slot a later label wanted and can equally free one. Two either way.
     for (const [kind, floor] of [
       ["scatter", 260],
-      ["bubble", 260],
+      // 250, from 260, with the bubble axes padded by the largest bubble: the
+      // plot a bubble chart draws in is smaller, so a few more labels give way.
+      ["bubble", 250],
     ] as const) {
       let drawn = 0;
       for (const [w, h] of FRAMES)
@@ -244,7 +246,11 @@ describe("a scatter's point labels over its axis numbers", () => {
         [480, 300],
         [960, 540],
       ]) {
-        expect(textsOf(plain(kind, w, h, 10), /^[xy]-axis$/).length, `${kind} ${w}x${h} lost a tick number`).toBe(11);
+        // The padded bubble axes print 0..80 on both axes where the scatter's
+        // print 11 numbers: ten here, none of them dropped.
+        expect(textsOf(plain(kind, w, h, 10), /^[xy]-axis$/).length, `${kind} ${w}x${h} lost a tick number`).toBe(
+          kind === "bubble" ? 10 : 11,
+        );
       }
     }
   });

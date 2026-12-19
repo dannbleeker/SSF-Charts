@@ -501,13 +501,16 @@ describe("scatter overlap relief (scatter.spread)", () => {
     const d = [0, 1, 2, 3, 4].map((i) => at(c, i).cy - at(pile(), i).cy);
     // The middle of a symmetric pile has no reason to move; the ends move most.
     expect(Math.abs(d[2])).toBeLessThan(0.01);
-    expect(Math.abs(d[0])).toBeGreaterThan(Math.abs(d[1]));
+    // Both ends can sit at the disclosed cap: the cap is in data units, and the
+    // bubble axes are padded by the largest bubble, so a unit is fewer points.
+    expect(Math.abs(d[0])).toBeGreaterThanOrEqual(Math.abs(d[1]));
     expect(d[0]).toBeCloseTo(-d[4], 6);
     expect(d[1]).toBeCloseTo(-d[3], 6);
     // Overlap is genuinely reduced: adjacent markers end further apart than the
     // 1pt of y they started with.
-    const gapBefore = Math.abs(at(pile(), 0).cy - at(pile(), 1).cy);
-    const gapAfter = Math.abs(at(c, 0).cy - at(c, 1).cy);
+    // (Neighbours 1 and 2: the two ends share the cap, see above.)
+    const gapBefore = Math.abs(at(pile(), 1).cy - at(pile(), 2).cy);
+    const gapAfter = Math.abs(at(c, 1).cy - at(c, 2).cy);
     expect(gapAfter).toBeGreaterThan(gapBefore);
   });
 

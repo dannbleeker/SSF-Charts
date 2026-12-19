@@ -76,12 +76,15 @@ export function spreadCap(cfg: ChartConfig): { axis: "x" | "y"; limit: number } 
  * points' coordinates plus the decorations that must stay on-plot (partition
  * lines, a quadrant crossing, axis bands). Shared by the layout and spreadCap.
  *
+ * `pad` widens both ends by that many data units: the room a bubble needs so
+ * that its centre can stand exactly on its value (see `bubbleClearFrame`).
+ *
  * The domain follows the DATA and is NOT anchored to zero — a scatter is read by
  * point position, not by length-from-zero the way a bar chart is, so forcing a
  * zero baseline (as this once did) collapsed a tight cluster like x∈[1000,1050]
  * into a sliver.
  */
-export function scatterDomain(cfg: ChartConfig, axis: "x" | "y"): [number, number] {
+export function scatterDomain(cfg: ChartConfig, axis: "x" | "y", pad = 0): [number, number] {
   const xs = findRow(cfg, /^x$/i)?.values ?? [];
   const ys = findRow(cfg, /^y$/i)?.values ?? [];
   // Only points carrying BOTH coordinates are plotted; a half-specified point
@@ -104,11 +107,11 @@ export function scatterDomain(cfg: ChartConfig, axis: "x" | "y"): [number, numbe
   let lo = Math.min(...all);
   let hi = Math.max(...all);
   if (lo === hi) {
-    const pad = Math.abs(lo) > 1e-9 ? Math.abs(lo) * 0.1 : 1;
-    lo -= pad;
-    hi += pad;
+    const flat = Math.abs(lo) > 1e-9 ? Math.abs(lo) * 0.1 : 1;
+    lo -= flat;
+    hi += flat;
   }
-  return [lo, hi];
+  return [lo - pad, hi + pad];
 }
 
 /** Width of the continuous-color gradient bar; the group legend clears it. */
@@ -886,6 +889,7 @@ function scatterFrame(
   decor: Decorations,
   pts: readonly ScatterPoint[],
   colorScale: ColorScale | null,
+  pad: { x: number; y: number } = { x: 0, y: 0 },
 ): ScatterFrame {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
@@ -896,8 +900,8 @@ function scatterFrame(
   // Asked HERE, before the plot, because the y axis's gutter is sized from the
   // labels these ticks print: `scatterDomain` reads the config alone, so the ticks
   // are known before any plot is.
-  const xTicks = niceTicks(...scatterDomain(cfg, "x"), 5, tickStepFloor(cfg.numberFormat));
-  const yTicks = niceTicks(...scatterDomain(cfg, "y"), 5, tickStepFloor(cfg.numberFormat));
+  const xTicks = niceTicks(...scatterDomain(cfg, "x", pad.x), 5, tickStepFloor(cfg.numberFormat));
+  const yTicks = niceTicks(...scatterDomain(cfg, "y", pad.y), 5, tickStepFloor(cfg.numberFormat));
   const xFmt = resolveAxisFormat(xTicks, cfg.numberFormat);
   const yFmt = resolveAxisFormat(yTicks, cfg.numberFormat);
   const axisW = yAxisColumn(yTicks, yFmt, fs, cfg.width);
@@ -1858,11 +1862,41 @@ function settleTrendStats(nodes: SceneNode[], plot: PlotRect, fs: number): void 
   stat.y = room ?? from;
 }
 
+/**
+ * The frame, with both axes widened by the largest bubble.
+ *
+ * `markerPlacement` holds every mark inside the chart, so a big bubble whose
+ * centre stood near the edge of the plot was pulled inward - and a point pulled
+ * off its value is a lie: Y=20 was drawn above Y=23. The radius is a length on
+ * the page and the axis is in data units, so the plot is laid out once to learn
+ * the radius, and again over a domain widened by it (`pad = r * span / (len -
+ * 2r)` puts the extreme centre exactly r in from the edge). The clamp stays as
+ * the last resort for a frame too small to pay for it.
+ */
+function bubbleClearFrame(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  pts: readonly ScatterPoint[],
+  enc: PointEncoding,
+): ScatterFrame {
+  const first = scatterFrame(cfg, style, decor, pts, enc.colorScale);
+  if (cfg.kind !== "bubble" || !pts.some((p) => p.size != null)) return first;
+  const bubbles = bubbleScale(cfg, pts, first.plot);
+  const e = Math.max(0, ...pts.map((p) => markerExtent(enc.markerFor(p.group), bubbles.radius(p))));
+  const padFor = (axis: "x" | "y", len: number) => {
+    const [lo, hi] = scatterDomain(cfg, axis);
+    return len > 4 * e ? (e * (hi - lo)) / (len - 2 * e) : 0;
+  };
+  const pad = { x: padFor("x", first.plot.w), y: padFor("y", first.plot.h) };
+  return pad.x > 0 || pad.y > 0 ? scatterFrame(cfg, style, decor, pts, enc.colorScale, pad) : first;
+}
+
 export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const fs = style.fontSize;
   const { pts, xLines, yLines, wantTrend } = readScatterPoints(cfg);
   const enc = pointEncoding(cfg, pts);
-  const frame = scatterFrame(cfg, style, decor, pts, enc.colorScale);
+  const frame = bubbleClearFrame(cfg, style, decor, pts, enc);
   const { plot, xAxis, yAxis } = frame;
 
   const nodes: SceneNode[] = [];
