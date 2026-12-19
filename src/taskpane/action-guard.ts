@@ -2,7 +2,7 @@ import type { InsertPhase } from "../render/powerpoint";
 import { trace } from "../core/trace";
 import { errorText, isStopped, isStopRequested, resetStop } from "../render/powerpoint";
 import { hostWorkFinished, hostWorkStarted } from "./selection-watch";
-import { t } from "./i18n";
+import { errorLine, t } from "./i18n";
 import { note, setProgress, settledNotes, showStop, startElapsed, stopElapsed } from "./status";
 import { stopNote } from "./write-turn";
 
@@ -177,7 +177,7 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           // errorText, not err.message: a RichApi.Error's message is generic
           // ("An internal error has occurred") and the useful part is in code
           // and debugInfo, which String(err) throws away.
-          note("Failed: {error}", "err", { error: errorText(err) });
+          note("Failed: {error}", "err", { error: errorLine(err) });
         }
       } finally {
         actionsInFlight = Math.max(0, actionsInFlight - 1);

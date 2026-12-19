@@ -12,7 +12,7 @@ import {
   slideSize,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
-import { t } from "./i18n";
+import { errorLine, t } from "./i18n";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
 /**
@@ -136,8 +136,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       else if (pic.warn) out.rescued++;
     } catch (err) {
       if (isStopped(err)) throw err;
-      const why = errorText(err);
-      trace("pane", "a batch chart was skipped", { chart: i + 1, why, slideAdded });
+      const why = errorLine(err);
+      trace("pane", "a batch chart was skipped", { chart: i + 1, why: errorText(err), slideAdded });
       out.skipped.push({ n: i + 1, title: typeof c?.title === "string" ? c.title : "", why });
       if (slideAdded) out.stranded++;
     }

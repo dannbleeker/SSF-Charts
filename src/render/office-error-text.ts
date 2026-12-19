@@ -127,13 +127,31 @@ export function stepOf(err: unknown): string | undefined {
 }
 
 /**
+ * What the pane says when something was thrown that carries no message and no code.
+ * It is English here because this file knows nothing of the pane; the pane's own
+ * catalogue holds the same text under this key and translates it (`errorLine`).
+ */
+export const NO_ERROR_DETAIL = "The action failed, and the host gave no reason.";
+
+/** The message of a thrown value, or undefined when it has none worth printing. */
+function messageOf(err: object, message: unknown): string | undefined {
+  if (typeof message === "string" && message.trim() !== "") return message;
+  if (err instanceof Error) return undefined;
+  const text = String(err);
+  return text.trim() === "" || text === "[object Object]" ? undefined : text;
+}
+
+/**
  * Everything an Office.js error knows. A RichApi.Error's `message` is usually
  * generic ("An internal error has occurred"); the useful part — the failing
  * command and why — lives in `code` and `debugInfo`, which a plain String(err)
  * silently drops.
  */
 export function errorText(err: unknown): string {
-  if (!err || typeof err !== "object") return String(err);
+  // Nothing thrown that says anything: `throw undefined`, `throw ""`. String(err) printed
+  // "undefined" or an empty line after "Failed: ".
+  if (err === undefined || err === null) return NO_ERROR_DETAIL;
+  if (typeof err !== "object") return String(err).trim() === "" ? NO_ERROR_DETAIL : String(err);
   // A CHUNK THE SERVER NO LONGER HAS, said as a sentence and nothing else.
   //
   // Handled at the funnel rather than at each call site, so the pane, the round
@@ -148,8 +166,13 @@ export function errorText(err: unknown): string {
   if (isStaleBuild(err)) {
     return err instanceof StaleBuildError ? err.message : new StaleBuildError("one of its parts", err).message;
   }
-  const e = err as { message?: string; code?: string; debugInfo?: unknown };
-  const bits = [e.message ?? String(err)];
+  const e = err as { message?: unknown; code?: string; debugInfo?: unknown };
+  // The words the error carries, if it carries any. `Error("")`, `{}` and `{ code }` have
+  // none, and used to print an empty line or "[object Object]".
+  const head = messageOf(err, e.message);
+  const bits = head ? [head] : [];
+  // No words and no code to fall back on: say so in a sentence, ahead of whatever else is known.
+  if (!head && !e.code) bits.push(NO_ERROR_DETAIL);
   // The phase the add-in was in, when a `step` recorded one. Office.js says
   // what it refused; this says what we were doing — and a report with only the
   // first half is what made three real-host failures take a session to place.

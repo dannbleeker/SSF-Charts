@@ -39,7 +39,7 @@ import { wireElementPreviews } from "./elements-ui";
 import { wireAgendaPreview } from "./agenda-ui";
 import { doExplode } from "./explode";
 import { CONFIG_HASH, wireExportIo } from "./export-io";
-import { localizePane, t } from "./i18n";
+import { errorLine, localizePane, t } from "./i18n";
 import { updateGroupCounts, renderOptions } from "./options-panel";
 import { wireActionsMenu, wireSizeInputs, wireTabs, wireTitleInput } from "./pane-chrome";
 import { currentConfig, state, styleSources } from "./pane-state";
@@ -114,7 +114,7 @@ setAutoUpdatePush(() =>
       return;
     }
     trace("pane", "auto-update failed", { error: errorText(err) });
-    note("Auto-update failed: {error}", "err", { error: errorText(err) });
+    note("Auto-update failed: {error}", "err", { error: errorLine(err) });
   }),
 );
 wirePaneControls();
@@ -579,7 +579,7 @@ async function wireInsert() {
       } catch (err: unknown) {
         // Left hidden on purpose: a panel of dead buttons is worse than no
         // panel, and this is the note that says which happened.
-        note(errorText(err), "err");
+        note(errorLine(err), "err");
       }
     }
   } else {

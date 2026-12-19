@@ -44,6 +44,7 @@
  *  - The Testing panel (`harness-ui.ts`) and the in-host battery (`selftest.ts`):
  *    developer tools, in English by design and outside the test above.
  */
+import { errorText, NO_ERROR_DETAIL } from "../render/office-error-text";
 
 /**
  * The canonical catalogue of every translatable string — UI chrome, runtime
@@ -156,6 +157,8 @@ export const EN = {
 
   // Runtime status — {placeholder} templates (filled by t(key, params)).
   "Failed: {error}": "Failed: {error}",
+  // What `errorText` says for a throw that carries no message and no code (office-error-text.ts).
+  "The action failed, and the host gave no reason.": "The action failed, and the host gave no reason.",
   // Auto-update is the one write path with no button behind it, so a failure
   // there has no clicked control to report against. It names itself, because a
   // user who pressed nothing needs to know WHICH thing failed — and because the
@@ -388,4 +391,17 @@ export function t(key: string, params?: Record<string, string | number>): string
   let s: string = lookup(activeDict, key) ?? lookup(EN as unknown as Record<string, string>, key) ?? key;
   if (params) for (const [k, v] of Object.entries(params)) s = s.split(`{${k}}`).join(String(v));
   return s;
+}
+
+/**
+ * `errorText` for a message the person reads: the same line, with the one sentence
+ * the render layer can only write in English (`NO_ERROR_DETAIL`) put through the
+ * catalogue. Only that exact part is translated; a host's own words and the
+ * `code=` / `at=` bits are not catalogue keys and pass through as they are.
+ */
+export function errorLine(err: unknown): string {
+  return errorText(err)
+    .split(" | ")
+    .map((part) => (part === NO_ERROR_DETAIL ? t(part) : part))
+    .join(" | ");
 }
