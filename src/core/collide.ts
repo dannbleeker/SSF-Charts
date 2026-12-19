@@ -208,6 +208,14 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
       }
       clear = !settled.some(box, (s) => overlaps(box, s));
     }
+    // Not for a point label: its own flip decides it, and `tightLabelPriority` what is left.
+    if (!clear && !canFlip(node.name)) {
+      const climbed = node.y;
+      if (climbIntoGap(node, startY, Math.min(cap, node.fontSize * 5.5), settled)) {
+        box = tightBox(node);
+        clear = true;
+      } else node.y = climbed;
+    }
     // Up was blocked or spent, so try BELOW the mark — from the label's own
     // starting point, never from wherever the failed climb left it. Only for a
     // label anchored to a single point (see FLIPPABLE), and only while the
@@ -587,4 +595,41 @@ function overlapArea(a: Box, others: Box[]): number {
     if (w > 0 && h > 0) area += w * h;
   }
   return area;
+}
+
+/**
+ * A free spot ABOVE a label's starting point that the fixed climb stepped over.
+ *
+ * The climb moves 0.55 em at a time, which is blind to a gap narrower than a
+ * step plus the label: a small-multiples panel with a shared scale puts its
+ * columns' totals at the top of the plot, and the panel's own title sits above
+ * them with a gap 13 pt tall. The mean line's label (11.9 pt) fits it exactly,
+ * but the steps land on the total, then across the title, then off the canvas,
+ * and the label was left on the total in every panel (46.5 pt2).
+ *
+ * So after the stepped climb has failed, try the places a label could stop
+ * against what is already settled — flush below each obstacle above it, flush
+ * above each one beside it — nearest first, within `reach` of where it started.
+ * Sets `node.y` and returns true when one is clear and on the canvas.
+ */
+function climbIntoGap(node: TextNode, startY: number, reach: number, settled: BoxHash<Box>): boolean {
+  node.y = startY;
+  const home = tightBox(node);
+  const lift = home.y - node.y;
+  const query = { x: home.x, y: Math.max(0, home.y - reach - home.h), w: home.w, h: reach + home.h * 2 };
+  const near: Box[] = [];
+  settled.some(query, (s) => {
+    near.push(s);
+    return false;
+  });
+  const tops = [0, ...near.flatMap((o) => [o.y - home.h - AIR, o.y + o.h + AIR])]
+    .filter((t) => t >= 0 && t <= home.y && home.y - t <= reach)
+    .sort((a, b) => b - a);
+  for (const top of tops) {
+    const cand = { ...home, y: top };
+    if (settled.some(cand, (s) => overlaps(cand, s))) continue;
+    node.y = top - lift;
+    return true;
+  }
+  return false;
 }
