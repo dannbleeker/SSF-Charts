@@ -4,6 +4,7 @@ import { $ } from "./dom";
 import { namedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleFile } from "./pane-state";
 import { drawPreview, renderPreview } from "./preview";
 import { note } from "./status";
+import { checkStyleFields } from "./style-check";
 
 /**
  * The style buttons: export / import the corporate style file as JSON, and move
@@ -71,19 +72,33 @@ export function wireStyleButtons(): void {
       // `"Blues"`, the dropdown's own name for one, is the likely slip.
       if (parsed.palette !== undefined && !Array.isArray(parsed.palette))
         throw new Error('"palette" is a list of colours, like ["#1c5cab", "#7fb2e5"]');
+      // EACH FIELD ON ITS OWN. A palette of numbers, a colour that is not one and a font size
+      // of "big" or 1e9 used to be stored under "Style imported" and then reached every
+      // chart as something it could not read. The unusable ones are left out and named;
+      // a style with nothing usable in it is refused like any other bad file.
+      const { style: usable, dropped } = checkStyleFields(parsed);
+      if (dropped.length > 0 && Object.keys(usable).length === 0)
+        throw new Error(
+          dropped.join(", ") +
+            " could not be used — a palette is a list of colours, a font size a number of points (1 to 400)",
+        );
       // STORED FIRST, KEPT AFTER. Kept first, a browser that refused the write
       // (site data blocked in the Office frame, or storage full) was told in red
       // that the import failed, while every chart made for the rest of the session
       // carried the style and none after a reload did.
-      localStorage.setItem(STYLE_KEY, JSON.stringify(parsed));
-      styleSources.file = parsed;
+      localStorage.setItem(STYLE_KEY, JSON.stringify(usable));
+      styleSources.file = usable;
       // An import is an explicit act by the person at the pane, so it wins over
       // the deck's style for this session — otherwise the deck would silently
       // undo what they just did, on the very chart they are looking at. "Use deck
       // style" is the way back, which is why the flip needs no confirmation.
       styleSources.prefer = "mine";
       renderPreview();
-      note("Style imported — applied to every chart from this pane.", "ok");
+      if (dropped.length > 0)
+        note("Style imported without {keys}, which could not be used — applied to every chart from this pane.", "ok", {
+          keys: dropped.join(", "),
+        });
+      else note("Style imported — applied to every chart from this pane.", "ok");
     } catch (err) {
       note("Style import failed: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
     }

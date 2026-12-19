@@ -157,6 +157,9 @@ export const EN = {
 
   // Runtime status — {placeholder} templates (filled by t(key, params)).
   "Failed: {error}": "Failed: {error}",
+  // A style import that kept some fields and dropped others (style-ui.ts).
+  "Style imported without {keys}, which could not be used — applied to every chart from this pane.":
+    "Style imported without {keys}, which could not be used — applied to every chart from this pane.",
   // JSON import: valid JSON that is not a chart, said without the JavaScript exception (export-io.ts).
   "That list has no charts in it.": "That list has no charts in it.",
   'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.':
