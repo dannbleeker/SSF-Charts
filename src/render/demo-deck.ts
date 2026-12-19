@@ -379,6 +379,7 @@ async function addAndRenderItem(
   tooDense: boolean,
   shapeCount: number,
   layout: LayoutRef,
+  own?: { slideAdded: boolean },
 ): Promise<AddAndRenderOutcome> {
   let created = 0;
   let grouped = false;
@@ -406,6 +407,8 @@ async function addAndRenderItem(
     if (!getSlide) {
       throw new Error("PowerPoint did not add a slide for this chart — the host dropped the add and every retry.");
     }
+    // This item's own slide exists from here on: a later failure may stamp it.
+    if (own) own.slideAdded = true;
     // Slot tag first, so identity survives even a render that later stalls —
     // the blank readback can then name the missing chart, not just its position.
     // Best-effort: a host without Slide.tags (pre-1.3) silently skips.
@@ -656,13 +659,15 @@ async function runDemoDeck(
     // exactly as it does on a group — and "Explode to native shapes" turns it
     // back when the host is willing.
     const itemWithTag = { ...items[i], slotTag, pictureBase64: degradedPicture };
+    // Set by `addAndRenderItem` once THIS item's slide has landed.
+    const own = { slideAdded: false };
     try {
       // Which item of how many, on every line this draw writes. The grouping
       // pass already reports a meaningful `index` because it sees the whole
       // batch at once; the draw batches never did, so a deck run's log had to
       // be read by adjacency.
       ({ created, grouped, tagged } = await traceAbout({ item: `${i + 1}/${items.length}` }, () =>
-        addAndRenderItem(itemWithTag, tooDense, shapeCount, layout),
+        addAndRenderItem(itemWithTag, tooDense, shapeCount, layout, own),
       ));
     } catch (err) {
       // Do NOT infer from here what landed. A throw means the sync we were
@@ -672,12 +677,15 @@ async function runDemoDeck(
       // settled pass decide — it is the only reader that sees the end state.
       lastError = err;
       status = "failed";
-      // `before` is the deck size when the run started: any slide past it was
-      // added by THIS run, so stamping one cannot deface a slide the user
-      // already had. An item whose add was swallowed stamps nothing.
-      await stampLastSlide("NOT COMPLETE", "PowerPoint stopped responding while drawing this chart", before).catch(
-        () => {},
-      );
+      // Stamp only a slide this ITEM added. `before` (the deck size when the
+      // run started) cannot say so on its own: it kept the user's own slides
+      // safe, but an item whose add was lost then stamped the PREVIOUS item's
+      // finished slide, which is also past it. An item whose add never landed,
+      // or whose add call itself threw, stamps nothing.
+      if (own.slideAdded)
+        await stampLastSlide("NOT COMPLETE", "PowerPoint stopped responding while drawing this chart", before).catch(
+          () => {},
+        );
     }
     // Read before anything is awaited below: a wait for a late answer must not
     // be charged to the item as drawing time.
