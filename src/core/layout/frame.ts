@@ -420,7 +420,16 @@ export function valueScale(
   // Logarithmic axis: decade ticks; requires positive data (falls back otherwise).
   if (logScale && dataMax > 0) {
     const minPos = Math.max(dataMin > 0 ? dataMin : dataMax / 1000, 1e-12);
-    let lo10 = Math.floor(Math.log10(override?.min && override.min > 0 ? override.min : minPos));
+    const manualMin = !!(override?.min && override.min > 0);
+    let lo10 = Math.floor(Math.log10(manualMin ? (override?.min as number) : minPos));
+    // A floor AT the smallest value is a bar 0pt high: the smallest value is
+    // drawn from the floor up, so with [1, 10, 100, 1000] the 1 was a zero-height
+    // bar and its label was dropped with it. The decade of a minimum that is an
+    // exact power of ten is that minimum, so the floor goes one decade below it
+    // (a minimum between two powers already has room under it). A floor the
+    // author pinned is theirs, and stays.
+    const minLog = Math.log10(minPos);
+    if (!manualMin && dataMin > 0 && Math.abs(minLog - Math.round(minLog)) < 1e-9) lo10 = Math.round(minLog) - 1;
     // Never let the top decade fall below the bottom one: a manual scale.min set
     // above the data would give an empty tick list → undefined min → NaN toY for
     // the whole axis. Clamp to at least one decade.
@@ -434,10 +443,11 @@ export function valueScale(
     // the floor is where a bar starts, so lowering it is what makes the data
     // visible; raising the top would leave the bars on the baseline.
     if (hi10 === lo10) lo10 -= 1;
-    const ticks: number[] = [];
-    for (let e = lo10; e <= hi10; e++) ticks.push(Math.pow(10, e));
-    const min = ticks[0];
-    const max = ticks[ticks.length - 1];
+    const decades: number[] = [];
+    for (let e = lo10; e <= hi10; e++) decades.push(Math.pow(10, e));
+    const min = decades[0];
+    const max = decades[decades.length - 1];
+    const ticks = decades;
     const span = Math.log10(max) - Math.log10(min) || 1;
     const toY = (v: number) =>
       clip(frame.y + frame.h - ((Math.log10(Math.max(v, min)) - Math.log10(min)) / span) * frame.h);
