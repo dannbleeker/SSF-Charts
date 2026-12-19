@@ -744,6 +744,8 @@ export interface ChartConfig {
   labels?: {
     /** The auto-collapsed long-tail bucket in column/pie families. Default "Other". */
     other?: string;
+    /** The Pareto chart's cumulative-share line (its legend entry and end-of-line name). Default "Cumulative %". */
+    cumulative?: string;
   };
   /**
    * How to insert the chart:

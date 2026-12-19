@@ -166,7 +166,7 @@ function capText(text: unknown): unknown {
  */
 function capTexts(cfg: ChartConfig): ChartConfig {
   const top = cleanFields(cfg, ["title", "footnote", "valueAxisTitle"], capText);
-  const labels = cleanFields(top.labels, ["other"], capText);
+  const labels = cleanFields(top.labels, ["other", "cumulative"], capText);
   const numberFormat = cleanFields(top.numberFormat, ["suffix"], capText);
   const decorations = capDecorationText(top.decorations);
   if (labels === top.labels && numberFormat === top.numberFormat && decorations === top.decorations) return top;
@@ -1002,7 +1002,7 @@ function applyPareto(cfg: ChartConfig): ChartConfig {
         // colors follows the permutation, like values — Pareto's whole point is
         // that the ranked order changes, and a highlight has to travel with it.
         { ...bar, values: barVals, ...(bar.colors ? { colors: pick(bar.colors) } : {}) },
-        { name: "Cumulative %", type: "line", values: cum },
+        { name: cfg.labels?.cumulative ?? "Cumulative %", type: "line", values: cum },
       ],
       hundredPercent: pick(cfg.data.hundredPercent),
     },

@@ -572,7 +572,9 @@ count of how many of its options are currently on.
   does, instead of "0%"; a share too small even for that ("0.03%", "0.001%") gets
   decimals added until a nonzero digit shows, up to three. A true zero draws no
   slice and no label.
-- **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view).
+- **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
+  its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
+  be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
   so categories run down the left and values extend to the right. Every line
@@ -1241,7 +1243,7 @@ numbers Excel stores:
 ## Limits
 
 - **Text length** — every text on a chart (title, footnote, value-axis title,
-  category and series names, the "Other" label, callout and band text, quadrant
+  category and series names, the "Other" and "Cumulative %" labels, callout and band text, quadrant
   corners, extra legend entries, the number suffix) holds at most **2,000
   characters**. Text past that is cut and ends in `…`. Nothing a person writes
   for a slide comes near it; it exists so that a pasted document in a cell

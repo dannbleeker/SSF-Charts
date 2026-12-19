@@ -417,7 +417,9 @@ open centre.
 
 **Pareto** (`pareto: true` on a clustered/combo chart): sorts the categories by
 the (first non-line) series descending and overlays a computed "Cumulative %"
-line on a secondary axis — the 80/20 view. A `Target` or `Error` row is never the
+line on a secondary axis — the 80/20 view; a localized name for the line goes in
+`labels: { cumulative }` (the line and its axis read as percent whatever unit the bars
+carry). A `Target` or `Error` row is never the
 bar, wherever it is typed. Rewrites the chart into a combo.
 
 **Bump chart** (`kind: "line"` + `decorations.bump: true`): values are ranks
