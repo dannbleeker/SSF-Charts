@@ -1,6 +1,7 @@
 import type { SceneNode, TextNode } from "./scene";
 import { textWidth } from "./scene";
 import { BoxHash, gridCellFor } from "./grid";
+import { MIN_LABEL_FS } from "./layout/frame";
 
 /**
  * Global label de-collision pass (a lightweight take on think-cell's
@@ -406,6 +407,52 @@ export function tickLabelsUnderPointLabels(nodes: SceneNode[]): Set<SceneNode> {
     if (t.name !== "x-axis" && t.name !== "y-axis") continue;
     const tb = tightBox(t);
     if (boxes.some((b) => overlaps(tb, b))) drop.add(t);
+  }
+  return drop;
+}
+
+/**
+ * A band's name is decoration: secondary text that labels a stripe of the
+ * background, and it sits where the stripe STARTS, wherever the data is. A
+ * stacked sample with a y band from 7 to 22 drew "Target zone" straight through
+ * the first category's value label.
+ *
+ * The data text wins and nothing moves. Moving the name would take it off its
+ * stripe (the stripe is what it names), so it is made SMALLER until it clears
+ * every other text, down to the label floor, and where it cannot it is left out
+ * - the same answer the CAGR caption and the tick numbers give. A name is also
+ * a casualty to another band's name: of two that meet, the one that settles
+ * later yields.
+ *
+ * Mutates the surviving names' font size in place (their box moves with it, like
+ * the layout's own fit) and returns the ones to drop.
+ */
+export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
+  const drop = new Set<SceneNode>();
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const bands = texts.filter((t) => /^band-label-/.test(t.name ?? ""));
+  if (!bands.length) return drop;
+  const obstacles = texts.filter((t) => !/^band-label-/.test(t.name ?? "")).map(tightBox);
+  for (const band of bands) {
+    const fs0 = band.fontSize;
+    const h0 = band.h;
+    const clear = () => {
+      const b = tightBox(band);
+      return !obstacles.some((o) => overlaps(b, o));
+    };
+    let fs = fs0;
+    while (!clear() && fs - 0.5 >= MIN_LABEL_FS) {
+      fs -= 0.5;
+      band.fontSize = fs;
+      band.h = h0 * (fs / fs0);
+    }
+    if (clear()) {
+      obstacles.push(tightBox(band));
+    } else {
+      band.fontSize = fs0;
+      band.h = h0;
+      drop.add(band);
+    }
   }
   return drop;
 }

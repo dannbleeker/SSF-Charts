@@ -23,7 +23,12 @@ import { layoutViolin } from "./layout/violin";
 import { layoutCandlestick } from "./layout/candlestick";
 import { MIN_LABEL_FS, footnoteNode, hundredPercentTotal, titleHeight, titleNode } from "./layout/frame";
 import { bandNodes, decorationNodes } from "./decor";
-import { resolveLabelCollisions, unplaceableComboLabels, tickLabelsUnderPointLabels } from "./collide";
+import {
+  resolveLabelCollisions,
+  settleBandLabels,
+  unplaceableComboLabels,
+  tickLabelsUnderPointLabels,
+} from "./collide";
 import { formatNumber, niceTicks, parseDateToken, resolveFormat, tickStepFloor, GANTT_DATE_ROW } from "./format";
 import type { SceneNode } from "./scene";
 import { clipTextToFrame, finiteNodes } from "./scene";
@@ -1694,6 +1699,11 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // needs it as much as an upright one: its line name sits at the line's last
   // point, in the same few points of canvas the last point labels want.
   removeNodes(nodes, unplaceableComboLabels(nodes, decor.tightLabelPriority ?? "columns"));
+
+  // A band's name is decoration over the data: it shrinks to clear every other
+  // text and is left out where it cannot, and nothing else moves. After the
+  // movable labels have settled, so it yields to where they ended up.
+  removeNodes(nodes, settleBandLabels(nodes));
 
   // The other half of a trade this engine had already decided but not carried
   // out: a scatter or bubble point label is allowed into the strip where the
