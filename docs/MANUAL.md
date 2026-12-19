@@ -1211,6 +1211,15 @@ numbers Excel stores:
   `########`) stays that number. So does serial 60, which is Excel's
   fictitious 29 February 1900 and has no calendar date; serials 1 to 59 are
   1 January to 28 February 1900 as Excel shows them.
+  A date-formatted cell holding 0 (or a negative number) is no day either — Excel
+  shows 0 as "1/0/1900" — so it is a gap, not a date, and a `0` from
+  `=IF(done, date, 0)` no longer turns the chart's other dates into numbers. On the
+  1904 system only a negative number is no day.
+- **Text cells** stay text. A text cell that starts with `=` (typed as `'=1+1`) is
+  never evaluated as a formula; it is a gap. A text cell written the European way
+  (`1.234,5`, `12,5`) is read as the number it says, by the same rule a paste uses:
+  the text cells of the data block must agree on the convention, and a real number in the
+  selection takes no part in that vote.
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate
   ExcelApi 1.2 cannot report them; the note says so and every row is kept.)
