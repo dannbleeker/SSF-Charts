@@ -313,8 +313,10 @@ we did not write can carry any tag. The guards, in the order they act
   (office-js#6237: the web's date placeholder rejects any call addressed to it, a tag read
   included, and the whole sync with it), but a deck can put a chart's nonce on one, so their
   draw tags are read in a sync of their own after the claims sync (one for every slide's, and
-  if that is rejected, bisected to find the refusers in at most 4 further syncs inside one batch deadline; in syncs of at most 200, so a crowded photo-grid slide is read in full and not counted as silent), and a placeholder that will not
-  answer even alone (the date and footer placeholders on the web) counts as holding NO nonce:
+  if that is rejected, bisected to find the refusers in at most 6 further syncs inside one batch deadline (one refuser costs about log2(n)+1 of them); in syncs of at most 200, so a crowded photo-grid slide is read in full and not counted as silent), and a placeholder that will not
+  answer even ALONE (the date and footer placeholders on the web) counts as holding NO nonce. A placeholder left
+  unread because the 6 syncs or the batch deadline ran out is unknown, not silent: its slide FAILS CLOSED
+  (recorded as a failed read, parts left, possibly as strays; padding a slide with placeholders cannot hide a nonce holder). Failing closed for the lone refuser:
   failing closed would leave strays on every ungrouped-chart update of any web deck with
   Header & Footer. Residual: a placeholder the host will not let us read can hold a copied nonce
   unseen, the same class as the cross-slide copy; a readable placeholder is counted. When
