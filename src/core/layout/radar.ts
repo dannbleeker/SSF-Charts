@@ -174,12 +174,17 @@ const spokeAngle = (n: number) => (c: number) => (360 / Math.max(1, n)) * c;
  * Neighbours are measured at the SAME size, because an even ring shrinks
  * uniformly where it shrinks at all.
  */
-function perimeterSizes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb): (number | null)[] {
+function perimeterSizes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  web: RadarWeb,
+  angleOf: (n: number) => (c: number) => number = spokeAngle,
+): (number | null)[] {
   const { data } = cfg;
   const n = data.categories.length;
   const fs = style.fontSize;
   const { cx, cy, r } = web;
-  const angle = spokeAngle(n);
+  const angle = angleOf(n);
   const perimFs = n <= 1 ? fs : bandFontSize(fs, 2 * (r + fs * 0.6) * Math.sin(Math.PI / Math.max(1, n)), 1.4);
   if (!web.ringFits || perimFs <= 0) return data.categories.map(() => null);
   /**
@@ -676,6 +681,9 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
     });
   }
 
+  // Perimeter names: shrunk then dropped by the same neighbour check the radar
+  // web uses, at the angle each sector's name is actually drawn at.
+  const sizes = perimeterSizes(cfg, style, web, (k) => (c) => (360 / Math.max(1, k)) * (c + 0.5));
   data.categories.forEach((cat, c) => {
     const a0 = (((angle(c) + pad / 2) % 360) + 360) % 360;
     const aSpan = sector - pad;
@@ -702,10 +710,18 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       });
     });
     // Perimeter category label.
-    if (!web.ringFits) return;
+    const size = sizes[c];
+    if (!web.ringFits || size == null) return;
     const mid = angle(c) + sector / 2;
     nodes.push(
-      perimeterLabelNode(polar(cx, cy, r + fs * 0.6, mid), ((mid % 360) + 360) % 360, cat, fs, style, `category-${c}`),
+      perimeterLabelNode(
+        polar(cx, cy, r + fs * 0.6, mid),
+        ((mid % 360) + 360) % 360,
+        cat,
+        size,
+        style,
+        `category-${c}`,
+      ),
     );
   });
 
