@@ -230,6 +230,17 @@ in seconds and cleans up after itself; that is what it is for.
 Where an answer is load-bearing — a latch, a fallback, a decision not to build
 something — it needs the real-slide version before it is relied on.
 
+## An agenda insert is one add, attributed once
+
+`insertAgendaSlides` adds all its slides in ONE `addSlides` and lists the deck once before and once after
+(`addAgendaSlides`, `insert-chart.ts`). Exactly as many new ids as landed are this run's: they are drawn on, and
+a refusal later takes back those and no others. Any other number (a co-author's slide appeared between the
+listings) names nothing: nothing is drawn, nothing is deleted, and the error says the slides could not be told
+apart. The thunks are positions, so each is also shown to resolve to one of the new ids before a draw. A deck listing
+that fails is asked once more. An add whose sync was refused may have landed anyway: exactly as many new slides as were asked for, each read back as blank, are taken for the add's and taken back with the rest; any other number is named in the error and left (residual: a co-author's blank slide appended while a one-slide add was refused). Cost (fake host): 1, 4,
+25, 40 chapters = 11, 14, 60, 130 syncs (the draw of each slide is nearly all of it); one add per chapter had made
+that 10, 31, 203, 363.
+
 ## The parts tag is forgeable, and what holds anyway
 
 Update deletes the shapes listed in a chart's `POWERCHART_PARTS` tag, and a deck

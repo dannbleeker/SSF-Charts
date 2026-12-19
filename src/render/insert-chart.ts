@@ -685,85 +685,123 @@ export async function insertAgendaSlides(scenes: Scene[]): Promise<void> {
   }
 }
 
-/** What an agenda run knows it created: the ids, and how many adds it could not put a name to. */
+/** What an agenda run knows it created: the ids, and how many new slides it could not put a name to. */
 interface MadeSlides {
   ids: string[];
   unattributed: number;
 }
 
 /**
- * Add ONE agenda slide and record its id in `made`, whether or not the add completes.
+ * Add ALL the agenda slides in one `addSlides`, and record which new slides are this run's.
  *
- * The id comes from the deck's own listings either side of this single add, so a refusal later in
- * the run can take back exactly these slides. A listing that shows one new slide names it. When a
- * slide the user (or a co-author) added at the same moment makes it two or more, the slide at the
- * position this add counted from is the add's own and is named only if it is among the new ones;
- * otherwise the add is counted as `unattributed` and nothing is guessed.
+ * One add instead of one per chapter (each per-chapter add cost two full deck listings, a count and
+ * a verification: about nine syncs a chapter, so a 40-chapter agenda cost 363). The attribution is
+ * the same deck diff, taken once: the listing before the add and the listing after it. EXACTLY as
+ * many new ids as the add landed are this run's; any other number (a co-author's slide appeared
+ * between the two listings, or the host dropped adds under a co-author's) names nothing: those
+ * slides are counted `unattributed`, are neither drawn on nor taken back, and the error says so. The
+ * thunks `addSlides` hands back are positions, and a position can resolve to a co-author's slide
+ * (one appended between its count and its add), so a draw starts only after each thunk's id is
+ * shown to be one of the new ids. An add whose sync was refused or timed out may have landed anyway:
+ * the deck is listed again either way, and what appeared is named in the error and left in place.
  */
-async function addAgendaSlide(
+async function addAgendaSlides(
   context: PowerPoint.RequestContext,
+  count: number,
   layout: { layoutId: string; slideMasterId: string } | undefined,
   made: MadeSlides,
-): Promise<SlideThunk | undefined> {
-  const pre = await slideIds().catch(() => undefined);
+): Promise<SlideThunk[]> {
+  const pre = await listDeckTwice();
   let thunks: SlideThunk[] | undefined;
   const progress = { committed: false };
   try {
-    thunks = await addSlides(context, 1, layout, progress);
+    thunks = await addSlides(context, count, layout, progress);
   } finally {
-    const post = await slideIds().catch(() => undefined);
-    const own = pre && post ? await ownNewSlideId(context, pre, post, thunks?.[0], progress.committed) : undefined;
-    // null: both listings read and nothing new appeared (the add did not land) — nothing to take back.
-    if (own) made.ids.push(own);
-    else if (own === undefined) made.unattributed++;
+    const post = await listDeckTwice();
+    await attributeAgendaAdd(made, { pre, post, expected: thunks?.length ?? count, committed: progress.committed });
   }
-  return thunks[0];
+  if (made.unattributed) {
+    throw new Error(
+      "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.",
+    );
+  }
+  await confirmAgendaThunks(context, thunks, made.ids);
+  return thunks;
 }
 
-/** The id of the slide this run's add made; null when nothing new appeared; undefined when that is not shown. */
-async function ownNewSlideId(
-  context: PowerPoint.RequestContext,
-  pre: string[],
-  post: string[],
-  thunk: SlideThunk | undefined,
-  committed: boolean,
-): Promise<string | null | undefined> {
+/**
+ * Put the new ids of one add into `made`: this run's only when exactly as many appeared as landed.
+ *
+ * An add whose sync was refused may have landed anyway (the host answers late or not at all), and a
+ * retry would double what stayed. Exactly as many new slides as were asked for, each READ BACK AS
+ * BLANK (a slide the add made has not been drawn on, and a co-author's has shapes), are taken to be
+ * the add's; anything else is counted unattributed and left. RESIDUAL: a co-author's blank slide
+ * appended while an add of exactly one slide was refused is taken for the add's.
+ */
+async function attributeAgendaAdd(
+  made: MadeSlides,
+  seen: { pre: string[] | undefined; post: string[] | undefined; expected: number; committed: boolean },
+): Promise<void> {
+  const { pre, post, expected, committed } = seen;
+  if (!pre || !post) {
+    made.unattributed += expected;
+    return;
+  }
   const known = new Set(pre);
   const fresh = post.filter((id) => !known.has(id));
-  if (!fresh.length) return null;
-  // The add was refused before it committed: whatever is new is somebody else's.
-  if (!committed) return null;
-  if (fresh.length === 1) return fresh[0];
-  if (!thunk) return undefined;
-  try {
+  if (fresh.length !== expected) made.unattributed += fresh.length;
+  else if (committed || (await allBlank(fresh))) made.ids.push(...fresh);
+  else made.unattributed += fresh.length;
+}
+
+/** The deck's slide ids, asked again once when the first read fails: one refused sync is a bad moment, and a missing listing leaves the add unattributed. */
+async function listDeckTwice(): Promise<string[] | undefined> {
+  return (await slideIds().catch(() => undefined)) ?? (await slideIds().catch(() => undefined));
+}
+
+/** True when every slide reads back with no shapes; a slide the host would not read is not shown to be blank. */
+async function allBlank(ids: string[]): Promise<boolean> {
+  const counts = await countSlideShapesOnce(ids);
+  return ids.every((id) => counts.get(id) === 0);
+}
+
+/** Throw unless every thunk resolves to one of this add's new slides: a position can be a co-author's slide. */
+async function confirmAgendaThunks(
+  context: PowerPoint.RequestContext,
+  thunks: SlideThunk[],
+  ids: string[],
+): Promise<void> {
+  const slides = thunks.map((thunk) => {
     const slide = thunk();
     slide.load("id");
-    await context.sync();
-    const id = loadedValue(() => slide.id);
-    return typeof id === "string" && fresh.includes(id) ? id : undefined;
-  } catch {
-    return undefined;
+    return slide;
+  });
+  await context.sync();
+  const own = new Set(ids);
+  if (slides.some((slide) => !own.has(String(loadedValue(() => slide.id))))) {
+    throw new Error(
+      "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.",
+    );
   }
 }
 
 async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<void> {
   await ppRun(async (context) => {
     const layout = await blankLayoutTarget(context);
+    const thunks = await addAgendaSlides(context, scenes.length, layout, made);
     // Batched like every other render: a slide's worth of shapes in one sync is
     // what the host refuses. Off-screen slides tolerate more than the live
     // canvas does, but "more" is not a number worth betting on twice.
     for (let i = 0; i < scenes.length; i++) {
-      // One add per chapter, so each add is attributable by its own before/after listing.
       // `addSlides` hands back a thunk only for an add that LANDED, because PowerPoint on the web
       // drops `slides.add()` under load; a missing thunk is the host's refusal, said as such
       // rather than as "getSlide is not a function" from inside the draw.
-      const thunk = await addAgendaSlide(context, layout, made);
-      if (!thunk) {
+      if (!thunks[i]) {
         throw new Error(
-          `PowerPoint added ${i} of ${scenes.length} agenda slides — the host dropped the rest and every retry.`,
+          `PowerPoint added ${thunks.length} of ${scenes.length} agenda slides — the host dropped the rest and every retry.`,
         );
       }
-      await renderShapesChunked(context, thunk, scenes[i], {
+      await renderShapesChunked(context, thunks[i], scenes[i], {
         left: 0,
         top: 0,
         group: false,
@@ -778,7 +816,7 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<void
 /**
  * Take back the agenda slides this run created when an insert is refused, and say so when some stay.
  *
- * ONLY the ids `addAgendaSlide` recorded from this run's own adds are deleted — a slide the user
+ * ONLY the ids `addAgendaSlides` recorded as this run's own are deleted — a slide the user
  * or a co-author added meanwhile, at the end or in the middle of the deck, is never touched, and a
  * slide whose origin is not shown is left. Each goes through `deleteSlideById`, which re-reads the
  * deck and matches the id first. What stays is said in the error the pane prints, as
