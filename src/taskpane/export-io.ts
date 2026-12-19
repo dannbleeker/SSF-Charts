@@ -32,7 +32,7 @@ export const CONFIG_HASH = "#c=";
  * checked first; anything subtler still falls to the generic note below.
  * Returns true when it refused (and has said why); nothing has been touched then.
  */
-function refusedShape(parsed: unknown, one: unknown): boolean {
+export function refusedShape(parsed: unknown, one: unknown): boolean {
   const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
   if (Array.isArray(parsed) && parsed.length === 0) {
     noteUntilEdit("That list has no charts in it.", "err");

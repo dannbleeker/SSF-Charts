@@ -3,7 +3,8 @@ import type { ChartConfig } from "../core/types";
 import { applyConfig } from "./apply-config";
 import { $ } from "./dom";
 import { currentConfig, state } from "./pane-state";
-import { note } from "./status";
+import { refusedShape } from "./export-io";
+import { note, noteUntilEdit } from "./status";
 import { BUILTIN_TEMPLATES } from "./templates";
 
 /**
@@ -169,6 +170,28 @@ function storeTemplates(all: Record<string, ChartConfig>, failure: string): bool
   }
 }
 
+/**
+ * Open a stored template as the pane's chart, or REFUSE it and leave the pane as it was.
+ *
+ * A saved template is whatever the browser's storage holds under that name, so it is as foreign
+ * as a pasted JSON: an older build's, a hand edit, a damaged entry. It used to go straight to
+ * `applyConfig`, which threw a TypeError out of the picker's change handler for any of them and
+ * said nothing. The same two refusals as the JSON box give it now: the shape check first (the
+ * words "valid JSON, but not a chart" are the JSON box's own and are kept, so one fault reads
+ * one way wherever it comes from), then whatever `applyConfig` still throws, which touches
+ * nothing because `stateFromConfig` runs before the pane's state does.
+ */
+function openTemplate(cfg: ChartConfig): void {
+  if (refusedShape(cfg, cfg)) return;
+  try {
+    applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, true);
+  } catch (err) {
+    noteUntilEdit("That template is not a chart this pane can open: {error}", "err", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 /** Wire the save / pick / delete buttons and fill the picker. Called once, at boot. */
 export function wireTemplates(): void {
   $("template-save").addEventListener("click", async () => {
@@ -189,7 +212,7 @@ export function wireTemplates(): void {
     const sep = value.indexOf(":");
     const [source, name] = [value.slice(0, sep), value.slice(sep + 1)];
     const cfg = source === "builtin" ? BUILTIN_TEMPLATES.find((t) => t.name === name)?.config : loadTemplates()[name];
-    if (cfg) applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, true);
+    if (cfg) openTemplate(cfg);
   });
 
   $("template-delete").addEventListener("click", () => {

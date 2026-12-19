@@ -314,6 +314,8 @@ export const EN = {
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it on the desktop app to explode it, or make the chart simpler.":
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it on the desktop app to explode it, or make the chart simpler.",
   // Templates, style and the preview.
+  "That template is not a chart this pane can open: {error}":
+    "That template is not a chart this pane can open: {error}",
   "Couldn't save that template — this browser is not letting the pane store data ({error}).":
     "Couldn't save that template — this browser is not letting the pane store data ({error}).",
   "Couldn't delete that template — this browser is not letting the pane store data ({error}).":
