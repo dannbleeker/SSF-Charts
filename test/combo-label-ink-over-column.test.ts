@@ -59,10 +59,15 @@ describe("a combo line's value label over a column", () => {
         [640, 360],
         [400, 260],
       ])
-        for (const line of [[50, 60], [20, 90], [95, 40]])
+        for (const line of [
+          [50, 60],
+          [20, 90],
+          [95, 40],
+        ])
           for (const style of [undefined, DARK])
             for (const g of overColumn(combo(w, h, [100, 100], line, color, style)))
-              if (g.ratio < FLOOR) bad.push(`${color} ${w}x${h} ${line} ${style ? "dark" : "light"} ${g.name} ${g.ratio.toFixed(2)}`);
+              if (g.ratio < FLOOR)
+                bad.push(`${color} ${w}x${h} ${line} ${style ? "dark" : "light"} ${g.name} ${g.ratio.toFixed(2)}`);
     expect(bad).toEqual([]);
   });
 });

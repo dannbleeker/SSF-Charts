@@ -34,9 +34,19 @@ function bubbleOverMarks(cfg: never): number {
 
 describe("a callout clears the fixed labels it landed on", () => {
   it("boxplot: median label (480x300, one category, two runs of [2])", () => {
-    const cfg = C("boxplot", 480, 300, ["C1"], [{ name: "R1", values: [2] }, { name: "R2", values: [2] }], {
-      callouts: [{ text: "Note this", category: 0, series: 1 }],
-    });
+    const cfg = C(
+      "boxplot",
+      480,
+      300,
+      ["C1"],
+      [
+        { name: "R1", values: [2] },
+        { name: "R2", values: [2] },
+      ],
+      {
+        callouts: [{ text: "Note this", category: 0, series: 1 }],
+      },
+    );
     expect(calloutPairs(cfg)).toEqual([]);
   });
 
@@ -57,7 +67,11 @@ describe("a callout clears the fixed labels it landed on", () => {
 
   it("holds near those configs (sweep)", () => {
     const bad: string[] = [];
-    for (const [w, h] of [[480, 300], [520, 320], [600, 340]])
+    for (const [w, h] of [
+      [480, 300],
+      [520, 320],
+      [600, 340],
+    ])
       for (const text of ["Note this", "A rather long callout label"]) {
         for (const cat of [0, 1]) {
           const tm = C("treemap", w - 80, h - 40, ["C1", "C3", "C4", "C5"], [{ name: "V", values: [79, 80, 67, 88] }], {
@@ -70,9 +84,19 @@ describe("a callout clears the fixed labels it landed on", () => {
           });
           for (const p of calloutPairs(cl)) bad.push(`clustered ${w}x${h} ${cat} ${p}`);
         }
-        const bp = C("boxplot", w, h, ["C1"], [{ name: "R1", values: [2] }, { name: "R2", values: [2] }], {
-          callouts: [{ text, category: 0, series: 1 }],
-        });
+        const bp = C(
+          "boxplot",
+          w,
+          h,
+          ["C1"],
+          [
+            { name: "R1", values: [2] },
+            { name: "R2", values: [2] },
+          ],
+          {
+            callouts: [{ text, category: 0, series: 1 }],
+          },
+        );
         for (const p of calloutPairs(bp)) bad.push(`boxplot ${w}x${h} ${p}`);
       }
     expect(bad).toEqual([]);
@@ -81,10 +105,17 @@ describe("a callout clears the fixed labels it landed on", () => {
 
 describe("a callout moved sideways never lands on more data than it started on", () => {
   const stacked = (w: number, h: number, category: number, text: string) =>
-    C("stacked", w, h, cats(5), [
-      { name: "A", values: [75, 72, 85, 77, 76] },
-      { name: "B", values: [78, 97, 99, 86, 16] },
-    ], { grandTotal: true, totals: true, callouts: [{ text, category }] });
+    C(
+      "stacked",
+      w,
+      h,
+      cats(5),
+      [
+        { name: "A", values: [75, 72, 85, 77, 76] },
+        { name: "B", values: [78, 97, 99, 86, 16] },
+      ],
+      { grandTotal: true, totals: true, callouts: [{ text, category }] },
+    );
 
   it("the reported 405x301 stack with a long callout on the first column", () => {
     expect(bubbleOverMarks(stacked(405, 301, 0, "A rather long callout label"))).toBeLessThanOrEqual(1);
@@ -99,12 +130,20 @@ describe("a callout moved sideways never lands on more data than it started on",
             // Without the clear: put the bubble at its first position by asking for a chart that has no totals to hit.
             const over = bubbleOverMarks(stacked(w, h, category, text));
             const plain = bubbleOverMarks(
-              C("stacked", w, h, cats(5), [
-                { name: "A", values: [75, 72, 85, 77, 76] },
-                { name: "B", values: [78, 97, 99, 86, 16] },
-              ], { callouts: [{ text, category }] }),
+              C(
+                "stacked",
+                w,
+                h,
+                cats(5),
+                [
+                  { name: "A", values: [75, 72, 85, 77, 76] },
+                  { name: "B", values: [78, 97, 99, 86, 16] },
+                ],
+                { callouts: [{ text, category }] },
+              ),
             );
-            if (over > plain + 1) bad.push(`${w}x${h} cat=${category} "${text}" ${over.toFixed(0)} > ${plain.toFixed(0)}`);
+            if (over > plain + 1)
+              bad.push(`${w}x${h} cat=${category} "${text}" ${over.toFixed(0)} > ${plain.toFixed(0)}`);
           }
     expect(bad).toEqual([]);
   });

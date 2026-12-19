@@ -37,7 +37,17 @@ const labelsPerPanel = (cfg: never): number[] => {
 };
 
 const text = (y: number): TextNode => ({
-  kind: "text", x: 10, y, w: 40, h: 12, text: "42", fontSize: 10, color: "#000", align: "center", valign: "middle", name: "p6-label-0-0",
+  kind: "text",
+  x: 10,
+  y,
+  w: 40,
+  h: 12,
+  text: "42",
+  fontSize: 10,
+  color: "#000",
+  align: "center",
+  valign: "middle",
+  name: "p6-label-0-0",
 });
 
 describe("keepInCanvas and a lone label a hair past the foot", () => {
@@ -80,8 +90,16 @@ describe("the frames where a bottom row used to lose its labels", () => {
   // Found by sweep: at each of these the stock engine drew fewer value labels in some panels
   // than there are categories, for a sub-point overshoot of the ink estimate.
   const found: [number, number, number, number][] = [
-    [489, 127, 6, 4], [414, 128, 6, 4], [414, 154, 7, 1], [439, 152, 7, 3], [493, 155, 7, 3],
-    [443, 149, 7, 4], [497, 171, 8, 4], [435, 154, 7, 2], [439, 128, 6, 1], [438, 198, 9, 4],
+    [489, 127, 6, 4],
+    [414, 128, 6, 4],
+    [414, 154, 7, 1],
+    [439, 152, 7, 3],
+    [493, 155, 7, 3],
+    [443, 149, 7, 4],
+    [497, 171, 8, 4],
+    [435, 154, 7, 2],
+    [439, 128, 6, 1],
+    [438, 198, 9, 4],
   ];
   for (const [w, h, n, cats] of found)
     it(`${w}x${h}, ${n} panels of ${cats} categories keeps every label`, () => {

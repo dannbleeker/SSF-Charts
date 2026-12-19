@@ -46,12 +46,15 @@ describe("separating coincident line labels", () => {
   it("F4: 256 coincident series x 76 categories costs little over the same cells apart", () => {
     const coincident = best(lineCfg(76, 256, 0));
     const apart = best(lineCfg(76, 256, 40));
-    expect(coincident, `coincident ${coincident.toFixed(0)} ms vs apart ${apart.toFixed(0)} ms`).toBeLessThan(apart * 1.3 + 300);
+    expect(coincident, `coincident ${coincident.toFixed(0)} ms vs apart ${apart.toFixed(0)} ms`).toBeLessThan(
+      apart * 1.3 + 300,
+    );
   }, 120000);
 
   it("holds as the series count doubles (sweep)", () => {
     const rows = [64, 128, 256].map((n) => ({ n, c: best(lineCfg(40, n, 0)), a: best(lineCfg(40, n, 40)) }));
-    for (const r of rows) expect(r.c, `n=${r.n} coincident ${r.c.toFixed(0)} vs apart ${r.a.toFixed(0)}`).toBeLessThan(r.a * 1.3 + 300);
+    for (const r of rows)
+      expect(r.c, `n=${r.n} coincident ${r.c.toFixed(0)} vs apart ${r.a.toFixed(0)}`).toBeLessThan(r.a * 1.3 + 300);
   }, 120000);
 });
 
@@ -62,6 +65,8 @@ describe("the engine ceiling (256 series x 400 categories, no pane clip)", () =>
   it("F4b: coincident lines add under half again to the apart baseline", () => {
     const apart = ms(lineCfg(400, 256, 40));
     const coincident = ms(lineCfg(400, 256, 0));
-    expect(coincident, `coincident ${coincident.toFixed(0)} ms vs apart ${apart.toFixed(0)} ms`).toBeLessThan(apart * 1.5 + 500);
+    expect(coincident, `coincident ${coincident.toFixed(0)} ms vs apart ${apart.toFixed(0)} ms`).toBeLessThan(
+      apart * 1.5 + 500,
+    );
   }, 120000);
 });

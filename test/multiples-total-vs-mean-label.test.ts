@@ -36,7 +36,13 @@ describe("a panel's total and its mean-line label", () => {
 
   it("hold clear across frames, values, columns and category counts (sweep)", () => {
     const bad: string[] = [];
-    for (const [w, h] of [[400, 260], [360, 240], [480, 300], [440, 280], [520, 320]])
+    for (const [w, h] of [
+      [400, 260],
+      [360, 240],
+      [480, 300],
+      [440, 280],
+      [520, 320],
+    ])
       for (const columns of [1, 2, 3])
         for (const v of [7, 3, 12.5, 100])
           for (const cats of [2, 3, 4])
