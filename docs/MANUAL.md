@@ -241,8 +241,9 @@ turn with them.
 
 The analytical overlays — CAGR and difference arrows, value lines, callouts,
 the grand total and the IBCS variance tier — are drawn only on an upright
-chart: they are built around a vertical value axis. On the other sixteen kinds
-the toggle does nothing at all, and leaves the chart exactly as it was.
+chart: they are built around a vertical value axis. The pane offers the toggle on
+those nine kinds only; on the other sixteen a `"horizontal": true` in the JSON
+does nothing at all, and leaves the chart exactly as it was.
 
 ## The datasheet
 
@@ -481,7 +482,14 @@ them; nothing is summed for you. Unlike `Remark`, these align and format.
 
 The *Format* section organises these into five collapsible groups — **Labels**,
 **Axes & scale**, **Analysis**, **Layout**, and **Colours & style** — each with a
-count of how many of its options are currently on.
+count of how many of its options are currently on. **A control is shown only on the
+kinds that read it**: a box that would change nothing on the chart in front of you
+(Gridlines on a pie, Axis break on a line, Axis scale on a scatter, Column totals on
+a 100% column) is not in the panel, and a group none of whose controls apply is not
+shown. The same fields in JSON are accepted and kept, and are ignored by those
+kinds. Controls that need the right data to show a difference stay: the number
+formats on a violin or candlestick (they print numbers once the value axis is on), a
+grouped box plot's Series labels, a glyph tile map's, a clustered combo's log scale.
 
 - **Toggles**: Segment labels (auto-hidden when they don't fit),
   Series labels, Column totals, **Grand total** (one label at the top-right of
@@ -495,11 +503,12 @@ count of how many of its options are currently on.
   waterfall, Marimekko, butterfly, combo, radar (and radial bars), box plot,
   heatmap, cascade, funnel, violin and candlestick. Kinds whose names ARE the
   marks (pie, doughnut, scatter, bubble, Gantt, tile map, waffle, treemap,
-  sunburst) name them through **Label content** and ignore it. **Series
+  sunburst) name them through **Label content**; the pane does not offer the box there. **Series
   labels** switches off the series names, headers and legends: the column
   kinds, line, area, Marimekko, butterfly (headers and split legend), combo,
   radar, waffle, a grouped box plot's group legend and a tile map's glyph
-  legend; kinds that show one series, or none by name, ignore it. **Segment
+  legend; kinds that show one series, or none by name, ignore it, and the pane
+  does not offer the box there. **Segment
   labels** is honoured by the waterfall and the cascade as well (the waterfall's
   total bars follow **Column totals** where it is set, and **Segment labels**
   otherwise; the pane's **Column totals** box on a waterfall shows which of the

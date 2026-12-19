@@ -2,6 +2,7 @@ import { DEFAULT_DECOR, PALETTES } from "../core/style";
 import type { Decorations } from "../core/types";
 import { isPowerPointHost, loadThemePalette } from "../render/powerpoint";
 import { localeTag } from "../core/format";
+import { CHART_KINDS } from "../core/samples";
 import { optionsHost } from "./dom";
 import { localizeTree, t } from "./i18n";
 import { spellNumber } from "./datasheet";
@@ -144,13 +145,131 @@ export function shownDecoration(kind: string, d: Partial<Decorations>, key: keyo
 }
 type Groups = Record<"labels" | "axes" | "analysis" | "layout" | "colours", OptGroup>;
 
+const EVERY_KIND: readonly string[] = CHART_KINDS.map((k) => k.kind);
+const allExcept = (...skip: string[]): readonly string[] => EVERY_KIND.filter((k) => !skip.includes(k));
+
+/** The kinds with a value axis the Axes toggles act on. */
+const VALUE_AXIS_KINDS: readonly string[] = [
+  "stacked",
+  "clustered",
+  "stacked100",
+  "waterfall",
+  "mekko",
+  "line",
+  "area",
+  "butterfly",
+  "combo",
+  "boxplot",
+  "violin",
+  "candlestick",
+];
+/** The kinds with real category anchors on an upright value scale: arrows and the axis title work there. */
+const UPRIGHT_KINDS: readonly string[] = VALUE_AXIS_KINDS.filter((k) => k !== "butterfly");
+
+/** The controls the panel offers only where the engine reads them. See `CONTROL_KINDS`. */
+export type PaneControl =
+  | "segmentLabels"
+  | "seriesLabels"
+  | "totals"
+  | "grandTotal"
+  | "categoryAxis"
+  | "valueAxis"
+  | "datamarkAxis"
+  | "gridlines"
+  | "connectors"
+  | "hundredPercentNote"
+  | "horizontal"
+  | "grouping"
+  | "decimals"
+  | "suffix"
+  | "cagr"
+  | "difference"
+  | "differenceSeries"
+  | "valueLines"
+  | "segmentOrder"
+  | "scale"
+  | "axisBreak"
+  | "axisTitle"
+  | "logScale"
+  | "palette";
+
+/**
+ * CONTROL -> THE KINDS WHOSE ENGINE READS IT. A control a kind never reads is not built
+ * for that kind: it used to be, 425 kind x control pairs of boxes that did nothing, and
+ * a person who ticks a box and sees no change cannot tell a broken box from a chart that
+ * has nothing to say. (Label content and Explode slices were already offered per kind.)
+ *
+ * Derived by reading what each layout does with the field, not by what one sample
+ * showed. Where a control works only on some data the kind is LISTED, because the
+ * control works for that chart: the number-format controls on the violin and the
+ * candlestick (they print numbers only with the value axis on), the radar's thousands
+ * separator (its sample pins the scale to 0-5), a flat sunburst's number format (a
+ * grouped one prints no values), a grouped box plot's and a glyph tile map's series
+ * labels, and a combo's log scale (only a clustered combo base reads it). The
+ * documented data variants are in test/options-panel-no-dead-controls.test.ts.
+ *
+ * Not offered, and why: Column totals print on the stacked, clustered, combo and
+ * waterfall (its total bars) only, and the Grand total on the column kinds and combo;
+ * Axis scale is never read by scatter and bubble; Axis break by the column and
+ * waterfall kinds only (a 100% column has no value scale to break); Segment order by
+ * the column kinds, combo, Mekko and area.
+ *
+ * Hiding a control changes nothing about a chart that already carries the field: it is
+ * kept in the config and exported as it was.
+ */
+export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
+  segmentLabels: allExcept("area", "radar", "waffle", "violin", "candlestick"),
+  seriesLabels: [
+    "stacked",
+    "clustered",
+    "stacked100",
+    "mekko",
+    "line",
+    "area",
+    "butterfly",
+    "combo",
+    "radar",
+    "waffle",
+    "boxplot",
+    "tilemap",
+  ],
+  totals: ["stacked", "clustered", "waterfall", "combo"],
+  grandTotal: ["stacked", "clustered", "combo"],
+  categoryAxis: allExcept("scatter", "bubble", "gantt", "pie", "doughnut", "tilemap", "waffle", "treemap", "sunburst"),
+  valueAxis: VALUE_AXIS_KINDS,
+  datamarkAxis: VALUE_AXIS_KINDS,
+  gridlines: VALUE_AXIS_KINDS.filter((k) => k !== "mekko"),
+  connectors: ["stacked", "stacked100", "combo"],
+  hundredPercentNote: ["stacked100", "pie", "doughnut"],
+  horizontal: ["stacked", "clustered", "stacked100", "waterfall", "mekko", "line", "area", "combo", "boxplot"],
+  grouping: allExcept("waffle"),
+  decimals: allExcept("waffle"),
+  suffix: allExcept("waffle"),
+  cagr: UPRIGHT_KINDS,
+  difference: UPRIGHT_KINDS,
+  differenceSeries: ["stacked", "clustered", "area", "combo"],
+  valueLines: ["stacked", "clustered", "waterfall", "line", "area", "combo", "boxplot", "violin", "candlestick"],
+  segmentOrder: ["stacked", "clustered", "stacked100", "combo", "mekko", "area"],
+  scale: ["stacked", "clustered", "waterfall", "line", "area", "combo", "boxplot", "radar", "violin", "candlestick"],
+  axisBreak: ["stacked", "clustered", "waterfall", "combo"],
+  axisTitle: UPRIGHT_KINDS,
+  logScale: ["clustered", "line", "combo"],
+  // The candlestick's up and down are the style's positive and negative colours.
+  palette: allExcept("candlestick"),
+};
+
+/** Whether the panel offers `control` for `kind`. A kind this table does not know gets every control. */
+export function offersControl(kind: string, control: PaneControl): boolean {
+  return !EVERY_KIND.includes(kind) || CONTROL_KINDS[control].includes(kind);
+}
+
 /**
  * The checkboxes: one per decoration, plus the datamark-axis, horizontal and
  * thousands-separator boxes that sit beside them. Each is appended to its own
  * group, in the order the panel has always listed them.
  */
 function addToggles(G: Groups, d: Decor): void {
-  const toggles: { key: keyof Decorations; label: string; group: OptGroup }[] = [
+  const toggles: { key: keyof Decorations & PaneControl; label: string; group: OptGroup }[] = [
     { key: "segmentLabels", label: "Segment labels", group: G.labels },
     { key: "seriesLabels", label: "Series labels", group: G.labels },
     { key: "totals", label: "Column totals", group: G.labels },
@@ -167,6 +286,7 @@ function addToggles(G: Groups, d: Decor): void {
   const dmCb = document.createElement("input");
   const toggleBoxes = new Map<keyof Decorations, HTMLInputElement>();
   for (const t of toggles) {
+    if (!offersControl(state.kind, t.key)) continue;
     const label = document.createElement("label");
     const cb = document.createElement("input");
     cb.type = "checkbox";
@@ -218,7 +338,7 @@ function addToggles(G: Groups, d: Decor): void {
     renderPreview();
   });
   dm.append(dmCb, "Datamark axis (ticks only)");
-  G.axes.togs.appendChild(dm);
+  if (offersControl(state.kind, "datamarkAxis")) G.axes.togs.appendChild(dm);
 
   // think-cell's rotation handle, as a toggle: column ⇄ bar.
   const rot = document.createElement("label");
@@ -230,7 +350,7 @@ function addToggles(G: Groups, d: Decor): void {
     renderPreview();
   });
   rot.append(rotCb, "Horizontal (bar)");
-  G.layout.togs.appendChild(rot);
+  if (offersControl(state.kind, "horizontal")) G.layout.togs.appendChild(rot);
 
   // `numberFormat.grouping`: untick it for numbers that are not quantities. A scatter
   // whose X values are years prints "2,015" on its axis and beside its points, and
@@ -245,7 +365,7 @@ function addToggles(G: Groups, d: Decor): void {
     renderPreview();
   });
   grp.append(grpCb, "Thousands separator");
-  G.labels.togs.appendChild(grp);
+  if (offersControl(state.kind, "grouping")) G.labels.togs.appendChild(grp);
 }
 
 /** Analysis: CAGR arrow, difference arrow, and the value lines they can anchor to. */
@@ -255,12 +375,14 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   // dropped that anchor the moment the spinner was touched, so the arrow silently
   // switched to the column totals and printed a different growth rate.
   const cagrSeries = d.cagr?.series;
-  G.analysis.body.appendChild(
-    pairControl("CAGR arrow", d.cagr, nCats(), (pair) => {
-      d.cagr = pair ? { ...pair, series: cagrSeries } : undefined;
-      renderPreview();
-    }),
-  );
+  if (offersControl(state.kind, "cagr")) {
+    G.analysis.body.appendChild(
+      pairControl("CAGR arrow", d.cagr, nCats(), (pair) => {
+        d.cagr = pair ? { ...pair, series: cagrSeries } : undefined;
+        renderPreview();
+      }),
+    );
+  }
 
   // Difference arrow: totals by default, or a level arrow at a series.
   const diff = document.createElement("label");
@@ -290,8 +412,10 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   dFrom.setAttribute("aria-label", "Difference arrow from category");
   dTo.setAttribute("aria-label", "Difference arrow to category");
   dSeries.setAttribute("aria-label", "Difference arrow series");
-  diff.append(diffCb, "Difference arrow from ", dFrom, " to ", dTo, " series ", dSeries);
-  G.analysis.body.appendChild(diff);
+  diff.append(diffCb, "Difference arrow from ", dFrom, " to ", dTo);
+  // The series box is read only where a series has a level to measure from.
+  if (offersControl(state.kind, "differenceSeries")) diff.append(" series ", dSeries);
+  if (offersControl(state.kind, "difference")) G.analysis.body.appendChild(diff);
 
   // Value lines: mean and/or comma-separated fixed values.
   const vl = document.createElement("label");
@@ -325,12 +449,12 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   vlValues.addEventListener("input", emitVl);
   vlValues.setAttribute("aria-label", "Value line at fixed values");
   vl.append(vlMean, "Value line: mean Ø", " + values ", vlValues);
-  G.analysis.body.appendChild(vl);
+  if (offersControl(state.kind, "valueLines")) G.analysis.body.appendChild(vl);
 }
 
-/** Axis scale and break, axis title and log scale, segment order, and pie explode. */
-function addScaleAndLayout(G: Groups): void {
-  // Segment order (think-cell's mini-toolbar menu).
+/** Segment order (think-cell's mini-toolbar menu), for the kinds that stack in an order. */
+function addSegmentOrder(G: Groups): void {
+  if (!offersControl(state.kind, "segmentOrder")) return;
   const so = document.createElement("label");
   so.className = "wide";
   const soSel = document.createElement("select");
@@ -358,16 +482,25 @@ function addScaleAndLayout(G: Groups): void {
   });
   so.append("Segment order ", soSel);
   G.layout.body.appendChild(so);
+}
+
+/** Axis scale and break, axis title and log scale, segment order, and pie explode. */
+function addScaleAndLayout(G: Groups): void {
+  addSegmentOrder(G);
 
   // Manual axis scale (think-cell's axis-handle dragging).
-  const [sc, , scMax] = numberPair(["Axis scale min ", " max "], "auto", ["scaleMin", "scaleMax"]);
-  scMax.setAttribute("aria-label", "Axis scale maximum");
-  G.axes.body.appendChild(sc);
+  if (offersControl(state.kind, "scale")) {
+    const [sc, , scMax] = numberPair(["Axis scale min ", " max "], "auto", ["scaleMin", "scaleMax"]);
+    scMax.setAttribute("aria-label", "Axis scale maximum");
+    G.axes.body.appendChild(sc);
+  }
 
   // Axis break (compresses the given value range).
-  const [ab, , abTo] = numberPair(["Axis break from ", " to "], "none", ["breakFrom", "breakTo"]);
-  abTo.setAttribute("aria-label", "Axis break to value");
-  G.axes.body.appendChild(ab);
+  if (offersControl(state.kind, "axisBreak")) {
+    const [ab, , abTo] = numberPair(["Axis break from ", " to "], "none", ["breakFrom", "breakTo"]);
+    abTo.setAttribute("aria-label", "Axis break to value");
+    G.axes.body.appendChild(ab);
+  }
 
   // Exploding slices (pie/doughnut only).
   if (state.kind === "pie" || state.kind === "doughnut") {
@@ -386,7 +519,12 @@ function addScaleAndLayout(G: Groups): void {
     G.layout.body.appendChild(ex);
   }
 
-  // Axis title + log scale.
+  addAxisTitle(G);
+}
+
+/** Axis title, with the log-scale box beside it where the kind reads it. */
+function addAxisTitle(G: Groups): void {
+  if (!offersControl(state.kind, "axisTitle")) return;
   const ax = document.createElement("label");
   ax.className = "wide";
   const axTitle = document.createElement("input");
@@ -407,7 +545,8 @@ function addScaleAndLayout(G: Groups): void {
     renderPreview();
   });
   axLog.setAttribute("aria-label", "Logarithmic scale");
-  ax.append("Axis title ", axTitle, " ", axLog, " log scale");
+  ax.append("Axis title ", axTitle);
+  if (offersControl(state.kind, "logScale")) ax.append(" ", axLog, " log scale");
   G.axes.body.appendChild(ax);
 }
 
@@ -511,7 +650,11 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   });
   nfSuffix.setAttribute("aria-label", "Label suffix");
   nfLoc.setAttribute("aria-label", "Label locale");
-  nf.append("Labels: decimals ", nfDec, " suffix ", nfSuffix, " locale ", nfLoc);
+  // The waffle prints a share, not a number: only the locale of its "%" is read.
+  nf.append("Labels:");
+  if (offersControl(state.kind, "decimals")) nf.append(" decimals ", nfDec);
+  if (offersControl(state.kind, "suffix")) nf.append(" suffix ", nfSuffix);
+  nf.append(" locale ", nfLoc);
   G.labels.body.appendChild(nf);
 
   addLabelContent(G, d);
@@ -588,7 +731,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
     renderPreview();
   });
   pal.append("Palette ", palSel, " ", themeBtn);
-  G.colours.body.appendChild(pal);
+  if (offersControl(state.kind, "palette")) G.colours.body.appendChild(pal);
 
   // The per-series swatches are FILLED by `syncSeriesSwatches`, below and from
   // every place the sheet or the palette changes — not built here once.
@@ -654,6 +797,8 @@ export function renderOptions() {
   addLabelsAndColours(G, d);
 
   for (const g of [G.labels, G.axes, G.analysis, G.layout, G.colours]) {
+    // A group none of whose controls this kind reads is not shown empty.
+    if (!g.togs.children.length && g.body.children.length === 1) continue;
     // The groups the person had open stay open: this panel is rebuilt for a
     // chart type pick and a load, and it used to snap all but Labels shut under
     // the pointer.
