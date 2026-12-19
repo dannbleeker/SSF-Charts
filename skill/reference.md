@@ -25,7 +25,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
       colors?: ("#rrggbb"|null)[],    // per-CELL override: highlight one segment/point/slice
                                       // (column family, line, combo, pie, doughnut, cascade, funnel,
                                       // waffle, mekko, butterfly, boxplot ungrouped, violin, tilemap,
-                                      // flat treemap/sunburst; NOT area/radar/waterfall/scatter/bubble/
+                                      // flat treemap/sunburst; radar only as `radar.bars` with ONE series; NOT area/radar polygon/waterfall/scatter/bubble/
                                       // gantt/heatmap/candlestick)
       pattern?: "diagonal"|"crosshatch"|"dots"|"horizontal",
                                       // hatch over the fill (SVG/preview; solid in PPT output)

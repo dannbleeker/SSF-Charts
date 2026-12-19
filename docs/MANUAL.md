@@ -664,7 +664,7 @@ count of how many of its options are currently on.
   | Field | Drawn by | Not drawn by |
   | --- | --- | --- |
   | `series.color` | stacked, clustered, 100% stacked, line, area, combo, Mekko, butterfly, boxplot, violin, radar, tilemap (hue of the ramp), waterfall (the increase colour; stacked waterfall per series) | pie, doughnut, funnel, cascade, waffle, treemap, sunburst (colour by category: use `colors`), heatmap (`heatmap.color`), scatter and bubble (`Group`, `Color` row), Gantt, candlestick |
-  | `series.colors` (per cell, first series where there is one mark per category) | stacked, clustered, 100% stacked, line, combo, pie, doughnut, cascade, funnel, waffle, Mekko, butterfly, boxplot (ungrouped), violin, tilemap (tile fill), treemap and sunburst (flat, not grouped with `Group \| Item`) | area, radar, waterfall, scatter, bubble, Gantt, heatmap, candlestick |
+  | `series.colors` (per cell, first series where there is one mark per category) | stacked, clustered, 100% stacked, line, combo, pie, doughnut, cascade, funnel, waffle, Mekko, butterfly, boxplot (ungrouped), violin, tilemap (tile fill), radar (only as `radar.bars` with one series), treemap and sunburst (flat, not grouped with `Group \| Item`) | area, the radar polygon, waterfall, scatter, bubble, Gantt, heatmap, candlestick |
 
   A broken-out pie slice keeps the colour its category has in the plain pie.
 - **Palette** presets, per-series color pickers, and **Use deck theme** —

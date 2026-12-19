@@ -58,8 +58,9 @@ export interface Series {
    * slice ("color on a data point"). null cells keep the series color.
    * Drawn by the column family, line, combo, pie, doughnut, cascade, funnel,
    * waffle, mekko, butterfly, boxplot (ungrouped), violin, tilemap (the tile
-   * fill, in the first series) and treemap/sunburst (flat, first series). Not
-   * drawn by area, radar, waterfall, scatter, bubble, gantt, heatmap or
+   * fill, in the first series), radar (only as bars, `radar.bars`, with one series:
+   * one fill per category) and treemap/sunburst (flat, first series). Not
+   * drawn by area, the radar polygon, waterfall, scatter, bubble, gantt, heatmap or
    * candlestick, where a cell is not a mark of its own.
    */
   colors?: (string | null)[];
