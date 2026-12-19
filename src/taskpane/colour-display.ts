@@ -72,11 +72,20 @@ function parseDirect(c: string): string | null {
   return null;
 }
 
+type FillContext = { fillStyle: unknown };
+/** One scratch canvas context for every reading, made on first use (and again if the canvas class itself changes). */
+let scratch: { made: unknown; ctx: FillContext | null } | null = null;
+function scratchContext(): FillContext | null {
+  if (typeof OffscreenCanvas === "undefined") return null;
+  if (scratch === null || scratch.made !== OffscreenCanvas)
+    scratch = { made: OffscreenCanvas, ctx: new OffscreenCanvas(1, 1).getContext("2d") as FillContext | null };
+  return scratch.ctx;
+}
+
 /** The browser's own reading of a CSS colour, when a canvas exists; null when it does not or the colour is invalid. */
 function viaCanvas(c: string): string | null {
   try {
-    if (typeof OffscreenCanvas === "undefined") return null;
-    const ctx = new OffscreenCanvas(1, 1).getContext("2d") as { fillStyle: unknown } | null;
+    const ctx = scratchContext();
     if (!ctx) return null;
     // An invalid colour leaves fillStyle as it was, so two different starting
     // points that read back the same mean the colour was understood.

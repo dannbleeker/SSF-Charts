@@ -134,6 +134,8 @@ export const EN = {
   "Style exported — share the JSON as your corporate style file.":
     "Style exported — share the JSON as your corporate style file.",
   "Style imported — applied to every chart from this pane.": "Style imported — applied to every chart from this pane.",
+  "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.":
+    "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.",
   "Style saved into this deck — it travels with the file.": "Style saved into this deck — it travels with the file.",
   "Nothing to save — no style is in force in this pane. Import one first.":
     "Nothing to save — no style is in force in this pane. Import one first.",

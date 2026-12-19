@@ -14,6 +14,8 @@ import { isReadableColor } from "../core/color";
 const MIN_FONT = 1;
 const MAX_FONT = 400;
 const MAX_TEXT = 200;
+/** The most colours an imported palette keeps: a chart cycles through them, and more than this is a mistake, not a palette. */
+export const MAX_PALETTE = 64;
 
 /** The fields that are one colour each. */
 const COLOUR_KEYS = ["negative", "neutral", "text", "mutedText", "axis", "gridline", "background"] as const;
@@ -36,22 +38,29 @@ export interface StyleCheck {
   dropped: string[];
   /** The colour values that were refused, as written, so the note can name them. */
   rejected: string[];
+  /** How many palette colours the file had when it was cut to MAX_PALETTE; 0 when it was not cut. */
+  trimmed: number;
 }
 
 export function checkStyleFields(raw: Record<string, unknown>): StyleCheck {
   const style: Record<string, unknown> = { ...raw };
   const dropped: string[] = [];
   const rejected: string[] = [];
+  let trimmed = 0;
   const drop = (key: string) => {
     delete style[key];
     dropped.push(key);
   };
   if ("palette" in raw) {
-    const list = Array.isArray(raw.palette) ? raw.palette : [];
+    const all = Array.isArray(raw.palette) ? raw.palette : [];
+    const list = all.slice(0, MAX_PALETTE);
     const bad = list.filter((c) => !isColour(c));
     if (list.length === 0 || bad.length > 0) {
       for (const c of bad) rejected.push(String(c).slice(0, 40));
       drop("palette");
+    } else if (all.length > MAX_PALETTE) {
+      style.palette = list;
+      trimmed = all.length;
     }
   }
   if ("fontSize" in raw) {
@@ -67,5 +76,5 @@ export function checkStyleFields(raw: Record<string, unknown>): StyleCheck {
     rejected.push(String(raw[key]).slice(0, 40));
     drop(key);
   }
-  return { style, dropped, rejected };
+  return { style, dropped, rejected, trimmed };
 }
