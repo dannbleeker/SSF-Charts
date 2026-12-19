@@ -1034,7 +1034,9 @@ function applyPareto(cfg: ChartConfig): ChartConfig {
   let run = 0;
   const cum = barVals.map((v) => {
     run += Math.max(0, v ?? 0);
-    return Math.round((run / total) * 1000) / 10;
+    // Unrounded: the label formatter rounds to the authored decimals. Only float
+    // noise is trimmed, so 120/215 keeps 55.81% and 99.996% never reads 100.0%.
+    return Math.round((run / total) * 100 * 1e9) / 1e9;
   });
   return {
     ...cfg,
