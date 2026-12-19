@@ -1273,6 +1273,11 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
       i++;
       return -factor();
     }
+    // Excel reads a unary plus (`=+B2`, `=B2*+C2`) as no sign at all.
+    if (s[i] === "+") {
+      i++;
+      return factor();
+    }
     if (s[i] === "(") {
       i++;
       const v = expr0();
@@ -1313,7 +1318,9 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
       const name = fn[1].toUpperCase();
       return foldParts(name, parts, ctx);
     }
-    const num = /^[0-9]*\.?[0-9]+/.exec(s.slice(i));
+    // An exponent (`1e1`, `1E-3`, `2.5e+2`) is part of the literal. The reference patterns already refuse an
+    // `E5` that follows a digit, so `1E5` was never a cell; it was an unreadable token.
+    const num = /^[0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?/.exec(s.slice(i));
     if (num) {
       i += num[0].length;
       return Number(num[0]);

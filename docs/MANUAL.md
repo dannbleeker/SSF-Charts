@@ -245,7 +245,7 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
   type, pattern and scenario are parked and come back when you transpose again,
   so there and back leaves the chart as it was.
 - **Formulas**: cells starting with `=` evaluate A1-style references,
-  `+ - * /`, percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
+  `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
   than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`). Absolute
   references (`$B$2`, `B$2`, `$B2`) read the cell they name — an index row such
   as `=C2/$B$2*100` works — and **⇄ Transpose** keeps each `$` on the row or
