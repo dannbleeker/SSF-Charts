@@ -27,10 +27,14 @@ export interface StructureStep {
 /**
  * A whole chart as the pane held it: its config as JSON (a copy, so nothing the pane does next
  * reaches it) and the slide chart it was editing, if it was editing one.
+ *
+ * `cells` is the grid exactly as typed (JSON). The config holds the EVALUATED data, so a formula cell
+ * came back as its number; the formulas, and anything else only the grid keeps, travel here.
  */
 export interface HeldChart {
   json: string;
   target: EditTarget | null;
+  cells?: string;
 }
 
 /**

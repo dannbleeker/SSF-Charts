@@ -97,13 +97,25 @@ export function applyConfig(
 /** The chart the pane holds right now, as a copy; null if the pane cannot describe it (the swap is then a fresh timeline). */
 function holdChart(): HeldChart | null {
   try {
-    return { json: JSON.stringify(currentConfig()), target: state.editTarget };
+    return {
+      json: JSON.stringify(currentConfig()),
+      target: state.editTarget,
+      cells: JSON.stringify(state.sheet.cells),
+    };
   } catch {
     return null;
   }
 }
 
-onRestoreChart((chart) => applyConfig(JSON.parse(chart.json) as ChartConfig, chart.target, false, "restoring"));
+onRestoreChart((chart) => {
+  applyConfig(JSON.parse(chart.json) as ChartConfig, chart.target, false, "restoring");
+  // The config carries the evaluated numbers; the typed grid (formulas, text) is put back over them.
+  if (chart.cells) {
+    state.sheet = { cells: JSON.parse(chart.cells) as string[][] };
+    setSheet(state.sheet);
+    renderPreview();
+  }
+});
 
 /** Miniature preview of a chart kind for the gallery (think-cell's Elements menu). */
 function thumbnailSvg(kind: ChartKind): string {
