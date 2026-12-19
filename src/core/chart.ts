@@ -26,6 +26,7 @@ import { layoutCandlestick } from "./layout/candlestick";
 import { MIN_LABEL_FS, footnoteNode, hundredPercentTotal, titleHeight, titleNode } from "./layout/frame";
 import { bandNodes, decorationNodes } from "./decor";
 import {
+  clearCalloutsOfTotals,
   clearGrandTotal,
   resolveLabelCollisions,
   settleBandLabels,
@@ -1786,6 +1787,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     resolveLabelCollisions(nodes, cfg.height);
     // The one fixed label the pass above cannot move: see `clearGrandTotal`.
     clearGrandTotal(nodes);
+    // And the bubble that the totals row cannot dodge: see `clearCalloutsOfTotals`.
+    clearCalloutsOfTotals(nodes, cfg.width);
   }
 
   // A combo's totals and its line's point labels can both want one band on a

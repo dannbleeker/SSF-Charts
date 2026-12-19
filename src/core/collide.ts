@@ -514,3 +514,42 @@ export function clearGrandTotal(nodes: SceneNode[]): void {
   const clear = shifts.find((d) => !others.some((o) => overlaps({ ...own, x: own.x - d }, o)));
   if (clear !== undefined) grand.x -= clear;
 }
+
+/**
+ * A callout bubble, stepped sideways off a column total it sits on.
+ *
+ * A bubble hovers 4.2 font sizes over its anchor, and the clamp that keeps it on
+ * the canvas (decor `calloutNodes`) pushes it DOWN onto the totals row when the
+ * anchor is the tallest column, whose total is already in the top few points of
+ * the chart. The total cannot give way (nudging it up leaves the canvas) and the
+ * bubble's text is a fixed label, so on a 960x540 stack of [100, 40, 20] the
+ * bubble on the first column covered that column's "100" (125 pt2).
+ *
+ * The bubble has room on either side of the total: it is a comment ABOUT the
+ * column and its tail still points at it from a little way along. So the whole
+ * bubble (box, text and the tail's start) moves to the nearest spot that covers
+ * no label and stays on the canvas, and stays where it is when there is none. A
+ * bubble covering no total is not touched.
+ */
+export function clearCalloutsOfTotals(nodes: SceneNode[], canvasW: number): void {
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  for (const text of texts) {
+    const at = /^callout-text-(\d+)$/.exec(text.name ?? "");
+    if (!at) continue;
+    const box = nodes.find((n) => n.kind === "rect" && n.name === `callout-box-${at[1]}`);
+    const tail = nodes.find((n) => n.kind === "line" && n.name === `callout-tail-${at[1]}`);
+    const mine: Box = { x: text.x, y: text.y, w: text.w, h: text.h };
+    const others = texts.filter((t) => t !== text).map(tightBox);
+    const totals = texts.filter((t) => /^total-|^grand-total$/.test(t.name ?? "")).map(tightBox);
+    if (!totals.some((o) => overlaps(mine, o))) continue;
+    const at0 = mine.x;
+    const shifts = others.flatMap((o) => [o.x - AIR_GAP - mine.w - at0, o.x + o.w + AIR_GAP - at0]);
+    const fits = (d: number) => at0 + d >= 0 && at0 + d + mine.w <= canvasW;
+    const clear = (d: number) => !others.some((o) => overlaps({ ...mine, x: at0 + d }, o));
+    const best = shifts.filter((d) => fits(d) && clear(d)).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+    if (best === undefined) continue;
+    text.x += best;
+    if (box?.kind === "rect") box.x += best;
+    if (tail?.kind === "line") tail.x1 += best;
+  }
+}
