@@ -12,7 +12,7 @@
  * `powerpoint.ts`, so no caller had to change. The move is the whole change,
  * and the test count either side of it is the same.
  */
-import { isStaleBuild, StaleBuildError } from "./lazy";
+import { isStaleBuild, safeString, StaleBuildError } from "./lazy";
 /**
  * Where an error was when it escaped — attached to the error itself.
  *
@@ -137,7 +137,7 @@ export const NO_ERROR_DETAIL = "The action failed, and the host gave no reason."
 function messageOf(err: object, message: unknown): string | undefined {
   if (typeof message === "string" && message.trim() !== "") return message;
   if (err instanceof Error) return undefined;
-  const text = String(err);
+  const text = safeString(err);
   return text.trim() === "" || text === "[object Object]" ? undefined : text;
 }
 
@@ -151,7 +151,10 @@ export function errorText(err: unknown): string {
   // Nothing thrown that says anything: `throw undefined`, `throw ""`. String(err) printed
   // "undefined" or an empty line after "Failed: ".
   if (err === undefined || err === null) return NO_ERROR_DETAIL;
-  if (typeof err !== "object") return String(err).trim() === "" ? NO_ERROR_DETAIL : String(err);
+  if (typeof err !== "object") {
+    const text = safeString(err);
+    return text.trim() === "" ? NO_ERROR_DETAIL : text;
+  }
   // A CHUNK THE SERVER NO LONGER HAS, said as a sentence and nothing else.
   //
   // Handled at the funnel rather than at each call site, so the pane, the round
