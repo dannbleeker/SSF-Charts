@@ -201,6 +201,12 @@ interface WaterfallDraw {
   labelFs: number;
   /** The text a segment is labelled with — shared so the fit sees it too. */
   labelFor: (isTotal: boolean, c: number, value: number) => string;
+  /**
+   * Whether a bar carries its value label: deltas by `decorations.segmentLabels`; the total bars by
+   * `decorations.totals` (the opening bar counts as one) where it is set (`false` hides them, `true` shows them even with
+   * segment labels off) and by `segmentLabels` where it is not.
+   */
+  showLabel: (isTotal: boolean, c: number) => boolean;
   nodes: SceneNode[];
 }
 
@@ -333,7 +339,7 @@ function drawBar(d: WaterfallDraw, b: Bar, c: number): number {
       strokeWidth: stacked ? 0.75 : 0,
       name: `bar-${c}${stacked && !b.isTotal ? `-s${seg.series}` : ""}`,
     });
-    const label = segmentLabelNode(d, b, c, seg, r, fill);
+    const label = d.showLabel(b.isTotal, c) ? segmentLabelNode(d, b, c, seg, r, fill) : null;
     if (label) nodes.push(label);
   }
   return topQ;
@@ -467,6 +473,9 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     fs,
     qOf,
     labelFs: 0,
+    // The opening column is a base column like a total, and is read as one.
+    showLabel: (isTotal, c) =>
+      isTotal || c === openingBar ? (cfg.decorations?.totals ?? decor.segmentLabels) : decor.segmentLabels,
     labelFor: (isTotal, c, value) =>
       formatNumber(value, {
         ...fmt,

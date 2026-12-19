@@ -180,11 +180,15 @@ export interface Decorations {
    * comments say has been written twice.
    */
   legendAlso?: { label: string; color: string; stroke?: string; strokeWidth?: number }[];
-  /** Value label inside each segment (hidden automatically when it doesn't fit). */
+  /**
+   * Value label inside each segment (hidden automatically when it doesn't fit). On a waterfall it
+   * labels every bar (the total bars too, unless `totals` is set to false); on a cascade it is the
+   * in-bar value and share and the remainder captions.
+   */
   segmentLabels: boolean;
   /** Series labels to the right of the last category (think-cell placement). */
   seriesLabels: boolean;
-  /** Column totals above each column. */
+  /** Column totals above each column. On a waterfall: the labels of the total bars (default: with `segmentLabels`). */
   totals: boolean;
   /**
    * Grand total: one label at the top-right of a stacked/clustered column chart

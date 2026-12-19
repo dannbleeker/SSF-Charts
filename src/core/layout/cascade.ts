@@ -18,6 +18,8 @@ interface CascadeDraw {
   /** A volume's height on the one scale every bar shares. */
   toH: (v: number) => number;
   fmt: NumberFormat;
+  /** `decorations.segmentLabels`: the in-bar value and share, and the remainder captions. */
+  segmentLabels: boolean;
 }
 
 /** Spanning group header bands over consecutive same-group stages. */
@@ -90,6 +92,8 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
   // gap each line leaves the last one, measured rather than inferred.
   let lastCentre = -Infinity;
   for (const [i, line] of lines.entries()) {
+    // Line 0 is the stage NAME; the value and the share are the segment labels.
+    if (i > 0 && !d.segmentLabels) break;
     if (h < fs * (2.2 + i * 1.4)) break; // bar too short for more lines
     // Both are centred in a `fs * 1.4` box, so their centres carry the spacing.
     const centre = line.y + fs * 0.7;
@@ -258,6 +262,7 @@ function remainderNodes(d: CascadeDraw, c: number, x: number, h: number, rem: nu
     strokeWidth: 0.75,
     name: `drop-${c}`,
   };
+  if (!d.segmentLabels) return [block];
   return [block, ...remainderLabels(d, c, x, { y: segY, h: segH }, { caption, numbers })];
 }
 
@@ -334,6 +339,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     barW,
     toH: (v) => (v / v0) * plot.h,
     fmt: resolveFormat(values, cfg.numberFormat),
+    segmentLabels: decor.segmentLabels,
   };
 
   const nodes: SceneNode[] = [];
