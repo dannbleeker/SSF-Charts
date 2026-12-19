@@ -312,12 +312,18 @@ function addScaleAndLayout(G: Groups): void {
   const so = document.createElement("label");
   so.className = "wide";
   const soSel = document.createElement("select");
-  for (const [value, label] of [
+  const soOptions = [
     ["sheet", "Sheet order"],
     ["reverse", "Reversed"],
     ["ascending", "Ascending"],
     ["descending", "Descending"],
-  ]) {
+  ];
+  // A stored value that is not one of the four (a hand-edited "Reverse") gets an
+  // option of its own, as decimals and locale do: with none the select goes blank
+  // and shows an order other than the one in force.
+  const soNow = String(state.segmentOrder);
+  if (!soOptions.some(([v]) => v === soNow)) soOptions.push([soNow, soNow]);
+  for (const [value, label] of soOptions) {
     const opt = document.createElement("option");
     opt.value = value;
     opt.textContent = label;
@@ -433,14 +439,17 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   const lc = document.createElement("label");
   lc.className = "wide";
   const lcSel = document.createElement("select");
-  for (const [value, label] of [
+  const lcOptions = [
     ["", "Default"],
     ["value", "Value"],
     ["percent", "%"],
     ["value,percent", "Value + %"],
     ["series,value", "Series + value"],
     ["category,percent", "Category + %"],
-  ]) {
+  ];
+  // Any other stored list ("category", "series,category,value") is named as itself.
+  if (!lcOptions.some(([v]) => v === state.labelContent)) lcOptions.push([state.labelContent, state.labelContent]);
+  for (const [value, label] of lcOptions) {
     const opt = document.createElement("option");
     opt.value = value;
     opt.textContent = label;

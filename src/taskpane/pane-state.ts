@@ -241,6 +241,11 @@ function seriesMetaOf(data: ChartData): AppState["seriesMeta"] {
   });
 }
 
+/** A number's text for a box, or "" for anything that is not a finite number. */
+function finiteText(v: unknown): string {
+  return typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+}
+
 export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> {
   // ONE ordering for the sheet and for the two positional side-channels below.
   // `dataToSheet` regroups a non-contiguous stack so the grid can express it at
@@ -286,8 +291,9 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     segmentOrder: cfg.segmentOrder ?? "sheet",
     scaleMin: cfg.scale?.min != null ? String(cfg.scale.min) : "",
     scaleMax: cfg.scale?.max != null ? String(cfg.scale.max) : "",
-    breakFrom: cfg.axisBreak ? String(cfg.axisBreak.from) : "",
-    breakTo: cfg.axisBreak ? String(cfg.axisBreak.to) : "",
+    // A partial break ({from: 100}) must not print "undefined"/"null" into the box.
+    breakFrom: finiteText(cfg.axisBreak?.from),
+    breakTo: finiteText(cfg.axisBreak?.to),
     decimals: cfg.numberFormat?.decimals != null ? String(cfg.numberFormat.decimals) : "auto",
     suffix: cfg.numberFormat?.suffix ?? "",
     locale: cfg.numberFormat?.locale ?? "en-US",
