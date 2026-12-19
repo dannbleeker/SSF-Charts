@@ -1368,8 +1368,9 @@ numbers Excel stores:
   `########`) stays that number. So does serial 60, which is Excel's
   fictitious 29 February 1900 and has no calendar date; serials 1 to 59 are
   1 January to 28 February 1900 as Excel shows them.
-  A date-formatted cell holding 0 (or a negative number) is no day either — Excel
-  shows 0 as "1/0/1900" — so it is a gap, not a date, and a `0` from
+  A date-formatted cell holding 0, a time of day with no date (`=TIME(9,0,0)`),
+  or a negative number is no day either — Excel shows 0 as "1/0/1900" and the
+  time as "1/0/1900 9:00" — so it is a gap, not a date, and a `0` from
   `=IF(done, date, 0)` no longer turns the chart's other dates into numbers. On the
   1904 system only a negative number is no day.
 - **Text cells** stay text. A text cell that starts with `=` (typed as `'=1+1`) is

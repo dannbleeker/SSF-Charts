@@ -110,15 +110,18 @@ function withoutBrackets(text: string): string {
 /**
  * IS THIS SERIAL BEFORE THE FIRST DAY THE WORKBOOK CAN NAME?
  *
- * On the 1900 system the first day is serial 1 (1900-01-01), so 0 and everything
- * below it is no day: Excel shows 0 as "1/0/1900" and a negative as "########".
+ * On the 1900 system the first day is serial 1 (1900-01-01), so everything below
+ * it is no day: Excel shows 0 as "1/0/1900", a time of day with no date (0.5, from
+ * =TIME(12,0,0)) as "1/0/1900 12:00", and a negative as "########". Reading 0.5
+ * against the 1899-12-30 anchor invented a day that never existed and put a Gantt
+ * bar's end in 1899.
  * On the 1904 system serial 0 IS 1904-01-01 and only a negative is before it.
  * A 0 in a date column is how `=IF(done, date, 0)` says "no date", and reading it
  * against the 1899-12-30 anchor made it a real day that flipped the whole chart
  * into date mode, with every genuine date in the column read 25,569 days off.
  */
 export function precedesFirstDay(serial: number, date1904 = false): boolean {
-  return date1904 ? serial < 0 : serial <= 0;
+  return date1904 ? serial < 0 : serial < 1;
 }
 
 /**
@@ -164,8 +167,8 @@ export function excelSerialToISO(serial: number, date1904 = false): string {
   // closer to the real calendar: 1 is 1900-01-01 and 59 is 1900-02-28, where the
   // plain anchor said 1899-12-31 and 1900-02-27. Serial 60 itself is no date at
   // all, so it is answered as none and the caller keeps the number, like any other
-  // serial that names no calendar day. A time-only value (a serial below 1) keeps
-  // the plain anchor: it has no day to get wrong.
+  // serial that names no calendar day. A time-only value (a serial below 1) was
+  // turned away above as before the first day.
   if (!date1904 && day === 60) return "";
   const epoch = date1904
     ? Date.UTC(1904, 0, 1)
