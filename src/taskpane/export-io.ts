@@ -53,9 +53,13 @@ function refusedShape(parsed: unknown, one: unknown): boolean {
     );
     return true;
   }
-  if (!series.every(isObject)) {
+  // Each series is an object whose "values" is a list and whose "name", when there is one, is text: a series
+  // with no values list threw "Cannot read properties of undefined (reading '0')" out of `stateFromConfig`.
+  if (
+    !series.every((x) => isObject(x) && Array.isArray(x.values) && (x.name === undefined || typeof x.name === "string"))
+  ) {
     noteUntilEdit(
-      'That is valid JSON, but not a chart: every entry of "series" must be an object with a name and values.',
+      'That is valid JSON, but not a chart: every entry of "series" must be an object with a name (text) and a list of values.',
       "err",
     );
     return true;
