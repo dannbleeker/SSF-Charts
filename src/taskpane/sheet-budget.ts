@@ -24,15 +24,27 @@ import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
  */
 export const MAX_SHEET_CELLS = 20_000;
 
+let budget = MAX_SHEET_CELLS;
+
+/** The cells the grid mounts right now: MAX_SHEET_CELLS, unless a test lowered it. */
+export function cellBudget(): number {
+  return budget;
+}
+
+/** TEST ONLY: lower (or, with no argument, restore) the budget, so a test can show the window with a few hundred inputs. */
+export function setCellBudgetForTest(cells: number = MAX_SHEET_CELLS): void {
+  budget = cells;
+}
+
 /** A note: an EN catalogue key with its {placeholders}, and their values. */
 export type SheetNote = [string, Record<string, number>];
 
-/** Rows and columns trimmed to MAX_SHEET_CELLS. The SHORTER side gives way, so the longer one (the categories, usually) is kept whole. */
+/** Rows and columns trimmed to the cell budget. The SHORTER side gives way, so the longer one (the categories, usually) is kept whole. */
 export function fitCellCount(rows: number, cols: number): { rows: number; cols: number } {
-  if (rows * cols <= MAX_SHEET_CELLS) return { rows, cols };
+  if (rows * cols <= cellBudget()) return { rows, cols };
   return rows >= cols
-    ? { rows, cols: Math.max(2, Math.floor(MAX_SHEET_CELLS / rows)) }
-    : { rows: Math.max(2, Math.floor(MAX_SHEET_CELLS / cols)), cols };
+    ? { rows, cols: Math.max(2, Math.floor(cellBudget() / rows)) }
+    : { rows: Math.max(2, Math.floor(cellBudget() / cols)), cols };
 }
 
 /** The part of a sheet the grid mounts (`rows` x `cols`, from the top-left cell) and the whole it is a part of. */
@@ -163,7 +175,7 @@ export function chartClipNote(data: ChartData): SheetNote | null {
 }
 
 /**
- * A pasted block cut so the sheet it leaves holds at most MAX_SHEET_CELLS: rows first, then columns. The cells
+ * A pasted block cut so the sheet it leaves holds at most cellBudget(): rows first, then columns. The cells
  * already there are never cut, and a block that lands inside them adds none (a windowed sheet is already past the
  * budget, so a block is cut at its own extent and never grows it).
  */
@@ -173,10 +185,10 @@ export function fitBlockToBudget(grid: string[][], ri: number, ci: number, cells
   const size = (rows: number, cols: number) => Math.max(curH, ri + rows) * Math.max(curW, ci + cols);
   let rows = grid.length;
   let cols = grid.reduce((w, r) => Math.max(w, r.length), 0);
-  if (size(rows, cols) <= MAX_SHEET_CELLS) return grid;
-  rows = Math.min(rows, Math.max(0, Math.max(curH, Math.floor(MAX_SHEET_CELLS / Math.max(curW, ci + cols))) - ri));
-  if (size(rows, cols) > MAX_SHEET_CELLS)
-    cols = Math.max(0, Math.max(curW, Math.floor(MAX_SHEET_CELLS / Math.max(curH, ri + rows))) - ci);
+  if (size(rows, cols) <= cellBudget()) return grid;
+  rows = Math.min(rows, Math.max(0, Math.max(curH, Math.floor(cellBudget() / Math.max(curW, ci + cols))) - ri));
+  if (size(rows, cols) > cellBudget())
+    cols = Math.max(0, Math.max(curW, Math.floor(cellBudget() / Math.max(curH, ri + rows))) - ci);
   return grid.slice(0, rows).map((r) => (r.length > cols ? r.slice(0, cols) : r));
 }
 
@@ -184,7 +196,7 @@ export function fitBlockToBudget(grid: string[][], ri: number, ci: number, cells
 export function blockNote(grid: string[][]): SheetNote {
   return [
     "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
-    { rows: grid.length, cols: grid.reduce((w, r) => Math.max(w, r.length), 0), maxCells: MAX_SHEET_CELLS },
+    { rows: grid.length, cols: grid.reduce((w, r) => Math.max(w, r.length), 0), maxCells: cellBudget() },
   ];
 }
 
@@ -195,9 +207,9 @@ export function growNote(cells: string[][], axis: "row" | "col"): SheetNote | nu
   const rows = cells.length;
   const cols = cells.reduce((w, r) => Math.max(w, r.length), 0);
   const after = axis === "row" ? (rows + 1) * cols : rows * (cols + 1);
-  if (after <= MAX_SHEET_CELLS) return null;
+  if (after <= cellBudget()) return null;
   return [
     "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.",
-    { maxCells: MAX_SHEET_CELLS, rows, cols },
+    { maxCells: cellBudget(), rows, cols },
   ];
 }

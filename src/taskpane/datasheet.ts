@@ -9,7 +9,7 @@ import {
   clipChartData,
   fitBlockToBudget,
   growNote,
-  MAX_SHEET_CELLS,
+  cellBudget,
   sheetWindow,
   windowNote,
   windowRefusal,
@@ -560,7 +560,7 @@ function transposeOverflow(cells: string[][]): [string, Record<string, number>] 
   const series = Math.max(0, width - 1);
   const categories = Math.max(0, cells.length - 1);
   // The swap keeps the cell count, so it passes the budget only if the sheet already did; said anyway, as growNote does.
-  if (series <= MAX_SERIES && categories <= MAX_CATEGORIES && cells.length * width <= MAX_SHEET_CELLS) return null;
+  if (series <= MAX_SERIES && categories <= MAX_CATEGORIES && cells.length * width <= cellBudget()) return null;
   return [
     "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
     { series, categories, maxSeries: MAX_SERIES, maxCategories: MAX_CATEGORIES },
