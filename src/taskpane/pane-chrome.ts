@@ -1,3 +1,4 @@
+import { clampDim } from "../core/chart";
 import { $ } from "./dom";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { state } from "./pane-state";
@@ -176,8 +177,16 @@ export function wireSizeInputs(): void {
   const syncSizeFromInputs = () => {
     const w = Number(chartWInput?.value);
     const h = Number(chartHInput?.value);
-    if (Number.isFinite(w) && w >= 80) state.width = w;
-    if (Number.isFinite(h) && h >= 60) state.height = h;
+    // Held to the engine's own maximum (`clampDim`): a size above it was stored raw and went into the export, the
+    // shape tag and templates while the chart was built smaller. The box shows what was kept.
+    if (Number.isFinite(w) && w >= 80) {
+      state.width = clampDim(w, state.width);
+      if (chartWInput && state.width < w) chartWInput.value = String(state.width);
+    }
+    if (Number.isFinite(h) && h >= 60) {
+      state.height = clampDim(h, state.height);
+      if (chartHInput && state.height < h) chartHInput.value = String(state.height);
+    }
     renderPreview();
   };
   chartWInput?.addEventListener("input", syncSizeFromInputs);
