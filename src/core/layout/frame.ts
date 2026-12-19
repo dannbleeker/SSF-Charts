@@ -691,16 +691,33 @@ export function categoryLines(cfg: ChartConfig): number {
   return maxLineCount(cfg.data.categories ?? []);
 }
 
+/**
+ * Whether a combo's base chart is asked to leave room for a strip of tick numbers on the
+ * right: the lines have a scale of their own (`secondaryAxis`, or a 100% / mekko base,
+ * which forces one) and are not each zoomed to theirs (`lineAxes: "independent"`). The
+ * base layout sees the columns alone, so it is read from the config the combo kept.
+ */
+function hasSecondaryStrip(cfg: ChartConfig): boolean {
+  if (cfg.horizontal || cfg.combo?.lineAxes === "independent") return false;
+  const base = cfg.combo?.columns;
+  return !!cfg.secondaryAxis || base === "stacked100" || base === "mekko";
+}
+
 /** `categoryAxisHeight` for THIS chart's names — the number a frame reserves. */
 function categoryStripHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
-  if (!decor.categoryAxis && decor.valueAxis) {
-    // No category names, but the lowest value-axis tick is centred on the plot's
+  if (!decor.categoryAxis && (decor.valueAxis || hasSecondaryStrip(cfg))) {
+    // No category names, but the lowest value-axis tick (the primary one, or a
+    // combo's secondary strip, which sits on the same foot) is centred on the plot's
     // foot, so half its ink hangs below it: the bare 4pt gap left that number
     // 1.1pt off the frame. The gap is whatever that half-label needs (the tick
     // is drawn at most at `fs * 0.9`, with its own extra lines if the suffix breaks).
     const lines = lineCount(`0${cfg.numberFormat?.suffix ?? ""}`);
-    const half = style.fontSize * 0.45 + extraLinesHeight(lines, style.fontSize * 0.9) / 2 + 1;
-    return Math.max(categoryAxisHeight(decor, style, 1), half);
+    const extra = extraLinesHeight(lines, style.fontSize * 0.9) / 2;
+    const half = style.fontSize * 0.45 + extra + 1;
+    // The secondary strip's label is centred on the foot at `fs * 0.9`, whose box is
+    // `1.25` of that tall: half of it is `fs * 0.5625`, a little more than the primary's.
+    const strip = hasSecondaryStrip(cfg) ? style.fontSize * 0.5625 + extra : 0;
+    return Math.max(categoryAxisHeight(decor, style, 1), half, strip);
   }
   return categoryAxisHeight(decor, style, decor.categoryAxis ? categoryLines(cfg) : 1);
 }
