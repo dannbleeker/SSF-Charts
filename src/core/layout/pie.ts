@@ -453,7 +453,6 @@ function breakoutBarNodes(ctx: SliceCtx, otherStart: number): SceneNode[] {
   if (!box) return nodes;
   const { barX, barW, barH } = box;
   const barY = cy - barH / 2;
-  const mainsCount = model.slices.length - 1;
   // Other's boundary edges → bar corners. The slice is centered at
   // 3 o'clock, so its start edge (90° − span/2) is the upper one.
   const eTop = polar(cx, cy, r, otherStart);
@@ -490,7 +489,7 @@ function breakoutBarNodes(ctx: SliceCtx, otherStart: number): SceneNode[] {
   const labelFs = breakoutLabelSizes(segs, barY, barH, otherSum, fs, cfg.width - labelX);
   breakout.forEach((c, j) => {
     const h = (values[c] / otherSum) * barH;
-    const fill = seriesColor(style, mainsCount + j, cfg.data.series[0]?.colors?.[c]);
+    const fill = seriesColor(style, c, cfg.data.series[0]?.colors?.[c]);
     nodes.push({
       kind: "rect",
       x: barX,
