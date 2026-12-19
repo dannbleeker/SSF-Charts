@@ -102,8 +102,10 @@ function groupItems(names: string[], groups: string[]): ColourItem[] {
 /** The per-cell `colors` of the series at `at`, grown to one slot per category (a hole is "the default"). */
 function cellColours(at: number, n: number): (string | null)[] {
   const meta = (state.seriesMeta[at] ??= {});
-  const old = meta.colors ?? [];
-  return (meta.colors = Array.from({ length: n }, (_, c) => old[c] ?? null));
+  // A list only: an imported `colors` can be a string, and a string indexes into one-character cells.
+  const old: unknown = meta.colors;
+  const cells = Array.isArray(old) ? (old as (string | null | undefined)[]) : [];
+  return (meta.colors = Array.from({ length: n }, (_, c) => cells[c] ?? null));
 }
 
 function categoryItems(kind: "boxplot" | "violin"): ColourItem[] {
