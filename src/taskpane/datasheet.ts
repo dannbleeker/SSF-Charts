@@ -453,16 +453,27 @@ function csvBlock(text: string, whole: string[][]): string[][] | null {
 const COMMA_NUMBER = String.raw`[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:['’]\d{3})+,\d+|\d{1,3}(?:\.\d{3})*,\d+|(?!(?:19|20)\d\d,)\d+,\d+)`;
 
 /**
- * The words that may stand ahead of such a number as a currency, in ANY case ("DKK", "dkk", "Dkk"):
- * every ISO 4217 code and the abbreviations people actually write. A whole list rather than "any short
- * word", because "Week 1,5" and "Jan 5,3" are a label and a value, and must still split.
+ * ISO 4217 codes that are also ordinary words, names or units ("Top", "All", "Try", "Pen", "Cup", "Bob", "Mad",
+ * "Ron", "Rub", "Mop", "Kgs"). Only the UPPER-case spelling is a currency: "Top 10,5" is a label and a value.
+ */
+const WORDLIKE_CODES = new Set(
+  "ALL ANG BAM BOB COP CUP DOP GEL KGS LAK MAD MNT MOP NAD PEN RON RUB SOS STN TOP TRY WST".split(" "),
+);
+/**
+ * The words that may stand ahead of such a number as a currency. Any three capitals ("DKK", "TRY") match
+ * through the pattern below. Listed here, read in ANY case ("dkk", "Dkk"), are the other ISO 4217 codes and
+ * the abbreviations people actually write; the codes that are also words (WORDLIKE_CODES) are left out, so
+ * they match in capitals only. A whole list rather than "any short word", because "Week 1,5" and "Jan 5,3"
+ * are a label and a value, and must still split.
  */
 const CURRENCY_WORDS = [
   ...`AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC
   CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD
   JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO
   NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS
-  TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL`.split(/\s+/),
+  TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL`
+    .split(/\s+/)
+    .filter((c) => !WORDLIKE_CODES.has(c)),
   ...["kr", "Rs", "Fr", "Sfr", "Ft", "zł", "zl", "Kč", "Kc", "Lei", "Rp", "RM", "kn", "Tk"],
 ];
 /** "kč" as a pattern that reads either case of every letter: [kK][čČ]. (The regex is case-sensitive elsewhere.) */
