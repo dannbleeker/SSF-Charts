@@ -29,6 +29,7 @@ import { keepResizedSize, tryInPlaceUpdate } from "./in-place";
 import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
 import { assertDrawable } from "./scene-limit";
+import { identifyDrawDebris, queueSlideShapeIds, readSlideShapeIds } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { settleUntaggedCharts } from "./settle";
 import { ZOrderPlan } from "./z-order";
@@ -1067,6 +1068,7 @@ async function redrawChart(
   // Everything the redraw manages to commit, whether or not it finishes.
   // On the failure path this is the litter to clear; see the catch.
   const drawn: PowerPoint.Shape[] = [];
+  let before: Set<string> | undefined;
   let deleted = false;
   // WHAT A REDRAW'S DELETE COSTS, which nothing has ever recorded.
   //
@@ -1080,6 +1082,8 @@ async function redrawChart(
   await zOrder.remember(context, it.target.slideId, getSlide);
   const delStartedAt = Date.now();
   try {
+    // Rides the delete's own sync, so a redraw costs no round-trip more. See `draw-debris.ts`.
+    const listing = queueSlideShapeIds(getSlide);
     old.delete();
     // Only the siblings the host CONFIRMED are there. One it would not
     // answer for is left alone: deleting a shape we cannot see risks
@@ -1126,6 +1130,9 @@ async function redrawChart(
     // leaves a hole, and the caller has to be told which chart it is.
     deleted = true;
     wrecked.add(i);
+    // What the slide held at the delete's sync, read off the listing queued with it: a draw that
+    // fails can be told from the slide's own listing even when the host will not read its ids back.
+    before = readSlideShapeIds(listing);
     const created = await step("redrawing the chart's shapes", () =>
       renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
     );
@@ -1148,7 +1155,8 @@ async function redrawChart(
     // undefined every time — so it could not sweep, and left a half-drawn
     // chart on each stalled slide while reporting them empty. The
     // single-chart path never noticed because it only ever has failure #1.
-    const failure = wreck(err, deleted, it.target, frame, drawn);
+    const found = deleted ? await identifyDrawDebris(it.target.slideId, before, drawn) : undefined;
+    const failure = wreck(err, deleted, it.target, frame, drawn, found);
     trace("draw", "chart update failed mid-batch", { index: i, error: errorText(err) });
     onFailed?.(it, failure);
     return failure;

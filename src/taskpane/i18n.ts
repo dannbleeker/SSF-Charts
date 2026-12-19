@@ -262,6 +262,8 @@ export const EN = {
   "Rebuilding that slide…": "Rebuilding that slide…",
   "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).":
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
+  "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).":
+    "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
   "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":
     "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.",
   "{n} chart(s) are now empty; undo (Ctrl+Z) restores them.":

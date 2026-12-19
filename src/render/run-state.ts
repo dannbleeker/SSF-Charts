@@ -294,6 +294,11 @@ export interface UpdateWreckage {
   at: { left: number; top: number };
   /** The partial chart the failed redraw committed, by shape id. */
   strayIds: string[];
+  /**
+   * An upper bound on the shapes the failed redraw may have committed that could be neither named
+   * nor ruled out (see `draw-debris.ts`). Absent or 0 when every shape is accounted for.
+   */
+  unidentified?: number;
 }
 
 const WRECKAGE_KEY = "__powerchartWreckage";
@@ -332,22 +337,30 @@ export function wreck(
   target: EditTarget,
   at: { left: number; top: number },
   drawn: PowerPoint.Shape[],
+  /** What the slide's own listing showed the draw to have added; see `identifyDrawDebris`. */
+  found?: { ids: string[]; unidentified: number },
 ): unknown {
   if (!destroyed) return err;
   slidesWithALostChart.add(target.slideId);
-  const strayIds: string[] = [];
+  const strayIds: string[] = [...(found?.ids ?? [])];
+  const named = new Set(strayIds);
   for (const s of drawn) {
     // Only the batches that COMMITTED have ids: `load("id")` resolves on the
     // batch's own sync, and the batch that stalled never got one. Those shapes
     // are unaddressable, so they are not sweepable either — read past them
     // rather than letting a PropertyNotLoaded lose the ids we do have.
     try {
-      if (typeof s.id === "string" && s.id) strayIds.push(s.id);
+      if (typeof s.id === "string" && s.id && !named.has(s.id)) strayIds.push(s.id);
     } catch {
       /* never came back from the host — nothing to sweep by */
     }
   }
-  const wreckage: UpdateWreckage = { slideId: target.slideId, at, strayIds };
+  const wreckage: UpdateWreckage = {
+    slideId: target.slideId,
+    at,
+    strayIds,
+    ...(found?.unidentified ? { unidentified: found.unidentified } : {}),
+  };
   if (err && typeof err === "object") {
     try {
       (err as Record<string, unknown>)[WRECKAGE_KEY] = wreckage;

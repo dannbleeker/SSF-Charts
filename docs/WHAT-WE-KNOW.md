@@ -355,6 +355,17 @@ we did not write can carry any tag. The guards, in the order they act
   reads no id back and the pre-grouping re-read falls to "the last N shapes of the slide", that
   guess may still be grouped but is never written into the parts tag (so never owner-tagged or
   deleted): on a slide where one batch drew two charts it names the second chart's shapes for both.
+- **A failed draw's debris is found by the slide's listing, not by the ids the draw read back.**
+  `renderShapesChunked` reads each batch's ids on that batch's own sync; a host that commits
+  the shapes and answers `InvalidParam passed to GetItem(id)` (5010) to that read left the
+  sweep with nothing to name, so the first batch stayed and an Update's wreckage said
+  `strayIds: []`. The draw now has the slide's ids from before its first shape (`draw-debris.ts`;
+  an Insert asks in a sync of its own, an Update rides its delete's sync), and after a failure the
+  ids on the slide that were not there are the draw's, swept as before. More new ids than the draw
+  queued means someone else drew too and the listing is not trusted. When the listing cannot help
+  the error says "Up to N shapes from the failed draw remain on the slide" (the pane's Update
+  note does too, from `UpdateWreckage.unidentified`). A failure whose ids were never read back
+  costs one slide read; `office-render.test.ts` carries the sync index it moved.
 - **A stored config is sized before it is built.** `assertBuildable` (in
   `scene-limit.ts`) asks an estimator about a config read out of a deck before
   `buildChart`, at every site that builds one (`buildStoredScene`: frame-origin,

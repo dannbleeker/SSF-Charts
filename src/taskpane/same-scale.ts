@@ -279,7 +279,7 @@ async function runSameScale(scope: "deck" | "selection") {
       (item, err) => {
         const w = wreckageOf(err);
         if (w) destroyed.push(item.target);
-        if (w?.strayIds.length) wreckage.push(w);
+        if (w?.strayIds.length || w?.unidentified) wreckage.push(w);
         // A chart the USER stopped is not a chart the host refused. Its debris is
         // still swept below — stopping mid-batch leaves the same partial chart a
         // stall does — but naming it in "PowerPoint would not redraw…" would

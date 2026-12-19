@@ -24,6 +24,7 @@ import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
 import { deleteShapesById } from "./update-chart";
 import { assertDrawable } from "./scene-limit";
+import { identifyDrawDebris, slideShapeIds } from "./draw-debris";
 
 export async function insertSceneIntoSlide(
   scene: Scene,
@@ -256,6 +257,9 @@ async function insertSceneIntoSlideInner(
     let created: Awaited<ReturnType<typeof renderShapesChunked>>;
     // Filled as the shapes are queued; only the batches that committed have an id.
     const drawn: PowerPoint.Shape[] = [];
+    // What the slide held before the first shape was queued, so a draw that fails can be told from
+    // the slide's own listing even when the host will not read its ids back. See `draw-debris.ts`.
+    const before = await slideShapeIds(context, getSlide);
     try {
       created = await step("drawing the chart's shapes", () =>
         renderShapesChunked(
@@ -319,7 +323,7 @@ async function insertSceneIntoSlideInner(
       // the next Insert would land beside. Taken back unless the user stopped it (a Stop keeps
       // what was drawn, as the pane says) or the slide itself is gone (nothing left to sweep).
       if (!isStopped(err) && reading !== "gone") {
-        await sweepFailedDraw(err, loadedValue(() => slide.id) ?? opts.slideId, drawn);
+        await sweepFailedDraw(err, loadedValue(() => slide.id) ?? opts.slideId, drawn, before);
       }
       throw err;
     }
@@ -863,16 +867,26 @@ function appendToError(err: unknown, sentence: string): void {
  * unknown, leaves the partial chart where it is, and the error the pane prints says that, because
  * "Failed: …" alone reads as a clean failure.
  */
-async function sweepFailedDraw(err: unknown, slideId: string | undefined, drawn: PowerPoint.Shape[]): Promise<void> {
-  const ids = drawn.map((s) => loadedValue(() => s.id)).filter((id): id is string => typeof id === "string" && !!id);
-  if (!ids.length) return;
-  const swept = slideId ? await deleteShapesById(slideId, ids) : 0;
-  trace("insert", "swept the shapes a refused draw had committed", { drawn: ids.length, swept });
-  if (swept >= ids.length || !err || typeof err !== "object") return;
-  const e = err as { message?: unknown };
-  try {
-    e.message = `${String(e.message ?? "")} The partly drawn chart remains on the slide (${ids.length - swept} of its shapes could not be removed).`;
-  } catch {
-    /* a frozen error: the trace above is all that says so */
-  }
+async function sweepFailedDraw(
+  err: unknown,
+  slideId: string | undefined,
+  drawn: PowerPoint.Shape[],
+  before: Set<string> | undefined,
+): Promise<void> {
+  // The ids the batches read back, and the slide's own listing against what it held before the
+  // draw: a host that committed shapes and would not name them still leaves them findable.
+  const { ids, unidentified } = await identifyDrawDebris(slideId, before, drawn);
+  if (!ids.length && !unidentified) return;
+  const swept = ids.length && slideId ? await deleteShapesById(slideId, ids) : 0;
+  trace("insert", "swept the shapes a refused draw had committed", { drawn: ids.length, swept, unidentified });
+  if (swept < ids.length)
+    appendToError(
+      err,
+      `The partly drawn chart remains on the slide (${ids.length - swept} of its shapes could not be removed).`,
+    );
+  if (unidentified)
+    appendToError(
+      err,
+      `Up to ${unidentified} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).`,
+    );
 }

@@ -2877,11 +2877,11 @@ describe("Office round-trips do not scale with the chart count", () => {
     const batches = Math.ceil(buildChart(cfgFor(0)).nodes.length / 10);
     // Sync map: 2 resolves, 1 read of the slide's z-order before the first delete (`z-order.ts`),
     // then per chart 1 delete + up to `batches` renders.
-    // A chart that fails on its first render batch consumes exactly 2. So
-    // chart 1's first render is sync 6+batches, and — chart 1 having stopped
-    // there — chart 2's is 8+batches.
+    // Chart 1's first render is sync 6+batches. It stalls, and the read of the slide that finds what
+    // its failed draw left (`draw-debris.ts`: the ids were never read back) is sync 7+batches. Chart 2
+    // then deletes on 8+batches and its first render is 9+batches.
     failSyncsOn.add(6 + batches);
-    failSyncsOn.add(8 + batches);
+    failSyncsOn.add(9 + batches);
     const seen: { tag: string; wreckage: ReturnType<typeof wreckageOf> }[] = [];
     try {
       const items = targetsOn(slide, 3);
@@ -8017,10 +8017,11 @@ describe("adding the slide a slow insert is offered", () => {
     try {
       const slideId = await addSlideForChart();
       expect(slideId).toBeTruthy();
-      // The index resolution is the next sync and the first render batch
-      // follows it. COMPUTED, not hardcoded — the tests one screen up warn that
-      // a wrong index here silently stops testing anything.
-      faults.failSyncOn = trips.syncs + 2;
+      // The index resolution is the next sync, the listing of the slide the draw
+      // takes before its first shape (`draw-debris.ts`) the one after, and the
+      // first render batch follows them. COMPUTED, not hardcoded — the tests one
+      // screen up warn that a wrong index here silently stops testing anything.
+      faults.failSyncOn = trips.syncs + 3;
       let threw = false;
       await insertSceneIntoSlide(buildChart(cfg), { slideId: slideId!, tagData: JSON.stringify(cfg) }).catch(() => {
         threw = true;
