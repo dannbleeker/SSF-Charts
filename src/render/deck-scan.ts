@@ -72,6 +72,13 @@ export interface DeckScan {
    */
   nested: { slide: number; title?: string }[];
   /**
+   * Charts left out because holding their config text would pass `DECK_SCAN_CONFIG_BUDGET`.
+   * Absent or 0 when every chart found is in `charts`. Counted like the rest of
+   * what a scan could not include, so `scanIsComplete` is false and a caller
+   * that rescales "all the charts" does not take the ones it holds for all of them.
+   */
+  overBudget?: number;
+  /**
    * Every shape the scan saw, slide by slide — only when it was asked for.
    *
    * The scan already has this in its hands and used to throw it away, keeping
@@ -108,13 +115,23 @@ export interface SlideInventory {
 }
 
 /**
+ * The most config text, in characters, one scan keeps. Each chart's config tag may be
+ * `MAX_CONFIG_TAG_BYTES` (32 MiB) and a deck may hold many, so without a total the scan
+ * held every one it read (twenty charts of about 30 MiB: 629 MB). Charts are taken in deck
+ * order until the next would pass it; that one and the rest are left out and counted in
+ * `DeckScan.overBudget`. 64 MiB is two of the largest charts a tag can hold and
+ * thousands of ordinary ones (a real config is a few kilobytes).
+ */
+export const DECK_SCAN_CONFIG_BUDGET = 64 * 1024 * 1024;
+
+/**
  * Whether a scan saw the whole deck.
  *
  * Every caller that draws a conclusion from what a scan did NOT contain has to
  * ask this first. "No charts here" and "I could not look" are the same array.
  */
 export function scanIsComplete(scan: DeckScan): boolean {
-  return scan.unread === 0 && scan.short === 0 && scan.tagsUnread === 0 && scan.nested.length === 0;
+  return scan.unread === 0 && scan.short === 0 && scan.tagsUnread === 0 && scan.nested.length === 0 && !scan.overBudget;
 }
 
 /** What a scan missed, in words, or "" when it missed nothing. */
@@ -132,6 +149,11 @@ export function scanGap(scan: DeckScan): string {
         `ungroup ${scan.nested.length === 1 ? "it" : "them"} first`,
     );
   }
+  if (scan.overBudget)
+    parts.push(
+      `${scan.overBudget} chart(s) are too large to read with the others (a deck-wide read keeps at most ` +
+        `${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB of chart settings), so they were left out`,
+    );
   return parts.join("; ");
 }
 
@@ -225,13 +247,57 @@ function titleOfConfig(configJson: string | undefined): string | undefined {
   }
 }
 
+/**
+ * The charts among a page's tag reads, in order, within what the scan may still keep.
+ * Counts the shapes whose config tag would not answer and the charts past the budget.
+ */
+function chartsOfLookups(
+  lookups: ({ slideId: string; slide: number; shape: PowerPoint.Shape } & ChartTags)[],
+  budget: { left: number },
+): { charts: { configJson: string; target: EditTarget }[]; tagsUnread: number; overBudget: number } {
+  let tagsUnread = 0;
+  let overBudget = 0;
+  const charts = lookups
+    .map((l): { configJson: string; target: EditTarget } | undefined => {
+      // Counted before the value is read, and for every shape rather than
+      // only the ones that turned out to be charts — the question is how much
+      // of the slide this scan could see, not how much of it was a chart.
+      if (!tagAnswered(l.config)) tagsUnread++;
+      const configJson = configTagValue(l.config);
+      const at = targetRef(l.shape);
+      if (!configJson || !at) return undefined;
+      // THE SCAN'S TOTAL, not the tag's: see `DECK_SCAN_CONFIG_BUDGET`. A chart that
+      // would pass it is not held, and not forgotten either.
+      if (configJson.length > budget.left) {
+        overBudget++;
+        return undefined;
+      }
+      budget.left -= configJson.length;
+      return {
+        configJson,
+        target: {
+          slideId: l.slideId,
+          shapeId: at.id,
+          left: at.left,
+          top: at.top,
+          origin: originOf(l.origin),
+          partIds: partIdsOf(l.parts, at.id),
+        },
+      };
+    })
+    .filter((c) => c !== undefined);
+  return { charts, tagsUnread, overBudget };
+}
+
 /** One page of a deck-wide chart scan. See `listChartsInDeck`. */
 async function readChartsPage(
   from: number,
   to: number,
   withInventory: boolean,
+  budget: { left: number },
 ): Promise<{
   charts: { configJson: string; target: EditTarget }[];
+  overBudget: number;
   unread: number;
   short: number;
   tagsUnread: number;
@@ -375,30 +441,9 @@ async function readChartsPage(
       withTimeout(context.sync(), READBACK_TIMEOUT_MS, `reading chart tags on slides ${from}-${to - 1}`),
     );
 
-    let tagsUnread = 0;
-    const charts = lookups
-      .map((l): { configJson: string; target: EditTarget } | undefined => {
-        // Counted before the value is read, and for every shape rather than
-        // only the ones that turned out to be charts — the question is how much
-        // of the slide this scan could see, not how much of it was a chart.
-        if (!tagAnswered(l.config)) tagsUnread++;
-        const configJson = configTagValue(l.config);
-        const at = targetRef(l.shape);
-        if (!configJson || !at) return undefined;
-        return {
-          configJson,
-          target: {
-            slideId: l.slideId,
-            shapeId: at.id,
-            left: at.left,
-            top: at.top,
-            origin: originOf(l.origin),
-            partIds: partIdsOf(l.parts, at.id),
-          },
-        };
-      })
-      .filter((c) => c !== undefined);
-    // GROUPS THE USER MADE, which the top-level read above cannot see into. A
+    const read = chartsOfLookups(lookups, budget);
+    const { charts, overBudget } = read;
+    let tagsUnread = read.tagsUnread;
     // group whose own config tag ANSWERED "none" is not one of ours (every chart
     // group of ours carries the tag), so it is the user's — and a chart grouped
     // with their own caption is a member of it. See `chartsInsideUserGroups`.
@@ -433,7 +478,7 @@ async function readChartsPage(
       untrack(l.origin);
       untrack(l.shape);
     }
-    return { charts, unread, short, tagsUnread, nested, inventory };
+    return { charts, overBudget, unread, short, tagsUnread, nested, inventory };
   });
 }
 
@@ -476,16 +521,19 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
   let short = 0;
   let tagsUnread = 0;
   const nested: DeckScan["nested"] = [];
+  let overBudget = 0;
+  const budget = { left: DECK_SCAN_CONFIG_BUDGET };
   for (let start = 0; start < total; start += READBACK_PAGE) {
     const end = Math.min(start + READBACK_PAGE, total);
     try {
-      const page = await readChartsPage(start, end, !!opts.withInventory);
+      const page = await readChartsPage(start, end, !!opts.withInventory, budget);
       charts.push(...page.charts);
       inventory.push(...page.inventory);
       unread += page.unread;
       short += page.short;
       tagsUnread += page.tagsUnread;
       nested.push(...page.nested);
+      overBudget += page.overBudget;
       /**
        * WHAT THIS PAGE ACTUALLY CONTRIBUTED, because the aggregate below cannot
        * say and the second page has never run on a live host.
@@ -536,6 +584,7 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
     short,
     tagsUnread,
     nested,
+    ...(overBudget ? { overBudget } : {}),
     slides: total,
     ...(opts.withInventory ? { inventory } : {}),
   };
@@ -563,6 +612,7 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
     short,
     tagsUnread,
     nested: nested.length,
+    overBudget,
     complete: scanIsComplete(scan),
   });
   return scan;

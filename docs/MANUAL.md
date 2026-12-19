@@ -1344,6 +1344,12 @@ numbers Excel stores:
   the batch box refuse it the same way. Only a grid that is clearly
   past the limit is turned away on counts alone; a borderline one is drawn
   out and counted exactly.
+- **Chart settings read at once** — a deck-wide read (Same Scale, the deck scan behind it) keeps at
+  most **64 MiB** of saved chart settings in memory. A deck from someone else can carry a chart
+  whose settings run to tens of megabytes; ordinary charts are a few kilobytes, so thousands fit.
+  Charts past the budget, in deck order, are left out of the read and named in its note ("N chart(s)
+  are too large to read with the others"), and the run does not call itself complete. Shrink or
+  delete the oversized charts, or run the command on fewer slides.
 
 ## Troubleshooting
 
