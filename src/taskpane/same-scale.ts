@@ -131,7 +131,7 @@ type Parsed = { target: EditTarget; cfg: ChartConfig; extent: { min: number; max
  * would capture the pre-scale scene — an image chart would be re-inserted
  * showing the old axis while the pane reported success.
  */
-function rescaleCharts(all: Parsed[]): {
+export function rescaleCharts(all: Parsed[]): {
   max: number;
   rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"]; scene: Scene }[];
   skipped: string;
@@ -146,12 +146,22 @@ function rescaleCharts(all: Parsed[]): {
     // the note and the Axis-scale box. Twelve significant digits is below anything a
     // chart can show and above the noise.
     const tidy = (n: number) => Number(n.toPrecision(12));
-    const min = tidy(Math.min(...live.map((c) => c.extent.min)));
+    // A minimum the user SET on a chart is part of what that chart says (a truncated axis), and it
+    // was written over with "automatic" unless the union went below zero. Each chart's bound is its own
+    // minimum where it has one, and the shared minimum is the lowest bound: it is written when it is
+    // below zero (as before) or is one a chart set; when a lower automatic bound wins, the shared axis
+    // cannot start at the set one, and the minimum stays automatic.
+    const setMin = (c: Parsed): number | undefined => {
+      const m = was.get(c)?.min;
+      return typeof m === "number" && Number.isFinite(m) ? tidy(m) : undefined;
+    };
+    const min = tidy(Math.min(...live.map((c) => setMin(c) ?? c.extent.min)));
+    const keepMin = min < 0 || live.some((c) => setMin(c) === min);
     const max = tidy(Math.max(...live.map((c) => c.extent.max)));
     const rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"]; scene: Scene }[] = [];
     const failed: Parsed[] = [];
     for (const c of live) {
-      c.cfg.scale = { min: min < 0 ? min : undefined, max };
+      c.cfg.scale = { min: keepMin ? min : undefined, max };
       try {
         rescaled.push({ ...c, was: was.get(c), scene: buildChart(c.cfg) });
       } catch {

@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { valueExtent } from "../src/core/chart";
+import type { ChartConfig } from "../src/core/types";
+import { rescaleCharts } from "../src/taskpane/same-scale";
+
+const chart = (values: number[], scale?: ChartConfig["scale"], kind: ChartConfig["kind"] = "line"): ChartConfig => ({
+  kind,
+  width: 480,
+  height: 320,
+  scale,
+  data: { categories: values.map((_, i) => `C${i}`), series: [{ name: "S", values }] },
+});
+const parsed = (cfgs: ChartConfig[]) =>
+  cfgs.map((cfg, i) => ({
+    target: { slideId: `s${i}`, shapeId: `a${i}`, left: 0, top: 0 },
+    cfg,
+    extent: valueExtent(cfg)!,
+  }));
+const scalesAfter = (cfgs: ChartConfig[]) => rescaleCharts(parsed(cfgs)).rescaled.map((r) => r.cfg.scale);
+
+/**
+ * Same scale pins every chart to the union of the charts' extents. It wrote `min: undefined` over a
+ * chart's own axis minimum unless the union went below zero, so a truncated axis (min 50) a user had
+ * set on purpose silently went back to automatic.
+ */
+describe("Same scale and a minimum the user set", () => {
+  it("keeps it when it is the lowest bound among the charts", () => {
+    const [a, b] = scalesAfter([chart([60, 80, 90], { min: 50 }), chart([70, 120, 95], { min: 50 })]);
+    expect(a?.min).toBe(50);
+    expect(b?.min).toBe(50);
+    expect(a?.max).toBe(b?.max);
+  });
+  it("keeps the lowest of several set minimums, on every chart", () => {
+    const [a, b] = scalesAfter([chart([60, 80], { min: 50 }), chart([70, 120], { min: 40 })]);
+    expect([a?.min, b?.min]).toEqual([40, 40]);
+  });
+  it("keeps a negative minimum the data does not reach", () => {
+    const [a] = scalesAfter([chart([10, 20], { min: -30 }), chart([5, 8])]);
+    expect(a?.min).toBe(-30);
+  });
+  it("lets a lower automatic bound win: a shared axis cannot start at 50 for one chart and lower for another", () => {
+    const [a, b] = scalesAfter([chart([60, 80], { min: 50 }), chart([5, 120])]);
+    expect(a?.min).toBeUndefined();
+    expect(b?.min).toBeUndefined();
+  });
+  it("is as before for charts that set nothing", () => {
+    const [a, b] = scalesAfter([chart([10, 20]), chart([-5, 120])]);
+    expect(a?.min).toBe(-5);
+    expect(b?.min).toBe(-5);
+  });
+});

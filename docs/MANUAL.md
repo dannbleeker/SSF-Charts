@@ -636,6 +636,11 @@ count of how many of its options are currently on.
   touch for a histogram look; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
 - **Same scale** (deck-wide or selection) re-renders charts on a common axis.
+  The shared maximum is the largest in the set. The shared minimum is automatic (zero for
+  columns) unless it goes below zero, or a chart in the set has an **Axis scale** minimum of
+  its own that is the lowest bound: then every chart gets that minimum, so a truncated axis
+  you set on purpose survives. When another chart in the set reaches lower than a minimum
+  you set, the shared axis cannot start there and the minimum goes back to automatic.
   It will refuse rather than half-do the job: if PowerPoint would not describe
   every slide, or would not answer for some of the charts it was asked to
   redraw, or a chart sits inside a group you made yourself (say, grouped with
