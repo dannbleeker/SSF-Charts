@@ -371,7 +371,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     // "Other: 1,000 (100.0%)". If we do not know this stage, we do not know what
     // stopped here.
     const rem = c > 0 && known ? Math.max(0, values[c - 1] - v) : 0;
-    if (rem > 0) nodes.push(...remainderNodes(draw, c, x, h, rem, values[c - 1], dropLabels[c]));
+    if (rem > 0) nodes.push(...remainderNodes(draw, c, x, draw.toH(v), rem, values[c - 1], dropLabels[c]));
   });
 
   return {
