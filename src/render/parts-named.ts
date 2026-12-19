@@ -28,8 +28,9 @@
  * absent tag holds no nonce, only a failed read is silent). PLACEHOLDERS ARE READ TOO, though
  * every other sweep skips them (office-js#6237: the web's date placeholder rejects any call
  * addressed to it, a tag read included, and the whole sync): their draw tag alone is read after
- * the claims sync (`readPlaceholderDraws`), all together, and one by one if that is rejected, so
- * a refuser costs only itself. A placeholder the host WILL NOT LET US READ (the date and footer
+ * the claims sync (`readPlaceholderDraws`), in syncs of at most 200 whatever the slide holds (a
+ * photo-grid slide with many placeholders is read in full, never counted as silent), and one by one
+ * if that is rejected, so a refuser costs only itself. A placeholder the host WILL NOT LET US READ (the date and footer
  * placeholders on the web, after the one-by-one read) counts as holding no nonce: failing closed
  * would leave strays on every update of any web deck with Header & Footer. RESIDUAL: such a
  * placeholder can hold a copied nonce unseen, the same class as the cross-slide copy. A readable
@@ -258,8 +259,8 @@ async function readSlideClaims<E extends NamedEntry>(
   return slides;
 }
 
-/** The most placeholders of one slide whose draw tag is read; a slide with more is read as silent (fails closed). */
-const MOST_PLACEHOLDERS = 16;
+/** The most placeholder draw tags asked in one sync: a crowded slide is read in several syncs, never skipped. */
+const PLACEHOLDERS_PER_SYNC = 200;
 
 /**
  * Read the draw tag of every placeholder, apart from the sweep that skips them.
@@ -268,29 +269,28 @@ const MOST_PLACEHOLDERS = 16;
  * call addressed to it on the web, and takes the whole sync with it (`isPlaceholderShape`). But the
  * add-in never tagging one proves nothing about a deck we did not write: a placeholder can hold a
  * chart's draw nonce, and a nonce another shape holds is what `sharedNonces` counts. So the tags are
- * read here, ALL slides' placeholders in one sync; if that sync is rejected, each placeholder in a
- * sync of its own, so a refuser costs only itself. A placeholder the host refuses even alone
- * (#6237) holds no nonce we can see and counts as holding none (the residual is in the header).
- * A slide with more than `MOST_PLACEHOLDERS` is not read and counts as silent (fails closed).
+ * read here, every slide's placeholders in syncs of at most `PLACEHOLDERS_PER_SYNC`: a crowded slide
+ * (a photo-grid layout) is read in full and is never treated as silent. If a sync is rejected, each
+ * placeholder is read in a sync of its own, so a refuser costs only itself. A placeholder the host
+ * refuses even alone (#6237) holds no nonce we can see and counts as holding none (the residual is
+ * in the header).
  */
 async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: SlideClaims[]): Promise<void> {
-  const asked: { slide: SlideClaims; tag: PowerPoint.Tag }[] = [];
   const ask = (slide: SlideClaims, shape: PowerPoint.Shape) => {
     const tag = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
     tag.load("value");
     slide.read.push(tag);
     return { slide, tag };
   };
-  const failed = (slide: SlideClaims) => slide.placeholderDraws.push({ state: "failed" });
   const answered = (a: { slide: SlideClaims; tag: PowerPoint.Tag }) => a.slide.placeholderDraws.push(readDraw(a.tag));
-  const crowded = slides.filter((s) => s.placeholders.length > MOST_PLACEHOLDERS);
-  for (const slide of crowded) failed(slide);
-  const quiet = slides.filter((s) => s.placeholders.length && !crowded.includes(s));
+  const quiet = slides.filter((s) => s.placeholders.length);
+  const everyone = quiet.flatMap((slide) => slide.placeholders.map((shape) => ({ slide, shape })));
   try {
-    for (const slide of quiet) for (const shape of slide.placeholders) asked.push(ask(slide, shape));
-    if (!asked.length) return;
-    await bareSync(context, BATCH_TIMEOUT_MS, "reading the draw tags of a slide's placeholders");
-    asked.forEach(answered);
+    for (let at = 0; at < everyone.length; at += PLACEHOLDERS_PER_SYNC) {
+      const asked = everyone.slice(at, at + PLACEHOLDERS_PER_SYNC).map((e) => ask(e.slide, e.shape));
+      await bareSync(context, BATCH_TIMEOUT_MS, "reading the draw tags of a slide's placeholders");
+      asked.forEach(answered);
+    }
     return;
   } catch (err) {
     trace("update", "a placeholder would not answer a tag read — asking each on its own", { error: errorText(err) });
