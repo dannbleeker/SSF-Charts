@@ -17,6 +17,7 @@ import {
   legendLabelsFor,
   onCanvas,
   printsOnTitle,
+  titleHeight,
   type Frame,
   type ValueScale,
 } from "./frame";
@@ -195,7 +196,7 @@ export function horizontalChrome(
   // count sent it away with no legend for either.
   if (decor.seriesLabels && legendLabelsFor(cfg, decor).length > 1 && horizontalLegendFits(cfg, style, decor)) {
     nodes.push(
-      ...legendRow(cfg, style, frame.x, (cfg.title ? fs * 1.6 + 6 : 0) + 2, {
+      ...legendRow(cfg, style, frame.x, titleHeight(cfg, style) + 2, {
         maxX: cfg.width - 4,
         entries: legendEntriesFor(cfg, style, decor),
       }),
