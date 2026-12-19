@@ -684,8 +684,15 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     );
   }
   // Gradient legend + "no data" swatch.
-  if (!glyph && scale.vals.length && scale.min !== scale.max && grid.legendClearOfTitle)
-    nodes.push(...gradientLegendNodes(cfg, style, grid, scale, Object.keys(layout).length));
+  if (!glyph && scale.vals.length && grid.legendClearOfTitle) {
+    const nRegions = Object.keys(layout).length;
+    if (scale.min !== scale.max) nodes.push(...gradientLegendNodes(cfg, style, grid, scale, nRegions));
+    // Constant data has no gradient to draw, but its regions without data are still grey tiles that
+    // want explaining: the key alone, on the line the gradient would have been on (its swatch at the
+    // grid's left edge, which is what a bar of width -fs gives).
+    else if (scale.values.size < nRegions)
+      nodes.push(...noDataKeyNodes(cfg, style, grid.x0, -style.fontSize, grid.legendTop + style.fontSize * 0.5));
+  }
 
   return {
     ...empty,
