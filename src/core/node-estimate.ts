@@ -1,5 +1,6 @@
 import type { ChartConfig, ChartKind } from "./types";
 import { smoothSteps } from "./layout/line-draw";
+import { boxplotBoxes } from "./layout/boxplot";
 
 /** The grid caps `normalizeData` truncates to (see `chart.ts`); the estimate reads the same cut. */
 const MAX_CATEGORIES = 4096;
@@ -73,6 +74,55 @@ function filledCells(series: unknown[], C: number): number {
   return n;
 }
 
+/** Nodes one box draws, whiskers, caps, median and its category label (measured 6; 16 with the mean marker and the notch), padded. */
+const boxNodes = (o: ChartConfig["boxplot"]) => 8 + (o?.showMean ? 4 : 0) + (o?.notch ? 6 : 0);
+
+/**
+ * A boxplot draws a few nodes per BOX (category x group) and one dot per observation the chart
+ * plots: every raw sample with `jitter`, otherwise the outliers - which, unlike the grid, depend on
+ * the values. Below this many nodes the cheap bound (every cell a dot) is the answer: it cannot
+ * reach the shape limit anyway, so how loose it is does not matter. Above it the boxes are
+ * worked out (`boxplotBoxes`, the sorts the build itself does) and the dots counted, so a stored
+ * config with jitter on a big sample is sized by its observations - and an ordinary one, whose
+ * outliers are few, is not refused for a bound it never comes near.
+ */
+export const BOXPLOT_EXACT_ABOVE = 60000;
+
+function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unknown[]): number {
+  const perBox = boxNodes(config.boxplot);
+  const groups = new Set<string>();
+  for (const s of seriesList.slice(0, S)) {
+    const name = (s as { name?: unknown })?.name;
+    groups.add(typeof name === "string" && name.includes("|") ? name.split("|").slice(1).join("|").trim() : "");
+  }
+  const base = 600 + 12 * groups.size;
+  const cheap = base + C * groups.size * perBox + C * S * 1.5;
+  if (cheap <= BOXPLOT_EXACT_ABOVE) return cheap;
+  const cut = {
+    ...config,
+    data: {
+      ...config.data,
+      categories: config.data.categories.slice(0, C),
+      series: seriesList
+        .slice(0, S)
+        .map((s) => ({ ...(s as object), values: ((s as { values?: unknown[] }).values ?? []).slice(0, C) })),
+    },
+  } as ChartConfig;
+  let boxes = 0;
+  let dots = 0;
+  try {
+    for (const g of boxplotBoxes(cut).grouped)
+      for (const b of g) {
+        if (!b) continue;
+        boxes++;
+        dots += config.boxplot?.jitter && b.samples ? b.samples.length : b.outliers.length;
+      }
+  } catch {
+    return cheap; // malformed values: the build refuses them itself
+  }
+  return base + boxes * perBox + dots * 1.25;
+}
+
 /**
  * An UPPER BOUND on how many scene nodes `buildChart(config)` can draw, and on the
  * native shapes they become (a wedge fans out, `estimateOfficeShapes`), worked out
@@ -98,6 +148,8 @@ export function estimateNodeCount(config: ChartConfig): number {
   const C = Math.min(categories, MAX_CATEGORIES);
   const S = Math.min(seriesList.length, MAX_SERIES);
   const kind = config.kind in PER_CELL ? config.kind : "stacked";
+  if (kind === "boxplot" && Array.isArray(data?.categories))
+    return boxplotNodes(config, C, S, seriesList) + listEntryNodes(config) + (config.multiples ? S * 600 : 0);
   const cells = PER_FILLED_CELL.has(kind) ? filledCells(seriesList.slice(0, S), C) : C * S;
   // Axes, gridlines, legend, titles, footnote, totals, per-category and per-series text.
   let total = 600 + 12 * C + 12 * S + cells * PER_CELL[kind];

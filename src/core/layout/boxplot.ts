@@ -146,7 +146,7 @@ function quartile(sorted: number[], p: number, method: "exclusive" | "inclusive"
  * two can't drift apart — the mean±SD variant's whiskers reach beyond the raw
  * samples, and an extent taken from the samples alone understates it.
  */
-function boxplotBoxes(cfg: ChartConfig): {
+export function boxplotBoxes(cfg: ChartConfig): {
   groupNames: string[];
   grouped: (Box | null)[][];
   all: number[];
