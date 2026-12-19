@@ -238,25 +238,51 @@ async function readSlideClaims<E extends NamedEntry>(
 }
 
 /**
+ * What a draw tag says about the nonce its shape holds.
+ *
+ * `failed`: the host did not answer (a null-object flag or value that did not load): the
+ * shape might hold anything, so the answer must fail closed. `none`: the host answered and
+ * the shape holds no nonce (no such tag, or an EMPTY one: an empty string is no nonce, and
+ * treating it as a failed read let one hostile shape with `POWERCHART_DRAW=""` poison every
+ * chart on its slide). `nonce`: the value held.
+ */
+type DrawRead = { state: "failed" } | { state: "none" } | { state: "nonce"; value: string };
+
+function readDraw(tag: { isNullObject: boolean; value: string }): DrawRead {
+  const gone = loadedValue(() => tag.isNullObject);
+  if (gone === undefined) return { state: "failed" };
+  if (gone) return { state: "none" };
+  const value = loadedValue(() => tag.value);
+  if (typeof value !== "string") return { state: "failed" };
+  return value ? { state: "nonce", value } : { state: "none" };
+}
+
+/**
  * The updated anchors whose draw nonce any other shape on the slide holds.
  *
  * A shape whose draw tag the host would not answer for might hold it, so it counts: the
  * answer fails closed, and it is those charts' nonce-owned parts that are left alone. A
- * shape that answers with an EMPTY or absent tag holds no nonce and counts for nothing.
+ * shape that answers with no nonce (absent or empty) holds none and counts for nothing.
+ * Every tag is read once and the nonces are counted in one map, so the cost is linear in
+ * the shapes on the slide however many charts it holds.
  */
 function sharedNonces(slide: SlideClaims): Set<string> {
   const shared = new Set<string>();
-  const others = [...slide.drawsOfOthers.values()].map((tag) => ({
-    gone: loadedValue(() => tag.isNullObject),
-    value: loadedValue(() => tag.value),
-  }));
-  const silent = others.some((o) => o.gone === undefined || (o.gone === false && typeof o.value !== "string"));
-  const held = new Set(others.flatMap((o) => (o.gone === false && o.value ? [o.value] : [])));
+  const others = [...slide.drawsOfOthers.values()].map(readDraw);
+  const silent = others.some((o) => o.state === "failed");
+  const count = new Map<string, number>();
+  const bump = (v: string) => count.set(v, (count.get(v) ?? 0) + 1);
+  for (const o of others) if (o.state === "nonce") bump(o.value);
+  const mine = new Map<string, string>();
   for (const [anchorId, tag] of slide.draws) {
-    const value = loadedValue(() => tag.isNullObject) === false ? tagValue(tag) : undefined;
-    if (value === undefined) continue; // no nonce held: nothing is "mine" either
-    const twin = [...slide.draws].some(([id, t]) => id !== anchorId && tagValue(t) === value);
-    if (silent || twin || held.has(value)) {
+    const r = readDraw(tag);
+    if (r.state !== "nonce") continue; // no nonce held: nothing is "mine" either
+    mine.set(anchorId, r.value);
+    bump(r.value);
+  }
+  // A nonce counted more than once is held by two shapes: the anchor's own makes one.
+  for (const [anchorId, value] of mine) {
+    if (silent || (count.get(value) ?? 0) > 1) {
       shared.add(anchorId);
       trace("update", "a chart's draw nonce is held by another shape on the slide — its parts are not proven its own", {
         slideId: slide.slideId,

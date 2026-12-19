@@ -80,7 +80,8 @@
  * A NONCE ANOTHER SHAPE ON THE SLIDE ALSO HOLDS PROVES NOTHING. The nonce is deck content,
  * and a Ctrl+D copy carries it verbatim: a shape that takes a deleted original's id,
  * copies the nonce off the copy's anchor and lists the copy's parts would own them.
- * Update reads the draw tag of EVERY shape on the slide, in the claims sync it already runs,
+ * Update reads the draw tag of EVERY shape on the slide, once each and counted in one map
+ * (linear in the shapes, not in charts times shapes), in the claims sync it already runs,
  * and when any other shape holds the updating anchor's nonce (or a read FAILS: an empty or
  * absent draw tag holds no nonce and is no reason to doubt) none of its
  * nonce-owned parts is deleted or rewritten: they are strays. The redraw mints a fresh nonce,

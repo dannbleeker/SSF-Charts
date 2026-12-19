@@ -308,7 +308,8 @@ we did not write can carry any tag. The guards, in the order they act
   owns nothing). **A nonce another shape holds proves nothing:** a hostile shape could take the
   freed id of a deleted original, copy the nonce off the copy's anchor and list the copy's
   parts, and own them. The claims sync therefore also reads `POWERCHART_DRAW` on every shape of
-  the slide (no sync added); when any OTHER shape holds the updating anchor's nonce, or a
+  the slide (no sync added; each tag read once and the nonces counted in one map, so the check is
+  linear in the slide's shapes); when any OTHER shape holds the updating anchor's nonce, or a
   neighbour's tag read FAILS (an empty or absent draw tag is an answer: no nonce held, so one
   hostile shape with `POWERCHART_DRAW=""` poisons nothing), the chart's nonce-owned parts are left alone like any part of
   unknown owner (strays), and a title-only edit is no longer taken in place because the parts it
