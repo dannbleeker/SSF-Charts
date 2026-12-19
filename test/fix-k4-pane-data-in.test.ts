@@ -858,8 +858,9 @@ describe("a date format over a number that is no date does not throw (r3-37, r3-
   it("a label whose displayed text did not come back falls through the same guard", () => {
     expect(() => cellText(1767571200000, "yyyy-mm-dd", undefined, { label: true, date1904: false })).not.toThrow();
     expect(cellText(1767571200000, "yyyy-mm-dd", undefined, { label: true, date1904: false })).toBe("1767571200000");
-    // And a label that is out of range but DID come back keeps what Excel showed.
-    expect(cellText(1767571200000, "yyyy-mm-dd", "########", { label: true, date1904: false })).toBe("########");
+    // And one that is out of range and shows only hashes (a column too narrow, or a number
+    // that is no day) is the number it holds, not the hashes: see excel-label-too-narrow.
+    expect(cellText(1767571200000, "yyyy-mm-dd", "########", { label: true, date1904: false })).toBe("1767571200000");
   });
 
   it("the datasheet's own twin (isoDay, through a Gantt row) tolerates the same numbers", () => {

@@ -93,6 +93,8 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
  *    different day than the cell holds (`displayNamesTheDay`): there the ISO date
  *    of the serial is delivered instead, because a header that DISPLAYS as
  *    "05-01-2026" is 5 January in Danish Excel and 1 May to the date reader.
+ *    A number in a column too narrow to show it displays "####"; that is read from the cell's
+ *    value like any other, not kept as a label.
  *  - A DATE becomes an ISO string, not its serial number, so a Gantt built from
  *    a real schedule column draws a calendar instead of a numeric axis (nothing
  *    downstream can tell 46027 from a revenue figure). A number that is no
@@ -112,7 +114,11 @@ export function cellText(
 ): string {
   if (value == null) return "";
   const date = typeof value === "number" && Number.isFinite(value) && isDateFormat(format);
-  if (how.label && typeof shown === "string") {
+  // A cell too narrow for its number SHOWS a run of hashes, and Office.js hands that back as the
+  // text. It is the column's width talking, not the user's label, so the cell is read from what
+  // it holds, the way a value cell is (an ISO day for a date, the number otherwise).
+  const tooNarrow = typeof shown === "string" && /^\s*#+\s*$/.test(shown) && typeof value === "number";
+  if (how.label && typeof shown === "string" && !tooNarrow) {
     if (!date) return shown;
     const iso = excelSerialToISO(value, how.date1904);
     return iso && !displayNamesTheDay(shown, iso, format) ? iso : shown;
