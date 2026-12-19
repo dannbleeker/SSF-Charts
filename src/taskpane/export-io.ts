@@ -53,13 +53,11 @@ function refusedShape(parsed: unknown, one: unknown): boolean {
     );
     return true;
   }
-  // Each series is an object whose "values" is a list and whose "name", when there is one, is text: a series
-  // with no values list threw "Cannot read properties of undefined (reading '0')" out of `stateFromConfig`.
-  if (
-    !series.every((x) => isObject(x) && Array.isArray(x.values) && (x.name === undefined || typeof x.name === "string"))
-  ) {
+  // Each series is an object whose "values" is a list: one without threw "Cannot read properties of undefined
+  // (reading '0')" out of `stateFromConfig`. A name of another type is coerced to text by the pane, so it is not refused.
+  if (!series.every((x) => isObject(x) && Array.isArray(x.values))) {
     noteUntilEdit(
-      'That is valid JSON, but not a chart: every entry of "series" must be an object with a name (text) and a list of values.',
+      'That is valid JSON, but not a chart: every entry of "series" must be an object with a list of values.',
       "err",
     );
     return true;

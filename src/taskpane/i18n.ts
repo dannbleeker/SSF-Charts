@@ -168,8 +168,8 @@ export const EN = {
     'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
   'That is valid JSON, but not a chart: "data" must hold a list of "categories" and a list of "series".':
     'That is valid JSON, but not a chart: "data" must hold a list of "categories" and a list of "series".',
-  'That is valid JSON, but not a chart: every entry of "series" must be an object with a name (text) and a list of values.':
-    'That is valid JSON, but not a chart: every entry of "series" must be an object with a name (text) and a list of values.',
+  'That is valid JSON, but not a chart: every entry of "series" must be an object with a list of values.':
+    'That is valid JSON, but not a chart: every entry of "series" must be an object with a list of values.',
   // What `errorText` says for a throw that carries no message and no code (office-error-text.ts).
   "The action failed, and the host gave no reason.": "The action failed, and the host gave no reason.",
   // Auto-update is the one write path with no button behind it, so a failure
