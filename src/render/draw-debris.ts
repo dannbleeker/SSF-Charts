@@ -18,10 +18,12 @@
  * queued: a count, which proves nothing (and `drawn` counts what was QUEUED, not what committed). A
  * shape is deleted only on positive evidence that this draw made it: its id was read back on a batch's
  * own sync, or it carries an engine part name AND exactly the box of a part the draw queued (the draw
- * records each box it hands the host, `recordQueuedBoxes`; each box proves one shape). Any other new
+ * records each box it hands the host, `recordQueuedBoxes`, and counts the boxes of a batch only once that batch's
+ * own sync RESOLVED, `markBatchResolved`; each box proves one shape). Any other new
  * shape is counted `unidentified` and left: "up to N shapes from the failed draw remain".
  */
 import { trace } from "../core/trace";
+import { errorText } from "./office-error-text";
 import { isEngineName } from "./part-evidence";
 import { boundedSync } from "./host-deadline";
 import { ppRun } from "./host-run";
@@ -49,6 +51,49 @@ interface Box {
 
 /** The box each queued shape was added at: what lets the slide's listing prove a shape is the draw's. */
 const queuedBoxes = new WeakMap<object, Box>();
+
+/**
+ * The shapes of batches whose sync resolved. A batch whose sync the host refused, or that never answered, was
+ * not committed (or cannot be said to have been), so its queued boxes are no evidence that a shape on the
+ * slide is the draw's: a co-author's lookalike (an engine part name and exactly that box) would otherwise be swept.
+ */
+const resolvedShapes = new WeakSet<object>();
+
+/** Note that the sync carrying these queued shapes resolved: their boxes may now prove the draw's own shapes. */
+function markBatchResolved(batch: PowerPoint.Shape[]): void {
+  for (const shape of batch) resolvedShapes.add(shape);
+}
+
+/**
+ * A batch's boxes count when its sync resolved, or was refused with the one answer that says the shapes
+ * COMMITTED and cannot be named (`InvalidParam passed to GetItem(id)`, the case this module exists for).
+ * Any other refusal (a rejected command) and a sync that never answers say nothing was created, and a
+ * shape on the slide at that batch's box is a co-author's: no proof.
+ */
+function noteRefusedBatch(batch: PowerPoint.Shape[], err: unknown): void {
+  if (/InvalidParam passed to GetItem/i.test(errorText(err))) markBatchResolved(batch);
+}
+
+/** Queue the id read of a batch's shapes; a host that refuses it has committed them (see `noteRefusedBatch`). */
+export function loadIdsOf(batch: PowerPoint.Shape[]): void {
+  try {
+    for (const shape of batch) shape.load("id");
+  } catch (err) {
+    noteRefusedBatch(batch, err);
+    throw err;
+  }
+}
+
+/** `sync`, noting what it says about whether `batch` was committed (`markBatchResolved`, `noteRefusedBatch`). */
+export async function settleBatch(sync: Promise<void>, batch: PowerPoint.Shape[]): Promise<void> {
+  try {
+    await sync;
+  } catch (err) {
+    noteRefusedBatch(batch, err);
+    throw err;
+  }
+  markBatchResolved(batch);
+}
 
 /** How far a listed box may be from the queued one: the host stores EMU, 1/12700 pt, and the fake exactly. */
 const BOX_TOLERANCE = 0.05;
@@ -252,7 +297,7 @@ export async function identifyDrawDebris(
   const added = slideId && before ? await shapesAddedSince(slideId, before) : undefined;
   if (added) {
     const queued = drawn
-      .filter((s) => !named.has(loadedValue(() => s.id) as string))
+      .filter((s) => resolvedShapes.has(s) && !named.has(loadedValue(() => s.id) as string))
       .map((s) => queuedBoxes.get(s))
       .filter((b): b is Box => !!b);
     const { proven, unproven } = proveByBox(

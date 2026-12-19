@@ -387,7 +387,7 @@ we did not write can carry any tag. The guards, in the order they act
   ids on the slide that were not there are CANDIDATES, and a candidate is swept only on positive evidence the
   draw made it: its id was read back, or it carries an engine part name AND the exact box (0.05 pt) of a part the
   draw queued (`recordQueuedBoxes` remembers each box handed to `addGeometricShape`/`addTextBox`/`addLine`;
-  one box proves one shape, so a copy at the same name and box proves neither it nor the original). It was a
+  one box proves one shape, so a copy at the same name and box proves neither it nor the original). A box counts only once its batch's own sync RESOLVED, or was refused with `InvalidParam passed to GetItem(id)`, which says the shapes committed and cannot be named; a batch refused any other way, or never answered, created nothing, and a co-author's shape with a part's name at that box was "proven" and swept (`test/failed-draw-sweep-resolved-batches-only.test.ts`). It was a
   count (new ids no more than the draw queued, and `drawn` counts what was QUEUED), which deleted a co-author's
   shape added mid-draw (`test/failed-draw-sweep-needs-evidence.test.ts`). A new shape without evidence is left
   and counted in `unidentified`. When the listing cannot help the error says "Up to N shapes from the failed draw remain on the slide" (the pane's Update

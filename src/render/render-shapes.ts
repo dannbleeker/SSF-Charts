@@ -9,7 +9,7 @@ import { canInsertPicture } from "./host-support";
 import { GROUP_NAME } from "./chart-tags";
 import { frameOrigin } from "./frame-origin";
 import { addNode, addPolygonEdges } from "./shape-draw";
-import { recordQueuedBoxes } from "./draw-debris";
+import { loadIdsOf, recordQueuedBoxes, settleBatch } from "./draw-debris";
 import { throwIfStopped } from "./run-stop";
 import { forgetShapesDrawnOn, shapesDrawnOnSlide, slideKeyFor } from "./run-state";
 import { idleSinceLastAnswer, lastAnsweredCall, lastAnsweredMs, withTimeout } from "./host-deadline";
@@ -426,7 +426,7 @@ export async function renderShapesChunked(
     // the anchor unresolved for the tag write — was built, shipped, and measured
     // at no effect on the host it was for; see the note beside `CHART_ORIGIN_TAG`
     // before rebuilding it.
-    for (let k = before; k < created.length; k++) created[k].load("id");
+    loadIdsOf(created.slice(before));
     // TRIED HERE AND REVERTED: writing the config tag on `created[0]` in this
     // same sync. Recorded because the reasoning behind it is sound and somebody
     // will have it again.
@@ -591,7 +591,7 @@ export async function renderShapesChunked(
     // Budget per BATCH, not per chart: a stalled host must still be caught, but
     // the limit now measures a batch we know the host can swallow.
     await withTimeout(
-      context.sync(),
+      settleBatch(context.sync(), created.slice(before)),
       BATCH_TIMEOUT_MS,
       `drawing shapes ${upTo - (created.length - before) + 1}-${upTo} of ${total}`,
     );
