@@ -17,7 +17,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     categories: string[],             // column headers (x categories / activities / points)
     series: [{
       name: string,
-      values: (number | null)[],      // one per category; null = blank
+      values: (number | null)[],      // one per category; null = blank; "10" (plain numeric string) reads as 10
       color?: "#rrggbb",              // per-series override (column family, line, area, combo, mekko,
                                       // butterfly, boxplot, violin, radar, tilemap hue, waterfall
                                       // increase colour; NOT pie/funnel/cascade/waffle/treemap/

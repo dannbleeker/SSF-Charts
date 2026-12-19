@@ -42,7 +42,11 @@ export type ChartKind =
 
 export interface Series {
   name: string;
-  /** One value per category; null = blank cell. */
+  /**
+   * One value per category; null = blank cell. A string that spells a finite number
+   * in plain decimal or exponent syntax (`"10"`, `" 2.5 "`, `"1e2"`) is read as that
+   * number; any other string (hex, `Infinity`, `1,5`, empty) is a blank cell.
+   */
   values: (number | null)[];
   /**
    * Override the palette color for this series. Drawn by the column family,

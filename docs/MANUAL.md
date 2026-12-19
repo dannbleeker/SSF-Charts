@@ -657,6 +657,11 @@ count of how many of its options are currently on.
 
 ## Colors and style
 
+- **Series values written as strings** (JSON): a string that spells a finite number in
+  plain decimal or exponent syntax (`"10"`, `" 2.5 "`, `"1e2"`) is read as that number,
+  as `hundredPercent` and `xExtent` always did. Any other string (hex, `Infinity`, `1,5`,
+  empty) is a blank cell. A `color` or `colors` entry that is no readable colour is dropped
+  and the kind draws its palette colour.
 - **Per-series `color` and per-cell `colors`** (JSON) are drawn by some kinds and
   not by others, because a kind only honours them where a mark maps to a cell
   or a series:
