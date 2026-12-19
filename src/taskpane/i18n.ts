@@ -264,6 +264,7 @@ export const EN = {
     "Scaled to fit the space left on the slide — drag or resize it as you like.",
   "Building a slide for it…": "Building a slide for it…",
   "Rebuilding that slide…": "Rebuilding that slide…",
+  "That chart is already native shapes.": "That chart is already native shapes.",
   "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).":
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
   "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).":

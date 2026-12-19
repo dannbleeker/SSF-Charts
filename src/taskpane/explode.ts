@@ -5,6 +5,7 @@ import {
   loadChartFromSelection,
   marksThisHostWillDrop,
   OFFSCREEN_BATCH,
+  readChartShapes,
   updateChartInSlide,
   wantsAutoPicture,
   withSlideDeselected,
@@ -38,8 +39,8 @@ import { inWriteTurn } from "./write-turn";
  * with **no** `pictureBase64`. That omission is the explode — `wantsPicture`
  * goes false and the node loop runs instead.
  *
- * Works on a shapes-mode chart too, where it is an idempotent redraw rather than
- * a special case worth refusing. Acts on the SELECTION, which need not be the
+ * A chart that is already native shapes is refused (see `refusedAsNative`): the redraw
+ * would change nothing and the note would still say "Exploded". Acts on the SELECTION, which need not be the
  * chart the pane is currently editing: when it is, the pane keeps what it holds
  * (an edit typed while this ran included) and takes the new target; when it is
  * not, the pane is handed the exploded chart. See `keepPaneThroughExplode`.
@@ -56,6 +57,17 @@ export const doExplode = () => {
   const pressed = { fingerprint: paneFingerprint(), render: state.renderImage };
   return inWriteTurn(() => runExplode(pressed));
 };
+
+/**
+ * Say so and return true when the selected chart is not a picture. The stored config cannot say (a chart that went in as a picture for
+ * being too dense keeps `render: "shapes"`), so ask the slide: a chart the host calls a group, or one with a saved
+ * list of ungrouped parts, is shapes. A host that does not answer is taken as a picture, as before.
+ */
+async function refusedAsNative(target: EditTarget): Promise<boolean> {
+  const native = !!target.partIds?.length || (await readChartShapes(target.slideId, target.shapeId))?.isGroup === true;
+  if (native) note("That chart is already native shapes.", "err");
+  return native;
+}
 
 async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // The pane as it is NOW, before the first await: what the closing step compares
@@ -76,6 +88,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     note("Select an inserted chart first — Explode re-draws it as native shapes.", "err");
     return;
   }
+  if (await refusedAsNative(found.target)) return;
   const cfg = { ...(JSON.parse(found.configJson) as ChartConfig), render: "shapes" as const };
   // The config came out of the deck: sized before it is built.
   const scene = buildStoredScene(cfg);

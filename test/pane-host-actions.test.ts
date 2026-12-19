@@ -475,6 +475,8 @@ vi.mock("../src/render/powerpoint", () => ({
   scanGap: (s: { unread: number; slides: number }) =>
     s.unread ? `${s.unread} of ${s.slides} slide(s) would not answer` : "",
   listChartsInSelection: vi.fn(async () => host.selectionCharts),
+  // Explode asks whether the chart is already shapes; the double answers "no answer", which it takes for a picture.
+  readChartShapes: vi.fn(async () => null),
   loadChartFromSelection: vi.fn(async (budgetMs?: number) => {
     host.selectionBudgets.push(budgetMs);
     if (host.selectionGate) await host.selectionGate;
