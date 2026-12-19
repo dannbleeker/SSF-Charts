@@ -189,6 +189,9 @@ export const EN = {
   // A paste past what a sheet holds (datasheet.ts handlePaste): the rest was left out.
   "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.":
     "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.",
+  // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
+  "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
+    "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
   "Style import failed: {error}": "Style import failed: {error}",
   "Invalid JSON: {error}": "Invalid JSON: {error}",
   "That is valid JSON, but not a chart this pane can open: {error}":

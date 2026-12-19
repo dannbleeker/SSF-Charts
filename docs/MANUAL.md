@@ -240,6 +240,8 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
 - **Navigation**: Enter/↓, ↑, and ←/→ at the text edges move between cells,
   Excel-style. **+ Row / + Column** insert at the cursor; **− Row / −
   Column** delete at the cursor; **⇄ Transpose** swaps rows and columns.
+  A transpose that would make more series than a chart holds (256) or more categories
+  than it holds (4,096) is refused: the sheet stays as it is and a note says so.
   The chart settings that point at a column or a row follow it: a CAGR or
   difference arrow, a callout, a band over categories, the forecast start, a
   waterfall spacer or *of which* group, an exploded or broken-out pie slice, a

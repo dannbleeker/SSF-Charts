@@ -485,6 +485,25 @@ function fitBlock(
   return { grid, cut };
 }
 
+/** ⇄ Transpose, saying BEFORE the swap what it replaces: the owner carries its per-series and per-category lists by these counts. */
+function transposeAndReport(model: SheetModel, onStructure: (change: SheetStructureChange) => void): SheetModel {
+  const was = { series: seriesNamesOf(model).length, categories: Math.max(0, model.cells[0].length - 1) };
+  const next = transposeSheet(model);
+  onStructure({ kind: "reset", ...was });
+  return next;
+}
+
+/** The note for a transpose that would pass what a chart holds, or null when it fits. */
+function transposeOverflow(cells: string[][]): [string, Record<string, number>] | null {
+  const series = Math.max(0, Math.max(0, ...cells.map((r) => r.length)) - 1);
+  const categories = Math.max(0, cells.length - 1);
+  if (series <= MAX_SERIES && categories <= MAX_CATEGORIES) return null;
+  return [
+    "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
+    { series, categories, maxSeries: MAX_SERIES, maxCategories: MAX_CATEGORIES },
+  ];
+}
+
 /** The note for a block that was cut: an EN catalogue key and its parameters. */
 function cutNote(grid: string[][]): [string, Record<string, number>] {
   return [
@@ -2222,11 +2241,10 @@ export function mountDatasheet(
         }
       }),
       button("⇄ Transpose", () => {
-        // Said BEFORE the swap, because the owner carries its per-series and per-category
-        // lists across by these two counts.
-        const was = { series: seriesNamesOf(model).length, categories: Math.max(0, model.cells[0].length - 1) };
-        model = transposeSheet(model);
-        onStructure({ kind: "reset", ...was });
+        // A transpose past what a chart holds would drop series without a word: refuse it.
+        const over = transposeOverflow(model.cells);
+        if (over) return onNote(...over);
+        model = transposeAndReport(model, onStructure);
         render();
         onChange(model);
       }),
