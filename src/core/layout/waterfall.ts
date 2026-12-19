@@ -10,7 +10,7 @@ import {
   aboveMarkFontSize,
   bandFontSize,
   baselineNode,
-  breakMarkerNodes,
+  placeBreakMarker,
   chromeNodes,
   computeFrame,
   computeFrameHorizontal,
@@ -480,13 +480,14 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
 
   const chain = { detailOf: detailParents(cfg), spacerSet: new Set(cfg.waterfall?.spacerIndices ?? []), n };
   const columnTop: number[] = [];
+  const drawStart = nodes.length;
   bars.forEach((b, c) => {
     const topQ = drawBar(draw, b, c);
     columnTop.push(b.segs.length ? (H ? frame.x + topQ : frame.y + frame.h - topQ) : y0);
     nodes.push(...levelRules(draw, b, c, chain));
   });
 
-  if (!H) nodes.push(...breakMarkerNodes(frame, scale, style, cfg.width));
+  if (!H) placeBreakMarker(nodes, drawStart, frame, scale, style, cfg.width);
   nodes.push(H ? sidewaysBaselineNode(frame, y0, style) : baselineNode(frame, y0, style));
 
   return {

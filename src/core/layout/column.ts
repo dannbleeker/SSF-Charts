@@ -4,7 +4,7 @@ import { authoredDecimals, formatNumber, niceTicks, resolveFormat, segmentLabel,
 import { seriesColor } from "../style";
 import {
   baselineNode,
-  breakMarkerNodes,
+  placeBreakMarker,
   chromeNodes,
   computeFrame,
   computeFrameHorizontal,
@@ -754,6 +754,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
     posBounds: [],
     negBounds: [],
   };
+  const drawStart = nodes.length;
   for (let c = 0; c < n; c++) drawColumn(draw, c);
 
   // Grand total (think-cell 14): one label at the top-right showing the sum of
@@ -784,7 +785,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (decor.connectors && stacked && shape.nStacks === 1)
     nodes.push(...connectorNodes(draw.posBounds, draw.negBounds, n, { H, frame, centers, colThick, qOf }, style));
 
-  if (!H) nodes.push(...breakMarkerNodes(frame, scale, style, cfg.width));
+  if (!H) placeBreakMarker(nodes, drawStart, frame, scale, style, cfg.width);
 
   // Zero baseline: horizontal line (vertical charts) or vertical line (bars).
   nodes.push(H ? sidewaysBaselineNode(frame, y0, style) : baselineNode(frame, y0, style));

@@ -576,6 +576,57 @@ export function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartSt
   ];
 }
 
+/**
+ * Add the axis-break marker to `nodes` so that it covers the BARS and nothing
+ * else: after every mark drawn from index `from` on, before every text.
+ *
+ * The marker's band is an occluder filled with the background, and it used to be
+ * pushed after the labels — so a value label centred inside the band, which is
+ * where a bar that crosses the cut puts it, was painted over and silently
+ * invisible. Text is drawn last instead (the draw order the section had, minus
+ * the marks that came after a label), and a segment label whose centre would
+ * still stand in the cut is moved into the larger visible part of its own bar.
+ * A label with no bar of its own to move into (a total over a short column) is
+ * only redrawn on top, which is enough to read it.
+ */
+export function placeBreakMarker(
+  nodes: SceneNode[],
+  from: number,
+  frame: Frame,
+  scale: ValueScale,
+  style: ChartStyle,
+  canvasW?: number,
+): void {
+  const marker = breakMarkerNodes(frame, scale, style, canvasW);
+  if (!marker.length || !scale.breakBand) return;
+  const { yLow, yHigh } = scale.breakBand;
+  const section = nodes.splice(from);
+  const marks = section.filter((n) => n.kind !== "text");
+  const texts = section.filter((n) => n.kind === "text");
+  for (const t of texts) {
+    if (t.kind !== "text" || !t.name?.startsWith("label-")) continue;
+    const cy = t.y + t.h / 2;
+    if (!(cy > yHigh && cy < yLow)) continue;
+    const rest = t.name.slice("label-".length);
+    const bar = marks.find(
+      (m) =>
+        m.kind === "rect" &&
+        (m.name === `seg-${rest}` || m.name === `bar-${rest}`) &&
+        t.x + t.w / 2 >= m.x &&
+        t.x + t.w / 2 <= m.x + m.w &&
+        cy >= m.y &&
+        cy <= m.y + m.h,
+    );
+    if (!bar || bar.kind !== "rect") continue;
+    const above = { lo: bar.y, hi: Math.min(yHigh, bar.y + bar.h) };
+    const below = { lo: Math.max(yLow, bar.y), hi: bar.y + bar.h };
+    const part = above.hi - above.lo >= below.hi - below.lo ? above : below;
+    if (part.hi - part.lo <= 0) continue;
+    t.y = (part.lo + part.hi) / 2 - t.h / 2;
+  }
+  nodes.push(...marks, ...marker, ...texts);
+}
+
 export interface FrameReservations {
   titleH: number;
   totalsH: number;
