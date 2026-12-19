@@ -12,9 +12,10 @@ afterEach(() => vi.unstubAllGlobals());
  * character XML 1.0 forbids, and no lone surrogate. Office.js writes the string
  * into the part as is, and an illegal character corrupts the slide.
  */
-// eslint-disable-next-line no-control-regex
+/* eslint-disable no-control-regex -- matching control characters is the point */
 const ILLEGAL =
-  /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+/* eslint-enable no-control-regex */
 
 describe("live Office sink and the characters XML 1.0 forbids", () => {
   it("a chart's title, categories and series names reach the text boxes clean", async () => {
