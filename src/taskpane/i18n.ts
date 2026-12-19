@@ -205,7 +205,8 @@ export const EN = {
   // A paste, + Row or + Column past the cell budget (sheet-budget.ts): the block was cut, or nothing was added.
   "Pasted the first {rows} rows and {cols} columns; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.":
     "Pasted the first {rows} rows and {cols} columns; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.",
-  "Preview paused for a chart this large — press Update": "Preview paused for a chart this large — press Update",
+  "Preview paused for a chart this large; Insert or Update draws it":
+    "Preview paused for a chart this large; Insert or Update draws it",
   "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.":
     "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
   "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.":

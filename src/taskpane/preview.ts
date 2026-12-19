@@ -4,7 +4,7 @@ import type { ChartConfig } from "../core/types";
 import { SCENE_TOO_LARGE, SceneTooLargeError } from "../render/scene-limit";
 import { sceneToSvg } from "../render/svg";
 import { autoUpdateArmed, maybeAutoUpdate } from "./auto-update";
-import { editMade, note } from "./status";
+import { dropNote, editMade, note } from "./status";
 import { $, preview, optionsHost } from "./dom";
 import { endColourPick, recordColourPick } from "./history";
 import { localizeTree, t } from "./i18n";
@@ -107,6 +107,8 @@ export function drawPreview() {
     const cfg = currentConfig();
     const scene = buildPaneScene(cfg);
     preview.innerHTML = sceneToSvg(scene, { background: canvasColor(cfg) });
+    // The preview is current again, so a note that it was paused no longer holds.
+    dropNote(PREVIEW_PAUSED_NOTE);
   } catch (err) {
     // textContent, not innerHTML: the error message can carry config-derived
     // strings, and an innerHTML sink here would be a second injection path.
@@ -142,7 +144,8 @@ let renderTimer: ReturnType<typeof setTimeout> | undefined;
  * the next one waited behind it. Update still writes the whole, exact chart: it reads the sheet itself.
  */
 export const PREVIEW_PAUSE_CELLS = 100_000;
-export const PREVIEW_PAUSED_NOTE = "Preview paused for a chart this large — press Update";
+/** Worded for both buttons: the pane says "Insert into slide" until a chart is being edited, then "Update chart". */
+export const PREVIEW_PAUSED_NOTE = "Preview paused for a chart this large; Insert or Update draws it";
 
 /** Whether the sheet is too large to redraw on every edit. Counts the header row's width: cheap, and rows are rectangular. */
 function previewPaused(): boolean {
