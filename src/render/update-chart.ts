@@ -710,7 +710,7 @@ async function resolveChartsToUpdate(
     // `name,width,height` ride the same load: an ungrouped chart's tagged shape
     // IS node 0, and `tryInPlaceUpdate` checks it against the scene before it
     // writes anything. See `checkShapesAgainstScene`.
-    old.load("left,top,type,name,width,height");
+    old.load("id,left,top,type,name,width,height");
     // The config this chart was drawn from, and the fingerprint of the scene
     // it produced — both read in the sync that was already resolving the
     // shape, so the fast path below costs no extra round trip when it does

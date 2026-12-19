@@ -189,7 +189,7 @@ async function settleByCollectionRead(slideId: string, tagData: string, shapeId?
   try {
     return await ppRun(async (context) => {
       const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
-      shapes.load("items/id,name");
+      shapes.load("items/id,items/name");
       await boundedSync(context, "re-reading a slide to tag the chart it would not tag");
       let items: PowerPoint.Shape[];
       try {
