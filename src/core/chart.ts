@@ -211,7 +211,15 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
 // input and a bound on abusive input.
 const MAX_CATEGORIES = 4096;
 const MAX_SERIES = 256;
-const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i;
+/**
+ * Unambiguous: every digit run is matched by exactly one quantifier, so a failing
+ * match is linear. (`\d+\.?\d*` could split one run of digits two ways at every
+ * position, and a long cell ending in a letter cost seconds.)
+ */
+const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+/** No number anyone writes is longer; a longer cell is not tested at all (it is a blank). */
+const MAX_NUMBER_CHARS = 64;
+const isPlainNumber = (t: string) => t.length <= MAX_NUMBER_CHARS && PLAIN_NUMBER.test(t);
 
 /**
  * A label as text, for whatever turned up where a label belongs.
@@ -251,7 +259,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
   // blank here. Hex ("0x10"), "Infinity", thousands separators and the empty
   // string are no number, so a blank.
   const cell = (v: unknown): number | null => {
-    const n = typeof v === "string" && PLAIN_NUMBER.test(v.trim()) ? Number(v) : v;
+    const n = typeof v === "string" && v.length <= MAX_NUMBER_CHARS * 4 && isPlainNumber(v.trim()) ? Number(v) : v;
     return typeof n === "number" && Number.isFinite(n) ? n : null;
   };
   /**
