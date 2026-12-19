@@ -162,9 +162,10 @@ export function waterfallExtent(cfg: ChartConfig): { min: number; max: number } 
  *
  * A bar that ends at the frame's edge leaves the row LESS than that, and there is
  * no wider box to give it. It keeps the box and the font it had, and the chart's
- * own frame clip (`clipTextToFrame`) cuts the label to the edge as before —
- * shrinking toward a box the chart cannot hold would only make the same cut
- * smaller.
+ * own frame clip (`clipTextToFrame`) decides what is left: a figure that fits the
+ * edge is drawn as it was, and one that does not is left out, because a number
+ * is never cut (see `ellipsize`) — shrinking toward a box the chart cannot hold
+ * would only make the same loss smaller.
  */
 function sideLabelFit(label: string, labelFs: number, fs: number, roomRight: number): { fs: number; w: number } {
   if (roomRight <= fs * 4) return { fs: labelFs, w: fs * 4 };
