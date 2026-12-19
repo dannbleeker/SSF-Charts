@@ -75,15 +75,29 @@ export function setHistoryByteBudgetForTest(bytes: number = HISTORY_BYTE_BUDGET)
   byteBudget = bytes;
 }
 
-/** The characters of snapshot text the undo and redo stacks hold. */
+/** What a held chart weighs: its config text and, for a chart on a slide, the cells it was read from. */
+const heldBytes = (h: HeldChart) => h.json.length + (h.cells?.length ?? 0);
+
+/**
+ * What one step holds. A chart swap carries the chart on BOTH sides of it (`whole`), each its config JSON and
+ * its cells, on top of the snapshot, and counting only the snapshot let 100 swaps of a 256 x 4096 chart hold
+ * 195 MB against the 64 MB budget.
+ */
+const entryBytes = (e: Entry) => e.text.length + (e.whole ? heldBytes(e.whole.from) + heldBytes(e.whole.to) : 0);
+
+/** The characters the undo and redo stacks hold: snapshot text and the charts a swap keeps on either side. */
 export function historyBytes(): number {
-  return [...undoStack, ...redoStack].reduce((n, e) => n + e.text.length, 0);
+  return [...undoStack, ...redoStack].reduce((n, e) => n + entryBytes(e), 0);
 }
 
-/** Drop the oldest undo steps until the stacks fit the byte budget, keeping the baseline and newest step. */
+/**
+ * Drop the oldest steps until the stacks fit the byte budget: the undo stack first, keeping its baseline and
+ * newest step, then the redo stack from its far end, keeping the step Ctrl+Y reaches first.
+ */
 function trimHistory(): void {
   let bytes = historyBytes();
-  while (bytes > byteBudget && undoStack.length > 2) bytes -= undoStack.shift()!.text.length;
+  while (bytes > byteBudget && undoStack.length > 2) bytes -= entryBytes(undoStack.shift()!);
+  while (bytes > byteBudget && redoStack.length > 1) bytes -= entryBytes(redoStack.shift()!);
 }
 
 /** Structure changes reported by the grid since the last snapshot: they belong to the next one. */
@@ -237,6 +251,7 @@ export function undoStep(): HistoryMove | undefined {
   if (undoStack.length <= 1) return undefined;
   const undone = undoStack.pop()!;
   redoStack.push(undone);
+  trimHistory();
   return { snap: undoStack[undoStack.length - 1].text, step: undone.step, chart: undone.whole?.from };
 }
 

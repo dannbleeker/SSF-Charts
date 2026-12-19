@@ -193,7 +193,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    **Insert**, which would leave a second copy beside the first.
 7. Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z, with Caps Lock on or off) undo and redo datasheet edits, including the rows, columns
    and series colours that go with them; typing in one cell is one step (it ends when you leave the cell, edit the structure or paste), so Ctrl+Z after typing "Revenue" restores the old value in one go; picking a series colour is a step of
-   its own (one drag of the picker is one step). Undo keeps the last 100 steps, fewer for a very large chart: every step holds the whole sheet, so the history is capped at about 64 MB and the oldest steps go first (the latest step always stays). Inside any other text box — the chart
+   its own (one drag of the picker is one step). Undo keeps the last 100 steps, fewer for a very large chart: every step holds the whole sheet, and a swap of the whole chart (a type pick, a template) holds the chart on both sides of it, so the undo and redo history together are capped at about 64 MB and the oldest steps go first (the latest step always stays). Inside any other text box — the chart
    title, the Agenda box, the Automation JSON box — they undo that box's own
    typing and leave the datasheet alone. On the Elements, Agenda and Automation tabs the
    shortcuts do nothing to the datasheet at all, so they cannot revert data you are not looking at.
