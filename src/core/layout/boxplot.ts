@@ -128,32 +128,8 @@ function quartile(sorted: number[], p: number, method: "exclusive" | "inclusive"
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (rank - lo);
 }
 
-/**
- * Box-and-whisker chart, one box per category. Two datasheet modes:
- *  - Precomputed: rows named Min/Q1/Median/Q3/Max (+ optional Mean,
- *    Outlier …) carry the summary directly — whiskers run to Min/Max. A group
- *    is a summary only when it has all five of those rows.
- *  - Raw samples: every row is an observation; quartiles are computed
- *    (exclusive method) and whiskers use Tukey 1.5×IQR fences with
- *    outliers drawn as dots.
- * Grouped boxplots: suffix rows with "| <group>" ("Min | 2024",
- * "Q1 | 2024", … "Min | 2025", …) — each group gets a side-by-side box
- * per category, colored from the palette, with a legend.
- */
-/**
- * Every box the chart draws, in group-major order, plus the flat list of values
- * they span. The layout scales to these, and boxplotExtent reports them, so the
- * two can't drift apart — the mean±SD variant's whiskers reach beyond the raw
- * samples, and an extent taken from the samples alone understates it.
- */
-export function boxplotBoxes(cfg: ChartConfig): {
-  groupNames: string[];
-  grouped: (Box | null)[][];
-  all: number[];
-  drawn: number[];
-} {
-  const { data } = cfg;
-  const opts = cfg.boxplot ?? {};
+/** A boxplot's datasheet rows indexed by group once, with memoised per-group lookups. */
+function indexBoxplotRows(allSeries: ChartConfig["data"]["series"]) {
   // Grouped boxplots: "Min | 2024"-style suffixes split rows into groups.
   const baseName = (name: string) => name.split("|")[0].trim();
   const groupOf = (name: string) => (name.includes("|") ? name.split("|").slice(1).join("|").trim() : "");
@@ -162,11 +138,11 @@ export function boxplotBoxes(cfg: ChartConfig): {
   // the rows filed by group. The lookups below used to filter EVERY row by its group for
   // every group and category - groups x categories x rows, 256 x 4096 x 256 at the caps
   // for a boxplot whose rows are all named "Min|g<n>" (about 80 s, run twice).
-  type Series = (typeof data.series)[number];
+  type Series = (typeof allSeries)[number];
   type Row = { srs: Series; base: string };
   const groupNames: string[] = [];
   const rowIndex = new Map<string, Row[]>();
-  for (const srs of data.series) {
+  for (const srs of allSeries) {
     const g = groupOf(srs.name);
     let rows = rowIndex.get(g);
     if (!rows) {
@@ -201,6 +177,36 @@ export function boxplotBoxes(cfg: ChartConfig): {
       );
     return rows;
   };
+  return { groupNames, groupRows, find, outlierRows };
+}
+
+/**
+ * Box-and-whisker chart, one box per category. Two datasheet modes:
+ *  - Precomputed: rows named Min/Q1/Median/Q3/Max (+ optional Mean,
+ *    Outlier …) carry the summary directly — whiskers run to Min/Max. A group
+ *    is a summary only when it has all five of those rows.
+ *  - Raw samples: every row is an observation; quartiles are computed
+ *    (exclusive method) and whiskers use Tukey 1.5×IQR fences with
+ *    outliers drawn as dots.
+ * Grouped boxplots: suffix rows with "| <group>" ("Min | 2024",
+ * "Q1 | 2024", … "Min | 2025", …) — each group gets a side-by-side box
+ * per category, colored from the palette, with a legend.
+ */
+/**
+ * Every box the chart draws, in group-major order, plus the flat list of values
+ * they span. The layout scales to these, and boxplotExtent reports them, so the
+ * two can't drift apart — the mean±SD variant's whiskers reach beyond the raw
+ * samples, and an extent taken from the samples alone understates it.
+ */
+export function boxplotBoxes(cfg: ChartConfig): {
+  groupNames: string[];
+  grouped: (Box | null)[][];
+  all: number[];
+  drawn: number[];
+} {
+  const { data } = cfg;
+  const opts = cfg.boxplot ?? {};
+  const { groupNames, groupRows, find, outlierRows } = indexBoxplotRows(data.series);
   // A group is a five-number SUMMARY only when it carries all five rows. It was
   // "any one row is named like one, and then the whole CHART is", and in raw-
   // sample mode a row's name is whatever the observation is called: Anna, Ben,
