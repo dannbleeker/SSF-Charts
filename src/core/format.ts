@@ -70,6 +70,17 @@ export function localeTag(locale: string): string {
 }
 
 /**
+ * The decimal mark `locale` prints ("." or "," ...), read from the same formatter the labels use,
+ * so `de_DE` is understood as `de-DE` and an unknown locale answers what it prints, a dot.
+ */
+export function decimalMarkOf(locale?: string): string {
+  const part = numberFormatter(locale ?? "en-US", 1)
+    .formatToParts(1.5)
+    .find((q) => q.type === "decimal");
+  return part?.value ?? ".";
+}
+
+/**
  * Would `nf` print `v` exactly as it prints zero? Asked of the formatter
  * itself, not of `toFixed`: `toFixed` rounds the binary value (5e-7 sits a hair
  * under the half-way point and gives "0.000000") while Intl rounds the shortest

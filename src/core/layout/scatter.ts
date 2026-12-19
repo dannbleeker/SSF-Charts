@@ -4,6 +4,7 @@ import { extraLinesHeight, lineCount, textWidth, type SceneNode, type TextNode }
 import { tightBox } from "../collide";
 import {
   chartWideFormat,
+  decimalMarkOf,
   formatNumber,
   formatP,
   histogramBins,
@@ -1713,7 +1714,7 @@ function pointLabelNodes(
         part === "category"
           ? p.label
           : part === "value"
-            ? `(${formatNumber(p.x, fmt)}, ${formatNumber(p.y, fmt)})`
+            ? `(${formatNumber(p.x, fmt)}${decimalMarkOf(fmt.locale) === "," ? "; " : ", "}${formatNumber(p.y, fmt)})`
             : null,
       )
       .filter(Boolean)
