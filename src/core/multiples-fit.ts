@@ -48,6 +48,9 @@ export function keepInCanvas(nodes: SceneNode[], width: number, height: number):
 /** Overshoot under this is rounding, not a defect. */
 const TOL = 0.01;
 
+/** A lone label this far (points) past the head or foot is moved in, not dropped. */
+const NUDGE_IN = 1;
+
 interface Box {
   x0: number;
   y0: number;
@@ -150,6 +153,12 @@ function clipOrShift(n: SceneNode, u: Box, width: number, height: number): Scene
   // `p#-title / p#-value-axis` overlaps, for ticks that were not readable below the
   // canvas either. Sideways it still moves in: the frame clip after this pass
   // fits it to the width.
+  // ... a point or less past the head or foot is the ink ESTIMATE's own error (it
+  // is a width/em model, not a measurement): nudged in by what it overshoots, which
+  // is too little to land on anything. Dropping it took whole rows of value labels
+  // off a 432x152 chart with seven single-column panels for a 0.01 pt overshoot.
+  if (n.kind === "text" && Math.max(-u.y0, u.y1 - height) <= NUDGE_IN && u.y1 - u.y0 <= height)
+    return shifted(n, shiftInto(u.x0, u.x1, width), shiftInto(u.y0, u.y1, height));
   if (n.kind === "text" && (u.y0 < -TOL || u.y1 > height + TOL)) return null;
   return shifted(n, shiftInto(u.x0, u.x1, width), shiftInto(u.y0, u.y1, height));
 }
