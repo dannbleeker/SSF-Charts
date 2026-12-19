@@ -374,7 +374,7 @@ we did not write can carry any tag. The guards, in the order they act
   and counted, minus the anchor) for the pane to say "the old chart's other N shapes could not be
   identified and were left on the slide". The config is a TAG, deck content: a hostile one built 145,676 shapes (past `MAX_PART_IDS`) in ~1.1 s for a number nothing backed, so a config whose grid estimates past `LEFT_BEHIND_ESTIMATE_LIMIT` (40,000 nodes) is not built, and one that builds past `MAX_PART_IDS` is not believed: the target carries `leftBehindUnknown` instead and the pane says "the old chart's other shapes could not be identified and were left" with no number (`test/unlisted-old-shapes-estimate-bounded.test.ts`). Not repaired: the owner tags (`POWERCHART_OWNER`) are
   not rewritten by the retry, so a chart saved this way updates by the legacy rules above. Same Scale says it
-  too (`shapesLeftSentences`, counted over every chart); Explode says only `partsUnlisted`, never `leftBehind`,
+  too (`shapesLeftSentences`, counted over every chart); Explode says `partsUnlisted`, `oldNotRemoved` and `looseShapes`, never `leftBehind`,
   which counts the OLD chart's scene and Explode replaces a picture (one shape). Same Scale also says what the sweep of
   its stalled redraws could not remove or name ("Up to N shapes ... remain", `sweepAllWreckage`) instead of only
   logging it (`test/same-scale-explode-debris-message.test.ts`).
@@ -383,6 +383,15 @@ we did not write can carry any tag. The guards, in the order they act
   (`tagsUndefinedOn`) threw the engine's TypeError at Explode and Edit selected chart. `selectedTags` now says "Could
   not read the selected chart's settings: PowerPoint would not give the tags of a selected shape. Try again."
   (`test/selection-read-missing-tags.test.ts`).
+- **A group that holds only part of the chart says so.** The matcher groups the majority subset the host names (a
+  strict majority; the owner's call of 2026-08-19: an editable chart beats a whole chart that lost its config) and
+  the rest stay loose beside the group. They cannot be written into the parts list: the only ids held for them are the
+  ones the host will not read back, and a delete by an unconfirmed id is how a cleanup becomes a data loss. They were
+  said by nothing (`readsMissing` 3: "grouped", no flag). `groupAndTagAll` now returns `loose` (the chart's shapes
+  minus the group's members), and Insert, an Update's redraw and so Explode and Same Scale carry `looseShapes: N` on
+  the target; the pane says "N shapes could not be grouped with the chart and sit loose beside it", the batch insert
+  counts it. The pre-grouping re-read already asks `REREAD_ATTEMPTS` times, so a short answer that is still short is not
+  asked again. RESIDUAL: nothing on the slide records the loose shapes, so no later Update can take them or say them (`test/insert-group-loose-members.test.ts`).
 - **A failed draw's debris is found by the slide's listing, not by the ids the draw read back.**
   `renderShapesChunked` reads each batch's ids on that batch's own sync; a host that commits
   the shapes and answers `InvalidParam passed to GetItem(id)` (5010) to that read left the

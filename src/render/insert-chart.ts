@@ -1,5 +1,10 @@
 /**
  * Inserting a chart's scene onto a slide, and onto a fresh slide of its own.
+ *
+ * A success means the slide holds the chart asked for, and every caveat says what was left: a chart the host would not
+ * tag (`lost`), one whose list of parts was not saved (`partsUnlisted`), one whose group holds only the shapes the host
+ * named (`looseShapes`), and a failed draw's debris, which a listing that shows less than the draw committed cannot
+ * clear (`draw-debris.ts`).
  */
 import type { Scene } from "../core/scene";
 import { trace, traceAbout } from "../core/trace";
@@ -406,6 +411,7 @@ async function insertSceneIntoSlideInner(
       partIds: tagged?.partIds,
       origin: { left: opts.left ?? 60, top: opts.top ?? 90, anchorLeft: t.left, anchorTop: t.top },
       ...(tagged?.tagged ? {} : { lost: "no-config" as const }),
+      ...(tagged?.loose ? { looseShapes: tagged.loose } : {}),
     };
   });
   // After the run, never inside it: the context that could not write the tag is

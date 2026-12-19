@@ -1,5 +1,7 @@
 /**
  * Updating charts that are already on the deck: in place where it can, a redraw where it must.
+ *
+ * What the new chart's group did not take is said (`looseShapes`); nothing is deleted to make it come out.
  */
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { trace, traceAbout, tracing } from "../core/trace";
@@ -1266,6 +1268,7 @@ function updatedTargetsFor(
     // the tag, so the caller's in-memory target and the on-slide tag agree.
     // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
     const leftBehind = ri === undefined ? undefined : unlistedOldShapes({ target: it.target, old, config: wasConfig });
+    const newLoose = ri === undefined ? undefined : tagged[ri]?.loose;
     return {
       slideId: it.target.slideId,
       shapeId: t.id,
@@ -1283,6 +1286,8 @@ function updatedTargetsFor(
       // The old shapes nobody listed stay on the slide; the pane says so. See `parts-list-kept.ts`.
       ...(typeof leftBehind === "number" ? { leftBehind } : {}),
       ...(leftBehind === LEFT_BEHIND_UNKNOWN ? { leftBehindUnknown: true as const } : {}),
+      // The new chart's own shapes the group did not take: the same sentence the insert says.
+      ...(newLoose ? { looseShapes: newLoose } : {}),
       // The old chart is still on the slide under this one: the delete was ignored.
       ...(notRemoved.get(i) ? { oldNotRemoved: notRemoved.get(i) } : {}),
     };

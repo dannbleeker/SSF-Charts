@@ -124,6 +124,14 @@ export interface EditTarget {
    */
   partsUnlisted?: true;
   /**
+   * How many of this chart's shapes the host would not take into its group: the chart was grouped from the
+   * subset the host named (a short id read), and these sit loose beside the group, inside the chart's box. They
+   * cannot be listed (the ids the host will not read back are the only ones the draw holds), so an Update cannot take
+   * them; one asked with this target says so (`leftBehind`). Set by Insert and by an Update's redraw; OUTPUT ONLY,
+   * and kept on the target the caller hands back, which is how the next Update knows.
+   */
+  looseShapes?: number;
+  /**
    * How many other shapes the chart an Update just redrew had, when it was ungrouped and carried no
    * parts list, so only its anchor could be removed and the rest were LEFT on the slide. An estimate
    * from the chart's own config; absent when nothing was left. OUTPUT ONLY, like `size`.

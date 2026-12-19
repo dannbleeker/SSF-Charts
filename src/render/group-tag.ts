@@ -83,6 +83,8 @@ interface GroupingRun {
   freshMembers: Map<number, PowerPoint.Shape[]>;
   /** The charts whose `freshMembers` list is the WHOLE chart. */
   wholeMatch: Set<number>;
+  /** Per chart that grouped a SUBSET, how many of its shapes the group does not hold: they sit loose beside it. */
+  loose: Map<number, number>;
 }
 
 /**
@@ -608,6 +610,9 @@ async function groupChartShapes(
       targetFrom[i] = "group";
       grouped.add(i);
       took.push({ index: i, drew: it.created.length, took: members.length, by: choice.use });
+      // A group that holds fewer shapes than the chart drew leaves the rest loose beside it, whatever the chart
+      // then reports: counted here, where both numbers are known, and carried out for the caller to say.
+      if (members.length < it.created.length) run.loose.set(i, it.created.length - members.length);
     }
     await boundedSync(context, "grouping the chart's shapes");
     // AFTER the sync, so the name is an outcome the line knows — the mistake
@@ -858,7 +863,9 @@ async function writeChartTags(
 export async function groupAndTagAll(
   context: PowerPoint.RequestContext,
   items: Grouping[],
-): Promise<{ target?: TargetRef; partIds?: string[]; grouped?: boolean; tagged?: boolean; bindingId?: string }[]> {
+): Promise<
+  { target?: TargetRef; partIds?: string[]; grouped?: boolean; tagged?: boolean; bindingId?: string; loose?: number }[]
+> {
   const tagTargets = items.map((it) => it.created[0] as PowerPoint.Shape | undefined);
   /**
    * The binding taken on each chart's tag target, so the settle can reach a
@@ -945,7 +952,8 @@ export async function groupAndTagAll(
   /** When the re-read began, so every line it writes says how long after. */
   const startedAt = Date.now();
 
-  const run: GroupingRun = { items, tagTargets, bindingIds, targetFrom, grouped, freshMembers, wholeMatch };
+  const loose = new Map<number, number>();
+  const run: GroupingRun = { items, tagTargets, bindingIds, targetFrom, grouped, freshMembers, wholeMatch, loose };
   const reReadFaulted = refresher.length ? await reReadBeforeGrouping(context, run, refresher, startedAt) : false;
 
   // A refreshed single shape is the tag target from here — the whole point of
@@ -1024,6 +1032,9 @@ export async function groupAndTagAll(
     target: targetRef(tagTargets[i]),
     partIds: partsJson[i] ? (JSON.parse(partsJson[i]!) as string[]) : undefined,
     grouped: grouped.has(i),
+    // How many of the chart's shapes the group left outside it. Only for a chart that IS grouped: one whose
+    // grouping then failed is ungrouped as a whole and says so by its parts list.
+    ...(grouped.has(i) && loose.get(i) ? { loose: loose.get(i) } : {}),
     tagged: taggedOk.has(i),
     // Carried out so the settle can reach a chart whose tag was refused. Only
     // ever set where the host took the binding; see `bindTagTarget`.

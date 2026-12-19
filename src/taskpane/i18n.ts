@@ -283,6 +283,12 @@ export const EN = {
     "The old chart's other shape could not be identified and was left on the slide.",
   "The old chart's other shapes could not be identified and were left on the slide.":
     "The old chart's other shapes could not be identified and were left on the slide.",
+  "1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.":
+    "1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.",
+  "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.":
+    "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
+  "{n} chart(s) went in, but PowerPoint would not group all of their shapes — some sit loose beside the chart.":
+    "{n} chart(s) went in, but PowerPoint would not group all of their shapes — some sit loose beside the chart.",
   "Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.":
     "Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.",
   "Redrawn, but the old chart could not be removed (1 shape) — delete it by hand.":

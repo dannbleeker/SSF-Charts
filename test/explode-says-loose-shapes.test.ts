@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChartConfig } from "../src/core/types";
+import { installHost, makeSlide } from "./helpers/office-host";
+import { $, bootPane, sleep } from "./helpers/pane-boot";
+
+/**
+ * EXPLODE SAID "EXPLODED TO NATIVE SHAPES" OVER SHAPES ITS GROUP DID NOT TAKE.
+ *
+ * Its redraw's group can hold only the shapes the host named (`looseShapes`: the rest sit beside it). That ended in the
+ * green note. It is said now, as an error, with the same words the Insert says. The `leftBehind` estimate still is not
+ * (see `same-scale-explode-debris-message.test.ts`).
+ */
+const host = { selected: null as unknown, explodeNext: undefined as unknown };
+const target = { slideId: "s1", shapeId: "a1", left: 10, top: 10 };
+
+vi.mock("../src/render/powerpoint", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/render/powerpoint")>();
+  return {
+    ...real,
+    updateChartInSlide: async () => host.explodeNext,
+    canInsertSlidesFromBase64: () => false,
+    loadChartFromSelection: async () => host.selected,
+  };
+});
+
+afterAll(async () => {
+  await sleep(250);
+});
+beforeEach(() => {
+  host.explodeNext = undefined;
+  host.selected = {
+    configJson: JSON.stringify({
+      kind: "stacked",
+      title: "P",
+      width: 400,
+      height: 260,
+      render: "image",
+      data: { categories: ["A", "B", "C"], series: [{ name: "S", values: [1, 2, 3] }] },
+    } satisfies ChartConfig),
+    target,
+  };
+});
+
+const noteText = () => $("host-note").textContent ?? "";
+async function explode(next: unknown): Promise<string> {
+  host.explodeNext = next;
+  installHost([makeSlide("s1")]);
+  await bootPane();
+  $("explode").click();
+  for (let i = 0; i < 600 && !/Exploded/.test(noteText()); i++) await sleep(10);
+  await sleep(50);
+  return noteText();
+}
+
+describe("Explode", () => {
+  it("says how many of the new chart's shapes sit outside its group", async () => {
+    const said = await explode({ ...target, looseShapes: 2 });
+    expect(said).toMatch(/Exploded to native shapes/);
+    expect(said).toMatch(/2 shapes could not be grouped with the chart and sit loose beside it/);
+  });
+
+  it("stays plain when nothing was left", async () => {
+    const said = await explode({ ...target });
+    expect(said).toMatch(/Exploded to native shapes/);
+    expect(said).not.toMatch(/loose/);
+  });
+});

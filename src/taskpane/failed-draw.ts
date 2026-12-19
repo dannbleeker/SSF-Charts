@@ -76,6 +76,7 @@ export function shapesLeftSentences(next: {
   leftBehindUnknown?: true;
   partsUnlisted?: true;
   oldNotRemoved?: number;
+  looseShapes?: number;
 }): string[] {
   const said: string[] = [];
   // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted.
@@ -103,13 +104,30 @@ export function shapesLeftSentences(next: {
         "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
       ),
     );
+  // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
+  if (next.looseShapes)
+    said.push(
+      next.looseShapes === 1
+        ? t("1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.")
+        : t(
+            "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
+            { n: next.looseShapes },
+          ),
+    );
   return said;
 }
 
 /** `shapesLeftSentences` for the targets of a deck-wide run, counted together. */
 export function shapesLeftIn(
-  targets: { leftBehind?: number; leftBehindUnknown?: true; partsUnlisted?: true; oldNotRemoved?: number }[],
+  targets: {
+    leftBehind?: number;
+    leftBehindUnknown?: true;
+    partsUnlisted?: true;
+    oldNotRemoved?: number;
+    looseShapes?: number;
+  }[],
 ): string {
+  const looseShapes = targets.reduce((n, x) => n + (x.looseShapes ?? 0), 0);
   const leftBehind = targets.reduce((n, x) => n + (x.leftBehind ?? 0), 0);
   const oldNotRemoved = targets.reduce((n, x) => n + (x.oldNotRemoved ?? 0), 0);
   const partsUnlisted = targets.some((x) => x.partsUnlisted);
@@ -118,6 +136,7 @@ export function shapesLeftIn(
     ...(targets.some((x) => x.leftBehindUnknown) ? { leftBehindUnknown: true as const } : {}),
     ...(oldNotRemoved ? { oldNotRemoved } : {}),
     ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
+    ...(looseShapes ? { looseShapes } : {}),
   }).join(" ");
 }
 

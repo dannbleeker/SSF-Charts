@@ -431,6 +431,14 @@ function insertOutcome(
         "new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.",
       status: "err",
     };
+  if (inserted?.looseShapes)
+    return {
+      text:
+        inserted.looseShapes === 1
+          ? "1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart."
+          : `${inserted.looseShapes} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.`,
+      status: "err",
+    };
   if (warn) return { text: warn, status: "err" };
   // Say where it went as well as whether it was scaled. A chart that appears
   // BESIDE the last one rather than under it is the one placement outcome a
