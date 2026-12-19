@@ -323,7 +323,15 @@ export async function identifyDrawDebris(
       provenByBox: proven.length,
       unidentified: unproven,
     });
-    return { ids: [...new Set([...readable, ...proven])], unidentified: unproven };
+    // A LISTING THAT SHOWS LESS THAN THE DRAW COMMITTED CANNOT CLEAR THE REST. A shape of a batch whose sync
+    // resolved (or was refused with the one answer that says it committed) and whose id never came back is on the
+    // slide, so a listing that does not hold it (an empty one beside an empty baseline, or a short one) has no
+    // evidence about it: it is counted, as the shapes the listing is unable to rule out. Up to, never a number to delete by.
+    const committed = drawn.filter(
+      (s) => resolvedShapes.has(s) && !named.has(loadedValue(() => s.id) as string),
+    ).length;
+    const unseen = Math.max(0, committed - (proven.length + unproven));
+    return { ids: [...new Set([...readable, ...proven])], unidentified: unproven + unseen };
   }
   trace("insert", "could not tell from the slide which shapes a failed draw added", {
     queued: drawn.length,

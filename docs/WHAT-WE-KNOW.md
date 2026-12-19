@@ -395,7 +395,10 @@ we did not write can carry any tag. The guards, in the order they act
   one box proves one shape, so a copy at the same name and box proves neither it nor the original). A box counts only once its batch's own sync RESOLVED, or was refused with `InvalidParam passed to GetItem(id)`, which says the shapes committed and cannot be named; a batch refused any other way, or never answered, created nothing, and a co-author's shape with a part's name at that box was "proven" and swept (`test/failed-draw-sweep-resolved-batches-only.test.ts`). It was a
   count (new ids no more than the draw queued, and `drawn` counts what was QUEUED), which deleted a co-author's
   shape added mid-draw (`test/failed-draw-sweep-needs-evidence.test.ts`). A new shape without evidence is left
-  and counted in `unidentified`. When the listing cannot help the error says "Up to N shapes from the failed draw remain on the slide" (the pane's Update
+  and counted in `unidentified`. A listing that shows LESS than the draw committed (empty beside an empty baseline,
+  `slideReadsEmpty`; or short) cannot clear the rest: the shapes of batches that resolved (or were refused with the
+  unnameable answer) and whose ids never came back, less what the listing accounts for, are added to `unidentified`
+  (`test/failed-draw-empty-baseline-reported.test.ts`). When the listing cannot help the error says "Up to N shapes from the failed draw remain on the slide" (the pane's Update
   note does too, from `UpdateWreckage.unidentified`). A failure whose ids were never read back
   costs one slide read; `office-render.test.ts` carries the sync index it moved.
 - **An Update whose delete the host ignored says so.** `Shape.delete()` on a host that ignores it does not
