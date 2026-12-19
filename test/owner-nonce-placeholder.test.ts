@@ -7,7 +7,7 @@
  * A deck we did not write can put a chart's nonce on a placeholder, and the guard in
  * `sharedNonces` never saw it: the chart's nonce-owned parts were deleted as if it were the only
  * holder. The draw tags of placeholders are now read in syncs apart from the sweep, and a
- * placeholder that will not answer fails closed, which only the updated chart's parts pay for.
+ * placeholder the host will not let us read holds no nonce we can see (a known residual).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -85,9 +85,11 @@ describe("a placeholder holding the updating chart's nonce", () => {
     expect(r.old, "a placeholder with another nonce blocked the parts' deletion").toBe(0);
   });
 
-  it("a date placeholder that rejects the read fails closed, and the update still lands", async () => {
-    const r = await updateWith((slide) => slide.created.push(makeDatePlaceholder()));
+  it("a date placeholder that rejects the read holds no nonce: a clean update, placeholder untouched", async () => {
+    const ph = makeDatePlaceholder();
+    const r = await updateWith((slide) => slide.created.push(ph));
     expect(r.anchor.deleted, "the date placeholder took the update down with it").toBe(true);
-    expect(r.old, "an unreadable placeholder: its answer is unknown, so the parts stay").toBe(r.parts);
+    expect(r.old, "an unreadable placeholder must not leave strays on every update").toBe(0);
+    expect(ph.deleted, "the placeholder is not the chart's").toBe(false);
   });
 });

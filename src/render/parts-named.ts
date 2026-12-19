@@ -29,8 +29,11 @@
  * every other sweep skips them (office-js#6237: the web's date placeholder rejects any call
  * addressed to it, a tag read included, and the whole sync): their draw tag alone is read after
  * the claims sync (`readPlaceholderDraws`), all together, and one by one if that is rejected, so
- * a refuser costs only itself; a placeholder that will not answer fails closed like any silent
- * neighbour (the price on the web is strays on a slide with a date placeholder). They stay out of
+ * a refuser costs only itself. A placeholder the host WILL NOT LET US READ (the date and footer
+ * placeholders on the web, after the one-by-one read) counts as holding no nonce: failing closed
+ * would leave strays on every update of any web deck with Header & Footer. RESIDUAL: such a
+ * placeholder can hold a copied nonce unseen, the same class as the cross-slide copy. A readable
+ * placeholder is counted like any shape. They stay out of
  * the parts index, the owner and config reads and `byId`, as before. An
  * updating anchor whose nonce any other shape holds, or whose neighbours would not
  * answer, has its nonce-owned parts left alone (strays). The redraw mints a fresh nonce:
@@ -266,9 +269,9 @@ const MOST_PLACEHOLDERS = 16;
  * add-in never tagging one proves nothing about a deck we did not write: a placeholder can hold a
  * chart's draw nonce, and a nonce another shape holds is what `sharedNonces` counts. So the tags are
  * read here, ALL slides' placeholders in one sync; if that sync is rejected, each placeholder in a
- * sync of its own, so a refuser costs only itself. A placeholder that will not answer is a failed
- * read, which fails closed (`sharedNonces`): the slide's updated charts keep their nonce-owned parts.
- * A slide with more than `MOST_PLACEHOLDERS` is not read and counts as silent.
+ * sync of its own, so a refuser costs only itself. A placeholder the host refuses even alone
+ * (#6237) holds no nonce we can see and counts as holding none (the residual is in the header).
+ * A slide with more than `MOST_PLACEHOLDERS` is not read and counts as silent (fails closed).
  */
 async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: SlideClaims[]): Promise<void> {
   const asked: { slide: SlideClaims; tag: PowerPoint.Tag }[] = [];
@@ -300,7 +303,8 @@ async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: 
         await bareSync(context, BATCH_TIMEOUT_MS, "reading one placeholder's draw tag");
         answered(one);
       } catch {
-        failed(slide);
+        // Refused alone: the #6237 refuser. Holds no nonce as far as anyone can read.
+        slide.placeholderDraws.push({ state: "none" });
       }
     }
   }

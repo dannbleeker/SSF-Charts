@@ -314,9 +314,10 @@ we did not write can carry any tag. The guards, in the order they act
   included, and the whole sync with it), but a deck can put a chart's nonce on one, so their
   draw tags are read in a sync of their own after the claims sync (one for every slide's, and
   if that is rejected, one per placeholder, at most 16 a slide), and a placeholder that will not
-  answer FAILS CLOSED like any silent neighbour. The cost: on the web, a slide with a date
-  placeholder (Header & Footer, Apply to All) always leaves the nonce-owned old parts of an
-  updated ungrouped chart behind as strays, and a title-only edit is not taken in place. When
+  answer even alone (the date and footer placeholders on the web) counts as holding NO nonce:
+  failing closed would leave strays on every ungrouped-chart update of any web deck with
+  Header & Footer. Residual: a placeholder the host will not let us read can hold a copied nonce
+  unseen, the same class as the cross-slide copy; a readable placeholder is counted. When
   any OTHER shape holds the updating anchor's nonce, or a
   neighbour's tag read FAILS (an empty or absent draw tag is an answer: no nonce held, so one
   hostile shape with `POWERCHART_DRAW=""` poisons nothing), the chart's nonce-owned parts are left alone like any part of
