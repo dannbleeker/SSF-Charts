@@ -674,6 +674,38 @@ const MAX_NESTING = 500;
 /** Thrown from deep inside the parser to unwind it, and caught at `evaluateFormula`'s door. */
 class FormulaTooDeep extends Error {}
 
+/**
+ * The longest formula read, in characters. A cell past it reads as no value, the
+ * way a formula that does not parse does. The formula's own length is the lever
+ * for everything below: a 1.1 KB cell naming a large range a hundred times is
+ * 1.6 million cell reads, and a thousand of them took 48 seconds, synchronously,
+ * from a chart tag, a template, a JSON import or a link.
+ */
+const MAX_FORMULA_LENGTH = 1000;
+
+/**
+ * How many cell reads one pass (one `formulaReader`, one `evaluateFormula`) may
+ * make, a range counted by its cells, blank ones included. Past it every formula
+ * of the pass reads as no value. A 400 x 40 sheet is 16,000 cells, so this is
+ * sixty whole-sheet ranges or every row and column total of one: more than a
+ * datasheet's own formulas use, and the bound the work cannot get past.
+ */
+const MAX_CELL_READS = 1_000_000;
+
+/** Thrown when a pass has read `MAX_CELL_READS` cells. */
+class FormulaOverBudget extends Error {}
+
+/** What a pass has spent. One per `formulaReader` or `evaluateFormula` call. */
+interface ReadBudget {
+  reads: number;
+}
+
+/** Charge `n` cell reads to the pass; unwinds it when the budget is gone. */
+function charge(ctx: EvalContext, n: number): void {
+  ctx.budget.reads += n;
+  if (ctx.budget.reads > MAX_CELL_READS) throw new FormulaOverBudget();
+}
+
 /** A cell's value, and what walking to it costs. */
 interface MemoEntry {
   v: number;
@@ -699,11 +731,14 @@ interface EvalContext {
   depth: number;
   /** The deepest level this pass could reach, cached cells charged their height. */
   peak: number;
+  /** The cell reads this pass may still make: see `MAX_CELL_READS`. */
+  budget: ReadBudget;
 }
 
 /** Numeric value of a cell, following "=" formulas with cycle protection. */
 function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalContext, met?: Set<string>): number {
   const key = `${row},${col}`;
+  charge(ctx, 1);
   // Memoised: the cycle guard is added before a descent and removed after, so a
   // formula naming the same cell twice re-walked its whole subtree twice, and a
   // chain of such cells cost 2^depth evaluations — a ~25-row sheet froze the
@@ -776,10 +811,11 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
  * nested deeper than `MAX_NESTING` — never throws on the shape of the text.
  */
 export function evaluateFormula(cells: string[][], expr: string): number | null {
-  const ctx: EvalContext = { visiting: new Set(), memo: new Map(), depth: 0, peak: 0 };
+  const ctx: EvalContext = { visiting: new Set(), memo: new Map(), depth: 0, peak: 0, budget: { reads: 0 } };
   try {
     return evaluateWith(cells, expr, ctx);
   } catch (err) {
+    if (err instanceof FormulaOverBudget) return null;
     // The whole evaluation is refused, not just the level that ran out: a cell
     // reached through a chain that is too deep would answer differently from a
     // shorter one, and unwinding at once also stops the re-walk that a partial
@@ -813,12 +849,16 @@ export function evaluateFormula(cells: string[][], expr: string): number | null 
  */
 export function formulaReader(cells: string[][]): (expr: string) => number | null {
   const memo = new Map<string, MemoEntry>();
+  const budget: ReadBudget = { reads: 0 };
   return (expr) => {
-    const ctx: EvalContext = { visiting: new Set(), memo, depth: 0, peak: 0 };
+    // A spent budget answers nothing, however cheap the formula: see `MAX_CELL_READS`.
+    if (budget.reads > MAX_CELL_READS) return null;
+    const ctx: EvalContext = { visiting: new Set(), memo, depth: 0, peak: 0, budget };
     let v: number | null;
     try {
       v = evaluateWith(cells, expr, ctx);
     } catch (err) {
+      if (err instanceof FormulaOverBudget) return null;
       if (!(err instanceof FormulaTooDeep)) throw err;
       return evaluateFormula(cells, expr);
     }
@@ -845,6 +885,11 @@ function rangeValues(cells: string[][], ctx: EvalContext, met: Set<string>, m: R
   const out: (number | null)[] = [];
   const rEnd = Math.min(Math.max(r1, r2), lastRow);
   const cEnd = Math.min(Math.max(c1, c2), lastCol);
+  // The range is charged by its size up front: a blank cell costs a read too.
+  charge(
+    ctx,
+    Math.max(0, rEnd - Math.max(0, Math.min(r1, r2)) + 1) * Math.max(0, cEnd - Math.max(0, Math.min(c1, c2)) + 1),
+  );
   for (let r = Math.max(0, Math.min(r1, r2)); r <= rEnd; r++)
     for (let c = Math.max(0, Math.min(c1, c2)); c <= cEnd; c++)
       out.push((cells[r]?.[c] ?? "").trim() === "" ? null : cellNumeric(cells, r, c, ctx, met));
@@ -853,6 +898,7 @@ function rangeValues(cells: string[][], ctx: EvalContext, met: Set<string>, m: R
 
 /** `evaluateFormula` on a context that a cell's own formula continues, so the nesting budget is shared. */
 function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number | null {
+  if (expr.length > MAX_FORMULA_LENGTH) return null;
   const s = expr.replace(/\s+/g, "");
   let i = 0;
   /** The cells this formula has named so far: see `cellNumeric`. */

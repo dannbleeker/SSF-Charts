@@ -245,6 +245,13 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
   cannot be answered — a reference to text, a circular reference, or one nested
   more than 500 levels deep (parentheses, functions and cells that name cells
   count together) — reads as empty, and the cells beside it are unaffected.
+  Formulas have a work limit as well: a formula longer than 1,000 characters
+  reads as empty, and one pass over the sheet makes at most 1,000,000 cell
+  reads (a range counts every cell in it, blank ones too; a 400 x 40 sheet is
+  16,000). Once a pass has used them up, the formulas after that point read as
+  empty. A datasheet's own row and column totals stay far inside it; a chart
+  from outside (a template, a link, an imported file) cannot freeze the pane
+  with a few hundred large ranges.
 - **Blank rows split stacks**: in a stacked chart, series separated by a
   blank row form side-by-side sub-stacks (clustered-stacked).
   Only a row that is blank all the way across is a separator. A series that has
