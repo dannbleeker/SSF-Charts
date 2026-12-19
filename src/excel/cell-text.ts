@@ -187,8 +187,10 @@ export function keepVisible<T>(grid: T[][], keepRow: boolean[], keepCol: boolean
  * percent multiplied. So the leading edge is cut from `values`, `numberFormat` and `text`
  * alike, and every position below it is the trimmed grid's.
  *
- * A blank column directly in front of a column of numbers is the series-name column of a table
- * whose rows are unnamed, so one such column is kept.
+ * A blank column directly in front of a column of numbers WITH A HEADER is the series-name column
+ * of a table whose rows are unnamed, so one such column is kept. With a blank header cell above
+ * the numbers they are row labels and the blank column is padding. Leading blank ROWS are always
+ * cut: a row has no name-row counterpart in the sheet-to-data reading, so there is no symmetric rule.
  *
  * "Blank" is what `sheetToData` calls blank: nothing but whitespace. A selection with nothing
  * in it at all is all rows, which the caller turns into its own "nothing to chart".
@@ -204,11 +206,14 @@ export function leadingBlank(values: unknown[][]): { rows: number; cols: number 
     cols = Math.min(cols, c);
   }
   if (!Number.isFinite(cols)) cols = 0;
-  // A blank column whose next column holds NUMBERS under the header is the (empty) series-name
-  // column of an unnamed table, not padding: cutting it makes the first data column the name
-  // column and swallows it. One blank column is kept so the table is read as it was laid out.
-  const numbersNext = values.slice(rows + 1).some((row) => typeof row[cols] === "number");
-  if (cols > 0 && numbersNext) cols--;
+  // A blank run is the (empty) series-name column of an unnamed table, not padding, only when the
+  // column after it is a DATA column: numbers under it AND a header above it ("Q1"). Cutting it
+  // would make that data column the name column and swallow it, so one blank column is kept.
+  // Numbers under a BLANK header cell are row labels (years, date serials) with an empty corner
+  // cell: the column after the run is the name column and the whole run is padding.
+  const header = values[rows] ?? [];
+  const dataNext = !blank(header[cols]) && values.slice(rows + 1).some((row) => typeof row[cols] === "number");
+  if (cols > 0 && dataNext) cols--;
   return { rows, cols };
 }
 

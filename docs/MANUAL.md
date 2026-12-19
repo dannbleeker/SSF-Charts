@@ -1341,8 +1341,10 @@ numbers Excel stores:
   selection as well as the end: `A1:Z20` around a 3 × 4 table, or a selection that
   begins one row above and one column left of it, charts the table. A blank row or
   column inside the table is your own gap and stays. The exception is a blank first
-  column in front of numbers (a table with no series names): it is the name
-  column and is kept, so the first data column is still data.
+  column in front of numbers that have a header above them (a table with no series
+  names): it is the name column and is kept, so the first data column is still data.
+  If the header cell above those numbers is blank too (years or dates down the side,
+  empty corner cell), the numbers are row labels and the blank column is padding.
   A selection with more than 256 series or 4,096 categories (after the transpose
   box) is still generated, and the note says how many the chart will use.
 - **Whole-column or whole-row selections** such as `A:D` chart the cells in them
