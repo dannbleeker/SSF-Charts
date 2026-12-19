@@ -65,11 +65,11 @@ const MAX_NAME_LENGTH = 256;
  */
 export const ENGINE_STEMS: ReadonlySet<string> = new Set(
   (
-    "agenda area axis bar baseline body box bracket breakout bump cagr callout cap category cell check col color combo " +
-    "connector conversion datamark dendro dep diff dot drop error footnote forecast gantt gauge glyph grand grid " +
-    "gridline group harvey header hole holiday kpi label leader legend line marginal marker median milestone month " +
+    "agenda area axis band bar baseline body box bracket breakout bump cagr callout cap category cell check col color combo " +
+    "connector conversion datamark dendro dep diff dot drop error fill footnote forecast gantt gauge glyph grand grid " +
+    "gridline group harvey header hole holiday kpi label leader legend line marginal marker mean median milestone month " +
     "outlier owner period point progress quadrant range remark row rule secondary seg section series size slice slope " +
-    "spark spoke stage stem step summary target tick tile tilemap timeline title today total trajectory trend value " +
+    "spacer spark spoke stage stem step summary target tick tile tilemap timeline title today total trajectory trend value " +
     "variance violin waffle weekday weekend whisker wick x y"
   ).split(" "),
 );
