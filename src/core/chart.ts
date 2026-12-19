@@ -403,12 +403,15 @@ const LABEL_PARTS = new Set<string>(["value", "percent", "series", "category"]);
  *
  * Every segment label formats the whole list (`segmentLabel`), so a list of fifty thousand
  * entries on a 20 x 5 chart cost thirteen seconds a build, and a part named twice only repeated
- * its text. A part is shown once, so the list is cut to the four there are. An empty list
- * ("no label") and any value that is not a list (read as written, as before) come back as they are, and so
+ * its text. A part is shown once, so the list is cut to the four there are. A bare string that is
+ * one part (`"percent"`) is that part as a list of one: the layouts gate "percent alone" on an
+ * array, and the bare string drew no label at all where `["percent"]` drew one. An empty list
+ * ("no label") and any other value (read as written, as before) come back as they are, and so
  * does a list that is already as short as it can be: the SAME array, so a normal config renders
  * byte-identically.
  */
 function cleanLabelContent(v: unknown): unknown {
+  if (typeof v === "string") return LABEL_PARTS.has(v) ? [v] : v;
   if (!Array.isArray(v)) return v;
   const seen = new Set<string>();
   for (const p of v) if (typeof p === "string" && LABEL_PARTS.has(p)) seen.add(p);
