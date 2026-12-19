@@ -234,7 +234,10 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
       // The stack's reach AFTER this series — the same sum the column layout
       // publishes, so a level arrow on an area chart reads like one on a stack.
       band.reach.forEach((reach, c) => (seriesLevels[c][cfg.data.series.indexOf(s)] = reach));
-      nodes.push(...areaSlabNodes({ ...along, n, stepped: decor.stepped }, band, seriesColor(style, si, s.color), si));
+      // A series with no value at all draws no slabs: its band is a zero-height sliver per
+      // category, a shape on the slide that is nothing.
+      if (s.values.some((v) => v != null))
+        nodes.push(...areaSlabNodes({ ...along, n, stepped: decor.stepped }, band, seriesColor(style, si, s.color), si));
       lastSegMid[si] = n > 0 ? scale.toY((band.lower[n - 1] + band.upper[n - 1]) / 2) : null;
     });
     for (let c = 0; c < n; c++) columnTop[c] = scale.toY(top[c]);
@@ -696,9 +699,10 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (area) {
     const { bands, top } = areaBands(shape);
     data.series.forEach((s, si) => {
-      nodes.push(
-        ...areaSlabNodes({ ...along, n, stepped: decor.stepped }, bands[si], seriesColor(style, si, s.color), si),
-      );
+      if (s.values.some((v) => v != null))
+        nodes.push(
+          ...areaSlabNodes({ ...along, n, stepped: decor.stepped }, bands[si], seriesColor(style, si, s.color), si),
+        );
     });
     for (let c = 0; c < n; c++) columnTop[c] = toX(top[c]);
   } else {
