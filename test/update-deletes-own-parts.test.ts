@@ -96,7 +96,7 @@ describe("the engine's name grammar", () => {
     const bad = [...names].filter(([n]) => !isEngineName(n)).map(([n, where]) => `${where}: ${n}`);
     expect(names.size).toBeGreaterThan(300);
     expect(bad).toEqual([]);
-  });
+  }, 240000);
 
   it("does not accept the plain lowercase names people give their own shapes", () => {
     for (const n of ["logo", "footer", "watermark", "company-logo", "background", "slide-number", "date", "image"])

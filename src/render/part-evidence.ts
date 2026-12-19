@@ -22,17 +22,25 @@
  * `body-text`, `p2-notes`, `legend-box` and the like, which are what people
  * call their own shapes. A shape is a stem and the segments that stem is really
  * given: `seg-<n>-<n>`, `tick-<n>-l`, `cagr-line`, `band-label-<n>`, `tile-<CODE>`.
- * `#` stands for a number and `@` for a tile-map region code (two to five capital
- * letters), and nothing else varies. Three things may follow ANY shape: the
+ * `#` stands for an INDEX (digits: a category, a series, a loop counter), `%` for a
+ * VALUE (anything `String(n)` prints for a finite number: `-1.5`, `0.25`, `1e+22`,
+ * `1e-7`) and `@` for a tile-map region code (two to five capital letters), and
+ * nothing else varies. The two number tokens come from an audit of every hole in a
+ * name template in `src/core`: a tick, a gridline, a scatter group id and a day
+ * number are read from the data and take its form (`gridline-0.2`, `legend-1e+22`);
+ * every other hole is an index. The grammar test classifies every hole by its
+ * expression and fails on one it has not been told about. Three things may follow ANY shape: the
  * live adders' suffix (`-f<n>` for a fan of wedges, `-e<n>` for an edge,
  * `-edge`, and the series suffix `-s<n>` the layouts add), and a small-multiples
  * panel's prefix (`p<n>-`).
  *
  * WHERE THE LIST COMES FROM, and why it cannot fall behind. It is the union of
- * (a) every name a sweep of the engine emits (every kind x every option the
- * layouts read x the special data rows; `test/helpers/engine-node-names.ts`),
- * (b) every literal `name:` in `src/core`, so a node the sweep never reaches is
- * still on it, and (c) the names older versions of the add-in drew, read out of
+ * (a) every name a sweep of the engine emits (every kind x every option in
+ * `types.ts` x the special data rows x eight data scales, 1e-9 to 1e22, negative,
+ * signed and fractional; `test/helpers/engine-node-names.ts`), plus a seeded
+ * random mix of options, scales and sizes, (b) every kebab-case literal and every
+ * name template in `src/core` (a name handed to a helper is found as well as a
+ * `name:`), so a node the sweep never reaches is still on it, and (c) the names older versions of the add-in drew, read out of
  * the source's history, so a deck drawn by an older build still updates cleanly.
  * `test/part-evidence-grammar.test.ts` fails the day any of them stops matching.
  * AN ORPHAN IS WORSE THAN A REFUSED DELETE: when a name is in doubt, add it.
@@ -43,8 +51,11 @@
  * host that did not answer for the name is no evidence either, and the shape
  * stays.
  *
+ * A SLIDE PLACEHOLDER IS NEVER A PART, whatever it is named: this add-in never
+ * draws or tags one, so `drawnByEngine` refuses it by its type.
+ *
  * RESIDUAL: a user shape named EXACTLY like an engine shape and listed in a hostile
- * tag can still be deleted. What matches is a short list: the bare names
+ * tag can still be deleted (a placeholder cannot). What matches is a short list: the bare names
  * (`title`, `footnote`, `baseline`, `timeline`, `trend`, `hole`, `gridline`,
  * `x-axis`, `y-axis`, `value-axis`, `secondary-axis`, `datamark`), and a stem with
  * the numbers the engine gives it (`row-1`, `step-2`, `bar-3`, `box-1`, `group-1`,
@@ -52,11 +63,15 @@
  * `title-main`, `x-axis-label`, `p2-notes` and `body-text` are not on it. The tag
  * cannot be authenticated and the name is all the shape carries; that is accepted.
  *
- * ALSO OPEN: a chart A whose tag lists the untagged PARTS of a neighbouring
- * chart B whose own parts tag is gone. A listed id that is another chart's
- * anchor, or that another chart's parts tag names, is never deleted
- * (`partsNamedByAnotherChart`); B's bare parts carry nothing that tells them
- * from A's own, so that case cannot be closed from the shapes alone.
+ * ALSO OPEN: a chart A whose tag lists the untagged PARTS of a neighbouring chart B
+ * whose own parts tag is gone, and whose list no other shape shares. A listed id that
+ * is another chart's anchor, or that another chart's parts tag names, is never
+ * deleted (`partsNamedByAnotherChart`), and two IDENTICAL lists are owned only by
+ * the chart whose own stored scene finds the shapes around its anchor, and only if
+ * no other holder of the list fits as well (`parts-claims.ts`); but B's bare parts
+ * carry nothing that tells them from A's own when nothing else names them, so that
+ * case cannot be closed from the shapes alone. A forgery lying exactly over its
+ * victim and a same-spot paste are indistinguishable, and neither deletes.
  */
 import { isPlaceholderShape } from "./chart-tags";
 import { loadedValue } from "./office-proxy-read";
@@ -72,40 +87,46 @@ const MAX_NAME_LENGTH = 256;
  */
 export const ENGINE_NAME_SHAPES: readonly string[] = (
   "agenda-hl-# agenda-item-# agenda-num-# agenda-rule agenda-title area-#-#-# axis-break axis-break-hi " +
-  "axis-break-lo band-# band-label-# band-max band-min band-ribbon-#-# bar-# bar-label-# baseline body-# box-# " +
+  "axis-break-lo band-# band-label-# band-max band-min band-ribbon-#-# bar-# bar-#-# bar-label-# baseline body-# box-# " +
   "bracket-# bracket-label-# bracket-tick-a-# bracket-tick-b-# breakout-conn-# breakout-conn-0 breakout-conn-1 " +
   "breakout-label-# breakout-seg-# bump-#-# bump-label-l-# bump-label-r-# bump-marker-#-# cagr-head cagr-label " +
-  "cagr-line callout-box-# callout-tail-# callout-text-# cap-hi-# cap-lo-# category-# cell-# cell-#-# cell-hb-#-# " +
+  "cagr-line callout-box-# callout-tail-# callout-text-# cap-hi-# cap-lo-# category-# cell-# cell-#-# cell-sign-# cell-sign-#-# cell-hb-#-# " +
   "cell-hb-ring-#-# cell-label-#-# cell-text-#-# cell-trend-#-# check-box check-glyph col-# col-#-# col-head-# " +
   "col-total-# col-total-bg-# color-legend-# color-legend-max color-legend-min color-legend-title combo-label-#-# " +
-  "combo-line-#-# combo-marker-#-# combo-series-label-# connector-# connector-#-# conversion-# datamark dendro-h " +
-  "dendro-v dep-h-# dep-head-# dep-v-# diff-head diff-label diff-level diff-line dot-#-# drop-# drop-label-# " +
+  "combo-line-#-# combo-marker-#-# combo-series-label-# connector-# connector-#-# connector-#-#n conversion-# datamark dendro-h " +
+  "dendro-v dep-h-# dep-head-# dep-v-# diff-head diff-label diff-level diff-level-to diff-line dot-#-# drop-# drop-label-# " +
   "drop-value-# error-# error-cap-hi-# error-cap-lo-# fill-between-#-# footnote forecast-divider gantt-baseline-# " +
-  "gauge-total glyph-#-# glyph-@-# grand-total grid-# gridline gridline-# gridline-y group-# group-label-# " +
-  "harvey-fill harvey-ring header-# hole hole-label holiday-# kpi-arrow kpi-box kpi-delta kpi-label kpi-value " +
-  "label-# label-#-# label-other leader-# legend-# legend-band legend-chip-# legend-label-# legend-label-0 " +
+  "gauge-total glyph-#-# glyph-@-# grand-total grid-% gridline gridline-% gridline-y group-# group-label-# " +
+  "harvey-fill harvey-ring header-# hole hole-label holiday-% kpi-arrow kpi-box kpi-delta kpi-label kpi-value " +
+  "label-# label-#-# label-other leader-# leader-other legend-% legend-band legend-chip-% legend-label-# legend-label-0 " +
   "legend-less legend-max legend-min legend-more legend-nodata legend-nodata-label legend-step-# legend-swatch " +
-  "legend-us legend-zero line-#-# line-#-s# marginal-x-# marginal-y-# marker-#-# mean-# median-# median-label-# " +
+  "legend-us legend-zero line-#-# line-#-#a line-#-#b line-#-#c line-#-s# marginal-x-# marginal-y-# marker-#-# mean-# median-# median-label-# " +
   "milestone-# month-# outlier-#-# owner-# period-# point-# progress-# quadrant-# quadrant-label-# quadrant-x " +
   "quadrant-y range-# remark-# row-# row-total-# row-total-bg-# rule-bottom rule-header rule-top rule-total " +
-  "secondary-axis section-# seg-#-# series-# series-label-# size-legend-# size-legend-label-# slice-# slice-other " +
+  "secondary-axis section-# seg-#-# series-# series-label series-label-# size-legend-# size-legend-label-# slice-# slice-other " +
   "slope-left-# slope-rail-# slope-right-# spacer-bridge-# spark-#-# spark-end-# spark-fill-#-#-# spark-label " +
   "spark-last-# spark-max-# spark-min-# spoke-# stage-# stage-label-#-# stage-value-# stem-#-# step-# step-label-# " +
-  "summary-# summary-cap-a-# summary-cap-b-# target-# target-gap-# target-gap-label-# tick-# tick-#-l tick-#-r " +
+  "summary-# summary-cap-a-# summary-cap-b-# target-# target-gap-# target-gap-label-# tick-% tick-%-l tick-%-r " +
   "tile-# tile-#-label tile-#-value tile-@ tile-code-# tile-code-@ tile-value-# tile-value-@ tilemap-error timeline " +
   "title today-label today-line total-# total-#-s# trajectory-# trajectory-head-# trend trend-seg-# trend-stats " +
   "value-axis value-axis-title value-line value-line-# value-line-label value-line-label-# variance-bar-# " +
-  "variance-label-# variance-zero violin-# waffle-big-pct waffle-cell-# weekday-# weekend-# whisker-hi-# " +
+  "variance-label-# variance-zero violin-# waffle-big-pct waffle-cell-# weekday-# weekend-% whisker-hi-# " +
   "whisker-lo-# wick-# x-axis x-line y-axis y-axis-line y-line"
 ).split(" ");
 
 /** The engine's own tokens, as the regular expressions they stand for. */
-const TOKEN: Record<string, string> = { "#": "\\d+", "@": "[A-Z]{2,5}" };
+const TOKEN: Record<string, string> = {
+  "#": "\\d+",
+  "%": "-?\\d+(?:\\.\\d+)?(?:e[+-]\\d+)?",
+  "@": "[A-Z]{2,5}",
+};
 
 const shapePattern = (shape: string): string =>
   shape
-    .split(/([#@])/)
-    .map((part) => (part === "#" || part === "@" ? TOKEN[part] : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
+    .split(/([#%@])/)
+    .map((part) =>
+      part === "#" || part === "%" || part === "@" ? TOKEN[part] : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+    )
     .join("");
 
 /** One anchored pattern: optional panel prefix, one shape, optional suffix. Each alternative is a literal with number runs, so it is linear. */

@@ -123,6 +123,88 @@ const OVERLAYS: Record<string, unknown>[] = [
   { decorations: { tightLabelPriority: "line" } },
 ];
 
+/**
+ * Every option in `src/core/types.ts` that changes what a layout draws, one or two at a time:
+ * the decoration switches (bar style, stepped, smooth, bridge gaps, bump, slope, sparkline,
+ * trajectory, summary bars, critical path, radar band), the per-kind groups (radar, combo,
+ * boxplot, heatmap, scatter, gantt, pie, tilemap, butterfly) and the series/ data row types.
+ * A node family one of these switches on, that no earlier overlay turned on, is an orphan on
+ * the next Update: that is how `bar-c-s`, `grid-0.25`, `line-a-ba` and `cell-sign` got past.
+ */
+const OPTION_OVERLAYS: Record<string, unknown>[] = [
+  { decorations: { barStyle: "lollipop" } },
+  { decorations: { barStyle: "dot" } },
+  { decorations: { barStyle: "range" } },
+  { decorations: { stepped: "before" } },
+  { decorations: { stepped: "after" } },
+  { decorations: { stepped: "center", fillBetween: [0, 1] } },
+  { decorations: { smooth: true, bridgeGaps: true } },
+  { decorations: { bridgeGaps: true } },
+  { decorations: { bump: true } },
+  { decorations: { slope: true } },
+  { decorations: { trajectory: true } },
+  { decorations: { summaryBars: true, criticalPath: true } },
+  { decorations: { sparkline: true } },
+  { decorations: { sparkline: true }, multiples: { columns: 2 } },
+  { decorations: { radarBand: true } },
+  { decorations: { fillOpacity: 0.3 } },
+  { radar: { perSpoke: true } },
+  { radar: { bars: true } },
+  { radar: { bars: true, perSpoke: true } },
+  { radar: { stacked: true } },
+  { combo: { columns: "clustered" } },
+  { combo: { columns: "stacked" } },
+  { combo: { columns: "stacked100" } },
+  { combo: { columns: "waterfall" } },
+  { combo: { columns: "mekko" } },
+  { combo: { columns: "area" } },
+  { combo: { lineAxes: "independent" } },
+  { combo: { columns: "stacked", lineAxes: "independent" } },
+  { boxplot: { meanSd: true, whiskers: "minmax" } },
+  { boxplot: { meanSd: true, jitter: true } },
+  { boxplot: { quartileMethod: "inclusive", iqrMultiplier: 3 } },
+  { gantt: { workdays: [1, 2, 3] } },
+  { gantt: { workdays: true, lanes: "owner" } },
+  { heatmap: { totals: "row" } },
+  { heatmap: { totals: "column", calendar: true } },
+  { heatmap: { symbols: "sign", sizeEncode: true } },
+  { heatmap: { symbols: "sign", mode: "diverging", cluster: true } },
+  { heatmap: { color: "#336699", negativeColor: "#cc3333", mode: "sequential" } },
+  { scatter: { spread: "y", spreadLimit: 1 } },
+  { scatter: { markers: ["circle", "diamond", "triangle"] } },
+  { pie: { explode: [0, 1], breakout: [2, 3] } },
+  { pie: { breakout: [0] } },
+  { pie: { semi: true } },
+  { tilemap: { shape: "hex" } },
+  { butterfly: { split: 2 } },
+  { pareto: true, horizontal: true },
+  { decorations: { cagr: { from: 0, to: 2 } }, categorySort: "descending" },
+  { decorations: { cagr: { from: 0, to: 2 } }, pareto: true },
+  { decorations: { totals: true, grandTotal: true }, horizontal: true },
+  { decorations: { variance: { actual: 0, reference: 1, mode: "percent" } }, horizontal: true },
+  { decorations: { labelContent: ["percent"], segmentLabels: true } },
+  { decorations: { hundredPercentNote: true, connectors: true }, horizontal: true },
+  { decorations: { valueAxis: true, gridlines: true } },
+  { decorations: { valueAxis: true, gridlines: true }, horizontal: true },
+  { decorations: { valueAxis: true, gridlines: true, tickMode: "data" } },
+  {
+    decorations: {
+      valueLines: [
+        { mode: "value", value: 0.5 },
+        { mode: "value", value: 7.5 },
+      ],
+    },
+  },
+  { decorations: { bands: [{ axis: "y", from: 0.5, to: 1.5 }] } },
+  { decorations: { quadrants: { x: 2.5, y: 2.5 } } },
+  { decorations: { forecastFrom: 1 } },
+  { waterfall: { totalIndices: [1, 3] }, horizontal: true },
+  { style: { palette: [] } },
+  { style: { palette: ["", "red", "#abc"] } },
+  { segmentOrder: "reverse" },
+  { segmentOrder: "ascending" },
+];
+
 /** The scenes the element builders produce (they are drawn and updated through the same path). */
 function elementScenes(): Scene[] {
   return [
@@ -169,38 +251,140 @@ function withSpecialRows(base: Record<string, unknown>): Record<string, unknown>
   return { ...base, data: { ...data, series: [...data.series, ...rows] } };
 }
 
-/**
- * Every node name the engine emits across every chart kind x every option overlay
- * x legend on/off x title/footnote on/off, over the sample, over its first series
- * alone, over raw boxplot observations and over the sample with the special rows
- * (error, target, band, mean) added, plus the element builders, mapped to the
- * first place it was seen.
- */
-export function allEngineNodeNames(): Map<string, string> {
-  const seen = new Map<string, string>();
-  const take = (scene: Scene, where: string) => {
-    for (const n of scene.nodes) if (n.name && !seen.has(n.name)) seen.set(n.name, where);
+/** A data scale: how a base's values are rewritten. A value is where a name takes its number from (a tick, a gridline, a group), so the SCALE decides which numbers a name can carry. */
+const SCALES: [string, (v: number, k: number) => number][] = [
+  ["x0.001", (v) => v * 0.001],
+  ["x1", (v) => v],
+  ["x1e7", (v) => v * 1e7],
+  ["x1e22", (v) => v * 1e22],
+  ["x1e-9", (v) => v * 1e-9],
+  ["negative", (v) => -v],
+  ["signed", (v, k) => (k % 2 ? -v : v)],
+  ["fractional", (v) => v / 7 + 0.05],
+];
+
+/** `base` with every value put through `f` (a null stays null). */
+export function scaledBase(
+  base: Record<string, unknown>,
+  f: (v: number, k: number) => number,
+): Record<string, unknown> {
+  const data = base.data as { series: { name: string; values: (number | null)[] }[] };
+  return {
+    ...base,
+    data: {
+      ...data,
+      series: data.series.map((s) => ({ ...s, values: s.values.map((v, k) => (v == null ? v : f(v, k))) })),
+    },
   };
-  for (const { kind } of CHART_KINDS) {
-    const s = sampleConfig(kind) as unknown as Record<string, unknown>;
-    const one = { ...s, data: { ...(s.data as object), series: (s.data as { series: unknown[] }).series.slice(0, 1) } };
-    const bases = [s, one, withSpecialRows(s), withOptionData("boxplot", s)];
-    for (const base of bases)
-      for (const o of OVERLAYS)
-        for (const [legend, text] of [
-          [true, true],
-          [false, false],
-        ] as const) {
-          const v: Record<string, unknown> = { ...base, ...o, legend };
-          if (text) Object.assign(v, { title: "T", footnote: "F", valueAxisTitle: "V" });
-          if (o.decorations) v.decorations = { ...((s.decorations as object) ?? {}), ...(o.decorations as object) };
-          try {
-            take(buildChart(v as unknown as ChartConfig), kind);
-          } catch {
-            // an overlay a kind rejects simply contributes nothing
-          }
-        }
+}
+
+/** The sample, then over its first series alone, over raw boxplot observations, with the special rows, and at each data scale. */
+export function basesOf(kind: ChartConfig["kind"]): [string, Record<string, unknown>][] {
+  const s = sampleConfig(kind) as unknown as Record<string, unknown>;
+  const one = { ...s, data: { ...(s.data as object), series: (s.data as { series: unknown[] }).series.slice(0, 1) } };
+  return [
+    ["sample", s],
+    ["one series", one],
+    ["special rows", withSpecialRows(s)],
+    ["raw observations", withOptionData("boxplot", s)],
+    ...SCALES.map(([n, f]): [string, Record<string, unknown>] => [n, scaledBase(s, f)]),
+    ...SCALES.slice(2).map(([n, f]): [string, Record<string, unknown>] => [
+      `${n} signed rows`,
+      scaledBase(withSpecialRows(s), f),
+    ]),
+  ];
+}
+
+/** Recursive merge of plain objects; an array or a scalar in `b` replaces. */
+function merge(a: unknown, b: unknown): unknown {
+  if (!b || typeof b !== "object" || Array.isArray(b) || !a || typeof a !== "object" || Array.isArray(a)) return b;
+  const out: Record<string, unknown> = { ...(a as Record<string, unknown>) };
+  for (const [k, v] of Object.entries(b)) out[k] = merge(out[k], v);
+  return out;
+}
+
+/** Legend and text on, then both off: the sample bases are swept both ways, the scaled ones with the legend on, which is where a name takes a value. */
+const BOTH = [
+  [true, true],
+  [false, false],
+] as const;
+const ONLY_LEGEND = [[true, true]] as const;
+
+/** Every overlay a sweep applies. */
+export const ALL_OVERLAYS: Record<string, unknown>[] = [...OVERLAYS, ...OPTION_OVERLAYS];
+
+/** One build of `base` under `overlays`, or undefined when the engine rejects the config. */
+function build(
+  base: Record<string, unknown>,
+  overlays: Record<string, unknown>[],
+  legend: boolean,
+  text: boolean,
+): Scene | undefined {
+  let v: Record<string, unknown> = { ...base, legend };
+  for (const o of overlays) v = merge(v, o) as Record<string, unknown>;
+  if (text) Object.assign(v, { title: "T", footnote: "F", valueAxisTitle: "V" });
+  try {
+    return buildChart(v as unknown as ChartConfig);
+  } catch {
+    return undefined; // an overlay a kind rejects simply contributes nothing
   }
+}
+
+/**
+ * Every node name the engine emits across every chart kind x every base (the sample, one series,
+ * the special rows, raw observations, and eight data scales) x every option overlay x legend
+ * on/off, plus the element builders, mapped to the first place it was seen.
+ */
+let swept: Map<string, string> | undefined;
+/** Memoised: the sweep takes a quarter of a minute, and one file may ask twice. */
+export function allEngineNodeNames(): Map<string, string> {
+  if (swept) return swept;
+  const seen = new Map<string, string>();
+  const take = (scene: Scene | undefined, where: string) => {
+    if (scene) for (const n of scene.nodes) if (n.name && !seen.has(n.name)) seen.set(n.name, where);
+  };
+  for (const { kind } of CHART_KINDS)
+    for (const [label, base] of basesOf(kind))
+      for (const o of ALL_OVERLAYS)
+        for (const [legend, text] of label === "sample" || label.startsWith("raw") ? BOTH : ONLY_LEGEND)
+          take(build(base, [o], legend, text), `${kind} ${label} ${JSON.stringify(o)}`);
   for (const sc of elementScenes()) take(sc, "element");
+  swept = seen;
+  return seen;
+}
+
+/** A small seeded generator (mulberry32): the same seed draws the same configs on every machine. */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * `count` random configs: a kind, a base (data scale included), two to five overlays mixed
+ * together, a size, legend on or off. The names every one emits, mapped to the config's seed
+ * and index so a failing name can be rebuilt. The sweep above holds every option ALONE; this
+ * is what holds them TOGETHER, where a node family two options switch on jointly lives.
+ */
+export function fuzzEngineNodeNames(seed: number, count: number): Map<string, string> {
+  const next = rng(seed);
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(next() * xs.length)];
+  const seen = new Map<string, string>();
+  for (let i = 0; i < count; i++) {
+    const { kind } = pick(CHART_KINDS);
+    const [label, base] = pick(basesOf(kind));
+    const overlays = Array.from({ length: 2 + Math.floor(next() * 4) }, () => pick(ALL_OVERLAYS));
+    const sized = { ...base, width: 200 + Math.floor(next() * 800), height: 120 + Math.floor(next() * 500) };
+    const scene = build(sized, overlays, next() < 0.5, next() < 0.5);
+    if (scene)
+      for (const n of scene.nodes)
+        if (n.name && !seen.has(n.name))
+          seen.set(n.name, `seed ${seed} #${i}: ${kind} ${label} ${JSON.stringify(overlays)}`);
+  }
   return seen;
 }

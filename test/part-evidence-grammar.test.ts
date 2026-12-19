@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ENGINE_NAME_SHAPES, isEngineName } from "../src/render/part-evidence";
 import { EUROPE_TILES, US_TILES, WORLD_TILES } from "../src/core/layout/tilemap-layouts";
-import { allEngineNodeNames } from "./helpers/engine-node-names";
+import { allEngineNodeNames, fuzzEngineNodeNames } from "./helpers/engine-node-names";
 
 /** Every `name: "..."` / `name: `...`` literal in src/core, `${...}` holes as a number. */
 function sourceNames(): string[] {
@@ -126,13 +126,82 @@ const LEGACY = [
   "y-line",
 ];
 
+/**
+ * THE AUDIT OF WHAT THE ENGINE INTERPOLATES INTO A NAME. A hole in a name template is an INDEX (a
+ * category, a series, a loop counter: \`#\` in the grammar, digits) or a VALUE (a tick, a gridline,
+ * a group id, a day: \`%\`, anything \`String(n)\` gives a finite number, so -1.5, 0.25, 1e+22
+ * and 1e-7 are names). A value read from the data takes whatever form the data has, so it is the
+ * one kind of hole a data scale can break: \`gridline-0.2\`, \`tick-0.2-l\`, \`legend-1e+22\`.
+ * A hole whose expression is in neither table fails the scan below, so a new one is classified
+ * the day it is written rather than found as an orphan.
+ */
+const VALUE_HOLES = new Set(["tk", "t", "g", "h", "d"]);
+const INDEX_HOLES = new Set([
+  'bounds === negBounds ? "n" : ""',
+  "c",
+  "code",
+  "g.gi",
+  "gi",
+  "i",
+  "index",
+  "j",
+  "k",
+  "li",
+  "m.i",
+  "name",
+  "names[i]",
+  "order[placed.index]",
+  "pts[i + 1].c",
+  "r",
+  "r.i",
+  "rest",
+  "ri",
+  "seg.c",
+  "seg.k",
+  "si",
+  "sp",
+  "start",
+  "suffix",
+  "w",
+  'side === 0 ? "l" : "r"',
+]);
+
+/** Every kebab-case literal in src/core and every template with a hole, with where it is. */
+function sourceLiterals(): { kebab: Map<string, string>; templates: { text: string; file: string }[] } {
+  const kebab = new Map<string, string>();
+  const templates: { text: string; file: string }[] = [];
+  const walk = (dir: string) => {
+    for (const f of readdirSync(dir)) {
+      const full = join(dir, f);
+      if (statSync(full).isDirectory()) walk(full);
+      else if (f.endsWith(".ts")) {
+        const text = readFileSync(full, "utf8")
+          .split("\n")
+          .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+          .join("\n");
+        for (const m of text.matchAll(/["'`]([a-z][a-z0-9]*(?:-[a-z0-9]+)+)["'`]/g))
+          if (!kebab.has(m[1])) kebab.set(m[1], f);
+        for (const m of text.matchAll(/`([a-z][a-z0-9-]*-?\$\{[^`\n]*)`/g)) templates.push({ text: m[1], file: f });
+      }
+    }
+  };
+  walk(join(__dirname, "..", "src", "core"));
+  return { kebab, templates };
+}
+
+/** Kebab-case literals that are not shape names: the demo deck's own, reconcile's verdict keys, and stems an engine appends numbers to. */
+const NOT_NAMES = /^(build-stamp|results-|no-slot-tag|unknown-slot|another-|keeper-|twin-|band-ribbon$|fill-between$)/;
+
+/** What a value hole can read as: every form String() gives a finite number. */
+const VALUE_FORMS = ["7", "0", "-3", "0.2", "-1.5", "0.0001", "1e+22", "1e-7", "-1.2345e+21", "123456789012345680000"];
+
 describe("every name the engine can draw is one the grammar owns", () => {
-  it("the sweep of every kind and option", () => {
+  it("the sweep of every kind, option and data scale", () => {
     const names = allEngineNodeNames();
     const bad = [...names].filter(([n]) => !isEngineName(n)).map(([n, where]) => `${where}: ${n}`);
     expect(names.size).toBeGreaterThan(2000);
     expect(bad).toEqual([]);
-  });
+  }, 240000);
 
   it("every literal name in the engine's source", () => {
     const names = sourceNames().filter((n) => !DEMO_NAMES.test(n));
@@ -140,6 +209,81 @@ describe("every name the engine can draw is one the grammar owns", () => {
     const bad = [...new Set(names)].filter((n) => !isEngineName(n));
     expect(bad).toEqual([]);
   });
+
+  it("every kebab-case literal in the engine's source is a shape of the grammar or is known not to be a name", () => {
+    const { kebab } = sourceLiterals();
+    expect(kebab.size).toBeGreaterThan(60);
+    const bad = [...kebab].filter(([n]) => !isEngineName(n) && !NOT_NAMES.test(n)).map(([n, f]) => `${f}: ${n}`);
+    expect(bad).toEqual([]);
+  });
+
+  it("every hole of every name template is classified, and a value hole takes every form a number prints as", () => {
+    const { templates } = sourceLiterals();
+    expect(templates.length).toBeGreaterThan(150);
+    const unclassified: string[] = [];
+    const bad: string[] = [];
+    for (const { text, file } of templates) {
+      if (!text.includes("-") || NOT_NAMES.test(text)) continue;
+      const holes = [...text.matchAll(/\$\{([^}]*)\}/g)].map((h) => h[1]);
+      const odd = holes.filter((h) => !VALUE_HOLES.has(h) && !INDEX_HOLES.has(h));
+      if (odd.length) unclassified.push(`${file}: ${text}  (${odd.join(", ")})`);
+      if (!holes.some((h) => VALUE_HOLES.has(h))) continue;
+      for (const v of VALUE_FORMS) {
+        const name = text.replace(/\$\{([^}]*)\}/g, (_, h: string) =>
+          VALUE_HOLES.has(h)
+            ? v
+            : h.startsWith("side")
+              ? "l"
+              : h.startsWith("bounds")
+                ? "n"
+                : INDEX_HOLES.has(h)
+                  ? "7"
+                  : "?",
+        );
+        if (name.includes("?")) continue;
+        if (!isEngineName(name)) bad.push(`${file}: ${name}`);
+      }
+    }
+    expect(unclassified).toEqual([]);
+    expect(bad).toEqual([]);
+  });
+
+  it("names that carry a value take every form a number prints as", () => {
+    const stems = [
+      "gridline-%",
+      "tick-%-l",
+      "tick-%-r",
+      "grid-%",
+      "tick-%",
+      "legend-%",
+      "legend-chip-%",
+      "holiday-%",
+      "weekend-%",
+    ];
+    const bad = stems.flatMap((st) => VALUE_FORMS.map((v) => st.replace("%", v))).filter((n) => !isEngineName(n));
+    expect(bad).toEqual([]);
+    for (const n of [
+      "gridline-NaN",
+      "gridline-",
+      "gridline-1e",
+      "gridline-1.",
+      "gridline-.5",
+      "gridline-+1",
+      "tick-1e5-l",
+      "gridline-1-2",
+    ])
+      expect(isEngineName(n), n).toBe(false);
+  });
+
+  it("a seeded random mix of options, data scales and sizes (1,800 configs) draws no name outside it", () => {
+    const bad: string[] = [];
+    for (const seed of [11, 23, 47]) {
+      const names = fuzzEngineNodeNames(seed, 600);
+      expect(names.size).toBeGreaterThan(300);
+      for (const [n, where] of names) if (!isEngineName(n)) bad.push(`${n}  <- ${where}`.slice(0, 300));
+    }
+    expect(bad).toEqual([]);
+  }, 300000);
 
   it("every region code of every tile map, however the tile is named", () => {
     const codes = [...Object.keys(US_TILES), ...Object.keys(EUROPE_TILES), ...Object.keys(WORLD_TILES)];

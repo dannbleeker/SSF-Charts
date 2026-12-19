@@ -235,29 +235,58 @@ Update deletes the shapes listed in a chart's `POWERCHART_PARTS` tag, and a deck
 we did not write can carry any tag. The guards, in the order they act
 (`update-chart.ts`, `part-evidence.ts`, `chart-tags.ts`):
 
-- **Size first.** A raw tag over 2 MiB (`MAX_PARTS_TAG_BYTES`) is refused before
-  `JSON.parse`, and a list over 131,072 ids is cut. The engine can emit 3.1
-  million nodes (4096 x 256 line chart), but no slide holds them; a chart past
-  the bound is redrawn alone and its parts are left where they are.
+- **Size first.** A raw parts tag over 2 MiB (`MAX_PARTS_TAG_BYTES`) is refused
+  before `JSON.parse`, and so must be a flat array of strings (one bracket, no
+  brace), so 2 MiB of nested brackets never reaches the parser; a list over
+  131,072 ids is cut. The origin tag over 256 bytes is refused unparsed. The
+  config tag is read through one reader (`configTagValue`) capped at 32 MiB, which
+  is 4096 x 256 numbers at their longest (25 bytes each, 26.2 MB) plus margin.
+  A scene whose native shape count passes 131,072 is refused before anything is
+  drawn or deleted (`scene-limit.ts`; the engine can emit 3.1 million nodes), so
+  a hostile config cannot make a slide draw 196,216 shapes. A list that is cut
+  or refused leaves its chart redrawn alone, its parts where they are.
 - **Only what is on the slide.** The list is intersected with the ids on its
   slide before any host lookup, so an update's lookups are bounded by the slide,
-  not by the tag.
-- **Every neighbour's tag is read.** Whatever a list names, every other shape's
-  parts tag is read and compared (`overlapVerdict`, which walks the smaller set).
-  A list that names another chart's anchor id used to keep that chart's tag from
-  being read. The shared ids are never deleted, and a listed anchor never is.
+  not by the tag; the lists of one slide's charts together may not name more than
+  twice the shapes it holds.
+- **Every neighbour's tag is read, once.** Whatever a list names, every other
+  shape's parts tag is read into ONE inverted index per slide
+  (`parts-claims.ts`), so the cost is the lists and not shapes x charts x list
+  (120 charts and 3,120 shapes, every shape listing every id: 25 s before, about
+  the clean slide's time after). Parsing is budgeted at 262,144 ids a slide; a
+  slide past it is not read to the end and rules out nothing, so its charts keep
+  their parts. A list that names another chart's anchor id used to keep that
+  chart's tag from being read. The shared ids are never deleted, and a listed
+  anchor never is.
+- **An identical list needs evidence.** Two anchors with the same list are a
+  Ctrl+D copy or a forgery, and the lower id is what a forgery arranges. The
+  owner is the chart whose own stored scene finds the listed shapes around its
+  anchor where it puts them (names and offsets from node 0, 3 pt), and only if no
+  other holder of the list fits as well. A copy that moved, a forgery elsewhere or
+  of another kind, a host that read no geometry: no proof, nothing deleted, a
+  visible stray. Residual: a forgery lying exactly over its victim, and a copy
+  pasted exactly over its original, are indistinguishable; neither deletes, so
+  editing either leaves the old parts under the redraw until the copy is moved.
 - **The shape has to say it is the chart's.** `isEngineName` accepts a closed
-  list of shapes (`ENGINE_NAME_SHAPES`), not a stem plus anything. Residual: a
-  user shape named exactly like an engine shape (`title`, `x-axis`, `row-1`,
-  `step-2`, `bar-3`, `line-1-2`...) that a forged tag lists can still be deleted;
-  `header-bar`, `line-1`, `body-text` and `p2-notes` cannot.
+  list of shapes (`ENGINE_NAME_SHAPES`), not a stem plus anything, and never a
+  slide placeholder (its type is read: this add-in draws and tags none).
+  Residual: a user shape named exactly like an engine shape (`title`, `x-axis`,
+  `row-1`, `step-2`, `bar-3`, `line-1-2`...) that a forged tag lists can still be
+  deleted; `header-bar`, `line-1`, `body-text` and `p2-notes` cannot.
 
 **The list must not fall behind the engine.** A name the grammar misses is an
-orphan on the next Update, which is worse than a refused delete. Three checks
-keep it complete: a sweep of every kind x every option x the special data rows,
-every literal `name:` in `src/core`, and the names older builds drew. Add an
-option to the engine and the sweep in `test/helpers/engine-node-names.ts` must
-turn it on.
+orphan on the next Update, which is worse than a refused delete, and it was
+missed three rounds running by patching one name at a time. The grammar is built
+from an audit of every hole in a name template in `src/core`: an index is digits
+(`#`), a value read from the data (a tick, a gridline, a scatter group, a day)
+is anything `String(n)` prints for a finite number (`%`: `gridline-0.2`,
+`legend-1e+22`, `tick--3-l`). The checks that keep it complete: a sweep of every
+kind x every option in `types.ts` x the special data rows x eight data scales
+(1e-9 to 1e22, negative, signed, fractional); a seeded random mix of options,
+scales and sizes (1,800 configs); a scan of every kebab-case literal and every
+name template in `src/core`, which fails on a hole nobody has classified; and the
+names older builds drew. Add an option to the engine and the overlays in
+`test/helpers/engine-node-names.ts` must turn it on.
 
 ## Open
 
