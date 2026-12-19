@@ -245,6 +245,15 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
   cannot be answered — a reference to text, a circular reference, or one nested
   more than 500 levels deep (parentheses, functions and cells that name cells
   count together) — reads as empty, and the cells beside it are unaffected.
+  **+ Row / + Column / − Row / − Column rewrite every formula's references** the way
+  a spreadsheet does, so a formula keeps adding the cells it added: after **+ Column**
+  in front of C, `=B2+C2` reads `=B2+D2`, and removing an unrelated column no longer
+  turns `=D2*2` into a reference to its own cell. `$` anchors move too (they only
+  matter when you copy). A range grows when a row or column is inserted inside it and
+  shrinks when one of its own is removed. A reference to a row or column that was
+  removed becomes `#REF!` (a range with nothing left, likewise), which reads as empty
+  until you correct it. The rewrite is part of the same undo step as the row or column
+  itself: Ctrl+Z puts back the cells and the formula text together.
   Formulas have a work limit as well: a formula longer than 1,000 characters
   reads as empty, and one pass over the sheet makes at most 1,000,000 cell
   reads (a range counts every cell in it, blank ones too; a 400 x 40 sheet is

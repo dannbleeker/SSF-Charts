@@ -1584,6 +1584,83 @@ function transposeFormula(text: string): string {
   });
 }
 
+/**
+ * What a reference reads as once the row or column it named was removed. The evaluator
+ * does not know the token, so a formula holding it evaluates to nothing: a visible gap
+ * rather than a number from some other cell.
+ */
+const REF_ERROR = "#REF!";
+
+/** One row or column edit as the formulas see it: `at` is the 0-based row or column that moved. */
+interface ShiftEdit {
+  axis: "row" | "col";
+  op: "insert" | "remove";
+  at: number;
+}
+
+/** `n` after the edit, or null when the edit removed it. A range end keeps `lo`/`hi` (see shiftRange). */
+function shiftIndex(n: number, edit: ShiftEdit): number | null {
+  if (edit.op === "insert") return n >= edit.at ? n + 1 : n;
+  if (n === edit.at) return null;
+  return n > edit.at ? n - 1 : n;
+}
+
+/** One reference as text, rebuilt with the `$` markers it was written with. */
+function refText(colAbs: string, col: number, rowAbs: string, row: number): string {
+  return `${colAbs}${colLetters(col)}${rowAbs}${row + 1}`;
+}
+
+/**
+ * The reference(s) at one match of `A1` or `A1:B2`, moved the way a spreadsheet moves them. A cell
+ * named by a removed row or column becomes `#REF!`; a range loses only the part that was
+ * removed and becomes `#REF!` when nothing of it is left. An insert inside a range widens it.
+ * `$` anchors do NOT stop the move: they only govern copying, and this is not a copy.
+ */
+function shiftRange(m: RegExpExecArray, edit: ShiftEdit): string {
+  const [, c1a, l1, r1a, d1, c2a, l2, r2a, d2] = m;
+  const one = refCell(l1, d1);
+  const two = l2 === undefined ? one : refCell(l2, d2);
+  if (!one || !two) return m[0]; // outside the address space: left as the parser leaves it
+  const along = edit.axis;
+  const lo = shiftIndex(one[along], edit);
+  let hi = shiftIndex(two[along], edit);
+  let from = lo;
+  if (edit.op === "remove") {
+    // The ends of a range that is only PARTLY removed slide inwards: the start stays where the
+    // next cell slid into it, the end steps back onto the last cell that is left.
+    from = one[along] === edit.at ? edit.at : lo;
+    if (two[along] === edit.at) hi = edit.at - 1;
+    if (from === null || hi === null || hi < from) return REF_ERROR;
+  }
+  if (from === null || hi === null) return REF_ERROR;
+  const a = edit.axis === "row" ? { row: from, col: one.col } : { row: one.row, col: from };
+  const b = edit.axis === "row" ? { row: hi, col: two.col } : { row: two.row, col: hi };
+  const first = refText(c1a, a.col, r1a, a.row);
+  return l2 === undefined ? first : `${first}:${refText(c2a, b.col, r2a, b.row)}`;
+}
+
+/** A formula with every reference moved for one row or column edit (see `shiftRange`). */
+function shiftFormula(text: string, edit: ShiftEdit): string {
+  const ref = "(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])";
+  // `(?!\()` keeps a function name that ends in digits from being read as a cell.
+  const re = new RegExp(`(?<![A-Za-z0-9$])${ref}(?:\\:${ref})?(?!\\()`, "g");
+  return text.replace(re, (...args) => shiftRange(args as unknown as RegExpExecArray, edit));
+}
+
+/**
+ * Move every reference in every formula of the grid for a row or column the grid just
+ * inserted (`at` is where the new one stands) or removed (`at` is where it stood). Without
+ * it the cells moved and their formulas did not: `=B2+C2` kept its text while B2 and C2
+ * went elsewhere, and removing an unrelated column turned `=D2*2` into a self-reference.
+ */
+function shiftFormulas(cells: string[][], edit: ShiftEdit): void {
+  for (const row of cells) {
+    for (let c = 0; c < row.length; c++) {
+      if (row[c].startsWith("=")) row[c] = shiftFormula(row[c], edit);
+    }
+  }
+}
+
 /** Swap rows and columns (think-cell's Transpose): series become categories. */
 export function transposeSheet(sheet: SheetModel): SheetModel {
   const rows = sheet.cells.length;
@@ -1670,6 +1747,26 @@ function reportRowFlips(was: boolean[], cells: string[][], onStructure: (change:
     else if (!was[r] && is) onStructure({ kind: "series-insert", index });
     if (is) index++;
   }
+}
+
+/**
+ * Splice a new, empty series row into the grid at `at`; returns the series index it lands on.
+ *
+ * Seeds the name cell: a FULLY blank row is sheetToData's stack separator, so "+ Row" used to
+ * split a stacked chart into two stacks before the user had typed anything. A placeholder name
+ * (unique, so it cannot collide with an existing series) reads as a new empty series instead.
+ */
+function insertSeriesRow(cells: string[][], at: number): number {
+  const used = new Set(cells.map((r) => (r[0] ?? "").trim()));
+  let n = at;
+  while (used.has(`Series ${n}`)) n++;
+  const si = seriesIndexOfRow(cells, at);
+  cells.splice(
+    at,
+    0,
+    cells[0].map((_, i) => (i === 0 ? `Series ${n}` : "")),
+  );
+  return si;
 }
 
 /** One cell edited by hand, reporting any row it turned into (or out of) a series. */
@@ -1931,19 +2028,8 @@ export function mountDatasheet(
     controls.append(
       button("+ Row", () => {
         const at = Math.min(cursor.row + 1, model.cells.length);
-        // Seed the name cell: a FULLY blank row is sheetToData's stack separator,
-        // so "+ Row" used to split a stacked chart into two stacks before the
-        // user had typed anything. A placeholder name (unique, so it cannot
-        // collide with an existing series) reads as a new empty series instead.
-        const used = new Set(model.cells.map((r) => (r[0] ?? "").trim()));
-        let n = at;
-        while (used.has(`Series ${n}`)) n++;
-        const si = seriesIndexOfRow(model.cells, at);
-        model.cells.splice(
-          at,
-          0,
-          model.cells[0].map((_, i) => (i === 0 ? `Series ${n}` : "")),
-        );
+        const si = insertSeriesRow(model.cells, at);
+        shiftFormulas(model.cells, { axis: "row", op: "insert", at });
         onStructure({ kind: "series-insert", index: si });
         render();
         onChange(model);
@@ -1951,6 +2037,7 @@ export function mountDatasheet(
       button("+ Column", () => {
         const at = Math.min(cursor.col + 1, model.cells[0].length);
         model.cells.forEach((r) => r.splice(at, 0, ""));
+        shiftFormulas(model.cells, { axis: "col", op: "insert", at });
         onStructure({ kind: "category-insert", index: at - 1 });
         render();
         onChange(model);
@@ -1960,6 +2047,7 @@ export function mountDatasheet(
           const at = Math.min(cursor.row, model.cells.length - 1);
           const si = isSeriesRow(model.cells, at) ? seriesIndexOfRow(model.cells, at) : null;
           model.cells.splice(at, 1);
+          shiftFormulas(model.cells, { axis: "row", op: "remove", at });
           if (si != null) onStructure({ kind: "series-remove", index: si });
           render();
           onChange(model);
@@ -1973,6 +2061,7 @@ export function mountDatasheet(
           // has to hear it or the next series takes its colour and type.
           const was = seriesRows(model.cells);
           model.cells.forEach((r) => r.splice(at, 1));
+          shiftFormulas(model.cells, { axis: "col", op: "remove", at });
           onStructure({ kind: "category-remove", index: at - 1 });
           reportRowFlips(was, model.cells, onStructure);
           render();
