@@ -25,7 +25,13 @@
  * A NONCE ANOTHER SHAPE HOLDS IS NO PROOF. The nonce is deck content and a copy carries
  * it, so a shape that took a freed id and the copy's nonce would pass the test above.
  * The claims sync reads the draw tag of every shape on the slide (`sharedNonces`; an empty or
- * absent tag holds no nonce, only a failed read is silent); an
+ * absent tag holds no nonce, only a failed read is silent). PLACEHOLDERS ARE READ TOO, though
+ * every other sweep skips them (office-js#6237: the web's date placeholder rejects any call
+ * addressed to it, a tag read included, and the whole sync): their draw tag alone is read after
+ * the claims sync (`readPlaceholderDraws`), all together, and one by one if that is rejected, so
+ * a refuser costs only itself; a placeholder that will not answer fails closed like any silent
+ * neighbour (the price on the web is strays on a slide with a date placeholder). They stay out of
+ * the parts index, the owner and config reads and `byId`, as before. An
  * updating anchor whose nonce any other shape holds, or whose neighbours would not
  * answer, has its nonce-owned parts left alone (strays). The redraw mints a fresh nonce:
  * the cost is one update after a Ctrl+D, and only this slide is read.
@@ -77,7 +83,8 @@ import {
   isPlaceholderShape,
   partIdsOf,
 } from "./chart-tags";
-import { boundedSync } from "./host-deadline";
+import { bareSync, boundedSync } from "./host-deadline";
+import { BATCH_TIMEOUT_MS } from "./host-timing";
 import { errorText } from "./office-error-text";
 import { loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read";
 import { buildClaimIndex, claimsAgainst, type ClaimIndex, type ClaimsAgainst } from "./parts-claims";
@@ -109,6 +116,10 @@ interface SlideClaims {
   draws: Map<string, PowerPoint.Tag>;
   /** The draw nonce of EVERY other shape, by shape id: a nonce a second shape holds proves nothing. */
   drawsOfOthers: Map<string, PowerPoint.Tag>;
+  /** The placeholders on the slide: out of every read above, their draw tag only is read (`readPlaceholderDraws`). */
+  placeholders: PowerPoint.Shape[];
+  /** What each placeholder's draw tag said, or that it would not say. */
+  placeholderDraws: DrawRead[];
   /** The updated anchors whose nonce another shape on the slide holds, or whose neighbours would not say. */
   sharedNonce: Set<string>;
   read: PowerPoint.Tag[];
@@ -184,16 +195,22 @@ async function readSlideClaims<E extends NamedEntry>(
       owners: new Map(),
       draws: new Map(),
       drawsOfOthers: new Map(),
+      placeholders: [],
+      placeholderDraws: [],
       sharedNonce: new Set(),
       read: [],
     };
     for (const shape of items) {
+      // Not a placeholder's, in THIS sync: see `isPlaceholderShape`. One on the slide
+      // rejected this sync, the catch answered "nobody else names these
+      // parts", and an edit of a Ctrl+D copy wrote over the original. Its draw tag alone is
+      // read afterwards, in syncs of its own (`readPlaceholderDraws`).
+      if (isPlaceholderShape(shape)) {
+        slide.placeholders.push(shape);
+        continue;
+      }
       const id = loadedValue(() => shape.id);
       if (typeof id !== "string") continue;
-      // Not a placeholder's: see `isPlaceholderShape`. One on the slide
-      // rejected this sync, the catch answered "nobody else names these
-      // parts", and an edit of a Ctrl+D copy wrote over the original.
-      if (isPlaceholderShape(shape)) continue;
       slide.byId.set(id, shape);
       if (listedBy.has(id)) {
         // A listed id that is ITSELF a chart's anchor (it carries a config tag)
@@ -222,6 +239,7 @@ async function readSlideClaims<E extends NamedEntry>(
     slides.push(slide);
   }
   await boundedSync(context, "reading which shapes name a chart's parts");
+  await readPlaceholderDraws(context, slides);
   for (const slide of slides) {
     const mine = asked.filter((a) => a.slide === slide);
     // Read lazily, so a tag past the slide's budget is never parsed.
@@ -235,6 +253,57 @@ async function readSlideClaims<E extends NamedEntry>(
     );
   }
   return slides;
+}
+
+/** The most placeholders of one slide whose draw tag is read; a slide with more is read as silent (fails closed). */
+const MOST_PLACEHOLDERS = 16;
+
+/**
+ * Read the draw tag of every placeholder, apart from the sweep that skips them.
+ *
+ * A placeholder is skipped by every sweep over a slide's shapes because the date one rejects ANY
+ * call addressed to it on the web, and takes the whole sync with it (`isPlaceholderShape`). But the
+ * add-in never tagging one proves nothing about a deck we did not write: a placeholder can hold a
+ * chart's draw nonce, and a nonce another shape holds is what `sharedNonces` counts. So the tags are
+ * read here, ALL slides' placeholders in one sync; if that sync is rejected, each placeholder in a
+ * sync of its own, so a refuser costs only itself. A placeholder that will not answer is a failed
+ * read, which fails closed (`sharedNonces`): the slide's updated charts keep their nonce-owned parts.
+ * A slide with more than `MOST_PLACEHOLDERS` is not read and counts as silent.
+ */
+async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: SlideClaims[]): Promise<void> {
+  const asked: { slide: SlideClaims; tag: PowerPoint.Tag }[] = [];
+  const ask = (slide: SlideClaims, shape: PowerPoint.Shape) => {
+    const tag = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
+    tag.load("value");
+    slide.read.push(tag);
+    return { slide, tag };
+  };
+  const failed = (slide: SlideClaims) => slide.placeholderDraws.push({ state: "failed" });
+  const answered = (a: { slide: SlideClaims; tag: PowerPoint.Tag }) => a.slide.placeholderDraws.push(readDraw(a.tag));
+  const crowded = slides.filter((s) => s.placeholders.length > MOST_PLACEHOLDERS);
+  for (const slide of crowded) failed(slide);
+  const quiet = slides.filter((s) => s.placeholders.length && !crowded.includes(s));
+  try {
+    for (const slide of quiet) for (const shape of slide.placeholders) asked.push(ask(slide, shape));
+    if (!asked.length) return;
+    await bareSync(context, BATCH_TIMEOUT_MS, "reading the draw tags of a slide's placeholders");
+    asked.forEach(answered);
+    return;
+  } catch (err) {
+    trace("update", "a placeholder would not answer a tag read — asking each on its own", { error: errorText(err) });
+  }
+  for (const slide of quiet) slide.placeholderDraws = [];
+  for (const slide of quiet) {
+    for (const shape of slide.placeholders) {
+      try {
+        const one = ask(slide, shape);
+        await bareSync(context, BATCH_TIMEOUT_MS, "reading one placeholder's draw tag");
+        answered(one);
+      } catch {
+        failed(slide);
+      }
+    }
+  }
 }
 
 /**
@@ -268,7 +337,7 @@ function readDraw(tag: { isNullObject: boolean; value: string }): DrawRead {
  */
 function sharedNonces(slide: SlideClaims): Set<string> {
   const shared = new Set<string>();
-  const others = [...slide.drawsOfOthers.values()].map(readDraw);
+  const others = [...[...slide.drawsOfOthers.values()].map(readDraw), ...slide.placeholderDraws];
   const silent = others.some((o) => o.state === "failed");
   const count = new Map<string, number>();
   const bump = (v: string) => count.set(v, (count.get(v) ?? 0) + 1);

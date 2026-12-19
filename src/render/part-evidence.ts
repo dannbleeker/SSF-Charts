@@ -167,7 +167,8 @@ export function isEngineName(name: string): boolean {
  * True when the shape's loaded name is one the engine's naming grammar produces
  * AND it is not a slide placeholder. The add-in never draws or tags a
  * placeholder (see `isPlaceholderShape`), so one in a parts list is the deck
- * lying, and a placeholder's name is as settable as any other.
+ * lying, and a placeholder's name is as settable as any other. (A placeholder's draw
+ * tag IS read, to count a nonce it holds: `readPlaceholderDraws` in `parts-named.ts`.)
  */
 export function drawnByEngine(shape: { name?: string } | undefined): boolean {
   if (!shape) return false;

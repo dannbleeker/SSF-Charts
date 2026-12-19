@@ -309,7 +309,15 @@ we did not write can carry any tag. The guards, in the order they act
   freed id of a deleted original, copy the nonce off the copy's anchor and list the copy's
   parts, and own them. The claims sync therefore also reads `POWERCHART_DRAW` on every shape of
   the slide (no sync added; each tag read once and the nonces counted in one map, so the check is
-  linear in the slide's shapes); when any OTHER shape holds the updating anchor's nonce, or a
+  linear in the slide's shapes). **Placeholders are counted too:** every other sweep skips them
+  (office-js#6237: the web's date placeholder rejects any call addressed to it, a tag read
+  included, and the whole sync with it), but a deck can put a chart's nonce on one, so their
+  draw tags are read in a sync of their own after the claims sync (one for every slide's, and
+  if that is rejected, one per placeholder, at most 16 a slide), and a placeholder that will not
+  answer FAILS CLOSED like any silent neighbour. The cost: on the web, a slide with a date
+  placeholder (Header & Footer, Apply to All) always leaves the nonce-owned old parts of an
+  updated ungrouped chart behind as strays, and a title-only edit is not taken in place. When
+  any OTHER shape holds the updating anchor's nonce, or a
   neighbour's tag read FAILS (an empty or absent draw tag is an answer: no nonce held, so one
   hostile shape with `POWERCHART_DRAW=""` poisons nothing), the chart's nonce-owned parts are left alone like any part of
   unknown owner (strays), and a title-only edit is no longer taken in place because the parts it

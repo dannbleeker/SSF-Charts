@@ -319,8 +319,10 @@ export function isGroupShape(shape: PowerPoint.Shape): boolean {
  * `shapes.getItem(id)` and the host will not resolve that one. The whole sync
  * goes with it. Header & Footer's "Apply to All" puts one on every slide.
  *
- * Skipping every placeholder, not only the date one, is safe because this
- * add-in never tags a placeholder: every tag it writes goes onto a shape it
+ * Skipping every placeholder, not only the date one, is safe for a sweep that looks for what
+ * this add-in drew, because it never tags a placeholder (a sweep that guards against what a
+ * HOSTILE deck holds still has to count their tags: `readPlaceholderDraws` in `parts-named.ts`
+ * reads the draw tag of each one apart, so a rejection costs only that read): every tag it writes goes onto a shape it
  * drew (addGeometricShape, addTextBox, addLine, addGroup), and a picture chart
  * is a geometric shape with an image fill. The type is in every spec these
  * sweeps load, so the test costs nothing.
