@@ -4,7 +4,7 @@ import type { ChartConfig } from "../core/types";
 import { SCENE_TOO_LARGE, SceneTooLargeError } from "../render/scene-limit";
 import { sceneToSvg } from "../render/svg";
 import { autoUpdateArmed, maybeAutoUpdate } from "./auto-update";
-import { editMade } from "./status";
+import { editMade, note } from "./status";
 import { $, preview, optionsHost } from "./dom";
 import { endColourPick, recordColourPick } from "./history";
 import { localizeTree, t } from "./i18n";
@@ -135,6 +135,33 @@ function renderPreviewNow() {
  * synchronous — undo granularity depends on it.)
  */
 let renderTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Cells past which an edit no longer redraws the preview by itself. Drawing re-derives the whole chart from the
+ * sheet (`sheetToData`: about 1.5 s for 256 series x 4096 categories), and that ran after every keystroke, so
+ * the next one waited behind it. Update still writes the whole, exact chart: it reads the sheet itself.
+ */
+export const PREVIEW_PAUSE_CELLS = 100_000;
+export const PREVIEW_PAUSED_NOTE = "Preview paused for a chart this large — press Update";
+
+/** Whether the sheet is too large to redraw on every edit. Counts the header row's width: cheap, and rows are rectangular. */
+function previewPaused(): boolean {
+  const cells = state.sheet.cells;
+  return cells.length * (cells[0]?.length ?? 0) > PREVIEW_PAUSE_CELLS;
+}
+
+/**
+ * A datasheet edit asks for a redraw. Past `PREVIEW_PAUSE_CELLS` it gets none, and no auto-update push either (both
+ * would re-derive the whole chart): what is on screen stays the chart as it was, and a note says so. Opening a
+ * chart and every other control still go through `renderPreview`, which always draws.
+ */
+export function renderPreviewForEdit() {
+  if (!previewPaused()) return renderPreview();
+  editMade();
+  clearTimeout(renderTimer);
+  renderTimer = undefined;
+  note(PREVIEW_PAUSED_NOTE);
+}
 
 export function renderPreview() {
   editMade();

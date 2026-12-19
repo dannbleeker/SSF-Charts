@@ -20,7 +20,7 @@ import {
   type HistoryMove,
 } from "./history";
 import { renderOptions } from "./options-panel";
-import { renderPreview, syncSeriesSwatches } from "./preview";
+import { renderPreview, renderPreviewForEdit, syncSeriesSwatches } from "./preview";
 import { state, type AppState } from "./pane-state";
 import { note } from "./status";
 import { transposeSideChannels } from "./transpose-meta";
@@ -184,7 +184,7 @@ export function wireDatasheet(): void {
       // boxes still show where it was, and an edit to one end would write the other back.
       if (fieldsMoved) renderOptions();
       fieldsMoved = false;
-      renderPreview();
+      renderPreviewForEdit();
     },
     // seriesColors / seriesMeta are POSITIONAL, so a row or column the grid
     // splices in or out has to move them too — otherwise every series below the

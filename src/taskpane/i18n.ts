@@ -203,6 +203,7 @@ export const EN = {
   "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.":
     "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.",
   // A paste, + Row or + Column past the cell budget (sheet-budget.ts): the block was cut, or nothing was added.
+  "Preview paused for a chart this large — press Update": "Preview paused for a chart this large — press Update",
   "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.":
     "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
   "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.":
