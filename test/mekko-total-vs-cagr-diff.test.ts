@@ -35,7 +35,7 @@ describe("mekko column totals and the CAGR / difference captions", () => {
     ["cagr", { cagr: { from: 0, to: 11 } }, /^cagr-label/],
     ["difference", { difference: { from: 0, to: 11 } }, /^diff-label/],
   ] as const) {
-    it(`${name} clears every total${horizontal ? " " : ""}`, () => {
+    it(`${name} clears every total`, () => {
       const s = buildChart(cfg(dec));
       const nodes = s.nodes as any[];
       const caps = nodes.filter((n) => n.kind === "text" && cap.test(n.name ?? ""));
