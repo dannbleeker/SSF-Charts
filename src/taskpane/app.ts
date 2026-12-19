@@ -52,7 +52,7 @@ import { wireDatasheet } from "./sheet-history";
 import { offerNativeInsteadOfPicture, offerOwnSlide } from "./slow-insert-offers";
 import { placeOnCurrentSlide, type Placed } from "./slide-placement";
 import { doSameScale, sameScaleNote } from "./same-scale";
-import { note, onStopRequested } from "./status";
+import { note, noteUntilEdit, onStopRequested } from "./status";
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
 import { wireTemplates } from "./template-ui";
 import { updateChartOnSlide } from "./update-chart";
@@ -440,6 +440,21 @@ function insertOutcome(
 }
 
 /**
+ * The charts in the JSON box for Insert batch: an array, or one config. Text that is not JSON gets Import's
+ * "Invalid JSON: ..." note and no charts; the parser's bare message reads as an add-in crash.
+ */
+function batchConfigsFromBox(): ChartConfig[] | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(($("json-io") as HTMLTextAreaElement).value);
+  } catch (err) {
+    noteUntilEdit("Invalid JSON: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
+    return undefined;
+  }
+  return (Array.isArray(parsed) ? parsed : [parsed]) as ChartConfig[];
+}
+
+/**
  * Wire the pane's controls. ASYNC since 2026-09-29, and only at the very end.
  *
  * Everything the product needs is wired synchronously, exactly as before — the
@@ -499,8 +514,8 @@ async function wireInsert() {
     batchBtn.addEventListener(
       "click",
       guard(async () => {
-        const parsed = JSON.parse(($("json-io") as HTMLTextAreaElement).value);
-        const configs: ChartConfig[] = Array.isArray(parsed) ? parsed : [parsed];
+        const configs = batchConfigsFromBox();
+        if (!configs) return;
         // A write like any other: it adds slides, and `addSlideForChart` names
         // the one it added by diffing the deck, which another write adding one
         // at the same moment makes unattributable.
