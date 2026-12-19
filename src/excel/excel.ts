@@ -7,7 +7,7 @@
 import type { ChartConfig, ChartKind } from "../core/types";
 import { sheetToData, transposeSheet } from "../taskpane/datasheet";
 import { DEFAULT_SIZE } from "../core/chart";
-import { cellText, keepVisible, readEuropeanText, trimBlankEdges } from "./cell-text";
+import { cellText, dropLeading, keepVisible, leadingBlank, readEuropeanText, trimBlankEdges } from "./cell-text";
 import { isDate1904 } from "./serial-dates";
 
 /* global Excel, Office */
@@ -32,7 +32,16 @@ interface SelectedRange {
   hiddenKnown: boolean;
 }
 
-function rangeToConfig(sel: SelectedRange, kind: ChartKind, title: string, transpose: boolean): ChartConfig {
+function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, transpose: boolean): ChartConfig {
+  // The leading blank rows and columns go first, so the header is row 1 and the series names are
+  // column A by the time `cellText` decides what is a label.
+  const edge = leadingBlank(selected.values);
+  const sel: SelectedRange = {
+    ...selected,
+    values: dropLeading(selected.values, edge) ?? [],
+    numberFormat: dropLeading(selected.numberFormat, edge),
+    text: dropLeading(selected.text, edge),
+  };
   // Each cell's text is decided in `cellText` (dates, percents, labels); what
   // is left to settle here is the shape. A selection larger than its data
   // leaves blank edges that would become empty categories, so they are trimmed.

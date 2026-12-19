@@ -172,6 +172,37 @@ export function keepVisible<T>(grid: T[][], keepRow: boolean[], keepCol: boolean
 }
 
 /**
+ * HOW MANY LEADING ROWS AND COLUMNS OF THE SELECTION ARE BLANK.
+ *
+ * Asked of the RAW values, before `cellText`, because `cellText` decides what a label is from
+ * the position of a cell (the first row and the first column). A selection that begins with a
+ * blank row or column puts the real header in row or column 2, and reading positions off the
+ * untrimmed grid made that header an ordinary cell: no displayed text, a date turned to ISO, a
+ * percent multiplied. So the leading edge is cut from `values`, `numberFormat` and `text`
+ * alike, and every position below it is the trimmed grid's.
+ *
+ * "Blank" is what `sheetToData` calls blank: nothing but whitespace. A selection with nothing
+ * in it at all is all rows, which the caller turns into its own "nothing to chart".
+ */
+export function leadingBlank(values: unknown[][]): { rows: number; cols: number } {
+  const blank = (v: unknown) => v == null || String(v).trim() === "";
+  let rows = 0;
+  while (rows < values.length && values[rows].every(blank)) rows++;
+  let cols = Infinity;
+  for (let r = rows; r < values.length; r++) {
+    let c = 0;
+    while (c < values[r].length && blank(values[r][c])) c++;
+    cols = Math.min(cols, c);
+  }
+  return { rows, cols: Number.isFinite(cols) ? cols : 0 };
+}
+
+/** The grid with its first `rows` rows and `cols` columns cut off. */
+export function dropLeading<T>(grid: T[][] | undefined, edge: { rows: number; cols: number }): T[][] | undefined {
+  return grid?.slice(edge.rows).map((row) => row.slice(edge.cols));
+}
+
+/**
  * THE GRID WITHOUT ITS TRAILING BLANK ROWS AND COLUMNS.
  *
  * A selection is a rectangle and the data in it is not always. A trailing blank
@@ -183,6 +214,9 @@ export function keepVisible<T>(grid: T[][], keepRow: boolean[], keepCol: boolean
  * user's own gap and is left alone, as is a column with a header and no values.
  *
  * "Blank" is what `sheetToData` calls blank: nothing but whitespace.
+ *
+ * The LEADING blanks are cut earlier, off the raw values (`leadingBlank`), because which cell is a
+ * label depends on where the grid starts.
  */
 export function trimBlankEdges(cells: string[][]): string[][] {
   const blank = (cell: string | undefined) => (cell ?? "").trim() === "";

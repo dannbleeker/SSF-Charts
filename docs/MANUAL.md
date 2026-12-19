@@ -1315,8 +1315,12 @@ numbers Excel stores:
   no numbers under it — says so (*There is nothing to chart in …*) and leaves the
   JSON box empty, as does any other failure: the box never holds the previous
   chart's JSON under a *Failed* note.
+- **Blank rows and columns around a table are ignored**, at the start of the
+  selection as well as the end: `A1:Z20` around a 3 × 4 table, or a selection that
+  begins one row above and one column left of it, charts the table. A blank row or
+  column inside the table is your own gap and stays.
 - **Whole-column or whole-row selections** such as `A:D` chart the cells in them
-  that hold data, and blank rows and columns around a table are ignored.
+  that hold data.
 
 ## Limits
 
