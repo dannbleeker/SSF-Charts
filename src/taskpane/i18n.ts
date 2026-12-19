@@ -283,6 +283,8 @@ export const EN = {
   "Inserted {n} chart(s), one per slide.": "Inserted {n} chart(s), one per slide.",
   "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.":
     "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.",
+  "Nothing inserted — the {what} is empty, so there is nothing to draw.":
+    "Nothing inserted — the {what} is empty, so there is nothing to draw.",
   // Same scale.
   "Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.":
     "Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.",

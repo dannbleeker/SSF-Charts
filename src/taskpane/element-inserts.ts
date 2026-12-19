@@ -17,14 +17,15 @@ import { note } from "./status";
 
 /** Elements insert at a small default offset (they're compact shapes). */
 export function wireElementInserts(guard: Guard): void {
-  for (const [id, scene] of [
-    ["harvey-insert", harveyScene],
-    ["check-insert", checkScene],
-    ["flow-insert", flowScene],
-    ["kpi-insert", kpiScene],
+  for (const [id, scene, what] of [
+    ["harvey-insert", harveyScene, "Harvey ball"],
+    ["check-insert", checkScene, "checkbox"],
+    ["flow-insert", flowScene, "process flow steps box"],
+    ["kpi-insert", kpiScene, "KPI tile"],
     [
       "table-insert",
       () => buildTableScene(tableCells(), 480, { totalRow: ($("table-total") as HTMLInputElement).checked }),
+      "table",
     ],
   ] as const) {
     const btn = $(id) as HTMLButtonElement;
@@ -33,6 +34,16 @@ export function wireElementInserts(guard: Guard): void {
       "click",
       guard(async () => {
         const built = scene();
+        /**
+         * A SCENE WITH NO NODES DRAWS NOTHING, and `guard` would close the press with "Done." in
+         * green (see `wireAgendaInsert`, which refuses the same shape of press). An empty steps
+         * box is the live case; every element goes through the same check so the next one cannot
+         * be forgotten.
+         */
+        if (!built.nodes.length) {
+          note("Nothing inserted — the {what} is empty, so there is nothing to draw.", "err", { what });
+          return;
+        }
         /**
          * ELEMENTS GET THE SAME TREATMENT AS CHARTS, and they are where it
          * matters most: a Harvey ball is a WEDGE at every fraction between 1%
