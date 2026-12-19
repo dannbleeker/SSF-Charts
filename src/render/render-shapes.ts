@@ -9,6 +9,7 @@ import { canInsertPicture } from "./host-support";
 import { GROUP_NAME } from "./chart-tags";
 import { frameOrigin } from "./frame-origin";
 import { addNode, addPolygonEdges } from "./shape-draw";
+import { recordQueuedBoxes } from "./draw-debris";
 import { throwIfStopped } from "./run-stop";
 import { forgetShapesDrawnOn, shapesDrawnOnSlide, slideKeyFor } from "./run-state";
 import { idleSinceLastAnswer, lastAnsweredCall, lastAnsweredMs, withTimeout } from "./host-deadline";
@@ -404,7 +405,9 @@ export async function renderShapesChunked(
     throwIfStopped();
     // Fresh slide proxy per batch: a proxy held across the previous sync may have
     // been rewritten to an unusable getItem(id) — see SlideThunk.
-    const shapes = getSlide().shapes;
+    // Every shape added here is remembered by its box, so a failed draw's sweep can tell the draw's
+    // own shapes on the slide from a co-author's (`identifyDrawDebris`).
+    const shapes = recordQueuedBoxes(getSlide().shapes);
     batchNo++;
     const before = created.length;
     // Always draw at least one step, then keep going while the batch stays under

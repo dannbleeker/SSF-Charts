@@ -382,9 +382,13 @@ we did not write can carry any tag. The guards, in the order they act
   sweep with nothing to name, so the first batch stayed and an Update's wreckage said
   `strayIds: []`. The draw now has the slide's ids from before its first shape (`draw-debris.ts`;
   an Insert asks in a sync of its own, an Update rides its delete's sync), and after a failure the
-  ids on the slide that were not there are the draw's, swept as before. More new ids than the draw
-  queued means someone else drew too and the listing is not trusted. When the listing cannot help
-  the error says "Up to N shapes from the failed draw remain on the slide" (the pane's Update
+  ids on the slide that were not there are CANDIDATES, and a candidate is swept only on positive evidence the
+  draw made it: its id was read back, or it carries an engine part name AND the exact box (0.05 pt) of a part the
+  draw queued (`recordQueuedBoxes` remembers each box handed to `addGeometricShape`/`addTextBox`/`addLine`;
+  one box proves one shape, so a copy at the same name and box proves neither it nor the original). It was a
+  count (new ids no more than the draw queued, and `drawn` counts what was QUEUED), which deleted a co-author's
+  shape added mid-draw (`test/failed-draw-sweep-needs-evidence.test.ts`). A new shape without evidence is left
+  and counted in `unidentified`. When the listing cannot help the error says "Up to N shapes from the failed draw remain on the slide" (the pane's Update
   note does too, from `UpdateWreckage.unidentified`). A failure whose ids were never read back
   costs one slide read; `office-render.test.ts` carries the sync index it moved.
 - **An Insert that returns `null` has a chart on the slide, and the pane says which kind.** When

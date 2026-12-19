@@ -12,8 +12,17 @@
  * the shapes the draw added are the ids that are now there and were not then. Only ever ids that
  * were absent before the first shape was queued: a shape that was on the slide already is never in
  * the answer, so a sweep by it cannot take something the user owned.
+ *
+ * A NEW ID IS NOT PROOF THE DRAW MADE IT. A co-author's shape added while the draw runs is new on the
+ * slide too, and the old sweep took every new id when there were no more of them than the draw had
+ * queued: a count, which proves nothing (and `drawn` counts what was QUEUED, not what committed). A
+ * shape is deleted only on positive evidence that this draw made it: its id was read back on a batch's
+ * own sync, or it carries an engine part name AND exactly the box of a part the draw queued (the draw
+ * records each box it hands the host, `recordQueuedBoxes`; each box proves one shape). Any other new
+ * shape is counted `unidentified` and left: "up to N shapes from the failed draw remain".
  */
 import { trace } from "../core/trace";
+import { isEngineName } from "./part-evidence";
 import { boundedSync } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { loadedItems, loadedValue } from "./office-proxy-read";
@@ -28,6 +37,50 @@ export interface DrawDebris {
    * out: the draw's own shapes that came back without an id, when the slide's listing is no help.
    */
   unidentified: number;
+}
+
+/** A shape's box as the draw handed it to the host. */
+interface Box {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/** The box each queued shape was added at: what lets the slide's listing prove a shape is the draw's. */
+const queuedBoxes = new WeakMap<object, Box>();
+
+/** How far a listed box may be from the queued one: the host stores EMU, 1/12700 pt, and the fake exactly. */
+const BOX_TOLERANCE = 0.05;
+
+const ADDERS = new Set(["addGeometricShape", "addTextBox", "addLine"]);
+
+/**
+ * `shapes`, with every shape it adds remembered by the box it was added at (the last argument of each
+ * adder). Nothing else about the collection changes. A draw adds its shapes through this and a failed
+ * draw's sweep reads the boxes back (`identifyDrawDebris`).
+ */
+export function recordQueuedBoxes(shapes: PowerPoint.ShapeCollection): PowerPoint.ShapeCollection {
+  return new Proxy(shapes, {
+    get(target, prop) {
+      const value: unknown = Reflect.get(target, prop);
+      if (typeof value !== "function") return value;
+      if (typeof prop !== "string" || !ADDERS.has(prop))
+        return (...args: unknown[]) => (value as (...a: unknown[]) => unknown).apply(target, args);
+      return (...args: unknown[]) => {
+        const shape = (value as (...a: unknown[]) => unknown).apply(target, args);
+        const box = args[args.length - 1] as Partial<Box> | undefined;
+        if (
+          shape &&
+          typeof shape === "object" &&
+          box &&
+          [box.left, box.top, box.width, box.height].every(Number.isFinite)
+        )
+          queuedBoxes.set(shape, box as Box);
+        return shape;
+      };
+    },
+  });
 }
 
 /**
@@ -75,34 +128,105 @@ export async function slideShapeIds(
   return readSlideShapeIds(shapes);
 }
 
+/** What the slide's listing says of a shape that was not there before the draw. */
+interface ListedShape extends Partial<Box> {
+  id: string;
+  name?: string;
+  type?: string;
+}
+
 /**
- * The ids on the slide now that are not in `before`, read in a context of its own; undefined when unreadable.
+ * The shapes on the slide now whose ids are not in `before`, with the name, type and box the listing
+ * gives them, read in a context of its own; undefined when the ids are unreadable.
  *
  * ONE sync, and no null check first: a slide the host cannot resolve rejects the listing, which is
  * the same answer (nothing could be read) and costs a round-trip less on a path that is already a failure.
  */
-async function shapeIdsAddedSince(slideId: string, before: Set<string>): Promise<string[] | undefined> {
+async function shapesAddedSince(slideId: string, before: Set<string>): Promise<ListedShape[] | undefined> {
   try {
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
-      const now = await slideShapeIds(context, () => slide);
-      return now ? [...now].filter((id) => !before.has(id)) : undefined;
+      const shapes = slide.shapes;
+      shapes.load("items/id,items/name,items/type,items/left,items/top,items/width,items/height");
+      await boundedSync(context, "listing the slide's shapes after the failed draw");
+      const items = loadedItems(shapes);
+      const listed = items?.map((s) => ({
+        id: loadedValue(() => s.id),
+        name: loadedValue(() => s.name),
+        type: loadedValue(() => s.type as string | undefined),
+        left: loadedValue(() => s.left),
+        top: loadedValue(() => s.top),
+        width: loadedValue(() => s.width),
+        height: loadedValue(() => s.height),
+      }));
+      if (!listed || listed.some((l) => typeof l.id !== "string" || !l.id)) return undefined;
+      return (listed as ListedShape[]).filter((l) => !before.has(l.id));
     });
   } catch {
     return undefined;
   }
 }
 
+const near = (a: number | undefined, b: number): boolean => typeof a === "number" && Math.abs(a - b) <= BOX_TOLERANCE;
+
+/** Whether a listed shape lies at `b`. */
+const at = (l: ListedShape, b: Box): boolean =>
+  near(l.left, b.left) && near(l.top, b.top) && near(l.width, b.width) && near(l.height, b.height);
+
+/**
+ * Of the slide's new shapes, the ones this draw provably made: an engine part name and the box of a
+ * queued shape. AMBIGUITY PROVES NOTHING: when more new shapes lie at a box than the draw queued
+ * there (a co-author's copy of a part, dropped on it), none of them is taken, because nothing says
+ * which is which. A placeholder is never a part. Returns the proven ids and how many new shapes had no proof.
+ */
+function proveByBox(added: ListedShape[], queued: Box[]): { proven: string[]; unproven: number } {
+  const byCell = new Map<number, Box[]>();
+  for (const b of queued) {
+    const cell = Math.floor(b.left);
+    const cellBoxes = byCell.get(cell) ?? [];
+    cellBoxes.push(b);
+    byCell.set(cell, cellBoxes);
+  }
+  const boxesAt = (l: ListedShape): Box[] => {
+    if (typeof l.left !== "number") return [];
+    const cell = Math.floor(l.left);
+    return [cell - 1, cell, cell + 1].flatMap((c) => byCell.get(c) ?? []).filter((b) => at(l, b));
+  };
+  const candidates = added
+    .filter(
+      (l) => typeof l.name === "string" && isEngineName(l.name) && String(l.type ?? "").toLowerCase() !== "placeholder",
+    )
+    .map((l) => ({ l, boxes: boxesAt(l) }))
+    .filter((c) => c.boxes.length);
+  const rivals = new Map<number, ListedShape[]>();
+  for (const { l } of candidates) {
+    const cell = Math.floor(l.left as number);
+    const sameCell = rivals.get(cell) ?? [];
+    sameCell.push(l);
+    rivals.set(cell, sameCell);
+  }
+  const proven = candidates
+    .filter(({ l, boxes }) => {
+      const cell = Math.floor(l.left as number);
+      const sharing = [cell - 1, cell, cell + 1].flatMap((c) => rivals.get(c) ?? []).filter((o) => at(o, boxes[0]));
+      return sharing.length <= boxes.length;
+    })
+    .map(({ l }) => l.id);
+  return { proven, unproven: added.length - proven.length };
+}
+
 /**
  * What a draw that threw left on its slide.
  *
  * The ids the draw read back are always in the answer. When the slide's listing before the draw is
- * in hand and it can be read again, the shapes it added are too — unless there are more of them
- * than the draw queued, which means somebody else was drawing on the slide and the difference is
- * not this draw's to delete; then only the ids the draw read back are named.
+ * in hand and it can be read again, the shapes it added are examined: those with an engine name and
+ * the exact box of a part the draw queued (and no id read back to say otherwise) are the draw's and
+ * are named too. Every other new shape (a co-author's, or one the host changed beyond recognition)
+ * is NOT named; it is counted in `unidentified` and stays.
  *
- * `unidentified` is what that leaves unaccounted for: the shapes the draw queued whose ids never
- * came back, when the listing could not tell which of them landed.
+ * `unidentified` is what that leaves unaccounted for. With the listing unreadable it is the shapes the
+ * draw queued whose ids never came back, an upper bound; with it readable, the new shapes that no
+ * evidence ties to this draw, also an upper bound on what it left.
  */
 export async function identifyDrawDebris(
   slideId: string | undefined,
@@ -112,19 +236,30 @@ export async function identifyDrawDebris(
   const readable = drawn
     .map((s) => loadedValue(() => s.id))
     .filter((id): id is string => typeof id === "string" && !!id);
-  const added = slideId && before ? await shapeIdsAddedSince(slideId, before) : undefined;
-  if (added && added.length <= drawn.length) {
-    trace("insert", "found the shapes a failed draw added by the slide's own listing", {
+  const named = new Set(readable);
+  const added = slideId && before ? await shapesAddedSince(slideId, before) : undefined;
+  if (added) {
+    const queued = drawn
+      .filter((s) => !named.has(loadedValue(() => s.id) as string))
+      .map((s) => queuedBoxes.get(s))
+      .filter((b): b is Box => !!b);
+    const { proven, unproven } = proveByBox(
+      added.filter((l) => !named.has(l.id)),
+      queued,
+    );
+    trace("insert", "sorted the shapes a failed draw may have added by what proves them the draw's", {
       queued: drawn.length,
       readBack: readable.length,
       added: added.length,
+      provenByBox: proven.length,
+      unidentified: unproven,
     });
-    return { ids: [...new Set([...readable, ...added])], unidentified: 0 };
+    return { ids: [...new Set([...readable, ...proven])], unidentified: unproven };
   }
   trace("insert", "could not tell from the slide which shapes a failed draw added", {
     queued: drawn.length,
     readBack: readable.length,
-    listed: added?.length ?? "unreadable",
+    listed: "unreadable",
   });
   return { ids: readable, unidentified: Math.max(0, drawn.length - readable.length) };
 }
