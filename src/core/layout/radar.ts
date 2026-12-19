@@ -62,14 +62,17 @@ function radarWeb(cfg: ChartConfig, style: ChartStyle, decor: Decorations, legen
   const cy = box.y + box.h / 2;
   // Perimeter labels need a margin around the web.
   const labelW = Math.max(0, ...data.categories.map((c) => textWidth(c, fs)));
-  // The vertical term already reserves `fs * 1.9` for the perimeter label ring,
+  // The vertical term already reserves `fs * 2` for the perimeter label ring,
   // so the web fits its frame — unless the 10pt floor overrides it, which on a
   // small frame is exactly when it does: at 120x90 the fit asks for ~8 and the
   // floor insists on 10, putting the bottom category label through the frame.
   // The floor yields to the frame, like the tilemap's tile floor: a small web is
   // still a web, one drawn past the edge is a label nobody can read. Unreachable
   // on any chart big enough to want it, so nothing of an ordinary size moves.
-  const rWant = Math.min(box.w / 2 - labelW - fs, box.h / 2 - fs * 1.9);
+  // `fs * 2`: the ring sits `fs * 0.6` off the web and the label above it (or, at 180 degrees, below
+  // it) is `1.4 * fs` tall. The `1.9` this was priced at left the top and bottom names 0.1 of a font
+  // past the frame, 2.4pt at 24pt.
+  const rWant = Math.min(box.w / 2 - labelW - fs, box.h / 2 - fs * 2);
   // The perimeter label ring is what `rWant` reserves room for on both axes. When
   // the floor has to override it the reservation is gone, so the ring no longer
   // has anywhere to be drawn — the bottom label sat 12pt past a 70pt frame. Drop
