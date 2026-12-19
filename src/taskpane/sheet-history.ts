@@ -11,6 +11,7 @@ import {
 } from "./index-shift";
 import {
   endColourPick,
+  endTyping,
   noteStructure,
   redoStep,
   snapshot,
@@ -142,12 +143,15 @@ export function wireDatasheet(): void {
     }
   });
 
+  // Leaving a cell ends its typing step; so does the focus going to the options or anywhere else in the pane.
+  $("datasheet").addEventListener("focusout", endTyping);
+
   sheetApi = mountDatasheet(
     $("datasheet"),
     state.sheet,
-    (sheet) => {
+    (sheet, typed) => {
       state.sheet = sheet;
-      snapshot();
+      snapshot(typed && `${typed.row},${typed.col}`);
       // After the structure handler below, which the grid calls first: the pickers
       // are positional, and the series colours they show have just been moved.
       syncSeriesSwatches();

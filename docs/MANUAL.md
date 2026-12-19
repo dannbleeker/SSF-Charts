@@ -167,7 +167,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    lost the chart (the note says why) does nothing more: it never turns into an
    **Insert**, which would leave a second copy beside the first.
 7. Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z, with Caps Lock on or off) undo and redo datasheet edits, including the rows, columns
-   and series colours that go with them; picking a series colour is a step of
+   and series colours that go with them; typing in one cell is one step (it ends when you leave the cell, edit the structure or paste), so Ctrl+Z after typing "Revenue" restores the old value in one go; picking a series colour is a step of
    its own (one drag of the picker is one step). Inside any other text box — the chart
    title, the Agenda box, the Automation JSON box — they undo that box's own
    typing and leave the datasheet alone.

@@ -108,12 +108,41 @@ function snapshotText(): string {
  */
 let colourStep = -1;
 
-export function snapshot(): boolean {
+/**
+ * The cell whose typing the NEWEST undo step is, while the person is still in it; undefined otherwise. Typing
+ * is one step per cell: a step per keystroke meant Ctrl+Z took off one character of a label, and about a hundred
+ * keystrokes pushed the structure edits out of the 100-step history.
+ */
+let typingIn: string | undefined;
+
+/** The run of typing ends: the next keystroke, even in the same cell, is a step of its own. */
+export function endTyping() {
+  typingIn = undefined;
+}
+
+/**
+ * Take an undo step. `typedIn` names the cell a keystroke landed in: consecutive keystrokes in the SAME cell extend
+ * one step instead of adding one. Anything else ends the run (a structure change, a paste, a colour pick, a chart
+ * swap, undo or redo, or `endTyping` when the cell is left).
+ */
+export function snapshot(typedIn?: string): boolean {
   colourStep = -1;
   const text = snapshotText();
   const taken = pending;
   pending = undefined;
-  if (undoStack[undoStack.length - 1]?.text === text) return false;
+  const top = undoStack[undoStack.length - 1];
+  if (top?.text === text) return false;
+  if (typedIn !== undefined && typedIn === typingIn && !taken && undoStack.length > 1 && !top.whole) {
+    redoStack.length = 0;
+    // Typed back to what it was before the run began: no step is left.
+    if (undoStack[undoStack.length - 2].text === text) {
+      undoStack.pop();
+      typingIn = undefined;
+    } else
+      undoStack[undoStack.length - 1] = { ...top, text, step: top.step && { ...top.step, post: indexFieldsOf(state) } };
+    return true;
+  }
+  typingIn = typedIn;
   undoStack.push({ text, step: taken && { changes: taken.changes, pre: taken.pre, post: indexFieldsOf(state) } });
   if (undoStack.length > 100) undoStack.shift();
   redoStack.length = 0;
@@ -134,6 +163,7 @@ export function snapshot(): boolean {
  * — so the events of one drag extend ONE step. The picker's `change` closes it.
  */
 export function recordColourPick(i: number) {
+  typingIn = undefined;
   if (colourStep === i && undoStack.length > 1) undoStack[undoStack.length - 1] = { text: snapshotText() };
   else if (snapshot()) colourStep = i;
 }
@@ -149,6 +179,7 @@ export function endColourPick() {
  * replayed the previous chart's cells into the new one.
  */
 export function resetHistory() {
+  typingIn = undefined;
   undoStack.length = 0;
   redoStack.length = 0;
   colourStep = -1;
@@ -162,6 +193,7 @@ export function resetHistory() {
  * the earlier chart's own edits are still undoable behind it. Call it AFTER the new chart is in `state`.
  */
 export function recordChartSwap(from: HeldChart, to: HeldChart) {
+  typingIn = undefined;
   colourStep = -1;
   pending = undefined;
   redoStack.length = 0;
@@ -174,6 +206,7 @@ export function recordChartSwap(from: HeldChart, to: HeldChart) {
  * than the baseline. The step just undone moves to the redo stack.
  */
 export function undoStep(): HistoryMove | undefined {
+  typingIn = undefined;
   if (undoStack.length <= 1) return undefined;
   const undone = undoStack.pop()!;
   redoStack.push(undone);
@@ -182,6 +215,7 @@ export function undoStep(): HistoryMove | undefined {
 
 /** Step forward: the snapshot to restore, or undefined when nothing was undone. */
 export function redoStep(): HistoryMove | undefined {
+  typingIn = undefined;
   if (!redoStack.length) return undefined;
   const entry = redoStack.pop()!;
   undoStack.push(entry);

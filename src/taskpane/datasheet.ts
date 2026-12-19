@@ -2045,7 +2045,8 @@ function restoreFocus(host: HTMLElement, cells: string[][], place: NonNullable<R
 export function mountDatasheet(
   host: HTMLElement,
   sheet: SheetModel,
-  onChange: (sheet: SheetModel) => void,
+  /** `typed` is the cell a keystroke landed in, so the owner can fold a run of typing into one undo step. */
+  onChange: (sheet: SheetModel, typed?: { row: number; col: number }) => void,
   onStructure: (change: SheetStructureChange) => void = () => {},
   /**
    * Something the sheet needs to SAY, not just do.
@@ -2125,7 +2126,7 @@ export function mountDatasheet(
         input.addEventListener("input", () => {
           editCell(model.cells, ri, ci, readBreaks(input.value), onStructure);
           if (ri === 0 || ci === 0) relabelUnder(host, model.cells, ri, ci);
-          onChange(model);
+          onChange(model, { row: ri, col: ci });
         });
         input.addEventListener("focus", () => {
           cursor = { row: ri, col: ci };
