@@ -4,7 +4,20 @@
  * See `CHART_OWNER_TAG` for what the tag is and `parts-named.ts` for how Update
  * reads it. This is the writing half: after the config tag has committed the
  * anchor's id is known (it is loaded in that same sync), and the part ids are the
- * ones the parts tag lists, so each part is tagged with the anchor's id.
+ * ones the parts tag lists. Two things are written: a random NONCE on the anchor
+ * (`CHART_DRAW_TAG`), and on each part the owner `<anchorId>:<nonce>`.
+ *
+ * WHY A NONCE. The id alone could be held by another shape: a shape's id is freed
+ * when it is deleted, a Ctrl+D copy keeps parts that name the deleted original, and
+ * a chart pasted onto the slide keeps its file's id when that id is free. A part is
+ * the updating chart's only when its owner names that chart's id AND the nonce the
+ * chart's anchor holds now. The nonce is new for every draw and is written by this
+ * file alone: a chart that lands on a freed id has none or another. The anchor's
+ * nonce is written FIRST and in its own sync, so no part is ever tagged with a
+ * nonce its anchor does not hold; a chart whose nonce write is refused gets no
+ * part tags and updates by the older rules. A redraw makes a new anchor, so it
+ * makes a new nonce, and what the redraw deletes is judged against the OLD anchor's
+ * nonce, read before the delete (`parts-named.ts`).
  *
  * BY ID, THROUGH A FRESH SLIDE HANDLE, IN ITS OWN SYNCS. The creation proxies are
  * a sync or more old by now and the web host rewrites an old proxy into
@@ -24,7 +37,7 @@
  * runs for it.
  */
 import { trace } from "../core/trace";
-import { CHART_OWNER_TAG } from "./chart-tags";
+import { CHART_DRAW_TAG, CHART_OWNER_TAG } from "./chart-tags";
 import { boundedSync } from "./host-deadline";
 import { errorText } from "./office-error-text";
 import { targetRef, type SlideThunk } from "./render-types";
@@ -33,11 +46,18 @@ import { supports } from "./host-support";
 /** The most tag writes one sync carries; a chart of thousands of shapes is tagged over several, like it was drawn. */
 export const OWNER_WRITES_PER_SYNC = 40;
 
-/** A chart's parts, to be tagged with its anchor's id. */
+/** A chart's parts, to be tagged with its anchor's id and nonce. */
 interface OwnerWrite {
   getSlide: SlideThunk;
   anchorId: string;
   partIds: string[];
+  nonce: string;
+}
+
+/** One queued tag write and the chart it belongs to. */
+interface Op {
+  w: OwnerWrite;
+  queue: (shapes: PowerPoint.ShapeCollection) => void;
 }
 
 /** The ids a parts tag value lists; the value is one this build wrote, but a malformed one is simply no list. */
@@ -51,8 +71,43 @@ function listedIds(json: string | undefined): string[] {
   }
 }
 
+/** A fresh 128-bit nonce as hex, or undefined where the host has no secure random source (no owner is then written). */
+export function newDrawNonce(): string | undefined {
+  const c = (globalThis as { crypto?: Crypto }).crypto;
+  if (!c || typeof c.getRandomValues !== "function") return undefined;
+  const bytes = c.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The value a part of this chart carries. */
+export const ownerValue = (anchorId: string, nonce: string): string => `${anchorId}:${nonce}`;
+
 /**
- * Tag the parts of each ungrouped chart whose config tag committed with its anchor's id.
+ * Run the writes in syncs of `OWNER_WRITES_PER_SYNC`, and return the charts whose writes were refused.
+ *
+ * A refused sync is thrown, and stops the writes: a host that refused one will refuse the next.
+ */
+async function writeOps(context: PowerPoint.RequestContext, ops: Op[], what: string): Promise<Set<OwnerWrite>> {
+  const failed = new Set<OwnerWrite>();
+  const slides = (w: OwnerWrite, cache: Map<OwnerWrite, PowerPoint.ShapeCollection>) => {
+    if (!cache.has(w)) cache.set(w, w.getSlide().shapes);
+    return cache.get(w)!;
+  };
+  const send = async (batch: Op[]) => {
+    const cache = new Map<OwnerWrite, PowerPoint.ShapeCollection>();
+    for (const op of batch) op.queue(slides(op.w, cache));
+    await boundedSync(context, what);
+  };
+  for (let from = 0; from < ops.length; from += OWNER_WRITES_PER_SYNC) {
+    const batch = ops.slice(from, from + OWNER_WRITES_PER_SYNC).filter((op) => !failed.has(op.w));
+    if (!batch.length) continue;
+    await send(batch);
+  }
+  return failed;
+}
+
+/**
+ * Tag the parts of each ungrouped chart whose config tag committed with its anchor's id and nonce.
  *
  * `tagTargets[i]` is chart i's anchor, loaded by the config write's sync;
  * `partsJson[i]` is the parts tag value written for it; `committed` holds the
@@ -70,26 +125,30 @@ export async function tagPartsWithTheirOwner(
   items.forEach((it, i) => {
     const anchorId = committed.has(i) ? targetRef(tagTargets[i])?.id : undefined;
     const partIds = listedIds(partsJson[i]);
-    if (anchorId && partIds.length) writes.push({ getSlide: it.getSlide, anchorId, partIds });
+    const nonce = anchorId && partIds.length ? newDrawNonce() : undefined;
+    if (anchorId && nonce) writes.push({ getSlide: it.getSlide, anchorId, partIds, nonce });
   });
-  const ops = writes.flatMap((w) => w.partIds.map((id) => ({ w, id })));
-  if (!ops.length) return;
-  let written = 0;
+  if (!writes.length) return;
   try {
-    for (let from = 0; from < ops.length; from += OWNER_WRITES_PER_SYNC) {
-      const shapes = new Map<OwnerWrite, PowerPoint.ShapeCollection>();
-      for (const { w, id } of ops.slice(from, from + OWNER_WRITES_PER_SYNC)) {
-        if (!shapes.has(w)) shapes.set(w, w.getSlide().shapes);
-        shapes.get(w)!.getItemOrNullObject(id).tags.add(CHART_OWNER_TAG, w.anchorId);
-      }
-      await boundedSync(context, "writing which chart drew each part");
-      written = Math.min(ops.length, from + OWNER_WRITES_PER_SYNC);
-    }
+    // The anchors first: a part is never tagged with a nonce its anchor does not hold.
+    const anchorOps: Op[] = writes.map((w) => ({
+      w,
+      queue: (shapes) => shapes.getItemOrNullObject(w.anchorId).tags.add(CHART_DRAW_TAG, w.nonce),
+    }));
+    const noNonce = await writeOps(context, anchorOps, "writing the draw nonce on each chart");
+    const partOps: Op[] = writes
+      .filter((w) => !noNonce.has(w))
+      .flatMap((w) =>
+        w.partIds.map((id) => ({
+          w,
+          queue: (shapes: PowerPoint.ShapeCollection) =>
+            shapes.getItemOrNullObject(id).tags.add(CHART_OWNER_TAG, ownerValue(w.anchorId, w.nonce)),
+        })),
+      );
+    await writeOps(context, partOps, "writing which chart drew each part");
   } catch (err) {
     trace("group", "parts could not be tagged with their chart — they update by the older rules", {
       charts: writes.length,
-      parts: ops.length,
-      written,
       error: errorText(err),
     });
   }

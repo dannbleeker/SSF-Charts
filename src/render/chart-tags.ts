@@ -39,19 +39,32 @@ export const CHART_PARTS_TAG = "POWERCHART_PARTS";
 
 /**
  * Tag key under which every PART of an ungrouped chart records which chart drew it:
- * the id of that chart's anchor, the shape that carries its config and parts tags.
+ * the id of that chart's anchor (the shape that carries its config and parts tags)
+ * and the anchor's DRAW NONCE, `<anchorId>:<nonce>`.
  *
  * The parts list is the one tag a deck we did not write can forge, because it sits
  * on the forger's own shape and names whatever ids it likes. This one sits on the
  * VICTIM's shapes, which a forger cannot write, and it says who drew them. Update
- * deletes a listed part only when this tag equals the anchor id of the chart being
- * updated (`parts-named.ts`). A Ctrl+D copy gets a new anchor id and copies every
- * part's tag verbatim, so the copy's tags name the original and the copy deletes
- * none of the original's parts. Written by `owner-tags.ts` after the config tag
- * has committed and the anchor's id is known; a part without it was drawn by an
- * older build, or its write was refused, and falls back to the older rules.
+ * deletes a listed part only when this tag equals the anchor id AND the anchor's
+ * current `CHART_DRAW_TAG` (`parts-named.ts`). The id alone was not enough: an id
+ * is freed when a shape is deleted, and a Ctrl+D copy keeps naming the deleted
+ * original, so a chart that landed on the freed id owned the copy's parts. The nonce
+ * is random per draw and sits on the anchor, so a chart that merely holds the id does
+ * not hold it. A Ctrl+D copy gets a new anchor id and copies every tag verbatim, so the
+ * copy's parts name the original and the copy deletes none of the original's parts.
+ * Written by `owner-tags.ts` after the config tag has committed and the anchor's id
+ * is known; a part without it was drawn by an older build, or its write was refused,
+ * and falls back to the older rules.
  */
 export const CHART_OWNER_TAG = "POWERCHART_OWNER";
+
+/**
+ * Tag key under which a chart's anchor holds the random nonce of the draw that made
+ * its parts: written before any part is tagged (`owner-tags.ts`), never copied into
+ * a part, and new for every anchor (a redraw makes a new anchor). It is the half of an
+ * owner tag that an id reused by another shape cannot supply. See `CHART_OWNER_TAG`.
+ */
+export const CHART_DRAW_TAG = "POWERCHART_DRAW";
 
 /**
  * Tag key under which a chart records the FRAME ORIGIN it was drawn at.

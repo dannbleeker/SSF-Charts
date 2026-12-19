@@ -265,11 +265,18 @@ we did not write can carry any tag. The guards, in the order they act
 - **Every part says which chart drew it, and that is what Update trusts.** When
   an ungrouped chart is drawn (insert, redraw, update that redraws, same-scale,
   explode, demo: every path goes through `groupAndTagAll`), each part gets a tag
-  `POWERCHART_OWNER` whose value is the id of the anchor that drew it
-  (`owner-tags.ts`, written by id through a fresh slide handle, 40 a sync, after
-  the config tag commits; a refused write is traced and leaves those parts on the
-  legacy rules below). On Update a listed part is deleted only if its owner tag is
-  the updating chart's anchor id. Another chart's id means never deleted: a Ctrl+D
+  `POWERCHART_OWNER` whose value is `<anchor id>:<nonce>`: the id of the anchor that
+  drew it and the anchor's per-draw random nonce, which the anchor holds in
+  `POWERCHART_DRAW` (`owner-tags.ts`, written by id through a fresh slide handle, 40
+  a sync, after the config tag commits; the anchors' nonces go first in their own
+  sync; a refused write is traced and leaves that chart's parts on the legacy
+  rules below, and never another chart's). On Update a listed part is deleted only
+  if its owner tag is the updating chart's anchor id AND the nonce its anchor holds
+  now (read in the claims sync, before the redraw replaces the anchor). The id alone
+  is not unique over time: delete the original of a Ctrl+D copy and a chart that
+  lands on the freed id (a pasted shape keeps its file's id when it is free) used to own
+  the copy's parts; it now holds a different nonce, or none, and owns nothing. A bare-id
+  owner (a build before nonces) is no proof and is judged as an untagged part. Another chart's id means never deleted: a Ctrl+D
   copy has a new anchor and verbatim tags, so the copy's parts and list still name
   the original, the original deletes its own and the copy deletes none of them,
   in either order, and a cut and paste (new ids) finds an owner that matches
@@ -290,8 +297,11 @@ we did not write can carry any tag. The guards, in the order they act
   a user shape named like an engine part never has an owner tag, so a forged list
   that names it is judged by the name grammar alone and is NOT closed. What the owner
   tag closes is the other direction: a part this build drew can no longer be deleted
-  by a chart that did not draw it, whatever the list says. Residual: a cross-slide paste can leave a
-  part's owner id equal to an unrelated anchor's id on the new slide; grouped charts
+  by a chart that did not draw it, whatever the list says. The nonce also closes the cross-slide paste that left a
+  part's owner id equal to an unrelated anchor's id. Residual: the nonce stops id reuse and a
+  forger who has not seen the victim's file; it is not a secret from whoever can read the
+  deck's tags, and a Ctrl+D copy's anchor carries the original's nonce (its id differs, so it
+  owns nothing). Grouped charts
   carry no owner tags; a chart is legacy until its next redraw. Shape ids are
   assumed stable across save and reopen (the parts tag already stores ids and is
   read in later sessions; the file keeps `cNvPr id`); if PowerPoint renumbers on

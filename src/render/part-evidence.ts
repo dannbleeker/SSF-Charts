@@ -56,7 +56,9 @@
  *
  * THE NAME IS THE LAST LINE FOR A PART THAT NAMES NO CHART. Every part this build
  * draws on an ungrouped chart carries `POWERCHART_OWNER` (`owner-tags.ts`): the id
- * of the anchor that drew it. A listed part whose owner is the updating chart is
+ * of the anchor that drew it and the nonce that anchor holds (`POWERCHART_DRAW`), as
+ * `<id>:<nonce>`; the id alone could be reused by a chart landing on a freed id. A listed
+ * part whose owner is the updating chart (both halves) is
  * its own whatever it is called, and one whose owner is another chart is never
  * deleted, whatever the list says. Only a part with NO owner tag is judged by its
  * name and the claims on it (`parts-named.ts`), and that is what is still open:
@@ -75,9 +77,8 @@
  * part drawn by this build is not. Two identical lists over legacy parts are owned
  * by nobody and delete nothing; so is a list that overlaps another's in part.
  *
- * What owner tags do NOT close: a cross-slide paste can give a part an owner id that
- * is also the id of an unrelated anchor on its new slide (ids repeat across slides;
- * a slide id in the tag would break a duplicated slide, so it is not in it); a grouped
+ * What owner tags do NOT close: a forger who can read the deck's tags (the nonce is no secret
+ * from them, only from a chart that merely holds an id); a grouped
  * chart has no parts tag and so no owner tags; and the pasted parts of a Ctrl+D copy
  * name the original, so they are strays under the copy's redraw. The question is
  * asked closed: a read that fails, or a slide the host will not list, leaves the

@@ -12,11 +12,12 @@
  * the original's verbatim, a list that overlaps another's.
  *
  * THE PARTS SAY WHOSE THEY ARE. Every part this build draws carries
- * `POWERCHART_OWNER`, the id of the anchor that drew it (`owner-tags.ts`). A
+ * `POWERCHART_OWNER`, the id of the anchor that drew it and that anchor's draw nonce (`owner-tags.ts`). A
  * forger controls its own shapes and their tags and cannot write a tag on its
  * victim's shapes, and a shape id is unique on its slide, so the evidence cannot
  * be forged: a listed part is the updating chart's to delete only when its owner
- * IS the updating chart's anchor id. A Ctrl+D copy has a new anchor id and its
+ * IS the updating chart's anchor id and the nonce its anchor holds now (an id
+ * can be reused after a delete, a nonce is new for every draw). A Ctrl+D copy has a new anchor id and its
  * parts' tags are copied verbatim, so the copy's tags name the original: the
  * original deletes its own parts whatever else lists them, and the copy deletes
  * none of the original's. Cut and paste changes the ids and so the owner no
@@ -54,7 +55,14 @@
  * the alternative was deleting another chart's shapes.
  */
 import { trace } from "../core/trace";
-import { CHART_OWNER_TAG, CHART_PARTS_TAG, CHART_TAG, isPlaceholderShape, partIdsOf } from "./chart-tags";
+import {
+  CHART_DRAW_TAG,
+  CHART_OWNER_TAG,
+  CHART_PARTS_TAG,
+  CHART_TAG,
+  isPlaceholderShape,
+  partIdsOf,
+} from "./chart-tags";
 import { boundedSync } from "./host-deadline";
 import { errorText } from "./office-error-text";
 import { loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read";
@@ -83,6 +91,8 @@ interface SlideClaims {
   byId: Map<string, PowerPoint.Shape>;
   configs: Map<string, PowerPoint.Tag>;
   owners: Map<string, PowerPoint.Tag>;
+  /** The draw nonce of each updated chart's anchor, by anchor id. */
+  draws: Map<string, PowerPoint.Tag>;
   read: PowerPoint.Tag[];
 }
 
@@ -146,6 +156,7 @@ async function readSlideClaims<E extends NamedEntry>(
     // victim B's anchor id kept B's tag from being read, the comparison
     // never ran, and B's parts were deleted. A chart is skipped against ITSELF
     // only (`claimsAgainst`), which is the only exemption there is.
+    const anchors = new Set(bySlide.get(slideId)!.map((e) => e.it.target.shapeId));
     const listedBy = new Set(bySlide.get(slideId)!.flatMap((e) => e.it.target.partIds ?? []));
     const slide: SlideClaims = {
       slideId,
@@ -153,6 +164,7 @@ async function readSlideClaims<E extends NamedEntry>(
       byId: new Map(),
       configs: new Map(),
       owners: new Map(),
+      draws: new Map(),
       read: [],
     };
     for (const shape of items) {
@@ -174,6 +186,13 @@ async function readSlideClaims<E extends NamedEntry>(
         owner.load("value");
         slide.owners.set(id, owner);
         slide.read.push(owner);
+      }
+      if (anchors.has(id)) {
+        // The nonce the updating chart holds NOW, read before its redraw replaces it.
+        const draw = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
+        draw.load("value");
+        slide.draws.set(id, draw);
+        slide.read.push(draw);
       }
       const parts = shape.tags.getItemOrNullObject(CHART_PARTS_TAG);
       parts.load("value");
@@ -212,10 +231,18 @@ function collectClaims<E extends NamedEntry>(
   return claims;
 }
 
-/** Whose the listed shape says it is: this chart's, another's (named), none yet, or unknown. */
 type Owner = { kind: "mine" } | { kind: "other"; by: string } | { kind: "none" } | { kind: "unknown" };
 
-/** A tag the host would not answer for, or a shape it did not list, is unknown; an absent tag is none. */
+/**
+ * Whose the listed shape says it is: this chart's, another's (named), none yet, or unknown.
+ *
+ * "Mine" takes both halves: the owner is `<anchor id>:<the nonce the anchor holds now>`.
+ * An owner that names this id with another nonce, or with the anchor holding none, is
+ * another draw's (a deleted chart's, whose id this one holds), and so is not mine. A bare
+ * id is what a build before nonces wrote: no proof either way, so it is judged like a part
+ * with no owner (by its name and the claims on it) when it names this chart, and is another
+ * chart's when it names another.
+ */
 function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
   const tag = slide.owners.get(id);
   if (!tag) return { kind: "unknown" };
@@ -224,7 +251,17 @@ function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
   if (gone) return { kind: "none" };
   const value = tagValue(tag);
   if (value === undefined) return { kind: "unknown" };
-  return value === anchorId ? { kind: "mine" } : { kind: "other", by: value };
+  if (value === anchorId) return { kind: "none" };
+  const colon = value.indexOf(":");
+  if (colon < 0 || value.slice(0, colon) !== anchorId) return { kind: "other", by: value };
+  const draw = slide.draws.get(anchorId);
+  if (!draw) return { kind: "unknown" };
+  const held = loadedValue(() => draw.isNullObject);
+  if (held === undefined) return { kind: "unknown" };
+  if (held) return { kind: "other", by: value };
+  const nonce = tagValue(draw);
+  if (nonce === undefined) return { kind: "unknown" };
+  return value.slice(colon + 1) === nonce ? { kind: "mine" } : { kind: "other", by: value };
 }
 
 /** Add to the chart's set in a verdict map. */

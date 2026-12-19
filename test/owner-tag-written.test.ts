@@ -23,6 +23,7 @@ import { buildChart } from "../src/core/chart";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
 import { faults, installHost, makeSlide, trips } from "./helpers/office-host";
+import { ownerValueOf } from "./helpers/owner-value";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -52,8 +53,8 @@ describe("a chart drawn loose tags each of its parts with its anchor's id", () =
     const parts = shapes.filter((s) => s !== anchor);
     expect(parts.length, "the chart should have parts").toBeGreaterThan(1);
     expect(
-      parts.filter((s) => ownerOf(s) !== anchor.id).map((s) => `${s.name}=${ownerOf(s)}`),
-      `parts that do not name the anchor ${anchor.id}`,
+      parts.filter((s) => ownerOf(s) !== ownerValueOf(anchor)).map((s) => `${s.name}=${ownerOf(s)}`),
+      `parts that do not name the anchor ${ownerValueOf(anchor)}`,
     ).toEqual([]);
     // The list and the owner tags say the same shapes.
     const listed = JSON.parse(anchor.tagStore.get(CHART_PARTS_TAG)!) as string[];
@@ -87,7 +88,7 @@ describe("a redraw writes the owner of the NEW anchor on the new parts", () => {
     expect(now.id).not.toBe(anchor.id);
     const parts = live.filter((s) => s !== now);
     expect(parts.length).toBeGreaterThan(1);
-    expect(parts.filter((s) => ownerOf(s) !== now.id).map((s) => `${s.name}=${ownerOf(s)}`)).toEqual([]);
+    expect(parts.filter((s) => ownerOf(s) !== ownerValueOf(now)).map((s) => `${s.name}=${ownerOf(s)}`)).toEqual([]);
   });
 
   it("an in-place update keeps the anchor, so the parts' owner stays true", async () => {
@@ -104,7 +105,9 @@ describe("a redraw writes the owner of the NEW anchor on the new parts", () => {
     faults.refuseGroups = 0;
     const live = slide.created.filter((s) => !s.deleted);
     const now = live.find((s) => s.tagStore.get(CHART_TAG))!;
-    expect(live.filter((s) => s !== now && ownerOf(s) !== now.id).map((s) => `${s.name}=${ownerOf(s)}`)).toEqual([]);
+    expect(
+      live.filter((s) => s !== now && ownerOf(s) !== ownerValueOf(now)).map((s) => `${s.name}=${ownerOf(s)}`),
+    ).toEqual([]);
   });
 });
 

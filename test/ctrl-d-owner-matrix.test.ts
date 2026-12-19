@@ -28,6 +28,7 @@ import { CHART_KINDS, sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
 import { ctrlD } from "./helpers/ctrl-d";
 import { faults, installHost, makeSlide } from "./helpers/office-host";
+import { ownerValueOf } from "./helpers/owner-value";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -102,7 +103,7 @@ describe.each(CHART_KINDS.map((k) => k.kind))("%s", (kind) => {
       const parts = copy.filter((s) => s !== copyAnchor);
       expect(copyAnchor.id).not.toBe(anchor.id);
       expect(parts.length).toBeGreaterThan(1);
-      expect(parts.every((s) => s.tagStore.get(CHART_OWNER_TAG) === anchor.id)).toBe(true);
+      expect(parts.every((s) => s.tagStore.get(CHART_OWNER_TAG) === ownerValueOf(anchor))).toBe(true);
       expect(copyAnchor.tagStore.get(CHART_PARTS_TAG)).toBe(anchor.tagStore.get(CHART_PARTS_TAG));
       expect(original.length).toBe(copy.length);
     });
@@ -184,7 +185,9 @@ describe.each(CHART_KINDS.map((k) => k.kind))("%s", (kind) => {
       expect(drawn(slide.created), "a stray of the old drawing after the first update").toBe(expected);
       const now = liveAnchor(slide, []);
       // A redraw writes owner tags; an in-place update keeps the chart as it was, and it stays an older one.
-      const owned = slide.created.filter((s) => !s.deleted && s !== now && s.tagStore.get(CHART_OWNER_TAG) === now.id);
+      const owned = slide.created.filter(
+        (s) => !s.deleted && s !== now && s.tagStore.get(CHART_OWNER_TAG) === ownerValueOf(now),
+      );
       expect(owned.length, "the redraw wrote owner tags").toBe(now === anchor ? 0 : expected - 1);
       await update(now.id, further);
       expect(drawn(slide.created), "a stray after the second update").toBe(expectedAgain);

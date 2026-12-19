@@ -28,6 +28,7 @@ import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
 import { ctrlD } from "./helpers/ctrl-d";
 import { faults, installHost, makeSlide } from "./helpers/office-host";
+import { ownerValueOf } from "./helpers/owner-value";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -133,7 +134,7 @@ describe("a forger lists a victim's parts", () => {
     const a = await drawLoose(slide, cfgB, { left: 400, top: 250 });
     // The forger can write owner tags on ITS shapes only: it points one of its own at B's anchor.
     const aPart = a.shapes.find((s) => s !== a.anchor)!;
-    aPart.tagStore.set(CHART_OWNER_TAG, b.anchor.id);
+    aPart.tagStore.set(CHART_OWNER_TAG, ownerValueOf(b.anchor));
     a.anchor.tagStore.set(CHART_PARTS_TAG, b.anchor.tagStore.get(CHART_PARTS_TAG)!);
     await update(a.anchor.id, next);
     expect(b.shapes.filter((s) => s.deleted).length).toBe(0);
