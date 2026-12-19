@@ -8,7 +8,7 @@ import { formatNumber, resolveFormat } from "../format";
 import { maxOf, minOf } from "../agg";
 import { seriesColor } from "../style";
 import { clipToWidth } from "../elements";
-import { MIN_LABEL_FS, fitPlot, footnoteH, markInFrame, onCanvas, titleHeight, titleNode } from "./frame";
+import { MIN_LABEL_FS, fitPlot, footnoteH, markInFrame, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { firstSeriesHasData, ownValueLevels } from "./line-draw";
 
@@ -169,19 +169,32 @@ export function periodHeaderNodes(
   cats.forEach((cat, c) => {
     if (c % step !== 0) return;
     const text = clipToWidth(cat, size, room, look.bold);
-    const half = room / 2;
-    const cx = onCanvas(xs[c], half, cfg.width);
+    // The box stays CENTRED on its period: its half-width is the room to the
+    // nearer canvas edge, never shifted. `onCanvas` moved a slot-wide end box
+    // and the centred text went with it - a 2-period slope at 480pt printed
+    // "2023" ~150pt from its rail. A name too wide for even that (a rail close
+    // to the edge) is aligned to the edge it would cross instead.
+    const side = Math.max(0, Math.min(xs[c], cfg.width - xs[c]));
+    const need = textWidth(text, size, look.bold) / 2;
+    let half = Math.min(room / 2, side);
+    let x = xs[c] - half;
+    let align: "left" | "center" | "right" = "center";
+    if (half < need) {
+      half = Math.min(room, cfg.width) / 2;
+      align = xs[c] < cfg.width / 2 ? "left" : "right";
+      x = align === "left" ? 0 : cfg.width - half * 2;
+    }
     nodes.push({
       kind: "text",
-      x: cx - half,
+      x,
       y,
-      w: room,
+      w: half * 2,
       h,
       text,
       fontSize: size,
       bold: look.bold,
       color: look.color,
-      align: "center",
+      align,
       valign: "middle",
       name: look.name(c),
     });
