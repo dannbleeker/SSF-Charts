@@ -858,7 +858,35 @@ export function forwardDays(categories: readonly string[]): number[] | null {
   return days as number[];
 }
 
-const MEAN_YEAR_DAYS = 365.2425;
+/** The plausible calendar years a bare four-digit category may be read as ("1000", "9999" are not). */
+const YEAR_MIN = 1800;
+const YEAR_MAX = 2200;
+
+/** `day` (epoch days) moved `n` calendar years on, Feb 29 landing on Feb 28 in a common year. */
+function addYears(day: number, n: number): number {
+  const d = new Date(day * DAY_MS);
+  const y = d.getUTCFullYear() + n;
+  const m = d.getUTCMonth();
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return Date.UTC(y, m, Math.min(d.getUTCDate(), last)) / DAY_MS;
+}
+
+/**
+ * Whole calendar years from `a` to `b` (epoch days) plus the fraction of the next
+ * year that has elapsed, or null when they are less than a year apart.
+ *
+ * Calendar arithmetic, not days over a mean year: 2019-01-01 to 2020-01-01 is
+ * exactly one period, where 365 days over 365.2425 made it 0.9993 and printed a
+ * doubling as +100.1%.
+ */
+function calendarYears(a: number, b: number): number | null {
+  let whole = 0;
+  while (addYears(a, whole + 1) <= b) whole++;
+  if (whole < 1) return null;
+  const lo = addYears(a, whole);
+  const hi = addYears(a, whole + 1);
+  return whole + (b - lo) / (hi - lo);
+}
 
 /**
  * How many YEARS lie between category `from` and category `to` (from < to), when
@@ -866,29 +894,39 @@ const MEAN_YEAR_DAYS = 365.2425;
  *
  * Two readings, both only where the axis is unambiguous:
  *
- * - every category is a plain four-digit year ("2019", "2024") and they strictly
- *   increase: the difference of the two years, so 2018 -> 2020 -> 2025 is two
- *   and then five periods, not one and one;
+ * - every category is a plain four-digit CALENDAR year (1800 to 2200 — "1000",
+ *   "1500", "2000" are labels, not years) and they strictly increase: the
+ *   difference of the two years, so 2018 -> 2020 -> 2025 is two and then five
+ *   periods, not one and one;
  * - `byDate` is set (the caller says the axis is date-spaced) and the categories
- *   are dates running forward (see `forwardDays`): the elapsed days over the mean
- *   Gregorian year, so "2024-01" -> "2024-07" is half a period, not one.
+ *   are dates running forward (see `forwardDays`) AT LEAST A YEAR APART: the
+ *   calendar years between them, with the fraction of the last one. Under a
+ *   year the rate is not annualised by date at all — a week's growth taken to
+ *   the 52nd power is not a rate anyone reads — and the caller counts the
+ *   categories between the two ends instead.
  */
 export function yearsBetween(categories: readonly string[], from: number, to: number, byDate: boolean): number | null {
   if (!(from < to) || from < 0 || to >= categories.length) return null;
   const isYear = (c: string) => /^\d{4}$/.test(String(c ?? "").trim());
   if (categories.every(isYear)) {
     const y = categories.map((c) => Number(String(c).trim()));
-    return y.every((v, i) => i === 0 || v > y[i - 1]) ? y[to] - y[from] : null;
+    const plausible = y.every((v) => v >= YEAR_MIN && v <= YEAR_MAX);
+    return plausible && y.every((v, i) => i === 0 || v > y[i - 1]) ? y[to] - y[from] : null;
   }
   if (!byDate) return null;
   const days = forwardDays(categories);
-  return days ? ((days[to] as number) - (days[from] as number)) / MEAN_YEAR_DAYS : null;
+  return days ? calendarYears(days[from] as number, days[to] as number) : null;
 }
 
-/** Compound annual growth rate between two values over `periods` steps. */
+/**
+ * Compound annual growth rate between two values over `periods` steps, or null
+ * where there is no rate to state: a non-positive end or period, or a result
+ * that is not a finite number.
+ */
 export function cagr(from: number, to: number, periods: number): number | null {
-  if (periods <= 0 || from <= 0 || to <= 0) return null;
-  return Math.pow(to / from, 1 / periods) - 1;
+  if (!(periods > 0) || !(from > 0) || !(to > 0)) return null;
+  const rate = Math.pow(to / from, 1 / periods) - 1;
+  return Number.isFinite(rate) ? rate : null;
 }
 
 /**

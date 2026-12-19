@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import { formatPercent, yearsBetween } from "../src/core/format";
+import { cagr, formatPercent, yearsBetween } from "../src/core/format";
 
 // "p.a." is per year. The arrow used to count categories between its two ends, so
 // a series of 2018, 2020, 2025 or a line on a real time axis was annualised over
@@ -32,11 +32,41 @@ describe("CAGR period count", () => {
 
   it("a date-spaced line uses the elapsed time in years", () => {
     const dates = ["2023-01-01", "2024-01-01", "2026-01-01"];
-    const days = (Date.UTC(2026, 0, 1) - Date.UTC(2023, 0, 1)) / 86400000;
-    expect(caption("line", dates, [100, 110, 150])).toBe(pa(Math.pow(1.5, 365.2425 / days) - 1));
-    // a half-year span is half a period, not one
-    const half = caption("line", ["2024-01-01", "2024-07-01"], [100, 121]);
-    expect(half).toBe(pa(Math.pow(1.21, 365.2425 / 182) - 1));
+    // three calendar years, exactly: not 1096 days over a mean year
+    expect(caption("line", dates, [100, 110, 150])).toBe(pa(Math.pow(1.5, 1 / 3) - 1));
+    // a span of 18 months is a year and a half
+    expect(caption("line", ["2024-01-01", "2025-07-01"], [100, 121])).toBe(pa(Math.pow(1.21, 1 / 1.5) - 1));
+  });
+
+  it("exactly one calendar year is one period, leap year or not", () => {
+    expect(caption("line", ["2019-01-01", "2020-01-01"], [100, 200])).toBe("+100.0% p.a.");
+    expect(caption("line", ["2020-01-01", "2021-01-01"], [100, 200])).toBe("+100.0% p.a.");
+    expect(caption("line", ["2023-01", "2024-01"], [100, 200])).toBe("+100.0% p.a.");
+    expect(caption("line", ["2022-12-31", "2023-12-31"], [100, 110])).toBe("+10.0% p.a.");
+    expect(caption("line", ["2020-02-29", "2021-02-28"], [100, 200])).toBe("+100.0% p.a.");
+  });
+
+  it("a span under a year is not annualised by date: it counts the categories", () => {
+    // 7 days, 100 -> 200 printed +509,322,191,119,070,900.0% p.a.
+    expect(caption("line", ["2024-01-01", "2024-01-08"], [100, 200])).toBe("+100.0% p.a.");
+    // 1 day, 100 -> 1000 printed " p.a." with no number at all
+    expect(caption("line", ["2024-01-01", "2024-01-02"], [100, 1000])).toBe("+900.0% p.a.");
+    expect(caption("line", ["2024-01-01", "2024-07-01"], [100, 121])).toBe("+21.0% p.a.");
+  });
+
+  it("never prints a rate that is not a finite number", () => {
+    expect(cagr(100, 1e300, 1e-300)).toBeNull();
+    expect(cagr(1e-300, 1e300, 1e-3)).toBeNull();
+    expect(caption("clustered", ["a", "b"], [1e-300, 1e300])).toBe("CAGR n/a");
+  });
+
+  it("four-digit labels are years only where they are plausible, increasing years", () => {
+    // 1000/1500/2000 are not calendar years: three steps apart, not 1000 years
+    expect(caption("clustered", ["1000", "1500", "2000"], [100, 150, 400])).toBe(pa(Math.sqrt(4) - 1));
+    expect(yearsBetween(["1000", "1500", "2000"], 0, 2, false)).toBeNull();
+    expect(yearsBetween(["1799", "1800"], 0, 1, false)).toBeNull();
+    expect(yearsBetween(["2200", "2201"], 0, 1, false)).toBeNull();
+    expect(yearsBetween(["1800", "2200"], 0, 1, false)).toBe(400);
   });
 
   it("anything else counts the steps between the two categories", () => {

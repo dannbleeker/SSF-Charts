@@ -446,12 +446,17 @@ count of how many of its options are currently on.
   change from category 2 to category 1 (50 → 100 prints "+100%"), and the head
   points the way the number went. The arrow itself always stands beside the
   later of the two categories.
-  The CAGR arrow's "p.a." is per year: when every category is a plain year
-  (2018, 2020, 2025) it divides by the difference of the two years, and on a
-  line chart whose categories are dates it divides by the time that really
-  passed between them (two dates six months apart are half a period). Any other
-  chart counts the categories between the two ends. The arrow reads left to
-  right whichever way *from* and *to* were set.
+  The CAGR arrow's "p.a." is per year. When every category is a plain calendar
+  year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of
+  the two years. On a line chart whose categories are dates it divides by the
+  calendar time between them (2019-01-01 to 2020-01-01 is exactly one year) when
+  that is at least a year; a shorter span is not annualised by date, because a
+  week's growth taken to the 52nd power is not a rate. Any other chart, and any
+  shorter span, counts the categories between the two ends. A label such as
+  "1500" is not a year, and a rate that is not a finite number prints "CAGR
+  n/a". The arrow reads from the earlier category to the later whichever way
+  *from* and *to* were set, and a category sort moves where it stands, not what
+  it says (the difference arrow keeps the direction you set, sorted or not).
 - **Value line**: at the mean (drawn as "Ø") and/or fixed values. The mean is
   of the categories that have data: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
