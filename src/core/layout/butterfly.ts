@@ -164,10 +164,11 @@ function butterflyFrame(
    * widths, heights, fonts and series counts, the cells whose legend or bars moved
    * are exactly the ones that lost their legend.
    */
-  const legendFits = stacked && cfg.height - titleH - fs * 1.6 * legendRows - 6 - footH >= MIN_PLOT_SIDE;
+  const legendFits =
+    stacked && decor.seriesLabels && cfg.height - titleH - fs * 1.6 * legendRows - 6 - footH >= MIN_PLOT_SIDE;
   // The classic two-series butterfly reserves one row for its two headers; a
   // stacked one reserves the rows it will draw, or none when it draws no legend.
-  const headerH = stacked ? (legendFits ? fs * 1.6 * Math.max(1, legendRows) : 0) : fs * 1.6;
+  const headerH = stacked ? (legendFits ? fs * 1.6 * Math.max(1, legendRows) : 0) : decor.seriesLabels ? fs * 1.6 : 0;
   /**
    * A value axis reserves a strip at the bottom for tick labels on both flanks —
    * and only when the frame can pay for it.
@@ -454,7 +455,7 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
   if (!stacked) {
-    nodes.push(...headerNodes(cfg, style, decor, frame, left[0], right[0]));
+    if (decor.seriesLabels) nodes.push(...headerNodes(cfg, style, decor, frame, left[0], right[0]));
   } else if (legendFits) {
     // Stacked flanks: one legend of all series across the top, via the shared
     // wrapping row — the forked single-row walk marched chips off the canvas.
@@ -470,7 +471,7 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
     columnTop.push(cy - barH / 2);
     // Category label in the center gutter. Dropped when the row cannot carry a
     // legible one, rather than drawn at a size OOXML will not accept.
-    if (nameFs > 0)
+    if (nameFs > 0 && decor.categoryAxis)
       nodes.push({
         kind: "text",
         x: leftEdge,

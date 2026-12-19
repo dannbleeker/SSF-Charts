@@ -280,7 +280,7 @@ function tileGrid(
    * below has it — rather than squeezing the grid to the tile floor for a legend
    * that has nothing left to explain.
    */
-  const legendNames = glyph ? data.series.map((s) => s.name) : [];
+  const legendNames = glyph && decor.seriesLabels ? data.series.map((s) => s.name) : [];
   const wantRows = legendRowCount(legendNames, fs, LEGEND_MARGIN, cfg.width - 4);
   const rowPitch = fs * 1.6;
   const glyphLegendRows =
@@ -667,7 +667,7 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     nodes.push(...tileNodes(code, pos, style, decor, grid, scale, glyph));
 
   // Glyph mode: a series legend instead of the value gradient.
-  if (glyph && grid.glyphLegendRows > 0 && grid.legendClearOfTitle) {
+  if (glyph && decor.seriesLabels && grid.glyphLegendRows > 0 && grid.legendClearOfTitle) {
     // Hung from the grid's left edge, where it has always been, whenever that
     // costs no more rows than were reserved; from the margin otherwise.
     const fromGrid = legendRowCount(grid.legendNames, fs, grid.x0, cfg.width - 4) <= grid.glyphLegendRows;

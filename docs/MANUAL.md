@@ -461,6 +461,18 @@ count of how many of its options are currently on.
   **Connector lines** (joins stacked-segment boundaries between columns),
   **100% = note**, **Datamark axis (ticks only)** — Tufte-style tick dashes
   with no axis line.
+  **Category labels** switches off the category names of every kind that
+  prints them on an axis, gutter or perimeter: the column kinds, line, area,
+  waterfall, Marimekko, butterfly, combo, radar (and radial bars), box plot,
+  heatmap, cascade, funnel, violin and candlestick. Kinds whose names ARE the
+  marks (pie, doughnut, scatter, bubble, Gantt, tile map, waffle, treemap,
+  sunburst) name them through **Label content** and ignore it. **Series
+  labels** switches off the series names, headers and legends: the column
+  kinds, line, area, Marimekko, butterfly (headers and split legend), combo,
+  radar, waffle, a grouped box plot's group legend and a tile map's glyph
+  legend; kinds that show one series, or none by name, ignore it. **Segment
+  labels** is honoured by the waterfall and the cascade as well (the waterfall's
+  total bars follow **Column totals** where it is set).
 - **CAGR arrow** and **Difference arrow** between two categories (the
   difference arrow can compare totals, one series' level, or start from a
   value line).

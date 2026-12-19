@@ -20,6 +20,8 @@ interface CascadeDraw {
   fmt: NumberFormat;
   /** `decorations.segmentLabels`: the in-bar value and share, and the remainder captions. */
   segmentLabels: boolean;
+  /** `decorations.categoryAxis`: the stage names. */
+  categoryAxis: boolean;
 }
 
 /** Spanning group header bands over consecutive same-group stages. */
@@ -94,6 +96,7 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
   for (const [i, line] of lines.entries()) {
     // Line 0 is the stage NAME; the value and the share are the segment labels.
     if (i > 0 && !d.segmentLabels) break;
+    if (i === 0 && !d.categoryAxis) continue;
     if (h < fs * (2.2 + i * 1.4)) break; // bar too short for more lines
     // Both are centred in a `fs * 1.4` box, so their centres carry the spacing.
     const centre = line.y + fs * 0.7;
@@ -340,6 +343,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     toH: (v) => (v / v0) * plot.h,
     fmt: resolveFormat(values, cfg.numberFormat),
     segmentLabels: decor.segmentLabels,
+    categoryAxis: decor.categoryAxis,
   };
 
   const nodes: SceneNode[] = [];

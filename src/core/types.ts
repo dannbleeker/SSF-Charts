@@ -186,7 +186,11 @@ export interface Decorations {
    * in-bar value and share and the remainder captions.
    */
   segmentLabels: boolean;
-  /** Series labels to the right of the last category (think-cell placement). */
+  /**
+   * Series labels to the right of the last category (think-cell placement); on the butterfly the two
+   * flank headers and the split legend, on a grouped box plot its group legend, on a tile map its
+   * glyph legend, on a radar its key. Kinds that show one series, or none by name, ignore it.
+   */
   seriesLabels: boolean;
   /** Column totals above each column. On a waterfall: the labels of the total bars (default: with `segmentLabels`). */
   totals: boolean;
@@ -234,7 +238,12 @@ export interface Decorations {
    * them — keeps both.
    */
   tightLabelPriority?: "columns" | "line";
-  /** Category labels below the baseline. */
+  /**
+   * Category labels below the baseline; on the butterfly the names in the centre gutter, on a radar
+   * (and radial bars) the perimeter names, on a cascade the stage names. Kinds whose names are the
+   * marks themselves (pie, doughnut, scatter, bubble, Gantt, tile map, waffle, treemap, sunburst)
+   * name them through `labelContent` and ignore it.
+   */
   categoryAxis: boolean;
   /**
    * Numeric value axis on the left (off by default, as in think-cell).

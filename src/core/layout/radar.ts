@@ -376,7 +376,7 @@ function ringNodes(
  * carry a legible label — the same answer, from the same reasoning, for the two
  * ways the room can run out.
  */
-function spokeNodes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb): SceneNode[] {
+function spokeNodes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb, names: boolean): SceneNode[] {
   const { data } = cfg;
   const fs = style.fontSize;
   const { cx, cy, r } = web;
@@ -396,7 +396,7 @@ function spokeNodes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb): SceneNo
       name: `spoke-${c}`,
     });
     const size = sizes[c];
-    if (!web.ringFits || size == null) return;
+    if (!names || !web.ringFits || size == null) return;
     nodes.push(
       perimeterLabelNode(polar(cx, cy, r + fs * 0.6, angle(c)), angle(c) % 360, cat, size, style, `category-${c}`),
     );
@@ -582,7 +582,7 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   if (titleN) nodes.push(titleN);
   // Pushed one by one: a spread of a cells-sized array overflows the call stack on a large grid.
   for (const n of ringNodes(cfg, style, decor, web, scale, perSpoke)) nodes.push(n);
-  for (const n of spokeNodes(cfg, style, web)) nodes.push(n);
+  for (const n of spokeNodes(cfg, style, web, decor.categoryAxis)) nodes.push(n);
   if (band) for (const n of peerBandNodes(cfg, style, web, min, toRc)) nodes.push(n);
   if (stacked) {
     for (const n of stackedSeriesNodes(cfg, style, decor, web, toR)) nodes.push(n);
@@ -720,7 +720,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
     });
     // Perimeter category label.
     const size = sizes[c];
-    if (!web.ringFits || size == null) return;
+    if (!decor.categoryAxis || !web.ringFits || size == null) return;
     const mid = angle(c) + sector / 2;
     nodes.push(
       perimeterLabelNode(

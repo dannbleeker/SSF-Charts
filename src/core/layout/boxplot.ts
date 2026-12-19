@@ -337,7 +337,7 @@ function boxplotPlane(
   let frame = H
     ? computeFrameHorizontal(cfg, style, { ...decor, seriesLabels: false, totals: false })
     : computeFrame(cfg, style, { ...decor, seriesLabels: false }, [], scaleOf).frame;
-  if (groupNames.length > 1) {
+  if (groupNames.length > 1 && decor.seriesLabels) {
     const extraRows = legendRowCount(groupNames, fs, frame.x, cfg.width - 4) - 1;
     if (extraRows > 0) {
       const band = extraRows * fs * 1.6;
@@ -670,7 +670,7 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const columnTop: number[] = [];
 
   // Group legend (grouped mode only) — wrapping, via the shared row.
-  if (nG > 1) {
+  if (nG > 1 && decor.seriesLabels) {
     nodes.push(
       ...legendRow(cfg, style, frame.x, titleHeight(cfg, style), {
         maxX: cfg.width - 4,
