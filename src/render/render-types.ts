@@ -130,6 +130,14 @@ export interface EditTarget {
    */
   leftBehind?: number;
   /**
+   * How many of the shapes an Update deleted to replace this chart were STILL on the slide when the redraw
+   * landed: the host took `delete()` without error and did not do it (`Shape.delete` is silent), so the old
+   * chart sits under the new one. Read off a listing queued with the redraw's first sync, so it costs none.
+   * Absent when they are gone or the listing was not answered. The pane says so; nothing extra is deleted.
+   * OUTPUT ONLY, like `size`.
+   */
+  oldNotRemoved?: number;
+  /**
    * The size the chart was redrawn at when that is NOT the size the caller's
    * scene was built at — absent on every other update.
    *

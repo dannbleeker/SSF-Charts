@@ -67,8 +67,19 @@ export async function sweepAllWreckage(wreckage: UpdateWreckage[]): Promise<stri
  * with no saved list of parts loses only its anchor, and Update never deletes a shape nobody listed, so the rest of
  * the old chart stays beside the new one.
  */
-export function shapesLeftSentences(next: { leftBehind?: number; partsUnlisted?: true }): string[] {
+export function shapesLeftSentences(next: {
+  leftBehind?: number;
+  partsUnlisted?: true;
+  oldNotRemoved?: number;
+}): string[] {
   const said: string[] = [];
+  // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted.
+  if (next.oldNotRemoved)
+    said.push(
+      t("Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.", {
+        n: next.oldNotRemoved,
+      }),
+    );
   if (next.leftBehind)
     said.push(
       t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: next.leftBehind }),
@@ -83,11 +94,13 @@ export function shapesLeftSentences(next: { leftBehind?: number; partsUnlisted?:
 }
 
 /** `shapesLeftSentences` for the targets of a deck-wide run, counted together. */
-export function shapesLeftIn(targets: { leftBehind?: number; partsUnlisted?: true }[]): string {
+export function shapesLeftIn(targets: { leftBehind?: number; partsUnlisted?: true; oldNotRemoved?: number }[]): string {
   const leftBehind = targets.reduce((n, x) => n + (x.leftBehind ?? 0), 0);
+  const oldNotRemoved = targets.reduce((n, x) => n + (x.oldNotRemoved ?? 0), 0);
   const partsUnlisted = targets.some((x) => x.partsUnlisted);
   return shapesLeftSentences({
     ...(leftBehind ? { leftBehind } : {}),
+    ...(oldNotRemoved ? { oldNotRemoved } : {}),
     ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
   }).join(" ");
 }

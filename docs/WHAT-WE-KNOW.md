@@ -393,6 +393,14 @@ we did not write can carry any tag. The guards, in the order they act
   and counted in `unidentified`. When the listing cannot help the error says "Up to N shapes from the failed draw remain on the slide" (the pane's Update
   note does too, from `UpdateWreckage.unidentified`). A failure whose ids were never read back
   costs one slide read; `office-render.test.ts` carries the sync index it moved.
+- **An Update whose delete the host ignored says so.** `Shape.delete()` on a host that ignores it does not
+  throw (`faults.refuseShapeDelete`), so "deleting the chart being replaced" syncs clean and the old chart sat
+  under the new one beneath a green "Done." (72 shapes where there were 41). The redraw queues a second slide
+  listing ahead of its first batch, so the first batch's own sync answers it (no sync added), and counts the
+  shapes it deleted that are still listed (`countListedIds`; ids the listing cannot read count as gone, a
+  listing the host did not answer says nothing). The target it returns carries `oldNotRemoved: N`, and Update,
+  Same Scale and Explode say "Redrawn, but the old chart could not be removed (N shapes) — delete it by hand."
+  as an error (`test/update-old-chart-not-removed-says-so.test.ts`). Nothing is deleted on that evidence.
 - **An Insert that returns `null` has a chart on the slide, and the pane says which kind.** When
   the host will not read where the new shape landed (`refuseIdLeftTopLoads` 2 in the fake: the
   read inside the tag sync and the read-back after it) there is no id to name the chart by, and

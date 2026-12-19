@@ -30,7 +30,7 @@ import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
 import { assertDrawable } from "./scene-limit";
 import { keepSettledPartsListed, unlistedOldShapes } from "./parts-list-kept";
-import { identifyDrawDebris, queueSlideShapeIds, readSlideShapeIds } from "./draw-debris";
+import { countListedIds, identifyDrawDebris, queueSlideShapeIds, readSlideShapeIds } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { settleUntaggedCharts } from "./settle";
 import { ZOrderPlan } from "./z-order";
@@ -405,11 +405,11 @@ export function targetWithNoTagResult(old: EditTarget, o: { drew: boolean; wreck
 }
 
 /** Whether a target still carries an answer a previous call left on it, which is never a question. */
-const hasAnAnswer = (t: EditTarget): boolean => !!(t.size || t.leftBehind || t.partsUnlisted);
+const hasAnAnswer = (t: EditTarget): boolean => !!(t.size || t.leftBehind || t.partsUnlisted || t.oldNotRemoved);
 
 /** The target without the answer a previous update left on it. See `updateChartsInSlides`. */
 function withoutSize(target: EditTarget): EditTarget {
-  const { size: _size, leftBehind: _left, partsUnlisted: _unlisted, ...rest } = target;
+  const { size: _size, leftBehind: _left, partsUnlisted: _unlisted, oldNotRemoved: _kept, ...rest } = target;
   return rest;
 }
 
@@ -1063,11 +1063,13 @@ async function redrawChart(
     watching: boolean;
     churn: Map<string, SlideChurn>;
     zOrder: ZOrderPlan;
+    /** Chart index to how many of its deleted shapes were still on the slide after the redraw. */
+    notRemoved: Map<number, number>;
   },
   onFailed: ((item: UpdateItem, err: unknown) => void) | undefined,
 ): Promise<unknown> {
   const { it, old, parts, listedParts, partIds, frame, opts, i } = chart;
-  const { rendered, placed, wrecked, watching, churn, zOrder } = ledger;
+  const { rendered, placed, wrecked, watching, churn, zOrder, notRemoved } = ledger;
   const getSlide: SlideThunk = () => context.presentation.slides.getItemOrNullObject(it.target.slideId);
   // Everything the redraw manages to commit, whether or not it finishes.
   // On the failure path this is the litter to clear; see the catch.
@@ -1137,9 +1139,14 @@ async function redrawChart(
     // What the slide held at the delete's sync, read off the listing queued with it: a draw that
     // fails can be told from the slide's own listing even when the host will not read its ids back.
     before = readSlideShapeIds(listing);
+    // Asked again, queued ahead of the first batch and so answered by ITS sync (no sync added): which of the
+    // shapes just deleted are still there? `delete()` on a host that ignores it does not throw.
+    const verify = queueSlideShapeIds(getSlide);
     const created = await step("redrawing the chart's shapes", () =>
       renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
     );
+    const left = countListedIds(verify, deletedIds);
+    if (left) notRemoved.set(i, left);
     // Only once it landed, or `placed` would point at a chart that isn't
     // in `rendered` and every target after it would come back mismatched.
     placed.set(i, rendered.length);
@@ -1187,9 +1194,11 @@ function updatedTargetsFor(
     touchedAs: Map<number, number>;
     /** Charts that reached the slide and came back with NO tagged target. */
     untargeted: Set<number>;
+    /** How many shapes of each chart's old drawing the delete left on the slide. */
+    notRemoved: Map<number, number>;
   },
 ): EditTarget[] {
-  const { placed, wrecked, landedInPlace, movedInPlace, keptSize, planned, touchedAs, untargeted } = run;
+  const { placed, wrecked, landedInPlace, movedInPlace, keptSize, planned, touchedAs, untargeted, notRemoved } = run;
   // 6. Hand back the NEW targets. An update replaces every shape, so the
   //    caller's target is dead as soon as this returns: the pane used to keep
   //    the old one, and its next update resolved a shape id that no longer
@@ -1265,6 +1274,8 @@ function updatedTargetsFor(
       ...(keptSize.has(i) ? { size: keptSize.get(i) } : {}),
       // The old shapes nobody listed stay on the slide; the pane says so. See `parts-list-kept.ts`.
       ...(leftBehind ? { leftBehind } : {}),
+      // The old chart is still on the slide under this one: the delete was ignored.
+      ...(notRemoved.get(i) ? { oldNotRemoved: notRemoved.get(i) } : {}),
     };
   });
 }
@@ -1372,6 +1383,7 @@ export async function updateChartsInSlides(
      * fact protected it, which is the opposite of the truth.
      */
     const wrecked = new Set<number>();
+    const notRemoved = new Map<number, number>();
     let firstFailure: unknown;
     /**
      * CHARTS THAT LANDED WITHOUT BEING REDRAWN, which `rendered` cannot count.
@@ -1469,7 +1481,7 @@ export async function updateChartsInSlides(
       const failure = await redrawChart(
         context,
         { it, old, parts, listedParts, partIds, frame, opts, i },
-        { rendered, placed, wrecked, watching, churn, zOrder },
+        { rendered, placed, wrecked, watching, churn, zOrder, notRemoved },
         onFailed,
       );
       if (firstFailure === undefined) firstFailure = failure;
@@ -1503,6 +1515,7 @@ export async function updateChartsInSlides(
       planned,
       touchedAs,
       untargeted,
+      notRemoved,
     });
   });
   // OUTSIDE THE RUN, so the count is settled: one taken inside would be the

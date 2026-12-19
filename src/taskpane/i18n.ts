@@ -273,6 +273,8 @@ export const EN = {
     "{n} chart(s) went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
   "The old chart's other {n} shapes could not be identified and were left on the slide.":
     "The old chart's other {n} shapes could not be identified and were left on the slide.",
+  "Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.":
+    "Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.",
   "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.":
     "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
   "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":

@@ -248,13 +248,21 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
 }
 
 /**
- * The note that ends an Explode that drew: its text, and what the redraw could not do for the new chart. Only
- * `partsUnlisted` (the new chart's list of parts was not saved, so its next Update leaves these shapes behind)
- * is said. The `leftBehind` estimate (the old chart's other shapes) is not: it counts the OLD chart's scene, and
+ * The note that ends an Explode that drew: its text, and what the redraw could not do for the new chart:
+ * `partsUnlisted` (the new chart's list of parts was not saved, so its next Update leaves these shapes behind) and
+ * `oldNotRemoved` (the host ignored the delete of the picture). The `leftBehind` estimate (the old chart's other shapes) is not: it counts the OLD chart's scene, and
  * what Explode replaces is a picture, one shape, so there is nothing of it left to count.
  */
-function exploded(text: string, next: { partsUnlisted?: true }, status: "ok" | "err" = "ok"): void {
-  const left = shapesLeftSentences({ ...(next.partsUnlisted ? { partsUnlisted: true as const } : {}) });
+function exploded(
+  text: string,
+  next: { partsUnlisted?: true; oldNotRemoved?: number },
+  status: "ok" | "err" = "ok",
+): void {
+  const { partsUnlisted, oldNotRemoved } = next;
+  const left = shapesLeftSentences({
+    ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
+    ...(oldNotRemoved ? { oldNotRemoved } : {}),
+  });
   note(left.length ? [t(text), ...left].join(" ") : text, left.length ? "err" : status);
 }
 
