@@ -746,10 +746,48 @@ export function ellipsize(text: string, fontSize: number, bold: boolean, maxW: n
     end -= pair ? 2 : 1;
   }
   end = wholeClusterEnd(s, end);
+  end = beforeCutNumber(s, end);
   if (end <= 0) return "";
   const kept = s.slice(0, end);
   return `${kept}…${rtl && endsInRtl(kept) ? RLM : ""}`;
 }
+
+/** A character a number is spelled with: digits, grouping and decimal marks, sign, percent, a currency symbol. */
+const NUMBER_CHAR = /[\p{Nd}.,%+\-−\p{Sc}]/u;
+/** A character that can sit directly against a number and belong to it: a unit or magnitude letter ("1.5m", "40kr"). */
+const NUMBER_NEIGHBOUR = /[\p{Nd}.,%\p{L}\p{Sc}]/u;
+
+/**
+ * `end`, moved back off a cut that lands INSIDE a number. "1,000,000,000…" is
+ * not a shortened number, it is a different one (a billion for a trillion), and
+ * "140…" for 140,000,000,000 or "40.0…" for 40.05% reads as a figure the chart
+ * does not hold. A number cannot be abbreviated by cutting its tail the way a
+ * name can, so the whole token it was cut out of goes — back to the character
+ * before its first digit, sign or currency symbol. A label that is nothing but a
+ * number therefore comes back empty and its caller drops it; a mixed label
+ * ("Series A 40") keeps the words and loses the figure.
+ *
+ * Only a cut INSIDE the token moves: the last kept character is a number
+ * character and the next dropped one still belongs to it. "Q3" cut after the
+ * "Q" or "2024 revenue" cut after "2024 " are untouched.
+ */
+function beforeCutNumber(s: string, end: number): number {
+  if (end <= 0 || end >= s.length) return end;
+  // A space-grouped figure ("12 345 678") goes on past a space into a group of three.
+  const spaceGroup = GROUP_GAP.test(s.slice(end, end + 5));
+  if (!NUMBER_CHAR.test(s[end - 1]) || !(NUMBER_NEIGHBOUR.test(s[end]) || spaceGroup)) return end;
+  while (end > 0) {
+    const c = s[end - 1];
+    const gap = /[\s\u00a0\u202f]/.test(c) && end > 1 && /\p{Nd}/u.test(s[end - 2]) && /\p{Nd}/u.test(s[end] ?? "");
+    if (!NUMBER_CHAR.test(c) && !gap) break;
+    end--;
+  }
+  while (end > 0 && /\s/.test(s[end - 1])) end--;
+  return end;
+}
+
+/** The gap of a space-grouped figure and the group of three digits after it. */
+const GROUP_GAP = /^[\s\u00a0\u202f]\d{3}(?!\d)/;
 
 /** U+200F RIGHT-TO-LEFT MARK: invisible, strong right-to-left, and so a direction for the neutral before it. */
 const RLM = "\u{200f}";

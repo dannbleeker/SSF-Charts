@@ -892,6 +892,16 @@ scatter's x axis moves onto the chart by exactly the part that hung off it.
 Where even that cannot hold the number it shrinks toward 5pt, and below that it
 is not drawn. A chart whose numbers already fit keeps the plot it had.
 
+**A number is never cut with an ellipsis, wherever it is clipped.** The walk that
+shortens a label to its room (`ellipsize` in `scene.ts`, behind `clipToWidth` and
+the frame clip) will not stop inside a figure: "1,000,000,000…" for a trillion
+and "140…" for 140 billion each read as a different number. When the cut would
+land in the middle of one (digits, grouping and decimal marks, sign, `%`, a
+currency symbol or a unit letter against the digits) the whole figure is taken off
+instead. A label that is only a number comes back empty and is not drawn; a mixed
+label such as "Series A 40,000" keeps its words and loses the figure. There is no
+compact-notation fallback ("1.0T"): the format is the author's.
+
 **Text is never drawn on top of other text.** The same sweep runs a second way,
 comparing every label's ink against every other label's, across **7 frames × 7
 fonts in both orientations**, and it is zero, with no exception. A scatter or
