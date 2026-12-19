@@ -793,6 +793,10 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   that colour by category (pie, doughnut, funnel, cascade, waffle, treemap,
   sunburst: use `colors`). The tile map lists its one ramp colour, or a picker
   per series in glyph mode, and the butterfly its two sides.
+  The violin lists one picker per violin (the categories), each colouring that violin
+  alone, over the first series' `color` that colours them all; the box plot one per
+  box, or per group when its rows are grouped (`Min | A`), a group taking the first
+  colour any of its rows names.
 - **Export style / Import style**: a corporate style file (JSON: palette,
   font, negative/total colors) applied to every chart you make. Export gives you
   the style the pane is currently drawing with — which is not always your own

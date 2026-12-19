@@ -1,4 +1,4 @@
-import { seriesNamesOf } from "./datasheet";
+import { seriesNamesOf, sheetToData } from "./datasheet";
 import { state } from "./pane-state";
 
 /**
@@ -41,9 +41,6 @@ const SERIES_KINDS = [
   "radar",
   "butterfly",
   "tilemap",
-  // Until the next change gives them the items they colour: one picker per row.
-  "boxplot",
-  "violin",
 ];
 
 const wrap = (palette: string[], i: number): string => palette[i % palette.length];
@@ -85,7 +82,67 @@ function seriesItems(): ColourItem[] {
   }));
 }
 
+/** The group a box plot row belongs to: what follows its "|", "" when it has none. */
+const groupOf = (name: string): string => (name.includes("|") ? name.split("|").slice(1).join("|").trim() : "");
+
+function groupItems(names: string[], groups: string[]): ColourItem[] {
+  return groups.map((group, gi) => {
+    const rows = names.flatMap((n, i) => (groupOf(n) === group ? [i] : []));
+    return {
+      caption: group || "No group",
+      shown: (palette) => state.seriesColors[rows.find((i) => state.seriesColors[i]) ?? -1] ?? wrap(palette, gi),
+      // The group's first row, so that it is the first row of the group that names a colour.
+      set: (colour) => {
+        state.seriesColors[rows[0]] = colour;
+      },
+    };
+  });
+}
+
+/** The per-cell `colors` of the series at `at`, grown to one slot per category (a hole is "the default"). */
+function cellColours(at: number, n: number): (string | null)[] {
+  const meta = (state.seriesMeta[at] ??= {});
+  const old = meta.colors ?? [];
+  return (meta.colors = Array.from({ length: n }, (_, c) => old[c] ?? null));
+}
+
+function categoryItems(kind: "boxplot" | "violin"): ColourItem[] {
+  const categories = sheetToData(state.sheet).categories;
+  const firstWith = (test: (colors: (string | null)[]) => boolean) =>
+    state.seriesMeta.findIndex((m) => Array.isArray(m?.colors) && test(m.colors));
+  return categories.map((category, c) => ({
+    caption: category || `${kind === "violin" ? "Violin" : "Box"} ${c + 1}`,
+    shown: (palette) => {
+      const own = state.seriesColors.find((x) => x);
+      if (kind === "violin") {
+        const at = firstWith((colors) => !!colors[c]);
+        return (at >= 0 ? state.seriesMeta[at]?.colors?.[c] : undefined) ?? own ?? wrap(palette, c);
+      }
+      const at = firstWith(() => true);
+      return (at >= 0 ? state.seriesMeta[at]?.colors?.[c] : undefined) ?? own ?? wrap(palette, 0);
+    },
+    // A violin reads the first series that names a cell, so row 0 wins; a box plot reads
+    // the first series that has a list at all, so that list is the one written to.
+    set: (colour) => {
+      const at =
+        kind === "violin"
+          ? 0
+          : Math.max(
+              0,
+              firstWith(() => true),
+            );
+      cellColours(at, categories.length)[c] = colour;
+    },
+  }));
+}
+
 /** The pickers the pane lists for the chart in `state`, in the order it lists them. */
 export function colourItems(): ColourItem[] {
+  if (state.kind === "violin") return categoryItems("violin");
+  if (state.kind === "boxplot") {
+    const names = seriesCaptions();
+    const groups = [...new Set(names.map(groupOf))];
+    return groups.length > 1 ? groupItems(names, groups) : categoryItems("boxplot");
+  }
   return SERIES_KINDS.includes(state.kind) ? seriesItems() : [];
 }

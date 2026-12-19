@@ -12,7 +12,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { installHost, makeSlide } from "./helpers/office-host";
+import { buildChart } from "../src/core/chart";
+import { PALETTES } from "../src/core/style";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
+
+const DEFAULT_PALETTE = PALETTES.Default;
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
 type Cfg = any;
@@ -49,6 +53,8 @@ const pick = (p: HTMLInputElement, value: string) => {
   p.dispatchEvent(new Event("input", { bubbles: true }));
   drawPreview();
 };
+/** The element the scene draws for a node name, or "" when it draws none. */
+const nodeOf = (name: string) => svg().match(new RegExp(`<[^>]*data-name="${name}"[^>]*>`))?.[0] ?? "";
 
 /** The kind's sample, and the same with a second series (a series picker per series, not one). */
 function variants(kind: string): [string, Cfg][] {
@@ -78,7 +84,7 @@ describe("the colour pickers the pane lists", () => {
     drawPreview = (await import("../src/taskpane/preview")).drawPreview;
     const dead: string[] = [];
     const moved: string[] = [];
-    for (const kind of KINDS.filter((k) => k !== "boxplot" && k !== "violin")) {
+    for (const kind of KINDS) {
       for (const [name, cfg] of variants(kind)) {
         await load(cfg);
         for (let i = 0; i < pickers().length; i++) {
@@ -110,4 +116,56 @@ describe("the colour pickers the pane lists", () => {
     }
     expect(listed).toEqual([]);
   }, 30_000);
+});
+
+describe("the violin and the box plot list what they colour", () => {
+  it("a violin has one picker per violin, and each recolours that violin alone", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    drawPreview = (await import("../src/taskpane/preview")).drawPreview;
+    const cfg = sampleConfig("violin");
+    await load(cfg);
+    expect(pickers().map(caption)).toEqual(cfg.data.categories);
+    const before = cfg.data.categories.map((_: string, c: number) => nodeOf(`violin-${c}`));
+    pick(pickers()[1], "#123456");
+    const after = cfg.data.categories.map((_: string, c: number) => nodeOf(`violin-${c}`));
+    expect(after[1]).not.toBe(before[1]);
+    expect(after[1]).toContain("123456");
+    expect(after[0]).toBe(before[0]);
+    expect(after[2]).toBe(before[2]);
+  }, 30_000);
+
+  it("a box plot has one picker per box, or per group when it is grouped", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    drawPreview = (await import("../src/taskpane/preview")).drawPreview;
+    const cfg = sampleConfig("boxplot");
+    await load(cfg);
+    expect(pickers().map(caption)).toEqual(cfg.data.categories);
+    const before = svg();
+    pick(pickers()[2], "#123456");
+    expect(svg()).not.toBe(before);
+    const grouped = variants("boxplot").find(([n]) => n === "grouped")![1];
+    await load(grouped);
+    expect(pickers().map(caption)).toEqual(["A", "B"]);
+    const groupBefore = svg();
+    pick(pickers()[1], "#123456");
+    expect(svg()).not.toBe(groupBefore);
+  }, 30_000);
+});
+
+describe("a grouped box plot takes a group's colour from its rows", () => {
+  const grouped = () => variants("boxplot").find(([n]) => n === "grouped")![1];
+  it("keeps the palette's colour for a group no row colours, and uses a row's colour when one has it", () => {
+    const plain = JSON.stringify(buildChart(grouped()));
+    const palette = DEFAULT_PALETTE;
+    expect(plain).toContain(palette[0]);
+    expect(plain).toContain(palette[1]);
+    const cfg = grouped();
+    cfg.data.series[cfg.data.series.length - 1].color = "#123456"; // a row of group B
+    const coloured = JSON.stringify(buildChart(cfg));
+    expect(coloured).toContain("#123456");
+    // Group A is untouched: its boxes are still the palette's first colour.
+    expect(coloured).toContain(palette[0]);
+  });
 });

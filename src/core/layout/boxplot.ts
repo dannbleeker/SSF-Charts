@@ -203,6 +203,8 @@ export function boxplotBoxes(cfg: ChartConfig): {
   grouped: (Box | null)[][];
   all: number[];
   drawn: number[];
+  /** Per group, the first colour any of its rows names (`series.color`), else undefined: the palette's. */
+  groupColors: (string | undefined)[];
 } {
   const { data } = cfg;
   const opts = cfg.boxplot ?? {};
@@ -291,7 +293,8 @@ export function boxplotBoxes(cfg: ChartConfig): {
   // scale needs those dots; the number format does not (it describes the
   // summary, and the samples it is derived from can only add noise).
   const drawn = opts.jitter ? [...all, ...grouped.flat().flatMap((b) => b?.samples ?? [])] : all;
-  return { groupNames, grouped, all, drawn };
+  const groupColors = groupNames.map((g) => groupRows(g).find((s) => s.color)?.color);
+  return { groupNames, grouped, all, drawn, groupColors };
 }
 
 /**
@@ -684,7 +687,7 @@ function boxNodes(
 export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
   const n = data.categories.length;
-  const { groupNames, grouped, all, drawn } = boxplotBoxes(cfg);
+  const { groupNames, grouped, all, drawn, groupColors } = boxplotBoxes(cfg);
   const nG = groupNames.length;
   const boxes = grouped[0] ?? []; // group 0 keeps the single-group code path's shape
   const fmt = resolveFormat(all, cfg.numberFormat);
@@ -716,7 +719,11 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
     nodes.push(
       ...legendRow(cfg, style, frame.x, titleHeight(cfg, style), {
         maxX: cfg.width - 4,
-        entries: groupNames.map((g, gi) => ({ label: g, color: seriesColor(style, gi), name: `legend-${gi}` })),
+        entries: groupNames.map((g, gi) => ({
+          label: g,
+          color: seriesColor(style, gi, groupColors[gi]),
+          name: `legend-${gi}`,
+        })),
       }),
     );
   }
@@ -740,7 +747,7 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
         p,
         w,
         pitch: nG > 1 ? subW : n > 1 ? slotW : Infinity,
-        fill: nG > 1 ? seriesColor(style, gi) : (cellColors?.[c] ?? singleFill),
+        fill: nG > 1 ? seriesColor(style, gi, groupColors[gi]) : (cellColors?.[c] ?? singleFill),
         suffix: nG > 1 ? `-g${gi}` : "",
       };
       for (const n of boxNodes(cfg, style, decor, b, slot, plane, fmt, nG === 1)) nodes.push(n);
