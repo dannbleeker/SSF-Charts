@@ -1,5 +1,6 @@
 import { buildAgendaScene } from "../core/agenda";
 import { buildTableScene } from "../core/elements";
+import type { Scene } from "../core/scene";
 import { insertAgendaSlides, insertSceneIntoSlide } from "../render/powerpoint";
 import { phaseNote, type Guard } from "./action-guard";
 import { agendaChapters } from "./agenda-ui";
@@ -18,6 +19,20 @@ import { note } from "./status";
 
 /** Where an element starts on a slide before anything on it moves it (they're compact shapes). */
 const ELEMENT_ORIGIN = { left: 120, top: 160 };
+
+/**
+ * Whether an element's scene would draw an empty frame: no nodes at all, or text nodes that are all
+ * empty (whitespace counts as empty) and nothing else that carries meaning. A symbol or an
+ * arrowhead is content in itself (a table cell that is only `[up]`), and a scene with no text node
+ * at all (a Harvey ball, a checkbox) is a picture, not an empty box of words.
+ */
+function drawsNothingToRead(scene: Scene): boolean {
+  if (!scene.nodes.length) return true;
+  const texts = scene.nodes.filter((n) => n.kind === "text");
+  if (!texts.length) return false;
+  if (scene.nodes.some((n) => n.kind === "symbol" || n.kind === "arrowhead")) return false;
+  return texts.every((n) => !n.text.trim());
+}
 
 /** The Elements tab's insert buttons, each placed like a chart. */
 export function wireElementInserts(guard: Guard): void {
@@ -39,12 +54,12 @@ export function wireElementInserts(guard: Guard): void {
       guard(async () => {
         const built = scene();
         /**
-         * A SCENE WITH NO NODES DRAWS NOTHING, and `guard` would close the press with "Done." in
-         * green (see `wireAgendaInsert`, which refuses the same shape of press). An empty steps
-         * box is the live case; every element goes through the same check so the next one cannot
-         * be forgotten.
+         * A SCENE WITH NO NODES DRAWS NOTHING, and so does one whose every text is blank: a KPI
+         * tile with no label, value or delta is an empty frame. `guard` would close either press
+         * with "Done." in green (see `wireAgendaInsert`, which refuses the same shape of press).
+         * Every element goes through the same check so the next one cannot be forgotten.
          */
-        if (!built.nodes.length) {
+        if (drawsNothingToRead(built)) {
           note("Nothing inserted — the {what} is empty, so there is nothing to draw.", "err", { what });
           return;
         }

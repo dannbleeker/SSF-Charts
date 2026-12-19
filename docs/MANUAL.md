@@ -936,6 +936,9 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   `[flat]` trend arrows, `[good]` `[bad]` semantic colors. A formula
   (`=SUM(B2:B3)`) and a waterfall's computed total (`e`) print as the number the
   chart shows, not as typed; every other cell prints exactly as typed.
+- An element with nothing to show is not inserted: an empty process-flow box, a KPI tile with
+  no label, value or delta (spaces count as empty), or a table whose every cell is blank gets
+  *Nothing inserted — the … is empty, so there is nothing to draw.* in place of a green "Done.".
 - **Agenda** — inserts one chapter slide per line, each highlighting its own
   chapter. If the host refuses part-way, the pane takes back the slides that run
   had already added and leaves yours alone; when some cannot be removed the note
