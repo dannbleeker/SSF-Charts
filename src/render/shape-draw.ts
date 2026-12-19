@@ -2,7 +2,8 @@
  * Adding one scene node to a slide as an Office shape, and updating one in place.
  */
 import { labelLines, type PolygonNode, type SceneNode, type TextNode, type WedgeNode } from "../core/scene";
-import { arrowheadBox, dashKind, polar, symbolPreset, wedgeFanChord, wedgeFanSteps } from "../core/geometry";
+import { arrowheadBox, dashKind, polar, symbolPreset, wedgeFanSteps } from "../core/geometry";
+import { wedgeFanFrame } from "./fan-geometry";
 import { alphaOf, toHex6 } from "../core/color";
 import type { NodeChange } from "../core/scene-diff";
 import { trace } from "../core/trace";
@@ -691,30 +692,17 @@ function addWedgeFan(shapes: PowerPoint.ShapeCollection, n: WedgeNode, dx: numbe
   const cx = dx + n.cx;
   const cy = dy + n.cy;
   const span = n.endAngle - n.startAngle;
-  // Annular wedge (sunburst ring / gauge): a triangle can't leave a hole, so
-  // the band from innerR→r is drawn as radial rectangles; solid slices keep the
-  // triangle fan (which tapers to the centre).
-  const annular = n.innerR > 0;
-  const midR = annular ? (n.innerR + n.r) / 2 : n.r / 2;
-  const bandH = annular ? n.r - n.innerR : n.r;
   // Adaptive fan density (chord sagitta under ~0.5pt), capped — see wedgeFanSteps.
-  const { steps, step } = wedgeFanSteps(n.r, span);
+  const { steps } = wedgeFanSteps(n.r, span);
+  const annular = n.innerR > 0;
   for (let i = 0; i < steps; i++) {
-    const mid = n.startAngle + step * (i + 0.5);
-    // Width sized at the OUTER rim so adjacent shapes meet there and tile into a
-    // solid arc — at midR they were half-width on a solid slice and rendered as
-    // gapped spokes on the web host. See wedgeFanChord.
-    const chord = wedgeFanChord(n.r, step);
-    const center = polar(cx, cy, midR, mid);
+    // Where each shape of the fan goes is `wedgeFanFrame`'s, which is also what
+    // says where a chart's anchor is when its first node is a wedge.
+    const { mid, left, top, width, height } = wedgeFanFrame(n, i, dx, dy);
     try {
       const shape = shapes.addGeometricShape(
         annular ? PowerPoint.GeometricShapeType.rectangle : PowerPoint.GeometricShapeType.triangle,
-        {
-          left: center.x - chord / 2,
-          top: center.y - bandH / 2,
-          width: chord,
-          height: bandH,
-        },
+        { left, top, width, height },
       );
       solidFill(shape.fill, n.fill);
       shape.lineFormat.visible = false;

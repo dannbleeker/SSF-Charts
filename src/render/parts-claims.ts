@@ -16,6 +16,7 @@
  */
 import type { Scene, SceneNode } from "../core/scene";
 import { MAX_PART_IDS } from "./chart-tags";
+import { polygonFirstEdgeCorners, wedgeFanFrame } from "./fan-geometry";
 
 /** Twice what one slide can hold: more ids than that in the parts tags of one slide is not a deck anyone drew. */
 export const MAX_CLAIM_IDS_PER_SLIDE = MAX_PART_IDS * 2;
@@ -130,6 +131,31 @@ function cornerOf(n: SceneNode): [number, number] | undefined {
   }
 }
 
+/**
+ * Where the host puts the first shape this node draws: the chart's ANCHOR, when
+ * the node is the scene's first. Its corner for the kinds the host frames by one,
+ * and for the kinds it does not, where that kind's first shape lands (the first
+ * spoke of a wedge's fan, the first edge of a polygon; see `fan-geometry.ts`).
+ * A list, because a polygon's edge is framed one of two ways and which is a fact
+ * about the host; empty when the node says nothing about where its shape is.
+ */
+function anchorCornersOf(n: SceneNode): [number, number][] {
+  switch (n.kind) {
+    case "wedge": {
+      const f = wedgeFanFrame(n, 0);
+      return [[f.left, f.top]];
+    }
+    case "polygon":
+      return polygonFirstEdgeCorners(n);
+    case "symbol":
+      return [[n.cx - n.size, n.cy - n.size]];
+    default: {
+      const at = cornerOf(n);
+      return at ? [at] : [];
+    }
+  }
+}
+
 const finite = (n: number | undefined): n is number => typeof n === "number" && Number.isFinite(n);
 
 /**
@@ -138,23 +164,30 @@ const finite = (n: number | undefined): n is number => typeof n === "number" && 
  *
  * THE EVIDENCE ONE OF TWO IDENTICAL LISTS HAS AND THE OTHER LACKS. A copy's tag
  * is verbatim, so the list names the original's shapes; but a part is drawn at
- * its node's place relative to the chart's anchor (node 0), and that is a fact
- * about the shapes and the anchor, not about any tag. The chart the shapes were
+ * its node's place relative to the chart's anchor (the first shape node 0
+ * draws), and that is a fact about the shapes and the anchor, not about any tag. The chart the shapes were
  * drawn for finds them where its scene puts them; a Ctrl+D copy, whose anchor
  * has moved on, or a forgery sitting anywhere else, does not.
  *
  * Compared by NAME: a listed part is matched with the node of the same name, and
  * an offset from the anchor within `PLACE_TOLERANCE` of the node's offset from
- * node 0 counts for it. A name the scene has no node for, a node kind the host
+ * where node 0's first shape is drawn counts for it (a corner for most kinds, the
+ * first spoke of a wedge's fan or the first edge of an outline for the others:
+ * `anchorCornersOf`). A name the scene has no node for, a node kind the host
  * frames by something other than a corner, and a field the host did not answer
- * are no evidence either way. It fits when at least three quarters of what could
+ * are no evidence either way; the wedges and outlines of the scene are in that
+ * last group, so a pie is judged by its text and its other boxes.
+ *
+ * THIS IS ONE HALF OF THE OWNERSHIP RULE, and the half a claimant can write for
+ * itself, since the scene comes from its own config tag: see `ownsIdenticalList`
+ * in `parts-named.ts`, which also asks that no peer fit ITS scene. It fits when at least three quarters of what could
  * be compared agree, and when at least min(3, listed) parts could be compared:
  * nothing compared is nothing proved.
  */
 export function partsFitScene(scene: Scene | undefined, anchor: Placed | undefined, parts: readonly Placed[]): boolean {
   if (!scene?.nodes.length || !anchor || !finite(anchor.left) || !finite(anchor.top)) return false;
-  const origin = cornerOf(scene.nodes[0]);
-  if (!origin) return false;
+  const origins = anchorCornersOf(scene.nodes[0]);
+  if (!origins.length) return false;
   const byName = new Map<string, [number, number][]>();
   for (let i = 1; i < scene.nodes.length; i++) {
     const node = scene.nodes[i];
@@ -164,6 +197,16 @@ export function partsFitScene(scene: Scene | undefined, anchor: Placed | undefin
     if (there) there.push(at);
     else byName.set(node.name, [at]);
   }
+  return origins.some((origin) => partsFitOrigin(byName, origin, anchor as Required<Placed>, parts));
+}
+
+/** The comparison itself, for one candidate place of the anchor's own shape. */
+function partsFitOrigin(
+  byName: ReadonlyMap<string, [number, number][]>,
+  origin: [number, number],
+  anchor: { left: number; top: number },
+  parts: readonly Placed[],
+): boolean {
   let compared = 0;
   let matched = 0;
   for (const p of parts) {
