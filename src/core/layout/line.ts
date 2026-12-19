@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartData, ChartStyle, Decorations, NumberFormat } from "../types";
 import { maxOf, minOf } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
-import { formatNumber, forwardDays, resolveFormat, segmentLabel, tickStepFloor } from "../format";
+import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { lerpColor } from "../color";
 import { clipToWidth } from "../elements";
@@ -152,13 +152,7 @@ function uprightPointLabel(
     y: Math.max(0, pt.y - fs * 1.65),
     w: 60,
     h: fs * 1.4,
-    text: segmentLabel(decor.labelContent ?? ["value"], {
-      value: v,
-      fraction: null,
-      series: s.name,
-      category: p.categories[c],
-      fmt: p.fmt,
-    }),
+    text: pointLabelText(decor, v, s.name, p.categories[c], p.fmt),
     fontSize: fs,
     bold: !!cellColor,
     color: cellColor ?? style.text,

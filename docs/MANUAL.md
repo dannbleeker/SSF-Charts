@@ -575,8 +575,9 @@ count of how many of its options are currently on.
   2,015 — it covers axis ticks, value labels, totals and point labels, and
   every chart that is not unticked is unchanged),
   and **label content** — any combination of value, %, series, category. A
-  combo's line points read it too; a share belongs to a column, not to a point,
-  so a line whose content has nothing else to print (just `%`) keeps its value.
+  line's points (plain, sideways or a combo's) read it too; a share belongs to a
+  column, not to a point, so a line whose content has nothing else to print (just
+  `%`) keeps its value.
   A scatter or bubble point's value label is its `(x, y)` pair, joined with a comma
   (`(12.0, 30.0)`) and with a semicolon where the locale's decimal mark is itself a
   comma (`(12,0; 30,0)` in `de-DE`), so the pair cannot be misread as four numbers.

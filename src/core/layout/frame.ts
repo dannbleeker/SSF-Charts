@@ -242,7 +242,10 @@ export function markInFrame(cfg: ChartConfig, cx: number, cy: number, r: number)
 /**
  * The text of a point label: the pane's "Label content" parts applied to one
  * value, as the upright line and the stacked column already apply them. A point
- * has no share of anything, so a `percent` part has nothing to print.
+ * has no share of anything, so a `percent` part has nothing to print — and a
+ * content of `percent` alone keeps the value rather than deleting the label, the
+ * way a combo's line always did. The ONE place a point label's text is made, so a
+ * plain line, a sideways line and a combo's line cannot answer it differently.
  */
 export function pointLabelText(
   decor: Decorations,
@@ -251,7 +254,9 @@ export function pointLabelText(
   category: string,
   fmt: Partial<NumberFormat>,
 ): string {
-  return segmentLabel(decor.labelContent ?? ["value"], { value: v, fraction: null, series: seriesName, category, fmt });
+  const parts = decor.labelContent ?? ["value"];
+  const shareOnly = parts.length > 0 && parts.every((p) => p === "percent");
+  return segmentLabel(shareOnly ? ["value"] : parts, { value: v, fraction: null, series: seriesName, category, fmt });
 }
 
 /**
