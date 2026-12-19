@@ -1831,6 +1831,12 @@ export function mountDatasheet(
 
   /** Excel-style navigation: Enter ↓, arrows move at the text boundaries. */
   function handleNav(e: KeyboardEvent, ri: number, ci: number, input: HTMLInputElement) {
+    // A KEY THAT BELONGS TO AN IME is not navigation. During a composition (Japanese,
+    // Chinese, Korean) Enter commits the text and the arrows pick a candidate; the
+    // browser reports that as `isComposing`, or as keyCode 229 where composition has
+    // already ended by the time keydown fires. Moving the cell here took the person out
+    // of the box mid-word and left the candidate window open over the wrong cell.
+    if (e.isComposing || e.keyCode === 229) return;
     const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
     const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
     const move = (r: number, c: number) => {
