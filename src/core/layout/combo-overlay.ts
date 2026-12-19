@@ -3,7 +3,9 @@
  * point labels and names. Split out of `column-combo.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat, Series } from "../types";
-import { textWidth, type TextNode } from "../scene";
+import { contrastInk, textWidth, type SceneNode, type TextNode } from "../scene";
+import { contrastRatio } from "../color";
+import { tightBox } from "../collide";
 import { clipToWidth } from "../elements";
 import { formatNumber, niceTicks, resolveFormat } from "../format";
 import { seriesColor } from "../style";
@@ -666,10 +668,30 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
     // `pointFs` is 0 when the row is too thin to carry a legible label, which
     // is the same "no room" answer the label placers give elsewhere — drawn
     // anyway it would be a zero-size font, which OOXML rejects.
-    const label = comboPointLabel(ov, li, c, v, pt, r, neighbourFs);
+    const label = inkOverFill(comboPointLabel(ov, li, c, v, pt, r, neighbourFs), nodes);
     if (label) nodes.push(label);
     prev = pt;
     last = pt;
   }
   if (decor.seriesLabels && last != null) comboLineName(ov, s, li, last, color);
+}
+
+/**
+ * A line's value label keeps the chart's ink (or its series colour) — unless its
+ * ink sits on a column or marker fill that ink cannot be read on (under 3:1: a
+ * #0b0b0b label on a violet column was 2.30:1, 1.27:1 on the dark palette). It
+ * then takes the ink that fill calls for. Only a label drawn over a fill is
+ * touched, and only when the ink it has fails there.
+ */
+function inkOverFill(label: TextNode | null, nodes: SceneNode[]): TextNode | null {
+  if (!label) return label;
+  const b = tightBox(label);
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  let fill: string | null = null;
+  for (const n of nodes)
+    if (n.kind === "rect" && /^(seg|combo-marker)-/.test(n.name ?? "") && typeof n.fill === "string")
+      if (cx >= n.x && cx <= n.x + n.w && cy >= n.y && cy <= n.y + n.h) fill = n.fill;
+  if (fill && contrastRatio(label.color as string, fill) < 3) label.color = contrastInk(fill);
+  return label;
 }
