@@ -98,19 +98,21 @@ function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unk
   const base = 600 + 12 * groups.size;
   const cheap = base + C * groups.size * perBox + C * S * 1.5;
   if (cheap <= BOXPLOT_EXACT_ABOVE) return cheap;
-  const cut = {
-    ...config,
-    data: {
-      ...config.data,
-      categories: config.data.categories.slice(0, C),
-      series: seriesList
-        .slice(0, S)
-        .map((s) => ({ ...(s as object), values: ((s as { values?: unknown[] }).values ?? []).slice(0, C) })),
-    },
-  } as ChartConfig;
   let boxes = 0;
   let dots = 0;
   try {
+    // Built inside the try, and from arrays only: a stored config's `values` can be anything.
+    const cut = {
+      ...config,
+      data: {
+        ...config.data,
+        categories: config.data.categories.slice(0, C),
+        series: seriesList.slice(0, S).map((s) => {
+          const values = (s as { values?: unknown })?.values;
+          return { ...(s as object), values: Array.isArray(values) ? values.slice(0, C) : [] };
+        }),
+      },
+    } as ChartConfig;
     for (const g of boxplotBoxes(cut).grouped)
       for (const b of g) {
         if (!b) continue;

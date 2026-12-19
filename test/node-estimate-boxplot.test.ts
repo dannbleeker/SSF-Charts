@@ -77,3 +77,50 @@ describe("a boxplot's estimate prices its observation dots", () => {
     expect(estimateNodeCount(cfg)).toBeLessThan(131072);
   });
 });
+
+describe("a boxplot's estimate never throws on a malformed stored config", () => {
+  const withValues = (bad: unknown) => {
+    const cfg = mk(4096, 3, {}, false, 3) as unknown as { data: { series: { values: unknown }[] } };
+    cfg.data.series[0].values = bad;
+    return cfg as unknown as ChartConfig;
+  };
+  for (const [label, bad] of [
+    ["number", 5],
+    ["object", {}],
+    ["boolean", true],
+    ["undefined", undefined],
+    ["string", "abc"],
+    ["null", null],
+  ] as const)
+    it(`series values = ${label}, past the cheap bound`, () => {
+      expect(() => estimateNodeCount(withValues(bad))).not.toThrow();
+    });
+
+  it("random malformed configs, any kind, never throw", () => {
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const junk = (): unknown =>
+      [undefined, null, 5, "abc", true, {}, [], [1, null, "x"], { length: 9 }, [[1]]][Math.floor(rnd() * 10)];
+    for (let n = 0; n < 400; n++) {
+      const C = Math.floor(rnd() * 5000);
+      const series = Array.from({ length: Math.floor(rnd() * 8) }, () =>
+        rnd() < 0.3
+          ? junk()
+          : {
+              name: rnd() < 0.3 ? junk() : `a|g${Math.floor(rnd() * 3)}`,
+              values: rnd() < 0.4 ? junk() : Array(C).fill(1),
+            },
+      );
+      const cfg = {
+        kind: ["boxplot", "clustered", "heatmap", "treemap", "bogus", junk()][Math.floor(rnd() * 6)],
+        boxplot: rnd() < 0.3 ? junk() : { jitter: rnd() < 0.5 },
+        decorations: rnd() < 0.2 ? junk() : undefined,
+        data:
+          rnd() < 0.1
+            ? junk()
+            : { categories: rnd() < 0.2 ? junk() : Array(C).fill("c"), series: rnd() < 0.1 ? junk() : series },
+      } as unknown as ChartConfig;
+      expect(() => estimateNodeCount(cfg), JSON.stringify(cfg).slice(0, 200)).not.toThrow();
+    }
+  });
+});
