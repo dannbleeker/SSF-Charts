@@ -187,6 +187,9 @@ export function keepVisible<T>(grid: T[][], keepRow: boolean[], keepCol: boolean
  * percent multiplied. So the leading edge is cut from `values`, `numberFormat` and `text`
  * alike, and every position below it is the trimmed grid's.
  *
+ * A blank column directly in front of a column of numbers is the series-name column of a table
+ * whose rows are unnamed, so one such column is kept.
+ *
  * "Blank" is what `sheetToData` calls blank: nothing but whitespace. A selection with nothing
  * in it at all is all rows, which the caller turns into its own "nothing to chart".
  */
@@ -200,7 +203,13 @@ export function leadingBlank(values: unknown[][]): { rows: number; cols: number 
     while (c < values[r].length && blank(values[r][c])) c++;
     cols = Math.min(cols, c);
   }
-  return { rows, cols: Number.isFinite(cols) ? cols : 0 };
+  if (!Number.isFinite(cols)) cols = 0;
+  // A blank column whose next column holds NUMBERS under the header is the (empty) series-name
+  // column of an unnamed table, not padding: cutting it makes the first data column the name
+  // column and swallows it. One blank column is kept so the table is read as it was laid out.
+  const numbersNext = values.slice(rows + 1).some((row) => typeof row[cols] === "number");
+  if (cols > 0 && numbersNext) cols--;
+  return { rows, cols };
 }
 
 /** The grid with its first `rows` rows and `cols` columns cut off. */

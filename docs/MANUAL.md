@@ -1325,7 +1325,9 @@ numbers Excel stores:
 - **Blank rows and columns around a table are ignored**, at the start of the
   selection as well as the end: `A1:Z20` around a 3 × 4 table, or a selection that
   begins one row above and one column left of it, charts the table. A blank row or
-  column inside the table is your own gap and stays.
+  column inside the table is your own gap and stays. The exception is a blank first
+  column in front of numbers (a table with no series names): it is the name
+  column and is kept, so the first data column is still data.
 - **Whole-column or whole-row selections** such as `A:D` chart the cells in them
   that hold data.
 
