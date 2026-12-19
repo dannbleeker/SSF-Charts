@@ -6,6 +6,7 @@ import { optionsHost } from "./dom";
 import { localizeTree, t } from "./i18n";
 import { spellNumber } from "./datasheet";
 import { numberPair, respellNumberBoxes } from "./number-boxes";
+import { readBreaks, showBreaks } from "./line-breaks";
 import { state, styleSources, valueLinesOf, type AppState } from "./pane-state";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { layOutValueLines, valueListHint, valueSeparator } from "./value-lines";
@@ -371,9 +372,9 @@ function addScaleAndLayout(G: Groups): void {
   axTitle.type = "text";
   axTitle.style.width = "56px";
   axTitle.placeholder = "e.g. €m";
-  axTitle.value = state.axisTitle;
+  axTitle.value = showBreaks(state.axisTitle);
   axTitle.addEventListener("input", () => {
-    state.axisTitle = axTitle.value;
+    state.axisTitle = readBreaks(axTitle.value);
     renderPreview();
   });
   const axLog = document.createElement("input");
@@ -414,10 +415,10 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   nfSuffix.type = "text";
   nfSuffix.style.width = "48px";
   nfSuffix.placeholder = "e.g. €m";
-  nfSuffix.value = state.suffix;
+  nfSuffix.value = showBreaks(state.suffix);
   const emitNf = () => {
     state.decimals = nfDec.value;
-    state.suffix = nfSuffix.value;
+    state.suffix = readBreaks(nfSuffix.value);
     renderPreview();
   };
   nfDec.addEventListener("change", emitNf);
@@ -473,9 +474,9 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   fnInput.type = "text";
   fnInput.placeholder = "e.g. Source: Statistics Denmark, 2024";
   fnInput.style.width = "180px";
-  fnInput.value = state.footnote;
+  fnInput.value = showBreaks(state.footnote);
   fnInput.addEventListener("input", () => {
-    state.footnote = fnInput.value;
+    state.footnote = readBreaks(fnInput.value);
     renderPreview();
   });
   fn.append("Footnote / source ", fnInput);

@@ -1,4 +1,5 @@
 import { $ } from "./dom";
+import { readBreaks, showBreaks } from "./line-breaks";
 import { state } from "./pane-state";
 import { renderPreview } from "./preview";
 
@@ -152,9 +153,9 @@ export function wireActionsMenu() {
 /** The chart title box: seeded from state, and writing it on every keystroke. */
 export function wireTitleInput(): void {
   const titleInput = $("chart-title") as HTMLInputElement;
-  titleInput.value = state.title;
+  titleInput.value = showBreaks(state.title);
   titleInput.addEventListener("input", () => {
-    state.title = titleInput.value;
+    state.title = readBreaks(titleInput.value);
     renderPreview();
   });
 }

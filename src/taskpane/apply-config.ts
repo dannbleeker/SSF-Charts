@@ -1,3 +1,4 @@
+import { showBreaks } from "./line-breaks";
 import { buildChart, clampDim, DEFAULT_SIZE } from "../core/chart";
 import { CHART_KINDS, sampleConfig } from "../core/samples";
 import type { ChartConfig, ChartKind } from "../core/types";
@@ -38,7 +39,7 @@ export function applyConfig(cfg: ChartConfig, editTarget: EditTarget | null, fre
   if (fresh && cfg.render == null) state.renderImage = newChartPicturePref();
   setSheet(state.sheet);
   const titleField = document.getElementById("chart-title") as HTMLInputElement | null;
-  if (titleField) titleField.value = state.title;
+  if (titleField) titleField.value = showBreaks(state.title);
   // currentConfig() reads the size straight off these fields, so leaving them
   // stale silently resized every loaded chart to the previous one's dimensions.
   const sizeField = (id: string, value: number) => {
