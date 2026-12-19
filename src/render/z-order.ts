@@ -19,6 +19,10 @@
  * A slide listing more than `MOST_SHAPES` shapes is not restored at all: its order is dropped right
  * after the first read, so the second read and the order work are never done. What remains is
  * linear in the slide's shapes (sets and maps, no `includes` or `findIndex` per shape).
+ *
+ * WHERE THE CHART LANDS comes from the shapes the update DELETED (`replacedChart`'s `oldIds`), never
+ * from the anchor's raw parts list: the lowest place a deleted shape held is the slot, and a listed
+ * shape the host still lists (one the owner check left alive) does not steer beside a deleted one.
  */
 import { trace } from "../core/trace";
 import { boundedSync } from "./host-deadline";
@@ -59,13 +63,23 @@ export function desiredOrder(original: string[], current: string[], replaced: Re
   original.forEach((id, at) => {
     if (!placeOf.has(id)) placeOf.set(id, at);
   });
-  const slotOf = new Map<number, Replaced>();
-  for (const r of replaced) {
+  // The slot is the lowest place a shape that is GONE had. A listed shape the host still lists
+  // survived the redraw, so beside one that is gone it must not steer where the chart lands (a
+  // list is deck content: one naming the slide's bottom shape would bury the chart under all).
+  // Only when none of a chart's old shapes is gone (the host refused the delete) do the listed
+  // ones set the slot, as they always did.
+  const lowest = (ids: string[], only: (id: string) => boolean) => {
     let at = -1;
-    for (const id of r.oldIds) {
-      const p = placeOf.get(id);
+    for (const id of ids) {
+      const p = only(id) ? placeOf.get(id) : undefined;
       if (p !== undefined && (at < 0 || p < at)) at = p;
     }
+    return at;
+  };
+  const slotOf = new Map<number, Replaced>();
+  for (const r of replaced) {
+    let at = lowest(r.oldIds, (id) => gone.has(id));
+    if (at < 0) at = lowest(r.oldIds, () => true);
     if (at >= 0 && !slotOf.has(at)) slotOf.set(at, r);
   }
   const out: string[] = [];
@@ -119,7 +133,10 @@ export class ZOrderPlan {
     }
   }
 
-  /** Chart `chart` of the batch has had its old shapes (`oldIds`) deleted and drawn again; the new ones are named once tagged. */
+  /**
+   * Chart `chart` of the batch has had its old shapes deleted and drawn again; the new ones are named once tagged.
+   * `oldIds` are the ids the update DELETED (the anchor and the parts it judged its own), not the chart's raw parts tag.
+   */
   replacedChart(chart: number, slideId: string, oldIds: string[]): void {
     const forSlide = this.replaced.get(slideId) ?? new Map<number, Replaced>();
     forSlide.set(chart, { oldIds, newIds: [] });

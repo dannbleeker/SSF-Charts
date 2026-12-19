@@ -325,6 +325,15 @@ function confirmedParts(parts: PowerPoint.Shape[], listed: (PowerPoint.Shape | u
   return there;
 }
 
+/** The positions in `parts` the host confirmed (what `confirmedParts` deletes), so a caller can name them by id. */
+function confirmedAt(parts: PowerPoint.Shape[], listed: (PowerPoint.Shape | undefined)[]): number[] {
+  const at: number[] = [];
+  parts.forEach((p, k) => {
+    if (isLive(p) || listed[k]) at.push(k);
+  });
+  return at;
+}
+
 /**
  * The chart's listed parts with every one that is readable and NOT demonstrably
  * the chart's own taken out, `parts` and `listed` kept aligned. A part the host
@@ -342,7 +351,7 @@ function ownParts(
   listed: (PowerPoint.Shape | undefined)[],
   ids: string[],
   verdict: { leave?: Set<string>; owned?: Set<string> },
-): { parts: PowerPoint.Shape[]; listed: (PowerPoint.Shape | undefined)[] } {
+): { parts: PowerPoint.Shape[]; listed: (PowerPoint.Shape | undefined)[]; ids: string[] } {
   const keep = parts.map((p, k) => {
     if (verdict.leave?.has(ids[k])) return false;
     const shape = isLive(p) ? p : listed[k];
@@ -355,6 +364,7 @@ function ownParts(
   return {
     parts: parts.filter((_, k) => keep[k]),
     listed: listed.length ? listed.filter((_, k) => keep[k]) : listed,
+    ids: ids.filter((_, k) => keep[k]),
   };
 }
 
@@ -589,6 +599,8 @@ interface ResolvedChart {
   reacquired: boolean;
   /** The parts the slide's own collection listed, when the by-id lookups were refused. */
   listedParts: (PowerPoint.Shape | undefined)[];
+  /** The slide ids of `parts`, one each and in the same order: what a delete of them is named by. */
+  partIds: string[];
   /** Where the chart sits on the slide now. */
   at: { left: number; top: number };
 }
@@ -896,8 +908,8 @@ async function resolveChartsToUpdate(
       owned: owned.get(e),
     });
     return again
-      ? { ...base, parts: own.parts, old: again.shape, reacquired: true, listedParts: own.listed }
-      : { ...base, parts: own.parts, reacquired: false, listedParts: own.listed };
+      ? { ...base, parts: own.parts, old: again.shape, reacquired: true, listedParts: own.listed, partIds: own.ids }
+      : { ...base, parts: own.parts, reacquired: false, listedParts: own.listed, partIds: own.ids };
   });
 
   // A GROUP REFUSED IN THIS BATCH CANNOT BE RE-ASKED IN THIS BATCH. It is
@@ -1033,6 +1045,7 @@ async function redrawChart(
     old: PowerPoint.Shape;
     parts: PowerPoint.Shape[];
     listedParts: (PowerPoint.Shape | undefined)[];
+    partIds: string[];
     frame: Frame;
     opts: InsertOptions;
     /** Index in `alive`. */
@@ -1048,7 +1061,7 @@ async function redrawChart(
   },
   onFailed: ((item: UpdateItem, err: unknown) => void) | undefined,
 ): Promise<unknown> {
-  const { it, old, parts, listedParts, frame, opts, i } = chart;
+  const { it, old, parts, listedParts, partIds, frame, opts, i } = chart;
   const { rendered, placed, wrecked, watching, churn, zOrder } = ledger;
   const getSlide: SlideThunk = () => context.presentation.slides.getItemOrNullObject(it.target.slideId);
   // Everything the redraw manages to commit, whether or not it finishes.
@@ -1080,6 +1093,11 @@ async function redrawChart(
     // strays were permanent and grew with each refused edit.
     const sibling = confirmedParts(parts, listedParts);
     for (const p of sibling) p.delete();
+    // WHAT THIS UPDATE DELETED, by id: the anchor and the parts it judged its own and removed.
+    // The redrawn chart's place in the stack comes from these and from nothing else: the raw
+    // list is deck content, and a forged one naming a user's bottom shape (which the owner
+    // check leaves alive) would otherwise slot the chart under every shape the user owns.
+    const deletedIds = [it.target.shapeId, ...confirmedAt(parts, listedParts).map((k) => partIds[k])];
     const removed = 1 + sibling.length;
     await boundedSync(context, "deleting the chart being replaced");
     // Paired with `batch issued`'s timings, this is the whole cost of a
@@ -1115,7 +1133,7 @@ async function redrawChart(
     // in `rendered` and every target after it would come back mismatched.
     placed.set(i, rendered.length);
     rendered.push({ getSlide, created, opts });
-    zOrder.replacedChart(i, it.target.slideId, [it.target.shapeId, ...(it.target.partIds ?? [])]);
+    zOrder.replacedChart(i, it.target.slideId, deletedIds);
   } catch (err) {
     // This chart's old shapes are committed gone and its redraw did not
     // finish, so it is blank and nothing here can undo that. The charts
@@ -1388,7 +1406,7 @@ export async function updateChartsInSlides(
       // keep their old ones, which is exactly what the return below does for a
       // chart that was never reached.
       if (isStopRequested()) break;
-      const { old, parts, listedParts, at } = entry;
+      const { old, parts, listedParts, partIds, at } = entry;
       let { it } = entry;
       const frame = frameOriginAt(it.target, at);
       let opts = redrawOptions(it, frame);
@@ -1434,7 +1452,7 @@ export async function updateChartsInSlides(
       }
       const failure = await redrawChart(
         context,
-        { it, old, parts, listedParts, frame, opts, i },
+        { it, old, parts, listedParts, partIds, frame, opts, i },
         { rendered, placed, wrecked, watching, churn, zOrder },
         onFailed,
       );
