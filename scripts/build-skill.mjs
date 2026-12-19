@@ -69,6 +69,45 @@ export async function zipPackage(dir) {
   });
 }
 
+/**
+ * The packaged skill's package.json: everything the shipped files import, and
+ * nothing the user has to guess at.
+ *
+ * Every bare import a shipped file makes is declared here, `lib/ssf-charts.js`'s
+ * too. That file imports `jszip` — dynamically, and left external in
+ * vite.config.lib.ts so the skill ships one engine file — and this list used to
+ * name only pptxgenjs. npm hoists jszip because pptxgenjs depends on it, so the
+ * gap hid; a strict installer (pnpm) links only what a manifest names, and the
+ * engine could not find its own reader. The range is the repo's own, and
+ * test/skill-package-dependencies.test.ts holds the two together.
+ */
+export function skillPackageJson() {
+  return {
+    name: "ssf-charts-skill",
+    private: true,
+    type: "module",
+    dependencies: {
+      jszip: "^3.10.1",
+      pptxgenjs: "^4.0.1",
+    },
+    // Rasteriser for render:"image" mode — and OPTIONAL now means optional.
+    //
+    // It used to sit in `dependencies` under a comment saying a shapes-only
+    // install still works if npm cannot pull the native binary. The runtime
+    // half of that is true, since the CLI lazy-imports it. The INSTALL half
+    // was not: npm resolves a manifest atomically, so a registry that will not
+    // serve a scoped native package — a mirrored corporate one, which is
+    // exactly what this add-in's users have — aborts the whole install and
+    // rolls back. No node_modules at all, pptxgenjs included, so the
+    // shapes-only path SKILL.md says needs nothing extra was dead as well.
+    //
+    // `optionalDependencies` is the field that means what the comment claimed.
+    optionalDependencies: {
+      "@resvg/resvg-js": "^2.6.2",
+    },
+  };
+}
+
 async function main() {
   if (!existsSync("dist-lib/ssf-charts.js")) {
     console.error("run `npm run build:lib` first");
@@ -89,36 +128,7 @@ async function main() {
   cpSync("scripts/render-batch.mjs", `${root}/scripts/render-svg.mjs`);
   cpSync("dist-lib/ssf-charts.js", `${root}/lib/ssf-charts.js`);
   cpSync("examples/charts.json", `${root}/examples/charts.json`);
-  writeFileSync(
-    `${root}/package.json`,
-    JSON.stringify(
-      {
-        name: "ssf-charts-skill",
-        private: true,
-        type: "module",
-        dependencies: {
-          pptxgenjs: "^4.0.1",
-        },
-        // Rasteriser for render:"image" mode — and OPTIONAL now means optional.
-        //
-        // It used to sit in `dependencies` under a comment saying a shapes-only
-        // install still works if npm cannot pull the native binary. The runtime
-        // half of that is true, since the CLI lazy-imports it. The INSTALL half
-        // was not: npm resolves a manifest atomically, so a registry that will not
-        // serve a scoped native package — a mirrored corporate one, which is
-        // exactly what this add-in's users have — aborts the whole install and
-        // rolls back. No node_modules at all, pptxgenjs included, so the
-        // shapes-only path SKILL.md says needs nothing extra was dead as well.
-        //
-        // `optionalDependencies` is the field that means what the comment claimed.
-        optionalDependencies: {
-          "@resvg/resvg-js": "^2.6.2",
-        },
-      },
-      null,
-      2,
-    ),
-  );
+  writeFileSync(`${root}/package.json`, JSON.stringify(skillPackageJson(), null, 2));
 
   // render-svg.mjs was written for the repo layout — point it at the bundled lib.
   // Done in-process: shelling out to `node -e` to rewrite a file from a Node
