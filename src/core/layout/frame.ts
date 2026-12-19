@@ -255,7 +255,10 @@ export function pointLabelText(
   fmt: Partial<NumberFormat>,
 ): string {
   const parts = decor.labelContent ?? ["value"];
-  const shareOnly = parts.length > 0 && parts.every((p) => p === "percent");
+  // `labelContent` reaches here un-normalised (see OBJECT_LIST_DECORATIONS in chart.ts): a hand-written
+  // or foreign config can carry a bare string, which `segmentLabel` reads with `.includes`. Only an
+  // array can be "percent alone"; `.every` on a string threw and took the whole chart down.
+  const shareOnly = Array.isArray(parts) && parts.length > 0 && parts.every((p) => p === "percent");
   return segmentLabel(shareOnly ? ["value"] : parts, { value: v, fraction: null, series: seriesName, category, fmt });
 }
 
