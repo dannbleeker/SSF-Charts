@@ -817,7 +817,10 @@ the **Insert as picture** checkbox beside Auto-update; in JSON it is the
 `render` key, honoured by Insert, Update chart, Insert batch (per config),
 Same scale and the skill CLI alike. The tick is remembered in the browser and
 starts every new chart (a chart type, a template) ticked; a chart you open from
-a slide or a JSON config keeps its own `render`.
+a slide or a JSON config keeps its own `render`. Ticking or clearing it while a
+chart from a slide is open changes that chart only (Auto-update pushes it like any
+other edit) and leaves the remembered default alone; the default changes when you
+tick it with no slide chart open.
 
 Reach for it only on the densest kinds (area, violin, sunburst, tile-map,
 waffle) when a shapes-mode render would push the deck past the PowerPoint-web

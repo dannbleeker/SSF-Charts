@@ -7,6 +7,7 @@ import { $ } from "./dom";
 import { t } from "./i18n";
 import { rasterSize } from "./raster-size";
 import { PICTURE_PREF_KEY, setNewChartPicturePref, state } from "./pane-state";
+import { renderPreview } from "./preview";
 
 /**
  * Turning a drawn scene into the picture an insert may send instead of shapes,
@@ -233,16 +234,22 @@ export function isWebHost(): boolean {
 
 /** Wire the "Insert as picture" checkbox. Called once, at boot. */
 export function wirePicturePreference(): void {
-  // The picture/shapes choice changes nothing about the SCENE, so the preview is
-  // unaffected — it always shows the vector chart. It only changes what the next
-  // insert hands PowerPoint, which is why this touches state and nothing else.
+  // The picture/shapes choice changes nothing about the SCENE, so the preview
+  // looks the same — it always shows the vector chart. What it changes is what the
+  // next insert hands PowerPoint, and with a chart loaded that is an EDIT like any
+  // other: it goes through `renderPreview`, which is what arms Auto-update. (It
+  // used to touch state and nothing else, so a ticked Auto-update never pushed it.)
   $("render-image").addEventListener("change", () => {
     state.renderImage = ($("render-image") as HTMLInputElement).checked;
+    renderPreview();
+    // THE STANDING PREFERENCE IS ABOUT NEW CHARTS, and it is only changed from a
+    // pane that has none loaded. With a chart open the box shows THAT chart's
+    // `render` — a fact about it, not a wish about the next chart — and writing it
+    // here made one picture-mode chart turn every later new chart into a picture.
+    if (state.editTarget) return;
     setNewChartPicturePref(state.renderImage);
     // REMEMBERED, so it is a preference rather than something to re-tick on every
-    // chart. It seeds a NEW chart only — see `PICTURE_PREF_KEY`; a chart loaded
-    // off a slide still shows its own `render`, because that is a fact about that
-    // chart and not a wish about the next one.
+    // chart. It seeds a NEW chart only — see `PICTURE_PREF_KEY`.
     //
     // Wrapped, because a browser with storage blocked must not take the pane down
     // over a checkbox. Failing to remember the choice is a small loss; failing to
