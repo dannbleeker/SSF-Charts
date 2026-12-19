@@ -3,10 +3,11 @@
  * A placeholder the host refuses hides its readable neighbours only when the read gives up.
  *
  * The draw tag of every placeholder is read so a nonce one of them holds is counted. A rejected
- * read is bisected, and when the sync budget or the batch deadline ended with groups unread, those
+ * read is bisected, and when the batch deadline ended with groups unread, those
  * placeholders were recorded as holding NO nonce, so a readable placeholder holding the chart's
  * nonce went unseen and the part was treated as proven-owned. Now: a placeholder rejected ALONE
- * holds no nonce; anything left unread by the budget or the deadline fails its slide closed.
+ * holds no nonce; anything left unread by the deadline fails its slide closed. (There was a count of
+ * bisecting syncs too: it starved a slide beside a hostile one, and is gone.)
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { partsNamedByAnotherChart } from "../src/render/parts-named";
@@ -77,11 +78,9 @@ describe("placeholder reads that end with groups unread", () => {
     expect(r.parts, `${r.syncs} syncs`).toEqual([]);
   });
 
-  it("many refusers outrun the sync budget: the unread holder fails the slide closed", async () => {
+  it("many refusers are all found, with no sync budget to outrun: the holder behind them is still seen", async () => {
     const r = await owned({ placeholders: 40, refusers: [1, 5, 9, 13, 17, 21, 25, 29, 33], holder: 39 });
-    expect(r.parts, `${r.syncs} syncs: the budget ended with the holder unread and the part counted as owned`).toEqual(
-      [],
-    );
+    expect(r.parts, `${r.syncs} syncs: the holder was not read and the part counted as owned`).toEqual([]);
   });
 
   it("the deadline ending the read fails the slide closed", async () => {

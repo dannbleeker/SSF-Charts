@@ -313,9 +313,17 @@ we did not write can carry any tag. The guards, in the order they act
   (office-js#6237: the web's date placeholder rejects any call addressed to it, a tag read
   included, and the whole sync with it), but a deck can put a chart's nonce on one, so their
   draw tags are read in a sync of their own after the claims sync (one for every slide's, and
-  if that is rejected, bisected to find the refusers in at most 6 further syncs inside one batch deadline (one refuser costs about log2(n)+1 of them); in syncs of at most 200, so a crowded photo-grid slide is read in full and not counted as silent), and a placeholder that will not
-  answer even ALONE (the date and footer placeholders on the web) counts as holding NO nonce. A placeholder left
-  unread because the 6 syncs or the batch deadline ran out is unknown, not silent: its slide FAILS CLOSED
+  if that is rejected, bisected to find the refusers inside one batch deadline (one refuser costs about log2(n)+2 syncs; the last suspect is asked alone before it is judged, so a rejection with no refuser in it, a read too big for the host, hides nothing; there is no count of syncs to run out, so one slide's refusers cannot fail the next slide closed); in syncs of at most 200, so a crowded photo-grid slide is read in full and not counted as silent), and a placeholder that will not
+  answer even ALONE (the date and footer placeholders on the web) counts as holding NO nonce.
+  **The known refusers are not asked at all:** a placeholder named date, footer, slide number or
+  header (English, or Danish "Pladsholder til dato/sidefod/diasnummer"; the name comes with the
+  listing, no call is addressed to the shape) counts as holding no nonce without a read, so a
+  Header & Footer deck costs 3 syncs at 1, 2, 12 or 50 slides (it was 8 and 9 for one and two
+  slides, and every chart of 2+ slides failed closed: a shared 6-sync bisect budget was spent finding the
+  three refusers of the first slides). A refuser with another name is bisected to, and its name
+  spares the same-named ones of the other slides (12 slides of one unrecognised refuser: 10 syncs).
+  Residual: a readable placeholder a deck names "Footer ..." is not read. A placeholder left
+  unread because the batch deadline ran out is unknown, not silent: its slide FAILS CLOSED
   (recorded as a failed read, parts left, possibly as strays; padding a slide with placeholders cannot hide a nonce holder). Failing closed for the lone refuser:
   failing closed would leave strays on every ungrouped-chart update of any web deck with
   Header & Footer. Residual: a placeholder the host will not let us read can hold a copied nonce

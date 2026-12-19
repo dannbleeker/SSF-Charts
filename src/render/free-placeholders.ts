@@ -19,17 +19,13 @@
  * `containedType` is `null` for an empty placeholder; that has not been checked against a real
  * host, and any other answer keeps the placeholder occupied.
  */
-import { isPlaceholderShape } from "./chart-tags";
-import { loadedValue } from "./office-proxy-read";
+import { isFurniturePlaceholder, isPlaceholderShape } from "./chart-tags";
 
 /** The placeholder kinds that are body space. Titles, subtitles and footers are not. */
 const BODY_TYPE = /^(body|content|verticalbody|verticalcontent)$/;
 
 /** What an EMPTY placeholder reports as the type of what it contains: `null` (PowerPointApi 1.8 docs). */
 const EMPTY_CONTAINED = new Set(["", "unsupported"]);
-
-/** Placeholders that are page furniture, whatever else they report. */
-const FURNITURE_NAME = /^(date|footer|slide number|header)/i;
 
 const lower = (v: unknown): string => String(v ?? "").toLowerCase();
 
@@ -42,9 +38,7 @@ export async function emptyBodyPlaceholders(
   items: PowerPoint.Shape[],
 ): Promise<Map<PowerPoint.Shape, "content" | "body">> {
   const none = new Map<PowerPoint.Shape, "content" | "body">();
-  const candidates = items.filter(
-    (s) => isPlaceholderShape(s) && !FURNITURE_NAME.test(String(loadedValue(() => s.name) ?? "")),
-  );
+  const candidates = items.filter((s) => isPlaceholderShape(s) && !isFurniturePlaceholder(s));
   if (!candidates.length) return none;
   try {
     const formats = candidates.map((s) => {

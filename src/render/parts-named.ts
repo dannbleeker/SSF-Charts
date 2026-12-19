@@ -29,13 +29,23 @@
  * every other sweep skips them (office-js#6237: the web's date placeholder rejects any call
  * addressed to it, a tag read included, and the whole sync): their draw tag alone is read after
  * the claims sync (`readPlaceholderDraws`), in syncs of at most 200 whatever the slide holds (a
- * photo-grid slide with many placeholders is read in full, never counted as silent). A rejected sync
- * is bisected to find the refusers, in at most 6 more syncs and one `BATCH_TIMEOUT_MS` for the whole
- * read, so a refuser costs its own half of a sync and not a sync per placeholder of the deck.
+ * photo-grid slide with many placeholders is read in full, never counted as silent). THE KNOWN REFUSERS ARE NOT ASKED: a placeholder named like page furniture (date, footer, slide
+ * number, header; `isFurniturePlaceholder`, read off the listing sync, so no call is addressed to it)
+ * counts as holding no nonce without a read. A web deck with Header & Footer holds three per slide, and
+ * the bisect below, which finds one refuser per few syncs, spent its whole budget on the first slides
+ * and failed every other slide closed: the cost of the whole read is now three syncs for any number
+ * of slides. A refuser the name does not give away (another language, a renamed shape) rejects the read
+ * and is bisected to, in about log2(n) + 2 syncs per refuser and inside one `BATCH_TIMEOUT_MS` for the
+ * whole read, and the name it is found under spares every same-named placeholder of the other slides.
+ * There is NO count of bisecting syncs to run out (a count of 6 was spent by the first slide's refusers
+ * and failed the slides after it, and 33 placeholders with one refuser outran it): the deadline is the
+ * bound, and a slide's refusers cost that slide's syncs only. RESIDUAL: a shape a deck names like
+ * furniture is not read, so a copied nonce on a readable placeholder named "Footer ..." is unseen, the same
+ * class as a refuser's.
  * A HUNG read is bounded by that same deadline, not by 45 s each. TWO DIFFERENT THINGS can leave a
  * placeholder unread, and they are judged differently: a placeholder the host rejects ALONE (the date
  * and footer placeholders on the web) counts as holding no nonce, but a placeholder left unasked
- * because the extra syncs or the deadline ran out is unknown, and its slide FAILS CLOSED (recorded as a
+ * because the deadline ran out is unknown, and its slide FAILS CLOSED (recorded as a
  * failed read: the nonce-owned parts are left, and may be left as strays). Calling them "no nonce"
  * hid a readable placeholder that held the chart's nonce behind a refuser or behind padding. Failing closed for a placeholder rejected alone
  * would leave strays on every update of any web deck with Header & Footer. RESIDUAL: such a
@@ -90,6 +100,7 @@ import {
   CHART_OWNER_TAG,
   CHART_PARTS_TAG,
   CHART_TAG,
+  isFurniturePlaceholder,
   isPlaceholderShape,
   partIdsOf,
 } from "./chart-tags";
@@ -180,7 +191,7 @@ async function readSlideClaims<E extends NamedEntry>(
 ): Promise<SlideClaims[]> {
   const reads = [...bySlide.keys()].map((slideId) => {
     const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
-    shapes.load("items/id,items/type");
+    shapes.load("items/id,items/type,items/name");
     return { slideId, shapes };
   });
   await boundedSync(context, "listing a slide whose charts name their parts");
@@ -268,9 +279,6 @@ async function readSlideClaims<E extends NamedEntry>(
 /** The most placeholder draw tags asked in one sync: a crowded slide is read in several syncs, never skipped. */
 const PLACEHOLDERS_PER_SYNC = 200;
 
-/** The most syncs spent finding which placeholders refuse once a read was rejected; the rest count as holding no nonce. */
-const MOST_FALLBACK_SYNCS = 6;
-
 interface PlaceholderAsk {
   slide: SlideClaims;
   shape: PowerPoint.Shape;
@@ -285,17 +293,33 @@ interface PlaceholderAsk {
  * chart's draw nonce, and a nonce another shape holds is what `sharedNonces` counts. So the tags are
  * read here, every slide's placeholders in syncs of at most `PLACEHOLDERS_PER_SYNC`: a crowded slide
  * (a photo-grid layout) is read in full and is never treated as silent. A rejected sync is bisected
- * to find the refusers, in at most `MOST_FALLBACK_SYNCS` further syncs and inside ONE
+ * to find the refusers, in further syncs inside ONE
  * `BATCH_TIMEOUT_MS` for the whole read, so a refuser costs its own half of a sync and not a sync
- * per placeholder of the deck. A placeholder the host refuses even alone (#6237), and any not yet
- * read when the syncs or the time run out, holds no nonce we can see and counts as holding none
- * (the residual is in the header).
+ * per placeholder of the deck. Placeholders named like page furniture are not asked (the known #6237
+ * refusers: they count as holding no nonce), and one rejected even alone counts the same. Any not yet
+ * read when the syncs or the time run out are unknown and fail their slide closed (the residual is in
+ * the header).
  */
 async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: SlideClaims[]): Promise<void> {
   const everyone: PlaceholderAsk[] = slides.flatMap((slide) => slide.placeholders.map((shape) => ({ slide, shape })));
-  const run = { context, deadline: Date.now() + BATCH_TIMEOUT_MS, retries: 0, unread: [] as PlaceholderAsk[] };
-  for (let at = 0; at < everyone.length; at += PLACEHOLDERS_PER_SYNC) {
-    const group = everyone.slice(at, at + PLACEHOLDERS_PER_SYNC);
+  const run: PlaceholderRun = {
+    context,
+    deadline: Date.now() + BATCH_TIMEOUT_MS,
+    unread: [],
+    refuserNames: new Set(),
+  };
+  // The date, footer and slide-number placeholders are the known refusers and are not asked at all: a
+  // deck with Header & Footer holds three per slide, and bisecting for them one slide at a time spent the
+  // whole budget on the first slides and failed every other slide closed. They count as holding no nonce,
+  // the same decision as for any placeholder the host rejects alone.
+  const askable = everyone.filter(({ slide, shape }) => {
+    if (!isFurniturePlaceholder(shape)) return true;
+    slide.placeholderDraws.push({ state: "none" });
+    return false;
+  });
+  for (let at = 0; at < askable.length; at += PLACEHOLDERS_PER_SYNC) {
+    const group = skipRefuserNames(run, askable.slice(at, at + PLACEHOLDERS_PER_SYNC));
+    if (!group.length) continue;
     if (run.deadline - Date.now() <= 0) run.unread.push(...group);
     else if (!(await askPlaceholders(run, group))) await findRefusers(run, group);
   }
@@ -311,8 +335,21 @@ async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: 
 interface PlaceholderRun {
   context: PowerPoint.RequestContext;
   deadline: number;
-  retries: number;
   unread: PlaceholderAsk[];
+  /** Names of placeholders found rejecting alone: the same-named placeholder of every other slide is the same layout's, and is not asked. */
+  refuserNames: Set<string>;
+}
+
+const placeholderName = (shape: PowerPoint.Shape): string => String(loadedValue(() => shape.name) ?? "");
+
+/** Drop, from `list`, the placeholders named like one already found refusing: they hold no nonce we can read, like it. */
+function skipRefuserNames(run: PlaceholderRun, list: PlaceholderAsk[]): PlaceholderAsk[] {
+  if (!run.refuserNames.size) return list;
+  return list.filter(({ slide, shape }) => {
+    if (!run.refuserNames.has(placeholderName(shape))) return true;
+    slide.placeholderDraws.push({ state: "none" });
+    return false;
+  });
 }
 
 /** Ask one group's draw tags in one sync: true when answered (and recorded), false when the host rejected it. */
@@ -341,45 +378,62 @@ async function askPlaceholders(run: PlaceholderRun, group: PlaceholderAsk[]): Pr
 }
 
 /**
- * Find the refusers in a group whose whole read was rejected, in at most `MOST_FALLBACK_SYNCS` syncs.
+ * Find the refusers in a group whose whole read was rejected.
  *
  * Only the first half of the suspects is asked each time: answered, the refuser is in the other half;
  * rejected, it is in this one, and the other half is set aside UNASKED and read together with every
  * other such remainder in one sync at the end (a second refuser rejects that read and is searched
- * for the same way). One refuser among n costs about log2(n) + 1 syncs. A placeholder rejected even
- * alone is the #6237 refuser and counts as holding no nonce. Whatever the syncs or the deadline
- * leave unasked goes to `run.unread`, which fails its slide closed.
+ * for the same way). One refuser among n costs about log2(n) + 2 syncs. The suspect left at the end
+ * is ASKED ALONE before it is judged: when the others answered, it was only inferred to be the refuser,
+ * and a rejection with no refuser in it (a read too big for the host, a transient failure) would
+ * otherwise hide a readable nonce holder behind it. A placeholder rejected alone is the #6237 refuser
+ * and holds no nonce. There is no count of syncs to run out, so a slide of refusers cannot starve the
+ * slide beside it (each sync settles at least one placeholder: at most about 2n of them for n); the one
+ * deadline of the whole read is the bound, and whatever it leaves unasked goes to `run.unread`, which
+ * fails its slide closed.
  */
 async function findRefusers(run: PlaceholderRun, group: PlaceholderAsk[]): Promise<void> {
   let suspects = group;
-  const rest: PlaceholderAsk[] = [];
+  let rest: PlaceholderAsk[] = [];
+  let rejectedAlone = group.length === 1; // the read that held only it was the one rejected
   while (suspects.length > 1) {
-    if (!(await canAsk(run))) {
+    if (!canAsk(run)) {
       run.unread.push(...suspects, ...rest);
       return;
     }
     const half = Math.ceil(suspects.length / 2);
-    if (await askPlaceholders(run, suspects.slice(0, half))) suspects = suspects.slice(half);
-    else {
+    const first = suspects.slice(0, half);
+    if (await askPlaceholders(run, first)) {
+      suspects = suspects.slice(half);
+      rejectedAlone = false;
+    } else {
       rest.push(...suspects.slice(half));
-      suspects = suspects.slice(0, half);
+      suspects = first;
+      rejectedAlone = first.length === 1;
     }
   }
-  // One placeholder rejected a read that held it (or the one left after the others answered).
-  for (const { slide } of suspects) slide.placeholderDraws.push({ state: "none" });
+  if (!rejectedAlone && !canAsk(run)) run.unread.push(...suspects);
+  else if (rejectedAlone || !(await askPlaceholders(run, suspects))) markRefusers(run, suspects);
+  rest = skipRefuserNames(run, rest);
   if (!rest.length) return;
-  if (!(await canAsk(run))) {
+  if (!canAsk(run)) {
     run.unread.push(...rest);
     return;
   }
   if (!(await askPlaceholders(run, rest))) await findRefusers(run, rest);
 }
 
-/** Spend one of the bisecting syncs, if the budget and the deadline allow one. */
-async function canAsk(run: PlaceholderRun): Promise<boolean> {
-  if (run.deadline - Date.now() <= 0 || run.retries >= MOST_FALLBACK_SYNCS) return false;
-  run.retries++;
-  return true;
+/** Record placeholders rejected alone: no nonce we can see, and the same-named ones of other slides need no search. */
+function markRefusers(run: PlaceholderRun, refusers: PlaceholderAsk[]): void {
+  for (const { slide, shape } of refusers) {
+    slide.placeholderDraws.push({ state: "none" });
+    if (placeholderName(shape)) run.refuserNames.add(placeholderName(shape));
+  }
+}
+
+/** Whether the deadline of the whole placeholder read allows one more sync. */
+function canAsk(run: PlaceholderRun): boolean {
+  return run.deadline - Date.now() > 0;
 }
 
 /**

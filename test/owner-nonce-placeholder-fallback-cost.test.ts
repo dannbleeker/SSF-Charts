@@ -30,7 +30,11 @@ afterEach(() => {
 
 type Refusal = "reject" | "hang";
 
-/** `slides` slides, each a chart anchor with one part and `placeholders` placeholders, the first of which misbehaves. */
+/**
+ * `slides` slides, each a chart anchor with one part and `placeholders` placeholders, the first of which
+ * misbehaves. It is the date placeholder of a Header & Footer deck, named as the host lists it: the known
+ * refusers are not asked, so the cost does not grow with the slides.
+ */
 function deck(slides: number, placeholders: number, refusal: Refusal) {
   let syncs = 0;
   let pending: boolean[] = [];
@@ -48,6 +52,7 @@ function deck(slides: number, placeholders: number, refusal: Refusal) {
     const shape = (id: string, type: string, tags: Record<string, string>, bad = false) => ({
       id,
       type,
+      name: bad ? "Date Placeholder 3" : "Placeholder",
       tags: { getItemOrNullObject: (n: string) => tag(tags[n], bad && n === CHART_DRAW_TAG) },
     });
     const items = [

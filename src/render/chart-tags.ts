@@ -332,6 +332,22 @@ export function isPlaceholderShape(shape: PowerPoint.Shape): boolean {
 }
 
 /**
+ * Page furniture by NAME: the date, footer, slide-number and header placeholders. A host lists the
+ * name with the shape (no call is addressed to the shape), so this is knowable where the
+ * placeholder's own format is not: the web's date placeholder rejects that read as it rejects a tag
+ * read (`isPlaceholderShape`). The defaults are English and Danish ("Pladsholder til dato 3",
+ * "... til sidefod", "... til diasnummer"); a deck in another language, or a renamed shape, is not
+ * recognised here and is found by the bisect in `parts-named.ts`. A name is the deck's to set, so
+ * this is a hint about cost and never a proof of anything else.
+ */
+const FURNITURE_NAME = /^(date|footer|slide number|header|pladsholder til (dato|sidefod|diasnummer))/i;
+
+/** True when the shape is a placeholder whose name says it is page furniture. */
+export function isFurniturePlaceholder(shape: PowerPoint.Shape): boolean {
+  return isPlaceholderShape(shape) && FURNITURE_NAME.test(String(loadedValue(() => shape.name) ?? ""));
+}
+
+/**
  * Name `groupAndTagAll` and `rescueGroupAndTag` give the chart's group shape.
  *
  * STILL "PowerChart" AFTER THE RENAME, deliberately. This looks like a display
