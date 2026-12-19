@@ -1053,6 +1053,34 @@ function fold(name: string, args: (number | null)[]): number {
   return name === "MIN" ? minOf(nums) : maxOf(nums);
 }
 
+/**
+ * A function over what its arguments came to: the one range it names, folded
+ * once and remembered (a share names the same total on every row), or the
+ * arguments laid end to end.
+ */
+function foldParts(name: string, parts: (RangeEntry | number | null)[], ctx: EvalContext): number {
+  const only = parts.length === 1 && typeof parts[0] === "object" && parts[0] !== null ? parts[0] : undefined;
+  if (only) {
+    const known = only.folded?.get(name);
+    if (known !== undefined) {
+      charge(ctx, 1);
+      return known;
+    }
+    charge(ctx, Math.ceil(only.values.length / 32));
+    const v = fold(name, only.values);
+    (only.folded ??= new Map()).set(name, v);
+    return v;
+  }
+  const args: (number | null)[] = [];
+  for (const part of parts) {
+    if (part !== null && typeof part === "object") {
+      charge(ctx, Math.ceil(part.values.length / 8));
+      for (const v of part.values) args.push(v);
+    } else args.push(part);
+  }
+  return fold(name, args);
+}
+
 /** `evaluateFormula` on a context that a cell's own formula continues, so the nesting budget is shared. */
 function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number | null {
   if (expr.length > MAX_FORMULA_LENGTH) return null;
@@ -1152,26 +1180,7 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
       }
       i++;
       const name = fn[1].toUpperCase();
-      const only = parts.length === 1 && typeof parts[0] === "object" && parts[0] !== null ? parts[0] : undefined;
-      if (only) {
-        const known = only.folded?.get(name);
-        if (known !== undefined) {
-          charge(ctx, 1);
-          return known;
-        }
-        charge(ctx, Math.ceil(only.values.length / 32));
-        const v = fold(name, only.values);
-        (only.folded ??= new Map()).set(name, v);
-        return v;
-      }
-      const args: (number | null)[] = [];
-      for (const part of parts) {
-        if (part !== null && typeof part === "object") {
-          charge(ctx, Math.ceil(part.values.length / 8));
-          for (const v of part.values) args.push(v);
-        } else args.push(part);
-      }
-      return fold(name, args);
+      return foldParts(name, parts, ctx);
     }
     const num = /^[0-9]*\.?[0-9]+/.exec(s.slice(i));
     if (num) {

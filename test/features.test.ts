@@ -314,13 +314,14 @@ describe("datasheet special rows and transpose", () => {
     // answered null for — while the transposer rewrote just that prefix and left
     // the digit behind, so `=A1000` came back as `=CV10`: a real cell holding a
     // real number where the user had a blank. Wrong in a worse direction than
-    // blank is.
+    // blank is. Rows read four digits now (the grid ends at 4097), so the cases
+    // are five digits and a row past the grid.
     const grid = [
       ["", "a", "b"],
       ["S", "7", "8"],
       ["T", "9", "1"],
     ];
-    for (const f of ["=A1000", "=ZZZ1", "=SUM(A1:ZZZ9)"]) {
+    for (const f of ["=A12345", "=A5000", "=ZZZ1", "=SUM(A1:ZZZ9)"]) {
       expect(transposeSheet({ cells: [[f]] }).cells[0][0], `${f} was rewritten`).toBe(f);
       expect(evaluateFormula(grid, f.slice(1)), `${f} became readable`).toBeNull();
     }
