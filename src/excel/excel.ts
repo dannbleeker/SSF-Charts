@@ -30,6 +30,8 @@ interface SelectedRange {
   hiddenCols: number;
   /** False where the host cannot say which are hidden, so none were left out. */
   hiddenKnown: boolean;
+  /** Set when only the top-left corner of a larger selection was read: its size, and what was read. */
+  clip?: { rows: number; cols: number; readRows: number; readCols: number };
 }
 
 function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, transpose: boolean): ChartConfig {
@@ -101,14 +103,22 @@ function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, 
  * that number cannot be hedged). A host that lacks them gets the older reading
  * and, where that can show, says so in the note rather than in silence.
  */
-async function readSelection(context: Excel.RequestContext): Promise<SelectedRange> {
+async function readSelection(context: Excel.RequestContext, transpose: boolean): Promise<SelectedRange> {
   const modern = !!Office.context.requirements?.isSetSupported("ExcelApi", "1.2");
   let range = context.workbook.getSelectedRange();
-  range.load("values,numberFormat,text,address");
+  // The size and address first, and only those: the cells of a selection are not asked for until
+  // the selection has been cut to what a chart can hold (see `clipRange`).
+  range.load("address,rowCount,columnCount");
   // DATE(2000,1,1) is the one thing that comes out differently on the 1904 date
   // system, and it rides the sync that was already happening.
   const jan2000 = modern ? context.workbook.functions.date(2000, 1, 1) : undefined;
   jan2000?.load("value");
+  await context.sync();
+
+  let address = range.address;
+  let clipped = clipRange(range, transpose);
+  range = clipped.range;
+  range.load("values,numberFormat,text");
   await context.sync();
 
   /**
@@ -116,12 +126,13 @@ async function readSelection(context: Excel.RequestContext): Promise<SelectedRan
    * rule: `values`, `numberFormat` and `text` come back null, so selecting A:D
    * by its column headers — the natural way to say "all of this" — died on
    * `null.map` with a raw TypeError. The used range inside the selection is
-   * bounded and holds the data, so the read is made again from that.
+   * bounded and holds the data, so the read is made again from that — cut to
+   * the chart's limits the same way, since the used range can be as large as the sheet.
    */
   if (range.values == null) {
-    const asked = range.address;
+    const asked = address;
     range = modern ? range.getUsedRange(true) : range.getUsedRange();
-    range.load("values,numberFormat,text,address");
+    range.load("address,rowCount,columnCount");
     let empty = false;
     try {
       await context.sync();
@@ -131,6 +142,11 @@ async function readSelection(context: Excel.RequestContext): Promise<SelectedRan
       empty = true;
     }
     if (empty) throw new Error(`There is nothing in ${asked} to chart — select the cells that hold the data.`);
+    address = range.address;
+    clipped = clipRange(range, transpose);
+    range = clipped.range;
+    range.load("values,numberFormat,text");
+    await context.sync();
   }
 
   const values = range.values as unknown[][];
@@ -158,7 +174,7 @@ async function readSelection(context: Excel.RequestContext): Promise<SelectedRan
 
   const kept = keepVisible(values, keepRow, keepCol);
   if (!kept.length || !kept[0]?.length) {
-    throw new Error(`Every row or column in ${range.address} is hidden or filtered out, so there is nothing to chart.`);
+    throw new Error(`Every row or column in ${address} is hidden or filtered out, so there is nothing to chart.`);
   }
   const numberFormat = range.numberFormat as unknown[][] | undefined;
   const text = range.text as unknown[][] | undefined;
@@ -166,12 +182,37 @@ async function readSelection(context: Excel.RequestContext): Promise<SelectedRan
     values: kept,
     numberFormat: numberFormat && keepVisible(numberFormat, keepRow, keepCol),
     text: text && keepVisible(text, keepRow, keepCol),
-    address: range.address,
+    address,
     date1904: isDate1904(jan2000?.value),
     hiddenRows: keepRow.filter((k) => !k).length,
     hiddenCols: keepCol.filter((k) => !k).length,
     hiddenKnown: modern,
+    clip: clipped.clip,
   };
+}
+
+/**
+ * CUT A SELECTION TO WHAT A CHART HOLDS BEFORE ANY CELL IS READ.
+ *
+ * The first row and the first column are labels, so the engine's limits are MAX_SERIES + 1 rows by
+ * MAX_CATEGORIES + 1 columns (the other way round when the sheet is transposed). A selection past
+ * that used to be loaded whole — values, formats and text, three matrices — and run through
+ * `cellText`, `sheetToData` and `JSON.stringify` before `overLimits` said the rest was ignored: a
+ * 2000 x 1000 selection cost seconds and a 36 MB config. The count of rows and columns is cheap to
+ * ask of the host, so the cells are only asked for inside the top-left window.
+ *
+ * Returns the range to read, and — when it was cut — the original and the read sizes for the note.
+ * A host that does not report the counts is read whole, as before.
+ */
+function clipRange(range: Excel.Range, transpose: boolean): { range: Excel.Range; clip?: SelectedRange["clip"] } {
+  const rows = range.rowCount;
+  const cols = range.columnCount;
+  if (typeof rows !== "number" || typeof cols !== "number") return { range };
+  const readRows = Math.min(rows, (transpose ? MAX_CATEGORIES : MAX_SERIES) + 1);
+  const readCols = Math.min(cols, (transpose ? MAX_SERIES : MAX_CATEGORIES) + 1);
+  if (readRows === rows && readCols === cols) return { range };
+  const window = range.getCell(0, 0).getBoundingRect(range.getCell(readRows - 1, readCols - 1));
+  return { range: window, clip: { rows, cols, readRows, readCols } };
 }
 
 /** What the note says about the rows and columns the selection did not bring in. */
@@ -188,7 +229,12 @@ function leftOut(sel: SelectedRange): string {
  * What the note says when the table is bigger than a chart holds. The config carries all of it and the
  * pane keeps the first 256 series and 4096 categories, as it always did, but the rest went without a word.
  */
-function overLimits(data: ChartConfig["data"]): string {
+function overLimits(data: ChartConfig["data"], clip?: SelectedRange["clip"]): string {
+  // Only the top-left corner was read (see `clipRange`), so `data` is already within the limits and its
+  // own size would say nothing about the selection: report the selection's.
+  if (clip) {
+    return ` Read only the first ${clip.readRows} of ${clip.rows} rows and the first ${clip.readCols} of ${clip.cols} columns of the selection; a chart holds at most ${MAX_SERIES} series and ${MAX_CATEGORIES} categories (the first row and column are the labels).`;
+  }
   const S = data.series.length;
   const C = data.categories.length;
   if (S <= MAX_SERIES && C <= MAX_CATEGORIES) return "";
@@ -202,15 +248,16 @@ async function generate() {
   ($("output") as HTMLTextAreaElement).value = "";
   try {
     await Excel.run(async (context) => {
-      const sel = await readSelection(context);
+      const transpose = ($("transpose") as HTMLInputElement | null)?.checked ?? false;
+      const sel = await readSelection(context, transpose);
       const cfg = rangeToConfig(
         sel,
         ($("kind") as HTMLSelectElement).value as ChartKind,
         ($("title") as HTMLInputElement).value,
-        ($("transpose") as HTMLInputElement | null)?.checked ?? false,
+        transpose,
       );
       ($("output") as HTMLTextAreaElement).value = JSON.stringify(cfg, null, 2);
-      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${overLimits(cfg.data)} Paste into SSF Charts → Automation → Import.`;
+      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${overLimits(cfg.data, sel.clip)} Paste into SSF Charts → Automation → Import.`;
     });
   } catch (err) {
     note.textContent = `Failed: ${err instanceof Error ? err.message : String(err)}`;

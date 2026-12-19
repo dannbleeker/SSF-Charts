@@ -104,6 +104,16 @@ const AUDITED: Record<string, string | null> = {
   "Range.getUsedRange": "1.1",
   "Range.getRow": "1.1",
   "Range.getColumn": "1.1",
+  /**
+   * The size of the selection and the corner window cut from it, so a selection past what a chart
+   * holds is never loaded whole. All ExcelApi 1.1 (`rowCount`, `columnCount`, `getCell`; and
+   * `getBoundingRect`, called on the cell `getCell` returns, which the `range.` sweep below cannot see,
+   * so it is not listed) — `getResizedRange`, the obvious method, is 1.3 and is not used.
+   */
+  "Range.rowCount": "1.1",
+  "Range.columnCount": "1.1",
+  "Range.getCell": "1.1",
+  "Excel.Range": null,
   "Excel.RequestContext": null,
 };
 
