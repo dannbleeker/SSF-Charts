@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { authoredDecimals, formatNumber, formatPercent, resolveFormat, segmentLabel } from "../format";
+import { authoredDecimals, formatNumber, formatPercent, resolveFormat, segmentLabel, shareDecimals } from "../format";
 import { seriesColor } from "../style";
 import {
   printsOnTitle,
@@ -350,7 +350,9 @@ function categoryNameNodes(
   const fs = style.fontSize;
   const nodes: SceneNode[] = [];
   const catLabels = data.categories.map((cat, c) =>
-    units ? cat : `${cat} (${formatPercent(extents[c] / grand, 0, false, cfg.numberFormat?.locale)})`,
+    units
+      ? cat
+      : `${cat} (${formatPercent(extents[c] / grand, shareDecimals(extents[c] / grand), false, cfg.numberFormat?.locale)})`,
   );
   // A Mekko's category label sits under its own COLUMN and is as wide as it
   // needs to be, so a label wider than its column overflows the box

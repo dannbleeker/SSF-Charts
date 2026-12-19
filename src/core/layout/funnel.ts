@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { authoredDecimals, formatPercent, resolveFormat, segmentLabel } from "../format";
+import { authoredDecimals, formatPercent, resolveFormat, segmentLabel, shareDecimals } from "../format";
 import { MIN_LABEL_FS, bandFontSize, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
@@ -225,7 +225,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
         y: y - gap,
         w: 80,
         h: gap,
-        text: `${marker}${formatPercent(v / values[c - 1], 1, false, cfg.numberFormat?.locale)}`,
+        text: `${marker}${formatPercent(v / values[c - 1], shareDecimals(v / values[c - 1], 1), false, cfg.numberFormat?.locale)}`,
         // Off the row font, not the chart font: the conversion rate is muted
         // secondary text and must stay SMALLER than the stage names beside it.
         // Shrinking only the names inverted that — at a 28pt font the names

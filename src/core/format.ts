@@ -431,7 +431,15 @@ export function segmentLabel(
         case "percent":
           return ctx.fraction == null
             ? null
-            : formatPercent(ctx.fraction, ctx.percentDecimals ?? 0, false, ctx.fmt.locale);
+            : formatPercent(
+                ctx.fraction,
+                // The one place every layout's share label passes through: a drawn part never
+                // reads "0%" whatever the caller passed (funnel, waterfall, butterfly, mekko,
+                // column 100% all forwarded the bare authored count).
+                shareDecimals(Math.abs(ctx.fraction), ctx.percentDecimals ?? 0),
+                false,
+                ctx.fmt.locale,
+              );
         case "series":
           return ctx.series;
         case "category":
