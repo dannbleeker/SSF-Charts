@@ -897,8 +897,11 @@ function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
   const s = s0 != null && e0 != null ? Math.min(s0, e0) : s0;
   const e = s0 != null && e0 != null ? Math.max(s0, e0) : e0;
   // Baseline ghost bar (the original plan), thin, beneath the actual bar.
-  const bs = rows.baseStarts[c];
-  const be = rows.baseEnds[c];
+  // Read in the order the two dates run, as the actual bar is just above.
+  const bs0 = rows.baseStarts[c];
+  const be0 = rows.baseEnds[c];
+  const bs = bs0 != null && be0 != null ? Math.min(bs0, be0) : bs0;
+  const be = bs0 != null && be0 != null ? Math.max(bs0, be0) : be0;
   if (bs != null && be != null && be > bs) {
     nodes.push({
       kind: "rect",
