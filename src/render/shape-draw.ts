@@ -1,7 +1,7 @@
 /**
  * Adding one scene node to a slide as an Office shape, and updating one in place.
  */
-import type { PolygonNode, SceneNode, TextNode, WedgeNode } from "../core/scene";
+import { labelLines, type PolygonNode, type SceneNode, type TextNode, type WedgeNode } from "../core/scene";
 import { arrowheadBox, dashKind, polar, symbolPreset, wedgeFanChord, wedgeFanSteps } from "../core/geometry";
 import { alphaOf, isNamedColor, toHex6 } from "../core/color";
 import type { NodeChange } from "../core/scene-diff";
@@ -391,7 +391,7 @@ export function applyNodeInPlace(
   // write with no counterpart in the adder's body — and it is the whole point
   // of the fast path: a retitle changes one node, and this is the line that
   // applies it.
-  if (wants("text")) tf.textRange.text = n.text;
+  if (wants("text")) tf.textRange.text = hostText(n.text);
   // `verticalAlignment` sits in this try with the frame constants because they
   // share a host, not because they share a cause — so it is written when
   // EITHER its own group or the geometry changed, and the constants ride along.
@@ -593,6 +593,16 @@ export function addNode(
   }
 }
 
+/**
+ * A label's text as the host should receive it: its lines, one plain line feed
+ * between them. The SVG and pptx sinks split at every spelling of a break
+ * (`labelLines`: CR LF, VT, FF, NEL, LS, PS) and the layout sized the box for
+ * that count; the raw text let PowerPoint count the breaks its own way.
+ */
+function hostText(text: unknown): string {
+  return labelLines(text).join("\n");
+}
+
 function addText(
   shapes: PowerPoint.ShapeCollection,
   n: TextNode,
@@ -600,7 +610,7 @@ function addText(
   dy: number,
   opts: InsertOptions,
 ): PowerPoint.Shape {
-  const shape = shapes.addTextBox(n.text, {
+  const shape = shapes.addTextBox(hostText(n.text), {
     left: dx + n.x,
     top: dy + n.y,
     width: Math.max(4, n.w),
