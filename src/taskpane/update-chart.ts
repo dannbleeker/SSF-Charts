@@ -1,6 +1,6 @@
 import { buildPaneScene } from "./guarded-build";
 import { insertOutcomeSentence } from "../core/insert-cost";
-import type { Scene } from "../core/scene";
+import { estimateOfficeShapes, type Scene } from "../core/scene";
 import type { ChartConfig } from "../core/types";
 import { buildDeckBase64 } from "../render/pptx-deck";
 import {
@@ -166,6 +166,12 @@ export async function updateChartOnSlide(
 ): Promise<void> {
   const scene = buildPaneScene(cfg);
   const { png, warn } = await chartPicture(cfg, scene);
+  // No marks to draw (all-zero or empty values) and no picture to put in their place: the redraw would delete the
+  // chart and leave the slide empty, then blame PowerPoint for the missing settings. Leave the chart as it is.
+  if (estimateOfficeShapes(scene) === 0 && !png) {
+    note("Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.", "err");
+    return;
+  }
   // Adopt the target the update hands back. Every shape was replaced, so the
   // one we just used is dead: keeping it made the SECOND update resolve a
   // shape id that no longer existed, get filtered out as "the user deleted

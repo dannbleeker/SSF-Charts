@@ -192,7 +192,7 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
     setbacks.push(
       t("{n} slide(s) added for a skipped chart may be empty or half-drawn — delete them if so.", { n: r.stranded }),
     );
-  if (r.empty) setbacks.push(t("Nothing was drawn for {n} chart(s) — they have no data.", { n: r.empty }));
+  if (r.empty) setbacks.push(t("Nothing was drawn for {n} chart(s) — they have no values to draw.", { n: r.empty }));
   if (r.uneditable)
     setbacks.push(
       t(

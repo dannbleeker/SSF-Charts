@@ -69,6 +69,16 @@ async function refusedAsNative(target: EditTarget): Promise<boolean> {
   return native;
 }
 
+/**
+ * Say so and return true when the rebuilt chart has no marks (a pie or treemap whose values are all zero or null).
+ * The redraw would delete the picture and leave the slide empty, then blame PowerPoint for the missing settings.
+ */
+function refusedAsEmpty(shapes: number): boolean {
+  if (shapes > 0) return false;
+  note("Nothing to explode — the chart has no values to draw.", "err");
+  return true;
+}
+
 async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // The pane as it is NOW, before the first await: what the closing step compares
   // against to tell an edit typed while this ran from a pane that simply stayed put.
@@ -131,6 +141,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     return;
   }
   const shapes = estimateOfficeShapes(scene);
+  if (refusedAsEmpty(shapes)) return;
   if (
     wantsAutoPicture(shapes, {
       web: isWebHost(),

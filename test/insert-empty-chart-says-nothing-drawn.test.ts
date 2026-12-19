@@ -23,7 +23,7 @@ const settle = async () => {
 const live = (slide: { created: { deleted?: boolean }[] }) => slide.created.filter((s) => !s.deleted).length;
 
 describe("an insert that draws nothing", () => {
-  it("Insert says 'Nothing was drawn — the chart has no data.' in the error colour", async () => {
+  it("Insert says 'Nothing was drawn — the chart has no values to draw.' in the error colour", async () => {
     const slides = [makeSlide("s1")];
     const ctx: any = installHost(slides);
     await bootPane();
@@ -32,7 +32,7 @@ describe("an insert that draws nothing", () => {
     $("insert").click();
     await settle();
     expect(live(slides[0]), "precondition: nothing was drawn").toBe(0);
-    expect($("host-note").textContent).toBe("Nothing was drawn — the chart has no data.");
+    expect($("host-note").textContent).toBe("Nothing was drawn — the chart has no values to draw.");
     expect($("host-note").className).toContain("status-err");
   }, 60000);
 
@@ -42,7 +42,7 @@ describe("an insert that draws nothing", () => {
     ($("json-io") as HTMLTextAreaElement).value = JSON.stringify([EMPTY_PIE]);
     $("json-insert-batch").click();
     await settle();
-    expect($("host-note").textContent).toContain("Nothing was drawn for 1 chart(s) — they have no data.");
+    expect($("host-note").textContent).toContain("Nothing was drawn for 1 chart(s) — they have no values to draw.");
     expect($("host-note").textContent).not.toMatch(/would not save/);
   }, 60000);
 

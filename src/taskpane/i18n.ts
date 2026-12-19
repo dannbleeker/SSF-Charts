@@ -265,8 +265,12 @@ export const EN = {
   "Building a slide for it…": "Building a slide for it…",
   "Rebuilding that slide…": "Rebuilding that slide…",
   "That chart is already native shapes.": "That chart is already native shapes.",
-  "Nothing was drawn for {n} chart(s) — they have no data.": "Nothing was drawn for {n} chart(s) — they have no data.",
-  "Nothing was drawn — the chart has no data.": "Nothing was drawn — the chart has no data.",
+  "Nothing to explode — the chart has no values to draw.": "Nothing to explode — the chart has no values to draw.",
+  "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.":
+    "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.",
+  "Nothing was drawn for {n} chart(s) — they have no values to draw.":
+    "Nothing was drawn for {n} chart(s) — they have no values to draw.",
+  "Nothing was drawn — the chart has no values to draw.": "Nothing was drawn — the chart has no values to draw.",
   "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).":
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
   "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).":
