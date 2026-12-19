@@ -1,5 +1,6 @@
 import { showBreaks } from "./line-breaks";
-import { buildChart, clampDim, DEFAULT_SIZE } from "../core/chart";
+import { clampDim, DEFAULT_SIZE } from "../core/chart";
+import { buildPaneScene } from "./guarded-build";
 import { CHART_KINDS, sampleConfig } from "../core/samples";
 import type { ChartConfig, ChartKind } from "../core/types";
 import type { EditTarget } from "../render/powerpoint";
@@ -122,7 +123,7 @@ function thumbnailSvg(kind: ChartKind): string {
     style: { fontSize: 4 },
   };
   try {
-    return sceneToSvg(buildChart(cfg));
+    return sceneToSvg(buildPaneScene(cfg));
   } catch {
     return "";
   }

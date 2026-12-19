@@ -1,4 +1,5 @@
-import { buildChart, DEFAULT_SIZE } from "../core/chart";
+import { DEFAULT_SIZE } from "../core/chart";
+import { buildPaneScene } from "./guarded-build";
 import { estimateOfficeShapes } from "../core/scene";
 import { insertOutcomeSentence, worthOwnSlide } from "../core/insert-cost";
 import { CHART_KINDS, sampleConfig } from "../core/samples";
@@ -203,7 +204,7 @@ async function runInsert(asNew: boolean, updating = false) {
     ({ at, occupied } = await placeOnCurrentSlide(cfg));
   }
   cfg = { ...cfg, width: at.width, height: at.height };
-  const scene = buildChart(cfg);
+  const scene = buildPaneScene(cfg);
   /**
    * THE SLOW-INSERT OFFER. Adding to a loaded slide costs several times what
    * the same chart costs on an empty one, and nothing used to say so — the pane

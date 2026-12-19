@@ -1,6 +1,7 @@
-import { buildChart } from "../core/chart";
+import { buildPaneScene } from "./guarded-build";
 import { PALETTES } from "../core/style";
 import type { ChartConfig } from "../core/types";
+import { SCENE_TOO_LARGE, SceneTooLargeError } from "../render/scene-limit";
 import { sceneToSvg } from "../render/svg";
 import { autoUpdateArmed, maybeAutoUpdate } from "./auto-update";
 import { editMade } from "./status";
@@ -121,7 +122,7 @@ export function drawPreview() {
     // brought level in the one place every such change passes through.
     syncSeriesSwatches();
     const cfg = currentConfig();
-    const scene = buildChart(cfg);
+    const scene = buildPaneScene(cfg);
     preview.innerHTML = sceneToSvg(scene, { background: canvasColor(cfg) });
   } catch (err) {
     // textContent, not innerHTML: the error message can carry config-derived
@@ -129,7 +130,10 @@ export function drawPreview() {
     preview.replaceChildren();
     const p = document.createElement("p");
     p.className = "hint";
-    p.textContent = t("Could not render: {error}", { error: err instanceof Error ? err.message : String(err) });
+    p.textContent =
+      err instanceof SceneTooLargeError
+        ? t(SCENE_TOO_LARGE)
+        : t("Could not render: {error}", { error: err instanceof Error ? err.message : String(err) });
     preview.appendChild(p);
   }
 }

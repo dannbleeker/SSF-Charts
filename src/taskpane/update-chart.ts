@@ -1,4 +1,4 @@
-import { buildChart } from "../core/chart";
+import { buildPaneScene } from "./guarded-build";
 import { insertOutcomeSentence } from "../core/insert-cost";
 import type { Scene } from "../core/scene";
 import type { ChartConfig } from "../core/types";
@@ -166,7 +166,7 @@ export async function updateChartOnSlide(
   began: EditTarget,
   sizeAtStart: { width: number; height: number },
 ): Promise<void> {
-  const scene = buildChart(cfg);
+  const scene = buildPaneScene(cfg);
   const { png, warn } = await chartPicture(cfg, scene);
   // Adopt the target the update hands back. Every shape was replaced, so the
   // one we just used is dead: keeping it made the SECOND update resolve a

@@ -1,4 +1,5 @@
-import { buildChart, DEFAULT_SIZE } from "../core/chart";
+import { DEFAULT_SIZE } from "../core/chart";
+import { buildPaneScene } from "./guarded-build";
 import type { ChartConfig } from "../core/types";
 import { sceneToSvg } from "../render/svg";
 import { applyConfig } from "./apply-config";
@@ -68,7 +69,7 @@ export function refusedShape(parsed: unknown, one: unknown): boolean {
 export function wireExportIo(): void {
   $("download").addEventListener("click", () => {
     const cfg = currentConfig();
-    const svg = sceneToSvg(buildChart(cfg), { background: canvasColor(cfg) });
+    const svg = sceneToSvg(buildPaneScene(cfg), { background: canvasColor(cfg) });
     const blob = new Blob([svg], { type: "image/svg+xml" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -87,7 +88,7 @@ export function wireExportIo(): void {
    */
   $("download-png").addEventListener("click", () => {
     const cfg = currentConfig();
-    const scene = buildChart(cfg);
+    const scene = buildPaneScene(cfg);
     const svg = sceneToSvg(scene, { background: canvasColor(cfg) });
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     const img = new Image();

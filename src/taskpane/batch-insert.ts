@@ -1,4 +1,5 @@
-import { buildChart, clampDim, DEFAULT_SIZE } from "../core/chart";
+import { clampDim, DEFAULT_SIZE } from "../core/chart";
+import { buildPaneScene } from "./guarded-build";
 import { placeChart } from "../core/placement";
 import { trace } from "../core/trace";
 import type { ChartConfig } from "../core/types";
@@ -106,7 +107,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       };
       let at: Placed = placeChart([], size, INSERT_ORIGIN, INSERT_ORIGIN, slide);
       let cfg: ChartConfig = { ...requested, width: at.width, height: at.height };
-      let scene = buildChart(cfg);
+      let scene = buildPaneScene(cfg);
       let pic = await chartPicture(cfg, scene);
       const slideId = (await addSlideForChart()) ?? undefined;
       slideAdded = !!slideId;
@@ -114,7 +115,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
         at = (await placeOnCurrentSlide(requested)).at;
         if (at.width !== cfg.width || at.height !== cfg.height) {
           cfg = { ...requested, width: at.width, height: at.height };
-          scene = buildChart(cfg);
+          scene = buildPaneScene(cfg);
           pic = await chartPicture(cfg, scene);
         }
       }
