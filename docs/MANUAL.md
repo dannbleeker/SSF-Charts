@@ -68,7 +68,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    gap, and is never taken for a date unless it is spelled like one (see
    *Dates* below). A line break inside a pasted cell (Alt+Enter in Excel) shows as `↵` in
    the grid and stays a line break in the label; delete the `↵` to remove it.
-   Copying or cutting a grid cell with such a break puts it on the clipboard as one quoted cell (Excel's own
+   Copying or cutting a grid cell with such a break, a tab or a double quote puts it on the clipboard as one quoted cell (Excel's own
    way), which pastes back as one cell with its break, in the grid or in a text box; the title, axis-title, suffix
    and footnote boxes copy the bare text with its real line break, never the `↵`. Pasting text with line breaks
    into one of those single-line boxes shows each as `↵`.

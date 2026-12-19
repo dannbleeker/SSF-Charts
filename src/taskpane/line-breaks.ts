@@ -63,7 +63,8 @@ export const quoteCell = (text: string): string => `"${text.replace(/"/g, '""')}
 
 /**
  * The reverse, for a pasted text that is exactly one quoted cell (one trailing terminator allowed) holding a line
- * break or a tab; null for anything else. Narrow on purpose: `"Hello"` pasted into a title keeps its quotes.
+ * break, a tab or a doubled quote; null for anything else. Narrow on purpose: `"Hello"` pasted into a title keeps its
+ * quotes, while `"""Hello"""` (what a grid cell holding `"Hello"` copies as) is the cell `"Hello"`.
  */
 export function unquoteCell(text: string): string | null {
   const body = text.replace(/\r\n$|[\r\n]$/, "");
@@ -73,7 +74,7 @@ export function unquoteCell(text: string): string | null {
   const quoted = body.slice(1, -1).replace(/""/g, "");
   if (quoted.includes('"')) return null;
   const inner = body.slice(1, -1).replace(/""/g, '"');
-  return /[\r\n\t]/.test(inner) ? inner.replace(/\r\n|\r/g, "\n") : null;
+  return /["\r\n\t]/.test(inner) ? inner.replace(/\r\n|\r/g, "\n") : null;
 }
 
 /**
@@ -91,7 +92,7 @@ export function unquoteCell(text: string): string | null {
  * the first: their paste has a handler of its own (a block of cells, a European number).
  *
  * A GRID CELL TRAVELS AS A CELL (`asCell`). Excel's own convention for a cell that holds a break or a tab is to
- * wrap it in quotes, with inner quotes doubled, and the grid's paste already reads that back as ONE cell. The
+ * wrap it in quotes, with inner quotes doubled (it does so for a cell holding a double quote, too), and the grid's paste already reads that back as ONE cell. The
  * bare "Revenue\n(EURm)" this used to write came back as two rows. The single-line boxes copy bare text: it is
  * a title or a footnote, headed for Word or a slide, where the quotes would show.
  */
@@ -101,7 +102,8 @@ export function wireBreakCopy(el: HTMLInputElement, asCell = false): void {
     const to = el.selectionEnd ?? 0;
     if (!e.clipboardData) return;
     let text = shownSelectionText(el.value, from, to);
-    const quote = asCell && /[\r\n\t]/.test(text);
+    // Excel's own rule: a double quote, a break or a tab means the cell is wrapped.
+    const quote = asCell && /["\r\n\t]/.test(text);
     // A selection with no stand-in (and nothing to quote) is left to the browser.
     if (!quote && !HAS_STAND_IN.test(el.value.slice(from, to))) return;
     if (quote) text = quoteCell(text);
