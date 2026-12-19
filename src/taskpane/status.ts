@@ -80,6 +80,36 @@ export function showStop(on: boolean) {
 export let settledNotes = 0;
 
 /**
+ * WHAT THE NOTE SAYS, AND WHETHER IT SPEAKS ABOUT THE INPUT RATHER THAN THE PANE.
+ *
+ * A note is a statement with a premise, and the premise can stop holding while
+ * the words stay on screen: "Chart loaded - edits will update it in place" after
+ * a chart-type pick has dropped the target, or a red "Invalid JSON" after the
+ * person has gone on to edit something else. `dropNote` takes away a note whose
+ * premise just ended; `noteUntilEdit` posts one that ends at the next edit.
+ */
+/** The note a successful "Edit selected chart" posts; it holds only while the pane keeps that chart's target. */
+export const CHART_LOADED_NOTE = "Chart loaded — edits will update it in place.";
+let shownText = "";
+let clearOnEdit = false;
+
+/** Clear the note if it is showing exactly this (English source) text. */
+export function dropNote(text: string): void {
+  if (shownText === text) note("");
+}
+
+/** A note about something the person typed, which is no longer true once they edit anything. */
+export function noteUntilEdit(text: string, status: "ok" | "err", params?: Record<string, string | number>): void {
+  note(text, status, params);
+  clearOnEdit = true;
+}
+
+/** An edit was made: clear the note that was only about what came before it. */
+export function editMade(): void {
+  if (clearOnEdit) note("");
+}
+
+/**
  * Write the host note together with its status colour. The colour is a
  * parameter rather than an afterthought because only guard() used to set it,
  * so every other message inherited whatever the previous action left behind —
@@ -90,6 +120,8 @@ export function note(
   status: "ok" | "err" | "busy" | "none" = "none",
   params?: Record<string, string | number>,
 ) {
+  shownText = text;
+  clearOnEdit = false;
   /**
    * THE STRIP OPENS FIRST, AND THE ORDER IS THE WHOLE POINT.
    *

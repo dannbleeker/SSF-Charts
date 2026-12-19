@@ -3,6 +3,7 @@ import { PALETTES } from "../core/style";
 import type { ChartConfig } from "../core/types";
 import { sceneToSvg } from "../render/svg";
 import { autoUpdateArmed, maybeAutoUpdate } from "./auto-update";
+import { editMade } from "./status";
 import { $, preview, optionsHost } from "./dom";
 import { endColourPick, recordColourPick } from "./history";
 import { localizeTree, t } from "./i18n";
@@ -149,6 +150,7 @@ function renderPreviewNow() {
 let renderTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function renderPreview() {
+  editMade();
   clearTimeout(renderTimer);
   // Undefined again once it has fired, so a pending render can be asked about:
   // see `autoUpdateOnItsWay`.

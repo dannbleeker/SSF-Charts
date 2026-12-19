@@ -6,7 +6,7 @@ import { $ } from "./dom";
 import { currentConfig } from "./pane-state";
 import { canvasColor } from "./preview";
 import { rasterSize } from "./raster-size";
-import { note } from "./status";
+import { note, noteUntilEdit } from "./status";
 
 /**
  * Getting a chart out of the pane and a config into it without PowerPoint:
@@ -123,7 +123,7 @@ export function wireExportIo(): void {
     try {
       parsed = JSON.parse(($("json-io") as HTMLTextAreaElement).value);
     } catch (err) {
-      note("Invalid JSON: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
+      noteUntilEdit("Invalid JSON: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
       return;
     }
     try {
@@ -134,7 +134,7 @@ export function wireExportIo(): void {
       else note("Chart config loaded.", "ok");
     } catch (err) {
       // The JSON parsed; the chart it describes is not one this pane can open.
-      note("That is valid JSON, but not a chart this pane can open: {error}", "err", {
+      noteUntilEdit("That is valid JSON, but not a chart this pane can open: {error}", "err", {
         error: err instanceof Error ? err.message : String(err),
       });
     }

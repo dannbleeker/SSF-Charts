@@ -11,6 +11,7 @@ import { localizeTree } from "./i18n";
 import { renderOptions } from "./options-panel";
 import { newChartPicturePref, state, stateFromConfig } from "./pane-state";
 import { cancelPendingRender, drawPreview, renderActionState, renderPreview } from "./preview";
+import { CHART_LOADED_NOTE, dropNote } from "./status";
 import { setSheet } from "./sheet-history";
 
 /**
@@ -37,6 +38,8 @@ import { setSheet } from "./sheet-history";
 export function applyConfig(cfg: ChartConfig, editTarget: EditTarget | null, fresh = false) {
   Object.assign(state, stateFromConfig(cfg), { editTarget });
   if (fresh && cfg.render == null) state.renderImage = newChartPicturePref();
+  // A chart the pane holds no target for is not one "edits will update in place".
+  if (!editTarget) dropNote(CHART_LOADED_NOTE);
   setSheet(state.sheet);
   const titleField = document.getElementById("chart-title") as HTMLInputElement | null;
   if (titleField) titleField.value = showBreaks(state.title);

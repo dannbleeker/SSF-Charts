@@ -3,7 +3,7 @@ import { loadChartFromSelection } from "../render/powerpoint";
 import { applyConfig } from "./apply-config";
 import { $ } from "./dom";
 import { currentConfig } from "./pane-state";
-import { note } from "./status";
+import { CHART_LOADED_NOTE, note } from "./status";
 import { t } from "./i18n";
 
 /**
@@ -43,7 +43,7 @@ export async function doLoadSelection() {
     return;
   }
   lastLoad = { seq: lastLoad.seq + 1, fingerprint: paneFingerprint() };
-  note("Chart loaded — edits will update it in place.", "ok");
+  note(CHART_LOADED_NOTE, "ok");
   // The banner offers to load the selected chart; once it is loaded the offer
   // is stale. Hiding it here rather than in the banner's own click handler
   // covers the other way in — the "Edit selected chart" button.
