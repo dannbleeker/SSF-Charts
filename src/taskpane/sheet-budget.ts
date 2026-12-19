@@ -2,7 +2,7 @@ import type { ChartData } from "../core/types";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 
 /**
- * HOW MANY CELLS THE DATASHEET MOUNTS.
+ * HOW MANY CELLS THE DATASHEET MOUNTS, AND WHY THAT IS NOT HOW MUCH DATA A CHART HOLDS.
  *
  * The grid is one <input> with five listeners per cell. The engine's own limits (256 series by 4096 categories)
  * allow a million of them, which no pane can mount, and a config, a share link, a deck's tag or a pasted block is
@@ -10,9 +10,17 @@ import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
  * 128 x 1024 paste 131,072 in 10 s, and 256 x 4096 ran out of memory. Measured in jsdom the grid costs about 75 ms
  * per thousand cells.
  *
- * 20,000 renders in under two seconds and still holds 4 series of the full 4096 categories, or 50 series of 400:
- * a sheet somebody types, as against a table somebody generated. What a config or a paste carries beyond it is
- * cut and SAID (see the notes below); the chart draws only what the sheet holds, so nothing drawn goes missing.
+ * So MAX_SHEET_CELLS bounds what the GRID MOUNTS: a window onto the top-left of the sheet (its first series and
+ * categories). It is NOT a limit on the chart. The pane keeps the whole sheet, up to the engine's 256 x 4096 (a
+ * config past those is cut to them, and said), and the preview, Update, the JSON export, undo and every edit to
+ * the title, the options or the colours work on all of it. 12 series x 2000 categories is 24,000 cells: the grid
+ * shows 8 series of it and the chart still draws, and writes back, all 12. A cell edit in the window lands on the
+ * same row and column of the whole sheet.
+ *
+ * 20,000 renders in under two seconds and still holds 4 series of the full 4096 categories, or 50 series of 400.
+ * An edit that would reshape what the window cannot show is refused, never done to part of the data: + Row,
+ * + Column and Transpose say so (`windowRefusal`); a paste goes in as far as the sheet already extends;
+ * - Row and - Column act on the whole sheet, which is how a sheet is reduced until it fits.
  */
 export const MAX_SHEET_CELLS = 20_000;
 
@@ -27,15 +35,68 @@ export function fitCellCount(rows: number, cols: number): { rows: number; cols: 
     : { rows: Math.max(2, Math.floor(MAX_SHEET_CELLS / cols)), cols };
 }
 
+/** The part of a sheet the grid mounts (`rows` x `cols`, from the top-left cell) and the whole it is a part of. */
+export interface SheetWindow {
+  rows: number;
+  cols: number;
+  allRows: number;
+  allCols: number;
+}
+
+/** The window onto a sheet of `allRows` x `allCols` cells, or null when the grid can mount all of it. */
+export function windowOf(allRows: number, allCols: number): SheetWindow | null {
+  const fit = fitCellCount(allRows, allCols);
+  const rows = Math.min(fit.rows, allRows);
+  const cols = Math.min(fit.cols, allCols);
+  return rows >= allRows && cols >= allCols ? null : { rows, cols, allRows, allCols };
+}
+
+/** The window onto `cells`, or null when the grid mounts all of them. */
+export function sheetWindow(cells: string[][]): SheetWindow | null {
+  return windowOf(
+    cells.length,
+    cells.reduce((w, r) => Math.max(w, r.length), 0),
+  );
+}
+
+/** What the person is told about a window: its extent in series and categories (the sheet's rows and columns below the header). */
+function windowParams(w: SheetWindow): Record<string, number> {
+  return {
+    shownSeries: Math.max(0, w.rows - 1),
+    shownCategories: Math.max(0, w.cols - 1),
+    series: Math.max(0, w.allRows - 1),
+    categories: Math.max(0, w.allCols - 1),
+  };
+}
+
+/** The note for a sheet the grid shows only a window of: the chart still holds, draws and writes all of it. */
+export function windowNote(w: SheetWindow): SheetNote {
+  return [
+    "The sheet shows the first {shownSeries} series and {shownCategories} categories of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.",
+    windowParams(w),
+  ];
+}
+
+/** The note for + Row, + Column or Transpose on a windowed sheet, or null when the sheet is shown whole. Nothing is changed. */
+export function windowRefusal(cells: string[][]): SheetNote | null {
+  const w = sheetWindow(cells);
+  if (!w) return null;
+  const p = windowParams(w);
+  return [
+    "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.",
+    { series: p.series, categories: p.categories },
+  ];
+}
+
 interface Extent {
   series: number;
   categories: number;
 }
 
-/** The note for a sheet cut to what the grid mounts: what was kept, of what there was, and what the limits are. */
+/** The note for a config cut to the engine's limits: what was kept, of what there was, and what the limits are. */
 function clipNote(was: Extent, kept: Extent): SheetNote {
   return [
-    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; the datasheet holds at most {maxSeries} series, {maxCategories} categories and {maxCells} cells, so the rest was left out.",
+    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.",
     {
       series: kept.series,
       categories: kept.categories,
@@ -43,36 +104,44 @@ function clipNote(was: Extent, kept: Extent): SheetNote {
       wasCategories: was.categories,
       maxSeries: MAX_SERIES,
       maxCategories: MAX_CATEGORIES,
-      maxCells: MAX_SHEET_CELLS,
     },
   ];
 }
 
-/** How many series and categories of `data` the sheet can hold, or null when all of it fits. */
-function dataClip(data: ChartData): { was: Extent; kept: Extent } | null {
+/** Both at once: a config past the engine's limits, whose first part is itself more than the grid mounts. */
+function clipWindowNote(was: Extent, kept: Extent, w: SheetWindow): SheetNote {
+  const [, clip] = clipNote(was, kept);
+  const { shownSeries, shownCategories } = windowParams(w);
+  return [
+    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} categories of those; the chart keeps all of them, and Update writes all of them.",
+    { ...clip, shownSeries, shownCategories },
+  ];
+}
+
+/** What of `data` the engine holds (never more than MAX_SERIES x MAX_CATEGORIES), and the sheet rows beyond the series. */
+function dataExtent(data: ChartData): { was: Extent; kept: Extent; extra: number } | null {
   if (!Array.isArray(data.series) || !Array.isArray(data.categories)) return null;
   const was = { series: data.series.length, categories: data.categories.length };
-  const extra = (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0);
-  const fit = fitCellCount(Math.min(was.series, MAX_SERIES) + 1 + extra, Math.min(was.categories, MAX_CATEGORIES) + 1);
-  const kept = { series: Math.max(0, fit.rows - 1 - extra), categories: fit.cols - 1 };
-  return kept.series >= was.series && kept.categories >= was.categories ? null : { was, kept };
+  const kept = { series: Math.min(was.series, MAX_SERIES), categories: Math.min(was.categories, MAX_CATEGORIES) };
+  return { was, kept, extra: (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0) };
 }
 
 /**
- * `data` cut to what a datasheet mounts: at most MAX_SERIES series, MAX_CATEGORIES categories and MAX_SHEET_CELLS
- * cells. Only those are ever drawn. Returns `data` itself when nothing is cut.
+ * `data` cut to what a chart holds: at most MAX_SERIES series and MAX_CATEGORIES categories. NOT to what the grid
+ * mounts: a chart of 12 x 2000 is whole in the pane, and the grid shows a window of it. Returns `data` itself when
+ * nothing is cut.
  */
 export function clipChartData(data: ChartData): ChartData {
-  const clip = dataClip(data);
-  if (!clip) return data;
-  const n = clip.kept.categories;
+  const e = dataExtent(data);
+  if (!e || (e.kept.series >= e.was.series && e.kept.categories >= e.was.categories)) return data;
+  const n = e.kept.categories;
   const head = <T>(list: T[] | undefined): T[] | undefined =>
     Array.isArray(list) && list.length > n ? list.slice(0, n) : list;
   const out: ChartData = {
     ...data,
     categories: data.categories.slice(0, n),
     series: data.series
-      .slice(0, clip.kept.series)
+      .slice(0, e.kept.series)
       .map((s) => (Array.isArray(s?.values) ? { ...s, values: head(s.values)! } : s)),
   };
   if (data.hundredPercent) out.hundredPercent = head(data.hundredPercent);
@@ -80,29 +149,23 @@ export function clipChartData(data: ChartData): ChartData {
   return out;
 }
 
-/** The note for a config `clipChartData` cuts, or null when all of it fits: what `applyConfig` tells the person. */
-export function chartClipNote(data: ChartData): SheetNote | null {
-  const clip = dataClip(data);
-  return clip && clipNote(clip.was, clip.kept);
-}
-
 /**
- * Cut `cells` in place to MAX_SHEET_CELLS and return the note for what went, or null. The grid's own last line:
- * whatever handed it a sheet (an undo, a template, a path nobody thought of), it mounts a bounded one.
+ * The note for a config the pane opens with something to say, or null: it was cut to the engine's limits (the rest
+ * is gone, and the note says so), or the grid shows only a window of it (nothing is gone, and the note says that).
  */
-export function clipCellsInPlace(cells: string[][]): SheetNote | null {
-  const width = cells.reduce((w, r) => Math.max(w, r.length), 0);
-  const fit = fitCellCount(cells.length, width);
-  if (fit.rows >= cells.length && fit.cols >= width) return null;
-  const was = { series: Math.max(0, cells.length - 1), categories: Math.max(0, width - 1) };
-  cells.length = Math.min(cells.length, fit.rows);
-  for (const r of cells) if (r.length > fit.cols) r.length = fit.cols;
-  return clipNote(was, { series: cells.length - 1, categories: fit.cols - 1 });
+export function chartClipNote(data: ChartData): SheetNote | null {
+  const e = dataExtent(data);
+  if (!e) return null;
+  const cut = e.kept.series < e.was.series || e.kept.categories < e.was.categories;
+  const w = windowOf(e.kept.series + 1 + e.extra, e.kept.categories + 1);
+  if (cut) return w ? clipWindowNote(e.was, e.kept, w) : clipNote(e.was, e.kept);
+  return w && windowNote(w);
 }
 
 /**
  * A pasted block cut so the sheet it leaves holds at most MAX_SHEET_CELLS: rows first, then columns. The cells
- * already there are never cut, and a block that lands inside them adds none.
+ * already there are never cut, and a block that lands inside them adds none (a windowed sheet is already past the
+ * budget, so a block is cut at its own extent and never grows it).
  */
 export function fitBlockToBudget(grid: string[][], ri: number, ci: number, cells: string[][]): string[][] {
   const curH = cells.length;
@@ -125,8 +188,10 @@ export function blockNote(grid: string[][]): SheetNote {
   ];
 }
 
-/** The note for + Row / + Column refused at the budget, or null while one more fits. */
+/** The note for + Row / + Column refused: the sheet is only a window of the chart (`windowRefusal`), or one more cell passes the budget. Null while one more fits. */
 export function growNote(cells: string[][], axis: "row" | "col"): SheetNote | null {
+  const windowed = windowRefusal(cells);
+  if (windowed) return windowed;
   const rows = cells.length;
   const cols = cells.reduce((w, r) => Math.max(w, r.length), 0);
   const after = axis === "row" ? (rows + 1) * cols : rows * (cols + 1);

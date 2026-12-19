@@ -85,11 +85,13 @@ describe("a pasted block past the cell budget", () => {
     ]);
   }, 60000);
 
-  it("a sheet handed over past the budget (an undo, a template) is cut to it, and said", () => {
+  it("a sheet handed over past the budget (an undo, a template) is mounted as a window, kept whole, and said", () => {
     const { host, notes, api } = mount(small());
-    api.setSheet({ cells: Array.from({ length: 64 }, () => Array.from({ length: 1024 }, () => "1")) });
+    const cells = Array.from({ length: 64 }, () => Array.from({ length: 1024 }, () => "1"));
+    api.setSheet({ cells });
     expect(inputs(host)).toBeLessThanOrEqual(MAX_SHEET_CELLS);
-    expect(notes[notes.length - 1][0]).toContain("the rest was left out");
+    expect(cells.length * cells[0].length).toBe(65_536);
+    expect(notes[notes.length - 1][0]).toContain("the chart keeps all of its data");
   }, 60000);
 
   it("Transpose keeps the cell count, so a sheet at the budget stays at it", () => {

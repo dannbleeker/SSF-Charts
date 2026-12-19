@@ -191,9 +191,17 @@ export const EN = {
   // A paste past what a sheet holds (datasheet.ts handlePaste): the rest was left out.
   "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.":
     "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.",
-  // A config opened with more than the datasheet mounts (sheet-budget.ts, via applyConfig): the first part was kept.
-  "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; the datasheet holds at most {maxSeries} series, {maxCategories} categories and {maxCells} cells, so the rest was left out.":
-    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; the datasheet holds at most {maxSeries} series, {maxCategories} categories and {maxCells} cells, so the rest was left out.",
+  // A config opened past what a chart holds (sheet-budget.ts, via applyConfig): the first part was kept.
+  "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.":
+    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.",
+  // A chart past what the grid mounts: the sheet shows a window of it and the chart keeps all of it (this one also past the chart's limits).
+  "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} categories of those; the chart keeps all of them, and Update writes all of them.":
+    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} categories of those; the chart keeps all of them, and Update writes all of them.",
+  "The sheet shows the first {shownSeries} series and {shownCategories} categories of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.":
+    "The sheet shows the first {shownSeries} series and {shownCategories} categories of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.",
+  // + Row, + Column or Transpose on a sheet that is only a window of the chart: refused, nothing changed.
+  "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.":
+    "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.",
   // A paste, + Row or + Column past the cell budget (sheet-budget.ts): the block was cut, or nothing was added.
   "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.":
     "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",

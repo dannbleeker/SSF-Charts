@@ -6,11 +6,13 @@ import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
 import { readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
 import {
   blockNote,
-  clipCellsInPlace,
   clipChartData,
   fitBlockToBudget,
   growNote,
   MAX_SHEET_CELLS,
+  sheetWindow,
+  windowNote,
+  windowRefusal,
 } from "./sheet-budget";
 
 export interface SheetModel {
@@ -1569,7 +1571,7 @@ const cellText = (v: unknown): string =>
   typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "";
 
 export function dataToSheet(input: ChartData): SheetModel {
-  // Cut to what the grid mounts (sheet-budget.ts): the first series and categories, the ones a chart draws.
+  // Cut to what a chart holds (sheet-budget.ts), not to what the grid mounts: the grid shows a window of the sheet.
   const data = contiguousStacks(clipChartData(input));
   const cells: string[][] = [["", ...data.categories.map(cellText)]];
   const numRow = (name: string, values: (number | null)[]) => [
@@ -2131,6 +2133,24 @@ function relabelUnder(host: HTMLElement, cells: string[][], ri: number, ci: numb
 }
 
 /**
+ * The part of `cells` the grid mounts, and its extent. Whatever handed the grid a sheet, it MOUNTS at most
+ * MAX_SHEET_CELLS of it (a window from the top-left cell) and holds all of it: an edit lands on the same cell of
+ * the whole sheet, and nothing is cut from the data.
+ */
+function mountedPart(cells: string[][]): { rows: string[][]; shown: { rows: number; cols: number } } {
+  const win = sheetWindow(cells);
+  if (!win) return { rows: cells, shown: { rows: cells.length, cols: cells[0]?.length ?? 0 } };
+  const rows = cells.slice(0, win.rows).map((r) => r.slice(0, win.cols));
+  return { rows, shown: { rows: win.rows, cols: win.cols } };
+}
+
+/** Said whenever a sheet that is only shown in part is put in (a chart opened, an undo, a template). */
+function sayWindow(cells: string[][], onNote: (message: string, params?: Record<string, number>) => void): void {
+  const win = sheetWindow(cells);
+  if (win) onNote(...windowNote(win));
+}
+
+/**
  * Where focus is inside the grid, as something that survives the grid being
  * rebuilt: the cell it is on, or which of the buttons under the table it is.
  */
@@ -2182,6 +2202,8 @@ export function mountDatasheet(
   let model = sheet;
   /** Last focused cell, so row/column operations act at the cursor. */
   let cursor = { row: 1, col: 1 };
+  /** The rows and columns of `model` the grid mounts: all of them unless the sheet is past the cell budget (a window). */
+  let shown = { rows: 0, cols: 0 };
 
   function focusCell(row: number, col: number) {
     const el = host.querySelector<HTMLInputElement>(`input[data-row="${row}"][data-col="${col}"]`);
@@ -2206,11 +2228,11 @@ export function mountDatasheet(
       focusCell(r, c);
     };
     if (e.key === "Enter" || e.key === "ArrowDown") {
-      if (ri < model.cells.length - 1) move(ri + 1, ci);
+      if (ri < shown.rows - 1) move(ri + 1, ci);
     } else if (e.key === "ArrowUp") {
       if (ri > 0) move(ri - 1, ci);
     } else if (e.key === "ArrowRight" && atEnd) {
-      if (ci < model.cells[0].length - 1) move(ri, ci + 1);
+      if (ci < shown.cols - 1) move(ri, ci + 1);
     } else if (e.key === "ArrowLeft" && atStart) {
       if (ci > 0) move(ri, ci - 1);
     }
@@ -2224,13 +2246,12 @@ export function mountDatasheet(
     // button lost their place in the pane. Measured: `activeElement` was BODY after
     // each of them. The way out is back to the same cell or button.
     const place = focusPlace(host);
-    // Last line against a sheet no one bounded: whatever handed it over, the grid mounts at most MAX_SHEET_CELLS.
-    const clipped = clipCellsInPlace(model.cells);
-    if (clipped) onNote(...clipped);
+    const mounted = mountedPart(model.cells);
+    shown = mounted.shown;
     host.innerHTML = "";
     const table = document.createElement("table");
     table.className = "datasheet";
-    model.cells.forEach((row, ri) => {
+    mounted.rows.forEach((row, ri) => {
       const tr = document.createElement("tr");
       row.forEach((cell, ci) => {
         const td = document.createElement("td");
@@ -2301,8 +2322,9 @@ export function mountDatasheet(
         }
       }),
       button("⇄ Transpose", () => {
-        // A transpose past what a chart holds would drop series without a word: refuse it.
-        const over = transposeOverflow(model.cells);
+        // A transpose past what a chart holds would drop series without a word: refuse it. So is one of a sheet
+        // that is only shown in part.
+        const over = windowRefusal(model.cells) ?? transposeOverflow(model.cells);
         if (over) return onNote(...over);
         model = transposeAndReport(model, onStructure);
         render();
@@ -2363,6 +2385,7 @@ export function mountDatasheet(
     setSheet(next: SheetModel) {
       model = next;
       render();
+      sayWindow(model.cells, onNote);
     },
   };
 }

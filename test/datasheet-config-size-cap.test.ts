@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import type { ChartData } from "../src/core/types";
 import { dataToSheet } from "../src/taskpane/datasheet";
 import { chartClipNote, clipChartData, MAX_SHEET_CELLS } from "../src/taskpane/sheet-budget";
+import { MAX_SERIES } from "../src/core/chart";
 import { $, bootPane, importConfig } from "./helpers/pane-boot";
 import { installHost, makeSlide } from "./helpers/office-host";
 
 /**
  * A config is as hostile as whoever wrote it (Import JSON, a #c= link, a deck's tag, a template): 0.6 MB of
- * 50,000 categories x 2 series mounted 150,003 <input>s in 12-20 s. The datasheet holds a bounded sheet and says so.
+ * 50,000 categories x 2 series mounted 150,003 <input>s in 12-20 s. A chart holds at most what the engine does and
+ * the grid mounts at most MAX_SHEET_CELLS of it (a window, see datasheet-window-keeps-chart-data.test.ts); both say so.
  */
 const big = (categories: number, series: number): ChartData => ({
   categories: Array.from({ length: categories }, (_, i) => "c" + i),
@@ -20,17 +22,16 @@ const big = (categories: number, series: number): ChartData => ({
 const cellCount = (cells: string[][]) => cells.reduce((n, r) => n + r.length, 0);
 
 describe("a config larger than the datasheet mounts", () => {
-  it("dataToSheet keeps the first 4096 categories and never passes the cell budget", () => {
+  it("dataToSheet keeps the first 4096 categories", () => {
     const { cells } = dataToSheet(big(50_000, 2));
     expect(cells[0].length).toBe(4097);
     expect(cells.length).toBe(3);
-    expect(cellCount(cells)).toBeLessThanOrEqual(MAX_SHEET_CELLS);
   });
 
-  it("many series are cut to the budget as well, keeping the first ones", () => {
+  it("many series are cut to the engine's 256, keeping the first ones, and the sheet may pass the grid's budget", () => {
     const { cells } = dataToSheet(big(400, 300));
-    expect(cells.length).toBeLessThan(300);
-    expect(cellCount(cells)).toBeLessThanOrEqual(MAX_SHEET_CELLS);
+    expect(cells.length).toBe(MAX_SERIES + 1);
+    expect(cellCount(cells)).toBeGreaterThan(MAX_SHEET_CELLS);
     expect(cells[1][0]).toBe("s0");
   });
 
@@ -38,6 +39,12 @@ describe("a config larger than the datasheet mounts", () => {
     const data = big(100, 5);
     expect(clipChartData(data)).toBe(data);
     expect(chartClipNote(data)).toBeNull();
+  });
+
+  it("a config past the budget but within the engine is returned whole, with a window note", () => {
+    const data = big(2000, 12);
+    expect(clipChartData(data)).toBe(data);
+    expect(chartClipNote(data)![0]).toContain("The sheet shows the first {shownSeries} series");
   });
 
   it("the note names what was kept, of what there was", () => {

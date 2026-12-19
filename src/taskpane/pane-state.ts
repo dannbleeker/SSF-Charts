@@ -262,8 +262,10 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
   // them out of step with the rows the user sees, which is the same class of
   // bug the undo history had.
   //
-  // CUT FIRST, to what the grid mounts (`clipChartData`): the same first series and categories
-  // `dataToSheet` keeps, so the two side-channels stay in step with the rows the user sees.
+  // CUT FIRST, to what a chart holds (`clipChartData`: 256 series, 4096 categories), the same first series and
+  // categories `dataToSheet` keeps, so the two side-channels stay in step with the rows the sheet holds. NOT to
+  // what the grid mounts: the pane keeps the whole sheet and the grid shows a window of it (sheet-budget.ts), so
+  // Update and the export write the chart's data back whole.
   const data = contiguousStacks(clipChartData(cfg.data));
   const sheet = dataToSheet(data);
   if (cfg.kind === "waterfall") {

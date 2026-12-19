@@ -1439,12 +1439,21 @@ numbers Excel stores:
   (so a huge paste is quick), the first rows and columns go in, and a note says
   "Pasted the first N rows and M columns".
 - **Cells the datasheet shows** — the grid is one box per cell, so it shows at most **20,000 cells**
-  (for example 4 series of the full 4,096 categories, or 50 series of 400); a chart can hold more than any
-  pane can show. A config opened from the JSON box, a share link, a slide's tag or a template that has more
-  keeps its first series and categories (the ones the chart draws) and a note says "Opened the first N series
-  and M categories of S × C". A paste that would take the sheet past it goes in as far as it fits (the cells
-  already there are never cut) and a note says "Pasted the first N rows and M columns"; **+ Row** and
-  **+ Column** at the limit add nothing and say so.
+  (for example 4 series of the full 4,096 categories, or 50 series of 400). That limits what the grid
+  *shows*, not the chart: a chart of up to 256 series and 4,096 categories keeps all of its data, and a chart
+  with more cells than the grid shows (12 series of 2,000 categories, say) opens with the sheet showing its
+  first rows and columns and a note, "The sheet shows the first N series and M categories of S × C; the chart
+  keeps all of its data". The preview, **Update**, the JSON export and undo all use the whole chart, so
+  changing the title, a colour or an option never drops what the sheet does not show. A cell you edit in the
+  window changes that same cell of the chart. **+ Row**, **+ Column** and **⇄ Transpose** need the whole sheet
+  in view, so on a chart like this they change nothing and say "This chart has more data than the sheet can
+  show; edit its structure in Excel or reduce it first". **− Row** and **− Column** work on the whole sheet,
+  and a paste goes in as far as the sheet already reaches (it never grows it). Only a config past the
+  chart's own limits (256 series, 4,096 categories) from the JSON box, a share link, a slide's tag or a
+  template is cut, to its first series and categories, and a note says "Opened the first N series and M
+  categories of S × C". A paste that would take an ordinary sheet past 20,000 cells goes in as far as it fits
+  (the cells already there are never cut) and a note says "Pasted the first N rows and M columns"; **+ Row**
+  and **+ Column** at the limit add nothing and say so.
 - **Lists you write by hand** — at most **256** entries each of value lines,
   callouts, bands, waterfall "of which" groups (and the indices in each group),
   waterfall total and spacer indices, and the pie's explode and breakout

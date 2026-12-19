@@ -47,9 +47,10 @@ import { onRestoreChart, setSheet } from "./sheet-history";
  *   pane held (its target is gone, so putting it back would edit shapes that no longer exist).
  * - `"restoring"`: this call IS an undo or redo, and leaves the timeline alone.
  *
- * Returns true when the config held more than the datasheet mounts (`MAX_SHEET_CELLS`, 256 series, 4096
- * categories) and the pane SAID so in the host note: the caller's own "loaded" note would replace it, so it
- * skips that one. The config is cut here, for every way in (JSON box, share link, a deck's tag, a template).
+ * Returns true when the pane SAID something about the size in the host note: the caller's own "loaded" note would
+ * replace it, so it skips that one. The config held more than a chart does (256 series, 4096 categories), and is
+ * cut to that here, for every way in (JSON box, share link, a deck's tag, a template); or it held more than the
+ * grid mounts (`MAX_SHEET_CELLS`), and the sheet shows a window of it while the chart keeps all of it.
  */
 export function applyConfig(
   cfg: ChartConfig,
