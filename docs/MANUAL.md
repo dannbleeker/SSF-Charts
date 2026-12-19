@@ -196,7 +196,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    and series colours that go with them; typing in one cell is one step (it ends when you leave the cell, edit the structure or paste), so Ctrl+Z after typing "Revenue" restores the old value in one go; picking a series colour is a step of
    its own (one drag of the picker is one step). Inside any other text box — the chart
    title, the Agenda box, the Automation JSON box — they undo that box's own
-   typing and leave the datasheet alone.
+   typing and leave the datasheet alone. On the Elements, Agenda and Automation tabs the
+   shortcuts do nothing to the datasheet at all, so they cannot revert data you are not looking at.
    Replacing the whole chart is a step too: picking another chart type, applying a
    template, loading a JSON and **Edit selected chart** each take the data and options
    in the pane away, and Ctrl+Z puts the previous chart back as it was (type, data,

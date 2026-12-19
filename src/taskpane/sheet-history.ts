@@ -115,6 +115,17 @@ function ownsTextUndo(target: EventTarget | null): boolean {
   return target instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(target.type);
 }
 
+/**
+ * Whether the Chart tab is the one showing. The datasheet lives on it and nowhere else, so
+ * Ctrl+Z / Ctrl+Y over a button or a select on Elements, Agenda or Automation must not reach it:
+ * it reverted data the user could not see (and, with auto-update on, the slide). A page with no
+ * tab bar has no other tab to be on.
+ */
+function chartTabActive(): boolean {
+  const tab = document.querySelector<HTMLElement>('.tabs .tab[data-tab="chart"]');
+  return !tab || tab.classList.contains("active");
+}
+
 /** Put a snapshot's sheet back into the grid and the pane. */
 export function setSheet(next: SheetModel): void {
   sheetApi.setSheet(next);
@@ -126,7 +137,7 @@ export function setSheet(next: SheetModel): void {
  */
 export function wireDatasheet(): void {
   document.addEventListener("keydown", (e) => {
-    if (!(e.ctrlKey || e.metaKey) || ownsTextUndo(e.target)) return;
+    if (!(e.ctrlKey || e.metaKey) || ownsTextUndo(e.target) || !chartTabActive()) return;
     // Lower-cased, because Caps Lock reports Ctrl+Z as "Z"; and Ctrl+Shift+Z is
     // the other standard redo, so Shift decides which way "z" goes.
     const key = e.key.toLowerCase();
