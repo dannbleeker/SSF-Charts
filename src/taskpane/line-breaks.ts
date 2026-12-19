@@ -102,8 +102,11 @@ export function wireBreakCopy(el: HTMLInputElement, asCell = false): void {
     const to = el.selectionEnd ?? 0;
     if (!e.clipboardData) return;
     let text = shownSelectionText(el.value, from, to);
-    // Excel's own rule: a double quote, a break or a tab means the cell is wrapped.
-    const quote = asCell && /["\r\n\t]/.test(text);
+    // Excel's own rule: a double quote, a break or a tab means the cell is wrapped. That is a CELL copy. A
+    // selection inside the text is the text it shows (Excel's in-cell edit), so a quote alone is left bare;
+    // a break or a tab is still wrapped, or it would end the cell where it lands.
+    const whole = from === 0 && to >= el.value.length;
+    const quote = asCell && (whole ? /["\r\n\t]/ : /[\r\n\t]/).test(text);
     // A selection with no stand-in (and nothing to quote) is left to the browser.
     if (!quote && !HAS_STAND_IN.test(el.value.slice(from, to))) return;
     if (quote) text = quoteCell(text);
