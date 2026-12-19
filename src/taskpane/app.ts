@@ -370,7 +370,13 @@ async function runInsert(asNew: boolean, updating = false) {
    * CHOSEN BELOW, POSTED ONCE, so a setback can lead it. `undefined` is an ordinary insert with
    * nothing to report. See `insertOutcome`.
    */
-  const outcome = insertOutcome(inserted, warn, at, !inserted && takeUnnamedUntaggedInsert());
+  const outcome = insertOutcome(
+    inserted,
+    warn,
+    at,
+    !inserted && takeUnnamedUntaggedInsert(),
+    sceneShapes === 0 && !png,
+  );
   /**
    * SETBACK FIRST, and RED whenever there is one.
    *
@@ -405,7 +411,10 @@ function insertOutcome(
   warn: string | undefined,
   at: Placed,
   unnamedAndUntagged: boolean,
+  drewNothing: boolean,
 ): { text: string; status: "ok" | "err" } | undefined {
+  // First: a chart with no marks has no shape to carry a config, and blaming PowerPoint for that is wrong.
+  if (drewNothing) return { text: "Nothing was drawn — the chart has no data.", status: "err" };
   // No id was read back, and no config either: on the slide and not an SSF chart, which a target
   // would have said by `lost`. A chart that is tagged and merely unnamed has nothing to report.
   if (inserted?.lost === "no-config" || unnamedAndUntagged)

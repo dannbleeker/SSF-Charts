@@ -1,4 +1,5 @@
 import { clampDim, DEFAULT_SIZE } from "../core/chart";
+import { estimateOfficeShapes } from "../core/scene";
 import { buildPaneScene } from "./guarded-build";
 import { placeChart } from "../core/placement";
 import { trace } from "../core/trace";
@@ -44,6 +45,8 @@ interface BatchOutcome {
    * Update of one leaves its old shapes beside the new chart. Counted in `landed` too.
    */
   unlisted?: number;
+  /** Of the landed charts, the ones whose scene held no shapes (no data): nothing was drawn, so there is nothing to tag. */
+  empty?: number;
   /** Stop was pressed. The counts are then not a verdict, and `guard` words the stop. */
   stopped: boolean;
 }
@@ -135,7 +138,11 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       out.landed++;
       // Drawn, and not an SSF chart: the single insert says so in red, and this
       // counted it as landed and said nothing. See `batchClauses`.
-      if (inserted?.lost || (!inserted && takeUnnamedUntaggedInsert())) out.uneditable++;
+      // Checked first: a chart with no marks has no shape to carry a config, and PowerPoint is not to blame.
+      if (estimateOfficeShapes(scene) === 0 && !pic.png) {
+        out.empty = (out.empty ?? 0) + 1;
+        takeUnnamedUntaggedInsert();
+      } else if (inserted?.lost || (!inserted && takeUnnamedUntaggedInsert())) out.uneditable++;
       else if (inserted?.partsUnlisted) out.unlisted = (out.unlisted ?? 0) + 1;
       if (!slideId) out.crowded++;
       // A warn WITH a png is the rescue succeeding, not failing — see the same
@@ -182,6 +189,7 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
     setbacks.push(
       t("{n} slide(s) added for a skipped chart may be empty or half-drawn — delete them if so.", { n: r.stranded }),
     );
+  if (r.empty) setbacks.push(t("Nothing was drawn for {n} chart(s) — they have no data.", { n: r.empty }));
   if (r.uneditable)
     setbacks.push(
       t(
