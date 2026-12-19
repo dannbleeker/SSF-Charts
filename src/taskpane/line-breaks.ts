@@ -21,5 +21,15 @@
  * suffix) and the chart title use the same mapping, for the same reason.
  */
 export const BREAK_GLYPH = "\u{21b5}";
-export const showBreaks = (cell: string): string => String(cell ?? "").replace(/\r\n|[\r\n]/g, BREAK_GLYPH);
-export const readBreaks = (shown: string): string => shown.split(BREAK_GLYPH).join("\n");
+/**
+ * A text that really contains the glyph (or the escape below) must come back as it went in, so each is shown
+ * behind an invisible WORD JOINER: "↵" is a break, "\u2060↵" the glyph itself, "\u2060\u2060" the joiner itself.
+ * Every escape in the shown text is a two-character token, so reading it left to right is unambiguous.
+ */
+const ESCAPE = "\u2060";
+export const showBreaks = (cell: string): string =>
+  String(cell ?? "")
+    .replace(/[\u2060\u{21b5}]/gu, (c) => ESCAPE + c)
+    .replace(/\r\n|[\r\n]/g, BREAK_GLYPH);
+export const readBreaks = (shown: string): string =>
+  shown.replace(/\u2060([\u2060\u{21b5}])|\u{21b5}/gu, (_all, escaped?: string) => escaped ?? "\n");
