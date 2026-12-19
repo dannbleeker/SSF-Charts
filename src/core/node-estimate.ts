@@ -88,6 +88,20 @@ const boxNodes = (o: ChartConfig["boxplot"]) => 8 + (o?.showMean ? 4 : 0) + (o?.
  */
 export const BOXPLOT_EXACT_ABOVE = 60000;
 
+/**
+ * What a box draws once the grid is big enough to be worked out exactly, measured: 6 (5 sideways, or
+ * in raw-sample mode), a mean marker beyond that where the box has a mean (the plot may be too
+ * narrow to draw it, so this is an upper bound), and 9 more office shapes for a NOTCHED box, whose
+ * ten-point polygon fans out (a notch is one node, but `estimateOfficeShapes` counts it as ten).
+ * The generous `boxNodes` stays the price of the cheap bound, where the chart is small enough that
+ * a wide box can draw every extra - and where the estimate is nowhere near a limit. Priced like
+ * that, a notched, meaned summary boxplot was estimated at 2.5-3.7x what it draws, and the
+ * prebuild slack (1.5) refused one that the exact count accepts.
+ */
+const EXACT_BOX_NODES = 6;
+const EXACT_MEAN_NODES = 1;
+const EXACT_NOTCH_NODES = 9;
+
 function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unknown[]): number {
   const perBox = boxNodes(config.boxplot);
   const groups = new Set<string>();
@@ -98,7 +112,7 @@ function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unk
   const base = 600 + 12 * groups.size;
   const cheap = base + C * groups.size * perBox + C * S * 1.5;
   if (cheap <= BOXPLOT_EXACT_ABOVE) return cheap;
-  let boxes = 0;
+  let drawnBoxes = 0;
   let dots = 0;
   try {
     // Built inside the try, and from arrays only: a stored config's `values` can be anything.
@@ -116,13 +130,15 @@ function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unk
     for (const g of boxplotBoxes(cut).grouped)
       for (const b of g) {
         if (!b) continue;
-        boxes++;
+        drawnBoxes += EXACT_BOX_NODES + (b.mean != null ? EXACT_MEAN_NODES : 0);
+        if (config.boxplot?.notch && !config.boxplot.meanSd && b.samples && b.samples.length >= 3)
+          drawnBoxes += EXACT_NOTCH_NODES;
         dots += config.boxplot?.jitter && b.samples ? b.samples.length : b.outliers.length;
       }
   } catch {
     return cheap; // malformed values: the build refuses them itself
   }
-  return base + boxes * perBox + dots * 1.25;
+  return base + drawnBoxes + dots * 1.25;
 }
 
 /**

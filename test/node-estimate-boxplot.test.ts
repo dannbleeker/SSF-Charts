@@ -78,6 +78,57 @@ describe("a boxplot's estimate prices its observation dots", () => {
   });
 });
 
+const summaryRows = (C: number, groups: number, boxplot: object, extra: object = {}, names?: string[]): ChartConfig => {
+  const rows = names ?? ["Min", "Q1", "Median", "Q3", "Max", "Mean", "Outlier", "Outlier 2"];
+  return {
+    kind: "boxplot",
+    width: 960,
+    height: 540,
+    boxplot,
+    ...extra,
+    data: {
+      categories: Array.from({ length: C }, (_, i) => `G${i}`),
+      series: Array.from({ length: groups }, (_, k) =>
+        rows.map((n, i) => ({
+          name: groups > 1 ? `${n}|g${k}` : n,
+          values: Array.from({ length: C }, (_, c) => 10 * (i + 1) + (c % 7)),
+        })),
+      ).flat(),
+    },
+  } as unknown as ChartConfig;
+};
+
+describe("a boxplot's estimate prices the nodes a box draws, so the prebuild slack does not refuse it", () => {
+  it("stays within 1.0 .. 1.5 of the drawn count across jitter, outliers, notch, mean, groups and orientation", () => {
+    let worst = 0;
+    const bad: string[] = [];
+    for (const o of [
+      {},
+      { showMean: true, notch: true },
+      { jitter: true, showMean: true, notch: true },
+      { meanSd: true },
+    ])
+      for (const ex of [{}, { horizontal: true }, { decorations: { segmentLabels: true, totals: true } }]) {
+        const cases: [string, ChartConfig][] = [
+          ["summary 2000x6", summaryRows(2000, 6, o, ex)],
+          ["summary+mean 2500x6", summaryRows(2500, 6, o, ex, ["Min", "Q1", "Median", "Q3", "Max"])],
+          ["raw 700x60 g3", mk(700, 60, o, false, 3, !!(ex as { horizontal?: boolean }).horizontal)],
+          ["raw 300x30 g15", mk(300, 30, o, true, 15, !!(ex as { horizontal?: boolean }).horizontal)],
+        ];
+        for (const [label, cfg] of cases) {
+          const est = estimateNodeCount(cfg);
+          if (est <= 60000) continue;
+          const r = est / drawnOf(cfg);
+          worst = Math.max(worst, r);
+          if (!(r >= 1 && r <= 1.5))
+            bad.push(`${label} ${JSON.stringify(o)} ${JSON.stringify(ex)}: ratio ${r.toFixed(2)}`);
+        }
+      }
+    console.log("worst estimate/drawn ratio", worst.toFixed(3));
+    expect(bad).toEqual([]);
+  }, 180000);
+});
+
 describe("a boxplot's estimate never throws on a malformed stored config", () => {
   const withValues = (bad: unknown) => {
     const cfg = mk(4096, 3, {}, false, 3) as unknown as { data: { series: { values: unknown }[] } };
