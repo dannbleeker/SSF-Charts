@@ -76,7 +76,7 @@ describe("a failed draw's sweep needs evidence", () => {
     expect(err, "the draw was meant to fail").toBeTruthy();
     expect(co.shape(), "co-author shape injected").toBeTruthy();
     expect(co.shape()!.deleted, "the sweep deleted a shape the draw did not create").toBe(false);
-    expect((err as Error).message).toMatch(/Up to 1 shapes from the failed draw remain/);
+    expect((err as Error).message).toMatch(/Up to 1 shape from the failed draw remains/);
   });
 
   it("with ids refused, a co-author's part-named shape elsewhere is left and the draw's own shapes are taken", async () => {
@@ -91,7 +91,7 @@ describe("a failed draw's sweep needs evidence", () => {
     expect(co.shape()!.deleted, "a part-named shape at another box has no evidence").toBe(false);
     expect(live.length, "everything else was the draw's, proven by name and box, and swept").toBe(1);
     expect(live[0] === co.shape()).toBe(true);
-    expect((err as Error).message).toMatch(/Up to 1 shapes from the failed draw remain/);
+    expect((err as Error).message).toMatch(/Up to 1 shape from the failed draw remains/);
   });
 
   it("a copy of each of the draw's parts at the same name and box is not swept, and proves nothing for the original", async () => {

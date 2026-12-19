@@ -888,6 +888,8 @@ async function sweepFailedDraw(
   if (unidentified)
     appendToError(
       err,
-      `Up to ${unidentified} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).`,
+      unidentified === 1
+        ? "Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed)."
+        : `Up to ${unidentified} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).`,
     );
 }
