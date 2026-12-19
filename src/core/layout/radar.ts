@@ -653,8 +653,16 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
 
-  // Concentric value rings + tick labels on the 12 o'clock line.
-  for (const t of ticks.filter((t) => t > 0)) {
+  // Concentric value rings + tick labels on the 12 o'clock line. The labels are
+  // fitted to the gap between the rings exactly as the radar web's are (see
+  // ringNodes): shrunk to gap / 1.2 and dropped below 5pt, so a large font or a
+  // small frame cannot stack them on top of each other.
+  const ringTicks = ticks.filter((t) => t > 0);
+  const radii = ringTicks.map(toR);
+  const ringGap = radii.length > 1 ? Math.min(...radii.slice(1).map((x, i) => x - radii[i])) : r;
+  const tickFs = Math.min(fs * 0.85, Math.max(0, ringGap) / 1.2);
+  const tickScale = tickFs / (fs * 0.85);
+  for (const t of ringTicks) {
     nodes.push({
       kind: "ellipse",
       cx,
@@ -666,14 +674,15 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       strokeWidth: 0.75,
       name: `grid-${t}`,
     });
+    if (tickFs < 5) continue;
     nodes.push({
       kind: "text",
       x: cx + 3,
-      y: cy - toR(t) - fs * 0.6,
+      y: cy - toR(t) - fs * 0.6 * tickScale,
       w: fs * 3.4,
-      h: fs * 1.2,
+      h: fs * 1.2 * tickScale,
       text: formatNumber(t, fmt),
-      fontSize: fs * 0.85,
+      fontSize: tickFs,
       color: style.mutedText,
       align: "left",
       valign: "middle",
