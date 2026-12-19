@@ -3120,7 +3120,7 @@ describe("Office round-trips do not scale with the chart count", () => {
         fill: "#111111",
       })),
     };
-    failSyncsOn.add(6); // the too-dense item's stampSlide — see the test above
+    failSyncsOn.add(7); // the too-dense item's stampSlide (sync 6 carries a slide add, which a refused sync now rolls back, as on the host)
     const report = await insertDemoDeck([
       { scene: dense, title: "too dense" },
       { scene: buildChart(cfgFor(1)), tagData: '{"i":1}', title: "fine" },

@@ -1313,6 +1313,18 @@ const pendingTagLoads: (() => void)[] = [];
 const pendingShapeLoads: (() => void)[] = [];
 
 /**
+ * Deletions and slide adds awaiting their sync.
+ *
+ * Office.js QUEUES `Shape.delete()`, `Slide.delete()` and `slides.add()` and the host
+ * runs them when the sync that carries them commits; a sync the host refuses rolls the
+ * whole batch back, so nothing in it happened. This fake used to apply them the moment
+ * they were called, so a refused sync that carried a delete left the chart gone while
+ * the code saw only an error, and a test of that path asserted a loss no host produces.
+ * Flushed by a successful sync, dropped by a refused one, like `pendingTagLoads`.
+ */
+const pendingEffects: (() => void)[] = [];
+
+/**
  * A tag proxy that answers like Office.js does: resolving one gives you an
  * object whose properties are NOT readable until `load()` AND a sync.
  *
@@ -1701,11 +1713,14 @@ export function makeShape(
     },
     delete() {
       if (faults.refuseShapeDelete) return;
-      shape.deleted = true;
-      // Deleting a group deletes what it contains — otherwise an in-place update
-      // leaves every child on the slide and the fake shows orphans the host
-      // would never have.
-      for (const child of (shape.grouped ?? []) as { deleted: boolean }[]) child.deleted = true;
+      // Queued, and applied by the sync that carries it: see `pendingEffects`.
+      pendingEffects.push(() => {
+        shape.deleted = true;
+        // Deleting a group deletes what it contains — otherwise an in-place update
+        // leaves every child on the slide and the fake shows orphans the host
+        // would never have.
+        for (const child of (shape.grouped ?? []) as { deleted: boolean }[]) child.deleted = true;
+      });
     },
     untrack() {
       untracked.shapes++;
@@ -2086,7 +2101,7 @@ export function makeSlide(id: string) {
     delete() {
       // Taken and not performed — see faults.refuseSlideDelete.
       if (faults.refuseSlideDelete) return;
-      deckRemove?.(slide);
+      pendingEffects.push(() => deckRemove?.(slide));
     },
     /**
      * PowerPointApi 1.8's single-slide export.
@@ -3176,29 +3191,32 @@ export function installHost(
             faults.swallowAdds--; // the host dropped this add — no slide appears
             return;
           }
-          const made = makeSlide(`slide-${slides.length + 1}`);
-          addedSlideOrder.set(made.rawId, slideAddSeq++);
-          addedSlideIds.add(made.rawId);
-          // Appending renumbers an EXISTING slide — see `faults.renumbersOnAdd`.
-          // Done before the push so the new slide is untouched and stays last,
-          // which is the whole basis on which `addScratchSlide` claims it.
-          if (faults.renumbersOnAdd && slides.length) {
-            const victim = slides[0];
-            victim.id = `${victim.id}-renumbered-${slideAddSeq}`;
-          }
-          if (faults.addsAtFront) slides.unshift(made);
-          else slides.push(made);
-          // ONE add, TWO slides — see `faults.addLandsExtra`. The real host does
-          // this: across the archive, every `scratch slide landed but could not
-          // be named` event has `after - before === 2`, ten for ten. The fake
-          // could only ever land one, so the branch that counts them was tested
-          // against a host that never produced the state it exists for.
-          for (let extra = 0; extra < faults.addLandsExtra; extra++) {
-            const twin = makeSlide(`slide-${slides.length + 1}`);
-            addedSlideOrder.set(twin.rawId, slideAddSeq++);
-            addedSlideIds.add(twin.rawId);
-            slides.push(twin);
-          }
+          // Queued, and landed by the sync that carries it: see `pendingEffects`.
+          pendingEffects.push(() => {
+            const made = makeSlide(`slide-${slides.length + 1}`);
+            addedSlideOrder.set(made.rawId, slideAddSeq++);
+            addedSlideIds.add(made.rawId);
+            // Appending renumbers an EXISTING slide — see `faults.renumbersOnAdd`.
+            // Done before the push so the new slide is untouched and stays last,
+            // which is the whole basis on which `addScratchSlide` claims it.
+            if (faults.renumbersOnAdd && slides.length) {
+              const victim = slides[0];
+              victim.id = `${victim.id}-renumbered-${slideAddSeq}`;
+            }
+            if (faults.addsAtFront) slides.unshift(made);
+            else slides.push(made);
+            // ONE add, TWO slides — see `faults.addLandsExtra`. The real host does
+            // this: across the archive, every `scratch slide landed but could not
+            // be named` event has `after - before === 2`, ten for ten. The fake
+            // could only ever land one, so the branch that counts them was tested
+            // against a host that never produced the state it exists for.
+            for (let extra = 0; extra < faults.addLandsExtra; extra++) {
+              const twin = makeSlide(`slide-${slides.length + 1}`);
+              addedSlideOrder.set(twin.rawId, slideAddSeq++);
+              addedSlideIds.add(twin.rawId);
+              slides.push(twin);
+            }
+          });
         },
       },
       /**
@@ -3614,6 +3632,12 @@ export function installHost(
         for (const apply of pendingShapeLoads) apply();
         pendingShapeLoads.length = 0;
       };
+      // The deletes and slide adds the sync carries land BEFORE the committed
+      // count moves on: a slide added in this batch is the one the count reads
+      // after it.
+      const land = () => {
+        for (const apply of pendingEffects.splice(0)) apply();
+      };
       // Exports resolve on the sync that asked for them, same as a real
       // ClientResult. Awaited before `commit()` so the value is there the
       // moment the caller's `await context.sync()` returns.
@@ -3633,6 +3657,7 @@ export function installHost(
         // and reading those proxies still throws.
         pendingTagLoads.length = 0;
         pendingShapeLoads.length = 0;
+        pendingEffects.length = 0;
       };
       if (trips.syncs === faults.failSyncOn || failSyncsOn.has(trips.syncs)) {
         discard();
@@ -3702,6 +3727,7 @@ export function installHost(
         await new Promise((r) => setTimeout(r, stallSyncDelayMs));
         for (const r of pendingCounts) r.value = reportedCount();
         pendingCounts.length = 0;
+        land();
         advanceCommitted();
         commit();
         return passThroughValue;
@@ -3718,6 +3744,7 @@ export function installHost(
       // then this batch's adds become visible to the NEXT sync's getCount.
       for (const r of pendingCounts) r.value = reportedCount();
       pendingCounts.length = 0;
+      land();
       advanceCommitted();
       commit();
       return passThroughValue;
@@ -3736,6 +3763,7 @@ export function installHost(
   // one's first sync.
   pendingTagLoads.length = 0;
   pendingShapeLoads.length = 0;
+  pendingEffects.length = 0;
   pendingExports.length = 0;
   // Back to 16:9 unless a test says otherwise — a leaked 4:3 would silently
   // change placement for every test after it.
