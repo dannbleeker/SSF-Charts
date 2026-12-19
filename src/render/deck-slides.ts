@@ -344,6 +344,7 @@ export async function addSlides(
   context: PowerPoint.RequestContext,
   count: number,
   layout: { layoutId: string; slideMasterId: string } | undefined,
+  progress?: { committed: boolean },
 ): Promise<SlideThunk[]> {
   if (count <= 0) return [];
   const slides = context.presentation.slides;
@@ -352,6 +353,8 @@ export async function addSlides(
   const start = before.value;
   for (let i = 0; i < count; i++) slides.add(layout ? { ...layout } : undefined);
   await context.sync();
+  // A caller whose later step threw can tell "the adds were refused" from "they landed".
+  if (progress) progress.committed = true;
 
   let landed = await slideCount();
   let have = landed - start;
