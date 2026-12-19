@@ -319,7 +319,8 @@ function judgeChart<E extends NamedEntry>(
   if (otherOwner || sharedLegacy)
     trace("update", "a chart's parts list names shapes another chart on the slide names too — leaving them alone", {
       ...detail,
-      alsoNamedBy: otherOwner ?? claims?.identical[0],
+      // The owner is `<anchor id>:<nonce>`; the trace names the chart, not the nonce.
+      alsoNamedBy: otherOwner?.split(":")[0] ?? claims?.identical[0],
       shared: mine.size,
     });
   if (strangers)
