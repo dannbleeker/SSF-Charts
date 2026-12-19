@@ -157,13 +157,50 @@ export function boxplotBoxes(cfg: ChartConfig): {
   // Grouped boxplots: "Min | 2024"-style suffixes split rows into groups.
   const baseName = (name: string) => name.split("|")[0].trim();
   const groupOf = (name: string) => (name.includes("|") ? name.split("|").slice(1).join("|").trim() : "");
+  //
+  // The rows are indexed ONCE: each row's group and base name are parsed a single time and
+  // the rows filed by group. The lookups below used to filter EVERY row by its group for
+  // every group and category - groups x categories x rows, 256 x 4096 x 256 at the caps
+  // for a boxplot whose rows are all named "Min|g<n>" (about 80 s, run twice).
+  type Series = (typeof data.series)[number];
+  type Row = { srs: Series; base: string };
   const groupNames: string[] = [];
+  const rowIndex = new Map<string, Row[]>();
   for (const srs of data.series) {
     const g = groupOf(srs.name);
-    if (!groupNames.includes(g)) groupNames.push(g);
+    let rows = rowIndex.get(g);
+    if (!rows) {
+      rows = [];
+      rowIndex.set(g, rows);
+      groupNames.push(g);
+    }
+    rows.push({ srs, base: baseName(srs.name) });
   }
-  const rowsOf = (g: string) => data.series.filter((srs) => groupOf(srs.name) === g);
-  const find = (g: string, re: RegExp) => rowsOf(g).find((srs) => re.test(baseName(srs.name)));
+  const rowsOf = (g: string) => (rowIndex.get(g) ?? []).map((r) => r.srs);
+  // Memoised per group (and per name pattern): a category must not redo the group's scan.
+  const rowsMemo = new Map<string, Series[]>();
+  const groupRows = (g: string) => {
+    let rows = rowsMemo.get(g);
+    if (!rows) rowsMemo.set(g, (rows = rowsOf(g)));
+    return rows;
+  };
+  const findMemo = new Map<RegExp, Map<string, Series | undefined>>();
+  const find = (g: string, re: RegExp) => {
+    let byGroup = findMemo.get(re);
+    if (!byGroup) findMemo.set(re, (byGroup = new Map()));
+    if (!byGroup.has(g)) byGroup.set(g, (rowIndex.get(g) ?? []).find((r) => re.test(r.base))?.srs);
+    return byGroup.get(g);
+  };
+  const outlierRowsMemo = new Map<string, Series[]>();
+  const outlierRows = (g: string) => {
+    let rows = outlierRowsMemo.get(g);
+    if (!rows)
+      outlierRowsMemo.set(
+        g,
+        (rows = (rowIndex.get(g) ?? []).filter((r) => OUTLIER_ROW.test(r.base)).map((r) => r.srs)),
+      );
+    return rows;
+  };
   // A group is a five-number SUMMARY only when it carries all five rows. It was
   // "any one row is named like one, and then the whole CHART is", and in raw-
   // sample mode a row's name is whatever the observation is called: Anna, Ben,
@@ -189,14 +226,13 @@ export function boxplotBoxes(cfg: ChartConfig): {
         summary[key] = v;
       }
       const mean = find(g, MEAN_ROW)?.values[c] ?? undefined;
-      const outliers = rowsOf(g)
-        .filter((srs) => OUTLIER_ROW.test(baseName(srs.name)))
+      const outliers = outlierRows(g)
         .map((srs) => srs.values[c])
         .filter((v): v is number => v != null);
       return { ...summary, mean: mean ?? undefined, outliers };
     }
     // Raw samples: this category's column across the group's rows.
-    const sample = rowsOf(g)
+    const sample = groupRows(g)
       .map((srs) => srs.values[c])
       .filter((v): v is number => v != null)
       .sort((a, b) => a - b);
