@@ -170,6 +170,18 @@ class FakeRange extends ClientObject {
     this.need("columnHidden");
     return this.tri(this.host.book.hiddenCols ?? [], this.c0, this.nc);
   }
+  /** As Excel: the one cell at (row, column) counted from this range's top-left (ExcelApi 1.1). */
+  getCell(r: number, c: number): FakeRange {
+    return new FakeRange(this.host, this.r0 + r, 1, this.c0 + c, 1, true, this.addr);
+  }
+  /** As Excel: the smallest rectangle holding this range and `o` (ExcelApi 1.1). */
+  getBoundingRect(o: FakeRange): FakeRange {
+    const r0 = Math.min(this.r0, o.r0);
+    const c0 = Math.min(this.c0, o.c0);
+    const r1 = Math.max(this.r0 + this.nr, o.r0 + o.nr);
+    const c1 = Math.max(this.c0 + this.nc, o.c0 + o.nc);
+    return new FakeRange(this.host, r0, r1 - r0, c0, c1 - c0, true, this.addr);
+  }
   getRow(i: number): FakeRange {
     this.host.counts.getRow++;
     return new FakeRange(this.host, this.r0 + i, 1, this.c0, this.nc, true, this.addr);
