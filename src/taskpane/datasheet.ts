@@ -465,14 +465,21 @@ export function parseClipboardGrid(text: string): string[][] {
 export const MAX_SHEET_ROWS = MAX_SERIES + 1;
 export const MAX_SHEET_COLS = MAX_CATEGORIES + 1;
 
-/** The parsed block cut to what fits from the cell it lands on, and whether anything was left out. */
+/**
+ * The parsed block cut to what fits from the cell it lands on, and whether anything was left out.
+ *
+ * Only what would EXTEND the sheet past what a chart holds is cut. A sheet may already be longer than
+ * `MAX_SHEET_ROWS` (a transposed one has a row per category: 365 days is 366 rows), and a block that lands inside
+ * what is there replaces cells and adds none, so it is never cut: the sheet's own size raises the limit.
+ */
 function fitBlock(
   parsed: { grid: string[][]; cut: boolean },
   ri: number,
   ci: number,
+  cells: string[][],
 ): { grid: string[][]; cut: boolean } {
-  const rows = Math.max(0, MAX_SHEET_ROWS - ri);
-  const cols = Math.max(0, MAX_SHEET_COLS - ci);
+  const rows = Math.max(0, Math.max(MAX_SHEET_ROWS, cells.length) - ri);
+  const cols = Math.max(0, Math.max(MAX_SHEET_COLS, lastColumnOf(cells) + 1) - ci);
   const grid = parsed.grid.slice(0, rows).map((r) => (r.length > cols ? r.slice(0, cols) : r));
   const cut = parsed.cut || grid.length < parsed.grid.length || grid.some((r, i) => r.length < parsed.grid[i].length);
   return { grid, cut };
@@ -2235,7 +2242,7 @@ export function mountDatasheet(
     // an empty line and dropping it pulls every later value onto the wrong
     // category. (A multi-column blank row arrives as "\t\t", which is why that
     // only ever bit single-column pastes.)
-    const { grid, cut } = fitBlock(parseClipboardBlock(text), ri, ci);
+    const { grid, cut } = fitBlock(parseClipboardBlock(text), ri, ci, model.cells);
     // Single cell — default behavior, unless it is a number the pane has to
     // rewrite out of the European convention. A Danish Excel's "1.234,5" copied
     // as one cell was taken over (it carries a terminator) and converted, and
