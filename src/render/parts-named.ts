@@ -38,9 +38,11 @@
  * of slides, plus one more per further `PLACEHOLDERS_PER_SYNC` (200) placeholders to be asked. A refuser the name does not give away (another language, a renamed shape) rejects the read
  * and is bisected to, in about log2(n) + 2 syncs per refuser and inside one `BATCH_TIMEOUT_MS` for the
  * whole read, and the name it is found under spares every same-named placeholder of the other slides.
- * There is NO count of bisecting syncs to run out (a count of 6 was spent by the first slide's refusers
- * and failed the slides after it, and 33 placeholders with one refuser outran it): the deadline is the
- * bound, and a slide's refusers cost that slide's syncs only. A name that only STARTS like furniture
+ * The bisecting syncs are bounded by `MAX_BISECT_SYNCS` (40) for the whole read, shared out between the
+ * rejected groups of 200 (a count of 6 for the whole deck was spent by the first slide's refusers and failed the
+ * slides after it, and 33 placeholders with one refuser outran it; with no count at all, 200 refusers named one
+ * each cost 1,390 syncs and 45 s). Every group is asked once BEFORE any search, so a slide with no refuser in a
+ * group that answered is read whatever the refusers elsewhere cost; what the budget leaves unasked fails its slide closed. A name that only STARTS like furniture
  * ("Footer notes", "Header image", "Date picker") is not furniture: it is read, and bisected to if it refuses.
  * RESIDUAL: a readable placeholder a deck gives exactly a default furniture name is not read.
  * A HUNG read is bounded by that same deadline, not by 45 s each. TWO DIFFERENT THINGS can leave a
@@ -280,6 +282,15 @@ async function readSlideClaims<E extends NamedEntry>(
 /** The most placeholder draw tags asked in one sync: a crowded slide is read in several syncs, never skipped. */
 const PLACEHOLDERS_PER_SYNC = 200;
 
+/**
+ * The most syncs ONE placeholder read spends hunting for refusers, shared between its rejected groups.
+ * A refuser costs about log2(n) + 2, so this is room for a few refusers a slide at any size of deck; 200
+ * refusing placeholders with a name each (a deck that is hostile, not a web deck, whose refusers share
+ * two or three names) cost 1,390 syncs and 45 s with only the deadline to stop them. What the budget
+ * leaves unread fails its slide closed, like what the deadline leaves, and never reads as "no nonce".
+ */
+export const MAX_BISECT_SYNCS = 40;
+
 interface PlaceholderAsk {
   slide: SlideClaims;
   shape: PowerPoint.Shape;
@@ -308,6 +319,7 @@ async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: 
     deadline: Date.now() + BATCH_TIMEOUT_MS,
     unread: [],
     refuserNames: new Set(),
+    left: 0,
   };
   // The date, footer and slide-number placeholders are the known refusers and are not asked at all: a
   // deck with Header & Footer holds three per slide, and bisecting for them one slide at a time spent the
@@ -318,11 +330,24 @@ async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: 
     slide.placeholderDraws.push({ state: "none" });
     return false;
   });
+  // Every group is asked ONCE first, so the clean ones are read in bulk before any refuser is hunted for; a
+  // rejected group waits. The hunt then spends one budget of `MAX_BISECT_SYNCS` for the whole read, shared
+  // out between the rejected groups: a deck of refusers with a name each cannot cost more than that.
+  const rejected: PlaceholderAsk[][] = [];
   for (let at = 0; at < askable.length; at += PLACEHOLDERS_PER_SYNC) {
     const group = skipRefuserNames(run, askable.slice(at, at + PLACEHOLDERS_PER_SYNC));
     if (!group.length) continue;
     if (run.deadline - Date.now() <= 0) run.unread.push(...group);
-    else if (!(await askPlaceholders(run, group))) await findRefusers(run, group);
+    else if (!(await askPlaceholders(run, group))) rejected.push(group);
+  }
+  let budget = MAX_BISECT_SYNCS;
+  for (const [i, queued] of rejected.entries()) {
+    const group = skipRefuserNames(run, queued); // a name found refusing in an earlier group spares this one
+    if (!group.length) continue;
+    run.left = Math.ceil(budget / (rejected.length - i));
+    const share = run.left;
+    await findRefusers(run, group);
+    budget -= share - run.left;
   }
   // Groups the budget or the deadline left unasked hold readable placeholders as likely as a refuser:
   // those slides cannot be proven free of a copied nonce, so they fail closed like any failed read.
@@ -339,6 +364,14 @@ interface PlaceholderRun {
   unread: PlaceholderAsk[];
   /** Names of placeholders found rejecting alone: the same-named placeholder of every other slide is the same layout's, and is not asked. */
   refuserNames: Set<string>;
+  /** Bisecting syncs the group being searched may still spend: its share of `MAX_BISECT_SYNCS`. */
+  left: number;
+}
+
+/** Ask a bisect's group, at the cost of one of the syncs the group being searched has left. */
+function askBisect(run: PlaceholderRun, group: PlaceholderAsk[]): Promise<boolean> {
+  run.left--;
+  return askPlaceholders(run, group);
 }
 
 const placeholderName = (shape: PowerPoint.Shape): string => String(loadedValue(() => shape.name) ?? "");
@@ -388,10 +421,10 @@ async function askPlaceholders(run: PlaceholderRun, group: PlaceholderAsk[]): Pr
  * is ASKED ALONE before it is judged: when the others answered, it was only inferred to be the refuser,
  * and a rejection with no refuser in it (a read too big for the host, a transient failure) would
  * otherwise hide a readable nonce holder behind it. A placeholder rejected alone is the #6237 refuser
- * and holds no nonce. There is no count of syncs to run out, so a slide of refusers cannot starve the
- * slide beside it (each sync settles at least one placeholder: at most about 2n of them for n); the one
- * deadline of the whole read is the bound, and whatever it leaves unasked goes to `run.unread`, which
- * fails its slide closed.
+ * and holds no nonce. The syncs are bounded twice: by the deadline of the whole read and by this
+ * group's share of `MAX_BISECT_SYNCS` (the clean groups were all read before any search began, and the
+ * budget is shared out between the rejected ones, so a hostile group cannot spend a later one's). Whatever
+ * either bound leaves unasked goes to `run.unread`, which fails its slide closed: never "no nonce".
  */
 async function findRefusers(run: PlaceholderRun, group: PlaceholderAsk[]): Promise<void> {
   let suspects = group;
@@ -404,7 +437,7 @@ async function findRefusers(run: PlaceholderRun, group: PlaceholderAsk[]): Promi
     }
     const half = Math.ceil(suspects.length / 2);
     const first = suspects.slice(0, half);
-    if (await askPlaceholders(run, first)) {
+    if (await askBisect(run, first)) {
       suspects = suspects.slice(half);
       rejectedAlone = false;
     } else {
@@ -414,14 +447,14 @@ async function findRefusers(run: PlaceholderRun, group: PlaceholderAsk[]): Promi
     }
   }
   if (!rejectedAlone && !canAsk(run)) run.unread.push(...suspects);
-  else if (rejectedAlone || !(await askPlaceholders(run, suspects))) markRefusers(run, suspects);
+  else if (rejectedAlone || !(await askBisect(run, suspects))) markRefusers(run, suspects);
   rest = skipRefuserNames(run, rest);
   if (!rest.length) return;
   if (!canAsk(run)) {
     run.unread.push(...rest);
     return;
   }
-  if (!(await askPlaceholders(run, rest))) await findRefusers(run, rest);
+  if (!(await askBisect(run, rest))) await findRefusers(run, rest);
 }
 
 /** Record placeholders rejected alone: no nonce we can see, and the same-named ones of other slides need no search. */
@@ -432,9 +465,9 @@ function markRefusers(run: PlaceholderRun, refusers: PlaceholderAsk[]): void {
   }
 }
 
-/** Whether the deadline of the whole placeholder read allows one more sync. */
+/** Whether the deadline of the whole placeholder read AND the group's share of bisecting syncs allow one more. */
 function canAsk(run: PlaceholderRun): boolean {
-  return run.deadline - Date.now() > 0;
+  return run.left > 0 && run.deadline - Date.now() > 0;
 }
 
 /**
