@@ -1,6 +1,7 @@
-import { buildChart, clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
+import { clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
+import { buildStoredScene } from "../render/scene-limit";
 import {
   deleteShapesById,
   isStopped,
@@ -163,7 +164,7 @@ export function rescaleCharts(all: Parsed[]): {
     for (const c of live) {
       c.cfg.scale = { min: keepMin ? min : undefined, max };
       try {
-        rescaled.push({ ...c, was: was.get(c), scene: buildChart(c.cfg) });
+        rescaled.push({ ...c, was: was.get(c), scene: buildStoredScene(c.cfg) });
       } catch {
         failed.push(c);
       }

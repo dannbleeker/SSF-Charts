@@ -1,4 +1,3 @@
-import { buildChart } from "../core/chart";
 import { estimateOfficeShapes } from "../core/scene";
 import type { ChartConfig } from "../core/types";
 import {
@@ -13,6 +12,7 @@ import {
   wreckageOf,
   type EditTarget,
 } from "../render/powerpoint";
+import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
 import { $ } from "./dom";
@@ -76,7 +76,8 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     return;
   }
   const cfg = { ...(JSON.parse(found.configJson) as ChartConfig), render: "shapes" as const };
-  const scene = buildChart(cfg);
+  // The config came out of the deck: sized before it is built.
+  const scene = buildStoredScene(cfg);
   /**
    * THE SAME BUDGET THE INSERT PATH USES, because this is the door back through
    * the wall it put up — and it had no lock on it.

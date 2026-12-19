@@ -5,8 +5,8 @@
  * `assertDrawable` counts a scene that already exists, and by then a hostile
  * 4096 x 256 config tag has cost ~3.1 million nodes. `assertBuildable` asks an
  * estimator about the CONFIG first, and every site that builds a stored config
- * goes through `buildStoredScene`. The estimator is a placeholder (answers 0)
- * until core's `estimateNodeCount` is passed in; these tests use a stub.
+ * goes through `buildStoredScene`. The default estimator is core's
+ * `estimateNodeCount` (see `test/prebuild-refusal.test.ts`); these tests use stubs.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";

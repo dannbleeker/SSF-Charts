@@ -16,12 +16,14 @@
  * the backstop for a caller that did not.
  *
  * That is a count of a scene that EXISTS. A config read out of a deck is built
- * first, at five sites (`buildStoredScene`), so `assertBuildable` asks an
- * estimator about the config before any of them builds anything.
+ * first, at seven sites (`buildStoredScene`), so `assertBuildable` asks an
+ * estimator about the config before any of them builds anything. The estimator
+ * is core's `estimateNodeCount` scaled by `PREBUILD_SLACK`, the module default.
  */
 import { buildChart } from "../core/chart";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
-import type { ChartConfig } from "../core/types";
+import { estimateNodeCount } from "../core/node-estimate";
+import type { ChartConfig, ChartKind } from "../core/types";
 import { MAX_PART_IDS } from "./chart-tags";
 
 /**
@@ -49,20 +51,69 @@ export function assertDrawable(scene: Scene): void {
 export type NodeEstimator = (config: ChartConfig) => number;
 
 /**
- * The estimator every build site uses until core's is passed in: it answers 0, which refuses nothing.
+ * How many times over the real count core's `estimateNodeCount` can run, per kind, at the scale where it matters.
  *
- * The function to pass in its place is core's `estimateNodeCount(config)`. Swapping it in is the whole
- * change: `useNodeEstimator(estimateNodeCount)` once, or `PLACEHOLDER_ESTIMATE` replaced by it where
- * `buildStoredScene` defaults its argument. Every site goes through that one function (`in-place.ts`
- * three times, `frame-origin.ts` and `parts-named.ts`). Until then a hostile config tag is still built
- * before `assertDrawable` sees the scene, which is the cost this hook exists to end.
+ * The estimate is an upper bound, and a loose one: it prices every kind per cell (categories x series) with
+ * room to spare. Compared with the exact count of the chart it sizes (grids 100 x 100, 500 x 50, 1000 x 20,
+ * 2000 x 10 and 4096 x 4; `test/prebuild-refusal.test.ts` sweeps it again), it ran
+ *
+ *   - 4 to 12 times over for the kinds whose nodes grow with categories x series (bars, lines, areas,
+ *     combos, waterfalls, radars, heat maps): largest on a narrow grid, where the per-category text weighs
+ *     most, and falling towards PER_CELL / nodes-per-cell as the grid fills.
+ *   - hundreds to tens of thousands of times over for the kinds that draw a few nodes per CATEGORY and no
+ *     more, however many series they are given (pies, funnels, treemaps, scatter ...). Those cannot reach
+ *     the bound under the grid caps: 4096 categories draw at most ~25,000 nodes (boxplot 24,582, violin
+ *     16,385, pie 12,289).
+ *
+ * So refusing on the raw estimate would turn away a 1000 x 20 clustered chart (172,840 estimated, 20,022
+ * drawn) and a 300-category pie (301,896 estimated, 901 drawn), charts the exact check accepts. The
+ * pre-build check divides the estimate by this number first, so what it refuses is a chart the exact check
+ * refuses too. `Infinity` means the kind cannot pass the bound, so it is never refused before the build.
+ * Each number is the worst measured ratio, rounded up.
  */
+export const PREBUILD_SLACK: Record<ChartKind, number> = {
+  stacked: 12,
+  clustered: 12,
+  stacked100: 12,
+  mekko: 12,
+  waterfall: 13,
+  combo: 11,
+  line: 6,
+  area: 6,
+  radar: 7,
+  heatmap: 10,
+  butterfly: Infinity,
+  scatter: Infinity,
+  bubble: Infinity,
+  gantt: Infinity,
+  pie: Infinity,
+  doughnut: Infinity,
+  boxplot: Infinity,
+  tilemap: Infinity,
+  cascade: Infinity,
+  funnel: Infinity,
+  waffle: Infinity,
+  treemap: Infinity,
+  sunburst: Infinity,
+  violin: Infinity,
+  candlestick: Infinity,
+};
+
+/**
+ * The estimator every build site uses unless a test installs another: core's `estimateNodeCount`, divided
+ * by the kind's `PREBUILD_SLACK`. It is the module-level default, so there is no start-up step to forget:
+ * the render imports core already and no build site runs before this module has loaded.
+ */
+export const PREBUILD_ESTIMATE: NodeEstimator = (config) =>
+  estimateNodeCount(config) / (PREBUILD_SLACK[config?.kind] ?? 1);
+
+/** An estimator that answers 0 and so refuses nothing: what a test passes to see the build run unasked. */
 export const PLACEHOLDER_ESTIMATE: NodeEstimator = () => 0;
 
-let estimator: NodeEstimator = PLACEHOLDER_ESTIMATE;
+let estimator: NodeEstimator = PREBUILD_ESTIMATE;
 
-/** Install the estimator the build sites ask; no argument restores the placeholder (what a test does after). */
-export function useNodeEstimator(estimate: NodeEstimator = PLACEHOLDER_ESTIMATE): void {
+/** Install the estimator the build sites ask; no argument restores `PREBUILD_ESTIMATE` (what a test does after). */
+export function useNodeEstimator(estimate: NodeEstimator = PREBUILD_ESTIMATE): void {
   estimator = estimate;
 }
 

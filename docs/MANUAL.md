@@ -1292,7 +1292,12 @@ numbers Excel stores:
   the line "This chart is too large to draw". The chart already on the slide
   stays as it is. A 4,096 x 256 line chart is about 3.1 million, and no slide
   holds that; a 100 x 100 heatmap is 10,000 and is fine. Use fewer categories
-  or series.
+  or series. A chart whose saved settings ask for a grid that large (a deck
+  from someone else can carry one) is sized from its category and series
+  counts first and refused the same way, without being worked out; Explode
+  and Same Scale skip it with the same line. Only a grid that is clearly
+  past the limit is turned away on counts alone; a borderline one is drawn
+  out and counted exactly.
 
 ## Troubleshooting
 
