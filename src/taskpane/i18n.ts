@@ -265,6 +265,7 @@ export const EN = {
   "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.":
     "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.",
   "Skipped {n} it could not read — {which}.": "Skipped {n} it could not read — {which}.",
+  "Skipped {n} it could not draw — {which}.": "Skipped {n} it could not draw — {which}.",
   "an unreadable chart": "an unreadable chart",
   // Explode.
   "Select an inserted chart first — Explode re-draws it as native shapes.":
