@@ -23,7 +23,6 @@
  * shape is counted `unidentified` and left: "up to N shapes from the failed draw remain".
  */
 import { trace } from "../core/trace";
-import { errorText } from "./office-error-text";
 import { isEngineName } from "./part-evidence";
 import { boundedSync } from "./host-deadline";
 import { ppRun } from "./host-run";
@@ -71,7 +70,20 @@ function markBatchResolved(batch: PowerPoint.Shape[]): void {
  * shape on the slide at that batch's box is a co-author's: no proof.
  */
 function noteRefusedBatch(batch: PowerPoint.Shape[], err: unknown): void {
-  if (/InvalidParam passed to GetItem/i.test(errorText(err))) markBatchResolved(batch);
+  if (isUnnameableRefusal(err)) markBatchResolved(batch);
+}
+
+/**
+ * Whether the host's OWN words are `InvalidParam passed to GetItem(id)`: its message, or its debugInfo's,
+ * and starting there. NOT `errorText(err)`: that prints `debugInfo.fullStatements`, the echoed source of the
+ * batch, which carries the chart's own text, so a category or title that quotes the sentence made any
+ * rejected batch count as committed and a co-author's lookalike at that box was swept.
+ */
+function isUnnameableRefusal(err: unknown): boolean {
+  const words = (v: unknown) => typeof v === "string" && /^\s*InvalidParam passed to GetItem/i.test(v);
+  if (typeof err === "string") return words(err);
+  const e = err as { message?: unknown; debugInfo?: { message?: unknown } | null } | null;
+  return words(e?.message) || words(e?.debugInfo?.message);
 }
 
 /** Queue the id read of a batch's shapes; a host that refuses it has committed them (see `noteRefusedBatch`). */
