@@ -1658,11 +1658,19 @@ function refText(colAbs: string, col: number, rowAbs: string, row: number): stri
  * `$` anchors do NOT stop the move: they only govern copying, and this is not a copy.
  */
 function shiftRange(m: RegExpExecArray, edit: ShiftEdit): string {
-  const [, c1a, l1, r1a, d1, c2a, l2, r2a, d2] = m;
-  const one = refCell(l1, d1);
-  const two = l2 === undefined ? one : refCell(l2, d2);
+  const [, c1a0, l1, r1a0, d1, c2a0, l2, r2a0, d2] = m;
+  let [c1a, r1a, c2a, r2a] = [c1a0, r1a0, c2a0, r2a0];
+  let one = refCell(l1, d1);
+  let two = l2 === undefined ? one : refCell(l2, d2);
   if (!one || !two) return m[0]; // outside the address space: left as the parser leaves it
   const along = edit.axis;
+  // A range written end-first (`D2:B2`, `B4:B2`) means the same cells as `B2:D2`. The shift below reads the
+  // first end as the start, so a reversed range lost its whole extent and became #REF!: its ends are put in
+  // order first, and it is written back in that order.
+  if (l2 !== undefined && one[along] > two[along]) {
+    [c1a, r1a, c2a, r2a] = [c2a, r2a, c1a, r1a];
+    [one, two] = [two, one];
+  }
   const lo = shiftIndex(one[along], edit);
   let hi = shiftIndex(two[along], edit);
   let from = lo;
