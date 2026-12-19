@@ -481,6 +481,39 @@ async function reReadBeforeGrouping(
 }
 
 /**
+ * Queue one chart's `addGroup`, or undefined when the host throws at it.
+ *
+ * ITS OWN TRY, because the loop that calls it shares one with the sync that
+ * commits every chart's group. A synchronous throw for the SECOND chart then
+ * unwound the loop after the first chart's `addGroup` was already queued: the
+ * first chart was grouped on the slide and reported ungrouped, so its config tag
+ * went onto a member and the parts-tag fallback ran for a chart that had a group
+ * to carry both. A chart whose own call throws is left ungrouped, as the
+ * "no member handle" branch leaves one, and the others carry on.
+ */
+function queueAddGroup(
+  it: Grouping,
+  choice: { use: "ids"; ids: string[] } | { use: "created" },
+  index: number,
+): { group: PowerPoint.Shape; members: PowerPoint.Shape[] } | undefined {
+  try {
+    const members =
+      choice.use === "ids" ? choice.ids.map((id) => it.getSlide().shapes.getItemOrNullObject(id)) : it.created;
+    const group = (
+      it.getSlide().shapes as unknown as { addGroup(items: PowerPoint.Shape[]): PowerPoint.Shape }
+    ).addGroup(members);
+    return { group, members };
+  } catch (err) {
+    trace("group", "addGroup threw for this chart — leaving it ungrouped, the others carry on", {
+      index,
+      slide: slideKeyFor(it.opts, it.getSlide),
+      error: errorText(err),
+    });
+    return undefined;
+  }
+}
+
+/**
  * Group each chart's shapes, and make the group (or, where the host would not
  * group, the best handle left) its tag target. Grouping is PowerPointApi 1.8+;
  * the caller has checked.
@@ -544,11 +577,9 @@ async function groupChartShapes(
         });
         continue;
       }
-      const members =
-        choice.use === "ids" ? choice.ids.map((id) => it.getSlide().shapes.getItemOrNullObject(id)) : it.created;
-      const group = (
-        it.getSlide().shapes as unknown as { addGroup(items: PowerPoint.Shape[]): PowerPoint.Shape }
-      ).addGroup(members);
+      const queued = queueAddGroup(it, choice, i);
+      if (!queued) continue;
+      const { group, members } = queued;
       group.name = GROUP_NAME;
       // Accessible alt text on the group, queued in this same grouping sync so
       // a screen reader announces the chart — the description the engine built.
