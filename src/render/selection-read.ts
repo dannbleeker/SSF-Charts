@@ -3,6 +3,7 @@
  */
 import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { trace } from "../core/trace";
+import { errorText } from "./office-error-text";
 import type { Rect } from "../core/placement";
 import { SELECTION_TIMEOUT_MS } from "./host-timing";
 import { type EditTarget, targetRef } from "./render-types";
@@ -10,6 +11,26 @@ import { boundedRun } from "./host-deadline";
 import { emptyBodyPlaceholders } from "./free-placeholders";
 import { CHART_TAG, chartTagsOf, configTagValue, isPlaceholderShape, originOf, partIdsOf } from "./chart-tags";
 import { getTargetSlide } from "./deck-slides";
+
+/**
+ * The SSF tags of each selected shape, queued; a shape the host gives no tags collection for (`tags` is undefined,
+ * seen on a real host beside a refused group) throws here, synchronously. That reaches the pane as "Cannot read
+ * properties of undefined (reading 'getItemOrNullObject')", which names no cause and no remedy: it is said as what it is.
+ */
+function selectedTags(selected: PowerPoint.Shape[]): ReturnType<typeof chartTagsOf>[] {
+  let tags: ReturnType<typeof chartTagsOf>[] | undefined;
+  try {
+    tags = selected.map((s) => chartTagsOf(s));
+  } catch (err) {
+    trace("pane", "a selected shape would not give its tags", { error: errorText(err) });
+  }
+  if (!tags) {
+    throw new Error(
+      "Could not read the selected chart's settings: PowerPoint would not give the tags of a selected shape. Try again.",
+    );
+  }
+  return tags;
+}
 
 /**
  * The deck's own id for a slide named by a SELECTION.
@@ -82,7 +103,7 @@ export async function loadChartFromSelection(
       // date placeholder rejects the whole sync of a tag read addressed to it,
       // and Ctrl+A selects it with everything else.
       const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
-      const tags = selected.map((s) => chartTagsOf(s));
+      const tags = selectedTags(selected);
       await context.sync();
 
       // The selected slide's id, once. A host that will not name the slide leaves
@@ -227,7 +248,7 @@ export async function listChartsInSelection(): Promise<{ configJson: string; tar
       await context.sync();
       // Past the placeholders, as `loadChartFromSelection` reads them.
       const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
-      const tags = selected.map((s) => chartTagsOf(s));
+      const tags = selectedTags(selected);
       await context.sync();
       const rangeId = loadedValue(() => slide.id);
       // Matched against the deck's own list rather than trusted. A host that will

@@ -378,6 +378,11 @@ we did not write can carry any tag. The guards, in the order they act
   which counts the OLD chart's scene and Explode replaces a picture (one shape). Same Scale also says what the sweep of
   its stalled redraws could not remove or name ("Up to N shapes ... remain", `sweepAllWreckage`) instead of only
   logging it (`test/same-scale-explode-debris-message.test.ts`).
+- **A selected shape the host gives no tags for fails in words.** `loadChartFromSelection` and the selection
+  sweep read each selected shape's tags through `chartTagsOf`; a shape whose `tags` is undefined
+  (`tagsUndefinedOn`) threw the engine's TypeError at Explode and Edit selected chart. `selectedTags` now says "Could
+  not read the selected chart's settings: PowerPoint would not give the tags of a selected shape. Try again."
+  (`test/selection-read-missing-tags.test.ts`).
 - **A failed draw's debris is found by the slide's listing, not by the ids the draw read back.**
   `renderShapesChunked` reads each batch's ids on that batch's own sync; a host that commits
   the shapes and answers `InvalidParam passed to GetItem(id)` (5010) to that read left the
