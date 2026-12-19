@@ -21,8 +21,12 @@
  * the next step would pass the cap, the selection's used range is asked for ONCE (it says where the
  * data starts and ends), and if the data starts away from the corner the window grows toward it and
  * only the part of each strip inside it is read: the rest is blank by definition and is filled in.
- * A selection whose data starts at the corner is read as it was, and so is a host that cannot say. Where the cap, or the length of
+ * A selection whose data starts at the corner is read as it was, and so is a host that cannot say.
+ *
+ * Where the cap, or the length of
  * the hidden run, stops the reading short of what the chart could hold, that is reported as such.
+ * A selection in which the hidden-ness shows nothing visible at all is not read: there is nothing for
+ * the cells to add, and reading them is the price of the whole window for one sentence.
  */
 import { keepVisible, leadingBlank } from "./cell-text";
 
@@ -436,6 +440,12 @@ export async function readSized(
   let stopped: boolean;
   for (let pass = 0; ;) {
     const [re, ce] = await reachBoth(context, range, [rs, cs], [needR, needC], modern);
+    // Not one visible row (or column) in all that could be looked at: there is nothing to read, and
+    // reading the cells would only find that out at the price of the whole window.
+    if (!rs.visible || !cs.visible) {
+      const gaveUp = (!rs.visible && !re.complete) || (!cs.visible && !ce.complete);
+      return { grids: view({ values: [] }, rs, cs, 0, 0), stopped: gaveUp, cells: st.requested };
+    }
     // What the window must hold, and no more than the data's box reaches once that is known.
     const tr = Math.max(st.wr, st.box ? Math.min(re.n, st.box.r1) : re.n);
     const tc = Math.max(st.wc, st.box ? Math.min(ce.n, st.box.c1) : ce.n);
