@@ -472,7 +472,9 @@ count of how many of its options are currently on.
   radar, waffle, a grouped box plot's group legend and a tile map's glyph
   legend; kinds that show one series, or none by name, ignore it. **Segment
   labels** is honoured by the waterfall and the cascade as well (the waterfall's
-  total bars follow **Column totals** where it is set).
+  total bars follow **Column totals** where it is set, and **Segment labels**
+  otherwise; the pane's **Column totals** box on a waterfall shows which of the
+  two the chart is drawing, so one click always changes it).
 - **CAGR arrow** and **Difference arrow** between two categories (the
   difference arrow can compare totals, one series' level, or start from a
   value line).

@@ -127,6 +127,21 @@ function setDatamarkAxis(d: Partial<Decorations>, on: boolean): void {
 }
 
 type Decor = typeof state.decorations;
+
+/**
+ * Whether a decoration is DRAWN, which is what its checkbox has to show. The engine
+ * default when the config is silent, except the waterfall's total bars: they follow
+ * `totals` where it is set and `segmentLabels` otherwise (layout/waterfall.ts), so a
+ * fresh waterfall draws its totals while `DEFAULT_DECOR.totals` says false. Read that
+ * way the box was unticked over drawn totals and the first click wrote `true`, which
+ * changed nothing.
+ */
+export function shownDecoration(kind: string, d: Partial<Decorations>, key: keyof Decorations): boolean {
+  if (key === "totals" && kind === "waterfall") {
+    return !!(d.totals ?? d.segmentLabels ?? DEFAULT_DECOR.segmentLabels);
+  }
+  return !!(d[key] ?? DEFAULT_DECOR[key]);
+}
 type Groups = Record<"labels" | "axes" | "analysis" | "layout" | "colours", OptGroup>;
 
 /**
@@ -170,9 +185,15 @@ function addToggles(G: Groups, d: Decor): void {
     // Read-side only. The change handler below still writes an explicit boolean,
     // so an untouched chart exports byte-identically and the key appears only
     // once the user has actually said something about it.
-    cb.checked = !!(d[t.key] ?? DEFAULT_DECOR[t.key]);
+    cb.checked = shownDecoration(state.kind, d, t.key);
     cb.addEventListener("change", () => {
       (d as Record<string, unknown>)[t.key] = cb.checked;
+      // The waterfall's total bars follow Segment labels while `totals` is silent,
+      // so the totals box moves with it instead of describing a chart that is gone.
+      if (t.key === "segmentLabels" && state.kind === "waterfall") {
+        const tb = toggleBoxes.get("totals");
+        if (tb) tb.checked = shownDecoration(state.kind, d, "totals");
+      }
       // Unticking "Value axis" over a datamark axis writes `false`, and the
       // datamark box next to it used to stay ticked over a chart with no axis.
       dmCb.checked = d.valueAxis === "datamarks";
