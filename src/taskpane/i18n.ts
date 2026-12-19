@@ -45,6 +45,7 @@
  *    developer tools, in English by design and outside the test above.
  */
 import { errorText, NO_ERROR_DETAIL } from "../render/office-error-text";
+import { SCENE_TOO_LARGE } from "../render/scene-limit";
 
 /**
  * The canonical catalogue of every translatable string — UI chrome, runtime
@@ -172,6 +173,8 @@ export const EN = {
     'That is valid JSON, but not a chart: every entry of "series" must be an object with a list of values.',
   // What `errorText` says for a throw that carries no message and no code (office-error-text.ts).
   "The action failed, and the host gave no reason.": "The action failed, and the host gave no reason.",
+  // A scene past what a slide can hold, refused before anything is drawn (scene-limit.ts).
+  [SCENE_TOO_LARGE]: SCENE_TOO_LARGE,
   // Auto-update is the one write path with no button behind it, so a failure
   // there has no clicked control to report against. It names itself, because a
   // user who pressed nothing needs to know WHICH thing failed — and because the
@@ -415,6 +418,6 @@ export function t(key: string, params?: Record<string, string | number>): string
 export function errorLine(err: unknown): string {
   return errorText(err)
     .split(" | ")
-    .map((part) => (part === NO_ERROR_DETAIL ? t(part) : part))
+    .map((part) => (part === NO_ERROR_DETAIL || part === SCENE_TOO_LARGE ? t(part) : part))
     .join(" | ");
 }

@@ -23,12 +23,14 @@ import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
 import { deleteShapesById } from "./update-chart";
+import { assertDrawable } from "./scene-limit";
 
 export async function insertSceneIntoSlide(
   scene: Scene,
   opts: InsertOptions = {},
   onPhase?: (phase: InsertPhase, detail?: string) => void,
 ): Promise<EditTarget | null> {
+  assertDrawable(scene);
   try {
     return await traceAbout(drawKey(), () => insertSceneIntoSlideInner(scene, opts, onPhase));
   } catch (err) {

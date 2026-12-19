@@ -1255,6 +1255,12 @@ numbers Excel stores:
   taken at its word and keeps its labels.
 - **Grid size** — at most 4,096 categories and 256 series per chart; the rest
   are ignored.
+- **Shapes per chart** — a chart that would need more than **131,072**
+  shapes on the slide is refused, before anything is drawn or deleted, with
+  the line "This chart is too large to draw". The chart already on the slide
+  stays as it is. A 4,096 x 256 line chart is about 3.1 million, and no slide
+  holds that; a 100 x 100 heatmap is 10,000 and is fine. Use fewer categories
+  or series.
 
 ## Troubleshooting
 

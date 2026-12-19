@@ -28,6 +28,7 @@ import type { SeenOnTheSlide } from "./shape-evidence";
 import { keepResizedSize, tryInPlaceUpdate } from "./in-place";
 import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
+import { assertDrawable } from "./scene-limit";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { settleUntaggedCharts } from "./settle";
 
@@ -1234,6 +1235,8 @@ export async function updateChartsInSlides(
   // by every path that returns the target it was given (an in-place edit, a
   // chart the host never resolved), and the pane would take over, after an edit
   // that resized nothing, a size it had since changed.
+  // BEFORE ANY HOST CALL: a scene no slide can hold is refused with the chart that is there untouched. See `scene-limit.ts`.
+  for (const it of asked) assertDrawable(it.scene);
   const items = asked.map((it) => (it.target.size ? { ...it, target: withoutSize(it.target) } : it));
   if (!items.length) return withPerItemAnswer([], new Map(), 0);
   for (const it of items) slidesWithALostChart.delete(it.target.slideId);

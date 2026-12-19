@@ -13,6 +13,7 @@ import { throwIfStopped } from "./run-stop";
 import { forgetShapesDrawnOn, shapesDrawnOnSlide, slideKeyFor } from "./run-state";
 import { idleSinceLastAnswer, lastAnsweredCall, lastAnsweredMs, withTimeout } from "./host-deadline";
 import { BATCH_TIMEOUT_MS } from "./host-timing";
+import { assertDrawable } from "./scene-limit";
 
 /**
  * Ceiling on the base64 payload handed to one sync — a GUARD, not a limit we
@@ -318,6 +319,7 @@ export async function renderShapesChunked(
    */
   sink?: PowerPoint.Shape[],
 ): Promise<PowerPoint.Shape[]> {
+  assertDrawable(scene);
   if (wantsPicture(opts, scene)) {
     // Report the picture as a single unit of work so a caller's progress bar
     // doesn't sit at zero and then jump — the picture IS the whole chart.
