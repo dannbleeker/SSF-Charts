@@ -136,7 +136,15 @@ export function chartTagsOf(shape: PowerPoint.Shape): ChartTags {
   return { config, parts, origin };
 }
 
-export const MAX_PART_IDS = 5000;
+/**
+ * The most part ids a parts tag may carry: four shapes for every cell of the
+ * engine's largest grid (4096 categories x 256 series = 1,048,576 cells; a cell
+ * draws at most a body, a label, a total and a rule). It used to be 5000, and a
+ * 100 x 100 heatmap is already 10,000 ungrouped shapes: the cap silently
+ * orphaned every part past it on the next Update. Hostile SIZE is not bounded
+ * here but by what reads the list, which is Set-based and linear in the list.
+ */
+export const MAX_PART_IDS = 4 * 4096 * 256;
 export const MAX_PART_ID_LENGTH = 64;
 
 /**
@@ -145,9 +153,9 @@ export const MAX_PART_ID_LENGTH = 64;
  * Parsed defensively although we wrote it: a shape tag is editable in the host,
  * survives a copy into another deck, and reaches this code from a file we did
  * not author — a malformed one must degrade to "no siblings", never throw
- * inside the update's first sync.
+ * inside the update's first sync. `anchorId` is the shape the tag is on.
  */
-export function partIdsOf(parts: PowerPoint.Tag): string[] | undefined {
+export function partIdsOf(parts: PowerPoint.Tag, anchorId?: string): string[] | undefined {
   const raw = tagValue(parts);
   if (!raw) return undefined;
   try {
@@ -155,9 +163,18 @@ export function partIdsOf(parts: PowerPoint.Tag): string[] | undefined {
     if (!Array.isArray(ids)) return undefined;
     // Bounded: the list is read from a deck we may not have written, and it is
     // compared against every shape on the slide.
-    const ok = ids
-      .slice(0, MAX_PART_IDS)
-      .filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= MAX_PART_ID_LENGTH);
+    // Each id once, and never the anchor's own: a listed id is a shape to delete
+    // or write to, and the anchor is the one shape that must survive its list.
+    const ok = [
+      ...new Set(
+        ids
+          .slice(0, MAX_PART_IDS)
+          .filter(
+            (id): id is string =>
+              typeof id === "string" && id.length > 0 && id.length <= MAX_PART_ID_LENGTH && id !== anchorId,
+          ),
+      ),
+    ];
     return ok.length ? ok : undefined;
   } catch {
     return undefined;

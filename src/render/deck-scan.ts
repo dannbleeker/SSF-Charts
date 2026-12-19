@@ -392,7 +392,7 @@ async function readChartsPage(
             left: at.left,
             top: at.top,
             origin: originOf(l.origin),
-            partIds: partIdsOf(l.parts),
+            partIds: partIdsOf(l.parts, at.id),
           },
         };
       })

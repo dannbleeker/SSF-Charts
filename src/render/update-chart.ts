@@ -484,7 +484,7 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
     }
     for (const { config } of askedAnchor) untrack(config);
     for (const { slideId, id, parts } of asked) {
-      const named = partIdsOf(parts);
+      const named = partIdsOf(parts, id);
       if (!named) continue;
       const namedSet = new Set(named);
       for (const e of bySlide.get(slideId)!) {

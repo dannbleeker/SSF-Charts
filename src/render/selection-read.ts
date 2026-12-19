@@ -109,7 +109,7 @@ export async function loadChartFromSelection(
             shapeId: at.id,
             left: at.left,
             top: at.top,
-            partIds: partIdsOf(parts),
+            partIds: partIdsOf(parts, at.id),
             origin: originOf(origin),
           },
         };
@@ -252,7 +252,7 @@ export async function listChartsInSelection(): Promise<{ configJson: string; tar
             shapeId: c.at!.id,
             left: c.at!.left,
             top: c.at!.top,
-            partIds: partIdsOf(c.parts),
+            partIds: partIdsOf(c.parts, c.at!.id),
             origin: originOf(c.origin),
           },
         }));
