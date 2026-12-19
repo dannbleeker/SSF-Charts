@@ -123,6 +123,29 @@ function waterfallScale(
 }
 
 /**
+ * The top tick of the scale a combo's columns and lines share, with room over the
+ * highest line point for its label when the line is what sets the top.
+ *
+ * The nice top of `max(stack, line)` can sit right ON the line's peak (a line
+ * reaching 6 on a 0..6 axis), which left the peak's label no band between the
+ * mark and the top of the plot: it was shrunk to 6pt and its box started above
+ * the chart. The axis is stretched until the band over the peak holds one label
+ * (its height as a share of an estimated plot height), so the label keeps the
+ * chart's size. Not asked for when the columns reach higher than the line, when
+ * labels are off, or for a horizontal combo (labels sit beside their marks).
+ */
+function sharedTop(cfg: ChartConfig, stackMax: number, lineMax: number): number | undefined {
+  const step = tickStepFloor(cfg.numberFormat);
+  const top = niceTicks(0, Math.max(stackMax, lineMax), 5, step).pop();
+  if (top == null || cfg.horizontal || cfg.decorations?.segmentLabels === false) return top;
+  if (!(lineMax > 0) || lineMax < stackMax) return top;
+  const band = (cfg.style?.fontSize ?? 10) * 1.8;
+  const share = Math.min(0.5, band / (cfg.height * 0.6));
+  if ((top - lineMax) / top >= share) return top;
+  return niceTicks(0, lineMax / (1 - share), 5, step).pop();
+}
+
+/**
  * The config the base chart is laid out from, with the scale it shares with the lines.
  *
  * One shared scale: whichever of column extent / line values reaches higher.
@@ -182,7 +205,7 @@ function comboColumnConfig(
               : {
                   ...cfg.scale,
                   min: cfg.scale?.min ?? sharedFloor,
-                  max: niceTicks(0, Math.max(stackMax, lineMax), 5, tickStepFloor(cfg.numberFormat)).pop(),
+                  max: sharedTop(cfg, stackMax, lineMax),
                 },
   };
 }
