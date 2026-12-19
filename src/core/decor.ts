@@ -1,6 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
-import { textWidth, type SceneNode } from "./scene";
+import { contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
+import { contrastRatio, zoneFill } from "./color";
 import { MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
@@ -714,7 +715,9 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
   decor.bands?.forEach((band, i) => {
-    const fill = band.color ?? "#f2f1ec";
+    // A dark canvas gets the mirrored tint, as scatter bands do: the light literal
+    // glared there and sank every total and label drawn on it.
+    const fill = band.color ?? zoneFill(style.background, "#f2f1ec");
     let r: { x: number; y: number; w: number; h: number } | null = null;
     // `axis` names the DATA axis the band spans, not a screen direction: a "y"
     // band is a range of VALUES and a "x" band is a range of CATEGORIES,
@@ -799,7 +802,7 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
           h: bf * (1.3 / 0.9),
           text: band.label,
           fontSize: bf,
-          color: style.mutedText,
+          color: bandInk(style, fill),
           align: "left",
           valign: "top",
           name: `band-label-${i}`,
@@ -851,4 +854,15 @@ function clampPair(
   const to = categoryAt(p.to, n);
   if (from == null || to == null) return null;
   return { from, to, first: Math.min(from, to), last: Math.max(from, to) };
+}
+
+/**
+ * The ink for a band's own name: the muted text colour while that reads on the
+ * band's fill (3:1), else the main text colour, else whichever of black or
+ * white the fill calls for. On a dark canvas the mirrored band tint is a mid
+ * grey the muted ink only just clears.
+ */
+function bandInk(style: ChartStyle, fill: string): string {
+  for (const c of [style.mutedText, style.text]) if (contrastRatio(c, fill) >= 3) return c;
+  return contrastInk(fill);
 }

@@ -526,3 +526,10 @@ export function divergingScale(
   const canvas = canvasOf(background);
   return (v) => (v >= 0 ? lerpColor(canvas, positive, v / extent) : lerpColor(canvas, negative, -v / extent));
 }
+
+/** WCAG 2.x contrast ratio (1..21) between two colours. */
+export function contrastRatio(a: string, b: string): number {
+  const x = relLuminance(toHex6(a));
+  const y = relLuminance(toHex6(b));
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
