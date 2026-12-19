@@ -263,7 +263,7 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
       // `left,top` alongside the id, because the caller reads the live position
       // off whatever proxy it ends up with — and a recovered shape that cannot
       // say where it is costs that chart its drag delta for no reason.
-      shapes.load("items/id,name,left,top");
+      shapes.load("items/id,items/type,name,left,top");
       return { slideId, shapes };
     });
     await boundedSync(context, "re-reading a slide whose shape ids were refused");

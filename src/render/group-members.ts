@@ -112,12 +112,14 @@ export function chooseGroupMembers(o: {
  * the scene before it writes — the loose-chart counterpart of what
  * `queueGroupMembers` loads for a group's members.
  *
+ * The `type` is read so a placeholder a forged parts list names is never taken for a part (`drawnByEngine`).
+ *
  * ONE load, with `id` first: that is the whole of what `queueNullCheck` asks
  * for, so `isNullObject` populates exactly as it did, and a host that answers a
  * request answers it whole rather than one property list at a time.
  */
 export function queuePartReads(part: PowerPoint.Shape): void {
-  part.load("id,name,width,height");
+  part.load("id,name,width,height,type");
 }
 
 export function queueGroupMembers(shape: PowerPoint.Shape): PowerPoint.ShapeScopedCollection | undefined {

@@ -58,6 +58,7 @@
  * (`partsNamedByAnotherChart`); B's bare parts carry nothing that tells them
  * from A's own, so that case cannot be closed from the shapes alone.
  */
+import { isPlaceholderShape } from "./chart-tags";
 import { loadedValue } from "./office-proxy-read";
 
 /** Longer than any name the engine emits; a longer one is not ours (and is not worth testing). */
@@ -117,9 +118,15 @@ export function isEngineName(name: string): boolean {
   return name.length <= MAX_NAME_LENGTH && ENGINE_NAME.test(name);
 }
 
-/** True when the shape's loaded name is one the engine's naming grammar produces. */
+/**
+ * True when the shape's loaded name is one the engine's naming grammar produces
+ * AND it is not a slide placeholder. The add-in never draws or tags a
+ * placeholder (see `isPlaceholderShape`), so one in a parts list is the deck
+ * lying, and a placeholder's name is as settable as any other.
+ */
 export function drawnByEngine(shape: { name?: string } | undefined): boolean {
   if (!shape) return false;
+  if (isPlaceholderShape(shape as PowerPoint.Shape)) return false;
   const name = loadedValue(() => shape.name);
   return typeof name === "string" && isEngineName(name);
 }
