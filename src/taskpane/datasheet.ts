@@ -538,6 +538,9 @@ const isOneValue = (line: string): boolean => ONE_VALUE.test(line);
 /** `parseClipboardGrid`'s reader: quoted cells, one terminator, `delim` between cells. */
 function parseDelimited(text: string, delim: string): string[][] {
   const s = String(text ?? "")
+    // A byte-order mark opens a UTF-8 file (and Excel's "Unicode Text" copy). It is not data: left on, it joined the
+    // first cell, and a quoted first cell never opened its quote because the quote no longer stood at the cell's start.
+    .replace(/^\uFEFF/, "")
     .replace(/\r\n/g, "\n")
     .replace(/\r/g, "\n");
   const rows: string[][] = [];
