@@ -65,6 +65,13 @@ function variants(kind: string): [string, Cfg][] {
     ["sample", base],
     ["two", more],
   ];
+  if (kind === "radar") {
+    // Radial bars: ONE series is coloured by category (a picker per bar), several by series.
+    const bars = (c: Cfg): Cfg => ({ ...c, radar: { ...c.radar, bars: true } });
+    const one = clone(base);
+    one.data.series = one.data.series.slice(0, 1);
+    out.push(["bars-one", bars(one)], ["bars-two", bars(more)]);
+  }
   if (kind === "boxplot") {
     const g = clone(base);
     const rows = g.data.series;

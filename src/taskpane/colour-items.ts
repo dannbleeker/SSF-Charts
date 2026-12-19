@@ -16,6 +16,8 @@ import { state } from "./pane-state";
  *  - a box each (box plot): its `colors` cells; a grouped box plot a group each,
  *    coloured by the first colour any row of the group names
  *  - a violin each: its `colors` cells, over the first series' colour for all
+ *  - a bar each (radar with `bars` and ONE series): its `colors` cells; with several series
+ *    the bars are coloured by series and a series each is listed as usual
  *  - none: scatter, bubble, Gantt, heatmap, candlestick, and the kinds that colour
  *    by category from a palette or from `colors` they have no picker for (pie,
  *    doughnut, funnel, cascade, waffle, treemap, sunburst)
@@ -138,8 +140,27 @@ function categoryItems(kind: "boxplot" | "violin"): ColourItem[] {
   }));
 }
 
+/**
+ * A one-series radial-bars radar: the bars are coloured by CATEGORY (radar.ts `multi`), from the
+ * series' `colors` cell or the palette at the category's position, and never from its one `color`.
+ */
+function barCategoryItems(): ColourItem[] {
+  return sheetToData(state.sheet).categories.map((category, c, all) => ({
+    caption: category || `Bar ${c + 1}`,
+    shown: (palette) => {
+      const own: unknown = state.seriesMeta[0]?.colors;
+      const cell = Array.isArray(own) ? own[c] : undefined;
+      return (typeof cell === "string" ? cell : undefined) ?? wrap(palette, c);
+    },
+    set: (colour) => {
+      cellColours(0, all.length)[c] = colour;
+    },
+  }));
+}
+
 /** The pickers the pane lists for the chart in `state`, in the order it lists them. */
 export function colourItems(): ColourItem[] {
+  if (state.kind === "radar" && state.extras.radar?.bars && seriesCaptions().length === 1) return barCategoryItems();
   if (state.kind === "violin") return categoryItems("violin");
   if (state.kind === "boxplot") {
     const names = seriesCaptions();
