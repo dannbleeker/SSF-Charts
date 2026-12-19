@@ -34,3 +34,28 @@ describe("Ctrl+Z after a chart swap puts the typed grid back, formulas and all",
     expect(cell(1, 2).value, "redo of the pick shows the picked chart's own data").not.toBe("=B2*2");
   });
 });
+
+describe("a swap is its own undo step, apart from an edit made just before it", () => {
+  it("a row added and a value typed inside the preview's debounce window undo one step at a time", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const rows = () => document.querySelectorAll("#datasheet tr").length;
+    const before = rows();
+    typeCell(1, 1, "42");
+    [...document.querySelectorAll<HTMLButtonElement>("#datasheet button")]
+      .find((b) => b.textContent === "+ Row")!
+      .click();
+    expect(rows()).toBe(before + 1);
+    // No wait: the 80 ms render debounce of those edits is still pending when the swap arrives.
+    (document.querySelector(`#gallery .thumb[data-kind="pie"]`) as HTMLElement).click();
+    await sleep(100);
+    key("z");
+    await sleep(50);
+    expect(rows(), "the first undo should only undo the swap").toBe(before + 1);
+    expect(cell(1, 1).value).toBe("42");
+    key("z");
+    await sleep(50);
+    expect(rows(), "the second undo takes the row back").toBe(before);
+    expect(cell(1, 1).value).toBe("42");
+  });
+});
