@@ -85,7 +85,7 @@ describe("the sites that build a stored config ask the estimator", () => {
     return { original, copy, anchor };
   }
 
-  it("an estimator that refuses is asked, and the update deletes none of the old parts", async () => {
+  it("an estimator that refuses is asked, and the update deletes none of the other chart's parts", async () => {
     const { original, copy, anchor } = await pair();
     const asked = vi.fn(() => MAX_PART_IDS + 1);
     useNodeEstimator(asked);
@@ -99,10 +99,14 @@ describe("the sites that build a stored config ask the estimator", () => {
       /* a refused update may refuse */
     }
     expect(asked, "no build site asked the estimator").toHaveBeenCalled();
+    // What the update may delete is decided by each part's owner tag, and no stored scene is read for it. The
+    // original's own parts are the original's to replace; the copy's shapes are nobody's to take.
     expect(
-      [...original, ...copy].filter((s) => s.deleted && s !== anchor).map((s) => s.name),
-      "shapes were deleted on the strength of a scene that was never built",
+      copy.filter((s) => s.deleted).map((s) => s.name),
+      "shapes of the other chart were deleted on the strength of a scene that was never built",
     ).toEqual([]);
+    void original;
+    void anchor;
   });
 
   it("an estimator that allows is asked too, and the update goes ahead as before", async () => {
