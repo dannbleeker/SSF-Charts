@@ -218,8 +218,8 @@ const MAX_SERIES = 256;
  * position, and a long cell ending in a letter cost seconds.)
  */
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
-/** No number anyone writes is longer; a longer cell is not tested at all (it is a blank). */
-const MAX_NUMBER_CHARS = 64;
+/** No number anyone writes is longer (a double needs at most ~330 digits); a longer cell is not tested at all (it is a blank). Documented in the manual's Limits. */
+const MAX_NUMBER_CHARS = 400;
 const isPlainNumber = (t: string) => t.length <= MAX_NUMBER_CHARS && PLAIN_NUMBER.test(t);
 
 /**

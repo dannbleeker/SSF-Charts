@@ -1314,6 +1314,8 @@ numbers Excel stores:
   would have to shrink below that to fit is left out (a footnote is clipped
   with `…` instead). A chart whose own font size is set below 6pt is
   taken at its word and keeps its labels.
+- **Number length** — a cell typed as text is read as a number up to **400
+  characters** (more than any double needs); a longer one is treated as blank.
 - **Grid size** — at most 4,096 categories and 256 series per chart; the rest
   are ignored.
 - **Lists you write by hand** — at most **256** entries each of value lines,
