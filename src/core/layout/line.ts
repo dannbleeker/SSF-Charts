@@ -38,6 +38,7 @@ import {
   splineSegments,
   type LineSeriesDraw,
 } from "./line-draw";
+import { separatePointLabels } from "./line-labels";
 import { layoutSlope, periodHeaderNodes, valueRange } from "./line-slope";
 
 // The sampler lives in `line-draw.ts`, shared with the sideways layout; tests and other
@@ -138,28 +139,32 @@ function uprightPointLabel(
   style: ChartStyle,
   decor: Decorations,
   p: { fmt: NumberFormat; categories: string[] },
+  marks?: Map<string, number>,
 ): LineSeriesDraw["label"] {
   const fs = style.fontSize;
-  return (s, si, c, v, pt, cellColor) => ({
-    kind: "text",
-    x: pt.x - 30,
-    // Never above the canvas. The label sits `fs * 1.65` over its own
-    // point, so a series touching the top of the plot put it off the
-    // chart — 39.2pt past the top at a 32pt font. Clamped rather than
-    // dropped, on the same reasoning as a column total: this is the
-    // value of ITS point and appears nowhere else, and an overlapping
-    // label still reads where an off-canvas one is lost.
-    y: Math.max(0, pt.y - fs * 1.65),
-    w: 60,
-    h: fs * 1.4,
-    text: pointLabelText(decor, v, s.name, p.categories[c], p.fmt),
-    fontSize: fs,
-    bold: !!cellColor,
-    color: cellColor ?? style.text,
-    align: "center",
-    valign: "bottom",
-    name: `label-${si}-${c}`,
-  });
+  return (s, si, c, v, pt, cellColor) => {
+    marks?.set(`label-${si}-${c}`, pt.y);
+    return {
+      kind: "text",
+      x: pt.x - 30,
+      // Never above the canvas. The label sits `fs * 1.65` over its own
+      // point, so a series touching the top of the plot put it off the
+      // chart — 39.2pt past the top at a 32pt font. Clamped rather than
+      // dropped, on the same reasoning as a column total: this is the
+      // value of ITS point and appears nowhere else, and an overlapping
+      // label still reads where an off-canvas one is lost.
+      y: Math.max(0, pt.y - fs * 1.65),
+      w: 60,
+      h: fs * 1.4,
+      text: pointLabelText(decor, v, s.name, p.categories[c], p.fmt),
+      fontSize: fs,
+      bold: !!cellColor,
+      color: cellColor ?? style.text,
+      align: "center",
+      valign: "bottom",
+      name: `label-${si}-${c}`,
+    };
+  };
 }
 
 /** Line and area charts over categories. Lines are 2pt with ≥3pt markers. */
@@ -242,6 +247,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     // hollow markers; a subtle divider marks the actuals/forecast split.
     const divider = forecastDivider({ sideways: false, frame, centers: slots.centers }, decor.forecastFrom, style, n);
     if (divider) nodes.push(divider);
+    const pointMarks = new Map<string, number>();
     const lines: LineSeriesDraw = {
       cfg,
       style,
@@ -253,7 +259,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
         const pv = plottable(v);
         return pv == null ? null : { x: slots.centers[c], y: scale.toY(pv) };
       },
-      label: uprightPointLabel(style, decor, { fmt, categories: data.categories }),
+      label: uprightPointLabel(style, decor, { fmt, categories: data.categories }, pointMarks),
       onPoint: (si, c, pt) => {
         columnTop[c] = Math.min(columnTop[c], pt.y);
         // The LAST DRAWN point, which is the last category only when the line
@@ -265,6 +271,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
       },
     };
     data.series.forEach((s, si) => drawLineSeries(lines, s, si));
+    separatePointLabels(nodes, pointMarks, style.fontSize, frame.y + frame.h);
   }
 
   nodes.push(baselineNode(frame, y0, style));
