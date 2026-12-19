@@ -1,4 +1,5 @@
 import type { ChartKind } from "../core/types";
+import { sheetToData } from "./datasheet";
 import { state, type AppState } from "./pane-state";
 
 /**
@@ -102,6 +103,23 @@ const NODE_NAMES: NodeName[] = [
   // `sN` is the position of the STACK, not a series.
   { re: /^(total-)(\d+)(-s\d+|)$/, axes: ["category"] },
   { re: /^(stage-label-)(\d+)(-)(\d+)()$/, axes: ["category", null] },
+  // Counted along the datasheet's rows and columns, in the kinds that emit them. A heatmap's rows are the series.
+  { re: /^(bar-label-)(\d+)()$/, axes: ["category"], kinds: ["gantt"] },
+  { re: /^((?:col|col-total)-)(\d+)()$/, axes: ["category"], kinds: ["heatmap"] },
+  { re: /^((?:row|row-total)-)(\d+)()$/, axes: ["series"], kinds: ["heatmap"] },
+  { re: /^(cell-label-)(\d+)(-)(\d+)()$/, axes: ["series", "category"], kinds: ["heatmap"] },
+  // A cascade's group label is numbered by the stage the group starts at.
+  { re: /^((?:drop-label|drop-value|group-label)-)(\d+)()$/, axes: ["category"], kinds: ["cascade"] },
+  { re: /^(tile-)(\d+)(-(?:label|value))$/, axes: ["category"], kinds: ["treemap"] },
+  { re: /^(conversion-)(\d+)()$/, axes: ["category"], kinds: ["funnel"] },
+  { re: /^(breakout-label-)(\d+)()$/, axes: ["category"] },
+  { re: /^(period-)(\d+)()$/, axes: ["category"], kinds: ["line"] },
+  { re: /^(bump-label-[lr]-)(\d+)()$/, axes: ["series"], kinds: ["line"] },
+  // Counted by something that is neither a row nor a column: a treemap's or a sunburst's group (found by
+  // splitting the labels), the rank of a name in the gutter (sorted by height), a combo's line, a butterfly's
+  // flank header, a tick or a size-legend step. An edit to the grid renumbers none of them.
+  { re: /^(group-label-)(\d+)()$/, axes: [null], kinds: ["treemap", "sunburst"] },
+  { re: /^((?:series-label|combo-series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/, axes: [null] },
   { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["series"] },
 ];
 
@@ -118,6 +136,27 @@ function nameAxes(kind: ChartKind, key: string): { m: RegExpExecArray; axes: (Ax
 /** Which axis each number of a nudge key follows for a chart of `kind`; null when the key is not a shape the engine emits. */
 export const nudgeAxes = (kind: ChartKind, key: string): (Axis | null)[] | null => nameAxes(kind, key)?.axes ?? null;
 
+/**
+ * Where a scatter's point label lands after a column edit, or null when it cannot be told. The label
+ * number counts the points that have an X and a Y (see `pointsOf` in `core/layout/scatter`), so it
+ * is the column's place among those: read off the sheet as it is BEFORE the edit (the grid reports
+ * the edit first). A column the grid inserts is blank, hence no point and no renumbering; one it
+ * removes takes its point with it and renumbers the points behind it.
+ */
+function movePoint(s: AppState, n: number, e: Edit): number | null {
+  const data = sheetToData(s.sheet);
+  const row = (re: RegExp) => data.series.find((r) => re.test(r.name.trim()))?.values ?? [];
+  const xs = row(/^x$/i);
+  const ys = row(/^y$/i);
+  const has = (c: number) => xs[c] != null && ys[c] != null;
+  const cols = data.categories.map((_, c) => c).filter(has);
+  const col = cols[n];
+  if (col === undefined) return null;
+  if (e.insert) return n;
+  if (col === e.at) return null;
+  return n - (e.at < col && has(e.at) ? 1 : 0);
+}
+
 /** The nudges, with every key that counts along `axis` moved by the edit, and those on the removed one dropped. */
 function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   const offsets = s.extras.labelOffsets;
@@ -125,6 +164,14 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   const next: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(offsets)) {
     let name: string | null = key;
+    const point =
+      axis === "category" && (s.kind === "scatter" || s.kind === "bubble") ? /^label-(\d+)$/.exec(key) : null;
+    if (point) {
+      // A scatter's label is numbered among the points that HAVE both coordinates.
+      const moved = movePoint(s, Number(point[1]), e);
+      if (moved !== null) next[`label-${moved}`] = value;
+      continue;
+    }
     const hit = nameAxes(s.kind, key);
     if (hit) {
       const { m, axes } = hit;

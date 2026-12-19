@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
+import { dataToSheet } from "../src/taskpane/datasheet";
 import { nudgeAxes, shiftIndexFields } from "../src/taskpane/index-shift";
 import { state } from "../src/taskpane/pane-state";
 
@@ -27,7 +28,10 @@ const decorated = (kind: ChartConfig["kind"]): ChartConfig => {
 const withCategoryFirst = (cfg: ChartConfig): ChartConfig => {
   const out = clone(cfg);
   out.data.categories.unshift("Zed");
-  for (const s of out.data.series) s.values.unshift(0);
+  // A scatter point needs both of its coordinates: a blank row is no point, which is what a grid's new column is.
+  const blank = out.kind === "scatter" || out.kind === "bubble" ? null : 0;
+  for (const s of out.data.series) s.values.unshift(blank as number);
+  if (out.pie?.breakout) out.pie.breakout = out.pie.breakout.map((i) => i + 1);
   // The waterfall's total rows are a list of indices, which an insert in front moves like the rest.
   if (out.waterfall?.totalIndices) out.waterfall.totalIndices = out.waterfall.totalIndices.map((i) => i + 1);
   return out;
@@ -55,7 +59,10 @@ function followed(before: ChartConfig, after: ChartConfig, kind: string, edit: "
   const checked: string[] = [];
   for (const [name, text] of was) {
     state.kind = before.kind;
-    if (!nudgeAxes(before.kind, name)) continue;
+    state.sheet = dataToSheet(before.data);
+    // A name counted by something else is not moved, so there is no node it should follow.
+    const axes = nudgeAxes(before.kind, name);
+    if (!axes || axes.every((a) => a === null)) continue;
     state.extras.labelOffsets = { [name]: { dx: 1, dy: 1 } } as never;
     shiftIndexFields({ kind: edit, index: 0 });
     const moved = Object.keys(state.extras.labelOffsets ?? {})[0];
@@ -86,6 +93,7 @@ describe("a label nudge follows the node it was set on when a category or series
     "combo",
     "radar",
     "tilemap",
+    "heatmap",
   ];
   it.each(kinds.filter((k) => seriesKinds.includes(k)))("%s: series insert", (kind) => {
     const cfg = decorated(kind);
@@ -134,8 +142,97 @@ describe("a label nudge follows the node it was set on when a category or series
     expect(nudged("waffle", "legend-chip-1", "category-insert")).toEqual(["legend-chip-2"]);
     expect(nudged("waffle", "legend-label-1", "series-insert")).toEqual(["legend-label-1"]);
   });
-  it("a sunburst's and a scatter's label number is its datasheet row", () => {
+  it("a sunburst's label number is its datasheet row", () => {
     expect(nudged("sunburst", "label-3", "category-insert")).toEqual(["label-4"]);
-    expect(nudged("scatter", "label-3", "category-insert")).toEqual(["label-4"]);
+  });
+
+  // The shapes below were not known to the shift: each is followed on the variants of the chart that emit it.
+  it("a line chart's bump labels follow their series, a pie's breakout labels their category", () => {
+    const bump = { ...decorated("line"), decorations: { ...decorated("line").decorations, bump: true } };
+    expect([...textNodes(bump).keys()].some((n) => /^bump-label-l-\d+$/.test(n))).toBe(true);
+    expect(followed(bump, withCategoryFirst(bump), "bump", "category-insert").bad).toEqual([]);
+    expect(followed(bump, withSeriesFirst(bump), "bump", "series-insert").bad).toEqual([]);
+    expect(nudged("line", "bump-label-l-1", "series-insert")).toEqual(["bump-label-l-2"]);
+    expect(nudged("line", "bump-label-r-1", "category-insert")).toEqual(["bump-label-r-1"]);
+    const pie = { ...decorated("pie"), pie: { breakout: [1, 2] } } as ChartConfig;
+    expect([...textNodes(pie).keys()].some((n) => /^breakout-label-\d+$/.test(n))).toBe(true);
+    const r = followed(pie, withCategoryFirst(pie), "pie-breakout", "category-insert");
+    expect(r.bad).toEqual([]);
+    expect(r.checked.filter((n) => n.startsWith("breakout-label-")).length).toBeGreaterThan(0);
+  });
+  it("heatmap, gantt and cascade names follow their axis", () => {
+    expect(nudged("heatmap", "col-1", "category-insert")).toEqual(["col-2"]);
+    expect(nudged("heatmap", "col-total-1", "category-insert")).toEqual(["col-total-2"]);
+    expect(nudged("heatmap", "row-1", "series-insert")).toEqual(["row-2"]);
+    expect(nudged("heatmap", "row-total-1", "series-insert")).toEqual(["row-total-2"]);
+    expect(nudged("heatmap", "cell-label-1-2", "series-insert")).toEqual(["cell-label-2-2"]);
+    expect(nudged("heatmap", "cell-label-1-2", "category-insert")).toEqual(["cell-label-1-3"]);
+    expect(nudged("gantt", "bar-label-1", "category-insert")).toEqual(["bar-label-2"]);
+    expect(nudged("cascade", "drop-label-1", "category-insert")).toEqual(["drop-label-2"]);
+    expect(nudged("cascade", "drop-value-1", "category-insert")).toEqual(["drop-value-2"]);
+    expect(nudged("cascade", "drop-value-1", "series-insert")).toEqual(["drop-value-1"]);
+  });
+  it("names counted by something that is neither a row nor a column stay where they are", () => {
+    for (const key of ["group-label-1", "series-label-1", "combo-series-label-1"]) {
+      for (const kind of ["treemap", "sunburst", "combo"] as const) {
+        expect(nudged(kind, key, "category-insert")).toEqual([key]);
+        expect(nudged(kind, key, "series-insert")).toEqual([key]);
+      }
+    }
+  });
+
+  // Every name a kind emits that ends in a number is either followed or deliberately left (counted by something else).
+  const variants: [string, ChartConfig][] = [
+    ...CHART_KINDS.map((k) => [k.kind, decorated(k.kind)] as [string, ChartConfig]),
+    ["bump", { ...decorated("line"), decorations: { ...decorated("line").decorations, bump: true } }],
+    ["pie-breakout", { ...decorated("pie"), pie: { breakout: [1, 2] } } as ChartConfig],
+  ];
+  it.each(variants)("%s: every numbered text name is a shape the shift knows", (label, cfg) => {
+    const unknown = [...textNodes(cfg).keys()].filter((n) => /\d/.test(n) && !nudgeAxes(cfg.kind, n));
+    expect(unknown, label).toEqual([]);
+  });
+
+  // A scatter's point label is the point's place in the list of points that HAVE both coordinates, not its column.
+  describe("scatter point labels follow the point through the datasheet", () => {
+    const cfg = (): ChartConfig =>
+      ({
+        ...sampleConfig("scatter"),
+        data: {
+          categories: ["A", "B", "C", "D"],
+          series: [
+            { name: "X", values: [1, null, 3, 4] },
+            { name: "Y", values: [1, 2, 3, 4] },
+          ],
+        },
+        decorations: { segmentLabels: true },
+      }) as ChartConfig;
+    const run = (key: string, edit: string, index: number) => {
+      state.kind = "scatter";
+      state.sheet = dataToSheet(cfg().data);
+      state.extras.labelOffsets = { [key]: { dx: 1, dy: 1 } } as never;
+      shiftIndexFields({ kind: edit, index });
+      return Object.keys(state.extras.labelOffsets ?? {});
+    };
+    it("the points are A, C, D, so label-1 is C", () => {
+      expect(textNodes(cfg()).get("label-1")).toBe("C");
+    });
+    it("a blank column in front adds no point, so nothing renumbers", () => {
+      expect(run("label-1", "category-insert", 0)).toEqual(["label-1"]);
+      expect(run("label-1", "category-insert", 2)).toEqual(["label-1"]);
+    });
+    it("removing a point in front renumbers the ones behind it, removing a blank column does not", () => {
+      expect(run("label-1", "category-remove", 0)).toEqual(["label-0"]);
+      expect(run("label-1", "category-remove", 1)).toEqual(["label-1"]);
+      expect(run("label-1", "category-remove", 3)).toEqual(["label-1"]);
+    });
+    it("removing the point itself drops its nudge", () => {
+      expect(run("label-1", "category-remove", 2)).toEqual([]);
+    });
+    it("a series edit moves no point", () => {
+      expect(run("label-1", "series-insert", 0)).toEqual(["label-1"]);
+    });
+    it("a nudge on a point that is not there is dropped, not left to land on another", () => {
+      expect(run("label-9", "category-remove", 0)).toEqual([]);
+    });
   });
 });
