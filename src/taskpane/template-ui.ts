@@ -39,6 +39,8 @@ function readStored(key: string, legacy: string): string | null {
   }
 }
 
+const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
 /**
  * The saved templates, on an object with NO prototype.
  *
@@ -66,7 +68,11 @@ function loadTemplates(): Record<string, ChartConfig> {
     // `JSON.parse` creates `__proto__` as an OWN property (it uses
     // CreateDataProperty, not assignment), so a template stored under that name
     // survives the round trip once the target cannot be re-parented.
-    return Object.assign(empty(), JSON.parse(readStored(TEMPLATES_KEY, LEGACY_TEMPLATES_KEY) ?? "{}"));
+    const stored: unknown = JSON.parse(readStored(TEMPLATES_KEY, LEGACY_TEMPLATES_KEY) ?? "{}");
+    // Only a table of templates is one: stored text would give one phantom template per character and a list one
+    // per index, and the next save would write them back. What a single entry holds is not judged here: the
+    // picker refuses an entry that is not a chart when it is chosen (see `openTemplate`), and says why.
+    return isPlainObject(stored) ? Object.assign(empty(), stored) : empty();
   } catch {
     return empty();
   }

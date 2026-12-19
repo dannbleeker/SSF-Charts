@@ -397,7 +397,11 @@ export const styleSources: {
   theme: string[] | null;
 } = { file: {}, deck: null, prefer: "deck", theme: null };
 try {
-  styleSources.file = JSON.parse(localStorage.getItem(STYLE_KEY) ?? localStorage.getItem("powerchart-style") ?? "{}");
+  const stored: unknown = JSON.parse(
+    localStorage.getItem(STYLE_KEY) ?? localStorage.getItem("powerchart-style") ?? "{}",
+  );
+  // A style is one object: stored text, a list or a number would be spread into every chart, key by index.
+  if (stored && typeof stored === "object" && !Array.isArray(stored)) styleSources.file = stored as StyleFile;
 } catch {
   /* corrupted style file — start fresh */
 }
