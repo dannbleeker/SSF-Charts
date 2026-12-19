@@ -445,7 +445,10 @@ count of how many of its options are currently on.
   The difference arrow reads in the direction you set: *from* 2 *to* 1 is the
   change from category 2 to category 1 (50 → 100 prints "+100%"), and the head
   points the way the number went. The arrow itself always stands beside the
-  later of the two categories.
+  later of the two categories; when it points back at an earlier one, a dashed
+  level line runs from its tip to that column as well. On 100% stacked and
+  Marimekko charts, whose columns all reach the same top, there is no height to
+  measure between, so only the caption is drawn.
   The CAGR arrow's "p.a." is per year. When every category is a plain calendar
   year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of
   the two years. On a line chart whose categories are dates it divides by the

@@ -399,21 +399,35 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
     // line (4pt past it) and its head (5pt wide) were drawn off the chart. The
     // caption below flips to the arrow's other side where its right has no room.
     const x = Math.min(a.categoryX[last] + a.categoryWidth[last] / 2 + 10, cfg.width - 5);
-    nodes.push(
-      {
-        kind: "line",
-        x1: a.categoryX[from] + a.categoryWidth[from] / 2 + 2,
-        y1: yFrom,
-        x2: x + 4,
-        y2: yFrom,
-        stroke: style.mutedText,
-        strokeWidth: 0.75,
-        dash: [2, 2],
-        name: "diff-level",
-      },
-      { kind: "line", x1: x, y1: yFrom, x2: x, y2: yTo, stroke: style.text, strokeWidth: 1.25, name: "diff-line" },
-      { kind: "arrowhead", x, y: yTo, angle: yTo < yFrom ? -90 : 90, size: 5, fill: style.text, name: "diff-head" },
-    );
+    // A kind with no value axis to measure against (100% stacked, mekko: every
+    // column shares the plot-ceiling top and `valueToY` is not published) puts
+    // both ends of the arrow on the same y. What is left is a zero-length line
+    // and a head pointing at nothing, so the geometry is left out and the caption
+    // - which reads the columns' own totals - stands alone beside the later column.
+    const measurable = !!a.valueToY || yFrom !== yTo;
+    const level = (name: string, col: number, y: number): SceneNode => ({
+      kind: "line",
+      x1: a.categoryX[col] + a.categoryWidth[col] / 2 + 2,
+      y1: y,
+      x2: x + 4,
+      y2: y,
+      stroke: style.mutedText,
+      strokeWidth: 0.75,
+      dash: [2, 2],
+      name,
+    });
+    if (measurable)
+      nodes.push(
+        level("diff-level", from, yFrom),
+        // The arrow stands beside the LATER column. Pointing back at an earlier
+        // one ({from: 3, to: 0}) its start level had a stub and its tip hung in
+        // the air, so the tip gets a level line of its own, running to the column
+        // it points at - the mirror of the forward case, where the arrow's
+        // column is the one it points at.
+        ...(from > to ? [level("diff-level-to", to, yTo)] : []),
+        { kind: "line", x1: x, y1: yFrom, x2: x, y2: yTo, stroke: style.text, strokeWidth: 1.25, name: "diff-line" },
+        { kind: "arrowhead", x, y: yTo, angle: yTo < yFrom ? -90 : 90, size: 5, fill: style.text, name: "diff-head" },
+      );
     const usePct = decor.difference.percent ?? true;
     /**
      * A PERCENTAGE NEEDS A POSITIVE BASE, and `vFrom !== 0` was not enough.
