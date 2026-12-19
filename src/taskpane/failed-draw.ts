@@ -19,27 +19,77 @@ export function addToError(err: unknown, sentence: string): void {
   }
 }
 
+/** What stays on the slide after a sweep, in the pane's words: shapes it could not remove, and shapes it could not name. */
+function remainsSentences(unswept: number, unidentified: number): string[] {
+  const said: string[] = [];
+  if (unswept)
+    said.push(
+      t("The partly drawn chart remains on the slide ({n} of its shapes could not be removed).", { n: unswept }),
+    );
+  // Shapes the host committed and would not name, or that no evidence tied to the draw: not swept, and said so.
+  if (unidentified)
+    said.push(
+      t(
+        "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
+        { n: unidentified },
+      ),
+    );
+  return said;
+}
+
 /** Take the shapes a failed redraw left off the slide, and say so on `err` when some stay. */
 export async function sweepWreckage(err: unknown, w: UpdateWreckage): Promise<void> {
   const swept = w.strayIds.length ? await deleteShapesById(w.slideId, w.strayIds) : 0;
   if (w.strayIds.length)
     console.warn(`SSF Charts: swept ${swept} of ${w.strayIds.length} shapes left by the stalled redraw`);
-  if (swept < w.strayIds.length)
-    addToError(
-      err,
-      t("The partly drawn chart remains on the slide ({n} of its shapes could not be removed).", {
-        n: w.strayIds.length - swept,
-      }),
+  for (const sentence of remainsSentences(w.strayIds.length - swept, w.unidentified ?? 0)) addToError(err, sentence);
+}
+
+/**
+ * Sweep the wreckage of every stalled redraw of a deck-wide run and say, in one string, what stays, counted over all
+ * of them: the shapes that could not be removed and the "up to N" that could not be identified. Same Scale logged
+ * this and printed nothing.
+ */
+export async function sweepAllWreckage(wreckage: UpdateWreckage[]): Promise<string> {
+  let unswept = 0;
+  let unidentified = 0;
+  for (const w of wreckage) {
+    const swept = w.strayIds.length ? await deleteShapesById(w.slideId, w.strayIds) : 0;
+    console.warn(`SSF Charts: swept ${swept} of ${w.strayIds.length} shapes left by a stalled redraw`);
+    unswept += w.strayIds.length - swept;
+    unidentified += w.unidentified ?? 0;
+  }
+  return remainsSentences(unswept, unidentified).join(" ");
+}
+
+/**
+ * What a run has to say about the shapes of the old chart that it did not take off the slide: an ungrouped chart
+ * with no saved list of parts loses only its anchor, and Update never deletes a shape nobody listed, so the rest of
+ * the old chart stays beside the new one.
+ */
+export function shapesLeftSentences(next: { leftBehind?: number; partsUnlisted?: true }): string[] {
+  const said: string[] = [];
+  if (next.leftBehind)
+    said.push(
+      t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: next.leftBehind }),
     );
-  // Shapes the host committed and would not name: not swept, and said so rather than left silent.
-  if (w.unidentified)
-    addToError(
-      err,
+  if (next.partsUnlisted)
+    said.push(
       t(
-        "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
-        { n: w.unidentified },
+        "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
       ),
     );
+  return said;
+}
+
+/** `shapesLeftSentences` for the targets of a deck-wide run, counted together. */
+export function shapesLeftIn(targets: { leftBehind?: number; partsUnlisted?: true }[]): string {
+  const leftBehind = targets.reduce((n, x) => n + (x.leftBehind ?? 0), 0);
+  const partsUnlisted = targets.some((x) => x.partsUnlisted);
+  return shapesLeftSentences({
+    ...(leftBehind ? { leftBehind } : {}),
+    ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
+  }).join(" ");
 }
 
 /** The chart is gone from the slide and was not drawn again: `err` says so, and that Undo brings it back. A Stop words its own. */

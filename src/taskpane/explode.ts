@@ -15,7 +15,8 @@ import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
 import { $ } from "./dom";
-import { sayChartRemoved, sweepWreckage } from "./failed-draw";
+import { sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
+import { t } from "./i18n";
 import { adoptKeptSize, dropTarget, paneStillHolds, sameChart } from "./edit-target";
 import { state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
@@ -180,12 +181,13 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     // and Explode works on the selection, which need not be the chart open there.
     dropTarget(found.target);
     $("selection-banner").style.display = "none";
-    note(
+    exploded(
       next.lost === "no-config"
         ? "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no " +
             "longer editable from the pane. Undo (Ctrl+Z) restores the picture."
         : "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track " +
             "of them. Click the chart and press Edit it to carry on.",
+      next,
       "err",
     );
     return;
@@ -232,17 +234,28 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // Auto-update was applying it, and nothing ever did.
   const autoUpdating = autoUpdateOnItsWay();
   if (leftAlone) {
-    note("Exploded to native shapes.", "ok");
+    exploded("Exploded to native shapes.", next);
     return;
   }
-  note(
+  exploded(
     behind
       ? autoUpdating
         ? "Exploded to native shapes — the edit you made while it ran is being applied by Auto-update."
         : "Exploded to native shapes — the edit you made while it ran has not been applied yet. Press Update chart to apply it."
       : "Exploded to native shapes — edits now update them in place.",
-    "ok",
+    next,
   );
+}
+
+/**
+ * The note that ends an Explode that drew: its text, and what the redraw could not do for the new chart. Only
+ * `partsUnlisted` (the new chart's list of parts was not saved, so its next Update leaves these shapes behind)
+ * is said. The `leftBehind` estimate (the old chart's other shapes) is not: it counts the OLD chart's scene, and
+ * what Explode replaces is a picture, one shape, so there is nothing of it left to count.
+ */
+function exploded(text: string, next: { partsUnlisted?: true }, status: "ok" | "err" = "ok"): void {
+  const left = shapesLeftSentences({ ...(next.partsUnlisted ? { partsUnlisted: true as const } : {}) });
+  note(left.length ? [t(text), ...left].join(" ") : text, left.length ? "err" : status);
 }
 
 /**

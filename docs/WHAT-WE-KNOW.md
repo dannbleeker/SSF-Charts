@@ -373,9 +373,11 @@ we did not write can carry any tag. The guards, in the order they act
   left, and the result target carries `leftBehind` (an estimate: the old config's scene, built
   and counted, minus the anchor) for the pane to say "the old chart's other N shapes could not be
   identified and were left on the slide". Not repaired: the owner tags (`POWERCHART_OWNER`) are
-  not rewritten by the retry, so a chart saved this way updates by the legacy rules above. The
-  deck-wide callers (Same Scale, Explode) receive `leftBehind` on their targets and do not yet
-  say it.
+  not rewritten by the retry, so a chart saved this way updates by the legacy rules above. Same Scale says it
+  too (`shapesLeftSentences`, counted over every chart); Explode says only `partsUnlisted`, never `leftBehind`,
+  which counts the OLD chart's scene and Explode replaces a picture (one shape). Same Scale also says what the sweep of
+  its stalled redraws could not remove or name ("Up to N shapes ... remain", `sweepAllWreckage`) instead of only
+  logging it (`test/same-scale-explode-debris-message.test.ts`).
 - **A failed draw's debris is found by the slide's listing, not by the ids the draw read back.**
   `renderShapesChunked` reads each batch's ids on that batch's own sync; a host that commits
   the shapes and answers `InvalidParam passed to GetItem(id)` (5010) to that read left the

@@ -3,7 +3,6 @@ import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
 import { buildStoredScene } from "../render/scene-limit";
 import {
-  deleteShapesById,
   isStopped,
   isStopRequested,
   listChartsInDeck,
@@ -17,7 +16,7 @@ import {
   type UpdateWreckage,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
-import { addToError } from "./failed-draw";
+import { addToError, shapesLeftIn, sweepAllWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, sameChart } from "./edit-target";
 import { t } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
@@ -269,6 +268,9 @@ async function runSameScale(scope: "deck" | "selection") {
   /** The Stop that cut a redraw short, if one did — `guard` says what it cost. */
   let stoppedRedraw: unknown;
   let applied: UpdatedTargets;
+  /** What the sweep below could not clear, in words: said on the note or on the error that ends the run. */
+  let debris: string;
+  let thrown: unknown;
   try {
     applied = await updateChartsInSlides(
       rescaled.map((c, i) => ({
@@ -295,6 +297,7 @@ async function runSameScale(scope: "deck" | "selection") {
     // The batch THROWS when every chart it tried failed, which skips the "They are now empty" note of the
     // partial path below. The charts it deleted are as gone: say so on the error `guard` prints. A Stop
     // words its own (`guard`), and the sweep that follows (in the `finally`) adds what it could not clear.
+    thrown = err;
     if (destroyed.length && !isStopped(err))
       addToError(err, t("{n} chart(s) are now empty; undo (Ctrl+Z) restores them.", { n: destroyed.length }));
     throw err;
@@ -312,17 +315,8 @@ async function runSameScale(scope: "deck" | "selection") {
     // against the real renderer on the fake host, that left ten shapes of a
     // half-drawn chart on the slide, the original deleted, and the pane saying
     // anything drawn was kept.
-    if (wreckage.length) {
-      let swept = 0;
-      let strays = 0;
-      for (const w of wreckage) {
-        strays += w.strayIds.length;
-        swept += await deleteShapesById(w.slideId, w.strayIds);
-      }
-      console.warn(
-        `SSF Charts: same scale swept ${swept} of ${strays} shapes left by ${wreckage.length} stalled redraw(s)`,
-      );
-    }
+    debris = await sweepAllWreckage(wreckage);
+    if (thrown && debris) addToError(thrown, debris);
     // And the pane's chart, if the batch destroyed it: its target names the shape
     // that delete removed, and a throw skips `followRescale` below.
     for (const t of destroyed) dropTarget(t);
@@ -330,6 +324,9 @@ async function runSameScale(scope: "deck" | "selection") {
   // Before any of the early returns below: the pane's chart may have been
   // redrawn under a new id whichever way this ends.
   const paneLost = followRescale(rescaled, applied);
+  // What the run left on the slides: the debris of a stalled redraw it could not clear or name, and the
+  // old shapes of a chart it replaced without being able to list them.
+  const leftOver = [debris, shapesLeftIn(applied)].filter(Boolean).join(" ");
   // Charts the host silently declined to resolve at all.
   //
   // `updateChartsInSlides` drops those — its `live`/`alive` filters are early
@@ -354,6 +351,7 @@ async function runSameScale(scope: "deck" | "selection") {
         ),
         missed > 0 ? t("{missed} more were never reached — the deck is not on one scale.", { missed }) : "",
         skipped,
+        leftOver,
       ]
         .filter(Boolean)
         .join(" "),
@@ -368,7 +366,10 @@ async function runSameScale(scope: "deck" | "selection") {
   // chart with it, which "anything already drawn was kept" does not say, so the
   // stop itself goes up and `guard` words it from what it carries.
   if (isStopRequested()) {
-    if (stoppedRedraw) throw stoppedRedraw;
+    if (stoppedRedraw) {
+      addToError(stoppedRedraw, leftOver);
+      throw stoppedRedraw;
+    }
     return;
   }
   if (missed > 0) {
@@ -379,6 +380,7 @@ async function runSameScale(scope: "deck" | "selection") {
           { n: applied.length, total: rescaled.length, missed },
         ),
         skipped,
+        leftOver,
       ]
         .filter(Boolean)
         .join(" "),
@@ -435,6 +437,7 @@ async function runSameScale(scope: "deck" | "selection") {
     // no longer SSF charts, so the next Same Scale cannot find them.
     setback: [
       skipped,
+      leftOver,
       paneLostTrack,
       uneditable
         ? t(

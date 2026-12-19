@@ -18,7 +18,7 @@ import {
   type UpdateWreckage,
 } from "../render/powerpoint";
 import { chartPicture, rasterizeScene } from "./chart-picture";
-import { sayChartRemoved, sweepWreckage } from "./failed-draw";
+import { sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, paneStillHolds } from "./edit-target";
 import { t } from "./i18n";
 import { state } from "./pane-state";
@@ -148,26 +148,6 @@ async function updateChartResilient(
     if (wreckage) sayChartRemoved(stall);
     throw stall;
   }
-}
-
-/**
- * What an Update has to say about the shapes of the chart it replaced that it did not take off the
- * slide: an ungrouped chart with no saved list of parts loses only its anchor, and Update never
- * deletes a shape nobody listed, so the rest of the old chart stays beside the new one.
- */
-function shapesLeftSentences(next: { leftBehind?: number; partsUnlisted?: true }): string[] {
-  const said: string[] = [];
-  if (next.leftBehind)
-    said.push(
-      t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: next.leftBehind }),
-    );
-  if (next.partsUnlisted)
-    said.push(
-      t(
-        "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
-      ),
-    );
-  return said;
 }
 
 /**
