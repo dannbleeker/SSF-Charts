@@ -16,6 +16,7 @@ import {
   type ValueScale,
 } from "./frame";
 import { columnHasData, columnNegativeTotal, columnPositiveTotal, columnSignedTotal } from "./totals";
+import { segmentOrder } from "./segment-order";
 import { maxOf, minOf } from "../agg";
 import { horizontalChrome, sidewaysBaselineNode } from "./column-chrome";
 import { markPaint } from "./column-legend";
@@ -390,14 +391,8 @@ function columnBand(d: ColumnDraw, c: number): ColumnBand {
 }
 
 /** think-cell's Segment Order: the order series are stacked in within category `c`. */
-function segmentOrder(cfg: ChartConfig, c: number): number[] {
-  const order = cfg.data.series.map((_, i) => i);
-  if (cfg.segmentOrder === "reverse") order.reverse();
-  else if (cfg.segmentOrder === "ascending" || cfg.segmentOrder === "descending") {
-    const sign = cfg.segmentOrder === "ascending" ? 1 : -1;
-    order.sort((a, b) => sign * ((cfg.data.series[a].values[c] ?? 0) - (cfg.data.series[b].values[c] ?? 0)));
-  }
-  return order;
+function segmentOrderOf(cfg: ChartConfig, c: number): number[] {
+  return segmentOrder(cfg.segmentOrder, cfg.data.series, c);
 }
 
 /**
@@ -649,7 +644,7 @@ function drawColumn(d: ColumnDraw, c: number): void {
   const { cfg, shape, frame } = d;
   const { H, pct, stacked, posTotals, denominators } = shape;
   const band = columnBand(d, c);
-  segmentOrder(cfg, c).forEach((si, position) => drawSeriesMark(d, band, si, position));
+  segmentOrderOf(cfg, c).forEach((si, position) => drawSeriesMark(d, band, si, position));
   d.seriesLevels.push(band.levels);
 
   const topV = pct

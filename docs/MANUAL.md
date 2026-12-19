@@ -538,7 +538,12 @@ count of how many of its options are currently on.
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
   against.
-- **Segment order**: sheet / reversed / ascending / descending.
+- **Segment order**: sheet / reversed / ascending / descending. Read by every
+  kind that stacks series: the stacked, clustered and 100% columns, the combo's
+  columns, the Marimekko (its column segments) and the stacked area (its bands).
+  Ascending and descending rank the series by their value in EACH category, so
+  the order can differ from one category to the next; the legend and series names
+  stay in datasheet order.
 - **Axis scale** min/max pinning and **Axis break** (compresses an
   out-of-scale range, clearly marked). The numbers typed into these two and into
   the Value line box (a comma list, `50, 100`) are read in the *Labels* locale:

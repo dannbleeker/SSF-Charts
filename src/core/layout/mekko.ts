@@ -22,6 +22,7 @@ import {
 } from "./frame";
 import { legendRow, namesWithoutMark, seriesLabelNodes, type LayoutResult } from "./column";
 import { columnHasData, columnPositiveTotal } from "./totals";
+import { segmentOrder } from "./segment-order";
 
 /**
  * What a mekko segment prints: the pane's "Label content" menu applied to it, as it
@@ -197,7 +198,8 @@ function segmentNodes(env: MekkoEnv, col: MekkoColumn, lastSegMid: (number | nul
   const { c, pos, ext, colLen } = col;
   const nodes: SceneNode[] = [];
   let acc = H ? frame.x : frame.y + frame.h;
-  data.series.forEach((s, si) => {
+  segmentOrder(cfg.segmentOrder, data.series, c).forEach((si) => {
+    const s = data.series[si];
     const v = Math.max(0, s.values[c] ?? 0);
     if (v === 0 || totals[c] === 0) {
       // No segment in the last column, and still a name — see `namesWithoutMark`.

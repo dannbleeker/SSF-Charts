@@ -15,6 +15,7 @@ import { lerpColor } from "../color";
 import { seriesColor } from "../style";
 import { markInFrame, type Frame } from "./frame";
 import { columnHasData } from "./totals";
+import { segmentOrder } from "./segment-order";
 
 /**
  * Slab count for a filled area/ribbon segment.
@@ -398,13 +399,12 @@ export function areaBands(shape: LineShape): { bands: AreaBand[]; top: number[] 
   const { data, n } = shape;
   const posBase = data.categories.map(() => 0);
   const negBase = data.categories.map(() => 0);
-  const bands = data.series.map((s) => {
-    // This series' band boundaries per category (value units).
-    const lower: number[] = [];
-    const upper: number[] = [];
-    const reach: number[] = [];
-    for (let c = 0; c < n; c++) {
-      const v = s.values[c] ?? 0;
+  const bands: AreaBand[] = data.series.map(() => ({ lower: [], upper: [], reach: [] }));
+  for (let c = 0; c < n; c++) {
+    // Stacked in this category's Segment Order — the same order the columns take.
+    for (const si of segmentOrder(shape.drawn.segmentOrder, data.series, c)) {
+      const { lower, upper, reach } = bands[si];
+      const v = data.series[si].values[c] ?? 0;
       if (v >= 0) {
         lower[c] = posBase[c];
         upper[c] = posBase[c] + v;
@@ -416,8 +416,7 @@ export function areaBands(shape: LineShape): { bands: AreaBand[]; top: number[] 
       }
       reach[c] = posBase[c] + negBase[c];
     }
-    return { lower, upper, reach };
-  });
+  }
   return { bands, top: posBase };
 }
 
