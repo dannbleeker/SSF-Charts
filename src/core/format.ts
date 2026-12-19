@@ -340,8 +340,12 @@ export function niceTicks(min: number, max: number, count = 5, minStep?: number)
   // power of ten, so it is itself a nice step, and every multiple of it prints
   // distinctly at the decimals it came from. See `tickStepFloor`.
   if (minStep != null && minStep > 0 && step < minStep * (1 - 1e-9)) step = minStep;
-  const lo = Math.floor(min / step) * step;
-  const hi = Math.ceil(max / step) * step;
+  // The quotient is snapped to the nearest integer when it is within float noise of
+  // one: 0.1 + 0.2 is 0.30000000000000004, and ceil(0.30000000000000004 / 0.1) is 4,
+  // so a data max of 0.3 grew a whole extra tick (0..0.4).
+  const snap = (q: number) => (Math.abs(q - Math.round(q)) <= 1e-9 * Math.max(1, Math.abs(q)) ? Math.round(q) : q);
+  const lo = Math.floor(snap(min / step)) * step;
+  const hi = Math.ceil(snap(max / step)) * step;
   // Rounding OUTWARDS can overflow where the raw bound did not, and a span
   // small enough to be subnormal collapses `step` to 0. Both end the same way:
   // `(hi - lo) / step` is Infinity or NaN, and the loop below has no end while
