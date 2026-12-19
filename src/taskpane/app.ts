@@ -366,34 +366,10 @@ async function runInsert(asNew: boolean, updating = false) {
   // green over it. The demo path has a repair pass for exactly this; the
   // everyday insert has none, which makes saying so the only thing left.
   /**
-   * CHOSEN HERE, POSTED ONCE BELOW, so a setback can lead it.
-   *
-   * Same four conditions and the same texts as before — only the verb changed,
-   * from posting to assigning. `undefined` is the fourth outcome and always
-   * was: an ordinary insert with nothing to report.
+   * CHOSEN BELOW, POSTED ONCE, so a setback can lead it. `undefined` is an ordinary insert with
+   * nothing to report. See `insertOutcome`.
    */
-  let outcome: { text: string; status: "ok" | "err" } | undefined;
-  if (inserted?.lost === "no-config")
-    outcome = {
-      text:
-        "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open " +
-        "this one. Insert it again if you need to keep editing it.",
-      status: "err",
-    };
-  else if (warn) outcome = { text: warn, status: "err" };
-  // Say where it went as well as whether it was scaled. A chart that appears
-  // BESIDE the last one rather than under it is the one placement outcome a
-  // user has no reason to expect, and silence about it reads as the add-in
-  // having put the chart somewhere at random.
-  else if (at.moved === "beside")
-    outcome = {
-      text: at.shrunk
-        ? "Placed beside the last chart and scaled to fit — drag or resize it as you like."
-        : "Placed beside the last chart — drag or resize it as you like.",
-      status: "ok",
-    };
-  else if (at.shrunk)
-    outcome = { text: "Scaled to fit the space left on the slide — drag or resize it as you like.", status: "ok" };
+  const outcome = insertOutcome(inserted, warn, at);
   /**
    * SETBACK FIRST, and RED whenever there is one.
    *
@@ -414,6 +390,49 @@ async function runInsert(asNew: boolean, updating = false) {
    */
   const said = insertOutcomeSentence(setbacks, outcome ? t(outcome.text) : "");
   if (said) note(said, setbacks.length || outcome?.status === "err" ? "err" : "ok");
+}
+
+/**
+ * What the pane says about the chart an Insert just drew, apart from any setback.
+ *
+ * Same conditions and the same texts as when this was inline in `runInsert`: a chart the host would
+ * not tag, one whose list of shapes it would not save, a rasterizer warning, then where the chart
+ * went. `undefined` is an ordinary insert.
+ */
+function insertOutcome(
+  inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>,
+  warn: string | undefined,
+  at: Placed,
+): { text: string; status: "ok" | "err" } | undefined {
+  if (inserted?.lost === "no-config")
+    return {
+      text:
+        "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open " +
+        "this one. Insert it again if you need to keep editing it.",
+      status: "err",
+    };
+  if (inserted?.partsUnlisted)
+    return {
+      text:
+        "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the " +
+        "new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.",
+      status: "err",
+    };
+  if (warn) return { text: warn, status: "err" };
+  // Say where it went as well as whether it was scaled. A chart that appears
+  // BESIDE the last one rather than under it is the one placement outcome a
+  // user has no reason to expect, and silence about it reads as the add-in
+  // having put the chart somewhere at random.
+  if (at.moved === "beside")
+    return {
+      text: at.shrunk
+        ? "Placed beside the last chart and scaled to fit — drag or resize it as you like."
+        : "Placed beside the last chart — drag or resize it as you like.",
+      status: "ok",
+    };
+  if (at.shrunk)
+    return { text: "Scaled to fit the space left on the slide — drag or resize it as you like.", status: "ok" };
+  return undefined;
 }
 
 /**

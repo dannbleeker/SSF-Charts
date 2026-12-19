@@ -355,6 +355,25 @@ we did not write can carry any tag. The guards, in the order they act
   reads no id back and the pre-grouping re-read falls to "the last N shapes of the slide", that
   guess may still be grouped but is never written into the parts tag (so never owner-tagged or
   deleted): on a slide where one batch drew two charts it names the second chart's shapes for both.
+- **An ungrouped chart whose parts tag never landed is said so, at both ends, and never
+  "cleaned up" by guessing.** The draw writes the config, parts and scene tags in ONE sync; when
+  that sync is refused (`strictTags`, `refuseTagWrites` 1 or 2 in the fake) the settle writes the
+  CONFIG alone by id, so the chart comes back re-editable with an anchor that carries no
+  `POWERCHART_PARTS`. Its next Update then deleted the anchor and nothing else (a shape nobody
+  listed could be the user's, and is never taken) and drew a new chart beside the other 66 old
+  shapes: 134 shapes for one chart, "Done." over it. Now (`parts-list-kept.ts`): **at Insert and
+  at an Update that redraws**, once the settle has written the config, the parts list the draw
+  built is written by id in a context of its own, once more (`keepPartsListed`); a host that
+  refuses that too returns the target with `partsUnlisted`, and the pane's status says the chart
+  is on the slide and that an Update will leave its old shapes (single insert, batch insert and
+  Update). **At an Update** of an ungrouped chart (anchor type not group, picture or unread) whose
+  target carries no parts list, the redraw cannot name the old chart's other shapes; they are
+  left, and the result target carries `leftBehind` (an estimate: the old config's scene, built
+  and counted, minus the anchor) for the pane to say "the old chart's other N shapes could not be
+  identified and were left on the slide". Not repaired: the owner tags (`POWERCHART_OWNER`) are
+  not rewritten by the retry, so a chart saved this way updates by the legacy rules above. The
+  deck-wide callers (Same Scale, Explode) receive `leftBehind` on their targets and do not yet
+  say it.
 - **A failed draw's debris is found by the slide's listing, not by the ids the draw read back.**
   `renderShapesChunked` reads each batch's ids on that batch's own sync; a host that commits
   the shapes and answers `InvalidParam passed to GetItem(id)` (5010) to that read left the

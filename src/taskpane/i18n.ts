@@ -264,6 +264,14 @@ export const EN = {
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
   "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).":
     "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
+  "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.":
+    "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.",
+  "{n} chart(s) went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.":
+    "{n} chart(s) went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
+  "The old chart's other {n} shapes could not be identified and were left on the slide.":
+    "The old chart's other {n} shapes could not be identified and were left on the slide.",
+  "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.":
+    "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
   "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":
     "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.",
   "{n} chart(s) are now empty; undo (Ctrl+Z) restores them.":

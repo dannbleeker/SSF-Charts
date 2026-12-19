@@ -117,6 +117,19 @@ export interface EditTarget {
    */
   lost?: "no-config" | "unknown-shape";
   /**
+   * An UNGROUPED chart whose list of parts could not be saved, though its config was: the chart is
+   * on the slide and the pane can edit it, but an Update will delete only its anchor and leave the
+   * rest of the old chart beside the new one, because Update never deletes a shape nobody listed.
+   * Set by Insert (see `keepPartsListed`); OUTPUT ONLY, like `size`.
+   */
+  partsUnlisted?: true;
+  /**
+   * How many other shapes the chart an Update just redrew had, when it was ungrouped and carried no
+   * parts list, so only its anchor could be removed and the rest were LEFT on the slide. An estimate
+   * from the chart's own config; absent when nothing was left. OUTPUT ONLY, like `size`.
+   */
+  leftBehind?: number;
+  /**
    * The size the chart was redrawn at when that is NOT the size the caller's
    * scene was built at — absent on every other update.
    *

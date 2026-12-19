@@ -237,6 +237,12 @@ export const faults = {
    */
   refuseTagWrites: 0,
   /**
+   * Refuse every write of a tag with one of these names, however fresh the handle and however
+   * often it is asked. The first write the draw's tag sync makes is the config; a host that takes
+   * the config and refuses the parts list is reached by naming `POWERCHART_PARTS` here.
+   */
+  refuseTagNames: [] as string[],
+  /**
    * Refuse a tag write on a proxy a `load()` has RESOLVED, and only then.
    *
    * `strictTags` models an AGE rule — refuse anything older than one sync — and
@@ -1605,6 +1611,7 @@ export function makeShape(
               "statement=var shape = shapes.getItem(...) /* originally addTextBox(...) */",
           );
         }
+        if (faults.refuseTagNames.includes(k)) throw new Error("InvalidParam passed to GetItem(id) | code=5010");
         if (faults.refuseTagWrites > 0) {
           faults.refuseTagWrites--;
           throw new Error("InvalidParam passed to GetItem(id) | code=5010");
@@ -1914,6 +1921,7 @@ function handleFor(shape: FakeShape, rec: LoadRecord, override?: { id: string },
             // drawing context's write, which `settleAndTagChart` then repairs.
             // A host on which the second chance also fails is the one the
             // 2026-08-06 round found, and it was unreachable from here.
+            if (faults.refuseTagNames.includes(k)) throw new Error("InvalidParam passed to GetItem(id) | code=5010");
             if (faults.refuseTagWrites > 0) {
               faults.refuseTagWrites--;
               throw new Error("InvalidParam passed to GetItem(id) | code=5010");
@@ -3857,6 +3865,7 @@ export function installHost(
   faults.duplicateCustomXmlPart = false;
   faults.refuseTagWritesOnResolvedProxy = false;
   faults.refuseTagWrites = 0;
+  faults.refuseTagNames = [];
   faults.refuseIdLeftTopLoads = 0;
   faults.refuseShapeById = false;
   faults.addLandsExtra = 0;

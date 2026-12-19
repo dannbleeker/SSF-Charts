@@ -151,6 +151,26 @@ async function updateChartResilient(
 }
 
 /**
+ * What an Update has to say about the shapes of the chart it replaced that it did not take off the
+ * slide: an ungrouped chart with no saved list of parts loses only its anchor, and Update never
+ * deletes a shape nobody listed, so the rest of the old chart stays beside the new one.
+ */
+function shapesLeftSentences(next: { leftBehind?: number; partsUnlisted?: true }): string[] {
+  const said: string[] = [];
+  if (next.leftBehind)
+    said.push(
+      t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: next.leftBehind }),
+    );
+  if (next.partsUnlisted)
+    said.push(
+      t(
+        "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
+      ),
+    );
+  return said;
+}
+
+/**
  * The Update half of `runInsert`: redraw `began` (the chart the action started
  * with, read before its first await) from `cfg`, and say what happened to it.
  *
@@ -235,14 +255,13 @@ export async function updateChartOnSlide(
     // produced: four charts in one run lost their config tag and nothing
     // said so.
     dropTarget(began);
-    note(
+    const lostText =
       next.lost === "no-config"
         ? "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable " +
-            "from the pane. Undo (Ctrl+Z) restores the version that was."
+          "from the pane. Undo (Ctrl+Z) restores the version that was."
         : "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. " +
-            "Click the chart and press Edit it to carry on.",
-      "err",
-    );
+          "Click the chart and press Edit it to carry on.";
+    note(insertOutcomeSentence(shapesLeftSentences(next), t(lostText)), "err");
     return;
   }
   if (next) {
@@ -279,6 +298,7 @@ export async function updateChartOnSlide(
      * why that case must be told apart from "gone".
      */
     const setbacks = [
+      ...shapesLeftSentences(next),
       recovered && t("PowerPoint would not redraw that chart in place, so it was redrawn from scratch."),
       picture && !png && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);

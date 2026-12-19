@@ -29,6 +29,7 @@ import { keepResizedSize, tryInPlaceUpdate } from "./in-place";
 import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
 import { assertDrawable } from "./scene-limit";
+import { keepSettledPartsListed, unlistedOldShapes } from "./parts-list-kept";
 import { identifyDrawDebris, queueSlideShapeIds, readSlideShapeIds } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { settleUntaggedCharts } from "./settle";
@@ -403,9 +404,12 @@ export function targetWithNoTagResult(old: EditTarget, o: { drew: boolean; wreck
   return old;
 }
 
+/** Whether a target still carries an answer a previous call left on it, which is never a question. */
+const hasAnAnswer = (t: EditTarget): boolean => !!(t.size || t.leftBehind || t.partsUnlisted);
+
 /** The target without the answer a previous update left on it. See `updateChartsInSlides`. */
 function withoutSize(target: EditTarget): EditTarget {
-  const { size: _size, ...rest } = target;
+  const { size: _size, leftBehind: _left, partsUnlisted: _unlisted, ...rest } = target;
   return rest;
 }
 
@@ -1192,7 +1196,7 @@ function updatedTargetsFor(
   //    existed, was filtered out as "the user deleted this chart", and did
   //    nothing at all — silently. Auto-update died the same way after its
   //    first push. Returning the new target is what lets a caller stay live.
-  return alive.map(({ it, at, k }, i) => {
+  return alive.map(({ it, at, k, old, wasConfig }, i) => {
     // The config THIS entry's chart carries, captured here and nowhere else.
     //
     // The settle plan below used to read `items[i]`, and `i` counts `alive`,
@@ -1243,6 +1247,8 @@ function updatedTargetsFor(
     // The origin this pass actually rendered at, paired with where the tagged
     // shape landed — the same (origin, anchor) contract groupAndTagAll wrote to
     // the tag, so the caller's in-memory target and the on-slide tag agree.
+    // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
+    const leftBehind = ri === undefined ? undefined : unlistedOldShapes({ target: it.target, old, config: wasConfig });
     return {
       slideId: it.target.slideId,
       shapeId: t.id,
@@ -1257,6 +1263,8 @@ function updatedTargetsFor(
       // The size the caller's own copy of the config has to take over, or its
       // next edit is built at the old one. Absent unless the person resized.
       ...(keptSize.has(i) ? { size: keptSize.get(i) } : {}),
+      // The old shapes nobody listed stay on the slide; the pane says so. See `parts-list-kept.ts`.
+      ...(leftBehind ? { leftBehind } : {}),
     };
   });
 }
@@ -1277,7 +1285,7 @@ export async function updateChartsInSlides(
   // that resized nothing, a size it had since changed.
   // BEFORE ANY HOST CALL: a scene no slide can hold is refused with the chart that is there untouched. See `scene-limit.ts`.
   for (const it of asked) assertDrawable(it.scene);
-  const items = asked.map((it) => (it.target.size ? { ...it, target: withoutSize(it.target) } : it));
+  const items = asked.map((it) => (hasAnAnswer(it.target) ? { ...it, target: withoutSize(it.target) } : it));
   if (!items.length) return withPerItemAnswer([], new Map(), 0);
   for (const it of items) slidesWithALostChart.delete(it.target.slideId);
   // A REFUSAL IN AN EARLIER BATCH SAYS NOTHING ABOUT THIS ONE — see
@@ -1530,9 +1538,11 @@ export async function updateChartsInSlides(
   // not report both as re-editable, and the pane reads `lost` per target. Shape
   // id cannot do this job — the charts that most need the settle are exactly
   // the ones with no id to be keyed by.
-  return answer(
-    updated.map((t, i) => afterSettle(t, { settled: settledIds.has(String(i)), untargeted: untargeted.has(i) })),
+  const settled = updated.map((t, i) =>
+    afterSettle(t, { settled: settledIds.has(String(i)), untargeted: untargeted.has(i) }),
   );
+  // The settle wrote the config alone; an ungrouped chart's list of parts rode the refused tag sync.
+  return answer(await keepSettledPartsListed(updated, settled));
 }
 
 /**

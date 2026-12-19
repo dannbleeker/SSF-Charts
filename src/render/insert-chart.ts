@@ -25,6 +25,7 @@ import { isStopped } from "./run-stop";
 import { deleteShapesById } from "./update-chart";
 import { assertDrawable } from "./scene-limit";
 import { identifyDrawDebris, slideShapeIds } from "./draw-debris";
+import { keepPartsListed } from "./parts-list-kept";
 
 export async function insertSceneIntoSlide(
   scene: Scene,
@@ -418,7 +419,8 @@ async function insertSceneIntoSlideInner(
   // landed, which is the same bar `taggedOk` uses inside the drawing context.
   if (inserted?.lost === "no-config" && settled > 0) {
     const { lost: _lost, ...reEditable } = inserted;
-    return reEditable;
+    // The settle wrote the config alone; the parts list rode the tag sync that was refused.
+    return keepPartsListed(reEditable);
   }
   return inserted;
 }

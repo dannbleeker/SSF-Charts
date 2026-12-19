@@ -38,6 +38,11 @@ interface BatchOutcome {
    * (`lost`): on the slide, and no longer SSF charts. Counted in `landed` too.
    */
   uneditable: number;
+  /**
+   * Of the landed charts, the ones whose list of shapes PowerPoint would not save: editable, but an
+   * Update of one leaves its old shapes beside the new chart. Counted in `landed` too.
+   */
+  unlisted?: number;
   /** Stop was pressed. The counts are then not a verdict, and `guard` words the stop. */
   stopped: boolean;
 }
@@ -130,6 +135,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // Drawn, and not an SSF chart: the single insert says so in red, and this
       // counted it as landed and said nothing. See `batchClauses`.
       if (inserted?.lost) out.uneditable++;
+      else if (inserted?.partsUnlisted) out.unlisted = (out.unlisted ?? 0) + 1;
       if (!slideId) out.crowded++;
       // A warn WITH a png is the rescue succeeding, not failing — see the same
       // distinction in doSameScale.
@@ -180,6 +186,13 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
       t(
         "{n} chart(s) went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.",
         { n: r.uneditable },
+      ),
+    );
+  if (r.unlisted)
+    setbacks.push(
+      t(
+        "{n} chart(s) went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
+        { n: r.unlisted },
       ),
     );
   const base = !r.landed
