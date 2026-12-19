@@ -771,25 +771,15 @@ describe("r2-19 — a same-slide duplicate of an ungrouped chart", () => {
     expect(said!.data!.alsoNamedBy).toBe(anchor.id);
   });
 
-  it("still edits the ORIGINAL in place while a copy exists", async () => {
-    // The owner is the older anchor. Dropping the list from BOTH would turn the
-    // one safe edit into a stranding redraw.
+  it("redraws the ORIGINAL while a copy holds its draw nonce: old parts stay as strays, the copy is untouched", async () => {
+    // The copy carries the original's nonce, which proves nothing (`owner-nonce-duplicate.test.ts`), so
+    // the original's parts are not proven its own: it is redrawn (fresh nonce) and nothing is deleted.
     const { slide, config, original, anchor } = await looseChart();
     const copies = duplicate(slide, original, 400);
     const copyLooks = copies.map((x) => look(x.copy));
-    const heard = listen();
-    let result: Awaited<ReturnType<typeof updateChartInSlide>>;
-    try {
-      result = await selectAndEdit(anchor, config, smallEdit);
-    } finally {
-      heard.stop();
-    }
-    expect(result?.shapeId, "the original was redrawn instead of updated in place").toBe(anchor.id);
-    expect(
-      heard.lines.some((l) => l.message === "updated only the shapes that changed"),
-      "the original did not take the in-place route",
-    ).toBe(true);
-    expect(original.some((s) => s.deleted)).toBe(false);
+    const result = await selectAndEdit(anchor, config, smallEdit);
+    expect(result?.shapeId, "the original was updated in place on an unproven nonce").not.toBe(anchor.id);
+    expect(original.filter((s) => !s.deleted).length, "old parts left as strays").toBe(original.length - 1);
     expect(
       copies.map((x) => look(x.copy)),
       "editing the original touched the copy",
