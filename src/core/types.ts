@@ -46,6 +46,8 @@ export interface Series {
    * One value per category; null = blank cell. A string that spells a finite number
    * in plain decimal or exponent syntax (`"10"`, `" 2.5 "`, `"1e2"`) is read as that
    * number; any other string (hex, `Infinity`, `1,5`, empty) is a blank cell.
+   * A pie or doughnut draws only positive cells: a negative one is no slice and is
+   * left out of the shares and of the doughnut hole's total.
    */
   values: (number | null)[];
   /**

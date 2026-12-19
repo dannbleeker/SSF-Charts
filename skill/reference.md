@@ -18,6 +18,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     series: [{
       name: string,
       values: (number | null)[],      // one per category; null = blank; "10" (plain numeric string) reads as 10
+                                      // pie/doughnut: only positive cells are slices; a negative one is dropped
+                                      // from the shares and the doughnut hole total
       color?: "#rrggbb",              // per-series override (column family, line, area, combo, mekko,
                                       // butterfly, boxplot, violin, radar, tilemap hue, waterfall
                                       // increase colour; NOT pie/funnel/cascade/waffle/treemap/
