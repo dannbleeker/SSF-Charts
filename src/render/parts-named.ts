@@ -11,7 +11,7 @@ import type { ChartConfig } from "../core/types";
 import { CHART_PARTS_TAG, CHART_TAG, configTagValue, isPlaceholderShape, partIdsOf } from "./chart-tags";
 import { boundedSync } from "./host-deadline";
 import { errorText } from "./office-error-text";
-import { isLive, loadedItems, loadedValue, untrack } from "./office-proxy-read";
+import { isLive, loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read";
 import {
   buildClaimIndex,
   claimsAgainst,
@@ -98,8 +98,10 @@ export type RecoveredShapes<E> = ReadonlyMap<E, { shape: PowerPoint.Shape; parts
  * BOUNDED: every shape's tag is read into one index per slide (`parts-claims.ts`)
  * and a chart is judged from its own list, so a deck where every shape lists
  * every id costs a parse and not shapes x charts x list. A slide whose tags name
- * more ids than the budget is not read to the end and rules out nothing: its
- * charts keep their parts, redrawing the anchor alone. A third sync, only when
+ * more ids than the budget, or whose tags are longer in all than the byte budget
+ * (`MAX_CLAIM_BYTES_PER_SLIDE`: a 2 MiB tag naming one id costs a parse and no ids),
+ * is not read to the end and rules out nothing: its charts keep their parts,
+ * redrawing the anchor alone. A third sync, only when
  * some chart has an identical-list peer, reads those peers' config tags (at most
  * `MAX_PEER_CONFIGS` a slide; the rest count as fitting).
  *
@@ -230,7 +232,13 @@ async function readSlideClaims<E extends NamedEntry>(
   for (const slide of slides) {
     const mine = asked.filter((a) => a.slide === slide);
     // Read lazily, so a tag past the slide's budget is never parsed.
-    slide.index = buildClaimIndex(mine.map((a) => ({ id: a.id, read: () => partIdsOf(a.parts, a.id) })));
+    slide.index = buildClaimIndex(
+      mine.map((a) => ({
+        id: a.id,
+        bytes: () => tagValue(a.parts)?.length ?? 0,
+        read: () => partIdsOf(a.parts, a.id),
+      })),
+    );
   }
   return slides;
 }
