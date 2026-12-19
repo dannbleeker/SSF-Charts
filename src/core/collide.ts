@@ -100,7 +100,28 @@ export const MAX_NUDGE_TRAVEL = 5.5;
  */
 const POINT_LABEL = /^combo-label-/;
 
+/**
+ * Labels that may step DOWN when the climb is blocked or spent, though they are
+ * not anchored to a single point: the difference caption.
+ *
+ * It reads to the right of an arrow and says the same from a little lower, so
+ * `MAX_LOWER` font sizes of travel is nothing the arrow cannot carry. It needs
+ * this where the arrow is not drawn at all (a mekko, a 100% stack: every column
+ * shares the plot ceiling, so there is no value axis to measure against) and the
+ * caption stands on the plot ceiling, in the row of the column totals, with the
+ * top of the canvas over its head. Seven mekko columns at 480x300 laid "+100%"
+ * on the fourth column's total (40.6 pt2), and no upward nudge could clear it.
+ *
+ * Not FLIPPABLE: that list also caps the CLIMB at two font sizes, and this
+ * caption has always been free to climb the full 5.5.
+ */
+const LOWERABLE = [/^diff-label$/];
+
+/** The farthest a LOWERABLE label may step down from where the layout put it, in font sizes. */
+const MAX_LOWER = 2;
+
 const canFlip = (name: string | undefined) => !!name && FLIPPABLE.some((re) => re.test(name));
+const canLower = (name: string | undefined) => !!name && LOWERABLE.some((re) => re.test(name));
 
 const movableRank = (name: string | undefined): number => {
   if (!name) return -1;
@@ -193,7 +214,7 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
     // canvas height is known: without it there is no bottom edge to refuse at,
     // and this would push labels off the foot of the chart the way the guard
     // above stops it pushing them off the head.
-    if (!clear && canvasH != null && canFlip(node.name)) {
+    if (!clear && canvasH != null && (canFlip(node.name) || canLower(node.name))) {
       node.y = startY;
       /**
        * HOW FAR BELOW ITS MARK A POINT LABEL MAY LAND, which the climb above has a
@@ -218,7 +239,11 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
        */
       const home = tightBox(node);
       const markY = node.valign === "bottom" ? home.y + home.h : node.valign === "top" ? home.y : home.y + home.h / 2;
-      const reach = POINT_LABEL.test(node.name ?? "") ? markY + node.fontSize * MAX_ANCHORED_TRAVEL : Infinity;
+      const reach = POINT_LABEL.test(node.name ?? "")
+        ? markY + node.fontSize * MAX_ANCHORED_TRAVEL
+        : canLower(node.name)
+          ? home.y + node.fontSize * MAX_LOWER
+          : Infinity;
       for (let down = 0; down < 10; down++) {
         node.y += node.fontSize * 0.55;
         const cand = tightBox(node);
