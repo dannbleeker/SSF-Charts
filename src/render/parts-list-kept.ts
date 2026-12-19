@@ -17,6 +17,14 @@
  *                          an Update will leave the old shapes.
  *   `unlistedOldShapes`    at Update, how many other shapes an ungrouped chart with no list had,
  *                          which the redraw could not name and so left, to be said by the pane.
+ *   `shapesKeptOnTheSlide` at Update, how many of the shapes a chart's list DID name were left after the
+ *                          redraw all the same: the update deletes a listed part only on proof that it is the
+ *                          chart's own (owner tag, engine name), and a read that came back short or hollow
+ *                          (`hollowNameReads`, `readsMissingFirst`) withholds that proof, so the part stays,
+ *                          which is safe and was said by nothing: "Done." over 133 shapes for a 67-shape chart.
+ *                          Counted from the slide's own listing taken with the delete, on the ids the list
+ *                          named when the chart was asked about, less what was deleted and what provably
+ *                          belongs to another chart. Returned as `leftKept`; the pane's `leftBehind` sentence says it.
  *
  * THE COUNT IS BUILT FROM A TAG, so it is bounded. The anchor's config is deck content: a hostile one
  * asked for 145,676 shapes (past `MAX_PART_IDS`) and cost 1.1 s of CPU for a number nothing on the slide
@@ -113,6 +121,22 @@ export function unlistedOldShapes(chart: {
   } catch (err) {
     return err instanceof SceneTooLargeError ? LEFT_BEHIND_UNKNOWN : undefined;
   }
+}
+
+/**
+ * How many of the shapes a chart's parts list named an update LEFT on the slide, though it redrew the chart.
+ *
+ * `listedAfter` is which of `listedIds` the slide's own listing (queued with the delete) shows; when that listing
+ * was not answered, `fallback` (the listed ids that were on the slide when the chart was resolved) stands in, which is
+ * an upper bound. Never counted: what the update deleted (`deletedIds`; a delete the host ignored is
+ * `oldNotRemoved`'s) and what provably belongs to another chart (`another`). Nothing is deleted on account of it.
+ */
+export function shapesKeptOnTheSlide(
+  listedAfter: string[] | undefined,
+  o: { fallback: string[]; deletedIds: string[]; another: ReadonlySet<string> },
+): number {
+  const gone = new Set(o.deletedIds);
+  return new Set((listedAfter ?? o.fallback).filter((id) => !gone.has(id) && !o.another.has(id))).size;
 }
 
 /**

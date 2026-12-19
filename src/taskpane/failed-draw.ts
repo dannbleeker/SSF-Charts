@@ -73,6 +73,7 @@ export async function sweepAllWreckage(wreckage: UpdateWreckage[]): Promise<stri
  */
 export function shapesLeftSentences(next: {
   leftBehind?: number;
+  leftKept?: number;
   leftBehindUnknown?: true;
   partsUnlisted?: true;
   oldNotRemoved?: number;
@@ -88,13 +89,13 @@ export function shapesLeftSentences(next: {
             n: next.oldNotRemoved,
           }),
     );
-  if (next.leftBehind)
+  // The estimate and the count of what was kept are one sentence: either way the old chart's shapes stayed.
+  const left = (next.leftBehind ?? 0) + (next.leftKept ?? 0);
+  if (left)
     said.push(
-      next.leftBehind === 1
+      left === 1
         ? t("The old chart's other shape could not be identified and was left on the slide.")
-        : t("The old chart's other {n} shapes could not be identified and were left on the slide.", {
-            n: next.leftBehind,
-          }),
+        : t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: left }),
     );
   if (next.leftBehindUnknown)
     said.push(t("The old chart's other shapes could not be identified and were left on the slide."));
@@ -121,6 +122,7 @@ export function shapesLeftSentences(next: {
 export function shapesLeftIn(
   targets: {
     leftBehind?: number;
+    leftKept?: number;
     leftBehindUnknown?: true;
     partsUnlisted?: true;
     oldNotRemoved?: number;
@@ -129,10 +131,12 @@ export function shapesLeftIn(
 ): string {
   const looseShapes = targets.reduce((n, x) => n + (x.looseShapes ?? 0), 0);
   const leftBehind = targets.reduce((n, x) => n + (x.leftBehind ?? 0), 0);
+  const leftKept = targets.reduce((n, x) => n + (x.leftKept ?? 0), 0);
   const oldNotRemoved = targets.reduce((n, x) => n + (x.oldNotRemoved ?? 0), 0);
   const partsUnlisted = targets.some((x) => x.partsUnlisted);
   return shapesLeftSentences({
     ...(leftBehind ? { leftBehind } : {}),
+    ...(leftKept ? { leftKept } : {}),
     ...(targets.some((x) => x.leftBehindUnknown) ? { leftBehindUnknown: true as const } : {}),
     ...(oldNotRemoved ? { oldNotRemoved } : {}),
     ...(partsUnlisted ? { partsUnlisted: true as const } : {}),

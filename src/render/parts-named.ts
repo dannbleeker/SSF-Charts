@@ -91,6 +91,10 @@
  * past the budget rules out nothing, so its legacy parts are left alone. Owner
  * tags are not behind that budget: a part that names its chart needs no neighbour.
  *
+ * WHAT STAYS IS SAID. A part this judging leaves is safe and was once silent. `PartsVerdict.another` is the part of
+ * `leave` that provably belongs to another chart; the rest of what an update kept, counted from the list it was asked
+ * about after the redraw (`shapesKeptOnTheSlide`), is reported as `leftKept`.
+ *
  * FAILS CLOSED. A read that throws (a refused sync, the batch deadline a slide
  * full of heavy decoy tags can cause) and a slide the host would not list both
  * leave the question unanswered, and an unanswered question is not "nobody names
@@ -130,6 +134,11 @@ export interface PartsVerdict<E> {
   leave: Map<E, Set<string>>;
   /** Per chart, the listed ids whose owner tag names this chart: deletable without a name test. */
   owned: Map<E, Set<string>>;
+  /**
+   * Per chart, the part of `leave` that PROVABLY belongs to another chart (its anchor, or a part whose owner tag names a
+   * different anchor or draw). The rest of `leave` is unproven either way, and an update that kept those says so.
+   */
+  another: Map<E, Set<string>>;
 }
 
 /** One slide, read: every shape's parts tag in an index, the shapes by id, the listed shapes' owner tags and the config tags of listed anchors. */
@@ -160,7 +169,7 @@ export async function partsNamedByAnotherChart<E extends NamedEntry>(
   context: PowerPoint.RequestContext,
   entries: E[],
 ): Promise<PartsVerdict<E>> {
-  const verdict: PartsVerdict<E> = { foreign: new Set(), leave: new Map(), owned: new Map() };
+  const verdict: PartsVerdict<E> = { foreign: new Set(), leave: new Map(), owned: new Map(), another: new Map() };
   const { foreign } = verdict;
   const listed = entries.filter((e) => e.it.target.partIds?.length && e.it.target.shapeId);
   if (!listed.length) return verdict;
@@ -626,7 +635,7 @@ function judgeChart<E extends NamedEntry>(
 ): void {
   const own = e.it.target.shapeId;
   const detail = { slideId: slide.slideId, shapeId: own, of: e.it.target.partIds!.length };
-  const { leave, owned } = verdict;
+  const { leave, owned, another } = verdict;
   // What the older rules (for a part with no owner tag) can say, and what stops them.
   const identical = !slide.index.exhausted && !!claims && !claims.unknown && claims.identical.length > 0;
   const unread = slide.index.exhausted || !claims || claims.unknown;
@@ -639,6 +648,7 @@ function judgeChart<E extends NamedEntry>(
     // Another chart's anchor is never a part, whatever it says of itself.
     if (config && loadedValue(() => config.isNullObject) === false) {
       note(leave, e, id);
+      note(another, e, id);
       trace("update", "a chart's parts list names another chart's anchor — leaving it alone", {
         ...detail,
         anchor: id,
@@ -649,6 +659,7 @@ function judgeChart<E extends NamedEntry>(
     if (who.kind === "mine") note(owned, e, id);
     else if (who.kind === "other") {
       note(leave, e, id);
+      note(another, e, id);
       otherOwner ??= who.by;
     } else if (who.kind === "unknown") {
       note(leave, e, id);

@@ -5,10 +5,11 @@ import { installHost, makeSlide } from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
 /**
- * EXPLODE SAID "EXPLODED TO NATIVE SHAPES" OVER SHAPES ITS GROUP DID NOT TAKE.
+ * EXPLODE SAID "EXPLODED TO NATIVE SHAPES" OVER SHAPES ITS REDRAW LEFT.
  *
- * Its redraw's group can hold only the shapes the host named (`looseShapes`: the rest sit beside it). That ended in the
- * green note. It is said now, as an error, with the same words the Insert says. The `leftBehind` estimate still is not
+ * Its redraw's group can hold only the shapes the host named (`looseShapes`: the rest sit beside it), and an
+ * ungrouped chart's parts the redraw could not prove its own stay on the slide (`leftKept`). Both ended in the green
+ * note. They are said now, as an error, with the same words the Update says. The `leftBehind` estimate still is not
  * (see `same-scale-explode-debris-message.test.ts`).
  */
 const host = { selected: null as unknown, explodeNext: undefined as unknown };
@@ -60,9 +61,14 @@ describe("Explode", () => {
     expect(said).toMatch(/2 shapes could not be grouped with the chart and sit loose beside it/);
   });
 
+  it("says the old chart's shapes the redraw kept, in the singular for one", async () => {
+    const said = await explode({ ...target, leftKept: 1 });
+    expect(said).toMatch(/The old chart's other shape could not be identified and was left on the slide/);
+  });
+
   it("stays plain when nothing was left", async () => {
     const said = await explode({ ...target });
     expect(said).toMatch(/Exploded to native shapes/);
-    expect(said).not.toMatch(/loose/);
+    expect(said).not.toMatch(/loose|identified/);
   });
 });

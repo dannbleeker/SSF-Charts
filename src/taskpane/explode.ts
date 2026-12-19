@@ -263,20 +263,27 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
 /**
  * The note that ends an Explode that drew: its text, and what the redraw could not do for the new chart:
  * `partsUnlisted` (the new chart's list of parts was not saved, so its next Update leaves these shapes behind),
- * `oldNotRemoved` (the host ignored the delete of the picture) and `looseShapes` (the new chart's group holds only the
- * shapes PowerPoint named; the rest sit beside it). The `leftBehind` estimate (the old chart's other shapes) is not: it counts the OLD chart's scene, and
- * what Explode replaces is a picture, one shape, so there is nothing of it left to count.
+ * `oldNotRemoved` (the host ignored the delete of the picture), `looseShapes` (the new chart's group holds only the
+ * shapes PowerPoint named; the rest sit beside it) and `leftKept` (old shapes the redraw found still there and did not
+ * take). The `leftBehind` estimate (the old chart's other shapes) is not: it counts the OLD chart's scene, and what Explode
+ * replaces is a picture, one shape, so there is nothing of it left to count.
  */
 function exploded(
   text: string,
-  next: { partsUnlisted?: true; oldNotRemoved?: number; looseShapes?: number },
+  next: {
+    partsUnlisted?: true;
+    oldNotRemoved?: number;
+    looseShapes?: number;
+    leftKept?: number;
+  },
   status: "ok" | "err" = "ok",
 ): void {
-  const { partsUnlisted, oldNotRemoved, looseShapes } = next;
+  const { partsUnlisted, oldNotRemoved, looseShapes, leftKept } = next;
   const left = shapesLeftSentences({
     ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
     ...(oldNotRemoved ? { oldNotRemoved } : {}),
     ...(looseShapes ? { looseShapes } : {}),
+    ...(leftKept ? { leftKept } : {}),
   });
   note(left.length ? [t(text), ...left].join(" ") : text, left.length ? "err" : status);
 }

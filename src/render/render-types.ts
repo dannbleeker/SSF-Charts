@@ -137,6 +137,13 @@ export interface EditTarget {
    * from the chart's own config; absent when nothing was left. OUTPUT ONLY, like `size`.
    */
   leftBehind?: number;
+  /**
+   * How many shapes of the OLD chart an Update that redrew it left on the slide, counted from the slide and not
+   * estimated: the shapes its parts list named that it could not prove its own (a short or hollow read withholds
+   * the proof) and found still there, plus the old group's loose shapes (`looseShapes` on the target it was handed).
+   * Said with `leftBehind`'s sentence. Absent when nothing was left. OUTPUT ONLY, like `size`.
+   */
+  leftKept?: number;
   /** Shapes were left but the count could not be bounded or believed (a hostile or huge config): said without a number. */
   leftBehindUnknown?: true;
   /**

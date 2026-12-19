@@ -171,10 +171,17 @@ export function readSlideShapeIds(shapes: PowerPoint.ShapeCollection | undefined
  * load was queued has none, and says nothing about the shapes that were there when it was.
  */
 export function countListedIds(shapes: PowerPoint.ShapeCollection | undefined, ids: string[]): number | undefined {
+  return listedAmong(shapes, ids)?.length;
+}
+
+/** Which of `ids` a collection queued by `queueSlideShapeIds` lists, or `undefined` when the host did not answer for it. */
+export function listedAmong(shapes: PowerPoint.ShapeCollection | undefined, ids: string[]): string[] | undefined {
   const items = shapes ? loadedItems(shapes) : undefined;
   if (!items) return undefined;
   const wanted = new Set(ids);
-  return items.filter((s) => wanted.has(loadedValue(() => s.id) as string)).length;
+  return items
+    .map((s) => loadedValue(() => s.id))
+    .filter((id): id is string => typeof id === "string" && wanted.has(id));
 }
 
 /** The ids on a slide right now, in a sync of their own, or `undefined` when the host would not list them all. */

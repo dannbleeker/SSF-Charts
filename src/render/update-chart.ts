@@ -1,7 +1,9 @@
 /**
  * Updating charts that are already on the deck: in place where it can, a redraw where it must.
  *
- * What the new chart's group did not take is said (`looseShapes`); nothing is deleted to make it come out.
+ * What a redraw leaves is said: shapes the host ignored the delete of (`oldNotRemoved`), the old chart's shapes that the
+ * list named and the update could not prove its own or find (`leftKept`, `parts-list-kept.ts`), and the new chart's
+ * shapes its group did not take (`looseShapes`). Nothing is deleted to make any of them come out.
  */
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { trace, traceAbout, tracing } from "../core/trace";
@@ -31,8 +33,13 @@ import { keepResizedSize, tryInPlaceUpdate } from "./in-place";
 import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
 import { assertDrawable } from "./scene-limit";
-import { keepSettledPartsListed, LEFT_BEHIND_UNKNOWN, unlistedOldShapes } from "./parts-list-kept";
-import { countListedIds, identifyDrawDebris, queueSlideShapeIds, readSlideShapeIds } from "./draw-debris";
+import {
+  keepSettledPartsListed,
+  LEFT_BEHIND_UNKNOWN,
+  shapesKeptOnTheSlide,
+  unlistedOldShapes,
+} from "./parts-list-kept";
+import { countListedIds, identifyDrawDebris, listedAmong, queueSlideShapeIds, readSlideShapeIds } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { settleUntaggedCharts } from "./settle";
 import { ZOrderPlan } from "./z-order";
@@ -408,13 +415,14 @@ export function targetWithNoTagResult(old: EditTarget, o: { drew: boolean; wreck
 
 /** Whether a target still carries an answer a previous call left on it, which is never a question. */
 const hasAnAnswer = (t: EditTarget): boolean =>
-  !!(t.size || t.leftBehind || t.leftBehindUnknown || t.partsUnlisted || t.oldNotRemoved);
+  !!(t.size || t.leftBehind || t.leftKept || t.leftBehindUnknown || t.partsUnlisted || t.oldNotRemoved);
 
 /** The target without the answer a previous update left on it. See `updateChartsInSlides`. */
 function withoutSize(target: EditTarget): EditTarget {
   const {
     size: _size,
     leftBehind: _left,
+    leftKept: _leftKept,
     leftBehindUnknown: _unknown,
     partsUnlisted: _unlisted,
     oldNotRemoved: _kept,
@@ -616,8 +624,45 @@ interface ResolvedChart {
   listedParts: (PowerPoint.Shape | undefined)[];
   /** The slide ids of `parts`, one each and in the same order: what a delete of them is named by. */
   partIds: string[];
+  /**
+   * Every id the chart's parts list named when it was asked about, whatever any read of the slide said of it. A short
+   * listing drops ids from `partIds` (they read as not on the slide), so what an update kept is judged against these.
+   */
+  listedIds: string[];
+  /** The listed ids that provably belong to ANOTHER chart: never this chart's to delete, and never counted as left behind. */
+  another: Set<string>;
   /** Where the chart sits on the slide now. */
   at: { left: number; top: number };
+}
+
+/** The ids each of these slides lists, in one sync; a slide the host would not list has no entry. */
+async function idsOnSlides(
+  context: PowerPoint.RequestContext,
+  slides: string[],
+  why: string,
+): Promise<Map<string, Set<string>>> {
+  const present = new Map<string, Set<string>>();
+  try {
+    const reads = slides.map((slideId) => {
+      const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
+      shapes.load("items/id");
+      return { slideId, shapes };
+    });
+    await boundedSync(context, why);
+    for (const { slideId, shapes } of reads) {
+      const items = loadedValue(() => shapes.items);
+      if (!items) continue;
+      const ids = new Set<string>();
+      for (const sh of items) {
+        const id = loadedValue(() => sh.id);
+        if (typeof id === "string") ids.add(id);
+      }
+      present.set(slideId, ids);
+    }
+  } catch (err) {
+    trace("update", "could not list a slide to check a parts list against", { error: errorText(err) });
+  }
+  return present;
 }
 
 /**
@@ -638,26 +683,20 @@ async function withListsOnTheSlide<T extends { it: UpdateItem }>(
 ): Promise<T[]> {
   const slides = [...new Set(charts.filter((c) => c.it.target.partIds?.length).map((c) => c.it.target.slideId))];
   if (!slides.length) return charts;
-  const present = new Map<string, Set<string>>();
-  try {
-    const reads = slides.map((slideId) => {
-      const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
-      shapes.load("items/id");
-      return { slideId, shapes };
-    });
-    await boundedSync(context, "listing the shapes a parts list may name");
-    for (const { slideId, shapes } of reads) {
-      const items = loadedValue(() => shapes.items);
-      if (!items) continue;
-      const ids = new Set<string>();
-      for (const sh of items) {
-        const id = loadedValue(() => sh.id);
-        if (typeof id === "string") ids.add(id);
-      }
-      present.set(slideId, ids);
-    }
-  } catch (err) {
-    trace("update", "could not list a slide to check a parts list against", { error: errorText(err) });
+  const present = await idsOnSlides(context, slides, "listing the shapes a parts list may name");
+  // A LISTING THAT LACKS A LISTED ID MAY BE SHORT, and a short one cuts a part out of the list: it reads as not on the
+  // slide, so it is neither deleted nor said to be left (a host that answers a collection read short, once). Asked once
+  // more, only for the slides where an id is missing, so a slide whose parts are all there costs nothing; an id the
+  // user deleted by hand is still missing the second time and is dropped as before.
+  const short = slides.filter((slideId) => {
+    const there = present.get(slideId);
+    return charts.some(
+      (c) => c.it.target.slideId === slideId && there && c.it.target.partIds?.some((id) => !there.has(id)),
+    );
+  });
+  if (short.length) {
+    const again = await idsOnSlides(context, short, "listing the shapes a parts list names once more");
+    for (const [slideId, ids] of again) present.set(slideId, ids);
   }
   // The lists of one slide's charts are about its shapes, each named once: the
   // sum cannot honestly pass what the slide holds, and twice that has room for
@@ -911,7 +950,7 @@ async function resolveChartsToUpdate(
   // A parts list another chart on the slide names too is not this chart's to
   // write to or delete — see `partsNamedByAnotherChart`. Asked of the ENTRIES
   // before they are re-wrapped below, because the set is keyed by them.
-  const { foreign, leave, owned } = await partsNamedByAnotherChart(context, withOld);
+  const { foreign, leave, owned, another } = await partsNamedByAnotherChart(context, withOld);
   const withOldSettled = withOld.map((e) => {
     const again = recovered.get(e);
     const base = foreign.has(e) ? { ...e, parts: [] as PowerPoint.Shape[] } : e;
@@ -922,9 +961,22 @@ async function resolveChartsToUpdate(
       leave: leave.get(e),
       owned: owned.get(e),
     });
+    // What the ask named, before any short listing or verdict cut it: the ids an update that kept shapes is judged by.
+    const asked = {
+      listedIds: items[e.k].target.partIds ?? [],
+      another: another.get(e) ?? new Set<string>(),
+    };
     return again
-      ? { ...base, parts: own.parts, old: again.shape, reacquired: true, listedParts: own.listed, partIds: own.ids }
-      : { ...base, parts: own.parts, reacquired: false, listedParts: own.listed, partIds: own.ids };
+      ? {
+          ...base,
+          ...asked,
+          parts: own.parts,
+          old: again.shape,
+          reacquired: true,
+          listedParts: own.listed,
+          partIds: own.ids,
+        }
+      : { ...base, ...asked, parts: own.parts, reacquired: false, listedParts: own.listed, partIds: own.ids };
   });
 
   // A GROUP REFUSED IN THIS BATCH CANNOT BE RE-ASKED IN THIS BATCH. It is
@@ -1061,6 +1113,8 @@ async function redrawChart(
     parts: PowerPoint.Shape[];
     listedParts: (PowerPoint.Shape | undefined)[];
     partIds: string[];
+    listedIds: string[];
+    another: Set<string>;
     frame: Frame;
     opts: InsertOptions;
     /** Index in `alive`. */
@@ -1075,11 +1129,13 @@ async function redrawChart(
     zOrder: ZOrderPlan;
     /** Chart index to how many of its deleted shapes were still on the slide after the redraw. */
     notRemoved: Map<number, number>;
+    /** Chart index to how many of the shapes its list named were left on the slide, listed and not its to delete. */
+    keptOld: Map<number, number>;
   },
   onFailed: ((item: UpdateItem, err: unknown) => void) | undefined,
 ): Promise<unknown> {
-  const { it, old, parts, listedParts, partIds, frame, opts, i } = chart;
-  const { rendered, placed, wrecked, watching, churn, zOrder, notRemoved } = ledger;
+  const { it, old, parts, listedParts, partIds, listedIds, another, frame, opts, i } = chart;
+  const { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld } = ledger;
   const getSlide: SlideThunk = () => context.presentation.slides.getItemOrNullObject(it.target.slideId);
   // Everything the redraw manages to commit, whether or not it finishes.
   // On the failure path this is the litter to clear; see the catch.
@@ -1157,6 +1213,12 @@ async function redrawChart(
     );
     const left = countListedIds(verify, deletedIds);
     if (left) notRemoved.set(i, left);
+    const kept = shapesKeptOnTheSlide(listedAmong(verify, listedIds), {
+      fallback: it.target.partIds ?? [],
+      deletedIds,
+      another,
+    });
+    if (kept) keptOld.set(i, kept);
     // Only once it landed, or `placed` would point at a chart that isn't
     // in `rendered` and every target after it would come back mismatched.
     placed.set(i, rendered.length);
@@ -1206,9 +1268,22 @@ function updatedTargetsFor(
     untargeted: Set<number>;
     /** How many shapes of each chart's old drawing the delete left on the slide. */
     notRemoved: Map<number, number>;
+    /** How many shapes of each chart's parts list the update kept (not provably its own) and that are still there. */
+    keptOld: Map<number, number>;
   },
 ): EditTarget[] {
-  const { placed, wrecked, landedInPlace, movedInPlace, keptSize, planned, touchedAs, untargeted, notRemoved } = run;
+  const {
+    placed,
+    wrecked,
+    landedInPlace,
+    movedInPlace,
+    keptSize,
+    planned,
+    touchedAs,
+    untargeted,
+    notRemoved,
+    keptOld,
+  } = run;
   // 6. Hand back the NEW targets. An update replaces every shape, so the
   //    caller's target is dead as soon as this returns: the pane used to keep
   //    the old one, and its next update resolved a shape id that no longer
@@ -1267,7 +1342,13 @@ function updatedTargetsFor(
     // shape landed — the same (origin, anchor) contract groupAndTagAll wrote to
     // the tag, so the caller's in-memory target and the on-slide tag agree.
     // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
-    const leftBehind = ri === undefined ? undefined : unlistedOldShapes({ target: it.target, old, config: wasConfig });
+    const estimated = ri === undefined ? undefined : unlistedOldShapes({ target: it.target, old, config: wasConfig });
+    // The old chart's own loose shapes (a group that held only a subset) are not on any list: the target it was
+    // handed carries how many there were, and the redraw replaced the group and nothing else.
+    const loose = ri === undefined ? 0 : (it.target.looseShapes ?? 0);
+    const kept = ri === undefined ? undefined : keptOld.get(i);
+    const leftKept = (kept ?? 0) + loose;
+    const leftBehind = estimated;
     const newLoose = ri === undefined ? undefined : tagged[ri]?.loose;
     return {
       slideId: it.target.slideId,
@@ -1285,6 +1366,7 @@ function updatedTargetsFor(
       ...(keptSize.has(i) ? { size: keptSize.get(i) } : {}),
       // The old shapes nobody listed stay on the slide; the pane says so. See `parts-list-kept.ts`.
       ...(typeof leftBehind === "number" ? { leftBehind } : {}),
+      ...(leftKept ? { leftKept } : {}),
       ...(leftBehind === LEFT_BEHIND_UNKNOWN ? { leftBehindUnknown: true as const } : {}),
       // The new chart's own shapes the group did not take: the same sentence the insert says.
       ...(newLoose ? { looseShapes: newLoose } : {}),
@@ -1398,6 +1480,7 @@ export async function updateChartsInSlides(
      */
     const wrecked = new Set<number>();
     const notRemoved = new Map<number, number>();
+    const keptOld = new Map<number, number>();
     let firstFailure: unknown;
     /**
      * CHARTS THAT LANDED WITHOUT BEING REDRAWN, which `rendered` cannot count.
@@ -1494,8 +1577,8 @@ export async function updateChartsInSlides(
       }
       const failure = await redrawChart(
         context,
-        { it, old, parts, listedParts, partIds, frame, opts, i },
-        { rendered, placed, wrecked, watching, churn, zOrder, notRemoved },
+        { it, old, parts, listedParts, partIds, listedIds: entry.listedIds, another: entry.another, frame, opts, i },
+        { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld },
         onFailed,
       );
       if (firstFailure === undefined) firstFailure = failure;
@@ -1530,6 +1613,7 @@ export async function updateChartsInSlides(
       touchedAs,
       untargeted,
       notRemoved,
+      keptOld,
     });
   });
   // OUTSIDE THE RUN, so the count is settled: one taken inside would be the
