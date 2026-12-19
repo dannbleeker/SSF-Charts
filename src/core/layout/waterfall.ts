@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { formatNumber, resolveFormat, tickStepFloor } from "../format";
+import { authoredDecimals, resolveFormat, segmentLabel, tickStepFloor } from "../format";
 import { maxOf, minOf } from "../agg";
 import { seriesColor } from "../style";
 import {
@@ -200,7 +200,7 @@ interface WaterfallDraw {
   /** The size every value label is drawn at, or 0 where the row is too thin for one. */
   labelFs: number;
   /** The text a segment is labelled with — shared so the fit sees it too. */
-  labelFor: (isTotal: boolean, c: number, value: number) => string;
+  labelFor: (isTotal: boolean, c: number, value: number, series?: number) => string;
   /**
    * Whether a bar carries its value label: deltas by `decorations.segmentLabels`; the total bars by
    * `decorations.totals` (the opening bar counts as one) where it is set (`false` hides them, `true` shows them even with
@@ -252,7 +252,7 @@ function waterfallLabelFs(
   const { H, fs, slotLen, colThick, labelFor } = d;
   if (H) return bandFontSize(fs, slotLen, 1.5);
   const labelRoom = Math.max(1, Math.min(colThick + 12, slotLen) - 2);
-  const labels = bars.flatMap((b, c) => b.segs.map((seg) => labelFor(b.isTotal, c, seg.value)));
+  const labels = bars.flatMap((b, c) => b.segs.map((seg) => labelFor(b.isTotal, c, seg.value, seg.series)));
   let f = fs;
   while (f > MIN_LABEL_FS && labels.some((l) => textWidth(l, f) > labelRoom)) f = Math.max(MIN_LABEL_FS, f - 0.5);
   return f;
@@ -271,7 +271,8 @@ function segmentLabelNode(
   fill: string,
 ): SceneNode | null {
   const { cfg, style, H, stacked, centers, slotLen, fs, labelFs } = d;
-  const label = d.labelFor(b.isTotal, c, seg.value);
+  const label = d.labelFor(b.isTotal, c, seg.value, seg.series);
+  if (!label) return null; // an empty `labelContent` list prints nothing
   const along = H ? r.w : r.h;
   const fits = H ? along >= textWidth(label, labelFs) + 2 : along >= labelFs * 1.25;
   // `labelFs` is 0 when the row is too thin for a legible label — the same
@@ -461,6 +462,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   // instead misread any mid-chain delta whose incoming running total happened
   // to be zero (…, -100, +50) as a base column and dropped its "+".
   const openingBar = bars.findIndex((b) => b.segs.length > 0);
+  const openingValue = openingBar < 0 ? 0 : bars[openingBar].segs.reduce((sum, seg) => sum + seg.value, 0);
   const draw: WaterfallDraw = {
     cfg,
     style,
@@ -476,12 +478,20 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     // The opening column is a base column like a total, and is read as one.
     showLabel: (isTotal, c) =>
       isTotal || c === openingBar ? (cfg.decorations?.totals ?? decor.segmentLabels) : decor.segmentLabels,
-    labelFor: (isTotal, c, value) =>
-      formatNumber(value, {
-        ...fmt,
-        // Base columns (the opening column and explicit totals) get unsigned
-        // labels throughout; every other column is a delta and keeps its sign.
-        forceSign: !isTotal && c !== openingBar && (cfg.numberFormat?.forceSign ?? true),
+    // `decorations.labelContent`: value (the default), percent (of the opening bar), series, category.
+    labelFor: (isTotal, c, value, series = 0) =>
+      segmentLabel(decor.labelContent ?? ["value"], {
+        value,
+        fraction: openingValue ? value / openingValue : null,
+        series: data.series[series]?.name ?? "",
+        category: data.categories[c] ?? "",
+        fmt: {
+          ...fmt,
+          // Base columns (the opening column and explicit totals) get unsigned
+          // labels throughout; every other column is a delta and keeps its sign.
+          forceSign: !isTotal && c !== openingBar && (cfg.numberFormat?.forceSign ?? true),
+        },
+        percentDecimals: authoredDecimals(cfg.numberFormat),
       }),
     nodes,
   };

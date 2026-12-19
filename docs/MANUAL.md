@@ -540,6 +540,12 @@ count of how many of its options are currently on.
   and **label content** — any combination of value, %, series, category. A
   combo's line points read it too; a share belongs to a column, not to a point,
   so a line whose content has nothing else to print (just `%`) keeps its value.
+  Label content is read by the column kinds, line, combo, Marimekko, pie,
+  doughnut, scatter, bubble, **waterfall** (`%` is the share of the opening
+  bar), **butterfly** (`%` is the share of the row over both flanks) and
+  **funnel** (`%` is the share of the first stage); area, Gantt, box plot,
+  radar, heat map, tile map, cascade, waffle, treemap, sunburst, violin and
+  candlestick have no per-cell value label to rewrite and ignore it.
 - **Footnote / source** — every good chart cites its source; renders
   bottom-left.
 - **Explode slices** (pie/doughnut).

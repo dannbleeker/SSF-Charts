@@ -264,6 +264,13 @@ export interface Decorations {
    * Segment label content, think-cell's label dropdown: any combination of
    * value, percent (of column), series name, and category name.
    * Default: ["value"] (["percent"] on 100% charts).
+   *
+   * READ BY: the column kinds (stacked, clustered, 100%), line, combo, mekko, pie, doughnut, scatter,
+   * bubble, and — as one label per cell — waterfall (percent = share of the opening bar), butterfly
+   * (percent = share of the row over both flanks) and funnel (percent = share of the first stage).
+   * IGNORED by area, gantt, boxplot, radar, heatmap, tilemap, cascade, waffle, treemap, sunburst, violin
+   * and candlestick: they print no per-cell value label that these four parts could rewrite (the pane
+   * hides the control for them).
    */
   labelContent?: ("value" | "percent" | "series" | "category")[];
   /** CAGR arrow between two categories; `series` computes it on one series. */

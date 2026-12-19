@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { formatNumber, formatPercent, resolveFormat } from "../format";
+import { authoredDecimals, formatPercent, resolveFormat, segmentLabel } from "../format";
 import { MIN_LABEL_FS, bandFontSize, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
@@ -138,7 +138,14 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     // both reach here as 0 and the label states it as measured. No value, no label
     // — which is what clustered and line have always done.
     if (decor.segmentLabels && labelFs > 0 && raw[c] !== null) {
-      const label = formatNumber(raw[c] as number, fmt);
+      const label = segmentLabel(decor.labelContent ?? ["value"], {
+        value: raw[c] as number,
+        fraction: values[0] > 0 ? (raw[c] as number) / values[0] : null,
+        series: data.series[0]?.name ?? "",
+        category: data.categories[c] ?? "",
+        fmt,
+        percentDecimals: authoredDecimals(cfg.numberFormat),
+      });
       const labelW = textWidth(label, labelFs) + 6;
       // Outside means to the RIGHT of the band, and the widest band already
       // reaches the edge of the plot — so on a large font there is no room out
@@ -154,20 +161,21 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
       const roomOutside = cx + w / 2 + 4 + labelW <= cfg.width;
       const fitsInside = w >= textWidth(label, labelFs) + 8 && bandH >= labelFs * 1.3;
       const inside = fitsInside || !roomOutside;
-      nodes.push({
-        kind: "text",
-        x: inside ? cx - w / 2 : cx + w / 2 + 4,
-        y: y + bandH / 2 - labelFs * 0.75,
-        w: inside ? w : labelW,
-        h: labelFs * 1.5,
-        text: label,
-        fontSize: labelFs,
-        bold: true,
-        color: inside ? contrastInk(fill) : style.text,
-        align: inside ? "center" : "left",
-        valign: "middle",
-        name: `stage-value-${c}`,
-      });
+      if (label)
+        nodes.push({
+          kind: "text",
+          x: inside ? cx - w / 2 : cx + w / 2 + 4,
+          y: y + bandH / 2 - labelFs * 0.75,
+          w: inside ? w : labelW,
+          h: labelFs * 1.5,
+          text: label,
+          fontSize: labelFs,
+          bold: true,
+          color: inside ? contrastInk(fill) : style.text,
+          align: inside ? "center" : "left",
+          valign: "middle",
+          name: `stage-value-${c}`,
+        });
     }
     // Conversion rate vs the previous stage, in the gap between bands. The
     // marker follows the direction: a fixed ▾ contradicted itself on the

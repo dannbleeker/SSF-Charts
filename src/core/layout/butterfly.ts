@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { formatNumber, niceTicks, resolveFormat, tickStepFloor } from "../format";
+import { authoredDecimals, formatNumber, niceTicks, resolveFormat, segmentLabel, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { legendRow, type LayoutResult, type LegendEntry } from "./column";
 import {
@@ -327,6 +327,10 @@ interface RowGeometry {
   cy: number;
   barH: number;
   rowFs: number;
+  /** The category name, and the sum of the row's bars over both flanks (what `percent` is a share of). */
+  category: string;
+  rowTotal: number;
+  percentDecimals: number | undefined;
 }
 
 /** One flank's bars for one row, stacked outward from `edge`, with their value labels. */
@@ -342,6 +346,7 @@ function flankBars(
 ): SceneNode[] {
   const fs = style.fontSize;
   const { c, cy, barH, rowFs } = row;
+  const authoredContent = decor.labelContent !== undefined;
   const nodes: SceneNode[] = [];
   let offset = 0;
   for (const { s, si } of series) {
@@ -352,19 +357,26 @@ function flankBars(
     const fill = seriesColor(style, si, s.colors?.[c] ?? s.color);
     nodes.push({ kind: "rect", x, y: cy - barH / 2, w: len, h: barH, fill, name: `seg-${si}-${c}` });
     if (decor.segmentLabels) {
-      const label = formatNumber(v, fmt);
+      const label = segmentLabel(decor.labelContent ?? ["value"], {
+        value: v,
+        fraction: row.rowTotal > 0 ? Math.abs(v) / row.rowTotal : null,
+        series: s.name,
+        category: row.category,
+        fmt,
+        percentDecimals: row.percentDecimals,
+      });
       const single = series.length === 1;
       const inside = len >= textWidth(label, fs) + 4 && barH >= fs * 1.25;
       // Stacked segments only label when the value fits inside; single
       // flanks fall back to an outside label (classic behaviour).
-      if ((inside || single) && rowFs > 0) {
+      if (label && (inside || single) && rowFs > 0) {
         nodes.push({
           kind: "text",
           x: inside ? x : dir < 0 ? x - fs * 3.4 - 2 : x + len + 2,
           y: cy - rowFs * 0.75,
           w: inside ? len : fs * 3.4,
           h: rowFs * 1.5,
-          text: label,
+          text: authoredContent && !inside ? clipToWidth(label, rowFs, fs * 3.4) : label,
           fontSize: rowFs,
           color: inside ? contrastInk(fill) : style.text,
           align: inside ? "center" : dir < 0 ? "right" : "left",
@@ -485,7 +497,15 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
         valign: "middle",
         name: `category-${c}`,
       });
-    const row = { c, cy, barH, rowFs };
+    const row = {
+      c,
+      cy,
+      barH,
+      rowFs,
+      category: data.categories[c],
+      rowTotal: stackSum(left, c) + stackSum(right, c),
+      percentDecimals: authoredDecimals(cfg.numberFormat),
+    };
     nodes.push(...flankBars(style, decor, fmt, qOf, row, left, -1, leftEdge));
     nodes.push(...flankBars(style, decor, fmt, qOf, row, right, 1, rightEdge));
   }
