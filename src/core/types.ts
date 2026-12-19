@@ -44,11 +44,23 @@ export interface Series {
   name: string;
   /** One value per category; null = blank cell. */
   values: (number | null)[];
-  /** Override the palette color for this series. */
+  /**
+   * Override the palette color for this series. Drawn by the column family,
+   * line, area, combo, mekko, butterfly, boxplot, violin, radar, tilemap (the
+   * ramp's hue) and waterfall (the increase colour); not by the kinds that
+   * colour by category or by value (pie, doughnut, funnel, cascade, waffle,
+   * treemap, sunburst, heatmap), scatter/bubble (`Group`, `Color`), gantt or
+   * candlestick. See "Colors and style" in the manual for the matrix.
+   */
   color?: string;
   /**
    * Per-category fill overrides — highlight a single segment, point, or
    * slice ("color on a data point"). null cells keep the series color.
+   * Drawn by the column family, line, combo, pie, doughnut, cascade, funnel,
+   * waffle, mekko, butterfly, boxplot (ungrouped), violin, tilemap (the tile
+   * fill, in the first series) and treemap/sunburst (flat, first series). Not
+   * drawn by area, radar, waterfall, scatter, bubble, gantt, heatmap or
+   * candlestick, where a cell is not a mark of its own.
    */
   colors?: (string | null)[];
   /**

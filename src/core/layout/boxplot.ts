@@ -680,6 +680,8 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   }
 
   const singleFill = seriesColor(style, 0, data.series.find((s) => s.color)?.color);
+  // One box per category when ungrouped, so a per-cell colour names that box.
+  const cellColors = data.series.find((s) => s.colors)?.colors;
   grouped.forEach((groupBoxes, gi) =>
     groupBoxes.forEach((b, c) => {
       // Sub-slot offset: groups sit side by side within the category slot.
@@ -696,7 +698,7 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
         p,
         w,
         pitch: nG > 1 ? subW : n > 1 ? slotW : Infinity,
-        fill: nG > 1 ? seriesColor(style, gi) : singleFill,
+        fill: nG > 1 ? seriesColor(style, gi) : (cellColors?.[c] ?? singleFill),
         suffix: nG > 1 ? `-g${gi}` : "",
       };
       for (const n of boxNodes(cfg, style, decor, b, slot, plane, fmt, nG === 1)) nodes.push(n);

@@ -348,7 +348,7 @@ function flankBars(
     if (v == null) continue;
     const len = qOf(v);
     const x = dir < 0 ? edge - offset - len : edge + offset;
-    const fill = seriesColor(style, si, s.color);
+    const fill = seriesColor(style, si, s.colors?.[c] ?? s.color);
     nodes.push({ kind: "rect", x, y: cy - barH / 2, w: len, h: barH, fill, name: `seg-${si}-${c}` });
     if (decor.segmentLabels) {
       const label = formatNumber(v, fmt);

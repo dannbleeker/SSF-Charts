@@ -301,7 +301,7 @@ function singleRingWedges(
   ctx: RingCtx,
   items: Item[],
   total: number,
-  palette: string[],
+  fillOf: (i: number) => string,
   fmt: ReturnType<typeof resolveFormat>,
 ): void {
   const { style, ring, nodes } = ctx;
@@ -318,7 +318,7 @@ function singleRingWedges(
       innerR: ring.rInner,
       startAngle: a0,
       endAngle: a0 + span,
-      fill: paletteColor(palette, m.i),
+      fill: fillOf(m.i),
       stroke: style.background,
       strokeWidth: 1,
       name: `slice-${m.i}`,
@@ -429,7 +429,7 @@ export function layoutSunburst(cfg: ChartConfig, style: ChartStyle, decor: Decor
 
   const ctx: RingCtx = { cfg, style, decor, ring, nodes, outside: [] };
   if (grouped) groupedWedges(ctx, items, total, palette);
-  else singleRingWedges(ctx, items, total, palette, fmt);
+  else singleRingWedges(ctx, items, total, (i) => data.series[0]?.colors?.[i] ?? paletteColor(palette, i), fmt);
 
   const dropped = fitOutsideLabels(ctx.outside, style.fontSize);
   const out = dropped.size ? nodes.filter((n) => !dropped.has(n as TextNode)) : nodes;

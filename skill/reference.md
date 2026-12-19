@@ -18,8 +18,15 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     series: [{
       name: string,
       values: (number | null)[],      // one per category; null = blank
-      color?: "#rrggbb",              // per-series override
+      color?: "#rrggbb",              // per-series override (column family, line, area, combo, mekko,
+                                      // butterfly, boxplot, violin, radar, tilemap hue, waterfall
+                                      // increase colour; NOT pie/funnel/cascade/waffle/treemap/
+                                      // sunburst/heatmap/scatter/bubble/gantt/candlestick)
       colors?: ("#rrggbb"|null)[],    // per-CELL override: highlight one segment/point/slice
+                                      // (column family, line, combo, pie, doughnut, cascade, funnel,
+                                      // waffle, mekko, butterfly, boxplot ungrouped, violin, tilemap,
+                                      // flat treemap/sunburst; NOT area/radar/waterfall/scatter/bubble/
+                                      // gantt/heatmap/candlestick)
       pattern?: "diagonal"|"crosshatch"|"dots"|"horizontal",
                                       // hatch over the fill (SVG/preview; solid in PPT output)
       type?: "line" | "marker",       // combo: draw this series over the columns as a line, or as

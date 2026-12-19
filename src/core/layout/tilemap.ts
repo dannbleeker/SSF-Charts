@@ -130,6 +130,8 @@ interface TileScale {
   base: string;
   fill: (v: number) => string;
   fmt: NumberFormat;
+  /** Per-region fill overrides (uppercased code), from the first series' `colors`. */
+  cellColors: Map<string, string>;
 }
 
 function tileScale(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): TileScale {
@@ -139,6 +141,11 @@ function tileScale(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): Til
     const v = data.series[0]?.values[c];
     if (v != null && code.trim().toUpperCase() in layout) values.set(code.trim().toUpperCase(), v);
   });
+  const cellColors = new Map<string, string>();
+  data.categories.forEach((code, c) => {
+    const col = data.series[0]?.colors?.[c];
+    if (col && code.trim().toUpperCase() in layout) cellColors.set(code.trim().toUpperCase(), col);
+  });
   const vals = [...values.values()];
   const min = minOf(vals);
   const max = maxOf(vals);
@@ -146,7 +153,7 @@ function tileScale(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): Til
   // Constant data: a flat mid-tone beats a zero-width ramp.
   const fill =
     min === max ? () => lerpColor(style.background, base, 0.5) : sequentialScale(min, max, base, style.background);
-  return { values, vals, min, max, base, fill, fmt: resolveFormat(vals, cfg.numberFormat) };
+  return { values, vals, min, max, base, fill, fmt: resolveFormat(vals, cfg.numberFormat), cellColors };
 }
 
 /** Mini-glyph mode: each region carries a series of values (one bar each), on one scale that spans zero. */
@@ -340,9 +347,11 @@ function tileNodes(
   // carries the value color.
   const tileFill = glyph
     ? lerpColor(style.background, base, 0.1)
-    : v == null || !vals.length
-      ? noDataFill(style.background)
-      : fill(v);
+    : scale.cellColors.has(code)
+      ? (scale.cellColors.get(code) as string)
+      : v == null || !vals.length
+        ? noDataFill(style.background)
+        : fill(v);
   const x = x0 + col * (tile + gutter) + (hex && row % 2 === 1 ? (tile + gutter) / 2 : 0);
   const y = hex ? y0 + row * tile * 0.87 : y0 + row * (tile + gutter);
   if (hex) {

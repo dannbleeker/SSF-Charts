@@ -184,7 +184,7 @@ function segmentNodes(env: MekkoEnv, col: MekkoColumn, lastSegMid: (number | nul
     const segLen = (v / totals[c]) * colLen;
     const r = H ? { x: acc, y: pos, w: segLen, h: ext } : { x: pos, y: acc - segLen, w: ext, h: segLen };
     acc = H ? acc + segLen : acc - segLen;
-    const fill = seriesColor(style, si, s.color);
+    const fill = seriesColor(style, si, s.colors?.[c] ?? s.color);
     // Transparent "no-fill" segment: it still occupies the column (`acc` has
     // moved past it) but draws nothing, floating the segments above — same
     // contract as the stacked column (column.ts). Emitting the rect made both

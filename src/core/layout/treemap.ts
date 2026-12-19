@@ -240,7 +240,8 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     );
     sorted.forEach((r) => {
       const rect = rects.get(r.key);
-      if (rect) drawTile(rect, paletteColor(palette, r.i), r.label, r.value, `tile-${r.i}`);
+      if (rect)
+        drawTile(rect, data.series[0]?.colors?.[r.i] ?? paletteColor(palette, r.i), r.label, r.value, `tile-${r.i}`);
     });
   } else {
     // Level 1: squarify the groups (by total), preserving first-seen order.

@@ -323,7 +323,7 @@ function drawBar(d: WaterfallDraw, b: Bar, c: number): number {
       : stacked
         ? seriesColor(style, seg.series, cfg.data.series[seg.series]?.color)
         : seg.value >= 0
-          ? seriesColor(style, 0)
+          ? seriesColor(style, 0, cfg.data.series[0]?.color)
           : style.negative;
     nodes.push({
       kind: "rect",
