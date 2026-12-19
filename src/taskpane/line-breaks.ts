@@ -33,3 +33,53 @@ export const showBreaks = (cell: string): string =>
     .replace(/\r\n|[\r\n]/g, BREAK_GLYPH);
 export const readBreaks = (shown: string): string =>
   shown.replace(/\u2060([\u2060\u{21b5}])|\u{21b5}/gu, (_all, escaped?: string) => escaped ?? "\n");
+
+/**
+ * COPY, CUT AND PASTE ACROSS THE STAND-INS.
+ *
+ * The browser's own copy takes the text the box SHOWS, so a header with an Alt+Enter break
+ * left "Revenue↵(EURm)" on the clipboard and a literal arrow came out behind an invisible word
+ * joiner: the stand-ins this file invents for the input's sake leaked into Excel, Word and the
+ * next chart. A copy or cut of a selection that holds a stand-in now writes `readBreaks` of it, the
+ * text the cell really holds; a selection with none is left to the browser. Paste is the
+ * other direction: a text input strips the newlines of what is pasted into it (the words run
+ * together), so a pasted break goes in as the same stand-in a typed one shows.
+ *
+ * Every single-line text box that shows breaks is wired through these two. The grid's cells take only
+ * the first: their paste has a handler of its own (a block of cells, a European number).
+ */
+export function wireBreakCopy(el: HTMLInputElement): void {
+  const selected = () => el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
+  const out = (e: ClipboardEvent, cut: boolean) => {
+    const shown = selected();
+    if (!/[⁠\u{21b5}]/u.test(shown) || !e.clipboardData) return;
+    e.clipboardData.setData("text/plain", readBreaks(shown));
+    e.preventDefault();
+    if (cut) {
+      el.setRangeText("", el.selectionStart ?? 0, el.selectionEnd ?? 0, "end");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  };
+  el.addEventListener("copy", (e) => out(e, false));
+  el.addEventListener("cut", (e) => out(e, true));
+}
+
+/** The paste half: see `wireBreakCopy`. */
+export function wireBreakPaste(el: HTMLInputElement): void {
+  el.addEventListener("paste", (e) => {
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    if (!/[\r\n\u2060\u{21b5}]/u.test(text)) return;
+    // One trailing terminator is the clipboard's, not the user's (Excel ends everything it copies with one).
+    e.preventDefault();
+    el.setRangeText(showBreaks(text.replace(/\r\n$|[\r\n]$/, "")), el.selectionStart ?? 0, el.selectionEnd ?? 0, "end");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+/** Single-line boxes that show breaks: copy, cut and paste all cross the stand-ins. */
+export function wireBreakBox(...boxes: HTMLInputElement[]): void {
+  for (const el of boxes) {
+    wireBreakCopy(el);
+    wireBreakPaste(el);
+  }
+}

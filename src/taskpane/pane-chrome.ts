@@ -1,5 +1,5 @@
 import { $ } from "./dom";
-import { readBreaks, showBreaks } from "./line-breaks";
+import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { state } from "./pane-state";
 import { renderPreview } from "./preview";
 
@@ -154,6 +154,7 @@ export function wireActionsMenu() {
 export function wireTitleInput(): void {
   const titleInput = $("chart-title") as HTMLInputElement;
   titleInput.value = showBreaks(state.title);
+  wireBreakBox(titleInput);
   titleInput.addEventListener("input", () => {
     state.title = readBreaks(titleInput.value);
     renderPreview();

@@ -68,6 +68,9 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    gap, and is never taken for a date unless it is spelled like one (see
    *Dates* below). A line break inside a pasted cell (Alt+Enter in Excel) shows as `↵` in
    the grid and stays a line break in the label; delete the `↵` to remove it.
+   Copying or cutting such a cell (or the same text from the title, axis-title, suffix or footnote box)
+   puts the real line break on the clipboard, not the `↵`; pasting text with line breaks into one of those
+   single-line boxes shows each as `↵`.
 3. Adjust options; the preview updates live.
 4. **Insert into slide.** If a placeholder or shape is selected, the chart
    fills its bounds. Otherwise it is placed clear of whatever is already on the

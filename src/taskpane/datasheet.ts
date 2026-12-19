@@ -2,7 +2,7 @@ import type { ChartData } from "../core/types";
 import { maxOf, minOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
 import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
-import { readBreaks, showBreaks } from "./line-breaks";
+import { readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
 
 export interface SheetModel {
   /** Raw cell text; row 0 = category names, column 0 = series names. */
@@ -2000,6 +2000,7 @@ export function mountDatasheet(
         const td = document.createElement("td");
         const input = document.createElement("input");
         input.value = showBreaks(cell);
+        wireBreakCopy(input);
         input.dataset.row = String(ri);
         input.dataset.col = String(ci);
         if (ri === 0 || ci === 0) input.classList.add("header");

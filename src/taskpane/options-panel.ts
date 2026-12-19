@@ -6,7 +6,7 @@ import { optionsHost } from "./dom";
 import { localizeTree, t } from "./i18n";
 import { spellNumber } from "./datasheet";
 import { numberPair, respellNumberBoxes } from "./number-boxes";
-import { readBreaks, showBreaks } from "./line-breaks";
+import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { state, styleSources, valueLinesOf, type AppState } from "./pane-state";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { layOutValueLines, valueListHint, valueSeparator } from "./value-lines";
@@ -373,6 +373,7 @@ function addScaleAndLayout(G: Groups): void {
   axTitle.style.width = "56px";
   axTitle.placeholder = "e.g. €m";
   axTitle.value = showBreaks(state.axisTitle);
+  wireBreakBox(axTitle);
   axTitle.addEventListener("input", () => {
     state.axisTitle = readBreaks(axTitle.value);
     renderPreview();
@@ -475,6 +476,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   fnInput.placeholder = "e.g. Source: Statistics Denmark, 2024";
   fnInput.style.width = "180px";
   fnInput.value = showBreaks(state.footnote);
+  wireBreakBox(nfSuffix, fnInput);
   fnInput.addEventListener("input", () => {
     state.footnote = readBreaks(fnInput.value);
     renderPreview();
