@@ -840,6 +840,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   **Save as template** stores the whole current chart (data + options) locally
   under *My templates*; saving under a name already in use replaces that template and
   says so (*Replaced template “…”*); **Delete** removes a saved one (starters stay).
+  Applying a starter puts the dropdown back on its placeholder, so the same starter can be applied
+  again after you have changed the chart; a saved template stays selected until you pick a chart
+  type, because **Delete** acts on the selection.
 
 ## Small charts and big fonts
 

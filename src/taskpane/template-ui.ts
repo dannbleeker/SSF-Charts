@@ -211,12 +211,24 @@ export function wireTemplates(): void {
   });
 
   $("template-list").addEventListener("change", () => {
-    const value = ($("template-list") as HTMLSelectElement).value;
+    const picker = $("template-list") as HTMLSelectElement;
+    const value = picker.value;
     if (!value) return;
     const sep = value.indexOf(":");
     const [source, name] = [value.slice(0, sep), value.slice(sep + 1)];
     const cfg = source === "builtin" ? BUILTIN_TEMPLATES.find((t) => t.name === name)?.config : loadTemplates()[name];
     if (cfg) openTemplate(cfg);
+    // A browser fires no `change` for the entry that is already selected, so a starter that stays
+    // showing could never be applied twice (after changing the chart, to get it back). A starter
+    // has nothing else to select it for. A saved template stays selected: Delete acts on the
+    // selection, and picking one and deleting it is the way that works today.
+    if (source === "builtin") picker.value = "";
+  });
+
+  // Picking a chart type elsewhere leaves a saved template's name showing over a chart that is no
+  // longer it. The gallery is rebuilt on every pick, so the listener sits on its container.
+  $("gallery").addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest(".thumb")) ($("template-list") as HTMLSelectElement).value = "";
   });
 
   $("template-delete").addEventListener("click", () => {
