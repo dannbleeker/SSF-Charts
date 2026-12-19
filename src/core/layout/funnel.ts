@@ -158,7 +158,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     // — which is what clustered and line have always done.
     if (decor.segmentLabels && labelFs > 0 && raw[c] !== null) {
       const label = stageLabel(cfg, decor, fmt, raw[c] as number, values[0], c);
-      const labelW = textWidth(label, labelFs) + 6;
+      const labelW = textWidth(label, labelFs, true) + 6;
       // Outside means to the RIGHT of the band, and the widest band already
       // reaches the edge of the plot — so on a large font there is no room out
       // there and the label was drawn past the frame. `stage-value-0` landed at
@@ -171,7 +171,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
       // it is the WIDEST one, which is exactly the band with the most room in
       // it. A cramped label on the bar beats a missing number.
       const roomOutside = cx + w / 2 + 4 + labelW <= cfg.width;
-      const fitsInside = w >= textWidth(label, labelFs) + 8 && bandH >= labelFs * 1.3;
+      const fitsInside = w >= textWidth(label, labelFs, true) + 8 && bandH >= labelFs * 1.3;
       const inside = fitsInside || !roomOutside;
       if (label)
         nodes.push({
@@ -180,7 +180,10 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
           y: y + bandH / 2 - labelFs * 0.75,
           w: inside ? w : labelW,
           h: labelFs * 1.5,
-          text: label,
+          // Clipped to the band it sits in: with a long label content (category, series,
+          // value, percent) a narrow stage, or the widest one on a frame with no room
+          // beside it, printed its text past both ends of the box.
+          text: inside ? clipToWidth(label, labelFs, w, true) : label,
           fontSize: labelFs,
           bold: true,
           color: inside ? contrastInk(fill) : style.text,

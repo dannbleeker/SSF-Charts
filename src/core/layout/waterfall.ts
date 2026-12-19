@@ -298,14 +298,14 @@ function segmentLabelNode(
   // box (`labelRoom` sized the font to it) — the answer a total gives upright
   // (`column.ts`) for a number that cannot be read there, and what the
   // comment above `sideLabelFit` promised of this branch.
-  if (!(outsideFs > 0 && (H || textWidth(label, outsideFs) <= Math.max(1, boxW - 2)))) return null;
+  if (!(outsideFs > 0 && (H || textWidth(label, outsideFs, b.isTotal) <= Math.max(1, boxW - 2)))) return null;
   return {
     kind: "text",
     x: H ? (fits ? r.x - 6 : r.x + r.w + 2) : centers[c] - boxW / 2,
     y: fits || H ? r.y + r.h / 2 - outsideFs * 0.75 : r.y - outsideFs * 1.45,
     w: boxW,
     h: outsideFs * 1.5,
-    text: clipToWidth(label, outsideFs, Math.max(1, boxW - 2)),
+    text: clipToWidth(label, outsideFs, Math.max(1, boxW - 2), b.isTotal),
     fontSize: outsideFs,
     color: fits ? contrastInk(fill) : style.text,
     bold: b.isTotal,
