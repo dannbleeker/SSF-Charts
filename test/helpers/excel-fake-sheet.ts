@@ -31,6 +31,13 @@ class FakeRange {
     readonly columnCount: number,
     readonly unbounded = false,
   ) {}
+  /** Where the range starts on the sheet, zero-based, as Excel's `rowIndex` and `columnIndex` say. */
+  get rowIndex() {
+    return this.r0;
+  }
+  get columnIndex() {
+    return this.c0;
+  }
   get address() {
     return `Sheet1!R${this.r0 + 1}C${this.c0 + 1}:R${this.r0 + this.rowCount}C${this.c0 + this.columnCount}`;
   }

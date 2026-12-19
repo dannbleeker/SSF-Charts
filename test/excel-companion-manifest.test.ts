@@ -109,6 +109,9 @@ const AUDITED: Record<string, string | null> = {
   "Range.rowCount": "1.1",
   "Range.columnCount": "1.1",
   "Range.getCell": "1.1",
+  /** Where the selection and its used range start on the sheet, so a blank lead-in can be found without reading it. */
+  "Range.rowIndex": "1.1",
+  "Range.columnIndex": "1.1",
   "Excel.Range": null,
   "Excel.RequestContext": null,
 };

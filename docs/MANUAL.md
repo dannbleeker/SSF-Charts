@@ -1417,7 +1417,9 @@ numbers Excel stores:
   columns at the top and left do not use up that room: the read widens past them,
   as far as the hidden rows and columns say it must (a table filtered to every
   17th row still fills the chart). The read asks Excel for at most about 2.1
-  million cells in all. If hidden or blank cells ahead of the data are so many that
+  million cells in all, and a wide selection whose data starts well below or right of a
+  blank stretch does not spend it on that stretch: Excel is asked where the data
+  lies and only that part is read. If hidden or blank cells ahead of the data are so many that
   this stops it short of what a chart holds, the note says *Stopped reading early*
   and how many series and categories were read, instead of blaming the chart's
   limits; select just the cells that hold the data.
