@@ -531,6 +531,17 @@ function fitBlock(
   return { grid, cut: parsed.cut || budget || shorter(capped, parsed.grid), budget };
 }
 
+/** "− Row" at `row`: false when the sheet is down to its minimum or `row` is the header. */
+function removeRow(cells: string[][], row: number, onStructure: (change: SheetStructureChange) => void): boolean {
+  if (cells.length <= 2 || row <= 0) return false;
+  const at = Math.min(row, cells.length - 1);
+  const si = isSeriesRow(cells, at) ? seriesIndexOfRow(cells, at) : null;
+  cells.splice(at, 1);
+  shiftFormulas(cells, { axis: "row", op: "remove", at });
+  if (si != null) onStructure({ kind: "series-remove", index: si });
+  return true;
+}
+
 /** − Column at `col`: false when there is nothing to remove (the header column, or the last category). */
 function removeColumn(cells: string[][], col: number, onStructure: (change: SheetStructureChange) => void): boolean {
   if (cells[0].length <= 2 || col <= 0) return false;
@@ -2200,8 +2211,12 @@ export function mountDatasheet(
   onNote: (message: string, params?: Record<string, string | number>) => void = () => {},
 ): { setSheet(next: SheetModel): void } {
   let model = sheet;
-  /** Last focused cell, so row/column operations act at the cursor. */
-  let cursor = { row: 1, col: 1 };
+  /**
+   * Last focused cell, so row/column operations act at the cursor. NULL when no mounted cell holds it: a new chart
+   * was opened in a window, or the grid was rebuilt smaller than the cell the cursor was on. "− Row" / "− Column"
+   * then do nothing rather than delete a row or column the grid never showed.
+   */
+  let cursor: { row: number; col: number } | null = { row: 1, col: 1 };
   /** The rows and columns of `model` the grid mounts: all of them unless the sheet is past the cell budget (a window). */
   let shown = { rows: 0, cols: 0 };
 
@@ -2248,6 +2263,7 @@ export function mountDatasheet(
     const place = focusPlace(host);
     const mounted = mountedPart(model.cells);
     shown = mounted.shown;
+    if (cursor && (cursor.row >= shown.rows || cursor.col >= shown.cols)) cursor = null;
     host.innerHTML = "";
     const table = document.createElement("table");
     table.className = "datasheet";
@@ -2287,7 +2303,7 @@ export function mountDatasheet(
       button("+ Row", () => {
         const full = growNote(model.cells, "row");
         if (full) return onNote(...full);
-        const at = Math.min(cursor.row + 1, model.cells.length);
+        const at = Math.min((cursor?.row ?? model.cells.length - 1) + 1, model.cells.length);
         const si = insertSeriesRow(model.cells, at);
         shiftFormulas(model.cells, { axis: "row", op: "insert", at });
         onStructure({ kind: "series-insert", index: si });
@@ -2297,7 +2313,7 @@ export function mountDatasheet(
       button("+ Column", () => {
         const full = growNote(model.cells, "col");
         if (full) return onNote(...full);
-        const at = Math.min(cursor.col + 1, model.cells[0].length);
+        const at = Math.min((cursor?.col ?? model.cells[0].length - 1) + 1, model.cells[0].length);
         model.cells.forEach((r) => r.splice(at, 0, ""));
         shiftFormulas(model.cells, { axis: "col", op: "insert", at });
         onStructure({ kind: "category-insert", index: at - 1 });
@@ -2305,18 +2321,13 @@ export function mountDatasheet(
         onChange(model);
       }),
       button("− Row", () => {
-        if (model.cells.length > 2 && cursor.row > 0) {
-          const at = Math.min(cursor.row, model.cells.length - 1);
-          const si = isSeriesRow(model.cells, at) ? seriesIndexOfRow(model.cells, at) : null;
-          model.cells.splice(at, 1);
-          shiftFormulas(model.cells, { axis: "row", op: "remove", at });
-          if (si != null) onStructure({ kind: "series-remove", index: si });
+        if (cursor && removeRow(model.cells, cursor.row, onStructure)) {
           render();
           onChange(model);
         }
       }),
       button("− Column", () => {
-        if (removeColumn(model.cells, cursor.col, onStructure)) {
+        if (cursor && removeColumn(model.cells, cursor.col, onStructure)) {
           render();
           onChange(model);
         }
@@ -2384,6 +2395,8 @@ export function mountDatasheet(
   return {
     setSheet(next: SheetModel) {
       model = next;
+      // A new chart: the old cell means nothing in it. A windowed one has no cursor until a cell is clicked.
+      cursor = sheetWindow(model.cells) ? null : { row: 1, col: 1 };
       render();
       sayWindow(model.cells, onNote);
     },
