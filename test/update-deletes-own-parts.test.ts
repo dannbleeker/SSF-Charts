@@ -10,7 +10,8 @@ import { CHART_TAG, insertSceneIntoSlide, listChartsInDeck, updateChartsInSlides
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
 import type { ChartConfig, ChartKind } from "../src/core/types";
-import { isEngineName } from "../src/render/part-evidence";
+import { ENGINE_STEMS, isEngineName } from "../src/render/part-evidence";
+import { allEngineNodeNames } from "./helpers/engine-node-names";
 import { installHost, makeSlide } from "./helpers/office-host";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -90,57 +91,19 @@ describe("Update chart deletes every old part (ungrouped chart)", () => {
 });
 
 describe("the engine's name grammar", () => {
-  it("accepts every node name any kind emits, with every decoration on and off", () => {
-    const bad = new Set<string>();
-    const seen = new Set<string>();
-    const decos = [
-      undefined,
-      { totals: true, grandTotal: true, cagr: { from: 0, to: 1 }, segmentLabels: true, seriesLabels: true },
-      {
-        totals: false,
-        segmentLabels: false,
-        seriesLabels: false,
-        categoryAxis: false,
-        valueAxis: false,
-        gridlines: false,
-      },
-      {
-        gridlines: true,
-        valueAxis: true,
-        categoryAxis: true,
-        difference: { from: 0, to: 1 },
-        valueLines: [{ mode: "mean" }],
-      },
-    ];
-    for (const { kind } of CHART_KINDS) {
-      const s = sampleConfig(kind);
-      const variants: ChartConfig[] = [];
-      for (const d of decos)
-        for (const legend of [true, false, undefined])
-          for (const text of [true, false])
-            variants.push({
-              ...s,
-              ...(legend === undefined ? {} : { legend }),
-              ...(text ? { title: "T", footnote: "F" } : {}),
-              ...(d ? { decorations: d } : {}),
-            } as unknown as ChartConfig);
-      variants.push({ ...s, data: { ...s.data, series: s.data.series.slice(0, 1) } } as ChartConfig);
-      for (const v of variants) {
-        let scene;
-        try {
-          scene = buildChart(v);
-        } catch {
-          continue;
-        }
-        for (const n of scene.nodes)
-          if (n.name) {
-            seen.add(n.name);
-            if (!isEngineName(n.name)) bad.add(`${kind}: ${n.name}`);
-          }
-      }
-    }
-    expect(seen.size).toBeGreaterThan(100);
-    expect([...bad]).toEqual([]);
+  it("accepts every node name any kind emits, under every option, and every stem is whitelisted", () => {
+    const names = allEngineNodeNames();
+    const bad = [...names].filter(([n]) => !isEngineName(n)).map(([n, where]) => `${where}: ${n}`);
+    const stems = new Set([...names.keys()].map((n) => n.split("-")[0]));
+    const unlisted = [...stems].filter((st) => !ENGINE_STEMS.has(st) && !/^p\d+$/.test(st));
+    expect(names.size).toBeGreaterThan(300);
+    expect(unlisted, "emitted stems missing from ENGINE_STEMS").toEqual([]);
+    expect(bad).toEqual([]);
+  });
+
+  it("does not accept the plain lowercase names people give their own shapes", () => {
+    for (const n of ["logo", "footer", "watermark", "company-logo", "background", "slide-number", "date", "image"])
+      expect(isEngineName(n), n).toBe(false);
   });
 
   it("rejects the names PowerPoint and people give shapes", () => {

@@ -15,12 +15,13 @@
  * every old part the redraw no longer draws on the slide as an orphan (totals or
  * CAGR switched off, a kind change, a legend that went, a removed title). What
  * Update must delete is what the OLD drawing contained, which the new scene
- * cannot name. The grammar is every name any kind can emit: a lowercase word
- * followed by hyphen-separated alphanumeric segments (`seg-0-2`, `cagr-line`,
- * `legend-chip-3`, `title`, `tile-DE`). It also covers charts drawn by older
- * versions of the add-in, whose names differ only in their segments.
+ * cannot name. The grammar is every name any kind can emit: a stem the engine
+ * uses (`ENGINE_STEMS`) followed by hyphen-separated alphanumeric segments
+ * (`seg-0-2`, `cagr-line`, `legend-chip-3`, `title`, `tile-DE`). It also covers
+ * charts drawn by older versions of the add-in, whose names differ only in
+ * their segments.
  * `test/update-deletes-own-parts.test.ts` builds every kind with a broad set of
- * options and fails if an emitted name falls outside it, so the grammar cannot
+ * options and fails if an emitted name falls outside it, so the stem list cannot
  * fall behind the engine.
  *
  * A name PowerPoint gives itself ("TextBox 5", "Rectangle 12", "Picture 2",
@@ -29,8 +30,8 @@
  * host that did not answer for the name is no evidence either, and the shape
  * stays.
  *
- * RESIDUAL: a user shape deliberately named in the engine's style ("title",
- * "bar-3") and listed in a hostile tag can still be deleted. The tag cannot be
+ * RESIDUAL: a user shape deliberately named with an engine stem ("title",
+ * "bar-3", "line") and listed in a hostile tag can still be deleted. The tag cannot be
  * authenticated and the name is all the shape carries; that is accepted.
  *
  * ALSO OPEN: a chart A whose tag lists the untagged PARTS of a neighbouring
@@ -44,12 +45,46 @@ import { loadedValue } from "./office-proxy-read";
 /** Longer than any name the engine emits; a longer one is not ours (and is not worth testing). */
 const MAX_NAME_LENGTH = 256;
 
-/** The names the engine emits: a lowercase word, then hyphen-separated alphanumeric segments. */
-const ENGINE_NAME = /^[a-z][a-z0-9]*(?:-[A-Za-z0-9]+)*$/;
+/**
+ * The first segment of every name the engine emits, whatever the kind or option.
+ *
+ * A WHITELIST, because the earlier grammar (any lowercase word) also accepted
+ * the names people give their own shapes: "logo", "footer", "watermark",
+ * "background", "slide-number", "company-logo". A hostile or damaged parts tag
+ * listing those deleted them. The stems below are what the layouts, decorations
+ * and element builders actually name their nodes with, gathered from a sweep of
+ * every kind with every option toggled, plus the literal names in the engine's
+ * source (older versions of the add-in emitted the same stems). The demo deck's
+ * own labels ("note", "host", "subtitle", "build") are not here: they are slide
+ * text, never an editable chart's parts.
+ *
+ * `test/update-deletes-own-parts.test.ts` sweeps the engine and fails when an
+ * emitted stem is missing, so this list cannot fall behind it. A name that is
+ * missing from here is left on the slide by Update (a visible, fixable stray);
+ * a name wrongly here can delete a user's shape, so additions are deliberate.
+ */
+export const ENGINE_STEMS: ReadonlySet<string> = new Set(
+  (
+    "agenda area axis bar baseline body box bracket breakout bump cagr callout cap category cell check col color combo " +
+    "connector conversion datamark dendro dep diff dot drop error footnote forecast gantt gauge glyph grand grid " +
+    "gridline group harvey header hole holiday kpi label leader legend line marginal marker median milestone month " +
+    "outlier owner period point progress quadrant range remark row rule secondary seg section series size slice slope " +
+    "spark spoke stage stem step summary target tick tile tilemap timeline title today total trajectory trend value " +
+    "variance violin waffle weekday weekend whisker wick x y"
+  ).split(" "),
+);
 
-/** True when `name` has the shape of a name this add-in gives its chart nodes. */
+/** The segments after the stem: hyphen-separated alphanumerics (`seg-0-2`, `tile-DE`, `bar-3-f1`). */
+const ENGINE_NAME = /^([a-z][a-z0-9]*)((?:-[A-Za-z0-9]+)*)$/;
+
+/** A small-multiples panel's prefix: `p0-title`, `p12-seg-0`. */
+const PANEL_STEM = /^p\d+$/;
+
+/** True when `name` is an engine stem followed by the engine's segment shape. */
 export function isEngineName(name: string): boolean {
-  return name.length <= MAX_NAME_LENGTH && ENGINE_NAME.test(name);
+  if (name.length > MAX_NAME_LENGTH) return false;
+  const m = ENGINE_NAME.exec(name);
+  return !!m && (ENGINE_STEMS.has(m[1]) || PANEL_STEM.test(m[1]));
 }
 
 /** True when the shape's loaded name is one the engine's naming grammar produces. */
