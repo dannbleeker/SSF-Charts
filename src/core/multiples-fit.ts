@@ -132,7 +132,7 @@ function shifted(n: SceneNode, dx: number, dy: number): SceneNode {
 
 const clamp = (v: number, hi: number) => Math.max(0, Math.min(hi, v));
 
-/** A lone line is clipped, a lone rectangle is cut back (and dropped when nothing is left); anything else moves. */
+/** A lone line is clipped, a lone rectangle is cut back (and dropped when nothing is left), a lone label leaving at the foot or head is dropped; anything else moves. */
 function clipOrShift(n: SceneNode, u: Box, width: number, height: number): SceneNode | null {
   if (n.kind === "line")
     return { ...n, x1: clamp(n.x1, width), x2: clamp(n.x2, width), y1: clamp(n.y1, height), y2: clamp(n.y2, height) };
@@ -143,5 +143,13 @@ function clipOrShift(n: SceneNode, u: Box, width: number, height: number): Scene
     const h = clamp(n.y + n.h, height) - y0;
     return w > 0 && h > 0 ? { ...n, x: x0, y: y0, w, h } : null;
   }
+  // A lone LABEL that leaves the canvas at the foot or the head is left out, not
+  // moved: its row of the panel is already taken by what it was placed beside, and
+  // a move lands it on whatever is there. The bottom panels' value-axis ticks at
+  // 120x90 and 160x120 were pulled up into the panel title above them, ten new
+  // `p#-title / p#-value-axis` overlaps, for ticks that were not readable below the
+  // canvas either. Sideways it still moves in: the frame clip after this pass
+  // fits it to the width.
+  if (n.kind === "text" && (u.y0 < -TOL || u.y1 > height + TOL)) return null;
   return shifted(n, shiftInto(u.x0, u.x1, width), shiftInto(u.y0, u.y1, height));
 }
