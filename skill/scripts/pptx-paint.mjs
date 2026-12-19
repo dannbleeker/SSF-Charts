@@ -395,6 +395,65 @@ export const visible = (paint) => !!paint && alphaOf(paint) > 0;
  */
 const fontPt = (v) => Math.min(4000, Math.max(1, typeof v === "number" && Number.isFinite(v) ? v : 12));
 
+/** The widest outline OOXML takes: `ST_LineWidth` is 0..20116800 EMU, 1584pt. */
+const MAX_STROKE = 1584;
+
+const NUMERIC_FIELDS = {
+  rect: ["x", "y", "w", "h"],
+  line: ["x1", "y1", "x2", "y2"],
+  text: ["x", "y", "w", "h"],
+  ellipse: ["cx", "cy", "rx", "ry"],
+  wedge: ["cx", "cy", "r", "innerR", "startAngle", "endAngle"],
+  chevron: ["x", "y", "w", "h"],
+  symbol: ["cx", "cy", "size"],
+  arrowhead: ["x", "y", "size", "angle"],
+};
+/** The numbers that are a LENGTH: negative is not a smaller shape, it is a negative `cx`. */
+const EXTENT_FIELDS = {
+  rect: ["w", "h"],
+  text: ["w", "h"],
+  ellipse: ["rx", "ry"],
+  wedge: ["r"],
+  chevron: ["w", "h"],
+  symbol: ["size"],
+  arrowhead: ["size"],
+};
+const finite = (v) => typeof v === "number" && Number.isFinite(v);
+const ALIGNS = ["left", "center", "right"];
+const VALIGNS = ["top", "middle", "bottom"];
+
+/**
+ * `n` with every value this file writes into the OOXML made fit to be written.
+ *
+ * `makeAddNode` says in two places that it does not assume `finiteNodes` ran,
+ * and then trusted the node anyway: an infinite `strokeWidth` wrote
+ * `w="Infinity"`, a negative wedge `r` or chevron `w` wrote a negative
+ * `cx`/`cy`, and a `align` that was not a string threw inside pptxgenjs, at
+ * writeFile, outside every per-chart guard. So this is done at the point of
+ * writing, where the guarantee is about the bytes: a number that is not finite
+ * becomes 0, a length is held at 0 or more, an outline width that is not a
+ * usable width reads as "not given" (so the node's own default applies), and an
+ * alignment that is not one of the names pptxgenjs knows is dropped. A node the
+ * engine built is returned unchanged in every field.
+ */
+function writable(n) {
+  const out = { ...n };
+  for (const k of NUMERIC_FIELDS[n.kind] ?? []) if (!finite(out[k])) out[k] = 0;
+  for (const k of EXTENT_FIELDS[n.kind] ?? []) out[k] = Math.max(0, out[k]);
+  // A hole wider than the ring is outside the wedge's own box: negative path coordinates.
+  if (n.kind === "wedge") out.innerR = Math.min(Math.max(0, out.innerR), out.r);
+  if ("strokeWidth" in out) out.strokeWidth = finite(out.strokeWidth) && out.strokeWidth >= 0 ? Math.min(out.strokeWidth, MAX_STROKE) : undefined;
+  if ("fillOpacity" in out && !finite(out.fillOpacity)) out.fillOpacity = undefined;
+  if (n.kind === "text") {
+    if (!ALIGNS.includes(out.align)) out.align = undefined;
+    if (!VALIGNS.includes(out.valign)) out.valign = undefined;
+  }
+  if (n.kind === "polygon" && Array.isArray(n.points)) {
+    out.points = n.points.filter((p) => p && finite(p.x) && finite(p.y));
+  }
+  return out;
+}
+
 /**
  * Bind the four engine helpers a node mapping needs (dashKind, annularSectorPoints,
  * symbolPreset, arrowheadBox) and return `addNode(slide, n, dx, dy)` — a pure
@@ -403,7 +462,9 @@ const fontPt = (v) => Math.min(4000, Math.max(1, typeof v === "number" && Number
  * engine load, so it stays importable and measurable.
  */
 export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox }) {
-  return function addNode(rawSlide, n, dx, dy) {
+  return function addNode(rawSlide, node, dx, dy) {
+    if (node === null || typeof node !== "object") return;
+    const n = writable(node);
     const slide = bounded(rawSlide);
     switch (n.kind) {
       case "rect": {
@@ -444,7 +505,10 @@ export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrow
         break;
       }
       case "text": {
-        slide.addText(xmlText(labelLines(n.text).join("\n")), {
+        // Text from a string or a number only: `String({})` is "[object Object]",
+        // which is a label the chart never had, and null has nothing to say.
+        if (typeof n.text !== "string" && !finite(n.text)) break;
+        slide.addText(xmlText(labelLines(String(n.text)).join("\n")), {
           x: dx + n.x * IN,
           y: dy + n.y * IN,
           w: Math.min(MAX_IN, Math.max(0.05, n.w * IN)),
@@ -461,7 +525,7 @@ export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrow
           bold: !!n.bold,
           align: n.align,
           valign: n.valign,
-          fontFace: xmlFontName(n.fontFamily) || "Segoe UI",
+          fontFace: (typeof n.fontFamily === "string" && xmlFontName(n.fontFamily)) || "Segoe UI",
           margin: 0,
           wrap: false,
         });
