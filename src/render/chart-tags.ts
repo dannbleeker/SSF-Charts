@@ -137,14 +137,23 @@ export function chartTagsOf(shape: PowerPoint.Shape): ChartTags {
 }
 
 /**
- * The most part ids a parts tag may carry: four shapes for every cell of the
- * engine's largest grid (4096 categories x 256 series = 1,048,576 cells; a cell
- * draws at most a body, a label, a total and a rule). It used to be 5000, and a
- * 100 x 100 heatmap is already 10,000 ungrouped shapes: the cap silently
- * orphaned every part past it on the next Update. Hostile SIZE is not bounded
- * here but by what reads the list, which is Set-based and linear in the list.
+ * The most part ids a parts tag may carry, and the most bytes it may take.
+ *
+ * The engine can EMIT up to ~3.1 million nodes (a 4096 x 256 line chart; a
+ * 4096 x 256 stacked chart is 1,048,581), but no slide holds that many shapes:
+ * PowerPoint stops being usable orders of magnitude sooner, and a 100 x 100
+ * heatmap is already 10,000 ungrouped shapes. 131,072 is thirteen times that
+ * and is the bound on what a slide can really carry. A tag over either bound is
+ * not a chart's own list, and the update then redraws the anchor alone and
+ * leaves the parts where they are (a visible stray, never a wrong delete).
+ *
+ * The BYTE bound is applied to the raw string BEFORE JSON.parse, because the
+ * parse and the Set cost memory and time in proportion to what the tag says
+ * (a 45 MB tag: five seconds and 600 MB). Host ids are short integers; 16 bytes
+ * per id (quotes, comma, up to 13 digits) times 131,072 is 2 MiB.
  */
-export const MAX_PART_IDS = 4 * 4096 * 256;
+export const MAX_PART_IDS = 131072;
+export const MAX_PARTS_TAG_BYTES = MAX_PART_IDS * 16;
 export const MAX_PART_ID_LENGTH = 64;
 
 /**
@@ -157,7 +166,7 @@ export const MAX_PART_ID_LENGTH = 64;
  */
 export function partIdsOf(parts: PowerPoint.Tag, anchorId?: string): string[] | undefined {
   const raw = tagValue(parts);
-  if (!raw) return undefined;
+  if (!raw || raw.length > MAX_PARTS_TAG_BYTES) return undefined;
   try {
     const ids: unknown = JSON.parse(raw);
     if (!Array.isArray(ids)) return undefined;

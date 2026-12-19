@@ -9,8 +9,8 @@ describe("the parts list a chart's anchor carries", () => {
     expect(partIdsOf(tag(ids))!.length).toBe(40_000);
   });
 
-  it("covers the engine's own ceiling of 4096 categories x 256 series", () => {
-    expect(MAX_PART_IDS).toBeGreaterThanOrEqual(4096 * 256);
+  it("covers a slide of 100,000 shapes (a slide cannot hold the engine ceiling of 4096 x 256)", () => {
+    expect(MAX_PART_IDS).toBeGreaterThanOrEqual(100_000);
   });
 
   it("lists each id once", () => {

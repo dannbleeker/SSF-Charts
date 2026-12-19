@@ -272,7 +272,12 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
       if (!items?.length) continue;
       // Matched within THIS slide's own collection: an id means something only
       // beside the slide it was read from.
-      const listed = (id: string) => items.find((sh) => loadedValue(() => sh.id) === id);
+      const byId = new Map<string, PowerPoint.Shape>();
+      for (const sh of items) {
+        const shId = loadedValue(() => sh.id);
+        if (typeof shId === "string" && !byId.has(shId)) byId.set(shId, sh);
+      }
+      const listed = (id: string) => byId.get(id);
       for (const e of bySlide.get(slideId) ?? []) {
         const shape = listed(e.it.target.shapeId);
         if (shape) out.set(e, { shape, parts: (e.it.target.partIds ?? []).map((id) => listed(id)) });
@@ -366,15 +371,19 @@ function shapeOrdinal(id: string): number | undefined {
 function overlapVerdict(
   own: string,
   other: string,
-  mineIds: string[],
-  namedSet: Set<string>,
+  mine: ReadonlySet<string>,
+  named: ReadonlySet<string>,
 ): { kind: "none" | "owner" | "copy" | "overlap"; shared: string[] } {
-  const shared = mineIds.filter((n) => namedSet.has(n));
+  // The smaller set is walked and the larger one asked: the cost of a pair is
+  // the shorter list, whatever the longer one says.
+  const [small, large] = mine.size <= named.size ? [mine, named] : [named, mine];
+  const shared: string[] = [];
+  for (const n of small) if (large.has(n)) shared.push(n);
   if (!shared.length) return { kind: "none", shared };
-  if (shared.length !== mineIds.length || namedSet.size !== mineIds.length) return { kind: "overlap", shared };
-  const mine = shapeOrdinal(own);
+  if (shared.length !== mine.size || named.size !== mine.size) return { kind: "overlap", shared };
+  const m = shapeOrdinal(own);
   const theirs = shapeOrdinal(other);
-  return { kind: mine !== undefined && theirs !== undefined && mine < theirs ? "owner" : "copy", shared };
+  return { kind: m !== undefined && theirs !== undefined && m < theirs ? "owner" : "copy", shared };
 }
 
 /**
@@ -431,6 +440,8 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
   const anchors = new Map<E, Set<string>>();
   const listed = entries.filter((e) => e.it.target.partIds?.length && e.it.target.shapeId);
   if (!listed.length) return { foreign, anchors };
+  // Each chart's list as a Set, built once: it is asked of every neighbour.
+  const idSets = new Map<E, Set<string>>(listed.map((e) => [e, new Set(e.it.target.partIds)]));
   const bySlide = new Map<string, E[]>();
   for (const e of listed) bySlide.set(e.it.target.slideId, [...(bySlide.get(e.it.target.slideId) ?? []), e]);
   try {
@@ -475,7 +486,7 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
     for (const { slideId, id, config } of askedAnchor) {
       if (loadedValue(() => config.isNullObject) !== false) continue;
       for (const e of bySlide.get(slideId)!) {
-        if (id === e.it.target.shapeId || !e.it.target.partIds!.includes(id)) continue;
+        if (id === e.it.target.shapeId || !idSets.get(e)!.has(id)) continue;
         anchors.set(e, (anchors.get(e) ?? new Set<string>()).add(id));
         trace("update", "a chart's parts list names another chart's anchor — leaving it alone", {
           slideId,
@@ -492,7 +503,7 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
       for (const e of bySlide.get(slideId)!) {
         const own = e.it.target.shapeId;
         if (id === own) continue;
-        const verdict = overlapVerdict(own, id, e.it.target.partIds!, namedSet);
+        const verdict = overlapVerdict(own, id, idSets.get(e)!, namedSet);
         if (verdict.kind === "none" || verdict.kind === "owner") continue;
         const detail = {
           slideId,
@@ -763,6 +774,54 @@ interface ResolvedChart {
 }
 
 /**
+ * Each chart's parts list cut down to the ids that are on its slide.
+ *
+ * The list is read out of a deck we may not have written, and every id in it
+ * used to cost the host a by-id lookup (200,000 ids, 200,000 lookups) and every
+ * neighbour a comparison. A shape that is not on the slide cannot be deleted or
+ * written to, so it is dropped here, once, before anything is queued for it, and
+ * the cost of an update is bounded by what the slide holds, not by what a tag
+ * says. A slide the host will not list gets no parts list at all: the chart is
+ * then redrawn alone and its parts are left where they are, which is a visible,
+ * fixable stray and never a wrong delete.
+ */
+async function withListsOnTheSlide<T extends { it: UpdateItem }>(
+  context: PowerPoint.RequestContext,
+  charts: T[],
+): Promise<T[]> {
+  const slides = [...new Set(charts.filter((c) => c.it.target.partIds?.length).map((c) => c.it.target.slideId))];
+  if (!slides.length) return charts;
+  const present = new Map<string, Set<string>>();
+  try {
+    const reads = slides.map((slideId) => {
+      const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
+      shapes.load("items/id");
+      return { slideId, shapes };
+    });
+    await boundedSync(context, "listing the shapes a parts list may name");
+    for (const { slideId, shapes } of reads) {
+      const items = loadedValue(() => shapes.items);
+      if (!items) continue;
+      const ids = new Set<string>();
+      for (const sh of items) {
+        const id = loadedValue(() => sh.id);
+        if (typeof id === "string") ids.add(id);
+      }
+      present.set(slideId, ids);
+    }
+  } catch (err) {
+    trace("update", "could not list a slide to check a parts list against", { error: errorText(err) });
+  }
+  return charts.map((c) => {
+    const listed = c.it.target.partIds;
+    if (!listed?.length) return c;
+    const there = present.get(c.it.target.slideId);
+    const partIds = there ? listed.filter((id) => there.has(id)) : undefined;
+    return { ...c, it: { ...c.it, target: { ...c.it.target, partIds } } };
+  });
+}
+
+/**
  * Steps 1 of an update: find each chart's slide and old shapes, and keep the
  * ones the host confirms are still there. Empty when none are.
  */
@@ -788,8 +847,9 @@ async function resolveChartsToUpdate(
 
   // Confirmed present, never merely "not confirmed gone". A slide the host
   // would not answer for is one we cannot safely delete a chart off.
-  const live = found.filter(({ slide }) => isLive(slide));
-  if (!live.length) return [];
+  const present = found.filter(({ slide }) => isLive(slide));
+  if (!present.length) return [];
+  const live = await withListsOnTheSlide(context, present);
   const withOld = live.map(({ it, k }) => {
     // A FRESH handle for the lookups, not the one the liveness check above
     // just resolved — that one is a sync old by now, and a sync-old by-id
