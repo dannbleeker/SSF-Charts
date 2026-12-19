@@ -84,7 +84,7 @@ describe("a failed draw whose shapes the host will not name", () => {
     failSyncsOn.clear();
     expect(live(slide).length, "the first batch is still on the slide in this scenario").toBeGreaterThan(0);
     expect(message(err), "shapes remain and the error says nothing").toMatch(
-      /\d+ shapes from the failed draw remain on the slide/,
+      /\d+ shapes? from the failed draw remains? on the slide/,
     );
   });
 

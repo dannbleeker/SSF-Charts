@@ -119,6 +119,6 @@ describe("a failed draw's sweep needs evidence", () => {
       clones.filter((c) => c.deleted).length,
       "a copy at the same name and box is not proven the draw's, so none of them is swept",
     ).toBe(0);
-    expect((err as Error).message).toMatch(/Up to \d+ shapes from the failed draw remain/);
+    expect((err as Error).message).toMatch(/Up to \d+ shapes? from the failed draw remains?/);
   });
 });

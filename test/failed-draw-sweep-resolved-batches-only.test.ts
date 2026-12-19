@@ -89,7 +89,7 @@ describe("a failed draw's sweep counts the boxes of resolved batches only", () =
       run.injected!.deleted,
       "a box the refused batch queued is no evidence, because nothing there was created",
     ).toBe(false);
-    expect((run.err as Error).message).toMatch(/Up to \d+ shapes from the failed draw remain/);
+    expect((run.err as Error).message).toMatch(/Up to \d+ shapes? from the failed draw remains?/);
   });
 
   it("the draw's own committed shapes are still swept by name and box", async () => {
