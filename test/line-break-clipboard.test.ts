@@ -42,13 +42,13 @@ function pasteIn(el: HTMLInputElement, text: string): void {
 }
 
 describe("copying out of a grid cell hands over the cell's text, not the stand-ins the input shows", () => {
-  it("an Alt+Enter break copies as a line break", () => {
+  it("an Alt+Enter break copies as one quoted cell", () => {
     const { host } = mount([
       ["", "Revenue\n(EURm)"],
       ["S", "1"],
     ]);
     expect(cellAt(host, 0, 1).value).toContain("↵");
-    expect(takeOut(cellAt(host, 0, 1), "copy")).toBe("Revenue\n(EURm)");
+    expect(takeOut(cellAt(host, 0, 1), "copy")).toBe('"Revenue\n(EURm)"');
   });
   it("a literal arrow copies without the invisible word joiner", () => {
     const { host } = mount([
@@ -62,7 +62,7 @@ describe("copying out of a grid cell hands over the cell's text, not the stand-i
       ["", "Revenue\n(EURm)"],
       ["S", "1"],
     ]);
-    expect(takeOut(cellAt(host, 0, 1), "cut")).toBe("Revenue\n(EURm)");
+    expect(takeOut(cellAt(host, 0, 1), "cut")).toBe('"Revenue\n(EURm)"');
     expect(model.cells[0][1]).toBe("");
   });
   it("a selection with no stand-in is left to the browser", () => {

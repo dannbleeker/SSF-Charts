@@ -2041,7 +2041,7 @@ export function mountDatasheet(
         const td = document.createElement("td");
         const input = document.createElement("input");
         input.value = showBreaks(cell);
-        wireBreakCopy(input);
+        wireBreakCopy(input, true);
         input.dataset.row = String(ri);
         input.dataset.col = String(ci);
         if (ri === 0 || ci === 0) input.classList.add("header");

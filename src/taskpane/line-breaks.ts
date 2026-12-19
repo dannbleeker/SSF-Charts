@@ -34,6 +34,44 @@ export const showBreaks = (cell: string): string =>
 export const readBreaks = (shown: string): string =>
   shown.replace(/\u2060([\u2060\u{21b5}])|\u{21b5}/gu, (_all, escaped?: string) => escaped ?? "\n");
 
+const HAS_STAND_IN = /[⁠\u{21b5}]/u;
+
+/**
+ * The text a selection of the SHOWN value stands for: what the user sees, with the stand-ins read back. Done per
+ * token over the whole value, not by `readBreaks` over the selected slice, because a selection can start inside a
+ * two-character escape: the arrow alone (behind its joiner) is a literal arrow, which `readBreaks("↵")` would
+ * have turned into a line break; the joiner alone is invisible and copies as nothing.
+ */
+export function shownSelectionText(shown: string, from: number, to: number): string {
+  let out = "";
+  for (let i = 0; i < shown.length;) {
+    const next = shown[i + 1];
+    const pair = shown[i] === ESCAPE && (next === ESCAPE || next === BREAK_GLYPH);
+    if (pair) {
+      if (from <= i + 1 && i + 1 < to) out += next;
+      i += 2;
+      continue;
+    }
+    if (i >= from && i < to) out += shown[i] === BREAK_GLYPH ? "\n" : shown[i];
+    i++;
+  }
+  return out;
+}
+
+/** A cell in Excel's clipboard convention: in quotes, inner quotes doubled, so a break or tab stays inside ONE cell. */
+export const quoteCell = (text: string): string => `"${text.replace(/"/g, '""')}"`;
+
+/**
+ * The reverse, for a pasted text that is exactly one quoted cell (one trailing terminator allowed) holding a line
+ * break or a tab; null for anything else. Narrow on purpose: `"Hello"` pasted into a title keeps its quotes.
+ */
+export function unquoteCell(text: string): string | null {
+  const body = text.replace(/\r\n$|[\r\n]$/, "");
+  if (!/^"(?:[^"]|"")*"$/.test(body)) return null;
+  const inner = body.slice(1, -1).replace(/""/g, '"');
+  return /[\r\n\t]/.test(inner) ? inner.replace(/\r\n|\r/g, "\n") : null;
+}
+
 /**
  * COPY, CUT AND PASTE ACROSS THE STAND-INS.
  *
@@ -47,13 +85,23 @@ export const readBreaks = (shown: string): string =>
  *
  * Every single-line text box that shows breaks is wired through these two. The grid's cells take only
  * the first: their paste has a handler of its own (a block of cells, a European number).
+ *
+ * A GRID CELL TRAVELS AS A CELL (`asCell`). Excel's own convention for a cell that holds a break or a tab is to
+ * wrap it in quotes, with inner quotes doubled, and the grid's paste already reads that back as ONE cell. The
+ * bare "Revenue\n(EURm)" this used to write came back as two rows. The single-line boxes copy bare text: it is
+ * a title or a footnote, headed for Word or a slide, where the quotes would show.
  */
-export function wireBreakCopy(el: HTMLInputElement): void {
-  const selected = () => el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? 0);
+export function wireBreakCopy(el: HTMLInputElement, asCell = false): void {
   const out = (e: ClipboardEvent, cut: boolean) => {
-    const shown = selected();
-    if (!/[⁠\u{21b5}]/u.test(shown) || !e.clipboardData) return;
-    e.clipboardData.setData("text/plain", readBreaks(shown));
+    const from = el.selectionStart ?? 0;
+    const to = el.selectionEnd ?? 0;
+    if (!e.clipboardData) return;
+    let text = shownSelectionText(el.value, from, to);
+    const quote = asCell && /[\r\n\t]/.test(text);
+    // A selection with no stand-in (and nothing to quote) is left to the browser.
+    if (!quote && !HAS_STAND_IN.test(el.value.slice(from, to))) return;
+    if (quote) text = quoteCell(text);
+    e.clipboardData.setData("text/plain", text);
     e.preventDefault();
     if (cut) {
       el.setRangeText("", el.selectionStart ?? 0, el.selectionEnd ?? 0, "end");
@@ -68,10 +116,16 @@ export function wireBreakCopy(el: HTMLInputElement): void {
 export function wireBreakPaste(el: HTMLInputElement): void {
   el.addEventListener("paste", (e) => {
     const text = e.clipboardData?.getData("text/plain") ?? "";
-    if (!/[\r\n\u2060\u{21b5}]/u.test(text)) return;
+    if (!/[\r\n\u2060\u{21b5}]/u.test(text) && unquoteCell(text) === null) return;
     // One trailing terminator is the clipboard's, not the user's (Excel ends everything it copies with one).
     e.preventDefault();
-    el.setRangeText(showBreaks(text.replace(/\r\n$|[\r\n]$/, "")), el.selectionStart ?? 0, el.selectionEnd ?? 0, "end");
+    // A quoted cell (what a grid cell copies as) is one value with its break, not text wrapped in quotes.
+    el.setRangeText(
+      showBreaks(unquoteCell(text) ?? text.replace(/\r\n$|[\r\n]$/, "")),
+      el.selectionStart ?? 0,
+      el.selectionEnd ?? 0,
+      "end",
+    );
     el.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
