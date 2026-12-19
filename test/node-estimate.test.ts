@@ -62,7 +62,8 @@ describe("estimateNodeCount is an upper bound on what buildChart draws", () => {
     const cfg = resized(sampleConfig("line"), 4096, 256);
     const t = performance.now();
     const n = estimateNodeCount(cfg);
-    expect(performance.now() - t).toBeLessThan(5);
+    // Measured 0.2 ms cold. Building the same grid takes seconds, so 100 ms still tells them apart on a loaded box.
+    expect(performance.now() - t).toBeLessThan(100);
     expect(n).toBeGreaterThan(131072);
   });
   it("survives a malformed config", () => {
