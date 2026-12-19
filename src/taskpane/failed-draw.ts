@@ -29,10 +29,14 @@ function remainsSentences(unswept: number, unidentified: number): string[] {
   // Shapes the host committed and would not name, or that no evidence tied to the draw: not swept, and said so.
   if (unidentified)
     said.push(
-      t(
-        "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
-        { n: unidentified },
-      ),
+      unidentified === 1
+        ? t(
+            "Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed).",
+          )
+        : t(
+            "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
+            { n: unidentified },
+          ),
     );
   return said;
 }
@@ -77,13 +81,19 @@ export function shapesLeftSentences(next: {
   // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted.
   if (next.oldNotRemoved)
     said.push(
-      t("Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.", {
-        n: next.oldNotRemoved,
-      }),
+      next.oldNotRemoved === 1
+        ? t("Redrawn, but the old chart could not be removed (1 shape) — delete it by hand.")
+        : t("Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.", {
+            n: next.oldNotRemoved,
+          }),
     );
   if (next.leftBehind)
     said.push(
-      t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: next.leftBehind }),
+      next.leftBehind === 1
+        ? t("The old chart's other shape could not be identified and was left on the slide.")
+        : t("The old chart's other {n} shapes could not be identified and were left on the slide.", {
+            n: next.leftBehind,
+          }),
     );
   if (next.leftBehindUnknown)
     said.push(t("The old chart's other shapes could not be identified and were left on the slide."));
