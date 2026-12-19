@@ -2353,7 +2353,10 @@ export function makeSlide(id: string) {
         // Short ONCE, then honest — a slide still settling. See
         // `readsMissingFirst`; checked after `readsMissing` so a test arming
         // both gets the permanent answer, which is the stricter one.
-        if (faults.readsMissingFirst > 0 && lastShapeLoad.startsWith("items/id")) {
+        // Only a listing that HAS shapes to miss is short: the draw's own listing of an empty slide
+        // before its first shape (`draw-debris.ts`) is empty whatever it is told, and must not spend
+        // the one short answer the re-read is scripted to get.
+        if (faults.readsMissingFirst > 0 && live.length > 0 && lastShapeLoad.startsWith("items/id")) {
           const drop = faults.readsMissingFirst;
           faults.readsMissingFirst = 0;
           return live.slice(0, Math.max(0, live.length - drop));

@@ -47,6 +47,7 @@ import {
   insertAgendaSlides,
   MAX_ADD_RETRY_ROUNDS,
 } from "../src/render/powerpoint";
+import { lastAnsweredCall } from "../src/render/host-deadline";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import { buildAgendaScene } from "../src/core/agenda";
 import { sampleConfig } from "../src/core/samples";
@@ -1475,6 +1476,14 @@ describe("what the settle says when it comes up empty", () => {
  * A partial group is not cosmetic. The loose remainder does not move with the
  * group, so the user drags the chart and leaves its baseline behind.
  */
+/**
+ * The draw takes ONE listing of the slide's ids before its first shape (`draw-debris.ts`), and the fake's
+ * scripted read faults count `items/id` listings in the order they are asked. That listing is the first
+ * answer a counted fault gives, so a test that scripts the Nth answer to the RE-READ arms N plus this.
+ * The baseline of an empty slide is empty whatever it is told, so it costs the fault nothing else.
+ */
+const BASELINE_LISTING = 1;
+
 describe("what a group that SUCCEEDS leaves behind", () => {
   it("says how many shapes the group actually took", async () => {
     installHost([makeSlide("s1")]);
@@ -1672,7 +1681,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
     installHost([slide]);
     setTracing(true);
     const mark = traceMark();
-    faults.unmatchedIdReads = 1;
+    faults.unmatchedIdReads = 1 + BASELINE_LISTING;
     _setReReadRetryDelayForTest(0);
     try {
       const cfg = { ...sampleConfig("clustered"), ...DEFAULT_SIZE };
@@ -1724,7 +1733,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
     installHost([slide]);
     setTracing(true);
     const mark = traceMark();
-    faults.unmatchedIdReads = 2;
+    faults.unmatchedIdReads = 2 + BASELINE_LISTING;
     _setReReadRetryDelayForTest(0);
     try {
       const cfg = { ...sampleConfig("clustered"), ...DEFAULT_SIZE };
@@ -1807,7 +1816,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
     it("groups the chart when the listing catches up by the fourth ask", async () => {
       // Stale for the cold read and all three asks that came before 2026-12-15;
       // honest on the fourth. Under `REREAD_ATTEMPTS = 2` this chart is loose.
-      faults.staleListingReads = 3;
+      faults.staleListingReads = 3 + BASELINE_LISTING;
       const before = hostFrictionCounts();
       const mark = traceMark();
       await insert();
@@ -1905,7 +1914,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // Stale for every re-read, honest from the next read on: the tag batch,
       // or the time it took, cleared the view. The look after the tags is what
       // can tell a round so.
-      faults.staleListingReads = 4;
+      faults.staleListingReads = 4 + BASELINE_LISTING;
       const mark = traceMark();
       const target = await insert();
       const said = traceLog(mark).entries;
@@ -1929,7 +1938,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
     it("does not take that look when tracing is off, so no user ever pays for it", async () => {
       setTracing(false);
       // Four reads go to the re-read. A fifth would be the look.
-      faults.staleListingReads = 5;
+      faults.staleListingReads = 5 + BASELINE_LISTING;
       await insert();
       expect(faults.staleListingReads, "an untraced run still listed the slide after its tags").toBe(1);
     });
@@ -1944,7 +1953,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // The look is the run's last sync. Its index is read off a clean run
       // rather than hard-coded, and the `could not be listed` line proves the
       // refusal hit the look and not some other sync.
-      faults.staleListingReads = 4;
+      faults.staleListingReads = 4 + BASELINE_LISTING;
       let before = hostFrictionCounts();
       await insert();
       let after = hostFrictionCounts();
@@ -1954,7 +1963,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       const lookAt = trips.syncs;
 
       reinstall();
-      faults.staleListingReads = 4;
+      faults.staleListingReads = 4 + BASELINE_LISTING;
       failSyncsOn.add(lookAt);
       const mark = traceMark();
       before = hostFrictionCounts();
@@ -1977,11 +1986,11 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // A stall right after the look would otherwise count the look's round trip
       // as host silence and name the call before it as the last one answered.
       // Slowed by 40ms here so the two readings come apart.
-      faults.staleListingReads = 4;
+      faults.staleListingReads = 4 + BASELINE_LISTING;
       await insert();
       const lookAt = trips.syncs;
       reinstall();
-      faults.staleListingReads = 4;
+      faults.staleListingReads = 4 + BASELINE_LISTING;
       stallSyncOn.add(lookAt);
       const mark = traceMark();
       try {
@@ -1998,13 +2007,13 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // A refusal is an answer: the host was listening. `withTimeout` books it
       // so, and the look must too, or the next draw's `afterAnswering` names the
       // call before the look and its `idleMs` counts the look as host silence.
-      faults.staleListingReads = 4;
+      faults.staleListingReads = 4 + BASELINE_LISTING;
       await insert();
       const lookAt = trips.syncs;
       reinstall();
-      faults.staleListingReads = 4;
+      faults.staleListingReads = 4 + BASELINE_LISTING;
       failSyncsOn.add(lookAt);
-      let mark = traceMark();
+      const mark = traceMark();
       try {
         await insert();
       } finally {
@@ -2014,10 +2023,10 @@ describe("what a group that SUCCEEDS leaves behind", () => {
         traceLog(mark).entries.some((e) => e.message === "after its tags, the loose chart's slide could not be listed"),
         "the refused sync was not the look's",
       ).toBe(true);
-      mark = traceMark();
-      await insert();
-      const first = traceLog(mark).entries.find((e) => e.message === "batch issued");
-      expect(first?.data?.afterAnswering, "the refused look was not booked as the last answer").toBe(
+      // READ RIGHT AFTER THE DRAW, not off the next draw's first batch line: that draw now opens with
+      // its own listing of the slide, so its first batch names THAT as the call it followed. What the
+      // next draw reports is whatever was booked here, so this is the same fact one step earlier.
+      expect(lastAnsweredCall, "the refused look was not booked as the last answer").toBe(
         "listing a loose chart's slide again after its tags",
       );
     });
@@ -2167,7 +2176,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
     const mark = traceMark();
     // The first `items/id` read answers empty and every one after it answers
     // honestly — a slide still catching up, not a host that is short for good.
-    faults.hollowReads = 1;
+    faults.hollowReads = 1 + BASELINE_LISTING;
     _setReReadRetryDelayForTest(0);
     try {
       const cfg = { ...sampleConfig("clustered"), ...DEFAULT_SIZE };
