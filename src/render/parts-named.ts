@@ -103,8 +103,13 @@ export type RecoveredShapes<E> = ReadonlyMap<E, { shape: PowerPoint.Shape; parts
  * some chart has an identical-list peer, reads those peers' config tags (at most
  * `MAX_PEER_CONFIGS` a slide; the rest count as fitting).
  *
- * Best-effort: a slide the host will not list says nothing, and the caller then
- * behaves exactly as it did before this existed.
+ * FAILS CLOSED. A read that throws (a refused sync, the batch deadline a slide
+ * full of heavy decoy tags can cause) and a slide the host would not list both
+ * leave the question unanswered, and an unanswered question is not "nobody names
+ * these parts": every chart whose answer is missing is treated as FOREIGN, so
+ * its parts are neither rewritten in place nor deleted by a redraw and only the
+ * anchor is redrawn. The cost is a stray under a redraw on a host that is
+ * failing anyway; the alternative was deleting another chart's shapes.
  */
 export async function partsNamedByAnotherChart<E extends NamedEntry>(
   context: PowerPoint.RequestContext,
@@ -121,6 +126,13 @@ export async function partsNamedByAnotherChart<E extends NamedEntry>(
   for (const e of listed) bySlide.set(e.it.target.slideId, [...(bySlide.get(e.it.target.slideId) ?? []), e]);
   try {
     const slides = await readSlideClaims(context, bySlide);
+    // A slide the host would not list has no entry: its charts are unanswered, so foreign.
+    const answered = new Set(slides.map((sl) => sl.slideId));
+    for (const [slideId, charts] of bySlide) {
+      if (answered.has(slideId)) continue;
+      trace("update", "a slide would not list its shapes — treating its charts' parts as another chart's", { slideId });
+      for (const e of charts) foreign.add(e);
+    }
     const claims = collectClaims(slides, bySlide, idSets);
     await readPeerConfigs(context, slides, claims);
     for (const slide of slides) {
@@ -143,6 +155,8 @@ export async function partsNamedByAnotherChart<E extends NamedEntry>(
     }
   } catch (err) {
     trace("update", "could not ask who else names a chart's parts", { error: errorText(err) });
+    // Unanswered is not "nobody": every listed chart keeps its parts.
+    for (const e of listed) foreign.add(e);
   }
   return { foreign, anchors };
 }
