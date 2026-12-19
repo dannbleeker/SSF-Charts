@@ -1120,8 +1120,23 @@ export function legendRowCount(labels: string[], fs: number, x0: number, maxX: n
  * set and their wrap walks land on the same row count.
  */
 export function seriesLegendLabels(cfg: ChartConfig): string[] {
+  return legendSeriesIndexes(cfg).map((i) => legendSeriesLabel(cfg.data.series[i]));
+}
+
+/** A legend label: the series name, scenario-qualified. */
+function legendSeriesLabel(s: ChartConfig["data"]["series"][number]): string {
+  return s.scenario ? `${s.name} (${s.scenario})` : s.name;
+}
+
+/**
+ * The indexes of the series a default legend names. A series with no data at all
+ * draws nothing for its chip to key, so it is not named — the rule the upright
+ * gutter already follows (`namesWithoutMark`). Indexes, not a filtered list, so a
+ * chip is still painted with its own series' colour.
+ */
+export function legendSeriesIndexes(cfg: ChartConfig): number[] {
   if (cfg.data.series.length <= 1) return [];
-  return cfg.data.series.map((s) => (s.scenario ? `${s.name} (${s.scenario})` : s.name));
+  return cfg.data.series.flatMap((s, i) => (s.values.some((v) => v != null) ? [i] : []));
 }
 
 /**
@@ -1142,7 +1157,8 @@ export function seriesLegendLabels(cfg: ChartConfig): string[] {
 export function legendLabelsFor(cfg: ChartConfig, decor: Decorations): string[] {
   const extra = (decor.legendAlso ?? []).map((e) => e.label);
   if (!extra.length) return seriesLegendLabels(cfg);
-  return [...cfg.data.series.map((s) => (s.scenario ? `${s.name} (${s.scenario})` : s.name)), ...extra];
+  const own = cfg.data.series.filter((s) => s.values.some((v) => v != null));
+  return [...own.map(legendSeriesLabel), ...extra];
 }
 
 /** The value-axis column of a chart whose tick labels fit it, in points. */

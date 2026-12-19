@@ -7,7 +7,7 @@ import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { extraLinesHeight, lineCount, textWidth, type SceneNode } from "../scene";
 import { seriesColor } from "../style";
 import { lerpColor } from "../color";
-import { legendWrapWalk, seriesLegendLabels } from "./frame";
+import { legendSeriesIndexes, legendWrapWalk, seriesLegendLabels } from "./frame";
 
 /** How one series' rectangles are painted, once IBCS notation is applied. */
 export interface MarkPaint {
@@ -76,7 +76,9 @@ export interface LegendEntry {
  * for it cannot disagree about how many entries there are.
  */
 export function legendEntriesFor(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LegendEntry[] {
-  const own: LegendEntry[] = seriesLegendLabels(cfg).map((label, si) => {
+  const kept = legendSeriesIndexes(cfg);
+  const own: LegendEntry[] = seriesLegendLabels(cfg).map((label, k) => {
+    const si = kept[k];
     const paint = markPaint(style, seriesColor(style, si, cfg.data.series[si].color), cfg.data.series[si]);
     return { label, color: paint.fill, stroke: paint.stroke, strokeWidth: paint.strokeWidth, pattern: paint.pattern };
   });
@@ -85,15 +87,18 @@ export function legendEntriesFor(cfg: ChartConfig, style: ChartStyle, decor: Dec
   // one column and one line is a two-series chart, and both want naming.
   const base =
     own.length === 0 && (decor.legendAlso?.length ?? 0) > 0
-      ? cfg.data.series.map((s, si) => {
+      ? cfg.data.series.flatMap((s, si) => {
+          if (!s.values.some((v) => v != null)) return [];
           const paint = markPaint(style, seriesColor(style, si, s.color), s);
-          return {
-            label: s.scenario ? `${s.name} (${s.scenario})` : s.name,
-            color: paint.fill,
-            stroke: paint.stroke,
-            strokeWidth: paint.strokeWidth,
-            pattern: paint.pattern,
-          };
+          return [
+            {
+              label: s.scenario ? `${s.name} (${s.scenario})` : s.name,
+              color: paint.fill,
+              stroke: paint.stroke,
+              strokeWidth: paint.strokeWidth,
+              pattern: paint.pattern,
+            },
+          ];
         })
       : own;
   return [...base, ...(decor.legendAlso ?? [])].map((e, i) => ({ ...e, name: `legend-${i}` }));
@@ -121,7 +126,8 @@ export function legendRow(
   const maxX = opts.maxX ?? Infinity;
   const entries: LegendEntry[] =
     opts.entries ??
-    seriesLegendLabels(cfg).map((label, si) => {
+    seriesLegendLabels(cfg).map((label, k) => {
+      const si = legendSeriesIndexes(cfg)[k];
       // Key the chip with the paint the segments actually get, not the raw
       // series colour — pattern and IBCS scenario are half the encoding.
       const paint = markPaint(style, seriesColor(style, si, cfg.data.series[si].color), cfg.data.series[si]);
@@ -131,7 +137,7 @@ export function legendRow(
         stroke: paint.stroke,
         strokeWidth: paint.strokeWidth,
         pattern: paint.pattern,
-        name: `legend-${si}`,
+        name: `legend-${k}`,
       };
     });
   // Shared wrap walk (frame.ts) so the row count here matches what the frame

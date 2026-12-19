@@ -514,6 +514,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   labels** switches off the series names, headers and legends: the column
   kinds, line, area, Marimekko, butterfly (headers and split legend), combo,
   radar, waffle, a grouped box plot's group legend and a tile map's glyph
+  legend; a series with no data at all is named nowhere — not in the gutter, not in a
   legend; kinds that show one series, or none by name, ignore it, and the pane
   does not offer the box there. **Segment
   labels** is honoured by the waterfall and the cascade as well (the waterfall's

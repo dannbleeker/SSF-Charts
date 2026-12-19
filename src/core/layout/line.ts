@@ -23,7 +23,7 @@ import {
   type Frame,
   type ValueScale,
 } from "./frame";
-import { horizontalChrome, seriesLabelNodes, type LayoutResult } from "./column";
+import { horizontalChrome, namesWithoutMark, seriesLabelNodes, type LayoutResult } from "./column";
 import { columnHasData } from "./totals";
 import {
   areaBands,
@@ -239,7 +239,11 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
         nodes.push(
           ...areaSlabNodes({ ...along, n, stepped: decor.stepped }, band, seriesColor(style, si, s.color), si),
         );
-      lastSegMid[si] = n > 0 ? scale.toY((band.lower[n - 1] + band.upper[n - 1]) / 2) : null;
+      // A series with no data at all is not named — see `namesWithoutMark`.
+      lastSegMid[si] =
+        n > 0 && namesWithoutMark(s, seriesColor(style, si, s.color))
+          ? scale.toY((band.lower[n - 1] + band.upper[n - 1]) / 2)
+          : null;
     });
     for (let c = 0; c < n; c++) columnTop[c] = scale.toY(top[c]);
   } else {
