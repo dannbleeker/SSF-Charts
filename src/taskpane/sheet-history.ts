@@ -1,5 +1,5 @@
 import type { SheetModel } from "./datasheet";
-import { mountDatasheet, sheetToData } from "./datasheet";
+import { mountDatasheet, seriesNamesOf } from "./datasheet";
 import { $ } from "./dom";
 import {
   indexFieldsOf,
@@ -43,10 +43,14 @@ export function onRestoreChart(fn: (chart: HeldChart) => void): void {
   chartRestorer = fn;
 }
 
-/** How many categories and series a grid holds: a row, column or transpose edit changes it. */
-function dataShape(cells: string[][]): string {
-  const data = sheetToData({ cells });
-  return `${data.categories.length}x${data.series.length}`;
+/**
+ * How many categories and series a grid holds: a row, column or transpose edit changes it. Counted from the grid
+ * (the header's columns, and the rows `sheetToData` turns into series: `seriesNamesOf` skips them the same way),
+ * never by evaluating it: `sheetToData` parses every cell and runs every formula, and an undo paid for two of
+ * those (5 s on a 20,000-cell sheet of chained formulas) to compare two counts.
+ */
+export function dataShape(cells: string[][]): string {
+  return `${Math.max(0, (cells[0]?.length ?? 0) - 1)}x${seriesNamesOf({ cells }).length}`;
 }
 
 function restore(move: HistoryMove, direction: "undo" | "redo") {
