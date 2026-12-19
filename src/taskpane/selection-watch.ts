@@ -122,7 +122,10 @@ async function refreshSelectionBanner(): Promise<void> {
     // different chart is selected, stayed hidden over it. Update then went to
     // the first slide's chart with a green "Done." while the user watched the
     // other one not change.
-    banner.style.display = found && !sameChart(found.target, state.editTarget) ? "" : "none";
+    // Written only when it changes: the banner is a live region, and an identical re-write on every selection
+    // event is a DOM mutation a screen reader may announce again.
+    const display = found && !sameChart(found.target, state.editTarget) ? "" : "none";
+    if (banner.style.display !== display) banner.style.display = display;
   } catch {
     // A hiccup or a deadline. Leave the banner as it is rather than guessing:
     // hiding it loses a true offer, showing it makes a false one.

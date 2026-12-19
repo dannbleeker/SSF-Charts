@@ -267,7 +267,10 @@ export function applyTypeFilter() {
     if (shown) anyVisible = true;
   }
   const noRes = document.getElementById("type-noresult");
-  if (noRes) noRes.style.display = anyVisible ? "none" : "";
+  // A live region: written only when it changes, so typing more of a search that still matches nothing does
+  // not make the message announce itself again.
+  const noResDisplay = anyVisible ? "none" : "";
+  if (noRes && noRes.style.display !== noResDisplay) noRes.style.display = noResDisplay;
 }
 
 /** Reflect the selected chart kind in the collapsed "1 · Chart type" summary. */

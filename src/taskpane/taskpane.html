@@ -57,7 +57,7 @@
            sections would be seven oranges in a glance and none of them a
            signal. Decorative only, so it is hidden from assistive tech. -->
       <span class="tick" aria-hidden="true"></span>
-      <div id="selection-banner" class="banner" style="display: none">
+      <div id="selection-banner" class="banner" role="status" style="display: none">
         An SSF chart is selected on the slide.
         <button id="selection-banner-load">Edit it</button>
       </div>
@@ -88,7 +88,9 @@
               />
             </div>
             <div id="gallery"></div>
-            <p class="no-type-result" id="type-noresult" style="display: none">No chart type matches that search.</p>
+            <p class="no-type-result" id="type-noresult" role="status" style="display: none">
+              No chart type matches that search.
+            </p>
             <div class="element-row" style="margin-top: 8px">
               <select id="template-list" aria-label="Saved templates"></select>
               <button id="template-save">Save as template</button>
