@@ -65,6 +65,9 @@ export function applyConfig(
   // A chart the pane holds no target for is not one "edits will update in place".
   if (!editTarget) dropNote(CHART_LOADED_NOTE);
   setSheet(state.sheet);
+  // The chart is no longer the one a template picker names (a template pick selects its entry again afterwards).
+  const picker = document.getElementById("template-list") as HTMLSelectElement | null;
+  if (picker) picker.value = "";
   const titleField = document.getElementById("chart-title") as HTMLInputElement | null;
   if (titleField) titleField.value = showBreaks(state.title);
   // currentConfig() reads the size straight off these fields, so leaving them

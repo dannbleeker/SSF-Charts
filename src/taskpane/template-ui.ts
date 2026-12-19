@@ -222,7 +222,9 @@ export function wireTemplates(): void {
     // showing could never be applied twice (after changing the chart, to get it back). A starter
     // has nothing else to select it for. A saved template stays selected: Delete acts on the
     // selection, and picking one and deleting it is the way that works today.
-    if (source === "builtin") picker.value = "";
+    // applyConfig cleared the picker, as it does for every replacement; the saved template is the one pick that is
+    // still named by the chart it just opened.
+    picker.value = source === "builtin" || !cfg ? "" : value;
   });
 
   // Picking a chart type elsewhere leaves a saved template's name showing over a chart that is no
