@@ -281,7 +281,7 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
   sheet (`=SUM(B2:B999)` totals the whole column), and **⇄ Transpose rewrites
   every reference** so formula cells keep the numbers they had. A formula that
   cannot be answered — a reference to text, a circular reference, or one nested
-  more than 500 levels deep (parentheses, functions and cells that name cells
+  500 or more levels deep (parentheses, functions and cells that name cells
   count together) — reads as empty, and the cells beside it are unaffected.
   **+ Row / + Column / − Row / − Column rewrite every formula's references** the way
   a spreadsheet does, so a formula keeps adding the cells it added: after **+ Column**
@@ -853,10 +853,11 @@ is not drawn. A chart whose numbers already fit keeps the plot it had.
 
 **Text is never drawn on top of other text.** The same sweep runs a second way,
 comparing every label's ink against every other label's, across **7 frames × 7
-fonts in both orientations**, and it is zero. The one declared exception is a
-scatter or bubble point label touching an axis tick: a point's label is data and
-a tick label is chrome, and the alternatives were measured — both of them drop
-point labels on charts as roomy as 480x300, which is the worse trade.
+fonts in both orientations**, and it is zero, with no exception. A scatter or
+bubble point label that would touch an axis tick does not share the space: a
+point's label is data and a tick label is chrome, so the tick number is dropped
+(its gridline stays). The alternatives were measured — moving the point label
+drops point labels on charts as roomy as 480x300, which is the worse trade.
 
 **Chrome yields to the title.** On a chart too small to carry a title, an axis
 and a legend at the font you have chosen, the axis strip, the legend or the
@@ -869,9 +870,9 @@ The **unit label** now follows the same rule, and until 2026-08-29 it was the on
 thing in that band that did not: on a chart with no room for both it was drawn
 straight through the title, so the reader lost the title as well as the unit.
 It is dropped only where its text would land in the title's — measured, that is
-small frames with a large font (80x60 and 300x60 from 14pt, 120x90 from 20pt),
+small frames with a large font (80x60 and 300x60 from 13pt, 120x90 from 20pt),
 and at very large fonts on bigger ones (a clustered or line chart at 480x300
-from 42pt). A chart at 480x300 and above keeps its unit at every font size up
+from 41pt). A chart at 480x300 and above keeps its unit at every font size up
 to 40pt. As with the category names: more height, or a smaller font, and it
 comes back.
 

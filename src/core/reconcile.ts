@@ -46,9 +46,9 @@ export const NOT_COMPLETE_NAME = "PowerChart:not-complete";
 
 /**
  * Minimum content-vs-expected ratio for a slide to count as a real, if
- * incomplete, chart rather than wreckage. Mirrors `PARTIAL_RENDER_THRESHOLD`
- * in the renderer: at 85%, one dropped 40-shape batch out of a typical
- * ~40-shape chart is still a chart worth keeping and grouping.
+ * incomplete, chart rather than wreckage. Nothing in the renderer
+ * shares this number; it is this module's own. At 85%, losing a few shapes of a
+ * typical ~40-shape chart still leaves a chart worth keeping and grouping.
  */
 const PARTIAL_CONTENT_THRESHOLD = 0.85;
 

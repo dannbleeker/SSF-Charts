@@ -158,9 +158,11 @@ fail in ways that read as code bugs:
   `MethodInvocationNotSupportedInConstrainedLanguage` before reaching the tool.
   Call the entry point with `node`, or run it from git-bash.
 - **AppLocker blocks an npm script that NESTS `npm run`** ("blocked by group
-  policy"). That kills `showcase`, `skill`, `build:pages` and `visible-charts`
-  — each one nests `npm run`, and every one but `build:pages` (which starts with
-  `npm run build:manifest`) starts with `npm run build:lib`. Split them into their
+  policy"). That kills every script that nests `npm run` — today `showcase`,
+  `skill`, `build:pages`, `visible-charts` and `mac:webkit` (read
+  `package.json`; the list is pinned by `test/docs-truth-symbols.test.ts`). Every
+  one but `build:pages` (which starts with `npm run build:manifest`) starts with
+  `npm run build:lib`. Split them into their
   flat halves. **Any new npm script must stay flat** or it is unrunnable there.
 
 ```bash
@@ -948,7 +950,8 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   axis fit shrinks a label to the room it has and answers whatever the
   arithmetic says — six y ticks 1.6pt apart on a 200x150 scatter at a 26pt font
   produced six ONE-POINT labels, ink no reader can resolve, from a fit that
-  reported success. Below `MIN_TICK_FS` the labels are dropped and the gridlines
+  reported success. Below `MIN_LABEL_FS` (5pt, `layout/frame.ts`, enforced for
+  every scene by `aboveLabelFloor`) the labels are dropped and the gridlines
   kept, which is the answer the radar, sunburst, tilemap and pie reservations
   already gave when their band could not be met.
 
@@ -994,11 +997,12 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   coverage is the `batch committed` mistake in a test.
 
   Fifty of those are the scatter/bubble trade this file already records as
-  measured and refused twice, and it is DECLARED in the gate now
-  (`acceptedTrade`) rather than avoided by not looking: a point label may touch
-  an axis TICK, only those two kinds, only against a numbered point label. Every
-  other pair fails. Stating an exception and dodging the frames that would reveal
-  it are not the same thing.
+  measured and refused twice, and it was DECLARED in the gate (as a named
+  exception function, since deleted) rather than avoided by not looking: a point
+  label could touch an axis TICK, only those two kinds. That exception is gone
+  as of 2026-08-27: `tickLabelsUnderPointLabels` drops the tick number under a
+  point label (gridline kept), and the gate allows nothing. Stating an
+  exception and dodging the frames that would reveal it are not the same thing.
 
   **A second sweep took the gate to 60x300, and found the same defect class six
   more times.** A tall sidebar carried 16 pairs and an 80x60 thumbnail 52. What

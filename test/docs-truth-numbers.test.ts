@@ -217,13 +217,27 @@ describe("the unit label", () => {
     expect(manual).toContain("keeps its unit at every font size up\nto 40pt");
   });
 
-  it("on the small frames MANUAL names it is dropped from the stated size", () => {
-    expect(kept("stacked", 300, 60, 14)).toBe(false);
-    expect(kept("stacked", 300, 60, 12)).toBe(true);
-    expect(kept("stacked", 120, 90, 20)).toBe(false);
-    expect(kept("stacked", 120, 90, 18)).toBe(true);
-    expect(kept("clustered", 480, 300, 42)).toBe(false);
-    expect(manual).toContain("(80x60 and 300x60 from 14pt, 120x90 from 20pt)");
+  it("on the frames MANUAL names it is kept one point below the stated size and dropped at it", () => {
+    // [kind, width, height, first font size that drops it]. Measured by sweeping 6..60pt.
+    const edges: [Parameters<typeof kept>[0], number, number, number][] = [
+      ["stacked", 80, 60, 13],
+      ["clustered", 80, 60, 13],
+      ["line", 80, 60, 13],
+      ["stacked", 300, 60, 13],
+      ["clustered", 300, 60, 13],
+      ["line", 300, 60, 13],
+      ["stacked", 120, 90, 20],
+      ["clustered", 120, 90, 20],
+      ["line", 120, 90, 20],
+      ["clustered", 480, 300, 41],
+      ["line", 480, 300, 41],
+    ];
+    for (const [k, w, h, n] of edges) {
+      expect(kept(k, w, h, n - 1), `${k} ${w}x${h} ${n - 1}pt is kept`).toBe(true);
+      expect(kept(k, w, h, n), `${k} ${w}x${h} ${n}pt is dropped`).toBe(false);
+    }
+    expect(manual).toContain("(80x60 and 300x60 from 13pt, 120x90 from 20pt)");
+    expect(manual).toContain("at 480x300\nfrom 41pt");
   });
 });
 

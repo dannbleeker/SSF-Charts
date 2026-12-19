@@ -196,9 +196,9 @@ export function hostFrictionCounts(): Readonly<typeof hostFriction> {
 /**
  * Reset alongside the stall context — same lifetime, same reason.
  *
- * WRITTEN AS A LOOP BECAUSE THE HAND-MAINTAINED LIST WENT STALE. It named four
- * of the eight counters: `shortReReads`, `unmatchedReReads`, `settledByBinding` and
- * `reReadsRepaired` were each added later, each with a docstring about what it
+ * WRITTEN AS A LOOP BECAUSE THE HAND-MAINTAINED LIST WENT STALE. It named only
+ * the first few counters: `shortReReads`, `unmatchedReReads` and `reReadsRepaired`
+ * were each added later, each with a docstring about what it
  * measures, and none was added here. Only `_resetStallContextForTest` calls this,
  * so the cost was test isolation rather than production — one test's re-read
  * failures leaking into the next one's counts, which is the kind of pollution

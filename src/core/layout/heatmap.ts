@@ -490,7 +490,7 @@ function heatLegendNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations
   // heatmap at 18pt drew its colour scale across its own name. The fifth time
   // this engine has clamped a label to zero and found the title already there.
   //
-  // `legendClearOfGrid` below is unchanged and still does the other half: where
+  // The `ly >= plot.y` guard below does the other half: where
   // the floor pushes the legend above the grid, there is nowhere for it and it
   // is not drawn at all.
   const ly = Math.max(
