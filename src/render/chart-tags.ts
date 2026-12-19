@@ -113,6 +113,29 @@ export const CHART_SCENE_TAG = "POWERCHART_SCENE";
  */
 export const DEMO_SLOT_TAG = "POWERCHART_DEMO_SLOT";
 
+/**
+ * The most bytes a config tag may take, checked before anything parses it.
+ *
+ * The largest config the engine accepts is 4096 categories x 256 series
+ * (`MAX_CATEGORIES` x `MAX_SERIES` in core/chart.ts), 1,048,576 numbers. The
+ * longest a finite double prints is 24 characters (-1.7976931348623157e+308)
+ * plus its comma, 25 bytes, so the values alone are at most 26.2 MB; labels,
+ * series names and options sit in the margin up to 32 MiB. A real config is
+ * hundreds of bytes to a few megabytes. A tag over this is a tag nobody wrote
+ * with the pane: it reads as no config (not a chart) and is never parsed.
+ */
+export const MAX_CONFIG_TAG_BYTES = 32 * 1024 * 1024;
+
+/**
+ * The config a chart's config tag carries, or undefined for none or too much.
+ * THE ONE READER of that tag's text: every site that reads the config, or hands
+ * it to a caller that will parse it, goes through here.
+ */
+export function configTagValue(tag: { isNullObject: boolean; value: string }): string | undefined {
+  const v = tagValue(tag);
+  return v !== undefined && v.length <= MAX_CONFIG_TAG_BYTES ? v : undefined;
+}
+
 /** Both SSF Charts tags of one shape, queued for the next sync. */
 export interface ChartTags {
   config: PowerPoint.Tag;
@@ -157,6 +180,16 @@ export const MAX_PARTS_TAG_BYTES = MAX_PART_IDS * 16;
 export const MAX_PART_ID_LENGTH = 64;
 
 /**
+ * Could this text be a flat array of strings: an opening bracket first and no
+ * other bracket or brace anywhere? A host id is a short token, so a real list
+ * has neither, and 2 MiB of nested `[` is refused here by two native scans
+ * rather than recursed into by JSON.parse.
+ */
+function isFlatList(raw: string): boolean {
+  return raw.trimStart().startsWith("[") && raw.indexOf("[", raw.indexOf("[") + 1) === -1 && raw.indexOf("{") === -1;
+}
+
+/**
  * The sibling shape ids a parts tag carries, or undefined for anything else.
  *
  * Parsed defensively although we wrote it: a shape tag is editable in the host,
@@ -166,7 +199,7 @@ export const MAX_PART_ID_LENGTH = 64;
  */
 export function partIdsOf(parts: PowerPoint.Tag, anchorId?: string): string[] | undefined {
   const raw = tagValue(parts);
-  if (!raw || raw.length > MAX_PARTS_TAG_BYTES) return undefined;
+  if (!raw || raw.length > MAX_PARTS_TAG_BYTES || !isFlatList(raw)) return undefined;
   try {
     const ids: unknown = JSON.parse(raw);
     if (!Array.isArray(ids)) return undefined;
@@ -190,6 +223,14 @@ export function partIdsOf(parts: PowerPoint.Tag, anchorId?: string): string[] | 
   }
 }
 
+/**
+ * The most bytes an origin tag may take. A real one is four numbers
+ * (`[1234.56789,1234.56789,1234.56789,1234.56789]`, about 50 bytes; the longest
+ * four a finite pair of doubles can print is under 100), so 256 has margin and
+ * a longer one is not an origin.
+ */
+export const MAX_ORIGIN_TAG_BYTES = 256;
+
 /** Twice the largest slide PowerPoint allows (56 in = 4032 pt). */
 export const MAX_ORIGIN = 8064;
 
@@ -201,7 +242,7 @@ export const MAX_ORIGIN = 8064;
  */
 export function originOf(origin: PowerPoint.Tag): EditTarget["origin"] {
   const raw = tagValue(origin);
-  if (!raw) return undefined;
+  if (!raw || raw.length > MAX_ORIGIN_TAG_BYTES) return undefined;
   try {
     const v: unknown = JSON.parse(raw);
     // [originLeft, originTop, anchorLeft, anchorTop]. All four or nothing: without

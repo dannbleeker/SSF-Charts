@@ -8,7 +8,7 @@ import type { ChartConfig } from "../core/types";
 import { sceneFingerprint, sceneInkOffset } from "../core/scene-diff";
 import { trace } from "../core/trace";
 import type { EditTarget, InsertOptions } from "./render-types";
-import { isGroupShape } from "./chart-tags";
+import { configTagValue, isGroupShape } from "./chart-tags";
 
 /** A frame origin on the slide, as `frameOriginAt` answers it. */
 export type Frame = { left: number; top: number };
@@ -223,7 +223,7 @@ export function withTrueAnchor<I extends { target: EditTarget }>(
   storedScene: PowerPoint.Tag | undefined,
 ): I {
   const o = it.target.origin;
-  const config = stored && tagValue(stored);
+  const config = stored && configTagValue(stored);
   const drawn = storedScene && tagValue(storedScene);
   if (!o || !config || !drawn || !isGroupShape(old)) return it;
   if (Math.abs(o.anchorLeft - o.left) >= ANCHOR_HAIR || Math.abs(o.anchorTop - o.top) >= ANCHOR_HAIR) return it;

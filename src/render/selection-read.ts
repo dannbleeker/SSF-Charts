@@ -1,13 +1,13 @@
 /**
  * Reading what is selected on the slide: the selected chart, the insert point, and selected charts.
  */
-import { loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read";
+import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { trace } from "../core/trace";
 import type { Rect } from "../core/placement";
 import { SELECTION_TIMEOUT_MS } from "./host-timing";
 import { type EditTarget, targetRef } from "./render-types";
 import { boundedRun } from "./host-deadline";
-import { CHART_TAG, chartTagsOf, isPlaceholderShape, originOf, partIdsOf } from "./chart-tags";
+import { CHART_TAG, chartTagsOf, configTagValue, isPlaceholderShape, originOf, partIdsOf } from "./chart-tags";
 import { getTargetSlide } from "./deck-slides";
 
 /**
@@ -99,7 +99,7 @@ export async function loadChartFromSelection(
         trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
       for (let i = 0; i < selected.length; i++) {
         const { config, parts, origin } = tags[i];
-        const configJson = tagValue(config);
+        const configJson = configTagValue(config);
         const at = targetRef(selected[i]);
         if (!configJson || !at || typeof slideId !== "string") continue;
         return {
@@ -173,7 +173,7 @@ export async function readInsertSelection(): Promise<InsertSelection> {
         const tag = s.tags.getItemOrNullObject(CHART_TAG);
         tag.load("value");
         await context.sync();
-        if (tagValue(tag)) return { bounds: null, empty: false }; // it's a chart — edit, don't cover
+        if (configTagValue(tag)) return { bounds: null, empty: false }; // it's a chart — edit, don't cover
         return { bounds: { left: s.left, top: s.top, width: s.width, height: s.height }, empty: false };
       },
       SELECTION_TIMEOUT_MS,
@@ -239,7 +239,7 @@ export async function listChartsInSelection(): Promise<{ configJson: string; tar
       if (rangeId && slideId !== rangeId)
         trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
       const charts = selected
-        .map((s, i) => ({ at: targetRef(s), configJson: tagValue(tags[i].config), ...tags[i] }))
+        .map((s, i) => ({ at: targetRef(s), configJson: configTagValue(tags[i].config), ...tags[i] }))
         // A shape whose position the host would not answer for cannot become an
         // edit target: every later update resolves it by id and re-renders at
         // that corner. Dropping it reports one chart fewer; keeping it would

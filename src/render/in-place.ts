@@ -20,7 +20,7 @@ import { boundedSync } from "./host-deadline";
 import { syncsOf } from "./host-run";
 import { groupMembersInOrder } from "./group-members";
 import { cornerAfterEdit, frameOrigin } from "./frame-origin";
-import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG } from "./chart-tags";
+import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG, configTagValue } from "./chart-tags";
 import { applyAltText, applyNodeInPlace } from "./shape-draw";
 
 /**
@@ -176,7 +176,7 @@ export async function tryInPlaceUpdate(
 ): Promise<EditTarget | false> {
   const { it, old, groupMembers } = entry;
   const tags = {
-    config: entry.wasConfig && tagValue(entry.wasConfig),
+    config: entry.wasConfig && configTagValue(entry.wasConfig),
     scene: entry.wasScene && tagValue(entry.wasScene),
   };
   let parts = entry.parts;

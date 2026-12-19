@@ -2,7 +2,7 @@
  * Reading the deck back: which slides hold charts of ours, and what each one says.
  */
 import { trace } from "../core/trace";
-import { loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read";
+import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { type EditTarget, targetRef } from "./render-types";
 import { ppRun, step, syncsSoFar } from "./host-run";
@@ -12,6 +12,7 @@ import {
   CHART_TAG,
   type ChartTags,
   chartTagsOf,
+  configTagValue,
   isGroupShape,
   isPlaceholderShape,
   originOf,
@@ -203,7 +204,7 @@ async function chartsInsideUserGroups(
     level = [];
     for (const a of asked) {
       if (!tagAnswered(a.config)) blind++;
-      else if (tagValue(a.config)) found.push({ slide: a.slide, title: titleOfConfig(tagValue(a.config)) });
+      else if (configTagValue(a.config)) found.push({ slide: a.slide, title: titleOfConfig(configTagValue(a.config)) });
       else if (isGroupShape(a.shape)) level.push({ slide: a.slide, shape: a.shape });
       untrack(a.config);
       untrack(a.shape);
@@ -381,7 +382,7 @@ async function readChartsPage(
         // only the ones that turned out to be charts — the question is how much
         // of the slide this scan could see, not how much of it was a chart.
         if (!tagAnswered(l.config)) tagsUnread++;
-        const configJson = tagValue(l.config);
+        const configJson = configTagValue(l.config);
         const at = targetRef(l.shape);
         if (!configJson || !at) return undefined;
         return {
@@ -406,7 +407,7 @@ async function readChartsPage(
     // found stands whether or not the descent finishes. A descent that fails
     // marks its groups unknown rather than empty.
     const userGroups = lookups
-      .filter((l) => isGroupShape(l.shape) && tagAnswered(l.config) && !tagValue(l.config))
+      .filter((l) => isGroupShape(l.shape) && tagAnswered(l.config) && !configTagValue(l.config))
       .map((l) => ({ slide: l.slide, shape: l.shape }));
     let nested: { slide: number; title?: string }[] = [];
     if (userGroups.length && supports("1.8")) {
