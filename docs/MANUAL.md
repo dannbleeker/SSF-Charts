@@ -1426,6 +1426,11 @@ numbers Excel stores:
   down, plus the header row and the name column. A bigger block is read only as far as that
   (so a huge paste is quick), the first rows and columns go in, and a note says
   "Pasted the first N rows and M columns".
+- **Cells the datasheet shows** — the grid is one box per cell, so it shows at most **20,000 cells**
+  (for example 4 series of the full 4,096 categories, or 50 series of 400); a chart can hold more than any
+  pane can show. A config opened from the JSON box, a share link, a slide's tag or a template that has more
+  keeps its first series and categories (the ones the chart draws) and a note says "Opened the first N series
+  and M categories of S × C".
 - **Lists you write by hand** — at most **256** entries each of value lines,
   callouts, bands, waterfall "of which" groups (and the indices in each group),
   waterfall total and spacer indices, and the pie's explode and breakout

@@ -191,6 +191,9 @@ export const EN = {
   // A paste past what a sheet holds (datasheet.ts handlePaste): the rest was left out.
   "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.":
     "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.",
+  // A config opened with more than the datasheet mounts (sheet-budget.ts, via applyConfig): the first part was kept.
+  "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; the datasheet holds at most {maxSeries} series, {maxCategories} categories and {maxCells} cells, so the rest was left out.":
+    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; the datasheet holds at most {maxSeries} series, {maxCategories} categories and {maxCells} cells, so the rest was left out.",
   // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
   "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
     "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",

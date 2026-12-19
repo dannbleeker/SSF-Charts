@@ -35,15 +35,16 @@ export async function doLoadSelection() {
   // stateFromConfig. That throws before `state` is touched, so a refusal here
   // leaves the pane as it was. Named the way Same Scale names it.
   let cfg: unknown;
+  let clipped: boolean;
   try {
     cfg = JSON.parse(found.configJson);
-    applyConfig(cfg as ChartConfig, found.target);
+    clipped = applyConfig(cfg as ChartConfig, found.target);
   } catch {
     note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
     return;
   }
   lastLoad = { seq: lastLoad.seq + 1, fingerprint: paneFingerprint() };
-  note(CHART_LOADED_NOTE, "ok");
+  if (!clipped) note(CHART_LOADED_NOTE, "ok");
   // The banner offers to load the selected chart; once it is loaded the offer
   // is stale. Hiding it here rather than in the banner's own click handler
   // covers the other way in — the "Edit selected chart" button.

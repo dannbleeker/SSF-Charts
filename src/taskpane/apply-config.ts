@@ -12,7 +12,8 @@ import { localizeTree } from "./i18n";
 import { renderOptions } from "./options-panel";
 import { currentConfig, newChartPicturePref, state, stateFromConfig } from "./pane-state";
 import { cancelPendingRender, drawPreview, renderActionState, renderPreview } from "./preview";
-import { CHART_LOADED_NOTE, dropNote } from "./status";
+import { CHART_LOADED_NOTE, dropNote, note } from "./status";
+import { chartClipNote } from "./sheet-budget";
 import { onRestoreChart, setSheet } from "./sheet-history";
 
 /**
@@ -45,14 +46,19 @@ import { onRestoreChart, setSheet } from "./sheet-history";
  *   returning to — the boot's link, or the exploded chart, which REPLACED the slide chart the
  *   pane held (its target is gone, so putting it back would edit shapes that no longer exist).
  * - `"restoring"`: this call IS an undo or redo, and leaves the timeline alone.
+ *
+ * Returns true when the config held more than the datasheet mounts (`MAX_SHEET_CELLS`, 256 series, 4096
+ * categories) and the pane SAID so in the host note: the caller's own "loaded" note would replace it, so it
+ * skips that one. The config is cut here, for every way in (JSON box, share link, a deck's tag, a template).
  */
 export function applyConfig(
   cfg: ChartConfig,
   editTarget: EditTarget | null,
   fresh = false,
   history: "swap" | "baseline" | "restoring" = "swap",
-) {
+): boolean {
   const from = history === "swap" ? holdChart() : null;
+  const clipped = chartClipNote(cfg.data);
   Object.assign(state, stateFromConfig(cfg), { editTarget });
   if (fresh && cfg.render == null) state.renderImage = newChartPicturePref();
   // A chart the pane holds no target for is not one "edits will update in place".
@@ -92,6 +98,8 @@ export function applyConfig(
     drawPreview();
   } else renderPreview();
   renderActionState();
+  if (clipped) note(clipped[0], "none", clipped[1]);
+  return clipped !== null;
 }
 
 /** The chart the pane holds right now, as a copy; null if the pane cannot describe it (the swap is then a fresh timeline). */

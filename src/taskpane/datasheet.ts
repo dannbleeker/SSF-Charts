@@ -4,6 +4,7 @@ import { maxOf, minOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
 import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
 import { readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
+import { clipChartData } from "./sheet-budget";
 
 export interface SheetModel {
   /** Raw cell text; row 0 = category names, column 0 = series names. */
@@ -1539,7 +1540,8 @@ const cellText = (v: unknown): string =>
   typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "";
 
 export function dataToSheet(input: ChartData): SheetModel {
-  const data = contiguousStacks(input);
+  // Cut to what the grid mounts (sheet-budget.ts): the first series and categories, the ones a chart draws.
+  const data = contiguousStacks(clipChartData(input));
   const cells: string[][] = [["", ...data.categories.map(cellText)]];
   const numRow = (name: string, values: (number | null)[]) => [
     name,

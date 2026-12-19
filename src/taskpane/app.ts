@@ -711,8 +711,8 @@ if (location.hash.startsWith(CONFIG_HASH)) {
   try {
     const cfg = JSON.parse(decodeURIComponent(atob(location.hash.slice(CONFIG_HASH.length)))) as ChartConfig;
     if (cfg && typeof cfg === "object" && cfg.kind) {
-      applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, false, "baseline");
-      note("Chart loaded from a shared link.", "ok");
+      if (!applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, false, "baseline"))
+        note("Chart loaded from a shared link.", "ok");
     }
   } catch {
     /* malformed share link — fall through to the default chart */

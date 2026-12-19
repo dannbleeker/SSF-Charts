@@ -16,6 +16,7 @@ import {
   sheetToData,
   type SheetModel,
 } from "./datasheet";
+import { clipChartData } from "./sheet-budget";
 
 /**
  * The pane's state, and the two translations between it and a `ChartConfig`.
@@ -260,7 +261,10 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
   // all; deriving `seriesColors`/`seriesMeta` from the ORIGINAL order would put
   // them out of step with the rows the user sees, which is the same class of
   // bug the undo history had.
-  const data = contiguousStacks(cfg.data);
+  //
+  // CUT FIRST, to what the grid mounts (`clipChartData`): the same first series and categories
+  // `dataToSheet` keeps, so the two side-channels stay in step with the rows the user sees.
+  const data = contiguousStacks(clipChartData(cfg.data));
   const sheet = dataToSheet(data);
   if (cfg.kind === "waterfall") {
     // Show "e" tokens in the sheet where totals are computed.
