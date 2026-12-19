@@ -809,6 +809,12 @@ function mayBeDate(raw: string): boolean {
  */
 const MAX_NESTING = 500;
 
+/** The levels one formula's text may open before each further one is charged to the pass: every ordinary formula is under it. */
+const FREE_STEPS = 16;
+
+/** A run of signs or opening parentheses that cannot be parsed within `MAX_NESTING` levels. */
+const TOO_DEEP_RUN = /[+-]{501,}|\({500,}/;
+
 /** Thrown from deep inside the parser to unwind it, and caught at `evaluateFormula`'s door. */
 class FormulaTooDeep extends Error {}
 
@@ -902,6 +908,16 @@ function newRangeCache(): RangeCache {
 function charge(ctx: EvalContext, n: number): void {
   ctx.budget.reads += n;
   if (ctx.budget.reads > MAX_CELL_READS) throw new FormulaOverBudget();
+}
+
+/**
+ * What parsing a top-level formula costs, in budget units: one per 32 characters, so a formula short
+ * enough to be ordinary is free and the 3,000,000 units bound the text a pass parses. A formula that reads
+ * no cell (`=+-+-...`, a run of commas, a run of junk) used to cost nothing here, however many were pasted.
+ * A formula read as a CELL is charged in `cellNumeric`, with its read.
+ */
+function chargeParse(ctx: EvalContext, expr: string): void {
+  charge(ctx, expr.length >> 5);
 }
 
 /** A cell's value, and what walking to it costs. */
@@ -1039,6 +1055,7 @@ function evaluateAlone(cells: string[][], expr: string, budget: ReadBudget): num
     lastCol: lastColumnOf(cells),
   };
   try {
+    chargeParse(ctx, expr);
     return evaluateWith(cells, expr, ctx);
   } catch (err) {
     if (err instanceof FormulaOverBudget) return null;
@@ -1084,11 +1101,14 @@ export function formulaReader(cells: string[][]): (expr: string) => number | nul
     const ctx: EvalContext = { visiting: new Set(), memo, ranges, depth: 0, peak: 0, budget, lastCol };
     let v: number | null;
     try {
+      chargeParse(ctx, expr);
       v = evaluateWith(cells, expr, ctx);
     } catch (err) {
       if (err instanceof FormulaOverBudget) return null;
       if (!(err instanceof FormulaTooDeep)) throw err;
-      return evaluateAlone(cells, expr, budget);
+      // Not walked again alone: the lone walk goes through every level this one did (a cached cell only
+      // shortens a walk), so it is refused at the same place. Walking it again was a second full parse.
+      return null;
     }
     return v === null || ctx.peak <= MAX_NESTING ? v : evaluateAlone(cells, expr, budget);
   };
@@ -1216,9 +1236,14 @@ function foldParts(name: string, parts: (RangeEntry | number | null)[], ctx: Eva
 function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number | null {
   if (expr.length > MAX_FORMULA_LENGTH) return null;
   const s = expr.replace(/\s+/g, "");
+  // A run of more signs or opening parentheses than the nesting cap is refused before it is parsed: each one
+  // is a level (the first sign of a run may be a binary operator, and the operand after the run is one more).
+  if (TOO_DEEP_RUN.test(s)) throw new FormulaTooDeep();
   let i = 0;
   /** The cells this formula has named so far: see `cellNumeric`. */
   const met = new Set<number>();
+  /** The levels this formula's own text has opened: see `factor`. */
+  let steps = 0;
 
   const ref = () => {
     const m = REF_AT.exec(s.slice(i));
@@ -1254,6 +1279,9 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
   // that is the one place the levels are counted.
   function factor(): number {
     if (++ctx.depth > MAX_NESTING) throw new FormulaTooDeep();
+    // The parse work of a formula that reads nothing: a thousand characters of `(`, `1+`, `,` or `-(` is
+    // hundreds of levels, each worth a microsecond or two (more the deeper it is) and each otherwise free.
+    if (++steps > FREE_STEPS) charge(ctx, 1 + (ctx.depth >> 6));
     if (ctx.depth > ctx.peak) ctx.peak = ctx.depth;
     try {
       let v = factorAt();

@@ -268,10 +268,12 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
   until you correct it. The rewrite is part of the same undo step as the row or column
   itself: Ctrl+Z puts back the cells and the formula text together.
   Formulas have a work limit as well: a formula longer than 1,000 characters
-  reads as empty, and one pass over the sheet makes at most 1,000,000 cell
-  reads (a range counts every cell in it, blank ones too; a 400 x 40 sheet is
-  16,000). Once a pass has used them up, the formulas after that point read as
-  empty. A datasheet's own row and column totals stay far inside it; a chart
+  reads as empty, and one pass over the sheet has a work budget of about three
+  million units: a cell read for the first time, a range's cells and the length
+  and depth of a long formula's text all count (an ordinary formula, such as a
+  total or a share, costs next to nothing; ten thousand cells of a thousand
+  characters of `+-+-` or `((((` cannot use more than the budget). Once a pass
+  has used it up, the formulas after that point read as empty. A datasheet's own row and column totals stay far inside it; a chart
   from outside (a template, a link, an imported file) cannot freeze the pane
   with a few hundred large ranges.
 - **Blank rows split stacks**: in a stacked chart, series separated by a
