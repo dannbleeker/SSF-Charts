@@ -785,9 +785,14 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   A broken-out pie slice keeps the colour its category has in the plain pie.
 - **Palette** presets, per-series color pickers, and **Use deck theme** —
   reads the presentation's Accent 1–6 theme colors (PowerPointApi 1.10). There
-  is one picker per series in the datasheet, named for it; the list follows rows
+  is one picker per series in the datasheet, named for it, on the kinds that
+  colour by series (the "Drawn by" row of the table above); the list follows rows
   you add, delete, rename or undo, and shows the palette's colour for a series
-  you have not picked one for.
+  you have not picked one for. A kind that colours by something else lists no
+  series pickers: scatter, bubble, Gantt, heatmap and candlestick, and the kinds
+  that colour by category (pie, doughnut, funnel, cascade, waffle, treemap,
+  sunburst: use `colors`). The tile map lists its one ramp colour, or a picker
+  per series in glyph mode, and the butterfly its two sides.
 - **Export style / Import style**: a corporate style file (JSON: palette,
   font, negative/total colors) applied to every chart you make. Export gives you
   the style the pane is currently drawing with — which is not always your own

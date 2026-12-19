@@ -1692,7 +1692,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
       // name. A round trip may not add ink.
       //
       // Both callers that wanted the placeholder keep it at their own door,
-      // where it stays a display string: `currentSeriesNames` (the colour
+      // where it stays a display string: `seriesCaptions` (the colour
       // swatch captions) and `src/excel/excel.ts` (a spreadsheet range whose
       // column A is blank). The two grid buttons that add a row never relied on
       // it — "+ Row" and the paste-grown row both SEED the name cell, for the

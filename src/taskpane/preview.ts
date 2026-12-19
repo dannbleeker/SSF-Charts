@@ -9,7 +9,7 @@ import { $, preview, optionsHost } from "./dom";
 import { endColourPick, recordColourPick } from "./history";
 import { localizeTree, t } from "./i18n";
 import { currentConfig, mergedStyle, state } from "./pane-state";
-import { seriesNamesOf } from "./datasheet";
+import { colourItems } from "./colour-items";
 import { displayHex } from "./colour-display";
 
 /**
@@ -22,16 +22,16 @@ import { displayHex } from "./colour-display";
  */
 
 /**
- * One series' colour picker. Its index is its position for good: the list is
- * kept to the sheet's series by `syncSeriesSwatches`, so swatch `i` is series
- * `i` however many rows come and go around it.
+ * One colour picker. Its index is its position for good: the list is kept to
+ * `colourItems()` (the series, boxes, violins or groups the kind colours) by
+ * `syncSeriesSwatches`, so swatch `i` is item `i` however many rows come and go.
  */
 function seriesSwatch(i: number): HTMLLabelElement {
   const wrap = document.createElement("label");
   const input = document.createElement("input");
   input.type = "color";
   input.addEventListener("input", () => {
-    state.seriesColors[i] = input.value;
+    colourItems()[i]?.set(input.value);
     recordColourPick(i);
     renderPreview();
   });
@@ -39,24 +39,6 @@ function seriesSwatch(i: number): HTMLLabelElement {
   // The caption is the text node `syncSeriesSwatches` rewrites.
   wrap.append(input, "");
   return wrap;
-}
-
-/**
- * Series names from the sheet, excluding special rows.
- *
- * `Series ${n}` for a row with no name, and the placeholder lives HERE rather
- * than in `sheetToData` because here it is only ever a caption — the colour
- * swatches this labels. `sheetToData`'s answer is written into the config, the
- * shape tag and saved templates, so an invented name there printed itself onto
- * charts whose author never gave the series one.
- */
-function currentSeriesNames(): string[] {
-  return seriesNamesOf(state.sheet).map((name, i) => name || `Series ${i + 1}`);
-}
-
-/** The colour a series' swatch shows: its own pick, else the palette's colour for its position. */
-function swatchColour(i: number, palette: string[]): string {
-  return state.seriesColors[i] ?? palette[i % palette.length];
 }
 
 /**
@@ -83,23 +65,24 @@ function swatchColour(i: number, palette: string[]): string {
 export function syncSeriesSwatches(): void {
   const host = optionsHost.querySelector<HTMLElement>(".series-colors");
   if (!host) return;
-  const names = currentSeriesNames();
+  const items = colourItems();
   const palette = mergedStyle()?.palette ?? PALETTES.Default;
-  names.forEach((name, i) => {
+  items.forEach((item, i) => {
+    const name = item.caption;
     let wrap = host.children[i] as HTMLLabelElement | undefined;
     if (!wrap) host.appendChild((wrap = seriesSwatch(i)));
     const input = wrap.firstElementChild as HTMLInputElement;
     // Shown as #rrggbb, which is all a colour picker takes ("#abc" or "red" would
     // read as black). Display only: `state.seriesColors` keeps the spelling it was
     // given, and a colour that cannot be read leaves the picker as it was.
-    const colour = displayHex(swatchColour(i, palette));
+    const colour = displayHex(item.shown(palette));
     // Not written when it already shows it: a picker being dragged is the one
     // input that gets read back here, and it has just said what it holds.
     if (colour && input.value !== colour) input.value = colour;
     const caption = wrap.lastChild as Text;
     if (caption.data !== name) caption.data = name;
   });
-  while (host.children.length > names.length) host.lastElementChild?.remove();
+  while (host.children.length > items.length) host.lastElementChild?.remove();
 }
 
 /**
