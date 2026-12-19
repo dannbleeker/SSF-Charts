@@ -389,11 +389,32 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
  * template, from a POWERCHART_CONFIG tag authored in another deck, and from the
  * skill's caller.
  *
- * `labelContent` is deliberately NOT here. It is a list of strings read with
- * `.includes`, which a bare string answers plausibly rather than fatally, and
- * changing that would change a rendering rather than prevent a crash.
+ * `labelContent` is deliberately NOT here: it is a list of strings read with
+ * `.includes`, which a bare string answers plausibly rather than fatally. It is
+ * bounded and put in its one meaning by `cleanLabelContent`, called from
+ * `cleanDecorations`, and a value that is not a list is otherwise left as written.
  */
 const OBJECT_LIST_DECORATIONS = ["valueLines", "callouts", "bands"] as const;
+
+const LABEL_PARTS = new Set<string>(["value", "percent", "series", "category"]);
+
+/**
+ * `decorations.labelContent` as one list of the DISTINCT known parts, first seen first.
+ *
+ * Every segment label formats the whole list (`segmentLabel`), so a list of fifty thousand
+ * entries on a 20 x 5 chart cost thirteen seconds a build, and a part named twice only repeated
+ * its text. A part is shown once, so the list is cut to the four there are. An empty list
+ * ("no label") and any value that is not a list (read as written, as before) come back as they are, and so
+ * does a list that is already as short as it can be: the SAME array, so a normal config renders
+ * byte-identically.
+ */
+function cleanLabelContent(v: unknown): unknown {
+  if (!Array.isArray(v)) return v;
+  const seen = new Set<string>();
+  for (const p of v) if (typeof p === "string" && LABEL_PARTS.has(p)) seen.add(p);
+  const kept = [...seen];
+  return kept.length === v.length && kept.every((p, i) => p === v[i]) ? v : kept;
+}
 
 /**
  * Keep only the entries of those lists that the layout can actually read: an
@@ -414,6 +435,12 @@ function cleanDecorations(decor: Partial<Decorations>): Partial<Decorations> {
   if (fb !== undefined && !(Array.isArray(fb) && fb.length === 2 && fb.every((v) => Number.isFinite(v)))) {
     out = { ...decor } as Record<string, unknown>;
     delete out.fillBetween;
+  }
+  const content: unknown = decor.labelContent;
+  const cleanContent = cleanLabelContent(content);
+  if (cleanContent !== content) {
+    out = { ...decor } as Record<string, unknown>;
+    out.labelContent = cleanContent;
   }
   for (const key of OBJECT_LIST_DECORATIONS) {
     const v: unknown = decor[key];
