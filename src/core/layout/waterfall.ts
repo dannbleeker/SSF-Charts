@@ -252,9 +252,13 @@ function waterfallLabelFs(
   const { H, fs, slotLen, colThick, labelFor } = d;
   if (H) return bandFontSize(fs, slotLen, 1.5);
   const labelRoom = Math.max(1, Math.min(colThick + 12, slotLen) - 2);
-  const labels = bars.flatMap((b, c) => b.segs.map((seg) => labelFor(b.isTotal, c, seg.value, seg.series)));
+  // A total is drawn bold, so it is measured bold.
+  const labels = bars.flatMap((b, c) =>
+    b.segs.map((seg) => ({ l: labelFor(b.isTotal, c, seg.value, seg.series), bold: b.isTotal })),
+  );
   let f = fs;
-  while (f > MIN_LABEL_FS && labels.some((l) => textWidth(l, f) > labelRoom)) f = Math.max(MIN_LABEL_FS, f - 0.5);
+  while (f > MIN_LABEL_FS && labels.some((x) => textWidth(x.l, f, x.bold) > labelRoom))
+    f = Math.max(MIN_LABEL_FS, f - 0.5);
   return f;
 }
 
