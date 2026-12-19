@@ -745,7 +745,8 @@ count of how many of its options are currently on.
   refused with a message and not stored; leave the key out to say "no palette".
   A colour the charts cannot read (`oklch()`, `lab()`, `hwb()`, `color()`, `currentcolor`,
   `none`) is refused and named in the message. An imported palette keeps its
-  first 64 colours; the note says when it was cut.
+  first 64 colours; the note says when it was cut. A style stored in the
+  presentation keeps at most 48, so a longer one is cut when the deck is read.
 - **Save style to deck / Use deck style**: the same style file, stored **in the
   presentation** instead of in your browser. Your imported style follows the
   browser, so a branded deck sent to a colleague used to arrive with none of it
@@ -841,9 +842,11 @@ The **unit label** now follows the same rule, and until 2026-08-29 it was the on
 thing in that band that did not: on a chart with no room for both it was drawn
 straight through the title, so the reader lost the title as well as the unit.
 It is dropped only where its text would land in the title's — measured, that is
-80x60 and 300x60 at 18pt and nothing else, with every chart at 480x300 and above
-keeping its unit at every font size. As with the category names: more height, or
-a smaller font, and it comes back.
+small frames with a large font (80x60 and 300x60 from 14pt, 120x90 from 20pt),
+and at very large fonts on bigger ones (a clustered or line chart at 480x300
+from 42pt). A chart at 480x300 and above keeps its unit at every font size up
+to 40pt. As with the category names: more height, or a smaller font, and it
+comes back.
 
 **Marks stay inside the chart too.** A marker is drawn *around* its position, so
 a bubble at the very edge of the plot would put half its circle outside the
@@ -855,7 +858,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 
 ## Elements
 
-- **Harvey ball** — fraction-filled circle, size slider.
+- **Harvey ball** — fraction-filled circle; a Fill slider sets how much is filled, and the ball is always 24pt.
 - **Checkbox** — ✓ / ✗ / − status marks.
 - **Process flow** — chevron step bar with a highlighted step.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
@@ -1044,14 +1047,15 @@ contexts would fix it; if both climb together, the host itself is slowing and
 they would not. It takes a minute or so and leaves two slides of small
 rectangles behind. It reports *ok* only when neither curve climbs.
 
-**Run host self-test** runs the twelve things the demo deck does not cover:
-inserting on top of an earlier run, two slides claiming one slot, editing a
+**Run host self-test** runs the host checks the demo deck does not cover, among
+them inserting on top of an earlier run, two slides claiming one slot, editing a
 chart on the slide you are looking at, adding charts to a slide that already
 has content, a deck-wide rescale, turning a degraded picture back into native
 shapes, which selection call the host stops answering, whether a shape you had
 selected survives an insert, editing the chart you have *selected*,
-stopping a run part-way, and whether a rasterise poisons the draw that follows
-it. They run in that order on
+stopping a run part-way, whether a chart is actually visible, and whether a
+rasterise poisons the draw that follows it; the Scenario menu lists them all.
+They run in that order on
 purpose: the longest-standing checks first, the newest last, so that if a run
 does not survive to the end you still have the verdicts for everything with a
 track record. Each reports what was
@@ -1059,7 +1063,7 @@ actually observed; one that your host cannot run is reported as skipped rather
 than failed. It leaves its slides in the deck so you can look at them — delete
 them when you are done, exactly like the demo deck.
 
-One of the twelve — **whether a chart is actually visible** — was out of the
+One of them — **whether a chart is actually visible** — was out of the
 full run for a while, and the reason is worth knowing because it shapes what the
 battery does. It killed the browser tab in five consecutive rounds on PowerPoint
 on the web without once returning a verdict, and because the report is written
@@ -1076,7 +1080,7 @@ The same turned out to be true of **adding** a slide: a second `slides.add()`
 four tenths of a second after the first killed the tab twice in the degradation
 experiment. Nothing in the battery takes a scratch slide any more.
 
-Three of those are new, and are the ones worth understanding. **Editing the
+Some of those are newer, and are the ones worth understanding. **Editing the
 chart you selected** goes through the same read the pane uses when you click a
 chart and press *Edit it* — a different code path from every other scenario,
 and the one an actual user travels on. On PowerPoint **on the web** it reports
@@ -1084,8 +1088,9 @@ and the one an actual user travels on. On PowerPoint **on the web** it reports
 select a shape from code makes it stop answering selection questions
 altogether, so the scenario waits ten seconds, names the limitation and moves
 on. It is a bug in the host and it does not touch you — the pane only ever
-reads the selection *you* made with a click, which works normally. **Whether a chart is visible** — the picked-only
-one — asks the
+reads the selection *you* made with a click, which works normally. **Whether a chart is visible** — part of the full
+run, unlike the two picked-only scenarios above (*Edit the chart YOU click* and
+*What makes a long run slow down*) — asks the
 host to render a slide before and after drawing, and compares: every other
 check in the add-in counts shapes and reads tags, all of which pass happily for
 a chart drawn in white, at zero size, or off the edge of the slide. It borrows
@@ -1190,11 +1195,14 @@ to say where the run's account and the file disagree.
 
 ### Very dense charts on the web
 
-A violin is 253 native shapes; an area chart 176, a tile map 122, a waffle 103.
-PowerPoint on the web will not draw those reliably — it is the one host with no
+At the default 480x300, a tile map is 122 native shapes and an area chart 111,
+where a waffle is 103, a sunburst 101 and a violin 79. PowerPoint on the web
+will not draw the larger ones reliably — it is the one host with no
 resource limits of its own, so an add-in that asks too much takes the whole tab
-down rather than being throttled. On the web only, and only past ~90 shapes,
-SSF Charts inserts such a chart as a picture and says so. It still carries its
+down rather than being throttled. On the web only, and only past 105 shapes,
+SSF Charts inserts such a chart as a picture and says so. (A waffle, a sunburst
+and a violin at the default size stay native; a tile map and an area chart do
+not. A larger frame means more shapes, so the same kind can cross the line.) It still carries its
 configuration, so **Edit selected chart** works as usual and **Explode to native
 shapes** turns it back into shapes on a host that can take them. Ticking
 **Insert as picture** yourself always wins; this never overrides your choice.
@@ -1316,6 +1324,10 @@ numbers Excel stores:
 - **Line breaks in a title or footnote** — an Alt+Enter line break in the
   title or footnote is kept, and the chart makes room for every line: the plot
   starts below the last title line and ends above the first footnote line.
+- **Frame size** — a width or height above **7,199pt** is clamped to 7,199 (a
+  slide is 720pt wide); a size that is not a positive number falls back to the
+  default.
+- **Font size** — a chart's own font size is clamped to **2 to 2,000pt**.
 - **Smallest text** — a label is never drawn smaller than 5pt. A label that
   would have to shrink below that to fit is left out (a footnote is clipped
   with `…` instead). A chart whose own font size is set below 6pt is
