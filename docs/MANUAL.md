@@ -1299,7 +1299,9 @@ numbers Excel stores:
   or series. A chart whose saved settings ask for a grid that large (a deck
   from someone else can carry one) is sized from its category and series
   counts first and refused the same way, without being worked out; Explode
-  and Same Scale skip it with the same line. Only a grid that is clearly
+  refuses it with the same line, and Same Scale leaves it out of the run and names it in its note
+  ("Skipped 1 it could not draw — …"), rescaling the rest. The live preview, Download SVG/PNG and
+  the batch box refuse it the same way. Only a grid that is clearly
   past the limit is turned away on counts alone; a borderline one is drawn
   out and counted exactly.
 
