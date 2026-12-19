@@ -445,8 +445,9 @@ function csvBlock(text: string, whole: string[][]): string[][] | null {
 /** A number written with a comma — decimal ("3,5", "1.234,50") or thousands ("1,234") — and not a year ahead of a comma. */
 const COMMA_NUMBER = String.raw`[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:\.\d{3})*,\d+|(?!(?:19|20)\d\d,)\d+,\d+)`;
 const ONE_VALUE = new RegExp(
-  // A currency sign, or a short word followed by a space ("DKK 1.234,50"), then the number, then a unit ("3,5 kg", "1,234 units").
-  String.raw`^\s*(?:\p{L}{1,5}\.?\s+|[^\p{L}\p{N}\s,;]{1,3}\s*)?${COMMA_NUMBER}(?:\s*[^\p{N}\s,;][^\p{N},;]{0,15})?\s*$`,
+  // A currency sign, or a currency CODE or abbreviation ("DKK 1.234,50", "kr. 12,50"), then the number, then a unit
+  // ("3,5 kg", "1,234 units"). Not any short word: "Week 1,5" is a label and a value, and must split.
+  String.raw`^\s*(?:(?:[A-Z]{3}|kr|Kr|Rs|Fr|Ft|zł)\.?\s*|[^\p{L}\p{N}\s,;]{1,3}\s*)?${COMMA_NUMBER}(?:\s*[^\p{N}\s,;][^\p{N},;]{0,15})?\s*$`,
   "u",
 );
 
