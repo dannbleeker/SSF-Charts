@@ -1,7 +1,7 @@
 # SSF Charts — project memory
 
 Open-source think-cell clone: a PowerPoint charting add-in whose charts are
-**native, editable shapes** (never pictures), plus a Claude Agent Skill that
+**native, editable shapes** (not pictures by default), plus a Claude Agent Skill that
 renders the same charts headlessly. 25 chart kinds, think-cell's signature
 decorations, and "the good chart" design formalia are all implemented — see
 the README feature table for the authoritative list.
@@ -159,8 +159,9 @@ fail in ways that read as code bugs:
   Call the entry point with `node`, or run it from git-bash.
 - **AppLocker blocks an npm script that NESTS `npm run`** ("blocked by group
   policy"). That kills `showcase`, `skill`, `build:pages` and `visible-charts`
-  — every one starts with `npm run build:lib`. Split them into their two flat
-  halves. **Any new npm script must stay flat** or it is unrunnable there.
+  — each one nests `npm run`, and every one but `build:pages` (which starts with
+  `npm run build:manifest`) starts with `npm run build:lib`. Split them into their
+  flat halves. **Any new npm script must stay flat** or it is unrunnable there.
 
 ```bash
 node ./node_modules/typescript/bin/tsc --noEmit                 # typecheck

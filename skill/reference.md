@@ -9,7 +9,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
       | "combo" | "pie" | "doughnut" | "boxplot" | "radar" | "heatmap"
       | "tilemap" | "cascade" | "funnel" | "waffle" | "treemap"
       | "sunburst" | "violin" | "candlestick",
-  width?: 480, height?: 300,          // frame size in pt
+  width?: 480, height?: 300,          // frame size in pt (a larger one is clamped to 7199)
   title?: string,
   horizontal?: boolean,               // rotate columns/waterfall/mekko/boxplot into bars/rows;
                                       // also line/area → a "profile chart" (categories down, values right)
@@ -31,7 +31,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // gantt/heatmap/candlestick)
       pattern?: "diagonal"|"crosshatch"|"dots"|"horizontal",
                                       // hatch over the fill (SVG/preview; solid in PPT output)
-      type?: "line" | "marker",       // combo: draw this series over the columns as a line, or as
+      type?: "column" | "line" | "marker",  // combo: "column" (default) stays a column; "line" draws it over the columns as a line, "marker" as
                                       // bare unconnected points ("marker") — a per-category
                                       // benchmark/target/consensus, where a line would imply the
                                       // values interpolate. A marker series shares the overlay
@@ -66,7 +66,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // still colliding after de-collision are dropped, so a
                                       // chart with room keeps both.
     gridShape?: "polygon" | "circle", // radar grid web (default polygon)
-    fillOpacity?: number,             // radar series fill (default 0.18)
+    fillOpacity?: number,             // radar series fill (default 0.25 for a single series, 0.18 for several;
+                                      // a stacked radar defaults to 0.55)
     labelContent?: ("value"|"percent"|"series"|"category")[],  // read by columns, line, combo, mekko, pie, doughnut, scatter, bubble, waterfall, butterfly, funnel; ignored by area, gantt, boxplot, radar, heatmap, tilemap, cascade, waffle, treemap, sunburst, violin, candlestick. A combo's line points read it too ("percent" alone: they keep their value). A scatter/bubble "value" is `(x, y)`, joined by `; ` instead of `, ` when the locale's decimal mark is a comma
     cagr?: { from: number, to: number, series?: number },        // category indices
     difference?: { from, to, percent?, series?, fromValueLine? },
@@ -151,7 +152,12 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // the sign) — so it matters most under sizeEncode and on calendar
                                       // heatmaps, neither of which draws labels. Exactly-zero gets no
                                       // mark (no sign to state). Inert on one-signed data.
-  otherBucket?: { max?: number },     // column family: collapse the long tail into one "Other" (at most max series, Other included)
+  otherBucket?: { max?: number },     // column family: collapse the long tail into one "Other" (at most max series, Other included;
+                                      // default 5, never below 2)
+  gantt?: { lanes?: "owner",          // regroup tasks under one header per owner (see Gantt below)
+            workdays?: boolean | number[] },  // working-day timeline: non-working days skipped
+  labels?: { other?: string,          // text for the engine's own labels, e.g. a translated "Other"
+             cumulative?: string },   // and the Pareto line's "Cumulative %"
   butterfly?: { split?: number },     // butterfly: series on the left flank (rest stack right)
   radar?: { perSpoke?: boolean,       // radar: normalise each spoke to its own max (mixed KPI units)
             bars?: boolean,           // radial bar chart / coxcomb: category wedges, radius = value (stacks)
@@ -172,7 +178,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
   numberFormat?: { decimals?: number|"auto", suffix?: string,
                    forceSign?: boolean, locale?: "de-DE"|...,
                    grouping?: boolean },   // false: no thousands separator (years on a scatter's x axis: 2015, not 2,015). Default true
-  style?: { palette?: string[], fontSize?, negative?, neutral?,   // series ink
+  style?: { palette?: string[], fontSize?, negative?, neutral?,   // series ink; fontSize is clamped to 2..2000pt
             text?, mutedText?, axis?, gridline?, background? },   // canvas ink
   render?: "shapes"|"image"                 // "shapes" (default): native, editable PPT shapes.
                                             // "image": one raster picture per chart —
@@ -230,8 +236,11 @@ remark columns; a leading `">"` indents; a category with no Start/End/Milestone
 renders as a bold section-header band.
 
 **Dates**: for Gantt rows, pass days-since-epoch numbers and set `data.dates:
-true` (compute as `Math.round(Date.parse("2026-01-15")/86400000)`), or let the
-interactive datasheet parse ISO strings. Calendar timelines pick weeks (with
+true` (compute as `Math.round(Date.parse("2026-01-15")/86400000)`), or write ISO
+strings (`"2026-01-15"`) in the `Start`, `End`, `Milestone`, `Today`, `Holiday`,
+`Baseline Start`/`Baseline End` and `Bracket` rows: the engine itself parses them
+and sets `data.dates`, whether the config comes from the datasheet, the skill or
+hand-written JSON. Calendar timelines pick weeks (with
 weekend shading), months, or quarters by span automatically.
 
 **Waterfall semantics**: values are deltas; `waterfall.totalIndices` lists

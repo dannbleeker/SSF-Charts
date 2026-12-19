@@ -166,8 +166,9 @@ Numbers that ARE history — "it was 1 of 74 on 2026-08-15" — stay, and say so
 **Added 2026-08-26, after four separate conclusions built on it turned out to be
 wrong in one day.**
 
-Thirty-three of the sheet's thirty-nine questions run on a SCRATCH slide the
-probe adds and takes back. Six declare `noSlideNeeded`. That slide is not a
+All but six of the sheet's questions run on a SCRATCH slide the probe adds and
+takes back (when this was written, 33 of 39; the six that declare
+`noSlideNeeded` are the ones that do not). That slide is not a
 neutral place to ask a question: this host treats it differently from the slides
 the product actually runs on, and the sheet has been the project's main source of
 "what this host does".
@@ -312,8 +313,8 @@ we did not write can carry any tag. The guards, in the order they act
   deleted): on a slide where one batch drew two charts it names the second chart's shapes for both.
 - **A stored config is sized before it is built.** `assertBuildable` (in
   `scene-limit.ts`) asks an estimator about a config read out of a deck before
-  `buildChart`, at the six sites that build one (`buildStoredScene`: frame-origin,
-  in-place x3, explode, same-scale). The estimator has a real default, core's
+  `buildChart`, at every site that builds one (`buildStoredScene`: frame-origin,
+  in-place x3, explode, same-scale, guarded-build). The estimator has a real default, core's
   `estimateNodeCount` divided by the kind's `PREBUILD_SLACK`; a test may swap it
   with `useNodeEstimator`, and an unlisted kind is not scaled.
 - **The shape has to say it is the chart's.** `isEngineName` accepts a closed

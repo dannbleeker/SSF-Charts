@@ -6,7 +6,7 @@ description: Create think-cell-style consulting charts as native, editable Power
 # SSF Charts: think-cell-style charts for PowerPoint
 
 Turn a JSON **ChartConfig** into a `.pptx` slide made of **native, individually
-editable PowerPoint shapes** (never pictures) — with think-cell's signature
+editable PowerPoint shapes** (not pictures, unless you ask for one) — with think-cell's signature
 decorations: CAGR arrows, difference arrows, value lines, automatic totals, and
 collision-avoiding labels.
 

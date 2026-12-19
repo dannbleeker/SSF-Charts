@@ -776,12 +776,15 @@ export interface ChartConfig {
    *   dense-shape wall (office-js #4272 / #5022 / #6498) and every
    *   `slides.add()` drop that a chart-shape's own render can't. Not editable
    *   in PowerPoint after insert; loses theme colours and blurs on rescale.
-   *   The config tag round-trips onto the picture, so a future "Explode to
-   *   shapes" command can re-render as native shapes on demand.
+   *   The config tag round-trips onto the picture, so "Edit selected chart"
+   *   still opens it and "Explode to native shapes" re-renders it as native
+   *   shapes on demand.
    *
    * Renderer support:
    * - Skill (`skill/scripts/render-pptx.mjs`): both modes.
-   * - Office.js (`src/render/powerpoint.ts`): image mode ships in a follow-up.
+   * - Office.js (`src/render/powerpoint.ts`): image mode is the pane's
+   *   "Insert as picture" checkbox, and the density guard turns it on by
+   *   itself on the web (`wantsAutoPicture`).
    * - SVG (`src/render/svg.ts`): mode is ignored — the preview is always the
    *   vector scene.
    */
