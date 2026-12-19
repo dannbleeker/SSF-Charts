@@ -94,16 +94,12 @@ const AUDITED: Record<string, string | null> = {
    *   Range.getUsedRange   1.1   the method; its `valuesOnly` ARGUMENT is 1.2,
    *                              which is why the source passes it only behind
    *                              the 1.2 check below
-   *   Range.getRow         1.1   the i-th row of the range, to ask if it is hidden
-   *   Range.getColumn      1.1   likewise for a column
    *
    * `Excel.RequestContext` is a TYPE (the parameter of `readSelection`) and is
    * erased at build, so it is in no set.
    */
   "Range.text": "1.1",
   "Range.getUsedRange": "1.1",
-  "Range.getRow": "1.1",
-  "Range.getColumn": "1.1",
   /**
    * The size of the selection and the corner window cut from it, so a selection past what a chart
    * holds is never loaded whole. All ExcelApi 1.1 (`rowCount`, `columnCount`, `getCell`; and
@@ -204,7 +200,7 @@ describe("the Excel companion's ExcelApi floor", () => {
       EXCEL_TS,
       "src/excel changed shape. The surface sweep covers every file here, so this is a prompt to look, " +
         "not a failure in itself — update the list once you have.",
-    ).toEqual(["cell-text.ts", "excel.ts", "serial-dates.ts"]);
+    ).toEqual(["cell-text.ts", "excel.ts", "selection-window.ts", "serial-dates.ts"]);
 
     expect(
       [...excelSurface(SRC)].sort(),

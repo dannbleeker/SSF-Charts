@@ -9,6 +9,7 @@ import { sheetToData, transposeSheet } from "../taskpane/datasheet";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { cellText, dropLeading, keepVisible, leadingBlank, readEuropeanText, trimBlankEdges } from "./cell-text";
 import { isDate1904 } from "./serial-dates";
+import { readSized, readUnsized, type Grids, type Reading } from "./selection-window";
 
 /* global Excel, Office */
 
@@ -35,6 +36,8 @@ interface SelectedRange {
    * (the selection's, or for whole columns and rows the data's used range), and what was read.
    */
   clip?: { rows: number; cols: number; readRows: number; readCols: number; used?: boolean };
+  /** True when the hidden or blank cells ahead of the data stopped the reading short of what a chart holds. */
+  stopped?: boolean;
 }
 
 function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, transpose: boolean): ChartConfig {
@@ -137,31 +140,20 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
   }
   const rowNeed = (transpose ? MAX_CATEGORIES : MAX_SERIES) + 1;
   const colNeed = (transpose ? MAX_SERIES : MAX_CATEGORIES) + 1;
-  let wr = size ? Math.min(size.rows, rowNeed) : 0;
-  let wc = size ? Math.min(size.cols, colNeed) : 0;
-  let grids: Grids;
-  for (let widened = 0; ;) {
-    grids = await readWindow(context, size ? windowRange(range, wr, wc, size) : range, modern);
-    if (grids.values == null) {
-      // A host that reports no size cannot say a selection is unbounded: null values say it.
-      if (usedRange) throw new Error(`The cells of ${address} could not be read.`);
-      range = await usedWithin(context, range, modern, address);
-      address = range.address;
-      size = sizeOf(range);
-      usedRange = true;
-      wr = size ? Math.min(size.rows, rowNeed) : 0;
-      wc = size ? Math.min(size.cols, colNeed) : 0;
-      continue;
-    }
-    if (!size || widened >= WIDEN_PASSES) break;
-    // Hidden rows and columns and the blank edge are cut from the window afterwards, so a window
-    // of exactly the chart's size can come up short while the sheet holds more: widen by the gap.
-    const gap = shortfall(grids, rowNeed, colNeed);
-    const nr = Math.min(size.rows, wr + gap.rows);
-    const nc = Math.min(size.cols, wc + gap.cols);
-    if (nr === wr && nc === wc) break;
-    [wr, wc, widened] = [nr, nc, widened + 1];
+  let reading: Reading | null;
+  while (
+    !(reading = size
+      ? await readSized(context, range, size, modern, rowNeed, colNeed)
+      : await readUnsized(context, range, modern))
+  ) {
+    // A host that reports no size cannot say a selection is unbounded: null values say it.
+    if (usedRange) throw new Error(`The cells of ${address} could not be read.`);
+    range = await usedWithin(context, range, modern, address);
+    address = range.address;
+    size = sizeOf(range);
+    usedRange = true;
   }
+  const grids = reading.grids;
   const cut = size ? cutWindow(grids, rowNeed, colNeed) : grids;
   const readRows = cut.keepRow.length;
   const readCols = cut.keepCol.length;
@@ -175,6 +167,11 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
   if (!kept.length || !kept[0]?.length) {
     throw new Error(`Every row or column in ${address} is hidden or filtered out, so there is nothing to chart.`);
   }
+  if (reading.stopped && leadingBlank(kept).rows === kept.length) {
+    throw new Error(
+      `Stopped reading early: the ${kept.length} rows by ${kept[0].length} columns read from ${address} are blank and the hidden or blank cells that follow were too many to read in one go. Select just the cells that hold the data.`,
+    );
+  }
   return {
     values: kept,
     numberFormat: cut.numberFormat && keepVisible(cut.numberFormat, cut.keepRow, cut.keepCol),
@@ -185,24 +182,13 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     hiddenCols: cut.keepCol.filter((k) => !k).length,
     hiddenKnown: modern,
     clip,
+    stopped: reading.stopped,
   };
 }
 
 /** A sheet's rows and columns: a selection of whole columns or whole rows reaches them. */
 const SHEET_ROWS = 1048576;
 const SHEET_COLS = 16384;
-/** How often the window is widened for hidden rows and a blank edge before it is taken as it is. */
-const WIDEN_PASSES = 4;
-
-/** One window of cells as the host handed it over, with which of its rows and columns are visible. */
-interface Grids {
-  values: unknown[][] | null;
-  numberFormat?: unknown[][];
-  text?: unknown[][];
-  keepRow: boolean[];
-  keepCol: boolean[];
-}
-
 /** The loaded size of a range, or nothing from a host that does not report it. */
 function sizeOf(range: Excel.Range): { rows: number; cols: number } | undefined {
   const rows = range.rowCount;
@@ -231,68 +217,6 @@ async function usedWithin(
   }
   if (empty) throw new Error(`There is nothing in ${asked} to chart — select the cells that hold the data.`);
   return used;
-}
-
-/** The top-left `rows` x `cols` cells of a range of `size`; the range itself when it is all of it. */
-function windowRange(range: Excel.Range, rows: number, cols: number, size: { rows: number; cols: number }) {
-  if (rows >= size.rows && cols >= size.cols) return range;
-  return range.getCell(0, 0).getBoundingRect(range.getCell(rows - 1, cols - 1));
-}
-
-/** Read a window's cells and say which of its rows and columns are visible. */
-async function readWindow(context: Excel.RequestContext, range: Excel.Range, modern: boolean): Promise<Grids> {
-  range.load("values,numberFormat,text");
-  await context.sync();
-  const values = range.values as unknown[][] | null;
-  if (values == null) return { values, keepRow: [], keepCol: [] };
-  let keepRow = values.map(() => true);
-  let keepCol = Array.from({ length: values[0]?.length ?? 0 }, () => true);
-  if (modern) {
-    // Hidden is asked of the range first: `rowHidden` is true for all, false for
-    // none and null for some, so a selection with nothing hidden — nearly all
-    // of them — never pays for a request per row.
-    range.load("rowHidden,columnHidden");
-    await context.sync();
-    const someRows = range.rowHidden !== false;
-    const someCols = range.columnHidden !== false;
-    if (someRows || someCols) {
-      const rows = someRows ? values.map((_, i) => range.getRow(i)) : [];
-      const cols = someCols ? keepCol.map((_, j) => range.getColumn(j)) : [];
-      rows.forEach((row) => row.load("rowHidden"));
-      cols.forEach((col) => col.load("columnHidden"));
-      await context.sync();
-      if (someRows) keepRow = rows.map((row) => !row.rowHidden);
-      if (someCols) keepCol = cols.map((col) => !col.columnHidden);
-    }
-  }
-  return {
-    values,
-    numberFormat: range.numberFormat as unknown[][] | undefined,
-    text: range.text as unknown[][] | undefined,
-    keepRow,
-    keepCol,
-  };
-}
-
-/**
- * HOW MANY MORE ROWS AND COLUMNS THE WINDOW NEEDS FOR THE CHART TO BE FULL.
- *
- * The chart holds `rowNeed` x `colNeed` visible cells AFTER the blank leading edge, but the window
- * was cut before either was known: 50 hidden rows or 10 blank ones in a 257-row window left 50 or
- * 10 series out that fit. A window that is nothing but blank or hidden says nothing about where
- * the data starts, so it asks for as much again.
- */
-function shortfall(g: Grids, rowNeed: number, colNeed: number): { rows: number; cols: number } {
-  const kept = keepVisible(g.values ?? [], g.keepRow, g.keepCol);
-  const edge = leadingBlank(kept);
-  const keptCols = kept[0]?.length ?? 0;
-  const blank = !kept.length || edge.rows === kept.length;
-  const rows = rowNeed + edge.rows - kept.length;
-  const cols = colNeed + edge.cols - keptCols;
-  return {
-    rows: Math.max(0, blank ? Math.max(rows, g.keepRow.length) : rows),
-    cols: Math.max(0, blank ? Math.max(cols, g.keepCol.length) : cols),
-  };
 }
 
 /** How many leading entries of `keep` cover `n` visible ones (all of them when there are fewer). */
@@ -334,7 +258,11 @@ function leftOut(sel: SelectedRange): string {
  * What the note says when the table is bigger than a chart holds. The config carries all of it and the
  * pane keeps the first 256 series and 4096 categories, as it always did, but the rest went without a word.
  */
-function overLimits(data: ChartConfig["data"], clip?: SelectedRange["clip"]): string {
+function overLimits(data: ChartConfig["data"], clip?: SelectedRange["clip"], stopped?: boolean): string {
+  // Not the chart's limits: the window ran out first, so say what it did read and why it stopped.
+  if (stopped) {
+    return ` Stopped reading early: there are too many hidden, filtered-out or blank cells ahead of the data to read in one go, so only ${data.series.length} series and ${data.categories.length} categories were read. Select just the cells that hold the data.`;
+  }
   // Only the top-left corner was read (see `cutWindow`), so `data` is already within the limits and its
   // own size would say nothing about the selection: report the selection's.
   if (clip) {
@@ -362,7 +290,7 @@ async function generate() {
         transpose,
       );
       ($("output") as HTMLTextAreaElement).value = JSON.stringify(cfg, null, 2);
-      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${overLimits(cfg.data, sel.clip)} Paste into SSF Charts → Automation → Import.`;
+      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${overLimits(cfg.data, sel.clip, sel.stopped)} Paste into SSF Charts → Automation → Import.`;
     });
   } catch (err) {
     note.textContent = `Failed: ${err instanceof Error ? err.message : String(err)}`;

@@ -1408,7 +1408,13 @@ numbers Excel stores:
   box) is read only from its top-left, as far as a chart holds (the first row and
   column are labels, so 257 rows by 4,097 columns), and the note says how many of
   its rows and columns were read. Hidden rows and columns and blank rows or
-  columns at the top and left do not use up that room: the read widens past them.
+  columns at the top and left do not use up that room: the read widens past them,
+  as far as the hidden rows and columns say it must (a table filtered to every
+  17th row still fills the chart). The read asks Excel for at most about 2.1
+  million cells in all. If hidden or blank cells ahead of the data are so many that
+  this stops it short of what a chart holds, the note says *Stopped reading early*
+  and how many series and categories were read, instead of blaming the chart's
+  limits; select just the cells that hold the data.
 - **Whole-column or whole-row selections** such as `A:D` chart the cells in them
   that hold data: the read starts at the first used cell, wherever it is, and the
   note's "of N rows" is the data's size, not the sheet's.
