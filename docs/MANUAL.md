@@ -955,7 +955,9 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 - **Agenda** — inserts one chapter slide per line, each highlighting its own
   chapter. If the host refuses part-way, the pane takes back the slides that run
   had already added and leaves yours alone; when some cannot be removed the note
-  says how many slides were already added, so a retry does not double them.
+  says how many slides were already added, so a retry does not double them. An agenda holds
+  at most 16 chapters (the list is one slide tall, and 16 rows is where its font reaches 9pt);
+  lines past the 16th are left out of the preview and the deck, and the note says how many.
 
 ## Automation (JSON)
 

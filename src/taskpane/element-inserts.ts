@@ -1,9 +1,9 @@
-import { buildAgendaScene } from "../core/agenda";
+import { AGENDA_MAX_CHAPTERS, buildAgendaScene } from "../core/agenda";
 import { buildTableScene } from "../core/elements";
 import type { Scene } from "../core/scene";
 import { insertAgendaSlides, insertSceneIntoSlide } from "../render/powerpoint";
 import { phaseNote, type Guard } from "./action-guard";
-import { agendaChapters } from "./agenda-ui";
+import { agendaChapters, agendaDroppedCount } from "./agenda-ui";
 import { pictureForUndrawableMarks } from "./chart-picture";
 import { $ } from "./dom";
 import { checkScene, flowScene, harveyScene, kpiScene } from "./elements-ui";
@@ -130,7 +130,17 @@ export function wireAgendaInsert(guard: Guard): void {
         note("Nothing inserted — the agenda chapters box is empty. Put one chapter per line.", "err");
         return;
       }
+      const dropped = agendaDroppedCount();
       await insertAgendaSlides(chapters.map((_, i) => buildAgendaScene(chapters, { highlight: i })));
+      // AFTER the insert, so its own phase notes do not overwrite it. Lines past the cap are not
+      // inserted, and a green "Done." over a shorter agenda than was typed would hide that.
+      if (dropped) {
+        note(
+          "Inserted the first {max} chapters — {n} more line(s) were left out, as an agenda holds at most {max}.",
+          "err",
+          { max: AGENDA_MAX_CHAPTERS, n: dropped },
+        );
+      }
     }),
   );
 }

@@ -5,17 +5,27 @@
  * The actual "insert agenda slides" host action stays in app.ts (it needs the
  * host renderer); `agendaChapters` is exported so that handler can reuse it.
  */
-import { buildAgendaScene } from "../core/agenda";
+import { AGENDA_MAX_CHAPTERS, buildAgendaScene } from "../core/agenda";
 import { sceneToSvg } from "../render/svg";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** The non-empty, trimmed chapter lines from the agenda textarea. */
-export function agendaChapters(): string[] {
+/** Every non-empty, trimmed line of the agenda textarea, uncapped. */
+function agendaLines(): string[] {
   return ($("agenda-chapters") as HTMLTextAreaElement).value
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
+}
+
+/** The non-empty, trimmed chapter lines from the agenda textarea, at most `AGENDA_MAX_CHAPTERS`. */
+export function agendaChapters(): string[] {
+  return agendaLines().slice(0, AGENDA_MAX_CHAPTERS);
+}
+
+/** How many non-blank lines the agenda box holds past the cap (they are left out of the deck). */
+export function agendaDroppedCount(): number {
+  return Math.max(0, agendaLines().length - AGENDA_MAX_CHAPTERS);
 }
 
 /** Repaint the agenda preview (the first chapter highlighted), or clear it. */
