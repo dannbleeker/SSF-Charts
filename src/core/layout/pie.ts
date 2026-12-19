@@ -576,7 +576,9 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // `denom` guards the angle math against all-zero data (which used to display
   // the fallback "1" as the headline number).
   const total = values.reduce((a, b) => a + b, 0);
-  const fmt = resolveFormat(values, cfg.numberFormat);
+  // The total is printed in the hole (or the gauge centre) beside the slices, so it is one of the values
+  // the shared precision is chosen from — three 9s were "9.0" under a hole that said "27.0".
+  const fmt = resolveFormat([...values, total], cfg.numberFormat);
   const doughnut = cfg.kind === "doughnut";
   // Semi-circle gauge: a half-doughnut scorecard (180° arc).
   if (doughnut && cfg.pie?.semi) return layoutGauge(cfg, style, decor, values, total, fmt);
