@@ -9,6 +9,17 @@ import { CLIP_SLACK, MIN_LABEL_FS, printsOnTitle, tickGapScale, type Frame } fro
 import { tightBox } from "../collide";
 
 /**
+ * The number format of a combo's line values. A Pareto's cumulative line is a
+ * PERCENTAGE of the bars, not a quantity in the bars' unit: "50 k€" over a cost
+ * chart read as money. It takes the chart's decimals and locale, the percent sign
+ * in place of the data's suffix, and no forced sign.
+ */
+export function lineNumberFormat(cfg: ChartConfig): ChartConfig["numberFormat"] {
+  if (!cfg.pareto) return cfg.numberFormat;
+  return { decimals: "auto", ...cfg.numberFormat, suffix: "%", forceSign: false };
+}
+
+/**
  * The one shift that brings a sideways secondary strip onto the canvas, `ats` being
  * where its labels are centred and `half` half of each box (`boxW` wide).
  *
@@ -153,14 +164,14 @@ export function secondaryAxis(
   // The top is the line's own maximum (seeded 0, so `niceTicks(0, 0)` = [0, 1]
   // still guards an all-zero line). It was `Math.max(1, lineMax)`, which put a
   // line of fractions on a 0.0 / 0.5 / 1.0 strip — see the shared scale in `comboColumnConfig`.
-  const ticks2 = niceTicks(Math.min(0, lineMin), lineMax, 5, tickStepFloor(cfg.numberFormat));
+  const ticks2 = niceTicks(Math.min(0, lineMin), lineMax, 5, tickStepFloor(lineNumberFormat(cfg)));
   const min2 = ticks2[0];
   const max2 = ticks2[ticks2.length - 1];
   const plot = anchors.plot;
   const lineToY = H
     ? (v: number) => plot.x + ((v - min2) / (max2 - min2 || 1)) * plot.w
     : (v: number) => plot.y + plot.h - ((v - min2) / (max2 - min2 || 1)) * plot.h;
-  const fmt2 = resolveAxisFormat(ticks2, cfg.numberFormat);
+  const fmt2 = resolveAxisFormat(ticks2, lineNumberFormat(cfg));
   /**
    * How much of its size this strip may keep, from the gap between its own
    * ticks. Zero drops the numbers and leaves the axis to its gridlines.

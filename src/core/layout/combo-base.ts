@@ -10,7 +10,7 @@ import { layoutWaterfall, detailParents } from "./waterfall";
 import { layoutMekko } from "./mekko";
 import { layoutLine } from "./line";
 import { layoutColumns, type LayoutResult } from "./column";
-import { secondaryStripRoom } from "./combo-axis";
+import { lineNumberFormat, secondaryStripRoom } from "./combo-axis";
 
 /** What a combo is made of, worked out from its config alone. */
 export interface ComboPlan {
@@ -297,7 +297,14 @@ export function comboBaseLayout(
   // takes its own gutter from the plot (`secondaryStripRoom`): the base is laid out
   // again, narrower, and the strip stands in what that frees.
   const stripRoom = plan.secondary
-    ? secondaryStripRoom(plan.lineMin, plan.lineMax, cfg.numberFormat, style.fontSize, result.anchors.plot, cfg.width)
+    ? secondaryStripRoom(
+        plan.lineMin,
+        plan.lineMax,
+        lineNumberFormat(cfg),
+        style.fontSize,
+        result.anchors.plot,
+        cfg.width,
+      )
     : 0;
   return stripRoom > 0 && !cfg.horizontal ? baseAt({ ...colCfg, width: cfg.width - stripRoom }) : result;
 }

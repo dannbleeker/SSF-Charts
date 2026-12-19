@@ -18,6 +18,7 @@ import {
 } from "./frame";
 import type { LayoutResult } from "./column";
 import type { ComboPlan } from "./combo-base";
+import { lineNumberFormat } from "./combo-axis";
 import { horizontalNameY, legendNamesItAndSomethingIsInTheWay, ownNamePlacer, uprightNameY } from "./combo-names";
 import type { GutterName } from "./column-names";
 
@@ -139,13 +140,13 @@ function comboPointText(
 function comboLineFormats(cfg: ChartConfig, lines: Series[], independent: boolean): NumberFormat[] {
   const fmt = resolveFormat(
     lines.flatMap((s) => s.values.filter((v): v is number => v != null)),
-    cfg.numberFormat,
+    lineNumberFormat(cfg),
   );
   return lines.map((s) =>
     independent
       ? resolveFormat(
           s.values.filter((v): v is number => v != null),
-          cfg.numberFormat,
+          lineNumberFormat(cfg),
         )
       : fmt,
   );
