@@ -11,7 +11,9 @@
  *
  * So: which rows and columns are hidden is asked first, and cheaply (a range reports hidden for
  * all, none or some of its rows, and only a mixed span is split further), which says exactly how
- * far the window reaches to hold N visible ones. Cells are read once, as strips added to the window
+ * far the window reaches to hold N visible ones. The rows and the columns are asked in the same
+ * round trips, so an ordinary selection costs the host its size, one look at hidden-ness and its
+ * cells, and nothing more. Cells are read once, as strips added to the window
  * rather than the window again, and the total asked for is capped. Where the cap, or the length of
  * the hidden run, stops the reading short of what the chart could hold, that is reported as such.
  */
@@ -70,72 +72,120 @@ function spanRange(range: Excel.Range, axis: Axis, a: number, b: number): Excel.
   return b - a === 1 ? at(a) : at(a).getBoundingRect(at(b - 1));
 }
 
-/**
- * Which of the rows or columns `from` up to `to` are visible. A span is asked about whole
- * (`rowHidden` is true for all, false for none, null for some) and only a mixed one is split, so a
- * selection with nothing hidden costs a handful of requests and a filtered one costs a few per
- * visible row, not one per row.
- */
-async function scanFlags(
-  context: Excel.RequestContext,
-  range: Excel.Range,
-  axis: Axis,
-  from: number,
-  to: number,
-  modern: boolean,
-): Promise<boolean[]> {
-  const out = Array.from({ length: to - from }, () => true);
-  if (!modern) return out;
-  let spans: [number, number][] = [];
-  for (let a = from; a < to; a += SPAN) spans.push([a, Math.min(to, a + SPAN)]);
-  while (spans.length) {
-    const probes = spans.map(([a, b]) => {
-      const r = spanRange(range, axis, a, b);
-      if (axis === "row") r.load("rowHidden");
-      else r.load("columnHidden");
-      return r;
-    });
-    await context.sync();
-    const next: [number, number][] = [];
-    spans.forEach(([a, b], i) => {
-      const hidden = axis === "row" ? probes[i].rowHidden : probes[i].columnHidden;
-      if (hidden === true || (b - a === 1 && hidden)) out.fill(false, a - from, b - from);
-      else if (hidden !== false && b - a > 1) {
-        const step = Math.ceil((b - a) / SPLIT);
-        for (let s = a; s < b; s += step) next.push([s, Math.min(b, s + step)]);
-      }
-    });
-    spans = next;
-  }
-  return out;
+/** One axis's stretch to ask about: the rows or columns `from` up to, not including, `to`. */
+interface Look {
+  axis: Axis;
+  from: number;
+  to: number;
+}
+interface Pending {
+  look: Look;
+  out: boolean[];
+  spans: [number, number][];
 }
 
 /**
- * HOW FAR THE WINDOW MUST REACH ON ONE AXIS TO HOLD `need` VISIBLE ROWS (OR COLUMNS).
- * Asks about hidden-ness further only as far as it has to, sizing each look by the density of
- * visible ones seen so far. `complete` is false when the look gave up before finding them.
+ * The spans a look starts with. The first SPAN entries of an axis are where nearly every selection is
+ * decided, so they start in SPLIT-sized spans: a plain table is answered by the first round, and one
+ * with hidden rows by the second, where a start of one 256-span would need a third.
  */
-async function reach(
+function startSpans({ from, to }: Look): [number, number][] {
+  const fine = from === 0 ? Math.min(to, SPAN) : from;
+  const spans: [number, number][] = [];
+  for (let a = from; a < fine; a += SPLIT) spans.push([a, Math.min(fine, a + SPLIT)]);
+  for (let a = fine; a < to; a += SPAN) spans.push([a, Math.min(to, a + SPAN)]);
+  return spans;
+}
+
+/**
+ * Which of the rows or columns of each look are visible, the looks of both axes asked in the SAME
+ * round trips. A span is asked about whole (`rowHidden` is true for all, false for none, null for
+ * some) and only a mixed one is split, so a selection with nothing hidden costs a handful of requests
+ * and a filtered one costs a few per visible row, not one per row.
+ */
+async function scanSpans(
   context: Excel.RequestContext,
   range: Excel.Range,
-  s: Scan,
-  need: number,
+  looks: Look[],
   modern: boolean,
-): Promise<{ n: number; complete: boolean }> {
-  const limit = Math.min(s.size, HIDDEN_SCAN_MAX);
-  while (s.visible < need && s.flags.length < limit) {
-    const have = s.flags.length;
-    const density = have ? Math.max(s.visible, 0.5) / have : 1;
-    const want = Math.ceil(((need - s.visible) / density) * 1.2) + 1;
-    const upto = Math.min(limit, have + Math.min(ROUND_MAX, Math.max(want, SPAN)));
-    const part = await scanFlags(context, range, s.axis, have, upto, modern);
-    s.flags.push(...part);
-    s.visible += part.filter(Boolean).length;
+): Promise<boolean[][]> {
+  const all: Pending[] = looks.map((look) => ({
+    look,
+    out: Array.from({ length: look.to - look.from }, () => true),
+    spans: modern ? startSpans(look) : [],
+  }));
+  while (all.some((p) => p.spans.length)) {
+    const probes = all.map((p) =>
+      p.spans.map(([a, b]) => {
+        const r = spanRange(range, p.look.axis, a, b);
+        if (p.look.axis === "row") r.load("rowHidden");
+        else r.load("columnHidden");
+        return r;
+      }),
+    );
+    await context.sync();
+    all.forEach((p, k) => {
+      const { axis, from } = p.look;
+      const next: [number, number][] = [];
+      p.spans.forEach(([a, b], i) => {
+        const hidden = axis === "row" ? probes[k][i].rowHidden : probes[k][i].columnHidden;
+        if (hidden === true || (b - a === 1 && hidden)) p.out.fill(false, a - from, b - from);
+        else if (hidden !== false && b - a > 1) {
+          const step = Math.ceil((b - a) / SPLIT);
+          for (let s = a; s < b; s += step) next.push([s, Math.min(b, s + step)]);
+        }
+      });
+      p.spans = next;
+    });
   }
+  return all.map((p) => p.out);
+}
+
+/** The next look `s` needs to hold `need` visible ones, sized by the density of visible ones seen so far. */
+function nextLook(s: Scan, need: number): Look | undefined {
+  const limit = Math.min(s.size, HIDDEN_SCAN_MAX);
+  if (s.visible >= need || s.flags.length >= limit) return undefined;
+  const have = s.flags.length;
+  const density = have ? Math.max(s.visible, 0.5) / have : 1;
+  const want = Math.ceil(((need - s.visible) / density) * 1.2) + 1;
+  return { axis: s.axis, from: have, to: Math.min(limit, have + Math.min(ROUND_MAX, Math.max(want, SPAN))) };
+}
+
+/** How far `s` reaches to hold `need` visible ones, and whether its look was complete. */
+function reached(s: Scan, need: number): { n: number; complete: boolean } {
   if (s.visible < need) return { n: s.flags.length, complete: s.flags.length >= s.size };
   let seen = 0;
-  const n = s.flags.findIndex((k) => k && ++seen === need) + 1;
-  return { n, complete: true };
+  return { n: s.flags.findIndex((k) => k && ++seen === need) + 1, complete: true };
+}
+
+/**
+ * HOW FAR THE WINDOW MUST REACH ON BOTH AXES TO HOLD `needR` VISIBLE ROWS AND `needC` VISIBLE COLUMNS.
+ * Asks about hidden-ness further only as far as it has to, and asks about the rows and the columns
+ * in the same round trip: the two used to be asked one after the other, which cost an ordinary
+ * selection a round trip it did not need. `complete` is false when the look gave up before finding them.
+ */
+async function reachBoth(
+  context: Excel.RequestContext,
+  range: Excel.Range,
+  scans: [Scan, Scan],
+  needs: [number, number],
+  modern: boolean,
+): Promise<{ n: number; complete: boolean }[]> {
+  for (;;) {
+    const asked = scans.map((s, i) => ({ s, look: nextLook(s, needs[i]) })).filter((a) => a.look);
+    if (!asked.length) break;
+    const parts = await scanSpans(
+      context,
+      range,
+      asked.map((a) => a.look!),
+      modern,
+    );
+    asked.forEach(({ s }, i) => {
+      s.flags.push(...parts[i]);
+      s.visible += parts[i].filter(Boolean).length;
+    });
+  }
+  return scans.map((s, i) => reached(s, needs[i]));
 }
 
 /** The rectangle of `range` from (r0, c0), `rows` x `cols`; the range itself when that is all of it. */
@@ -212,8 +262,7 @@ export async function readSized(
   let [needR, needC] = [rowNeed, colNeed];
   let stopped: boolean | undefined;
   for (let pass = 0; ; pass++) {
-    const re = await reach(context, range, rs, needR, modern);
-    const ce = await reach(context, range, cs, needC, modern);
+    const [re, ce] = await reachBoth(context, range, [rs, cs], [needR, needC], modern);
     const [nr, nc] = fit(wr, wc, Math.max(wr, re.n), Math.max(wc, ce.n), cap);
     stopped = nr < Math.max(wr, re.n) || nc < Math.max(wc, ce.n) || !re.complete || !ce.complete;
     if (nr === wr && nc === wc) break;
@@ -254,7 +303,14 @@ export async function readUnsized(
   if (cells.values == null) return null;
   const rows = cells.values.length;
   const cols = cells.values[0]?.length ?? 0;
-  const keepRow = await scanFlags(context, range, "row", 0, rows, modern);
-  const keepCol = await scanFlags(context, range, "col", 0, cols, modern);
+  const [keepRow, keepCol] = await scanSpans(
+    context,
+    range,
+    [
+      { axis: "row", from: 0, to: rows },
+      { axis: "col", from: 0, to: cols },
+    ],
+    modern,
+  );
   return { grids: { ...cells, keepRow, keepCol }, stopped: false, cells: rows * cols };
 }
