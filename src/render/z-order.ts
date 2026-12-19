@@ -16,6 +16,9 @@
  *
  * BOUNDED: two syncs per slide that had a chart redrawn (the read before, the read and the moves
  * after), and no more than `MOST_MOVES` shapes moved on a slide; past that the chart stays on top.
+ * A slide listing more than `MOST_SHAPES` shapes is not restored at all: its order is dropped right
+ * after the first read, so the second read and the order work are never done. What remains is
+ * linear in the slide's shapes (sets and maps, no `includes` or `findIndex` per shape).
  */
 import { trace } from "../core/trace";
 import { boundedSync } from "./host-deadline";
@@ -24,6 +27,15 @@ import { loadedValue } from "./office-proxy-read";
 
 /** The most shapes brought to the front on one slide to restore an order. */
 export const MOST_MOVES = 300;
+
+/**
+ * The most shapes a slide may hold for its order to be restored at all. MOST_MOVES caps the
+ * moves, but only after the order was read and worked out, and a slide of tens of thousands of
+ * shapes (a deck we did not write can hold any number) made that work the cost of an Update.
+ * Past this the order is not remembered, so there is no second read and nothing to compute:
+ * the chart stays on top, as it did before this file existed. A real slide holds tens.
+ */
+export const MOST_SHAPES = 5000;
 
 /** One chart's redraw: the ids it replaced and the ids of what replaced them. */
 export interface Replaced {
@@ -42,14 +54,27 @@ export function desiredOrder(original: string[], current: string[], replaced: Re
   const now = new Set(current);
   const rank = new Map(current.map((id, i) => [id, i]));
   const gone = new Set(replaced.flatMap((r) => r.oldIds).filter((id) => !now.has(id)));
+  // Each id's place before the redraw, built once: one lookup per old id, not a scan of `original`.
+  const placeOf = new Map<string, number>();
+  original.forEach((id, at) => {
+    if (!placeOf.has(id)) placeOf.set(id, at);
+  });
   const slotOf = new Map<number, Replaced>();
   for (const r of replaced) {
-    const at = original.findIndex((id) => r.oldIds.includes(id));
+    let at = -1;
+    for (const id of r.oldIds) {
+      const p = placeOf.get(id);
+      if (p !== undefined && (at < 0 || p < at)) at = p;
+    }
     if (at >= 0 && !slotOf.has(at)) slotOf.set(at, r);
   }
   const out: string[] = [];
+  const placed = new Set<string>();
   const put = (id: string) => {
-    if (now.has(id) && !out.includes(id)) out.push(id);
+    if (now.has(id) && !placed.has(id)) {
+      placed.add(id);
+      out.push(id);
+    }
   };
   original.forEach((id, at) => {
     const r = slotOf.get(at);
@@ -81,6 +106,13 @@ export class ZOrderPlan {
     if (!supports("1.8")) return;
     try {
       const ids = await readOrder(context, getSlide());
+      if (ids && ids.ids.length > MOST_SHAPES) {
+        trace("draw", "too many shapes on the slide to restore its z-order; a redrawn chart will land on top", {
+          slideId,
+          shapes: ids.ids.length,
+        });
+        return;
+      }
       this.before.set(slideId, ids?.ids);
     } catch (err) {
       trace("draw", "the slide's z-order could not be read; a redrawn chart will land on top", { slideId, err });

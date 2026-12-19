@@ -359,7 +359,8 @@ names older builds drew. Add an option to the engine and the overlays in
   `slide.shapes.items` (read as the stack, bottom first) before the redraw deletes anything, and
   after grouping and tagging brings every shape that was above the chart back to the front with
   `Shape.setZOrder("BringToFront")` (PowerPointApi 1.8, as is `zOrderPosition`), one sync per slide,
-  at most 300 shapes. Only the fake host has been asked: no probe has checked that the collection
+  at most 300 shapes, and none at all on a slide listing more than 5000 (`MOST_SHAPES`: the order is
+  dropped after the first read, and the work is linear in the slide's shapes, not quadratic). Only the fake host has been asked: no probe has checked that the collection
   lists in z-order, that queued `setZOrder` calls on listed handles land, or what a group does to
   its members' positions. Any failure leaves the chart on top, which is what redraw did before.
 

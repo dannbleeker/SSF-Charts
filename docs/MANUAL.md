@@ -131,7 +131,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    callout you put over the chart stays over it, and a shape behind it stays
    behind, even when the edit redraws the chart. (PowerPoint 1.8 or newer; on an
    older host, or if PowerPoint refuses the move, the redrawn chart lands in
-   front of everything, as it used to.)
+   front of everything, as it used to. The same goes for a slide of more than 5000
+   shapes, which is not worth reading twice.)
 
    If you resized the chart on the slide by hand, an edit that leaves every bar
    and label where it is (a new title, new colours, a restyled outline) keeps
