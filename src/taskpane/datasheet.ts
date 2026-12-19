@@ -207,8 +207,9 @@ const GROUP_GAP_ALL = new RegExp(GROUP_GAP, "gu");
  * which took "45-" for 1 January 2045 and charted it as 27,394 (`rawCellValue`).
  * Only a minus ADJOINING the digits counts, so "45 -" stays a gap as before.
  *
- * ARABIC-INDIC DIGITS are read as the digits they are (`latinNumerals`): ar-EG and
- * fa-IR Excel print "٢٥" and "٣٫٥", and every pattern here is anchored on ASCII.
+ * NATIVE DIGITS are read as the digits they are (`latinNumerals`, every Unicode Nd
+ * block): ar-EG and fa-IR Excel print "٢٥" and "٣٫٥", bn-BD "১২", mr-IN "१२", and
+ * every pattern here is anchored on ASCII.
  *
  * `pre` and `post` are handed back VERBATIM so `fromEuropeanNumber` can rewrite
  * the digits inside them and put the cell's own dressing back — a share table
@@ -245,21 +246,51 @@ interface ReadNumber {
 }
 
 /**
- * Text with Arabic-Indic digits and separators spelled the way every pattern in
- * this file expects: "٢٥" -> "25", "٣٫٥" -> "3.5", "١٬٢٣٤" -> "1,234", "٢٥٪" -> "25%".
- *
- * ar-EG prints U+0660-0669, fa-IR the extended U+06F0-06F9; both blocks start on a
- * multiple of 16, so the digit is the code point modulo 16. The decimal (U+066B)
- * and thousands (U+066C) marks and the percent sign (U+066A) are the same kind of
- * thing — a number in those digits with an ASCII "." would not be one — and each
- * names exactly one separator, so mapping them is not a guess. The invisible
- * direction marks (ALM, LRM, RLM) that RTL locales put round a number are dropped:
- * `trim` does not remove them, and they stood between the cell and every pattern.
+ * The code point of the "0" of every Unicode decimal-digit block (general category
+ * Nd), ascending. Every Nd block is ten contiguous code points, so a digit's value
+ * is its distance from the nearest zero at or below it. A literal, not a scan at
+ * load; `test/datasheet-native-digits.test.ts` asserts it equals a scan of `\p{Nd}`
+ * over the BMP and the SMP, so a Unicode upgrade cannot leave it stale.
  */
-function latinNumerals(text: string): string {
+export const DECIMAL_DIGIT_ZEROS: readonly number[] = [
+  0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20,
+  0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0,
+  0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30, 0x10d40, 0x11066, 0x110f0, 0x11136, 0x111d0,
+  0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0, 0x116d0, 0x116da, 0x11730, 0x118e0, 0x11950, 0x11bf0, 0x11c50, 0x11d50,
+  0x11da0, 0x11de0, 0x11f50, 0x16130, 0x16a60, 0x16ac0, 0x16b50, 0x16d70, 0x1ccf0, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec,
+  0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e5f1, 0x1e950, 0x1fbf0,
+];
+
+/** The value 0-9 of a decimal-digit code point (Nd), found from its block's zero. */
+function digitValue(cp: number): number {
+  let lo = 0;
+  let hi = DECIMAL_DIGIT_ZEROS.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (DECIMAL_DIGIT_ZEROS[mid] <= cp) lo = mid;
+    else hi = mid - 1;
+  }
+  return cp - DECIMAL_DIGIT_ZEROS[lo];
+}
+
+/**
+ * Text with native digits and separators spelled the way every pattern in this
+ * file expects: "٢٥" -> "25", "১,২৩৪.৫" -> "1,234.5", "٣٫٥" -> "3.5", "٢٥٪" -> "25%".
+ *
+ * Every Unicode decimal digit (`\p{Nd}`) is read as its value: ar-EG prints
+ * U+0660-0669, fa-IR U+06F0-06F9, and bn-BD, mr-IN, ne-NP, my-MM and others their
+ * own blocks, which `formatNumber` prints and the datasheet must read back. The
+ * Arabic decimal (U+066B) and thousands (U+066C) marks and the percent sign
+ * (U+066A) are the same kind of thing — a number in those digits with an ASCII "."
+ * would not be one — and each names exactly one separator, so mapping them is not a
+ * guess. The invisible direction marks (ALM, LRM, RLM) that RTL locales put round a
+ * number are dropped: `trim` does not remove them, and they stood between the cell
+ * and every pattern. Latin input passes through untouched.
+ */
+export function latinNumerals(text: string): string {
   return text
     .replace(/[\u{61c}\u{200e}\u{200f}]/gu, "")
-    .replace(/[\u{660}-\u{669}\u{6f0}-\u{6f9}]/gu, (d) => String((d.codePointAt(0) as number) % 16))
+    .replace(/\p{Nd}/gu, (d) => (d <= "9" ? d : String(digitValue(d.codePointAt(0) as number))))
     .replace(/\u{66b}/gu, ".")
     .replace(/\u{66c}/gu, ",")
     .replace(/\u{66a}/gu, "%");

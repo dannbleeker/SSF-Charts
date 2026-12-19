@@ -58,8 +58,9 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    `£`, `kr.`, or one with letters in front such as `R$` and `US$`) on either
    side of the number is ignored, `−20` with a true minus sign is minus 20, and a
    space, no-break space or apostrophe can group thousands (`1 234`,
-   `1'234.50`). Indian grouping (`12,34,567.89`) and Arabic-Indic digits (`٢٥`,
-   `٣٫٥`) are read too. A paste written the European way
+   `1'234.50`). Indian grouping (`12,34,567.89`) and native digits of any
+   script (Arabic-Indic `٢٥` and `٣٫٥`, Bengali `১২`, Devanagari `१२`, Burmese `၁၂`, and
+   every other Unicode decimal digit) are read too. A paste written the European way
    (`1.234,50`, `987,5`) is converted when the whole block says so, and the pane
    tells you how many cells it rewrote. Only data cells are converted: a category in
    row 1 or a series name in column A is a label and stays as pasted (`0,5` as a bin
