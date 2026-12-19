@@ -536,8 +536,11 @@ export function clearCalloutsOfTotals(nodes: SceneNode[], canvasW: number): void
   for (const text of texts) {
     const at = /^callout-text-(\d+)$/.exec(text.name ?? "");
     if (!at) continue;
-    const box = nodes.find((n) => n.kind === "rect" && n.name === `callout-box-${at[1]}`);
-    const tail = nodes.find((n) => n.kind === "line" && n.name === `callout-tail-${at[1]}`);
+    // `i`, as in decor.ts where these names are built: the name grammar classifies
+    // the hole by that spelling.
+    const i = at[1];
+    const box = nodes.find((n) => n.kind === "rect" && n.name === `callout-box-${i}`);
+    const tail = nodes.find((n) => n.kind === "line" && n.name === `callout-tail-${i}`);
     const mine: Box = { x: text.x, y: text.y, w: text.w, h: text.h };
     const others = texts.filter((t) => t !== text).map(tightBox);
     const totals = texts.filter((t) => /^total-|^grand-total$/.test(t.name ?? "")).map(tightBox);
