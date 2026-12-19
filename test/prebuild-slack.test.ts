@@ -36,8 +36,36 @@ const drawn = (cfg: ChartConfig): number => {
 };
 
 const kinds = CHART_KINDS.map((k) => k.kind);
-const finite = kinds.filter((k) => Number.isFinite(PREBUILD_SLACK[k]));
+// The boxplot has a finite slack but is swept on its own below: without jitter it draws a few nodes per
+// category and its estimate is far over, which is harmless; with jitter it draws a dot per observation.
+const finite = kinds.filter((k) => Number.isFinite(PREBUILD_SLACK[k]) && k !== "boxplot");
 const unbounded = kinds.filter((k) => !Number.isFinite(PREBUILD_SLACK[k]));
+
+describe("the boxplot, whose dots make it the one per-category kind that can pass the bound", () => {
+  const base = sampleConfig("boxplot");
+  const withJitter = (cfg: ChartConfig, jitter: boolean) =>
+    ({ ...cfg, boxplot: { ...cfg.boxplot, jitter } }) as ChartConfig;
+  it("never refuses, before the build, a chart the exact check accepts", () => {
+    for (const [C, S] of [
+      [100, 100],
+      [200, 6],
+      [500, 50],
+      [1000, 20],
+      [1000, 100],
+      [2000, 10],
+      [4096, 4],
+    ])
+      for (const jitter of [false, true]) {
+        const cfg = withJitter(resized(base, C, S), jitter);
+        if (PREBUILD_ESTIMATE(cfg) > MAX_PART_IDS)
+          expect(drawn(cfg), `${C}x${S} jitter=${jitter}`).toBeGreaterThan(MAX_PART_IDS);
+      }
+  });
+  it("refuses a 4096 x 256 chart with jitter, and admits the same grid without it", () => {
+    expect(PREBUILD_ESTIMATE(withJitter(resized(base, 4096, 256), true))).toBeGreaterThan(MAX_PART_IDS);
+    expect(PREBUILD_ESTIMATE(withJitter(resized(base, 4096, 256), false))).toBeLessThanOrEqual(MAX_PART_IDS);
+  });
+});
 
 describe("the pre-build estimate never refuses a chart the exact check accepts", () => {
   it("has a slack for every kind", () => {

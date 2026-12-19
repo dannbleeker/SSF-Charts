@@ -62,8 +62,10 @@ export type NodeEstimator = (config: ChartConfig) => number;
  *     most, and falling towards PER_CELL / nodes-per-cell as the grid fills.
  *   - hundreds to tens of thousands of times over for the kinds that draw a few nodes per CATEGORY and no
  *     more, however many series they are given (pies, funnels, treemaps, scatter ...). Those cannot reach
- *     the bound under the grid caps: 4096 categories draw at most ~25,000 nodes (boxplot 24,582, violin
- *     16,385, pie 12,289).
+ *     the bound under the grid caps: 4096 categories draw at most ~25,000 nodes (violin 16,385, pie 12,289).
+ *   - the BOXPLOT is the exception among the per-category kinds: with `jitter` it draws a dot per observation
+ *     (262,001 nodes at 1000 x 256), which core's estimate now prices (boxes and dots). That estimate ran at most
+ *     1.44 times over the drawn count, so its slack is 1.5 and a hostile jittered grid is refused before the build.
  *
  * So refusing on the raw estimate would turn away a 1000 x 20 clustered chart (172,840 estimated, 20,022
  * drawn) and a 300-category pie (301,896 estimated, 901 drawn), charts the exact check accepts. The
@@ -88,7 +90,7 @@ export const PREBUILD_SLACK: Record<ChartKind, number> = {
   gantt: Infinity,
   pie: Infinity,
   doughnut: Infinity,
-  boxplot: Infinity,
+  boxplot: 1.5,
   tilemap: Infinity,
   cascade: Infinity,
   funnel: Infinity,
