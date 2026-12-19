@@ -36,7 +36,7 @@ describe("style import checks each field", () => {
   it("keeps the good fields of a mixed style and names the ones it left out", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
-    await importStyle('{"palette":["#1c5cab","bad"],"fontSize":12,"negative":"red","fontFamily":"Calibri"}');
+    await importStyle('{"palette":["#1c5cab","notacolor"],"fontSize":12,"negative":"red","fontFamily":"Calibri"}');
     expect(note()).toMatch(/^Style imported/);
     expect(note()).toMatch(/palette/);
     expect(note()).not.toMatch(/fontSize|negative|fontFamily/);
