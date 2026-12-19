@@ -118,7 +118,7 @@ export interface SlideInventory {
  * The most config text, in characters, one scan keeps. Each chart's config tag may be
  * `MAX_CONFIG_TAG_BYTES` (32 MiB) and a deck may hold many, so without a total the scan
  * held every one it read (twenty charts of about 30 MiB: 629 MB). Charts are taken in deck
- * order until the next would pass it; that one and the rest are left out and counted in
+ * order until the next would pass it; that one and EVERY chart after it, however small, are left out and counted in
  * `DeckScan.overBudget`. 64 MiB is two of the largest charts a tag can hold and
  * thousands of ordinary ones (a real config is a few kilobytes).
  */
@@ -268,7 +268,10 @@ function chartsOfLookups(
       if (!configJson || !at) return undefined;
       // THE SCAN'S TOTAL, not the tag's: see `DECK_SCAN_CONFIG_BUDGET`. A chart that
       // would pass it is not held, and not forgotten either.
+      // The first that does not fit CLOSES the budget: a smaller chart after it is left out too,
+      // so what a scan holds is a prefix of the deck, not whatever happened to be small.
       if (configJson.length > budget.left) {
+        budget.left = 0;
         overBudget++;
         return undefined;
       }

@@ -1364,7 +1364,7 @@ numbers Excel stores:
 - **Chart settings read at once** — a deck-wide read (Same Scale, the deck scan behind it) keeps at
   most **64 MiB** of saved chart settings in memory. A deck from someone else can carry a chart
   whose settings run to tens of megabytes; ordinary charts are a few kilobytes, so thousands fit.
-  Charts past the budget, in deck order, are left out of the read and named in its note ("N chart(s)
+  Charts are read in deck order until one would pass the budget; that one and every chart after it are left out of the read and named in its note ("N chart(s)
   are too large to read with the others"), and the run does not call itself complete. Shrink or
   delete the oversized charts, or run the command on fewer slides.
 

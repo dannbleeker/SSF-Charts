@@ -56,6 +56,13 @@ describe("the byte budget of a deck scan", () => {
     expect(scanGap(scan)).toMatch(/1 chart\(s\) .*too large to read with the others/);
   });
 
+  it("stops at the first chart that does not fit: a smaller one after it is left out too, so the order is predictable", async () => {
+    deckOf([configOf(30 * MIB), configOf(30 * MIB), configOf(30 * MIB), configOf(1 * MIB)]);
+    const scan = await listChartsInDeck();
+    expect(scan.charts.map((c) => c.configJson.length)).toEqual([30 * MIB, 30 * MIB]);
+    expect(scan.overBudget).toBe(2);
+  });
+
   it("keeps every chart of a deck that fits, and the scan stays complete", async () => {
     const small = configOf(1 * MIB);
     deckOf([small, small, small, small]);
