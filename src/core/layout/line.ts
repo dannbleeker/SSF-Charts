@@ -15,7 +15,6 @@ import {
   fitPlot,
   labelBesidePoint,
   markInFrame,
-  onCanvas,
   pointLabelText,
   logFloor,
   titleHeight,
@@ -39,7 +38,7 @@ import {
   splineSegments,
   type LineSeriesDraw,
 } from "./line-draw";
-import { layoutSlope, valueRange } from "./line-slope";
+import { layoutSlope, periodHeaderNodes, valueRange } from "./line-slope";
 
 // The sampler lives in `line-draw.ts`, shared with the sideways layout; tests and other
 // layouts import it from here.
@@ -449,62 +448,6 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
 }
 
 /**
- * Bump period headers, fitted to the spacing between periods.
- *
- * Each header was an 80pt box at the full chart font whatever the spacing, so
- * twelve month names across a 480pt chart (about 30pt apart) printed straight
- * through each other. The slot a header may use is the pitch between periods;
- * the font is shrunk to hold the widest name in it (never below a floor of
- * three quarters of the chart font, which is where a column's own category
- * strip stops shrinking), then every k-th header is kept where it still does not
- * fit, and a surviving header is clipped to its slot and kept on the canvas.
- * Where every header fits at the chart font — four quarters, five years — the
- * result is the same text at the same size, in a box that is only narrower.
- */
-function bumpHeaderNodes(
-  cfg: ChartConfig,
-  style: ChartStyle,
-  xs: number[],
-  plotW: number,
-  y: number,
-  h: number,
-): SceneNode[] {
-  const cats = cfg.data.categories;
-  const n = cats.length;
-  const fs = style.fontSize;
-  const slot = n > 1 ? plotW / (n - 1) : Math.max(plotW, fs * 3);
-  const gap = Math.min(6, slot * 0.1);
-  const widest = (size: number) => Math.max(0, ...cats.map((c) => textWidth(c, size, true)));
-  const floor = Math.max(MIN_LABEL_FS, fs * 0.75);
-  let size = fs;
-  while (size > floor && widest(size) > slot - gap) size = Math.max(floor, size - 0.5);
-  const step = widest(size) > slot - gap ? Math.max(1, Math.ceil((widest(size) + gap) / Math.max(1, slot))) : 1;
-  const room = Math.max(1, slot * step - gap);
-  const nodes: SceneNode[] = [];
-  cats.forEach((cat, c) => {
-    if (c % step !== 0) return;
-    const text = clipToWidth(cat, size, room, true);
-    const half = room / 2;
-    const cx = onCanvas(xs[c], half, cfg.width);
-    nodes.push({
-      kind: "text",
-      x: cx - half,
-      y,
-      w: room,
-      h,
-      text,
-      fontSize: size,
-      bold: true,
-      color: style.text,
-      align: "center",
-      valign: "middle",
-      name: `period-${c}`,
-    });
-  });
-  return nodes;
-}
-
-/**
  * Bump chart: rank-over-time. Categories are periods (x); each series is an
  * entity whose values are ranks (1 = best). Ranks map onto an inverted integer
  * axis (rank 1 at the top) with thick lines, round markers and a "Name" label
@@ -575,7 +518,14 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
   // foot of the chart and every header was drawn there. Chrome that cannot be
   // paid for is not drawn; the ranks and their end labels are the chart.
   const headerFits = titleH + headerH <= cfg.height;
-  if (headerFits) nodes.push(...bumpHeaderNodes(cfg, style, xs, plot.w, titleH, headerH));
+  if (headerFits)
+    nodes.push(
+      ...periodHeaderNodes(cfg, style, xs, plot.w, titleH, headerH, {
+        bold: true,
+        color: style.text,
+        name: (c) => `period-${c}`,
+      }),
+    );
 
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);
