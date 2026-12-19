@@ -85,3 +85,54 @@ export function chartClipNote(data: ChartData): SheetNote | null {
   const clip = dataClip(data);
   return clip && clipNote(clip.was, clip.kept);
 }
+
+/**
+ * Cut `cells` in place to MAX_SHEET_CELLS and return the note for what went, or null. The grid's own last line:
+ * whatever handed it a sheet (an undo, a template, a path nobody thought of), it mounts a bounded one.
+ */
+export function clipCellsInPlace(cells: string[][]): SheetNote | null {
+  const width = cells.reduce((w, r) => Math.max(w, r.length), 0);
+  const fit = fitCellCount(cells.length, width);
+  if (fit.rows >= cells.length && fit.cols >= width) return null;
+  const was = { series: Math.max(0, cells.length - 1), categories: Math.max(0, width - 1) };
+  cells.length = Math.min(cells.length, fit.rows);
+  for (const r of cells) if (r.length > fit.cols) r.length = fit.cols;
+  return clipNote(was, { series: cells.length - 1, categories: fit.cols - 1 });
+}
+
+/**
+ * A pasted block cut so the sheet it leaves holds at most MAX_SHEET_CELLS: rows first, then columns. The cells
+ * already there are never cut, and a block that lands inside them adds none.
+ */
+export function fitBlockToBudget(grid: string[][], ri: number, ci: number, cells: string[][]): string[][] {
+  const curH = cells.length;
+  const curW = cells.reduce((w, r) => Math.max(w, r.length), 0);
+  const size = (rows: number, cols: number) => Math.max(curH, ri + rows) * Math.max(curW, ci + cols);
+  let rows = grid.length;
+  let cols = grid.reduce((w, r) => Math.max(w, r.length), 0);
+  if (size(rows, cols) <= MAX_SHEET_CELLS) return grid;
+  rows = Math.min(rows, Math.max(0, Math.max(curH, Math.floor(MAX_SHEET_CELLS / Math.max(curW, ci + cols))) - ri));
+  if (size(rows, cols) > MAX_SHEET_CELLS)
+    cols = Math.max(0, Math.max(curW, Math.floor(MAX_SHEET_CELLS / Math.max(curH, ri + rows))) - ci);
+  return grid.slice(0, rows).map((r) => (r.length > cols ? r.slice(0, cols) : r));
+}
+
+/** The note for a block the budget cut: how much of it went in. */
+export function blockNote(grid: string[][]): SheetNote {
+  return [
+    "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
+    { rows: grid.length, cols: grid.reduce((w, r) => Math.max(w, r.length), 0), maxCells: MAX_SHEET_CELLS },
+  ];
+}
+
+/** The note for + Row / + Column refused at the budget, or null while one more fits. */
+export function growNote(cells: string[][], axis: "row" | "col"): SheetNote | null {
+  const rows = cells.length;
+  const cols = cells.reduce((w, r) => Math.max(w, r.length), 0);
+  const after = axis === "row" ? (rows + 1) * cols : rows * (cols + 1);
+  if (after <= MAX_SHEET_CELLS) return null;
+  return [
+    "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.",
+    { maxCells: MAX_SHEET_CELLS, rows, cols },
+  ];
+}

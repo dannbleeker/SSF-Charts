@@ -194,6 +194,11 @@ export const EN = {
   // A config opened with more than the datasheet mounts (sheet-budget.ts, via applyConfig): the first part was kept.
   "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; the datasheet holds at most {maxSeries} series, {maxCategories} categories and {maxCells} cells, so the rest was left out.":
     "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; the datasheet holds at most {maxSeries} series, {maxCategories} categories and {maxCells} cells, so the rest was left out.",
+  // A paste, + Row or + Column past the cell budget (sheet-budget.ts): the block was cut, or nothing was added.
+  "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.":
+    "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
+  "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.":
+    "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.",
   // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
   "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
     "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",

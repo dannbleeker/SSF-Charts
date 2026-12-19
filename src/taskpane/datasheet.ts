@@ -4,7 +4,14 @@ import { maxOf, minOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
 import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
 import { readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
-import { clipChartData } from "./sheet-budget";
+import {
+  blockNote,
+  clipCellsInPlace,
+  clipChartData,
+  fitBlockToBudget,
+  growNote,
+  MAX_SHEET_CELLS,
+} from "./sheet-budget";
 
 export interface SheetModel {
   /** Raw cell text; row 0 = category names, column 0 = series names. */
@@ -503,18 +510,38 @@ export const MAX_SHEET_COLS = MAX_CATEGORIES + 1;
  * Only what would EXTEND the sheet past what a chart holds is cut. A sheet may already be longer than
  * `MAX_SHEET_ROWS` (a transposed one has a row per category: 365 days is 366 rows), and a block that lands inside
  * what is there replaces cells and adds none, so it is never cut: the sheet's own size raises the limit.
+ *
+ * Then the CELL budget (`MAX_SHEET_CELLS`): the sheet the block would leave may not pass it. `budget` says that
+ * was what cut it, for the note.
  */
 function fitBlock(
   parsed: { grid: string[][]; cut: boolean },
   ri: number,
   ci: number,
   cells: string[][],
-): { grid: string[][]; cut: boolean } {
+): { grid: string[][]; cut: boolean; budget: boolean } {
   const rows = Math.max(0, Math.max(MAX_SHEET_ROWS, cells.length) - ri);
   const cols = Math.max(0, Math.max(MAX_SHEET_COLS, lastColumnOf(cells) + 1) - ci);
-  const grid = parsed.grid.slice(0, rows).map((r) => (r.length > cols ? r.slice(0, cols) : r));
-  const cut = parsed.cut || grid.length < parsed.grid.length || grid.some((r, i) => r.length < parsed.grid[i].length);
-  return { grid, cut };
+  const capped = parsed.grid.slice(0, rows).map((r) => (r.length > cols ? r.slice(0, cols) : r));
+  const grid = fitBlockToBudget(capped, ri, ci, cells);
+  const shorter = (a: string[][], b: string[][]) => a.length < b.length || a.some((r, i) => r.length < b[i].length);
+  const budget = shorter(grid, capped);
+  return { grid, cut: parsed.cut || budget || shorter(capped, parsed.grid), budget };
+}
+
+/** − Column at `col`: false when there is nothing to remove (the header column, or the last category). */
+function removeColumn(cells: string[][], col: number, onStructure: (change: SheetStructureChange) => void): boolean {
+  if (cells[0].length <= 2 || col <= 0) return false;
+  const at = Math.min(col, cells[0].length - 1);
+  // A row whose only content was in this column is blank afterwards, and
+  // a blank row is a stack separator: that series is gone, and the owner
+  // has to hear it or the next series takes its colour and type.
+  const was = seriesRows(cells);
+  cells.forEach((r) => r.splice(at, 1));
+  shiftFormulas(cells, { axis: "col", op: "remove", at });
+  onStructure({ kind: "category-remove", index: at - 1 });
+  reportRowFlips(was, cells, onStructure);
+  return true;
 }
 
 /** ⇄ Transpose, saying BEFORE the swap what it replaces: the owner carries its per-series and per-category lists by these counts. */
@@ -527,9 +554,11 @@ function transposeAndReport(model: SheetModel, onStructure: (change: SheetStruct
 
 /** The note for a transpose that would pass what a chart holds, or null when it fits. */
 function transposeOverflow(cells: string[][]): [string, Record<string, number>] | null {
-  const series = Math.max(0, Math.max(0, ...cells.map((r) => r.length)) - 1);
+  const width = cells.reduce((w, r) => Math.max(w, r.length), 0);
+  const series = Math.max(0, width - 1);
   const categories = Math.max(0, cells.length - 1);
-  if (series <= MAX_SERIES && categories <= MAX_CATEGORIES) return null;
+  // The swap keeps the cell count, so it passes the budget only if the sheet already did; said anyway, as growNote does.
+  if (series <= MAX_SERIES && categories <= MAX_CATEGORIES && cells.length * width <= MAX_SHEET_CELLS) return null;
   return [
     "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
     { series, categories, maxSeries: MAX_SERIES, maxCategories: MAX_CATEGORIES },
@@ -2195,6 +2224,9 @@ export function mountDatasheet(
     // button lost their place in the pane. Measured: `activeElement` was BODY after
     // each of them. The way out is back to the same cell or button.
     const place = focusPlace(host);
+    // Last line against a sheet no one bounded: whatever handed it over, the grid mounts at most MAX_SHEET_CELLS.
+    const clipped = clipCellsInPlace(model.cells);
+    if (clipped) onNote(...clipped);
     host.innerHTML = "";
     const table = document.createElement("table");
     table.className = "datasheet";
@@ -2232,6 +2264,8 @@ export function mountDatasheet(
     // Row/column operations act at the cursor (insert after / delete at).
     controls.append(
       button("+ Row", () => {
+        const full = growNote(model.cells, "row");
+        if (full) return onNote(...full);
         const at = Math.min(cursor.row + 1, model.cells.length);
         const si = insertSeriesRow(model.cells, at);
         shiftFormulas(model.cells, { axis: "row", op: "insert", at });
@@ -2240,6 +2274,8 @@ export function mountDatasheet(
         onChange(model);
       }),
       button("+ Column", () => {
+        const full = growNote(model.cells, "col");
+        if (full) return onNote(...full);
         const at = Math.min(cursor.col + 1, model.cells[0].length);
         model.cells.forEach((r) => r.splice(at, 0, ""));
         shiftFormulas(model.cells, { axis: "col", op: "insert", at });
@@ -2259,16 +2295,7 @@ export function mountDatasheet(
         }
       }),
       button("− Column", () => {
-        if (model.cells[0].length > 2 && cursor.col > 0) {
-          const at = Math.min(cursor.col, model.cells[0].length - 1);
-          // A row whose only content was in this column is blank afterwards, and
-          // a blank row is a stack separator: that series is gone, and the owner
-          // has to hear it or the next series takes its colour and type.
-          const was = seriesRows(model.cells);
-          model.cells.forEach((r) => r.splice(at, 1));
-          shiftFormulas(model.cells, { axis: "col", op: "remove", at });
-          onStructure({ kind: "category-remove", index: at - 1 });
-          reportRowFlips(was, model.cells, onStructure);
+        if (removeColumn(model.cells, cursor.col, onStructure)) {
           render();
           onChange(model);
         }
@@ -2293,7 +2320,7 @@ export function mountDatasheet(
     // an empty line and dropping it pulls every later value onto the wrong
     // category. (A multi-column blank row arrives as "\t\t", which is why that
     // only ever bit single-column pastes.)
-    const { grid, cut } = fitBlock(parseClipboardBlock(text), ri, ci, model.cells);
+    const { grid, cut, budget } = fitBlock(parseClipboardBlock(text), ri, ci, model.cells);
     // Single cell — default behavior, unless it is a number the pane has to
     // rewrite out of the European convention. A Danish Excel's "1.234,5" copied
     // as one cell was taken over (it carries a terminator) and converted, and
@@ -2309,7 +2336,7 @@ export function mountDatasheet(
     reportRowFlips(was, model.cells, onStructure);
     render();
     onChange(model);
-    if (cut) onNote(...cutNote(grid));
+    if (cut) onNote(...(budget ? blockNote(grid) : cutNote(grid)));
     // SAID, not just done. The pane read the user's numbers in a convention it
     // inferred, and rewrote their cells to match — that is a judgement about
     // their data and it has to be visible. The count is what makes it checkable:

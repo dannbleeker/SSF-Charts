@@ -1430,7 +1430,9 @@ numbers Excel stores:
   (for example 4 series of the full 4,096 categories, or 50 series of 400); a chart can hold more than any
   pane can show. A config opened from the JSON box, a share link, a slide's tag or a template that has more
   keeps its first series and categories (the ones the chart draws) and a note says "Opened the first N series
-  and M categories of S × C".
+  and M categories of S × C". A paste that would take the sheet past it goes in as far as it fits (the cells
+  already there are never cut) and a note says "Pasted the first N rows and M columns"; **+ Row** and
+  **+ Column** at the limit add nothing and say so.
 - **Lists you write by hand** — at most **256** entries each of value lines,
   callouts, bands, waterfall "of which" groups (and the indices in each group),
   waterfall total and spacer indices, and the pie's explode and breakout
