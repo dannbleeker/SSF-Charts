@@ -6206,7 +6206,7 @@ describe("the pictures a diagnostic round sends back", () => {
  * does not know is rejected inside the draw batch. One bad word did not degrade
  * one shape; it took the batch, and with it the chart.
  */
-describe("only colour names the host actually knows reach the host", () => {
+describe("no colour name reaches the host, only #RRGGBB", () => {
   const drawWith = async (color: string) => {
     const slide = makeSlide("s1");
     installHost([slide]);
@@ -6218,8 +6218,8 @@ describe("only colour names the host actually knows reach the host", () => {
     return slide.created.map((s) => s.fillColor).filter(Boolean) as string[];
   };
 
-  it("passes a real CSS name through, because Office knows it", async () => {
-    expect(await drawWith("steelblue")).toContain("steelblue");
+  it("resolves a real CSS name to its #RRGGBB, so the host is never sent a name", async () => {
+    expect(await drawWith("steelblue")).toContain("#4682b4");
   });
 
   it("normalises a word that is not a colour instead of handing it over", async () => {

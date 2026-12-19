@@ -3,7 +3,7 @@
  */
 import { labelLines, type PolygonNode, type SceneNode, type TextNode, type WedgeNode } from "../core/scene";
 import { arrowheadBox, dashKind, polar, symbolPreset, wedgeFanChord, wedgeFanSteps } from "../core/geometry";
-import { alphaOf, isNamedColor, toHex6 } from "../core/color";
+import { alphaOf, toHex6 } from "../core/color";
 import type { NodeChange } from "../core/scene-diff";
 import { trace } from "../core/trace";
 import type { InsertOptions } from "./render-types";
@@ -217,27 +217,21 @@ const officeHex = (color: string): string => {
   // `toHex6` handles anything unrecognised already, so a non-string just needs
   // to reach it rather than die on the way.
   const raw = typeof color === "string" ? color.trim() : "";
-  // `transparent` is a NAMED colour by the test below and Office.js is not one
-  // of the things that knows it: `setSolidColor("transparent")` is rejected, and
+  // `transparent` is a colour NAME and Office.js is not one of the things
+  // that knows it: `setSolidColor("transparent")` is rejected, and
   // the shape is left with whatever fill it had. It carries alpha 0 through
   // `alphaOf`, so the concrete value here is never seen — it only has to be
   // something the host accepts.
   if (/^transparent$/i.test(raw)) return "#ffffff";
-  // A word Office actually KNOWS, not merely a word.
-  //
-  // The test used to be `/^[a-zA-Z]+$/` — any run of letters at all — on the
-  // reasoning that Office.js knows the CSS names and `toHex6` would flatten
-  // them to grey. Half of that is no longer true: this sink's `toRgb` carries
-  // the CSS table now, so a known name survives `toHex6` intact and only an
-  // UNKNOWN word becomes grey.
-  //
-  // The other half was never true. `style.palette: ["banana"]` — or a series
-  // colour of `constructor`, which the pane's own template store made reachable
-  // — is a run of letters and is not a colour, and `setSolidColor` on a name
-  // the host does not know is rejected. That rejection lands inside a draw
-  // batch, so one bad word did not degrade one shape: it took the whole batch,
-  // and with it the chart.
-  return isNamedColor(raw) ? raw : toHex6(raw);
+  // ALWAYS #RRGGBB, never a colour name. A name used to go to the host as written
+  // (`steelblue`) on the reasoning that Office.js knows the CSS names. It knows some
+  // of them, in some spellings: "RED", "grey" and "rebeccapurple" are CSS and were
+  // handed over verbatim, and a name the host does not take is rejected INSIDE the draw
+  // batch, which takes the whole chart with it. `toRgb` carries the CSS table, so the
+  // name is resolved here and the host is only ever sent a form it always accepts. A
+  // word that is no colour at all (`banana`, `constructor`) falls to the mid grey
+  // `toHex6` gives anything unreadable.
+  return toHex6(raw);
 };
 
 /**

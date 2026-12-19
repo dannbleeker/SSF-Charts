@@ -100,9 +100,10 @@ const UNREADABLE: [number, number, number] = [128, 128, 128];
 /**
  * Is this a CSS colour NAME the table knows?
  *
- * Exported for the live Office renderer, which hands named colours to the host
- * verbatim — Office knows the same names — and needs to tell a name from any
- * other bare word. Own-property only, like every lookup on this table.
+ * Exported so a caller can tell a name from any other bare word (the SVG sink's
+ * bare-hex test does). The live Office renderer no longer hands names to the
+ * host: it resolves them through `toHex6`. Own-property only, like every lookup
+ * on this table.
  */
 export function isNamedColor(color: string): boolean {
   const c = paintText(color).toLowerCase();
@@ -269,9 +270,9 @@ const hexToRgb = toRgb;
  * Any allow-listed paint → a plain 6-digit `#RRGGBB` (no alpha). The PowerPoint
  * renderers' colour sinks accept only `#RRGGBB` (or a named colour), so rgb()/
  * hsl()/3-digit/8-digit forms — all valid config — must be normalised here or
- * they mis-render (Office.js) or fall back to black (pptx). Named colours are a
- * known gap and resolve to mid grey via toRgb; the office renderer passes named
- * colours through natively instead of calling this.
+ * they mis-render (Office.js) or fall back to black (pptx). CSS colour names
+ * resolve through the table above, and the office renderer sends them as the
+ * #RRGGBB this returns rather than as the name.
  */
 export function toHex6(color: string): string {
   return rgbToHex(toRgb(color));
