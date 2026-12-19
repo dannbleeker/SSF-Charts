@@ -23,6 +23,7 @@ import { CHART_ORIGIN_TAG, CHART_PARTS_TAG, CHART_SCENE_TAG, CHART_TAG, GROUP_NA
 import { applyAltText } from "./shape-draw";
 import { bareSync, boundedSync } from "./host-deadline";
 import { ungroupedFallback } from "./ungrouped-fallback";
+import { tagPartsWithTheirOwner } from "./owner-tags";
 import { bindingShape, bindTagTarget, mintBindingId } from "./tag-binding";
 
 /** One chart's committed shapes, awaiting grouping and tagging. */
@@ -968,6 +969,8 @@ export async function groupAndTagAll(
   // this silently failed before, and the caller reports this number.
   const taggedOk = new Set<number>();
   if (taggable.length && supports("1.3")) await writeChartTags(context, run, taggable, partsJson, taggedOk);
+  // Which chart drew each part, now the anchor's id is known: see CHART_OWNER_TAG.
+  await tagPartsWithTheirOwner(context, items, tagTargets, partsJson, taggedOk);
   // Whatever the tagging sync did not resolve, ask for once more, on its own.
   //
   // Only the taggable items got `load("id,left,top")` above, and only if that

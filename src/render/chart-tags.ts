@@ -38,6 +38,22 @@ export const CHART_TAG = "POWERCHART_CONFIG";
 export const CHART_PARTS_TAG = "POWERCHART_PARTS";
 
 /**
+ * Tag key under which every PART of an ungrouped chart records which chart drew it:
+ * the id of that chart's anchor, the shape that carries its config and parts tags.
+ *
+ * The parts list is the one tag a deck we did not write can forge, because it sits
+ * on the forger's own shape and names whatever ids it likes. This one sits on the
+ * VICTIM's shapes, which a forger cannot write, and it says who drew them. Update
+ * deletes a listed part only when this tag equals the anchor id of the chart being
+ * updated (`parts-named.ts`). A Ctrl+D copy gets a new anchor id and copies every
+ * part's tag verbatim, so the copy's tags name the original and the copy deletes
+ * none of the original's parts. Written by `owner-tags.ts` after the config tag
+ * has committed and the anchor's id is known; a part without it was drawn by an
+ * older build, or its write was refused, and falls back to the older rules.
+ */
+export const CHART_OWNER_TAG = "POWERCHART_OWNER";
+
+/**
  * Tag key under which a chart records the FRAME ORIGIN it was drawn at.
  *
  * An in-place update re-renders the scene at an origin, and the only origin it

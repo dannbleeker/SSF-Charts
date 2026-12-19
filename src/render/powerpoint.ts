@@ -56,7 +56,14 @@ export {
   groupReadHasBeenRefused,
 } from "./host-run";
 export type { InsertOptions, EditTarget, UpdatedTargets, InsertPhase } from "./render-types";
-export { CHART_TAG, CHART_PARTS_TAG, CHART_ORIGIN_TAG, CHART_SCENE_TAG, DEMO_SLOT_TAG } from "./chart-tags";
+export {
+  CHART_TAG,
+  CHART_PARTS_TAG,
+  CHART_OWNER_TAG,
+  CHART_ORIGIN_TAG,
+  CHART_SCENE_TAG,
+  DEMO_SLOT_TAG,
+} from "./chart-tags";
 export {
   forgetNamedShape,
   namedShape,
