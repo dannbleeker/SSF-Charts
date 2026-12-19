@@ -547,7 +547,8 @@ count of how many of its options are currently on.
   bar), **butterfly** (`%` is the share of the row over both flanks) and
   **funnel** (`%` is the share of the first stage); area, Gantt, box plot,
   radar, heat map, tile map, cascade, waffle, treemap, sunburst, violin and
-  candlestick have no per-cell value label to rewrite and ignore it.
+  candlestick have no per-cell value label to rewrite and ignore it, and the
+  pane does not show the **Label content** control for them.
 - **Footnote / source** — every good chart cites its source; renders
   bottom-left.
 - **Explode slices** (pie/doughnut).

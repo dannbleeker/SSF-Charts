@@ -412,6 +412,62 @@ function addScaleAndLayout(G: Groups): void {
 }
 
 /**
+ * The kinds that read `decorations.labelContent` (types.ts, "READ BY"; the manual's
+ * label-content paragraph). Every other kind prints no per-cell value label that the
+ * four parts could rewrite, so the control would do nothing there and is not offered.
+ */
+export const LABEL_CONTENT_KINDS: readonly string[] = [
+  "stacked",
+  "clustered",
+  "stacked100",
+  "line",
+  "combo",
+  "mekko",
+  "pie",
+  "doughnut",
+  "scatter",
+  "bubble",
+  "waterfall",
+  "butterfly",
+  "funnel",
+];
+
+/** Label content (think-cell's label dropdown), for the kinds that read it. */
+function addLabelContent(G: Groups, d: Decor): void {
+  if (!LABEL_CONTENT_KINDS.includes(state.kind)) return;
+  // Label content (think-cell's label dropdown).
+  const lc = document.createElement("label");
+  lc.className = "wide";
+  const lcSel = document.createElement("select");
+  const lcOptions = [
+    ["", "Default"],
+    ["value", "Value"],
+    ["percent", "%"],
+    ["value,percent", "Value + %"],
+    ["series,value", "Series + value"],
+    ["category,percent", "Category + %"],
+  ];
+  // Any other stored list ("category", "series,category,value") is named as itself.
+  if (!lcOptions.some(([v]) => v === state.labelContent)) lcOptions.push([state.labelContent, state.labelContent]);
+  for (const [value, label] of lcOptions) {
+    const opt = document.createElement("option");
+    opt.value = value;
+    opt.textContent = label;
+    lcSel.appendChild(opt);
+  }
+  lcSel.value = state.labelContent;
+  lcSel.addEventListener("change", () => {
+    state.labelContent = lcSel.value;
+    // A pick replaces what the chart arrived with — including an empty list that
+    // `currentConfig` was carrying, which would otherwise come back on "Default".
+    delete d.labelContent;
+    renderPreview();
+  });
+  lc.append("Label content ", lcSel);
+  G.labels.body.appendChild(lc);
+}
+
+/**
  * Label number format and content, the footnote, the palette (with the deck
  * theme button) and the per-series swatch row.
  */
@@ -458,36 +514,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   nf.append("Labels: decimals ", nfDec, " suffix ", nfSuffix, " locale ", nfLoc);
   G.labels.body.appendChild(nf);
 
-  // Label content (think-cell's label dropdown).
-  const lc = document.createElement("label");
-  lc.className = "wide";
-  const lcSel = document.createElement("select");
-  const lcOptions = [
-    ["", "Default"],
-    ["value", "Value"],
-    ["percent", "%"],
-    ["value,percent", "Value + %"],
-    ["series,value", "Series + value"],
-    ["category,percent", "Category + %"],
-  ];
-  // Any other stored list ("category", "series,category,value") is named as itself.
-  if (!lcOptions.some(([v]) => v === state.labelContent)) lcOptions.push([state.labelContent, state.labelContent]);
-  for (const [value, label] of lcOptions) {
-    const opt = document.createElement("option");
-    opt.value = value;
-    opt.textContent = label;
-    lcSel.appendChild(opt);
-  }
-  lcSel.value = state.labelContent;
-  lcSel.addEventListener("change", () => {
-    state.labelContent = lcSel.value;
-    // A pick replaces what the chart arrived with — including an empty list that
-    // `currentConfig` was carrying, which would otherwise come back on "Default".
-    delete d.labelContent;
-    renderPreview();
-  });
-  lc.append("Label content ", lcSel);
-  G.labels.body.appendChild(lc);
+  addLabelContent(G, d);
 
   // Footnote / source line — good charts always cite their source.
   const fn = document.createElement("label");
