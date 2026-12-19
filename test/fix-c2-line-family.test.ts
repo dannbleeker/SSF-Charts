@@ -608,7 +608,7 @@ describe("r2-11, the other half: the names it draws again do not land on the tex
         expect(gutterPairs(scene)).toEqual([]);
         // The tick the name hung under is the top of the axis — the 100% the line
         // ends on. Moving the name aside must not cost the axis that number.
-        expect(ticks(scene).map((t) => t.text)).toContain("100");
+        expect(ticks(scene).map((t) => t.text)).toContain("100%");
       },
     );
   });

@@ -704,8 +704,8 @@ describe("r3-38: a sideways combo line labels the point at the plot's right edge
   };
 
   it("a horizontal Pareto keeps its cumulative 100", () => {
-    expect(labels(pareto(false))).toEqual(["50", "80", "95", "100"]);
-    expect(labels(pareto(true))).toEqual(["50", "80", "95", "100"]);
+    expect(labels(pareto(false))).toEqual(["50%", "80%", "95%", "100%"]);
+    expect(labels(pareto(true))).toEqual(["50%", "80%", "95%", "100%"]);
   });
 
   it("any line value whose label cannot stand to the right of its mark takes the left", () => {

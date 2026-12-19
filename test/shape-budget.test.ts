@@ -120,8 +120,12 @@ const BUDGET: Record<string, number> = {
  * 6388, from 6385, on 2026-12-19: the bubble axes are padded by the largest
  * bubble. Two charts moved - "Bubble — Market map" -2, "Bubble size legend +
  * quadrant matrix" +5 (more tick marks over the wider domain).
+ *
+ * 6392, from 6388, on 2026-12-19: a combo with independent line axes scales its
+ * columns from the columns alone. "Combo: independent line axes (mixed KPIs)" +4
+ * (the column axis, no longer stretched to the line's range, carries its own ticks).
  */
-const TOTAL_BUDGET = 6388;
+const TOTAL_BUDGET = 6392;
 
 function measure(): { byKind: Map<string, number>; total: number; worst: Map<string, string> } {
   const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];
