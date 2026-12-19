@@ -29,8 +29,11 @@
  * every other sweep skips them (office-js#6237: the web's date placeholder rejects any call
  * addressed to it, a tag read included, and the whole sync): their draw tag alone is read after
  * the claims sync (`readPlaceholderDraws`), in syncs of at most 200 whatever the slide holds (a
- * photo-grid slide with many placeholders is read in full, never counted as silent), and one by one
- * if that is rejected, so a refuser costs only itself. A placeholder the host WILL NOT LET US READ (the date and footer
+ * photo-grid slide with many placeholders is read in full, never counted as silent). A rejected sync
+ * is bisected to find the refusers, in at most 4 more syncs and one `BATCH_TIMEOUT_MS` for the whole
+ * read, so a refuser costs its own half of a sync and not a sync per placeholder of the deck.
+ * A HUNG read is bounded by that same deadline, not by 45 s each. A placeholder not read when the
+ * deadline or the extra syncs run out counts as holding NO nonce, like a refuser (the residual below). A placeholder the host WILL NOT LET US READ (the date and footer
  * placeholders on the web, after the one-by-one read) counts as holding no nonce: failing closed
  * would leave strays on every update of any web deck with Header & Footer. RESIDUAL: such a
  * placeholder can hold a copied nonce unseen, the same class as the cross-slide copy. A readable
@@ -262,6 +265,14 @@ async function readSlideClaims<E extends NamedEntry>(
 /** The most placeholder draw tags asked in one sync: a crowded slide is read in several syncs, never skipped. */
 const PLACEHOLDERS_PER_SYNC = 200;
 
+/** The most syncs spent finding which placeholders refuse once a read was rejected; the rest count as holding no nonce. */
+const MOST_FALLBACK_SYNCS = 4;
+
+interface PlaceholderAsk {
+  slide: SlideClaims;
+  shape: PowerPoint.Shape;
+}
+
 /**
  * Read the draw tag of every placeholder, apart from the sweep that skips them.
  *
@@ -270,41 +281,48 @@ const PLACEHOLDERS_PER_SYNC = 200;
  * add-in never tagging one proves nothing about a deck we did not write: a placeholder can hold a
  * chart's draw nonce, and a nonce another shape holds is what `sharedNonces` counts. So the tags are
  * read here, every slide's placeholders in syncs of at most `PLACEHOLDERS_PER_SYNC`: a crowded slide
- * (a photo-grid layout) is read in full and is never treated as silent. If a sync is rejected, each
- * placeholder is read in a sync of its own, so a refuser costs only itself. A placeholder the host
- * refuses even alone (#6237) holds no nonce we can see and counts as holding none (the residual is
- * in the header).
+ * (a photo-grid layout) is read in full and is never treated as silent. A rejected sync is bisected
+ * to find the refusers, in at most `MOST_FALLBACK_SYNCS` further syncs and inside ONE
+ * `BATCH_TIMEOUT_MS` for the whole read, so a refuser costs its own half of a sync and not a sync
+ * per placeholder of the deck. A placeholder the host refuses even alone (#6237), and any not yet
+ * read when the syncs or the time run out, holds no nonce we can see and counts as holding none
+ * (the residual is in the header).
  */
 async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: SlideClaims[]): Promise<void> {
-  const ask = (slide: SlideClaims, shape: PowerPoint.Shape) => {
-    const tag = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
-    tag.load("value");
-    slide.read.push(tag);
-    return { slide, tag };
-  };
-  const answered = (a: { slide: SlideClaims; tag: PowerPoint.Tag }) => a.slide.placeholderDraws.push(readDraw(a.tag));
-  const quiet = slides.filter((s) => s.placeholders.length);
-  const everyone = quiet.flatMap((slide) => slide.placeholders.map((shape) => ({ slide, shape })));
-  try {
-    for (let at = 0; at < everyone.length; at += PLACEHOLDERS_PER_SYNC) {
-      const asked = everyone.slice(at, at + PLACEHOLDERS_PER_SYNC).map((e) => ask(e.slide, e.shape));
-      await bareSync(context, BATCH_TIMEOUT_MS, "reading the draw tags of a slide's placeholders");
-      asked.forEach(answered);
+  const everyone: PlaceholderAsk[] = slides.flatMap((slide) => slide.placeholders.map((shape) => ({ slide, shape })));
+  const queue: { group: PlaceholderAsk[]; retry: boolean }[] = [];
+  for (let at = 0; at < everyone.length; at += PLACEHOLDERS_PER_SYNC)
+    queue.push({ group: everyone.slice(at, at + PLACEHOLDERS_PER_SYNC), retry: false });
+  const deadline = Date.now() + BATCH_TIMEOUT_MS;
+  let retries = 0;
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const { group, retry } = next;
+    const left = deadline - Date.now();
+    if (left <= 0 || (retry && retries >= MOST_FALLBACK_SYNCS)) {
+      // Nobody had the time or the syncs to ask: no nonce we can see.
+      for (const { slide } of group) slide.placeholderDraws.push({ state: "none" });
+      continue;
     }
-    return;
-  } catch (err) {
-    trace("update", "a placeholder would not answer a tag read — asking each on its own", { error: errorText(err) });
-  }
-  for (const slide of quiet) slide.placeholderDraws = [];
-  for (const slide of quiet) {
-    for (const shape of slide.placeholders) {
-      try {
-        const one = ask(slide, shape);
-        await bareSync(context, BATCH_TIMEOUT_MS, "reading one placeholder's draw tag");
-        answered(one);
-      } catch {
-        // Refused alone: the #6237 refuser. Holds no nonce as far as anyone can read.
-        slide.placeholderDraws.push({ state: "none" });
+    if (retry) retries++;
+    const asked = group.map(({ slide, shape }) => {
+      const tag = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
+      tag.load("value");
+      slide.read.push(tag);
+      return { slide, tag };
+    });
+    try {
+      await bareSync(context, left, "reading the draw tags of slides' placeholders");
+      for (const a of asked) a.slide.placeholderDraws.push(readDraw(a.tag));
+    } catch (err) {
+      trace("update", "a placeholder would not answer a tag read — looking for the one that will not", {
+        error: errorText(err),
+        asked: group.length,
+      });
+      if (group.length === 1)
+        group[0].slide.placeholderDraws.push({ state: "none" }); // the #6237 refuser, alone
+      else {
+        const half = Math.ceil(group.length / 2);
+        queue.push({ group: group.slice(0, half), retry: true }, { group: group.slice(half), retry: true });
       }
     }
   }
