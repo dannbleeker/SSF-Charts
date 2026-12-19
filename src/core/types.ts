@@ -584,9 +584,11 @@ export interface ChartConfig {
     cluster?: boolean;
   };
   /**
-   * Column family: collapse the long tail of series into one "Other" segment,
-   * keeping the `max` largest (by absolute total) and summing the rest. No-op
-   * when there are already `max` or fewer series. think-cell's "Move to Other".
+   * Column family: collapse the long tail of series into one "Other" segment.
+   * `max` is the most series the chart shows, "Other" included: it keeps the
+   * `max - 1` largest (by absolute total) and sums the rest into Other, so the
+   * chart never has more than `max` series. No-op when there are already `max`
+   * or fewer series. think-cell's "Move to Other".
    */
   otherBucket?: { max?: number };
   /**
@@ -668,8 +670,9 @@ export interface ChartConfig {
   };
   /**
    * Radar options. `perSpoke` normalizes each spoke to its own maximum, so
-   * spokes carrying different KPI units become comparable in shape (the shared
-   * numeric ticks are dropped in favour of per-spoke rim maxima).
+   * spokes carrying different KPI units become comparable in shape. The shared
+   * numeric ticks are dropped for unlabelled fraction rings at 25/50/75/100 %
+   * of each spoke's own maximum; the maxima themselves are not printed.
    */
   radar?: {
     perSpoke?: boolean;

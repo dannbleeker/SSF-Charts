@@ -142,7 +142,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // the sign) — so it matters most under sizeEncode and on calendar
                                       // heatmaps, neither of which draws labels. Exactly-zero gets no
                                       // mark (no sign to state). Inert on one-signed data.
-  otherBucket?: { max?: number },     // column family: collapse the long tail into one "Other" (keep max series)
+  otherBucket?: { max?: number },     // column family: collapse the long tail into one "Other" (at most max series, Other included)
   butterfly?: { split?: number },     // butterfly: series on the left flank (rest stack right)
   radar?: { perSpoke?: boolean,       // radar: normalise each spoke to its own max (mixed KPI units)
             bars?: boolean,           // radial bar chart / coxcomb: category wedges, radius = value (stacks)
@@ -318,9 +318,9 @@ the last series prominently on top — the "peer range + us" competitive
 profile. The legend collapses the peers into one "Peer range" swatch.
 
 **Other bucket** (`otherBucket.max`): for stacked/clustered/100% charts with
-many series, keep the `max` largest (by absolute total) and sum the rest into
-one trailing "Other" segment — think-cell's "Move to Other Series". No-op when
-there are already `max` or fewer series.
+many series, show at most `max` series: the `max - 1` largest (by absolute
+total) and one trailing "Other" segment that sums the rest — think-cell's "Move
+to Other Series". No-op when there are already `max` or fewer series.
 
 **Calendar heatmap** (`heatmap.calendar`): a single daily series with date
 categories (strings that read as dates — `2026-01-15`, `15.01.2026`, `Jan 2026`)
