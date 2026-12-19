@@ -1,6 +1,8 @@
 import { DEFAULT_SIZE } from "../core/chart";
 import { buildPaneScene } from "./guarded-build";
 import type { ChartConfig } from "../core/types";
+import type { Scene } from "../core/scene";
+import { SCENE_TOO_LARGE, SceneTooLargeError } from "../render/scene-limit";
 import { sceneToSvg } from "../render/svg";
 import { applyConfig } from "./apply-config";
 import { $ } from "./dom";
@@ -66,10 +68,27 @@ export function refusedShape(parsed: unknown, one: unknown): boolean {
   return false;
 }
 
+/**
+ * Build the scene a download is made from, or say why there is none and return null.
+ * A chart past the size bound used to throw out of the click handler: an uncaught exception,
+ * no note for the person. The same sentence the preview shows is shown here.
+ */
+function sceneForDownload(cfg: ChartConfig): Scene | null {
+  try {
+    return buildPaneScene(cfg);
+  } catch (err) {
+    if (err instanceof SceneTooLargeError) note(SCENE_TOO_LARGE, "err");
+    else note("Could not render: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
+    return null;
+  }
+}
+
 export function wireExportIo(): void {
   $("download").addEventListener("click", () => {
     const cfg = currentConfig();
-    const svg = sceneToSvg(buildPaneScene(cfg), { background: canvasColor(cfg) });
+    const scene = sceneForDownload(cfg);
+    if (!scene) return;
+    const svg = sceneToSvg(scene, { background: canvasColor(cfg) });
     const blob = new Blob([svg], { type: "image/svg+xml" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -88,7 +107,8 @@ export function wireExportIo(): void {
    */
   $("download-png").addEventListener("click", () => {
     const cfg = currentConfig();
-    const scene = buildPaneScene(cfg);
+    const scene = sceneForDownload(cfg);
+    if (!scene) return;
     const svg = sceneToSvg(scene, { background: canvasColor(cfg) });
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     const img = new Image();
