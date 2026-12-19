@@ -1,5 +1,6 @@
 import { buildChart, clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
 import type { ChartConfig } from "../core/types";
+import type { Scene } from "../core/scene";
 import {
   deleteShapesById,
   isStopped,
@@ -115,6 +116,66 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
   return { parsed, skipped };
 }
 
+type Parsed = { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } };
+
+/**
+ * Pin every chart to the union of their extents and build its scene.
+ *
+ * One chart whose scene cannot be built (a hostile or damaged config can throw
+ * out of `buildChart`: 100,000 nested levels in a title is a RangeError) is left
+ * out, named in `skipped`, and the union is taken again over the rest, so the
+ * others still share one scale and none carries a bound that came from a chart
+ * that was not drawn. Nothing is written here.
+ *
+ * Apply the shared scale FIRST, then build. Rasterising inside the same map
+ * would capture the pre-scale scene — an image chart would be re-inserted
+ * showing the old axis while the pane reported success.
+ */
+function rescaleCharts(all: Parsed[]): {
+  max: number;
+  rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"]; scene: Scene }[];
+  skipped: string;
+} {
+  // What the slide held before, which `followRescale` compares the pane's boxes to.
+  const was = new Map(all.map((c) => [c, c.cfg.scale]));
+  const dropped: string[] = [];
+  let live = all;
+  for (;;) {
+    // A stacked column's extent is the SUM of its series, so the union carries float noise
+    // (0.1 + 0.2 is 0.30000000000000004) that would be stored in every tag and printed in
+    // the note and the Axis-scale box. Twelve significant digits is below anything a
+    // chart can show and above the noise.
+    const tidy = (n: number) => Number(n.toPrecision(12));
+    const min = tidy(Math.min(...live.map((c) => c.extent.min)));
+    const max = tidy(Math.max(...live.map((c) => c.extent.max)));
+    const rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"]; scene: Scene }[] = [];
+    const failed: Parsed[] = [];
+    for (const c of live) {
+      c.cfg.scale = { min: min < 0 ? min : undefined, max };
+      try {
+        rescaled.push({ ...c, was: was.get(c), scene: buildChart(c.cfg) });
+      } catch {
+        failed.push(c);
+      }
+    }
+    if (!failed.length || live.length - failed.length < 1) {
+      for (const c of failed) c.cfg.scale = was.get(c);
+      const names = [...dropped, ...failed.map((c) => tagName(c.cfg))];
+      return { max, rescaled, skipped: names.length ? skippedBuild(names) : "" };
+    }
+    for (const c of failed) c.cfg.scale = was.get(c);
+    dropped.push(...failed.map((c) => tagName(c.cfg)));
+    live = live.filter((c) => !failed.includes(c));
+  }
+}
+
+function skippedBuild(names: string[]): string {
+  return t("Skipped {n} it could not draw — {which}.", {
+    n: names.length,
+    which: names.slice(0, 5).join(", ") + (names.length > 5 ? ", …" : ""),
+  });
+}
+
 /**
  * think-cell's Set Same Scale: pin every value-axis chart (in the deck, or
  * just the selected ones) to the union of their extents and re-render them.
@@ -140,7 +201,10 @@ async function runSameScale(scope: "deck" | "selection") {
     });
     return;
   }
-  const { parsed, skipped } = readChartsToRescale(charts);
+  const read = readChartsToRescale(charts);
+  const built = rescaleCharts(read.parsed);
+  const parsed = built.rescaled;
+  const skipped = [read.skipped, built.skipped].filter(Boolean).join(" ");
   if (parsed.length < 2) {
     note(
       [
@@ -155,25 +219,7 @@ async function runSameScale(scope: "deck" | "selection") {
     );
     return;
   }
-  // A stacked column's extent is the SUM of its series, so the union carries float noise
-  // (0.1 + 0.2 is 0.30000000000000004) that would be stored in every tag and printed in
-  // the note and the Axis-scale box. Twelve significant digits is below anything a
-  // chart can show and above the noise.
-  const tidy = (n: number) => Number(n.toPrecision(12));
-  const min = tidy(Math.min(...parsed.map((c) => c.extent.min)));
-  const max = tidy(Math.max(...parsed.map((c) => c.extent.max)));
-  // One request context for the whole deck, not one per chart: each chart's
-  // update costs four round-trips to PowerPoint, and awaiting them in a loop
-  // made Same Scale across 20 charts eighty of them.
-  // Apply the shared scale FIRST, then build. Rasterising inside the same map
-  // would capture the pre-scale scene — an image chart would be re-inserted
-  // showing the old axis while the pane reported success.
-  const rescaled = parsed.map((c) => {
-    // What the slide held before, which `followRescale` compares the pane's boxes to.
-    const was = c.cfg.scale;
-    c.cfg.scale = { min: min < 0 ? min : undefined, max };
-    return { ...c, was, scene: buildChart(c.cfg) };
-  });
+  const { max, rescaled } = built;
   // Rasterise every image-mode chart before opening the request context — one
   // context for the whole deck is the property doSameScale exists to protect,
   // and awaiting a canvas inside it would be both slower and unsafe.
