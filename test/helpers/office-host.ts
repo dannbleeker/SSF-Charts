@@ -1647,6 +1647,12 @@ export function makeShape(
     },
     fillType: undefined as string | undefined,
     lineFormat: {} as Record<string, unknown>,
+    /** `Shape.placeholderFormat` (PowerPointApi 1.8): only `makePlaceholder` sets what it answers. */
+    placeholderFormat: {
+      type: undefined as string | undefined,
+      containedType: null as string | null,
+      load(_props?: string) {},
+    },
     textFrame: {
       // `textRange.text` is a WRITE-THROUGH to the shape's own string, not a
       // property that happens to sit on a bag. `addTextBox` takes the string as
@@ -1657,6 +1663,7 @@ export function makeShape(
       textRange: {
         font: {} as Record<string, unknown>,
         paragraphFormat: {} as Record<string, unknown>,
+        load(_props?: string) {},
         get text(): string | undefined {
           return shape.text;
         },
@@ -2025,6 +2032,24 @@ export function makeDatePlaceholder() {
   const ph = makeShape("Placeholder", undefined, { left: 36, top: 500, width: 216, height: 29 });
   ph.refusesReAddressing = true;
   ph.name = "Date Placeholder 3";
+  return ph;
+}
+
+/**
+ * A layout placeholder as the host lists it: `type` "Placeholder", a `placeholderFormat.type`
+ * ("Title", "Body", "Content", ...), no contained shape, and the text the user has typed in it
+ * (empty for the prompt that shows on a fresh slide).
+ */
+export function makePlaceholder(
+  kind: string,
+  box: { left: number; top: number; width: number; height: number },
+  text = "",
+  name = `${kind} Placeholder`,
+) {
+  const ph = makeShape("Placeholder", undefined, box);
+  ph.name = name;
+  ph.placeholderFormat.type = kind;
+  ph.text = text;
   return ph;
 }
 

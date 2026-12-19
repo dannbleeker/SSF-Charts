@@ -7,6 +7,7 @@ import type { Rect } from "../core/placement";
 import { SELECTION_TIMEOUT_MS } from "./host-timing";
 import { type EditTarget, targetRef } from "./render-types";
 import { boundedRun } from "./host-deadline";
+import { emptyBodyPlaceholders } from "./free-placeholders";
 import { CHART_TAG, chartTagsOf, configTagValue, isPlaceholderShape, originOf, partIdsOf } from "./chart-tags";
 import { getTargetSlide } from "./deck-slides";
 
@@ -288,6 +289,9 @@ export async function listChartsInSelection(): Promise<{ configJson: string; tar
  *
  * "No shapes here" and "I could not look" have to reach the caller as different
  * answers, because only the second one means "do not trust the geometry".
+ *
+ * An empty body or content placeholder comes back with `fillable: true`: the caller keeps it out of
+ * the obstacles and may put the chart in it (see `emptyBodyPlaceholders`).
  */
 export async function getSlideShapeBounds(slideId?: string): Promise<Rect[] | null> {
   try {
@@ -298,12 +302,19 @@ export async function getSlideShapeBounds(slideId?: string): Promise<Rect[] | nu
       "reading what is already on the slide",
       async (context) => {
         const slide = getTargetSlide(context, slideId);
-        slide.shapes.load("items/left,items/top,items/width,items/height");
+        slide.shapes.load("items/left,items/top,items/width,items/height,items/type,items/name");
         await context.sync();
         const items = loadedItems(slide.shapes);
         if (!items) return null;
+        const free = await emptyBodyPlaceholders(context, items);
         return items
-          .map((s) => ({ left: s.left, top: s.top, width: s.width, height: s.height }))
+          .map((s) => ({
+            left: s.left,
+            top: s.top,
+            width: s.width,
+            height: s.height,
+            ...(free.has(s) ? { fillable: true } : {}),
+          }))
           .filter((r) => [r.left, r.top, r.width, r.height].every((n) => typeof n === "number" && Number.isFinite(n)));
       },
       SELECTION_TIMEOUT_MS,

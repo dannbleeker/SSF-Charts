@@ -19,6 +19,12 @@ export interface Rect {
   top: number;
   width: number;
   height: number;
+  /**
+   * An EMPTY body or content placeholder: space a chart is meant to fill, not something to avoid.
+   * Set by the host read (`getSlideShapeBounds`) and acted on by the caller, which keeps these
+   * out of `occupied`; `placeChart` itself treats every rect it is given as an obstacle.
+   */
+  fillable?: boolean;
 }
 
 /**
@@ -80,7 +86,7 @@ export interface Placement {
   moved: "none" | "beside" | "below" | "cascade";
 }
 
-const overlaps = (a: Rect, b: Rect): boolean =>
+export const overlaps = (a: Rect, b: Rect): boolean =>
   a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
 
 /** Slide the chart along one axis until it clears everything, or give up. */

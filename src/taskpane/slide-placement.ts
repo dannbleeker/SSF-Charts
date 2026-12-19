@@ -1,5 +1,5 @@
 import { clampDim, DEFAULT_SIZE } from "../core/chart";
-import { placeChart, type Placement } from "../core/placement";
+import { overlaps, placeChart, type Placement, type Rect } from "../core/placement";
 import type { ChartConfig } from "../core/types";
 import { getSlideShapeBounds, slideSize } from "../render/powerpoint";
 
@@ -37,6 +37,10 @@ export interface Placed {
  * on top of each other" looked like. The cascade survives as the last resort, for
  * a slide with room in neither direction.
  *
+ * An EMPTY body or content placeholder is not an obstacle: the chart fills it (a fresh "Title and
+ * Content" slide), unless something already sits over it. An empty title still is one. Elements
+ * come through here too, with `fill: false`: only their position is taken.
+ *
  * The slide's real size, not an assumed one: whether a second chart can sit
  * beside the first is entirely a question about the width, and a 4:3 deck is
  * 240pt narrower than the 16:9 this used to take for granted.
@@ -61,17 +65,37 @@ export interface Placed {
  * from the read this already made. `null` means the host would not say.
  */
 export async function placeOnCurrentSlide(
-  cfg: ChartConfig,
-): Promise<{ at: Placed; occupied: Awaited<ReturnType<typeof getSlideShapeBounds>> }> {
+  cfg: Pick<ChartConfig, "width" | "height">,
+  opts: { origin?: { left: number; top: number }; fill?: boolean } = {},
+): Promise<{ at: Placed; occupied: Rect[] | null }> {
+  const origin = opts.origin ?? INSERT_ORIGIN;
   const size = {
     width: clampDim(cfg.width, DEFAULT_SIZE.width),
     height: clampDim(cfg.height, DEFAULT_SIZE.height),
   };
-  const occupied = await getSlideShapeBounds();
-  const cascade = { left: INSERT_ORIGIN.left + insertOffset, top: INSERT_ORIGIN.top + insertOffset };
-  const at: Placed = occupied
-    ? placeChart(occupied, size, INSERT_ORIGIN, cascade, await slideSize())
-    : { ...cascade, ...size, shrunk: false, moved: "cascade" };
+  const read = await getSlideShapeBounds();
+  // AN EMPTY BODY PLACEHOLDER IS SPACE, NOT AN OBSTACLE. Counted as occupied, the stock "Title and
+  // Content" slide left no room beside or below anything and every chart cascaded onto the title.
+  // An empty TITLE is still an obstacle (the host read does not mark it `fillable`).
+  const occupied = read && read.filter((r) => !r.fillable);
+  const slot = opts.fill === false ? undefined : fillableSlot(read, occupied);
+  const cascade = { left: origin.left + insertOffset, top: origin.top + insertOffset };
+  let at: Placed;
+  if (slot) at = { left: slot.left, top: slot.top, width: slot.width, height: slot.height };
+  else if (occupied) at = placeChart(occupied, size, origin, cascade, await slideSize());
+  else at = { ...cascade, ...size, shrunk: false, moved: "cascade" };
   insertOffset = (insertOffset + 14) % 84;
   return { at, occupied };
+}
+
+/**
+ * The empty body placeholder a chart fills, if the slide has one nothing sits on: the first in
+ * reading order. A chart already inserted over it makes it taken, so a second insert is placed
+ * beside or below the first instead of on the same spot.
+ */
+function fillableSlot(read: Rect[] | null, occupied: Rect[] | null): Rect | undefined {
+  if (!read || !occupied) return undefined;
+  return read
+    .filter((r) => r.fillable && r.width > 40 && r.height > 40 && !occupied.some((o) => overlaps(r, o)))
+    .sort((a, b) => a.top - b.top || a.left - b.left)[0];
 }

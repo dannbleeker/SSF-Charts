@@ -74,10 +74,17 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    into one of those single-line boxes shows each as `↵`.
 3. Adjust options; the preview updates live.
 4. **Insert into slide.** If a placeholder or shape is selected, the chart
-   fills its bounds. Otherwise it is placed clear of whatever is already on the
-   slide — **beside** it or **below** it, whichever leaves the bigger chart,
-   scaled down to fit the space left if it will not go at full size. The pane
-   says which it did.
+   fills its bounds. On a slide with an **empty body or content placeholder**
+   (a fresh "Title and Content" slide) and nothing selected, the chart fills
+   that placeholder; an empty title placeholder is left alone, and a placeholder
+   with text, a table or a picture in it counts as occupied. Otherwise it is
+   placed clear of whatever is already on the slide — **beside** it or
+   **below** it, whichever leaves the bigger chart, scaled down to fit the
+   space left if it will not go at full size. The pane says which it did.
+   Elements (Harvey ball, checkbox, process flow, KPI tile, table) are placed
+   the same way, so two inserts never land on exactly the same spot; they keep
+   their own size and are never poured into a placeholder. If PowerPoint will
+   not say what a placeholder holds, it counts as occupied, as before.
 
    Beside usually wins on a 16:9 deck and usually loses on 4:3, and the
    difference is bigger than it sounds: a second default 480×300 chart gets a

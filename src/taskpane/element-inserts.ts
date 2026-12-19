@@ -7,6 +7,7 @@ import { pictureForUndrawableMarks } from "./chart-picture";
 import { $ } from "./dom";
 import { checkScene, flowScene, harveyScene, kpiScene } from "./elements-ui";
 import { tableCells } from "./pane-state";
+import { placeOnCurrentSlide } from "./slide-placement";
 import { note } from "./status";
 
 /**
@@ -15,7 +16,10 @@ import { note } from "./status";
  * note, the Stop button and a verdict like every other host action.
  */
 
-/** Elements insert at a small default offset (they're compact shapes). */
+/** Where an element starts on a slide before anything on it moves it (they're compact shapes). */
+const ELEMENT_ORIGIN = { left: 120, top: 160 };
+
+/** The Elements tab's insert buttons, each placed like a chart. */
 export function wireElementInserts(guard: Guard): void {
   for (const [id, scene, what] of [
     ["harvey-insert", harveyScene, "Harvey ball"],
@@ -58,9 +62,16 @@ export function wireElementInserts(guard: Guard): void {
          * silence.
          */
         const undrawable = await pictureForUndrawableMarks(built);
+        /**
+         * THROUGH THE SAME PLACEMENT AS A CHART — beside, below, or the cascade — and not a fixed
+         * point. Two inserts at one fixed point landed exactly on each other. Only the POSITION is
+         * taken: an element cannot be rescaled after it is built, and it is never poured into an
+         * empty body placeholder (a Harvey ball is not a chart).
+         */
+        const { at } = await placeOnCurrentSlide(built, { origin: ELEMENT_ORIGIN, fill: false });
         await insertSceneIntoSlide(
           built,
-          { left: 120, top: 160, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
+          { left: at.left, top: at.top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
           phaseNote,
         );
         // AFTER the insert, like every other warning here: the insert's first
