@@ -9,7 +9,7 @@ import { sheetToData, transposeSheet } from "../taskpane/datasheet";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { cellText, dropLeading, keepVisible, leadingBlank, readEuropeanText, trimBlankEdges } from "./cell-text";
 import { isDate1904 } from "./serial-dates";
-import { readSized, readUnsized, type Grids, type Reading } from "./selection-window";
+import { BLANK, leadEdge, readSized, readUnsized, type Grids, type Reading } from "./selection-window";
 
 /* global Excel, Office */
 
@@ -162,20 +162,22 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
       ? { rows: size.rows, cols: size.cols, readRows, readCols, used: usedRange }
       : undefined;
 
-  const values = cut.values as unknown[][];
-  const kept = keepVisible(values, cut.keepRow, cut.keepCol);
-  if (!kept.length || !kept[0]?.length) {
+  // What is visible of the window, less the blank rows before the data and with one blank column
+  // standing for the blank columns before it (see `leadEdge`): the cells before them were not built.
+  const [rows, cols] = [cut.keepRow.filter(Boolean).length, cut.keepCol.filter(Boolean).length];
+  if (!rows || !cols) {
     throw new Error(`Every row or column in ${address} is hidden or filtered out, so there is nothing to chart.`);
   }
+  const kept = shownGrid(cut, cut.values as unknown[][], BLANK.values) as unknown[][];
   if (reading.stopped && leadingBlank(kept).rows === kept.length) {
     throw new Error(
-      `Stopped reading early: the ${kept.length} rows by ${kept[0].length} columns read from ${address} are blank and the hidden or blank cells that follow were too many to read in one go. Select just the cells that hold the data.`,
+      `Stopped reading early: the ${rows} rows by ${cols} columns read from ${address} are blank and the hidden or blank cells that follow were too many to read in one go. Select just the cells that hold the data.`,
     );
   }
   return {
     values: kept,
-    numberFormat: cut.numberFormat && keepVisible(cut.numberFormat, cut.keepRow, cut.keepCol),
-    text: cut.text && keepVisible(cut.text, cut.keepRow, cut.keepCol),
+    numberFormat: shownGrid(cut, cut.numberFormat, BLANK.numberFormat),
+    text: shownGrid(cut, cut.text, BLANK.text),
     address,
     date1904: isDate1904(jan2000?.value),
     hiddenRows: cut.keepRow.filter((k) => !k).length,
@@ -184,6 +186,12 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     clip,
     stopped: reading.stopped,
   };
+}
+
+/** The visible cells of the held grid, with a blank column in front when visible columns lie before it. */
+function shownGrid(g: Grids, grid: unknown[][] | undefined, blank: unknown): unknown[][] | undefined {
+  const held = grid && keepVisible(grid, g.keepRow.slice(g.ro), g.keepCol.slice(g.co));
+  return held && g.keepCol.slice(0, g.co).some(Boolean) ? held.map((row) => [blank, ...row]) : held;
 }
 
 /** A sheet's rows and columns: a selection of whole columns or whole rows reaches them. */
@@ -231,14 +239,17 @@ function span(keep: boolean[], n: number): number {
  * widening in `readSelection` can overshoot, and the rest must not reach the engine or the note.
  */
 function cutWindow(g: Grids, rowNeed: number, colNeed: number): Grids {
-  const edge = leadingBlank(keepVisible(g.values ?? [], g.keepRow, g.keepCol));
+  const edge = leadEdge(g.values ?? [], g.keepRow, g.keepCol, g.ro, g.co);
   const rows = span(g.keepRow, rowNeed + edge.rows);
   const cols = span(g.keepCol, colNeed + edge.cols);
-  const cutGrid = (grid?: unknown[][]) => grid?.slice(0, rows).map((row) => row.slice(0, cols));
+  const cutGrid = (grid?: unknown[][]) =>
+    grid?.slice(0, Math.max(0, rows - g.ro)).map((row) => row.slice(0, Math.max(0, cols - g.co)));
   return {
     values: cutGrid(g.values ?? []) ?? [],
     numberFormat: cutGrid(g.numberFormat),
     text: cutGrid(g.text),
+    ro: g.ro,
+    co: g.co,
     keepRow: g.keepRow.slice(0, rows),
     keepCol: g.keepCol.slice(0, cols),
   };

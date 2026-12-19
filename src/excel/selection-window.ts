@@ -21,6 +21,9 @@
  * the next step would pass the cap, the selection's used range is asked for ONCE (it says where the
  * data starts and ends), and if the data starts away from the corner the window grows toward it and
  * only the part of each strip inside it is read: the rest is blank by definition and is filled in.
+ * The blank in front of the box is not built at all: the grids start at the box's row and column
+ * (`ro`, `co` of `Grids`), so a small table far from the corner costs what it holds, and the cells
+ * held stay within the same cap as the cells read.
  * A selection whose data starts at the corner is read as it was, and so is a host that cannot say.
  *
  * Where the cap, or the length of
@@ -42,11 +45,43 @@ const ROUND_MAX = 65536;
 
 /** One window of cells as the host handed it over, with which of its rows and columns are visible. */
 export interface Grids {
+  /** The cells of the window from row `ro` and column `co` on: what lies before them is blank and is not held. */
   values: unknown[][] | null;
   numberFormat?: unknown[][];
   text?: unknown[][];
+  ro: number;
+  co: number;
   keepRow: boolean[];
   keepCol: boolean[];
+}
+
+/** What a cell that was not read holds, in each of the three grids. */
+export const BLANK = { values: "", numberFormat: "General", text: "" } as const;
+
+const countTrue = (k: boolean[], n = k.length) => k.slice(0, n).filter(Boolean).length;
+
+/**
+ * HOW MUCH OF THE WINDOW'S LEADING EDGE IS BLANK, from the cells held (which start at row `ro`, column
+ * `co`; everything before is blank and not held). The same answer `leadingBlank` gives the whole window:
+ * the visible rows before `ro` are all blank rows, and the visible columns before `co` are blank
+ * columns, of which one stands in for them (a blank column in front of a headed data column is kept as
+ * the series-name column, however many there are) and the rest are added back.
+ */
+export function leadEdge(values: unknown[][], keepRow: boolean[], keepCol: boolean[], ro: number, co: number) {
+  const [lr, lc] = [countTrue(keepRow, ro), countTrue(keepCol, co)];
+  const held = keepVisible(values, keepRow.slice(ro), keepCol.slice(co));
+  const shown = lc ? held.map((row) => [BLANK.values, ...row]) : held;
+  const edge = leadingBlank(shown);
+  const blank = edge.rows === held.length;
+  return {
+    rows: lr + edge.rows,
+    cols: edge.cols + (lc > 1 && !blank ? lc - 1 : 0),
+    blank,
+    /** The visible rows and columns of the window, and the held cells with one blank column for the lead. */
+    shownRows: lr + held.length,
+    shownCols: lr + held.length ? countTrue(keepCol) : 0,
+    shown,
+  };
 }
 
 /** What reading a selection produced. `stopped` is true when the window could not reach what the chart holds. */
@@ -263,6 +298,9 @@ interface State {
   rs: Scan;
   cs: Scan;
   cells?: Cells;
+  /** The cells held start at this row and column of the window: the blank before the data's box is not built. */
+  ro: number;
+  co: number;
   /** The window read so far, and the cells asked for to read it. */
   wr: number;
   wc: number;
@@ -301,13 +339,15 @@ interface Strip {
  * it meets the data's box. What the box leaves out is blank, and is filled in rather than read.
  */
 function strip(st: State, r0: number, c0: number, rows: number, cols: number): Strip {
+  // Only what is at or past the held origin is built: the blank before the data's box never is.
+  const [h0, g0] = [Math.max(r0, st.ro), Math.max(c0, st.co)];
+  const [hr, hc] = [Math.max(0, r0 + rows - h0), Math.max(0, c0 + cols - g0)];
   const b = st.box;
-  if (!b) return { rows, cols, rect: rect(st.range, st.size, r0, c0, rows, cols), dr: 0, dc: 0, asked: rows * cols };
-  const [a0, a1] = [Math.max(r0, b.r0), Math.min(r0 + rows, b.r1)];
-  const [x0, x1] = [Math.max(c0, b.c0), Math.min(c0 + cols, b.c1)];
-  if (a0 >= a1 || x0 >= x1) return { rows, cols, dr: 0, dc: 0, asked: 0 };
+  const [a0, a1] = b ? [Math.max(h0, b.r0), Math.min(h0 + hr, b.r1)] : [h0, h0 + hr];
+  const [x0, x1] = b ? [Math.max(g0, b.c0), Math.min(g0 + hc, b.c1)] : [g0, g0 + hc];
+  if (a0 >= a1 || x0 >= x1) return { rows: hr, cols: hc, dr: 0, dc: 0, asked: 0 };
   const part = rect(st.range, st.size, a0, x0, a1 - a0, x1 - x0);
-  return { rows, cols, rect: part, dr: a0 - r0, dc: x0 - c0, asked: (a1 - a0) * (x1 - x0) };
+  return { rows: hr, cols: hc, rect: part, dr: a0 - h0, dc: x0 - g0, asked: (a1 - a0) * (x1 - x0) };
 }
 
 /** A strip's cells: what the host gave for its asked part, set among the blanks of the rest. */
@@ -319,7 +359,11 @@ function filled(s: Strip, got: Cells | undefined): Cells {
     return got && !got[k] ? undefined : grid;
   };
   if (got?.values == null && s.rect) return { values: null };
-  return { values: put("values", "") ?? [], numberFormat: put("numberFormat", "General"), text: put("text", "") };
+  return {
+    values: put("values", BLANK.values) ?? [],
+    numberFormat: put("numberFormat", BLANK.numberFormat),
+    text: put("text", BLANK.text),
+  };
 }
 
 /** Read the window out to `nr` x `nc`: the strip to the right of what is read, then the strip below. Null when the host hands over no cells. */
@@ -346,16 +390,15 @@ async function readTo(st: State, nr: number, nc: number): Promise<boolean> {
 function wanted(st: State): { r: number; c: number } {
   const lead = st.box ?? { r0: 0, c0: 0 };
   if (!st.cells) return { r: st.rowNeed + lead.r0, c: st.colNeed + lead.c0 };
-  const kept = keepVisible(st.cells.values ?? [], st.rs.flags.slice(0, st.wr), st.cs.flags.slice(0, st.wc));
-  const edge = leadingBlank(kept);
-  st.blank = !kept.length || edge.rows === kept.length;
+  const edge = leadEdge(st.cells.values ?? [], st.rs.flags.slice(0, st.wr), st.cs.flags.slice(0, st.wc), st.ro, st.co);
+  st.blank = edge.blank;
   if (!st.blank) return { r: st.rowNeed + edge.rows, c: st.colNeed + edge.cols };
   // A window with nothing in it says nothing about where the data starts: where the data's box says it
   // starts, or else ask for as much again.
   if (st.box) return { r: st.rowNeed + st.box.r0, c: st.colNeed + st.box.c0 };
-  const keptCols = kept[0]?.length ?? 0;
+  const [keptRows, keptCols] = [edge.shownRows, edge.shownCols];
   return {
-    r: Math.max(kept.length * 2, kept.length + st.rowNeed),
+    r: Math.max(keptRows * 2, keptRows + st.rowNeed),
     c: Math.max(keptCols * 2, keptCols + st.colNeed),
   };
 }
@@ -394,9 +437,24 @@ async function learnBox(st: State): Promise<boolean> {
       : found;
   if (found !== "blank" && box.r0 === 0 && box.c0 === 0) return false;
   st.box = box;
+  holdFrom(st, box.r0, box.c0);
   st.rs.size = Math.min(st.rs.size, box.r1);
   st.cs.size = Math.min(st.cs.size, box.c1);
   return true;
+}
+
+/** From here on only the cells at or past (r0, c0) are held; what was read before them was blank. */
+function holdFrom(st: State, r0: number, c0: number): void {
+  const [dr, dc] = [Math.min(r0, st.wr), Math.min(c0, st.wc)];
+  if (st.cells) {
+    const cut = (g?: unknown[][]) => g?.slice(dr).map((row) => row.slice(dc));
+    st.cells = {
+      values: cut(st.cells.values ?? []) ?? [],
+      numberFormat: cut(st.cells.numberFormat),
+      text: cut(st.cells.text),
+    };
+  }
+  [st.ro, st.co] = [r0, c0];
 }
 
 /** Whether to ask where the data lies: once, when the window could grow and is blank or past the cap. */
@@ -430,6 +488,8 @@ export async function readSized(
     cap,
     rs,
     cs,
+    ro: 0,
+    co: 0,
     wr: 0,
     wc: 0,
     requested: 0,
@@ -444,7 +504,7 @@ export async function readSized(
     // reading the cells would only find that out at the price of the whole window.
     if (!rs.visible || !cs.visible) {
       const gaveUp = (!rs.visible && !re.complete) || (!cs.visible && !ce.complete);
-      return { grids: view({ values: [] }, rs, cs, 0, 0), stopped: gaveUp, cells: st.requested };
+      return { grids: view({ values: [] }, st, 0, 0), stopped: gaveUp, cells: st.requested };
     }
     // What the window must hold, and no more than the data's box reaches once that is known.
     const tr = Math.max(st.wr, st.box ? Math.min(re.n, st.box.r1) : re.n);
@@ -466,12 +526,12 @@ export async function readSized(
     if (!(await readTo(st, nr, nc))) return null;
     ({ r: needR, c: needC } = wanted(st));
   }
-  return { grids: view(st.cells ?? { values: [] }, rs, cs, st.wr, st.wc), stopped, cells: st.requested };
+  return { grids: view(st.cells ?? { values: [] }, st, st.wr, st.wc), stopped, cells: st.requested };
 }
 
 /** The window's cells with the visibility of the rows and columns it covers. */
-function view(cells: Cells, rs: Scan, cs: Scan, wr: number, wc: number): Grids {
-  return { ...cells, keepRow: rs.flags.slice(0, wr), keepCol: cs.flags.slice(0, wc) };
+function view(cells: Cells, st: State, wr: number, wc: number): Grids {
+  return { ...cells, ro: st.ro, co: st.co, keepRow: st.rs.flags.slice(0, wr), keepCol: st.cs.flags.slice(0, wc) };
 }
 
 /** A host that reports no size: the range is read whole, and visibility asked of what came back. */
@@ -493,5 +553,5 @@ export async function readUnsized(
     ],
     modern,
   );
-  return { grids: { ...cells, keepRow, keepCol }, stopped: false, cells: rows * cols };
+  return { grids: { ...cells, ro: 0, co: 0, keepRow, keepCol }, stopped: false, cells: rows * cols };
 }
