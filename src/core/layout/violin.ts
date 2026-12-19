@@ -8,6 +8,8 @@ import { thinOutline } from "../geometry";
 import { chromeNodes, computeFrame, valueScale, type Frame } from "./frame";
 import type { LayoutResult } from "./column";
 
+const M = 40;
+
 const quantile = (sorted: number[], p: number): number => {
   /* v8 ignore next -- defensive: every caller guards samples.length >= 2 first */
   if (!sorted.length) return 0;
@@ -16,6 +18,55 @@ const quantile = (sorted: number[], p: number): number => {
   const hi = Math.ceil(idx);
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
 };
+
+/**
+ * The density curve of one category's observations on a fixed M+1 grid across
+ * its own support (clamped to the axis), plus the tallest density for scaling.
+ * `null` when the window collapses (see the guards below).
+ */
+function kdeLevels(
+  samples: number[],
+  sorted: number[],
+  vmin: number,
+  vmax: number,
+): { levels: { y: number; d: number }[]; maxD: number } | null {
+  const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
+  const sd = Math.sqrt(samples.reduce((a, b) => a + (b - mean) ** 2, 0) / samples.length);
+  // Silverman's rule-of-thumb bandwidth. A category whose observations are all
+  // equal has sd 0, and the axis floor below is then the whole bandwidth — a
+  // spike a sixtieth of the axis tall, whatever the unit. There was a fallback
+  // here, `|| 1`, in DATA UNITS: it set the bandwidth to ~0.8 for any constant
+  // category, which covers the whole axis once that spans a few units or less, so
+  // a category with zero spread was drawn as a rectangle across the full plot —
+  // the widest-looking distribution on the chart (y 8..282 on a 0.40-0.60 axis,
+  // against 140..150 for the same data x100).
+  const h = Math.max((vmax - vmin) / 60, 1.06 * sd * Math.pow(samples.length, -0.2));
+  const lo = sorted[0];
+  const hi = sorted[sorted.length - 1];
+
+  // Evaluate the KDE across THIS category's own support (clamped to the axis).
+  // Sampling the chart-wide range and skipping points outside the category
+  // silently dropped any category whose spread was small relative to the whole
+  // range — fewer than 2 of the M+1 grid points landed in it, so it rendered
+  // no violin and no median tick at all despite having valid observations.
+  const gLo = Math.max(vmin, lo - h);
+  const gHi = Math.min(vmax, hi + h);
+  /* v8 ignore next -- unreachable: valueScale guarantees vmax > vmin and h > 0, so the window never collapses */
+  if (!(gHi > gLo)) return null;
+  const levels: { y: number; d: number }[] = [];
+  let maxD = 0;
+  for (let k = 0; k <= M; k++) {
+    const y = gLo + ((gHi - gLo) * k) / M;
+    let d = 0;
+    for (const s of samples) d += Math.exp(-0.5 * ((y - s) / h) ** 2);
+    d /= samples.length * h * Math.sqrt(2 * Math.PI);
+    levels.push({ y, d });
+    if (d > maxD) maxD = d;
+  }
+  /* v8 ignore next -- unreachable: the loop always fills M+1 levels and a Gaussian KDE sum is > 0 */
+  if (levels.length < 2 || maxD <= 0) return null;
+  return { levels, maxD };
+}
 
 /**
  * Violin chart: a mirrored kernel-density shape per category, from raw samples
@@ -59,47 +110,14 @@ export function layoutViolin(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   const nodes: SceneNode[] = chromeNodes(cfg, style, { ...decor, seriesLabels: false }, frame, centers, scale);
   const vmin = scale.min;
   const vmax = scale.max;
-  const M = 40;
 
   data.categories.forEach((_, c) => {
     const samples = samplesOf(c);
     if (samples.length < 2) return;
     const sorted = samples.slice().sort((a, b) => a - b);
-    const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
-    const sd = Math.sqrt(samples.reduce((a, b) => a + (b - mean) ** 2, 0) / samples.length);
-    // Silverman's rule-of-thumb bandwidth. A category whose observations are all
-    // equal has sd 0, and the axis floor below is then the whole bandwidth — a
-    // spike a sixtieth of the axis tall, whatever the unit. There was a fallback
-    // here, `|| 1`, in DATA UNITS: it set the bandwidth to ~0.8 for any constant
-    // category, which covers the whole axis once that spans a few units or less, so
-    // a category with zero spread was drawn as a rectangle across the full plot —
-    // the widest-looking distribution on the chart (y 8..282 on a 0.40-0.60 axis,
-    // against 140..150 for the same data x100).
-    const h = Math.max((vmax - vmin) / 60, 1.06 * sd * Math.pow(samples.length, -0.2));
-    const lo = sorted[0];
-    const hi = sorted[sorted.length - 1];
-
-    // Evaluate the KDE across THIS category's own support (clamped to the axis).
-    // Sampling the chart-wide range and skipping points outside the category
-    // silently dropped any category whose spread was small relative to the whole
-    // range — fewer than 2 of the M+1 grid points landed in it, so it rendered
-    // no violin and no median tick at all despite having valid observations.
-    const gLo = Math.max(vmin, lo - h);
-    const gHi = Math.min(vmax, hi + h);
-    /* v8 ignore next -- unreachable: valueScale guarantees vmax > vmin and h > 0, so the window never collapses */
-    if (!(gHi > gLo)) return;
-    const levels: { y: number; d: number }[] = [];
-    let maxD = 0;
-    for (let k = 0; k <= M; k++) {
-      const y = gLo + ((gHi - gLo) * k) / M;
-      let d = 0;
-      for (const s of samples) d += Math.exp(-0.5 * ((y - s) / h) ** 2);
-      d /= samples.length * h * Math.sqrt(2 * Math.PI);
-      levels.push({ y, d });
-      if (d > maxD) maxD = d;
-    }
-    /* v8 ignore next -- unreachable: the loop always fills M+1 levels and a Gaussian KDE sum is > 0 */
-    if (levels.length < 2 || maxD <= 0) return;
+    const kde = kdeLevels(samples, sorted, vmin, vmax);
+    if (!kde) return;
+    const { levels, maxD } = kde;
 
     const cxc = centers[c];
     const points: { x: number; y: number }[] = [];

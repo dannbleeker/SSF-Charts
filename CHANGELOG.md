@@ -27,6 +27,11 @@ before it was touched and carries a test that fails without it;
 
 ### Fixed
 
+- The **CAGR arrow** counts its periods between the categories as authored, so
+  a category sort or Pareto ranking no longer changes the rate it prints. Its
+  caption is also as wide as its text, so a point label on a combo line is moved
+  clear of it instead of being drawn across its last characters.
+
 - A slide with a **date, footer or slide-number placeholder** no longer hides its
   charts from Same scale and the deck scan, and copying a chart on such a slide
   no longer lets an edit to the copy rewrite the original. Selecting everything

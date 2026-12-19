@@ -458,8 +458,10 @@ count of how many of its options are currently on.
   shorter span, counts the categories between the two ends. A label such as
   "1500" is not a year, and a rate that is not a finite number prints "CAGR
   n/a". The arrow reads from the earlier category to the later whichever way
-  *from* and *to* were set, and a category sort moves where it stands, not what
-  it says (the difference arrow keeps the direction you set, sorted or not).
+  *from* and *to* were set, and a category sort (or a Pareto ranking) moves where
+  it stands, not what it says: the number of periods is counted between the
+  categories as you authored them, so sorting by value never changes a growth
+  rate (the difference arrow keeps the direction you set, sorted or not).
 - **Value line**: at the mean (drawn as "Ø") and/or fixed values. The mean is
   of the categories that have data: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or

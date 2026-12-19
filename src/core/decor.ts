@@ -295,7 +295,13 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     const capFits = (f: number) => Math.min(y1, y2) - f * 1.25 >= titleInkBottom;
     let cf = fs;
     while (cf > MIN_LABEL_FS && !capFits(cf)) cf -= 0.5;
-    const capW0 = Math.min(90, cfg.width);
+    // The box is 90pt at least, but never narrower than its own text. A caption
+    // wider than its box (`+20.2% p.a.` at 18pt bold is ~99pt) spilled out of it
+    // on both sides, where `resolveLabelCollisions` measures `min(box, text)` and
+    // so could not see the spill: it left a combo's point label standing on the
+    // caption's last glyphs. Sized to the text, the pass sees the whole caption and
+    // moves the combo label (the later rank) clear of it.
+    const capW0 = Math.min(cfg.width, Math.max(90, Math.ceil(textWidth(capText, fs, true))));
     const capX0 = Math.max(0, Math.min((x1 + x2) / 2 - capW0 / 2, cfg.width - capW0));
     // A caption sitting entirely to the RIGHT of the title's ink cannot collide
     // with it however tall it is, so it keeps its full size.
