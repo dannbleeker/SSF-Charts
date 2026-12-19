@@ -503,7 +503,9 @@ count of how many of its options are currently on.
   reading (`0,5`, `1.25`, `1.234,5`) is read the same in any locale.
   A locale that groups other than by threes is read in its own grouping: with *Labels*
   set to en-IN or hi-IN, `1,00,000` is one lakh (100000), where in any other locale it is
-  refused as not a number.
+  refused as not a number. That reading applies to the Axis scale and Axis break boxes only: in the
+  Value line box a comma still separates entries (a lakh `1,00,000` is three lines, at 1, 0 and 0), so type
+  `100000`, or separate the entries with semicolons, to mean one line at a lakh.
 - **Unit label** (`valueAxisTitle`) — a *short* unit at the top of the value
   axis: "€m", "%", "$m (log)". It shares the narrow band above the plot with
   the chart title and the topmost tick, so it is drawn at no more than 40% of
