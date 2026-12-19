@@ -17,16 +17,23 @@
  *                          an Update will leave the old shapes.
  *   `unlistedOldShapes`    at Update, how many other shapes an ungrouped chart with no list had,
  *                          which the redraw could not name and so left, to be said by the pane.
+ *
+ * THE COUNT IS BUILT FROM A TAG, so it is bounded. The anchor's config is deck content: a hostile one
+ * asked for 145,676 shapes (past `MAX_PART_IDS`) and cost 1.1 s of CPU for a number nothing on the slide
+ * backed. A config whose grid estimates past `LEFT_BEHIND_ESTIMATE_LIMIT` nodes is not built, and one that
+ * builds past `MAX_PART_IDS` is not believed: either way the answer is "unknown", which the pane says as
+ * "the old chart's other shapes could not be identified and were left" with no number.
  */
+import { estimateNodeCount } from "../core/node-estimate";
 import { estimateOfficeShapes } from "../core/scene";
 import { trace } from "../core/trace";
-import { CHART_PARTS_TAG } from "./chart-tags";
+import { CHART_PARTS_TAG, MAX_PART_IDS } from "./chart-tags";
 import { boundedSync } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { supports } from "./host-support";
 import { loadedValue } from "./office-proxy-read";
 import type { EditTarget } from "./render-types";
-import { buildStoredScene } from "./scene-limit";
+import { buildStoredScene, SceneTooLargeError } from "./scene-limit";
 import type { ChartConfig } from "../core/types";
 
 /** Write a chart's parts list by shape id, in a context of its own. True only once the sync committed. */
@@ -65,13 +72,23 @@ export async function keepPartsListed(target: EditTarget): Promise<EditTarget> {
   return { ...target, partsUnlisted: true };
 }
 
+/**
+ * The most nodes the config of an unlisted chart may be estimated at (core's `estimateNodeCount`, an upper
+ * bound 2 to 12 times the drawn count) before the count of what was left is not built from it.
+ */
+export const LEFT_BEHIND_ESTIMATE_LIMIT = 40_000;
+
+/** What `unlistedOldShapes` says when it cannot give a number it would stand behind. */
+export const LEFT_BEHIND_UNKNOWN = "unknown";
+
 /** ShapeType values that are not the anchor of an ungrouped chart: a group is one shape, a picture is a degraded chart. */
 const NOT_AN_UNGROUPED_ANCHOR = new Set(["", "group", "image", "picture"]);
 
 /**
  * How many OTHER shapes the chart a redraw just replaced had, when it was ungrouped and carried no
  * parts list, so that only its anchor could be deleted. `undefined` when nothing was left behind
- * or the count cannot be known.
+ * or there is nothing to say. `"unknown"` when shapes were left and the count would cost too much to
+ * build from the tag or cannot be believed (see the header).
  *
  * Counted from the chart's own stored config (the same scene the engine drew it from), which is an
  * estimate of what is there and not a read of it: nothing on the slide names those shapes.
@@ -80,17 +97,21 @@ export function unlistedOldShapes(chart: {
   target: EditTarget;
   old: PowerPoint.Shape;
   config: PowerPoint.Tag | undefined;
-}): number | undefined {
+}): number | typeof LEFT_BEHIND_UNKNOWN | undefined {
   if (chart.target.partIds?.length) return undefined;
   const kind = String(loadedValue(() => (chart.old as unknown as { type?: string }).type) ?? "").toLowerCase();
   if (NOT_AN_UNGROUPED_ANCHOR.has(kind)) return undefined;
   const stored = loadedValue(() => chart.config?.value);
   if (typeof stored !== "string") return undefined;
   try {
-    const others = estimateOfficeShapes(buildStoredScene(JSON.parse(stored) as ChartConfig)) - 1;
+    const config = JSON.parse(stored) as ChartConfig;
+    // Tighter than the build's own bound: this number is a courtesy, and a tag can ask it for a million nodes.
+    if (!(estimateNodeCount(config) <= LEFT_BEHIND_ESTIMATE_LIMIT)) return LEFT_BEHIND_UNKNOWN;
+    const others = estimateOfficeShapes(buildStoredScene(config)) - 1;
+    if (others > MAX_PART_IDS) return LEFT_BEHIND_UNKNOWN;
     return others > 0 ? others : undefined;
-  } catch {
-    return undefined;
+  } catch (err) {
+    return err instanceof SceneTooLargeError ? LEFT_BEHIND_UNKNOWN : undefined;
   }
 }
 

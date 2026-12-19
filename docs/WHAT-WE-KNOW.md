@@ -372,7 +372,7 @@ we did not write can carry any tag. The guards, in the order they act
   target carries no parts list, the redraw cannot name the old chart's other shapes; they are
   left, and the result target carries `leftBehind` (an estimate: the old config's scene, built
   and counted, minus the anchor) for the pane to say "the old chart's other N shapes could not be
-  identified and were left on the slide". Not repaired: the owner tags (`POWERCHART_OWNER`) are
+  identified and were left on the slide". The config is a TAG, deck content: a hostile one built 145,676 shapes (past `MAX_PART_IDS`) in ~1.1 s for a number nothing backed, so a config whose grid estimates past `LEFT_BEHIND_ESTIMATE_LIMIT` (40,000 nodes) is not built, and one that builds past `MAX_PART_IDS` is not believed: the target carries `leftBehindUnknown` instead and the pane says "the old chart's other shapes could not be identified and were left" with no number (`test/unlisted-old-shapes-estimate-bounded.test.ts`). Not repaired: the owner tags (`POWERCHART_OWNER`) are
   not rewritten by the retry, so a chart saved this way updates by the legacy rules above. Same Scale says it
   too (`shapesLeftSentences`, counted over every chart); Explode says only `partsUnlisted`, never `leftBehind`,
   which counts the OLD chart's scene and Explode replaces a picture (one shape). Same Scale also says what the sweep of

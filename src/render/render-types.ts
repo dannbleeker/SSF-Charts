@@ -129,6 +129,8 @@ export interface EditTarget {
    * from the chart's own config; absent when nothing was left. OUTPUT ONLY, like `size`.
    */
   leftBehind?: number;
+  /** Shapes were left but the count could not be bounded or believed (a hostile or huge config): said without a number. */
+  leftBehindUnknown?: true;
   /**
    * How many of the shapes an Update deleted to replace this chart were STILL on the slide when the redraw
    * landed: the host took `delete()` without error and did not do it (`Shape.delete` is silent), so the old

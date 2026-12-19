@@ -69,6 +69,7 @@ export async function sweepAllWreckage(wreckage: UpdateWreckage[]): Promise<stri
  */
 export function shapesLeftSentences(next: {
   leftBehind?: number;
+  leftBehindUnknown?: true;
   partsUnlisted?: true;
   oldNotRemoved?: number;
 }): string[] {
@@ -84,6 +85,8 @@ export function shapesLeftSentences(next: {
     said.push(
       t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: next.leftBehind }),
     );
+  if (next.leftBehindUnknown)
+    said.push(t("The old chart's other shapes could not be identified and were left on the slide."));
   if (next.partsUnlisted)
     said.push(
       t(
@@ -94,12 +97,15 @@ export function shapesLeftSentences(next: {
 }
 
 /** `shapesLeftSentences` for the targets of a deck-wide run, counted together. */
-export function shapesLeftIn(targets: { leftBehind?: number; partsUnlisted?: true; oldNotRemoved?: number }[]): string {
+export function shapesLeftIn(
+  targets: { leftBehind?: number; leftBehindUnknown?: true; partsUnlisted?: true; oldNotRemoved?: number }[],
+): string {
   const leftBehind = targets.reduce((n, x) => n + (x.leftBehind ?? 0), 0);
   const oldNotRemoved = targets.reduce((n, x) => n + (x.oldNotRemoved ?? 0), 0);
   const partsUnlisted = targets.some((x) => x.partsUnlisted);
   return shapesLeftSentences({
     ...(leftBehind ? { leftBehind } : {}),
+    ...(targets.some((x) => x.leftBehindUnknown) ? { leftBehindUnknown: true as const } : {}),
     ...(oldNotRemoved ? { oldNotRemoved } : {}),
     ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
   }).join(" ");

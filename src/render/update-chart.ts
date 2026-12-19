@@ -29,7 +29,7 @@ import { keepResizedSize, tryInPlaceUpdate } from "./in-place";
 import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
 import { assertDrawable } from "./scene-limit";
-import { keepSettledPartsListed, unlistedOldShapes } from "./parts-list-kept";
+import { keepSettledPartsListed, LEFT_BEHIND_UNKNOWN, unlistedOldShapes } from "./parts-list-kept";
 import { countListedIds, identifyDrawDebris, queueSlideShapeIds, readSlideShapeIds } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { settleUntaggedCharts } from "./settle";
@@ -405,11 +405,19 @@ export function targetWithNoTagResult(old: EditTarget, o: { drew: boolean; wreck
 }
 
 /** Whether a target still carries an answer a previous call left on it, which is never a question. */
-const hasAnAnswer = (t: EditTarget): boolean => !!(t.size || t.leftBehind || t.partsUnlisted || t.oldNotRemoved);
+const hasAnAnswer = (t: EditTarget): boolean =>
+  !!(t.size || t.leftBehind || t.leftBehindUnknown || t.partsUnlisted || t.oldNotRemoved);
 
 /** The target without the answer a previous update left on it. See `updateChartsInSlides`. */
 function withoutSize(target: EditTarget): EditTarget {
-  const { size: _size, leftBehind: _left, partsUnlisted: _unlisted, oldNotRemoved: _kept, ...rest } = target;
+  const {
+    size: _size,
+    leftBehind: _left,
+    leftBehindUnknown: _unknown,
+    partsUnlisted: _unlisted,
+    oldNotRemoved: _kept,
+    ...rest
+  } = target;
   return rest;
 }
 
@@ -1273,7 +1281,8 @@ function updatedTargetsFor(
       // next edit is built at the old one. Absent unless the person resized.
       ...(keptSize.has(i) ? { size: keptSize.get(i) } : {}),
       // The old shapes nobody listed stay on the slide; the pane says so. See `parts-list-kept.ts`.
-      ...(leftBehind ? { leftBehind } : {}),
+      ...(typeof leftBehind === "number" ? { leftBehind } : {}),
+      ...(leftBehind === LEFT_BEHIND_UNKNOWN ? { leftBehindUnknown: true as const } : {}),
       // The old chart is still on the slide under this one: the delete was ignored.
       ...(notRemoved.get(i) ? { oldNotRemoved: notRemoved.get(i) } : {}),
     };
