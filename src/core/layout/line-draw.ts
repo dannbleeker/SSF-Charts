@@ -545,6 +545,19 @@ export interface LineSeriesDraw {
 }
 
 /**
+ * The most curve segments a smooth line may add to a scene, across all its series.
+ * Each segment costs 16 nodes at full smoothness, so a dense chart (4096 points x 32
+ * series) became 2.4 million nodes before anything could refuse it. Past this budget
+ * the samples per segment fall away, to one (a straight segment, the curve's chord) —
+ * a chart with that many points has no visible curve to lose.
+ */
+const SMOOTH_NODE_BUDGET = 24000;
+
+/** Samples per spline segment for `points` points in all: 16, fewer when the chart is dense. */
+export const smoothSteps = (points: number): number =>
+  Math.max(1, Math.min(16, Math.floor(SMOOTH_NODE_BUDGET / Math.max(1, points))));
+
+/**
  * Draws one line series: its segments (curved, stepped or straight), a marker at every
  * point and the point labels. Forecast points (from `decor.forecastFrom`) are dashed and
  * hollow, and a per-cell colour highlights a point with a larger marker.
@@ -561,7 +574,8 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
       const p = d.pointAt(v, c);
       return p && { ...p, c };
     });
-    for (const seg of splineSegments(pts)) {
+    const steps = smoothSteps(n * cfg.data.series.length);
+    for (const seg of splineSegments(pts, steps)) {
       nodes.push({
         kind: "line",
         x1: seg.x1,
