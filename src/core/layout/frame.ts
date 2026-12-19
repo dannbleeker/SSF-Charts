@@ -653,12 +653,37 @@ export interface FrameReservations {
 }
 
 /**
+ * Does this kind print a per-column totals label for `decor.totals`?
+ *
+ * The column family (stacked, clustered, combo) prints one, the mekko always
+ * does, and a 100% column is every one of them 100 so it prints none. A waterfall
+ * labels its total BARS through `segmentLabels`, in the bar's own space, so it
+ * reserves nothing for a row either. Every other kind has no totals at all.
+ * ONE predicate, asked by the band above the plot, the strip beside a sideways
+ * plot and the lift of the CAGR arrow, so a box that prints nothing cannot still
+ * take the space.
+ */
+export function printsTotals(cfg: ChartConfig, decor: Decorations): boolean {
+  if (cfg.kind === "mekko") return true;
+  return !!decor.totals && (cfg.kind === "stacked" || cfg.kind === "clustered" || cfg.kind === "combo");
+}
+
+/** Does this kind print the grand total? Only the upright column family does. */
+export function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean {
+  const column = cfg.kind === "stacked" || cfg.kind === "clustered" || cfg.kind === "combo";
+  return !!decor.grandTotal && !cfg.horizontal && column;
+}
+
+/**
  * Height of the band above the plot that carries the totals row, or the gap
  * that stands in for it. Extracted so the frame and everything that has to
- * measure the height budget against it read one number.
+ * measure the height budget against it read one number. The CAGR and difference
+ * arrows are drawn on every kind that gets this band (`decorationNodes` runs for
+ * all the upright kinds), so only the totals and the grand total are asked of
+ * the kind.
  */
-export function totalsBandHeight(decor: Decorations, style: ChartStyle): number {
-  return decor.totals || decor.cagr || decor.difference || decor.grandTotal
+export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+  return printsTotals(cfg, decor) || printsGrandTotal(cfg, decor) || decor.cagr || decor.difference
     ? style.fontSize * 1.5 + 4
     : style.fontSize * 0.8;
 }
@@ -770,7 +795,7 @@ export function varianceBandHeight(cfg: ChartConfig, decor: Decorations, style: 
   const room =
     cfg.height -
     titleHeight(cfg, style) -
-    totalsBandHeight(decor, style) -
+    totalsBandHeight(cfg, decor, style) -
     categoryStripHeight(cfg, decor, style) -
     footnoteH(cfg, style, decor);
   return room - want >= MIN_PLOT_SIDE ? want : 0;
@@ -1248,7 +1273,7 @@ export function computeFrame(
 ): { frame: Frame; res: FrameReservations } {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
-  const totalsH = totalsBandHeight(decor, style);
+  const totalsH = totalsBandHeight(cfg, decor, style);
   const categoryAxisH = categoryStripHeight(cfg, decor, style);
   let valueAxisW = decor.valueAxis ? VALUE_AXIS_W : 2;
   const seriesLabelsW = decor.seriesLabels
@@ -1423,7 +1448,7 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
   const legendRows = legendLabels.length ? legendRowCount(legendLabels, fs, catW, cfg.width - 4) : 0;
   const legendH = legendRows > 0 ? legendRows * (fs * 1.6) + 4 : fs * 0.6;
   const valueAxisH = horizontalValueAxisHeight(cfg, style, decor);
-  const totalsW = decor.totals ? fs * 4 : fs * 0.8;
+  const totalsW = printsTotals(cfg, decor) ? fs * 4 : fs * 0.8;
   return fitPlot(cfg, {
     x: catW,
     y: titleH + legendH,

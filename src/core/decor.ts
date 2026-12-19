@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
-import { MIN_LABEL_FS, titleInkBottom, titleNode } from "./layout/frame";
+import { MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
  * THE MEAN OF WHAT WAS MEASURED, not of what was left after coercion.
@@ -226,8 +226,7 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     // the DIFFERENCE between its ends, and shortening the lift moves both ends by
     // the same amount, so the slope and the anchors both survive. Letting it
     // stand put the arrowhead 4pt above the top of a 60pt-tall stacked column.
-    const wantLift =
-      fs * 1.6 + (decor.totals || cfg.kind === "mekko" ? fs * 1.5 : 0) + (decor.difference ? fs * 1.2 : 0);
+    const wantLift = fs * 1.6 + (printsTotals(cfg, decor) ? fs * 1.5 : 0) + (decor.difference ? fs * 1.2 : 0);
     // BOUNDED AT BOTH ENDS, and dropped when the two bounds cross.
     //
     // The lift is subtracted, so a NEGATIVE one pushes the arrow down onto the

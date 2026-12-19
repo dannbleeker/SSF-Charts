@@ -504,6 +504,12 @@ count of how many of its options are currently on.
   total bars follow **Column totals** where it is set, and **Segment labels**
   otherwise; the pane's **Column totals** box on a waterfall shows which of the
   two the chart is drawing, so one click always changes it).
+  **Column totals** and **Grand total** take room above the plot only on a kind
+  that prints them: the stacked, clustered and combo columns (the grand total
+  upright only) and the Marimekko, whose totals are always on. A 100% column,
+  line, area, waterfall, box plot, violin or candlestick prints neither, so
+  ticking the box there changes nothing about the chart, not even its margins. A
+  CAGR or difference arrow still takes its own room on every kind that draws one.
 - **CAGR arrow** and **Difference arrow** between two categories (the
   difference arrow can compare totals, one series' level, or start from a
   value line).
