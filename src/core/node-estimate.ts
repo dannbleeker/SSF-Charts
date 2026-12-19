@@ -54,9 +54,30 @@ const PER_CELL: Record<ChartKind, number> = {
 };
 
 /**
+ * The kinds whose marks, labels and markers are drawn per value that is THERE: a blank cell draws
+ * nothing, so a sparse grid is priced by its filled cells. (A heatmap or tilemap draws a tile for a
+ * blank one, a pie a slice, an area its slabs across the gap — measured: a sparse area drew more than
+ * its filled cells — so those keep the whole grid.)
+ */
+const PER_FILLED_CELL: ReadonlySet<ChartKind> = new Set<ChartKind>(["clustered", "stacked", "stacked100", "line"]);
+
+/** Cells of the first `C` categories of `series` that hold something (anything but null or undefined). */
+function filledCells(series: unknown[], C: number): number {
+  let n = 0;
+  for (const s of series) {
+    const values = (s as { values?: unknown })?.values;
+    if (!Array.isArray(values)) continue;
+    const m = Math.min(values.length, C);
+    for (let c = 0; c < m; c++) if (values[c] != null) n++;
+  }
+  return n;
+}
+
+/**
  * An UPPER BOUND on how many scene nodes `buildChart(config)` can draw, and on the
  * native shapes they become (a wedge fans out, `estimateOfficeShapes`), worked out
- * from the config's grid alone — categories x series, with the kind's multiplier —
+ * from the config's grid alone — categories x series (the cells that hold a value, for the kinds that
+ * draw per value), with the kind's multiplier —
  * and NO layout, so it is cheap enough to ask before building anything: a few
  * array lengths and arithmetic, microseconds even at the caps (4096 x 256).
  *
@@ -77,7 +98,7 @@ export function estimateNodeCount(config: ChartConfig): number {
   const C = Math.min(categories, MAX_CATEGORIES);
   const S = Math.min(seriesList.length, MAX_SERIES);
   const kind = config.kind in PER_CELL ? config.kind : "stacked";
-  const cells = C * S;
+  const cells = PER_FILLED_CELL.has(kind) ? filledCells(seriesList.slice(0, S), C) : C * S;
   // Axes, gridlines, legend, titles, footnote, totals, per-category and per-series text.
   let total = 600 + 12 * C + 12 * S + cells * PER_CELL[kind];
   // The 100 squares of a waffle do not depend on the grid.
