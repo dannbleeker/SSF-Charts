@@ -1,3 +1,4 @@
+import type { ChartKind } from "../core/types";
 import { state, type AppState } from "./pane-state";
 
 /**
@@ -66,24 +67,56 @@ function shiftArrow(d: AppState["decorations"], key: "cagr" | "difference", fiel
 type Axis = "series" | "category";
 
 /**
- * The shapes of the node names a label nudge can be keyed on (`labelOffsets`), with
- * the axis each number in the name counts along (null: a counter of something else,
- * which an edit to the grid does not move). The names are the engine's; see the
- * `name:` of each text node in `core/layout`. A key of any other shape is not ours
- * to move and is left as it is.
+ * One shape of the node names a label nudge can be keyed on (`labelOffsets`). `re` captures
+ * alternating literals and numbers (literal, number, literal, number, ..., literal), and `axes`
+ * says what each number counts along (null: a counter of something else, which an edit to the
+ * grid does not move). `kinds` limits the rule to the kinds whose layouts emit the name with
+ * THIS meaning: the same name is a series in one kind and a group or a category in another.
  */
-const NODE_NAMES: { re: RegExp; axes: (Axis | null)[] }[] = [
-  { re: /^((?:label|seg|marker|stem)-)(\d+)-(\d+)()$/, axes: ["series", "category"] },
+interface NodeName {
+  re: RegExp;
+  axes: (Axis | null)[];
+  kinds?: ChartKind[];
+}
+
+/**
+ * The names are the engine's; see the `name:` of each text node in `core/layout`. A key of any
+ * other shape is not ours to move and is left as it is. The first rule that matches the key and
+ * admits the chart's kind decides.
+ */
+const NODE_NAMES: NodeName[] = [
+  // Scatter and bubble legend a GROUP (a value of the "Group" row), a boxplot a "| group" suffix of the
+  // series names: neither is a row of the grid, so no row or column edit moves them.
+  { re: /^(legend(?:-chip)?-)(\d+)()$/, axes: [null], kinds: ["scatter", "bubble", "boxplot"] },
+  // A waffle legends its CATEGORIES.
+  { re: /^(legend-(?:chip|label)-)(\d+)()$/, axes: ["category"], kinds: ["waffle"] },
+  { re: /^((?:label|seg|marker|stem)-)(\d+)(-)(\d+)()$/, axes: ["series", "category"] },
+  // A stacked waterfall's segment label: category, then the series the segment is of.
+  { re: /^(label-)(\d+)(-s)(\d+)()$/, axes: ["category", "series"], kinds: ["waterfall"] },
   // `li` counts the LINES of a combo, not the series.
-  { re: /^(combo-label-)(\d+)-(\d+)()$/, axes: [null, "category"] },
+  { re: /^(combo-label-)(\d+)(-)(\d+)()$/, axes: [null, "category"] },
   {
     re: /^((?:label|category|median-label|variance-label|stage-value|target-gap-label)-)(\d+)()$/,
     axes: ["category"],
   },
+  // `sN` is the position of the STACK, not a series.
   { re: /^(total-)(\d+)(-s\d+|)$/, axes: ["category"] },
-  { re: /^(stage-label-)(\d+)-(\d+)()$/, axes: ["category", null] },
+  { re: /^(stage-label-)(\d+)(-)(\d+)()$/, axes: ["category", null] },
   { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["series"] },
 ];
+
+/** The axis each number of a nudge key counts along for a chart of `kind`, or null when the key is not one of the engine's shapes. */
+function nameAxes(kind: ChartKind, key: string): { m: RegExpExecArray; axes: (Axis | null)[] } | null {
+  for (const { re, axes, kinds } of NODE_NAMES) {
+    if (kinds && !kinds.includes(kind)) continue;
+    const m = re.exec(key);
+    if (m) return { m, axes };
+  }
+  return null;
+}
+
+/** Which axis each number of a nudge key follows for a chart of `kind`; null when the key is not a shape the engine emits. */
+export const nudgeAxes = (kind: ChartKind, key: string): (Axis | null)[] | null => nameAxes(kind, key)?.axes ?? null;
 
 /** The nudges, with every key that counts along `axis` moved by the edit, and those on the removed one dropped. */
 function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
@@ -92,12 +125,11 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   const next: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(offsets)) {
     let name: string | null = key;
-    for (const { re, axes } of NODE_NAMES) {
-      const m = re.exec(key);
-      if (!m) continue;
-      const nums = axes.map((a, i) => (a === axis ? move(Number(m[i + 2]), e) : Number(m[i + 2])));
-      name = nums.includes(null) ? null : m[1] + nums.join("-") + m[axes.length + 2];
-      break;
+    const hit = nameAxes(s.kind, key);
+    if (hit) {
+      const { m, axes } = hit;
+      const nums = axes.map((a, i) => (a === axis ? move(Number(m[2 * i + 2]), e) : Number(m[2 * i + 2])));
+      name = nums.includes(null) ? null : nums.reduce<string>((acc, n, i) => acc + n + m[2 * i + 3], m[1]);
     }
     if (name !== null) next[name] = value;
   }
