@@ -258,7 +258,11 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     const x2 = a.categoryX[to];
     const y2 = toEnd.y - lift;
     const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-    if (arrowFits)
+    // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it
+    // tells the reader why), but an arrow over it claims growth the caption denies,
+    // and on a mekko of zeros its anchors are placeholders, the head 3-5pt off the
+    // left edge.
+    if (arrowFits && rate != null)
       nodes.push(
         { kind: "line", x1, y1, x2, y2, stroke: style.text, strokeWidth: 1.25, name: "cagr-line" },
         { kind: "arrowhead", x: x2, y: y2, angle, size: ARROW, fill: style.text, name: "cagr-head" },
@@ -414,7 +418,10 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
     const measurable = !!a.valueToY || yFrom !== yTo;
     const level = (name: string, col: number, y: number): SceneNode => ({
       kind: "line",
-      x1: a.categoryX[col] + a.categoryWidth[col] / 2 + 2,
+      // Held inside the frame like `x` is: with the arrow clamped back to the edge
+      // (a sparkline, whose last category sits on it) the level of a column to the
+      // RIGHT of it started up to 150pt past the chart and ran backwards.
+      x1: Math.min(a.categoryX[col] + a.categoryWidth[col] / 2 + 2, x + 4),
       y1: y,
       x2: x + 4,
       y2: y,

@@ -45,6 +45,7 @@ import {
 import type { SceneNode } from "./scene";
 import { clipTextToFrame, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
+import { keepInCanvas } from "./multiples-fit";
 
 export const DEFAULT_SIZE = { width: 480, height: 300 };
 
@@ -1386,7 +1387,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   return {
     width: cfg.width,
     height: cfg.height,
-    nodes: clipTextToFrame(aboveLabelFloor(nodes, style.fontSize), cfg.width),
+    nodes: clipTextToFrame(aboveLabelFloor(keepInCanvas(nodes, cfg.width, cfg.height), style.fontSize), cfg.width),
     // Described from what the panels DRAW, as `buildChart` describes a single
     // chart (see the comment there): the categories in the order the panels plot
     // them, and the series that became panels — the Error, Target and Band rows

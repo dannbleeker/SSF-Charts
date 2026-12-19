@@ -97,18 +97,21 @@ function marginTotal(
   fontSize: number,
   style: ChartStyle,
 ): SceneNode[] {
+  // A strip squeezed to nothing (a 40-column grid on a 60pt chart gives each cell
+  // under a point, and the "- 1" gutter below goes negative) keeps its place at
+  // zero size: a negative extent is not a smaller box, it is an invalid shape.
   const bg: SceneNode = {
     kind: "rect",
     x,
     y,
-    w: bgW,
-    h,
+    w: Math.max(0, bgW),
+    h: Math.max(0, h),
     fill: zoneFill(style.background, "#f0efec"),
     name: name.replace("-total-", "-total-bg-"),
   };
   if (fontSize < MIN_LABEL_FS) return [bg];
   const ink = { text, fontSize, bold: true, color: style.text, align: "center" as const, valign: "middle" as const };
-  return [bg, { kind: "text", x, y, w: textW, h, ...ink, name }];
+  return [bg, { kind: "text", x, y, w: Math.max(0, textW), h: Math.max(0, h), ...ink, name }];
 }
 
 /** `fs`, or the size at which ink measured at `fs` fills `room` when it is wider than room plus `slack`. */
