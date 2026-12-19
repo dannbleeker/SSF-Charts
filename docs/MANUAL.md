@@ -932,7 +932,9 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   (`=SUM(B2:B3)`) and a waterfall's computed total (`e`) print as the number the
   chart shows, not as typed; every other cell prints exactly as typed.
 - **Agenda** — inserts one chapter slide per line, each highlighting its own
-  chapter.
+  chapter. If the host refuses part-way, the pane takes back the slides that run
+  had already added and leaves yours alone; when some cannot be removed the note
+  says how many slides were already added, so a retry does not double them.
 
 ## Automation (JSON)
 

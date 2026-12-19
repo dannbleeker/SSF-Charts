@@ -675,6 +675,17 @@ async function claimAppendedSlide(before: string[], after: string[]): Promise<st
  * same as the demo deck. Requires PowerPointApi 1.3 (slides.add).
  */
 export async function insertAgendaSlides(scenes: Scene[]): Promise<void> {
+  // The deck as it stood, so a refusal part-way can tell the slides THIS run added from the user's.
+  const before = await slideIds();
+  try {
+    await drawAgendaSlides(scenes);
+  } catch (err) {
+    await takeBackAgendaSlides(err, before);
+    throw err;
+  }
+}
+
+async function drawAgendaSlides(scenes: Scene[]): Promise<void> {
   await ppRun(async (context) => {
     const layout = await blankLayoutTarget(context);
     const slideThunks = await addSlides(context, scenes.length, layout);
@@ -709,6 +720,61 @@ export async function insertAgendaSlides(scenes: Scene[]): Promise<void> {
       });
     }
   });
+}
+
+/**
+ * Take back the agenda slides a refused insert had already added, and say so when some stay.
+ *
+ * The slides are named by DIFFING the deck against the listing taken before the run, and only a
+ * new id that sits in the deck's tail is taken: a deck whose newest slides are not all new is one
+ * this cannot attribute, and a slide of the user's is worse to lose than a few left behind. A
+ * slide it cannot remove (or a deck it cannot list) is said in the error the pane prints, as
+ * `sweepFailedDraw` does for shapes — "Failed: …" alone reads as a clean failure, and a retry
+ * would double the slides.
+ */
+async function takeBackAgendaSlides(err: unknown, before: string[] | undefined): Promise<void> {
+  let after: string[] | undefined;
+  try {
+    after = before ? await slideIds() : undefined;
+  } catch {
+    /* the deck would not list: nothing to attribute */
+  }
+  if (!before || !after) {
+    // Not knowing is not "nothing was added": the refusal may have come after the adds.
+    appendToError(err, "Some agenda slides may already have been added to the deck; it could not be read to check.");
+    return;
+  }
+  const known = new Set(before);
+  const added = after.filter((id) => !known.has(id));
+  if (!added.length) return;
+  const tailIsNew = after.slice(after.length - added.length).every((id) => !known.has(id));
+  const stuck: string[] = [];
+  if (tailIsNew) {
+    // Highest first, so taking one out cannot move the position of another still to go.
+    for (const id of [...added].reverse()) if (!(await deleteSlideById(id))) stuck.push(id);
+  } else {
+    stuck.push(...added);
+  }
+  trace("insert", "took back the slides a refused agenda insert had added", {
+    added: added.length,
+    stuck: stuck.length,
+  });
+  if (stuck.length)
+    appendToError(
+      err,
+      `${stuck.length} ${stuck.length === 1 ? "slide was" : "slides were"} already added to the deck and could not be removed.`,
+    );
+}
+
+/** Add a sentence to the error the pane will print; a frozen or non-object error is left as it is. */
+function appendToError(err: unknown, sentence: string): void {
+  if (!err || typeof err !== "object") return;
+  const e = err as { message?: unknown };
+  try {
+    e.message = `${String(e.message ?? "")} ${sentence}`;
+  } catch {
+    /* a frozen error: the trace is all that says so */
+  }
 }
 
 /**
