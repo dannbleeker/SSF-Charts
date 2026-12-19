@@ -354,7 +354,8 @@ export function niceTicks(min: number, max: number, count = 5, minStep?: number)
   // The quotient is snapped to the nearest integer when it is within float noise of
   // one: 0.1 + 0.2 is 0.30000000000000004, and ceil(0.30000000000000004 / 0.1) is 4,
   // so a data max of 0.3 grew a whole extra tick (0..0.4).
-  const snap = (q: number) => (Math.abs(q - Math.round(q)) <= 8 * Number.EPSILON * Math.max(1, Math.abs(q)) ? Math.round(q) : q);
+  const snap = (q: number) =>
+    Math.abs(q - Math.round(q)) <= 8 * Number.EPSILON * Math.max(1, Math.abs(q)) ? Math.round(q) : q;
   const lo = Math.floor(snap(min / step)) * step;
   const hi = Math.ceil(snap(max / step)) * step;
   // Rounding OUTWARDS can overflow where the raw bound did not, and a span

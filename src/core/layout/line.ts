@@ -237,7 +237,9 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
       // A series with no value at all draws no slabs: its band is a zero-height sliver per
       // category, a shape on the slide that is nothing.
       if (s.values.some((v) => v != null))
-        nodes.push(...areaSlabNodes({ ...along, n, stepped: decor.stepped }, band, seriesColor(style, si, s.color), si));
+        nodes.push(
+          ...areaSlabNodes({ ...along, n, stepped: decor.stepped }, band, seriesColor(style, si, s.color), si),
+        );
       lastSegMid[si] = n > 0 ? scale.toY((band.lower[n - 1] + band.upper[n - 1]) / 2) : null;
     });
     for (let c = 0; c < n; c++) columnTop[c] = scale.toY(top[c]);
