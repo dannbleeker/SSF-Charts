@@ -154,14 +154,19 @@ export function resolveFormat(values: number[], format?: Partial<NumberFormat> |
   // TICK STEP, so the same chart's axis read 0.000 / 0.001 / 0.002 beside bars
   // all labelled "0.00".
   //
-  // Capped at six: six resolves to a millionth, and past that the label is
-  // longer than the bar it sits on.
+  // Capped at twelve (a trillionth). The cap was six, which printed a plain 0 for
+  // values of 1e-7..1e-9 that the axis (which widens on its tick step) resolved,
+  // so a non-zero value read as zero under an axis that named it. A long label
+  // beats a false zero; the author can always set `decimals`.
   let decimals = maxAbs >= 10 ? 0 : maxAbs >= 1 ? 1 : 2;
   if (maxAbs > 0 && maxAbs < 1) {
-    while (decimals < 6 && maxAbs * Math.pow(10, decimals) < 10) decimals++;
+    while (decimals < MAX_AUTO_DECIMALS && maxAbs * Math.pow(10, decimals) < 10) decimals++;
   }
   return { ...DEFAULT_FORMAT, ...fmt, decimals };
 }
+
+/** The most decimals "auto" will widen to for values under 1. */
+const MAX_AUTO_DECIMALS = 12;
 
 /** Whatever arrived where a number format belongs, as something spreadable. */
 function asFormat(fmt: Partial<NumberFormat> | null | undefined): Partial<NumberFormat> {

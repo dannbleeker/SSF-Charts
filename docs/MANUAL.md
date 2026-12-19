@@ -590,7 +590,10 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   says until you change the box). A decimals count you set is also the finest
   step a value axis takes: with 0 decimals the gridlines fall on whole numbers,
   so two of them never carry the same label (on "auto" the axis adds decimals
-  instead),
+  instead). On "auto", values under 1 widen the decimals until the largest shows two
+  significant digits, down to twelve decimals (1e-12), so a value of 3e-9 reads
+  0.0000000030 rather than a plain 0, matching the axis; a percent label of a
+  drawn part widens the same way and never reads 0%,
   **Thousands separator** (`numberFormat.grouping`, ticked unless the chart says
   `false`: untick it for numbers that are not quantities, so a scatter whose X
   values are years reads 2015 … 2018 on its axis and beside its points, not
