@@ -388,7 +388,8 @@ function translateTree(root: ParentNode, dict: Record<string, string>): void {
       if (child.nodeType === Node.TEXT_NODE) {
         const key = child.textContent?.trim();
         const hit = key ? lookup(dict, key) : undefined;
-        if (key && hit) child.textContent = child.textContent!.replace(key, hit);
+        // A function replacer: `hit` is text, and a string would read its "$&" and "$$" as replacement patterns.
+        if (key && hit) child.textContent = child.textContent!.replace(key, () => hit);
       }
     }
   }

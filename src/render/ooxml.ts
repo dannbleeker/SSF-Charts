@@ -415,7 +415,7 @@ export function canonicalSlideSize(
   emu: { cx: number; cy: number } = CANONICAL_SLIDE_EMU,
 ): string {
   const size = usableSlideEmu(emu) ?? CANONICAL_SLIDE_EMU;
-  return presentationXml.replace(/<p:sldSz[^>]*\/>/, `<p:sldSz cx="${size.cx}" cy="${size.cy}"/>`);
+  return presentationXml.replace(/<p:sldSz[^>]*\/>/, () => `<p:sldSz cx="${size.cx}" cy="${size.cy}"/>`);
 }
 
 /**
