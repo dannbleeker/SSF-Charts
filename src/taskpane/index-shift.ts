@@ -19,7 +19,8 @@ import { state, type AppState } from "./pane-state";
  * spacer is dropped, a band and a detail group keep what is left of them.
  */
 
-type Edit = { insert: boolean; at: number };
+/** `point`: for an insert, whether the column it brings back carries a scatter point (the inverse of a removal does). */
+type Edit = { insert: boolean; at: number; point?: boolean };
 
 /** Where index `i` lands after the edit, or null when it pointed at the removed one. Non-integers are not ours to move. */
 function move(i: number, e: Edit): number | null {
@@ -136,6 +137,13 @@ function nameAxes(kind: ChartKind, key: string): { m: RegExpExecArray; axes: (Ax
 /** Which axis each number of a nudge key follows for a chart of `kind`; null when the key is not a shape the engine emits. */
 export const nudgeAxes = (kind: ChartKind, key: string): (Axis | null)[] | null => nameAxes(kind, key)?.axes ?? null;
 
+/** Whether the category at `at` of `s`'s sheet is a scatter point (it has both an X and a Y). */
+function columnHasPoint(s: AppState, at: number): boolean {
+  const data = sheetToData(s.sheet);
+  const row = (re: RegExp) => data.series.find((r) => re.test(r.name.trim()))?.values ?? [];
+  return row(/^x$/i)[at] != null && row(/^y$/i)[at] != null;
+}
+
 /**
  * Where a scatter's point label lands after a column edit, or null when it cannot be told. The label
  * number counts the points that have an X and a Y (see `pointsOf` in `core/layout/scatter`), so it
@@ -152,7 +160,10 @@ function movePoint(s: AppState, n: number, e: Edit): number | null {
   const cols = data.categories.map((_, c) => c).filter(has);
   const col = cols[n];
   if (col === undefined) return null;
-  if (e.insert) return n;
+  // A column the grid inserts is blank, so it takes no point and renumbers none. The inverse of a REMOVAL
+  // brings back a column that had one, and the points behind it move up by one: leaving them where they
+  // are put a nudge made since the removal onto the wrong point.
+  if (e.insert) return n + (e.point && e.at <= col ? 1 : 0);
   if (col === e.at) return null;
   return n - (e.at < col && has(e.at) ? 1 : 0);
 }
@@ -272,15 +283,19 @@ function shiftSeriesFields(s: AppState, e: Edit) {
 }
 
 /** A row or column edit the grid reported: carry every index-valued field along with it. */
-export function shiftIndexFields(change: { kind: string; index?: number }): void {
+export function shiftIndexFields(change: StructureChange): void {
   if (change.index === undefined) return;
-  const e: Edit = { insert: change.kind.endsWith("insert"), at: change.index };
+  const e: Edit = { insert: change.kind.endsWith("insert"), at: change.index, point: change.hadPoint };
+  // Said to the change itself, which the history keeps: a removal knows whether the column it takes had a
+  // point (the sheet still holds it, the grid reports the edit first), and its inverse has to be told.
+  if (change.kind === "category-remove" && (state.kind === "scatter" || state.kind === "bubble"))
+    change.hadPoint = columnHasPoint(state, change.index);
   if (change.kind.startsWith("category")) shiftCategoryFields(state, e);
   else if (change.kind.startsWith("series")) shiftSeriesFields(state, e);
 }
 
 /** One structure change the grid reported, as `shiftIndexFields` takes it. */
-export type StructureChange = { kind: string; index?: number };
+export type StructureChange = { kind: string; index?: number; hadPoint?: boolean };
 
 const DECORATION_KEYS = ["cagr", "difference", "callouts", "bands", "forecastFrom", "variance", "fillBetween"] as const;
 
