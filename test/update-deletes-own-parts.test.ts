@@ -10,7 +10,7 @@ import { CHART_TAG, insertSceneIntoSlide, listChartsInDeck, updateChartsInSlides
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
 import type { ChartConfig, ChartKind } from "../src/core/types";
-import { ENGINE_STEMS, isEngineName } from "../src/render/part-evidence";
+import { isEngineName } from "../src/render/part-evidence";
 import { allEngineNodeNames } from "./helpers/engine-node-names";
 import { installHost, makeSlide } from "./helpers/office-host";
 
@@ -91,13 +91,10 @@ describe("Update chart deletes every old part (ungrouped chart)", () => {
 });
 
 describe("the engine's name grammar", () => {
-  it("accepts every node name any kind emits, under every option, and every stem is whitelisted", () => {
+  it("accepts every node name any kind emits, under every option", () => {
     const names = allEngineNodeNames();
     const bad = [...names].filter(([n]) => !isEngineName(n)).map(([n, where]) => `${where}: ${n}`);
-    const stems = new Set([...names.keys()].map((n) => n.split("-")[0]));
-    const unlisted = [...stems].filter((st) => !ENGINE_STEMS.has(st) && !/^p\d+$/.test(st));
     expect(names.size).toBeGreaterThan(300);
-    expect(unlisted, "emitted stems missing from ENGINE_STEMS").toEqual([]);
     expect(bad).toEqual([]);
   });
 

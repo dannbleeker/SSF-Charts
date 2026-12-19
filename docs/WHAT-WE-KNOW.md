@@ -229,6 +229,36 @@ in seconds and cleans up after itself; that is what it is for.
 Where an answer is load-bearing — a latch, a fallback, a decision not to build
 something — it needs the real-slide version before it is relied on.
 
+## The parts tag is forgeable, and what holds anyway
+
+Update deletes the shapes listed in a chart's `POWERCHART_PARTS` tag, and a deck
+we did not write can carry any tag. The guards, in the order they act
+(`update-chart.ts`, `part-evidence.ts`, `chart-tags.ts`):
+
+- **Size first.** A raw tag over 2 MiB (`MAX_PARTS_TAG_BYTES`) is refused before
+  `JSON.parse`, and a list over 131,072 ids is cut. The engine can emit 3.1
+  million nodes (4096 x 256 line chart), but no slide holds them; a chart past
+  the bound is redrawn alone and its parts are left where they are.
+- **Only what is on the slide.** The list is intersected with the ids on its
+  slide before any host lookup, so an update's lookups are bounded by the slide,
+  not by the tag.
+- **Every neighbour's tag is read.** Whatever a list names, every other shape's
+  parts tag is read and compared (`overlapVerdict`, which walks the smaller set).
+  A list that names another chart's anchor id used to keep that chart's tag from
+  being read. The shared ids are never deleted, and a listed anchor never is.
+- **The shape has to say it is the chart's.** `isEngineName` accepts a closed
+  list of shapes (`ENGINE_NAME_SHAPES`), not a stem plus anything. Residual: a
+  user shape named exactly like an engine shape (`title`, `x-axis`, `row-1`,
+  `step-2`, `bar-3`, `line-1-2`...) that a forged tag lists can still be deleted;
+  `header-bar`, `line-1`, `body-text` and `p2-notes` cannot.
+
+**The list must not fall behind the engine.** A name the grammar misses is an
+orphan on the next Update, which is worse than a refused delete. Three checks
+keep it complete: a sweep of every kind x every option x the special data rows,
+every literal `name:` in `src/core`, and the names older builds drew. Add an
+option to the engine and the sweep in `test/helpers/engine-node-names.ts` must
+turn it on.
+
 ## Open
 
 - **Why an insert onto an occupied slide loses draws.** (Narrowed 2026-08-25 —

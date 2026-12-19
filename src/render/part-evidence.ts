@@ -10,19 +10,32 @@
  * the live adders write it to the shape (`shape.name = n.name`), possibly with a
  * suffix when one node draws several shapes (`-f0`, `-e1`, `-edge`).
  *
- * THE TEST IS THE ENGINE'S NAME GRAMMAR, NOT THE NEW SCENE'S NAMES. An earlier
+ * THE TEST IS THE ENGINE'S NAME SHAPES, NOT THE NEW SCENE'S NAMES. An earlier
  * version compared against the stems of the scene being drawn NOW, and so left
  * every old part the redraw no longer draws on the slide as an orphan (totals or
  * CAGR switched off, a kind change, a legend that went, a removed title). What
  * Update must delete is what the OLD drawing contained, which the new scene
- * cannot name. The grammar is every name any kind can emit: a stem the engine
- * uses (`ENGINE_STEMS`) followed by hyphen-separated alphanumeric segments
- * (`seg-0-2`, `cagr-line`, `legend-chip-3`, `title`, `tile-DE`). It also covers
- * charts drawn by older versions of the add-in, whose names differ only in
- * their segments.
- * `test/update-deletes-own-parts.test.ts` builds every kind with a broad set of
- * options and fails if an emitted name falls outside it, so the stem list cannot
- * fall behind the engine.
+ * cannot name. So the grammar is every name any kind can emit.
+ *
+ * It is a CLOSED LIST OF SHAPES (`ENGINE_NAME_SHAPES`), not "a stem followed by
+ * any segments". The looser grammar also claimed `header-bar`, `title-main`,
+ * `body-text`, `p2-notes`, `legend-box` and the like, which are what people
+ * call their own shapes. A shape is a stem and the segments that stem is really
+ * given: `seg-<n>-<n>`, `tick-<n>-l`, `cagr-line`, `band-label-<n>`, `tile-<CODE>`.
+ * `#` stands for a number and `@` for a tile-map region code (two to five capital
+ * letters), and nothing else varies. Three things may follow ANY shape: the
+ * live adders' suffix (`-f<n>` for a fan of wedges, `-e<n>` for an edge,
+ * `-edge`, and the series suffix `-s<n>` the layouts add), and a small-multiples
+ * panel's prefix (`p<n>-`).
+ *
+ * WHERE THE LIST COMES FROM, and why it cannot fall behind. It is the union of
+ * (a) every name a sweep of the engine emits (every kind x every option the
+ * layouts read x the special data rows; `test/helpers/engine-node-names.ts`),
+ * (b) every literal `name:` in `src/core`, so a node the sweep never reaches is
+ * still on it, and (c) the names older versions of the add-in drew, read out of
+ * the source's history, so a deck drawn by an older build still updates cleanly.
+ * `test/part-evidence-grammar.test.ts` fails the day any of them stops matching.
+ * AN ORPHAN IS WORSE THAN A REFUSED DELETE: when a name is in doubt, add it.
  *
  * A name PowerPoint gives itself ("TextBox 5", "Rectangle 12", "Picture 2",
  * "Google Shape;12;p3", a localized "Tekstfelt 4") or that a person typed with a
@@ -30,9 +43,14 @@
  * host that did not answer for the name is no evidence either, and the shape
  * stays.
  *
- * RESIDUAL: a user shape deliberately named with an engine stem ("title",
- * "bar-3", "line") and listed in a hostile tag can still be deleted. The tag cannot be
- * authenticated and the name is all the shape carries; that is accepted.
+ * RESIDUAL: a user shape named EXACTLY like an engine shape and listed in a hostile
+ * tag can still be deleted. What matches is a short list: the bare names
+ * (`title`, `footnote`, `baseline`, `timeline`, `trend`, `hole`, `gridline`,
+ * `x-axis`, `y-axis`, `value-axis`, `secondary-axis`, `datamark`), and a stem with
+ * the numbers the engine gives it (`row-1`, `step-2`, `bar-3`, `box-1`, `group-1`,
+ * `body-1`, `header-1`, `label-1`, `series-1`, `line-1-2`). `line-1`, `header-bar`,
+ * `title-main`, `x-axis-label`, `p2-notes` and `body-text` are not on it. The tag
+ * cannot be authenticated and the name is all the shape carries; that is accepted.
  *
  * ALSO OPEN: a chart A whose tag lists the untagged PARTS of a neighbouring
  * chart B whose own parts tag is gone. A listed id that is another chart's
@@ -46,45 +64,57 @@ import { loadedValue } from "./office-proxy-read";
 const MAX_NAME_LENGTH = 256;
 
 /**
- * The first segment of every name the engine emits, whatever the kind or option.
- *
- * A WHITELIST, because the earlier grammar (any lowercase word) also accepted
- * the names people give their own shapes: "logo", "footer", "watermark",
- * "background", "slide-number", "company-logo". A hostile or damaged parts tag
- * listing those deleted them. The stems below are what the layouts, decorations
- * and element builders actually name their nodes with, gathered from a sweep of
- * every kind with every option toggled, plus the literal names in the engine's
- * source (older versions of the add-in emitted the same stems). The demo deck's
- * own labels ("note", "host", "subtitle", "build") are not here: they are slide
- * text, never an editable chart's parts.
- *
- * `test/update-deletes-own-parts.test.ts` sweeps the engine and fails when an
- * emitted stem is missing, so this list cannot fall behind it. A name that is
- * missing from here is left on the slide by Update (a visible, fixable stray);
- * a name wrongly here can delete a user's shape, so additions are deliberate.
+ * Every shape name the engine emits, `#` a number and `@` a tile-map region code.
+ * Panel prefix and suffix are not listed: see the header. Additions are
+ * deliberate: a name wrongly here can delete a user's shape, and a name missing
+ * from here leaves a shape behind on Update. The second is the worse of the two.
  */
-export const ENGINE_STEMS: ReadonlySet<string> = new Set(
-  (
-    "agenda area axis band bar baseline body box bracket breakout bump cagr callout cap category cell check col color combo " +
-    "connector conversion datamark dendro dep diff dot drop error fill footnote forecast gantt gauge glyph grand grid " +
-    "gridline group harvey header hole holiday kpi label leader legend line marginal marker mean median milestone month " +
-    "outlier owner period point progress quadrant range remark row rule secondary seg section series size slice slope " +
-    "spacer spark spoke stage stem step summary target tick tile tilemap timeline title today total trajectory trend value " +
-    "variance violin waffle weekday weekend whisker wick x y"
-  ).split(" "),
+export const ENGINE_NAME_SHAPES: readonly string[] = (
+  "agenda-hl-# agenda-item-# agenda-num-# agenda-rule agenda-title area-#-#-# axis-break axis-break-hi " +
+  "axis-break-lo band-# band-label-# band-max band-min band-ribbon-#-# bar-# bar-label-# baseline body-# box-# " +
+  "bracket-# bracket-label-# bracket-tick-a-# bracket-tick-b-# breakout-conn-# breakout-conn-0 breakout-conn-1 " +
+  "breakout-label-# breakout-seg-# bump-#-# bump-label-l-# bump-label-r-# bump-marker-#-# cagr-head cagr-label " +
+  "cagr-line callout-box-# callout-tail-# callout-text-# cap-hi-# cap-lo-# category-# cell-# cell-#-# cell-hb-#-# " +
+  "cell-hb-ring-#-# cell-label-#-# cell-text-#-# cell-trend-#-# check-box check-glyph col-# col-#-# col-head-# " +
+  "col-total-# col-total-bg-# color-legend-# color-legend-max color-legend-min color-legend-title combo-label-#-# " +
+  "combo-line-#-# combo-marker-#-# combo-series-label-# connector-# connector-#-# conversion-# datamark dendro-h " +
+  "dendro-v dep-h-# dep-head-# dep-v-# diff-head diff-label diff-level diff-line dot-#-# drop-# drop-label-# " +
+  "drop-value-# error-# error-cap-hi-# error-cap-lo-# fill-between-#-# footnote forecast-divider gantt-baseline-# " +
+  "gauge-total glyph-#-# glyph-@-# grand-total grid-# gridline gridline-# gridline-y group-# group-label-# " +
+  "harvey-fill harvey-ring header-# hole hole-label holiday-# kpi-arrow kpi-box kpi-delta kpi-label kpi-value " +
+  "label-# label-#-# label-other leader-# legend-# legend-band legend-chip-# legend-label-# legend-label-0 " +
+  "legend-less legend-max legend-min legend-more legend-nodata legend-nodata-label legend-step-# legend-swatch " +
+  "legend-us legend-zero line-#-# line-#-s# marginal-x-# marginal-y-# marker-#-# mean-# median-# median-label-# " +
+  "milestone-# month-# outlier-#-# owner-# period-# point-# progress-# quadrant-# quadrant-label-# quadrant-x " +
+  "quadrant-y range-# remark-# row-# row-total-# row-total-bg-# rule-bottom rule-header rule-top rule-total " +
+  "secondary-axis section-# seg-#-# series-# series-label-# size-legend-# size-legend-label-# slice-# slice-other " +
+  "slope-left-# slope-rail-# slope-right-# spacer-bridge-# spark-#-# spark-end-# spark-fill-#-#-# spark-label " +
+  "spark-last-# spark-max-# spark-min-# spoke-# stage-# stage-label-#-# stage-value-# stem-#-# step-# step-label-# " +
+  "summary-# summary-cap-a-# summary-cap-b-# target-# target-gap-# target-gap-label-# tick-# tick-#-l tick-#-r " +
+  "tile-# tile-#-label tile-#-value tile-@ tile-code-# tile-code-@ tile-value-# tile-value-@ tilemap-error timeline " +
+  "title today-label today-line total-# total-#-s# trajectory-# trajectory-head-# trend trend-seg-# trend-stats " +
+  "value-axis value-axis-title value-line value-line-# value-line-label value-line-label-# variance-bar-# " +
+  "variance-label-# variance-zero violin-# waffle-big-pct waffle-cell-# weekday-# weekend-# whisker-hi-# " +
+  "whisker-lo-# wick-# x-axis x-line y-axis y-axis-line y-line"
+).split(" ");
+
+/** The engine's own tokens, as the regular expressions they stand for. */
+const TOKEN: Record<string, string> = { "#": "\\d+", "@": "[A-Z]{2,5}" };
+
+const shapePattern = (shape: string): string =>
+  shape
+    .split(/([#@])/)
+    .map((part) => (part === "#" || part === "@" ? TOKEN[part] : part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
+    .join("");
+
+/** One anchored pattern: optional panel prefix, one shape, optional suffix. Each alternative is a literal with number runs, so it is linear. */
+const ENGINE_NAME = new RegExp(
+  `^(?:p\\d+-)?(?:${ENGINE_NAME_SHAPES.map(shapePattern).join("|")})(?:-(?:[efs]\\d+|edge))?$`,
 );
 
-/** The segments after the stem: hyphen-separated alphanumerics (`seg-0-2`, `tile-DE`, `bar-3-f1`). */
-const ENGINE_NAME = /^([a-z][a-z0-9]*)((?:-[A-Za-z0-9]+)*)$/;
-
-/** A small-multiples panel's prefix: `p0-title`, `p12-seg-0`. */
-const PANEL_STEM = /^p\d+$/;
-
-/** True when `name` is an engine stem followed by the engine's segment shape. */
+/** True when `name` is one of the shapes the engine emits. */
 export function isEngineName(name: string): boolean {
-  if (name.length > MAX_NAME_LENGTH) return false;
-  const m = ENGINE_NAME.exec(name);
-  return !!m && (ENGINE_STEMS.has(m[1]) || PANEL_STEM.test(m[1]));
+  return name.length <= MAX_NAME_LENGTH && ENGINE_NAME.test(name);
 }
 
 /** True when the shape's loaded name is one the engine's naming grammar produces. */
