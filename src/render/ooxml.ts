@@ -60,20 +60,39 @@ export const EMU_PER_POINT = 12700;
  * is running in on hosts too old for `PageSetup`; see `slideSize`.
  *
  * Attribute order is not guaranteed, so both are matched independently rather
- * than with one positional pattern.
+ * than with one positional pattern. Each is anchored to whitespace, so `x-cx="1"`
+ * (a name that merely ends in `cx`) is not the attribute.
+ *
+ * A size outside `MIN_SLIDE_EMU`..`MAX_SLIDE_EMU` is answered with null, as no size at all:
+ * the caller falls to the next rung or keeps the last good size. The file is deck
+ * content, and `cx="9999999999999"` is 787,401,574 pt, which every placement
+ * downstream would take as the slide.
  */
 export function parseSlideSizeEmu(presentationXml: string): { cx: number; cy: number } | null {
   const tag = /<p:sldSz\b[^>]*\/?>/.exec(presentationXml);
   if (!tag) return null;
-  const cx = /\bcx="(\d+)"/.exec(tag[0]);
-  const cy = /\bcy="(\d+)"/.exec(tag[0]);
+  const cx = /\scx="(\d+)"/.exec(tag[0]);
+  const cy = /\scy="(\d+)"/.exec(tag[0]);
   if (!cx || !cy) return null;
   const w = Number(cx[1]);
   const h = Number(cy[1]);
   // A zero or non-finite dimension is not a slide. Returning it would put a
   // divide-by-zero into every aspect-ratio calculation downstream.
-  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+  if (!isSlideDimension(w) || !isSlideDimension(h)) return null;
   return { cx: w, cy: h };
+}
+
+/**
+ * The slide size range PowerPoint itself allows: `ST_SlideSizeCoordinate` in ECMA-376 (the
+ * type of `<p:sldSz cx cy>`) is `minInclusive 914400` (1 in) and `maxInclusive 51206400`
+ * (56 in = 4032 pt, the largest slide; `MAX_ORIGIN` in `chart-tags.ts` is twice that in points).
+ */
+export const MIN_SLIDE_EMU = 914400;
+export const MAX_SLIDE_EMU = 51206400;
+
+/** A finite whole-or-fractional EMU count inside PowerPoint's own slide range. */
+function isSlideDimension(emu: number): boolean {
+  return Number.isFinite(emu) && emu >= MIN_SLIDE_EMU && emu <= MAX_SLIDE_EMU;
 }
 
 /** The name the live renderer gives a chart's group — kept identical here so
@@ -439,7 +458,7 @@ export function canonicalSlideSize(
 function usableSlideEmu(emu: { cx: number; cy: number }): { cx: number; cy: number } | null {
   const cx = Math.round(emu?.cx as number);
   const cy = Math.round(emu?.cy as number);
-  if (!Number.isFinite(cx) || !Number.isFinite(cy) || cx <= 0 || cy <= 0) return null;
+  if (!isSlideDimension(cx) || !isSlideDimension(cy)) return null;
   return { cx, cy };
 }
 

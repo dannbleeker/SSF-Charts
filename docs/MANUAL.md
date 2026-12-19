@@ -100,7 +100,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    with the pane still open. (On PowerPoint 1.8 and 1.9 that read opens the exported
    slide; only the start of the exported file's presentation part is inflated, and a deck whose
    part shows no slide size in its first 1 MiB, against a few KB in a real deck, is not
-   read: the last size read stands.)
+   read: the last size read stands. Neither is a size outside what PowerPoint itself allows,
+   1 to 56 inches on a side.)
 
    A slide with room in neither direction falls back to a small cascading
    offset, so the chart lands somewhere you can see and drag rather than off
