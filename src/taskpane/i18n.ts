@@ -11,7 +11,9 @@
  *    the dict until EVERY key is present — a missing translation is a build error,
  *    not a silent English fallback. `test/i18n.test.ts` double-checks at runtime.
  * 2. That's it for the strings listed as reached below. `localizePane`
- *    auto-selects it from the host display language (or `?lang=`), the DOM sweep
+ *    auto-selects it from the host display language (or `?lang=`) — the full tag
+ *    first ("pt-BR"), then its primary subtag ("pt"), with Norwegian's "nb"/"nn"
+ *    and "no" standing in for each other — and sets `<html lang>` to it; the DOM sweep
  *    re-skins the static markup it covers, and `t()` covers the runtime status
  *    strings — including the `{placeholder}` templates.
  *
@@ -354,21 +356,42 @@ export const EN = {
 export type StringKey = keyof typeof EN;
 
 /**
- * Shipped languages. Empty today (English-only). Add `de: { …Record<StringKey> }`
- * to localize; the type makes an incomplete dictionary a compile error.
+ * Shipped languages, keyed by lower-case tag ("de", or "pt-br" for a regional one).
+ * Empty today (English-only). Add `de: { …Record<StringKey> }` to localize; the type makes an incomplete dictionary a compile error.
  */
 const DICTS: Record<string, Record<StringKey, string>> = {};
 
 let activeDict: Record<StringKey, string> | undefined;
 
+/** A language tag as the dictionaries are keyed: lower case, "-" for "_" ("pt_BR" -> "pt-br"). */
+const normalizeTag = (tag: string): string => tag.trim().replace(/_/g, "-").toLowerCase();
+
 /**
- * Register a language dictionary at runtime, keyed by its 2-letter code. A seam
- * for dynamically-loaded translations (and how the tests exercise the DOM sweep
+ * Register a language dictionary at runtime, keyed by its tag: "da", or a regional
+ * one such as "pt-BR" that wins over "pt" for that region. A seam for
+ * dynamically-loaded translations (and how the tests exercise the DOM sweep
  * without a language shipping). Still `Record<StringKey, string>`, so a caller
  * cannot register an incomplete dictionary.
  */
 export function registerLanguage(code: string, dict: Record<StringKey, string>): void {
-  DICTS[code.slice(0, 2).toLowerCase()] = dict;
+  DICTS[normalizeTag(code)] = dict;
+}
+
+/**
+ * The dictionary for what the host reports, and the tag it is registered under.
+ * Office says "nb-NO", "pt-BR", "zh-TW", not "da", so the full tag is tried first
+ * (case-insensitive, "_" read as "-"), then each shorter prefix down to the primary
+ * subtag; Norwegian is one language in two written forms, so "nb" and "nn" fall back
+ * to a "no" dictionary and "no" to "nb" or "nn".
+ */
+function findDict(language: string | undefined): { tag: string; dict: Record<StringKey, string> } | undefined {
+  const parts = normalizeTag(language ?? "").split("-");
+  const tags: string[] = [];
+  for (let n = parts.length; n > 0; n--) tags.push(parts.slice(0, n).join("-"));
+  const norwegian = { nb: ["no"], nn: ["no"], no: ["nb", "nn"] }[parts[0]];
+  if (norwegian) tags.push(...norwegian);
+  for (const tag of tags) if (Object.prototype.hasOwnProperty.call(DICTS, tag)) return { tag, dict: DICTS[tag] };
+  return undefined;
 }
 
 // Static markup elements whose direct text (and input placeholders) get re-skinned.
@@ -405,9 +428,16 @@ function translateTree(root: ParentNode, dict: Record<string, string>): void {
   }
 }
 
-/** Translate visible UI text in place; a no-op for English / unsupported languages. */
+/**
+ * Translate visible UI text in place; a no-op for English / unsupported languages.
+ * `<html lang>` is set to the language actually applied (the dictionary's tag, "en"
+ * when none matched), so a screen reader and the browser's hyphenation and quote
+ * rules follow the text and not the markup's default.
+ */
 export function localizePane(language: string | undefined): void {
-  activeDict = DICTS[(language ?? "").slice(0, 2).toLowerCase()];
+  const found = findDict(language);
+  activeDict = found?.dict;
+  document.documentElement.lang = found?.tag ?? "en";
   if (activeDict) translateTree(document, activeDict);
 }
 
