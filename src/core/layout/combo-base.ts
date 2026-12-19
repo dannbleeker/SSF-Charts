@@ -155,7 +155,12 @@ function comboColumnConfig(
   cols: Series[],
   p: Omit<ComboPlan, "colCfg" | "lines" | "cols">,
 ): ChartConfig {
-  const { columnsKind, secondary, lineMin, lineMax } = p;
+  const { columnsKind, secondary, independent } = p;
+  // Independent line axes give every line its own scale, so the lines have no say in
+  // the columns': a line in the thousands over columns of 4..6 must not stretch the
+  // column axis to 6000 and draw the columns a fraction of a point tall.
+  const lineMin = independent ? 0 : p.lineMin;
+  const lineMax = independent ? 0 : p.lineMax;
   const numbers = (ss: Series[]) => ss.flatMap((s) => s.values.filter((v): v is number => v != null));
   const stackMax =
     columnsKind === "clustered"
