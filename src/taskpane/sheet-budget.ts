@@ -17,7 +17,7 @@ import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
  * shows 8 series of it and the chart still draws, and writes back, all 12. A cell edit in the window lands on the
  * same row and column of the whole sheet.
  *
- * 20,000 renders in under two seconds and still holds 4 series of the full 4096 categories, or 50 series of 400.
+ * 20,000 renders in under two seconds and still holds 3 series of the full 4096 categories, or 48 series of 400 (the header row and the name column are cells too).
  * An edit that would reshape what the window cannot show is refused, never done to part of the data: + Row,
  * + Column and Transpose say so (`windowRefusal`); a paste goes in as far as the sheet already extends;
  * - Row and - Column act on the whole sheet, which is how a sheet is reduced until it fits.

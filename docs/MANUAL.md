@@ -131,8 +131,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 
    An update keeps the chart's place in front of and behind your other shapes: a
    callout you put over the chart stays over it, and a shape behind it stays
-   behind, even when the edit redraws the chart. (PowerPoint 1.8 or newer; on an
-   older host, or if PowerPoint refuses the move, the redrawn chart lands in
+   behind, even when the edit redraws the chart. (If PowerPoint refuses the move, the redrawn chart lands in
    front of everything, as it used to. The same goes for a slide of more than 5000
    shapes, which is not worth reading twice.)
 
@@ -956,7 +955,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   chapter. If the host refuses part-way, the pane takes back the slides that run
   had already added and leaves yours alone; when some cannot be removed the note
   says how many slides were already added, so a retry does not double them. An agenda holds
-  at most 16 chapters (the list is one slide tall, and 16 rows is where its font reaches 9pt);
+  at most 16 chapters (the list is one slide tall, and at 16 rows its font is down to about 9pt);
   lines past the 16th are left out of the preview and the deck, and the note says how many.
 
 ## Automation (JSON)
@@ -1406,9 +1405,13 @@ numbers Excel stores:
   If the header cell above those numbers is blank too (years or dates down the side,
   empty corner cell), the numbers are row labels and the blank column is padding.
   A selection with more than 256 series or 4,096 categories (after the transpose
-  box) is still generated, and the note says how many the chart will use.
+  box) is read only from its top-left, as far as a chart holds (the first row and
+  column are labels, so 257 rows by 4,097 columns), and the note says how many of
+  its rows and columns were read. Hidden rows and columns and blank rows or
+  columns at the top and left do not use up that room: the read widens past them.
 - **Whole-column or whole-row selections** such as `A:D` chart the cells in them
-  that hold data.
+  that hold data: the read starts at the first used cell, wherever it is, and the
+  note's "of N rows" is the data's size, not the sheet's.
 
 ## Limits
 
@@ -1434,12 +1437,14 @@ numbers Excel stores:
 - **Grid size** — at most 4,096 categories and 256 series per chart; the rest
   are ignored.
 - **Pasting into the datasheet** — a paste brings at most what a chart holds,
-  counted from the cell you paste into: 4,096 categories across and 256 series
-  down, plus the header row and the name column. A bigger block is read only as far as that
+  counted from the sheet's own edge, not from the cell you paste into: the sheet
+  may not grow past 256 series down and 4,096 categories across, plus the header
+  row and the name column (a sheet that is already larger keeps its size), so a
+  paste at row 100 brings at most 157 rows. A bigger block is read only as far as that
   (so a huge paste is quick), the first rows and columns go in, and a note says
   "Pasted the first N rows and M columns".
 - **Cells the datasheet shows** — the grid is one box per cell, so it shows at most **20,000 cells**
-  (for example 4 series of the full 4,096 categories, or 50 series of 400). That limits what the grid
+  (for example 3 series of the full 4,096 categories, or 48 series of 400: the header row and the name column are cells too). That limits what the grid
   *shows*, not the chart: a chart of up to 256 series and 4,096 categories keeps all of its data, and a chart
   with more cells than the grid shows (12 series of 2,000 categories, say) opens with the sheet showing its
   first rows and columns and a note, "The sheet shows the first N series and M categories of S × C; the chart

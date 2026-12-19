@@ -11,11 +11,11 @@
  * z-order, bottom first (`Shape.zOrderPosition`, "0 representing the bottom of the order stack",
  * is documented; the collection's order is read as the same thing), and `Shape.setZOrder`
  * (PowerPointApi 1.8, `@types/office-js`: `ShapeZOrder.bringToFront`) is queued with the rest of a
- * batch. Both are 1.8, so below that, or when anything here throws, the chart stays where it
+ * batch. Both are 1.8, which the manifest's 1.10 floor guarantees (`supports` is a guard, not a branch a user reaches); when anything here throws, the chart stays where it
  * landed, which is what every redraw did before: a z-order is never worth failing an update over.
  *
- * BOUNDED: two syncs per slide that had a chart redrawn (the read before, the read and the moves
- * after), and no more than `MOST_MOVES` shapes moved on a slide; past that the chart stays on top.
+ * BOUNDED: up to three syncs per slide that had a chart redrawn (the read before, the read after and
+ * the moves; two when nothing moves), and no more than `MOST_MOVES` shapes moved on a slide; past that the chart stays on top.
  * A slide listing more than `MOST_SHAPES` shapes is not restored at all: its order is dropped right
  * after the first read, so the second read and the order work are never done. What remains is
  * linear in the slide's shapes (sets and maps, no `includes` or `findIndex` per shape).

@@ -34,7 +34,7 @@
  * counts as holding no nonce without a read. A web deck with Header & Footer holds three per slide, and
  * the bisect below, which finds one refuser per few syncs, spent its whole budget on the first slides
  * and failed every other slide closed: the cost of the whole read is now three syncs for any number
- * of slides. A refuser the name does not give away (another language, a renamed shape) rejects the read
+ * of slides, plus one more per further `PLACEHOLDERS_PER_SYNC` (200) placeholders to be asked. A refuser the name does not give away (another language, a renamed shape) rejects the read
  * and is bisected to, in about log2(n) + 2 syncs per refuser and inside one `BATCH_TIMEOUT_MS` for the
  * whole read, and the name it is found under spares every same-named placeholder of the other slides.
  * There is NO count of bisecting syncs to run out (a count of 6 was spent by the first slide's refusers

@@ -237,9 +237,7 @@ something — it needs the real-slide version before it is relied on.
 a refusal later takes back those and no others. Any other number (a co-author's slide appeared between the
 listings) names nothing: nothing is drawn, nothing is deleted, and the error says the slides could not be told
 apart. The thunks are positions, so each is also shown to resolve to one of the new ids before a draw. A deck listing
-that fails is asked once more. An add whose sync was refused may have landed anyway: exactly as many new slides as were asked for, each read back as blank, are taken for the add's and taken back with the rest; any other number is named in the error and left (residual: a co-author's blank slide appended while a one-slide add was refused). Cost (fake host): 1, 4,
-25, 40 chapters = 11, 14, 60, 130 syncs (the draw of each slide is nearly all of it); one add per chapter had made
-that 10, 31, 203, 363.
+that fails is asked once more. An add whose sync was refused may have landed anyway: exactly as many new slides as were asked for, each read back as blank, are taken for the add's and taken back with the rest; any other number is named in the error and left (residual: a co-author's blank slide appended while a one-slide add was refused). Cost (fake host): 1, 4 and 16 chapters (the most the pane takes) = 11, 14 and 26 syncs (the draw of each slide is nearly all of it); one add per chapter had made 10 and 31 for the first two. The function itself is not capped, so 25 and 40 chapters cost 60 and 130 (against 203 and 363), but no pane reaches them.
 
 ## The parts tag is forgeable, and what holds anyway
 
@@ -431,7 +429,7 @@ names older builds drew. Add an option to the engine and the overlays in
 - **A redrawn chart keeps its z-order: UNVERIFIED on a real host.** `z-order.ts` reads
   `slide.shapes.items` (read as the stack, bottom first) before the redraw deletes anything, and
   after grouping and tagging brings every shape that was above the chart back to the front with
-  `Shape.setZOrder("BringToFront")` (PowerPointApi 1.8, as is `zOrderPosition`), one sync per slide,
+  `Shape.setZOrder("BringToFront")` (PowerPointApi 1.8, as is `zOrderPosition`), up to three syncs per redrawn slide (the read before, the read after and the moves; two when nothing moves),
   at most 300 shapes, placed where the shapes the update deleted sat (never by the anchor's raw parts
   tag, which a deck can forge to name its bottom shape), and none at all on a slide listing more than 5000 (`MOST_SHAPES`: the order is
   dropped after the first read, and the work is linear in the slide's shapes, not quadratic). Only the fake host has been asked: no probe has checked that the collection

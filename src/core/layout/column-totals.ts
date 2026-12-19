@@ -272,8 +272,8 @@ export function stackTotalNodes(
 }
 
 /**
- * Upright, the total of category `c`, centred on its column SLOT (`slotLen` wide,
- * at `slotX`) over a column whose top is `topQ` up from the foot of the plot.
+ * Upright, the total of category `c`, centred on its column SLOT (`slot.len` wide,
+ * at `slot.x`) over a column whose top is `topQ` up from the foot of the plot.
  * Null where it cannot be read.
  *
  * It was drawn at the chart font however narrow that slot is — so on a small frame a

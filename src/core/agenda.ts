@@ -9,7 +9,7 @@ export const SLIDE = { width: 960, height: 540 };
 
 /**
  * The most chapters an agenda holds. The list is one slide-high column: each row is
- * `0.62 * 540 / n` points tall and its font 0.42 of that, so 16 rows is where the font reaches 9pt,
+ * `0.62 * 540 / n` points tall and its font 0.42 of that, so at 16 rows the font is 8.79pt (about 9pt),
  * the floor the layout shrinks long titles to (20 rows is 7pt, 50 under 3pt). It is also the bound
  * on cost: the pane builds one scene per chapter, each of n rows, so an unbounded list was n^2 nodes
  * (2000 chapters 8M nodes, 5000 a heap out-of-memory). Chapters past the cap are not drawn.

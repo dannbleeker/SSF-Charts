@@ -1824,8 +1824,8 @@ function pointLabelNodes(
  *
  * `trend-stats` is placed at the plot's right edge on the trend line's end and
  * is fitted against nothing: the point labels do not exist yet when it is
- * pushed. Nor can it fall back on the global de-collision pass — scatter is a
- * `decorlessKind`, so `resolveLabelCollisions` never runs for this layout at all.
+ * pushed. Nor can it fall back on the global de-collision pass — scatter is in
+ * `DECORLESS_KINDS` (chart.ts), so `resolveLabelCollisions` never runs for this layout at all.
  * Adding `trend-stats` to that pass's MOVABLE list was tried first and is dead
  * code for exactly that reason.
  *

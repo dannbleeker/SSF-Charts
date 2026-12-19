@@ -107,8 +107,7 @@ export function bindTagTarget(
 /**
  * The shape a binding names, inside THIS context — or undefined if unavailable.
  *
- * Separate from `settleByBinding` because the two want different things: that
- * one opens its own `PowerPoint.run` for the repair pass, this one has to join
+ * Separate from the repair pass, which opens its own `PowerPoint.run`: this one has to join
  * the batch already in flight so the write lands in the same sync as everything
  * around it.
  */
