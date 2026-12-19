@@ -306,6 +306,10 @@ we did not write can carry any tag. The guards, in the order they act
   assumed stable across save and reopen (the parts tag already stores ids and is
   read in later sessions; the file keeps `cNvPr id`); if PowerPoint renumbers on
   paste or duplicate, the owner stops matching, which is the safe direction.
+  A parts list is only ever the shapes the chart drew or a re-read named BY ID: when the host
+  reads no id back and the pre-grouping re-read falls to "the last N shapes of the slide", that
+  guess may still be grouped but is never written into the parts tag (so never owner-tagged or
+  deleted): on a slide where one batch drew two charts it names the second chart's shapes for both.
 - **A stored config is sized before it is built.** `assertBuildable` (in
   `scene-limit.ts`) asks an estimator about a config read out of a deck before
   `buildChart`, at the six sites that build one (`buildStoredScene`: frame-origin,

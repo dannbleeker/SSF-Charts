@@ -372,18 +372,26 @@ function judgeReRead(
         });
       } else {
         freshMembers.set(i, chose);
-        // A guess, but a WHOLE one: it is `created.length` shapes long,
-        // so the parts tag it feeds names as many shapes as the chart
-        // drew.
-        wholeMatch.add(i);
+        // A GUESS IS NOT A MATCH, AND IS NEVER WRITTEN DOWN AS THE CHART'S
+        // PARTS: not in `wholeMatch`. That set feeds the parts tag, and from
+        // there the owner tags and the next Update's deletes. With no id of
+        // ours to check it against the tail of the listing is whatever was
+        // drawn last: on a slide where one batch drew two charts it is the
+        // SECOND chart's shapes for both, so both listed them and the next
+        // Update of either deleted the other's chart. The parts tag falls back
+        // to the shapes this chart drew (`created`). The guess may still be
+        // grouped; if it is wrong that leaves strays, which a list could not.
+        //
+        // (Since 2026-12-19. This used to be `wholeMatch.add(i)`, on the
+        // reasoning that the guess is `created.length` long.)
       }
     }
   } else if (items.length >= it.created.length) {
     // No ids to match on at all — a host that would not read them back.
     // The positional rule is still right for a slide this run added
     // blank, which is every slide the demo path draws on.
+    // A guess, so not `wholeMatch`: see the positional branch above.
     freshMembers.set(i, items.slice(items.length - it.created.length));
-    wholeMatch.add(i);
   }
   return false;
 }
