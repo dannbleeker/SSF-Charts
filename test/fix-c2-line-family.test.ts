@@ -304,12 +304,19 @@ describe("r1-6: a sideways line chart keeps the label of the point at the edge, 
     }
   });
 
-  it("control: totals reserve their gutter and the label stays on the right", () => {
-    const scene = buildChart(sideways([12, 30], {}, { totals: true }));
-    expect(labelTexts(scene)).toEqual(["12", "30"]);
-    for (const n of nodesOf(scene, "label-0-").filter((x): x is TextNode => x.kind === "text")) {
-      expect(n.align).toBe("left");
-    }
+  // This control used to read "totals reserve their gutter and the label stays on the right". A line
+  // prints no column totals, and since totals headroom is reserved only on the kinds that print one
+  // (printsTotals in layout/frame.ts) the box no longer moves a line at all: same scene, same edge rule.
+  it("control: totals, which a line does not print, change nothing and the edge label still flips left", () => {
+    const plain = buildChart(sideways([12, 30]));
+    const withTotals = buildChart(sideways([12, 30], {}, { totals: true }));
+    expect(labelTexts(withTotals)).toEqual(["12", "30"]);
+    const placed = (scene: Scene) =>
+      nodesOf(scene, "label-0-")
+        .filter((n): n is TextNode => n.kind === "text")
+        .map((n) => [n.x, n.y, n.align]);
+    expect(placed(withTotals)).toEqual(placed(plain));
+    expect((nodesOf(withTotals, "label-0-1")[0] as TextNode).align).toBe("right");
   });
 });
 
