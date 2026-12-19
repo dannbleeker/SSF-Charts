@@ -447,7 +447,12 @@ export function valueScale(
     for (let e = lo10; e <= hi10; e++) decades.push(Math.pow(10, e));
     const min = decades[0];
     const max = decades[decades.length - 1];
-    const ticks = decades;
+    // Decades the authored decimals cannot tell apart are not labelled: with
+    // `decimals: 0` over data below 1 the decades 0.01 and 0.1 both print "0".
+    // The scale still reaches down to `min`; only the gridline and its number go,
+    // and the top decade always stays, so the axis is never left unlabelled.
+    const shown = minStep ? decades.filter((t) => t >= minStep * (1 - 1e-9)) : decades;
+    const ticks = shown.length ? shown : [max];
     const span = Math.log10(max) - Math.log10(min) || 1;
     const toY = (v: number) =>
       clip(frame.y + frame.h - ((Math.log10(Math.max(v, min)) - Math.log10(min)) / span) * frame.h);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import type { RectNode, TextNode } from "../src/core/scene";
 
-describe("a log axis keeps its smallest bar", () => {
+describe("a log axis keeps the smallest bar and prints distinct tick labels", () => {
   it("the floor is below an exact power of ten, so [1,10,100,1000] draws its 1", () => {
     const sc = buildChart({
       kind: "clustered",
@@ -37,4 +37,22 @@ describe("a log axis keeps its smallest bar", () => {
       .map((n) => n.text);
     expect(ticks).toEqual(["1", "10", "100", "1,000"]);
   });
+
+  for (const kind of ["clustered", "line"] as const)
+    it(`${kind}: decimals 0 over data below 1 prints no duplicate tick label`, () => {
+      const sc = buildChart({
+        kind,
+        width: 480,
+        height: 300,
+        logScale: true,
+        numberFormat: { decimals: 0 },
+        data: { categories: ["A", "B", "C", "D"], series: [{ name: "S", values: [0.02, 0.5, 3, 40] }] },
+        decorations: { valueAxis: true, categoryAxis: true },
+      } as never);
+      const ticks = sc.nodes
+        .filter((n): n is TextNode => n.kind === "text" && n.name === "value-axis")
+        .map((n) => n.text);
+      expect(ticks.length).toBeGreaterThan(0);
+      expect(new Set(ticks).size, `tick labels: ${ticks.join(" | ")}`).toBe(ticks.length);
+    });
 });

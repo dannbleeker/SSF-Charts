@@ -240,24 +240,27 @@ describe("a line's log axis is sized from the decades it prints", () => {
 
   it("widens for 10,000,000, the top decade, not for the 2,000,000 a linear axis would print", () => {
     // The data tops out at 2,000,000, which a linear axis prints as its last tick
-    // (43.7pt at 9pt). A log axis rounds up to the decade — 10,000,000, 48.6pt — so a
+    // (43.7pt at 9pt). A log axis rounds up to the decade — 10,000,000.0, 48.6pt — so a
     // column sized from the linear ticks would hold the wrong axis and shrink this
     // one: the scale the gutter is asked of must be the one that is drawn.
     const cfg = logLine();
     const labels = axisLabels(cfg);
+    // The smallest value, 1, is an exact power of ten, so the floor sits one
+    // decade under it (0.1) and the axis prints one decimal throughout.
     expect(labels.map((t) => t.text)).toEqual([
-      "1",
-      "10",
-      "100",
-      "1,000",
-      "10,000",
-      "100,000",
-      "1,000,000",
-      "10,000,000",
+      "0.1",
+      "1.0",
+      "10.0",
+      "100.0",
+      "1,000.0",
+      "10,000.0",
+      "100,000.0",
+      "1,000,000.0",
+      "10,000,000.0",
     ]);
     for (const t of labels) expect(t.fontSize, t.text).toBe(TICK_FS);
     // The widest label plus the box's own 4pt margin and two points of air.
-    expect(plot(cfg).x).toBeCloseTo(textWidth("10,000,000", TICK_FS) + MARGIN + 2, 9);
+    expect(plot(cfg).x).toBeCloseTo(textWidth("10,000,000.0", TICK_FS) + MARGIN + 2, 9);
   });
 });
 
