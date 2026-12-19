@@ -3,6 +3,7 @@
  * add-in (batch SVG rendering, .ppttc-style automation pipelines, tests).
  */
 export { buildChart, valueExtent, DEFAULT_SIZE } from "./core/chart";
+export { estimateNodeCount } from "./core/node-estimate";
 export { sceneToSvg } from "./render/svg";
 export { buildAgendaScene, SLIDE } from "./core/agenda";
 export { buildHarveyBall, buildCheckbox, buildProcessFlow, buildTableScene, buildKpiTile } from "./core/elements";

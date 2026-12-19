@@ -1,0 +1,80 @@
+import type { ChartConfig, ChartKind } from "./types";
+import { smoothSteps } from "./layout/line-draw";
+
+/** The grid caps `normalizeData` truncates to (see `chart.ts`); the estimate reads the same cut. */
+const MAX_CATEGORIES = 4096;
+const MAX_SERIES = 256;
+
+/** The most native shapes one wedge fans out into (`wedgeFanSteps` 60, plus two stroke edges). */
+const WEDGE_SHAPES = 62;
+
+/**
+ * Per drawn cell (category x series) — marks, their labels, markers, gridline
+ * stubs, connectors — a generous count per kind, measured by the sweep in
+ * `test/node-estimate.test.ts` and padded.
+ */
+const PER_CELL: Record<ChartKind, number> = {
+  stacked: 8,
+  clustered: 8,
+  stacked100: 8,
+  waterfall: 10,
+  mekko: 8,
+  line: 8,
+  area: 8,
+  butterfly: 8,
+  scatter: 8,
+  bubble: 8,
+  gantt: 10,
+  combo: 10,
+  pie: WEDGE_SHAPES * 2,
+  doughnut: WEDGE_SHAPES * 2,
+  boxplot: 12,
+  radar: 12,
+  heatmap: 6,
+  tilemap: 6,
+  cascade: 8,
+  funnel: 8,
+  waffle: 8,
+  treemap: 8,
+  sunburst: WEDGE_SHAPES * 3,
+  violin: 12,
+  candlestick: 12,
+};
+
+/**
+ * An UPPER BOUND on how many scene nodes `buildChart(config)` can draw, and on the
+ * native shapes they become (a wedge fans out, `estimateOfficeShapes`), worked out
+ * from the config's grid alone — categories x series, with the kind's multiplier —
+ * and NO layout, so it is cheap enough to ask before building anything: a few
+ * array lengths and arithmetic, microseconds even at the caps (4096 x 256).
+ *
+ * It exists for the render to refuse an oversized chart BEFORE `buildChart` runs.
+ * `assertDrawable` can only refuse a scene that already exists, and a dense chart
+ * can run the process out of memory first. Compare the answer with the shape limit
+ * (`MAX_PART_IDS`); a chart it passes may still be refused afterwards by the exact
+ * count, but one it refuses is never a chart that would have fitted.
+ *
+ * The bound is deliberately loose (about 2-3x a typical chart) and is checked
+ * against every kind over a sweep of grid sizes and options. A malformed config
+ * (no data, non-arrays) answers a small constant: `buildChart` refuses those itself.
+ */
+export function estimateNodeCount(config: ChartConfig): number {
+  const data = config?.data;
+  const categories = Array.isArray(data?.categories) ? data.categories.length : 0;
+  const seriesList = Array.isArray(data?.series) ? data.series : [];
+  const C = Math.min(categories, MAX_CATEGORIES);
+  const S = Math.min(seriesList.length, MAX_SERIES);
+  const kind = config.kind in PER_CELL ? config.kind : "stacked";
+  const cells = C * S;
+  // Axes, gridlines, legend, titles, footnote, totals, per-category and per-series text.
+  let total = 600 + 12 * C + 12 * S + cells * PER_CELL[kind];
+  // The 100 squares of a waffle do not depend on the grid.
+  if (kind === "waffle") total += 400;
+  // A smooth line: the samples per segment, which shrink as the chart gets dense.
+  if (config.decorations?.smooth && (kind === "line" || kind === "combo" || kind === "area")) {
+    total += cells * smoothSteps(cells);
+  }
+  // Small multiples draw each series in a panel of its own, each with its own chrome.
+  if (config.multiples) total += S * 600;
+  return total;
+}
