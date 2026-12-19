@@ -29,7 +29,7 @@ function colLetters(index: number): string {
  * transpose cannot be total — a row with no column to become is a reference the
  * sheet is unable to write down.
  *
- * They did not. Rows go to 999 (`[0-9]{1,3}` in every reference pattern) and
+ * They did not. Rows went to 999 (`[0-9]{1,3}` in every reference pattern) and
  * columns stopped at ZZ (`[A-Za-z]{1,2}`, index 701), so `=SUM(B2:B999)` — the
  * whole-column sum an Excel user types without thinking, and one this engine
  * evaluates correctly — came back from Transpose as `=SUM(B2:ALK2)`, three
@@ -38,12 +38,14 @@ function colLetters(index: number): string {
  * was written to prevent, arriving from the other side: it is not enough for the
  * reference to MOVE correctly, the destination has to be sayable.
  *
- * So columns read three letters, and are capped at the index a 3-digit row can
- * become. Both spaces are now 0..998, which makes the swap total: every
+ * So columns read three letters, and are capped at the index a row can become.
+ * Rows now read four digits, because the grid holds 4096 categories below its
+ * header (row 4097) and `SUM(A1:A1000)` was no formula at all; both spaces are
+ * therefore 0..4096 (three letters reach FNT and beyond), which makes the swap total: every
  * reference this parser accepts transposes to one it also accepts, and
  * transposing twice is the identity.
  */
-const LAST_INDEX = 998;
+const LAST_INDEX = 4096;
 /**
  * One A1-style reference — two capture groups, shared by the evaluator's three
  * patterns and by `transposeFormula`, so the two cannot drift apart. That they
@@ -62,7 +64,11 @@ const LAST_INDEX = 998;
  * `transposeFormula` carries it along. The `$`s are not capture groups, so the
  * groups the evaluator reads stay the letters and the digits.
  */
-const REF = "\\$?([A-Za-z]{1,3})\\$?([0-9]{1,3})(?![0-9])";
+const REF = "\\$?([A-Za-z]{1,3})\\$?([0-9]{1,4})(?![0-9])";
+/** The patterns the evaluator reads a token with, built once: a sheet at the cap reads millions. */
+const REF_AT = new RegExp(`^${REF}`);
+const RANGE_AT = new RegExp(`^${REF}:${REF}`);
+const ONE_REF_AT = new RegExp(`^${REF}\\s*(?=[,)])`);
 /** A reference's cell, or null when it is outside the address space above. */
 function refCell(letters: string, digits: string): { row: number; col: number } | null {
   const col = colIndex(letters);
@@ -685,13 +691,31 @@ class FormulaTooDeep extends Error {}
 const MAX_FORMULA_LENGTH = 1000;
 
 /**
- * How many cell reads one pass (one `formulaReader`, one `evaluateFormula`) may
- * make, a range counted by its cells, blank ones included. Past it every formula
- * of the pass reads as no value. A 400 x 40 sheet is 16,000 cells, so this is
- * sixty whole-sheet ranges or every row and column total of one: more than a
- * datasheet's own formulas use, and the bound the work cannot get past.
+ * How much UNCACHED work one pass (one `formulaReader`, one `evaluateFormula`)
+ * may do, in units: a plain cell evaluated for the first time is one (a formula
+ * cell, which is also parsed, eight and more); walking a range's new cells is a
+ * quarter of a unit per cell it covers (most are cache hits and a hit is cheap);
+ * naming a range already walked is one unit, and folding it with a function it
+ * has not been folded with is a thirty-second (an eighth when it is one of several arguments). Past the budget
+ * every formula of the pass reads as no value.
+ *
+ * It used to charge a range by its size up front AND each non-blank cell again
+ * inside `cellNumeric`, hits included, against 1,000,000. A sheet of shares
+ * (`B2/SUM(B$2:B$301)` down 300 rows and across 10 series) spent it re-reading
+ * one column, and 1,337 of its 3,000 formulas came back blank; two 900-row
+ * running totals lost 387. Work that is memoised is not work, so it is not charged
+ * like it, and the budget is sized so that a sheet at the engine's cap (4096
+ * categories x 256 series) whose formulas are ordinary - totals, shares, running
+ * totals - evaluates in full (`test/formula-read-budget.test.ts`). What it still
+ * stops is the hostile sheet: every unit is a handful of microseconds of real
+ * work at most, so a hostile pass is bounded to a few seconds (about twice what a
+ * full sheet at the cap costs) whatever the formulas say; it was not bounded at
+ * all while each deep cell's fallback walk was handed a fresh budget.
  */
-const MAX_CELL_READS = 1_000_000;
+const MAX_CELL_READS = 3_000_000;
+
+/** A range covering at least this many cells is remembered by its bounds; smaller ones are cheaper to walk again. */
+const RANGE_CACHE_MIN = 64;
 
 /** Thrown when a pass has read `MAX_CELL_READS` cells. */
 class FormulaOverBudget extends Error {}
@@ -699,6 +723,48 @@ class FormulaOverBudget extends Error {}
 /** What a pass has spent. One per `formulaReader` or `evaluateFormula` call. */
 interface ReadBudget {
   reads: number;
+}
+
+/** A whole number with no separator, sign dressing or leading zero: `rawCellValue` reads it as itself. */
+const PLAIN_INTEGER = /^(?:0|-?[1-9]\d{0,14})$/;
+
+/** The index of the last column any row reaches, or -1 for an empty sheet. */
+function lastColumnOf(cells: string[][]): number {
+  let n = -1;
+  for (const row of cells) if (row.length - 1 > n) n = row.length - 1;
+  return n;
+}
+
+/** A walked range: the cells' values and, like a cell, how deep the walk of them could go. */
+interface RangeEntry {
+  values: (number | null)[];
+  height: number;
+  /** What SUM, AVG, MIN and MAX of the whole range came to, once asked: a share names the same total on every row. */
+  folded?: Map<string, number>;
+  /** The last row it reaches: a longer range down the same columns starts from it. */
+  rEnd: number;
+}
+
+/**
+ * What a pass remembers of the ranges it has walked.
+ *
+ * `exact` answers the same range again (a share's `SUM(B$2:B$301)`, named by
+ * every row). `frontier` holds the longest range walked down each set of
+ * columns, which a longer one extends instead of walking again: a running total
+ * (`SUM(B$2:B2)`, `SUM(B$2:B3)`, ...) is then linear in its length and not
+ * quadratic. `cells` bounds what `exact` may keep.
+ */
+interface RangeCache {
+  exact: Map<string, RangeEntry>;
+  frontier: Map<string, RangeEntry>;
+  cells: number;
+}
+
+/** The most values `RangeCache.exact` keeps: a running total's every prefix is a different range. */
+const RANGE_CACHE_CELLS = 4_000_000;
+
+function newRangeCache(): RangeCache {
+  return { exact: new Map(), frontier: new Map(), cells: 0 };
 }
 
 /** Charge `n` cell reads to the pass; unwinds it when the budget is gone. */
@@ -726,20 +792,25 @@ interface MemoEntry {
  * the formulas after it (`formulaReader`), the cycle guard and budget may not.
  */
 interface EvalContext {
-  visiting: Set<string>;
-  memo: Map<string, MemoEntry>;
+  visiting: Set<number>;
+  memo: Map<number, MemoEntry>;
+  /** The ranges this pass has walked, by their bounds: see `rangeValues`. */
+  ranges: RangeCache;
   /** Levels in use right now — see `MAX_NESTING`. */
   depth: number;
   /** The deepest level this pass could reach, cached cells charged their height. */
   peak: number;
   /** The cell reads this pass may still make: see `MAX_CELL_READS`. */
   budget: ReadBudget;
+  /** The last column any row of the sheet reaches, read once: a range clamps to it. */
+  lastCol: number;
 }
 
 /** Numeric value of a cell, following "=" formulas with cycle protection. */
-function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalContext, met?: Set<string>): number {
-  const key = `${row},${col}`;
-  charge(ctx, 1);
+function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalContext, met?: Set<number>): number {
+  // A number, not a string: this is the innermost call of every formula and a
+  // 4096 x 256 sheet makes a million of them. Rows and columns are both below 2^16.
+  const key = row * 65536 + col;
   // Memoised: the cycle guard is added before a descent and removed after, so a
   // formula naming the same cell twice re-walked its whole subtree twice, and a
   // chain of such cells cost 2^depth evaluations — a ~25-row sheet froze the
@@ -779,6 +850,9 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
   }
   if (ctx.visiting.has(key)) return NaN; // circular reference
   const raw = (cells[row]?.[col] ?? "").trim();
+  // Only a cell that is actually evaluated is work: a memo hit above is not. A
+  // formula is parsed as well as read, which costs several times a number.
+  charge(ctx, raw.startsWith("=") ? 8 + (raw.length >> 5) : 1);
   let v: number;
   let height = 0;
   if (raw === "") {
@@ -798,7 +872,8 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
     // null for the same cell in place. (A BLANK cell stays 0 above, so SUM still
     // treats gaps as zero — Excel's convention.) The old silent 0 meant a stray
     // "n/a" in a referenced cell vanished into a computed total.
-    v = rawCellValue(raw).n;
+    // A plain whole number is the same in every locale: skip the reading of dressings.
+    v = PLAIN_INTEGER.test(raw) ? Number(raw) : rawCellValue(raw).n;
   }
   ctx.memo.set(key, { v, height });
   met?.add(key);
@@ -812,7 +887,26 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
  * nested deeper than `MAX_NESTING` — never throws on the shape of the text.
  */
 export function evaluateFormula(cells: string[][], expr: string): number | null {
-  const ctx: EvalContext = { visiting: new Set(), memo: new Map(), depth: 0, peak: 0, budget: { reads: 0 } };
+  return evaluateAlone(cells, expr, { reads: 0 });
+}
+
+/**
+ * One formula walked alone (a fresh cache, so nothing another formula walked
+ * shortens it) and charged to `budget`. `formulaReader` falls back to this for
+ * a formula that goes deeper than `MAX_NESTING`, and passes ITS budget: with a
+ * fresh one per fallback, three hundred deep cells each re-walked a heavy shared
+ * subtree for free and took 36 seconds.
+ */
+function evaluateAlone(cells: string[][], expr: string, budget: ReadBudget): number | null {
+  const ctx: EvalContext = {
+    visiting: new Set(),
+    memo: new Map(),
+    ranges: newRangeCache(),
+    depth: 0,
+    peak: 0,
+    budget,
+    lastCol: lastColumnOf(cells),
+  };
   try {
     return evaluateWith(cells, expr, ctx);
   } catch (err) {
@@ -849,21 +943,23 @@ export function evaluateFormula(cells: string[][], expr: string): number | null 
  * refused one it answers. fix-k4-pane-data-in.test.ts holds those sheets.
  */
 export function formulaReader(cells: string[][]): (expr: string) => number | null {
-  const memo = new Map<string, MemoEntry>();
+  const memo = new Map<number, MemoEntry>();
+  const ranges = newRangeCache();
   const budget: ReadBudget = { reads: 0 };
+  const lastCol = lastColumnOf(cells);
   return (expr) => {
     // A spent budget answers nothing, however cheap the formula: see `MAX_CELL_READS`.
     if (budget.reads > MAX_CELL_READS) return null;
-    const ctx: EvalContext = { visiting: new Set(), memo, depth: 0, peak: 0, budget };
+    const ctx: EvalContext = { visiting: new Set(), memo, ranges, depth: 0, peak: 0, budget, lastCol };
     let v: number | null;
     try {
       v = evaluateWith(cells, expr, ctx);
     } catch (err) {
       if (err instanceof FormulaOverBudget) return null;
       if (!(err instanceof FormulaTooDeep)) throw err;
-      return evaluateFormula(cells, expr);
+      return evaluateAlone(cells, expr, { reads: 0 });
     }
-    return v === null || ctx.peak <= MAX_NESTING ? v : evaluateFormula(cells, expr);
+    return v === null || ctx.peak <= MAX_NESTING ? v : evaluateAlone(cells, expr, { reads: 0 });
   };
 }
 
@@ -876,25 +972,85 @@ export function formulaReader(cells: string[][]): (expr: string) => number | nul
 // is 702 x 999 cells, and it did not merely take a while: it threw
 // "Maximum call stack size exceeded" out of `sheetToData`, through
 // `currentConfig`, and into the pane's live preview. One typed cell.
-function rangeValues(cells: string[][], ctx: EvalContext, met: Set<string>, m: RegExpExecArray): (number | null)[] {
+function rangeValues(cells: string[][], ctx: EvalContext, met: Set<number>, m: RegExpExecArray): RangeEntry {
   const lastRow = cells.length - 1;
-  const lastCol = cells.reduce((n, row) => Math.max(n, row.length - 1), -1);
+  const lastCol = ctx.lastCol;
   const c1 = colIndex(m[1]);
   const r1 = Number(m[2]) - 1;
   const c2 = colIndex(m[3]);
   const r2 = Number(m[4]) - 1;
-  const out: (number | null)[] = [];
+  const rStart = Math.max(0, Math.min(r1, r2));
+  const cStart = Math.max(0, Math.min(c1, c2));
   const rEnd = Math.min(Math.max(r1, r2), lastRow);
   const cEnd = Math.min(Math.max(c1, c2), lastCol);
-  // The range is charged by its size up front: a blank cell costs a read too.
-  charge(
-    ctx,
-    Math.max(0, rEnd - Math.max(0, Math.min(r1, r2)) + 1) * Math.max(0, cEnd - Math.max(0, Math.min(c1, c2)) + 1),
-  );
-  for (let r = Math.max(0, Math.min(r1, r2)); r <= rEnd; r++)
-    for (let c = Math.max(0, Math.min(c1, c2)); c <= cEnd; c++)
+  const size = Math.max(0, rEnd - rStart + 1) * Math.max(0, cEnd - cStart + 1);
+  // A range walked before is answered from what it held (its cells do not change
+  // inside a pass) for a sixty-fourth of a unit a cell; the depth it reached
+  // when it was walked is carried over, so the nesting bound stays an upper one.
+  const key = size >= RANGE_CACHE_MIN ? `${rStart},${cStart},${rEnd},${cEnd}` : undefined;
+  const seen = key === undefined ? undefined : ctx.ranges.exact.get(key);
+  if (seen) {
+    charge(ctx, 1);
+    if (ctx.depth + seen.height > ctx.peak) ctx.peak = ctx.depth + seen.height;
+    return seen;
+  }
+  // A longer range down the same columns as one walked before starts from it.
+  const down = key === undefined ? undefined : `${rStart},${cStart},${cEnd}`;
+  const prior = down === undefined ? undefined : ctx.ranges.frontier.get(down);
+  const cols = Math.max(0, cEnd - cStart + 1);
+  // Longer than this one: its first rows ARE this range (the values run row by row).
+  const from = prior && prior.rEnd < rEnd ? prior : undefined;
+  const out: (number | null)[] = from ? from.values.slice() : prior ? prior.values.slice(0, size) : [];
+  const first = from ? from.rEnd + 1 : prior ? rEnd + 1 : rStart;
+  // What is carried over is a sixty-fourth of a unit a cell; the walk of new
+  // cells an eighth, blank ones included; every cell in it that is not yet
+  // known is charged again, once, by `cellNumeric`.
+  charge(ctx, Math.ceil(out.length / 64) + Math.ceil((Math.max(0, rEnd - first + 1) * cols) / 4));
+  const entry = ctx.depth;
+  const outerPeak = ctx.peak;
+  ctx.peak = entry;
+  for (let r = first; r <= rEnd; r++)
+    for (let c = cStart; c <= cEnd; c++)
       out.push((cells[r]?.[c] ?? "").trim() === "" ? null : cellNumeric(cells, r, c, ctx, met));
-  return out;
+  const height = Math.max(ctx.peak - entry, prior?.height ?? 0);
+  ctx.peak = Math.max(outerPeak, ctx.peak, entry + height);
+  if (key !== undefined && down !== undefined) {
+    const made: RangeEntry = { values: out, height, rEnd };
+    // Full: start again rather than stop remembering. What is asked for NOW is
+    // what is likely to be asked again (a running total's old prefixes are not).
+    if (ctx.ranges.cells + out.length > RANGE_CACHE_CELLS) {
+      ctx.ranges.exact.clear();
+      ctx.ranges.cells = 0;
+    }
+    ctx.ranges.exact.set(key, made);
+    ctx.ranges.cells += out.length;
+    if (!prior || prior.rEnd < rEnd) ctx.ranges.frontier.set(down, made);
+    return made;
+  }
+  return { values: out, height, rEnd };
+}
+
+/**
+ * SUM, AVG, MIN or MAX of the values a function's arguments came to.
+ */
+function fold(name: string, args: (number | null)[]): number {
+  if (!args.length) return NaN;
+  // SUM counts a blank range cell as 0 (Excel convention); MIN/MAX/AVG ignore
+  // it — an all-negative range with a gap must not report a max of 0.
+  if (name === "SUM") return args.reduce((a: number, b) => a + (b ?? 0), 0);
+  const nums = args.filter((v): v is number => v != null);
+  if (!nums.length) return NaN;
+  if (name === "AVG") return nums.reduce((a, b) => a + b, 0) / nums.length;
+  // Folded, not spread, for the same reason as the append above: a big
+  // enough range makes `Math.min(...nums)` an argument list. Folded with the
+  // two-argument `Math.min`/`Math.max` (`minOf`/`maxOf`) and not a hand-written
+  // comparison, because only those carry a NaN through. `b < a ? b : a` is
+  // false whenever either side is NaN, so a text cell ("n/a" is NaN to
+  // `cellNumeric`) survived only as the FIRST argument and was dropped in any
+  // other position — and a cycle, which also arrives as NaN, came back as the
+  // other argument: `MIN(5,B2)` in B2 was 5 while `MIN(B2,5)` was a cycle.
+  // SUM and AVG have always failed on the same cells.
+  return name === "MIN" ? minOf(nums) : maxOf(nums);
 }
 
 /** `evaluateFormula` on a context that a cell's own formula continues, so the nesting budget is shared. */
@@ -903,10 +1059,10 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
   const s = expr.replace(/\s+/g, "");
   let i = 0;
   /** The cells this formula has named so far: see `cellNumeric`. */
-  const met = new Set<string>();
+  const met = new Set<number>();
 
   const ref = () => {
-    const m = new RegExp(`^${REF}`).exec(s.slice(i));
+    const m = REF_AT.exec(s.slice(i));
     if (!m) return null;
     // Not advanced past a reference outside the address space: `factor` then
     // takes its unparseable-token branch, which is what such a token got when
@@ -967,51 +1123,55 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
     const fn = /^(SUM|AVG|MIN|MAX)\(/i.exec(s.slice(i));
     if (fn) {
       i += fn[0].length;
-      const args: (number | null)[] = [];
+      // What the arguments came to: a range's entry (not copied), or one value.
+      const parts: (RangeEntry | number | null)[] = [];
       while (i < s.length && s[i] !== ")") {
-        const range = new RegExp(`^${REF}:${REF}`).exec(s.slice(i));
+        const range = RANGE_AT.exec(s.slice(i));
         if (range) {
           i += range[0].length;
           // Appended, never spread. `push(...values)` passes one argument per
           // value, so a range wider than the engine's argument limit overflows
           // the stack — the crash above arrived here, not in the walk.
-          for (const v of rangeValues(cells, ctx, met, range)) args.push(v);
+          parts.push(rangeValues(cells, ctx, met, range));
         } else {
           // A BARE cell reference must contribute the cell's EMPTINESS, not
           // expr0()'s 0 — otherwise MIN/MAX/AVG over comma-separated args counted a
           // blank as a real 0 while the range form correctly ignores it, so
           // =MIN(B2,C2,D2) returned 0 where =MIN(B2:D2) returned 10.
-          const one = new RegExp(`^${REF}\\s*(?=[,)])`).exec(s.slice(i));
+          const one = ONE_REF_AT.exec(s.slice(i));
           const at = one && refCell(one[1], one[2]);
           if (one && at) {
             i += one[0].length;
             const { row: rr, col: cc } = at;
-            args.push((cells[rr]?.[cc] ?? "").trim() === "" ? null : cellNumeric(cells, rr, cc, ctx, met));
+            parts.push((cells[rr]?.[cc] ?? "").trim() === "" ? null : cellNumeric(cells, rr, cc, ctx, met));
           } else {
-            args.push(expr0());
+            parts.push(expr0());
           }
         }
         if (s[i] === ",") i++;
       }
       i++;
-      if (!args.length) return NaN;
       const name = fn[1].toUpperCase();
-      // SUM counts a blank range cell as 0 (Excel convention); MIN/MAX/AVG ignore
-      // it — an all-negative range with a gap must not report a max of 0.
-      if (name === "SUM") return args.reduce((a: number, b) => a + (b ?? 0), 0);
-      const nums = args.filter((v): v is number => v != null);
-      if (!nums.length) return NaN;
-      if (name === "AVG") return nums.reduce((a, b) => a + b, 0) / nums.length;
-      // Folded, not spread, for the same reason as the append above: a big
-      // enough range makes `Math.min(...nums)` an argument list. Folded with the
-      // two-argument `Math.min`/`Math.max` (`minOf`/`maxOf`) and not a hand-written
-      // comparison, because only those carry a NaN through. `b < a ? b : a` is
-      // false whenever either side is NaN, so a text cell ("n/a" is NaN to
-      // `cellNumeric`) survived only as the FIRST argument and was dropped in any
-      // other position — and a cycle, which also arrives as NaN, came back as the
-      // other argument: `MIN(5,B2)` in B2 was 5 while `MIN(B2,5)` was a cycle.
-      // SUM and AVG have always failed on the same cells.
-      return name === "MIN" ? minOf(nums) : maxOf(nums);
+      const only = parts.length === 1 && typeof parts[0] === "object" && parts[0] !== null ? parts[0] : undefined;
+      if (only) {
+        const known = only.folded?.get(name);
+        if (known !== undefined) {
+          charge(ctx, 1);
+          return known;
+        }
+        charge(ctx, Math.ceil(only.values.length / 32));
+        const v = fold(name, only.values);
+        (only.folded ??= new Map()).set(name, v);
+        return v;
+      }
+      const args: (number | null)[] = [];
+      for (const part of parts) {
+        if (part !== null && typeof part === "object") {
+          charge(ctx, Math.ceil(part.values.length / 8));
+          for (const v of part.values) args.push(v);
+        } else args.push(part);
+      }
+      return fold(name, args);
     }
     const num = /^[0-9]*\.?[0-9]+/.exec(s.slice(i));
     if (num) {
@@ -1370,7 +1530,7 @@ function transposeFormula(text: string): string {
   // The `$` markers belong to the ROW or COLUMN they were written on, and those swap,
   // so `$B2` (column fixed) becomes `2$B`'s transposed twin, `B$2`: the marker that
   // stood in front of the letters now stands in front of the digits, and back.
-  const absolute = new RegExp(`(?<![A-Za-z0-9$])(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,3})(?![0-9])`, "g");
+  const absolute = new RegExp(`(?<![A-Za-z0-9$])(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])`, "g");
   return text.replace(absolute, (m, colAbs: string, letters: string, rowAbs: string, digits: string) => {
     // Left verbatim when the reference is outside the shared address space (see
     // LAST_INDEX): the parser does not accept it either, so moving it would turn
