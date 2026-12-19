@@ -475,17 +475,23 @@ describe("task pane — loading a chart config", () => {
     expect(out.secondaryAxis).toBe(true);
   });
 
-  it("does not undo into the previous chart's data", () => {
+  it("undoes into the previous chart as a whole, never a mixture of the two", () => {
     importConfig({ kind: "clustered", data: baseData });
     type(1, 1, "99"); // an edit, so there is history to undo
+    const earlier = exportConfig();
     importConfig({
       kind: "clustered",
       data: { categories: ["X", "Y"], series: [{ name: "T1", values: [7, 8] }] },
     });
     const loaded = exportConfig();
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true }));
-    // Ctrl+Z used to replay the *previous* chart's cells into the new sheet,
-    // leaving a chart whose data belonged to neither.
+    const ctrl = (key: string) =>
+      document.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true }));
+    ctrl("z");
+    // Ctrl+Z used to replay the *previous* chart's cells into the new sheet, leaving a chart whose
+    // data belonged to neither. Loading a chart is now one undo step that puts the whole earlier
+    // chart back (see chart-swap-is-undoable.test.ts), and Ctrl+Y the loaded one.
+    expect(exportConfig().data).toEqual(earlier.data);
+    ctrl("y");
     expect(exportConfig().data).toEqual(loaded.data);
   });
 

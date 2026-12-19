@@ -1,3 +1,4 @@
+import type { EditTarget } from "../render/powerpoint";
 import { indexFieldsOf, type IndexFields, type StructureChange } from "./index-shift";
 import { state } from "./pane-state";
 
@@ -23,16 +24,34 @@ export interface StructureStep {
   post: IndexFields;
 }
 
-/** One undo step: the serialised state, and the structure edit that produced it (if it was one). */
+/**
+ * A whole chart as the pane held it: its config as JSON (a copy, so nothing the pane does next
+ * reaches it) and the slide chart it was editing, if it was editing one.
+ */
+export interface HeldChart {
+  json: string;
+  target: EditTarget | null;
+}
+
+/**
+ * One undo step: the serialised state, and the structure edit that produced it (if it was one).
+ * `whole` marks a step that REPLACED the chart — a type pick, a template, Edit selected chart, a
+ * loaded JSON — and holds the chart on both sides of it, because the snapshot knows only the grid.
+ */
 interface Entry {
   text: string;
   step?: StructureStep;
+  whole?: { from: HeldChart; to: HeldChart };
 }
 
-/** What Ctrl+Z / Ctrl+Y hands the pane: the snapshot to put back, and the structure step it crosses. */
+/**
+ * What Ctrl+Z / Ctrl+Y hands the pane: the snapshot to put back, and the structure step it crosses.
+ * `chart` is set when the step replaced the whole chart: the pane puts that chart back instead.
+ */
 export interface HistoryMove {
   snap: string;
   step?: StructureStep;
+  chart?: HeldChart;
 }
 
 const undoStack: Entry[] = [];
@@ -134,6 +153,19 @@ export function resetHistory() {
 }
 
 /**
+ * The pane has swapped its chart for another and the swap is ONE undo step: Ctrl+Z puts `from` back
+ * (kind, data and options, not the grid alone) and Ctrl+Y the new one. The steps before it stay, so
+ * the earlier chart's own edits are still undoable behind it. Call it AFTER the new chart is in `state`.
+ */
+export function recordChartSwap(from: HeldChart, to: HeldChart) {
+  colourStep = -1;
+  pending = undefined;
+  redoStack.length = 0;
+  undoStack.push({ text: snapshotText(), whole: { from, to } });
+  if (undoStack.length > 100) undoStack.shift();
+}
+
+/**
  * Step back: the snapshot to restore, or undefined when there is nothing earlier
  * than the baseline. The step just undone moves to the redo stack.
  */
@@ -141,7 +173,7 @@ export function undoStep(): HistoryMove | undefined {
   if (undoStack.length <= 1) return undefined;
   const undone = undoStack.pop()!;
   redoStack.push(undone);
-  return { snap: undoStack[undoStack.length - 1].text, step: undone.step };
+  return { snap: undoStack[undoStack.length - 1].text, step: undone.step, chart: undone.whole?.from };
 }
 
 /** Step forward: the snapshot to restore, or undefined when nothing was undone. */
@@ -149,5 +181,5 @@ export function redoStep(): HistoryMove | undefined {
   if (!redoStack.length) return undefined;
   const entry = redoStack.pop()!;
   undoStack.push(entry);
-  return { snap: entry.text, step: entry.step };
+  return { snap: entry.text, step: entry.step, chart: entry.whole?.to };
 }

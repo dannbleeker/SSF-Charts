@@ -9,7 +9,15 @@ import {
   shiftIndexFields,
   undoStructureStep,
 } from "./index-shift";
-import { endColourPick, noteStructure, redoStep, snapshot, undoStep, type HistoryMove } from "./history";
+import {
+  endColourPick,
+  noteStructure,
+  redoStep,
+  snapshot,
+  undoStep,
+  type HeldChart,
+  type HistoryMove,
+} from "./history";
 import { renderOptions } from "./options-panel";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { state, type AppState } from "./pane-state";
@@ -28,7 +36,18 @@ let sheetApi: { setSheet(next: SheetModel): void };
 /** A row or column edit moved an index field; its `onChange` follows, and the panel has to be told. */
 let fieldsMoved = false;
 
+/** Puts a whole chart back into the pane; registered by apply-config (which imports this module, not the reverse). */
+let chartRestorer: ((chart: HeldChart) => void) | undefined;
+export function onRestoreChart(fn: (chart: HeldChart) => void): void {
+  chartRestorer = fn;
+}
+
 function restore(move: HistoryMove, direction: "undo" | "redo") {
+  if (move.chart && chartRestorer) {
+    endColourPick();
+    chartRestorer(move.chart);
+    return;
+  }
   const { cells, seriesColors, seriesMeta, idx } = JSON.parse(move.snap) as {
     cells: string[][];
     idx?: unknown;

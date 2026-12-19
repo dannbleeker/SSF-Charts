@@ -215,7 +215,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     atStart === pressed.fingerprint &&
     state.renderImage === pressed.render
   )
-    applyConfig(next.size ? { ...cfg, ...next.size } : cfg, next);
+    applyConfig(next.size ? { ...cfg, ...next.size } : cfg, next, false, "baseline");
   else leftAlone = true;
   // Left alone, the banner is left as it was: it is still the cue to the exploded
   // chart, which the pane does not hold.

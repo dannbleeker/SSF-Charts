@@ -6,13 +6,13 @@ import type { EditTarget } from "../render/powerpoint";
 import { sceneToSvg } from "../render/svg";
 import { cancelAutoUpdate } from "./auto-update";
 import { gallery } from "./dom";
-import { resetHistory } from "./history";
+import { recordChartSwap, resetHistory, type HeldChart } from "./history";
 import { localizeTree } from "./i18n";
 import { renderOptions } from "./options-panel";
-import { newChartPicturePref, state, stateFromConfig } from "./pane-state";
+import { currentConfig, newChartPicturePref, state, stateFromConfig } from "./pane-state";
 import { cancelPendingRender, drawPreview, renderActionState, renderPreview } from "./preview";
 import { CHART_LOADED_NOTE, dropNote } from "./status";
-import { setSheet } from "./sheet-history";
+import { onRestoreChart, setSheet } from "./sheet-history";
 
 /**
  * Making a config the chart the pane holds, and the type gallery that does it.
@@ -34,8 +34,24 @@ import { setSheet } from "./sheet-history";
  * moment a chart type was picked, while storage still said "1": the next insert
  * drew shapes and the next reload ticked the box again. A config that does say
  * ("shapes" or "image") is a statement, and wins.
+ *
+ * `history` says what the swap does to the undo timeline:
+ * - `"swap"` (the default): it is ONE undo step. A type pick, a template, Edit selected chart and a
+ *   loaded JSON all replace the data the user typed, and used to start a fresh timeline, so Ctrl+Z
+ *   had nothing to go back to: the sheet was gone for good. Ctrl+Z now puts the previous chart back
+ *   whole (kind, data and options) and Ctrl+Y the new one.
+ * - `"baseline"`: start a fresh timeline. For a chart that arrives with nothing before it worth
+ *   returning to — the boot's link, or the exploded chart, which REPLACED the slide chart the
+ *   pane held (its target is gone, so putting it back would edit shapes that no longer exist).
+ * - `"restoring"`: this call IS an undo or redo, and leaves the timeline alone.
  */
-export function applyConfig(cfg: ChartConfig, editTarget: EditTarget | null, fresh = false) {
+export function applyConfig(
+  cfg: ChartConfig,
+  editTarget: EditTarget | null,
+  fresh = false,
+  history: "swap" | "baseline" | "restoring" = "swap",
+) {
+  const from = history === "swap" ? holdChart() : null;
   Object.assign(state, stateFromConfig(cfg), { editTarget });
   if (fresh && cfg.render == null) state.renderImage = newChartPicturePref();
   // A chart the pane holds no target for is not one "edits will update in place".
@@ -53,7 +69,11 @@ export function applyConfig(cfg: ChartConfig, editTarget: EditTarget | null, fre
   sizeField("chart-h", clampDim(cfg.height, DEFAULT_SIZE.height));
   const renderBox = document.getElementById("render-image") as HTMLInputElement | null;
   if (renderBox) renderBox.checked = state.renderImage;
-  resetHistory();
+  const to = from && holdChart();
+  if (history === "restoring") {
+    // an undo or redo: the timeline is already where it should be
+  } else if (from && to) recordChartSwap(from, to);
+  else resetHistory();
   renderGallery();
   renderOptions();
   if (editTarget) {
@@ -72,6 +92,17 @@ export function applyConfig(cfg: ChartConfig, editTarget: EditTarget | null, fre
   } else renderPreview();
   renderActionState();
 }
+
+/** The chart the pane holds right now, as a copy; null if the pane cannot describe it (the swap is then a fresh timeline). */
+function holdChart(): HeldChart | null {
+  try {
+    return { json: JSON.stringify(currentConfig()), target: state.editTarget };
+  } catch {
+    return null;
+  }
+}
+
+onRestoreChart((chart) => applyConfig(JSON.parse(chart.json) as ChartConfig, chart.target, false, "restoring"));
 
 /** Miniature preview of a chart kind for the gallery (think-cell's Elements menu). */
 function thumbnailSvg(kind: ChartKind): string {

@@ -702,7 +702,7 @@ function revealTestingSection(): void {
 
 const requestedKind = deepLink.get("kind");
 if (requestedKind && CHART_KINDS.some((k) => k.kind === requestedKind)) {
-  applyConfig(sampleConfig(requestedKind as ChartKind), null, true);
+  applyConfig(sampleConfig(requestedKind as ChartKind), null, true, "baseline");
 }
 // A shared chart link (#c=<base64 config>) reopens the exact chart. Applied
 // after ?kind so an explicit link wins; malformed links are ignored silently.
@@ -710,7 +710,7 @@ if (location.hash.startsWith(CONFIG_HASH)) {
   try {
     const cfg = JSON.parse(decodeURIComponent(atob(location.hash.slice(CONFIG_HASH.length)))) as ChartConfig;
     if (cfg && typeof cfg === "object" && cfg.kind) {
-      applyConfig({ ...DEFAULT_SIZE, ...cfg }, null);
+      applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, false, "baseline");
       note("Chart loaded from a shared link.", "ok");
     }
   } catch {

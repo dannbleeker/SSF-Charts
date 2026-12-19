@@ -168,6 +168,13 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    its own (one drag of the picker is one step). Inside any other text box — the chart
    title, the Agenda box, the Automation JSON box — they undo that box's own
    typing and leave the datasheet alone.
+   Replacing the whole chart is a step too: picking another chart type, applying a
+   template, loading a JSON and **Edit selected chart** each take the data and options
+   in the pane away, and Ctrl+Z puts the previous chart back as it was (type, data,
+   options and, for a chart opened from a slide, which slide chart it edits), Ctrl+Y
+   the new one. Two replacements start a fresh history instead, because there is
+   nothing to go back to: a chart opened from a link when the pane starts, and the
+   exploded chart **Explode** opens (it replaces the slide chart the pane held).
 
 ## Chart types
 
