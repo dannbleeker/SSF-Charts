@@ -6,6 +6,25 @@ import { MIN_LABEL_FS, bandFontSize, firstSeriesValues, fitPlot, footnoteH, titl
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
 
+/** A stage's value label from `decorations.labelContent` (percent is the share of the first stage). */
+function stageLabel(
+  cfg: ChartConfig,
+  decor: Decorations,
+  fmt: ReturnType<typeof resolveFormat>,
+  value: number,
+  first: number,
+  c: number,
+): string {
+  return segmentLabel(decor.labelContent ?? ["value"], {
+    value,
+    fraction: first > 0 ? value / first : null,
+    series: cfg.data.series[0]?.name ?? "",
+    category: cfg.data.categories[c] ?? "",
+    fmt,
+    percentDecimals: authoredDecimals(cfg.numberFormat),
+  });
+}
+
 /**
  * Funnel chart: pipeline stages as horizontally centered bands whose width
  * is proportional to the value (the Power BI convention — plain rectangles,
@@ -138,14 +157,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     // both reach here as 0 and the label states it as measured. No value, no label
     // — which is what clustered and line have always done.
     if (decor.segmentLabels && labelFs > 0 && raw[c] !== null) {
-      const label = segmentLabel(decor.labelContent ?? ["value"], {
-        value: raw[c] as number,
-        fraction: values[0] > 0 ? (raw[c] as number) / values[0] : null,
-        series: data.series[0]?.name ?? "",
-        category: data.categories[c] ?? "",
-        fmt,
-        percentDecimals: authoredDecimals(cfg.numberFormat),
-      });
+      const label = stageLabel(cfg, decor, fmt, raw[c] as number, values[0], c);
       const labelW = textWidth(label, labelFs) + 6;
       // Outside means to the RIGHT of the band, and the widest band already
       // reaches the edge of the plot — so on a large font there is no room out

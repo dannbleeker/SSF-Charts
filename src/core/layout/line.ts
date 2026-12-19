@@ -294,6 +294,33 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
 }
 
 /**
+ * The sparkline's leading label. The gutter is capped at 38% of the width, so a descriptive title is
+ * wider than the room reserved for it and ran under the plot. Shrunk first (to three quarters of the
+ * font, never below the 5pt floor), then clipped with an ellipsis to the room; a title that already
+ * fits is untouched.
+ */
+function sparkLabelNode(label: string, labelW: number, plot: { y: number; h: number }, style: ChartStyle): SceneNode {
+  const fs = style.fontSize;
+  const room = Math.max(1, labelW - 6);
+  const labelFloor = Math.max(MIN_LABEL_FS, fs * 0.75);
+  let labelFs = fs;
+  while (labelFs > labelFloor && textWidth(label, labelFs) > room) labelFs = Math.max(labelFloor, labelFs - 0.5);
+  return {
+    kind: "text",
+    x: 0,
+    y: plot.y + plot.h / 2 - fs * 0.75,
+    w: room,
+    h: fs * 1.5,
+    text: clipToWidth(label, labelFs, room),
+    fontSize: labelFs,
+    color: style.text,
+    align: "left",
+    valign: "middle",
+    name: "spark-label",
+  };
+}
+
+/**
  * Sparkline: a compact, chrome-less trend line sized to sit inline (think
  * Tufte's "word-sized graphic"). No axes, gridlines or category labels — just
  * a thin line, an optional leading label (the title / series name) and a
@@ -332,28 +359,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
   const toY = (v: number) => plot.y + (1 - (Math.max(lo, Math.min(hi, v)) - lo) / span) * plot.h;
 
   const nodes: SceneNode[] = [];
-  if (label) {
-    // The gutter is capped at 38% of the width, so a descriptive title is wider than the room reserved
-    // for it and ran under the plot. Shrunk first (to three quarters of the font, never below the 5pt
-    // floor), then clipped with an ellipsis to the room; a title that already fits is untouched.
-    const room = Math.max(1, labelW - 6);
-    const labelFloor = Math.max(MIN_LABEL_FS, fs * 0.75);
-    let labelFs = fs;
-    while (labelFs > labelFloor && textWidth(label, labelFs) > room) labelFs = Math.max(labelFloor, labelFs - 0.5);
-    nodes.push({
-      kind: "text",
-      x: 0,
-      y: plot.y + plot.h / 2 - fs * 0.75,
-      w: room,
-      h: fs * 1.5,
-      text: clipToWidth(label, labelFs, room),
-      fontSize: labelFs,
-      color: style.text,
-      align: "left",
-      valign: "middle",
-      name: "spark-label",
-    });
-  }
+  if (label) nodes.push(sparkLabelNode(label, labelW, plot, style));
 
   data.series.forEach((s, si) => {
     const color = seriesColor(style, si, s.color);

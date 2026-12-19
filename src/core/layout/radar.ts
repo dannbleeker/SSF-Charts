@@ -607,6 +607,55 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   };
 }
 
+/** Concentric value rings of the radial bars, with their tick labels on the 12 o'clock line. */
+function radialRingNodes(
+  style: ChartStyle,
+  web: RadarWeb,
+  ticks: number[],
+  toR: (v: number) => number,
+  fmt: NumberFormat,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const { cx, cy, r } = web;
+  const nodes: SceneNode[] = [];
+  // The tick labels are fitted to the gap between the rings exactly as the radar web's are (see
+  // ringNodes): shrunk to gap / 1.2 and dropped below 5pt, so a large font or a
+  // small frame cannot stack them on top of each other.
+  const ringTicks = ticks.filter((t) => t > 0);
+  const radii = ringTicks.map(toR);
+  const ringGap = radii.length > 1 ? Math.min(...radii.slice(1).map((x, i) => x - radii[i])) : r;
+  const tickFs = Math.min(fs * 0.85, Math.max(0, ringGap) / 1.2);
+  const tickScale = tickFs / (fs * 0.85);
+  for (const t of ringTicks) {
+    nodes.push({
+      kind: "ellipse",
+      cx,
+      cy,
+      rx: toR(t),
+      ry: toR(t),
+      fill: "none",
+      stroke: style.gridline,
+      strokeWidth: 0.75,
+      name: `grid-${t}`,
+    });
+    if (tickFs < 5) continue;
+    nodes.push({
+      kind: "text",
+      x: cx + 3,
+      y: cy - toR(t) - fs * 0.6 * tickScale,
+      w: fs * 3.4,
+      h: fs * 1.2 * tickScale,
+      text: formatNumber(t, fmt),
+      fontSize: tickFs,
+      color: style.mutedText,
+      align: "left",
+      valign: "middle",
+      name: `tick-${t}`,
+    });
+  }
+  return nodes;
+}
+
 /**
  * Radial (polar) bar chart / coxcomb: each category is an equal-angle sector
  * whose bar radius encodes its value, drawn from a small inner hole so it reads
@@ -653,42 +702,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
 
-  // Concentric value rings + tick labels on the 12 o'clock line. The labels are
-  // fitted to the gap between the rings exactly as the radar web's are (see
-  // ringNodes): shrunk to gap / 1.2 and dropped below 5pt, so a large font or a
-  // small frame cannot stack them on top of each other.
-  const ringTicks = ticks.filter((t) => t > 0);
-  const radii = ringTicks.map(toR);
-  const ringGap = radii.length > 1 ? Math.min(...radii.slice(1).map((x, i) => x - radii[i])) : r;
-  const tickFs = Math.min(fs * 0.85, Math.max(0, ringGap) / 1.2);
-  const tickScale = tickFs / (fs * 0.85);
-  for (const t of ringTicks) {
-    nodes.push({
-      kind: "ellipse",
-      cx,
-      cy,
-      rx: toR(t),
-      ry: toR(t),
-      fill: "none",
-      stroke: style.gridline,
-      strokeWidth: 0.75,
-      name: `grid-${t}`,
-    });
-    if (tickFs < 5) continue;
-    nodes.push({
-      kind: "text",
-      x: cx + 3,
-      y: cy - toR(t) - fs * 0.6 * tickScale,
-      w: fs * 3.4,
-      h: fs * 1.2 * tickScale,
-      text: formatNumber(t, fmt),
-      fontSize: tickFs,
-      color: style.mutedText,
-      align: "left",
-      valign: "middle",
-      name: `tick-${t}`,
-    });
-  }
+  nodes.push(...radialRingNodes(style, web, ticks, toR, fmt));
 
   // Perimeter names: shrunk then dropped by the same neighbour check the radar
   // web uses, at the angle each sector's name is actually drawn at.
