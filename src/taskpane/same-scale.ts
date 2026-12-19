@@ -117,6 +117,12 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
   return { parsed, skipped };
 }
 
+/**
+ * A chart's stored scale as Same scale leaves it. `autoMin` is the minimum Same scale itself wrote, kept beside
+ * `min` in the tag (JSON, so it survives the slide) and ignored by the engine, which reads only `min` and `max`.
+ */
+export type StoredScale = NonNullable<ChartConfig["scale"]> & { autoMin?: number };
+
 type Parsed = { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } };
 
 /**
@@ -152,9 +158,13 @@ export function rescaleCharts(all: Parsed[]): {
     // minimum where it has one, and the shared minimum is the lowest bound: it is written when it is
     // below zero (as before) or is one a chart set; when a lower automatic bound wins, the shared axis
     // cannot start at the set one, and the minimum stays automatic.
+    // A minimum this feature wrote itself (`autoMin` names it, and it still equals `min`) is not one the user
+    // set: it came from another chart's negative value and is automatic again once the data no longer needs it.
     const setMin = (c: Parsed): number | undefined => {
-      const m = was.get(c)?.min;
-      return typeof m === "number" && Number.isFinite(m) ? tidy(m) : undefined;
+      const w = was.get(c) as StoredScale | undefined;
+      const m = w?.min;
+      if (typeof m !== "number" || !Number.isFinite(m) || m === w?.autoMin) return undefined;
+      return tidy(m);
     };
     const min = tidy(Math.min(...live.map((c) => setMin(c) ?? c.extent.min)));
     const keepMin = min < 0 || live.some((c) => setMin(c) === min);
@@ -162,7 +172,9 @@ export function rescaleCharts(all: Parsed[]): {
     const rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"]; scene: Scene }[] = [];
     const failed: Parsed[] = [];
     for (const c of live) {
-      c.cfg.scale = { min: keepMin ? min : undefined, max };
+      // Written by us (not a minimum some chart set): remembered, so the next run can tell.
+      const wrote = keepMin && !live.some((l) => setMin(l) === min);
+      c.cfg.scale = { min: keepMin ? min : undefined, max, ...(wrote ? { autoMin: min } : {}) } as StoredScale;
       try {
         rescaled.push({ ...c, was: was.get(c), scene: buildStoredScene(c.cfg) });
       } catch {
@@ -507,6 +519,7 @@ function followRescale(
     const scale = rescaled[i].cfg.scale;
     state.scaleMin = scaleText(scale?.min);
     state.scaleMax = scaleText(scale?.max);
+    state.scaleAutoMin = (scale as StoredScale | undefined)?.autoMin;
     // The two scale boxes, in place. This was `renderOptions()`, which rebuilds the
     // whole panel and so destroyed whichever control had focus: Same Scale runs
     // for seconds, someone types a footnote meanwhile, and their next keystrokes

@@ -52,6 +52,8 @@ export interface AppState {
   segmentOrder: NonNullable<ChartConfig["segmentOrder"]>;
   scaleMin: string;
   scaleMax: string;
+  /** The minimum Same scale wrote into the chart (`StoredScale.autoMin`), while the box still holds it. */
+  scaleAutoMin: number | undefined;
   breakFrom: string;
   breakTo: string;
   decimals: string; // "auto" | "0" | "1" | "2"
@@ -297,6 +299,7 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     segmentOrder: cfg.segmentOrder ?? "sheet",
     scaleMin: finiteText(cfg.scale?.min),
     scaleMax: finiteText(cfg.scale?.max),
+    scaleAutoMin: (cfg.scale as { autoMin?: number } | undefined)?.autoMin,
     // A partial break ({from: 100}) must not print "undefined"/"null" into the box.
     breakFrom: finiteText(cfg.axisBreak?.from),
     breakTo: finiteText(cfg.axisBreak?.to),
@@ -630,7 +633,12 @@ export function currentConfig(): ChartConfig {
     axisBreak,
     scale:
       (min != null && Number.isFinite(min)) || (max != null && Number.isFinite(max))
-        ? { min: Number.isFinite(min!) ? min : undefined, max: Number.isFinite(max!) ? max : undefined }
+        ? {
+            min: Number.isFinite(min!) ? min : undefined,
+            max: Number.isFinite(max!) ? max : undefined,
+            // Still the minimum Same scale wrote: not one the user has set.
+            ...(min === state.scaleAutoMin ? { autoMin: min } : {}),
+          }
         : undefined,
     numberFormat,
   };

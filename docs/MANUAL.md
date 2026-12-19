@@ -644,6 +644,9 @@ count of how many of its options are currently on.
   its own that is the lowest bound: then every chart gets that minimum, so a truncated axis
   you set on purpose survives. When another chart in the set reaches lower than a minimum
   you set, the shared axis cannot start there and the minimum goes back to automatic.
+  A minimum that Same scale itself wrote (because another chart went below zero) is remembered as
+  its own, not yours: when you run it again after the data no longer needs it, it goes back to
+  automatic. Typing a minimum into **Axis scale** makes it yours.
   It will refuse rather than half-do the job: if PowerPoint would not describe
   every slide, or would not answer for some of the charts it was asked to
   redraw, or a chart sits inside a group you made yourself (say, grouped with
