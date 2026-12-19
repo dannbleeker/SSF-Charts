@@ -61,6 +61,31 @@ export interface HistoryMove {
 const undoStack: Entry[] = [];
 const redoStack: Entry[] = [];
 
+/**
+ * How much the two stacks may hold, in characters of snapshot text (about a byte each: the text is JSON of
+ * cells and numbers). A snapshot is the WHOLE sheet, so the 100-step cap alone let a 256 x 4096 chart hold
+ * 100 x 8.5 MB; past this budget the OLDEST steps go first. The newest step and its baseline always stay, so
+ * one Ctrl+Z works however large the chart is.
+ */
+export const HISTORY_BYTE_BUDGET = 64 * 1024 * 1024;
+let byteBudget = HISTORY_BYTE_BUDGET;
+
+/** TEST ONLY: lower (or, with no argument, restore) the byte budget. */
+export function setHistoryByteBudgetForTest(bytes: number = HISTORY_BYTE_BUDGET): void {
+  byteBudget = bytes;
+}
+
+/** The characters of snapshot text the undo and redo stacks hold. */
+export function historyBytes(): number {
+  return [...undoStack, ...redoStack].reduce((n, e) => n + e.text.length, 0);
+}
+
+/** Drop the oldest undo steps until the stacks fit the byte budget, keeping the baseline and newest step. */
+function trimHistory(): void {
+  let bytes = historyBytes();
+  while (bytes > byteBudget && undoStack.length > 2) bytes -= undoStack.shift()!.text.length;
+}
+
 /** Structure changes reported by the grid since the last snapshot: they belong to the next one. */
 let pending: { changes: StructureChange[]; pre: IndexFields } | undefined;
 
@@ -146,6 +171,7 @@ export function snapshot(typedIn?: string): boolean {
   undoStack.push({ text, step: taken && { changes: taken.changes, pre: taken.pre, post: indexFieldsOf(state) } });
   if (undoStack.length > 100) undoStack.shift();
   redoStack.length = 0;
+  trimHistory();
   return true;
 }
 
@@ -199,6 +225,7 @@ export function recordChartSwap(from: HeldChart, to: HeldChart) {
   redoStack.length = 0;
   undoStack.push({ text: snapshotText(), whole: { from, to } });
   if (undoStack.length > 100) undoStack.shift();
+  trimHistory();
 }
 
 /**
