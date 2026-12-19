@@ -277,7 +277,10 @@ we did not write can carry any tag. The guards, in the order they act
   is not unique over time: delete the original of a Ctrl+D copy and a chart that
   lands on the freed id (a pasted shape keeps its file's id when it is free) used to own
   the copy's parts; it now holds a different nonce, or none, and owns nothing. A bare-id
-  owner (a build before nonces) is no proof and is judged as an untagged part. Another chart's id means never deleted: a Ctrl+D
+  owner (the build before nonces) on an anchor that holds no nonce is "mine" when it names
+  that anchor, as it always was, so a Ctrl+D of such a chart does not block the original's
+  update; beside a nonce it is no proof and is judged as an untagged part. Residual, the old
+  one: a freed id plus a bare owner can be taken by a chart landing on that id. Another chart's id means never deleted: a Ctrl+D
   copy has a new anchor and verbatim tags, so the copy's parts and list still name
   the original, the original deletes its own and the copy deletes none of them,
   in either order, and a cut and paste (new ids) finds an owner that matches

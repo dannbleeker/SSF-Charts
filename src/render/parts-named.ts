@@ -29,6 +29,10 @@
  * answer, has its nonce-owned parts left alone (strays). The redraw mints a fresh nonce:
  * the cost is one update after a Ctrl+D, and only this slide is read.
  *
+ * A BARE-ID OWNER is what the build before nonces wrote (and its anchor holds no nonce). On
+ * an anchor with no nonce it is the proof it was: the part names this anchor and a Ctrl+D copy
+ * has another id. Residual, as before nonces: a freed id plus a bare owner can be taken.
+ *
  * Cut and paste changes the ids and so the owner no
  * longer matches: strays, never a wrong delete. A part whose owner is somebody
  * else's, or whose tag the host would not answer for, is never touched.
@@ -284,9 +288,9 @@ type Owner = { kind: "mine" } | { kind: "other"; by: string } | { kind: "none" }
  * "Mine" takes both halves: the owner is `<anchor id>:<the nonce the anchor holds now>`.
  * An owner that names this id with another nonce, or with the anchor holding none, is
  * another draw's (a deleted chart's, whose id this one holds), and so is not mine. A bare
- * id is what a build before nonces wrote: no proof either way, so it is judged like a part
- * with no owner (by its name and the claims on it) when it names this chart, and is another
- * chart's when it names another.
+ * id is what a build before nonces wrote: when it names this chart and the anchor holds NO
+ * nonce it is "mine" (`bareOwner`); beside a nonce it is no proof and is judged like a part with
+ * no owner (by its name and the claims on it). It is another chart's when it names another.
  */
 function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
   const tag = slide.owners.get(id);
@@ -296,7 +300,7 @@ function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
   if (gone) return { kind: "none" };
   const value = tagValue(tag);
   if (value === undefined) return { kind: "unknown" };
-  if (value === anchorId) return { kind: "none" };
+  if (value === anchorId) return bareOwner(slide, anchorId);
   const colon = value.indexOf(":");
   if (colon < 0 || value.slice(0, colon) !== anchorId) return { kind: "other", by: value };
   const draw = slide.draws.get(anchorId);
@@ -309,6 +313,22 @@ function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
   if (value.slice(colon + 1) !== nonce) return { kind: "other", by: value };
   // The nonce is readable deck content: another shape holding it too is no proof (a copy, or a forgery).
   return slide.sharedNonce.has(anchorId) ? { kind: "unknown" } : { kind: "mine" };
+}
+
+/**
+ * A part whose owner is the bare anchor id, which is what the build before nonces wrote.
+ *
+ * On an anchor that holds NO draw nonce the bare id is the proof it always was: the part names
+ * this very anchor (a Ctrl+D copy has another id, so it never matches), and the original keeps
+ * deleting its own parts after an ordinary copy. On an anchor that holds a nonce a bare id is
+ * no proof (this build never writes one beside a nonce) and the part is judged by name and claims.
+ * Residual, as it was before nonces: a freed id plus a bare owner can be taken by a forger.
+ */
+function bareOwner(slide: SlideClaims, anchorId: string): Owner {
+  const draw = slide.draws.get(anchorId);
+  const held = draw ? loadedValue(() => draw.isNullObject) : undefined;
+  if (held === undefined) return { kind: "unknown" };
+  return held ? { kind: "mine" } : { kind: "none" };
 }
 
 /** Add to the chart's set in a verdict map. */
