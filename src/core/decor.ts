@@ -210,6 +210,7 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     // chart that spaces its dates by time, the elapsed time. Anywhere else the
     // categories are steps and n is how many of them lie between the two.
     const periods =
+      (decor.cagr.periods != null && decor.cagr.periods > 0 ? decor.cagr.periods : null) ??
       yearsBetween(cfg.data.categories, cagrPair.first, cagrPair.last, cfg.kind === "line") ??
       cagrPair.last - cagrPair.first;
     const rate = cagr(vFrom, vTo, periods);

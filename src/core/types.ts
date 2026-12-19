@@ -234,7 +234,17 @@ export interface Decorations {
    */
   labelContent?: ("value" | "percent" | "series" | "category")[];
   /** CAGR arrow between two categories; `series` computes it on one series. */
-  cagr?: { from: number; to: number; series?: number };
+  cagr?: {
+    from: number;
+    to: number;
+    series?: number;
+    /**
+     * Engine-set, not authored: the number of periods between the two categories
+     * as they stood BEFORE a category sort or pareto moved them. "p.a." belongs
+     * to the authored categories, not to where the sort left them.
+     */
+    periods?: number;
+  };
   /**
    * Difference arrow between two category indices. Without `series` it is a
    * total difference arrow (column totals); with `series` it is a level

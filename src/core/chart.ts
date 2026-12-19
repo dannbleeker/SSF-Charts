@@ -30,7 +30,15 @@ import {
   unplaceableComboLabels,
   tickLabelsUnderPointLabels,
 } from "./collide";
-import { formatNumber, niceTicks, parseDateToken, resolveFormat, tickStepFloor, GANTT_DATE_ROW } from "./format";
+import {
+  formatNumber,
+  niceTicks,
+  parseDateToken,
+  resolveFormat,
+  yearsBetween,
+  tickStepFloor,
+  GANTT_DATE_ROW,
+} from "./format";
 import type { SceneNode } from "./scene";
 import { clipTextToFrame, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
@@ -754,9 +762,23 @@ function positionMap(order: number[]): (i: number) => number {
   return (i: number) => pos.get(i) ?? i;
 }
 
-function remapDecorations<T extends Partial<Decorations> | undefined>(decor: T, order: number[]): T {
+function remapDecorations<T extends Partial<Decorations> | undefined>(
+  decor: T,
+  order: number[],
+  categories: readonly string[],
+  byDate: boolean,
+): T {
   if (!decor) return decor;
   const at = positionMap(order);
+  // The CAGR period is read from the categories as the author ordered them: once
+  // the sort has moved them the years no longer rise, and the step-count fallback
+  // would count the distance between the SORTED slots instead.
+  const withPeriods = (c: NonNullable<Decorations["cagr"]>): NonNullable<Decorations["cagr"]> => {
+    if (c.periods != null) return c; // an earlier transform (pareto) already fixed it
+    const [lo, hi] = [Math.min(c.from, c.to), Math.max(c.from, c.to)];
+    if (!Number.isInteger(lo) || !Number.isInteger(hi) || lo < 0 || hi >= categories.length) return c;
+    return { ...c, periods: yearsBetween(categories, lo, hi, byDate) ?? hi - lo };
+  };
   // A band is a span, so its ends are put back in order. An arrow is a reading,
   // not a span: `from -> to` is the direction the number went, and re-sorting the
   // moved ends turned "2022 -> 2025" into "2025 -> 2022" whenever the sort
@@ -771,7 +793,7 @@ function remapDecorations<T extends Partial<Decorations> | undefined>(decor: T, 
   return {
     ...decor,
     ...(decor.callouts ? { callouts: decor.callouts.map((c) => ({ ...c, category: at(c.category) })) } : {}),
-    ...(decor.cagr ? { cagr: moved(decor.cagr) } : {}),
+    ...(decor.cagr ? { cagr: moved(withPeriods(decor.cagr)) } : {}),
     ...(decor.difference ? { difference: moved(decor.difference) } : {}),
     ...(decor.bands ? { bands: decor.bands.map((b) => (b.axis === "x" ? pair(b) : b)) } : {}),
   };
@@ -862,7 +884,7 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
       hundredPercent: pick(data.hundredPercent),
       xExtent: pick(data.xExtent),
     },
-    decorations: remapDecorations(cfg.decorations, order),
+    decorations: remapDecorations(cfg.decorations, order, data.categories, cfg.kind === "line"),
     // `pie.explode` and `pie.breakout` are category indices too — they just
     // live on the top-level config rather than under `decorations`, so
     // `remapDecorations` never saw them. Unpermuted, `explode: [0]` offset
@@ -972,7 +994,10 @@ function applyPareto(cfg: ChartConfig): ChartConfig {
     },
     // Two series survive and only the bar was authored: every other index is
     // gone, and 1 must not come to name the cumulative line the transform added.
-    decorations: remapSeriesDecorations(remapDecorations(cfg.decorations, order), [cfg.data.series.indexOf(bar), null]),
+    decorations: remapSeriesDecorations(remapDecorations(cfg.decorations, order, cfg.data.categories, false), [
+      cfg.data.series.indexOf(bar),
+      null,
+    ]),
   };
 }
 
