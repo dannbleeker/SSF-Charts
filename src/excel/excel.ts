@@ -306,7 +306,11 @@ function wire() {
   $("generate").addEventListener("click", () => void generate());
   $("copy").addEventListener("click", () => {
     const out = ($("output") as HTMLTextAreaElement).value;
-    if (!out) return;
+    if (!out) {
+      // Said, not skipped: a press that does nothing reads as a broken button.
+      $("note").textContent = "Nothing to copy — press Generate first.";
+      return;
+    }
     /**
      * SAY WHETHER IT COPIED, and this used to say nothing either way.
      *

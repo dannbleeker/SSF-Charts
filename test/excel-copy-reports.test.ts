@@ -94,19 +94,17 @@ describe("the Excel bridge's copy button reports its outcome", () => {
     expect(note(), "an unsupported browser failed in silence").toMatch(/will not let an add-in write the clipboard/i);
   });
 
-  it("still does nothing at all when there is nothing to copy", async () => {
-    // The one silence that is correct, and it stays: an empty output box means
-    // the user pressed Copy before pressing Generate, and a note about it would
-    // be noise over a button that visibly did nothing.
+  it("writes nothing to the clipboard when there is nothing to copy, and says so", async () => {
+    // Once the one silence that was called correct; it read as a broken button. The copy itself is still
+    // skipped. The note is pinned in excel-copy-nothing-says-so.test.ts.
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     await import("../src/excel/excel");
 
     (document.getElementById("output") as HTMLTextAreaElement).value = "";
-    const before = note();
     document.getElementById("copy")!.click();
     await settle();
     expect(writeText).not.toHaveBeenCalled();
-    expect(note()).toBe(before);
+    expect(note()).toBe("Nothing to copy — press Generate first.");
   });
 });
