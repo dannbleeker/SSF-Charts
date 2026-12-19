@@ -186,6 +186,9 @@ export const EN = {
   // rather than take it on trust, and the digits carry that in any language.
   "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cell(s); edit any that are wrong.":
     "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cell(s); edit any that are wrong.",
+  // A paste past what a sheet holds (datasheet.ts handlePaste): the rest was left out.
+  "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.":
+    "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.",
   "Style import failed: {error}": "Style import failed: {error}",
   "Invalid JSON: {error}": "Invalid JSON: {error}",
   "That is valid JSON, but not a chart this pane can open: {error}":

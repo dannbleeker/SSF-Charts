@@ -1321,6 +1321,11 @@ numbers Excel stores:
   characters** (more than any double needs); a longer one is treated as blank.
 - **Grid size** — at most 4,096 categories and 256 series per chart; the rest
   are ignored.
+- **Pasting into the datasheet** — a paste brings at most what a chart holds,
+  counted from the cell you paste into: 4,096 categories across and 256 series
+  down, plus the header row and the name column. A bigger block is read only as far as that
+  (so a huge paste is quick), the first rows and columns go in, and a note says
+  "Pasted the first N rows and M columns".
 - **Lists you write by hand** — at most **256** entries each of value lines,
   callouts, bands, waterfall "of which" groups (and the indices in each group),
   waterfall total and spacer indices, and the pie's explode and breakout

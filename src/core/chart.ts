@@ -210,8 +210,8 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
 // real chart (a multi-year daily calendar heatmap is ~1–4k days, business charts
 // rarely exceed a few dozen series), so truncating past them is a no-op for valid
 // input and a bound on abusive input.
-const MAX_CATEGORIES = 4096;
-const MAX_SERIES = 256;
+export const MAX_CATEGORIES = 4096;
+export const MAX_SERIES = 256;
 /**
  * Unambiguous: every digit run is matched by exactly one quantifier, so a failing
  * match is linear. (`\d+\.?\d*` could split one run of digits two ways at every

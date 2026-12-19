@@ -67,7 +67,11 @@ export const quoteCell = (text: string): string => `"${text.replace(/"/g, '""')}
  */
 export function unquoteCell(text: string): string | null {
   const body = text.replace(/\r\n$|[\r\n]$/, "");
-  if (!/^"(?:[^"]|"")*"$/.test(body)) return null;
+  // Not one regex over the whole text: `(?:[^"]|"")*` recurses once per character, and a ~10 MB quoted paste overflowed
+  // the stack before the paste handler could call preventDefault.
+  if (body.length < 2 || body[0] !== '"' || body[body.length - 1] !== '"') return null;
+  const quoted = body.slice(1, -1).replace(/""/g, "");
+  if (quoted.includes('"')) return null;
   const inner = body.slice(1, -1).replace(/""/g, '"');
   return /[\r\n\t]/.test(inner) ? inner.replace(/\r\n|\r/g, "\n") : null;
 }

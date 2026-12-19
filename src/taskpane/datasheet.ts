@@ -1,4 +1,5 @@
 import type { ChartData } from "../core/types";
+import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { maxOf, minOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
 import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
@@ -453,10 +454,57 @@ export function splitValueList(text: string, locale = "en-US"): string[] {
  * dropped now, because exactly one is what is appended.
  */
 export function parseClipboardGrid(text: string): string[][] {
-  const tabbed = parseDelimited(text, "\t");
+  return parseClipboardBlock(text).grid;
+}
+
+/**
+ * The most a sheet can hold, and so the most a paste can bring: the chart's 4096 categories across and 256 series
+ * down, plus the header row and the name column. A clipboard is not bounded by anything, and the grid is one
+ * <input> with listeners per cell: 3 MB of line breaks was 3,000,000 rows.
+ */
+export const MAX_SHEET_ROWS = MAX_SERIES + 1;
+export const MAX_SHEET_COLS = MAX_CATEGORIES + 1;
+
+/** The parsed block cut to what fits from the cell it lands on, and whether anything was left out. */
+function fitBlock(
+  parsed: { grid: string[][]; cut: boolean },
+  ri: number,
+  ci: number,
+): { grid: string[][]; cut: boolean } {
+  const rows = Math.max(0, MAX_SHEET_ROWS - ri);
+  const cols = Math.max(0, MAX_SHEET_COLS - ci);
+  const grid = parsed.grid.slice(0, rows).map((r) => (r.length > cols ? r.slice(0, cols) : r));
+  const cut = parsed.cut || grid.length < parsed.grid.length || grid.some((r, i) => r.length < parsed.grid[i].length);
+  return { grid, cut };
+}
+
+/** The note for a block that was cut: an EN catalogue key and its parameters. */
+function cutNote(grid: string[][]): [string, Record<string, number>] {
+  return [
+    "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.",
+    {
+      rows: grid.length,
+      cols: grid.reduce((w, r) => Math.max(w, r.length), 0),
+      series: MAX_SERIES,
+      categories: MAX_CATEGORIES,
+    },
+  ];
+}
+
+/** What a reader had to leave out: set when the text ran past the sheet's rows or columns. */
+interface Cut {
+  hit: boolean;
+}
+
+/** `parseClipboardGrid`, and whether the text ran past what a sheet holds (the grid then ends at the limit). */
+export function parseClipboardBlock(text: string): { grid: string[][]; cut: boolean } {
+  const tabCut: Cut = { hit: false };
+  const tabbed = parseDelimited(text, "\t", tabCut);
   // Tab-separated is the clipboard's own format and is never second-guessed.
-  if (tabbed.some((r) => r.length > 1)) return tabbed;
-  return csvBlock(text, tabbed) ?? tabbed;
+  if (tabbed.some((r) => r.length > 1)) return { grid: tabbed, cut: tabCut.hit };
+  const csvCut: Cut = { hit: false };
+  const csv = csvBlock(text, tabbed, csvCut);
+  return csv ? { grid: csv, cut: csvCut.hit } : { grid: tabbed, cut: tabCut.hit };
 }
 
 /**
@@ -476,10 +524,11 @@ export function parseClipboardGrid(text: string): string[][] {
  * commas, as in CSV. A block of "3,5 kg" / "DKK 1.234,50" / "1,234 units" is refused
  * like a block of bare numbers: the comma is inside the number (`isOneValue`).
  */
-function csvBlock(text: string, whole: string[][]): string[][] | null {
+function csvBlock(text: string, whole: string[][], cut: Cut): string[][] | null {
   if (whole.length < 2) return null;
   for (const delim of [";", ","]) {
-    const grid = parseDelimited(text, delim);
+    cut.hit = false;
+    const grid = parseDelimited(text, delim, cut);
     const width = grid[0].length;
     if (width < 2 || grid.some((r) => r.length !== width)) continue;
     if (delim === "," && whole.every((r) => readNumberText((r[0] ?? "").trim()) !== null || isOneValue(r[0] ?? "")))
@@ -536,7 +585,7 @@ const ONE_VALUE = new RegExp(
 const isOneValue = (line: string): boolean => ONE_VALUE.test(line);
 
 /** `parseClipboardGrid`'s reader: quoted cells, one terminator, `delim` between cells. */
-function parseDelimited(text: string, delim: string): string[][] {
+function parseDelimited(text: string, delim: string, cut: Cut): string[][] {
   const s = String(text ?? "")
     // A byte-order mark opens a UTF-8 file (and Excel's "Unicode Text" copy). It is not data: left on, it joined the
     // first cell, and a quoted first cell never opened its quote because the quote no longer stood at the cell's start.
@@ -562,16 +611,24 @@ function parseDelimited(text: string, delim: string): string[][] {
     // which is how a cell like `5" pipe` survives.
     if (ch === '"' && cell === "") quoted = true;
     else if (ch === delim) {
-      row.push(cell);
+      if (row.length < MAX_SHEET_COLS) row.push(cell);
+      else cut.hit = true;
       cell = "";
     } else if (ch === "\n") {
-      row.push(cell);
+      if (row.length < MAX_SHEET_COLS) row.push(cell);
+      else cut.hit = true;
       rows.push(row);
       row = [];
       cell = "";
+      // Past the last row a sheet holds: the rest is not read at all, so a huge paste costs what its first rows cost.
+      if (rows.length >= MAX_SHEET_ROWS && i + 1 < s.length) {
+        cut.hit = true;
+        return rows;
+      }
     } else cell += ch;
   }
-  row.push(cell);
+  if (row.length < MAX_SHEET_COLS) row.push(cell);
+  else cut.hit = true;
   rows.push(row);
   const last = rows[rows.length - 1];
   if (rows.length > 1 && last.length === 1 && last[0] === "") rows.pop();
@@ -2142,13 +2199,13 @@ export function mountDatasheet(
     // an empty line and dropping it pulls every later value onto the wrong
     // category. (A multi-column blank row arrives as "\t\t", which is why that
     // only ever bit single-column pastes.)
-    const grid = parseClipboardGrid(text);
+    const { grid, cut } = fitBlock(parseClipboardBlock(text), ri, ci);
     // Single cell — default behavior, unless it is a number the pane has to
     // rewrite out of the European convention. A Danish Excel's "1.234,5" copied
     // as one cell was taken over (it carries a terminator) and converted, and
     // the browser's default would leave it as a gap; `looksEuropean` is as sure
     // of one cell as of a column when the cell is "987,5".
-    if (isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci))) return;
+    if (!cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci))) return;
     e.preventDefault();
     // A block can blank a series row, fill a separator or append rows, and the
     // owner's per-series colours and types follow the series BY POSITION — so the
@@ -2158,6 +2215,7 @@ export function mountDatasheet(
     reportRowFlips(was, model.cells, onStructure);
     render();
     onChange(model);
+    if (cut) onNote(...cutNote(grid));
     // SAID, not just done. The pane read the user's numbers in a convention it
     // inferred, and rewrote their cells to match — that is a judgement about
     // their data and it has to be visible. The count is what makes it checkable:
