@@ -335,12 +335,17 @@ export function isPlaceholderShape(shape: PowerPoint.Shape): boolean {
  * Page furniture by NAME: the date, footer, slide-number and header placeholders. A host lists the
  * name with the shape (no call is addressed to the shape), so this is knowable where the
  * placeholder's own format is not: the web's date placeholder rejects that read as it rejects a tag
- * read (`isPlaceholderShape`). The defaults are English and Danish ("Pladsholder til dato 3",
- * "... til sidefod", "... til diasnummer"); a deck in another language, or a renamed shape, is not
- * recognised here and is found by the bisect in `parts-named.ts`. A name is the deck's to set, so
- * this is a hint about cost and never a proof of anything else.
+ * read (`isPlaceholderShape`). ONLY THE WHOLE DEFAULT NAME COUNTS: PowerPoint's own "Date Placeholder 3",
+ * "Footer Placeholder 4", "Slide Number Placeholder 5", "Header Placeholder 2" and the Danish "Pladsholder
+ * til dato 3", "... til sidefod 4", "... til diasnummer 5", each ending in the number PowerPoint gives it.
+ * It was a prefix match, and a readable placeholder a deck names "Footer notes" or "Header image" holding a
+ * chart's nonce was never read, so the chart's old parts were deleted under a nonce holder. Any other name
+ * is asked like any placeholder, and a refuser among them is found by the bisect in `parts-named.ts` (a
+ * deck in another language pays that bisect once per distinct name). A name is the deck's to set, so this
+ * is a hint about cost and never a proof of anything else.
  */
-const FURNITURE_NAME = /^(date|footer|slide number|header|pladsholder til (dato|sidefod|diasnummer))/i;
+const FURNITURE_NAME =
+  /^(?:(?:Date|Footer|Slide Number|Header) Placeholder|Pladsholder til (?:dato|sidefod|diasnummer)) \d+$/i;
 
 /** True when the shape is a placeholder whose name says it is page furniture. */
 export function isFurniturePlaceholder(shape: PowerPoint.Shape): boolean {

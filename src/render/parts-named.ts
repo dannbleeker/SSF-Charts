@@ -29,8 +29,9 @@
  * every other sweep skips them (office-js#6237: the web's date placeholder rejects any call
  * addressed to it, a tag read included, and the whole sync): their draw tag alone is read after
  * the claims sync (`readPlaceholderDraws`), in syncs of at most 200 whatever the slide holds (a
- * photo-grid slide with many placeholders is read in full, never counted as silent). THE KNOWN REFUSERS ARE NOT ASKED: a placeholder named like page furniture (date, footer, slide
- * number, header; `isFurniturePlaceholder`, read off the listing sync, so no call is addressed to it)
+ * photo-grid slide with many placeholders is read in full, never counted as silent). THE KNOWN REFUSERS ARE NOT ASKED: a placeholder carrying one of PowerPoint's whole default furniture names ("Date
+ * Placeholder 3", "Footer Placeholder 4", "Slide Number Placeholder 5", "Header Placeholder 2", Danish "Pladsholder til
+ * dato 3"; `isFurniturePlaceholder`, read off the listing sync, so no call is addressed to it)
  * counts as holding no nonce without a read. A web deck with Header & Footer holds three per slide, and
  * the bisect below, which finds one refuser per few syncs, spent its whole budget on the first slides
  * and failed every other slide closed: the cost of the whole read is now three syncs for any number
@@ -39,9 +40,9 @@
  * whole read, and the name it is found under spares every same-named placeholder of the other slides.
  * There is NO count of bisecting syncs to run out (a count of 6 was spent by the first slide's refusers
  * and failed the slides after it, and 33 placeholders with one refuser outran it): the deadline is the
- * bound, and a slide's refusers cost that slide's syncs only. RESIDUAL: a shape a deck names like
- * furniture is not read, so a copied nonce on a readable placeholder named "Footer ..." is unseen, the same
- * class as a refuser's.
+ * bound, and a slide's refusers cost that slide's syncs only. A name that only STARTS like furniture
+ * ("Footer notes", "Header image", "Date picker") is not furniture: it is read, and bisected to if it refuses.
+ * RESIDUAL: a readable placeholder a deck gives exactly a default furniture name is not read.
  * A HUNG read is bounded by that same deadline, not by 45 s each. TWO DIFFERENT THINGS can leave a
  * placeholder unread, and they are judged differently: a placeholder the host rejects ALONE (the date
  * and footer placeholders on the web) counts as holding no nonce, but a placeholder left unasked

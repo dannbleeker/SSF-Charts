@@ -331,7 +331,11 @@ we did not write can carry any tag. The guards, in the order they act
   slides, and every chart of 2+ slides failed closed: a shared 6-sync bisect budget was spent finding the
   three refusers of the first slides). A refuser with another name is bisected to, and its name
   spares the same-named ones of the other slides (12 slides of one unrecognised refuser: 10 syncs).
-  Residual: a readable placeholder a deck names "Footer ..." is not read. A placeholder left
+  Only the WHOLE default name counts (`Date|Footer|Slide Number|Header Placeholder <n>`, Danish `Pladsholder til
+  dato|sidefod|diasnummer <n>`); it was a prefix match, so a readable placeholder named "Footer notes", "Header
+  image" or "Date picker" that held the chart's nonce was never read and the chart's old parts were deleted
+  (`test/furniture-placeholder-exact-names.test.ts`); such a name is read, and bisected to if it refuses.
+  Residual: a readable placeholder a deck gives exactly a default furniture name is not read. A placeholder left
   unread because the batch deadline ran out is unknown, not silent: its slide FAILS CLOSED
   (recorded as a failed read, parts left, possibly as strays; padding a slide with placeholders cannot hide a nonce holder). Failing closed for the lone refuser:
   failing closed would leave strays on every ungrouped-chart update of any web deck with
