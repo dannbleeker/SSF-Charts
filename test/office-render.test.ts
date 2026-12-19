@@ -39,6 +39,7 @@ import {
   _setReadbackTimeoutForTest,
   _setDeckInsertPerSlideForTest,
   insertSlidesFromPptx,
+  lastLateSync,
   lastLateSyncOwner,
   lastLateSyncSeq,
   waitForLateSync,
@@ -5547,6 +5548,11 @@ describe("reading the presentation's slide size", () => {
         expect((await slideSize()).source, "set-up: the export should have run out its budget").toBe("assumed");
         await waitForLateSync(500);
         await _lateSlideExportForTest();
+        // The set-up stall is over. The read below is NOT the one under test, so it
+        // gets the real budget: left at 10ms, a loaded machine abandons it, and its
+        // answer lands as a "late sync" inside whichever test runs next (counted
+        // by the slide-move test below, which sees one answer too many).
+        _setSlideExportTimeoutForTest(5_000);
         expect(await slideSize(), "the export's late answer was thrown away").toMatchObject({
           width: 720,
           source: "exportedSlide",
@@ -5573,6 +5579,11 @@ describe("reading the presentation's slide size", () => {
         hostSlideSize.cx = 12192000; // the deck's setup changed: 16:9 now
         await waitForLateSync(500);
         await _lateSlideExportForTest();
+        // The set-up stall is over. The read below is NOT the one under test, so it
+        // gets the real budget: left at 10ms, a loaded machine abandons it, and its
+        // answer lands as a "late sync" inside whichever test runs next (counted
+        // by the slide-move test below, which sees one answer too many).
+        _setSlideExportTimeoutForTest(5_000);
         expect(await slideSize(), "an export from before the reset wrote its size after it").toMatchObject({
           width: 960,
         });
@@ -5591,12 +5602,14 @@ describe("reading the presentation's slide size", () => {
         expect(await showSlide("s1", 10)).toBe(false);
         await waitForLateSync(500);
         expect(lastLateSyncSeq, "the late answer should still be recorded").toBe(seq + 1);
+        expect(lastLateSync, "the answer recorded is not this call's").toMatch(/moving the view to a slide/);
         expect(heard).toEqual([]);
         // And the Insert's own first step, which asks which slide is showing.
         stallSyncOn.add(trips.syncs + 1);
         expect(await dropShapeSelection(10)).toBe(false);
         await waitForLateSync(500);
-        expect(lastLateSyncSeq).toBe(seq + 2);
+        expect(lastLateSyncSeq, `one late answer too many: ${lastLateSync}`).toBe(seq + 2);
+        expect(lastLateSync, "the answer recorded is not this call's").toMatch(/reading which slide is showing/);
         expect(heard).toEqual([]);
       } finally {
         onLateSync(() => {});
