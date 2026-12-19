@@ -261,8 +261,11 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it
     // tells the reader why), but an arrow over it claims growth the caption denies,
     // and on a mekko of zeros its anchors are placeholders, the head 3-5pt off the
-    // left edge.
-    if (arrowFits && rate != null)
+    // left edge. The one n/a that keeps its arrow is a measured positive start that
+    // falls to a measured zero: there the arrow really does reach the baseline, which
+    // is the honest picture of it (the caption says why there is no rate).
+    const fallsToZero = vFrom > 0 && vTo === 0;
+    if (arrowFits && (rate != null || fallsToZero))
       nodes.push(
         { kind: "line", x1, y1, x2, y2, stroke: style.text, strokeWidth: 1.25, name: "cagr-line" },
         { kind: "arrowhead", x: x2, y: y2, angle, size: ARROW, fill: style.text, name: "cagr-head" },
