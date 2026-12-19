@@ -236,6 +236,21 @@ export function comboPlan(cfg: ChartConfig): ComboPlan {
 }
 
 /**
+ * The variance tier written against the COLUMNS' indexing. `variance.actual` and
+ * `.reference` index the config's series, but the base layout is handed the columns
+ * alone, so with a line typed before them the same numbers named other series (or
+ * none, and the tier vanished). Dropped when either names a line: a line is not a
+ * column and has no bar to compare.
+ */
+function columnVariance(cfg: ChartConfig, cols: Series[], v: Decorations["variance"]): Decorations["variance"] {
+  if (!v) return v;
+  const at = (i: number) => cols.indexOf(cfg.data.series[i]);
+  const actual = at(v.actual);
+  const reference = at(v.reference);
+  return actual < 0 || reference < 0 ? undefined : { ...v, actual, reference };
+}
+
+/**
  * The base chart of a combo — columns, waterfall, mekko or area — laid out from
  * `plan.colCfg`, declaring the lines to its legend.
  */
@@ -261,6 +276,7 @@ export function comboBaseLayout(
    */
   const decorWithLines: Decorations = {
     ...decor,
+    variance: columnVariance(cfg, cols, decor.variance),
     legendAlso: decor.seriesLabels
       ? lines.map((s, li) => ({
           label: s.scenario ? `${s.name} (${s.scenario})` : s.name,
