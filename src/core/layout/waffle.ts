@@ -4,6 +4,7 @@ import { formatPercent, shareDecimals } from "../format";
 import { noDataFill } from "../color";
 import { MIN_LABEL_FS, firstSeriesValues, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
+import { seriesColor } from "../style";
 
 /**
  * Waffle chart: a 10×10 unit grid where each cell is 1% — the honest
@@ -63,7 +64,7 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
       raw[c] === null || raw[c]! < 0
         ? ""
         : formatPercent(values[c] / denom, shareDecimals(values[c] / denom, 0, 0.01), false, cfg.numberFormat?.locale),
-    color: data.series[0]?.colors?.[c] ?? style.palette[c % style.palette.length],
+    color: seriesColor(style, c, data.series[0]?.colors?.[c]),
   }));
   const legendW =
     decor.seriesLabels === false

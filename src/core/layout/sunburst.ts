@@ -4,7 +4,7 @@ import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { lerpColor } from "../color";
 import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS } from "./frame";
-import { PALETTE } from "../style";
+import { PALETTE, paletteColor } from "../style";
 import type { LayoutResult } from "./column";
 
 /** One drawn category: its full label, its (positive) value, and its row in the datasheet. */
@@ -236,7 +236,7 @@ function groupedWedges(ctx: RingCtx, items: Item[], total: number, palette: stri
   let angle = 0;
   groupItems(items).forEach((g, gi) => {
     const span = (g.total / total) * 360;
-    const gColor = palette[gi % palette.length];
+    const gColor = paletteColor(palette, gi);
     const a0 = norm(angle);
     nodes.push({
       kind: "wedge",
@@ -318,7 +318,7 @@ function singleRingWedges(
       innerR: ring.rInner,
       startAngle: a0,
       endAngle: a0 + span,
-      fill: palette[m.i % palette.length],
+      fill: paletteColor(palette, m.i),
       stroke: style.background,
       strokeWidth: 1,
       name: `slice-${m.i}`,

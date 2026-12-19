@@ -17,6 +17,7 @@ import {
   titleInkBottom,
 } from "./frame";
 import type { LayoutResult } from "./column";
+import { seriesColor } from "../style";
 
 /**
  * How far the gradient legend's ink reaches below its own top, in font sizes:
@@ -151,7 +152,7 @@ function heatScale(cfg: ChartConfig, style: ChartStyle, scaled: Series[]): HeatS
   const all = scaled.flatMap((s) => s.values.filter((v): v is number => v != null));
   const min = minOf(all);
   const max = maxOf(all);
-  const positive = opts.color ?? style.palette[0];
+  const positive = opts.color ?? seriesColor(style, 0);
   const negative = opts.negativeColor ?? style.negative;
   const mode = opts.mode && opts.mode !== "auto" ? opts.mode : min < 0 && max > 0 ? "diverging" : "sequential";
   const constant = !all.length || min === max;

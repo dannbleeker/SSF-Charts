@@ -3,6 +3,7 @@ import { polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
 import { MIN_LABEL_FS, footnoteH, titleHeight, titleInkBottom, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
+import { seriesColor } from "../style";
 import {
   clearDrawnLabels,
   isRightHalf,
@@ -291,7 +292,7 @@ export function layoutGauge(
   values.forEach((v, c) => {
     const span = (v / denom) * 180;
     if (span <= 0) return;
-    const fill = data.series[0]?.colors?.[c] ?? style.palette[c % style.palette.length];
+    const fill = seriesColor(style, c, data.series[0]?.colors?.[c]);
     const a0 = ((angle % 360) + 360) % 360;
     nodes.push({
       kind: "wedge",

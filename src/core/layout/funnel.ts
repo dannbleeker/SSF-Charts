@@ -4,6 +4,7 @@ import { clipToWidth } from "../elements";
 import { formatNumber, formatPercent, resolveFormat } from "../format";
 import { MIN_LABEL_FS, bandFontSize, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
+import { seriesColor } from "../style";
 
 /**
  * Funnel chart: pipeline stages as horizontally centered bands whose width
@@ -115,7 +116,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     const y = plot.y + c * (bandH + gap);
     columnTop.push(y);
     const w = Math.max(2, (v / vMax) * plot.w);
-    const fill = data.series[0]?.colors?.[c] ?? style.palette[c % style.palette.length];
+    const fill = seriesColor(style, c, data.series[0]?.colors?.[c]);
     nodes.push({ kind: "rect", x: cx - w / 2, y, w, h: bandH, fill, name: `stage-${c}` });
 
     if (decor.categoryAxis && labelFs > 0) {

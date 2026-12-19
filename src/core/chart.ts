@@ -1,7 +1,8 @@
 import type { ChartConfig, ChartData, ChartKind, ChartStyle, Decorations, LayoutAnchors } from "./types";
 import type { Scene } from "./scene";
 import { maxOf, minOf } from "./agg";
-import { DEFAULT_DECOR, DEFAULT_STYLE, resolveStyle, seriesColor } from "./style";
+import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
+import { isReadableColor } from "./color";
 import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { layoutMekko } from "./layout/mekko";
@@ -573,7 +574,20 @@ const authoredAxis = (v: unknown): "x" | "y" | undefined => (v === "x" || v === 
  * "B", "l", "u", and `"#1c5cab"` (one brand colour) painted them "#", "1", "c".
  */
 function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined): Partial<ChartStyle> | undefined {
-  if (!style || typeof style !== "object" || !("palette" in style) || Array.isArray(style.palette)) return style;
+  if (!style || typeof style !== "object" || !("palette" in style)) return style;
+  const pal = style.palette;
+  // An entry that is no colour (`""`, `"notacolor"`, a number) takes the default
+  // palette's colour for its slot, so the good entries stay where they were. A
+  // list with nothing usable in it - `[]` included - is a palette that was not
+  // given: every layout that indexed `palette[i % palette.length]` directly
+  // answered `undefined` for it (funnel, cascade, waffle, pie, treemap, sunburst,
+  // waterfall, the pie gauge), and `undefined` is what the renderers disagree
+  // about painting.
+  if (Array.isArray(pal) && pal.some((c) => isReadableColor(c))) {
+    return pal.every((c) => isReadableColor(c))
+      ? style
+      : { ...style, palette: pal.map((c, i) => (isReadableColor(c) ? c : PALETTE[i % PALETTE.length])) };
+  }
   const rest = { ...style };
   delete rest.palette;
   return rest;

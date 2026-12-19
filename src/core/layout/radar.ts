@@ -683,9 +683,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       const rin = toR(base);
       const rout = toR(base + v);
       base += v;
-      const color = multi
-        ? seriesColor(style, si, s.color)
-        : (s.colors?.[c] ?? style.palette[c % style.palette.length]);
+      const color = multi ? seriesColor(style, si, s.color) : seriesColor(style, c, s.colors?.[c]);
       nodes.push({
         kind: "wedge",
         cx,

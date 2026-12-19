@@ -4,7 +4,7 @@ import { formatNumber, resolveFormat } from "../format";
 import { lerpColor } from "../color";
 import { MIN_LABEL_FS, fitPlot, footnoteH, titleHeight, titleNode, widestLine } from "./frame";
 import type { LayoutResult } from "./column";
-import { PALETTE } from "../style";
+import { PALETTE, paletteColor } from "../style";
 
 interface Rect {
   x: number;
@@ -240,7 +240,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     );
     sorted.forEach((r) => {
       const rect = rects.get(r.key);
-      if (rect) drawTile(rect, palette[r.i % palette.length], r.label, r.value, `tile-${r.i}`);
+      if (rect) drawTile(rect, paletteColor(palette, r.i), r.label, r.value, `tile-${r.i}`);
     });
   } else {
     // Level 1: squarify the groups (by total), preserving first-seen order.
@@ -264,7 +264,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     groups.forEach((g) => {
       const gr = grects.get(g.gi);
       if (!gr) return;
-      const gColor = palette[g.gi % palette.length];
+      const gColor = paletteColor(palette, g.gi);
       // Group header band + border.
       nodes.push({
         kind: "rect",

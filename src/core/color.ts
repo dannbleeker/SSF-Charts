@@ -243,6 +243,11 @@ export function toRgb(color: string): [number, number, number] {
   return UNREADABLE;
 }
 
+/** Does `toRgb` read this as a colour, or is it the unreadable-grey fallback? */
+export function isReadableColor(color: unknown): boolean {
+  return toRgb(color as string) !== UNREADABLE;
+}
+
 function hslToRgb(h: number, s: number, l: number): [number, number, number] {
   const chroma = (1 - Math.abs(2 * l - 1)) * s;
   const x = chroma * (1 - Math.abs(((h / 60) % 2) - 1));

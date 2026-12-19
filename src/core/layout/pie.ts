@@ -4,6 +4,7 @@ import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { MIN_LABEL_FS, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
+import { seriesColor } from "../style";
 import { layoutGauge } from "./pie-gauge";
 import {
   breakoutLabelSizes,
@@ -384,9 +385,7 @@ function sliceNodes(ctx: SliceCtx): number {
     // Per-slice outer radius: full r normally, scaled by the radius metric in
     // variable-radius mode (floored at half r so small slices stay visible).
     const rr = radius && !other ? r * 0.5 + (Math.max(0, radius.vals[c as number] ?? 0) / radius.max) * (r * 0.5) : r;
-    const fill = other
-      ? style.neutral
-      : (cfg.data.series[0]?.colors?.[c as number] ?? style.palette[(c as number) % style.palette.length]);
+    const fill = other ? style.neutral : seriesColor(style, c as number, cfg.data.series[0]?.colors?.[c as number]);
     // Exploding slice: offset the wedge radially to highlight it.
     const exploded = !other && (cfg.pie?.explode?.includes(c as number) ?? false);
     const off = exploded ? polar(0, 0, rr * 0.08, angle + span / 2) : { x: 0, y: 0 };
@@ -491,7 +490,7 @@ function breakoutBarNodes(ctx: SliceCtx, otherStart: number): SceneNode[] {
   const labelFs = breakoutLabelSizes(segs, barY, barH, otherSum, fs, cfg.width - labelX);
   breakout.forEach((c, j) => {
     const h = (values[c] / otherSum) * barH;
-    const fill = cfg.data.series[0]?.colors?.[c] ?? style.palette[(mainsCount + j) % style.palette.length];
+    const fill = seriesColor(style, mainsCount + j, cfg.data.series[0]?.colors?.[c]);
     nodes.push({
       kind: "rect",
       x: barX,

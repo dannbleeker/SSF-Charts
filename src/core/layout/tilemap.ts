@@ -142,7 +142,7 @@ function tileScale(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): Til
   const vals = [...values.values()];
   const min = minOf(vals);
   const max = maxOf(vals);
-  const base = data.series[0]?.color ?? style.palette[0];
+  const base = seriesColor(style, 0, data.series[0]?.color);
   // Constant data: a flat mid-tone beats a zero-width ramp.
   const fill =
     min === max ? () => lerpColor(style.background, base, 0.5) : sequentialScale(min, max, base, style.background);

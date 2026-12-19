@@ -4,6 +4,7 @@ import { clipToWidth } from "../elements";
 import { formatNumber, formatPercent, resolveFormat } from "../format";
 import { titleInkBottom, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
+import { seriesColor } from "../style";
 
 /** What every stage of a cascade is drawn against. */
 interface CascadeDraw {
@@ -64,7 +65,7 @@ function groupHeaderNodes(d: CascadeDraw, groups: string[], titleH: number): Sce
  */
 function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: number, h: number, pct: number | null) {
   const { cfg, style, fs, plot, barW, fmt } = d;
-  const fill = cfg.data.series[0]?.colors?.[c] ?? style.palette[c % style.palette.length];
+  const fill = seriesColor(style, c, cfg.data.series[0]?.colors?.[c]);
   const ink = contrastInk(fill);
   const nodes: SceneNode[] = [{ kind: "rect", x, y: plot.y, w: barW, h, fill, name: `stage-${c}` }];
   const lines = [
