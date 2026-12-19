@@ -77,8 +77,19 @@
  * part drawn by this build is not. Two identical lists over legacy parts are owned
  * by nobody and delete nothing; so is a list that overlaps another's in part.
  *
- * What owner tags do NOT close: a forger who can read the deck's tags (the nonce is no secret
- * from them, only from a chart that merely holds an id); a grouped
+ * A NONCE ANOTHER SHAPE ON THE SLIDE ALSO HOLDS PROVES NOTHING. The nonce is deck content,
+ * and a Ctrl+D copy carries it verbatim: a shape that takes a deleted original's id,
+ * copies the nonce off the copy's anchor and lists the copy's parts would own them.
+ * Update reads the draw tag of EVERY shape on the slide, in the claims sync it already runs,
+ * and when any other shape holds the updating anchor's nonce (or would not say) none of its
+ * nonce-owned parts is deleted or rewritten: they are strays. The redraw mints a fresh nonce,
+ * so the cost is one update: after a Ctrl+D of an ungrouped chart, the FIRST redraw of the
+ * original leaves its old parts behind (and a title-only edit is no longer taken in place).
+ * Only this slide is read: a duplicate pasted onto another slide is not seen.
+ *
+ * What owner tags do NOT close: a forger who can read the deck's tags and holds a copy of a
+ * chart on ANOTHER slide (the nonce is no secret from them, only from a chart that merely
+ * holds an id); a grouped
  * chart has no parts tag and so no owner tags; and the pasted parts of a Ctrl+D copy
  * name the original, so they are strays under the copy's redraw. The question is
  * asked closed: a read that fails, or a slide the host will not list, leaves the

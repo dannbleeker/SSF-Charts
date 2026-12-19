@@ -154,10 +154,11 @@ describe("an honest original beside many identical lists", () => {
       );
       const edited = { ...cfg, title: "Edited" };
       await update(anchor.id, edited);
-      // A title edit of a titled chart is taken in place: the same number of shapes, none left over, none missing.
+      // The copies hold the original's draw nonce (`owner-nonce-duplicate.test.ts`), so the chart is not
+      // taken in place and its old parts are left as strays: the new drawing plus the old parts, no anchor twice.
       const copied = new Set<unknown>(copies.flat());
       const mine = slide.created.filter((s) => !s.deleted && !copied.has(s));
-      expect(mine.length, "the original's drawing, strays or missing").toBe(original.length);
+      expect(mine.length, "the original's drawing and its strays").toBe(2 * original.length - 1);
       expect(copies.flat().filter((s) => (s as { deleted: boolean }).deleted).length, "a copy was touched").toBe(0);
     },
     60000,

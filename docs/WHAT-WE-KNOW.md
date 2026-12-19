@@ -302,7 +302,16 @@ we did not write can carry any tag. The guards, in the order they act
   part's owner id equal to an unrelated anchor's id. Residual: the nonce stops id reuse and a
   forger who has not seen the victim's file; it is not a secret from whoever can read the
   deck's tags, and a Ctrl+D copy's anchor carries the original's nonce (its id differs, so it
-  owns nothing). Grouped charts
+  owns nothing). **A nonce another shape holds proves nothing:** a hostile shape could take the
+  freed id of a deleted original, copy the nonce off the copy's anchor and list the copy's
+  parts, and own them. The claims sync therefore also reads `POWERCHART_DRAW` on every shape of
+  the slide (no sync added); when any OTHER shape holds the updating anchor's nonce, or a
+  neighbour's tag would not answer, the chart's nonce-owned parts are left alone like any part of
+  unknown owner (strays), and a title-only edit is no longer taken in place because the parts it
+  would rewrite are not proven. A redraw mints a fresh nonce, so the cost is exactly one update:
+  the first redraw after a Ctrl+D of an ungrouped chart leaves the original's old parts behind,
+  the second is clean. Residual: only the updating chart's own slide is read, so a copy pasted
+  onto ANOTHER slide still shares the nonce unseen. Grouped charts
   carry no owner tags; a chart is legacy until its next redraw. Shape ids are
   assumed stable across save and reopen (the parts tag already stores ids and is
   read in later sessions; the file keeps `cNvPr id`); if PowerPoint renumbers on

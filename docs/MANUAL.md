@@ -143,7 +143,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    edits neither's old shapes. The copy is redrawn without touching the
    original, which leaves the copy's old shapes behind under the new drawing;
    delete them, or insert the copy afresh. The original is never edited by
-   accident.
+   accident. The first edit of the original after such a copy also leaves
+   its old shapes behind under the new drawing (the copy holds the same
+   draw mark, so they cannot be proven the original's); delete them once.
+   The next edit is clean.
 
    Very occasionally PowerPoint draws the chart and then refuses to save its
    settings back onto it. The chart is on the slide and looks right; it just

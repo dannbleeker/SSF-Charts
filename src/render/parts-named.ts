@@ -19,8 +19,17 @@
  * IS the updating chart's anchor id and the nonce its anchor holds now (an id
  * can be reused after a delete, a nonce is new for every draw). A Ctrl+D copy has a new anchor id and its
  * parts' tags are copied verbatim, so the copy's tags name the original: the
- * original deletes its own parts whatever else lists them, and the copy deletes
- * none of the original's. Cut and paste changes the ids and so the owner no
+ * original deletes its own parts whatever else lists them (but see the nonce rule
+ * below), and the copy deletes none of the original's.
+ *
+ * A NONCE ANOTHER SHAPE HOLDS IS NO PROOF. The nonce is deck content and a copy carries
+ * it, so a shape that took a freed id and the copy's nonce would pass the test above.
+ * The claims sync reads the draw tag of every shape on the slide (`sharedNonces`); an
+ * updating anchor whose nonce any other shape holds, or whose neighbours would not
+ * answer, has its nonce-owned parts left alone (strays). The redraw mints a fresh nonce:
+ * the cost is one update after a Ctrl+D, and only this slide is read.
+ *
+ * Cut and paste changes the ids and so the owner no
  * longer matches: strays, never a wrong delete. A part whose owner is somebody
  * else's, or whose tag the host would not answer for, is never touched.
  *
@@ -93,6 +102,10 @@ interface SlideClaims {
   owners: Map<string, PowerPoint.Tag>;
   /** The draw nonce of each updated chart's anchor, by anchor id. */
   draws: Map<string, PowerPoint.Tag>;
+  /** The draw nonce of EVERY other shape, by shape id: a nonce a second shape holds proves nothing. */
+  drawsOfOthers: Map<string, PowerPoint.Tag>;
+  /** The updated anchors whose nonce another shape on the slide holds, or whose neighbours would not say. */
+  sharedNonce: Set<string>;
   read: PowerPoint.Tag[];
 }
 
@@ -165,6 +178,8 @@ async function readSlideClaims<E extends NamedEntry>(
       configs: new Map(),
       owners: new Map(),
       draws: new Map(),
+      drawsOfOthers: new Map(),
+      sharedNonce: new Set(),
       read: [],
     };
     for (const shape of items) {
@@ -187,13 +202,13 @@ async function readSlideClaims<E extends NamedEntry>(
         slide.owners.set(id, owner);
         slide.read.push(owner);
       }
-      if (anchors.has(id)) {
-        // The nonce the updating chart holds NOW, read before its redraw replaces it.
-        const draw = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
-        draw.load("value");
-        slide.draws.set(id, draw);
-        slide.read.push(draw);
-      }
+      // The draw tag of EVERY shape: the nonce is readable deck content, a copy carries it, and
+      // an anchor whose nonce a second shape holds cannot prove it drew its parts. An updated
+      // anchor's own is the nonce it holds NOW, read before its redraw replaces it.
+      const draw = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
+      draw.load("value");
+      (anchors.has(id) ? slide.draws : slide.drawsOfOthers).set(id, draw);
+      slide.read.push(draw);
       const parts = shape.tags.getItemOrNullObject(CHART_PARTS_TAG);
       parts.load("value");
       asked.push({ slide, id, parts });
@@ -205,6 +220,7 @@ async function readSlideClaims<E extends NamedEntry>(
   for (const slide of slides) {
     const mine = asked.filter((a) => a.slide === slide);
     // Read lazily, so a tag past the slide's budget is never parsed.
+    slide.sharedNonce = sharedNonces(slide);
     slide.index = buildClaimIndex(
       mine.map((a) => ({
         id: a.id,
@@ -214,6 +230,35 @@ async function readSlideClaims<E extends NamedEntry>(
     );
   }
   return slides;
+}
+
+/**
+ * The updated anchors whose draw nonce any other shape on the slide holds.
+ *
+ * A shape whose draw tag the host would not answer for might hold it, so it counts: the
+ * answer fails closed, and it is those charts' nonce-owned parts that are left alone.
+ */
+function sharedNonces(slide: SlideClaims): Set<string> {
+  const shared = new Set<string>();
+  const others = [...slide.drawsOfOthers.values()].map((tag) => ({
+    gone: loadedValue(() => tag.isNullObject),
+    value: tagValue(tag),
+  }));
+  const silent = others.some((o) => o.gone === undefined || (o.gone === false && o.value === undefined));
+  const held = new Set(others.flatMap((o) => (o.gone === false && o.value !== undefined ? [o.value] : [])));
+  for (const [anchorId, tag] of slide.draws) {
+    const value = loadedValue(() => tag.isNullObject) === false ? tagValue(tag) : undefined;
+    if (value === undefined) continue; // no nonce held: nothing is "mine" either
+    const twin = [...slide.draws].some(([id, t]) => id !== anchorId && tagValue(t) === value);
+    if (silent || twin || held.has(value)) {
+      shared.add(anchorId);
+      trace("update", "a chart's draw nonce is held by another shape on the slide — its parts are not proven its own", {
+        slideId: slide.slideId,
+        shapeId: anchorId,
+      });
+    }
+  }
+  return shared;
 }
 
 /** Every chart's standing against its slide's index, asked once: the walk is budgeted, so it is spent in one place. */
@@ -261,7 +306,9 @@ function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
   if (held) return { kind: "other", by: value };
   const nonce = tagValue(draw);
   if (nonce === undefined) return { kind: "unknown" };
-  return value.slice(colon + 1) === nonce ? { kind: "mine" } : { kind: "other", by: value };
+  if (value.slice(colon + 1) !== nonce) return { kind: "other", by: value };
+  // The nonce is readable deck content: another shape holding it too is no proof (a copy, or a forgery).
+  return slide.sharedNonce.has(anchorId) ? { kind: "unknown" } : { kind: "mine" };
 }
 
 /** Add to the chart's set in a verdict map. */

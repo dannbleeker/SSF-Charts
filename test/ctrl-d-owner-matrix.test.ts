@@ -112,12 +112,18 @@ describe.each(CHART_KINDS.map((k) => k.kind))("%s", (kind) => {
       const cfg = configFor(kind, titled);
       const next = edited(cfg);
       const expected = await drawnCount(next);
-      const { slide, anchor, copy, copyAnchor } = await originalAndCopy(cfg);
+      const { slide, original, anchor, copy, copyAnchor } = await originalAndCopy(cfg);
       const copyBefore = copy.map(geo);
       await update(anchor.id, next);
       expect(copy.filter((s) => s.deleted).length, "the copy's shapes were deleted").toBe(0);
       expect(copy.map(geo), "the copy's shapes were rewritten").toEqual(copyBefore);
-      expect(drawn(slide.created) - drawn(copy), "the original's drawing, with its stray old parts").toBe(expected);
+      // The copy holds the original's draw nonce, so a redraw cannot prove which parts are the original's
+      // (`owner-nonce-duplicate.test.ts`): it leaves its old parts as strays. An in-place edit has none.
+      const strays = anchor.deleted ? original.filter((s) => !s.deleted).length : 0;
+      expect(strays, "a redraw leaves the old parts, not the anchor").toBe(anchor.deleted ? original.length - 1 : 0);
+      expect(drawn(slide.created) - drawn(copy) - strays, "the original's drawing, with its stray old parts").toBe(
+        expected,
+      );
       // Then the copy: the original's NEW shapes are not listed (its old ones are gone) and are not touched.
       const originalNow = slide.created.filter((s) => !s.deleted && !copy.includes(s));
       const originalNowLook = originalNow.map(geo);
