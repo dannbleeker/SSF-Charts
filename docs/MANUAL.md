@@ -288,7 +288,9 @@ does nothing at all, and leaves the chart exactly as it was.
   over two dates is a duration in days. A range may run past the end of the
   sheet (`=SUM(B2:B999)` totals the whole column), and **⇄ Transpose rewrites
   every reference** so formula cells keep the numbers they had. A formula that
-  cannot be answered — a reference to text, a circular reference, or one nested
+  cannot be answered — a reference to text, a circular reference, two values with
+  no operator between them (`=1 2`, `=B2 3`: a space separates, it never joins), a
+  parenthesis left open or closed twice, or one nested
   500 or more levels deep (parentheses, functions and cells that name cells
   count together) — reads as empty, and the cells beside it are unaffected.
   **+ Row / + Column / − Row / − Column rewrite every formula's references** the way

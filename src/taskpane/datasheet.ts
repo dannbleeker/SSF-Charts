@@ -912,6 +912,9 @@ const MAX_NESTING = 500;
 /** The levels one formula's text may open before each further one is charged to the pass: every ordinary formula is under it. */
 const FREE_STEPS = 16;
 
+/** The end of one operand, whitespace, the start of another: a formula with no operator between two tokens. */
+const ADJACENT_OPERANDS = /[0-9A-Za-z_.$)%]\s+[0-9A-Za-z_.$(]/;
+
 /** A run of signs or opening parentheses that cannot be parsed within `MAX_NESTING` levels. */
 const TOO_DEEP_RUN = /[+-]{501,}|\({500,}/;
 
@@ -1335,6 +1338,9 @@ function foldParts(name: string, parts: (RangeEntry | number | null)[], ctx: Eva
 /** `evaluateFormula` on a context that a cell's own formula continues, so the nesting budget is shared. */
 function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number | null {
   if (expr.length > MAX_FORMULA_LENGTH) return null;
+  // Whitespace separates tokens: two operands with nothing but space between them (`1 2`, `B2 3`) are a
+  // formula with a missing operator, not the one number or reference the space would otherwise glue together.
+  if (ADJACENT_OPERANDS.test(expr)) return null;
   const s = expr.replace(/\s+/g, "");
   // A run of more signs or opening parentheses than the nesting cap is refused before it is parsed: each one
   // is a level (the first sign of a run may be a binary operator, and the operand after the run is one more).
@@ -1409,7 +1415,9 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
     if (s[i] === "(") {
       i++;
       const v = expr0();
-      if (s[i] === ")") i++;
+      // An unclosed group is as unreadable as an unopened `)`: both leave the formula unbalanced.
+      if (s[i] !== ")") return NaN;
+      i++;
       return v;
     }
     const fn = /^(SUM|AVG|MIN|MAX)\(/i.exec(s.slice(i));
@@ -1442,6 +1450,7 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
         }
         if (s[i] === ",") i++;
       }
+      if (s[i] !== ")") return NaN; // the argument list ran off the end: an unclosed call
       i++;
       const name = fn[1].toUpperCase();
       return foldParts(name, parts, ctx);
