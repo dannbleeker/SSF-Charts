@@ -308,8 +308,13 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
       // does `series.map((s) => s.name).filter(Boolean)`, which drops an empty
       // name exactly as it dropped an absent one.
       const named = { ...s, name: labelText(s.name) };
+      // A colour is a string a renderer can read, or it is no colour. A hand-edited
+      // `""`, `5` or `{}` was passed straight through as a fill by every kind that
+      // reads a series colour; dropped here, the kind draws its palette colour.
+      if (named.color != null && !isReadableColor(named.color)) delete named.color;
       if (Array.isArray(named.colors)) {
-        return { ...named, values, colors: Array.from({ length: n }, (_, c) => named.colors![c] ?? null) };
+        const pick = (c: number) => (isReadableColor(named.colors![c]) ? named.colors![c] : null);
+        return { ...named, values, colors: Array.from({ length: n }, (_, c) => pick(c)) };
       }
       // A list or nothing, as `style.palette` is (see `dropPaletteThatIsNoList`): a
       // string's characters are not per-category colours.
