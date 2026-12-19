@@ -198,12 +198,16 @@ export function wireTemplates(): void {
     const name = await askTemplateName(state.title || state.kind);
     if (!name) return;
     const all = loadTemplates();
+    // A name already in use is REPLACED, which is what saving under it means — but the earlier
+    // template is gone for good, so the pane says it happened.
+    const replaced = name in all;
     all[name] = currentConfig();
     if (
       !storeTemplates(all, "Couldn't save that template — this browser is not letting the pane store data ({error}).")
     )
       return;
     renderTemplateList();
+    if (replaced) note("Replaced template “{name}”.", "none", { name });
   });
 
   $("template-list").addEventListener("change", () => {

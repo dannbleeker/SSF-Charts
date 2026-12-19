@@ -732,7 +732,8 @@ count of how many of its options are currently on.
   edit presets: revenue bridge, growth columns + CAGR, channel mix, market
   share, KPI trend, bullet vs target, programme Gantt) with **My templates**.
   **Save as template** stores the whole current chart (data + options) locally
-  under *My templates*; **Delete** removes a saved one (starters stay).
+  under *My templates*; saving under a name already in use replaces that template and
+  says so (*Replaced template “…”*); **Delete** removes a saved one (starters stay).
 
 ## Small charts and big fonts
 
