@@ -114,11 +114,8 @@ export function chooseGroupMembers(o: {
  *
  * The `type` is read so a placeholder a forged parts list names is never taken for a part (`drawnByEngine`).
  *
- * The `left` and `top` are read because an identical parts list is judged on where
- * the listed shapes sit (`placedOf` in `parts-named.ts`). They were not, and a
- * property no load named is `PropertyNotLoaded` on the proxy that did not load
- * it: on a real host a Ctrl+D original and its copy both failed the proof and
- * every update left strays, while the fake answered from the shape.
+ * The `left` and `top` are read for the in-place update, which writes a part's geometry.
+ * A property no load named is `PropertyNotLoaded` on the proxy that did not load it.
  *
  * ONE load, with `id` first: that is the whole of what `queueNullCheck` asks
  * for, so `isNullObject` populates exactly as it did, and a host that answers a

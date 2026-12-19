@@ -3,18 +3,12 @@
  * A Ctrl+D copy of a loose chart, for EVERY kind the engine draws, titled and
  * untitled.
  *
- * The ownership proof for an identical parts list measured every offset from the
- * chart's first node and read that node's corner, and a scene whose first node is
- * a pie wedge, a doughnut, a sunburst ring or a radar outline has no corner to
- * read: the proof answered "does not fit" for the original and for the copy
- * alike. A chart with a title starts with a text node and was never affected, so
- * the untitled ones are where it showed. Neither the original nor the copy could
- * ever own its list, and every update of the original left the old drawing under
- * the new one.
- *
- * The first shape a node draws is the chart's anchor, and where the host puts it
- * is a fact about the node, not about its corner: a fan of rotated triangles for a
- * wedge, the first edge for a polygon.
+ * Here the copy is a chart drawn a second time whose anchor was given the original's
+ * parts list; `ctrl-d-owner-matrix.test.ts` makes a true copy (every shape under a new
+ * id, every tag verbatim) and runs the same questions in both orders. The ownership of
+ * an identical list used to be a proof from geometry, which a scene that starts with a
+ * wedge or an outline (an untitled pie, doughnut, sunburst or radar) could not make;
+ * the parts now name their chart, so every kind answers alike.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -26,7 +20,6 @@ import {
 } from "../src/render/powerpoint";
 import { buildChart } from "../src/core/chart";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
-import { partsFitScene } from "../src/render/parts-claims";
 import type { ChartConfig } from "../src/core/types";
 import { faults, installHost, makeSlide } from "./helpers/office-host";
 
@@ -113,20 +106,4 @@ describe.each(CHART_KINDS.map((k) => k.kind))("%s", (kind) => {
       expect(slide.created.filter((s) => !s.deleted && s.tagStore.get(CHART_TAG)).length, "a chart was lost").toBe(2);
     });
   });
-});
-
-describe("the proof itself, for scenes that start with a wedge or an outline", () => {
-  it.each(["pie", "doughnut", "sunburst", "radar"] as const)(
-    "%s untitled: the shapes fit the anchor they were drawn around and not the copy's",
-    async (kind) => {
-      const cfg = configFor(kind, false);
-      const scene = buildChart(cfg);
-      expect(["wedge", "polygon"], `${kind}'s first node`).toContain(scene.nodes[0].kind);
-      const { original, anchor, copyAnchor } = await originalAndCopy(cfg);
-      const placed = (s: { name?: string; left: number; top: number }) => ({ name: s.name, left: s.left, top: s.top });
-      const parts = original.filter((s) => s !== anchor).map(placed);
-      expect(partsFitScene(scene, placed(anchor), parts), "the original's own anchor").toBe(true);
-      expect(partsFitScene(scene, placed(copyAnchor), parts), "the copy's anchor, which is somewhere else").toBe(false);
-    },
-  );
 });

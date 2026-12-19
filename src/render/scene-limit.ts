@@ -16,7 +16,7 @@
  * the backstop for a caller that did not.
  *
  * That is a count of a scene that EXISTS. A config read out of a deck is built
- * first, at seven sites (`buildStoredScene`), so `assertBuildable` asks an
+ * first, at six sites (`buildStoredScene`), so `assertBuildable` asks an
  * estimator about the config before any of them builds anything. The estimator
  * is core's `estimateNodeCount` scaled by `PREBUILD_SLACK`, the module default.
  */

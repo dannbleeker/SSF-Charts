@@ -330,17 +330,23 @@ function confirmedParts(parts: PowerPoint.Shape[], listed: (PowerPoint.Shape | u
  * has not answered for (null, or not in the re-read) is passed through: it is
  * never deleted or written either (`confirmedParts`, `isLive`), and dropping it
  * would only change the one-for-one count the in-place path checks.
+ *
+ * `leave` is what `partsNamedByAnotherChart` ruled out (another chart's anchor,
+ * a part someone else drew, a part nobody can vouch for). `owned` is what it ruled
+ * IN: the part's own tag names this chart, which needs no name test. Every other
+ * part has no owner tag and is kept only if it carries an engine-style name.
  */
 function ownParts(
   parts: PowerPoint.Shape[],
   listed: (PowerPoint.Shape | undefined)[],
   ids: string[],
-  anchors: Set<string> | undefined,
+  verdict: { leave?: Set<string>; owned?: Set<string> },
 ): { parts: PowerPoint.Shape[]; listed: (PowerPoint.Shape | undefined)[] } {
   const keep = parts.map((p, k) => {
-    if (anchors?.has(ids[k])) return false;
+    if (verdict.leave?.has(ids[k])) return false;
     const shape = isLive(p) ? p : listed[k];
     if (!shape) return true;
+    if (verdict.owned?.has(ids[k])) return true;
     const ok = drawnByEngine(shape);
     if (!ok) trace("update", "a listed part does not carry an engine-style name — leaving it alone", { index: k });
     return ok;
@@ -877,14 +883,17 @@ async function resolveChartsToUpdate(
   // A parts list another chart on the slide names too is not this chart's to
   // write to or delete — see `partsNamedByAnotherChart`. Asked of the ENTRIES
   // before they are re-wrapped below, because the set is keyed by them.
-  const { foreign, anchors } = await partsNamedByAnotherChart(context, withOld, recovered);
+  const { foreign, leave, owned } = await partsNamedByAnotherChart(context, withOld);
   const withOldSettled = withOld.map((e) => {
     const again = recovered.get(e);
     const base = foreign.has(e) ? { ...e, parts: [] as PowerPoint.Shape[] } : e;
     const listedParts = again && !foreign.has(e) ? again.parts : ([] as (PowerPoint.Shape | undefined)[]);
     // The tag is read from a deck the user may not have written: keep only the
     // listed shapes that show they carry an engine-style name. See `part-evidence.ts`.
-    const own = ownParts(base.parts, listedParts, e.it.target.partIds ?? [], anchors.get(e));
+    const own = ownParts(base.parts, listedParts, e.it.target.partIds ?? [], {
+      leave: leave.get(e),
+      owned: owned.get(e),
+    });
     return again
       ? { ...base, parts: own.parts, old: again.shape, reacquired: true, listedParts: own.listed }
       : { ...base, parts: own.parts, reacquired: false, listedParts: own.listed };

@@ -1,127 +1,103 @@
 /**
- * Which of an update's ungrouped charts name parts that another shape on the slide names too.
+ * Which of an update's listed parts are the updated chart's to rewrite or delete.
  *
  * Split out of `update-chart.ts`; the index and the evidence it reads are pure
  * and live in `parts-claims.ts`.
- */
-import type { Scene } from "../core/scene";
-import { trace } from "../core/trace";
-import type { ChartConfig } from "../core/types";
-import { CHART_PARTS_TAG, CHART_TAG, configTagValue, isPlaceholderShape, partIdsOf } from "./chart-tags";
-import { buildStoredScene } from "./scene-limit";
-import { boundedSync } from "./host-deadline";
-import { errorText } from "./office-error-text";
-import { isLive, loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read";
-import {
-  buildClaimIndex,
-  claimsAgainst,
-  type ClaimIndex,
-  type ClaimsAgainst,
-  type Placed,
-  partsFitScene,
-} from "./parts-claims";
-import type { EditTarget } from "./render-types";
-
-/** What `partsNamedByAnotherChart` reads off an entry: its target, and the shapes and config it was resolved with. */
-export interface NamedEntry {
-  it: { target: EditTarget };
-  old?: PowerPoint.Shape;
-  parts?: PowerPoint.Shape[];
-  wasConfig?: PowerPoint.Tag;
-}
-
-/** The shapes an entry's update read back from a slide's own collection when a by-id lookup was refused. */
-export type RecoveredShapes<E> = ReadonlyMap<E, { shape: PowerPoint.Shape; parts: (PowerPoint.Shape | undefined)[] }>;
-
-/**
- * Which of these ungrouped charts name parts that ANOTHER chart on the slide
- * names too — and so are not theirs to rewrite or delete.
  *
  * An ungrouped chart's identity is its parts tag: the anchor carries the ids of
  * the chart's other shapes, and the update resolves them on the slide and treats
  * whatever it finds as the chart. That is only true while the tag is on the
- * shape that drew them. The tag survives a copy (desktop keeps shape tags, and
- * `partIdsOf` says it travels into other decks), and a same-slide duplicate —
- * Ctrl+D, or copy and paste — gives the copy NEW shape ids and the ORIGINAL's
- * parts tag. Every id in it then resolves to a live shape of the original, and
- * the copy's update wrote its changed nodes onto the original's bars (leaving
- * the original a bar short and the copy two bars deep), or on a redraw deleted
- * all twenty-three of the original's parts and stranded the copy's own under
- * the new drawing.
+ * shape that drew them, and a deck we did not write can put any tag on its own
+ * shapes: a forged list naming a neighbour's parts, a Ctrl+D copy whose tag is
+ * the original's verbatim, a list that overlaps another's.
  *
- * NOTHING ELSE ON THE SHAPES CAN SAY SO. The parts carry no tag of their own, and
- * the copy's anchor tag is a verbatim copy of the original's — fingerprint,
- * origin and all. The only evidence is that a SECOND shape on the slide names the
- * same ids, so that is what is read: the parts tag of EVERY top-level shape on the
- * slide (a chart is never compared with itself, and no list exempts a shape: a
- * list is what a hostile deck controls), two syncs for the whole batch and none at
- * all when no chart in it has a parts list (a grouped chart has none, and is not
- * exposed — its members are read off the group).
+ * THE PARTS SAY WHOSE THEY ARE. Every part this build draws carries
+ * `POWERCHART_OWNER`, the id of the anchor that drew it (`owner-tags.ts`). A
+ * forger controls its own shapes and their tags and cannot write a tag on its
+ * victim's shapes, and a shape id is unique on its slide, so the evidence cannot
+ * be forged: a listed part is the updating chart's to delete only when its owner
+ * IS the updating chart's anchor id. A Ctrl+D copy has a new anchor id and its
+ * parts' tags are copied verbatim, so the copy's tags name the original: the
+ * original deletes its own parts whatever else lists them, and the copy deletes
+ * none of the original's. Cut and paste changes the ids and so the owner no
+ * longer matches: strays, never a wrong delete. A part whose owner is somebody
+ * else's, or whose tag the host would not answer for, is never touched.
  *
- * THE OWNER IS THE CHART THE SHAPES WERE DRAWN FOR — of two IDENTICAL lists. Two
- * shapes with the SAME parts list are a chart and its copy, or a chart and a
- * forgery of it, and which is which is not in either tag. It used to be the lower
- * id (a shape added to a slide is given an id above those already on it), and
- * that is exactly what a forgery arranges: a hostile older anchor copying a newer
- * chart's list owned it, and its update deleted the real chart's parts. What the
- * shapes can say is where they are. A part is drawn at its node's place relative
- * to the chart's anchor, so the chart whose own stored scene finds the listed
- * shapes around ITS anchor is the one they were drawn for (`partsFitScene`), and
- * a copy whose anchor has moved on, or a forgery anywhere else, does not.
+ * A PART WITH NO OWNER TAG was drawn by an older build (or its write was refused:
+ * `owner-tags.ts`). It falls back to what was all there was: a chart whose list
+ * no other shape names, and whose shapes carry an engine-style name
+ * (`part-evidence.ts`). For those parts, an IDENTICAL list shared with any other
+ * chart deletes nothing (a Ctrl+D copy and a forgery cannot be told apart by the
+ * shapes, and there is no proof from geometry: the first one was forgeable by the
+ * claimant, the next by nudging the victim), and a list that overlaps another's
+ * without being identical loses the shared ids. The next redraw writes owners, so
+ * a legacy chart is in that state for one update.
  *
- * THAT IS ONE HALF OF THE RULE, because the claimant writes its own scene. A's
- * config tag is A's to write, and a config that is B's plus gridlines draws every
- * named node where B's does and its FIRST node elsewhere, so an anchor dragged to
- * match fits B's shapes to A's scene exactly. The other half is the peers': A owns
- * an identical list only if A's parts fit A's stored scene AND NO PEER SHARING THE
- * LIST FITS ITS OWN (`ownsIdenticalList`). A real Ctrl+D copy is offset from the
- * shapes it names, so it does not fit its own scene and the original owns; a
- * forgery's victim does fit its own, so the forger is refused. A peer whose config
- * tag could not be read, or that the budget did not reach, counts as fitting: what
- * is not known blocks. A chart that cannot show it (a host that read no geometry,
- * a config that will not build, a copy pasted exactly over its original, which
- * fits its own scene as well as the original does) has its list dropped, like the
- * other: a stray under a redraw is a visible, fixable outcome, and a wrong delete
- * of someone else's chart is neither (the rule `confirmedParts` already states).
- * When nobody qualifies, nothing is deleted.
+ * The legacy rules read every other shape's parts tag into one inverted index per
+ * slide (`parts-claims.ts`), two syncs for the whole batch and none at all when no
+ * chart has a parts list. THE OWNER TAGS RIDE THE SAME SYNC as that index: the
+ * listed shapes are read for the owner tag alongside, so owners cost no sync of
+ * their own and no more reads than the slide's own shapes (the lists are
+ * intersected with the slide before they reach here).
  *
- * A list that overlaps another's WITHOUT being identical is not a copy (a copy's
- * tag is verbatim), so there is no older owner: the shared ids come out of the
- * delete set of every chart that lists them, and each chart keeps the rest. A
- * hostile chart A listing some of victim B's parts used to win them by having
- * the lower id.
- *
- * A chart whose list is dropped is updated with the anchor alone — redrawn, with
- * its own parts left where they are, because nothing can say which they are. It
- * costs the copy a clean edit; it cannot cost the original a shape.
- *
- * BOUNDED: every shape's tag is read into one index per slide (`parts-claims.ts`)
- * and a chart is judged from its own list, so a deck where every shape lists
- * every id costs a parse and not shapes x charts x list. A slide whose tags name
- * more ids than the budget, or whose tags are longer in all than the byte budget
- * (`MAX_CLAIM_BYTES_PER_SLIDE`: a 2 MiB tag naming one id costs a parse and no ids),
- * is not read to the end and rules out nothing: its charts keep their parts,
- * redrawing the anchor alone. A third sync, only when
- * some chart has an identical-list peer, reads those peers' config tags (at most
- * `MAX_PEER_CONFIGS` a slide; the rest count as fitting).
+ * BOUNDED: the index is budgeted in ids and bytes (`parts-claims.ts`); a slide
+ * past the budget rules out nothing, so its legacy parts are left alone. Owner
+ * tags are not behind that budget: a part that names its chart needs no neighbour.
  *
  * FAILS CLOSED. A read that throws (a refused sync, the batch deadline a slide
  * full of heavy decoy tags can cause) and a slide the host would not list both
  * leave the question unanswered, and an unanswered question is not "nobody names
  * these parts": every chart whose answer is missing is treated as FOREIGN, so
  * its parts are neither rewritten in place nor deleted by a redraw and only the
- * anchor is redrawn. The cost is a stray under a redraw on a host that is
- * failing anyway; the alternative was deleting another chart's shapes.
+ * anchor is redrawn. An owner tag the host would not answer for leaves THAT part
+ * alone. The cost is a stray under a redraw on a host that is failing anyway;
+ * the alternative was deleting another chart's shapes.
+ */
+import { trace } from "../core/trace";
+import { CHART_OWNER_TAG, CHART_PARTS_TAG, CHART_TAG, isPlaceholderShape, partIdsOf } from "./chart-tags";
+import { boundedSync } from "./host-deadline";
+import { errorText } from "./office-error-text";
+import { loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read";
+import { buildClaimIndex, claimsAgainst, type ClaimIndex, type ClaimsAgainst } from "./parts-claims";
+import type { EditTarget } from "./render-types";
+
+/** What `partsNamedByAnotherChart` reads off an entry: the target whose list is judged. */
+export interface NamedEntry {
+  it: { target: EditTarget };
+}
+
+/** What the update may do with each chart's listed parts. */
+export interface PartsVerdict<E> {
+  /** Charts whose question went unanswered: none of their parts is touched. */
+  foreign: Set<E>;
+  /** Per chart, the listed ids to leave alone: another chart's anchor, a part owned by another, a legacy part nobody can vouch for. */
+  leave: Map<E, Set<string>>;
+  /** Per chart, the listed ids whose owner tag names this chart: deletable without a name test. */
+  owned: Map<E, Set<string>>;
+}
+
+/** One slide, read: every shape's parts tag in an index, the shapes by id, the listed shapes' owner tags and the config tags of listed anchors. */
+interface SlideClaims {
+  slideId: string;
+  index: ClaimIndex;
+  byId: Map<string, PowerPoint.Shape>;
+  configs: Map<string, PowerPoint.Tag>;
+  owners: Map<string, PowerPoint.Tag>;
+  read: PowerPoint.Tag[];
+}
+
+/**
+ * Judge each ungrouped chart's listed parts: which are its own to rewrite or delete.
+ * See the header for the rules.
  */
 export async function partsNamedByAnotherChart<E extends NamedEntry>(
   context: PowerPoint.RequestContext,
   entries: E[],
-  recovered: RecoveredShapes<E> = new Map(),
-): Promise<{ foreign: Set<E>; anchors: Map<E, Set<string>> }> {
-  const foreign = new Set<E>();
-  const anchors = new Map<E, Set<string>>();
+): Promise<PartsVerdict<E>> {
+  const verdict: PartsVerdict<E> = { foreign: new Set(), leave: new Map(), owned: new Map() };
+  const { foreign } = verdict;
   const listed = entries.filter((e) => e.it.target.partIds?.length && e.it.target.shapeId);
-  if (!listed.length) return { foreign, anchors };
+  if (!listed.length) return verdict;
   // Each chart's list as a Set, built once: it is asked of every neighbour.
   const idSets = new Map<E, Set<string>>(listed.map((e) => [e, new Set(e.it.target.partIds)]));
   const bySlide = new Map<string, E[]>();
@@ -136,53 +112,26 @@ export async function partsNamedByAnotherChart<E extends NamedEntry>(
       for (const e of charts) foreign.add(e);
     }
     const claims = collectClaims(slides, bySlide, idSets);
-    await readPeerConfigs(context, slides, claims);
     for (const slide of slides) {
-      const charts = bySlide.get(slide.slideId)!;
-      for (const [id, config] of slide.configs) {
-        if (loadedValue(() => config.isNullObject) !== false) continue;
-        for (const e of charts) {
-          if (id === e.it.target.shapeId || !idSets.get(e)!.has(id)) continue;
-          anchors.set(e, (anchors.get(e) ?? new Set<string>()).add(id));
-          trace("update", "a chart's parts list names another chart's anchor — leaving it alone", {
-            slideId: slide.slideId,
-            shapeId: e.it.target.shapeId,
-            anchor: id,
-          });
-        }
-        untrack(config);
-      }
-      for (const e of charts) judgeChart(e, idSets.get(e)!, slide, claims.get(e), recovered.get(e), foreign, anchors);
-      for (const p of [...slide.read, ...slide.peerConfigs.values()]) untrack(p);
+      for (const e of bySlide.get(slide.slideId)!) judgeChart(e, idSets.get(e)!, slide, claims.get(e), verdict);
+      for (const p of [...slide.read, ...slide.configs.values()]) untrack(p);
     }
   } catch (err) {
     trace("update", "could not ask who else names a chart's parts", { error: errorText(err) });
     // Unanswered is not "nobody": every listed chart keeps its parts.
     for (const e of listed) foreign.add(e);
   }
-  return { foreign, anchors };
+  return verdict;
 }
 
-/** One slide, read: every shape's parts tag in an index, the shapes by id, and the config tags of the shapes some list names. */
-interface SlideClaims {
-  slideId: string;
-  index: ClaimIndex;
-  byId: Map<string, PowerPoint.Shape>;
-  configs: Map<string, PowerPoint.Tag>;
-  /** The config tags of the shapes that share a chart's identical list: what each would draw is what it is judged on. */
-  peerConfigs: Map<string, PowerPoint.Tag>;
-  read: PowerPoint.Tag[];
-}
-
-/** Two syncs for the whole batch: list the slides, then read the parts tag of EVERY shape on each. */
+/** Two syncs for the whole batch: list the slides, then read the parts tag of EVERY shape on each, and the owner of each listed one. */
 async function readSlideClaims<E extends NamedEntry>(
   context: PowerPoint.RequestContext,
   bySlide: Map<string, E[]>,
 ): Promise<SlideClaims[]> {
   const reads = [...bySlide.keys()].map((slideId) => {
     const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
-    // The left and top ride along: they are the evidence an identical list is judged on.
-    shapes.load("items/id,items/type,items/left,items/top");
+    shapes.load("items/id,items/type");
     return { slideId, shapes };
   });
   await boundedSync(context, "listing a slide whose charts name their parts");
@@ -203,7 +152,7 @@ async function readSlideClaims<E extends NamedEntry>(
       index: undefined as unknown as ClaimIndex,
       byId: new Map(),
       configs: new Map(),
-      peerConfigs: new Map(),
+      owners: new Map(),
       read: [],
     };
     for (const shape of items) {
@@ -214,12 +163,17 @@ async function readSlideClaims<E extends NamedEntry>(
       // parts", and an edit of a Ctrl+D copy wrote over the original.
       if (isPlaceholderShape(shape)) continue;
       slide.byId.set(id, shape);
-      // A listed id that is ITSELF a chart's anchor (it carries a config tag)
-      // is another chart, never this chart's part: see `anchors`.
       if (listedBy.has(id)) {
+        // A listed id that is ITSELF a chart's anchor (it carries a config tag)
+        // is another chart, never this chart's part: see `leave`.
         const config = shape.tags.getItemOrNullObject(CHART_TAG);
         config.load("value");
         slide.configs.set(id, config);
+        // And who drew it, which is what makes a listed part deletable.
+        const owner = shape.tags.getItemOrNullObject(CHART_OWNER_TAG);
+        owner.load("value");
+        slide.owners.set(id, owner);
+        slide.read.push(owner);
       }
       const parts = shape.tags.getItemOrNullObject(CHART_PARTS_TAG);
       parts.load("value");
@@ -243,16 +197,6 @@ async function readSlideClaims<E extends NamedEntry>(
   return slides;
 }
 
-/** What the host says of a shape's name and place; nothing it did not answer for. */
-function placedOf(shape: PowerPoint.Shape | undefined): Placed {
-  if (!shape || loadedValue(() => shape.isNullObject) === true) return {};
-  return {
-    name: loadedValue(() => shape.name),
-    left: loadedValue(() => shape.left),
-    top: loadedValue(() => shape.top),
-  };
-}
-
 /** Every chart's standing against its slide's index, asked once: the walk is budgeted, so it is spent in one place. */
 function collectClaims<E extends NamedEntry>(
   slides: SlideClaims[],
@@ -268,121 +212,91 @@ function collectClaims<E extends NamedEntry>(
   return claims;
 }
 
-/** The most peers' config tags read on one slide; a peer past it counts as fitting its own scene. */
-export const MAX_PEER_CONFIGS = 16;
+/** Whose the listed shape says it is: this chart's, another's (named), none yet, or unknown. */
+type Owner = { kind: "mine" } | { kind: "other"; by: string } | { kind: "none" } | { kind: "unknown" };
 
-/** One sync, and only when some chart has an identical-list peer: those peers' config tags, for what each would draw. */
-async function readPeerConfigs(
-  context: PowerPoint.RequestContext,
-  slides: SlideClaims[],
-  claims: ReadonlyMap<unknown, ClaimsAgainst>,
-): Promise<void> {
-  let asked = 0;
-  for (const slide of slides) {
-    const peers = new Set<string>();
-    for (const c of claims.values()) for (const id of c.identical) if (slide.byId.has(id)) peers.add(id);
-    for (const id of [...peers].slice(0, MAX_PEER_CONFIGS)) {
-      const config = slide.byId.get(id)!.tags.getItemOrNullObject(CHART_TAG);
-      config.load("value");
-      slide.peerConfigs.set(id, config);
-      asked++;
-    }
-  }
-  if (asked) await boundedSync(context, "reading the charts that share a parts list");
-}
-
-/** The scene an entry's stored config draws today, or undefined when it has none worth the name. */
-function storedScene(config: PowerPoint.Tag | undefined): Scene | undefined {
-  const raw = config && configTagValue(config);
-  if (!raw) return undefined;
-  try {
-    return buildStoredScene(JSON.parse(raw) as ChartConfig);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Whether a PEER of an identical list sits around its own anchor where its own stored scene puts the listed shapes.
- *
- * Unknown is yes. A peer that was not read, or whose tag the host would not
- * answer for or that is too large to be a config, blocks the claimant: the
- * claimant is asking to delete, and what cannot be seen cannot be ruled out. A
- * peer with no config tag at all is not a chart and cannot have drawn these.
- */
-function peerFitsItsOwnScene(slide: SlideClaims, id: string, parts: readonly Placed[]): boolean {
-  const tag = slide.peerConfigs.get(id);
-  if (!tag) return true;
+/** A tag the host would not answer for, or a shape it did not list, is unknown; an absent tag is none. */
+function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
+  const tag = slide.owners.get(id);
+  if (!tag) return { kind: "unknown" };
   const gone = loadedValue(() => tag.isNullObject);
-  if (gone === undefined) return true;
-  if (gone) return false;
-  const raw = configTagValue(tag);
-  if (!raw) return true;
-  return partsFitScene(storedScene(tag), placedOf(slide.byId.get(id)), parts);
+  if (gone === undefined) return { kind: "unknown" };
+  if (gone) return { kind: "none" };
+  const value = tagValue(tag);
+  if (value === undefined) return { kind: "unknown" };
+  return value === anchorId ? { kind: "mine" } : { kind: "other", by: value };
 }
 
-/**
- * Whether this chart is the one the shapes of an IDENTICAL list were drawn for.
- *
- * It is, when they sit around its anchor where its own scene puts them AND no
- * other holder of the list sits around ITS anchor where ITS scene puts them. The
- * first half alone is the claimant's own word (it wrote the config the scene
- * comes from), and the second is what it cannot forge: the victim of a copied
- * list fits its own scene. A same-spot paste fits as well as the original, so
- * with nothing to tell the two apart neither is the owner and neither deletes.
- */
-function ownsIdenticalList<E extends NamedEntry>(
-  e: E,
-  peers: string[],
-  slide: SlideClaims,
-  again: { shape: PowerPoint.Shape; parts: (PowerPoint.Shape | undefined)[] } | undefined,
-): boolean {
-  const scene = storedScene(e.wasConfig);
-  const listed = again?.parts ?? e.parts ?? [];
-  const parts = listed.map((p) => (p && (again || isLive(p)) ? placedOf(p) : {}));
-  const anchor = placedOf(again ? again.shape : e.old && isLive(e.old) ? e.old : undefined);
-  if (!partsFitScene(scene, anchor, parts)) return false;
-  return !peers.some((id) => peerFitsItsOwnScene(slide, id, parts));
+/** Add to the chart's set in a verdict map. */
+function note<E>(map: Map<E, Set<string>>, e: E, id: string): void {
+  const set = map.get(e) ?? new Set<string>();
+  set.add(id);
+  map.set(e, set);
 }
 
-/** Decide one chart against the slide: copy or forgery (its list is dropped), overlap (the shared ids are), or clear. */
+/** Decide one chart's listed parts against its slide. */
 function judgeChart<E extends NamedEntry>(
   e: E,
   mine: ReadonlySet<string>,
   slide: SlideClaims,
   claims: ClaimsAgainst | undefined,
-  again: { shape: PowerPoint.Shape; parts: (PowerPoint.Shape | undefined)[] } | undefined,
-  foreign: Set<E>,
-  anchors: Map<E, Set<string>>,
+  verdict: PartsVerdict<E>,
 ): void {
   const own = e.it.target.shapeId;
   const detail = { slideId: slide.slideId, shapeId: own, of: e.it.target.partIds!.length };
-  if (slide.index.exhausted) {
-    foreign.add(e);
-    trace("update", "a slide's parts tags name more ids than are read — leaving the parts alone", detail);
-    return;
+  const { leave, owned } = verdict;
+  // What the older rules (for a part with no owner tag) can say, and what stops them.
+  const identical = !slide.index.exhausted && !!claims && !claims.unknown && claims.identical.length > 0;
+  const unread = slide.index.exhausted || !claims || claims.unknown;
+  let otherOwner: string | undefined;
+  let strangers = 0;
+  let overlapped = 0;
+  let sharedLegacy = 0;
+  for (const id of mine) {
+    const config = slide.configs.get(id);
+    // Another chart's anchor is never a part, whatever it says of itself.
+    if (config && loadedValue(() => config.isNullObject) === false) {
+      note(leave, e, id);
+      trace("update", "a chart's parts list names another chart's anchor — leaving it alone", {
+        ...detail,
+        anchor: id,
+      });
+      continue;
+    }
+    const who = ownerOf(slide, id, own);
+    if (who.kind === "mine") note(owned, e, id);
+    else if (who.kind === "other") {
+      note(leave, e, id);
+      otherOwner ??= who.by;
+    } else if (who.kind === "unknown") {
+      note(leave, e, id);
+      strangers++;
+    } else if (unread || identical) {
+      note(leave, e, id);
+      sharedLegacy++;
+    } else if (claims!.overlap.has(id)) {
+      note(leave, e, id);
+      overlapped++;
+    }
   }
-  if (!claims || claims.unknown) {
-    foreign.add(e);
-    trace("update", "a slide's parts tags are too tangled to rule on — leaving the parts alone", detail);
-    return;
-  }
-  if (claims.overlap.size) {
-    const dropped = anchors.get(e) ?? new Set<string>();
-    for (const n of claims.overlap) dropped.add(n);
-    anchors.set(e, dropped);
-    trace(
-      "update",
-      "a chart's parts list overlaps another chart's without being a copy — leaving the shared ids alone",
-      { ...detail, alsoNamedBy: claims.firstOther, shared: claims.overlap.size },
-    );
-  }
-  if (claims.identical.length && !ownsIdenticalList(e, claims.identical, slide, again)) {
-    foreign.add(e);
+  if (otherOwner || sharedLegacy)
     trace("update", "a chart's parts list names shapes another chart on the slide names too — leaving them alone", {
       ...detail,
-      alsoNamedBy: claims.identical[0],
+      alsoNamedBy: otherOwner ?? claims?.identical[0],
       shared: mine.size,
     });
-  }
+  if (strangers)
+    trace("update", "a listed part would not say whose it is — leaving it alone", { ...detail, strangers });
+  if (unread && sharedLegacy)
+    trace(
+      "update",
+      "a slide's parts tags are too tangled to rule on — leaving the parts without an owner alone",
+      detail,
+    );
+  if (overlapped)
+    trace("update", "a chart's parts list overlaps another's without being a copy — leaving the shared ids alone", {
+      ...detail,
+      alsoNamedBy: claims?.firstOther,
+      shared: overlapped,
+    });
 }
