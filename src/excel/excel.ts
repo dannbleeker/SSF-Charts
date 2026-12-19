@@ -6,7 +6,7 @@
  */
 import type { ChartConfig, ChartKind } from "../core/types";
 import { sheetToData, transposeSheet } from "../taskpane/datasheet";
-import { DEFAULT_SIZE } from "../core/chart";
+import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { cellText, dropLeading, keepVisible, leadingBlank, readEuropeanText, trimBlankEdges } from "./cell-text";
 import { isDate1904 } from "./serial-dates";
 
@@ -184,6 +184,17 @@ function leftOut(sel: SelectedRange): string {
   return named ? ` (left out: ${named})` : "";
 }
 
+/**
+ * What the note says when the table is bigger than a chart holds. The config carries all of it and the
+ * pane keeps the first 256 series and 4096 categories, as it always did, but the rest went without a word.
+ */
+function overLimits(data: ChartConfig["data"]): string {
+  const S = data.series.length;
+  const C = data.categories.length;
+  if (S <= MAX_SERIES && C <= MAX_CATEGORIES) return "";
+  return ` Used the first ${Math.min(S, MAX_SERIES)} series and ${Math.min(C, MAX_CATEGORIES)} categories of ${S} × ${C}; a chart holds at most ${MAX_SERIES} series and ${MAX_CATEGORIES} categories.`;
+}
+
 async function generate() {
   const note = $("note");
   // Cleared first, so a failure below cannot leave the previous chart's JSON under a "Failed"
@@ -199,7 +210,7 @@ async function generate() {
         ($("transpose") as HTMLInputElement | null)?.checked ?? false,
       );
       ($("output") as HTMLTextAreaElement).value = JSON.stringify(cfg, null, 2);
-      note.textContent = `Generated from ${sel.address}${leftOut(sel)}. Paste into SSF Charts → Automation → Import.`;
+      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${overLimits(cfg.data)} Paste into SSF Charts → Automation → Import.`;
     });
   } catch (err) {
     note.textContent = `Failed: ${err instanceof Error ? err.message : String(err)}`;

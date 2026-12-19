@@ -1334,6 +1334,8 @@ numbers Excel stores:
   column inside the table is your own gap and stays. The exception is a blank first
   column in front of numbers (a table with no series names): it is the name
   column and is kept, so the first data column is still data.
+  A selection with more than 256 series or 4,096 categories (after the transpose
+  box) is still generated, and the note says how many the chart will use.
 - **Whole-column or whole-row selections** such as `A:D` chart the cells in them
   that hold data.
 
