@@ -26,11 +26,13 @@
  * config tag's or the origin tag's: a refused write rejects the whole sync, and a
  * chart must not lose its config because a part would not take a tag.
  *
- * BEST EFFORT, AND SAFE WHEN IT FAILS. A part that carries no owner is one the
- * update treats as drawn by an older build: it is deleted only by a chart whose
- * list nobody else names, as before. So a refused write costs the owner proof for
- * the chart concerned and nothing else, and is traced, never thrown. The writes
- * stop at the first refused sync: a host that refused one will refuse the next.
+ * BEST EFFORT, SAFE WHEN IT FAILS, AND A REFUSAL COSTS ONLY ITS OWN CHART. A part
+ * that carries no owner is one the update treats as drawn by an older build: it is
+ * deleted only by a chart whose list nobody else names, as before. Charts share a
+ * sync to keep the count down, so a refused sync cannot say which chart it was
+ * about: each chart in it is asked again alone, and only a chart whose own sync is
+ * refused loses its owner proof (traced, never thrown). A host that never answers
+ * stops the lot: silence is a fact about the host, not about one chart.
  *
  * A GROUPED CHART HAS NO PARTS TO TAG. Its shapes are members of the group, which
  * Update deletes whole by reading the group; no list names them, so none of this
@@ -38,7 +40,7 @@
  */
 import { trace } from "../core/trace";
 import { CHART_DRAW_TAG, CHART_OWNER_TAG } from "./chart-tags";
-import { boundedSync } from "./host-deadline";
+import { boundedSync, isTimeout } from "./host-deadline";
 import { errorText } from "./office-error-text";
 import { targetRef, type SlideThunk } from "./render-types";
 import { supports } from "./host-support";
@@ -85,7 +87,10 @@ export const ownerValue = (anchorId: string, nonce: string): string => `${anchor
 /**
  * Run the writes in syncs of `OWNER_WRITES_PER_SYNC`, and return the charts whose writes were refused.
  *
- * A refused sync is thrown, and stops the writes: a host that refused one will refuse the next.
+ * A refused sync is retried per chart, so one chart the host will not tag does not
+ * take the rest of the batch with it. A chart that failed is skipped from then on.
+ * Writing a tag twice is the same as writing it once, so a retry after a partial
+ * commit is harmless. A timeout is not a refusal and is thrown.
  */
 async function writeOps(context: PowerPoint.RequestContext, ops: Op[], what: string): Promise<Set<OwnerWrite>> {
   const failed = new Set<OwnerWrite>();
@@ -101,7 +106,24 @@ async function writeOps(context: PowerPoint.RequestContext, ops: Op[], what: str
   for (let from = 0; from < ops.length; from += OWNER_WRITES_PER_SYNC) {
     const batch = ops.slice(from, from + OWNER_WRITES_PER_SYNC).filter((op) => !failed.has(op.w));
     if (!batch.length) continue;
-    await send(batch);
+    try {
+      await send(batch);
+    } catch (err) {
+      if (isTimeout(err)) throw err;
+      for (const w of new Set(batch.map((op) => op.w))) {
+        try {
+          await send(batch.filter((op) => op.w === w));
+        } catch (again) {
+          if (isTimeout(again)) throw again;
+          failed.add(w);
+          trace("group", "a chart's parts could not be tagged with it — they update by the older rules", {
+            anchor: w.anchorId,
+            parts: w.partIds.length,
+            error: errorText(again),
+          });
+        }
+      }
+    }
   }
   return failed;
 }
