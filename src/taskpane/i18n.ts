@@ -240,6 +240,8 @@ export const EN = {
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
   "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":
     "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.",
+  "{n} chart(s) are now empty; undo (Ctrl+Z) restores them.":
+    "{n} chart(s) are now empty; undo (Ctrl+Z) restores them.",
   "Adding a slide…": "Adding a slide…",
   "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.":
     "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.",

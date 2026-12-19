@@ -17,6 +17,7 @@ import {
   type UpdateWreckage,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
+import { addToError } from "./failed-draw";
 import { adoptKeptSize, dropTarget, sameChart } from "./edit-target";
 import { t } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
@@ -290,6 +291,13 @@ async function runSameScale(scope: "deck" | "selection") {
         stalled.push(item.scene.title || "an untitled chart");
       },
     );
+  } catch (err) {
+    // The batch THROWS when every chart it tried failed, which skips the "They are now empty" note of the
+    // partial path below. The charts it deleted are as gone: say so on the error `guard` prints. A Stop
+    // words its own (`guard`), and the sweep that follows (in the `finally`) adds what it could not clear.
+    if (destroyed.length && !isStopped(err))
+      addToError(err, t("{n} chart(s) are now empty; undo (Ctrl+Z) restores them.", { n: destroyed.length }));
+    throw err;
   } finally {
     // Sweep AFTER the batch, never from inside the callback. `onFailed` fires
     // within updateChartsInSlides' own request context, and `deleteShapesById`
