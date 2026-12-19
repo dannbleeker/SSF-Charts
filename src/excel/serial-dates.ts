@@ -46,6 +46,32 @@ export function isDateFormat(code: unknown): boolean {
 export function formatPattern(code: unknown): string {
   const raw = typeof code === "string" ? code : "";
   if (!raw || raw === "General") return "";
+  const known = PATTERNS.get(raw);
+  if (known !== undefined) return known;
+  patternsComputed++;
+  const pattern = takeApart(raw);
+  // Bounded: a workbook whose formats are all distinct must not grow this without limit.
+  if (PATTERNS.size >= PATTERN_CACHE_MAX) PATTERNS.clear();
+  PATTERNS.set(raw, pattern);
+  return pattern;
+}
+
+/**
+ * The pattern of each distinct format code seen, because a selection repeats a handful of codes across
+ * hundreds of thousands of cells and the take-apart is a split, a replace and a bracket walk each time
+ * (a 310-character code made a 500k-cell selection four times slower than "0.00"). A pure function of
+ * the code, so the answer is the same cached or not.
+ */
+const PATTERNS = new Map<string, string>();
+const PATTERN_CACHE_MAX = 2000;
+let patternsComputed = 0;
+
+/** How many times a pattern was actually taken apart rather than remembered; for tests. */
+export function _patternsComputedForTest(): number {
+  return patternsComputed;
+}
+
+function takeApart(raw: string): string {
   return withoutBrackets(
     raw
       .split(/"[^"]*"/)
