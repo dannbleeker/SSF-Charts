@@ -298,6 +298,17 @@ function columnHeaderNodes(cfg: ChartConfig, style: ChartStyle, grid: HeatGrid):
   }));
 }
 
+/**
+ * A cell's drawn extent: the pitch less the gap that separates it from its
+ * neighbour. A fixed gap outgrew the pitch past ~800 columns (or ~2900 daily
+ * calendar weeks), so cells were drawn with a NEGATIVE width; below `2 * gap`
+ * the gap now gives way to half the pitch. Wherever the pitch is at least that,
+ * nothing moves.
+ */
+function gapped(pitch: number, gap: number): number {
+  return Math.max(pitch - gap, pitch / 2);
+}
+
 /** The row labels and the coloured cells (with their value labels or sign marks). */
 function cellNodes(
   cfg: ChartConfig,
@@ -341,12 +352,14 @@ function cellNodes(
       const y = plot.y + ri * ch;
       // The cell as DRAWN — sizeEncode shrinks it, and the sign mark has to sit
       // inside whatever is actually there.
-      let box = { x, y, w: cw - 1, h: ch - 1 };
+      const cellW = gapped(cw, 1);
+      const cellH = gapped(ch, 1);
+      let box = { x, y, w: cellW, h: cellH };
       if (sizeEncode) {
         // Centred square whose side ∝ √(|v|/maxAbs) so its area tracks magnitude.
         const frac = v == null ? 0 : Math.sqrt(Math.abs(v) / maxAbs);
-        const side = Math.max(0, Math.min(cw - 1, ch - 1) * frac);
-        box = { x: x + (cw - 1 - side) / 2, y: y + (ch - 1 - side) / 2, w: side, h: side };
+        const side = Math.max(0, Math.min(cellW, cellH) * frac);
+        box = { x: x + (cellW - side) / 2, y: y + (cellH - side) / 2, w: side, h: side };
       }
       nodes.push({ kind: "rect", ...box, fill, name: `cell-${ri}-${c}` });
 
@@ -359,8 +372,8 @@ function cellNodes(
             kind: "text",
             x,
             y,
-            w: cw - 1,
-            h: ch - 1,
+            w: cellW,
+            h: cellH,
             text: label,
             fontSize: fs,
             color: contrastInk(fill),
@@ -817,6 +830,65 @@ function fitsCalendar(days: (number | null)[]): boolean {
   return Math.ceil((Math.max(...days) - Math.min(...days)) / 7) + 1 <= MAX_CALENDAR_WEEKS;
 }
 
+/** The month names above a calendar, thinned so no two overprint. */
+function monthNodes(
+  style: ChartStyle,
+  titleH: number,
+  monthH: number,
+  gridX: number,
+  cell: number,
+  weekStart: number,
+  minDay: number,
+  nWeeks: number,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const nodes: SceneNode[] = [];
+  // Month labels above the week where each month first appears. A column is
+  // named for the month of its first day IN RANGE: its Monday can fall in the
+  // month before the data starts (a Jan-Dec calendar's first column begins on
+  // 29 December), which labelled it "Dec".
+  const monthLabels: { w: number; text: string }[] = [];
+  let lastMonth = -1;
+  for (let w = 0; w < nWeeks; w++) {
+    const mon = new Date(Math.max(minDay, weekStart + w * 7) * 86400000).getUTCMonth();
+    if (mon !== lastMonth) {
+      monthLabels.push({ w, text: MONTHS[mon] });
+      lastMonth = mon;
+    }
+  }
+  // Dense calendars (years of daily data) have more months than room for their
+  // names, which were printed through each other. Print every k-th, the smallest
+  // k at which each printed name's measured ink clears the next one printed.
+  const monthFs = fs * 0.85;
+  const monthGap = fs * 0.3;
+  const monthsClear = (k: number): boolean => {
+    for (let i = k; i < monthLabels.length; i += k) {
+      const a = monthLabels[i - k];
+      if ((a.w - monthLabels[i].w) * cell + textWidth(a.text, monthFs) + monthGap > 0) return false;
+    }
+    return true;
+  };
+  let monthStep = 1;
+  while (monthStep < monthLabels.length && !monthsClear(monthStep)) monthStep++;
+  for (let i = 0; i < monthLabels.length; i += monthStep) {
+    const { w, text } = monthLabels[i];
+    nodes.push({
+      kind: "text",
+      x: gridX + w * cell,
+      y: titleH,
+      w: cell * 5,
+      h: monthH,
+      text,
+      fontSize: monthFs,
+      color: style.mutedText,
+      align: "left",
+      valign: "middle",
+      name: `month-${w}`,
+    });
+  }
+  return nodes;
+}
+
 /**
  * Calendar heatmap: a weekday (row) × week (column) grid. Days-since-epoch
  * map to a weekday (Mon=0 … Sun=6, since the epoch was a Thursday) and a week
@@ -880,34 +952,14 @@ function calendarLayout(
       });
     }
   }
-  // Month labels above the week where each month first appears.
-  let lastMonth = -1;
-  for (let w = 0; w < nWeeks; w++) {
-    const mon = new Date((weekStart + w * 7) * 86400000).getUTCMonth();
-    if (mon !== lastMonth) {
-      nodes.push({
-        kind: "text",
-        x: gridX + w * cell,
-        y: titleH,
-        w: cell * 5,
-        h: monthH,
-        text: MONTHS[mon],
-        fontSize: fs * 0.85,
-        color: style.mutedText,
-        align: "left",
-        valign: "middle",
-        name: `month-${w}`,
-      });
-      lastMonth = mon;
-    }
-  }
+  nodes.push(...monthNodes(style, titleH, monthH, gridX, cell, weekStart, minDay, nWeeks));
   // Day cells.
   days.forEach((d, i) => {
     const v = values[i];
     const x = gridX + weekOf(d) * cell;
     const y = gridY + weekdayOf(d) * cell;
     const fill = v == null ? noDataFill(style.background) : colorOf(v);
-    const box = { x, y, w: cell - 1.5, h: cell - 1.5 };
+    const box = { x, y, w: gapped(cell, 1.5), h: gapped(cell, 1.5) };
     nodes.push({ kind: "rect", ...box, fill, name: `cell-${i}` });
     // A calendar never draws value labels, so colour is its ONLY sign carrier —
     // which makes it the layout that needs the marks most, not one to skip.
