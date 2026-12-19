@@ -127,6 +127,12 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    banner appears for every chart except the one already open in the pane —
    including its copy on another slide after **Duplicate Slide**.
 
+   An update keeps the chart's place in front of and behind your other shapes: a
+   callout you put over the chart stays over it, and a shape behind it stays
+   behind, even when the edit redraws the chart. (PowerPoint 1.8 or newer; on an
+   older host, or if PowerPoint refuses the move, the redrawn chart lands in
+   front of everything, as it used to.)
+
    If you resized the chart on the slide by hand, an edit that leaves every bar
    and label where it is (a new title, new colours, a restyled outline) keeps
    your size exactly. An edit that has to move or resize a bar or label redraws

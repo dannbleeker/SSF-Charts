@@ -275,9 +275,10 @@ describe("updateChartsInSlides answers for every chart it was asked about, in th
   it("gives a chart a Stop took the redraw of no target, while the list still carries the one it kept", async () => {
     const { items } = loose(3);
     const batches = Math.ceil(buildChart(stacked(0)).nodes.length / 10);
-    // 2 resolve syncs, then per chart 1 delete + `batches` renders: this is the
-    // first render batch of chart 2, so chart 2 is deleted and never drawn.
-    failSyncsOn.add(2 + (1 + batches) + 1 + 1);
+    // 2 resolve syncs, 1 read of the slide's z-order before its first delete (`z-order.ts`), then
+    // per chart 1 delete + `batches` renders: this is the first render batch of chart 2, so
+    // chart 2 is deleted and never drawn.
+    failSyncsOn.add(2 + 1 + (1 + batches) + 1 + 1);
     // The Stop the person presses when they see the stall — before chart 3.
     const next = await updateChartsInSlides(items, () => requestStop());
     // Chart 1 redrew; chart 2's old shapes are gone and its target is spent, not

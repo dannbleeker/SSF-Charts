@@ -1718,6 +1718,40 @@ export function makeShape(
         }),
       };
     },
+    /**
+     * The slide's `created` this shape was pushed onto, which is its z-order: PowerPoint adds a new
+     * shape on top, so creation order IS the stack, bottom first, and `slide.shapes.items` lists it so.
+     */
+    owner: undefined as { deleted: boolean }[] | undefined,
+    /**
+     * `Shape.setZOrder` (PowerPointApi 1.8). Queued and landed by the sync that carries it, like
+     * `delete()`. Strict: an unsupported host or an unknown position throws, as the real call does.
+     */
+    setZOrder(position: string) {
+      const requirements = (
+        globalThis as { Office?: { context?: { requirements?: { isSetSupported(s: string, v: string): boolean } } } }
+      ).Office?.context?.requirements;
+      if (!requirements?.isSetSupported("PowerPointApi", "1.8")) throw new Error("setZOrder needs PowerPointApi 1.8");
+      if (!["BringForward", "BringToFront", "SendBackward", "SendToBack"].includes(position))
+        throw new Error(`setZOrder: unknown position ${position}`);
+      pendingEffects.push(() => {
+        const stack = shape.owner;
+        if (!stack) return;
+        const at = stack.indexOf(shape);
+        if (at < 0) return;
+        stack.splice(at, 1);
+        const step = (from: number, dir: 1 | -1): number => {
+          let k = from;
+          do k += dir;
+          while (k >= 0 && k < stack.length && stack[k].deleted);
+          return k;
+        };
+        if (position === "BringToFront") stack.push(shape);
+        else if (position === "SendToBack") stack.unshift(shape);
+        else if (position === "BringForward") stack.splice(Math.min(step(at - 1, 1) + 1, stack.length), 0, shape);
+        else stack.splice(Math.max(step(at, -1), 0), 0, shape);
+      });
+    },
     delete() {
       if (faults.refuseShapeDelete) return;
       // Queued, and applied by the sync that carries it: see `pendingEffects`.
@@ -2057,6 +2091,11 @@ export function makeSlide(id: string) {
   // Reassignable: the `id` accessor installed at the end of this function reads
   // and writes it, so the property keeps behaving like the plain field it was.
   const created: FakeShape[] = [];
+  // Whoever pushes a shape (the fake, or a test adding one of its own) puts it on top and on this stack.
+  created.push = (...shapes: FakeShape[]) => {
+    for (const s of shapes) s.owner = created;
+    return Array.prototype.push.apply(created, shapes);
+  };
   // Shapes queued since the last successful sync. On success the pending list
   // is cleared (they're committed). On a failed sync the fake removes them
   // from `created` — the real host discards queued commands whose sync

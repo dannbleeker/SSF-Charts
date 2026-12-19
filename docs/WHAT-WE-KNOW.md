@@ -355,6 +355,14 @@ names older builds drew. Add an option to the engine and the overlays in
 
 ## Open
 
+- **A redrawn chart keeps its z-order: UNVERIFIED on a real host.** `z-order.ts` reads
+  `slide.shapes.items` (read as the stack, bottom first) before the redraw deletes anything, and
+  after grouping and tagging brings every shape that was above the chart back to the front with
+  `Shape.setZOrder("BringToFront")` (PowerPointApi 1.8, as is `zOrderPosition`), one sync per slide,
+  at most 300 shapes. Only the fake host has been asked: no probe has checked that the collection
+  lists in z-order, that queued `setZOrder` calls on listed handles land, or what a group does to
+  its members' positions. Any failure leaves the chart on top, which is what redraw did before.
+
 - **Why an insert onto an occupied slide loses draws.** (Narrowed 2026-08-25 —
   the selection half of this is now answered, see the claim above.) Pooled over the archive:
   `a selected shape survives an insert` stalls 10 of 455 draws (2.2%),

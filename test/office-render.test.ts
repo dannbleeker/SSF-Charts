@@ -2875,12 +2875,13 @@ describe("Office round-trips do not scale with the chart count", () => {
     const slide = makeSlide("s1");
     installHost([slide]);
     const batches = Math.ceil(buildChart(cfgFor(0)).nodes.length / 10);
-    // Sync map: 2 resolves, then per chart 1 delete + up to `batches` renders.
+    // Sync map: 2 resolves, 1 read of the slide's z-order before the first delete (`z-order.ts`),
+    // then per chart 1 delete + up to `batches` renders.
     // A chart that fails on its first render batch consumes exactly 2. So
-    // chart 1's first render is sync 5+batches, and — chart 1 having stopped
-    // there — chart 2's is 7+batches.
-    failSyncsOn.add(5 + batches);
-    failSyncsOn.add(7 + batches);
+    // chart 1's first render is sync 6+batches, and — chart 1 having stopped
+    // there — chart 2's is 8+batches.
+    failSyncsOn.add(6 + batches);
+    failSyncsOn.add(8 + batches);
     const seen: { tag: string; wreckage: ReturnType<typeof wreckageOf> }[] = [];
     try {
       const items = targetsOn(slide, 3);

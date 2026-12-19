@@ -31,6 +31,7 @@ import { partsNamedByAnotherChart } from "./parts-named";
 import { assertDrawable } from "./scene-limit";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { settleUntaggedCharts } from "./settle";
+import { ZOrderPlan } from "./z-order";
 
 /** Replace an existing SSF Charts group with a re-rendered scene, in place. */
 export async function updateChartInSlide(
@@ -1043,11 +1044,12 @@ async function redrawChart(
     wrecked: Set<number>;
     watching: boolean;
     churn: Map<string, SlideChurn>;
+    zOrder: ZOrderPlan;
   },
   onFailed: ((item: UpdateItem, err: unknown) => void) | undefined,
 ): Promise<unknown> {
   const { it, old, parts, listedParts, frame, opts, i } = chart;
-  const { rendered, placed, wrecked, watching, churn } = ledger;
+  const { rendered, placed, wrecked, watching, churn, zOrder } = ledger;
   const getSlide: SlideThunk = () => context.presentation.slides.getItemOrNullObject(it.target.slideId);
   // Everything the redraw manages to commit, whether or not it finishes.
   // On the failure path this is the litter to clear; see the catch.
@@ -1061,6 +1063,8 @@ async function redrawChart(
   // takes, so a "picture fast path" could at best save one create and one
   // delete out of ~25 operations — and whether that is 8% or 80% of the cost
   // turns entirely on what a delete costs against a draw. Nobody knows.
+  // Where the chart sits in the slide's stack, read before anything is deleted (`z-order.ts`).
+  await zOrder.remember(context, it.target.slideId, getSlide);
   const delStartedAt = Date.now();
   try {
     old.delete();
@@ -1111,6 +1115,7 @@ async function redrawChart(
     // in `rendered` and every target after it would come back mismatched.
     placed.set(i, rendered.length);
     rendered.push({ getSlide, created, opts });
+    zOrder.replacedChart(i, it.target.slideId, [it.target.shapeId, ...(it.target.partIds ?? [])]);
   } catch (err) {
     // This chart's old shapes are committed gone and its redraw did not
     // finish, so it is blank and nothing here can undo that. The charts
@@ -1318,6 +1323,7 @@ export async function updateChartsInSlides(
     //    way the shapes arrive at all. Per chart, because a chart's shapes must
     //    all reach the same slide.
     const rendered: Grouping[] = [];
+    const zOrder = new ZOrderPlan();
     /** Index in `alive` → index in `rendered`. Absent means that chart failed. */
     const placed = new Map<number, number>();
     /**
@@ -1429,7 +1435,7 @@ export async function updateChartsInSlides(
       const failure = await redrawChart(
         context,
         { it, old, parts, listedParts, frame, opts, i },
-        { rendered, placed, wrecked, watching, churn },
+        { rendered, placed, wrecked, watching, churn, zOrder },
         onFailed,
       );
       if (firstFailure === undefined) firstFailure = failure;
@@ -1451,6 +1457,8 @@ export async function updateChartsInSlides(
         rendered.map((r) => ({ ...r, refreshShapes: r.refreshShapes || needsPreGroupRefresh(r.created, r.opts) })),
       ),
     );
+
+    await zOrder.finish(context, placed, tagged);
 
     return updatedTargetsFor(alive, tagged, {
       placed,
