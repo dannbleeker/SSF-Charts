@@ -94,6 +94,9 @@ function sceneFor(cfg) {
   return buildChart({ ...DEFAULT_SIZE, ...cfg });
 }
 
+/** The longest the title-derived part of a preview's file name gets. */
+const SLUG_MAX = 60;
+
 let failed = 0;
 configs.forEach((cfg, i) => {
   // Isolate each config, as the pptx renderer does: one bad chart in a batch
@@ -109,11 +112,25 @@ configs.forEach((cfg, i) => {
     // `render-svg.mjs`, the command SKILL.md tells an agent to run for previews,
     // so an agent titling a chart `2024` got its deck and no preview, with
     // nothing saying why.
+    //
+    // THE SLUG IS CUT TO `SLUG_MAX` CHARACTERS. A title can be a whole sentence or
+    // more, and a name built from all of it ran past what the file system takes
+    // (260 for the whole path on Windows, 255 per name elsewhere): the chart was
+    // drawn, then the write failed with a bare ENOENT that said nothing of length.
+    // Names stay unique because the one-based index in front is part of them.
     const name = String(cfg?.title ?? cfg?.kind ?? `chart-${i}`)
       .replace(/[^\w-]+/g, "-")
-      .toLowerCase();
+      .toLowerCase()
+      .slice(0, SLUG_MAX)
+      .replace(/-+$/, "");
     const file = join(outDir, `${String(i + 1).padStart(2, "0")}-${name}.svg`);
-    writeFileSync(file, svg);
+    try {
+      writeFileSync(file, svg);
+    } catch (err) {
+      // Name the file: a bare ENOENT or EISDIR does not say which of the batch it was,
+      // and `outDir` may be deep enough that the whole path is what is too long.
+      throw new Error(`could not write ${file}: ${err?.message ?? err}`, { cause: err });
+    }
     console.log(file);
   } catch (err) {
     failed++;
