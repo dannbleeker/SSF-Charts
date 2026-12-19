@@ -2212,8 +2212,11 @@ export function makeSlide(id: string) {
         if (!faults.webIgnoresDeselect) selectionRef.length = 0;
         return;
       }
+      // The wrong shape is one the caller did NOT ask for. Taking simply the first live shape
+      // stopped being wrong once an Update restored z-order: the restore reorders the stack, and
+      // the first shape became the very chart the scenario selected, so the fault selected right.
       const found = faults.selectionIgnoresIds
-        ? created.filter((s) => !s.deleted).slice(0, 1)
+        ? created.filter((s) => !s.deleted && !ids.includes(s.id)).slice(0, 1)
         : created.filter((s) => !s.deleted && ids.includes(s.id));
       selectionRef.length = 0;
       selectionRef.push(...found);
