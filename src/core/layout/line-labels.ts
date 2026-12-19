@@ -6,6 +6,16 @@ type Box = ReturnType<typeof tightBox>;
 /** How far, in font sizes, a label may travel from where it hangs above its point. */
 const MAX_TRAVEL = 4;
 
+/**
+ * The most labels in one category that are still separated. Past it the numbers
+ * are not legible anywhere (a 540 pt plot holds 45 lines of 12 pt text), so the
+ * stack is left where the layout put it and the pass costs nothing: placing each
+ * label against every one already placed is quadratic in the series count (256
+ * coincident series x 76 categories took 2.6 s against 0.8 s for the same cells
+ * apart, and 256 x 400 took 13 s against 5.3 s).
+ */
+const MAX_SEPARATED = 48;
+
 /** The gap kept between stacked labels, so touching boxes are not read as overlapping. */
 const AIR = 0.05;
 
@@ -84,6 +94,7 @@ export function separatePointLabels(
     else byCategory.set(c, [n]);
   }
   for (const group of byCategory.values()) {
+    if (group.length > MAX_SEPARATED) continue;
     const markOf = (t: TextNode) => marks.get(t.name!) ?? t.y;
     group.sort((a, b) => markOf(a) - markOf(b));
     const placed: Box[] = [];
