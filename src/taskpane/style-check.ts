@@ -1,4 +1,4 @@
-import { displayHex } from "./colour-display";
+import { isReadableColor } from "../core/color";
 
 /**
  * Which fields of an imported style file the charts can use.
@@ -19,19 +19,14 @@ const MAX_TEXT = 200;
 const COLOUR_KEYS = ["negative", "neutral", "text", "mutedText", "axis", "gridline", "background"] as const;
 
 /**
- * A colour the charts will paint with. Everything `displayHex` reads, the ways of saying
- * "no paint", and functional notations (hsl, lab, oklch...) a browser reads but a pane
- * without a canvas cannot check, which are taken on their shape rather than refused.
+ * A colour the charts will paint with: exactly what the engine's own reader (`isReadableColor`) takes, with
+ * or without a canvas. A notation a browser reads but the engine does not (oklch, lab, hwb, color(),
+ * currentcolor, none) is painted grey and then dropped by `normalizeConfig`, so "Style imported" would be untrue.
  */
 function isColour(v: unknown): boolean {
   if (typeof v !== "string") return false;
   const c = v.trim();
-  if (c === "" || c.length > MAX_TEXT) return false;
-  return (
-    displayHex(c) !== null ||
-    /^(transparent|none|currentcolor)$/i.test(c) ||
-    /^(hsla?|hwb|lab|lch|oklab|oklch|color)\(.+\)$/i.test(c)
-  );
+  return c !== "" && c.length <= MAX_TEXT && isReadableColor(c);
 }
 
 export interface StyleCheck {
@@ -39,17 +34,25 @@ export interface StyleCheck {
   style: Record<string, unknown>;
   /** The keys that were removed. */
   dropped: string[];
+  /** The colour values that were refused, as written, so the note can name them. */
+  rejected: string[];
 }
 
 export function checkStyleFields(raw: Record<string, unknown>): StyleCheck {
   const style: Record<string, unknown> = { ...raw };
   const dropped: string[] = [];
+  const rejected: string[] = [];
   const drop = (key: string) => {
     delete style[key];
     dropped.push(key);
   };
-  if ("palette" in raw && !(Array.isArray(raw.palette) && raw.palette.length > 0 && raw.palette.every(isColour))) {
-    drop("palette");
+  if ("palette" in raw) {
+    const list = Array.isArray(raw.palette) ? raw.palette : [];
+    const bad = list.filter((c) => !isColour(c));
+    if (list.length === 0 || bad.length > 0) {
+      for (const c of bad) rejected.push(String(c).slice(0, 40));
+      drop("palette");
+    }
   }
   if ("fontSize" in raw) {
     const size = raw.fontSize;
@@ -59,6 +62,10 @@ export function checkStyleFields(raw: Record<string, unknown>): StyleCheck {
     const family = raw.fontFamily;
     if (!(typeof family === "string" && family.trim() !== "" && family.length <= MAX_TEXT)) drop("fontFamily");
   }
-  for (const key of COLOUR_KEYS) if (key in raw && !isColour(raw[key])) drop(key);
-  return { style, dropped };
+  for (const key of COLOUR_KEYS) {
+    if (!(key in raw) || isColour(raw[key])) continue;
+    rejected.push(String(raw[key]).slice(0, 40));
+    drop(key);
+  }
+  return { style, dropped, rejected };
 }

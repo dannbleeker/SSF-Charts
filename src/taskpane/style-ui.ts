@@ -76,10 +76,12 @@ export function wireStyleButtons(): void {
       // of "big" or 1e9 used to be stored under "Style imported" and then reached every
       // chart as something it could not read. The unusable ones are left out and named;
       // a style with nothing usable in it is refused like any other bad file.
-      const { style: usable, dropped } = checkStyleFields(parsed);
+      const { style: usable, dropped, rejected } = checkStyleFields(parsed);
+      const named = (keys: string[]) =>
+        keys.join(", ") + (rejected.length > 0 ? " (not a colour: " + rejected.slice(0, 5).join(", ") + ")" : "");
       if (dropped.length > 0 && Object.keys(usable).length === 0)
         throw new Error(
-          dropped.join(", ") +
+          named(dropped) +
             " could not be used — a palette is a list of colours, a font size a number of points (1 to 400)",
         );
       // STORED FIRST, KEPT AFTER. Kept first, a browser that refused the write
@@ -96,7 +98,7 @@ export function wireStyleButtons(): void {
       renderPreview();
       if (dropped.length > 0)
         note("Style imported without {keys}, which could not be used — applied to every chart from this pane.", "ok", {
-          keys: dropped.join(", "),
+          keys: named(dropped),
         });
       else note("Style imported — applied to every chart from this pane.", "ok");
     } catch (err) {
