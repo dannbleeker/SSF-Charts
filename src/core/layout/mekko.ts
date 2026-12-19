@@ -158,7 +158,31 @@ function mekkoFrame(
     const extra = textWidth(" (00%)", fs);
     frame = fitPlot(cfg, { ...frame, x: frame.x + extra, w: frame.w - extra });
   }
+  if (!H) frame = roomForArrows(cfg, style, decor, frame);
   return { frame, legendX };
+}
+
+/**
+ * Room for the CAGR and difference arrows round a vertical mekko.
+ *
+ * Every column of a %-axis mekko reaches the plot's top and the last ends at its
+ * right edge, so — unlike a stacked column, whose axis leaves headroom — nothing
+ * above or beside the columns was set aside for an arrow. The CAGR arrow was drawn
+ * through the row of column totals with its caption on top of them, and the
+ * difference caption, flipped back over the last column where the right margin
+ * could not hold it, sat on that column's total. The plot gives up a band above
+ * for the totals-clearing arrow and its caption, and the width a caption of a
+ * hundred-odd percent needs beside the last column.
+ */
+function roomForArrows(cfg: ChartConfig, style: ChartStyle, decor: Decorations, frame: Frame): Frame {
+  const fs = style.fontSize;
+  const top = decor.cagr ? fs * 2.4 : 0;
+  const margin = cfg.width - (frame.x + frame.w);
+  // Ten points past the column, three more to the caption, whose widest ordinary
+  // text is "+100%".
+  const right = decor.difference ? Math.max(0, 13 + textWidth("+100%", fs, true) + 2 - margin) : 0;
+  if (top === 0 && right === 0) return frame;
+  return fitPlot(cfg, { ...frame, y: frame.y + top, w: frame.w - right, h: frame.h - top });
 }
 
 /**

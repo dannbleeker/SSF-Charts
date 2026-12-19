@@ -226,7 +226,8 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     // the DIFFERENCE between its ends, and shortening the lift moves both ends by
     // the same amount, so the slope and the anchors both survive. Letting it
     // stand put the arrowhead 4pt above the top of a 60pt-tall stacked column.
-    const wantLift = fs * 1.6 + (decor.totals ? fs * 1.5 : 0) + (decor.difference ? fs * 1.2 : 0);
+    const wantLift =
+      fs * 1.6 + (decor.totals || cfg.kind === "mekko" ? fs * 1.5 : 0) + (decor.difference ? fs * 1.2 : 0);
     // BOUNDED AT BOTH ENDS, and dropped when the two bounds cross.
     //
     // The lift is subtracted, so a NEGATIVE one pushes the arrow down onto the
