@@ -351,6 +351,33 @@ function shapeOrdinal(id: string): number | undefined {
 }
 
 /**
+ * How one chart's parts list stands against another shape's.
+ *
+ * - `none`: nothing shared.
+ * - `owner` / `copy`: the lists are IDENTICAL, a chart and its Ctrl+D copy (a
+ *   copy's tag is verbatim). The lower id is the owner and keeps the list; the
+ *   other is the copy and loses it. An id with no number cannot be ordered, and
+ *   then nobody owns it.
+ * - `overlap`: anything else shared (a superset, a subset, a partial overlap) is
+ *   not a copy but a damaged or hostile tag, and the older anchor has no claim on
+ *   ids another chart's tag names. The shared ids come out of THIS chart's delete
+ *   set; the other chart, when it is updated, does the same for its side.
+ */
+function overlapVerdict(
+  own: string,
+  other: string,
+  mineIds: string[],
+  namedSet: Set<string>,
+): { kind: "none" | "owner" | "copy" | "overlap"; shared: string[] } {
+  const shared = mineIds.filter((n) => namedSet.has(n));
+  if (!shared.length) return { kind: "none", shared };
+  if (shared.length !== mineIds.length || namedSet.size !== mineIds.length) return { kind: "overlap", shared };
+  const mine = shapeOrdinal(own);
+  const theirs = shapeOrdinal(other);
+  return { kind: mine !== undefined && theirs !== undefined && mine < theirs ? "owner" : "copy", shared };
+}
+
+/**
  * Which of these ungrouped charts name parts that ANOTHER chart on the slide
  * names too — and so are not theirs to rewrite or delete.
  *
@@ -374,13 +401,19 @@ function shapeOrdinal(id: string): number | undefined {
  * all when no chart in it has a parts list (a grouped chart has none, and is not
  * exposed — its members are read off the group).
  *
- * THE OWNER IS THE OLDER ANCHOR. Two shapes sharing a parts list are a chart and
- * its copy, and a shape added to a slide is given an id above those already on it,
+ * THE OWNER IS THE OLDER ANCHOR — OF TWO IDENTICAL LISTS ONLY. Two shapes with the
+ * SAME parts list are a chart and its copy, and a shape added to a slide is given an id above those already on it,
  * so the lower id is the original. Editing the original still works exactly as it
  * did; only the chart that is NOT the owner has its list dropped. An id that
  * carries no number cannot be ordered, and then nobody owns the list: a
  * stray under a redraw is a visible, fixable outcome, and a wrong delete of
  * someone else's chart is neither (the rule `confirmedParts` already states).
+ *
+ * A list that overlaps another's WITHOUT being identical is not a copy (a copy's
+ * tag is verbatim), so there is no older owner: the shared ids come out of the
+ * delete set of every chart that lists them, and each chart keeps the rest. A
+ * hostile chart A listing some of victim B's parts used to win them by having
+ * the lower id.
  *
  * A chart whose list is dropped is updated with the anchor alone — redrawn, with
  * its own parts left where they are, because nothing can say which they are. It
@@ -456,20 +489,33 @@ async function partsNamedByAnotherChart<E extends { it: { target: EditTarget } }
       const namedSet = new Set(named);
       for (const e of bySlide.get(slideId)!) {
         const own = e.it.target.shapeId;
-        if (id === own || !e.it.target.partIds!.some((n) => namedSet.has(n))) continue;
-        // The chart keeps its list only when it is provably the older of the two.
-        // An id with no number in it cannot be ordered, and then nobody owns it.
-        const mine = shapeOrdinal(own);
-        const theirs = shapeOrdinal(id);
-        if (mine !== undefined && theirs !== undefined && mine < theirs) continue;
-        foreign.add(e);
-        trace("update", "a chart's parts list names shapes another chart on the slide names too — leaving them alone", {
+        if (id === own) continue;
+        const verdict = overlapVerdict(own, id, e.it.target.partIds!, namedSet);
+        if (verdict.kind === "none" || verdict.kind === "owner") continue;
+        const detail = {
           slideId,
           shapeId: own,
           alsoNamedBy: id,
-          shared: e.it.target.partIds!.filter((n) => namedSet.has(n)).length,
+          shared: verdict.shared.length,
           of: e.it.target.partIds!.length,
-        });
+        };
+        if (verdict.kind === "copy") {
+          foreign.add(e);
+          trace(
+            "update",
+            "a chart's parts list names shapes another chart on the slide names too — leaving them alone",
+            detail,
+          );
+          continue;
+        }
+        const dropped = anchors.get(e) ?? new Set<string>();
+        for (const n of verdict.shared) dropped.add(n);
+        anchors.set(e, dropped);
+        trace(
+          "update",
+          "a chart's parts list overlaps another chart's without being a copy — leaving the shared ids alone",
+          detail,
+        );
       }
     }
     for (const { parts } of asked) untrack(parts);
