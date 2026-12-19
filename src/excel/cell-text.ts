@@ -7,6 +7,7 @@
  * and every decision here is a pure function of what Excel handed back.
  */
 import { parseDateToken } from "../core/format";
+import { fromEuropeanNumber, looksEuropean } from "../taskpane/datasheet";
 import { excelSerialToISO, formatPattern, isDateFormat, precedesFirstDay } from "./serial-dates";
 
 /**
@@ -135,6 +136,28 @@ export function cellText(
   // Labels are never evaluated, so theirs stay as they are.
   if (typeof value === "string" && !how.label && /^\s*=/.test(value)) return "'" + value;
   return String(value);
+}
+
+/**
+ * TEXT-TYPED EUROPEAN NUMBERS, READ THE WAY A PASTE READS THEM.
+ *
+ * A cell holding the text "1.234,5" or "12,5" (a CSV opened as text, a column
+ * formatted as Text) arrives as a string and the datasheet reader refused it, so
+ * the chart drew a gap where a paste of the same cells draws the number. The vote
+ * is the datasheet's own (`looksEuropean`), taken over the DATA block, and the
+ * conversion is its `fromEuropeanNumber`.
+ *
+ * ONLY TEXT CELLS VOTE AND ARE CONVERTED. A real number carries no locale: it
+ * arrives as 987.5 whatever the user's separators are, and counting that as
+ * American evidence would veto the text cells beside it. Labels (the first row
+ * and column) are excluded, as in `pasteGrid`. `cells` is what `cellText` made of
+ * `values`, cell for cell, so it is called before any edge is trimmed.
+ */
+export function readEuropeanText(values: unknown[][], cells: string[][]): string[][] {
+  const isText = (r: number, c: number) => r > 0 && c > 0 && typeof values[r]?.[c] === "string";
+  const votes = cells.map((row, r) => row.map((cell, c) => (isText(r, c) ? cell : "")));
+  if (!looksEuropean(votes)) return cells;
+  return cells.map((row, r) => row.map((cell, c) => (isText(r, c) ? fromEuropeanNumber(cell) : cell)));
 }
 
 /**

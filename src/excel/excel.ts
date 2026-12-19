@@ -7,7 +7,7 @@
 import type { ChartConfig, ChartKind } from "../core/types";
 import { sheetToData, transposeSheet } from "../taskpane/datasheet";
 import { DEFAULT_SIZE } from "../core/chart";
-import { cellText, keepVisible, trimBlankEdges } from "./cell-text";
+import { cellText, keepVisible, readEuropeanText, trimBlankEdges } from "./cell-text";
 import { isDate1904 } from "./serial-dates";
 
 /* global Excel, Office */
@@ -37,12 +37,15 @@ function rangeToConfig(sel: SelectedRange, kind: ChartKind, title: string, trans
   // is left to settle here is the shape. A selection larger than its data
   // leaves blank edges that would become empty categories, so they are trimmed.
   const cells = trimBlankEdges(
-    sel.values.map((row, r) =>
-      row.map((v, c) =>
-        cellText(v, sel.numberFormat?.[r]?.[c], sel.text?.[r]?.[c], {
-          label: r === 0 || c === 0,
-          date1904: sel.date1904,
-        }),
+    readEuropeanText(
+      sel.values,
+      sel.values.map((row, r) =>
+        row.map((v, c) =>
+          cellText(v, sel.numberFormat?.[r]?.[c], sel.text?.[r]?.[c], {
+            label: r === 0 || c === 0,
+            date1904: sel.date1904,
+          }),
+        ),
       ),
     ),
   );
