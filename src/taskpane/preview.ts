@@ -8,6 +8,7 @@ import { endColourPick, recordColourPick } from "./history";
 import { localizeTree, t } from "./i18n";
 import { currentConfig, mergedStyle, state } from "./pane-state";
 import { seriesNamesOf } from "./datasheet";
+import { displayHex } from "./colour-display";
 
 /**
  * The live preview and what hangs off it: the debounced redraw, the Update /
@@ -86,10 +87,13 @@ export function syncSeriesSwatches(): void {
     let wrap = host.children[i] as HTMLLabelElement | undefined;
     if (!wrap) host.appendChild((wrap = seriesSwatch(i)));
     const input = wrap.firstElementChild as HTMLInputElement;
-    const colour = swatchColour(i, palette);
+    // Shown as #rrggbb, which is all a colour picker takes ("#abc" or "red" would
+    // read as black). Display only: `state.seriesColors` keeps the spelling it was
+    // given, and a colour that cannot be read leaves the picker as it was.
+    const colour = displayHex(swatchColour(i, palette));
     // Not written when it already shows it: a picker being dragged is the one
     // input that gets read back here, and it has just said what it holds.
-    if (input.value !== colour) input.value = colour;
+    if (colour && input.value !== colour) input.value = colour;
     const caption = wrap.lastChild as Text;
     if (caption.data !== name) caption.data = name;
   });
