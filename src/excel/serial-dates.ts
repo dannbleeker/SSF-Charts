@@ -77,6 +77,20 @@ function withoutBrackets(text: string): string {
 }
 
 /**
+ * IS THIS SERIAL BEFORE THE FIRST DAY THE WORKBOOK CAN NAME?
+ *
+ * On the 1900 system the first day is serial 1 (1900-01-01), so 0 and everything
+ * below it is no day: Excel shows 0 as "1/0/1900" and a negative as "########".
+ * On the 1904 system serial 0 IS 1904-01-01 and only a negative is before it.
+ * A 0 in a date column is how `=IF(done, date, 0)` says "no date", and reading it
+ * against the 1899-12-30 anchor made it a real day that flipped the whole chart
+ * into date mode, with every genuine date in the column read 25,569 days off.
+ */
+export function precedesFirstDay(serial: number, date1904 = false): boolean {
+  return date1904 ? serial < 0 : serial <= 0;
+}
+
+/**
  * An Excel serial number as an ISO date.
  *
  * The epoch is 1899-12-30, not 1900-01-01: Excel deliberately reproduces Lotus
@@ -111,6 +125,7 @@ function withoutBrackets(text: string): string {
  */
 export function excelSerialToISO(serial: number, date1904 = false): string {
   if (!Number.isFinite(serial) || Math.abs(serial) > 1e8) return "";
+  if (precedesFirstDay(serial, date1904)) return "";
   const ms = Math.round(serial * 86400000);
   const day = Math.floor(ms / 86400000);
   // The phantom day sits at serial 60 (Excel's 1900-02-29), so the "two days early"

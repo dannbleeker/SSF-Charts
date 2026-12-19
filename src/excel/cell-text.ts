@@ -7,7 +7,7 @@
  * and every decision here is a pure function of what Excel handed back.
  */
 import { parseDateToken } from "../core/format";
-import { excelSerialToISO, formatPattern, isDateFormat } from "./serial-dates";
+import { excelSerialToISO, formatPattern, isDateFormat, precedesFirstDay } from "./serial-dates";
 
 /**
  * IS THIS NUMBER FORMAT A PERCENT — does the cell show its value times 100?
@@ -95,7 +95,8 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
  *  - A DATE becomes an ISO string, not its serial number, so a Gantt built from
  *    a real schedule column draws a calendar instead of a numeric axis (nothing
  *    downstream can tell 46027 from a revenue figure). A number that is no
- *    calendar day at all (`excelSerialToISO` answers "") stays the number it is.
+ *    calendar day at all (`excelSerialToISO` answers "") stays the number it is,
+ *    except one before the first day (0, a negative), which is a gap.
  *  - A PERCENT is multiplied back up, because Excel stores 3.5% as 0.035 and
  *    the pane's own paste reads the displayed "3.5%" as 3.5 and stores a share
  *    as 35, never 0.35. `numberFormat.suffix` only APPENDS a "%", so a chart
@@ -116,7 +117,14 @@ export function cellText(
     return iso && !displayNamesTheDay(shown, iso, format) ? iso : shown;
   }
   if (typeof value === "number" && Number.isFinite(value)) {
-    if (date) return excelSerialToISO(value, how.date1904) || String(value);
+    if (date) {
+      const iso = excelSerialToISO(value, how.date1904);
+      if (iso) return iso;
+      // Before the first day (0 from `=IF(done, date, 0)`, a negative) is no day,
+      // and a date column's "no date" is a gap rather than the number 0, which
+      // would be read as an ordinary quantity beside the ISO dates around it.
+      return precedesFirstDay(value, how.date1904) ? "" : String(value);
+    }
     if (isPercentFormat(format)) return String(percentPoints(value));
   }
   return String(value);
