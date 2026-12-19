@@ -524,6 +524,16 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
        * string it always was.
        */
       const vlFmt = finerFormat(a.columnValue, value, cfg.numberFormat);
+      /**
+       * ABOVE THE LINE, unless that is off the chart or onto the title.
+       *
+       * The label's ink reaches `fs * 1.29` over the line, and a line at the top of
+       * the axis (a target equal to the axis maximum, a mean within a percent of it)
+       * left less than that above the plot: the number was drawn off an untitled
+       * chart by up to ten points, or across the title of a titled one. Below the
+       * line it keeps the room, as every other label hung over a mark does.
+       */
+      const above = y - fs * 1.29 >= titleInkBottom(cfg, style);
       nodes.push(
         {
           kind: "line",
@@ -539,14 +549,14 @@ function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
         {
           kind: "text",
           x: a.plot.x + 2,
-          y: y - fs * 1.5,
+          y: above ? y - fs * 1.5 : y + fs * 0.1,
           w: 100,
           h: fs * 1.4,
           text: (vl.mode === "mean" ? "Ø " : "") + formatNumber(value, vlFmt),
           fontSize: fs * 0.95,
           color: style.mutedText,
           align: "left",
-          valign: "bottom",
+          valign: above ? "bottom" : "top",
           name: `value-line-label-${i}`,
         },
       );
