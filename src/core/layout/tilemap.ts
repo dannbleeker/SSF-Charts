@@ -152,11 +152,13 @@ function tileScale(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): Til
 /** Mini-glyph mode: each region carries a series of values (one bar each), on one scale that spans zero. */
 interface GlyphData {
   seriesVals: Map<string, (number | null)[]>;
+  /** One fill per series, the one its legend chip carries. */
+  colors: string[];
   min: number;
   span: number;
 }
 
-function glyphData(cfg: ChartConfig, layout: TileLayout): GlyphData {
+function glyphData(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): GlyphData {
   const { data } = cfg;
   const seriesVals = new Map<string, (number | null)[]>();
   data.categories.forEach((code, c) => {
@@ -177,7 +179,7 @@ function glyphData(cfg: ChartConfig, layout: TileLayout): GlyphData {
   // line instead of clamping to zero height, which was pixel-identical to "no
   // change". All-positive data keeps min = 0, i.e. the original scale.
   const min = Math.min(0, minOf(glyphVals, 0));
-  return { seriesVals, min, span: max - min || 1 };
+  return { seriesVals, colors: data.series.map((s, si) => seriesColor(style, si, s.color)), min, span: max - min || 1 };
 }
 
 /** Where the tiles and the legend under them sit. */
@@ -398,7 +400,7 @@ function tileNodes(
           y: Math.min(vy, zeroY),
           w: Math.max(1, bw - 0.5),
           h: Math.abs(vy - zeroY),
-          fill: seriesColor(style, si),
+          fill: glyph.colors[si],
           name: `glyph-${code}-${si}`,
         });
       });
@@ -649,7 +651,7 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const scale = tileScale(cfg, style, layout);
   const topts = cfg.tilemap ?? {};
   const hex = topts.shape === "hex";
-  const glyph = topts.glyph === "bars" && data.series.length > 1 ? glyphData(cfg, layout) : null;
+  const glyph = topts.glyph === "bars" && data.series.length > 1 ? glyphData(cfg, style, layout) : null;
   const grid = tileGrid(cfg, style, decor, layout, hex, !!glyph, scale.vals.length > 0);
 
   for (const [code, pos] of Object.entries(layout))
