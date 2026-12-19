@@ -262,42 +262,53 @@ we did not write can carry any tag. The guards, in the order they act
   "nobody names them" and let A's update rewrite or delete B's parts. A list that names another chart's anchor id used to keep that
   chart's tag from being read. The shared ids are never deleted, and a listed
   anchor never is.
-- **An identical list needs evidence, and the claimant cannot supply it alone.**
-  Two anchors with the same list are a Ctrl+D copy or a forgery, and the lower id
-  is what a forgery arranges. A owns the list only if A's parts fit A's stored
-  scene (names, and offsets from where node 0's FIRST SHAPE is drawn, 3 pt) AND no
-  peer sharing the list fits its own stored scene. The second half is the one a
-  claimant cannot write: A's config tag is A's to write, and a config that is B's
-  plus gridlines draws every named node where B's does with node 0 elsewhere, so
-  with the anchor dragged 71.5 pt B's shapes fitted A's scene and A's update
-  deleted all 17 of them. A real copy is offset, does not fit its own scene, and
-  the original owns. Peers' config tags cost one extra sync, only when a chart has
-  an identical-list peer, at most 16 a slide; a peer that is not read, will not
-  answer or is too large to be a config counts as fitting (unknown blocks). A scene
-  whose first node is a wedge or an outline (an untitled pie, doughnut, sunburst,
-  radar) is measured from the first shape that node really draws (`fan-geometry.ts`,
-  shared with the drawing), where it once had no corner and could never prove
-  ownership; all 25 kinds, titled and untitled, are tested for a copy update of
-  the original and of the copy. A copy that moved, a forgery elsewhere or of
-  another kind, a host that read no geometry: no proof, nothing deleted, a
-  visible stray. Residual: a forgery lying exactly over its victim, and a copy
-  pasted exactly over its original, are indistinguishable; neither deletes, so
-  editing either leaves the old parts under the redraw until the copy is moved.
-  Residual: a peer past the 16th, or whose tag the host would not read, blocks
-  every claimant of that list, so an honest original beside 17 copies of itself
-  keeps its stray parts until the copies are removed.
+- **Every part says which chart drew it, and that is what Update trusts.** When
+  an ungrouped chart is drawn (insert, redraw, update that redraws, same-scale,
+  explode, demo: every path goes through `groupAndTagAll`), each part gets a tag
+  `POWERCHART_OWNER` whose value is the id of the anchor that drew it
+  (`owner-tags.ts`, written by id through a fresh slide handle, 40 a sync, after
+  the config tag commits; a refused write is traced and leaves those parts on the
+  legacy rules below). On Update a listed part is deleted only if its owner tag is
+  the updating chart's anchor id. Another chart's id means never deleted: a Ctrl+D
+  copy has a new anchor and verbatim tags, so the copy's parts and list still name
+  the original, the original deletes its own and the copy deletes none of them,
+  in either order, and a cut and paste (new ids) finds an owner that matches
+  nothing and leaves strays rather than deleting a wrong shape. A forger can write
+  tags only on shapes it owns, so it cannot make a victim's part name the forger,
+  and a victim whose anchor was nudged, a list that is not identical, a stripped
+  neighbour, 17 copies or a bare pie no longer matter: no geometry is read.
+  Cost: one extra sync per 40 parts at draw time; the owner reads ride the claims
+  sync that already runs on Update (same sync as the parts tags; no sync added).
+  A read that fails or a shape the host will not list is "unknown" and keeps the part.
+  The old proof of ownership for an identical list (`partsFitScene`,
+  `ownsIdenticalList`, the peers' config reads, the 16-peer cap) is gone.
+  **Legacy parts** (no owner tag: an older build, a refused owner write, a shape
+  added later): judged as before by the claims index and the name grammar, except
+  that an IDENTICAL list shared with any peer, or an id that overlaps another list,
+  deletes nothing. Residual, exactly: a forged list over a legacy chart's untagged
+  parts that no other chart names, for shapes with engine names, is still honoured;
+  a user shape named like an engine part never has an owner tag, so a forged list
+  that names it is judged by the name grammar alone and is NOT closed. What the owner
+  tag closes is the other direction: a part this build drew can no longer be deleted
+  by a chart that did not draw it, whatever the list says. Residual: a cross-slide paste can leave a
+  part's owner id equal to an unrelated anchor's id on the new slide; grouped charts
+  carry no owner tags; a chart is legacy until its next redraw. Shape ids are
+  assumed stable across save and reopen (the parts tag already stores ids and is
+  read in later sessions; the file keeps `cNvPr id`); if PowerPoint renumbers on
+  paste or duplicate, the owner stops matching, which is the safe direction.
 - **A stored config is sized before it is built.** `assertBuildable` (in
   `scene-limit.ts`) asks an estimator about a config read out of a deck before
-  `buildChart`, at the five sites that build one (`buildStoredScene`). The
-  estimator is a placeholder that answers 0 until core's `estimateNodeCount` is
-  passed in with `useNodeEstimator`; until then a hostile 4096 x 256 tag is
-  still built (about 3.1 million nodes) before `assertDrawable` refuses it.
+  `buildChart`, at the six sites that build one (`buildStoredScene`: frame-origin,
+  in-place x3, explode, same-scale). The estimator has a real default, core's
+  `estimateNodeCount` divided by the kind's `PREBUILD_SLACK`; a test may swap it
+  with `useNodeEstimator`, and an unlisted kind is not scaled.
 - **The shape has to say it is the chart's.** `isEngineName` accepts a closed
   list of shapes (`ENGINE_NAME_SHAPES`), not a stem plus anything, and never a
-  slide placeholder (its type is read: this add-in draws and tags none).
-  Residual: a user shape named exactly like an engine shape (`title`, `x-axis`,
-  `row-1`, `step-2`, `bar-3`, `line-1-2`...) that a forged tag lists can still be
-  deleted; `header-bar`, `line-1`, `body-text` and `p2-notes` cannot.
+  slide placeholder (its type is read: this add-in draws and tags none). It is the
+  test for a part with no owner tag only. Residual: such a shape named exactly like
+  an engine shape (`title`, `x-axis`, `row-1`, `step-2`, `bar-3`, `line-1-2`...) that a
+  forged tag lists can still be deleted; `header-bar`, `line-1`, `body-text` and
+  `p2-notes` cannot.
 
 **The list must not fall behind the engine.** A name the grammar misses is an
 orphan on the next Update, which is worse than a refused delete, and it was

@@ -54,28 +54,34 @@
  * A SLIDE PLACEHOLDER IS NEVER A PART, whatever it is named: this add-in never
  * draws or tags one, so `drawnByEngine` refuses it by its type.
  *
- * RESIDUAL: a user shape named EXACTLY like an engine shape and listed in a hostile
- * tag can still be deleted (a placeholder cannot). What matches is a short list: the bare names
- * (`title`, `footnote`, `baseline`, `timeline`, `trend`, `hole`, `gridline`,
- * `x-axis`, `y-axis`, `value-axis`, `secondary-axis`, `datamark`), and a stem with
- * the numbers the engine gives it (`row-1`, `step-2`, `bar-3`, `box-1`, `group-1`,
- * `body-1`, `header-1`, `label-1`, `series-1`, `line-1-2`). `line-1`, `header-bar`,
- * `title-main`, `x-axis-label`, `p2-notes` and `body-text` are not on it. The tag
- * cannot be authenticated and the name is all the shape carries; that is accepted.
+ * THE NAME IS THE LAST LINE FOR A PART THAT NAMES NO CHART. Every part this build
+ * draws on an ungrouped chart carries `POWERCHART_OWNER` (`owner-tags.ts`): the id
+ * of the anchor that drew it. A listed part whose owner is the updating chart is
+ * its own whatever it is called, and one whose owner is another chart is never
+ * deleted, whatever the list says. Only a part with NO owner tag is judged by its
+ * name and the claims on it (`parts-named.ts`), and that is what is still open:
  *
- * ALSO OPEN: a chart A whose tag lists the untagged PARTS of a neighbouring chart B
- * whose own parts tag is gone, and whose list no other shape shares. A listed id that
- * is another chart's anchor, or that another chart's parts tag names, is never
- * deleted (`partsNamedByAnotherChart`), and two IDENTICAL lists are owned only by
- * a chart whose own stored scene finds the shapes around its anchor AND when no
- * other holder of the list finds them around ITS anchor in ITS OWN scene
- * (`ownsIdenticalList`: the claimant writes its own scene, so its fit alone proves
- * nothing, and a peer that cannot be read counts as fitting); but B's bare parts
- * carry nothing that tells them from A's own when nothing else names them, so that
- * case cannot be closed from the shapes alone. A forgery lying exactly over its
- * victim and a same-spot paste are indistinguishable, and neither deletes. The
- * question is asked closed: a read that fails, or a slide the host will not list,
- * leaves the chart's parts where they are.
+ * RESIDUAL, legacy parts only (drawn by an older build, or by this one on a host
+ * that refused the owner write, or left behind by a chart whose config write failed):
+ * a forged tag that lists the untagged parts of a chart whose own parts tag is gone,
+ * or a user shape named EXACTLY like an engine shape, can still be deleted when the
+ * shape has no owner tag and no other chart's list names it. What matches is a short
+ * list: the bare names (`title`, `footnote`, `baseline`, `timeline`, `trend`, `hole`,
+ * `gridline`, `x-axis`, `y-axis`, `value-axis`, `secondary-axis`, `datamark`), and a
+ * stem with the numbers the engine gives it (`row-1`, `step-2`, `bar-3`, `box-1`,
+ * `group-1`, `body-1`, `header-1`, `label-1`, `series-1`, `line-1-2`). `line-1`,
+ * `header-bar`, `title-main`, `x-axis-label`, `p2-notes` and `body-text` are not on it.
+ * A shape the user adds afterwards has no owner tag and is in this residual too; a
+ * part drawn by this build is not. Two identical lists over legacy parts are owned
+ * by nobody and delete nothing; so is a list that overlaps another's in part.
+ *
+ * What owner tags do NOT close: a cross-slide paste can give a part an owner id that
+ * is also the id of an unrelated anchor on its new slide (ids repeat across slides;
+ * a slide id in the tag would break a duplicated slide, so it is not in it); a grouped
+ * chart has no parts tag and so no owner tags; and the pasted parts of a Ctrl+D copy
+ * name the original, so they are strays under the copy's redraw. The question is
+ * asked closed: a read that fails, or a slide the host will not list, leaves the
+ * chart's parts where they are.
  */
 import { isPlaceholderShape } from "./chart-tags";
 import { loadedValue } from "./office-proxy-read";
