@@ -5,7 +5,6 @@ import type { ChartConfig } from "../core/types";
 import { buildDeckBase64 } from "../render/pptx-deck";
 import {
   canInsertSlidesFromBase64,
-  deleteShapesById,
   insertSceneIntoSlide,
   isStopped,
   OFFSCREEN_BATCH,
@@ -19,6 +18,7 @@ import {
   type UpdateWreckage,
 } from "../render/powerpoint";
 import { chartPicture, rasterizeScene } from "./chart-picture";
+import { sayChartRemoved, sweepWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, paneStillHolds } from "./edit-target";
 import { t } from "./i18n";
 import { state } from "./pane-state";
@@ -87,10 +87,7 @@ async function updateChartResilient(
   // Clear the half-drawn chart before anything else draws over it. Whatever
   // comes next puts a whole chart back on this slide, and without the sweep the
   // user keeps the wreckage underneath it — the failure made visible twice.
-  if (wreckage?.strayIds.length) {
-    const swept = await deleteShapesById(wreckage.slideId, wreckage.strayIds);
-    console.warn(`SSF Charts: swept ${swept} of ${wreckage.strayIds.length} shapes left by the stalled redraw`);
-  }
+  if (wreckage) await sweepWreckage(stall, wreckage);
 
   // A stop is not a stall, and the ladder below is for stalls. Every rung of it
   // exists to get the chart drawn by some other means — rebuild the slide,
@@ -148,6 +145,7 @@ async function updateChartResilient(
     // Nothing left to try. Surface the host's own words rather than a
     // rasterizer error the user can do nothing about.
     console.warn("SSF Charts: picture fallback failed too", err);
+    if (wreckage) sayChartRemoved(stall);
     throw stall;
   }
 }

@@ -1199,7 +1199,12 @@ three fallbacks on its own, least disruptive first:
    pane (**Explode to native shapes** turns it back), but what is on the slide is
    a raster.
 
-If all three fail you get PowerPoint's own message, not a substitute for it.
+If all three fail you get PowerPoint's own message, not a substitute for it, followed by what the
+failure cost: when the chart had already been taken off the slide it adds *The chart was removed and not
+redrawn. Undo (Ctrl+Z) restores it.*, and when the pane could not clear the half-drawn shapes either, *The
+partly drawn chart remains on the slide (n of its shapes could not be removed)*. **Explode to native shapes**
+has no ladder (it was asked for shapes): one refused redraw ends it the same way, with the same two sentences.
+A **Same scale** run in which every redraw fails says that the charts are now empty and that undo restores them.
 
 ### Stopping a long operation
 

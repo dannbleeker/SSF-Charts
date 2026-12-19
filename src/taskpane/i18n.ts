@@ -236,6 +236,10 @@ export const EN = {
     "Scaled to fit the space left on the slide — drag or resize it as you like.",
   "Building a slide for it…": "Building a slide for it…",
   "Rebuilding that slide…": "Rebuilding that slide…",
+  "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).":
+    "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
+  "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":
+    "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.",
   "Adding a slide…": "Adding a slide…",
   "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.":
     "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.",

@@ -2,7 +2,6 @@ import { estimateOfficeShapes } from "../core/scene";
 import type { ChartConfig } from "../core/types";
 import {
   canInsertPicture,
-  deleteShapesById,
   loadChartFromSelection,
   marksThisHostWillDrop,
   OFFSCREEN_BATCH,
@@ -16,6 +15,7 @@ import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
 import { $ } from "./dom";
+import { sayChartRemoved, sweepWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, paneStillHolds, sameChart } from "./edit-target";
 import { state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
@@ -149,7 +149,8 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     // wreckage is a host that refused before touching the chart.
     const w = wreckageOf(err);
     if (w) {
-      if (w.strayIds.length) await deleteShapesById(w.slideId, w.strayIds);
+      await sweepWreckage(err, w);
+      sayChartRemoved(err);
       dropTarget(found.target);
     }
     throw err;
