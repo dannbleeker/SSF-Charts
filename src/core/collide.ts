@@ -456,3 +456,36 @@ export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
   }
   return drop;
 }
+
+/** The gap a label shifted against another keeps from it, in points. */
+const AIR_GAP = 2;
+
+/**
+ * The grand total, stepped sideways off a label it still sits on.
+ *
+ * It is a FIXED anchor above, so the movable column totals nudge around it —
+ * but the last column's total is a movable label that cannot move: on a chart
+ * whose last column is also the tallest, that total sits in the row at the very
+ * top of the canvas, the grand total hangs in the same row at the right edge,
+ * and nudging the total up leaves the canvas (12 columns at 480x300: "98" under
+ * "675", 12.6 pt2 shared). The other way out is the grand total: it is one
+ * number for the whole chart and reads from anywhere along that row, where a
+ * column's total names the column beneath it.
+ *
+ * So, after the pass above has settled everything else, a grand total that is
+ * still covering text moves left to the nearest place that covers none, and
+ * stays where it is when there is none. A grand total on nothing is untouched.
+ */
+export function clearGrandTotal(nodes: SceneNode[]): void {
+  const grand = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "grand-total");
+  if (!grand) return;
+  const others = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && n !== grand).map(tightBox);
+  const own = tightBox(grand);
+  const hit = others.filter((o) => overlaps(own, o));
+  if (!hit.length) return;
+  // Flush against the left edge of each label in the way, and of each label past it.
+  const shifts = others.map((o) => own.x + own.w - (o.x - AIR_GAP)).filter((d) => d > 0 && own.x - d >= 0);
+  shifts.sort((a, b) => a - b);
+  const clear = shifts.find((d) => !others.some((o) => overlaps({ ...own, x: own.x - d }, o)));
+  if (clear !== undefined) grand.x -= clear;
+}

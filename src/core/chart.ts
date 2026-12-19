@@ -26,6 +26,7 @@ import { layoutCandlestick } from "./layout/candlestick";
 import { MIN_LABEL_FS, footnoteNode, hundredPercentTotal, titleHeight, titleNode } from "./layout/frame";
 import { bandNodes, decorationNodes } from "./decor";
 import {
+  clearGrandTotal,
   resolveLabelCollisions,
   settleBandLabels,
   unplaceableComboLabels,
@@ -1781,7 +1782,11 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   }
 
   // Global de-collision for outside labels (vertical cartesian charts).
-  if (!skipDecor) resolveLabelCollisions(nodes, cfg.height);
+  if (!skipDecor) {
+    resolveLabelCollisions(nodes, cfg.height);
+    // The one fixed label the pass above cannot move: see `clearGrandTotal`.
+    clearGrandTotal(nodes);
+  }
 
   // A combo's totals and its line's point labels can both want one band on a
   // short frame, where neither can move (the flip below the point lands off the
