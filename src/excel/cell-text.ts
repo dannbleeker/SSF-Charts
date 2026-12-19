@@ -127,6 +127,13 @@ export function cellText(
     }
     if (isPercentFormat(format)) return String(percentPoints(value));
   }
+  // A TEXT cell that starts with "=" is text (typed as '=1+1), and the datasheet reader
+  // takes any cell that does for a formula and evaluates it. It has no escape of its
+  // own, so the bridge hands over a cell that cannot be mistaken: an apostrophe in
+  // front, which is how Excel itself writes "text, not a formula", and which reads
+  // as text (a gap) rather than blank, so a row of such cells is still a series.
+  // Labels are never evaluated, so theirs stay as they are.
+  if (typeof value === "string" && !how.label && /^\s*=/.test(value)) return "'" + value;
   return String(value);
 }
 
