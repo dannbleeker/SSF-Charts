@@ -33,12 +33,15 @@ const FURNITURE_NAME = /^(date|footer|slide number|header)/i;
 
 const lower = (v: unknown): string => String(v ?? "").toLowerCase();
 
-/** The shapes, out of `items`, that are empty body or content placeholders. Empty when the host cannot say. */
+/**
+ * The shapes, out of `items`, that are empty body or content placeholders, each with whether it is
+ * a content slot (made to hold a chart) or a text body. Empty when the host cannot say.
+ */
 export async function emptyBodyPlaceholders(
   context: PowerPoint.RequestContext,
   items: PowerPoint.Shape[],
-): Promise<Set<PowerPoint.Shape>> {
-  const none = new Set<PowerPoint.Shape>();
+): Promise<Map<PowerPoint.Shape, "content" | "body">> {
+  const none = new Map<PowerPoint.Shape, "content" | "body">();
   const candidates = items.filter(
     (s) => isPlaceholderShape(s) && !FURNITURE_NAME.test(String(loadedValue(() => s.name) ?? "")),
   );
@@ -60,7 +63,12 @@ export async function emptyBodyPlaceholders(
       return range;
     });
     await context.sync();
-    return new Set(bodies.filter((_, i) => typeof ranges[i].text === "string" && ranges[i].text.trim() === ""));
+    const free = new Map<PowerPoint.Shape, "content" | "body">();
+    bodies.forEach((s, i) => {
+      if (typeof ranges[i].text !== "string" || ranges[i].text.trim() !== "") return;
+      free.set(s, /content/.test(lower(formats[candidates.indexOf(s)].type)) ? "content" : "body");
+    });
+    return free;
   } catch {
     return none;
   }

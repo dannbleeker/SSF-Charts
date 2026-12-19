@@ -1,5 +1,5 @@
 import { clampDim, DEFAULT_SIZE } from "../core/chart";
-import { overlaps, placeChart, type Placement, type Rect } from "../core/placement";
+import { MIN_HEIGHT, overlaps, placeChart, type Placement, type Rect } from "../core/placement";
 import type { ChartConfig } from "../core/types";
 import { getSlideShapeBounds, slideSize } from "../render/powerpoint";
 
@@ -78,7 +78,7 @@ export async function placeOnCurrentSlide(
   // Content" slide left no room beside or below anything and every chart cascaded onto the title.
   // An empty TITLE is still an obstacle (the host read does not mark it `fillable`).
   const occupied = read && read.filter((r) => !r.fillable);
-  const slot = opts.fill === false ? undefined : fillableSlot(read, occupied);
+  const slot = opts.fill === false ? undefined : fillableSlot(read, occupied, await slideSize());
   const cascade = { left: origin.left + insertOffset, top: origin.top + insertOffset };
   let at: Placed;
   if (slot) at = { left: slot.left, top: slot.top, width: slot.width, height: slot.height };
@@ -89,13 +89,36 @@ export async function placeOnCurrentSlide(
 }
 
 /**
- * The empty body placeholder a chart fills, if the slide has one nothing sits on: the first in
- * reading order. A chart already inserted over it makes it taken, so a second insert is placed
+ * The empty body placeholder a chart fills, if the slide has one nothing sits on. It must be at least
+ * the placement floor on both sides (a Comparison layout's 65pt "key message" box is a heading, not a
+ * slot, and a chart in it is unreadable), a content slot beats a text body, and the largest wins,
+ * reading order breaking a tie. Nothing big enough means normal placement. A chart already inserted over it makes it taken, so a second insert is placed
  * beside or below the first instead of on the same spot.
  */
-function fillableSlot(read: Rect[] | null, occupied: Rect[] | null): Rect | undefined {
+function fillableSlot(
+  read: Rect[] | null,
+  occupied: Rect[] | null,
+  slide: { width: number; height: number },
+): Rect | undefined {
   if (!read || !occupied) return undefined;
   return read
-    .filter((r) => r.fillable && r.width > 40 && r.height > 40 && !occupied.some((o) => overlaps(r, o)))
-    .sort((a, b) => a.top - b.top || a.left - b.left)[0];
+    .filter(
+      (r) =>
+        r.fillable &&
+        r.width >= MIN_HEIGHT &&
+        r.height >= MIN_HEIGHT &&
+        onSlide(r, slide) &&
+        !occupied.some((o) => overlaps(r, o)),
+    )
+    .sort(
+      (a, b) =>
+        Number(b.fillKind === "content") - Number(a.fillKind === "content") ||
+        b.width * b.height - a.width * a.height ||
+        a.top - b.top ||
+        a.left - b.left,
+    )[0];
 }
+
+/** Fully on the slide: a layout placeholder far off it (hostile or broken) is not a place for a chart. */
+const onSlide = (r: Rect, slide: { width: number; height: number }): boolean =>
+  r.left >= 0 && r.top >= 0 && r.left + r.width <= slide.width && r.top + r.height <= slide.height;

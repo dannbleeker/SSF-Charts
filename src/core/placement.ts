@@ -25,6 +25,8 @@ export interface Rect {
    * out of `occupied`; `placeChart` itself treats every rect it is given as an obstacle.
    */
   fillable?: boolean;
+  /** For a `fillable` rect: a content slot (made for a chart) or a text body. */
+  fillKind?: "content" | "body";
 }
 
 /**
@@ -69,7 +71,7 @@ const MARGIN = 18;
  * below a certain height whichever axis the squeeze came from, and the aspect
  * ratio is preserved, so one floor covers both cases.
  */
-const MIN_HEIGHT = 110;
+export const MIN_HEIGHT = 110;
 
 export interface Placement {
   left: number;

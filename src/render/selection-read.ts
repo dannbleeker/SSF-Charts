@@ -313,7 +313,7 @@ export async function getSlideShapeBounds(slideId?: string): Promise<Rect[] | nu
             top: s.top,
             width: s.width,
             height: s.height,
-            ...(free.has(s) ? { fillable: true } : {}),
+            ...(free.has(s) ? { fillable: true, fillKind: free.get(s) } : {}),
           }))
           .filter((r) => [r.left, r.top, r.width, r.height].every((n) => typeof n === "number" && Number.isFinite(n)));
       },

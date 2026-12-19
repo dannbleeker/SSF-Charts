@@ -77,7 +77,11 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    fills its bounds. On a slide with an **empty body or content placeholder**
    (a fresh "Title and Content" slide) and nothing selected, the chart fills
    that placeholder; an empty title placeholder is left alone, and a placeholder
-   with text, a table or a picture in it counts as occupied. Otherwise it is
+   with text, a table or a picture in it counts as occupied. A placeholder is
+   used only if it is at least 110 pt on both sides and lies on the slide; a
+   content placeholder is preferred over a text one, and the largest wins (a
+   short "key message" text box above two content boxes is passed over).
+   Otherwise it is
    placed clear of whatever is already on the slide — **beside** it or
    **below** it, whichever leaves the bigger chart, scaled down to fit the
    space left if it will not go at full size. The pane says which it did.
