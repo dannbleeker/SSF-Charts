@@ -547,7 +547,40 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   G.colours.body.appendChild(colors);
 }
 
+const CONTROLS = "input, select, textarea, button";
+
+/** What identifies a control across a rebuild: its kind, its data key or aria name, and its label's opening words. */
+function controlSignature(el: Element): string {
+  const input = el as HTMLInputElement;
+  const label = (el.closest("label")?.textContent ?? "").trim().slice(0, 30);
+  return [el.tagName, input.type, el.id, el.getAttribute("data-number-key"), el.getAttribute("aria-label"), label].join(
+    "|",
+  );
+}
+
+/**
+ * The control that has focus inside the panel, as something that survives the panel
+ * being emptied. Ctrl+Z from the Gridlines box undoes a column edit and, when that moved an
+ * index field, rebuilds this panel: the focused element was removed and focus fell to
+ * <body>, so the next keystroke or Tab started from the top of the page. Returned
+ * is a function that puts focus on the same control in the new panel.
+ */
+function keepFocus(): () => void {
+  const active = document.activeElement;
+  const was = Array.from(optionsHost.querySelectorAll(CONTROLS));
+  const at = active ? was.indexOf(active) : -1;
+  if (at < 0) return () => {};
+  const signature = controlSignature(active as Element);
+  return () => {
+    const now = Array.from(optionsHost.querySelectorAll<HTMLElement>(CONTROLS));
+    const same =
+      now[at] && controlSignature(now[at]) === signature ? now[at] : now.find((c) => controlSignature(c) === signature);
+    same?.focus({ preventScroll: true });
+  };
+}
+
 export function renderOptions() {
+  const restoreFocus = keepFocus();
   // Read before the panel is emptied: which groups the person has open.
   const openGroups = new Map(
     Array.from(optionsHost.querySelectorAll<HTMLDetailsElement>(".fgroup"), (g) => [g.dataset.group ?? "", g.open]),
@@ -581,6 +614,7 @@ export function renderOptions() {
   localizeTree(optionsHost);
   updateGroupCounts();
   syncSeriesSwatches();
+  restoreFocus();
 }
 
 function numInput(value: number, min = 1): HTMLInputElement {
