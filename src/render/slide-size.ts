@@ -1,6 +1,7 @@
 /**
  * The presentation's slide size: the per-deck cache and the ladder of ways to read it.
  */
+import type { JSZipObject } from "jszip";
 import { lazy } from "./lazy";
 import { EMU_PER_POINT, parseSlideSizeEmu } from "./ooxml";
 import { trace } from "../core/trace";
@@ -99,14 +100,89 @@ export function _resetSlideSizeCache(): void {
   slideSizeGeneration++;
 }
 
+/**
+ * The most of a deck's `ppt/presentation.xml` the slide-size read will inflate looking for `<p:sldSz>`.
+ *
+ * A real part is a few KB (the largest in the repo, `examples/showcase.pptx`, is 7 KB; a deck
+ * with hundreds of slides lists them in `<p:sldIdLst>` at about 60 bytes each) and the size
+ * element sits in its first few hundred bytes. The part is read on every insert from a
+ * PowerPointApi 1.8/1.9 host, so a hostile or corrupt deck whose part inflates to hundreds of
+ * MB must not be inflated each time: the read stops at the element, or at this many bytes
+ * without it, in which case it is refused and the last good size stands. 1 MiB is about 150
+ * times the real thing.
+ */
+export const MAX_PRESENTATION_XML_BYTES = 1024 * 1024;
+
+/**
+ * The longest base64 export (in characters) the slide-size read will open at all: 64 MiB, about
+ * 48 MB of file, far more than one slide with its pictures. Past it the export is not decoded.
+ */
+export const MAX_EXPORT_BASE64_CHARS = 64 * 1024 * 1024;
+
+type ZipEntry = { internalStream?(type: "uint8array"): ZipStream };
+type ZipStream = {
+  on(event: string, cb: (...args: never[]) => void): ZipStream;
+  pause(): ZipStream;
+  resume(): ZipStream;
+};
+
+/**
+ * The start of a zip entry's text, up to and including its `<p:sldSz ...>` element; the whole text
+ * when it has none and is under `MAX_PRESENTATION_XML_BYTES`; null when it is over that without one.
+ *
+ * Streamed and stopped, never inflated whole: the size an entry declares is the sender's claim, so
+ * the cap is on what actually comes out. Throws as `async("string")` would on a corrupt entry.
+ */
+async function readSlideSizeText(part: JSZipObject): Promise<string | null> {
+  const entry = part as unknown as ZipEntry;
+  if (!entry.internalStream) return part.async("string"); // no stream API in this jszip
+  const stream = entry.internalStream("uint8array");
+  const decoder = new TextDecoder("utf-8");
+  return new Promise<string | null>((resolve, reject) => {
+    let text = "";
+    let total = 0;
+    let settled = false;
+    const settle = (fn: () => void) => {
+      if (!settled) {
+        settled = true;
+        stream.pause();
+        fn();
+      }
+    };
+    stream
+      .on("data", ((chunk: Uint8Array) => {
+        if (settled) return;
+        total += chunk.length;
+        text += decoder.decode(chunk, { stream: true });
+        const at = text.indexOf("<p:sldSz");
+        if (at >= 0 && text.indexOf(">", at) >= 0) settle(() => resolve(text));
+        else if (total > MAX_PRESENTATION_XML_BYTES) settle(() => resolve(null));
+      }) as never)
+      .on("error", ((err: unknown) => settle(() => reject(err))) as never)
+      .on("end", (() => settle(() => resolve(text + decoder.decode()))) as never)
+      .resume();
+  });
+}
+
 /** Read `<p:sldSz>` out of a base64 .pptx, in points. */
-async function slideSizeFromPptxBase64(base64: string): Promise<SlideSize | null> {
+export async function slideSizeFromPptxBase64(base64: string): Promise<SlideSize | null> {
+  if (base64.length > MAX_EXPORT_BASE64_CHARS) {
+    trace("host", "the exported slide is too large to read the slide size from", { chars: base64.length });
+    return null;
+  }
   try {
     const { default: JSZip } = await lazy(() => import("jszip"), "the file reader");
     const zip = await JSZip.loadAsync(base64, { base64: true });
     const part = zip.file("ppt/presentation.xml");
     if (!part) return null;
-    const emu = parseSlideSizeEmu(await part.async("string"));
+    const text = await readSlideSizeText(part);
+    if (text === null) {
+      trace("host", "the exported presentation.xml has no slide size within its cap — not read from it", {
+        cap: MAX_PRESENTATION_XML_BYTES,
+      });
+      return null;
+    }
+    const emu = parseSlideSizeEmu(text);
     if (!emu) return null;
     return {
       width: emu.cx / EMU_PER_POINT,
@@ -228,7 +304,9 @@ async function readExportedSize(rungStarted: number): Promise<SlideSize | null> 
  *     in points. One property load on a sync we are opening anyway.
  *  2. **`slide.exportAsBase64()`** (1.8) hands back the slide as its own .pptx,
  *     and that file's `ppt/presentation.xml` carries the SOURCE deck's
- *     `<p:sldSz>`. Exact, and jszip is already a dependency, but it is a whole
+ *     `<p:sldSz>`. Bounded: an export over `MAX_EXPORT_BASE64_CHARS`, or a
+ *     `presentation.xml` with no `<p:sldSz>` in its first `MAX_PRESENTATION_XML_BYTES`, is
+ *     refused and the last good size stands. Exact, and jszip is already a dependency, but it is a whole
  *     file round-trip for two numbers.
  *  3. **`Office.context.document.getFileAsync`** (Common API, no PowerPointApi
  *     gate at all) returns the entire deck in 4MB slices. Same parse, and the
@@ -446,7 +524,8 @@ async function slideSizeFromDocumentFile(): Promise<{ width: number; height: num
     const zip = await JSZip.loadAsync(bytes);
     const part = zip.file("ppt/presentation.xml");
     if (!part) return null;
-    const emu = parseSlideSizeEmu(await part.async("string"));
+    const text = await readSlideSizeText(part);
+    const emu = text === null ? null : parseSlideSizeEmu(text);
     if (!emu) return null;
     return { width: emu.cx / EMU_PER_POINT, height: emu.cy / EMU_PER_POINT };
   } catch {

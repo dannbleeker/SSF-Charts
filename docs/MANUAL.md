@@ -97,7 +97,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    below the point of being readable, so it goes underneath instead. Your
    deck's real slide size is read from PowerPoint on every insert, not assumed,
    so both cases come out right — including after you change the slide size
-   with the pane still open.
+   with the pane still open. (On PowerPoint 1.8 and 1.9 that read opens the exported
+   slide; only the start of the exported file's presentation part is inflated, and a deck whose
+   part shows no slide size in its first 1 MiB, against a few KB in a real deck, is not
+   read: the last size read stands.)
 
    A slide with room in neither direction falls back to a small cascading
    offset, so the chart lands somewhere you can see and drag rather than off
