@@ -309,7 +309,8 @@ we did not write can carry any tag. The guards, in the order they act
   freed id of a deleted original, copy the nonce off the copy's anchor and list the copy's
   parts, and own them. The claims sync therefore also reads `POWERCHART_DRAW` on every shape of
   the slide (no sync added); when any OTHER shape holds the updating anchor's nonce, or a
-  neighbour's tag would not answer, the chart's nonce-owned parts are left alone like any part of
+  neighbour's tag read FAILS (an empty or absent draw tag is an answer: no nonce held, so one
+  hostile shape with `POWERCHART_DRAW=""` poisons nothing), the chart's nonce-owned parts are left alone like any part of
   unknown owner (strays), and a title-only edit is no longer taken in place because the parts it
   would rewrite are not proven. A redraw mints a fresh nonce, so the cost is exactly one update:
   the first redraw after a Ctrl+D of an ungrouped chart leaves the original's old parts behind,

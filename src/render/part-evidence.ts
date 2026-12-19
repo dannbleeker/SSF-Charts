@@ -81,7 +81,8 @@
  * and a Ctrl+D copy carries it verbatim: a shape that takes a deleted original's id,
  * copies the nonce off the copy's anchor and lists the copy's parts would own them.
  * Update reads the draw tag of EVERY shape on the slide, in the claims sync it already runs,
- * and when any other shape holds the updating anchor's nonce (or would not say) none of its
+ * and when any other shape holds the updating anchor's nonce (or a read FAILS: an empty or
+ * absent draw tag holds no nonce and is no reason to doubt) none of its
  * nonce-owned parts is deleted or rewritten: they are strays. The redraw mints a fresh nonce,
  * so the cost is one update: after a Ctrl+D of an ungrouped chart, the FIRST redraw of the
  * original leaves its old parts behind (and a title-only edit is no longer taken in place).

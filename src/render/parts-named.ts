@@ -24,7 +24,8 @@
  *
  * A NONCE ANOTHER SHAPE HOLDS IS NO PROOF. The nonce is deck content and a copy carries
  * it, so a shape that took a freed id and the copy's nonce would pass the test above.
- * The claims sync reads the draw tag of every shape on the slide (`sharedNonces`); an
+ * The claims sync reads the draw tag of every shape on the slide (`sharedNonces`; an empty or
+ * absent tag holds no nonce, only a failed read is silent); an
  * updating anchor whose nonce any other shape holds, or whose neighbours would not
  * answer, has its nonce-owned parts left alone (strays). The redraw mints a fresh nonce:
  * the cost is one update after a Ctrl+D, and only this slide is read.
@@ -240,16 +241,17 @@ async function readSlideClaims<E extends NamedEntry>(
  * The updated anchors whose draw nonce any other shape on the slide holds.
  *
  * A shape whose draw tag the host would not answer for might hold it, so it counts: the
- * answer fails closed, and it is those charts' nonce-owned parts that are left alone.
+ * answer fails closed, and it is those charts' nonce-owned parts that are left alone. A
+ * shape that answers with an EMPTY or absent tag holds no nonce and counts for nothing.
  */
 function sharedNonces(slide: SlideClaims): Set<string> {
   const shared = new Set<string>();
   const others = [...slide.drawsOfOthers.values()].map((tag) => ({
     gone: loadedValue(() => tag.isNullObject),
-    value: tagValue(tag),
+    value: loadedValue(() => tag.value),
   }));
-  const silent = others.some((o) => o.gone === undefined || (o.gone === false && o.value === undefined));
-  const held = new Set(others.flatMap((o) => (o.gone === false && o.value !== undefined ? [o.value] : [])));
+  const silent = others.some((o) => o.gone === undefined || (o.gone === false && typeof o.value !== "string"));
+  const held = new Set(others.flatMap((o) => (o.gone === false && o.value ? [o.value] : [])));
   for (const [anchorId, tag] of slide.draws) {
     const value = loadedValue(() => tag.isNullObject) === false ? tagValue(tag) : undefined;
     if (value === undefined) continue; // no nonce held: nothing is "mine" either
