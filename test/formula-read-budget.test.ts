@@ -89,6 +89,21 @@ describe("ordinary sheets evaluate in full", () => {
 });
 
 describe("hostile sheets stay bounded", () => {
+  it("a fan-out of deep cells does not re-walk a heavy shared subtree with a fresh budget each", () => {
+    const ROWS = 1500;
+    const COLS = 40;
+    const cells: string[][] = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => "1"));
+    for (let r = 1; r < 480; r++) cells[r][1] = `=B${r}+1`;
+    for (let r = 0; r < 45; r++) cells[r][2] = `=SUM(E${r + 1}:AN${r + 160})`;
+    const deep = "=SUM(C1:C45)+" + "(".repeat(40) + "B480" + ")".repeat(40);
+    for (let r = 700; r < ROWS; r++) cells[r][3] = deep;
+    const read = formulaReader(cells);
+    const t0 = Date.now();
+    read("B480");
+    for (let r = 700; r < 1000; r++) read(deep.slice(1));
+    expect(Date.now() - t0).toBeLessThan(4000);
+  }, 120000);
+
   it("many distinct whole-sheet ranges cost a bounded time", () => {
     const cells: string[][] = Array.from({ length: 400 }, (_, r) =>
       Array.from({ length: 40 }, (_, c) => String(r + c)),

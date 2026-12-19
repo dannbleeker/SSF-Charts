@@ -957,9 +957,9 @@ export function formulaReader(cells: string[][]): (expr: string) => number | nul
     } catch (err) {
       if (err instanceof FormulaOverBudget) return null;
       if (!(err instanceof FormulaTooDeep)) throw err;
-      return evaluateAlone(cells, expr, { reads: 0 });
+      return evaluateAlone(cells, expr, budget);
     }
-    return v === null || ctx.peak <= MAX_NESTING ? v : evaluateAlone(cells, expr, { reads: 0 });
+    return v === null || ctx.peak <= MAX_NESTING ? v : evaluateAlone(cells, expr, budget);
   };
 }
 
