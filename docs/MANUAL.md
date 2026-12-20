@@ -1509,11 +1509,12 @@ numbers Excel stores:
   past the limit is turned away on counts alone; a borderline one is drawn
   out and counted exactly.
 - **Chart settings read at once** — a deck-wide read (Same Scale, the deck scan behind it) keeps at
-  most **64 MiB** of saved chart settings in memory. A deck from someone else can carry a chart
+  most **64 MiB** of saved chart settings (and part lists) in memory. A deck from someone else can carry a chart
   whose settings run to tens of megabytes; ordinary charts are a few kilobytes, so thousands fit.
   Charts are read in deck order until one would pass the budget; that one and every chart after it are left out of the read and named in its note ("N chart(s)
   are too large to read with the others"), and the run does not call itself complete. Shrink or
-  delete the oversized charts, or run the command on fewer slides.
+  delete the oversized charts, or run the command on fewer slides. Saved part lists count towards the 64 MiB, and Same Scale on a
+  selection keeps the same budget: past it, it names how many selected charts are too large and changes nothing.
 - **Shapes in one Same scale** — Same scale builds every chart in the run before it redraws any, so the charts together may
   hold at most about 2.1 million estimated shapes (the estimate runs 4 to 12 times over what a chart draws; a few hundred
   ordinary charts, or twelve 1000 x 20 ones). Past that it says "Too many chart shapes for one Same scale — select fewer

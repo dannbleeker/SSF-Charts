@@ -2191,7 +2191,8 @@ describe("selection readers", () => {
     a.tagStore.set(CHART_TAG, "{}");
     const b = makeShape("geometric", "rectangle", { left: 2, top: 2, width: 1, height: 1 });
     installHost([slide], [a, b]);
-    const res = await listChartsInSelection();
+    const { charts: res, overBudget } = await listChartsInSelection();
+    expect(overBudget).toBe(0);
     expect(res).toHaveLength(1);
     expect(res[0].target.shapeId).toBe(a.id);
   });

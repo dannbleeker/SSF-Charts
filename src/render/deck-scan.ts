@@ -2,7 +2,7 @@
  * Reading the deck back: which slides hold charts of ours, and what each one says.
  */
 import { trace } from "../core/trace";
-import { loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read";
+import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { type EditTarget, targetRef } from "./render-types";
 import { ppRun, step, syncsSoFar } from "./host-run";
@@ -10,12 +10,13 @@ import { withTimeout } from "./host-deadline";
 import { READBACK_PAGE, READBACK_TIMEOUT_MS } from "./host-timing";
 import {
   CHART_TAG,
+  chargeChartTags,
+  DECK_SCAN_CONFIG_BUDGET,
   type ChartTags,
   chartTagsOf,
   configTagValue,
   isGroupShape,
   isPlaceholderShape,
-  MAX_PARTS_TAG_BYTES,
   originOf,
   partIdsOf,
   tagAnswered,
@@ -115,15 +116,7 @@ export interface SlideInventory {
   count?: number;
 }
 
-/**
- * The most config text, in characters, one scan keeps. Each chart's config tag may be
- * `MAX_CONFIG_TAG_BYTES` (32 MiB) and a deck may hold many, so without a total the scan
- * held every one it read (twenty charts of about 30 MiB: 629 MB). Charts are taken in deck
- * order until the next would pass it; that one and EVERY chart after it, however small, are left out and counted in
- * `DeckScan.overBudget`. A chart is charged its config text AND its parts list (held and parsed too). 64 MiB is two of the largest charts a tag can hold and
- * thousands of ordinary ones (a real config is a few kilobytes).
- */
-export const DECK_SCAN_CONFIG_BUDGET = 64 * 1024 * 1024;
+export { DECK_SCAN_CONFIG_BUDGET };
 
 /**
  * Whether a scan saw the whole deck.
@@ -153,7 +146,7 @@ export function scanGap(scan: DeckScan): string {
   if (scan.overBudget)
     parts.push(
       `${scan.overBudget} chart(s) are too large to read with the others (a deck-wide read keeps at most ` +
-        `${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB of chart settings), so they were left out`,
+        `${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB of chart settings and part lists), so they were left out`,
     );
   return parts.join("; ");
 }
@@ -267,21 +260,12 @@ function chartsOfLookups(
       const configJson = configTagValue(l.config);
       const at = targetRef(l.shape);
       if (!configJson || !at) return undefined;
-      // THE SCAN'S TOTAL, not the tag's: see `DECK_SCAN_CONFIG_BUDGET`. A chart that
-      // would pass it is not held, and not forgotten either.
-      // The first that does not fit CLOSES the budget: a smaller chart after it is left out too,
-      // so what a scan holds is a prefix of the deck, not whatever happened to be small.
-      // The parts list is held and parsed too (`partIdsOf`: 131,072 ids is 1.3 MB and ~106 ms, and the array is kept),
-      // so its text is charged to the same budget as the config's.
-      // A list past `MAX_PARTS_TAG_BYTES` is refused unparsed and kept as nothing, so it is charged nothing.
-      const partsText = tagValue(l.parts)?.length ?? 0;
-      const held = configJson.length + (partsText <= MAX_PARTS_TAG_BYTES ? partsText : 0);
-      if (held > budget.left) {
-        budget.left = 0;
+      // THE SCAN'S TOTAL, not the tag's: see `DECK_SCAN_CONFIG_BUDGET` and `chargeChartTags`. A chart that
+      // would pass it is not held, and not forgotten either: the first that does not fit closes the budget.
+      if (!chargeChartTags(budget, configJson, l.parts)) {
         overBudget++;
         return undefined;
       }
-      budget.left -= held;
       return {
         configJson,
         target: {

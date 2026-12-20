@@ -9,7 +9,16 @@ import { SELECTION_TIMEOUT_MS } from "./host-timing";
 import { type EditTarget, targetRef } from "./render-types";
 import { boundedRun } from "./host-deadline";
 import { emptyBodyPlaceholders } from "./free-placeholders";
-import { CHART_TAG, chartTagsOf, configTagValue, isPlaceholderShape, originOf, partIdsOf } from "./chart-tags";
+import {
+  CHART_TAG,
+  chargeChartTags,
+  chartTagsOf,
+  configTagValue,
+  DECK_SCAN_CONFIG_BUDGET,
+  isPlaceholderShape,
+  originOf,
+  partIdsOf,
+} from "./chart-tags";
 import { getTargetSlide } from "./deck-slides";
 
 /**
@@ -214,8 +223,18 @@ export async function getSelectionBounds(): Promise<InsertSelection["bounds"]> {
   return (await readInsertSelection()).bounds;
 }
 
-/** All SSF charts in the current selection (for Same Scale on a subset). */
-export async function listChartsInSelection(): Promise<{ configJson: string; target: EditTarget }[]> {
+/**
+ * The SSF charts in the current selection (for Same Scale on a subset), and how many were left out.
+ *
+ * `overBudget` counts the charts past `DECK_SCAN_CONFIG_BUDGET`, charged as the deck scan charges them
+ * (`chargeChartTags`): they are not in `charts`, their config was never handed on and their parts list never
+ * parsed. A caller that acts on "the charts in the selection" MUST refuse when it is not 0 rather than act on the
+ * subset that fit, as `scanIsComplete` makes the deck scan's callers do.
+ */
+export async function listChartsInSelection(): Promise<{
+  charts: { configJson: string; target: EditTarget }[];
+  overBudget: number;
+}> {
   // On the selection budget, not the 90s readback default it had: Same Scale
   // on a selection is a button a person waits on. Two syncs of the same shape
   // as `loadChartFromSelection`'s, so the same evidence sizes it.
@@ -260,6 +279,8 @@ export async function listChartsInSelection(): Promise<{ configJson: string; tar
       const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
       if (rangeId && slideId !== rangeId)
         trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
+      const budget = { left: DECK_SCAN_CONFIG_BUDGET };
+      let overBudget = 0;
       const charts = selected
         .map((s, i) => ({ at: targetRef(s), configJson: configTagValue(tags[i].config), ...tags[i] }))
         // A shape whose position the host would not answer for cannot become an
@@ -267,6 +288,13 @@ export async function listChartsInSelection(): Promise<{ configJson: string; tar
         // that corner. Dropping it reports one chart fewer; keeping it would
         // report a chart that cannot be edited.
         .filter((c) => !!c.configJson && !!c.at && typeof slideId === "string")
+        // THE SAME RUNNING BUDGET AS THE DECK SCAN's, in the same order: a chart that does not fit closes it, and
+        // it and every one after it is counted, not parsed (`partIdsOf`) and not handed on.
+        .filter((c) => {
+          if (chargeChartTags(budget, c.configJson!, c.parts)) return true;
+          overBudget++;
+          return false;
+        })
         .map((c) => ({
           configJson: c.configJson!,
           target: {
@@ -284,7 +312,7 @@ export async function listChartsInSelection(): Promise<{ configJson: string; tar
         untrack(t.origin);
       }
       for (const s of selected) untrack(s);
-      return charts;
+      return { charts, overBudget };
     },
     SELECTION_TIMEOUT_MS,
   );

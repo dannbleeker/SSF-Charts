@@ -197,7 +197,7 @@ describe("a selection that holds a date placeholder", () => {
     slide.created.push(placeholder);
     const chart = slide.created.find((x) => !x.deleted && x.tagStore.has(CHART_TAG))!;
     installHost([slide], [chart, placeholder], slide);
-    const listed = await listChartsInSelection();
+    const { charts: listed } = await listChartsInSelection();
     expect(listed.map((c) => JSON.parse(c.configJson).title)).toEqual(["A"]);
     const one = await loadChartFromSelection();
     expect(one && JSON.parse(one.configJson).title).toBe("A");

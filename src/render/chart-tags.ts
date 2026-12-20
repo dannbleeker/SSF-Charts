@@ -219,6 +219,39 @@ function isFlatList(raw: string): boolean {
 }
 
 /**
+ * The most config text, in characters, one read of many shapes keeps. Each chart's config tag may be
+ * `MAX_CONFIG_TAG_BYTES` (32 MiB) and a deck or a selection may hold many, so without a total the read
+ * held every one it took (twenty charts of about 30 MiB: 629 MB). Charts are taken in order until the next
+ * would pass it; that one and EVERY chart after it, however small, are left out and counted as over budget.
+ * A chart is charged its config text AND its parts list (held and parsed too). 64 MiB is two of the largest
+ * charts a tag can hold and thousands of ordinary ones (a real config is a few kilobytes).
+ *
+ * THE ONE BUDGET of the deck scan (`listChartsInDeck`) and of the selection read (`listChartsInSelection`),
+ * both through `chargeChartTags`: the selection read had none, and Same Scale on six 31 MiB shapes parsed
+ * them all (9.6 s, 946 MB) where the deck-wide read refused at once.
+ */
+export const DECK_SCAN_CONFIG_BUDGET = 64 * 1024 * 1024;
+
+/**
+ * Charge one chart's config text and parts list to a running budget; false when it does not fit.
+ *
+ * A chart that does not fit CLOSES the budget (`left` is set to 0): a smaller one after it is left out too, so what
+ * a read holds is a prefix of what it was given, not whatever happened to be small. A parts list past
+ * `MAX_PARTS_TAG_BYTES` is refused unparsed (`partIdsOf`) and kept as nothing, so it is charged nothing. The caller
+ * parses (`partIdsOf`, the config) only after this answers true.
+ */
+export function chargeChartTags(budget: { left: number }, configJson: string, parts: PowerPoint.Tag): boolean {
+  const partsText = tagValue(parts)?.length ?? 0;
+  const held = configJson.length + (partsText <= MAX_PARTS_TAG_BYTES ? partsText : 0);
+  if (held > budget.left) {
+    budget.left = 0;
+    return false;
+  }
+  budget.left -= held;
+  return true;
+}
+
+/**
  * The sibling shape ids a parts tag carries, or undefined for anything else.
  *
  * Parsed defensively although we wrote it: a shape tag is editable in the host,

@@ -13,6 +13,7 @@ import {
   scanIsComplete,
   updateChartsInSlides,
   wreckageOf,
+  type DeckScan,
   type EditTarget,
   type UpdatedTargets,
   type UpdateWreckage,
@@ -319,6 +320,33 @@ function refuseOversizedRun(read: { parsed: { cfg: ChartConfig }[]; tooLarge: bo
 }
 
 /**
+ * The charts this run would rescale, or undefined once it has said why it cannot: a deck scan that could not see the
+ * whole deck, or a selection with charts past the read budget. Either is refused whole, never rescaled as the subset
+ * that was read. The scale is the union of ALL the charts, so one left out would keep its own axis under a note that
+ * says they share one.
+ */
+async function chartsToRescale(
+  scan: DeckScan | null,
+): Promise<{ target: EditTarget; configJson: string }[] | undefined> {
+  const picked = scan ? undefined : await listChartsInSelection();
+  if (scan && !scanIsComplete(scan)) {
+    note("Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.", "err", {
+      gap: scanGap(scan),
+    });
+    return undefined;
+  }
+  if (picked?.overBudget) {
+    note(
+      "{n} of the selected charts are too large to read with the others — select fewer charts and try again. Nothing was changed.",
+      "err",
+      { n: picked.overBudget },
+    );
+    return undefined;
+  }
+  return scan ? scan.charts : picked!.charts;
+}
+
+/**
  * think-cell's Set Same Scale: pin every value-axis chart (in the deck, or
  * just the selected ones) to the union of their extents and re-render them.
  *
@@ -336,13 +364,8 @@ async function runSameScale(scope: "deck" | "selection") {
   // deck afterwards (`1 of 6 charts carry the shared scale`) and this path,
   // which does not re-read, would have said 6 of 6.
   const scan = scope === "deck" ? await listChartsInDeck() : null;
-  const charts = scan ? scan.charts : await listChartsInSelection();
-  if (scan && !scanIsComplete(scan)) {
-    note("Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.", "err", {
-      gap: scanGap(scan),
-    });
-    return;
-  }
+  const charts = await chartsToRescale(scan);
+  if (!charts) return;
   const read = readChartsToRescale(charts);
   if (refuseOversizedRun(read)) return;
   const built = rescaleCharts(read.parsed, read.undrawable);

@@ -481,7 +481,7 @@ vi.mock("../src/render/powerpoint", () => ({
     s.unread === 0 && s.short === 0 && s.tagsUnread === 0,
   scanGap: (s: { unread: number; slides: number }) =>
     s.unread ? `${s.unread} of ${s.slides} slide(s) would not answer` : "",
-  listChartsInSelection: vi.fn(async () => host.selectionCharts),
+  listChartsInSelection: vi.fn(async () => ({ charts: host.selectionCharts, overBudget: 0 })),
   // Explode asks whether the chart is already shapes; the double answers "no answer", which it takes for a picture.
   readChartShapes: vi.fn(async () => null),
   // ... and whether an ungrouped chart's anchor is a picture; the double says it is, as the chart it loads is one.

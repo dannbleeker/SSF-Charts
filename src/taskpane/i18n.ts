@@ -364,6 +364,8 @@ export const EN = {
   // Same scale.
   "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.":
     "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.",
+  "{n} of the selected charts are too large to read with the others — select fewer charts and try again. Nothing was changed.":
+    "{n} of the selected charts are too large to read with the others — select fewer charts and try again. Nothing was changed.",
   "Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.":
     "Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.",
   "Same scale: PowerPoint would not redraw {n} chart(s) — {which}.":
