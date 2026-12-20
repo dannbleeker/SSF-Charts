@@ -9,7 +9,6 @@ import { ppRun, step, syncsSoFar } from "./host-run";
 import { withTimeout } from "./host-deadline";
 import { READBACK_PAGE, READBACK_TIMEOUT_MS } from "./host-timing";
 import {
-  chargeChartTags,
   DECK_SCAN_CONFIG_BUDGET,
   configKeyOf,
   configPresent,
@@ -313,7 +312,6 @@ async function chartsOfLookups(
   sync: () => Promise<void>,
 ): Promise<{ charts: { configJson: string; target: EditTarget }[]; tagsUnread: number; overBudget: number }> {
   let tagsUnread = 0;
-  let overBudget = 0;
   const charts: { configJson: string; target: EditTarget }[] = [];
   // Counted for every shape rather than only the ones that turned out to be charts: the question is how much of
   // the slide this scan could see, not how much of it was a chart.
@@ -334,12 +332,6 @@ async function chartsOfLookups(
       l.configJson = configTagValue(config);
       const at = targetRef(l.shape);
       if (!l.configJson || !at) return true;
-      // THE SCAN'S TOTAL, not the tag's: see `DECK_SCAN_CONFIG_BUDGET` and `chargeChartTags`. A chart that
-      // would pass it is not held, and not forgotten either: the first that does not fit closes the budget.
-      if (!chargeChartTags(budget, l.configJson, parts)) {
-        overBudget++;
-        return false;
-      }
       charts.push({
         configJson: l.configJson,
         target: {
@@ -353,8 +345,11 @@ async function chartsOfLookups(
       });
       return true;
     },
+    undefined,
+    undefined,
+    budget,
   );
-  return { charts, tagsUnread, overBudget: overBudget + notAsked };
+  return { charts, tagsUnread, overBudget: notAsked };
 }
 
 /** One page of a deck-wide chart scan. See `listChartsInDeck`. */

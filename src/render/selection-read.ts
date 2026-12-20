@@ -11,7 +11,6 @@ import { boundedRun } from "./host-deadline";
 import { emptyBodyPlaceholders } from "./free-placeholders";
 import {
   CHART_TAG,
-  chargeChartTags,
   configKeyOf,
   configPresent,
   configTagValue,
@@ -42,6 +41,14 @@ function selectedKeys(selected: PowerPoint.Shape[]): PowerPoint.Tag[] {
     );
   }
   return tags;
+}
+
+/** What the selected-chart read says when the selection holds more tag text than one read takes. */
+function tooLargeToRead(shapes: number): string {
+  return (
+    `The selected chart is too large to read: its settings and tags would pass ${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB ` +
+    `(${shapes} selected shape(s) carry chart settings). Select the chart alone, or fix the shape's tags, and try again.`
+  );
 }
 
 /**
@@ -136,14 +143,17 @@ export async function loadChartFromSelection(
       const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
       if (rangeId && slideId !== rangeId)
         trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
+      // No slide id, no target: nothing a value read could hand on, so none is asked (30 charts were 30 syncs).
+      if (typeof slideId !== "string") return null;
       let found = null as { configJson: string; target: EditTarget } | null;
-      await readChartTagValues(
+      const budget = { left: DECK_SCAN_CONFIG_BUDGET };
+      const notRead = await readChartTagValues(
         carriers,
         () => context.sync(),
         (i, { config, parts, origin }) => {
           const configJson = configTagValue(config);
           const at = targetRef(carriers[i]);
-          if (!configJson || !at || typeof slideId !== "string") return true;
+          if (!configJson || !at) return true;
           found = {
             configJson,
             target: {
@@ -158,7 +168,12 @@ export async function loadChartFromSelection(
           return false;
         },
         1,
+        undefined,
+        budget,
       );
+      // The budget closed on a shape (all its tags were charged, not only its config) before a chart was found:
+      // say so rather than answer "not a chart" for a shape that was never read.
+      if (!found && notRead > 0) throw new Error(tooLargeToRead(carriers.length));
       return found;
     },
     budgetMs,
@@ -241,7 +256,7 @@ export async function getSelectionBounds(): Promise<InsertSelection["bounds"]> {
  * The SSF charts in the current selection (for Same Scale on a subset), and how many were left out.
  *
  * `overBudget` counts the charts past `DECK_SCAN_CONFIG_BUDGET`, charged as the deck scan charges them
- * (`chargeChartTags`): they are not in `charts`, their config was never handed on and their parts list never
+ * (`readChartTagValues`): they are not in `charts`, their config was never handed on and their parts list never
  * parsed. A caller that acts on "the charts in the selection" MUST refuse when it is not 0 rather than act on the
  * subset that fit, as `scanIsComplete` makes the deck scan's callers do.
  */
@@ -300,11 +315,12 @@ export async function listChartsInSelection(): Promise<{
       const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
       if (rangeId && slideId !== rangeId)
         trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
+      // No slide id, no target: no value is asked for a chart that could never be handed on.
+      if (typeof slideId !== "string") return { charts: [], overBudget: 0 };
       const budget = { left: DECK_SCAN_CONFIG_BUDGET };
       const charts: { configJson: string; target: EditTarget }[] = [];
       // THE SAME RUNNING BUDGET AS THE DECK SCAN's, in the same order: a chart that does not fit closes it, and
       // it and every one after it is counted, not asked for, not parsed (`partIdsOf`) and not handed on.
-      let closedOn = 0;
       const notAsked = await readChartTagValues(
         carriers,
         () => context.sync(),
@@ -314,11 +330,7 @@ export async function listChartsInSelection(): Promise<{
           // A shape whose position the host would not answer for cannot become an edit target: every later update
           // resolves it by id and re-renders at that corner. Dropping it reports one chart fewer; keeping it would
           // report a chart that cannot be edited.
-          if (!configJson || !at || typeof slideId !== "string") return true;
-          if (!chargeChartTags(budget, configJson, parts)) {
-            closedOn = 1;
-            return false;
-          }
+          if (!configJson || !at) return true;
           charts.push({
             configJson,
             target: {
@@ -332,9 +344,12 @@ export async function listChartsInSelection(): Promise<{
           });
           return true;
         },
+        undefined,
+        undefined,
+        budget,
       );
       for (const s of selected) untrack(s);
-      return { charts, overBudget: closedOn + notAsked };
+      return { charts, overBudget: notAsked };
     },
     SELECTION_TIMEOUT_MS,
   );

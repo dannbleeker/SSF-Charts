@@ -220,30 +220,94 @@ export function configPresent(key: { isNullObject: boolean }): boolean | undefin
 export const TAG_VALUE_BATCH = 4;
 
 /**
+ * The most shapes one value sync asks for once the ramp has grown (a page of the deck scan is 20 slides). The ramp
+ * starts at `TAG_VALUE_BATCH`, multiplies by 4 after each batch that came back ordinary (at most `RAMP_SMALL_BYTES`
+ * a shape: a real config and parts list are kilobytes) and drops back to `TAG_VALUE_BATCH` at the first batch
+ * that did not, so an ordinary deck of hundreds of charts takes a few value syncs where a fixed 4 took a
+ * sync per four charts, while a hostile deck is met at 4 shapes and closes the budget there. What a hostile deck
+ * can still do is put ordinary shapes first and then 20 of 32 MiB tags: one ramped batch is bounded, not small.
+ */
+export const TAG_VALUE_BATCH_MAX = 20;
+const RAMP_SMALL_BYTES = 128 * 1024;
+
+/**
+ * A run's running budget of tag text: what it may still receive, and the size its next value batch asks for
+ * (the ramp, carried from one read to the next so a deck's later pages start where the earlier ones ended).
+ */
+export interface TagBudget {
+  left: number;
+  batch?: number;
+}
+
+/** The length of every tag value of one shape's queued reads: what the host transferred for it. */
+function transferred(tags: object): number {
+  let n = 0;
+  for (const tag of Object.values(tags) as PowerPoint.Tag[]) n += tagValue(tag)?.length ?? 0;
+  return n;
+}
+
+/**
+ * Charge a running budget what one shape's queued tag reads transferred: the length of EVERY tag of `tags`. A host
+ * moves the whole value (up to 32 MiB) before this code can see its length, so a tag a reader then refuses (a parts
+ * list past `MAX_PARTS_TAG_BYTES`, an origin past `MAX_ORIGIN_TAG_BYTES`) cost as much as one it keeps. False, with
+ * the budget closed (`left` 0), when it does not fit.
+ */
+function chargeTransferred(budget: TagBudget, tags: object): boolean {
+  const held = transferred(tags);
+  if (held > budget.left) {
+    budget.left = 0;
+    return false;
+  }
+  budget.left -= held;
+  return true;
+}
+
+/**
  * The tag values of the shapes that carry a config, a batch per sync, in order, until `take` says stop.
  *
  * `take(i, tags)` is handed the values of `carriers[i]` and answers whether to go on; a batch that was asked for is
  * taken in order and the rest of it is dropped after the first stop. Returns how many carriers were never handed to
  * `take`, so the caller can count them (a charge that closed its budget, or a first chart that was found) without
  * having transferred them. `batch` is how many shapes one sync asks for (a read that wants only the first chart passes 1) and `ask` queues what is read of each shape (all three tags by default). `sync` is the caller's own, so each read keeps the deadline and the trace it already has.
+ *
+ * THE BUDGET CHARGES EVERYTHING TRANSFERRED, not the config alone. `budget.left` is what the whole run (a deck, a
+ * selection) may still receive, and each shape is charged the length of EVERY tag value its batch brought: config,
+ * parts list and origin, a shape with an empty config included. A shape that does not fit closes the budget
+ * (`left` is 0) and is not handed to `take`; it and every carrier after it is counted in the return, so what a read
+ * holds is a prefix of what it was given and what it transfers is the budget plus at most one batch. Only a chart's
+ * config (and a parts list under 2 MiB) used to be charged: 60 shapes with a tiny config and 32 MiB parts and origin
+ * tags moved 3,840 MiB for a 64 MiB budget.
  */
 export async function readChartTagValues<T extends object = ChartTags>(
   carriers: PowerPoint.Shape[],
   sync: () => Promise<void>,
   take: (index: number, tags: T) => boolean,
-  batch: number = TAG_VALUE_BATCH,
+  batch?: number,
   ask: (shape: PowerPoint.Shape) => T = chartTagsOf as unknown as (shape: PowerPoint.Shape) => T,
+  budget?: TagBudget,
 ): Promise<number> {
-  for (let at = 0; at < carriers.length; at += batch) {
-    const asked = carriers.slice(at, at + batch).map((s) => ask(s));
+  // An explicit `batch` is a fixed size; none, with a budget, is the run's ramp (`TagBudget.batch`).
+  const ramp = batch === undefined && budget !== undefined;
+  let size = batch ?? budget?.batch ?? TAG_VALUE_BATCH;
+  let at = 0;
+  while (at < carriers.length) {
+    const asked = carriers.slice(at, at + size).map((s) => ask(s));
     await sync();
     let go = true;
     let taken = at;
+    let spent = 0;
     for (const tags of asked) {
+      spent += transferred(tags);
+      if (go && budget) go = chargeTransferred(budget, tags);
       if (go) go = take(taken++, tags);
       for (const tag of Object.values(tags)) untrack(tag);
     }
     if (!go) return carriers.length - taken;
+    at += asked.length;
+    // Grow while what came back was ordinary (kilobytes a shape); fall back to the safe size at the first big one.
+    if (ramp)
+      size = budget.batch =
+        spent <= asked.length * RAMP_SMALL_BYTES ? Math.min(TAG_VALUE_BATCH_MAX, size * 4) : TAG_VALUE_BATCH;
   }
   return 0;
 }
@@ -283,33 +347,14 @@ function isFlatList(raw: string): boolean {
  * `MAX_CONFIG_TAG_BYTES` (32 MiB) and a deck or a selection may hold many, so without a total the read
  * held every one it took (twenty charts of about 30 MiB: 629 MB). Charts are taken in order until the next
  * would pass it; that one and EVERY chart after it, however small, are left out and counted as over budget.
- * A chart is charged its config text AND its parts list (held and parsed too). 64 MiB is two of the largest
+ * A shape is charged EVERYTHING its read transferred (config, parts list and origin), the config text and the parts list because they are held and parsed too. 64 MiB is two of the largest
  * charts a tag can hold and thousands of ordinary ones (a real config is a few kilobytes).
  *
  * THE ONE BUDGET of the deck scan (`listChartsInDeck`) and of the selection read (`listChartsInSelection`),
- * both through `chargeChartTags`: the selection read had none, and Same Scale on six 31 MiB shapes parsed
+ * both through the budget `readChartTagValues` charges: the selection read had none, and Same Scale on six 31 MiB shapes parsed
  * them all (9.6 s, 946 MB) where the deck-wide read refused at once.
  */
 export const DECK_SCAN_CONFIG_BUDGET = 64 * 1024 * 1024;
-
-/**
- * Charge one chart's config text and parts list to a running budget; false when it does not fit.
- *
- * A chart that does not fit CLOSES the budget (`left` is set to 0): a smaller one after it is left out too, so what
- * a read holds is a prefix of what it was given, not whatever happened to be small. A parts list past
- * `MAX_PARTS_TAG_BYTES` is refused unparsed (`partIdsOf`) and kept as nothing, so it is charged nothing. The caller
- * parses (`partIdsOf`, the config) only after this answers true.
- */
-export function chargeChartTags(budget: { left: number }, configJson: string, parts: PowerPoint.Tag): boolean {
-  const partsText = tagValue(parts)?.length ?? 0;
-  const held = configJson.length + (partsText <= MAX_PARTS_TAG_BYTES ? partsText : 0);
-  if (held > budget.left) {
-    budget.left = 0;
-    return false;
-  }
-  budget.left -= held;
-  return true;
-}
 
 /**
  * The sibling shape ids a parts tag carries, or undefined for anything else.
