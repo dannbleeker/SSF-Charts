@@ -5270,12 +5270,18 @@ describe("stopping work in flight", () => {
     expect(from, "settleAndTagChart is gone — this guard is looking at nothing").toBeGreaterThan(0);
     expect(to, "settleUntaggedCharts is gone — the slice below has no end").toBeGreaterThan(from);
     const labels = [...src.slice(from, to).matchAll(/boundedSync\([^,]+,\s*[`"]([^`"]+)[`"]/g)].map((m) => m[1]);
-    // FOUR since the name branch started checking that the chart it matched is
+    // FOUR (before the above) since the name branch started checking that the chart it matched is
     // not already carrying someone else's config: the by-id write, the
     // collection re-read, that check, and the write through a member of the
     // read. The number is a tripwire for a sync added without thinking — raise
     // it deliberately, as here, or find out why one appeared.
-    expect(labels.length, `expected four bounded syncs in the settle path, saw ${JSON.stringify(labels)}`).toBe(4);
+    //
+    // SIX since the several-candidates look (`anyHoldsOwnConfig`) stopped going
+    // through `readNameCandidate` once per named chart: it is now two syncs of
+    // its own however many charts there are (the four box numbers of every named
+    // group, then the config value of the few in the box), so the count is of
+    // call sites and the run-time cost went down (12 charts: 13 syncs to 4).
+    expect(labels.length, `expected six bounded syncs in the settle path, saw ${JSON.stringify(labels)}`).toBe(6);
     expect(new Set(labels).size, `two calls in the settle path share a label: ${JSON.stringify(labels)}`).toBe(
       labels.length,
     );
