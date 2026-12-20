@@ -18,7 +18,7 @@ import {
   type UpdateWreckage,
 } from "../render/powerpoint";
 import { chartPicture, rasterizeScene } from "./chart-picture";
-import { sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
+import { remainsOf, sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, paneStillHolds } from "./edit-target";
 import { t } from "./i18n";
 import { state } from "./pane-state";
@@ -67,6 +67,10 @@ async function updateChartResilient(
    */
   leftBehind?: number;
   leftBehindUnknown?: true;
+  /** How many shapes of the old chart the host's ignored delete left on the slide, under the picture that replaced it. */
+  oldNotRemoved?: number;
+  /** What the sweep of the failed redraw could not clear: its own sentences, kept because `stall` is not thrown here. */
+  remains?: string[];
 }> {
   let stall: unknown;
   /**
@@ -152,6 +156,9 @@ async function updateChartResilient(
       recovered: !!wreckage,
       ...(wreckage?.leftBehind ? { leftBehind: wreckage.leftBehind } : {}),
       ...(wreckage?.leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
+      // The picture lands and the failure that led to it is discarded, so what it left on the slide has to ride out here.
+      ...(wreckage?.oldNotRemoved ? { oldNotRemoved: wreckage.oldNotRemoved } : {}),
+      ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}),
     };
   } catch (err) {
     // Nothing left to try. Surface the host's own words rather than a
@@ -189,30 +196,30 @@ export async function updateChartOnSlide(
   // shape id that no longer existed, get filtered out as "the user deleted
   // this chart", and do nothing — silently. With auto-update on, that meant
   // only the first debounced push ever landed.
-  const { next, swapped, duplicated, picture, recovered, leftBehind, leftBehindUnknown } = await updateChartResilient(
-    scene,
-    began,
-    {
+  const { next, swapped, duplicated, picture, recovered, leftBehind, leftBehindUnknown, oldNotRemoved, remains } =
+    await updateChartResilient(scene, began, {
       tagData: JSON.stringify(cfg),
       pictureBase64: png,
-    },
-  ).catch((err: unknown) => {
-    // AN UPDATE THAT THROWS AFTER ITS DELETE HAS NO CHART LEFT TO COME BACK TO.
-    // `wreckageOf` is the proof: the renderer attaches it only once the old
-    // shapes' delete has committed, and `updateChartResilient` has swept what
-    // the redraw drew before it rethrows. The target still names the shape
-    // that delete removed, so the next push resolved a dead id and said "that
-    // chart is no longer on the slide" — after `guard` had said "Failed", or,
-    // for a Stop, that anything drawn was kept. A throw WITHOUT wreckage is a
-    // host that refused before touching the chart, whose target is still good.
-    if (wreckageOf(err)) dropTarget(began);
-    throw err;
-  });
+    }).catch((err: unknown) => {
+      // AN UPDATE THAT THROWS AFTER ITS DELETE HAS NO CHART LEFT TO COME BACK TO.
+      // `wreckageOf` is the proof: the renderer attaches it only once the old
+      // shapes' delete has committed, and `updateChartResilient` has swept what
+      // the redraw drew before it rethrows. The target still names the shape
+      // that delete removed, so the next push resolved a dead id and said "that
+      // chart is no longer on the slide" — after `guard` had said "Failed", or,
+      // for a Stop, that anything drawn was kept. A throw WITHOUT wreckage is a
+      // host that refused before touching the chart, whose target is still good.
+      if (wreckageOf(err)) dropTarget(began);
+      throw err;
+    });
   // The old chart's shapes the failed in-place redraw left under the picture that replaced it: said with every outcome.
   const stayed = {
     ...(leftBehind ? { leftBehind } : {}),
     ...(leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
+    ...(oldNotRemoved ? { oldNotRemoved } : {}),
   };
+  // What the failed redraw's sweep could not clear goes with it (`updateChartResilient` kept it off the discarded error).
+  const swept = remains ?? [];
   if (duplicated) {
     // Both slides hold the chart: the rebuilt one and the original PowerPoint
     // would not remove. Nothing here can safely pick one — deleting the wrong
@@ -268,7 +275,7 @@ export async function updateChartOnSlide(
           "from the pane. Undo (Ctrl+Z) restores the version that was."
         : "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. " +
           "Click the chart and press Edit it to carry on.";
-    note(insertOutcomeSentence(shapesLeftSentences({ ...next, ...stayed }), t(lostText)), "err");
+    note(insertOutcomeSentence([...shapesLeftSentences({ ...next, ...stayed }), ...swept], t(lostText)), "err");
     return;
   }
   if (next) {
@@ -306,7 +313,11 @@ export async function updateChartOnSlide(
      */
     const setbacks = [
       ...shapesLeftSentences({ ...next, ...stayed }),
-      recovered && t("PowerPoint would not redraw that chart in place, so it was redrawn from scratch."),
+      ...swept,
+      // Not when the old chart stayed: the slide then holds the old chart AND the new one, and "from scratch" says it does not.
+      recovered &&
+        !oldNotRemoved &&
+        t("PowerPoint would not redraw that chart in place, so it was redrawn from scratch."),
       picture && !png && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);
     const said = insertOutcomeSentence(setbacks, warn ? t(warn) : "");
@@ -321,7 +332,7 @@ export async function updateChartOnSlide(
     dropTarget(began);
     note(
       insertOutcomeSentence(
-        shapesLeftSentences(stayed),
+        [...shapesLeftSentences(stayed), ...swept],
         t("Redrawn as a picture — PowerPoint would not redraw it in place. Select the chart to keep editing."),
       ),
       "err",

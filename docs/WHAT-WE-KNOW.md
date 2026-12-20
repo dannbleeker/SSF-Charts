@@ -455,7 +455,10 @@ we did not write can carry any tag. The guards, in the order they act
   (`test/stop-after-an-ignored-delete-does-not-say-removed.test.ts`). Same Scale's non-Stop note says it too: `failedChartsSentences` (`failed-draw.ts`) words each failed chart from its own wreckage, so "now empty" is said only of charts whose old shapes all went, "not redrawn and unchanged" of those the host ignored the delete of, and a count of what stays for those it took in part, on both the batch-throws path and the partial path; a chart that failed before its delete has no wreckage and still counts as empty (`test/same-scale-failed-redraw-after-an-ignored-delete-does-not-say-empty.test.ts`). The sweep sentence (`sweepAllWreckage`) only counts the half-drawn shapes it could not clear and is unaffected. The count includes the old group's `looseShapes` (never in the group the delete took; "unknown"
   stays unknown) and it is said on EVERY way out of a failed in-place redraw: when the picture fallback replaces the chart,
   `updateChartResilient` carries `leftBehind`/`leftBehindUnknown` out beside `recovered` and the pane's note says the old shapes
-  stay under the picture (`test/failed-redraw-says-old-shapes-left.test.ts`); a Stop after the delete says it too (`stopNote` appends the
+  stay under the picture (`test/failed-redraw-says-old-shapes-left.test.ts`). On a host that ignores deletes it also carries out
+  `oldNotRemoved` and the sweep's own sentences (`remainsOf(stall)`, which the discarded stall error held), and the note says the old chart is
+  still on the slide and what half-drawn shapes stay, instead of "redrawn from scratch" over both
+  (`test/update-picture-fallback-after-ignored-delete.test.ts`); a Stop after the delete says it too (`stopNote` appends the
   same sentences from `wreckageOf(err)`; Explode's Stop goes this route, and a picture is one shape, so it adds none there;
   `test/stop-after-delete-says-old-shapes-left.test.ts`). A Stop prints `stopNote`, not the error's message, so the sweep's own "remains on the slide" / "Up to N" sentences (written into the
   message by `sweepWreckage`) were never printed on that path (30 half-drawn shapes stayed under "the chart was removed"): `sayRemains` also
