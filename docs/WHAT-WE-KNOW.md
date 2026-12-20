@@ -499,6 +499,10 @@ name template in `src/core`, which fails on a hole nobody has classified; and th
 names older builds drew. Add an option to the engine and the overlays in
 `test/helpers/engine-node-names.ts` must turn it on.
 
+- **A number format past Excel's 255 characters reads as General, unparsed.** A format code comes from the workbook, and
+  `formatPattern` took a 32,767-character one apart on every cell (it was only not cached): ~1.4 ms a cell, minutes over a big
+  table. A longer code is no format Excel would hold, so it is General (`test/excel-format-over-limit-is-general.test.ts`).
+
 ## Open
 
 - **A redrawn chart keeps its z-order: UNVERIFIED on a real host.** `z-order.ts` reads
