@@ -89,7 +89,7 @@ describe("Explode on an ungrouped chart with no saved parts list", () => {
     const note = await explode();
     expect(live(), "a second copy was drawn").toBe(before);
     expect(note.textContent).toBe(
-      "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try Explode again.",
+      "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.",
     );
     expect(note.className).toContain("status-err");
   }, 60000);

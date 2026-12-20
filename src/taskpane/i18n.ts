@@ -271,8 +271,8 @@ export const EN = {
   "Building a slide for it…": "Building a slide for it…",
   "Rebuilding that slide…": "Rebuilding that slide…",
   "That chart is already native shapes.": "That chart is already native shapes.",
-  "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try Explode again.":
-    "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try Explode again.",
+  "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.":
+    "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.",
   "Nothing to explode — the chart has no values to draw.": "Nothing to explode — the chart has no values to draw.",
   "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.":
     "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.",

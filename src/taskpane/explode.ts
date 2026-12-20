@@ -78,7 +78,10 @@ async function refusedAsNative(target: EditTarget): Promise<boolean> {
   }
   if (native) note("That chart is already native shapes.", "err");
   else if (unknown)
-    note("PowerPoint would not say whether that chart is a picture, so nothing was changed. Try Explode again.", "err");
+    note(
+      "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.",
+      "err",
+    );
   return native || unknown;
 }
 

@@ -380,7 +380,7 @@ we did not write can carry any tag. The guards, in the order they act
   parts, and an UNGROUPED chart whose list was not saved has neither: it was taken for a picture and drawn a second time beside itself
   (23 shapes became 46) under "edits now update them in place". The anchor's own fill type decides (`anchorIsPicture`, the signal
   `unlistedOldShapes` reads): not a picture means native and refused. A host that does not answer the fill is not guessed at, and since round 23 not gone ahead on either: Explode
-  REFUSES ("PowerPoint would not say whether that chart is a picture, so nothing was changed. Try Explode again.") unless another
+  REFUSES ("PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.") unless another
   answered signal decides (a group, a saved parts list, or an anchor whose type reads image/picture or group, `anchorIsPicture`). It used
   to go ahead and end with "the old chart's other shapes could not be counted" (`leftBehindUnknown`), which on a NATIVE chart was a
   full second copy beside the old one; a duplicate chart is worse than a refusal, and a real picture on such a host is only asked to retry
@@ -463,8 +463,9 @@ we did not write can carry any tag. The guards, in the order they act
   (`test/failed-insert-sweep-verifies-delete.test.ts`). A listing that answers is not a listing that is true: it can be short (24 shapes on the slide, 3 listed), empty, hollow, stale, or list every shape under ids that match nothing we hold, and each of those showed none of the ids and counted shapes gone that all stayed. The slide's shape count is queued before the deletes (the sync that resolves them) and behind them (with the listing), and the listing decides only when it is complete (every id read, as many items as the count behind the delete); otherwise the counts decide (`before - after` shapes went) and the larger of the two verdicts on what stayed stands (`idsStillOnSlide`, `test/delete-shapes-by-id-checks-listing-against-count.test.ts`). A host that answers no count leaves the listing standing as it was; a listing the after-count contradicts, with no before-count, vouches for none. A listing the host did not answer leaves the count as it was. Shapes ADDED between the two counts (a co-author) made `before - after` smaller than the number removed and read as ours staying (3 added, all of ours gone: "3 stayed"), so the slide's listing is also taken in the first sync and the count-derived answer is bounded by how many after-listed ids it held, less the shapes that were not ours; a first listing that is not whole, or one the after-listing cannot be reconciled with, leaves the old answer (`test/delete-shapes-by-id-counts-shapes-added-during-the-sweep.test.ts`). Not distinguishable: a host that lists one shape under different ids in two reads looks like one that gained shapes, which on a slide holding only our chart lets the sweep say "gone".
 - **An Update whose delete the host ignored says so.** `Shape.delete()` on a host that ignores it does not
   throw (`faults.refuseShapeDelete`), so "deleting the chart being replaced" syncs clean and the old chart sat
-  under the new one beneath a green "Done." (72 shapes where there were 41). The redraw queues a second slide
-  listing ahead of its first batch, so the first batch's own sync answers it (no sync added), and counts the
+  under the new one beneath a green "Done." (72 shapes where there were 41). The redraw queues a slide
+  listing behind its delete, so the delete's own sync answers it (no sync added; since round 23 it is no longer queued ahead of the first
+  draw batch, which a Stop or a stall can come before), and counts the
   shapes it deleted that are still listed (`countListedIds`; ids the listing cannot read count as gone, a
   listing the host did not answer says nothing). The target it returns carries `oldNotRemoved: N`, and Update,
   Same Scale and Explode say "Redrawn, but the old chart could not be removed (N shapes) — delete it by hand."
