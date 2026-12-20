@@ -430,7 +430,10 @@ we did not write can carry any tag. The guards, in the order they act
   `unlistedOldShapes` estimate for an ungrouped chart with no list, else the listed ids the delete did not take). An ungrouped chart's
   failed Update deletes only its anchor, so "The chart was removed and not redrawn" is followed by "The old chart's other N shapes
   ... were left on the slide" (`sayChartRemoved(err, wreckage)`, `test/failed-update-says-what-stays.test.ts`). Same Scale's deck-wide
-  sweep does not say it yet.
+  sweep does not say it yet. The count includes the old group's `looseShapes` (never in the group the delete took; "unknown"
+  stays unknown) and it is said on EVERY way out of a failed in-place redraw: when the picture fallback replaces the chart,
+  `updateChartResilient` carries `leftBehind`/`leftBehindUnknown` out beside `recovered` and the pane's note says the old shapes
+  stay under the picture (`test/failed-redraw-says-old-shapes-left.test.ts`).
 - **A sweep of a failed draw checks its own deletes.** `deleteShapesById` queues `delete()` per stray and, on a host that ignores it
   (`faults.refuseShapeDelete`), used to count every one as gone, so a failed Insert said nothing over a slide still holding the partly
   drawn chart. The slide's listing is queued behind the deletes (same sync, none added) and what it still lists is taken off the

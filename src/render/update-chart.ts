@@ -1123,7 +1123,8 @@ function noteChurn(churn: Map<string, SlideChurn>, it: UpdateItem, old: PowerPoi
  * "unknown". An ungrouped chart with no list of parts lost only its anchor (the estimate of `unlistedOldShapes`); one
  * with a list lost the parts the delete could prove its own, and the listed rest stays (the count of
  * `shapesKeptOnTheSlide`, from what the list named when the chart was resolved: an upper bound, no listing is asked
- * on a failure path).
+ * on a failure path); either way plus the old group's own loose shapes (`looseShapes` on the target), which the delete
+ * of the group never took.
  */
 function oldShapesThatStay(
   chart: {
@@ -1136,9 +1137,13 @@ function oldShapesThatStay(
   deletedIds: string[],
 ): number | typeof LEFT_BEHIND_UNKNOWN | undefined {
   const unlisted = unlistedOldShapes({ target: chart.it.target, old: chart.old, config: chart.wasConfig });
-  if (unlisted !== undefined) return unlisted;
-  const kept = shapesKeptOnTheSlide(undefined, { fallback: chart.listedIds, deletedIds, another: chart.another });
-  return kept || undefined;
+  // A count that cannot be believed stays "unknown": the loose shapes are a known part of it, not a reason to give one.
+  if (unlisted === LEFT_BEHIND_UNKNOWN) return unlisted;
+  // The old group's loose shapes (the ones it could not take) are on no list and no delete took them: they stay too.
+  const loose = chart.it.target.looseShapes ?? 0;
+  const base =
+    unlisted ?? shapesKeptOnTheSlide(undefined, { fallback: chart.listedIds, deletedIds, another: chart.another });
+  return base + loose || undefined;
 }
 
 /**

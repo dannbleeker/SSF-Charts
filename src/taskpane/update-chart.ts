@@ -61,6 +61,12 @@ async function updateChartResilient(
   picture?: boolean;
   /** The chart was re-drawn from scratch after a failed update destroyed it. */
   recovered?: boolean;
+  /**
+   * What the wreckage said stays of the OLD chart, when the picture fallback replaced a chart a failed redraw had
+   * destroyed: the picture lands on the slide and these shapes stay under it. See `UpdateWreckage.leftBehind`.
+   */
+  leftBehind?: number;
+  leftBehindUnknown?: true;
 }> {
   let stall: unknown;
   /**
@@ -140,7 +146,13 @@ async function updateChartResilient(
           top: wreckage.at.top,
         })
       : await updateChartInSlide(scene, target, { ...opts, pictureBase64: png });
-    return { next, picture: true, recovered: !!wreckage };
+    return {
+      next,
+      picture: true,
+      recovered: !!wreckage,
+      ...(wreckage?.leftBehind ? { leftBehind: wreckage.leftBehind } : {}),
+      ...(wreckage?.leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
+    };
   } catch (err) {
     // Nothing left to try. Surface the host's own words rather than a
     // rasterizer error the user can do nothing about.
@@ -177,10 +189,14 @@ export async function updateChartOnSlide(
   // shape id that no longer existed, get filtered out as "the user deleted
   // this chart", and do nothing — silently. With auto-update on, that meant
   // only the first debounced push ever landed.
-  const { next, swapped, duplicated, picture, recovered } = await updateChartResilient(scene, began, {
-    tagData: JSON.stringify(cfg),
-    pictureBase64: png,
-  }).catch((err: unknown) => {
+  const { next, swapped, duplicated, picture, recovered, leftBehind, leftBehindUnknown } = await updateChartResilient(
+    scene,
+    began,
+    {
+      tagData: JSON.stringify(cfg),
+      pictureBase64: png,
+    },
+  ).catch((err: unknown) => {
     // AN UPDATE THAT THROWS AFTER ITS DELETE HAS NO CHART LEFT TO COME BACK TO.
     // `wreckageOf` is the proof: the renderer attaches it only once the old
     // shapes' delete has committed, and `updateChartResilient` has swept what
@@ -192,6 +208,11 @@ export async function updateChartOnSlide(
     if (wreckageOf(err)) dropTarget(began);
     throw err;
   });
+  // The old chart's shapes the failed in-place redraw left under the picture that replaced it: said with every outcome.
+  const stayed = {
+    ...(leftBehind ? { leftBehind } : {}),
+    ...(leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
+  };
   if (duplicated) {
     // Both slides hold the chart: the rebuilt one and the original PowerPoint
     // would not remove. Nothing here can safely pick one — deleting the wrong
@@ -247,7 +268,7 @@ export async function updateChartOnSlide(
           "from the pane. Undo (Ctrl+Z) restores the version that was."
         : "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. " +
           "Click the chart and press Edit it to carry on.";
-    note(insertOutcomeSentence(shapesLeftSentences(next), t(lostText)), "err");
+    note(insertOutcomeSentence(shapesLeftSentences({ ...next, ...stayed }), t(lostText)), "err");
     return;
   }
   if (next) {
@@ -284,7 +305,7 @@ export async function updateChartOnSlide(
      * why that case must be told apart from "gone".
      */
     const setbacks = [
-      ...shapesLeftSentences(next),
+      ...shapesLeftSentences({ ...next, ...stayed }),
       recovered && t("PowerPoint would not redraw that chart in place, so it was redrawn from scratch."),
       picture && !png && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);
@@ -298,7 +319,13 @@ export async function updateChartOnSlide(
     // target to keep editing from. Distinguishing this from "gone" is the
     // whole point: telling the user to insert it again would give them two.
     dropTarget(began);
-    note("Redrawn as a picture — PowerPoint would not redraw it in place. Select the chart to keep editing.", "err");
+    note(
+      insertOutcomeSentence(
+        shapesLeftSentences(stayed),
+        t("Redrawn as a picture — PowerPoint would not redraw it in place. Select the chart to keep editing."),
+      ),
+      "err",
+    );
     return;
   }
   // null means the target slide or shape is gone — nothing was written. The
