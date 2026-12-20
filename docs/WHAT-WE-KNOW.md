@@ -298,7 +298,7 @@ we did not write can carry any tag. The guards, in the order they act
   and a victim whose anchor was nudged, a list that is not identical, a stripped
   neighbour, 17 copies or a bare pie no longer matter: no geometry is read.
   Cost: one extra sync per 40 parts at draw time; the owner reads ride the claims
-  sync that already runs on Update (same sync as the parts tags; no sync added).
+  sync that already runs on Update (the same syncs as the parts tags; none added for them).
   A read that fails or a shape the host will not list is "unknown" and keeps the part.
   The old proof of ownership for an identical list (`partsFitScene`,
   `ownsIdenticalList`, the peers' config reads, the 16-peer cap) is gone.
@@ -316,8 +316,8 @@ we did not write can carry any tag. The guards, in the order they act
   deck's tags, and a Ctrl+D copy's anchor carries the original's nonce (its id differs, so it
   owns nothing). **A nonce another shape holds proves nothing:** a hostile shape could take the
   freed id of a deleted original, copy the nonce off the copy's anchor and list the copy's
-  parts, and own them. The claims sync therefore also reads `POWERCHART_DRAW` on every shape of
-  the slide (no sync added; each tag read once and the nonces counted in one map, so the check is
+  parts, and own them. The claims read therefore also reads `POWERCHART_DRAW` on every shape of
+  the slide (each tag read once and the nonces counted in one map, so the check is
   linear in the slide's shapes). **Placeholders are counted too:** every other sweep skips them
   (office-js#6237: the web's date placeholder rejects any call addressed to it, a tag read
   included, and the whole sync with it), but a deck can put a chart's nonce on one, so their
@@ -327,10 +327,11 @@ we did not write can carry any tag. The guards, in the order they act
   **The known refusers are not asked at all:** a placeholder named date, footer, slide number or
   header (English, or Danish "Pladsholder til dato/sidefod/diasnummer"; the name comes with the
   listing, no call is addressed to the shape) counts as holding no nonce without a read, so a
-  Header & Footer deck costs 3 syncs at 1, 2, 12 or 50 slides (it was 8 and 9 for one and two
+  Header & Footer deck costs 4 syncs at 1, 2, 12 or 50 slides (3 before the claims read asked for keys first, below; it was 8 and 9 for one and two
   slides, and every chart of 2+ slides failed closed: a shared 6-sync bisect budget was spent finding the
   three refusers of the first slides). A refuser with another name is bisected to, and its name
-  spares the same-named ones of the other slides (12 slides of one unrecognised refuser: 10 syncs).
+  spares the same-named ones of the other slides (12 slides of one unrecognised refuser: 11 syncs, 10 before the keys-first sync).
+  **The claims read asks for keys first, and reads text under the slide's byte budget.** It used to transfer the draw tag and the parts tag of EVERY shape of the slide (and the config tag of every listed one) and count them against `MAX_CLAIM_BYTES_PER_SLIDE` afterwards, and a 32 MiB tag of repeated bytes is ~32 KB in a .pptx. The first sync after the listing now loads only keys (config, owner, draw, parts); a config tag is asked for no text at all (the read only asks whether it is there), and the text of the rest follows: the owners, the updated anchors' draw and parts tags in one sync, every other shape's parts and draw tags `CLAIM_SHAPES_PER_SYNC` (8) shapes a sync in slide order until a slide's tags have used the budget (an ordinary slide has a few such shapes and is read in that one sync). What the budget leaves unasked is not "no claim": its parts tag counts as exhausted and its draw tag as one that would not answer, so the slide fails closed. What a slide transfers is the budget plus one batch. Costs one sync (4 where it was 3). Residual, named: the owner tags of the listed parts and the placeholders' draw tags (`readPlaceholderDraws`, the bisect whose syncs `MAX_BISECT_SYNCS` counts) are still read whole, in the syncs they were; a hostile list or a hostile placeholder can make those large (`test/parts-named-reads-tag-keys-before-values.test.ts`).
   Only the WHOLE default name counts (`Date|Footer|Slide Number|Header Placeholder <n>`, Danish `Pladsholder til
   dato|sidefod|diasnummer <n>`); it was a prefix match, so a readable placeholder named "Footer notes", "Header
   image" or "Date picker" that held the chart's nonce was never read and the chart's old parts were deleted
