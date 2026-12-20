@@ -89,7 +89,11 @@ export const LEFT_BEHIND_ESTIMATE_LIMIT = 40_000;
 /** What `unlistedOldShapes` says when it cannot give a number it would stand behind. */
 export const LEFT_BEHIND_UNKNOWN = "unknown";
 
-/** ShapeType values that are not the anchor of an ungrouped chart: a group is one shape, a picture is a degraded chart. */
+/**
+ * ShapeType values that are not the anchor of an ungrouped chart: a group is one shape, a picture is a degraded chart.
+ * A picture-MODE chart (`render: "image"`) is not in this set: it is a rectangle with an image fill, so its type says
+ * "geometricShape". It is told by its stored config instead, below.
+ */
 const NOT_AN_UNGROUPED_ANCHOR = new Set(["", "group", "image", "picture"]);
 
 /**
@@ -113,6 +117,8 @@ export function unlistedOldShapes(chart: {
   if (typeof stored !== "string") return undefined;
   try {
     const config = JSON.parse(stored) as ChartConfig;
+    // A picture-mode chart is ONE shape: there is nothing else of it to have been left.
+    if (config.render === "image") return undefined;
     // Tighter than the build's own bound: this number is a courtesy, and a tag can ask it for a million nodes.
     if (!(estimateNodeCount(config) <= LEFT_BEHIND_ESTIMATE_LIMIT)) return LEFT_BEHIND_UNKNOWN;
     const others = estimateOfficeShapes(buildStoredScene(config)) - 1;
