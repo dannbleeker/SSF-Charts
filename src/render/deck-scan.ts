@@ -2,7 +2,7 @@
  * Reading the deck back: which slides hold charts of ours, and what each one says.
  */
 import { trace } from "../core/trace";
-import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
+import { loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { type EditTarget, targetRef } from "./render-types";
 import { ppRun, step, syncsSoFar } from "./host-run";
@@ -15,6 +15,7 @@ import {
   configTagValue,
   isGroupShape,
   isPlaceholderShape,
+  MAX_PARTS_TAG_BYTES,
   originOf,
   partIdsOf,
   tagAnswered,
@@ -119,7 +120,7 @@ export interface SlideInventory {
  * `MAX_CONFIG_TAG_BYTES` (32 MiB) and a deck may hold many, so without a total the scan
  * held every one it read (twenty charts of about 30 MiB: 629 MB). Charts are taken in deck
  * order until the next would pass it; that one and EVERY chart after it, however small, are left out and counted in
- * `DeckScan.overBudget`. 64 MiB is two of the largest charts a tag can hold and
+ * `DeckScan.overBudget`. A chart is charged its config text AND its parts list (held and parsed too). 64 MiB is two of the largest charts a tag can hold and
  * thousands of ordinary ones (a real config is a few kilobytes).
  */
 export const DECK_SCAN_CONFIG_BUDGET = 64 * 1024 * 1024;
@@ -270,12 +271,17 @@ function chartsOfLookups(
       // would pass it is not held, and not forgotten either.
       // The first that does not fit CLOSES the budget: a smaller chart after it is left out too,
       // so what a scan holds is a prefix of the deck, not whatever happened to be small.
-      if (configJson.length > budget.left) {
+      // The parts list is held and parsed too (`partIdsOf`: 131,072 ids is 1.3 MB and ~106 ms, and the array is kept),
+      // so its text is charged to the same budget as the config's.
+      // A list past `MAX_PARTS_TAG_BYTES` is refused unparsed and kept as nothing, so it is charged nothing.
+      const partsText = tagValue(l.parts)?.length ?? 0;
+      const held = configJson.length + (partsText <= MAX_PARTS_TAG_BYTES ? partsText : 0);
+      if (held > budget.left) {
         budget.left = 0;
         overBudget++;
         return undefined;
       }
-      budget.left -= configJson.length;
+      budget.left -= held;
       return {
         configJson,
         target: {
