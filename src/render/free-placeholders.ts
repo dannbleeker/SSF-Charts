@@ -27,6 +27,14 @@ const BODY_TYPE = /^(body|content|verticalbody|verticalcontent)$/;
 /** What an EMPTY placeholder reports as the type of what it contains: `null` (PowerPointApi 1.8 docs). */
 const EMPTY_CONTAINED = new Set(["", "unsupported"]);
 
+/**
+ * The most placeholders whose TEXT is asked for in one read. The text of a body placeholder can be a megabyte, and
+ * a layout of hundreds of placeholders the host calls empty (`unsupported` is also what a text body that holds text
+ * can report) would transfer all of it just to be told which are blank: 2,000 of 1 MiB were 2,000 MiB. A real slide
+ * has a handful; one past this many is not offered as free, the chart goes beside it, and nothing is read of it.
+ */
+export const MAX_BODY_TEXT_READS = 64;
+
 const lower = (v: unknown): string => String(v ?? "").toLowerCase();
 
 /**
@@ -47,9 +55,9 @@ export async function emptyBodyPlaceholders(
       return format;
     });
     await context.sync();
-    const bodies = candidates.filter(
-      (_, i) => BODY_TYPE.test(lower(formats[i].type)) && EMPTY_CONTAINED.has(lower(formats[i].containedType)),
-    );
+    const bodies = candidates
+      .filter((_, i) => BODY_TYPE.test(lower(formats[i].type)) && EMPTY_CONTAINED.has(lower(formats[i].containedType)))
+      .slice(0, MAX_BODY_TEXT_READS);
     if (!bodies.length) return none;
     const ranges = bodies.map((s) => {
       const range = s.textFrame.textRange;

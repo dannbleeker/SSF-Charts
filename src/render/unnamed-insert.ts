@@ -44,7 +44,9 @@ async function newShapesCarryConfig(slideId: string, before: Set<string>, drawn:
       const fresh = gained.slice(0, MOST_SHAPES_READ);
       const tags = fresh.map((id) => {
         const tag = slide.shapes.getItemOrNullObject(id).tags.getItemOrNullObject(CHART_TAG);
-        tag.load("value");
+        // Whether the config is THERE, never its text: a tag may hold 32 MiB and up to MOST_SHAPES_READ shapes are asked,
+        // so the key alone says what is wanted.
+        tag.load("key");
         return tag;
       });
       await boundedSync(context, "looking for the new chart's config");
