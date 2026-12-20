@@ -387,6 +387,16 @@ we did not write can carry any tag. The guards, in the order they act
   (`test/explode-ungrouped-chart-without-a-list-refused.test.ts`). Same Scale also says what the sweep of
   its stalled redraws could not remove or name ("Up to N shapes ... remain", `sweepAllWreckage`) instead of only
   logging it (`test/same-scale-explode-debris-message.test.ts`).
+- **The settle writes a chart's config onto a shape it found by NAME only if that shape is provably the chart.**
+  A table or any element is also a group named `PowerChart` with no config. A caller that holds an id and does not
+  find it in the read takes no name match (the Insert, round 19). An Update whose new shapes were never read back has
+  no id, and with its own group ungrouped the table was the only candidate: the chart's config was written onto it
+  (`refuseIdLeftTopLoads` 2 + `refuseGroups` 3, a table on the slide). Such an Update hands the settle the box it
+  drew in (frame corner, scene size) and the settle loads the candidate's left/top/width/height and takes it only when
+  the corner is within 3 pt and each size within 15% (`boxMatchesFrame`; a pie's box is 7% short of its scene). A
+  caller with no id and no box is refused, and the chart is reported lost, which is true
+  (`test/settle-name-needs-frame.test.ts`). Still a heuristic: a bystander drawn on top of the chart's own frame
+  would match, and with two groups named `PowerChart` on the slide the settle does not choose between them.
 - **An Update that KEPT part of the old chart says how many, from what it was asked, not from what a read showed.**
   A listed part of an ungrouped chart is deleted only on proof (owner tag, engine-style name), and a read that comes back
   short or hollow withholds the proof (`hollowNameReads`: 133 shapes for a 67-shape chart; `readsMissingFirst`: 39

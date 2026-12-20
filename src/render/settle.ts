@@ -76,7 +76,7 @@ export async function retagSlideChart(slideIndex: number, tagData: string | unde
   }
 }
 
-async function settleAndTagChart(slideId: string, tagData: string, shapeId?: string): Promise<boolean> {
+async function settleAndTagChart(slideId: string, tagData: string, shapeId?: string, box?: ChartBox): Promise<boolean> {
   if (!supports("1.3") || !tagData) return false;
   // THE BINDING FIRST, because the two routes below are the ones this host has
   // been measured refusing: an id it will not give back, and a collection read
@@ -144,7 +144,7 @@ async function settleAndTagChart(slideId: string, tagData: string, shapeId?: str
       error: errorText(refusal),
     });
   }
-  return settleByCollectionRead(slideId, tagData, shapeId);
+  return settleByCollectionRead(slideId, tagData, shapeId, box);
 }
 
 /**
@@ -184,20 +184,60 @@ async function settleAndTagChart(slideId: string, tagData: string, shapeId?: str
  * take the config. (Under a short slide read the only `PowerChart` listed was
  * a table; the Insert wrote the mekko's config onto it and reported success.)
  * The chart is then reported lost, which is true, instead of re-editable as the
- * wrong object. Only a caller with no id (the repair pass, an update whose new
- * shapes were never read back) is left with the name search.
+ * wrong object.
+ *
+ * A caller with NO id is an update whose new shapes were never read back (the
+ * repair pass does not come through here: `retagSlideChart` has its own
+ * single-chart rule). It cannot name its shape, but it does know where it drew:
+ * the frame and size of the redraw. A name match is then ours only if its box
+ * is that frame (`boxMatchesFrame`; `frameMatches` here). A table beside the
+ * chart is a group named `PowerChart` with no config, and with the new group
+ * unread it was the only candidate, so an Update wrote the chart's config onto
+ * the table. A no-id caller that cannot say where it drew is refused outright.
  *
  * Extracted because the end-to-end path resolves by id and never reaches the
  * name branch — the same reason `chooseGroupMembers` and `targetWithNoTagResult`
  * are their own functions. The rule is what is worth checking; driving four
  * simultaneous host failures through the fake to reach it tells you less.
  */
-export function mayTakeConfig(o: { foundById: boolean; hasConfig?: boolean; idHeld?: boolean }): boolean {
+export function mayTakeConfig(o: {
+  foundById: boolean;
+  hasConfig?: boolean;
+  idHeld?: boolean;
+  /** Only for a caller with no id: false when the candidate's box is not where the chart was drawn. */
+  frameMatches?: boolean;
+}): boolean {
   if (o.foundById) return true;
-  return !o.idHeld && o.hasConfig === false;
+  return !o.idHeld && o.hasConfig === false && o.frameMatches !== false;
 }
 
-async function settleByCollectionRead(slideId: string, tagData: string, shapeId?: string): Promise<boolean> {
+/** Where a chart was drawn, in slide points: the frame's corner and the scene's size. */
+export type ChartBox = { left: number; top: number; width: number; height: number };
+
+/**
+ * Is this shape's box the chart that was just drawn at `frame`?
+ *
+ * The corner is exact (the scene's background rect sits on it, so the group's
+ * box starts there); the size is looser, because a group's box is the union of
+ * its parts and a pie's is 7% shorter than the scene it was drawn from. A host
+ * that gives no number for a side matches nothing.
+ */
+export function boxMatchesFrame(box: Partial<ChartBox>, frame: ChartBox): boolean {
+  const near = (a: number | undefined, b: number, tol: number) => typeof a === "number" && Math.abs(a - b) <= tol;
+  return (
+    near(box.left, frame.left, 3) &&
+    near(box.top, frame.top, 3) &&
+    near(box.width, frame.width, Math.max(3, frame.width * 0.15)) &&
+    near(box.height, frame.height, Math.max(3, frame.height * 0.15))
+  );
+}
+
+async function settleByCollectionRead(
+  slideId: string,
+  tagData: string,
+  shapeId?: string,
+  box?: ChartBox,
+): Promise<boolean> {
   try {
     return await ppRun(async (context) => {
       const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
@@ -263,18 +303,30 @@ async function settleByCollectionRead(slideId: string, tagData: string, shapeId?
           });
           return false;
         }
+        // No id and no frame: nothing here could tell our chart from a bystander's.
+        if (!box) {
+          trace("group", "no shape id and no frame to match a chart found by name against", { slideId });
+          return false;
+        }
         const existing = target.tags.getItemOrNullObject(CHART_TAG);
         existing.load("value");
+        target.load("left,top,width,height");
         let hasConfig: boolean | undefined;
+        let frameMatches: boolean | undefined;
         try {
           await boundedSync(context, "checking the chart found by name is not already someone else's");
           hasConfig = !loadedValue(() => existing.isNullObject);
+          const got = (k: keyof ChartBox) => loadedValue(() => (target as unknown as ChartBox)[k]);
+          frameMatches = boxMatchesFrame(
+            { left: got("left"), top: got("top"), width: got("width"), height: got("height") },
+            box,
+          );
         } catch (err) {
           trace("group", "could not read the name-matched chart's tags", { slideId, error: errorText(err) });
           hasConfig = undefined;
         }
-        if (!mayTakeConfig({ foundById: false, hasConfig, idHeld: Boolean(shapeId) })) {
-          trace("group", "the chart found by name is not ours to tag", { slideId, hasConfig });
+        if (!mayTakeConfig({ foundById: false, hasConfig, idHeld: Boolean(shapeId), frameMatches })) {
+          trace("group", "the chart found by name is not ours to tag", { slideId, hasConfig, frameMatches });
           return false;
         }
       }
@@ -300,7 +352,7 @@ async function settleByCollectionRead(slideId: string, tagData: string, shapeId?
  * run log it shares with the drawing.
  */
 export async function settleUntaggedCharts(
-  pending: { key: string; slideId: string; tagData: string; shapeId?: string }[],
+  pending: { key: string; slideId: string; tagData: string; shapeId?: string; box?: ChartBox }[],
 ): Promise<Set<string>> {
   const settled = new Set<string>();
   if (!pending.length) return settled;
@@ -309,7 +361,7 @@ export async function settleUntaggedCharts(
   // legitimately undefined there — and keying on it collapsed every such chart
   // into one bucket, so one settle landing would have cleared the `lost` marker
   // off all of them.
-  for (const p of pending) if (await settleAndTagChart(p.slideId, p.tagData, p.shapeId)) settled.add(p.key);
+  for (const p of pending) if (await settleAndTagChart(p.slideId, p.tagData, p.shapeId, p.box)) settled.add(p.key);
   // Say which of the three happened, in the MESSAGE. It used to be one
   // sentence — "settled the config tag the drawing context could not write" —
   // with the numbers underneath, and the 2026-08-08 round printed it five times

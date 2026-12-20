@@ -52,7 +52,7 @@ import {
   shapeCountOf,
 } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
-import { settleUntaggedCharts } from "./settle";
+import { type ChartBox, settleUntaggedCharts } from "./settle";
 import { ZOrderPlan } from "./z-order";
 
 /** Replace an existing SSF Charts group with a re-rendered scene, in place. */
@@ -470,7 +470,8 @@ function chartsToSettle(
   updated: EditTarget[],
   planned: (string | undefined)[],
   untargeted: Set<number>,
-): { key: string; slideId: string; tagData: string; shapeId?: string }[] {
+  drawn: Map<number, ChartBox>,
+): { key: string; slideId: string; tagData: string; shapeId?: string; box?: ChartBox }[] {
   return (
     updated
       // `planned`, not `items` — the two are different index spaces the moment a
@@ -486,6 +487,8 @@ function chartsToSettle(
         // buys a guaranteed failure on a dead id in place of the collection
         // search that is the only thing left with a chance.
         shapeId: untargeted.has(i) ? undefined : t.shapeId,
+        // With no id the name search has only where the chart was drawn to tell it from a table beside it.
+        box: untargeted.has(i) ? drawn.get(i) : undefined,
       }))
   );
 }
@@ -1497,6 +1500,8 @@ export async function updateChartsInSlides(
    * identifies them.
    */
   const untargeted = new Set<number>();
+  /** Where each redrawn chart was drawn, by index in `alive`: all the settle has to tell it from a bystander by name. */
+  const drawn = new Map<number, ChartBox>();
   /**
    * The orphan instrument's before-reading, and what each slide churned.
    *
@@ -1663,6 +1668,7 @@ export async function updateChartsInSlides(
         keptSize.set(i, kept.size);
       }
       const { listedIds, another, wasConfig } = entry;
+      drawn.set(i, { left: frame.left, top: frame.top, width: it.scene.width, height: it.scene.height });
       const failure = await redrawChart(
         context,
         { it, old, parts, listedParts, partIds, listedIds, another, wasConfig, frame, opts, i },
@@ -1713,7 +1719,7 @@ export async function updateChartsInSlides(
 
   // Outside the run, for the reason the insert path is: the context that could
   // not write the tag cannot write it now either.
-  const untagged = chartsToSettle(updated, planned, untargeted);
+  const untagged = chartsToSettle(updated, planned, untargeted, drawn);
   /**
    * Every chart this batch can still call re-editable — see `namedShape`.
    *

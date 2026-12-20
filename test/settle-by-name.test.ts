@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * With no shape id the settle finds the chart by its name, which needs the name loaded
- * (`items/name`; `items/id,name` loaded nothing on the items, so it never matched).
+ * (`items/name`; `items/id,name` loaded nothing on the items, so it never matched), and the frame it
+ * was drawn in to tell it from a bystander (see settle-name-needs-frame.test.ts).
  */
 import { describe, expect, it } from "vitest";
 import { insertSceneIntoSlide } from "../src/render/powerpoint";
@@ -22,11 +23,14 @@ describe("settle by name", () => {
   it("tags the single untagged chart group it finds by name when no shape id is known", async () => {
     const slide = makeSlide("s1");
     installHost([slide]);
-    await insertSceneIntoSlide(buildChart(cfg), { slideId: "s1" });
+    const scene = buildChart(cfg);
+    await insertSceneIntoSlide(scene, { slideId: "s1" });
     const group = slide.created.find((s) => !s.deleted && s.name === "PowerChart");
     expect(group, "fixture: an untagged PowerChart group").toBeTruthy();
     expect(group!.tagStore.get("POWERCHART_CONFIG")).toBeUndefined();
-    const settled = await settleUntaggedCharts([{ key: "k", slideId: "s1", tagData: "CFG" }]);
+    const settled = await settleUntaggedCharts([
+      { key: "k", slideId: "s1", tagData: "CFG", box: { left: 60, top: 90, width: scene.width, height: scene.height } },
+    ]);
     expect([...settled]).toEqual(["k"]);
     expect(group!.tagStore.get("POWERCHART_CONFIG")).toBe("CFG");
   });
