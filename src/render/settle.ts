@@ -331,6 +331,26 @@ export function boxMatchesFrame(box: Partial<ChartBox>, frame: ChartBox): boolea
   return frame.ink ? isBox(rect, frame.ink) : insideTheFrame(rect, frame);
 }
 
+/**
+ * Is this loose shape inside the frame the chart was drawn at? The test for an UNGROUPED chart's anchor.
+ *
+ * An ungrouped chart is its loose parts, and the config tag sits on the first of them (`created[0]`): a title, a
+ * background, a bar. Its box is that part's, not the chart's, so `boxMatchesFrame` (which asks for the chart's own
+ * extent) refuses it. All that can be asked of a part is that it lies inside the frame, with the slack `insideTheFrame`
+ * allows (a combo's first part starts 10.65pt before its frame, a rotated line hangs past the side). No size floor, no
+ * centring: a title is a sliver. The geometry only narrows what has its config value read; the value must still equal
+ * the one being written, which is what takes a shape.
+ */
+export function insideDrawnFrame(box: Partial<ChartBox>, frame: ChartBox): boolean {
+  const num = (a: number | undefined): a is number => typeof a === "number" && Number.isFinite(a);
+  if (!num(box.left) || !num(box.top) || !num(box.width) || !num(box.height)) return false;
+  const axis = (at: number, size: number, from: number, extent: number) => {
+    const slack = Math.max(5, extent * 0.15);
+    return size >= 0 && at >= from - slack && at + size <= from + extent + slack;
+  };
+  return axis(box.left, box.width, frame.left, frame.width) && axis(box.top, box.height, frame.top, frame.height);
+}
+
 /** What the settle reads off a chart it found by NAME: whether it holds a config, whether that is the one being written, and whether its box is the draw's. */
 async function readNameCandidate(
   context: PowerPoint.RequestContext,
@@ -362,15 +382,18 @@ async function readNameCandidate(
 const MAX_NAMED_TO_LOOK_AT = 24;
 /** At most this many of them, those in the chart's box, have their config value loaded: a value can be 32 MiB. */
 const MAX_VALUE_LOADS = 4;
+/** The look for an ungrouped chart's anchor measures every shape not named `PowerChart` (an ungrouped chart is dozens of them), up to this many. */
+const MAX_LOOSE_TO_MEASURE = 400;
 
 /**
  * With several groups named `PowerChart` on the slide and no id, the settle cannot choose one to WRITE onto. It can still see that
  * one of them already carries exactly this config in the box this chart was drawn at: that is the chart, tagged, and nothing is lost.
  * Another chart redrawn in the same run is the usual neighbour, and its group holds ITS config, not this one.
  *
- * Two syncs whatever the number of charts, never one per chart. The first loads only the four numbers of every named group, which
- * is a few bytes each, and the box test discards the neighbours; the second loads the config VALUE, which can be 32 MiB, of the few
- * left (`MAX_VALUE_LOADS`). This used to read each group's value before its geometry, one sync apiece: 12 charts on a slide cost 78
+ * Two syncs whatever the number of charts, never one per chart. The first loads the four numbers of every shape and whether it holds a
+ * config at all (the tag's key, a few bytes each); the box test and "holds one" discard the neighbours and the bare shapes. The second
+ * loads the config VALUE, which can be 32 MiB, of the few left (`MAX_VALUE_LOADS`): asking presence first is what lets an ungrouped
+ * chart's anchor be found among dozens of loose parts, where reading the first four in the box would read the wrong ones. This used to read each group's value before its geometry, one sync apiece: 12 charts on a slide cost 78
  * syncs, and 400 groups named `PowerChart` 402 syncs and 1.68 GB asked for. Above `MAX_NAMED_TO_LOOK_AT` it does not look.
  */
 async function anyHoldsOwnConfig(
@@ -379,29 +402,42 @@ async function anyHoldsOwnConfig(
   tagData: string,
   box: ChartBox,
   slideId: string,
+  fits: (rect: Partial<ChartBox>, frame: ChartBox) => boolean = boxMatchesFrame,
+  most = MAX_NAMED_TO_LOOK_AT,
 ): Promise<boolean> {
-  if (named.length > MAX_NAMED_TO_LOOK_AT) {
-    trace("group", "too many charts found by name to look for this one's config", { slideId, named: named.length });
+  if (named.length > most) {
+    trace("group", "too many shapes to look for this chart's config on", { slideId, shapes: named.length });
     return false;
   }
   try {
-    for (const sh of named) sh.load("left,top,width,height");
+    // Geometry and WHETHER each shape holds a config (`key`, a few bytes), never its value, in the one sync.
+    const held = named.map((sh) => sh.tags.getItemOrNullObject(CHART_TAG));
+    named.forEach((sh, i) => {
+      sh.load("left,top,width,height");
+      held[i].load("key");
+    });
     await boundedSync(context, "measuring the charts found by name");
     const got = (sh: PowerPoint.Shape, k: "left" | "top" | "width" | "height") =>
       loadedValue(() => (sh as unknown as ChartBox)[k]);
-    const here = named
-      .filter((sh) =>
-        boxMatchesFrame(
-          { left: got(sh, "left"), top: got(sh, "top"), width: got(sh, "width"), height: got(sh, "height") },
-          box,
-        ),
+    const tags = held
+      .filter(
+        (t, i) =>
+          !loadedValue(() => t.isNullObject) &&
+          fits(
+            {
+              left: got(named[i], "left"),
+              top: got(named[i], "top"),
+              width: got(named[i], "width"),
+              height: got(named[i], "height"),
+            },
+            box,
+          ),
       )
       .slice(0, MAX_VALUE_LOADS);
-    if (!here.length) return false;
-    const tags = here.map((sh) => sh.tags.getItemOrNullObject(CHART_TAG));
+    if (!tags.length) return false;
     for (const t of tags) t.load("value");
     await boundedSync(context, "checking which chart found by name already carries this config");
-    const own = tags.some((t) => !loadedValue(() => t.isNullObject) && loadedValue(() => t.value) === tagData);
+    const own = tags.some((t) => loadedValue(() => t.value) === tagData);
     if (own) trace("group", "one of several charts found by name already carries this chart's config", { slideId });
     return own;
   } catch (err) {
@@ -439,9 +475,9 @@ async function settleByCollectionRead(
         trace("group", "the settle's re-read came back empty", { slideId, askedById: Boolean(shapeId) });
         return false;
       }
-      // By id where there is one. Note this is the ONLY way an ungrouped chart
-      // can be settled: its anchor is a plain shape with an ordinary name, so
-      // the name search below cannot see it at all.
+      // By id where there is one. An ungrouped chart's anchor is a plain shape with an
+      // ordinary name, so the name search below cannot see it at all; a caller with no id
+      // finds it only by the config it already carries (`ownLoose`, never written onto).
       const byId = shapeId
         ? items.find((sh) => loadedValue(() => (sh as unknown as { id?: string }).id) === shapeId)
         : undefined;
@@ -449,6 +485,19 @@ async function settleByCollectionRead(
       // search cannot reach anything else.
       const named = items.filter((sh) => loadedValue(() => (sh as unknown as { name?: string }).name) === GROUP_NAME);
       const target = byId ?? (named.length === 1 ? named[0] : undefined);
+      // An ungrouped chart's anchor is a loose shape with an ordinary name, so after the name search comes this look.
+      const ownLoose = async () =>
+        !shapeId && box
+          ? anyHoldsOwnConfig(
+              context,
+              items.filter((sh) => !named.includes(sh)),
+              tagData,
+              box,
+              slideId,
+              insideDrawnFrame,
+              MAX_LOOSE_TO_MEASURE,
+            )
+          : false;
       if (
         !target &&
         !shapeId &&
@@ -458,6 +507,7 @@ async function settleByCollectionRead(
       )
         return true;
       if (!target) {
+        if (await ownLoose()) return true;
         trace("group", "no single untagged chart to settle a tag onto", {
           slideId,
           named: named.length,
@@ -499,7 +549,7 @@ async function settleByCollectionRead(
         const read = await readNameCandidate(context, target, tagData, box, slideId);
         if (!mayTakeConfig({ foundById: false, idHeld: Boolean(shapeId), ...read })) {
           trace("group", "the chart found by name is not ours to tag", { slideId, ...read });
-          return false;
+          return ownLoose();
         }
         // Already carries exactly the config this settle is writing, in the box it was drawn at: its own
         // group, whose tag landed while the host would not read its id back. Nothing to write; it is settled.
