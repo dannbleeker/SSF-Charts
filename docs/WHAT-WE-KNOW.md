@@ -442,11 +442,15 @@ we did not write can carry any tag. The guards, in the order they act
   the write can land on a later sync than the one it was queued in) and false when it did not: the
   chart is not an SSF chart, and with no id the settle has nothing to write the tag onto. The
   renderer now asks the slide (`unnamed-insert.ts`: the shapes it gained since the draw, and
-  whether any carries `POWERCHART_CONFIG`) and records only a clear "none does"
-  (`takeUnnamedUntaggedInsert`); the pane's Insert and the batch insert then say the chart "would
-  not save its settings" exactly as they do for a target marked `lost`. A listing or tag read the
-  host will not answer claims nothing. Module state, not a field, because `null` has nowhere to
-  carry it; reset by every Insert.
+  whether any carries `POWERCHART_CONFIG`) and records a three-valued verdict
+  (`takeUnnamedUntaggedInsert`): `untagged` for a clear "none does", `tagged`, and `unknown` when the
+  tag read itself would not answer (it threw: the new shapes have no `tags`, `tagsUndefinedOn` >= 2 in
+  the fake). `untagged` makes the pane's Insert and the batch insert say the chart "would not save its
+  settings" exactly as they do for a target marked `lost`; `unknown` says, in red, that PowerPoint
+  "would not confirm its settings were saved" and to Undo and insert again if the pane cannot reopen it
+  (a per-chart clause, singular and plural, in the batch). `unknown` was once folded into `tagged`,
+  which printed "Done." over a chart that carried no config. Module state, not a field, because `null`
+  has nowhere to carry it; reset by every Insert.
 - **A stored config is sized before it is built.** `assertBuildable` (in
   `scene-limit.ts`) asks an estimator about a config read out of a deck before
   `buildChart`, at every site that builds one (`buildStoredScene`: frame-origin,

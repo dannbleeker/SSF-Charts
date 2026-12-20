@@ -9,7 +9,8 @@
  *
  * So the slide is asked: the shapes it holds now that it did not hold before the draw (the listing
  * `draw-debris.ts` takes), and whether any of them carries the config tag. Only a clear "none does"
- * is recorded as untagged; a listing or a tag read the host would not answer claims nothing.
+ * is recorded as untagged; a listing or a tag read the host would not answer is recorded as unknown,
+ * which the pane words as "could not confirm", not as "Done." and not as "cannot re-open".
  */
 import { trace } from "../core/trace";
 import { CHART_TAG } from "./chart-tags";
@@ -67,5 +68,5 @@ export async function explainUnnamedInsert(o: {
     wouldHaveNeededSettle,
   });
   const carries = wouldHaveNeededSettle && slideId && before ? await newShapesCarryConfig(slideId, before) : undefined;
-  noteUnnamedInsert(carries === false);
+  noteUnnamedInsert(!wouldHaveNeededSettle || carries ? "tagged" : carries === undefined ? "unknown" : "untagged");
 }

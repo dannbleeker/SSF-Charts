@@ -41,6 +41,11 @@ interface BatchOutcome {
    */
   uneditable: number;
   /**
+   * Of the landed charts, the ones with no id whose tag the slide would not confirm either way: on the
+   * slide, and possibly not SSF charts. Counted in `landed` too.
+   */
+  unconfirmed?: number;
+  /**
    * Of the landed charts, the ones whose list of shapes PowerPoint would not save: editable, but an
    * Update of one leaves its old shapes beside the new chart. Counted in `landed` too.
    */
@@ -140,11 +145,13 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       out.landed++;
       // Drawn, and not an SSF chart: the single insert says so in red, and this
       // counted it as landed and said nothing. See `batchClauses`.
+      // Read once, whatever the branch: a null insert leaves a verdict that the next chart must not inherit.
+      const unnamed = inserted ? "tagged" : takeUnnamedUntaggedInsert();
       // Checked first: a chart with no marks has no shape to carry a config, and PowerPoint is not to blame.
       if (estimateOfficeShapes(scene) === 0 && !pic.png) {
         out.empty = (out.empty ?? 0) + 1;
-        takeUnnamedUntaggedInsert();
-      } else if (inserted?.lost || (!inserted && takeUnnamedUntaggedInsert())) out.uneditable++;
+      } else if (inserted?.lost || unnamed === "untagged") out.uneditable++;
+      else if (unnamed === "unknown") out.unconfirmed = (out.unconfirmed ?? 0) + 1;
       else if (inserted?.partsUnlisted) out.unlisted = (out.unlisted ?? 0) + 1;
       else if (inserted?.looseShapes) out.loose = (out.loose ?? 0) + 1;
       if (!slideId) out.crowded++;
@@ -171,6 +178,10 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
  * pane, and a list of fifty identical host errors is not more informative than
  * three and a count — the trace carries every one.
  */
+/** The batch clause for exactly one such chart; the plural form takes a count. */
+const UNCONFIRMED_ONE =
+  "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.";
+
 export function batchClauses(r: BatchOutcome, total: number): { base: string; setback: string } {
   const setbacks: string[] = [];
   if (!total) setbacks.push(t("The JSON box holds an empty list."));
@@ -199,6 +210,15 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
         "{n} chart(s) went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.",
         { n: r.uneditable },
       ),
+    );
+  if (r.unconfirmed)
+    setbacks.push(
+      r.unconfirmed === 1
+        ? t(UNCONFIRMED_ONE)
+        : t(
+            "{n} charts went in, but PowerPoint would not confirm their settings were saved — if the pane can't reopen them, Undo (Ctrl+Z) and insert them again.",
+            { n: r.unconfirmed },
+          ),
     );
   if (r.unlisted)
     setbacks.push(

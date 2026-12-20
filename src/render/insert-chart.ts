@@ -39,7 +39,7 @@ export async function insertSceneIntoSlide(
   onPhase?: (phase: InsertPhase, detail?: string) => void,
 ): Promise<EditTarget | null> {
   assertDrawable(scene);
-  noteUnnamedInsert(false);
+  noteUnnamedInsert("tagged");
   try {
     return await traceAbout(drawKey(), () => insertSceneIntoSlideInner(scene, opts, onPhase));
   } catch (err) {

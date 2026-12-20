@@ -98,7 +98,7 @@ export {
   wreckageOf,
   takeUnnamedUntaggedInsert,
 } from "./run-state";
-export type { UpdateWreckage } from "./run-state";
+export type { UpdateWreckage, UnnamedInsertVerdict } from "./run-state";
 export {
   _setBatchTimeoutForTest,
   _setSelectionTimeoutForTest,

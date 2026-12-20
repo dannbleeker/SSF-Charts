@@ -396,16 +396,27 @@ export function wreckageOf(err: unknown): UpdateWreckage | undefined {
  * way `slidesWithALostChart` says its fact: one pane, one host, one operation at a time, read once
  * by the caller straight after the insert returns and reset by the next insert.
  */
-let unnamedAndUntagged = false;
+let unnamedVerdict: UnnamedInsertVerdict = "tagged";
+
+/**
+ * What the slide said about a chart an Insert returned no target for.
+ * - `untagged`: the slide was read and none of the new shapes carries the config.
+ * - `unknown`: the slide was asked and would not answer (a tag read that threw); nothing is known either way.
+ * - `tagged`: nothing to report (the config landed, or there was no config to land).
+ */
+export type UnnamedInsertVerdict = "untagged" | "unknown" | "tagged";
 
 /** Record what the Insert now ending could say about a chart it returned no target for. */
-export function noteUnnamedInsert(untagged: boolean): void {
-  unnamedAndUntagged = untagged;
+export function noteUnnamedInsert(verdict: UnnamedInsertVerdict): void {
+  unnamedVerdict = verdict;
 }
 
-/** Whether the Insert that just returned `null` left a chart on the slide that carries no config. Reads once. */
-export function takeUnnamedUntaggedInsert(): boolean {
-  const was = unnamedAndUntagged;
-  unnamedAndUntagged = false;
+/**
+ * The verdict on the Insert that just returned `null`, read once. The name is older than the third
+ * value: callers compare it with `=== "untagged"` and say `"unknown"` apart.
+ */
+export function takeUnnamedUntaggedInsert(): UnnamedInsertVerdict {
+  const was = unnamedVerdict;
+  unnamedVerdict = "tagged";
   return was;
 }

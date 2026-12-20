@@ -29,6 +29,7 @@ import {
   wantsAutoPicture,
   takeUnnamedUntaggedInsert,
 } from "../render/powerpoint";
+import type { UnnamedInsertVerdict } from "../render/powerpoint";
 import { createGuard, keepDisabled, phaseNote } from "./action-guard";
 import { applyTypeFilter, renderGallery, applyConfig } from "./apply-config";
 import { setAutoUpdatePush, wireAutoUpdateToggle } from "./auto-update";
@@ -374,7 +375,7 @@ async function runInsert(asNew: boolean, updating = false) {
     inserted,
     warn,
     at,
-    !inserted && takeUnnamedUntaggedInsert(),
+    inserted ? "tagged" : takeUnnamedUntaggedInsert(),
     sceneShapes === 0 && !png,
   );
   /**
@@ -410,18 +411,24 @@ function insertOutcome(
   inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>,
   warn: string | undefined,
   at: Placed,
-  unnamedAndUntagged: boolean,
+  unnamed: UnnamedInsertVerdict,
   drewNothing: boolean,
 ): { text: string; status: "ok" | "err" } | undefined {
   // First: a chart with no marks has no shape to carry a config, and blaming PowerPoint for that is wrong.
   if (drewNothing) return { text: "Nothing was drawn — the chart has no values to draw.", status: "err" };
   // No id was read back, and no config either: on the slide and not an SSF chart, which a target
   // would have said by `lost`. A chart that is tagged and merely unnamed has nothing to report.
-  if (inserted?.lost === "no-config" || unnamedAndUntagged)
+  if (inserted?.lost === "no-config" || unnamed === "untagged")
     return {
       text:
         "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open " +
         "this one. Insert it again if you need to keep editing it.",
+      status: "err",
+    };
+  // No id, and the slide would not say whether the config landed: not "Done.", and not a claim it is lost.
+  if (unnamed === "unknown")
+    return {
+      text: "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.",
       status: "err",
     };
   if (inserted?.partsUnlisted)
