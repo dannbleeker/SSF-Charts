@@ -321,6 +321,8 @@ async function runSameScale(scope: "deck" | "selection") {
   const stalled: string[] = [];
   /** The wreckage of each stalled redraw, in step with `stalled`: what its delete took is what the note says of it. */
   const stalledWreck: (UpdateWreckage | undefined)[] = [];
+  /** Every failed redraw's wreckage, a Stopped one included: the throw path counts what each delete took, whoever's decision ended the chart. */
+  const allWreck: UpdateWreckage[] = [];
   /**
    * What each stalled redraw destroyed before it gave up.
    *
@@ -351,6 +353,7 @@ async function runSameScale(scope: "deck" | "selection") {
       (item, err) => {
         const w = wreckageOf(err);
         if (w) destroyed.push(item.target);
+        if (w) allWreck.push(w);
         if (w?.strayIds.length || w?.unidentified) wreckage.push(w);
         // A chart the USER stopped is not a chart the host refused. Its debris is
         // still swept below — stopping mid-batch leaves the same partial chart a
@@ -370,8 +373,7 @@ async function runSameScale(scope: "deck" | "selection") {
     // words its own (`guard`), and the sweep that follows (in the `finally`) adds what it could not clear.
     thrown = err;
     // Worded from what each delete took (`failedChartsSentences`): a host that ignored it left the old chart on the slide.
-    if (destroyed.length && !isStopped(err))
-      for (const said of failedChartsSentences(stalledWreck.filter((w) => w))) addToError(err, said);
+    if (destroyed.length && !isStopped(err)) for (const said of failedChartsSentences(allWreck)) addToError(err, said);
     throw err;
   } finally {
     // Sweep AFTER the batch, never from inside the callback. `onFailed` fires
