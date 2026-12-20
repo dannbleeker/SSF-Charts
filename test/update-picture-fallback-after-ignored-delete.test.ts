@@ -77,6 +77,7 @@ describe("the picture fallback of an Update on a host that ignores deletes", () 
 
   it("speaks at every point the redraw can stall at, wherever the old chart or half-drawn shapes stay", async () => {
     let fellBack = 0;
+    let ungrouped = 0;
     const silent: string[] = [];
     for (let at = 4; at <= 22; at++) {
       const r = await run(() => failSyncsOn.add(trips.syncs + at));
@@ -85,17 +86,22 @@ describe("the picture fallback of an Update on a host that ignores deletes", () 
       if (picture && r.loose) fellBack++;
       const owes = r.oldStays ? SAYS : null; // the old chart is still there
       const owesRemains = picture && r.loose ? /partly drawn chart remains on the slide/ : null; // half-drawn shapes too
+      // The redraw finished and the grouping stage failed: the new chart's own shapes sit loose, and each is said once.
+      const said = Number(/(\d+) shapes could not be grouped with the chart/.exec(r.text)?.[1] ?? 0);
+      if (!picture && r.loose) ungrouped++;
       if (
         (owes && !owes.test(r.text)) ||
         (owesRemains && !owesRemains.test(r.text)) ||
+        (!picture && said !== r.loose) ||
         /redrawn from scratch/.test(r.text)
       )
-        silent.push(`failSync+${at}: "${r.text}"`);
+        silent.push(`failSync+${at}: ${r.loose} loose, "${r.text}"`);
     }
     expect(
       fellBack,
       "precondition: some stall point falls back to a picture with half-drawn shapes left",
     ).toBeGreaterThan(0);
+    expect(ungrouped, "precondition: some stall point fails the grouping after a finished draw").toBeGreaterThan(0);
     expect(silent).toEqual([]);
   }, 300000);
 });

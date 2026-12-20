@@ -535,6 +535,11 @@ function queueAddGroup(
   }
 }
 
+/** How many of a chart's shapes sit loose beside its tag target when no group holds them (the anchor is not one). */
+function shapesBesideTheAnchor(it: Grouping): number {
+  return Math.max(0, it.created.length - 1);
+}
+
 /**
  * Group each chart's shapes, and make the group (or, where the host would not
  * group, the best handle left) its tag target. Grouping is PowerPointApi 1.8+;
@@ -597,10 +602,14 @@ async function groupChartShapes(
           // string already in hand.
           slide: slideKeyFor(it.opts, it.getSlide),
         });
+        run.loose.set(i, shapesBesideTheAnchor(it));
         continue;
       }
       const queued = queueAddGroup(it, choice, i);
-      if (!queued) continue;
+      if (!queued) {
+        run.loose.set(i, shapesBesideTheAnchor(it));
+        continue;
+      }
       const { group, members } = queued;
       group.name = GROUP_NAME;
       // Accessible alt text on the group, queued in this same grouping sync so
@@ -647,6 +656,9 @@ async function groupChartShapes(
     }
   } catch {
     /* grouping failed — shapes stay ungrouped, charts are already on the slide */
+    // The sync that commits the groups failed: none of the charts queued for it grouped, so each one's shapes sit
+    // loose, and the note has to say so (the group that would have held them is gone, so no subset count stands).
+    for (const i of grouped) run.loose.set(i, shapesBesideTheAnchor(items[i]));
     // RE-RESOLVED by id off a slide handle taken now, which is the same trick
     // the grouping loop above uses and the one this recovery forgot.
     //
@@ -1032,9 +1044,9 @@ export async function groupAndTagAll(
     target: targetRef(tagTargets[i]),
     partIds: partsJson[i] ? (JSON.parse(partsJson[i]!) as string[]) : undefined,
     grouped: grouped.has(i),
-    // How many of the chart's shapes the group left outside it. Only for a chart that IS grouped: one whose
-    // grouping then failed is ungrouped as a whole and says so by its parts list.
-    ...(grouped.has(i) && loose.get(i) ? { loose: loose.get(i) } : {}),
+    // How many of the chart's shapes no group holds: those a subset group left outside it, or, for a chart whose
+    // addGroup or grouping sync failed, all but its anchor. Not set for a chart grouping was never tried on.
+    ...(loose.get(i) ? { loose: loose.get(i) } : {}),
     tagged: taggedOk.has(i),
     // Carried out so the settle can reach a chart whose tag was refused. Only
     // ever set where the host took the binding; see `bindTagTarget`.
