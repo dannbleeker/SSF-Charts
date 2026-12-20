@@ -51,9 +51,16 @@ describe("the free-placeholder read caps the placeholders whose text it asks for
       textFrame: {
         textRange: {
           text,
+          length: text.length,
           load(p: string) {
-            if (p === "text") bytes += text.length;
+            if (/(^|,)text($|,)/.test(p)) bytes += text.length;
           },
+          getSubstring: (from: number, count: number) => ({
+            load(p: string) {
+              if (/(^|,)text($|,)/.test(p)) bytes += Math.min(count, text.length - from);
+            },
+            text: text.substr(from, count),
+          }),
         },
       },
     }));

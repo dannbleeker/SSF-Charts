@@ -1702,6 +1702,17 @@ export function makeShape(
         font: {} as Record<string, unknown>,
         paragraphFormat: {} as Record<string, unknown>,
         load(_props?: string) {},
+        /** `TextRange.length` (PowerPointApi 1.4): the character count of the whole text. */
+        get length(): number {
+          return (shape.text ?? "").length;
+        },
+        /**
+         * `TextRange.getSubstring(start, length)` (PowerPointApi 1.4): a range over `count` characters from
+         * `start`; a host sends only that part when its `text` is loaded.
+         */
+        getSubstring(start: number, count: number) {
+          return { text: (shape.text ?? "").substr(start, count), load(_props?: string) {} };
+        },
         get text(): string | undefined {
           return shape.text;
         },
@@ -1710,7 +1721,13 @@ export function makeShape(
         },
       },
     } as Record<string, unknown> & {
-      textRange: { font: Record<string, unknown>; paragraphFormat: Record<string, unknown>; text?: string };
+      textRange: {
+        font: Record<string, unknown>;
+        paragraphFormat: Record<string, unknown>;
+        text?: string;
+        length: number;
+        getSubstring(start: number, count: number): { text: string; load(props?: string): void };
+      };
     },
     grouped: undefined as unknown[] | undefined,
     // PowerPointApi 1.8's `Shape.group` — present only on an actual group, and

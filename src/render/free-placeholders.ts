@@ -35,6 +35,13 @@ const EMPTY_CONTAINED = new Set(["", "unsupported"]);
  */
 export const MAX_BODY_TEXT_READS = 64;
 
+/**
+ * How much of a placeholder's text is ever transferred: its first this many characters, and its length. A
+ * placeholder is free only when its whole text is blank, so longer text is "not free" without being read (a body
+ * placeholder can hold 32 MiB and a host sends the whole string for `textRange.text`: 64 of them, 2 GiB).
+ */
+export const FREE_TEXT_PROBE = 256;
+
 const lower = (v: unknown): string => String(v ?? "").toLowerCase();
 
 /**
@@ -59,15 +66,19 @@ export async function emptyBodyPlaceholders(
       .filter((_, i) => BODY_TYPE.test(lower(formats[i].type)) && EMPTY_CONTAINED.has(lower(formats[i].containedType)))
       .slice(0, MAX_BODY_TEXT_READS);
     if (!bodies.length) return none;
-    const ranges = bodies.map((s) => {
+    const heads = bodies.map((s) => {
       const range = s.textFrame.textRange;
-      range.load("text");
-      return range;
+      range.load("length");
+      const head = range.getSubstring(0, FREE_TEXT_PROBE);
+      head.load("text");
+      return { range, head };
     });
     await context.sync();
     const free = new Map<PowerPoint.Shape, "content" | "body">();
     bodies.forEach((s, i) => {
-      if (typeof ranges[i].text !== "string" || ranges[i].text.trim() !== "") return;
+      const { range, head } = heads[i];
+      // Free only when the whole text fits the probe and is blank; longer text is "not free" unread.
+      if (typeof head.text !== "string" || head.text.trim() !== "" || !(range.length <= FREE_TEXT_PROBE)) return;
       free.set(s, /content/.test(lower(formats[candidates.indexOf(s)].type)) ? "content" : "body");
     });
     return free;
