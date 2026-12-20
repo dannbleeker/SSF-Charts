@@ -26,6 +26,10 @@
  * held stay within the same cap as the cells read: a window read blind before the box was known is
  * cut at the box's far edges, and nothing is held past them.
  * A selection whose data starts at the corner is read as it was, and so is a host that cannot say.
+ * The used range counts HIDDEN cells, so its start is only a hint: a stray cell in a hidden column or
+ * row makes the box begin where nothing shows. A window that has reached the box's start and still
+ * holds nothing visible keeps growing toward the box's far edge (`wanted`), and `Reading.past` says
+ * when it ended with used cells still unread, so a chart that came out empty is reported as a stop.
  *
  * Where the cap, or the length of
  * the hidden run, stops the reading short of what the chart could hold, that is reported as such.
@@ -91,6 +95,8 @@ export interface Reading {
   stopped: boolean;
   /** Cells asked for, summed over everything read (each asked for as values, number format and text). */
   cells: number;
+  /** True when the used range says cells lie past the window's far edge: what was read is not all there is. */
+  past?: boolean;
 }
 
 interface Size {
@@ -396,8 +402,15 @@ function wanted(st: State): { r: number; c: number } {
   if (!st.blank) return { r: st.rowNeed + edge.rows, c: st.colNeed + edge.cols };
   // A window with nothing in it says nothing about where the data starts: where the data's box says it
   // starts, or else ask for as much again.
-  if (st.box) return { r: st.rowNeed + st.box.r0, c: st.colNeed + st.box.c0 };
   const [keptRows, keptCols] = [edge.shownRows, edge.shownCols];
+  if (st.box) {
+    const [r, c] = [st.rowNeed + st.box.r0, st.colNeed + st.box.c0];
+    // The window has gone as far as the box's start and still shows nothing visible: the used range
+    // counts HIDDEN cells, so a stray one (in a hidden column, or a hidden row) made the box start where
+    // nothing shows. Keep going toward the box's far edge, as a window with no box does.
+    const short = (kept: number, need: number, wr: number, end: number) => kept < need && wr < end;
+    if (short(keptRows, r, st.wr, st.box.r1) || short(keptCols, c, st.wc, st.box.c1)) return { r, c };
+  }
   return {
     r: Math.max(keptRows * 2, keptRows + st.rowNeed),
     c: Math.max(keptCols * 2, keptCols + st.colNeed),
@@ -549,7 +562,8 @@ export async function readSized(
     if (!(await readTo(st, nr, nc))) return null;
     ({ r: needR, c: needC } = wanted(st));
   }
-  return { grids: view(st.cells ?? { values: [] }, st, st.wr, st.wc), stopped, cells: st.requested };
+  const past = !!st.box && (st.wr < st.box.r1 || st.wc < st.box.c1);
+  return { grids: view(st.cells ?? { values: [] }, st, st.wr, st.wc), stopped, cells: st.requested, past };
 }
 
 /** The window's cells with the visibility of the rows and columns it covers. */

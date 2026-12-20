@@ -38,6 +38,8 @@ interface SelectedRange {
   clip?: { rows: number; cols: number; readRows: number; readCols: number; used?: boolean };
   /** True when the hidden or blank cells ahead of the data stopped the reading short of what a chart holds. */
   stopped?: boolean;
+  /** True when the used range says cells lie past the window that was read (see `Reading.past`). */
+  past?: boolean;
 }
 
 function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, transpose: boolean): ChartConfig {
@@ -76,6 +78,14 @@ function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, 
   // A single cell, a blank range, a header row on its own: a config with no categories or no
   // series is not a chart, and "Generated" over it sent an empty one to the clipboard.
   if (!data.categories.length || !data.series.length) {
+    // The used range holds cells past the window that was read, and the part read held no chart: that is
+    // not "nothing to chart", it is a window that ended before the data did (a stray cell far above a
+    // table makes the window start there and stop a chart's size below it).
+    if (sel.past) {
+      throw new Error(
+        `Stopped reading early: what was read of ${sel.address} holds nothing to chart, and there are more cells past it than were read in one go. Select just the cells that hold the data.`,
+      );
+    }
     throw new Error(
       `There is nothing to chart in ${sel.address} — select a header row (the categories) with at least one row of numbers under it.`,
     );
@@ -186,6 +196,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     hiddenKnown: modern,
     clip,
     stopped: reading.stopped,
+    past: reading.past,
   };
 }
 
