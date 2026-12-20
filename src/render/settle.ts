@@ -356,10 +356,20 @@ async function readNameCandidate(
   }
 }
 
+/** More groups named `PowerChart` than this and the several-candidates look does not run at all: that is a slide of something else. */
+const MAX_NAMED_TO_LOOK_AT = 24;
+/** At most this many of them, those in the chart's box, have their config value loaded: a value can be 32 MiB. */
+const MAX_VALUE_LOADS = 4;
+
 /**
  * With several groups named `PowerChart` on the slide and no id, the settle cannot choose one to WRITE onto. It can still see that
  * one of them already carries exactly this config in the box this chart was drawn at: that is the chart, tagged, and nothing is lost.
  * Another chart redrawn in the same run is the usual neighbour, and its group holds ITS config, not this one.
+ *
+ * Two syncs whatever the number of charts, never one per chart. The first loads only the four numbers of every named group, which
+ * is a few bytes each, and the box test discards the neighbours; the second loads the config VALUE, which can be 32 MiB, of the few
+ * left (`MAX_VALUE_LOADS`). This used to read each group's value before its geometry, one sync apiece: 12 charts on a slide cost 78
+ * syncs, and 400 groups named `PowerChart` 402 syncs and 1.68 GB asked for. Above `MAX_NAMED_TO_LOOK_AT` it does not look.
  */
 async function anyHoldsOwnConfig(
   context: PowerPoint.RequestContext,
@@ -368,14 +378,34 @@ async function anyHoldsOwnConfig(
   box: ChartBox,
   slideId: string,
 ): Promise<boolean> {
-  for (const sh of named) {
-    const read = await readNameCandidate(context, sh, tagData, box, slideId);
-    if (read.ownConfig && read.frameMatches) {
-      trace("group", "one of several charts found by name already carries this chart's config", { slideId });
-      return true;
-    }
+  if (named.length > MAX_NAMED_TO_LOOK_AT) {
+    trace("group", "too many charts found by name to look for this one's config", { slideId, named: named.length });
+    return false;
   }
-  return false;
+  try {
+    for (const sh of named) sh.load("left,top,width,height");
+    await boundedSync(context, "measuring the charts found by name");
+    const got = (sh: PowerPoint.Shape, k: "left" | "top" | "width" | "height") =>
+      loadedValue(() => (sh as unknown as ChartBox)[k]);
+    const here = named
+      .filter((sh) =>
+        boxMatchesFrame(
+          { left: got(sh, "left"), top: got(sh, "top"), width: got(sh, "width"), height: got(sh, "height") },
+          box,
+        ),
+      )
+      .slice(0, MAX_VALUE_LOADS);
+    if (!here.length) return false;
+    const tags = here.map((sh) => sh.tags.getItemOrNullObject(CHART_TAG));
+    for (const t of tags) t.load("value");
+    await boundedSync(context, "checking which chart found by name already carries this config");
+    const own = tags.some((t) => !loadedValue(() => t.isNullObject) && loadedValue(() => t.value) === tagData);
+    if (own) trace("group", "one of several charts found by name already carries this chart's config", { slideId });
+    return own;
+  } catch (err) {
+    trace("group", "could not read the charts found by name", { slideId, error: errorText(err) });
+    return false;
+  }
 }
 
 async function settleByCollectionRead(
