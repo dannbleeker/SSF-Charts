@@ -1252,7 +1252,9 @@ async function redrawChart(
     // The redrawn chart's place in the stack comes from these and from nothing else: the raw
     // list is deck content, and a forged one naming a user's bottom shape (which the owner
     // check leaves alive) would otherwise slot the chart under every shape the user owns.
-    const deletedIds = [it.target.shapeId, ...confirmedAt(parts, listedParts).map((k) => partIds[k])];
+    // Each id once. The list is deck content, and one repeating an id the chart owns would inflate the number of shapes
+    // the delete was asked for, so a host that ignored it read as having taken part ("partial") rather than none.
+    const deletedIds = [...new Set([it.target.shapeId, ...confirmedAt(parts, listedParts).map((k) => partIds[k])])];
     const removed = 1 + sibling.length;
     // Asked behind the deletes and so answered by THEIR sync (no sync added): which of the shapes just deleted are still
     // there? `delete()` on a host that ignores it does not throw, and a Stop or a stall can come before the first batch
