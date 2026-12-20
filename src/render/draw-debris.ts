@@ -174,6 +174,58 @@ export function countListedIds(shapes: PowerPoint.ShapeCollection | undefined, i
   return listedAmong(shapes, ids)?.length;
 }
 
+/** Ask for the slide's top-level shape count on the NEXT sync, in the order of the commands queued so far; `undefined` when it cannot be queued. */
+export function queueSlideShapeCount(getSlide: SlideThunk): { value: number } | undefined {
+  try {
+    return getSlide().shapes.getCount();
+  } catch {
+    return undefined;
+  }
+}
+
+/** A queued count's number once its sync has run, or `undefined` when the host did not answer it. */
+export function shapeCountOf(count: { value: number } | undefined): number | undefined {
+  const n = count ? loadedValue(() => count.value) : undefined;
+  return typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+/**
+ * How many of the `ids` a delete was queued for are STILL on the slide, judged by the slide's listing taken behind the
+ * delete and by the slide's shape count taken before it and behind it.
+ *
+ * A host that ignores `delete()` throws nothing, and a listing that answers is not a listing that is true: it can be
+ * short (a count of 24 and 3 shapes listed), empty, hollow (an id that did not read), or list every shape under ids
+ * that match nothing we hold. Each of those reads "nothing of ours is left" over shapes that all stayed. So the listing
+ * decides only when it is COMPLETE (every id read, as many items as the count behind the delete says); the counts
+ * decide otherwise, and when both answer the larger of the two stands: a shape is counted gone only when nothing
+ * contradicts it. `before` less `after` is how many left the slide, whatever ids it listed them under.
+ *
+ * With no count to check a listing against, the listing stands as it always did (a host without `getCount`); a listing the
+ * after-count contradicts, with no before-count to say how many went, vouches for none of them.
+ */
+export function idsStillOnSlide(
+  listing: PowerPoint.ShapeCollection | undefined,
+  ids: string[],
+  counts: { before: number | undefined; after: number | undefined },
+): number {
+  const items = listing ? loadedItems(listing) : undefined;
+  const readIds = items?.map((s) => loadedValue(() => s.id));
+  const wellFormed = !!readIds && readIds.every((id) => typeof id === "string" && !!id);
+  const complete = wellFormed && (counts.after === undefined || items!.length === counts.after);
+  const byListing = complete ? countListedIds(listing, ids) : undefined;
+  const { before, after } = counts;
+  const byCounts =
+    before !== undefined && after !== undefined
+      ? Math.min(ids.length, Math.max(0, ids.length - (before - after)))
+      : undefined;
+  if (byListing === undefined && byCounts === undefined) {
+    // A listing the count contradicts, and no second count to say how many went: none is vouched for.
+    if (items && counts.after !== undefined && items.length !== counts.after) return ids.length;
+    return countListedIds(listing, ids) ?? 0;
+  }
+  return Math.max(byListing ?? 0, byCounts ?? 0);
+}
+
 /** Which of `ids` a collection queued by `queueSlideShapeIds` lists, or `undefined` when the host did not answer for it. */
 export function listedAmong(shapes: PowerPoint.ShapeCollection | undefined, ids: string[]): string[] | undefined {
   const items = shapes ? loadedItems(shapes) : undefined;

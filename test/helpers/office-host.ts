@@ -2591,18 +2591,27 @@ export function makeSlide(id: string) {
         // signals saying zero is the whole point: one of them telling the truth
         // is the case `slideShapeList` already survives.
         if (slideReadsEmptyNow()) return { value: 0 };
-        const live = created.filter((s) => !s.deleted).length;
         // THE HOST LAGGING ITS OWN COMMIT — see `faults.shapeCountLag`. Round 084
         // reported four slides growing by 23 shapes each while the deck they
         // belonged to ended holding one grouped chart apiece; every count was
         // taken 1.3s after an `addGroup` that had already synced, and answered
         // as though the group were not there. One read of this number is not a
         // measurement, and the fake could not say so until now.
+        let lag = 0;
         if (faults.shapeCountLag > 0) {
           faults.shapeCountLag--;
-          return { value: live + faults.shapeCountLagBy };
+          lag = faults.shapeCountLagBy;
         }
-        return { value: live };
+        // A ClientResult, answered where the call stands in the batch: a delete queued before it has landed when it
+        // is read, one queued after has not (the sweep asks before and after its deletes). Before the sync it holds
+        // the count as of the call, which no real host lets a caller read.
+        // Only the shapes it counted can leave it: one added later in the batch is not in it.
+        const counted = created.filter((s) => !s.deleted);
+        const result = { value: counted.length + lag };
+        pendingEffects.push(() => {
+          result.value = counted.filter((s) => !s.deleted).length + lag;
+        });
+        return result;
       },
       /**
        * `ShapeCollection.getItemAt(index)` — the API surface the fake was

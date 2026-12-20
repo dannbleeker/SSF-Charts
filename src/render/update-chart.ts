@@ -40,7 +40,16 @@ import {
   shapesKeptOnTheSlide,
   unlistedOldShapes,
 } from "./parts-list-kept";
-import { countListedIds, identifyDrawDebris, listedAmong, queueSlideShapeIds, readSlideShapeIds } from "./draw-debris";
+import {
+  countListedIds,
+  identifyDrawDebris,
+  idsStillOnSlide,
+  listedAmong,
+  queueSlideShapeCount,
+  queueSlideShapeIds,
+  readSlideShapeIds,
+  shapeCountOf,
+} from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { settleUntaggedCharts } from "./settle";
 import { ZOrderPlan } from "./z-order";
@@ -509,6 +518,8 @@ export async function deleteShapesById(slideId: string, ids: string[]): Promise<
       }
       const shapes = ids.map((id) => slide.shapes.getItemOrNullObject(id));
       for (const s of shapes) queueNullCheck(s);
+      // How many shapes the slide holds before any delete, in the sync that resolves them: see `idsStillOnSlide`.
+      const countBefore = queueSlideShapeCount(() => slide);
       await context.sync();
       let gone = 0;
       let unresolved = 0;
@@ -528,12 +539,17 @@ export async function deleteShapesById(slideId: string, ids: string[]): Promise<
         queuedIds.push(ids[k]);
         gone++;
       }
-      // The slide's own listing, queued behind the deletes so the same sync answers it: `delete()` on a host that
-      // ignores it does not throw, and a count taken at the call said "gone" over shapes still on the slide (the
-      // caller then said nothing). Only a listing that answered can take shapes back off the count.
+      // The slide's own listing and shape count, queued behind the deletes so the same sync answers them: `delete()`
+      // on a host that ignores it does not throw, and a count taken at the call said "gone" over shapes still on the
+      // slide (the caller then said nothing). A listing that answers is not a listing that is true (short, empty, hollow
+      // or under ids we hold nothing for), so it is checked against the counts: see `idsStillOnSlide`.
       const after = queueSlideShapeIds(() => slide);
+      const countAfter = queueSlideShapeCount(() => slide);
       await context.sync();
-      const stayed = countListedIds(after, queuedIds) ?? 0;
+      const stayed = idsStillOnSlide(after, queuedIds, {
+        before: shapeCountOf(countBefore),
+        after: shapeCountOf(countAfter),
+      });
       if (stayed)
         trace("insert", "the host ignored the delete of wreckage", { slideId, asked: queuedIds.length, stayed });
       gone -= stayed;
