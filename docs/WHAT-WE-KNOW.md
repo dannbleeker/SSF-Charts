@@ -413,6 +413,13 @@ we did not write can carry any tag. The guards, in the order they act
   set would have to come from a read that is itself short on this host and costs a sync on every edit. Still a
   heuristic: a bystander the size of the chart that sits where it was drawn would match, and for a scene with no ink
   box so would anything inside the frame of that size, and with two groups named `PowerChart` on the slide the settle does not choose between them.
+  A candidate that already carries a config is refused (it is somebody else's, I1) EXCEPT when that config is byte-for-byte the one being
+  written and its box is the draw's (`ownConfig`): that is the chart's own group, whose tag landed while the id/left/top read-back was
+  refused (`refuseIdLeftTopLoads` 2), so it is settled with no second write. Refusing it reported `lost: "no-config"`, and the pane said
+  "no longer editable ... Undo" over a chart that was fine (Update; Same Scale: "N chart(s) were rescaled, but PowerPoint would not save their
+  settings"). With several groups named `PowerChart` (two charts redrawn on one slide) the settle still writes onto none of them, but one
+  that holds exactly this config in this box settles the chart (`anyHoldsOwnConfig`). The by-id writes need no such rule: they write the
+  caller's own shape again, which is harmless (`test/settle-name-match-already-carrying-its-own-config.test.ts`).
 - **An Update that KEPT part of the old chart says how many, from what it was asked, not from what a read showed.**
   A listed part of an ungrouped chart is deleted only on proof (owner tag, engine-style name), and a read that comes back
   short or hollow withholds the proof (`hollowNameReads`: 133 shapes for a 67-shape chart; `readsMissingFirst`: 39

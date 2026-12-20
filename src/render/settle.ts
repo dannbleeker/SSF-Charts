@@ -173,7 +173,9 @@ async function settleAndTagChart(slideId: string, tagData: string, shapeId?: str
  * it reports a repair and hands the user a chart that opens as a different one.
  *
  * A shape that already carries a config is by definition not the shape that
- * lost one. `undefined` means the host would not say, and that is refused too:
+ * lost one, with ONE exception: a config equal to the very one being written (`ownConfig`), in the
+ * box it was drawn at, is this chart's own group — its tag landed while the host would not read its
+ * id back — and it is settled without a write. `undefined` means the host would not say, and that is refused too:
  * an ungrouped chart carrying no config can be inserted again, while a
  * bystander carrying the WRONG config means editing one chart silently
  * rewrites another.
@@ -211,11 +213,14 @@ export function mayTakeConfig(o: {
   foundById: boolean;
   hasConfig?: boolean;
   idHeld?: boolean;
+  /** The candidate's config is exactly the one being written: this chart's own group, already tagged. */
+  ownConfig?: boolean;
   /** Only for a caller with no id: true only when the candidate's box is where the chart was drawn; absent is refused. */
   frameMatches?: boolean;
 }): boolean {
   if (o.foundById) return true;
-  return !o.idHeld && o.hasConfig === false && o.frameMatches === true;
+  // A different config is somebody else's (I1), and an unreadable one is refused.
+  return !o.idHeld && o.frameMatches === true && (o.hasConfig === false || o.ownConfig === true);
 }
 
 /**
@@ -317,6 +322,55 @@ export function boxMatchesFrame(box: Partial<ChartBox>, frame: ChartBox): boolea
   return frame.ink ? isBox(rect, frame.ink) : insideTheFrame(rect, frame);
 }
 
+/** What the settle reads off a chart it found by NAME: whether it holds a config, whether that is the one being written, and whether its box is the draw's. */
+async function readNameCandidate(
+  context: PowerPoint.RequestContext,
+  target: PowerPoint.Shape,
+  tagData: string,
+  box: ChartBox,
+  slideId: string,
+): Promise<{ hasConfig?: boolean; ownConfig?: boolean; frameMatches?: boolean }> {
+  const existing = target.tags.getItemOrNullObject(CHART_TAG);
+  existing.load("value");
+  target.load("left,top,width,height");
+  try {
+    await boundedSync(context, "checking the chart found by name is not already someone else's");
+    const hasConfig = !loadedValue(() => existing.isNullObject);
+    const got = (k: "left" | "top" | "width" | "height") => loadedValue(() => (target as unknown as ChartBox)[k]);
+    const frameMatches = boxMatchesFrame(
+      { left: got("left"), top: got("top"), width: got("width"), height: got("height") },
+      box,
+    );
+    const ownConfig = hasConfig && loadedValue(() => existing.value) === tagData;
+    return { hasConfig, ownConfig, frameMatches };
+  } catch (err) {
+    trace("group", "could not read the name-matched chart's tags", { slideId, error: errorText(err) });
+    return {};
+  }
+}
+
+/**
+ * With several groups named `PowerChart` on the slide and no id, the settle cannot choose one to WRITE onto. It can still see that
+ * one of them already carries exactly this config in the box this chart was drawn at: that is the chart, tagged, and nothing is lost.
+ * Another chart redrawn in the same run is the usual neighbour, and its group holds ITS config, not this one.
+ */
+async function anyHoldsOwnConfig(
+  context: PowerPoint.RequestContext,
+  named: PowerPoint.Shape[],
+  tagData: string,
+  box: ChartBox,
+  slideId: string,
+): Promise<boolean> {
+  for (const sh of named) {
+    const read = await readNameCandidate(context, sh, tagData, box, slideId);
+    if (read.ownConfig && read.frameMatches) {
+      trace("group", "one of several charts found by name already carries this chart's config", { slideId });
+      return true;
+    }
+  }
+  return false;
+}
+
 async function settleByCollectionRead(
   slideId: string,
   tagData: string,
@@ -356,6 +410,14 @@ async function settleByCollectionRead(
       // search cannot reach anything else.
       const named = items.filter((sh) => loadedValue(() => (sh as unknown as { name?: string }).name) === GROUP_NAME);
       const target = byId ?? (named.length === 1 ? named[0] : undefined);
+      if (
+        !target &&
+        !shapeId &&
+        box &&
+        named.length > 1 &&
+        (await anyHoldsOwnConfig(context, named, tagData, box, slideId))
+      )
+        return true;
       if (!target) {
         trace("group", "no single untagged chart to settle a tag onto", {
           slideId,
@@ -376,7 +438,9 @@ async function settleByCollectionRead(
       // the user opens that chart and gets a different one's data.
       //
       // A shape that already carries a config is by definition not the shape
-      // that lost one. Asked only on the name branch, and only after a
+      // that lost one — unless the config is exactly the one this settle is
+      // writing (`ownConfig`), in which case it IS this chart's group, tagged,
+      // and is settled with no write. Asked only on the name branch, and only after a
       // candidate exists, so the by-id path — the one that carries real charts
       // — pays nothing.
       if (!byId) {
@@ -393,26 +457,16 @@ async function settleByCollectionRead(
           trace("group", "no shape id and no frame to match a chart found by name against", { slideId });
           return false;
         }
-        const existing = target.tags.getItemOrNullObject(CHART_TAG);
-        existing.load("value");
-        target.load("left,top,width,height");
-        let hasConfig: boolean | undefined;
-        let frameMatches: boolean | undefined;
-        try {
-          await boundedSync(context, "checking the chart found by name is not already someone else's");
-          hasConfig = !loadedValue(() => existing.isNullObject);
-          const got = (k: "left" | "top" | "width" | "height") => loadedValue(() => (target as unknown as ChartBox)[k]);
-          frameMatches = boxMatchesFrame(
-            { left: got("left"), top: got("top"), width: got("width"), height: got("height") },
-            box,
-          );
-        } catch (err) {
-          trace("group", "could not read the name-matched chart's tags", { slideId, error: errorText(err) });
-          hasConfig = undefined;
-        }
-        if (!mayTakeConfig({ foundById: false, hasConfig, idHeld: Boolean(shapeId), frameMatches })) {
-          trace("group", "the chart found by name is not ours to tag", { slideId, hasConfig, frameMatches });
+        const read = await readNameCandidate(context, target, tagData, box, slideId);
+        if (!mayTakeConfig({ foundById: false, idHeld: Boolean(shapeId), ...read })) {
+          trace("group", "the chart found by name is not ours to tag", { slideId, ...read });
           return false;
+        }
+        // Already carries exactly the config this settle is writing, in the box it was drawn at: its own
+        // group, whose tag landed while the host would not read its id back. Nothing to write; it is settled.
+        if (read.ownConfig) {
+          trace("group", "the chart found by name already carries this chart's config", { slideId });
+          return true;
         }
       }
       // Only the config tag. The origin pair is deliberately not rewritten
