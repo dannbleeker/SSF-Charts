@@ -2977,7 +2977,9 @@ describe("what a stalled scenario reports about the call it gave up on", () => {
     _resetStallContextForTest();
     _setBatchTimeoutForTest(5);
     try {
-      for (let k = 1; k <= 60; k++) stallSyncOn.add(trips.syncs + k);
+      // The draw's first batch, not a count of the syncs before it: how many a scenario spends before it draws is a
+      // property of the code under test (`faults.stallNextDrawBatch`).
+      faults.stallNextDrawBatch = true;
       const r = byName(await runSelfTest("probe", "the chart is actually visible"))["the chart is actually visible"];
       stallSyncOn.clear();
       expect(r.skipped, `expected a stall, got: ${r.detail}`).toBe(true);
@@ -3019,7 +3021,7 @@ describe("what a stalled scenario reports about the call it gave up on", () => {
     setTracing(true);
     _setBatchTimeoutForTest(5);
     try {
-      for (let k = 1; k <= 60; k++) stallSyncOn.add(trips.syncs + k);
+      faults.stallNextDrawBatch = true;
       await runSelfTest("probe", "the chart is actually visible");
       stallSyncOn.clear();
       const entries = traceLog().entries;
@@ -3112,7 +3114,7 @@ describe("what a stalled scenario reports about the call it gave up on", () => {
     try {
       // The fake settles a stalled sync 40ms in, well past the 5ms deadline —
       // so the scenario gives up and is then told how it went.
-      for (let k = 1; k <= 60; k++) stallSyncOn.add(trips.syncs + k);
+      faults.stallNextDrawBatch = true;
       const r = byName(await runSelfTest("probe", "the chart is actually visible"))["the chart is actually visible"];
       stallSyncOn.clear();
       expect(r.skipped, `expected a stall, got: ${r.detail}`).toBe(true);

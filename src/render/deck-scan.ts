@@ -9,17 +9,17 @@ import { ppRun, step, syncsSoFar } from "./host-run";
 import { withTimeout } from "./host-deadline";
 import { READBACK_PAGE, READBACK_TIMEOUT_MS } from "./host-timing";
 import {
-  CHART_TAG,
   chargeChartTags,
   DECK_SCAN_CONFIG_BUDGET,
-  type ChartTags,
-  chartTagsOf,
+  configKeyOf,
+  configPresent,
   configTagValue,
+  configValueOf,
   isGroupShape,
   isPlaceholderShape,
   originOf,
   partIdsOf,
-  tagAnswered,
+  readChartTagValues,
 } from "./chart-tags";
 import { supports } from "./host-support";
 import { slideCount } from "./deck-slides";
@@ -203,28 +203,52 @@ async function chartsInsideUserGroups(
     trace("pane", "deck scan — opening groups the user made", { from, to: to - 1, groups: level.length, depth });
     const opening = `opening groups on slides ${from}-${to - 1}`;
     await step(opening, () => withTimeout(context.sync(), READBACK_TIMEOUT_MS, opening));
-    const asked: { slide: number; shape: PowerPoint.Shape; config: PowerPoint.Tag }[] = [];
+    const asked: {
+      slide: number;
+      shape: PowerPoint.Shape;
+      key: PowerPoint.Tag;
+      present?: boolean;
+      read?: boolean;
+      config?: string;
+      title?: string;
+    }[] = [];
     for (const { g, members } of opened) {
       const items = members && loadedItems(members);
       if (!items) {
         blind++;
         continue;
       }
-      for (const shape of items) {
-        const config = shape.tags.getItemOrNullObject(CHART_TAG);
-        config.load("value");
-        asked.push({ slide: g.slide, shape, config });
-      }
+      for (const shape of items) asked.push({ slide: g.slide, shape, key: configKeyOf(shape) });
     }
     const reading = `reading chart tags inside groups on slides ${from}-${to - 1}`;
     await step(reading, () => withTimeout(context.sync(), READBACK_TIMEOUT_MS, reading));
+    // KEY FIRST, as the page's own tags are: a member's text is transferred only if it carries a config and only
+    // while the budget is open. A nested chart whose text was not read is still a chart (counted, unnamed).
+    for (const a of asked) {
+      a.present = configPresent(a.key);
+      untrack(a.key);
+    }
+    const carriers = asked.filter((a) => a.present);
+    const valuing = `reading chart tag values inside groups on slides ${from}-${to - 1}`;
+    if (carriers.length && budget.left > 0)
+      await readChartTagValues(
+        carriers.map((a) => a.shape),
+        () => step(valuing, () => withTimeout(context.sync(), READBACK_TIMEOUT_MS, valuing)),
+        (i, { config }) => {
+          const text = configTagValue(config);
+          carriers[i].read = true;
+          carriers[i].config = text;
+          carriers[i].title = text ? nestedTitle(text, budget) : undefined;
+          return budget.left > 0;
+        },
+        undefined,
+        configValueOf,
+      );
     level = [];
     for (const a of asked) {
-      if (!tagAnswered(a.config)) blind++;
-      else if (configTagValue(a.config))
-        found.push({ slide: a.slide, title: nestedTitle(configTagValue(a.config)!, budget) });
+      if (a.present === undefined) blind++;
+      else if (a.present && !(a.read && !a.config)) found.push({ slide: a.slide, title: a.title });
       else if (isGroupShape(a.shape)) level.push({ slide: a.slide, shape: a.shape });
-      untrack(a.config);
       untrack(a.shape);
     }
   }
@@ -260,45 +284,77 @@ function titleOfConfig(configJson: string | undefined): string | undefined {
   }
 }
 
+/** One shape of a page, and what the two tag reads (key, then text) said of it. */
+interface Lookup {
+  slideId: string;
+  slide: number;
+  shape: PowerPoint.Shape;
+  key: PowerPoint.Tag;
+  /** Whether the config tag is there; undefined where the host would not say. */
+  present?: boolean;
+  /** Its text was transferred (the budget was open when its turn came). */
+  asked?: boolean;
+  /** The text, when it was transferred and is one a chart may carry. */
+  configJson?: string;
+}
+
 /**
- * The charts among a page's tag reads, in order, within what the scan may still keep.
- * Counts the shapes whose config tag would not answer and the charts past the budget.
+ * The charts among a page's shapes, in order, within what the scan may still keep.
+ *
+ * KEY FIRST. `present` is read from the keys already synced; the text of a shape that carries a config is
+ * transferred only while the budget is open (`readChartTagValues`), a batch per sync. A tag may hold 32 MiB, so
+ * the charge used to land after a deck of them had been transferred whole, and every later page transferred its
+ * tags after the budget had closed. A chart whose text was never asked for is counted as over budget, which is
+ * what it is, and the scan is not complete. Counts the shapes whose config tag would not answer.
  */
-function chartsOfLookups(
-  lookups: ({ slideId: string; slide: number; shape: PowerPoint.Shape } & ChartTags)[],
+async function chartsOfLookups(
+  lookups: Lookup[],
   budget: { left: number },
-): { charts: { configJson: string; target: EditTarget }[]; tagsUnread: number; overBudget: number } {
+  sync: () => Promise<void>,
+): Promise<{ charts: { configJson: string; target: EditTarget }[]; tagsUnread: number; overBudget: number }> {
   let tagsUnread = 0;
   let overBudget = 0;
-  const charts = lookups
-    .map((l): { configJson: string; target: EditTarget } | undefined => {
-      // Counted before the value is read, and for every shape rather than
-      // only the ones that turned out to be charts — the question is how much
-      // of the slide this scan could see, not how much of it was a chart.
-      if (!tagAnswered(l.config)) tagsUnread++;
-      const configJson = configTagValue(l.config);
+  const charts: { configJson: string; target: EditTarget }[] = [];
+  // Counted for every shape rather than only the ones that turned out to be charts: the question is how much of
+  // the slide this scan could see, not how much of it was a chart.
+  for (const l of lookups) {
+    l.present = configPresent(l.key);
+    if (l.present === undefined) tagsUnread++;
+    untrack(l.key);
+  }
+  const carriers = lookups.filter((l) => l.present);
+  // A closed budget has room for no chart, so nothing is asked of the host at all.
+  if (budget.left <= 0) return { charts, tagsUnread, overBudget: carriers.length };
+  const notAsked = await readChartTagValues(
+    carriers.map((l) => l.shape),
+    sync,
+    (i, { config, parts, origin }) => {
+      const l = carriers[i];
+      l.asked = true;
+      l.configJson = configTagValue(config);
       const at = targetRef(l.shape);
-      if (!configJson || !at) return undefined;
+      if (!l.configJson || !at) return true;
       // THE SCAN'S TOTAL, not the tag's: see `DECK_SCAN_CONFIG_BUDGET` and `chargeChartTags`. A chart that
       // would pass it is not held, and not forgotten either: the first that does not fit closes the budget.
-      if (!chargeChartTags(budget, configJson, l.parts)) {
+      if (!chargeChartTags(budget, l.configJson, parts)) {
         overBudget++;
-        return undefined;
+        return false;
       }
-      return {
-        configJson,
+      charts.push({
+        configJson: l.configJson,
         target: {
           slideId: l.slideId,
           shapeId: at.id,
           left: at.left,
           top: at.top,
-          origin: originOf(l.origin),
-          partIds: partIdsOf(l.parts, at.id),
+          origin: originOf(origin),
+          partIds: partIdsOf(parts, at.id),
         },
-      };
-    })
-    .filter((c) => c !== undefined);
-  return { charts, tagsUnread, overBudget };
+      });
+      return true;
+    },
+  );
+  return { charts, tagsUnread, overBudget: overBudget + notAsked };
 }
 
 /** One page of a deck-wide chart scan. See `listChartsInDeck`. */
@@ -382,7 +438,7 @@ async function readChartsPage(
 
     let unread = 0;
     let short = 0;
-    const lookups: ({ slideId: string; slide: number; shape: PowerPoint.Shape } & ChartTags)[] = [];
+    const lookups: Lookup[] = [];
     const inventory: SlideInventory[] = [];
     for (const { slide, count, index } of perSlide) {
       // A slide whose shape collection the host did not answer tells us
@@ -436,7 +492,7 @@ async function readChartsPage(
       // the scan was never complete, and deck-wide Same Scale refused with
       // "Try again" on a deck where trying again could never work.
       for (const shape of shapes)
-        if (!isPlaceholderShape(shape)) lookups.push({ slideId, slide: index + 1, shape, ...chartTagsOf(shape) });
+        if (!isPlaceholderShape(shape)) lookups.push({ slideId, slide: index + 1, shape, key: configKeyOf(shape) });
     }
     // THE SECOND SYNC OF THE PAGE, and the heavier one: it settles a tag read
     // per shape rather than per slide, so its payload grows with what the deck
@@ -453,7 +509,10 @@ async function readChartsPage(
       withTimeout(context.sync(), READBACK_TIMEOUT_MS, `reading chart tags on slides ${from}-${to - 1}`),
     );
 
-    const read = chartsOfLookups(lookups, budget);
+    const values = `reading chart tag values on slides ${from}-${to - 1}`;
+    const read = await chartsOfLookups(lookups, budget, () =>
+      step(values, () => withTimeout(context.sync(), READBACK_TIMEOUT_MS, values)),
+    );
     const { charts, overBudget } = read;
     let tagsUnread = read.tagsUnread;
     // group whose own config tag ANSWERED "none" is not one of ours (every chart
@@ -464,7 +523,7 @@ async function readChartsPage(
     // found stands whether or not the descent finishes. A descent that fails
     // marks its groups unknown rather than empty.
     const userGroups = lookups
-      .filter((l) => isGroupShape(l.shape) && tagAnswered(l.config) && !configTagValue(l.config))
+      .filter((l) => isGroupShape(l.shape) && (l.present === false || (l.asked && !l.configJson)))
       .map((l) => ({ slide: l.slide, shape: l.shape }));
     let nested: { slide: number; title?: string }[] = [];
     if (userGroups.length && supports("1.8")) {
@@ -484,12 +543,7 @@ async function readChartsPage(
     }
     // Every value we need is now a plain string/number in `charts`; drop the
     // whole proxy sweep (one shape + its tags per shape, deck-wide) from memory.
-    for (const l of lookups) {
-      untrack(l.config);
-      untrack(l.parts);
-      untrack(l.origin);
-      untrack(l.shape);
-    }
+    for (const l of lookups) untrack(l.shape);
     return { charts, overBudget, unread, short, tagsUnread, nested, inventory };
   });
 }

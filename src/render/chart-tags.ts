@@ -172,6 +172,13 @@ export interface ChartTags {
   origin: PowerPoint.Tag;
 }
 
+/** The config tag's VALUE alone, queued: what a read that needs only a nested chart's title asks of a shape. */
+export function configValueOf(shape: PowerPoint.Shape): { config: PowerPoint.Tag } {
+  const config = shape.tags.getItemOrNullObject(CHART_TAG);
+  config.load("value");
+  return { config };
+}
+
 /**
  * Queue a shape's SSF Charts tags for reading: the config, and the sibling ids
  * an ungrouped chart carries alongside it. Both in the same sync — an update
@@ -218,24 +225,23 @@ export const TAG_VALUE_BATCH = 4;
  * `take(i, tags)` is handed the values of `carriers[i]` and answers whether to go on; a batch that was asked for is
  * taken in order and the rest of it is dropped after the first stop. Returns how many carriers were never handed to
  * `take`, so the caller can count them (a charge that closed its budget, or a first chart that was found) without
- * having transferred them. `batch` is how many shapes one sync asks for (a read that wants only the first chart passes 1). `sync` is the caller's own, so each read keeps the deadline and the trace it already has.
+ * having transferred them. `batch` is how many shapes one sync asks for (a read that wants only the first chart passes 1) and `ask` queues what is read of each shape (all three tags by default). `sync` is the caller's own, so each read keeps the deadline and the trace it already has.
  */
-export async function readChartTagValues(
+export async function readChartTagValues<T extends object = ChartTags>(
   carriers: PowerPoint.Shape[],
   sync: () => Promise<void>,
-  take: (index: number, tags: ChartTags) => boolean,
+  take: (index: number, tags: T) => boolean,
   batch: number = TAG_VALUE_BATCH,
+  ask: (shape: PowerPoint.Shape) => T = chartTagsOf as unknown as (shape: PowerPoint.Shape) => T,
 ): Promise<number> {
   for (let at = 0; at < carriers.length; at += batch) {
-    const asked = carriers.slice(at, at + batch).map((s) => chartTagsOf(s));
+    const asked = carriers.slice(at, at + batch).map((s) => ask(s));
     await sync();
     let go = true;
     let taken = at;
     for (const tags of asked) {
       if (go) go = take(taken++, tags);
-      untrack(tags.config);
-      untrack(tags.parts);
-      untrack(tags.origin);
+      for (const tag of Object.values(tags)) untrack(tag);
     }
     if (!go) return carriers.length - taken;
   }
