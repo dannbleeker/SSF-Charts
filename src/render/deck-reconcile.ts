@@ -403,8 +403,10 @@ async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<Sli
               tags: items
                 .filter((shape) => !isPlaceholderShape(shape))
                 .map((shape) => {
+                  // PRESENCE ONLY, so the KEY is loaded and never the value: a tag may hold 32 MiB, and a deck
+                  // from someone else can carry one on every shape, all of it transferred to answer yes or no.
                   const t = shape.tags.getItemOrNullObject(CHART_TAG);
-                  t.load("value");
+                  t.load("key");
                   return t;
                 }),
             };
@@ -415,7 +417,7 @@ async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<Sli
           let shapesSeen = 0;
           for (const l of lookups) {
             shapesSeen += l.seen;
-            if (l.tags.some((t) => !t.isNullObject && !!t.value)) hit.add(l.want.index);
+            if (l.tags.some((t) => !t.isNullObject)) hit.add(l.want.index);
             // Fewer shapes than pass A counted: this slide was not read, so it
             // has told us nothing about its tags either way.
             else if (l.seen < l.want.shapes) short.push(l.want);

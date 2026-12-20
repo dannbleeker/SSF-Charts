@@ -1336,6 +1336,14 @@ const pendingShapeLoads: (() => void)[] = [];
 const pendingEffects: (() => void)[] = [];
 
 /**
+ * The key of every tag load that ASKED FOR THE VALUE (a bare `load()` asks for everything), in order. A load of
+ * only `key` or `isNullObject` is not in it: a test that wants to show a read never transfers a tag's text
+ * empties this first and asserts on what is left. Counted, not enforced, so tests that read a value they loaded
+ * implicitly are unaffected.
+ */
+export const tagValueLoads: string[] = [];
+
+/**
  * A tag proxy that answers like Office.js does: resolving one gives you an
  * object whose properties are NOT readable until `load()` AND a sync.
  *
@@ -1352,6 +1360,7 @@ const pendingEffects: (() => void)[] = [];
  */
 function makeTagProxy(store: Map<string, string>, key: string, onUntrack?: () => void) {
   let readable = false;
+  const asksForValue = (spec?: string) => spec === undefined || /(^|[,\s/])value($|[,\s])/.test(spec);
   const need = (prop: string) => {
     if (!readable) {
       throw new Error(
@@ -1362,7 +1371,8 @@ function makeTagProxy(store: Map<string, string>, key: string, onUntrack?: () =>
     }
   };
   return {
-    load(_p?: string) {
+    load(spec?: string) {
+      if (asksForValue(spec)) tagValueLoads.push(key);
       // Taken and never answered — see `faults.unansweredTagLoads`. The load
       // is still queued, so the sync carries it; nothing comes back.
       if (faults.unansweredTagLoads > 0) {
