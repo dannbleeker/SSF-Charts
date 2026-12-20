@@ -443,6 +443,9 @@ async function runSameScale(scope: "deck" | "selection") {
       sayRemains(stoppedRedraw, leftOver);
       throw stoppedRedraw;
     }
+    // The old shapes of a chart it replaced are still on the slide whether or not the Stop landed mid-redraw:
+    // say so, and `guard` adds the Stop sentence after it.
+    if (leftOver) note(leftOver, "err");
     return;
   }
   if (missed > 0) {
