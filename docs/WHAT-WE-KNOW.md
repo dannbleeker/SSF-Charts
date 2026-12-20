@@ -431,6 +431,11 @@ we did not write can carry any tag. The guards, in the order they act
   failed Update deletes only its anchor, so "The chart was removed and not redrawn" is followed by "The old chart's other N shapes
   ... were left on the slide" (`sayChartRemoved(err, wreckage)`, `test/failed-update-says-what-stays.test.ts`). Same Scale's deck-wide
   sweep does not say it yet.
+- **A sweep of a failed draw checks its own deletes.** `deleteShapesById` queues `delete()` per stray and, on a host that ignores it
+  (`faults.refuseShapeDelete`), used to count every one as gone, so a failed Insert said nothing over a slide still holding the partly
+  drawn chart. The slide's listing is queued behind the deletes (same sync, none added) and what it still lists is taken off the
+  count; the error then says "The partly drawn chart remains on the slide (N of its shapes could not be removed)"
+  (`test/failed-insert-sweep-verifies-delete.test.ts`). A listing the host did not answer leaves the count as it was.
 - **An Update whose delete the host ignored says so.** `Shape.delete()` on a host that ignores it does not
   throw (`faults.refuseShapeDelete`), so "deleting the chart being replaced" syncs clean and the old chart sat
   under the new one beneath a green "Done." (72 shapes where there were 41). The redraw queues a second slide

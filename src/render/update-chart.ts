@@ -486,7 +486,8 @@ function chartsToSettle(
  * A fresh context on purpose: this runs after a redraw that stalled, and the
  * context it stalled in is exactly the one that cannot be trusted to carry a
  * repair. Best-effort — a stray that will not go is worth less than the
- * recovery that follows it.
+ * recovery that follows it. The count it answers is what the slide still lists after the delete, not the deletes queued: a
+ * host that ignores `delete()` throws nothing.
  */
 export async function deleteShapesById(slideId: string, ids: string[]): Promise<number> {
   if (!ids.length) return 0;
@@ -511,7 +512,8 @@ export async function deleteShapesById(slideId: string, ids: string[]): Promise<
       await context.sync();
       let gone = 0;
       let unresolved = 0;
-      for (const s of shapes) {
+      const queuedIds: string[] = [];
+      for (const [k, s] of shapes.entries()) {
         // Through `isLive`, not a raw `s.isNullObject`. Every id here names a
         // shape that COMMITTED, so it is on the slide by construction — a host
         // that will not resolve it has not told us the stray is gone. The raw
@@ -523,9 +525,18 @@ export async function deleteShapesById(slideId: string, ids: string[]): Promise<
           continue;
         }
         s.delete();
+        queuedIds.push(ids[k]);
         gone++;
       }
+      // The slide's own listing, queued behind the deletes so the same sync answers it: `delete()` on a host that
+      // ignores it does not throw, and a count taken at the call said "gone" over shapes still on the slide (the
+      // caller then said nothing). Only a listing that answered can take shapes back off the count.
+      const after = queueSlideShapeIds(() => slide);
       await context.sync();
+      const stayed = countListedIds(after, queuedIds) ?? 0;
+      if (stayed)
+        trace("insert", "the host ignored the delete of wreckage", { slideId, asked: queuedIds.length, stayed });
+      gone -= stayed;
       /**
        * A COLLECTION-READ FALLBACK WAS BUILT HERE AND REMOVED. Do not add it
        * back without reading this and `docs/BACKLOG.md`'s "THE RE-READ NEVER
