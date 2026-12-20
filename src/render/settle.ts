@@ -78,7 +78,13 @@ export async function retagSlideChart(slideIndex: number, tagData: string | unde
   }
 }
 
-async function settleAndTagChart(slideId: string, tagData: string, shapeId?: string, box?: ChartBox): Promise<boolean> {
+async function settleAndTagChart(
+  slideId: string,
+  tagData: string,
+  run: SettleRun,
+  shapeId?: string,
+  box?: ChartBox,
+): Promise<boolean> {
   if (!supports("1.3") || !tagData) return false;
   // THE BINDING FIRST, because the two routes below are the ones this host has
   // been measured refusing: an id it will not give back, and a collection read
@@ -146,7 +152,7 @@ async function settleAndTagChart(slideId: string, tagData: string, shapeId?: str
       error: errorText(refusal),
     });
   }
-  return settleByCollectionRead(slideId, tagData, shapeId, box);
+  return settleByCollectionRead(slideId, tagData, run, shapeId, box);
 }
 
 /**
@@ -358,9 +364,11 @@ async function readNameCandidate(
   tagData: string,
   box: ChartBox,
   slideId: string,
+  run: SettleRun,
 ): Promise<{ hasConfig?: boolean; ownConfig?: boolean; frameMatches?: boolean }> {
   const existing = target.tags.getItemOrNullObject(CHART_TAG);
-  existing.load("value");
+  // Whether it holds a config (the key), never the value yet: the value is read only for a candidate in the box, and through the run.
+  existing.load("key");
   target.load("left,top,width,height");
   try {
     await boundedSync(context, "checking the chart found by name is not already someone else's");
@@ -370,7 +378,10 @@ async function readNameCandidate(
       { left: got("left"), top: got("top"), width: got("width"), height: got("height") },
       box,
     );
-    const ownConfig = hasConfig && loadedValue(() => existing.value) === tagData;
+    const ownConfig =
+      hasConfig && frameMatches
+        ? await holdsOwnValue(context, run, slideId, tagData, [{ shape: target, tag: existing }])
+        : false;
     return { hasConfig, ownConfig, frameMatches };
   } catch (err) {
     trace("group", "could not read the name-matched chart's tags", { slideId, error: errorText(err) });
@@ -380,8 +391,71 @@ async function readNameCandidate(
 
 /** More groups named `PowerChart` than this and the several-candidates look does not run at all: that is a slide of something else. */
 const MAX_NAMED_TO_LOOK_AT = 24;
-/** At most this many of them, those in the chart's box, have their config value loaded: a value can be 32 MiB. */
-const MAX_VALUE_LOADS = 4;
+/**
+ * What one settle run (`settleUntaggedCharts`) may ask the host to read as config VALUES, across every pending chart and every slide: a
+ * value can be 32 MiB (`MAX_CONFIG_TAG_BYTES`) and a decoy a hostile deck plants is read for free by the next chart unless the run
+ * remembers it. A real config is a few kilobytes, so the budget in characters is generous for any real deck and what stops a hostile
+ * one: 12 pending charts over four 32 MiB decoys asked for 1.5 GB. A value's size is not known until it is read, so
+ * none is refused for its size: loading stops once what was read has used the budget up. The batches start at one value and grow to
+ * `MAX_VALUE_BATCH`, so the first costs at most one value and no single sync asks for more than four (4 x 32 MiB), whatever came before it.
+ */
+const RUN_VALUE_CHARS = 1024 * 1024;
+/** Value loads per run, whatever their size: the bound on a slide of tiny decoys, where the characters never run out. */
+const MAX_VALUE_LOADS = 32;
+/** Values asked for in one sync, at most: the worst a hostile slide can make one sync cost is this many 32 MiB tags. */
+const MAX_VALUE_BATCH = 4;
+
+/** One settle run's memory: each config value already read (keyed by slide and shape id) and what is left to spend on more. */
+export type SettleRun = { values: Map<string, string>; charsLeft: number; loadsLeft: number };
+
+function newSettleRun(): SettleRun {
+  return { values: new Map(), charsLeft: RUN_VALUE_CHARS, loadsLeft: MAX_VALUE_LOADS };
+}
+
+/**
+ * Does any of these shapes hold exactly `tagData` as its config? Each value is read ONCE per run: a shape whose value an earlier pending
+ * chart already read is compared from memory, whatever box this chart was drawn in. The reads that are left go in batches of 1, 2, 4, 4 ...
+ * (one sync each, never one per shape), and stop at the first match, when the run has spent its characters or
+ * its loads, or when there is nothing left to read. A value that was not read is not a match: the chart is then reported lost, which is true.
+ */
+async function holdsOwnValue(
+  context: PowerPoint.RequestContext,
+  run: SettleRun,
+  slideId: string,
+  tagData: string,
+  held: { shape: PowerPoint.Shape; tag: PowerPoint.Tag }[],
+): Promise<boolean> {
+  const keys = held.map((h) => {
+    const id = loadedValue(() => (h.shape as unknown as { id?: string }).id);
+    return typeof id === "string" ? `${slideId}\u0000${id}` : undefined;
+  });
+  const known = (i: number) => (keys[i] === undefined ? undefined : run.values.get(keys[i]));
+  if (held.some((_, i) => known(i) === tagData)) return true;
+  let todo = held.map((_, i) => i).filter((i) => known(i) === undefined);
+  for (
+    let batch = 1;
+    todo.length && run.loadsLeft > 0 && run.charsLeft > 0;
+    batch = Math.min(batch * 2, MAX_VALUE_BATCH)
+  ) {
+    const take = todo.slice(0, Math.min(batch, run.loadsLeft));
+    todo = todo.slice(take.length);
+    run.loadsLeft -= take.length;
+    for (const i of take) held[i].tag.load("value");
+    // ONE call site for both looks, so the tripwire on the settle path's bounded syncs (office-render) counts it once.
+    await boundedSync(context, "reading the config values of the charts found by name");
+    for (const i of take) {
+      const value = loadedValue(() => held[i].tag.value);
+      if (typeof value !== "string") continue;
+      run.charsLeft -= value.length;
+      const key = keys[i];
+      if (key !== undefined) run.values.set(key, value);
+      if (value === tagData) return true;
+    }
+  }
+  if (todo.length)
+    trace("group", "this run's budget for reading config values is spent", { slideId, unread: todo.length });
+  return false;
+}
 /** The look for an ungrouped chart's anchor measures every shape not named `PowerChart` (an ungrouped chart is dozens of them), up to this many. */
 const MAX_LOOSE_TO_MEASURE = 400;
 
@@ -392,7 +466,7 @@ const MAX_LOOSE_TO_MEASURE = 400;
  *
  * Two syncs whatever the number of charts, never one per chart. The first loads the four numbers of every shape and whether it holds a
  * config at all (the tag's key, a few bytes each); the box test and "holds one" discard the neighbours and the bare shapes. The second
- * loads the config VALUE, which can be 32 MiB, of the few left (`MAX_VALUE_LOADS`): asking presence first is what lets an ungrouped
+ * loads the config VALUE, which can be 32 MiB, of those left, through the run (`holdsOwnValue`: once per shape for the whole run, and capped): asking presence first is what lets an ungrouped
  * chart's anchor be found among dozens of loose parts, where reading the first four in the box would read the wrong ones. This used to read each group's value before its geometry, one sync apiece: 12 charts on a slide cost 78
  * syncs, and 400 groups named `PowerChart` 402 syncs and 1.68 GB asked for. Above `MAX_NAMED_TO_LOOK_AT` it does not look.
  */
@@ -402,6 +476,7 @@ async function anyHoldsOwnConfig(
   tagData: string,
   box: ChartBox,
   slideId: string,
+  run: SettleRun,
   fits: (rect: Partial<ChartBox>, frame: ChartBox) => boolean = boxMatchesFrame,
   most = MAX_NAMED_TO_LOOK_AT,
 ): Promise<boolean> {
@@ -419,25 +494,23 @@ async function anyHoldsOwnConfig(
     await boundedSync(context, "measuring the charts found by name");
     const got = (sh: PowerPoint.Shape, k: "left" | "top" | "width" | "height") =>
       loadedValue(() => (sh as unknown as ChartBox)[k]);
-    const tags = held
+    const candidates = named
+      .map((shape, i) => ({ shape, tag: held[i] }))
       .filter(
-        (t, i) =>
-          !loadedValue(() => t.isNullObject) &&
+        ({ shape, tag }) =>
+          !loadedValue(() => tag.isNullObject) &&
           fits(
             {
-              left: got(named[i], "left"),
-              top: got(named[i], "top"),
-              width: got(named[i], "width"),
-              height: got(named[i], "height"),
+              left: got(shape, "left"),
+              top: got(shape, "top"),
+              width: got(shape, "width"),
+              height: got(shape, "height"),
             },
             box,
           ),
-      )
-      .slice(0, MAX_VALUE_LOADS);
-    if (!tags.length) return false;
-    for (const t of tags) t.load("value");
-    await boundedSync(context, "checking which chart found by name already carries this config");
-    const own = tags.some((t) => loadedValue(() => t.value) === tagData);
+      );
+    if (!candidates.length) return false;
+    const own = await holdsOwnValue(context, run, slideId, tagData, candidates);
     if (own) trace("group", "one of several charts found by name already carries this chart's config", { slideId });
     return own;
   } catch (err) {
@@ -449,6 +522,7 @@ async function anyHoldsOwnConfig(
 async function settleByCollectionRead(
   slideId: string,
   tagData: string,
+  run: SettleRun,
   shapeId?: string,
   box?: ChartBox,
 ): Promise<boolean> {
@@ -497,6 +571,7 @@ async function settleByCollectionRead(
               tagData,
               box,
               slideId,
+              run,
               insideDrawnFrame,
               MAX_LOOSE_TO_MEASURE,
             )
@@ -506,7 +581,7 @@ async function settleByCollectionRead(
         !shapeId &&
         box &&
         named.length > 1 &&
-        (await anyHoldsOwnConfig(context, named, tagData, box, slideId))
+        (await anyHoldsOwnConfig(context, named, tagData, box, slideId, run))
       )
         return true;
       if (!target) {
@@ -549,7 +624,7 @@ async function settleByCollectionRead(
           trace("group", "no shape id and no frame to match a chart found by name against", { slideId });
           return false;
         }
-        const read = await readNameCandidate(context, target, tagData, box, slideId);
+        const read = await readNameCandidate(context, target, tagData, box, slideId, run);
         if (!mayTakeConfig({ foundById: false, idHeld: Boolean(shapeId), ...read })) {
           trace("group", "the chart found by name is not ours to tag", { slideId, ...read });
           return ownLoose();
@@ -592,7 +667,9 @@ export async function settleUntaggedCharts(
   // legitimately undefined there — and keying on it collapsed every such chart
   // into one bucket, so one settle landing would have cleared the `lost` marker
   // off all of them.
-  for (const p of pending) if (await settleAndTagChart(p.slideId, p.tagData, p.shapeId, p.box)) settled.add(p.key);
+  // One run, one memory of the config values read: see `holdsOwnValue`.
+  const run = newSettleRun();
+  for (const p of pending) if (await settleAndTagChart(p.slideId, p.tagData, run, p.shapeId, p.box)) settled.add(p.key);
   // Say which of the three happened, in the MESSAGE. It used to be one
   // sentence — "settled the config tag the drawing context could not write" —
   // with the numbers underneath, and the 2026-08-08 round printed it five times

@@ -3,8 +3,8 @@
  * With several groups named `PowerChart` on a slide and no id, the settle looks for one that already carries its config. It used to
  * read each group's config value, up to 32 MiB, in a sync of its own and before looking at where the group is: 12 charts on a slide
  * cost 78 syncs, and 400 groups named `PowerChart` cost 402 syncs and 1.68 GB asked for. The look is now two syncs however many
- * charts there are, a value is loaded only for a group in the chart's box and for at most four, and a slide with more named groups
- * than a plausible deck of charts is not looked at.
+ * charts there are, a value is loaded only for a group in the chart's box, once for the whole run (`settle-values-loaded-once-per-run.test.ts`)
+ * and within the run's cap, and a slide with more named groups than the look allows is not looked at.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
@@ -88,7 +88,7 @@ describe("several charts named PowerChart on a slide: the look costs a constant 
     }
   });
 
-  it("with many groups in the box at most four have their value loaded", async () => {
+  it("with many groups in the box the one carrying the config is found, and loading stops at it", async () => {
     const slide = makeSlide("s1");
     const reads = { n: 0 };
     const own = JSON.stringify({ kind: "pie", title: "own" });
@@ -98,6 +98,20 @@ describe("several charts named PowerChart on a slide: the look costs a constant 
     const settled = await settleUntaggedCharts([{ key: "k", slideId: "s1", tagData: own, box: BOX }]);
     expect(settled.has("k"), "the group that carries exactly this config settles it").toBe(true);
     expect(reads.n, "the counter sees the loads").toBeGreaterThan(0);
-    expect(reads.n, "a value is loaded for four groups at most").toBeLessThanOrEqual(4);
+    expect(reads.n, "it is the first, so it is the only one read").toBeLessThanOrEqual(1);
+  });
+
+  it("with the config on the 12th of 16 groups in the box it is found, in a few syncs", async () => {
+    const slide = makeSlide("s1");
+    const reads = { n: 0 };
+    const own = JSON.stringify({ kind: "pie", title: "own" });
+    for (let i = 0; i < 16; i++)
+      named(slide, reads, BOX, i === 11 ? own : JSON.stringify({ kind: "pie", title: `other ${i}` }));
+    installHost([slide], [], slide);
+    const before = trips.syncs;
+    const settled = await settleUntaggedCharts([{ key: "k", slideId: "s1", tagData: own, box: BOX }]);
+    expect(settled.has("k")).toBe(true);
+    expect(reads.n, "no group is read twice").toBeLessThanOrEqual(16);
+    expect(trips.syncs - before, "batches of 1, 2, 4, 4: not a sync per group").toBeLessThanOrEqual(8);
   });
 });
