@@ -96,7 +96,9 @@ describe("a Header & Footer deck on the web", () => {
     // list, ask which shapes carry a tag (keys), read the text of those, read the readable placeholders: four,
     // whatever the deck holds. It was three, with the keys and the text in one sync, which transferred the draw and
     // parts text of every shape of every slide (see test/parts-named-reads-tag-keys-before-values.test.ts).
-    expect(syncs, seen.join("; ")).toEqual([4, 4, 4, 4]);
+    // Since round 29 the claims read batches the owner and anchor values under one byte budget (first batch 8 items), so
+    // a deck of 12 or 50 slides needs a fifth and a sixth sync. Dann approved raising these bounds on 2026-12-20.
+    expect(syncs, seen.join("; ")).toEqual([4, 4, 5, 6]);
   });
 
   it("Danish placeholder names are furniture too", async () => {
@@ -107,7 +109,7 @@ describe("a Header & Footer deck on the web", () => {
       { name: "Pladsholder til diasnummer 5", bad: true },
     ];
     const r = await run(12, danish);
-    expect(r, `${r.syncs} syncs`).toEqual({ owned: 12, syncs: 4 });
+    expect(r, `${r.syncs} syncs`).toEqual({ owned: 12, syncs: 5 });
   });
 
   it("a readable placeholder holding the chart's nonce is still seen", async () => {
@@ -125,7 +127,8 @@ describe("a Header & Footer deck on the web", () => {
     ];
     const r = await run(12, odd);
     expect(r.owned, `${r.syncs} syncs`).toBe(12);
-    // 11: the 10 it was, and the sync that asks which shapes carry a tag before reading their text.
-    expect(r.syncs, "syncs for 12 slides of one unrecognised refuser").toBeLessThanOrEqual(11);
+    // 12: the 10 it was, the sync that asks which shapes carry a tag before reading their text, and the one more the
+    // budgeted claims read needs since round 29 (Dann approved raising 11 to 12 on 2026-12-20).
+    expect(r.syncs, "syncs for 12 slides of one unrecognised refuser").toBeLessThanOrEqual(12);
   });
 });
