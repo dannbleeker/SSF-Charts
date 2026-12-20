@@ -1,5 +1,5 @@
 import { wreckageOf } from "../render/powerpoint";
-import { shapesLeftSentences } from "./failed-draw";
+import { remainsOf, shapesLeftSentences } from "./failed-draw";
 import { t } from "./i18n";
 
 /**
@@ -86,7 +86,9 @@ export async function inWriteTurn<T>(write: () => Promise<T>): Promise<T> {
  *
  * The error says which. `wreck()` in the renderer attaches the wreckage only
  * once the delete has committed, so its presence is the proof the chart is gone. Its `leftBehind` says how many of the
- * old chart's other shapes the delete did not take (`shapesLeftSentences`): "removed" is then only its anchor.
+ * old chart's other shapes the delete did not take (`shapesLeftSentences`): "removed" is then only its anchor. The sweep
+ * of the half-drawn new chart may not clear it either (`remainsOf`): those sentences end the note, so a Stop never says
+ * "removed" over a slide that still holds the debris. Same Scale and Explode reach this through the same error.
  */
 export function stopNote(err?: unknown): string {
   const w = err !== undefined ? wreckageOf(err) : undefined;
@@ -99,5 +101,8 @@ export function stopNote(err?: unknown): string {
       ...(w.leftBehind ? { leftBehind: w.leftBehind } : {}),
       ...(w.leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
     }),
+    // What the sweep of the half-drawn chart could not clear or name: the Stop path prints this note, not the error's
+    // message the sweep wrote it into.
+    ...remainsOf(err),
   ].join(" ");
 }

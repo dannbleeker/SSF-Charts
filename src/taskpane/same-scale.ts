@@ -18,7 +18,7 @@ import {
   type UpdateWreckage,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
-import { addToError, shapesLeftIn, sweepAllWreckage } from "./failed-draw";
+import { addToError, sayRemains, shapesLeftIn, sweepAllWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, sameChart } from "./edit-target";
 import { t } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
@@ -360,7 +360,7 @@ async function runSameScale(scope: "deck" | "selection") {
     // half-drawn chart on the slide, the original deleted, and the pane saying
     // anything drawn was kept.
     debris = await sweepAllWreckage(wreckage);
-    if (thrown && debris) addToError(thrown, debris);
+    if (thrown && debris) sayRemains(thrown, debris);
     // And the pane's chart, if the batch destroyed it: its target names the shape
     // that delete removed, and a throw skips `followRescale` below.
     for (const t of destroyed) dropTarget(t);
@@ -411,7 +411,7 @@ async function runSameScale(scope: "deck" | "selection") {
   // stop itself goes up and `guard` words it from what it carries.
   if (isStopRequested()) {
     if (stoppedRedraw) {
-      addToError(stoppedRedraw, leftOver);
+      sayRemains(stoppedRedraw, leftOver);
       throw stoppedRedraw;
     }
     return;

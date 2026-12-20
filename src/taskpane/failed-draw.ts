@@ -19,6 +19,24 @@ export function addToError(err: unknown, sentence: string): void {
   }
 }
 
+/**
+ * The sweep's "remains on the slide" sentences, by the error they were added to. A Stop prints `stopNote`, not the
+ * error's message, so without this record the half-drawn chart a sweep could not clear stayed on the slide unsaid.
+ */
+const remainsOnError = new WeakMap<object, string[]>();
+
+/** `addToError` for a sentence about what the sweep left on the slide: also kept for the Stop note (`remainsOf`). */
+export function sayRemains(err: unknown, sentence: string): void {
+  if (!sentence) return;
+  if (err && typeof err === "object") remainsOnError.set(err, [...(remainsOnError.get(err) ?? []), sentence]);
+  addToError(err, sentence);
+}
+
+/** What the sweep said still stays on the slide after the run that threw `err`, for a note that is not its message. */
+export function remainsOf(err: unknown): string[] {
+  return err && typeof err === "object" ? (remainsOnError.get(err) ?? []) : [];
+}
+
 /** What stays on the slide after a sweep, in the pane's words: shapes it could not remove, and shapes it could not name. */
 function remainsSentences(unswept: number, unidentified: number): string[] {
   const said: string[] = [];
@@ -46,7 +64,7 @@ export async function sweepWreckage(err: unknown, w: UpdateWreckage): Promise<vo
   const swept = w.strayIds.length ? await deleteShapesById(w.slideId, w.strayIds) : 0;
   if (w.strayIds.length)
     console.warn(`SSF Charts: swept ${swept} of ${w.strayIds.length} shapes left by the stalled redraw`);
-  for (const sentence of remainsSentences(w.strayIds.length - swept, w.unidentified ?? 0)) addToError(err, sentence);
+  for (const sentence of remainsSentences(w.strayIds.length - swept, w.unidentified ?? 0)) sayRemains(err, sentence);
 }
 
 /**
