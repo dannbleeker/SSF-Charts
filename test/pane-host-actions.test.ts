@@ -247,6 +247,10 @@ const host = vi.hoisted(() => ({
   deckSlideIdCalls: 0,
   /** Slides the round is modelled as having added, seen by the second id read. */
   roundAddsSlides: ["probe-a", "probe-b"] as string[],
+  /** Of those, the ids that carry NO slot tag: a slide someone else added while the round ran. */
+  untaggedSlides: [] as string[],
+  /** The host will not read slide tags: `slotTaggedSlideIds` answers undefined. */
+  slotTagsUnreadable: false,
   /**
    * How many charts had been drawn each time the shape selection was dropped.
    *
@@ -467,6 +471,9 @@ vi.mock("../src/render/powerpoint", () => ({
     if (!host.deckSlideIds) return undefined;
     return first ? host.deckSlideIds : [...host.deckSlideIds, ...host.roundAddsSlides];
   }),
+  slotTaggedSlideIds: vi.fn(async (ids: string[]) =>
+    host.slotTagsUnreadable ? undefined : ids.filter((id) => !host.untaggedSlides.includes(id)),
+  ),
   slideShots: vi.fn(async (ids: string[], opts: { max?: number } = {}) =>
     ids.map((slideId, i) => (i < (opts.max ?? 12) && host.canRaster ? { slideId, png: "UE5H" } : { slideId })),
   ),
@@ -717,6 +724,8 @@ async function bootHostPane(opts?: {
   host.addSlideResult = "own-slide-1";
   host.addSlideCalls = 0;
   host.roundAddsSlides = ["probe-a", "probe-b"];
+  host.untaggedSlides = [];
+  host.slotTagsUnreadable = false;
   host.refuseSlideDelete = [];
   host.selectionCharts = [];
   host.loadSelectionResult = null;
@@ -3196,6 +3205,38 @@ describe("demo-insert one-shot deck insert", () => {
     await settle();
     expect(host.deletedSlides).toEqual(added);
     expect(host.deletedSlides, "deleted a slide that was in the deck before the round").not.toContain("s1");
+  });
+
+  it("does not clean up a slide a co-author added while the round ran", async () => {
+    // The id diff between the round's two listings also holds a slide someone else added meanwhile. Only slides that
+    // carry the round's slot tag are the round's to delete.
+    host.deckSlideIds = ["s1"];
+    host.roundAddsSlides = ["probe-a", "coauthor-slide", "probe-b"];
+    host.untaggedSlides = ["coauthor-slide"];
+    const dl = captureDownloads();
+    $("demo-round").click();
+    await settle();
+    await dl.lastJson();
+    dl.restore();
+    $("demo-tidy").click();
+    await settle();
+    expect(host.deletedSlides, "deleted a slide no round of ours made").not.toContain("coauthor-slide");
+    expect(host.deletedSlides, "left the round's own slides behind").toEqual(["probe-a", "probe-b"]);
+  });
+
+  it("leaves the clean-up greyed out when the host will not read the slides' tags", async () => {
+    // Unknown is not ours: with no proof of which slides carry the tag the list is empty, never the whole diff.
+    host.deckSlideIds = ["s1"];
+    host.slotTagsUnreadable = true;
+    const dl = captureDownloads();
+    $("demo-round").click();
+    await settle();
+    await dl.lastJson();
+    dl.restore();
+    expect(($("demo-tidy") as HTMLButtonElement).disabled).toBe(true);
+    $("demo-tidy").click();
+    await settle();
+    expect(host.deletedSlides).toEqual([]);
   });
 
   it("stays disabled until a round has named something to clean up", async () => {

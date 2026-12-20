@@ -7,6 +7,8 @@ import { ppRun } from "./host-run";
 import { boundedSync, withTimeoutOrVerify } from "./host-deadline";
 import { COUNT_SETTLE_MS, READBACK_TIMEOUT_MS, readbackTimeoutMs } from "./host-timing";
 import type { SlideThunk } from "./render-types";
+import { DEMO_SLOT_TAG } from "./chart-tags";
+import { supports } from "./host-support";
 
 /**
  * How many slide masters the deck holds, or `undefined` if the host will not
@@ -778,6 +780,48 @@ export async function slideIds(): Promise<string[] | undefined> {
     const ids = items.map((s) => loadedValue(() => s.id));
     return ids.every((id): id is string => typeof id === "string" && !!id) ? ids : undefined;
   });
+}
+
+/**
+ * Of these slide ids, the ones that carry the harness's own `DEMO_SLOT_TAG` right now, or undefined when the host
+ * would not say (no Slide.tags, a listing or tag read that failed).
+ *
+ * WHAT "CLEAN UP THE LAST ROUND" MAY DELETE. The round's slides are the ids that appeared between two listings, and a
+ * co-author who adds a slide while the round runs appears in that diff too: a delete by the diff alone removes
+ * their work. Every slide a round leaves behind on purpose (the demo deck, the results pages, a generated .pptx)
+ * was stamped with the slot tag as it was made, and a slide a person added has none, so the tag is what says
+ * "ours". A slide whose tag read did not answer is not claimed: unknown is not ours.
+ */
+export async function slotTaggedSlideIds(ids: string[]): Promise<string[] | undefined> {
+  if (!ids.length) return [];
+  if (!supports("1.3")) return undefined;
+  try {
+    return await ppRun(async (context) => {
+      const slides = context.presentation.slides;
+      slides.load("items/id");
+      await boundedSync(context, "listing the deck's slides", READBACK_TIMEOUT_MS);
+      const items = loadedItems(slides);
+      if (!items) return undefined;
+      const wanted = new Set(ids);
+      const asked: { id: string; tag: { isNullObject: boolean } }[] = [];
+      for (const slide of items) {
+        const id = loadedValue(() => slide.id);
+        if (typeof id !== "string" || !wanted.has(id)) continue;
+        const tags = (
+          slide as unknown as {
+            tags: { getItemOrNullObject(k: string): { isNullObject: boolean; load(p?: string): void } };
+          }
+        ).tags;
+        const tag = tags.getItemOrNullObject(DEMO_SLOT_TAG);
+        tag.load("value");
+        asked.push({ id, tag });
+      }
+      await boundedSync(context, "reading the slides' slot tags", READBACK_TIMEOUT_MS);
+      return asked.filter((a) => loadedValue(() => a.tag.isNullObject) === false).map((a) => a.id);
+    });
+  } catch {
+    return undefined;
+  }
 }
 
 /**

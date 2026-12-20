@@ -127,6 +127,7 @@ export {
   settleCountReads,
   settledSlideCount,
   deckSlideIds,
+  slotTaggedSlideIds,
   scratchSlideIdByPosition,
   addScratchSlide,
   deleteSlideById,

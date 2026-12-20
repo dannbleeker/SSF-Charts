@@ -82,6 +82,7 @@ import {
   slideCount,
   slideShots,
   slideSize,
+  slotTaggedSlideIds,
   syncsSoFar,
   traceEnvironment,
 } from "../render/powerpoint";
@@ -1394,7 +1395,13 @@ function wireRoundButton(guard: HarnessDeps["guard"], revealSteps: () => void): 
       // with nothing to work from is one that would have to guess which
       // slides look like a test — and guessing about deletion in a user's own
       // deck is not a trade this pane makes.
-      tidyable = deck?.newSlides ?? [];
+      //
+      // THE ID DIFF IS NOT OWNERSHIP. A co-author who adds a slide while the
+      // round runs appears in it too, and deleting by the diff alone removed
+      // their work. A slide the round made carries its slot tag, so the list is
+      // cut to the slides that carry it now (`slotTaggedSlideIds`); a tag read
+      // that did not answer leaves the list empty, never the whole diff.
+      tidyable = (await slotTaggedSlideIds(deck?.newSlides ?? [])) ?? [];
       ($("demo-tidy") as HTMLButtonElement).disabled = tidyable.length === 0;
       const litter = describeLitter(deck);
       // SAVE FIRST, then end the record — and end it with what the save
@@ -2030,8 +2037,9 @@ export function wireHarness(d: HarnessDeps): void {
    * A round leaves slides behind on purpose — the point is a file someone can
    * open and look at — and clearing them afterwards has been a manual chore
    * once per round, in a deck that also grows and skews the next round's
-   * timings. This deletes exactly the ids the last round recorded adding, one
-   * at a time, and reports what the host refused rather than claiming a clean
+   * timings. This deletes exactly the ids the last round recorded adding that
+   * still carry the round's slot tag (a slide a co-author added meanwhile has
+   * none and stays), one at a time, and reports what the host refused rather than claiming a clean
    * sweep it did not perform. `deleteSlideById` has a whole comment about why
    * a host saying "gone" is not proof; the count here is what it actually
    * confirmed.
