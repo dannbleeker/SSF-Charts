@@ -389,8 +389,6 @@ async function readNameCandidate(
   }
 }
 
-/** More groups named `PowerChart` than this and the several-candidates look does not run at all: that is a slide of something else. */
-const MAX_NAMED_TO_LOOK_AT = 24;
 /**
  * What one settle run (`settleUntaggedCharts`) may ask the host to read as config VALUES, across every pending chart and every slide: a
  * value can be 32 MiB (`MAX_CONFIG_TAG_BYTES`) and a decoy a hostile deck plants is read for free by the next chart unless the run
@@ -456,8 +454,13 @@ async function holdsOwnValue(
     trace("group", "this run's budget for reading config values is spent", { slideId, unread: todo.length });
   return false;
 }
-/** The look for an ungrouped chart's anchor measures every shape not named `PowerChart` (an ungrouped chart is dozens of them), up to this many. */
-const MAX_LOOSE_TO_MEASURE = 400;
+/**
+ * Both looks (among the groups named `PowerChart`, and among the loose shapes, where an ungrouped chart is dozens) measure every shape
+ * they are given, up to this many: more than this and the slide is something else and the look does not run. The cost of a measure is the
+ * four numbers and the key of each shape, a few bytes; what can be large, the config value, is capped separately and per run.
+ * The named look was capped at 24 and reported a chart lost on a slide of 25 charts that held its config.
+ */
+const MAX_SHAPES_TO_MEASURE = 400;
 
 /**
  * With several groups named `PowerChart` on the slide and no id, the settle cannot choose one to WRITE onto. It can still see that
@@ -468,7 +471,7 @@ const MAX_LOOSE_TO_MEASURE = 400;
  * config at all (the tag's key, a few bytes each); the box test and "holds one" discard the neighbours and the bare shapes. The second
  * loads the config VALUE, which can be 32 MiB, of those left, through the run (`holdsOwnValue`: once per shape for the whole run, and capped): asking presence first is what lets an ungrouped
  * chart's anchor be found among dozens of loose parts, where reading the first four in the box would read the wrong ones. This used to read each group's value before its geometry, one sync apiece: 12 charts on a slide cost 78
- * syncs, and 400 groups named `PowerChart` 402 syncs and 1.68 GB asked for. Above `MAX_NAMED_TO_LOOK_AT` it does not look.
+ * syncs, and 400 groups named `PowerChart` 402 syncs and 1.68 GB asked for. Above `MAX_SHAPES_TO_MEASURE` it does not look.
  */
 async function anyHoldsOwnConfig(
   context: PowerPoint.RequestContext,
@@ -478,7 +481,7 @@ async function anyHoldsOwnConfig(
   slideId: string,
   run: SettleRun,
   fits: (rect: Partial<ChartBox>, frame: ChartBox) => boolean = boxMatchesFrame,
-  most = MAX_NAMED_TO_LOOK_AT,
+  most = MAX_SHAPES_TO_MEASURE,
 ): Promise<boolean> {
   if (named.length > most) {
     trace("group", "too many shapes to look for this chart's config on", { slideId, shapes: named.length });
@@ -573,7 +576,6 @@ async function settleByCollectionRead(
               slideId,
               run,
               insideDrawnFrame,
-              MAX_LOOSE_TO_MEASURE,
             )
           : false;
       if (

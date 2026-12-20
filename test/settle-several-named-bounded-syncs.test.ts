@@ -75,7 +75,7 @@ describe("several charts named PowerChart on a slide: the look costs a constant 
   });
 
   it("more named groups than the cap are not looked at: no value loads, no per-shape syncs", async () => {
-    for (const n of [50, 400]) {
+    for (const n of [401, 600]) {
       const slide = makeSlide("s1");
       const reads = { n: 0 };
       for (let i = 0; i < n; i++) named(slide, reads, BOX, "x".repeat(1024));
