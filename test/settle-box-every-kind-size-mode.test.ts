@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The settle by name must take a chart's OWN group, for every kind, titled or not, at every size down to ~120pt wide,
+ * The settle by name must take a chart's OWN group, for every kind, titled or not, at every size down to ~120pt wide and every aspect from 5:1 to 1:3,
  * drawn as shapes or as a picture. Each round changed the box test and each broke a case the last had not looked at:
  * round 24 compared the frame's corner (refused every kind whose ink starts inside the frame), round 25 compared the
  * ink box (refused every picture-mode chart, whose one rectangle is the frame, and a combo under ~213pt wide, whose
@@ -28,6 +28,15 @@ const SIZES: [number, number][] = [
   [300, 200],
   [480, 300],
   [780, 420],
+  // Wide and short, up to 5:1, and tall and narrow, down to 1:3: a pie is height-limited, so its group is a smaller
+  // share of the long side than the short one, and a floor taken from each side's own length refused it.
+  [800, 250],
+  [800, 200],
+  [1000, 300],
+  [800, 160],
+  [900, 180],
+  [150, 450],
+  [200, 600],
 ];
 
 function config(kind: (typeof CHART_KINDS)[number]["kind"], titled: boolean, w: number, h: number): ChartConfig {

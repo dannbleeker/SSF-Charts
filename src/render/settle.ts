@@ -273,20 +273,27 @@ function isBox(box: Rect, want: Rect): boolean {
  * The test for a chart whose group's box the scene cannot say: inside the frame, from where its ink begins,
  * not smaller than a fifth of it, and centred in it.
  *
- * Measured against every chart kind, titled and not, from 120pt to 780pt wide, with the group the fake host
- * makes: the group's near corner is never before `edge` by more than 3.3pt (a stacked chart's axis label),
- * its far side never past the frame by more than 0.1pt, its sides are at least 27% of the frame's (a small
- * pie), and its centre is within 18% of the frame's. The slack is the larger of 5pt and 5% of a side; the
- * floor is 20% and the centring 30%, so none of those numbers is sized to the edge of what was seen.
+ * Measured against every chart kind, titled and not, native and picture, in frames from 120x120 to 1000x300 and at
+ * aspect ratios from 5:1 to 1:3, with the group the fake host makes: the group's near corner is never before `edge` by
+ * more than 3.3pt in a frame of ordinary shape, but a stacked chart's CAGR line is a rotated shape whose unrotated box
+ * hangs 13pt past the left of a 150pt-wide, 450pt-tall frame and 19pt past a 200x600 one (up to 9.6% of the width,
+ * and 13% for a 120x120 scatter); its far side is never past the frame by more than 0.1pt, and its sides are at
+ * least 32% of the frame's SHORT side. The floor is against the short side, not each side's own length: a pie is
+ * height-limited, so in an 800x250 frame its 159x218 group is 19.9% of the width, and an untitled pie in 800x200 is
+ * 16%, and a floor of a fifth of each side refused both. The slack is the larger of 5pt and 15% of a side; the floor
+ * is 20% of the short side and the centring 30%, so none of those numbers is sized to the edge of what was seen.
  */
 function insideTheFrame(box: Rect, frame: ChartBox): boolean {
   const near = frame.edge ?? frame;
+  // A fifth of the frame's SHORT side, on both axes. A pie is height-limited, so in a wide short frame its group is a
+  // fifth of the height and under a fifth of the width (159x218 in 800x250 is 19.9% of the width).
+  const floor = Math.min(frame.width, frame.height) * 0.2;
   const axis = (at: number, size: number, from: number, start: number, extent: number) => {
-    const slack = Math.max(5, extent * 0.05);
+    const slack = Math.max(5, extent * 0.15);
     return (
       at >= start - slack &&
       at + size <= from + extent + slack &&
-      size >= extent * 0.2 &&
+      size >= floor &&
       Math.abs(at + size / 2 - (from + extent / 2)) <= extent * 0.3
     );
   };
