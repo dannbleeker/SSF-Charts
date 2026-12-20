@@ -40,6 +40,8 @@ interface SelectedRange {
   stopped?: boolean;
   /** True when the used range says cells lie past the window that was read (see `Reading.past`). */
   past?: boolean;
+  /** The selection's own size (its used range for whole columns or rows), whatever of it was read. */
+  span?: { rows: number; cols: number };
 }
 
 function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, transpose: boolean): ChartConfig {
@@ -81,7 +83,12 @@ function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, 
     // The used range holds cells past the window that was read, and the part read held no chart: that is
     // not "nothing to chart", it is a window that ended before the data did (a stray cell far above a
     // table makes the window start there and stop a chart's size below it).
-    if (sel.past) {
+    //
+    // Only where reading more could have produced a chart. A chart needs a header row of categories AND a
+    // series below it, so a selection one column wide (one row wide, transposed) has no series however far it
+    // reads: the answer for that one is the plain "nothing to chart" below.
+    const across = sel.span ? (transpose ? sel.span.rows : sel.span.cols) : 2;
+    if (sel.past && across > 1) {
       throw new Error(
         `Stopped reading early: what was read of ${sel.address} holds nothing to chart, and there are more cells past it than were read in one go. Select just the cells that hold the data.`,
       );
@@ -197,6 +204,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     clip,
     stopped: reading.stopped,
     past: reading.past,
+    span: size ? { rows: size.rows, cols: size.cols } : { rows: readRows, cols: readCols },
   };
 }
 
