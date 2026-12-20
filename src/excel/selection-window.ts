@@ -452,7 +452,9 @@ async function learnBox(st: State): Promise<boolean> {
   if (found !== "blank" && box.r0 === 0 && box.c0 === 0) return false;
   st.box = box;
   holdFrom(st, box.r0, box.c0);
-  clipHeld(st, box);
+  // A blank box says where to stop looking, not where the data's far edge is (there is none): cutting the window
+  // to it would cut it to rows that may all be hidden, and say so, while the visible blank rows lie past them.
+  if (found !== "blank") clipHeld(st, box);
   st.rs.size = Math.min(st.rs.size, box.r1);
   st.cs.size = Math.min(st.cs.size, box.c1);
   return true;
@@ -477,7 +479,8 @@ function holdFrom(st: State, r0: number, c0: number): void {
  * 4097 columns wide over data 4 wide). What lies beyond the box is blank by definition and is never
  * read, so the window ends at the box and the held grids are cut to match: the cells held are inside
  * the box, which is what `affordable` counts against the cap. The flags of the rows and columns past
- * the box stay in the scans, so what is hidden is still counted from everything that was looked at.
+ * the box are cut from the grids that `view` hands over (`keepRow` and `keepCol` end at the window), so
+ * they are not counted in what is reported hidden; the scans themselves are shortened to the box.
  */
 function clipHeld(st: State, box: Box): void {
   const [wr, wc] = [Math.min(st.wr, box.r1), Math.min(st.wc, box.c1)];
