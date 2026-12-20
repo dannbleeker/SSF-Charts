@@ -11,6 +11,9 @@ import { $, bootPane, sleep } from "./helpers/pane-boot";
  * rescale, so every scene was built, the forged one failed, and every scene was built again without it. It is now left
  * out where the tags are read: never walked for its extent, never built, named in the "could not draw" note.
  */
+// Only builds of the scanned charts count: the pane also builds its own preview, on a timer that can land inside a
+// run, which made a plain count of every build flaky (4 against 3 under load).
+const SCANNED = new Set(["A", "BB", "CCC", "HUGE"]);
 const host = { scan: null as unknown, redraws: [] as unknown[][], builds: 0, extents: 0 };
 
 vi.mock("../src/render/powerpoint", async (importOriginal) => {
@@ -29,7 +32,7 @@ vi.mock("../src/core/chart", async (importOriginal) => {
   return {
     ...real,
     buildChart: (...args: Parameters<typeof real.buildChart>) => {
-      host.builds++;
+      if (SCANNED.has(String(args[0]?.title))) host.builds++;
       return real.buildChart(...args);
     },
     valueExtent: (...args: Parameters<typeof real.valueExtent>) => {
@@ -91,8 +94,8 @@ describe("an unbuildable chart among ordinary ones", () => {
     expect(base.redrawn, "precondition: the ordinary charts are redrawn").toBe(3);
     const forged = await run([...good, chart("HUGE", 4096, 256)]);
     expect(forged.redrawn).toBe(3);
-    expect(forged.builds, "each scene built once, as without the forged tag").toBeLessThanOrEqual(base.builds);
-    expect(forged.builds, "not built twice").toBeLessThanOrEqual(good.length + 1);
+    expect(base.builds, "precondition: each ordinary chart built once").toBe(good.length);
+    expect(forged.builds, "each scene built once, as without the forged tag").toBe(good.length);
     expect(forged.extents, "the forged chart's values were not walked").toBe(base.extents);
   }, 60000);
 
