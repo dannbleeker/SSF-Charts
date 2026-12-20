@@ -1,5 +1,5 @@
 import { clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
-import { estimateNodeCount } from "../core/node-estimate";
+import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
@@ -102,6 +102,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
   const unreadable = new Map<string, number>();
   const parsed: { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } }[] = [];
   let total = 0;
+  let cells = 0;
   let tooLarge = false;
   for (const c of charts) {
     let cfg: ChartConfig | undefined;
@@ -114,10 +115,20 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
         undrawable.push(tagName(cfg));
         continue;
       }
+      // The PADDED GRID is charged first, to every chart that is looked at and whatever `valueExtent` would answer:
+      // `normalizeData` pads every series to the category count, so a 16 KB tag of blank categories is a million
+      // cells of work (0.2 s here, 0.9 s in the build) that no node estimate sees, and a chart with no value axis
+      // used to cost nothing at all (4,200 of them fit the scan: 14 minutes). The run is refused at the chart whose
+      // grid passes `SAME_SCALE_CELL_BUDGET`, before that chart is read.
+      cells += paddedGridCells(cfg);
+      if (cells > SAME_SCALE_CELL_BUDGET) {
+        tooLarge = true;
+        break;
+      }
       // Sized BEFORE `valueExtent`, which walks every value: a deck of chart tags that together pass the budget is
       // refused at the chart that passes it, not after all of them have been read (31 charts of 2.1 MB of settings
-      // were ~16 s of synchronous reading before the refusal). A chart with no value axis never counts, so it is
-      // only let decide the matter once it would tip the total.
+      // were ~16 s of synchronous reading before the refusal). A chart with no value axis never counts toward the
+      // nodes, so it is only let decide the matter once it would tip the total.
       const cost = sameScaleCost(cfg);
       if (total + cost > SAME_SCALE_NODE_BUDGET) {
         if (valueExtent(cfg)) {
@@ -258,8 +269,25 @@ function sayNeedsTwoCharts(scope: "deck" | "selection", skipped: string): void {
  * budget is a build of 0.9 to 1.4 s (measured at the budget: 12 clustered, 10 waterfall or 12 line charts of 1000 x 20, or
  * 350 clustered of 100 x 5; 175,000 to 480,000 nodes) and still lets a few hundred ordinary charts (1,000 to 6,000
  * estimated nodes each) through. The estimate runs 4 to 12 times over what a chart draws.
+ *
+ * That is the build of charts that are FILLED. `normalizeData` pads every series to the category count, work the node
+ * estimate does not price for a sparse grid: `SAME_SCALE_CELL_BUDGET` bounds it.
  */
 export const SAME_SCALE_NODE_BUDGET = 16 * MAX_PART_IDS;
+
+/**
+ * The most padded grid cells (categories x series, `paddedGridCells`) one Same Scale run may look at: 8 x `MAX_PART_IDS`,
+ * 1,048,576, which is exactly one chart at the grid caps (4096 x 256).
+ *
+ * `normalizeData` pads every series to the category count, so each chart that is read costs its whole grid in
+ * `valueExtent` (measured 0.2 s per million cells) and, when it is built, in the build (0.9 s per million), whatever
+ * the cells hold. The node budget cannot see that: a chart with no value axis is never added to it, and a sparse
+ * clustered chart is priced by its filled cells (39 charts of one value each, 52,832 nodes apiece, fit it and took
+ * 34 to 45 s). Every chart looked at is charged here BEFORE it is read, whatever the read answers, so the run is
+ * bounded by one budget of grid work (about a second) however many tags the deck holds. An ordinary chart is
+ * hundreds to a few thousand cells, and a chart the node budget lets through at 8 nodes a cell is under 262,144.
+ */
+export const SAME_SCALE_CELL_BUDGET = 8 * MAX_PART_IDS;
 
 /**
  * What one chart adds to the budget: core's estimate of its nodes, or the most one chart may hold when that is not a number.

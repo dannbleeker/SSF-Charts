@@ -32,7 +32,7 @@
  * builds past `MAX_PART_IDS` is not believed: either way the answer is "unknown", which the pane says as
  * "the old chart's other shapes could not be counted, and some may still be on the slide — check the slide" with no number.
  */
-import { estimateNodeCount } from "../core/node-estimate";
+import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { estimateOfficeShapes } from "../core/scene";
 import { trace } from "../core/trace";
 import { CHART_PARTS_TAG, MAX_PART_IDS } from "./chart-tags";
@@ -178,6 +178,9 @@ export function unlistedOldShapes(chart: {
     if (fill?.toLowerCase() === PICTURE_FILL) return undefined;
     // Tighter than the build's own bound: this number is a courtesy, and a tag can ask it for a million nodes.
     if (!(estimateNodeCount(config) <= LEFT_BEHIND_ESTIMATE_LIMIT)) return LEFT_BEHIND_UNKNOWN;
+    // The estimate prices a sparse grid by its filled cells, but the build pads every series to the category count:
+    // 2,000 blank categories x 256 series with one value is ~28,000 nodes and half a million cells of work.
+    if (paddedGridCells(config) > LEFT_BEHIND_ESTIMATE_LIMIT) return LEFT_BEHIND_UNKNOWN;
     const others = estimateOfficeShapes(buildStoredScene(config)) - 1;
     if (others > MAX_PART_IDS) return LEFT_BEHIND_UNKNOWN;
     if (!(others > 0)) return undefined;

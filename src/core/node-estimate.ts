@@ -62,6 +62,21 @@ const PER_CELL: Record<ChartKind, number> = {
  */
 const PER_FILLED_CELL: ReadonlySet<ChartKind> = new Set<ChartKind>(["clustered", "stacked", "stacked100", "line"]);
 
+/**
+ * The cells `normalizeData` lays out for this config: every series is PADDED to the category count, so the grid
+ * the build and `valueExtent` walk is categories x series, each cut where `normalizeData` cuts it, whatever those
+ * cells hold. A 16 KB tag of 4,096 blank categories and 256 series is 1,048,576 cells (0.2 s in `valueExtent`, 0.9 s
+ * in the build) though it draws nothing, and `estimateNodeCount` prices it by its filled cells, or not at all. This
+ * is the measure of THAT work, kept apart from the node estimate, which is an upper bound on what is DRAWN. 0 for a
+ * config with no grid. Two array lengths and a product: cheap enough to ask before anything is read.
+ */
+export function paddedGridCells(config: ChartConfig): number {
+  const data = config?.data;
+  const C = Array.isArray(data?.categories) ? Math.min(data.categories.length, MAX_CATEGORIES) : 0;
+  const S = Array.isArray(data?.series) ? Math.min(data.series.length, MAX_SERIES) : 0;
+  return C * S;
+}
+
 /** Cells of the first `C` categories of `series` that hold something (anything but null or undefined). */
 function filledCells(series: unknown[], C: number): number {
   let n = 0;
