@@ -84,7 +84,7 @@ async function settleAndTagChart(
   run: SettleRun,
   shapeId?: string,
   box?: ChartBox,
-): Promise<boolean> {
+): Promise<boolean | "blind"> {
   if (!supports("1.3") || !tagData) return false;
   // THE BINDING FIRST, because the two routes below are the ones this host has
   // been measured refusing: an id it will not give back, and a collection read
@@ -365,7 +365,7 @@ async function readNameCandidate(
   box: ChartBox,
   slideId: string,
   run: SettleRun,
-): Promise<{ hasConfig?: boolean; ownConfig?: boolean; frameMatches?: boolean }> {
+): Promise<{ hasConfig?: boolean; ownConfig?: boolean; frameMatches?: boolean; unread?: true }> {
   const existing = target.tags.getItemOrNullObject(CHART_TAG);
   // Whether it holds a config (the key), never the value yet: the value is read only for a candidate in the box, and through the run.
   existing.load("key");
@@ -382,10 +382,12 @@ async function readNameCandidate(
       hasConfig && frameMatches
         ? await holdsOwnValue(context, run, slideId, tagData, [{ shape: target, tag: existing }])
         : false;
-    return { hasConfig, ownConfig, frameMatches };
+    // A box the host would not give (a group answering where it is and not how big) is a look that saw nothing.
+    const unread = (["left", "top", "width", "height"] as const).some((k) => typeof got(k) !== "number");
+    return { hasConfig, ownConfig, frameMatches, ...(unread ? { unread: true as const } : {}) };
   } catch (err) {
     trace("group", "could not read the name-matched chart's tags", { slideId, error: errorText(err) });
-    return {};
+    return { unread: true };
   }
 }
 
@@ -535,39 +537,76 @@ async function anyHoldsOwnConfig(
   }
 }
 
+/** Whether the host gave this shape's box (all four numbers), which every look that measures a shape needs to place it. */
+function hasBox(sh: PowerPoint.Shape): boolean {
+  return (["left", "top", "width", "height"] as const).every(
+    (k) => typeof loadedValue(() => (sh as unknown as ChartBox)[k]) === "number",
+  );
+}
+
+/**
+ * The settle's one look at the slide: its shapes, and whether that look could have SEEN the chart.
+ *
+ * "Found nothing" is only a finding when the listing was whole. It is empty (the slide read came back with no shape), short (the
+ * slide's own count, queued in the same sync, says more shapes than were listed), or hollow (a shape answered with no name) when the
+ * host could not show the slide, and a chart missing from such a listing says nothing about its config. `blind` is that, and a settle
+ * that finds nothing on a blind look must not report the config unsaved: the grouped chart's tag had landed in the case that found this.
+ * No sync of its own: the count rides the listing's, as the deck scan's does, and a host with no `getCount` costs the corroboration only.
+ */
+async function listSlideToSettle(
+  context: PowerPoint.RequestContext,
+  slideId: string,
+  shapeId: string | undefined,
+): Promise<{ items: PowerPoint.Shape[]; blind: boolean }> {
+  const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
+  // `items/type` so a placeholder can be told from a bar BEFORE any tag is read: the looks below queue a tag read
+  // on every shape they measure, and one addressed to a date or footer placeholder rejects the whole sync on the web.
+  shapes.load("items/id,items/name,items/type");
+  let count: { value: number } | undefined;
+  try {
+    count = shapes.getCount();
+  } catch {
+    count = undefined;
+  }
+  await boundedSync(context, "re-reading a slide to tag the chart it would not tag");
+  let listed: PowerPoint.Shape[];
+  try {
+    listed = shapes.items;
+  } catch (err) {
+    trace("group", "the settle's re-read would not answer", { slideId, error: errorText(err) });
+    return { items: [], blind: true };
+  }
+  // Never a placeholder (`isPlaceholderShape`): this add-in tags only shapes it drew, so none is the chart or its anchor.
+  const items = (listed ?? []).filter((sh) => !isPlaceholderShape(sh));
+  // Say it. This was a bare `return false`, and reconstructing what the settle had actually done on a real host then took a
+  // forensic pass over the statement shapes in a run log, because a settle that never ran, one that ran and found nothing, and one that
+  // ran and was refused all end at `settled=0 lost=1`. Four of five settles in one round ended HERE, on the empty collection read.
+  if (!items.length) {
+    trace("group", "the settle's re-read came back empty", { slideId, askedById: Boolean(shapeId) });
+    return { items, blind: true };
+  }
+  const total = loadedValue(() => count?.value);
+  const short = typeof total === "number" && total > (listed ?? []).length;
+  const hollow = items.some((sh) => typeof loadedValue(() => (sh as unknown as { name?: string }).name) !== "string");
+  if (short || hollow)
+    trace("group", "the settle's re-read was not whole", { slideId, listed: listed.length, total, hollow });
+  return { items, blind: short || hollow };
+}
+
 async function settleByCollectionRead(
   slideId: string,
   tagData: string,
   run: SettleRun,
   shapeId?: string,
   box?: ChartBox,
-): Promise<boolean> {
+): Promise<boolean | "blind"> {
   try {
     return await ppRun(async (context) => {
-      const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
-      // `items/type` so a placeholder can be told from a bar BEFORE any tag is read: the looks below queue a tag read
-      // on every shape they measure, and one addressed to a date or footer placeholder rejects the whole sync on the web.
-      shapes.load("items/id,items/name,items/type");
-      await boundedSync(context, "re-reading a slide to tag the chart it would not tag");
-      let items: PowerPoint.Shape[];
-      try {
-        // Never a placeholder (`isPlaceholderShape`): this add-in tags only shapes it drew, so none is the chart or its anchor.
-        items = shapes.items.filter((sh) => !isPlaceholderShape(sh));
-      } catch (err) {
-        trace("group", "the settle's re-read would not answer", { slideId, error: errorText(err) });
-        return false;
-      }
-      // Say it. This was a bare `return false`, and reconstructing what the
-      // settle had actually done on a real host then took a forensic pass over
-      // the statement shapes in a run log — because a settle that never ran, one
-      // that ran and found nothing, and one that ran and was refused all end at
-      // `settled=0 lost=1` with nothing between them. Four of five settles in
-      // that round ended HERE, on the same empty collection read that defeats
-      // the grouping, and the log did not say so once.
-      if (!items?.length) {
-        trace("group", "the settle's re-read came back empty", { slideId, askedById: Boolean(shapeId) });
-        return false;
-      }
+      const { items, blind } = await listSlideToSettle(context, slideId, shapeId);
+      // Nothing listed is no sight of the slide at all (and was traced as such).
+      if (!items.length) return "blind";
+      /** The answer when nothing was settled: "blind" when the look above could not have seen the chart, so nothing here says its config is missing. */
+      const unsettled: false | "blind" = blind ? "blind" : false;
       // By id where there is one. An ungrouped chart's anchor is a plain shape with an
       // ordinary name, so the name search below cannot see it at all; a caller with no id
       // finds it only by the config it already carries (`ownLoose`, never written onto).
@@ -601,12 +640,16 @@ async function settleByCollectionRead(
         return true;
       if (!target) {
         if (await ownLoose()) return true;
+        // The looks above measured every shape listed; one whose box the host would not give was not looked at.
+        const unmeasured = !shapeId && !!box && items.some((sh) => !hasBox(sh));
         trace("group", "no single untagged chart to settle a tag onto", {
           slideId,
           named: named.length,
           askedById: Boolean(shapeId),
+          blind,
+          unmeasured,
         });
-        return false;
+        return unmeasured ? "blind" : unsettled;
       }
       // A chart found BY NAME is not provably ours, and the header above only
       // guarded half of that.
@@ -631,18 +674,20 @@ async function settleByCollectionRead(
           trace("group", "the chart's id is not in the read, so the one found by name is not it", {
             slideId,
             shapeId,
+            blind,
           });
-          return false;
+          return unsettled;
         }
         // No id and no frame: nothing here could tell our chart from a bystander's.
         if (!box) {
           trace("group", "no shape id and no frame to match a chart found by name against", { slideId });
           return false;
         }
-        const read = await readNameCandidate(context, target, tagData, box, slideId, run);
+        const { unread, ...read } = await readNameCandidate(context, target, tagData, box, slideId, run);
         if (!mayTakeConfig({ foundById: false, idHeld: Boolean(shapeId), ...read })) {
-          trace("group", "the chart found by name is not ours to tag", { slideId, ...read });
-          return ownLoose();
+          trace("group", "the chart found by name is not ours to tag", { slideId, ...read, unread });
+          // A candidate whose box or tags would not be read is not shown to be someone else's.
+          return (await ownLoose()) || (blind || unread ? "blind" : false);
         }
         // Already carries exactly the config this settle is writing, in the box it was drawn at: its own
         // group, whose tag landed while the host would not read its id back. Nothing to write; it is settled.
@@ -671,9 +716,13 @@ async function settleByCollectionRead(
  * Traced as a group rather than per chart: on a host that refuses the whole
  * batch this runs once per chart in the run, and one line each would bury the
  * run log it shares with the drawing.
+ *
+ * Answers the keys it SETTLED. `blind`, when given, is filled with the keys it did not settle because its own look at the slide
+ * could not have seen the chart (see `listSlideToSettle`): those are not shown to be unsaved, and the caller must not say they are.
  */
 export async function settleUntaggedCharts(
   pending: { key: string; slideId: string; tagData: string; shapeId?: string; box?: ChartBox }[],
+  blind: Set<string> = new Set(),
 ): Promise<Set<string>> {
   const settled = new Set<string>();
   if (!pending.length) return settled;
@@ -684,7 +733,11 @@ export async function settleUntaggedCharts(
   // off all of them.
   // One run, one memory of the config values read: see `holdsOwnValue`.
   const run = newSettleRun(pending);
-  for (const p of pending) if (await settleAndTagChart(p.slideId, p.tagData, run, p.shapeId, p.box)) settled.add(p.key);
+  for (const p of pending) {
+    const done = await settleAndTagChart(p.slideId, p.tagData, run, p.shapeId, p.box);
+    if (done === true) settled.add(p.key);
+    else if (done === "blind") blind.add(p.key);
+  }
   // Say which of the three happened, in the MESSAGE. It used to be one
   // sentence — "settled the config tag the drawing context could not write" —
   // with the numbers underneath, and the 2026-08-08 round printed it five times
@@ -714,7 +767,13 @@ export async function settleUntaggedCharts(
     // whether the chart had been grouped (it had): it was whether the settle's
     // own fresh-context collection read answered at all. Reading that out took
     // a hand pass over `afterAnswering` strings; the count says it directly.
-    { charts: pending.length, settled: settled.size, lost, withId: pending.filter((p) => p.shapeId).length },
+    {
+      charts: pending.length,
+      settled: settled.size,
+      lost,
+      withId: pending.filter((p) => p.shapeId).length,
+      ...(blind.size ? { blind: blind.size } : {}),
+    },
   );
   return settled;
 }

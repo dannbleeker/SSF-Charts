@@ -1746,13 +1746,14 @@ export async function updateChartsInSlides(
   // run returned: a settle that lands changes the target it answers with.
   const answer = (ts: EditTarget[]) => withPerItemAnswer(recordNamed(ts), touchedAs, items.length);
   if (!untagged.length) return answer(updated);
-  const settledIds = await settleUntaggedCharts(untagged);
+  const blind = new Set<string>();
+  const settledIds = await settleUntaggedCharts(untagged, blind);
   // Per chart, by INDEX: a run where one settle landed and another did not must
   // not report both as re-editable, and the pane reads `lost` per target. Shape
   // id cannot do this job — the charts that most need the settle are exactly
   // the ones with no id to be keyed by.
   const settled = updated.map((t, i) =>
-    afterSettle(t, { settled: settledIds.has(String(i)), untargeted: untargeted.has(i) }),
+    afterSettle(t, { settled: settledIds.has(String(i)), untargeted: untargeted.has(i), blind: blind.has(String(i)) }),
   );
   // The settle wrote the config alone; an ungrouped chart's list of parts rode the refused tag sync.
   return answer(await keepSettledPartsListed(updated, settled));
@@ -1778,9 +1779,16 @@ export async function updateChartsInSlides(
  * thing for it — "PowerPoint would not say where the new chart landed … click
  * the chart and press Edit it to carry on" — which is now true rather than
  * pessimistic: the config did land, so clicking the chart works.
+ *
+ * A settle that did NOT land has two kinds of answer. Its look at the slide was whole and the chart was not on it, so the config is
+ * not there and `no-config` stands. Or its look was blind (empty, short, hollow: `blind`), and then nothing says the config is
+ * missing: the drawing context's tag write is reported failed when its readback was refused, and the tag had landed anyway (the deck
+ * scan found the new config, while the pane said "no longer editable ... Undo"). That one is `unknown-shape`, the same honest
+ * "click the chart and press Edit it", and it never writes onto a shape found this way.
  */
-export function afterSettle(t: EditTarget, o: { settled: boolean; untargeted: boolean }): EditTarget {
-  if (t.lost !== "no-config" || !o.settled) return t;
+export function afterSettle(t: EditTarget, o: { settled: boolean; untargeted: boolean; blind?: boolean }): EditTarget {
+  if (t.lost !== "no-config") return t;
+  if (!o.settled) return o.blind ? { ...t, lost: "unknown-shape" } : t;
   if (o.untargeted) return { ...t, lost: "unknown-shape" };
   const { lost: _lost, ...ok } = t;
   return ok;
