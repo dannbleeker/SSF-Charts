@@ -77,6 +77,16 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
 }
 
 /**
+ * The most characters a DATA cell's text may have and still be read. A data cell is a number, a date, a percent or a
+ * formula the datasheet evaluates, and none of those is a kilobyte long: the longest legal text of a number is
+ * under 400 characters. A cell may hold 32,767 characters of text, and every one of them walks through the European
+ * vote and the datasheet reader (about 0.27 microseconds a character: a thousand such cells, 6.6 to 14 seconds, in
+ * a window that allows 257 x 4,097 cells), so a longer one is a gap, as any other text that is no number is.
+ * Labels are held to what the engine keeps of one (`capText`), not to this.
+ */
+export const MAX_DATA_CELL_CHARS = 1024;
+
+/**
  * ONE CELL AS THE TEXT THE DATASHEET READS.
  *
  * `values` hands back what a cell STORES and the sheet reads what a cell SHOWS,
@@ -134,6 +144,9 @@ export function cellText(
     }
     if (isPercentFormat(format)) return String(percentPoints(value));
   }
+  // Too long to be a number, a date or a percent: a gap, and never walked (`MAX_DATA_CELL_CHARS`). Before the
+  // formula test below, whose apostrophe would make a long text longer still.
+  if (typeof value === "string" && !how.label && value.length > MAX_DATA_CELL_CHARS) return "";
   // A TEXT cell that starts with "=" is text (typed as '=1+1), and the datasheet reader
   // takes any cell that does for a formula and evaluates it. It has no escape of its
   // own, so the bridge hands over a cell that cannot be mistaken: an apostrophe in

@@ -569,6 +569,7 @@ names older builds drew. Add an option to the engine and the overlays in
 - **A number format past Excel's 255 characters reads as General, unparsed.** A format code comes from the workbook, and
   `formatPattern` took a 32,767-character one apart on every cell (it was only not cached): ~1.4 ms a cell, minutes over a big
   table. A longer code is no format Excel would hold, so it is General (`test/excel-format-over-limit-is-general.test.ts`).
+- **A data cell's text past 1,024 characters is a gap.** Only labels went through `capText`; the text of a data cell (up to 32,767 characters, `=REPT("x",32767)`) flowed whole into the European vote and the datasheet reader at ~0.27 microseconds a character, so a thousand such cells were 6.6 to 14 seconds in a window that allows 257 x 4,097 cells. No number, date or percent is that long, so `cellText` answers "" for a non-label string past `MAX_DATA_CELL_CHARS` (before the formula test, so the `'` prefix of a short text starting with `=` is unchanged) (`test/excel-data-cell-text-bounded.test.ts`).
 
 ## Open
 
