@@ -255,6 +255,17 @@ export const MAX_CLAIM_BYTES_PER_RUN = 4 * MAX_CLAIM_BYTES_PER_SLIDE;
  */
 export const MAX_NONCE_TAG_BYTES = 256;
 
+/**
+ * The syncs the claims read may spend on tag text: `MAX_CLAIM_VALUE_SYNCS`, and one more per `CLAIM_SHAPES_PER_SYNC_MAX`
+ * anchors and listed parts' owners. A real deck's listed parts are owner tags of ~40 characters: fifty ungrouped
+ * charts of 60 parts are 3,000 of them, and a flat 40 syncs left 578 old parts on the slides (Same Scale, "kept N").
+ * Every OTHER shape's tags stay under the flat cap, since the shapes of a slide are the hostile deck's to multiply;
+ * the byte budgets bound a read whose tags are not ordinary (the budget plus one ramped batch) whatever the syncs allow.
+ */
+function claimValueSyncs(items: ValueItem[]): number {
+  return MAX_CLAIM_VALUE_SYNCS + Math.ceil(items.filter((it) => it.kind !== 2).length / CLAIM_SHAPES_PER_SYNC_MAX);
+}
+
 const isThere = (tag: PowerPoint.Tag): boolean => loadedValue(() => tag.isNullObject) === false;
 
 /** One shape's tags to read by value, and what to record when they cannot be read or are not usable. */
@@ -319,7 +330,7 @@ async function readClaimValues(
   const items = claimValueItems(slides, asked);
   const spent = new Map<SlideClaims, number>();
   let left = MAX_CLAIM_BYTES_PER_RUN;
-  let syncs = MAX_CLAIM_VALUE_SYNCS;
+  let syncs = claimValueSyncs(items);
   // Two ramps, one for the anchors and owners and one for every other shape: ordinary owners earn the others nothing.
   const size = [CLAIM_SHAPES_PER_SYNC, CLAIM_SHAPES_PER_SYNC];
   let at = 0;
