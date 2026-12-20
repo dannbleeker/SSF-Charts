@@ -454,8 +454,8 @@ we did not write can carry any tag. The guards, in the order they act
   of a chart found again by a deck scan cannot know (`test/insert-group-loose-members.test.ts`).
   A chart no group holds at all counts the same way: when `addGroup` throws for it, the grouping sync fails, or the host names no member handle to group with, `loose` is all of its shapes but the anchor, so the redraw that finished and then failed to group says it on Insert, Update, Same Scale and Explode alike (`test/loose-shapes-after-a-failed-grouping-are-said.test.ts`, and the walk in `test/update-picture-fallback-after-ignored-delete.test.ts`).
 - **A selected shape the host gives no tags for fails in words.** `loadChartFromSelection` and the selection
-  sweep read each selected shape's tags through `chartTagsOf`; a shape whose `tags` is undefined
-  (`tagsUndefinedOn`) threw the engine's TypeError at Explode and Edit selected chart. `selectedTags` now says "Could
+  sweep read each selected shape's tags through a key-first tag read; a shape whose `tags` is undefined
+  (`tagsUndefinedOn`) threw the engine's TypeError at Explode and Edit selected chart. `selectedKeys` now says "Could
   not read the selected chart's settings: PowerPoint would not give the tags of a selected shape. Try again."
   (`test/selection-read-missing-tags.test.ts`).
 - **A failed draw's debris is found by the slide's listing, not by the ids the draw read back.**
