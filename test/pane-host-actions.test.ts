@@ -484,6 +484,8 @@ vi.mock("../src/render/powerpoint", () => ({
   listChartsInSelection: vi.fn(async () => host.selectionCharts),
   // Explode asks whether the chart is already shapes; the double answers "no answer", which it takes for a picture.
   readChartShapes: vi.fn(async () => null),
+  // ... and whether an ungrouped chart's anchor is a picture; the double says it is, as the chart it loads is one.
+  anchorIsPicture: vi.fn(async () => true),
   loadChartFromSelection: vi.fn(async (budgetMs?: number) => {
     host.selectionBudgets.push(budgetMs);
     if (host.selectionGate) await host.selectionGate;

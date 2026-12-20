@@ -376,7 +376,13 @@ we did not write can carry any tag. The guards, in the order they act
   not rewritten by the retry, so a chart saved this way updates by the legacy rules above. Same Scale says it
   too (`shapesLeftSentences`, counted over every chart); Explode says them too (`partsUnlisted`,
   `oldNotRemoved`, `looseShapes`, `leftKept`; never the `leftBehind` estimate, which counts the OLD chart's scene while
-  Explode replaces a picture). Same Scale also says what the sweep of
+  Explode replaces a picture). Explode's refusal "That chart is already native shapes." knows a chart by its group or its saved list of
+  parts, and an UNGROUPED chart whose list was not saved has neither: it was taken for a picture and drawn a second time beside itself
+  (23 shapes became 46) under "edits now update them in place". The anchor's own fill type decides (`anchorIsPicture`, the signal
+  `unlistedOldShapes` reads): not a picture means native and refused. A host that does not answer the fill is not guessed at: Explode
+  goes ahead and ends with "the old chart's other shapes could not be counted, and some may still be on the slide" (`leftBehindUnknown`;
+  also said over a real picture on such a host, a false alarm that is better than a silent copy;
+  `test/explode-ungrouped-chart-without-a-list-refused.test.ts`). Same Scale also says what the sweep of
   its stalled redraws could not remove or name ("Up to N shapes ... remain", `sweepAllWreckage`) instead of only
   logging it (`test/same-scale-explode-debris-message.test.ts`).
 - **An Update that KEPT part of the old chart says how many, from what it was asked, not from what a read showed.**

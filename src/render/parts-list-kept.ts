@@ -101,6 +101,29 @@ const NOT_AN_UNGROUPED_ANCHOR = new Set(["", "group", "image", "picture"]);
 const PICTURE_FILL = "pictureandtexture";
 
 /**
+ * Whether the shape a chart is anchored on is its picture: a rectangle that took `fill.setImage` (or a host's image
+ * shape), told by the same fill type `unlistedOldShapes` asks. `undefined` when the host did not answer, which is
+ * not "native" and not "picture": the caller says what it could not tell. A shape that is gone answers `undefined` too.
+ */
+export async function anchorIsPicture(slideId: string, shapeId: string): Promise<boolean | undefined> {
+  if (!supports("1.3")) return undefined;
+  try {
+    return await ppRun(async (context) => {
+      const shape = context.presentation.slides.getItemOrNullObject(slideId).shapes.getItemOrNullObject(shapeId);
+      shape.load("type");
+      shape.fill.load("type");
+      await boundedSync(context, "reading whether a chart's anchor is a picture");
+      const kind = String(loadedValue(() => shape.type) ?? "").toLowerCase();
+      if (kind === "image" || kind === "picture") return true;
+      const fill = loadedValue(() => String(shape.fill.type));
+      return fill === undefined ? undefined : fill.toLowerCase() === PICTURE_FILL;
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * How many OTHER shapes the chart a redraw just replaced had, when it was ungrouped and carried no
  * parts list, so that only its anchor could be deleted. `undefined` when nothing was left behind
  * or there is nothing to say. `"unknown"` when shapes were left and the count would cost too much to

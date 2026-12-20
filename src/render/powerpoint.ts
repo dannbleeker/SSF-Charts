@@ -149,6 +149,7 @@ export { DEMO_SHAPE_BUDGET, wantsAutoPicture, insertDemoDeck } from "./demo-deck
 export type { DemoResult, DemoReport, DemoItem, DemoRunOptions } from "./demo-deck";
 export { mintBindingId } from "./tag-binding";
 export { moveShapeBy, resizeShapeBy, readChartShapes } from "./chart-shapes";
+export { anchorIsPicture } from "./parts-list-kept";
 export type { ChartReading } from "./chart-shapes";
 export { mayTakeConfig } from "./settle";
 export {
