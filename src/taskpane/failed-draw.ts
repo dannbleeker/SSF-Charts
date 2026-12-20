@@ -195,7 +195,8 @@ export function chartGoneSentence(w: UpdateWreckage | undefined, stopped: boolea
  * What a deck-wide run says of the charts whose redraw failed, from what each one's wreckage read off the slide's listing
  * behind its delete: "empty" only for a chart whose old shapes all went, "unchanged" for one the host ignored the delete of
  * (`oldNoneRemoved`), and a count of what stays for one it took only part of (`oldNotRemoved`). A chart with no wreckage
- * (the redraw failed before it reached its delete) counts as empty, as it always did.
+ * (the redraw failed before it reached its delete) counts as empty, as it always did. A chart counted as empty that left
+ * shapes of its old chart on the slide (`leftBehind`, `leftBehindUnknown`) says them, summed, after the "empty" sentence.
  */
 export function failedChartsSentences(failed: (UpdateWreckage | undefined)[]): string[] {
   const kept = failed.filter((w) => w?.oldNoneRemoved).length;
@@ -203,6 +204,12 @@ export function failedChartsSentences(failed: (UpdateWreckage | undefined)[]): s
   const empty = failed.length - kept - part.length;
   const said: string[] = [];
   if (empty) said.push(t("{n} chart(s) are now empty; undo (Ctrl+Z) restores them.", { n: empty }));
+  // "Empty" is true of the anchor and false of the rest: an ungrouped chart with no list of parts lost only its anchor, and the
+  // other shapes of the old chart stay (`leftBehind`, or `leftBehindUnknown`). Said for the charts counted as empty only; a chart
+  // the host did not (fully) delete already says its old shapes are still on the slide.
+  const emptied = failed.filter((w) => !w?.oldNoneRemoved && !w?.oldNotRemoved);
+  const left = shapesLeftIn(emptied.flatMap((w) => (w ? [w] : [])));
+  if (left) said.push(left);
   if (kept)
     said.push(
       t(
