@@ -1068,7 +1068,8 @@ whatever it finds, because it is a measurement rather than a check.
 **Clean up the last round** deletes the slides the last round added, and only
 those. It works from the list of slide ids the round watched appear, cut to the
 slides that still carry the round's own slot tag, so a slide a co-author added
-while the round ran stays. It never works from a rule about which slides look
+while the round ran stays, and so does a slide pasted in from an earlier round (its
+tag names that round's run, not this one's). It never works from a rule about which slides look
 like a test — a rule could match a slide you made. A host that will not read the
 tags leaves the list empty, and the button greyed out.
 It stays greyed out until a round has produced such a list, and if the host

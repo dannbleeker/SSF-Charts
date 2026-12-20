@@ -287,7 +287,25 @@ function parseSlotTag(raw: string): { i: number; title: string | null; run: stri
  * pass does when it cannot tell them apart.
  */
 export function newRunId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  mintedRunIds.push(id);
+  return id;
+}
+
+/** Every run id this pane has minted, in order. Read through `runIdMark` / `runIdsSince`: what a round made. */
+const mintedRunIds: string[] = [];
+
+/** Where the list of minted run ids stands now; hand it to `runIdsSince` later to get the ids minted after it. */
+export function runIdMark(): number {
+  return mintedRunIds.length;
+}
+
+/**
+ * The run ids minted since `mark` (from `runIdMark`): the runs of ONE round, which is what says a slide is that
+ * round's own. A slide pasted in from an earlier round carries a token minted before the mark.
+ */
+export function runIdsSince(mark: number): Set<string> {
+  return new Set(mintedRunIds.slice(mark));
 }
 
 /** Passes B and C over a set of snapshots: are they tagged, and how big are their groups. */

@@ -178,6 +178,8 @@ export {
   snapshotAddedSlides,
   readAddedSlides,
   newRunId,
+  runIdMark,
+  runIdsSince,
   enrichSnapshots,
   untaggedIndices,
   applyReconcilePlan,

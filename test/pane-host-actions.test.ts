@@ -585,6 +585,8 @@ vi.mock("../src/render/powerpoint", () => ({
   // slide but could not remove the old one.
   replaceSlideWithDeck: vi.fn(async () => host.swapOutcome),
   newRunId: vi.fn(() => "run-under-test"),
+  runIdMark: vi.fn(() => 0),
+  runIdsSince: vi.fn(() => new Set(["run-under-test"])),
   OFFSCREEN_BATCH: 40,
   insertSlidesFromPptx: vi.fn(async (b64: string, expected: number) => {
     host.calls.insertFile.push({ b64, expected });

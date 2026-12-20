@@ -782,6 +782,17 @@ export async function slideIds(): Promise<string[] | undefined> {
   });
 }
 
+/** The `run` token a slot tag's value carries, or "" when the value is not the JSON the harness writes. */
+function slotRun(value: unknown): string {
+  if (typeof value !== "string") return "";
+  try {
+    const run = (JSON.parse(value) as { run?: unknown } | null)?.run;
+    return typeof run === "string" ? run : "";
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Of these slide ids, the ones that carry the harness's own `DEMO_SLOT_TAG` right now, or undefined when the host
  * would not say (no Slide.tags, a listing or tag read that failed).
@@ -791,8 +802,14 @@ export async function slideIds(): Promise<string[] | undefined> {
  * their work. Every slide a round leaves behind on purpose (the demo deck, the results pages, a generated .pptx)
  * was stamped with the slot tag as it was made, and a slide a person added has none, so the tag is what says
  * "ours". A slide whose tag read did not answer is not claimed: unknown is not ours.
+ *
+ * WHOSE ROUND. The tag's `run` field is the token of the run that made the slide, and a slide pasted in from an
+ * EARLIER round mid-round carries the old token and the same tag: claimed by "has the tag" alone, "Clean up the last
+ * round" deleted a slide the person had put there. With `runs` (the ids this round minted, `runIdsSince`) a slide is
+ * claimed only when its tag names one of them; a tag with no readable `run` is not claimed. Without `runs` a slide
+ * is claimed for carrying the tag at all, which is all a caller with no round to compare against can say.
  */
-export async function slotTaggedSlideIds(ids: string[]): Promise<string[] | undefined> {
+export async function slotTaggedSlideIds(ids: string[], runs?: ReadonlySet<string>): Promise<string[] | undefined> {
   if (!ids.length) return [];
   if (!supports("1.3")) return undefined;
   try {
@@ -817,7 +834,10 @@ export async function slotTaggedSlideIds(ids: string[]): Promise<string[] | unde
         asked.push({ id, tag });
       }
       await boundedSync(context, "reading the slides' slot tags", READBACK_TIMEOUT_MS);
-      return asked.filter((a) => loadedValue(() => a.tag.isNullObject) === false).map((a) => a.id);
+      return asked
+        .filter((a) => loadedValue(() => a.tag.isNullObject) === false)
+        .filter((a) => !runs || runs.has(slotRun(loadedValue(() => (a.tag as unknown as { value?: unknown }).value))))
+        .map((a) => a.id);
     });
   } catch {
     return undefined;

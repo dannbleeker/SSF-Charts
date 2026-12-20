@@ -73,6 +73,8 @@ import {
   listChartsInDeck,
   namedShape,
   newRunId,
+  runIdMark,
+  runIdsSince,
   readAddedSlides,
   refreshNamedShapeFromDeck,
   resetSyncCount,
@@ -1114,6 +1116,8 @@ function wireRoundButton(guard: HarnessDeps["guard"], revealSteps: () => void): 
       const host = describeHost();
       lastRunLog = undefined;
       ($("demo-log") as HTMLButtonElement).disabled = true;
+      // Every run token minted from here on belongs to this round: what "Clean up the last round" matches slot tags by.
+      const runMark = runIdMark();
       beginCrashLog({ build: buildStamp, host, label: "the whole round" });
       // ZEROED WITH THE ROUND, beside the trace mark and for the same reason:
       // a count that carries over from the pane's earlier life belongs to no
@@ -1401,7 +1405,7 @@ function wireRoundButton(guard: HarnessDeps["guard"], revealSteps: () => void): 
       // their work. A slide the round made carries its slot tag, so the list is
       // cut to the slides that carry it now (`slotTaggedSlideIds`); a tag read
       // that did not answer leaves the list empty, never the whole diff.
-      tidyable = (await slotTaggedSlideIds(deck?.newSlides ?? [])) ?? [];
+      tidyable = (await slotTaggedSlideIds(deck?.newSlides ?? [], runIdsSince(runMark))) ?? [];
       ($("demo-tidy") as HTMLButtonElement).disabled = tidyable.length === 0;
       const litter = describeLitter(deck);
       // SAVE FIRST, then end the record — and end it with what the save
