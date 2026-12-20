@@ -392,12 +392,14 @@ async function readNameCandidate(
 /**
  * What one settle run (`settleUntaggedCharts`) may ask the host to read as config VALUES, across every pending chart and every slide: a
  * value can be 32 MiB (`MAX_CONFIG_TAG_BYTES`) and a decoy a hostile deck plants is read for free by the next chart unless the run
- * remembers it. A real config is a few kilobytes, so the budget in characters is generous for any real deck and what stops a hostile
- * one: 12 pending charts over four 32 MiB decoys asked for 1.5 GB. A value's size is not known until it is read, so
+ * remembers it. A value that matches must equal some pending chart's config, so what is
+ * looked for sets what may be read: the budget is twice the pending configs' total length (a grid of 4096 x 256 holds several MB, and
+ * its own config is what is being settled) plus `RUN_VALUE_BASE`, so decoys cost at most in proportion to the legitimate data. Without
+ * that, a fixed budget reported a big chart lost. Hostile: 12 pending charts over four 32 MiB decoys asked for 1.5 GB. A value's size is not known until it is read, so
  * none is refused for its size: loading stops once what was read has used the budget up. The batches start at one value and grow to
  * `MAX_VALUE_BATCH`, so the first costs at most one value and no single sync asks for more than four (4 x 32 MiB), whatever came before it.
  */
-const RUN_VALUE_CHARS = 1024 * 1024;
+const RUN_VALUE_BASE = 512 * 1024;
 /** Value loads per run, whatever their size: the bound on a slide of tiny decoys, where the characters never run out. */
 const MAX_VALUE_LOADS = 32;
 /** Values asked for in one sync, at most: the worst a hostile slide can make one sync cost is this many 32 MiB tags. */
@@ -406,8 +408,9 @@ const MAX_VALUE_BATCH = 4;
 /** One settle run's memory: each config value already read (keyed by slide and shape id) and what is left to spend on more. */
 export type SettleRun = { values: Map<string, string>; charsLeft: number; loadsLeft: number };
 
-function newSettleRun(): SettleRun {
-  return { values: new Map(), charsLeft: RUN_VALUE_CHARS, loadsLeft: MAX_VALUE_LOADS };
+function newSettleRun(pending: { tagData: string }[]): SettleRun {
+  const wanted = pending.reduce((sum, p) => sum + p.tagData.length, 0);
+  return { values: new Map(), charsLeft: RUN_VALUE_BASE + 2 * wanted, loadsLeft: MAX_VALUE_LOADS };
 }
 
 /**
@@ -670,7 +673,7 @@ export async function settleUntaggedCharts(
   // into one bucket, so one settle landing would have cleared the `lost` marker
   // off all of them.
   // One run, one memory of the config values read: see `holdsOwnValue`.
-  const run = newSettleRun();
+  const run = newSettleRun(pending);
   for (const p of pending) if (await settleAndTagChart(p.slideId, p.tagData, run, p.shapeId, p.box)) settled.add(p.key);
   // Say which of the three happened, in the MESSAGE. It used to be one
   // sentence — "settled the config tag the drawing context could not write" —
