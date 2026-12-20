@@ -22,7 +22,8 @@ import {
   wreck,
 } from "./run-state";
 import { boundedSync } from "./host-deadline";
-import { CHART_SCENE_TAG, CHART_TAG } from "./chart-tags";
+import { CHART_TAG } from "./chart-tags";
+import { readSceneTags, SCENE_FIRST_BATCH, sceneKeyOf } from "./scene-tags";
 import { forgetNamedShape, rememberNamedShape } from "./named-shape";
 import { forgetGroupReadRefusal, ppRun, step } from "./host-run";
 import { slideShapeCounts } from "./deck-slides";
@@ -795,6 +796,7 @@ async function resolveChartsToUpdate(
   const present = found.filter(({ slide }) => isLive(slide));
   if (!present.length) return [];
   const live = await withListsOnTheSlide(context, present);
+  let sceneTexts = 0;
   const withOld = live.map(({ it, k }) => {
     // A FRESH handle for the lookups, not the one the liveness check above
     // just resolved — that one is a sync old by now, and a sync-old by-id
@@ -846,8 +848,8 @@ async function resolveChartsToUpdate(
     try {
       wasConfig = old.tags.getItemOrNullObject(CHART_TAG);
       wasConfig.load("value");
-      wasScene = old.tags.getItemOrNullObject(CHART_SCENE_TAG);
-      wasScene.load("value");
+      // The KEY only: its text is asked for later, in batches under a budget (`readSceneTags`).
+      wasScene = sceneKeyOf(old, sceneTexts++ < SCENE_FIRST_BATCH);
     } catch {
       wasConfig = undefined;
       wasScene = undefined;
@@ -1070,22 +1072,22 @@ async function resolveChartsToUpdate(
   // as a deletion.
   // Read the live positions off the proxies BEFORE the delete below detaches
   // them; from here on `at` is where each chart actually sits on the slide.
-  const alive = withOldSettled
-    .filter(({ old, reacquired }) => reacquired || isLive(old))
-    .map((e) => {
-      // The live position, falling back to the caller's snapshot when the
-      // host answered for the shape but not for where it is. The snapshot is
-      // stale for a chart the user has since dragged, which costs that chart
-      // its drag delta — a chart drawn back at its recorded origin, not a
-      // failed update. Losing the whole redraw over an unread number is the
-      // worse trade.
-      const left = loadedValue(() => e.old.left) ?? e.it.target.left;
-      const top = loadedValue(() => e.old.top) ?? e.it.target.top;
-      // THE ONE PLACE the stored anchor is believed or mended, so every reader of
-      // `it.target.origin` below (the redraw's frame, the in-place corner check,
-      // the target handed back) sees the same one. See `withTrueAnchor`.
-      return { ...e, it: withTrueAnchor(e.it, e.old, e.wasConfig, e.wasScene), at: { left, top } };
-    });
+  const survivors = withOldSettled.filter(({ old, reacquired }) => reacquired || isLive(old));
+  await readSceneTags(survivors, () => boundedSync(context, "reading the charts' scene fingerprints"));
+  const alive = survivors.map((e) => {
+    // The live position, falling back to the caller's snapshot when the
+    // host answered for the shape but not for where it is. The snapshot is
+    // stale for a chart the user has since dragged, which costs that chart
+    // its drag delta — a chart drawn back at its recorded origin, not a
+    // failed update. Losing the whole redraw over an unread number is the
+    // worse trade.
+    const left = loadedValue(() => e.old.left) ?? e.it.target.left;
+    const top = loadedValue(() => e.old.top) ?? e.it.target.top;
+    // THE ONE PLACE the stored anchor is believed or mended, so every reader of
+    // `it.target.origin` below (the redraw's frame, the in-place corner check,
+    // the target handed back) sees the same one. See `withTrueAnchor`.
+    return { ...e, it: withTrueAnchor(e.it, e.old, e.wasConfig, e.wasScene), at: { left, top } };
+  });
   return alive;
 }
 
