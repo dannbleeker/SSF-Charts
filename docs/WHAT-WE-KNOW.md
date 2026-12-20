@@ -446,9 +446,11 @@ we did not write can carry any tag. The guards, in the order they act
   (`takeUnnamedUntaggedInsert`): `untagged` for a clear "none does", `tagged`, and `unknown` when the
   tag read itself would not answer (it threw: the new shapes have no `tags`, `tagsUndefinedOn` >= 2 in
   the fake; or one tag load went unanswered, `unansweredTagLoads`, with no other tag present; or more
-  than 500 shapes were gained and none of the first 500 carried it). `untagged` needs at least one new shape listed and every new
-  shape read as untagged; a listing that shows none gained (`slideReadsEmpty`) is `unknown`, since the
-  draw made shapes the listing did not list. `untagged` makes the pane's Insert and the batch insert say the chart "would not save its
+  than 500 shapes were gained and none of the first 500 carried it). `untagged` needs at least as many new shapes listed as the draw created and every
+  one read as untagged; a listing that shows none gained (`slideReadsEmpty`), or fewer than were drawn
+  (`refuseIdLeftTopLoads=2` with `readsMissing=1..3` leaves out the config-carrying shape), is `unknown`,
+  since the draw made shapes the listing did not list. (A chart that did group lists as one shape, so
+  that case is `unknown` too: the safe side.) `untagged` makes the pane's Insert and the batch insert say the chart "would not save its
   settings" exactly as they do for a target marked `lost`; `unknown` says, in red, that PowerPoint
   "would not confirm its settings were saved" and to Undo and insert again if the pane cannot reopen it
   (a per-chart clause, singular and plural, in the batch). `unknown` was once folded into `tagged`,

@@ -36,6 +36,7 @@ async function verdict(modes: Mode[]): Promise<string | undefined> {
     tagged: false,
     opts: { tagData: "{}" } as never,
     before: new Set(),
+    drawn: ids.length,
   });
   return state.takeUnnamedUntaggedInsert();
 }

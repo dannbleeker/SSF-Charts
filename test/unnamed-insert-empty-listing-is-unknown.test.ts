@@ -33,6 +33,7 @@ async function verdictOfListing(gained: string[]): Promise<string | undefined> {
     tagged: false,
     opts: { tagData: "{}" } as never,
     before: new Set(["old"]),
+    drawn: gained.length || 1,
   });
   return state.takeUnnamedUntaggedInsert();
 }

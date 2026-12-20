@@ -9,7 +9,9 @@
  *
  * So the slide is asked: the shapes it holds now that it did not hold before the draw (the listing
  * `draw-debris.ts` takes), and whether any of them carries the config tag. Only a clear "none does"
- * is recorded as untagged; a listing or a tag read the host would not answer is recorded as unknown,
+ * is recorded as untagged (and only when the listing holds at least as many new shapes as the draw created: a
+ * short listing can leave out the one shape that carries the config); a listing or a tag read the host would
+ * not answer is recorded as unknown,
  * which the pane words as "could not confirm", not as "Done." and not as "cannot re-open".
  */
 import { trace } from "../core/trace";
@@ -25,9 +27,11 @@ import { noteUnnamedInsert } from "./run-state";
 const MOST_SHAPES_READ = 500;
 
 /** Whether any shape the slide gained since `before` carries the config tag; undefined when it could not be
- * read (the listing, a tag, or the tail of a truncated list); false only when at least one new shape was listed and every one was read as untagged. A listing with
- * no new shape at all is undefined too: the draw made some, so the listing is the thing that fell short. */
-async function newShapesCarryConfig(slideId: string, before: Set<string>): Promise<boolean | undefined> {
+ * read (the listing, a tag, or the tail of a truncated list); false only when the listing plausibly shows the
+ * whole draw (at least `drawn` new shapes) and every one was read as untagged. A listing with no new shape at
+ * all, or fewer than the draw made, is undefined: a short listing may simply have left out the shape that
+ * carries the config, so the listing is the thing that fell short, not the chart. */
+async function newShapesCarryConfig(slideId: string, before: Set<string>, drawn: number): Promise<boolean | undefined> {
   try {
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
@@ -36,7 +40,7 @@ async function newShapesCarryConfig(slideId: string, before: Set<string>): Promi
       const gained = [...now].filter((id) => !before.has(id));
       // The draw reached its end, so it created shapes. A listing that shows none gained did not list
       // them (an empty or short answer), which says nothing about their tags: unknown, never untagged.
-      if (!gained.length) return undefined;
+      if (!gained.length || gained.length < drawn) return undefined;
       const fresh = gained.slice(0, MOST_SHAPES_READ);
       const tags = fresh.map((id) => {
         const tag = slide.shapes.getItemOrNullObject(id).tags.getItemOrNullObject(CHART_TAG);
@@ -69,6 +73,8 @@ export async function explainUnnamedInsert(o: {
   tagged: boolean | undefined;
   opts: InsertOptions;
   before: Set<string> | undefined;
+  /** How many shapes the draw created: what a complete listing of the new shapes holds when they are not grouped. */
+  drawn: number;
 }): Promise<void> {
   const { before, opts } = o;
   const slideId = typeof o.slideId === "string" ? o.slideId : opts.slideId;
@@ -79,6 +85,6 @@ export async function explainUnnamedInsert(o: {
     shapeId: o.target?.id,
     wouldHaveNeededSettle,
   });
-  const carries = wouldHaveNeededSettle && slideId && before ? await newShapesCarryConfig(slideId, before) : undefined;
+  const carries = wouldHaveNeededSettle && slideId && before ? await newShapesCarryConfig(slideId, before, o.drawn) : undefined;
   noteUnnamedInsert(!wouldHaveNeededSettle || carries ? "tagged" : carries === undefined ? "unknown" : "untagged");
 }
