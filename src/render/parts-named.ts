@@ -166,6 +166,8 @@ interface SlideClaims {
   sharedNonce: Set<string>;
   /** The shapes whose draw tag was NOT asked for, the slide's byte budget having closed first: they hold an unknown nonce. */
   unreadDraws: Set<string>;
+  /** The listed shapes whose owner tag was not asked for (a budget closed) or was too long to be one: owner unknown. */
+  unreadOwners: Set<string>;
   read: PowerPoint.Tag[];
 }
 
@@ -225,58 +227,140 @@ interface ClaimAsk {
   unread: boolean;
 }
 
-/** The most shapes whose parts and draw text one sync asks for: the transfer past a slide's budget is one batch of these. */
+/** The most shapes whose parts and draw text one sync asks for FIRST: the transfer past a slide's budget is one batch of these. */
 export const CLAIM_SHAPES_PER_SYNC = 8;
+
+/**
+ * The most shapes one claims sync asks for once the ramp has grown. The ramp starts at `CLAIM_SHAPES_PER_SYNC`,
+ * multiplies by 4 after each sync whose tags came back ordinary (at most `CLAIM_SMALL_BYTES` a tag) and drops back at
+ * the first that did not, so a slide with a chart of a thousand parts is not a hundred syncs. What a hostile deck can
+ * still do is put ordinary shapes first and then this many shapes of 32 MiB tags: one batch, bounded and not small.
+ */
+export const CLAIM_SHAPES_PER_SYNC_MAX = 64;
+const CLAIM_SMALL_BYTES = 4 * 1024;
+
+/**
+ * The most syncs the claims read spends on tag TEXT, for all its slides together. What is left unasked is not read:
+ * its slide fails closed (its charts' parts are left where they are), as a tag past a slide's byte budget does.
+ */
+export const MAX_CLAIM_VALUE_SYNCS = 40;
+
+/** The most tag text, in characters, the claims read receives in all (a slide is held to `MAX_CLAIM_BYTES_PER_SLIDE`). */
+export const MAX_CLAIM_BYTES_PER_RUN = 4 * MAX_CLAIM_BYTES_PER_SLIDE;
+
+/**
+ * The longest an owner tag (`<anchor id>:<128-bit nonce as hex>`) or a draw tag (the nonce) may be. A real one is
+ * well under a hundred characters; a longer one is not ours, is never compared, and leaves its part (or fails its
+ * slide) closed, because a host sends the whole tag before its length can be seen.
+ */
+export const MAX_NONCE_TAG_BYTES = 256;
 
 const isThere = (tag: PowerPoint.Tag): boolean => loadedValue(() => tag.isNullObject) === false;
 
+/** One shape's tags to read by value, and what to record when they cannot be read or are not usable. */
+interface ValueItem {
+  slide: SlideClaims;
+  tags: PowerPoint.Tag[];
+  /** The text was not asked for (a budget closed), or came back past its tag's cap. */
+  unusable: () => void;
+  /** 0 an updated anchor, 1 a listed part's owner, 2 any other shape: the others have a ramp of their own. */
+  kind: 0 | 1 | 2;
+  /** Which of the tags are held to the nonce cap (owners and draws; a parts list is held by `partIdsOf`). */
+  capped: PowerPoint.Tag[];
+}
+
+/** The tags to read by value, in the order they matter: updated anchors, then listed parts' owners, then every other shape. */
+function claimValueItems(slides: SlideClaims[], asked: ClaimAsk[]): ValueItem[] {
+  const anchors: ValueItem[] = [];
+  const owners: ValueItem[] = [];
+  const others: ValueItem[] = [];
+  for (const a of asked) {
+    const draw = a.draw ?? a.slide.draws.get(a.id);
+    const tags = [a.parts, draw].filter((t): t is PowerPoint.Tag => !!t && isThere(t));
+    if (!tags.length) continue;
+    const unusable = () => {
+      a.unread = true;
+      a.slide.unreadDraws.add(a.id);
+    };
+    (a.draw ? others : anchors).push({
+      slide: a.slide,
+      tags,
+      unusable,
+      kind: a.draw ? 2 : 0,
+      capped: draw && isThere(draw) ? [draw] : [],
+    });
+  }
+  for (const slide of slides)
+    for (const [id, tag] of slide.owners)
+      if (isThere(tag))
+        owners.push({ slide, tags: [tag], kind: 1, capped: [tag], unusable: () => slide.unreadOwners.add(id) });
+  return [...anchors, ...owners, ...others];
+}
+
 /**
- * The text of the tags the key sync found, and no other.
+ * The text of the tags the key sync found, and no other, under one budget for the whole read.
  *
  * Every shape's parts tag and draw tag used to be transferred whole and counted against
- * `MAX_CLAIM_BYTES_PER_SLIDE` afterwards, and a 32 MiB tag of repeated bytes is ~32 KB in a .pptx. The owners of the
- * listed parts, the draw tags of the updated anchors and those anchors' own parts tags are read in the first sync
- * (their count is the charts' own lists); every OTHER shape that carries a parts or draw tag follows,
- * `CLAIM_SHAPES_PER_SYNC` shapes a sync in slide order, until a slide's tags have used its budget. What is left is NOT asked: its parts tag counts as exhausted
- * (`ClaimAsk.unread`) and its draw tag as one that would not answer, so the slide fails closed, like any unread tag.
- * An ordinary slide has a few such shapes, and is read in the one sync it always was.
+ * `MAX_CLAIM_BYTES_PER_SLIDE` afterwards, and a 32 MiB tag of repeated bytes is ~32 KB in a .pptx. Then the owners
+ * of the listed parts and the draw tags of the updated anchors were asked whole in the first sync whatever their
+ * length (200 owner tags of 32 MiB: 6,400 MiB), and a slide's budget was its own, so twelve slides took twelve
+ * (6,144 MiB). Now EVERY tag text goes through the batches below, anchors first, then the listed parts' owners, then
+ * every other shape in slide order: a batch of `CLAIM_SHAPES_PER_SYNC` shapes that ramps while the tags are ordinary,
+ * charged to its slide AND to `MAX_CLAIM_BYTES_PER_RUN`, and at most `MAX_CLAIM_VALUE_SYNCS` syncs in all. What is
+ * left is NOT asked and counts as unreadable (`ClaimAsk.unread`, `SlideClaims.unreadOwners`, `unreadDraws`), so its
+ * slide fails closed: its charts' parts are left where they are. An owner or draw tag past `MAX_NONCE_TAG_BYTES`
+ * is unusable the same way. An ordinary slide is read in the one sync it always was.
  */
 async function readClaimValues(
   context: PowerPoint.RequestContext,
   slides: SlideClaims[],
   asked: ClaimAsk[],
 ): Promise<void> {
-  const ask = (tag: PowerPoint.Tag | undefined): boolean => {
-    if (!tag || !isThere(tag)) return false;
-    tag.load("value");
-    return true;
-  };
-  for (const slide of slides) for (const tag of [...slide.owners.values(), ...slide.draws.values()]) ask(tag);
-  // The updated charts' own anchors (no `draw` here) ride the first sync with them: the scan or the selection read
-  // that found those charts transferred and charged their parts tags already.
-  for (const a of asked) if (!a.draw) ask(a.parts);
-  const carriers = asked.filter((a) => a.draw && (isThere(a.parts) || isThere(a.draw)));
+  const items = claimValueItems(slides, asked);
   const spent = new Map<SlideClaims, number>();
+  let left = MAX_CLAIM_BYTES_PER_RUN;
+  let syncs = MAX_CLAIM_VALUE_SYNCS;
+  // Two ramps, one for the anchors and owners and one for every other shape: ordinary owners earn the others nothing.
+  const size = [CLAIM_SHAPES_PER_SYNC, CLAIM_SHAPES_PER_SYNC];
   let at = 0;
-  do {
-    const batch: ClaimAsk[] = [];
-    for (; at < carriers.length && batch.length < CLAIM_SHAPES_PER_SYNC; at++) {
-      const a = carriers[at];
-      if ((spent.get(a.slide) ?? 0) > MAX_CLAIM_BYTES_PER_SLIDE) {
-        a.unread = true;
-        if (a.draw) a.slide.unreadDraws.add(a.id);
+  while (at < items.length) {
+    const batch: ValueItem[] = [];
+    const count = [0, 0];
+    const got = [0, 0];
+    for (; at < items.length; at++) {
+      const it = items[at];
+      const k = it.kind === 2 ? 1 : 0;
+      if (syncs <= 0 || left <= 0 || (spent.get(it.slide) ?? 0) > MAX_CLAIM_BYTES_PER_SLIDE) {
+        it.unusable();
         continue;
       }
-      ask(a.parts);
-      ask(a.draw);
-      batch.push(a);
+      if (count[k] >= size[k]) break;
+      count[k]++;
+      for (const tag of it.tags) tag.load("value");
+      batch.push(it);
     }
+    if (!batch.length) continue;
+    syncs--;
     await boundedSync(context, "reading which shapes name a chart's parts");
-    for (const a of batch) {
-      const bytes = (tagValue(a.parts)?.length ?? 0) + (a.draw ? (tagValue(a.draw)?.length ?? 0) : 0);
-      spent.set(a.slide, (spent.get(a.slide) ?? 0) + bytes);
+    for (const it of batch) {
+      const bytes = it.tags.reduce((n, t) => n + (tagValue(t)?.length ?? 0), 0);
+      got[it.kind === 2 ? 1 : 0] += bytes;
+      left -= bytes;
+      spent.set(it.slide, (spent.get(it.slide) ?? 0) + bytes);
+      if (it.capped.some((t) => (tagValue(t)?.length ?? 0) > MAX_NONCE_TAG_BYTES)) it.unusable();
     }
-  } while (at < carriers.length);
+    for (const k of [0, 1])
+      if (count[k])
+        size[k] =
+          got[k] <= count[k] * CLAIM_SMALL_BYTES
+            ? Math.min(CLAIM_SHAPES_PER_SYNC_MAX, size[k] * 4)
+            : CLAIM_SHAPES_PER_SYNC;
+  }
+  if (syncs <= 0 || left <= 0)
+    trace("update", "the claims read ran out of budget — the shapes it did not read fail their slide closed", {
+      syncsLeft: syncs,
+      bytesLeft: left,
+    });
 }
 
 /** Three syncs for the whole batch: list the slides, ask which shapes carry a parts or draw tag (and which listed ones an owner), read the text of those. */
@@ -315,6 +399,7 @@ async function readSlideClaims<E extends NamedEntry>(
       placeholderDraws: [],
       sharedNonce: new Set(),
       unreadDraws: new Set(),
+      unreadOwners: new Set(),
       read: [],
     };
     for (const shape of items) {
@@ -619,7 +704,7 @@ function sharedNonces(slide: SlideClaims): Set<string> {
   for (const o of others) if (o.state === "nonce") bump(o.value);
   const mine = new Map<string, string>();
   for (const [anchorId, tag] of slide.draws) {
-    const r = readDraw(tag);
+    const r = slide.unreadDraws.has(anchorId) ? ({ state: "failed" } as DrawRead) : readDraw(tag);
     if (r.state !== "nonce") continue; // no nonce held: nothing is "mine" either
     mine.set(anchorId, r.value);
     bump(r.value);
@@ -666,7 +751,7 @@ type Owner = { kind: "mine" } | { kind: "other"; by: string } | { kind: "none" }
  */
 function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
   const tag = slide.owners.get(id);
-  if (!tag) return { kind: "unknown" };
+  if (!tag || slide.unreadOwners.has(id)) return { kind: "unknown" };
   const gone = loadedValue(() => tag.isNullObject);
   if (gone === undefined) return { kind: "unknown" };
   if (gone) return { kind: "none" };
@@ -676,7 +761,7 @@ function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
   const colon = value.indexOf(":");
   if (colon < 0 || value.slice(0, colon) !== anchorId) return { kind: "other", by: value };
   const draw = slide.draws.get(anchorId);
-  if (!draw) return { kind: "unknown" };
+  if (!draw || slide.unreadDraws.has(anchorId)) return { kind: "unknown" };
   const held = loadedValue(() => draw.isNullObject);
   if (held === undefined) return { kind: "unknown" };
   if (held) return { kind: "other", by: value };
@@ -698,7 +783,7 @@ function ownerOf(slide: SlideClaims, id: string, anchorId: string): Owner {
  */
 function bareOwner(slide: SlideClaims, anchorId: string): Owner {
   const draw = slide.draws.get(anchorId);
-  const held = draw ? loadedValue(() => draw.isNullObject) : undefined;
+  const held = draw && !slide.unreadDraws.has(anchorId) ? loadedValue(() => draw.isNullObject) : undefined;
   if (held === undefined) return { kind: "unknown" };
   return held ? { kind: "mine" } : { kind: "none" };
 }
