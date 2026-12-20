@@ -25,7 +25,8 @@ import { noteUnnamedInsert } from "./run-state";
 const MOST_SHAPES_READ = 500;
 
 /** Whether any shape the slide gained since `before` carries the config tag; undefined when it could not be
- * read (the listing, a tag, or the tail of a truncated list); false only when every new shape was read as untagged. */
+ * read (the listing, a tag, or the tail of a truncated list); false only when at least one new shape was listed and every one was read as untagged. A listing with
+ * no new shape at all is undefined too: the draw made some, so the listing is the thing that fell short. */
 async function newShapesCarryConfig(slideId: string, before: Set<string>): Promise<boolean | undefined> {
   try {
     return await ppRun(async (context) => {
@@ -33,6 +34,9 @@ async function newShapesCarryConfig(slideId: string, before: Set<string>): Promi
       const now = await slideShapeIds(context, () => slide);
       if (!now) return undefined;
       const gained = [...now].filter((id) => !before.has(id));
+      // The draw reached its end, so it created shapes. A listing that shows none gained did not list
+      // them (an empty or short answer), which says nothing about their tags: unknown, never untagged.
+      if (!gained.length) return undefined;
       const fresh = gained.slice(0, MOST_SHAPES_READ);
       const tags = fresh.map((id) => {
         const tag = slide.shapes.getItemOrNullObject(id).tags.getItemOrNullObject(CHART_TAG);
