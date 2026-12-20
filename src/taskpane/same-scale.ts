@@ -94,8 +94,11 @@ export function sameScaleNote(parts: { base: string; rescued?: string; degraded?
 function readChartsToRescale(charts: { target: EditTarget; configJson: string }[]): {
   parsed: { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } }[];
   skipped: string;
+  /** Charts `buildStoredScene` would refuse alone: named in the "could not draw" note, never read or built. */
+  undrawable: string[];
   tooLarge: boolean;
 } {
+  const undrawable: string[] = [];
   const unreadable = new Map<string, number>();
   const parsed: { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } }[] = [];
   let total = 0;
@@ -104,6 +107,13 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
     let cfg: ChartConfig | undefined;
     try {
       cfg = JSON.parse(c.configJson) as ChartConfig;
+      // A chart that could never be built is left out before anything walks it. It used to stay in `parsed`, so
+      // `rescaleCharts` built every scene, this one threw, and every other scene was built a second time: one forged
+      // tag doubled the build of a deck at the budget.
+      if (!isBuildable(cfg)) {
+        undrawable.push(tagName(cfg));
+        continue;
+      }
       // Sized BEFORE `valueExtent`, which walks every value: a deck of chart tags that together pass the budget is
       // refused at the chart that passes it, not after all of them have been read (31 charts of 2.1 MB of settings
       // were ~16 s of synchronous reading before the refusal). A chart with no value axis never counts, so it is
@@ -134,7 +144,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
         which: names.slice(0, 5).join(", ") + (names.length > 5 ? ", …" : ""),
       })
     : "";
-  return { parsed, skipped, tooLarge };
+  return { parsed, skipped, undrawable, tooLarge };
 }
 
 /**
@@ -158,14 +168,18 @@ type Parsed = { target: EditTarget; cfg: ChartConfig; extent: { min: number; max
  * would capture the pre-scale scene — an image chart would be re-inserted
  * showing the old axis while the pane reported success.
  */
-export function rescaleCharts(all: Parsed[]): {
+export function rescaleCharts(
+  all: Parsed[],
+  /** Charts already left out as unbuildable, named in the same "could not draw" sentence. */
+  undrawable: string[] = [],
+): {
   max: number;
   rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"]; scene: Scene }[];
   skipped: string;
 } {
   // What the slide held before, which `followRescale` compares the pane's boxes to.
   const was = new Map(all.map((c) => [c, c.cfg.scale]));
-  const dropped: string[] = [];
+  const dropped: string[] = [...undrawable];
   let live = all;
   for (;;) {
     // A stacked column's extent is the SUM of its series, so the union carries float noise
@@ -303,7 +317,7 @@ async function runSameScale(scope: "deck" | "selection") {
   }
   const read = readChartsToRescale(charts);
   if (refuseOversizedRun(read)) return;
-  const built = rescaleCharts(read.parsed);
+  const built = rescaleCharts(read.parsed, read.undrawable);
   const parsed = built.rescaled;
   const skipped = [read.skipped, built.skipped].filter(Boolean).join(" ");
   if (parsed.length < 2) {
