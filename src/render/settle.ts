@@ -176,13 +176,25 @@ async function settleAndTagChart(slideId: string, tagData: string, shapeId?: str
  * bystander carrying the WRONG config means editing one chart silently
  * rewrites another.
  *
+ * Carrying no config is not proof either. A table or any other element is also
+ * a group named `PowerChart` with no config tag, and it is as much somebody
+ * else's. The one thing that does settle it is an id: a caller that HOLDS its
+ * chart's shape id (`idHeld`) and does not find it in the read has, by the
+ * uniqueness of ids, found a shape that is not its chart, so no name match may
+ * take the config. (Under a short slide read the only `PowerChart` listed was
+ * a table; the Insert wrote the mekko's config onto it and reported success.)
+ * The chart is then reported lost, which is true, instead of re-editable as the
+ * wrong object. Only a caller with no id (the repair pass, an update whose new
+ * shapes were never read back) is left with the name search.
+ *
  * Extracted because the end-to-end path resolves by id and never reaches the
  * name branch — the same reason `chooseGroupMembers` and `targetWithNoTagResult`
  * are their own functions. The rule is what is worth checking; driving four
  * simultaneous host failures through the fake to reach it tells you less.
  */
-export function mayTakeConfig(o: { foundById: boolean; hasConfig?: boolean }): boolean {
-  return o.foundById || o.hasConfig === false;
+export function mayTakeConfig(o: { foundById: boolean; hasConfig?: boolean; idHeld?: boolean }): boolean {
+  if (o.foundById) return true;
+  return !o.idHeld && o.hasConfig === false;
 }
 
 async function settleByCollectionRead(slideId: string, tagData: string, shapeId?: string): Promise<boolean> {
@@ -243,6 +255,14 @@ async function settleByCollectionRead(slideId: string, tagData: string, shapeId?
       // candidate exists, so the by-id path — the one that carries real charts
       // — pays nothing.
       if (!byId) {
+        // Before the tag read: with an id held, the answer cannot change.
+        if (shapeId) {
+          trace("group", "the chart's id is not in the read, so the one found by name is not it", {
+            slideId,
+            shapeId,
+          });
+          return false;
+        }
         const existing = target.tags.getItemOrNullObject(CHART_TAG);
         existing.load("value");
         let hasConfig: boolean | undefined;
@@ -253,7 +273,7 @@ async function settleByCollectionRead(slideId: string, tagData: string, shapeId?
           trace("group", "could not read the name-matched chart's tags", { slideId, error: errorText(err) });
           hasConfig = undefined;
         }
-        if (!mayTakeConfig({ foundById: false, hasConfig })) {
+        if (!mayTakeConfig({ foundById: false, hasConfig, idHeld: Boolean(shapeId) })) {
           trace("group", "the chart found by name is not ours to tag", { slideId, hasConfig });
           return false;
         }
