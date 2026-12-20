@@ -352,6 +352,8 @@ export const EN = {
   "Nothing inserted — the {what} is empty, so there is nothing to draw.":
     "Nothing inserted — the {what} is empty, so there is nothing to draw.",
   // Same scale.
+  "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.":
+    "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.",
   "Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.":
     "Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.",
   "Same scale: PowerPoint would not redraw {n} chart(s) — {which}. They are now empty; undo (Ctrl+Z) restores them.":

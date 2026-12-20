@@ -1,4 +1,6 @@
 import { clampDim, DEFAULT_SIZE, valueExtent } from "../core/chart";
+import { estimateNodeCount } from "../core/node-estimate";
+import { MAX_PART_IDS } from "../render/chart-tags";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
 import { buildStoredScene } from "../render/scene-limit";
@@ -199,6 +201,57 @@ function skippedBuild(names: string[]): string {
   });
 }
 
+function sayNeedsTwoCharts(scope: "deck" | "selection", skipped: string): void {
+  note(
+    [
+      scope === "deck"
+        ? t("Same scale needs at least two value-axis charts in the deck.")
+        : t("Select two or more charts (Ctrl-click), then apply Same scale."),
+      skipped,
+    ]
+      .filter(Boolean)
+      .join(" "),
+    "err",
+  );
+}
+
+/**
+ * The most shapes (by core's estimate) one Same Scale run will build scenes for: 16 x `MAX_PART_IDS`, 2,097,152.
+ *
+ * `rescaleCharts` builds every chart's scene up front and keeps them all until the redraw is done, in one synchronous
+ * run that Stop cannot interrupt. Each chart is bounded alone (`buildStoredScene` refuses one past `MAX_PART_IDS`) and
+ * the whole read by `DECK_SCAN_CONFIG_BUDGET` (64 MiB of settings), but not their product: 400 legal 1000 x 20 charts
+ * (65 KB of settings each, 26 MB in all) took 49.7 s and held 2 GB. Building costs about a microsecond per estimated
+ * node (measured 0.5 to 1.1 on bars, lines, areas, heat maps and waterfalls at 500 x 10 to 1000 x 20), so this
+ * budget is a build of 0.9 to 1.4 s (measured at the budget: 12 clustered, 10 waterfall or 12 line charts of 1000 x 20, or
+ * 350 clustered of 100 x 5; 175,000 to 480,000 nodes) and still lets a few hundred ordinary charts (1,000 to 6,000
+ * estimated nodes each) through. The estimate runs 4 to 12 times over what a chart draws.
+ */
+export const SAME_SCALE_NODE_BUDGET = 16 * MAX_PART_IDS;
+
+/** What one chart adds to the budget: core's estimate of its nodes, or the most one chart may hold when that is not a number. */
+function sameScaleCost(cfg: ChartConfig): number {
+  const n = estimateNodeCount(cfg);
+  return Number.isFinite(n) ? n : MAX_PART_IDS;
+}
+
+/** True when the charts together are past `SAME_SCALE_NODE_BUDGET`. Nothing is built, and nothing is written. */
+export function sameScaleTooLarge(charts: { cfg: ChartConfig }[]): boolean {
+  let total = 0;
+  for (const c of charts) {
+    total += sameScaleCost(c.cfg);
+    if (total > SAME_SCALE_NODE_BUDGET) return true;
+  }
+  return false;
+}
+
+/** Say so and stop, before any scene is built, when the run is past the budget. */
+function refuseOversizedRun(charts: { cfg: ChartConfig }[]): boolean {
+  if (!sameScaleTooLarge(charts)) return false;
+  note("Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.", "err");
+  return true;
+}
+
 /**
  * think-cell's Set Same Scale: pin every value-axis chart (in the deck, or
  * just the selected ones) to the union of their extents and re-render them.
@@ -225,21 +278,12 @@ async function runSameScale(scope: "deck" | "selection") {
     return;
   }
   const read = readChartsToRescale(charts);
+  if (refuseOversizedRun(read.parsed)) return;
   const built = rescaleCharts(read.parsed);
   const parsed = built.rescaled;
   const skipped = [read.skipped, built.skipped].filter(Boolean).join(" ");
   if (parsed.length < 2) {
-    note(
-      [
-        scope === "deck"
-          ? t("Same scale needs at least two value-axis charts in the deck.")
-          : t("Select two or more charts (Ctrl-click), then apply Same scale."),
-        skipped,
-      ]
-        .filter(Boolean)
-        .join(" "),
-      "err",
-    );
+    sayNeedsTwoCharts(scope, skipped);
     return;
   }
   const { max, rescaled } = built;

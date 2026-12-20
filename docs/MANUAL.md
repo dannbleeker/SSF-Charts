@@ -1498,6 +1498,10 @@ numbers Excel stores:
   Charts are read in deck order until one would pass the budget; that one and every chart after it are left out of the read and named in its note ("N chart(s)
   are too large to read with the others"), and the run does not call itself complete. Shrink or
   delete the oversized charts, or run the command on fewer slides.
+- **Shapes in one Same scale** — Same scale builds every chart in the run before it redraws any, so the charts together may
+  hold at most about 2.1 million estimated shapes (the estimate runs 4 to 12 times over what a chart draws; a few hundred
+  ordinary charts, or twelve 1000 x 20 ones). Past that it says "Too many chart shapes for one Same scale — select fewer
+  charts and try again" and changes nothing: select some of the charts, or run it on fewer slides.
 
 ## Troubleshooting
 
