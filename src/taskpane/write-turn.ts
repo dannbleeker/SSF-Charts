@@ -1,4 +1,6 @@
 import { wreckageOf } from "../render/powerpoint";
+import { shapesLeftSentences } from "./failed-draw";
+import { t } from "./i18n";
 
 /**
  * The write queue: one write to a chart on the slide at a time, and the words for
@@ -83,10 +85,19 @@ export async function inWriteTurn<T>(write: () => Promise<T>): Promise<T> {
  * still reading "Update chart".
  *
  * The error says which. `wreck()` in the renderer attaches the wreckage only
- * once the delete has committed, so its presence is the proof the chart is gone.
+ * once the delete has committed, so its presence is the proof the chart is gone. Its `leftBehind` says how many of the
+ * old chart's other shapes the delete did not take (`shapesLeftSentences`): "removed" is then only its anchor.
  */
 export function stopNote(err?: unknown): string {
-  return err !== undefined && wreckageOf(err)
-    ? "Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it."
-    : "Stopped — anything already drawn was kept.";
+  const w = err !== undefined ? wreckageOf(err) : undefined;
+  if (!w) return t("Stopped — anything already drawn was kept.");
+  // An ungrouped chart with no list of parts lost only its anchor, and a grouped one's loose shapes were never in the
+  // group: the rest of the old chart is still on the slide, and "removed" alone would say otherwise.
+  return [
+    t("Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it."),
+    ...shapesLeftSentences({
+      ...(w.leftBehind ? { leftBehind: w.leftBehind } : {}),
+      ...(w.leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
+    }),
+  ].join(" ");
 }

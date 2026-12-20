@@ -433,7 +433,9 @@ we did not write can carry any tag. The guards, in the order they act
   sweep does not say it yet. The count includes the old group's `looseShapes` (never in the group the delete took; "unknown"
   stays unknown) and it is said on EVERY way out of a failed in-place redraw: when the picture fallback replaces the chart,
   `updateChartResilient` carries `leftBehind`/`leftBehindUnknown` out beside `recovered` and the pane's note says the old shapes
-  stay under the picture (`test/failed-redraw-says-old-shapes-left.test.ts`).
+  stay under the picture (`test/failed-redraw-says-old-shapes-left.test.ts`); a Stop after the delete says it too (`stopNote` appends the
+  same sentences from `wreckageOf(err)`; Explode's Stop goes this route, and a picture is one shape, so it adds none there;
+  `test/stop-after-delete-says-old-shapes-left.test.ts`).
 - **A sweep of a failed draw checks its own deletes.** `deleteShapesById` queues `delete()` per stray and, on a host that ignores it
   (`faults.refuseShapeDelete`), used to count every one as gone, so a failed Insert said nothing over a slide still holding the partly
   drawn chart. The slide's listing is queued behind the deletes (same sync, none added) and what it still lists is taken off the
