@@ -1355,7 +1355,10 @@ function updatedTargetsFor(
     const loose = ri === undefined ? 0 : (it.target.looseShapes ?? 0);
     const kept = ri === undefined ? undefined : keptOld.get(i);
     const leftKept = (kept ?? 0) + loose;
-    const leftBehind = estimated;
+    // The estimate stands in for a list the chart does not have. When the slide's own listing counted old shapes the
+    // list named and the redraw left (`leftKept`), those ARE the shapes the estimate guesses at (a redraw that failed
+    // before the delete lands leaves them all): saying both made the pane sum them and report twice what is there.
+    const leftBehind = leftKept ? undefined : estimated;
     const newLoose = ri === undefined ? undefined : tagged[ri]?.loose;
     return {
       slideId: it.target.slideId,

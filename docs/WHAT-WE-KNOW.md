@@ -388,7 +388,7 @@ we did not write can carry any tag. The guards, in the order they act
   goes); (2) after the redraw, the ids the list named when the chart was asked about, less what was deleted and what
   PROVABLY belongs to another chart (an anchor, a part whose owner tag names another anchor or draw: `PartsVerdict.another`),
   that the slide's own listing (the one queued with the delete) still shows are counted by `shapesKeptOnTheSlide` and
-  returned as `leftKept` (a count from the slide, apart from `leftBehind`'s estimate; the pane says both in one sentence; when that listing was not answered, the ids confirmed at resolve stand in, an upper bound).
+  returned as `leftKept` (a count from the slide; when it is above zero the `leftBehind` estimate is NOT returned, because both count the same shapes and the pane sums them: 46 said over 23 left, `test/update-left-shapes-not-counted-twice.test.ts`; when that listing was not answered, the ids confirmed at resolve stand in, an upper bound).
   The pane says "the old chart's other N shapes could not be identified and were left on the slide"; nothing extra is
   deleted (`test/update-short-claims-read-reports-leftovers.test.ts`). RESIDUAL: a listing short on EVERY read
   (`readsMissing`, permanent) hides the part from the count too.
