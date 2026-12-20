@@ -85,6 +85,7 @@ export async function explainUnnamedInsert(o: {
     shapeId: o.target?.id,
     wouldHaveNeededSettle,
   });
-  const carries = wouldHaveNeededSettle && slideId && before ? await newShapesCarryConfig(slideId, before, o.drawn) : undefined;
+  const carries =
+    wouldHaveNeededSettle && slideId && before ? await newShapesCarryConfig(slideId, before, o.drawn) : undefined;
   noteUnnamedInsert(!wouldHaveNeededSettle || carries ? "tagged" : carries === undefined ? "unknown" : "untagged");
 }

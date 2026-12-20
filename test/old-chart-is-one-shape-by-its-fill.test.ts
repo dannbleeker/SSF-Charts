@@ -50,13 +50,20 @@ describe("an Update of an auto-picture chart (render unset, picture drawn)", () 
       const c1: any = base();
       c1.title = "A";
       const t: any = await R.insertSceneIntoSlide(buildChart(c1), {
-        tagData: JSON.stringify(c1), left: 20, top: 20, slideId: "s1", pictureBase64: PNG,
+        tagData: JSON.stringify(c1),
+        left: 20,
+        top: 20,
+        slideId: "s1",
+        pictureBase64: PNG,
       });
       expect(slides[0].created.filter(live), "precondition: one picture").toHaveLength(1);
       faults.unansweredFillLoads = unanswered;
       const c2: any = JSON.parse(JSON.stringify(c1));
       c2.title = "B";
-      const res: any = await R.updateChartInSlide(buildChart(c2), t, { tagData: JSON.stringify(c2), pictureBase64: PNG });
+      const res: any = await R.updateChartInSlide(buildChart(c2), t, {
+        tagData: JSON.stringify(c2),
+        pictureBase64: PNG,
+      });
       if (unanswered) expect(res.leftBehind, "no answer, no render flag: the config's count stands").toBeGreaterThan(0);
       else expect(res.leftBehind, "the old chart was one picture and it was replaced").toBeUndefined();
     });
