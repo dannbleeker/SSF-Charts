@@ -1362,6 +1362,9 @@ operation:
   says how many shapes remain on the slide.
   A Stop pressed after the redraw had finished leaves the chart as drawn; the
   pane keeps what the Update said (for example, that shapes of the old chart
+  If PowerPoint ignored the delete, so the old chart is still on the slide, the
+  note says *PowerPoint did not remove the old one* (or how many of its shapes
+  stay, when only part went) instead of claiming it was removed.
   remain) and adds *Stopped — anything already drawn was kept*. The Stop is said
   once: a second action queued behind a long Update that ends on the same Stop
   adds nothing to a note that already says it.

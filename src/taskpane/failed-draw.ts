@@ -165,13 +165,40 @@ export function shapesLeftIn(
 }
 
 /**
+ * The lead sentence of a note about a redraw that failed after its delete: what happened to the OLD chart. "Removed" is
+ * true only when the slide's listing, read behind the delete, no longer held its shapes. A host that ignores `delete()`
+ * throws nothing, so a Stop or a stall that follows leaves the old chart on the slide, whole (`oldNoneRemoved`) or in
+ * part (`oldNotRemoved`), and saying it was removed would send the user looking for it in Undo. `stopped` words it for a
+ * Stop, whose note is not the error's message.
+ */
+export function chartGoneSentence(w: UpdateWreckage | undefined, stopped: boolean): string {
+  if (w?.oldNoneRemoved)
+    return stopped
+      ? t("Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.")
+      : t("The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.");
+  if (w?.oldNotRemoved)
+    return stopped
+      ? t(
+          "Stopped — the chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+          { n: w.oldNotRemoved },
+        )
+      : t(
+          "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+          { n: w.oldNotRemoved },
+        );
+  return stopped
+    ? t("Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it.")
+    : t("The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.");
+}
+
+/**
  * The chart is gone from the slide and was not drawn again: `err` says so, and that Undo brings it back. A Stop words its
  * own. An ungrouped chart with no list of parts lost only its anchor, so `w` (the wreckage) says how many of its other
  * shapes stay, in the words of an Update that redrew.
  */
 export function sayChartRemoved(err: unknown, w?: UpdateWreckage): void {
   if (isStopped(err)) return;
-  addToError(err, t("The chart was removed and not redrawn. Undo (Ctrl+Z) restores it."));
+  addToError(err, chartGoneSentence(w, false));
   for (const sentence of shapesLeftSentences({
     ...(w?.leftBehind ? { leftBehind: w.leftBehind } : {}),
     ...(w?.leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),

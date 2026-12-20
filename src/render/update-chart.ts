@@ -4,7 +4,8 @@
  * What a redraw leaves is said: shapes the host ignored the delete of (`oldNotRemoved`), the old chart's shapes that the
  * list named and the update could not prove its own or find (`leftKept`, `parts-list-kept.ts`), and the new chart's
  * shapes its group did not take (`looseShapes`). Nothing is deleted to make any of them come out. A redraw that FAILS after
- * its delete carries the same count on its wreckage (`UpdateWreckage.leftBehind`), for the pane to say beside "removed".
+ * its delete carries the same count on its wreckage (`UpdateWreckage.leftBehind`), for the pane to say beside "removed",
+ * and the shapes of the delete the host ignored (`UpdateWreckage.oldNotRemoved`), so "removed" is not said over them.
  */
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { trace, traceAbout, tracing } from "../core/trace";
@@ -1212,6 +1213,9 @@ async function redrawChart(
   const drawn: PowerPoint.Shape[] = [];
   let before: Set<string> | undefined;
   let deleted = false;
+  // The slide's listing queued behind the delete (below), kept out here for the catch: a Stop or a stall that comes
+  // after the delete reads it to tell whether the host took the delete at all.
+  let verify: PowerPoint.ShapeCollection | undefined;
   // The ids this redraw's delete took, once it committed: what a failure after it has not taken off the slide is the rest.
   let deletedNow: string[] = [];
   // WHAT A REDRAW'S DELETE COSTS, which nothing has ever recorded.
@@ -1247,6 +1251,10 @@ async function redrawChart(
     // check leaves alive) would otherwise slot the chart under every shape the user owns.
     const deletedIds = [it.target.shapeId, ...confirmedAt(parts, listedParts).map((k) => partIds[k])];
     const removed = 1 + sibling.length;
+    // Asked behind the deletes and so answered by THEIR sync (no sync added): which of the shapes just deleted are still
+    // there? `delete()` on a host that ignores it does not throw, and a Stop or a stall can come before the first batch
+    // lands, so the failure path below has to be able to read this without waiting for one.
+    verify = queueSlideShapeIds(getSlide);
     await boundedSync(context, "deleting the chart being replaced");
     // Paired with `batch issued`'s timings, this is the whole cost of a
     // redraw. `removed` is what the host CONFIRMED and took, not what the
@@ -1278,9 +1286,6 @@ async function redrawChart(
     // What the slide held at the delete's sync, read off the listing queued with it: a draw that
     // fails can be told from the slide's own listing even when the host will not read its ids back.
     before = readSlideShapeIds(listing);
-    // Asked again, queued ahead of the first batch and so answered by ITS sync (no sync added): which of the
-    // shapes just deleted are still there? `delete()` on a host that ignores it does not throw.
-    const verify = queueSlideShapeIds(getSlide);
     const created = await step("redrawing the chart's shapes", () =>
       renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
     );
@@ -1313,7 +1318,12 @@ async function redrawChart(
     // single-chart path never noticed because it only ever has failure #1.
     const found = deleted ? await identifyDrawDebris(it.target.slideId, before, drawn) : undefined;
     const stays = deleted ? oldShapesThatStay(chart, deletedNow) : undefined;
-    const failure = wreck(err, deleted, it.target, frame, drawn, found, stays);
+    // The old chart's shapes the host did not take off: the delete's sync has answered the listing queued behind it.
+    const still = deleted ? countListedIds(verify, deletedNow) : undefined;
+    const failure = wreck(err, deleted, it.target, frame, drawn, found, stays, {
+      still: still ?? 0,
+      of: deletedNow.length,
+    });
     trace("draw", "chart update failed mid-batch", { index: i, error: errorText(err) });
     onFailed?.(it, failure);
     return failure;

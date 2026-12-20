@@ -1,5 +1,5 @@
 import { wreckageOf } from "../render/powerpoint";
-import { remainsOf, shapesLeftSentences } from "./failed-draw";
+import { chartGoneSentence, remainsOf, shapesLeftSentences } from "./failed-draw";
 import { t } from "./i18n";
 
 /**
@@ -85,7 +85,9 @@ export async function inWriteTurn<T>(write: () => Promise<T>): Promise<T> {
  * still reading "Update chart".
  *
  * The error says which. `wreck()` in the renderer attaches the wreckage only
- * once the delete has committed, so its presence is the proof the chart is gone. Its `leftBehind` says how many of the
+ * once the delete has committed, so its presence is the proof the delete was SENT, not that the host took it: a host that
+ * ignores `delete()` leaves the old chart, and `oldNotRemoved` / `oldNoneRemoved` (read off the slide's listing behind
+ * the delete) make `chartGoneSentence` say so instead of "removed". Its `leftBehind` says how many of the
  * old chart's other shapes the delete did not take (`shapesLeftSentences`): "removed" is then only its anchor. The sweep
  * of the half-drawn new chart may not clear it either (`remainsOf`): those sentences end the note, so a Stop never says
  * "removed" over a slide that still holds the debris. Same Scale and Explode reach this through the same error.
@@ -96,7 +98,7 @@ export function stopNote(err?: unknown): string {
   // An ungrouped chart with no list of parts lost only its anchor, and a grouped one's loose shapes were never in the
   // group: the rest of the old chart is still on the slide, and "removed" alone would say otherwise.
   return [
-    t("Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it."),
+    chartGoneSentence(w, true),
     ...shapesLeftSentences({
       ...(w.leftBehind ? { leftBehind: w.leftBehind } : {}),
       ...(w.leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),

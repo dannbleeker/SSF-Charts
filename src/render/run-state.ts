@@ -308,6 +308,14 @@ export interface UpdateWreckage {
   leftBehind?: number;
   /** `leftBehind` when shapes remain and the count would cost too much to build or cannot be believed. */
   leftBehindUnknown?: true;
+  /**
+   * How many of the shapes the failed redraw's delete was queued for the slide's own listing still showed afterwards.
+   * A host that ignores `delete()` throws nothing, so the old chart (or part of it) is still there and "the chart was
+   * removed" would be false. Absent when every one went, or when the host would not answer for the listing.
+   */
+  oldNotRemoved?: number;
+  /** Set with `oldNotRemoved` when it is every shape the delete was queued for: nothing of the old chart was taken. */
+  oldNoneRemoved?: true;
 }
 
 const WRECKAGE_KEY = "__powerchartWreckage";
@@ -350,6 +358,8 @@ export function wreck(
   found?: { ids: string[]; unidentified: number },
   /** What `unlistedOldShapes` said of the chart that was deleted: how many of its other shapes stay, or "unknown". */
   unlisted?: number | "unknown",
+  /** How many of the shapes the delete was queued for the slide still listed after it, out of how many it asked for. */
+  notRemoved?: { still: number; of: number },
 ): unknown {
   if (!destroyed) return err;
   slidesWithALostChart.add(target.slideId);
@@ -373,6 +383,10 @@ export function wreck(
     ...(found?.unidentified ? { unidentified: found.unidentified } : {}),
     ...(typeof unlisted === "number" ? { leftBehind: unlisted } : {}),
     ...(unlisted === "unknown" ? { leftBehindUnknown: true as const } : {}),
+    ...(notRemoved && notRemoved.still > 0 ? { oldNotRemoved: notRemoved.still } : {}),
+    ...(notRemoved && notRemoved.still > 0 && notRemoved.still >= notRemoved.of
+      ? { oldNoneRemoved: true as const }
+      : {}),
   };
   if (err && typeof err === "object") {
     try {
