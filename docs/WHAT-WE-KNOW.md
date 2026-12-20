@@ -445,7 +445,9 @@ we did not write can carry any tag. The guards, in the order they act
   whether any carries `POWERCHART_CONFIG`) and records a three-valued verdict
   (`takeUnnamedUntaggedInsert`): `untagged` for a clear "none does", `tagged`, and `unknown` when the
   tag read itself would not answer (it threw: the new shapes have no `tags`, `tagsUndefinedOn` >= 2 in
-  the fake). `untagged` makes the pane's Insert and the batch insert say the chart "would not save its
+  the fake; or one tag load went unanswered, `unansweredTagLoads`, with no other tag present; or more
+  than 500 shapes were gained and none of the first 500 carried it). `untagged` needs every new shape
+  read as untagged. `untagged` makes the pane's Insert and the batch insert say the chart "would not save its
   settings" exactly as they do for a target marked `lost`; `unknown` says, in red, that PowerPoint
   "would not confirm its settings were saved" and to Undo and insert again if the pane cannot reopen it
   (a per-chart clause, singular and plural, in the batch). `unknown` was once folded into `tagged`,

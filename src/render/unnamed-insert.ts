@@ -24,21 +24,29 @@ import { noteUnnamedInsert } from "./run-state";
 /** The most new shapes whose tags are read: a chart is its anchor or its group, found among the first few hundred. */
 const MOST_SHAPES_READ = 500;
 
-/** Whether any shape the slide gained since `before` carries the config tag; undefined when it could not be read. */
+/** Whether any shape the slide gained since `before` carries the config tag; undefined when it could not be
+ * read (the listing, a tag, or the tail of a truncated list); false only when every new shape was read as untagged. */
 async function newShapesCarryConfig(slideId: string, before: Set<string>): Promise<boolean | undefined> {
   try {
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
       const now = await slideShapeIds(context, () => slide);
       if (!now) return undefined;
-      const fresh = [...now].filter((id) => !before.has(id)).slice(0, MOST_SHAPES_READ);
+      const gained = [...now].filter((id) => !before.has(id));
+      const fresh = gained.slice(0, MOST_SHAPES_READ);
       const tags = fresh.map((id) => {
         const tag = slide.shapes.getItemOrNullObject(id).tags.getItemOrNullObject(CHART_TAG);
         tag.load("value");
         return tag;
       });
       await boundedSync(context, "looking for the new chart's config");
-      return tags.some((tag) => loadedValue(() => tag.isNullObject) === false);
+      // Per tag: false = carries the config, true = carries none, undefined = the host never answered.
+      const absent = tags.map((tag) => loadedValue(() => tag.isNullObject));
+      if (absent.some((a) => a === false)) return true;
+      // "None carries it" needs every new shape read and every tag answered: an unanswered tag or a
+      // truncated list leaves the chart's own shape possibly unexamined, which is unknown, not untagged.
+      if (absent.some((a) => a === undefined) || gained.length > fresh.length) return undefined;
+      return false;
     });
   } catch {
     return undefined;
