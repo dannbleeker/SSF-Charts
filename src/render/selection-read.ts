@@ -12,24 +12,27 @@ import { emptyBodyPlaceholders } from "./free-placeholders";
 import {
   CHART_TAG,
   chargeChartTags,
-  chartTagsOf,
+  configKeyOf,
+  configPresent,
   configTagValue,
   DECK_SCAN_CONFIG_BUDGET,
   isPlaceholderShape,
   originOf,
   partIdsOf,
+  readChartTagValues,
 } from "./chart-tags";
 import { getTargetSlide } from "./deck-slides";
 
 /**
- * The SSF tags of each selected shape, queued; a shape the host gives no tags collection for (`tags` is undefined,
- * seen on a real host beside a refused group) throws here, synchronously. That reaches the pane as "Cannot read
- * properties of undefined (reading 'getItemOrNullObject')", which names no cause and no remedy: it is said as what it is.
+ * The config tag's KEY of each selected shape, queued (presence only, never the text: see `configKeyOf`); a shape the
+ * host gives no tags collection for (`tags` is undefined, seen on a real host beside a refused group) throws here,
+ * synchronously. That reaches the pane as "Cannot read properties of undefined (reading 'getItemOrNullObject')", which
+ * names no cause and no remedy: it is said as what it is.
  */
-function selectedTags(selected: PowerPoint.Shape[]): ReturnType<typeof chartTagsOf>[] {
-  let tags: ReturnType<typeof chartTagsOf>[] | undefined;
+function selectedKeys(selected: PowerPoint.Shape[]): PowerPoint.Tag[] {
+  let tags: PowerPoint.Tag[] | undefined;
   try {
-    tags = selected.map((s) => chartTagsOf(s));
+    tags = selected.map((s) => configKeyOf(s));
   } catch (err) {
     trace("pane", "a selected shape would not give its tags", { error: errorText(err) });
   }
@@ -76,15 +79,6 @@ export function deckIdForSelectedSlide(rangeId: string | undefined, deckIds: str
 }
 
 /**
- * The most selected shapes `loadChartFromSelection` asks the host for tags. It returns the FIRST chart it finds and
- * parses only that one, but it used to queue all three tags of every selected shape, so Ctrl+A on a slide of
- * hundreds of shapes carrying 31 MiB configs transferred every one of them to read one. The shapes it asks about are
- * the first of the selection, in the host's order; a chart past them is "not found", the same answer a selection of
- * many shapes gives for "which one is THE selected chart". A selection is a chart and its caption, not a slide.
- */
-export const MAX_SHAPES_ASKED = 8;
-
-/**
  * Read the SSF Charts config back from the current selection (the tag written
  * at insert time). Returns null when the selection is not an SSF chart.
  * Requires PowerPointApi 1.5 (getSelectedShapes).
@@ -120,41 +114,52 @@ export async function loadChartFromSelection(
       // Past the placeholders, as every tag sweep is (`isPlaceholderShape`): a
       // date placeholder rejects the whole sync of a tag read addressed to it,
       // and Ctrl+A selects it with everything else.
-      const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x)).slice(0, MAX_SHAPES_ASKED);
-      const tags = selectedTags(selected);
+      const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
+      // KEY FIRST, FOR EVERY SELECTED SHAPE, THEN THE TEXT OF THE FIRST CHART ONLY. This returns the first chart it
+      // finds, so a tag value is transferred for the first shape that carries a config (a later one only when that
+      // one is not usable) and for no shape without one: Ctrl+A on a slide of hundreds of shapes with 31 MiB configs
+      // transfers keys, and the chart is found wherever it sits in the order. It used to ask the first 8 shapes
+      // only, and a chart past them was not found: Edit, Explode and the banner did nothing after Ctrl+A.
+      const keys = selectedKeys(selected);
       await context.sync();
+      const carriers = selected.filter((_, i) => configPresent(keys[i]) === true);
+      for (const k of keys) untrack(k);
 
-      // The selected slide's id, once. A host that will not name the slide leaves
-      // no target to hand back — the pane's "not an SSF chart" answer, which is
-      // survivable, rather than a throw out of the pane's most-used read.
+      // The selected slide's id, once, matched against the deck's own list rather than trusted: a host that
+      // will not name the slide leaves no target to hand back (the pane's "not an SSF chart" answer, survivable,
+      // rather than a throw out of its most-used read), and one that will not answer for the deck leaves the
+      // range's id as the only thing there is.
       const rangeId = loadedValue(() => slide.id);
-      // Matched against the deck's own list rather than trusted. A host that
-      // will not answer for the deck leaves the range's id as the only thing
-      // there is, which is the behaviour every round on this host has had.
       const deckIds = (loadedItems(deck) ?? [])
         .map((sl) => loadedValue(() => sl.id))
         .filter((id): id is string => !!id);
       const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
       if (rangeId && slideId !== rangeId)
         trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
-      for (let i = 0; i < selected.length; i++) {
-        const { config, parts, origin } = tags[i];
-        const configJson = configTagValue(config);
-        const at = targetRef(selected[i]);
-        if (!configJson || !at || typeof slideId !== "string") continue;
-        return {
-          configJson,
-          target: {
-            slideId,
-            shapeId: at.id,
-            left: at.left,
-            top: at.top,
-            partIds: partIdsOf(parts, at.id),
-            origin: originOf(origin),
-          },
-        };
-      }
-      return null;
+      let found = null as { configJson: string; target: EditTarget } | null;
+      await readChartTagValues(
+        carriers,
+        () => context.sync(),
+        (i, { config, parts, origin }) => {
+          const configJson = configTagValue(config);
+          const at = targetRef(carriers[i]);
+          if (!configJson || !at || typeof slideId !== "string") return true;
+          found = {
+            configJson,
+            target: {
+              slideId,
+              shapeId: at.id,
+              left: at.left,
+              top: at.top,
+              partIds: partIdsOf(parts, at.id),
+              origin: originOf(origin),
+            },
+          };
+          return false;
+        },
+        1,
+      );
+      return found;
     },
     budgetMs,
   );
@@ -245,8 +250,8 @@ export async function listChartsInSelection(): Promise<{
   overBudget: number;
 }> {
   // On the selection budget, not the 90s readback default it had: Same Scale
-  // on a selection is a button a person waits on. Two syncs of the same shape
-  // as `loadChartFromSelection`'s, so the same evidence sizes it.
+  // on a selection is a button a person waits on. The same first two syncs as
+  // `loadChartFromSelection`'s (shapes, then keys), then a sync per batch of charts.
   return boundedRun(
     "reading the charts in the selection",
     async (context) => {
@@ -276,12 +281,19 @@ export async function listChartsInSelection(): Promise<{
       await context.sync();
       // Past the placeholders, as `loadChartFromSelection` reads them.
       const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
-      const tags = selectedTags(selected);
+      // KEY FIRST, as `loadChartFromSelection` reads it: the text of a config is transferred for the shapes that
+      // carry one, a batch at a time and in order, and no more once the budget closes. The charge used to come
+      // AFTER every shape's config, parts and origin had been transferred, so a selection of 32 MiB tags moved
+      // all of them to refuse at the second.
+      const keys = selectedKeys(selected);
       await context.sync();
+      const carriers = selected.filter((_, i) => configPresent(keys[i]) === true);
+      for (const k of keys) untrack(k);
+      // The selected slide's id, once, matched against the deck's own list rather than trusted: a host that
+      // will not name the slide leaves no target to hand back (the pane's "not an SSF chart" answer, survivable,
+      // rather than a throw out of its most-used read), and one that will not answer for the deck leaves the
+      // range's id as the only thing there is.
       const rangeId = loadedValue(() => slide.id);
-      // Matched against the deck's own list rather than trusted. A host that will
-      // not answer for the deck leaves the range's id as the only thing there is,
-      // which is the behaviour every round on this host has had.
       const deckIds = (loadedItems(deck) ?? [])
         .map((sl) => loadedValue(() => sl.id))
         .filter((id): id is string => !!id);
@@ -289,39 +301,40 @@ export async function listChartsInSelection(): Promise<{
       if (rangeId && slideId !== rangeId)
         trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
       const budget = { left: DECK_SCAN_CONFIG_BUDGET };
-      let overBudget = 0;
-      const charts = selected
-        .map((s, i) => ({ at: targetRef(s), configJson: configTagValue(tags[i].config), ...tags[i] }))
-        // A shape whose position the host would not answer for cannot become an
-        // edit target: every later update resolves it by id and re-renders at
-        // that corner. Dropping it reports one chart fewer; keeping it would
-        // report a chart that cannot be edited.
-        .filter((c) => !!c.configJson && !!c.at && typeof slideId === "string")
-        // THE SAME RUNNING BUDGET AS THE DECK SCAN's, in the same order: a chart that does not fit closes it, and
-        // it and every one after it is counted, not parsed (`partIdsOf`) and not handed on.
-        .filter((c) => {
-          if (chargeChartTags(budget, c.configJson!, c.parts)) return true;
-          overBudget++;
-          return false;
-        })
-        .map((c) => ({
-          configJson: c.configJson!,
-          target: {
-            slideId: slideId as string,
-            shapeId: c.at!.id,
-            left: c.at!.left,
-            top: c.at!.top,
-            partIds: partIdsOf(c.parts, c.at!.id),
-            origin: originOf(c.origin),
-          },
-        }));
-      for (const t of tags) {
-        untrack(t.config);
-        untrack(t.parts);
-        untrack(t.origin);
-      }
+      const charts: { configJson: string; target: EditTarget }[] = [];
+      // THE SAME RUNNING BUDGET AS THE DECK SCAN's, in the same order: a chart that does not fit closes it, and
+      // it and every one after it is counted, not asked for, not parsed (`partIdsOf`) and not handed on.
+      let closedOn = 0;
+      const notAsked = await readChartTagValues(
+        carriers,
+        () => context.sync(),
+        (i, { config, parts, origin }) => {
+          const configJson = configTagValue(config);
+          const at = targetRef(carriers[i]);
+          // A shape whose position the host would not answer for cannot become an edit target: every later update
+          // resolves it by id and re-renders at that corner. Dropping it reports one chart fewer; keeping it would
+          // report a chart that cannot be edited.
+          if (!configJson || !at || typeof slideId !== "string") return true;
+          if (!chargeChartTags(budget, configJson, parts)) {
+            closedOn = 1;
+            return false;
+          }
+          charts.push({
+            configJson,
+            target: {
+              slideId,
+              shapeId: at.id,
+              left: at.left,
+              top: at.top,
+              partIds: partIdsOf(parts, at.id),
+              origin: originOf(origin),
+            },
+          });
+          return true;
+        },
+      );
       for (const s of selected) untrack(s);
-      return { charts, overBudget };
+      return { charts, overBudget: closedOn + notAsked };
     },
     SELECTION_TIMEOUT_MS,
   );

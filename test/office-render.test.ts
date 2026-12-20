@@ -2325,7 +2325,9 @@ describe("proxy lifecycle", () => {
     const b = makeShape("geometric", "rectangle", { left: 2, top: 2, width: 1, height: 1 });
     installHost([slide], [a, b]);
     await listChartsInSelection();
-    expect(untracked.tags).toBe(6); // both selected shapes' config, parts AND origin tags
+    // Key first (see test/selection-reads-tag-keys-before-values.test.ts): both selected shapes' config KEY, then the
+    // config, parts AND origin tags of the one shape that carries a config. It was 6: three tags of each shape.
+    expect(untracked.tags).toBe(5);
     expect(untracked.shapes).toBe(2);
   });
 });

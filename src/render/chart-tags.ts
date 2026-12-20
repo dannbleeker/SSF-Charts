@@ -1,7 +1,7 @@
 /**
  * The tag keys a drawn chart carries and the readers of them, plus the group name and the shape-kind predicates every reader shares.
  */
-import { loadedValue, tagValue } from "./office-proxy-read";
+import { loadedValue, tagValue, untrack } from "./office-proxy-read";
 import type { EditTarget } from "./render-types";
 
 /**
@@ -186,6 +186,60 @@ export function chartTagsOf(shape: PowerPoint.Shape): ChartTags {
   const origin = shape.tags.getItemOrNullObject(CHART_ORIGIN_TAG);
   origin.load("value");
   return { config, parts, origin };
+}
+
+/**
+ * Queue the config tag's KEY alone: presence, never the text. A tag may hold 32 MiB, and a deck from someone else
+ * can carry one on every shape (a 32 MiB tag of repeated bytes is ~32 KB in a .pptx), so a sweep over many shapes
+ * asks this of all of them and the values (`readChartTagValues`) of the ones that carry a config only.
+ */
+export function configKeyOf(shape: PowerPoint.Shape): PowerPoint.Tag {
+  const config = shape.tags.getItemOrNullObject(CHART_TAG);
+  config.load("key");
+  return config;
+}
+
+/** What a key-only read found: true the tag is there, false it is not, undefined the host would not say. */
+export function configPresent(key: { isNullObject: boolean }): boolean | undefined {
+  const absent = loadedValue(() => key.isNullObject);
+  return absent === undefined ? undefined : !absent;
+}
+
+/**
+ * The most shapes whose tag VALUES one sync asks for. The value reads stop when the caller's budget closes, so what
+ * a read transfers is the budget plus at most one batch; a larger batch is a larger overshoot (4 x the three tags
+ * of 32 MiB), a smaller one is another sync for a selection of ordinary charts, whose configs are kilobytes.
+ */
+export const TAG_VALUE_BATCH = 4;
+
+/**
+ * The tag values of the shapes that carry a config, a batch per sync, in order, until `take` says stop.
+ *
+ * `take(i, tags)` is handed the values of `carriers[i]` and answers whether to go on; a batch that was asked for is
+ * taken in order and the rest of it is dropped after the first stop. Returns how many carriers were never handed to
+ * `take`, so the caller can count them (a charge that closed its budget, or a first chart that was found) without
+ * having transferred them. `batch` is how many shapes one sync asks for (a read that wants only the first chart passes 1). `sync` is the caller's own, so each read keeps the deadline and the trace it already has.
+ */
+export async function readChartTagValues(
+  carriers: PowerPoint.Shape[],
+  sync: () => Promise<void>,
+  take: (index: number, tags: ChartTags) => boolean,
+  batch: number = TAG_VALUE_BATCH,
+): Promise<number> {
+  for (let at = 0; at < carriers.length; at += batch) {
+    const asked = carriers.slice(at, at + batch).map((s) => chartTagsOf(s));
+    await sync();
+    let go = true;
+    let taken = at;
+    for (const tags of asked) {
+      if (go) go = take(taken++, tags);
+      untrack(tags.config);
+      untrack(tags.parts);
+      untrack(tags.origin);
+    }
+    if (!go) return carriers.length - taken;
+  }
+  return 0;
 }
 
 /**
