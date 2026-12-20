@@ -127,6 +127,15 @@ export async function anchorIsPicture(slideId: string, shapeId: string): Promise
 }
 
 /**
+ * The shapes of the OLD chart no delete took and no list names: the loose shapes a subset group left beside it.
+ * Zero for a chart that was never grouped (`looseUngrouped`): its shapes are on its parts list, and the list is
+ * what the delete worked from, so counting them again said "23 shapes were left" over a slide that held none.
+ */
+export function unlistedLoose(target: EditTarget): number {
+  return target.looseUngrouped ? 0 : (target.looseShapes ?? 0);
+}
+
+/**
  * How many OTHER shapes the chart a redraw just replaced had, when it was ungrouped and carried no
  * parts list, so that only its anchor could be deleted. `undefined` when nothing was left behind
  * or there is nothing to say. `"unknown"` when shapes were left and the count would cost too much to

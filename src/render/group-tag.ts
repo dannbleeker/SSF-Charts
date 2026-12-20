@@ -83,7 +83,10 @@ interface GroupingRun {
   freshMembers: Map<number, PowerPoint.Shape[]>;
   /** The charts whose `freshMembers` list is the WHOLE chart. */
   wholeMatch: Set<number>;
-  /** Per chart that grouped a SUBSET, how many of its shapes the group does not hold: they sit loose beside it. */
+  /**
+   * Per chart, how many of its shapes no group holds: those a SUBSET group left outside it, or, for a chart that
+   * ended up ungrouped, all but its anchor. Which of the two is `grouped` (cleared for an ungrouped chart).
+   */
   loose: Map<number, number>;
 }
 
@@ -876,7 +879,15 @@ export async function groupAndTagAll(
   context: PowerPoint.RequestContext,
   items: Grouping[],
 ): Promise<
-  { target?: TargetRef; partIds?: string[]; grouped?: boolean; tagged?: boolean; bindingId?: string; loose?: number }[]
+  {
+    target?: TargetRef;
+    partIds?: string[];
+    grouped?: boolean;
+    tagged?: boolean;
+    bindingId?: string;
+    loose?: number;
+    looseUngrouped?: true;
+  }[]
 > {
   const tagTargets = items.map((it) => it.created[0] as PowerPoint.Shape | undefined);
   /**
@@ -1046,7 +1057,9 @@ export async function groupAndTagAll(
     grouped: grouped.has(i),
     // How many of the chart's shapes no group holds: those a subset group left outside it, or, for a chart whose
     // addGroup or grouping sync failed, all but its anchor. Not set for a chart grouping was never tried on.
-    ...(loose.get(i) ? { loose: loose.get(i) } : {}),
+    // `looseUngrouped` says which: the shapes of an ungrouped chart are on its parts list (or flagged `partsUnlisted`),
+    // so they are for THIS operation's note and are not unlisted leftovers a later Update should count.
+    ...(loose.get(i) ? { loose: loose.get(i), ...(grouped.has(i) ? {} : { looseUngrouped: true as const }) } : {}),
     tagged: taggedOk.has(i),
     // Carried out so the settle can reach a chart whose tag was refused. Only
     // ever set where the host took the binding; see `bindTagTarget`.

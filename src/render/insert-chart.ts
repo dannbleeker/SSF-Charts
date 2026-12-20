@@ -412,6 +412,7 @@ async function insertSceneIntoSlideInner(
       origin: { left: opts.left ?? 60, top: opts.top ?? 90, anchorLeft: t.left, anchorTop: t.top },
       ...(tagged?.tagged ? {} : { lost: "no-config" as const }),
       ...(tagged?.loose ? { looseShapes: tagged.loose } : {}),
+      ...(tagged?.loose && tagged.looseUngrouped ? { looseUngrouped: true as const } : {}),
     };
   });
   // After the run, never inside it: the context that could not write the tag is

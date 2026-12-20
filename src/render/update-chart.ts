@@ -39,6 +39,7 @@ import {
   keepSettledPartsListed,
   LEFT_BEHIND_UNKNOWN,
   shapesKeptOnTheSlide,
+  unlistedLoose,
   unlistedOldShapes,
 } from "./parts-list-kept";
 import {
@@ -1148,8 +1149,8 @@ function noteChurn(churn: Map<string, SlideChurn>, it: UpdateItem, old: PowerPoi
  * "unknown". An ungrouped chart with no list of parts lost only its anchor (the estimate of `unlistedOldShapes`); one
  * with a list lost the parts the delete could prove its own, and the listed rest stays (the count of
  * `shapesKeptOnTheSlide`, from what the list named when the chart was resolved: an upper bound, no listing is asked
- * on a failure path); either way plus the old group's own loose shapes (`looseShapes` on the target), which the delete
- * of the group never took.
+ * on a failure path); either way plus the old SUBSET group's own loose shapes (`looseShapes` on the target, `unlistedLoose`), which the
+ * delete of the group never took. An ungrouped chart's `looseShapes` is on its list already and adds nothing.
  */
 function oldShapesThatStay(
   chart: {
@@ -1164,8 +1165,8 @@ function oldShapesThatStay(
   const unlisted = unlistedOldShapes({ target: chart.it.target, old: chart.old, config: chart.wasConfig });
   // A count that cannot be believed stays "unknown": the loose shapes are a known part of it, not a reason to give one.
   if (unlisted === LEFT_BEHIND_UNKNOWN) return unlisted;
-  // The old group's loose shapes (the ones it could not take) are on no list and no delete took them: they stay too.
-  const loose = chart.it.target.looseShapes ?? 0;
+  // The old subset group's loose shapes (the ones it could not take) are on no list and no delete took them: they stay too.
+  const loose = unlistedLoose(chart.it.target);
   const base =
     unlisted ?? shapesKeptOnTheSlide(undefined, { fallback: chart.listedIds, deletedIds, another: chart.another });
   return base + loose || undefined;
@@ -1433,15 +1434,17 @@ function updatedTargetsFor(
     // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
     const estimated = ri === undefined ? undefined : unlistedOldShapes({ target: it.target, old, config: wasConfig });
     // The old chart's own loose shapes (a group that held only a subset) are not on any list: the target it was
-    // handed carries how many there were, and the redraw replaced the group and nothing else.
-    const loose = ri === undefined ? 0 : (it.target.looseShapes ?? 0);
+    // handed carries how many there were, and the redraw replaced the group and nothing else. A chart that was
+    // never grouped carries a count too, but those shapes ARE on its list, so `unlistedLoose` gives 0 for it.
+    const loose = ri === undefined ? 0 : unlistedLoose(it.target);
     const kept = ri === undefined ? undefined : keptOld.get(i);
     const leftKept = (kept ?? 0) + loose;
     // The estimate stands in for a list the chart does not have. When the slide's own listing counted old shapes the
     // list named and the redraw left (`leftKept`), those ARE the shapes the estimate guesses at (a redraw that failed
     // before the delete lands leaves them all): saying both made the pane sum them and report twice what is there.
     const leftBehind = leftKept ? undefined : estimated;
-    const newLoose = ri === undefined ? undefined : tagged[ri]?.loose;
+    const newTag = ri === undefined ? undefined : tagged[ri];
+    const newLoose = newTag?.loose;
     return {
       slideId: it.target.slideId,
       shapeId: t.id,
@@ -1462,6 +1465,7 @@ function updatedTargetsFor(
       ...(leftBehind === LEFT_BEHIND_UNKNOWN ? { leftBehindUnknown: true as const } : {}),
       // The new chart's own shapes the group did not take: the same sentence the insert says.
       ...(newLoose ? { looseShapes: newLoose } : {}),
+      ...(newLoose && newTag?.looseUngrouped ? { looseUngrouped: true as const } : {}),
       // The old chart is still on the slide under this one: the delete was ignored.
       ...(notRemoved.get(i) ? { oldNotRemoved: notRemoved.get(i) } : {}),
     };
