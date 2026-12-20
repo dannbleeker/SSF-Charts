@@ -393,16 +393,26 @@ we did not write can carry any tag. The guards, in the order they act
   no id, and with its own group ungrouped the table was the only candidate: the chart's config was written onto it
   (`refuseIdLeftTopLoads` 2 + `refuseGroups` 3, a table on the slide). Such an Update hands the settle the box its
   group takes, and the settle loads the candidate's left/top/width/height. A group's box is its INK, not the frame
-  (an untitled clustered chart's starts ~42 pt inside it, a mekko's 2 pt before it, a scatter's overhangs it by 16 pt),
-  so where the scene can say its ink exactly (`sceneInkOffset` + `sceneDrawnExtent`, via `drawnChartBox`) the
-  candidate must be that box: corner within 3 pt, each side within 15%. For a scene with a node the host turns (pie,
-  ring, sunburst, radar) the group's box is the host's to decide, and the fake and the live host disagree on it, so the
-  candidate need only lie inside the frame rectangle (slack the larger of 3 pt and 5%) and be centred within 20% of a
-  side of the frame's centre (`boxMatchesFrame`). The first version compared the group to the FRAME's corner within
-  3 pt and refused every chart that was not titled and unturned, so a normal Update on a host that refused the id
-  read-back reported the chart lost. A caller with no id and no box is refused, and the chart is reported lost, which is true
-  (`test/settle-name-needs-frame.test.ts`). Still a heuristic: a bystander drawn over the middle of the chart's own frame
-  would match, and for a turned scene so would any centred box inside it, and with two groups named `PowerChart` on the slide the settle does not choose between them.
+  (an untitled clustered chart's starts ~42 pt inside it, a mekko's 2 pt before it, a scatter's overhangs it by 16 pt,
+  a combo under ~213 pt wide starts 10.65 pt before it), so the candidate must be one of two boxes. The FRAME's: a
+  picture-mode chart is one rectangle on exactly the frame (round 25 compared the ink and refused every picture chart).
+  Or the group's: where the scene can say its ink exactly (`sceneInkOffset` + `sceneDrawnExtent`, via `drawnChartBox`)
+  the corner within 3 pt and each side within 15%. `sceneDrawnExtent` abstains on any scene with a node the host turns
+  (pie, ring, sunburst, radar) AND on any with a diagonal line or a polygon (stacked, line, combo, violin), so those
+  kinds have no ink box, though every kind has a near corner (`ChartBox.edge`, from `sceneInkOffset`). Such a scene's
+  candidate must lie inside the frame from that corner (slack the larger of 5 pt and 5%), be at least a fifth of the
+  frame on each side (a 2x2 decoy at the centre is refused; the smallest real group measured was a pie at 27%), and be
+  centred within 30% of a side (`boxMatchesFrame`; the fake's groups are within 18%). The first version compared the
+  group to the FRAME's corner within 3 pt and refused every chart that was not titled and unturned. A caller with no id
+  and no box is refused, and the chart is reported lost, which is true (`test/settle-name-needs-frame.test.ts`;
+  every kind x titled x 120-780 pt x native/picture in `test/settle-box-every-kind-size-mode.test.ts`). A settle by NAME
+  that lands answers `lost: "unknown-shape"`, not nothing: the config is back, the target is not.
+  NO NON-GEOMETRIC DISCRIMINATOR WAS FOUND, which is why a heuristic stays. The table and the chart's lost group both
+  carry no tags (the chart's owner and draw tags are written only after its config commits, and its config is what was
+  lost), the host reads ids back short or not at all (the reason for the name search), and a "listed before the draw"
+  set would have to come from a read that is itself short on this host and costs a sync on every edit. Still a
+  heuristic: a bystander the size of the chart that sits where it was drawn would match, and for a scene with no ink
+  box so would anything inside the frame of that size, and with two groups named `PowerChart` on the slide the settle does not choose between them.
 - **An Update that KEPT part of the old chart says how many, from what it was asked, not from what a read showed.**
   A listed part of an ungrouped chart is deleted only on proof (owner tag, engine-style name), and a read that comes back
   short or hollow withholds the proof (`hollowNameReads`: 133 shapes for a 67-shape chart; `readsMissingFirst`: 39
@@ -425,7 +435,8 @@ we did not write can carry any tag. The guards, in the order they act
   the target; the pane says "N shapes could not be grouped with the chart and sit loose beside it", the batch insert
   counts it. The pre-grouping re-read already asks `REREAD_ATTEMPTS` times, so a short answer that is still short is not
   asked again. The target the pane keeps carries `looseShapes` into the next Update of the same session, which says the
-  old chart's loose shapes were left (`leftKept`). RESIDUAL: nothing on the slide records the loose shapes, so an Update
+  old chart's loose shapes were left (`leftKept`) when they were a subset group's leftovers; an ungrouped chart's loose
+  shapes are on its parts list and the delete took them, so the target says `looseUngrouped` and that Update counts none (`unlistedLoose`). RESIDUAL: nothing on the slide records the loose shapes, so an Update
   of a chart found again by a deck scan cannot know (`test/insert-group-loose-members.test.ts`).
   A chart no group holds at all counts the same way: when `addGroup` throws for it, the grouping sync fails, or the host names no member handle to group with, `loose` is all of its shapes but the anchor, so the redraw that finished and then failed to group says it on Insert, Update, Same Scale and Explode alike (`test/loose-shapes-after-a-failed-grouping-are-said.test.ts`, and the walk in `test/update-picture-fallback-after-ignored-delete.test.ts`).
 - **A selected shape the host gives no tags for fails in words.** `loadChartFromSelection` and the selection
@@ -459,7 +470,7 @@ we did not write can carry any tag. The guards, in the order they act
   slide's listing, queued behind the delete and answered by its sync (`verify` in `redrawChart`, held for the catch), no longer holds the
   deleted ids: otherwise `wreck()` carries `oldNotRemoved` (and `oldNoneRemoved` when every one stayed) and `chartGoneSentence`
   (`failed-draw.ts`, used by `stopNote` and `sayChartRemoved`) says the old chart is still on the slide, or that only part of it went
-  (`test/stop-after-an-ignored-delete-does-not-say-removed.test.ts`). Same Scale's non-Stop note says it too: `failedChartsSentences` (`failed-draw.ts`) words each failed chart from its own wreckage, so "now empty" is said only of charts whose old shapes all went, "not redrawn and unchanged" of those the host ignored the delete of, and a count of what stays for those it took in part, on both the batch-throws path and the partial path; a chart that failed before its delete has no wreckage and still counts as empty (`test/same-scale-failed-redraw-after-an-ignored-delete-does-not-say-empty.test.ts`). The sweep sentence (`sweepAllWreckage`) only counts the half-drawn shapes it could not clear and is unaffected. The count includes the old group's `looseShapes` (never in the group the delete took; "unknown"
+  (`test/stop-after-an-ignored-delete-does-not-say-removed.test.ts`). Same Scale's non-Stop note says it too: `failedChartsSentences` (`failed-draw.ts`) words each failed chart from its own wreckage, so "now empty" is said only of charts whose old shapes all went, "not redrawn and unchanged" of those the host ignored the delete of, and a count of what stays for those it took in part, on both the batch-throws path and the partial path; a chart that failed before its delete has no wreckage and still counts as empty (`test/same-scale-failed-redraw-after-an-ignored-delete-does-not-say-empty.test.ts`). The sweep sentence (`sweepAllWreckage`) only counts the half-drawn shapes it could not clear and is unaffected. The count includes the old group's `looseShapes` when it was a subset group (never in the group the delete took; an ungrouped chart's are on its parts list, `looseUngrouped`, and are not counted a second time; "unknown"
   stays unknown) and it is said on EVERY way out of a failed in-place redraw: when the picture fallback replaces the chart,
   `updateChartResilient` carries `leftBehind`/`leftBehindUnknown` out beside `recovered` and the pane's note says the old shapes
   stay under the picture (`test/failed-redraw-says-old-shapes-left.test.ts`). On a host that ignores deletes it also carries out

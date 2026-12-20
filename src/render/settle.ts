@@ -192,9 +192,12 @@ async function settleAndTagChart(slideId: string, tagData: string, shapeId?: str
  * repair pass does not come through here: `retagSlideChart` has its own
  * single-chart rule). It cannot name its shape, but it does know where it drew:
  * the frame and size of the redraw, and so where its group lands. A name match is
- * then ours only if its box is that group's box (`boxMatchesFrame`; `frameMatches`
- * here). That box is the scene's INK, which starts well inside the frame for many
- * charts, so the frame's own corner is not it. A table beside the
+ * then ours only if its box is one the chart can have (`boxMatchesFrame`; `frameMatches`
+ * here): the frame itself (a picture-mode chart), the group's ink box where the scene can
+ * say it, or, where it cannot, a box inside the frame from the scene's near corner and not
+ * too small to be a chart. The group's box is not the frame's corner, so comparing that
+ * refused the chart's own group. No tag or id tells a table's group from a chart's here
+ * (neither carries one), so this is geometry, and a backstop. A table beside the
  * chart is a group named `PowerChart` with no config, and with the new group
  * unread it was the only candidate, so an Update wrote the chart's config onto
  * the table. A no-id caller that cannot say where it drew is refused outright.
@@ -218,10 +221,16 @@ export function mayTakeConfig(o: {
 /**
  * Where a chart was drawn, in slide points: the frame's corner and the scene's size.
  *
- * `ink` is the box its GROUP takes, when the scene can say it exactly: the group is the union
- * of its parts, not the frame, and an untitled clustered chart's starts about 42pt in. It is
- * absent for a scene with a node the host turns (a pie, a ring, a sunburst, a radar), where the
- * group's box is the host's to decide and the fake and the live host have not agreed on it.
+ * Two more things when the scene can say them, and each is absent when it cannot.
+ *
+ * `ink` is the box its GROUP takes, exactly: the group is the union of its parts, not the frame, and an
+ * untitled clustered chart's starts about 42pt in. It needs `sceneDrawnExtent`, which abstains on any scene
+ * with a node the host turns (a pie, a ring, a sunburst, a radar) AND on any with a diagonal line or a
+ * polygon (stacked, line, combo, violin), so some of the most common kinds have none.
+ *
+ * `edge` is where that group's near corner is, which `sceneInkOffset` answers for every scene that draws
+ * anything. For the kinds with no `ink` it is the one exact number there is: a combo under ~213pt wide
+ * starts 10.65pt BEFORE its frame, and a pie's group starts up to 54pt AFTER it.
  */
 export type ChartBox = {
   left: number;
@@ -229,15 +238,57 @@ export type ChartBox = {
   width: number;
   height: number;
   ink?: { left: number; top: number; width: number; height: number };
+  edge?: { left: number; top: number };
 };
 
-/** The box a chart drawn at `frame` leaves on the slide: the frame and size, plus the exact ink box where the scene has one. */
+/** The box a chart drawn at `frame` leaves on the slide: the frame and size, plus the ink box and near corner where the scene has them. */
 export function drawnChartBox(frame: { left: number; top: number }, scene: Scene): ChartBox {
   const off = sceneInkOffset(scene);
   const ext = sceneDrawnExtent(scene);
   const box: ChartBox = { left: frame.left, top: frame.top, width: scene.width, height: scene.height };
+  if (off) box.edge = { left: frame.left + off.x, top: frame.top + off.y };
   if (off && ext) box.ink = { left: frame.left + off.x, top: frame.top + off.y, width: ext.width, height: ext.height };
   return box;
+}
+
+type Rect = { left: number; top: number; width: number; height: number };
+
+/** The corner within 3pt, each side within 15%: "this IS that box", where the two were measured equal to the hundredth. */
+function isBox(box: Rect, want: Rect): boolean {
+  const side = (a: number, b: number) => Math.abs(a - b) <= Math.max(3, b * 0.15);
+  return (
+    Math.abs(box.left - want.left) <= 3 &&
+    Math.abs(box.top - want.top) <= 3 &&
+    side(box.width, want.width) &&
+    side(box.height, want.height)
+  );
+}
+
+/**
+ * The test for a chart whose group's box the scene cannot say: inside the frame, from where its ink begins,
+ * not smaller than a fifth of it, and centred in it.
+ *
+ * Measured against every chart kind, titled and not, from 120pt to 780pt wide, with the group the fake host
+ * makes: the group's near corner is never before `edge` by more than 3.3pt (a stacked chart's axis label),
+ * its far side never past the frame by more than 0.1pt, its sides are at least 27% of the frame's (a small
+ * pie), and its centre is within 18% of the frame's. The slack is the larger of 5pt and 5% of a side; the
+ * floor is 20% and the centring 30%, so none of those numbers is sized to the edge of what was seen.
+ */
+function insideTheFrame(box: Rect, frame: ChartBox): boolean {
+  const near = frame.edge ?? frame;
+  const axis = (at: number, size: number, from: number, start: number, extent: number) => {
+    const slack = Math.max(5, extent * 0.05);
+    return (
+      at >= start - slack &&
+      at + size <= from + extent + slack &&
+      size >= extent * 0.2 &&
+      Math.abs(at + size / 2 - (from + extent / 2)) <= extent * 0.3
+    );
+  };
+  return (
+    axis(box.left, box.width, frame.left, near.left, frame.width) &&
+    axis(box.top, box.height, frame.top, near.top, frame.height)
+  );
 }
 
 /**
@@ -247,41 +298,23 @@ export function drawnChartBox(frame: { left: number; top: number }, scene: Scene
  * compare against: round 24 required the corner within 3pt of the frame and refused every
  * untitled, pie, donut, mekko, combo and waterfall chart's own group.
  *
- * With the scene's ink box (`frame.ink`, from `drawnChartBox`) the candidate must BE that box:
- * the corner within 3pt and each side within 15% (the host's group is the union of the parts
- * and the two agreed to the hundredth wherever they were compared; the 15% is slack). Where the
- * scene cannot say, the candidate must lie inside the frame rectangle (slack: the larger of 3pt
- * and 5% of a side, because a scatter's axis labels and a gantt's overhang the frame by up to
- * 3.3%) AND be centred near the frame's centre (within 20% of a side), which every chart's
- * content is. That is the weaker test, and a bystander drawn over the middle of the chart's own
- * frame passes it; one anywhere else on the slide does not. A host that gives no number for a
- * side matches nothing.
+ * A candidate is the chart when it is EITHER of two boxes. The frame's: a picture-mode chart
+ * is one rectangle on exactly the frame, whatever its ink would have been (round 25 refused all
+ * of them). Or the group's: with the scene's ink box (`frame.ink`) the corner within 3pt and each
+ * side within 15%. Where the scene has no ink box (see `ChartBox`) it must instead pass
+ * `insideTheFrame`, which uses the scene's near corner as its near bound. A host that gives no
+ * number for a side matches nothing.
+ *
+ * It is a backstop, not proof: a bystander the size of the chart that sits where it was drawn
+ * passes. What keeps that rare is that this is only asked when the host has already refused both
+ * the shape ids and the tag write, and no tag or id tells a table's group from a chart's.
  */
 export function boxMatchesFrame(box: Partial<ChartBox>, frame: ChartBox): boolean {
   const num = (a: number | undefined): a is number => typeof a === "number" && Number.isFinite(a);
   if (!num(box.left) || !num(box.top) || !num(box.width) || !num(box.height)) return false;
-  const ink = frame.ink;
-  if (ink) {
-    const side = (a: number, b: number) => Math.abs(a - b) <= Math.max(3, b * 0.15);
-    return (
-      Math.abs(box.left - ink.left) <= 3 &&
-      Math.abs(box.top - ink.top) <= 3 &&
-      side(box.width, ink.width) &&
-      side(box.height, ink.height)
-    );
-  }
-  const inside = (at: number, size: number, from: number, extent: number) => {
-    const slack = Math.max(3, extent * 0.05);
-    return at >= from - slack && at + size <= from + extent + slack;
-  };
-  const centred = (at: number, size: number, from: number, extent: number) =>
-    Math.abs(at + size / 2 - (from + extent / 2)) <= extent * 0.2;
-  return (
-    inside(box.left, box.width, frame.left, frame.width) &&
-    inside(box.top, box.height, frame.top, frame.height) &&
-    centred(box.left, box.width, frame.left, frame.width) &&
-    centred(box.top, box.height, frame.top, frame.height)
-  );
+  const rect = { left: box.left, top: box.top, width: box.width, height: box.height };
+  if (isBox(rect, frame)) return true;
+  return frame.ink ? isBox(rect, frame.ink) : insideTheFrame(rect, frame);
 }
 
 async function settleByCollectionRead(
