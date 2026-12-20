@@ -80,12 +80,31 @@ describe("Explode on an ungrouped chart with no saved parts list", () => {
     expect(live()).toBeGreaterThan(20);
   }, 60000);
 
-  it("when the host will not say what the anchor is, goes ahead and says the old shapes could not be counted", async () => {
+  // ROUND 23: this used to pin "goes ahead and says the old shapes could not be counted" (round 22). On a NATIVE chart that
+  // was a full second copy beside the old one (23 shapes became 46+), so it now pins the refusal.
+  it("when the host will not say what the anchor is, refuses with a retry note and draws nothing", async () => {
     const { live } = await ungroupedChartWithoutAList();
+    const before = live();
     faults.unansweredFillLoads = true;
     const note = await explode();
-    expect(live(), "precondition: Explode went ahead").toBeGreaterThan(30);
-    expect(note.textContent).toMatch(/could not be counted, and some may still be on the slide/);
+    expect(live(), "a second copy was drawn").toBe(before);
+    expect(note.textContent).toBe(
+      "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try Explode again.",
+    );
     expect(note.className).toContain("status-err");
+  }, 60000);
+
+  it("asks for a retry over a real picture too, changes nothing, and explodes once the host answers", async () => {
+    const { live } = await ungroupedChartWithoutAList("image");
+    faults.unansweredFillLoads = true;
+    const note = await explode();
+    expect(live(), "the picture was touched").toBe(1);
+    expect(note.textContent).toMatch(
+      /^PowerPoint would not say whether that chart is a picture, so nothing was changed\./,
+    );
+    faults.unansweredFillLoads = false;
+    const again = await explode();
+    expect(again.textContent).toMatch(/^Exploded to native shapes/);
+    expect(live()).toBeGreaterThan(20);
   }, 60000);
 });

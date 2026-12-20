@@ -49,6 +49,9 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
     deleteShapesById: async () => host.swept,
     canInsertSlidesFromBase64: () => false,
     loadChartFromSelection: async () => host.selected,
+    // The selected chart is a picture (these tests are about what Explode says after its redraw). The slide here has no
+    // such shape, so the real read would be unanswered, and Explode refuses a chart it cannot tell.
+    anchorIsPicture: async () => true,
     listChartsInDeck: async () => host.scan,
   };
 });

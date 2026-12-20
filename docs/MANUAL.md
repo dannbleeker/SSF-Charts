@@ -996,6 +996,8 @@ costs are real and worth reading before you tick it:
 - The chart is **not editable** in PowerPoint. **Explode to native shapes**
   (⋯ menu) turns it back — it reads the config off the picture and re-draws the
   real shapes in place, so nothing is lost, but it is a manual step.
+  If PowerPoint will not say whether the selected chart is a picture, Explode changes nothing and asks you to try again
+  (guessing wrong on a native chart would draw a second copy beside it).
 - It ignores the deck theme and blurs when rescaled (it is rasterised at 2×).
 - Below PowerPointApi 1.10 it is **invisible to screen readers** — no alt text
   and no text shapes either. This is the one axis where picture mode is strictly
@@ -1360,11 +1362,11 @@ operation:
   exactly as it was, and the pane says *anything already drawn was kept*.
   If the cleanup cannot remove everything the redraw had drawn, the Stop note
   says how many shapes remain on the slide.
-  A Stop pressed after the redraw had finished leaves the chart as drawn; the
-  pane keeps what the Update said (for example, that shapes of the old chart
   If PowerPoint ignored the delete, so the old chart is still on the slide, the
   note says *PowerPoint did not remove the old one* (or how many of its shapes
   stay, when only part went) instead of claiming it was removed.
+  A Stop pressed after the redraw had finished leaves the chart as drawn; the
+  pane keeps what the Update said (for example, that shapes of the old chart
   remain) and adds *Stopped — anything already drawn was kept*. The Stop is said
   once: a second action queued behind a long Update that ends on the same Stop
   adds nothing to a note that already says it.

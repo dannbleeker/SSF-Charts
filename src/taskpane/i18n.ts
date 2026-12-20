@@ -271,6 +271,8 @@ export const EN = {
   "Building a slide for it…": "Building a slide for it…",
   "Rebuilding that slide…": "Rebuilding that slide…",
   "That chart is already native shapes.": "That chart is already native shapes.",
+  "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try Explode again.":
+    "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try Explode again.",
   "Nothing to explode — the chart has no values to draw.": "Nothing to explode — the chart has no values to draw.",
   "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.":
     "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.",
@@ -307,8 +309,6 @@ export const EN = {
     "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
   "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":
     "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.",
-  "{n} chart(s) are now empty; undo (Ctrl+Z) restores them.":
-    "{n} chart(s) are now empty; undo (Ctrl+Z) restores them.",
   "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":
     "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.",
   "Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":
@@ -317,6 +317,8 @@ export const EN = {
     "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
   "Stopped — the chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
     "Stopped — the chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+  "{n} chart(s) are now empty; undo (Ctrl+Z) restores them.":
+    "{n} chart(s) are now empty; undo (Ctrl+Z) restores them.",
   "Adding a slide…": "Adding a slide…",
   "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.":
     "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.",

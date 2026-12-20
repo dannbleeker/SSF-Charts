@@ -102,8 +102,10 @@ const PICTURE_FILL = "pictureandtexture";
 
 /**
  * Whether the shape a chart is anchored on is its picture: a rectangle that took `fill.setImage` (or a host's image
- * shape), told by the same fill type `unlistedOldShapes` asks. `undefined` when the host did not answer, which is
- * not "native" and not "picture": the caller says what it could not tell. A shape that is gone answers `undefined` too.
+ * shape), told by the same fill type `unlistedOldShapes` asks. A shape whose TYPE says it is one (an image) or a group (native
+ * shapes) is told by that alone, whatever its fill read says. `undefined` when the host did not answer, which is not
+ * "native" and not "picture": the caller says what it could not tell (Explode refuses and asks for a retry). A shape that
+ * is gone answers `undefined` too.
  */
 export async function anchorIsPicture(slideId: string, shapeId: string): Promise<boolean | undefined> {
   if (!supports("1.3")) return undefined;
@@ -115,6 +117,7 @@ export async function anchorIsPicture(slideId: string, shapeId: string): Promise
       await boundedSync(context, "reading whether a chart's anchor is a picture");
       const kind = String(loadedValue(() => shape.type) ?? "").toLowerCase();
       if (kind === "image" || kind === "picture") return true;
+      if (kind === "group") return false;
       const fill = loadedValue(() => String(shape.fill.type));
       return fill === undefined ? undefined : fill.toLowerCase() === PICTURE_FILL;
     });

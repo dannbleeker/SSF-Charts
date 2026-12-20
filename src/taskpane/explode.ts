@@ -64,10 +64,11 @@ export const doExplode = () => {
  * being too dense keeps `render: "shapes"`), so ask the slide: a chart the host calls a group, or one with a saved
  * list of ungrouped parts, is shapes. An ungrouped chart whose list was not saved is told by its anchor, the same
  * fill type `unlistedOldShapes` reads: one that is not a picture is native, and Explode would draw a second copy beside it.
- * A host that does not answer that is not told either way: the redraw goes ahead and the note says the old chart's
- * shapes could not be counted (`"unknown"`, said by `exploded`).
+ * A host that does not answer that is not told either way, and a guess is worse than a refusal: on a native chart the
+ * redraw would leave the whole old chart on the slide beside the new one. Nothing is changed and the note says to try again.
+ * (Another answered signal decides first: a group, a parts list, or an anchor whose type is an image.)
  */
-async function refusedAsNative(target: EditTarget): Promise<boolean | "unknown"> {
+async function refusedAsNative(target: EditTarget): Promise<boolean> {
   let native = !!target.partIds?.length || (await readChartShapes(target.slideId, target.shapeId))?.isGroup === true;
   let unknown = false;
   if (!native) {
@@ -76,7 +77,9 @@ async function refusedAsNative(target: EditTarget): Promise<boolean | "unknown">
     unknown = picture === undefined;
   }
   if (native) note("That chart is already native shapes.", "err");
-  return native || (unknown ? "unknown" : false);
+  else if (unknown)
+    note("PowerPoint would not say whether that chart is a picture, so nothing was changed. Try Explode again.", "err");
+  return native || unknown;
 }
 
 /** Say so and return true when this host would leave marks of the rebuilt chart out (the second door, in `runExplode`). */
@@ -120,11 +123,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     note("Select an inserted chart first — Explode re-draws it as native shapes.", "err");
     return;
   }
-  const nativeVerdict = await refusedAsNative(found.target);
-  if (nativeVerdict === true) return;
-  // An anchor the host would not tell is not shown to be a picture: its other shapes, if any, are not counted.
-  const say = (text: string, to: Parameters<typeof exploded>[1], status?: "ok" | "err") =>
-    exploded(text, nativeVerdict === "unknown" ? { ...to, leftBehindUnknown: true } : to, status);
+  if (await refusedAsNative(found.target)) return;
   const cfg = { ...(JSON.parse(found.configJson) as ChartConfig), render: "shapes" as const };
   // The config came out of the deck: sized before it is built.
   const scene = buildStoredScene(cfg);
@@ -223,7 +222,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     // and Explode works on the selection, which need not be the chart open there.
     dropTarget(found.target);
     $("selection-banner").style.display = "none";
-    say(
+    exploded(
       next.lost === "no-config"
         ? "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no " +
             "longer editable from the pane. Undo (Ctrl+Z) restores the picture."
@@ -276,10 +275,10 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // Auto-update was applying it, and nothing ever did.
   const autoUpdating = autoUpdateOnItsWay();
   if (leftAlone) {
-    say("Exploded to native shapes.", next);
+    exploded("Exploded to native shapes.", next);
     return;
   }
-  say(
+  exploded(
     behind
       ? autoUpdating
         ? "Exploded to native shapes — the edit you made while it ran is being applied by Auto-update."
@@ -295,8 +294,8 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
  * `oldNotRemoved` (the host ignored the delete of the picture), `looseShapes` (the new chart's group holds only the
  * shapes PowerPoint named; the rest sit beside it) and `leftKept` (old shapes the redraw found still there and did not
  * take). The `leftBehind` estimate (the old chart's other shapes) is not: it counts the OLD chart's scene, and what Explode
- * replaces is a picture, one shape, so there is nothing of it left to count. Except where the host would not say whether
- * the anchor is a picture (`leftBehindUnknown`): then the old chart's other shapes "could not be counted", and the note says so.
+ * replaces is a picture, one shape, so there is nothing of it left to count. (Where the host would not say whether the
+ * anchor is a picture, Explode does not run at all: `refusedAsNative`.)
  */
 function exploded(
   text: string,
@@ -305,17 +304,15 @@ function exploded(
     oldNotRemoved?: number;
     looseShapes?: number;
     leftKept?: number;
-    leftBehindUnknown?: true;
   },
   status: "ok" | "err" = "ok",
 ): void {
-  const { partsUnlisted, oldNotRemoved, looseShapes, leftKept, leftBehindUnknown } = next;
+  const { partsUnlisted, oldNotRemoved, looseShapes, leftKept } = next;
   const left = shapesLeftSentences({
     ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
     ...(oldNotRemoved ? { oldNotRemoved } : {}),
     ...(looseShapes ? { looseShapes } : {}),
     ...(leftKept ? { leftKept } : {}),
-    ...(leftBehindUnknown ? { leftBehindUnknown } : {}),
   });
   note(left.length ? [t(text), ...left].join(" ") : text, left.length ? "err" : status);
 }
