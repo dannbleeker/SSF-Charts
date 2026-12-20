@@ -160,6 +160,19 @@ export function note(
 }
 
 /**
+ * Add a sentence to the note that is showing, in the colour of the outcome it now tells. For an outcome that is two
+ * things at once: the note an action posted about what it did, and what the pane adds about how it ended (a Stop that
+ * landed after the work was done). `sentence` is already in the pane's language, as `stopNote` returns it.
+ */
+export function appendToNote(sentence: string, status: "ok" | "err"): void {
+  hostNote.textContent = `${hostNote.textContent ?? ""} ${sentence}`.trim();
+  hostNote.className = `hint status-${status}`;
+  // No longer the English source text `dropNote` compares with, and no longer only about the input.
+  shownText = hostNote.textContent;
+  clearOnEdit = false;
+}
+
+/**
  * How far along, when we honestly know: a fraction for work we complete in
  * steps, "busy" for work we hand to PowerPoint in one go.
  *

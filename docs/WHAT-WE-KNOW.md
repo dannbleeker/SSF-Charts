@@ -439,6 +439,9 @@ we did not write can carry any tag. The guards, in the order they act
   message by `sweepWreckage`) were never printed on that path (30 half-drawn shapes stayed under "the chart was removed"): `sayRemains` also
   records them by error and `stopNote` ends with `remainsOf(err)`; Update, Explode and Same Scale (`sweepAllWreckage`'s string) share it
   (`test/stop-note-says-what-the-sweep-left.test.ts`).
+  A Stop noticed only when the action ends (pressed after the last batch) used to have `guard` replace the Update's own note, which said
+  the old chart's other N shapes stay, with the bare Stop note; when the action posted a settled note, `guard` now appends the Stop
+  sentence to it (`appendToNote`, `test/late-stop-keeps-the-update-note.test.ts`). A busy note is still replaced.
 - **A sweep of a failed draw checks its own deletes.** `deleteShapesById` queues `delete()` per stray and, on a host that ignores it
   (`faults.refuseShapeDelete`), used to count every one as gone, so a failed Insert said nothing over a slide still holding the partly
   drawn chart. The slide's listing is queued behind the deletes (same sync, none added) and what it still lists is taken off the

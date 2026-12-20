@@ -1359,6 +1359,9 @@ operation:
   exactly as it was, and the pane says *anything already drawn was kept*.
   If the cleanup cannot remove everything the redraw had drawn, the Stop note
   says how many shapes remain on the slide.
+  A Stop pressed after the redraw had finished leaves the chart as drawn; the
+  pane keeps what the Update said (for example, that shapes of the old chart
+  remain) and adds *Stopped — anything already drawn was kept*.
 - **Inserting one chart** that PowerPoint refuses part-way takes back the shapes
   it had already drawn, so the next **Insert** does not land beside them. If
   PowerPoint will not let them go either, the *Failed* note says the partly drawn

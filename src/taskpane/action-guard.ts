@@ -3,7 +3,7 @@ import { trace } from "../core/trace";
 import { errorText, isStopped, isStopRequested, resetStop } from "../render/powerpoint";
 import { hostWorkFinished, hostWorkStarted } from "./selection-watch";
 import { errorLine, t } from "./i18n";
-import { note, setProgress, settledNotes, showStop, startElapsed, stopElapsed } from "./status";
+import { appendToNote, note, setProgress, settledNotes, showStop, startElapsed, stopElapsed } from "./status";
 import { stopNote } from "./write-turn";
 
 /**
@@ -122,7 +122,11 @@ export function createGuard(insertBtn: HTMLButtonElement) {
         // returning early (a deck run between items, Same Scale between
         // charts) rather than by throwing.
         if (isStopRequested()) {
-          note(stopNote(), "err");
+          // A note the action posted about its own outcome stays, with the Stop after it: an Update whose last batch
+          // had landed when Stop was pressed said "the old chart's other 66 shapes were left on the slide", and the
+          // bare Stop note over it hid that. A busy note is not an outcome and is replaced, as it always was.
+          if (settledNotes !== settledAt) appendToNote(stopNote(), "err");
+          else note(stopNote(), "err");
         } else if (settledNotes === settledAt && owns) {
           // `owns`, because "Done." is a claim about the PANE and not about
           // this handler: posted by a nested action it says the work is
