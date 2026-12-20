@@ -156,6 +156,8 @@ const host = vi.hoisted(() => ({
   updateChartsStalls: new Map<number, string[]>(),
   /** Which items of a multi-chart update come back redrawn at a size the person gave them, by index. */
   updateChartsKept: new Map<number, { width: number; height: number }>(),
+  /** Which items of a multi-chart update come back with `lost` set (the settle's answer for a chart it could not confirm), by index. */
+  updateChartsLost: new Map<number, "no-config" | "unknown-shape">(),
   /**
    * How many charts `updateChartsInSlides` drops WITHOUT reporting them.
    *
@@ -427,11 +429,12 @@ vi.mock("../src/render/powerpoint", () => ({
       // this array (it comes back carrying its OLD target), which is why the two
       // signals do not double-count. `updateChartsDrops` is how a test arms the
       // silent case.
-      const resolved = items
-        .slice(host.updateChartsDrops)
-        .map((it, i) =>
-          host.updateChartsKept.has(i) ? { ...(it.target as object), size: host.updateChartsKept.get(i) } : it.target,
-        );
+      const resolved = items.slice(host.updateChartsDrops).map((it, i) => ({
+        ...(host.updateChartsKept.has(i)
+          ? { ...(it.target as object), size: host.updateChartsKept.get(i) }
+          : it.target),
+        ...(host.updateChartsLost.has(i) ? { lost: host.updateChartsLost.get(i) } : {}),
+      }));
       // And the per-chart answer the real one attaches (`UpdatedTargets.perItem`):
       // one entry for every chart ASKED, in the order asked, `null` for the ones
       // dropped above — which is how the pane tells its own chart apart.
@@ -786,6 +789,7 @@ async function bootHostPane(opts?: {
   host.calls.updateCharts = [];
   host.updateChartsStalls.clear();
   host.updateChartsKept.clear();
+  host.updateChartsLost.clear();
   host.updateChartsDrops = 0;
   host.stopRequested = false;
   host.slideSize = { width: 960, height: 540, source: "pageSetup" };
@@ -1840,6 +1844,24 @@ describe("Same scale", () => {
     const maxima = batch.map((b) => (JSON.parse(b.opts!.tagData!) as ChartConfig).scale?.max);
     expect(new Set(maxima).size).toBe(1);
     expect(maxima[0]).toBe(90);
+  });
+
+  it("counts the charts it could not confirm, and says to click one and Edit it", async () => {
+    host.deckCharts = [
+      { configJson: chartJson([10, 20, 30]), target: { slideId: "s1", shapeId: "a", left: 0, top: 0 } },
+      { configJson: chartJson([5, 90]), target: { slideId: "s2", shapeId: "b", left: 0, top: 0 } },
+      { configJson: chartJson([7, 40]), target: { slideId: "s3", shapeId: "c", left: 0, top: 0 } },
+    ];
+    host.updateChartsLost.set(1, "unknown-shape");
+    host.updateChartsLost.set(2, "unknown-shape");
+    $("same-scale").click();
+    await settle();
+    const said = $("host-note").textContent ?? "";
+    expect(said, "two charts the settle could not confirm appear nowhere in the summary").toMatch(
+      /2 chart\(s\) were rescaled, but PowerPoint would not confirm/,
+    );
+    expect(said).toMatch(/Edit it/);
+    expect(said, "a blind settle is not 'no longer editable'").not.toMatch(/no longer editable/);
   });
 
   it("refuses to apply with fewer than two value-axis charts", async () => {

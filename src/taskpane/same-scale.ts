@@ -355,6 +355,22 @@ async function chartsToRescale(
  */
 export const doSameScale = (scope: "deck" | "selection" = "deck") => inWriteTurn(() => runSameScale(scope));
 
+/**
+ * The sentence for the charts whose settings the settle could not confirm (`unknown-shape`: the host would not show the
+ * slide, or would not give a shape's box, or the new shape's id was never read back). They were rescaled and are
+ * most likely fine, so this is not the "no longer editable" sentence; it counts them, which nothing else did, and says
+ * how to check one. The pane's own chart, when it was one of them, is already said (`paneLostTrack`) and not counted again.
+ */
+function unconfirmedSentence(applied: { lost?: string }[], paneOwnSaid: boolean): string {
+  const n = applied.filter((x) => x.lost === "unknown-shape").length - (paneOwnSaid ? 1 : 0);
+  return n > 0
+    ? t(
+        "{n} chart(s) were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.",
+        { n },
+      )
+    : "";
+}
+
 async function runSameScale(scope: "deck" | "selection") {
   // A deck-wide scan that could not see the whole deck cannot be the basis for
   // "the deck now shares one scale" — that sentence is the entire feature, and
@@ -591,6 +607,7 @@ async function runSameScale(scope: "deck" | "selection") {
       skipped,
       leftOver,
       paneLostTrack,
+      unconfirmedSentence(applied, paneLost === "unknown-shape"),
       uneditable
         ? t(
             "{n} chart(s) were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",

@@ -433,7 +433,7 @@ we did not write can carry any tag. The guards, in the order they act
   its tag write failed when the readback of the shape is refused, and the tag lands anyway, and the settle then found no chart in a listing that could not
   have shown one (16 of 56 combinations in the round-29 matrix). The settle's one listing now says whether it was whole (`listSlideToSettle`: empty, short against
   the slide's own `getCount` queued in the same sync, or a shape with no name), and a look at shapes whose box the host would not give is not a look either.
-  A settle that finds nothing on such a look answers `"blind"`, and the Update maps that to `unknown-shape` (`afterSettle`), the honest "click the chart and
+  A settle that finds nothing on such a look answers `"blind"`, and the Update maps that to `unknown-shape` (`afterSettle`), which Same Scale counts in its note (`unconfirmedSentence`: "N chart(s) were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check."; it counted only `no-config`, so such charts were in no sentence), the honest "click the chart and
   Edit it"; a whole look that finds the config missing is still `no-config`. No sync was added (the count rides the listing's) and nothing is written onto a
   shape found this way (I1). Insert and Same Scale: Same Scale's batch settle is the Update's (`afterSettle`); Insert settles by id and did not show the
   defect in a 60-combination sweep, so it is unchanged (`test/settle-blind-look-is-not-no-config.test.ts`).
