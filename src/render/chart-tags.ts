@@ -237,6 +237,10 @@ const RAMP_SMALL_BYTES = 128 * 1024;
 export interface TagBudget {
   left: number;
   batch?: number;
+  /** The most shapes one value sync asks for once the ramp has grown; `TAG_VALUE_BATCH_MAX` (the deck scan's) when absent. */
+  max?: number;
+  /** What a shape may bring back, in characters, and still count as ordinary for the ramp; `RAMP_SMALL_BYTES` when absent. */
+  small?: number;
 }
 
 /** The length of every tag value of one shape's queued reads: what the host transferred for it. */
@@ -288,6 +292,8 @@ export async function readChartTagValues<T extends object = ChartTags>(
 ): Promise<number> {
   // An explicit `batch` is a fixed size; none, with a budget, is the run's ramp (`TagBudget.batch`).
   const ramp = batch === undefined && budget !== undefined;
+  const ceiling = budget?.max ?? TAG_VALUE_BATCH_MAX;
+  const small = budget?.small ?? RAMP_SMALL_BYTES;
   let size = batch ?? budget?.batch ?? TAG_VALUE_BATCH;
   let at = 0;
   while (at < carriers.length) {
@@ -307,7 +313,7 @@ export async function readChartTagValues<T extends object = ChartTags>(
     // Grow while what came back was ordinary (kilobytes a shape); fall back to the safe size at the first big one.
     if (ramp)
       size = budget.batch =
-        spent <= asked.length * RAMP_SMALL_BYTES ? Math.min(TAG_VALUE_BATCH_MAX, size * 4) : TAG_VALUE_BATCH;
+        spent <= asked.length * small ? Math.min(ceiling, size * 4) : Math.min(ceiling, TAG_VALUE_BATCH);
   }
   return 0;
 }

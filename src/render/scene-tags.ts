@@ -21,6 +21,13 @@ export const SCENE_READ_BUDGET = 64 * 1024;
 /** The charts whose fingerprint text the first sync asks for: two 32 MiB tags are the most a hostile deck gets in it. */
 export const SCENE_FIRST_BATCH = 2;
 
+/**
+ * The most charts one scene sync asks for once the ramp has grown. The budget is 64 KiB and a fingerprint is seven
+ * characters, so a hostile deck is met at `SCENE_FIRST_BATCH`; a ceiling of 20 (the deck scan's) only raised what one
+ * sync can move (20 of 32 MiB tags: 640 MiB). At 4, fifty charts still read in a dozen syncs and one sync moves 128 MiB.
+ */
+export const SCENE_BATCH_MAX = 4;
+
 /** The tags whose text was asked for with their key (the first `SCENE_FIRST_BATCH` of an update), in the same sync. */
 const textAsked = new WeakSet<PowerPoint.Tag>();
 
@@ -46,7 +53,13 @@ export async function readSceneTags(
 ): Promise<void> {
   const carriers = entries.filter((e) => e.wasScene && loadedValue(() => e.wasScene!.isNullObject) === false);
   for (const e of entries) if (!carriers.includes(e)) e.wasScene = undefined;
-  const budget: TagBudget = { left: SCENE_READ_BUDGET, batch: SCENE_FIRST_BATCH };
+  // A batch is ordinary when its fingerprints are (`MAX_SCENE_TAG_BYTES` each), not at the deck scan's 128 KiB a shape.
+  const budget: TagBudget = {
+    left: SCENE_READ_BUDGET,
+    batch: SCENE_FIRST_BATCH,
+    max: SCENE_BATCH_MAX,
+    small: MAX_SCENE_TAG_BYTES,
+  };
   // What the resolve sync already brought is charged first; ordinary text earns the later batches a larger start.
   const early = carriers.filter((e) => textAsked.has(e.wasScene!));
   let earlyBytes = 0;
@@ -56,7 +69,7 @@ export async function readSceneTags(
     if (n > MAX_SCENE_TAG_BYTES) e.wasScene = undefined;
   }
   budget.left -= earlyBytes;
-  if (early.length && earlyBytes <= early.length * MAX_SCENE_TAG_BYTES) budget.batch = SCENE_FIRST_BATCH * 4;
+  if (early.length && earlyBytes <= early.length * MAX_SCENE_TAG_BYTES) budget.batch = SCENE_BATCH_MAX;
   const later = carriers.filter((e) => !early.includes(e));
   const byShape = new Map(later.map((e) => [e.old, e]));
   const read = new Set<(typeof carriers)[number]>(early);
