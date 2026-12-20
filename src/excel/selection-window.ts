@@ -23,7 +23,8 @@
  * only the part of each strip inside it is read: the rest is blank by definition and is filled in.
  * The blank in front of the box is not built at all: the grids start at the box's row and column
  * (`ro`, `co` of `Grids`), so a small table far from the corner costs what it holds, and the cells
- * held stay within the same cap as the cells read.
+ * held stay within the same cap as the cells read: a window read blind before the box was known is
+ * cut at the box's far edges, and nothing is held past them.
  * A selection whose data starts at the corner is read as it was, and so is a host that cannot say.
  *
  * Where the cap, or the length of
@@ -438,6 +439,7 @@ async function learnBox(st: State): Promise<boolean> {
   if (found !== "blank" && box.r0 === 0 && box.c0 === 0) return false;
   st.box = box;
   holdFrom(st, box.r0, box.c0);
+  clipHeld(st, box);
   st.rs.size = Math.min(st.rs.size, box.r1);
   st.cs.size = Math.min(st.cs.size, box.c1);
   return true;
@@ -455,6 +457,27 @@ function holdFrom(st: State, r0: number, c0: number): void {
     };
   }
   [st.ro, st.co] = [r0, c0];
+}
+
+/**
+ * The window read blind before the box was known may reach past the box's far edges (a first window
+ * 4097 columns wide over data 4 wide). What lies beyond the box is blank by definition and is never
+ * read, so the window ends at the box and the held grids are cut to match: the cells held are inside
+ * the box, which is what `affordable` counts against the cap. The flags of the rows and columns past
+ * the box stay in the scans, so what is hidden is still counted from everything that was looked at.
+ */
+function clipHeld(st: State, box: Box): void {
+  const [wr, wc] = [Math.min(st.wr, box.r1), Math.min(st.wc, box.c1)];
+  if (st.cells) {
+    const [rows, cols] = [Math.max(0, wr - st.ro), Math.max(0, wc - st.co)];
+    const cut = (g?: unknown[][]) => g?.slice(0, rows).map((row) => row.slice(0, cols));
+    st.cells = {
+      values: cut(st.cells.values ?? []) ?? [],
+      numberFormat: cut(st.cells.numberFormat),
+      text: cut(st.cells.text),
+    };
+  }
+  [st.wr, st.wc] = [wr, wc];
 }
 
 /** Whether to ask where the data lies: once, when the window could grow and is blank or past the cap. */
