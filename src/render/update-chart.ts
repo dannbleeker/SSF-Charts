@@ -1626,21 +1626,10 @@ export async function updateChartsInSlides(
         opts = redrawOptions(it, frame);
         keptSize.set(i, kept.size);
       }
+      const { listedIds, another, wasConfig } = entry;
       const failure = await redrawChart(
         context,
-        {
-          it,
-          old,
-          parts,
-          listedParts,
-          partIds,
-          listedIds: entry.listedIds,
-          another: entry.another,
-          wasConfig: entry.wasConfig,
-          frame,
-          opts,
-          i,
-        },
+        { it, old, parts, listedParts, partIds, listedIds, another, wasConfig, frame, opts, i },
         { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld },
         onFailed,
       );
