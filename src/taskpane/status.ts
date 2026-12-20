@@ -80,6 +80,21 @@ export function showStop(on: boolean) {
 export let settledNotes = 0;
 
 /**
+ * Whether the note now showing already says the action was stopped.
+ *
+ * A Stop is said once. Two actions can end on the same stop flag — a second one queued behind a long Update returns
+ * early on it — and the second one's guard used to append its own "Stopped — anything already drawn was kept." to the
+ * first one's "Stopped — the chart was removed and not redrawn.", two sentences that contradict each other. `note`
+ * clears this (any new note is a new statement); `markStopSaid` sets it when the guard posts or appends a Stop note.
+ */
+export let stopSaid = false;
+
+/** The guard has just put a Stop sentence on the note; a later guard that sees the same stop must not add another. */
+export function markStopSaid(): void {
+  stopSaid = true;
+}
+
+/**
  * WHAT THE NOTE SAYS, AND WHETHER IT SPEAKS ABOUT THE INPUT RATHER THAN THE PANE.
  *
  * A note is a statement with a premise, and the premise can stop holding while
@@ -122,6 +137,7 @@ export function note(
 ) {
   shownText = text;
   clearOnEdit = false;
+  stopSaid = false;
   /**
    * THE STRIP OPENS FIRST, AND THE ORDER IS THE WHOLE POINT.
    *

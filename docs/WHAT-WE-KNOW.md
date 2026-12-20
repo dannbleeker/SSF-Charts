@@ -447,7 +447,9 @@ we did not write can carry any tag. The guards, in the order they act
   (`test/stop-note-says-what-the-sweep-left.test.ts`).
   A Stop noticed only when the action ends (pressed after the last batch) used to have `guard` replace the Update's own note, which said
   the old chart's other N shapes stay, with the bare Stop note; when the action posted a settled note, `guard` now appends the Stop
-  sentence to it (`appendToNote`, `test/late-stop-keeps-the-update-note.test.ts`). A busy note is still replaced.
+  sentence to it (`appendToNote`, `test/late-stop-keeps-the-update-note.test.ts`). A busy note is still replaced. A Stop is said once: `stopSaid`
+  (status.ts, cleared by every `note()`) marks a note that already says it, so a second action queued behind a long Update that returns early on
+  the same flag no longer appends "anything already drawn was kept" to the first action's "the chart was removed" (`test/action-guard-says-a-stop-once.test.ts`).
 - **A sweep of a failed draw checks its own deletes.** `deleteShapesById` queues `delete()` per stray and, on a host that ignores it
   (`faults.refuseShapeDelete`), used to count every one as gone, so a failed Insert said nothing over a slide still holding the partly
   drawn chart. The slide's listing is queued behind the deletes (same sync, none added) and what it still lists is taken off the

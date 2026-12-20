@@ -3,7 +3,17 @@ import { trace } from "../core/trace";
 import { errorText, isStopped, isStopRequested, resetStop } from "../render/powerpoint";
 import { hostWorkFinished, hostWorkStarted } from "./selection-watch";
 import { errorLine, t } from "./i18n";
-import { appendToNote, note, setProgress, settledNotes, showStop, startElapsed, stopElapsed } from "./status";
+import {
+  appendToNote,
+  markStopSaid,
+  note,
+  setProgress,
+  settledNotes,
+  showStop,
+  startElapsed,
+  stopElapsed,
+  stopSaid,
+} from "./status";
 import { stopNote } from "./write-turn";
 
 /**
@@ -125,8 +135,15 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           // A note the action posted about its own outcome stays, with the Stop after it: an Update whose last batch
           // had landed when Stop was pressed said "the old chart's other 66 shapes were left on the slide", and the
           // bare Stop note over it hid that. A busy note is not an outcome and is replaced, as it always was.
-          if (settledNotes !== settledAt) appendToNote(stopNote(), "err");
-          else note(stopNote(), "err");
+          //
+          // A Stop already on the note is not said again: a second action queued behind a long Update returns early
+          // on the same flag, and its sentence ("anything already drawn was kept") contradicted the first action's
+          // ("the chart was removed and not redrawn").
+          if (!stopSaid) {
+            if (settledNotes !== settledAt) appendToNote(stopNote(), "err");
+            else note(stopNote(), "err");
+            markStopSaid();
+          }
         } else if (settledNotes === settledAt && owns) {
           // `owns`, because "Done." is a claim about the PANE and not about
           // this handler: posted by a nested action it says the work is
@@ -140,6 +157,7 @@ export function createGuard(insertBtn: HTMLButtonElement) {
         if (isStopped(err)) {
           trace("pane", "action stopped", { action, ms: Date.now() - startedAt });
           note(stopNote(err), "err");
+          markStopSaid();
         } else {
           /**
            * THE STACK, FOR THE ONE CLASS OF FAILURE THIS TRACE CANNOT PLACE.
