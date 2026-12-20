@@ -2741,6 +2741,16 @@ function expiringSlideHandle(real: FakeSlide) {
   );
 }
 
+/**
+ * A shape proxy that answers for the slide handle that listed it: `parentWindowOk` is that
+ * handle's own window, and every other member reads and writes through to the shape.
+ */
+function viewOnParent(shape: FakeShape, parentWindowOk: () => boolean): FakeShape {
+  return new Proxy(shape, {
+    get: (target, prop) => (prop === "parentWindowOk" ? parentWindowOk : Reflect.get(target, prop)),
+  });
+}
+
 /** A slide handle that is only good inside the sync it was acquired in. */
 /** Held-handle refusals so far — see `faults.heldSlideProxyRelentsAfter`. */
 let heldProxyRefusals = 0;
@@ -2790,11 +2800,18 @@ function windowedHandle(real: FakeSlide, makeError: () => Error) {
       // var shape = shapes1.getItem(...)` ← 5010, in the same batch as a
       // perfectly good `getItemOrNullObject` handle. The members were never too
       // old; their parent was.
+      //
+      // THE PARENT IS CARRIED BY THE VIEW, NEVER WRITTEN ONTO THE SHAPE. This
+      // assigned `parentWindowOk` through the handle, and a handle writes
+      // through to the one real shape: every later proxy onto that shape, a
+      // member re-resolved by id off a FRESH slide handle included, inherited
+      // the dead parent of whichever handle had last listed it. So a chart on a
+      // slide this run added was ungrouped by its first redraw (the re-read
+      // lists the slide through a handle one sync old), although grouping
+      // re-resolves its members by id off a new handle, which on a host is a new
+      // proxy with a new parent path. The view answers for its own handle only.
       get items() {
-        return real.shapes.items.map((sh: FakeShape) => {
-          (sh as FakeShape & { parentWindowOk?: () => boolean }).parentWindowOk = ok;
-          return sh;
-        });
+        return real.shapes.items.map((sh: FakeShape) => viewOnParent(sh, ok));
       },
       load: (p?: string) => real.shapes.loadItemsOnly(p),
       addGeometricShape: (geo: string, box: FakeShape["box"]) =>
