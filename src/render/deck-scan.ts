@@ -184,6 +184,7 @@ async function chartsInsideUserGroups(
   groups: { slide: number; shape: PowerPoint.Shape }[],
   from: number,
   to: number,
+  budget: { left: number },
 ): Promise<{ found: { slide: number; title?: string }[]; blind: number }> {
   const found: { slide: number; title?: string }[] = [];
   let blind = 0;
@@ -220,7 +221,8 @@ async function chartsInsideUserGroups(
     level = [];
     for (const a of asked) {
       if (!tagAnswered(a.config)) blind++;
-      else if (configTagValue(a.config)) found.push({ slide: a.slide, title: titleOfConfig(configTagValue(a.config)) });
+      else if (configTagValue(a.config))
+        found.push({ slide: a.slide, title: nestedTitle(configTagValue(a.config)!, budget) });
       else if (isGroupShape(a.shape)) level.push({ slide: a.slide, shape: a.shape });
       untrack(a.config);
       untrack(a.shape);
@@ -228,6 +230,23 @@ async function chartsInsideUserGroups(
   }
   // Still groups to open at the depth cap: not known to be empty of charts.
   return { found, blind: blind + level.length };
+}
+
+/**
+ * The most config text, in characters, a nested chart is parsed for its title: a real config is a few kilobytes, and
+ * a chart named without its title is still counted and still refused (`DeckScan.nested`).
+ */
+const NESTED_TITLE_MAX_CONFIG = 64 * 1024;
+
+/**
+ * The title of a chart found inside a user group, charged to the scan's budget like every config it holds.
+ * Past the budget, or past `NESTED_TITLE_MAX_CONFIG`, the config is not parsed: twenty nested 31 MiB tags were
+ * 36.8 s of parsing for a scan that then refused anyway. The budget is closed at zero, never below.
+ */
+function nestedTitle(configJson: string, budget: { left: number }): string | undefined {
+  const fits = configJson.length <= budget.left && configJson.length <= NESTED_TITLE_MAX_CONFIG;
+  budget.left = Math.max(0, budget.left - configJson.length);
+  return fits ? titleOfConfig(configJson) : undefined;
 }
 
 /** The `title` a stored config carries, for naming a chart in words. Never throws. */
@@ -450,7 +469,7 @@ async function readChartsPage(
     let nested: { slide: number; title?: string }[] = [];
     if (userGroups.length && supports("1.8")) {
       try {
-        const inside = await chartsInsideUserGroups(context, userGroups, from, to);
+        const inside = await chartsInsideUserGroups(context, userGroups, from, to, budget);
         nested = inside.found;
         tagsUnread += inside.blind;
       } catch (err) {
