@@ -153,9 +153,9 @@ function clampFontSize(v: unknown): number {
 export const MAX_TEXT_CHARS = 2000;
 
 /** `text` cut to `MAX_TEXT_CHARS` with an ellipsis, never through a surrogate pair; anything else is returned as it came. */
-function capText(text: string): string;
-function capText(text: unknown): unknown;
-function capText(text: unknown): unknown {
+export function capText(text: string): string;
+export function capText(text: unknown): unknown;
+export function capText(text: unknown): unknown {
   if (typeof text !== "string" || text.length <= MAX_TEXT_CHARS) return text;
   let end = MAX_TEXT_CHARS - 1;
   const last = text.charCodeAt(end - 1);

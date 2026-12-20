@@ -6,7 +6,7 @@
  */
 import type { ChartConfig, ChartKind } from "../core/types";
 import { sheetToData, transposeSheet } from "../taskpane/datasheet";
-import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
+import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";
 import { cellText, dropLeading, keepVisible, leadingBlank, readEuropeanText, trimBlankEdges } from "./cell-text";
 import { isDate1904 } from "./serial-dates";
 import { BLANK, leadEdge, readSized, readUnsized, type Grids, type Reading } from "./selection-window";
@@ -57,12 +57,13 @@ function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, 
     readEuropeanText(
       sel.values,
       sel.values.map((row, r) =>
-        row.map((v, c) =>
-          cellText(v, sel.numberFormat?.[r]?.[c], sel.text?.[r]?.[c], {
-            label: r === 0 || c === 0,
-            date1904: sel.date1904,
-          }),
-        ),
+        row.map((v, c) => {
+          const label = r === 0 || c === 0;
+          const text = cellText(v, sel.numberFormat?.[r]?.[c], sel.text?.[r]?.[c], { label, date1904: sel.date1904 });
+          // A label is held to what the engine keeps of one: =REPT("x",32767) is a legal cell, and 500
+          // of them are 16 MB of JSON the pane would hand over only to have the engine cut them.
+          return label ? capText(text) : text;
+        }),
       ),
     ),
   );
@@ -91,7 +92,7 @@ function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, 
     kind,
     data,
     ...DEFAULT_SIZE,
-    title: title || undefined,
+    title: title ? capText(title) : undefined,
     waterfall: kind === "waterfall" ? { totalIndices: [...totals] } : undefined,
   };
 }
