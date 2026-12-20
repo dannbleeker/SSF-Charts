@@ -86,9 +86,11 @@ function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, 
     //
     // Only where reading more could have produced a chart. A chart needs a header row of categories AND a
     // series below it, so a selection one column wide (one row wide, transposed) has no series however far it
-    // reads: the answer for that one is the plain "nothing to chart" below.
-    const across = sel.span ? (transpose ? sel.span.rows : sel.span.cols) : 2;
-    if (sel.past && across > 1) {
+    // reads: the answer for that one is the plain "nothing to chart" below. Both axes, in either orientation: a
+    // selection one ROW wide has no series below its header either, transposed or not (transposing swaps which
+    // axis holds them, and a chart needs two of each).
+    const chartable = !sel.span || (sel.span.rows >= 2 && sel.span.cols >= 2);
+    if (sel.past && chartable) {
       throw new Error(
         `Stopped reading early: what was read of ${sel.address} holds nothing to chart, and there are more cells past it than were read in one go. Select just the cells that hold the data.`,
       );
