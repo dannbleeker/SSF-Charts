@@ -1333,7 +1333,7 @@ failure cost: when the chart had already been taken off the slide it adds *The c
 redrawn. Undo (Ctrl+Z) restores it.*, and when the pane could not clear the half-drawn shapes either, *The
 partly drawn chart remains on the slide (n of its shapes could not be removed)*. **Explode to native shapes**
 has no ladder (it was asked for shapes): one refused redraw ends it the same way, with the same two sentences.
-A **Same scale** run in which every redraw fails says that the charts are now empty and that undo restores them.
+A **Same scale** run in which a redraw fails says what became of that chart: that it is now empty and undo restores it when the old shapes were removed, that it is unchanged and still on the slide when PowerPoint ignored the delete, or how many of its old shapes stay when PowerPoint took only part of them.
 
 ### Stopping a long operation
 

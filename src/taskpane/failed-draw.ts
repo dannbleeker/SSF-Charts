@@ -192,6 +192,35 @@ export function chartGoneSentence(w: UpdateWreckage | undefined, stopped: boolea
 }
 
 /**
+ * What a deck-wide run says of the charts whose redraw failed, from what each one's wreckage read off the slide's listing
+ * behind its delete: "empty" only for a chart whose old shapes all went, "unchanged" for one the host ignored the delete of
+ * (`oldNoneRemoved`), and a count of what stays for one it took only part of (`oldNotRemoved`). A chart with no wreckage
+ * (the redraw failed before it reached its delete) counts as empty, as it always did.
+ */
+export function failedChartsSentences(failed: (UpdateWreckage | undefined)[]): string[] {
+  const kept = failed.filter((w) => w?.oldNoneRemoved).length;
+  const part = failed.filter((w) => w?.oldNotRemoved && !w.oldNoneRemoved);
+  const empty = failed.length - kept - part.length;
+  const said: string[] = [];
+  if (empty) said.push(t("{n} chart(s) are now empty; undo (Ctrl+Z) restores them.", { n: empty }));
+  if (kept)
+    said.push(
+      t(
+        "{n} chart(s) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+        { n: kept },
+      ),
+    );
+  if (part.length)
+    said.push(
+      t(
+        "{n} chart(s) were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+        { n: part.length, shapes: part.reduce((sum, w) => sum + (w?.oldNotRemoved ?? 0), 0) },
+      ),
+    );
+  return said;
+}
+
+/**
  * The chart is gone from the slide and was not drawn again: `err` says so, and that Undo brings it back. A Stop words its
  * own. An ungrouped chart with no list of parts lost only its anchor, so `w` (the wreckage) says how many of its other
  * shapes stay, in the words of an Update that redrew.

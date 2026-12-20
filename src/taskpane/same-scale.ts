@@ -18,7 +18,7 @@ import {
   type UpdateWreckage,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
-import { addToError, sayRemains, shapesLeftIn, sweepAllWreckage } from "./failed-draw";
+import { addToError, failedChartsSentences, sayRemains, shapesLeftIn, sweepAllWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, sameChart } from "./edit-target";
 import { t } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
@@ -319,6 +319,8 @@ async function runSameScale(scope: "deck" | "selection") {
   // is left blank and the user has to be told which. Silence here meant a
   // deck-wide operation could quietly empty charts the user never looked at.
   const stalled: string[] = [];
+  /** The wreckage of each stalled redraw, in step with `stalled`: what its delete took is what the note says of it. */
+  const stalledWreck: (UpdateWreckage | undefined)[] = [];
   /**
    * What each stalled redraw destroyed before it gave up.
    *
@@ -359,6 +361,7 @@ async function runSameScale(scope: "deck" | "selection") {
           return;
         }
         stalled.push(item.scene.title || "an untitled chart");
+        stalledWreck.push(w);
       },
     );
   } catch (err) {
@@ -366,8 +369,9 @@ async function runSameScale(scope: "deck" | "selection") {
     // partial path below. The charts it deleted are as gone: say so on the error `guard` prints. A Stop
     // words its own (`guard`), and the sweep that follows (in the `finally`) adds what it could not clear.
     thrown = err;
+    // Worded from what each delete took (`failedChartsSentences`): a host that ignored it left the old chart on the slide.
     if (destroyed.length && !isStopped(err))
-      addToError(err, t("{n} chart(s) are now empty; undo (Ctrl+Z) restores them.", { n: destroyed.length }));
+      for (const said of failedChartsSentences(stalledWreck.filter((w) => w))) addToError(err, said);
     throw err;
   } finally {
     // Sweep AFTER the batch, never from inside the callback. `onFailed` fires
@@ -413,10 +417,11 @@ async function runSameScale(scope: "deck" | "selection") {
   if (stalled.length) {
     note(
       [
-        t(
-          "Same scale: PowerPoint would not redraw {n} chart(s) — {which}. They are now empty; undo (Ctrl+Z) restores them.",
-          { n: stalled.length, which: stalled.join(", ") },
-        ),
+        t("Same scale: PowerPoint would not redraw {n} chart(s) — {which}.", {
+          n: stalled.length,
+          which: stalled.join(", "),
+        }),
+        ...failedChartsSentences(stalledWreck),
         missed > 0 ? t("{missed} more were never reached — the deck is not on one scale.", { missed }) : "",
         skipped,
         leftOver,
