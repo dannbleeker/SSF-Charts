@@ -426,6 +426,11 @@ we did not write can carry any tag. The guards, in the order they act
   (`test/failed-draw-empty-baseline-reported.test.ts`). When the listing cannot help the error says "Up to N shapes from the failed draw remain on the slide" (the pane's Update
   note does too, from `UpdateWreckage.unidentified`). A failure whose ids were never read back
   costs one slide read; `office-render.test.ts` carries the sync index it moved.
+  The same wreckage carries what the failed redraw left of the OLD chart (`UpdateWreckage.leftBehind` / `leftBehindUnknown`: the
+  `unlistedOldShapes` estimate for an ungrouped chart with no list, else the listed ids the delete did not take). An ungrouped chart's
+  failed Update deletes only its anchor, so "The chart was removed and not redrawn" is followed by "The old chart's other N shapes
+  ... were left on the slide" (`sayChartRemoved(err, wreckage)`, `test/failed-update-says-what-stays.test.ts`). Same Scale's deck-wide
+  sweep does not say it yet.
 - **An Update whose delete the host ignored says so.** `Shape.delete()` on a host that ignores it does not
   throw (`faults.refuseShapeDelete`), so "deleting the chart being replaced" syncs clean and the old chart sat
   under the new one beneath a green "Done." (72 shapes where there were 41). The redraw queues a second slide

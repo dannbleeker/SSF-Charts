@@ -175,7 +175,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     const w = wreckageOf(err);
     if (w) {
       await sweepWreckage(err, w);
-      sayChartRemoved(err);
+      sayChartRemoved(err, w);
       dropTarget(found.target);
     }
     throw err;

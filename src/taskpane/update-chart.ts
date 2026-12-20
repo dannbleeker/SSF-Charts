@@ -145,7 +145,7 @@ async function updateChartResilient(
     // Nothing left to try. Surface the host's own words rather than a
     // rasterizer error the user can do nothing about.
     console.warn("SSF Charts: picture fallback failed too", err);
-    if (wreckage) sayChartRemoved(stall);
+    if (wreckage) sayChartRemoved(stall, wreckage);
     throw stall;
   }
 }

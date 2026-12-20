@@ -299,6 +299,15 @@ export interface UpdateWreckage {
    * nor ruled out (see `draw-debris.ts`). Absent or 0 when every shape is accounted for.
    */
   unidentified?: number;
+  /**
+   * How many OTHER shapes of the old chart the failed redraw left on the slide, when it was an ungrouped chart
+   * with no list of parts: only its anchor was deleted, and nothing else was ever listed to take (the estimate of
+   * `unlistedOldShapes`, `parts-list-kept.ts`). The pane says them beside "the chart was removed": the chart is
+   * not gone, only its anchor is. Absent when nothing is known to remain.
+   */
+  leftBehind?: number;
+  /** `leftBehind` when shapes remain and the count would cost too much to build or cannot be believed. */
+  leftBehindUnknown?: true;
 }
 
 const WRECKAGE_KEY = "__powerchartWreckage";
@@ -339,6 +348,8 @@ export function wreck(
   drawn: PowerPoint.Shape[],
   /** What the slide's own listing showed the draw to have added; see `identifyDrawDebris`. */
   found?: { ids: string[]; unidentified: number },
+  /** What `unlistedOldShapes` said of the chart that was deleted: how many of its other shapes stay, or "unknown". */
+  unlisted?: number | "unknown",
 ): unknown {
   if (!destroyed) return err;
   slidesWithALostChart.add(target.slideId);
@@ -360,6 +371,8 @@ export function wreck(
     at,
     strayIds,
     ...(found?.unidentified ? { unidentified: found.unidentified } : {}),
+    ...(typeof unlisted === "number" ? { leftBehind: unlisted } : {}),
+    ...(unlisted === "unknown" ? { leftBehindUnknown: true as const } : {}),
   };
   if (err && typeof err === "object") {
     try {

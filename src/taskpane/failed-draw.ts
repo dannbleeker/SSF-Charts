@@ -144,8 +144,17 @@ export function shapesLeftIn(
   }).join(" ");
 }
 
-/** The chart is gone from the slide and was not drawn again: `err` says so, and that Undo brings it back. A Stop words its own. */
-export function sayChartRemoved(err: unknown): void {
+/**
+ * The chart is gone from the slide and was not drawn again: `err` says so, and that Undo brings it back. A Stop words its
+ * own. An ungrouped chart with no list of parts lost only its anchor, so `w` (the wreckage) says how many of its other
+ * shapes stay, in the words of an Update that redrew.
+ */
+export function sayChartRemoved(err: unknown, w?: UpdateWreckage): void {
   if (isStopped(err)) return;
   addToError(err, t("The chart was removed and not redrawn. Undo (Ctrl+Z) restores it."));
+  for (const sentence of shapesLeftSentences({
+    ...(w?.leftBehind ? { leftBehind: w.leftBehind } : {}),
+    ...(w?.leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
+  }))
+    addToError(err, sentence);
 }

@@ -9,7 +9,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import { shapesLeftSentences } from "../src/taskpane/failed-draw";
-import { failSyncsOn, faults, hostSlideSize, installHost, makeSlide, trips, type FakeShape } from "./helpers/office-host";
+import {
+  failSyncsOn,
+  faults,
+  hostSlideSize,
+  installHost,
+  makeSlide,
+  trips,
+  type FakeShape,
+} from "./helpers/office-host";
 
 afterEach(() => vi.unstubAllGlobals());
 const live = (s: FakeShape) => !s.deleted;

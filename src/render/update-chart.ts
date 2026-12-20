@@ -3,7 +3,8 @@
  *
  * What a redraw leaves is said: shapes the host ignored the delete of (`oldNotRemoved`), the old chart's shapes that the
  * list named and the update could not prove its own or find (`leftKept`, `parts-list-kept.ts`), and the new chart's
- * shapes its group did not take (`looseShapes`). Nothing is deleted to make any of them come out.
+ * shapes its group did not take (`looseShapes`). Nothing is deleted to make any of them come out. A redraw that FAILS after
+ * its delete carries the same count on its wreckage (`UpdateWreckage.leftBehind`), for the pane to say beside "removed".
  */
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { trace, traceAbout, tracing } from "../core/trace";
@@ -1107,6 +1108,29 @@ function noteChurn(churn: Map<string, SlideChurn>, it: UpdateItem, old: PowerPoi
 }
 
 /**
+ * What a redraw that failed after its delete left of the OLD chart: how many other shapes stay on the slide, or
+ * "unknown". An ungrouped chart with no list of parts lost only its anchor (the estimate of `unlistedOldShapes`); one
+ * with a list lost the parts the delete could prove its own, and the listed rest stays (the count of
+ * `shapesKeptOnTheSlide`, from what the list named when the chart was resolved: an upper bound, no listing is asked
+ * on a failure path).
+ */
+function oldShapesThatStay(
+  chart: {
+    it: UpdateItem;
+    old: PowerPoint.Shape;
+    listedIds: string[];
+    another: Set<string>;
+    wasConfig: PowerPoint.Tag | undefined;
+  },
+  deletedIds: string[],
+): number | typeof LEFT_BEHIND_UNKNOWN | undefined {
+  const unlisted = unlistedOldShapes({ target: chart.it.target, old: chart.old, config: chart.wasConfig });
+  if (unlisted !== undefined) return unlisted;
+  const kept = shapesKeptOnTheSlide(undefined, { fallback: chart.listedIds, deletedIds, another: chart.another });
+  return kept || undefined;
+}
+
+/**
  * Delete one chart's old shapes and draw it again, booking the outcome in
  * `ledger`. Never throws for a failed redraw: the failure is wrecked, handed
  * to `onFailed`, and returned so the batch can carry on with the next chart.
@@ -1122,6 +1146,8 @@ async function redrawChart(
     partIds: string[];
     listedIds: string[];
     another: Set<string>;
+    /** The config tag read when the chart was resolved: how many other shapes an unlisted chart had comes from it. */
+    wasConfig: PowerPoint.Tag | undefined;
     frame: Frame;
     opts: InsertOptions;
     /** Index in `alive`. */
@@ -1149,6 +1175,8 @@ async function redrawChart(
   const drawn: PowerPoint.Shape[] = [];
   let before: Set<string> | undefined;
   let deleted = false;
+  // The ids this redraw's delete took, once it committed: what a failure after it has not taken off the slide is the rest.
+  let deletedNow: string[] = [];
   // WHAT A REDRAW'S DELETE COSTS, which nothing has ever recorded.
   //
   // A redraw is delete-then-draw and only the draw half is timed (`batch
@@ -1208,6 +1236,7 @@ async function redrawChart(
     // From here the old chart is committed GONE. Anything that throws below
     // leaves a hole, and the caller has to be told which chart it is.
     deleted = true;
+    deletedNow = deletedIds;
     wrecked.add(i);
     // What the slide held at the delete's sync, read off the listing queued with it: a draw that
     // fails can be told from the slide's own listing even when the host will not read its ids back.
@@ -1246,7 +1275,8 @@ async function redrawChart(
     // chart on each stalled slide while reporting them empty. The
     // single-chart path never noticed because it only ever has failure #1.
     const found = deleted ? await identifyDrawDebris(it.target.slideId, before, drawn) : undefined;
-    const failure = wreck(err, deleted, it.target, frame, drawn, found);
+    const stays = deleted ? oldShapesThatStay(chart, deletedNow) : undefined;
+    const failure = wreck(err, deleted, it.target, frame, drawn, found, stays);
     trace("draw", "chart update failed mid-batch", { index: i, error: errorText(err) });
     onFailed?.(it, failure);
     return failure;
@@ -1587,7 +1617,19 @@ export async function updateChartsInSlides(
       }
       const failure = await redrawChart(
         context,
-        { it, old, parts, listedParts, partIds, listedIds: entry.listedIds, another: entry.another, frame, opts, i },
+        {
+          it,
+          old,
+          parts,
+          listedParts,
+          partIds,
+          listedIds: entry.listedIds,
+          another: entry.another,
+          wasConfig: entry.wasConfig,
+          frame,
+          opts,
+          i,
+        },
         { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld },
         onFailed,
       );

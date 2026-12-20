@@ -21,14 +21,22 @@ async function verdictOf(listed: number, drawn: number): Promise<string | undefi
   const tag = { load() {}, isNullObject: true };
   const slide = { shapes: { getItemOrNullObject: () => ({ tags: { getItemOrNullObject: () => tag } }) } };
   vi.doMock("../src/render/host-run", () => ({
-    ppRun: async (cb: (c: unknown) => unknown) => cb({ presentation: { slides: { getItemOrNullObject: () => slide } } }),
+    ppRun: async (cb: (c: unknown) => unknown) =>
+      cb({ presentation: { slides: { getItemOrNullObject: () => slide } } }),
   }));
   const ids = Array.from({ length: listed }, (_, i) => `n${i}`);
   vi.doMock("../src/render/draw-debris", () => ({ slideShapeIds: async () => new Set(["old", ...ids]) }));
   vi.doMock("../src/render/host-deadline", () => ({ boundedSync: async () => {} }));
   const unnamed = await import("../src/render/unnamed-insert");
   const state = await import("../src/render/run-state");
-  await unnamed.explainUnnamedInsert({ target: undefined, slideId: "s1", tagged: false, opts: { tagData: "{}" } as never, before: new Set(["old"]), drawn });
+  await unnamed.explainUnnamedInsert({
+    target: undefined,
+    slideId: "s1",
+    tagged: false,
+    opts: { tagData: "{}" } as never,
+    before: new Set(["old"]),
+    drawn,
+  });
   return state.takeUnnamedUntaggedInsert();
 }
 
@@ -57,7 +65,12 @@ describe("an Insert whose slide listing is short and omits the config-carrying s
         cfg.title = "short listing";
         faults.refuseIdLeftTopLoads = 2;
         faults.readsMissing = missing;
-        await R.insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), left: 20, top: 20, slideId: "s1" });
+        await R.insertSceneIntoSlide(buildChart(cfg), {
+          tagData: JSON.stringify(cfg),
+          left: 20,
+          top: 20,
+          slideId: "s1",
+        });
         const verdict = R.takeUnnamedUntaggedInsert();
         faults.readsMissing = 0;
         const carriers = slides[0].created.filter((s) => live(s) && s.tagStore.has("POWERCHART_CONFIG")).length;
