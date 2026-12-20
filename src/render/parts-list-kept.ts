@@ -112,7 +112,12 @@ const PICTURE_FILL = "pictureandtexture";
  * Whether the chart is ONE shape is asked of the shape, not the config: the web host's density guard inserts a
  * picture and leaves `render` unset, and a `render: "image"` chart whose rasterising failed is native shapes. The
  * anchor's `fill.type` (loaded in the sync that resolved it) says; only when that was not answered does the stored
- * flag stand in.
+ * flag stand in. A config tag the host never answered (an anchor recovered from the slide's collection, which lists no
+ * tags) is `"unknown"`, never `undefined`: only a config the host ANSWERED as absent is "nothing to say".
+ *
+ * The recovered anchor's config and fill are not re-read to get a number: `reReadRefusedShapes` hands back the
+ * collection's shape with the ORIGINAL tag proxies on purpose (see `withTrueAnchor`), and a second sync there is a
+ * change to the most sensitive path in the update.
  */
 export function unlistedOldShapes(chart: {
   target: EditTarget;
@@ -123,7 +128,13 @@ export function unlistedOldShapes(chart: {
   const kind = String(loadedValue(() => (chart.old as unknown as { type?: string }).type) ?? "").toLowerCase();
   if (NOT_AN_UNGROUPED_ANCHOR.has(kind)) return undefined;
   const stored = loadedValue(() => chart.config?.value);
-  if (typeof stored !== "string") return undefined;
+  if (typeof stored !== "string") {
+    // A config tag the host ANSWERED as absent is a chart with nothing to count. One it never answered (a by-id
+    // resolve that was refused and re-read from the slide's collection, which lists a shape without its tags) is not:
+    // the chart is a known non-group anchor with no list, and whether other shapes stay cannot be told. "Nothing to
+    // say" would claim that none do, over 23 shapes on the slide.
+    return loadedValue(() => chart.config?.isNullObject) === true ? undefined : LEFT_BEHIND_UNKNOWN;
+  }
   try {
     const config = JSON.parse(stored) as ChartConfig;
     // A picture chart is ONE shape: there is nothing else of it to have been left.
