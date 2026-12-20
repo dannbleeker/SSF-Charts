@@ -52,7 +52,7 @@ import {
   shapeCountOf,
 } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
-import { type ChartBox, settleUntaggedCharts } from "./settle";
+import { type ChartBox, drawnChartBox, settleUntaggedCharts } from "./settle";
 import { ZOrderPlan } from "./z-order";
 
 /** Replace an existing SSF Charts group with a re-rendered scene, in place. */
@@ -1670,7 +1670,7 @@ export async function updateChartsInSlides(
         keptSize.set(i, kept.size);
       }
       const { listedIds, another, wasConfig } = entry;
-      drawn.set(i, { left: frame.left, top: frame.top, width: it.scene.width, height: it.scene.height });
+      drawn.set(i, drawnChartBox(frame, it.scene));
       const failure = await redrawChart(
         context,
         { it, old, parts, listedParts, partIds, listedIds, another, wasConfig, frame, opts, i },

@@ -2769,7 +2769,7 @@ describe("the settle does not take a bystander chart's config", () => {
   });
 
   it("writes through a name match only when it carries no config", () => {
-    expect(mayTakeConfig({ foundById: false, hasConfig: false })).toBe(true);
+    expect(mayTakeConfig({ foundById: false, hasConfig: false, frameMatches: true })).toBe(true);
     expect(mayTakeConfig({ foundById: false, hasConfig: true })).toBe(false);
   });
 

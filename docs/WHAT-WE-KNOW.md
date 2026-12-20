@@ -391,12 +391,18 @@ we did not write can carry any tag. The guards, in the order they act
   A table or any element is also a group named `PowerChart` with no config. A caller that holds an id and does not
   find it in the read takes no name match (the Insert, round 19). An Update whose new shapes were never read back has
   no id, and with its own group ungrouped the table was the only candidate: the chart's config was written onto it
-  (`refuseIdLeftTopLoads` 2 + `refuseGroups` 3, a table on the slide). Such an Update hands the settle the box it
-  drew in (frame corner, scene size) and the settle loads the candidate's left/top/width/height and takes it only when
-  the corner is within 3 pt and each size within 15% (`boxMatchesFrame`; a pie's box is 7% short of its scene). A
-  caller with no id and no box is refused, and the chart is reported lost, which is true
-  (`test/settle-name-needs-frame.test.ts`). Still a heuristic: a bystander drawn on top of the chart's own frame
-  would match, and with two groups named `PowerChart` on the slide the settle does not choose between them.
+  (`refuseIdLeftTopLoads` 2 + `refuseGroups` 3, a table on the slide). Such an Update hands the settle the box its
+  group takes, and the settle loads the candidate's left/top/width/height. A group's box is its INK, not the frame
+  (an untitled clustered chart's starts ~42 pt inside it, a mekko's 2 pt before it, a scatter's overhangs it by 16 pt),
+  so where the scene can say its ink exactly (`sceneInkOffset` + `sceneDrawnExtent`, via `drawnChartBox`) the
+  candidate must be that box: corner within 3 pt, each side within 15%. For a scene with a node the host turns (pie,
+  ring, sunburst, radar) the group's box is the host's to decide, and the fake and the live host disagree on it, so the
+  candidate need only lie inside the frame rectangle (slack the larger of 3 pt and 5%) and be centred within 20% of a
+  side of the frame's centre (`boxMatchesFrame`). The first version compared the group to the FRAME's corner within
+  3 pt and refused every chart that was not titled and unturned, so a normal Update on a host that refused the id
+  read-back reported the chart lost. A caller with no id and no box is refused, and the chart is reported lost, which is true
+  (`test/settle-name-needs-frame.test.ts`). Still a heuristic: a bystander drawn over the middle of the chart's own frame
+  would match, and for a turned scene so would any centred box inside it, and with two groups named `PowerChart` on the slide the settle does not choose between them.
 - **An Update that KEPT part of the old chart says how many, from what it was asked, not from what a read showed.**
   A listed part of an ungrouped chart is deleted only on proof (owner tag, engine-style name), and a read that comes back
   short or hollow withholds the proof (`hollowNameReads`: 133 shapes for a 67-shape chart; `readsMissingFirst`: 39

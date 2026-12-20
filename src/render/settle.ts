@@ -9,6 +9,8 @@ import { supports } from "./host-support";
 import { ppRun } from "./host-run";
 import { CHART_ORIGIN_TAG, CHART_TAG, GROUP_NAME } from "./chart-tags";
 import { boundedSync } from "./host-deadline";
+import type { Scene } from "../core/scene";
+import { sceneDrawnExtent, sceneInkOffset } from "../core/scene-diff";
 
 /**
  * Fresh-context group+tag rescue for a slide whose addAndRenderItem context died
@@ -189,8 +191,10 @@ async function settleAndTagChart(slideId: string, tagData: string, shapeId?: str
  * A caller with NO id is an update whose new shapes were never read back (the
  * repair pass does not come through here: `retagSlideChart` has its own
  * single-chart rule). It cannot name its shape, but it does know where it drew:
- * the frame and size of the redraw. A name match is then ours only if its box
- * is that frame (`boxMatchesFrame`; `frameMatches` here). A table beside the
+ * the frame and size of the redraw, and so where its group lands. A name match is
+ * then ours only if its box is that group's box (`boxMatchesFrame`; `frameMatches`
+ * here). That box is the scene's INK, which starts well inside the frame for many
+ * charts, so the frame's own corner is not it. A table beside the
  * chart is a group named `PowerChart` with no config, and with the new group
  * unread it was the only candidate, so an Update wrote the chart's config onto
  * the table. A no-id caller that cannot say where it drew is refused outright.
@@ -204,31 +208,79 @@ export function mayTakeConfig(o: {
   foundById: boolean;
   hasConfig?: boolean;
   idHeld?: boolean;
-  /** Only for a caller with no id: false when the candidate's box is not where the chart was drawn. */
+  /** Only for a caller with no id: true only when the candidate's box is where the chart was drawn; absent is refused. */
   frameMatches?: boolean;
 }): boolean {
   if (o.foundById) return true;
-  return !o.idHeld && o.hasConfig === false && o.frameMatches !== false;
+  return !o.idHeld && o.hasConfig === false && o.frameMatches === true;
 }
 
-/** Where a chart was drawn, in slide points: the frame's corner and the scene's size. */
-export type ChartBox = { left: number; top: number; width: number; height: number };
+/**
+ * Where a chart was drawn, in slide points: the frame's corner and the scene's size.
+ *
+ * `ink` is the box its GROUP takes, when the scene can say it exactly: the group is the union
+ * of its parts, not the frame, and an untitled clustered chart's starts about 42pt in. It is
+ * absent for a scene with a node the host turns (a pie, a ring, a sunburst, a radar), where the
+ * group's box is the host's to decide and the fake and the live host have not agreed on it.
+ */
+export type ChartBox = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  ink?: { left: number; top: number; width: number; height: number };
+};
+
+/** The box a chart drawn at `frame` leaves on the slide: the frame and size, plus the exact ink box where the scene has one. */
+export function drawnChartBox(frame: { left: number; top: number }, scene: Scene): ChartBox {
+  const off = sceneInkOffset(scene);
+  const ext = sceneDrawnExtent(scene);
+  const box: ChartBox = { left: frame.left, top: frame.top, width: scene.width, height: scene.height };
+  if (off && ext) box.ink = { left: frame.left + off.x, top: frame.top + off.y, width: ext.width, height: ext.height };
+  return box;
+}
 
 /**
  * Is this shape's box the chart that was just drawn at `frame`?
  *
- * The corner is exact (the scene's background rect sits on it, so the group's
- * box starts there); the size is looser, because a group's box is the union of
- * its parts and a pie's is 7% shorter than the scene it was drawn from. A host
- * that gives no number for a side matches nothing.
+ * A group's box is its INK, not its frame, so the frame's own corner is the wrong thing to
+ * compare against: round 24 required the corner within 3pt of the frame and refused every
+ * untitled, pie, donut, mekko, combo and waterfall chart's own group.
+ *
+ * With the scene's ink box (`frame.ink`, from `drawnChartBox`) the candidate must BE that box:
+ * the corner within 3pt and each side within 15% (the host's group is the union of the parts
+ * and the two agreed to the hundredth wherever they were compared; the 15% is slack). Where the
+ * scene cannot say, the candidate must lie inside the frame rectangle (slack: the larger of 3pt
+ * and 5% of a side, because a scatter's axis labels and a gantt's overhang the frame by up to
+ * 3.3%) AND be centred near the frame's centre (within 20% of a side), which every chart's
+ * content is. That is the weaker test, and a bystander drawn over the middle of the chart's own
+ * frame passes it; one anywhere else on the slide does not. A host that gives no number for a
+ * side matches nothing.
  */
 export function boxMatchesFrame(box: Partial<ChartBox>, frame: ChartBox): boolean {
-  const near = (a: number | undefined, b: number, tol: number) => typeof a === "number" && Math.abs(a - b) <= tol;
+  const num = (a: number | undefined): a is number => typeof a === "number" && Number.isFinite(a);
+  if (!num(box.left) || !num(box.top) || !num(box.width) || !num(box.height)) return false;
+  const ink = frame.ink;
+  if (ink) {
+    const side = (a: number, b: number) => Math.abs(a - b) <= Math.max(3, b * 0.15);
+    return (
+      Math.abs(box.left - ink.left) <= 3 &&
+      Math.abs(box.top - ink.top) <= 3 &&
+      side(box.width, ink.width) &&
+      side(box.height, ink.height)
+    );
+  }
+  const inside = (at: number, size: number, from: number, extent: number) => {
+    const slack = Math.max(3, extent * 0.05);
+    return at >= from - slack && at + size <= from + extent + slack;
+  };
+  const centred = (at: number, size: number, from: number, extent: number) =>
+    Math.abs(at + size / 2 - (from + extent / 2)) <= extent * 0.2;
   return (
-    near(box.left, frame.left, 3) &&
-    near(box.top, frame.top, 3) &&
-    near(box.width, frame.width, Math.max(3, frame.width * 0.15)) &&
-    near(box.height, frame.height, Math.max(3, frame.height * 0.15))
+    inside(box.left, box.width, frame.left, frame.width) &&
+    inside(box.top, box.height, frame.top, frame.height) &&
+    centred(box.left, box.width, frame.left, frame.width) &&
+    centred(box.top, box.height, frame.top, frame.height)
   );
 }
 
@@ -316,7 +368,7 @@ async function settleByCollectionRead(
         try {
           await boundedSync(context, "checking the chart found by name is not already someone else's");
           hasConfig = !loadedValue(() => existing.isNullObject);
-          const got = (k: keyof ChartBox) => loadedValue(() => (target as unknown as ChartBox)[k]);
+          const got = (k: "left" | "top" | "width" | "height") => loadedValue(() => (target as unknown as ChartBox)[k]);
           frameMatches = boxMatchesFrame(
             { left: got("left"), top: got("top"), width: got("width"), height: got("height") },
             box,

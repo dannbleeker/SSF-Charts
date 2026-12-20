@@ -19,7 +19,7 @@ describe("mayTakeConfig for a caller that holds its chart's id", () => {
     expect(mayTakeConfig({ foundById: false, hasConfig: false, idHeld: true })).toBe(false);
   });
   it("is unchanged for a caller with no id, and an id match is always ours", () => {
-    expect(mayTakeConfig({ foundById: false, hasConfig: false })).toBe(true);
+    expect(mayTakeConfig({ foundById: false, hasConfig: false, frameMatches: true })).toBe(true);
     expect(mayTakeConfig({ foundById: false, hasConfig: undefined })).toBe(false);
     expect(mayTakeConfig({ foundById: true, idHeld: true })).toBe(true);
   });
