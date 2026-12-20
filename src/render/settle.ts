@@ -318,7 +318,9 @@ function insideTheFrame(box: Rect, frame: ChartBox): boolean {
  * number for a side matches nothing.
  *
  * It is a backstop, not proof: a bystander the size of the chart that sits where it was drawn
- * passes. What keeps that rare is that this is only asked when the host has already refused both
+ * passes. So does a decoy carrying a COPY of the config being written (`ownConfig` compares text only): with
+ * the id read-back refused, the tag write lost, and such a decoy in the box, the chart is reported settled while the real
+ * redraw stays untagged. A residual, like the bystander drawn over the redrawn chart; no tag or geometry tells them apart. What keeps that rare is that this is only asked when the host has already refused both
  * the shape ids and the tag write, and no tag or id tells a table's group from a chart's.
  */
 export function boxMatchesFrame(box: Partial<ChartBox>, frame: ChartBox): boolean {

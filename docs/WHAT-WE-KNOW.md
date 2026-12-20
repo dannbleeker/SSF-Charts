@@ -400,12 +400,14 @@ we did not write can carry any tag. The guards, in the order they act
   the corner within 3 pt and each side within 15%. `sceneDrawnExtent` abstains on any scene with a node the host turns
   (pie, ring, sunburst, radar) AND on any with a diagonal line or a polygon (stacked, line, combo, violin), so those
   kinds have no ink box, though every kind has a near corner (`ChartBox.edge`, from `sceneInkOffset`). Such a scene's
-  candidate must lie inside the frame from that corner (slack the larger of 5 pt and 5%), be at least a fifth of the
-  frame on each side (a 2x2 decoy at the centre is refused; the smallest real group measured was a pie at 27%), and be
-  centred within 30% of a side (`boxMatchesFrame`; the fake's groups are within 18%). The first version compared the
+  candidate must lie inside the frame from that corner (slack the larger of 5 pt and 15%: a stacked chart's rotated CAGR
+  line hangs 13-19 pt past the left of a 150x450 or 200x600 frame), be at least a fifth of the frame's SHORT side on each
+  side (a 2x2 or 10x10 decoy at the centre is refused; the smallest real group measured was 32% of the short side. A fifth
+  of each side's OWN length refused an untitled pie in an 800x250 frame, 159x218 = 19.9% of the width, and one in 800x200),
+  and be centred within 30% of a side (`boxMatchesFrame`; the fake's groups are within 18%). The first version compared the
   group to the FRAME's corner within 3 pt and refused every chart that was not titled and unturned. A caller with no id
   and no box is refused, and the chart is reported lost, which is true (`test/settle-name-needs-frame.test.ts`;
-  every kind x titled x 120-780 pt x native/picture in `test/settle-box-every-kind-size-mode.test.ts`). A settle by NAME
+  every kind x titled x frames from 120x120 to 1000x300, aspect ratios 5:1 to 1:3, x native/picture in `test/settle-box-every-kind-size-mode.test.ts`). A settle by NAME
   that lands answers `lost: "unknown-shape"`, not nothing: the config is back, the target is not.
   NO NON-GEOMETRIC DISCRIMINATOR WAS FOUND, which is why a heuristic stays. The table and the chart's lost group both
   carry no tags (the chart's owner and draw tags are written only after its config commits, and its config is what was
@@ -413,12 +415,16 @@ we did not write can carry any tag. The guards, in the order they act
   set would have to come from a read that is itself short on this host and costs a sync on every edit. Still a
   heuristic: a bystander the size of the chart that sits where it was drawn would match, and for a scene with no ink
   box so would anything inside the frame of that size, and with two groups named `PowerChart` on the slide the settle does not choose between them.
-  A candidate that already carries a config is refused (it is somebody else's, I1) EXCEPT when that config is byte-for-byte the one being
+  RESIDUAL, not fixed: a decoy that carries a COPY of the new config, in the redrawn box, settles the chart while the real
+  redraw stays untagged (`ownConfig` cannot tell a copy from the chart's own tag). It needs three things at once: the id
+  read-back refused, the tag write lost, and a shape in the box carrying the exact config the Update is writing. It is the
+  same class as a bystander the size of the chart drawn over the redrawn one: nothing in the geometry or the tags tells
+  them apart. The chart is then reported settled and is not editable until it is inserted again. A candidate that already carries a config is refused (it is somebody else's, I1) EXCEPT when that config is byte-for-byte the one being
   written and its box is the draw's (`ownConfig`): that is the chart's own group, whose tag landed while the id/left/top read-back was
   refused (`refuseIdLeftTopLoads` 2), so it is settled with no second write. Refusing it reported `lost: "no-config"`, and the pane said
   "no longer editable ... Undo" over a chart that was fine (Update; Same Scale: "N chart(s) were rescaled, but PowerPoint would not save their
   settings"). With several groups named `PowerChart` (two charts redrawn on one slide) the settle still writes onto none of them, but one
-  that holds exactly this config in this box settles the chart (`anyHoldsOwnConfig`). The by-id writes need no such rule: they write the
+  that holds exactly this config in this box settles the chart (`anyHoldsOwnConfig`: two syncs however many charts there are, one for the four box numbers of every named group and one for the config value of at most four of those in the box; above 24 named groups it does not look and the chart is reported lost. It used to read each group's value before its geometry, one sync apiece: 12 charts cost 78 syncs, 400 groups 402 syncs and 1.68 GB asked for; `test/settle-several-named-bounded-syncs.test.ts`). The by-id writes need no such rule: they write the
   caller's own shape again, which is harmless (`test/settle-name-match-already-carrying-its-own-config.test.ts`).
 - **An Update that KEPT part of the old chart says how many, from what it was asked, not from what a read showed.**
   A listed part of an ungrouped chart is deleted only on proof (owner tag, engine-style name), and a read that comes back
