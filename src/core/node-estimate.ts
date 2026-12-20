@@ -102,6 +102,22 @@ const EXACT_BOX_NODES = 6;
 const EXACT_MEAN_NODES = 1;
 const EXACT_NOTCH_NODES = 9;
 
+/** Longest string `normalizeData` still reads as a number (`MAX_NUMBER_CHARS * 4`); a longer one is a blank there. */
+const MAX_NUMBER_TEXT = 1600;
+
+/**
+ * A stored cell as the build reads it: a finite number, or a string that parses as one, else a blank (null).
+ *
+ * The exact path sorts every cell, and `sort((a, b) => a - b)` on a cell that is an array or an object
+ * coerces it to text on EVERY comparison: a cell of `[0.5, 1.5]` cost 3.6 s a tag, and a few such tags
+ * froze the pane for a minute. `normalizeData` turns those cells into blanks before the build, so pricing
+ * them as blanks loses nothing; a string is parsed (short ones only) and may over-price, never under.
+ */
+function boxplotCell(v: unknown): number | null {
+  const n = typeof v === "string" ? (v.length <= MAX_NUMBER_TEXT ? Number(v) : NaN) : v;
+  return typeof n === "number" && Number.isFinite(n) ? n : null;
+}
+
 function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unknown[]): number {
   const perBox = boxNodes(config.boxplot);
   const groups = new Set<string>();
@@ -115,7 +131,8 @@ function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unk
   let drawnBoxes = 0;
   let dots = 0;
   try {
-    // Built inside the try, and from arrays only: a stored config's `values` can be anything.
+    // Built inside the try, from arrays only, every cell a number or a blank: a stored config's `values` can be
+    // anything, and the sorts below must see only numbers (see `boxplotCell`).
     const cut = {
       ...config,
       data: {
@@ -123,7 +140,7 @@ function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unk
         categories: config.data.categories.slice(0, C),
         series: seriesList.slice(0, S).map((s) => {
           const values = (s as { values?: unknown })?.values;
-          return { ...(s as object), values: Array.isArray(values) ? values.slice(0, C) : [] };
+          return { ...(s as object), values: Array.isArray(values) ? values.slice(0, C).map(boxplotCell) : [] };
         }),
       },
     } as ChartConfig;
@@ -147,7 +164,9 @@ function boxplotNodes(config: ChartConfig, C: number, S: number, seriesList: unk
  * from the config's grid alone — categories x series (the cells that hold a value, for the kinds that
  * draw per value), with the kind's multiplier —
  * and NO layout, so it is cheap enough to ask before building anything: a few
- * array lengths and arithmetic, microseconds even at the caps (4096 x 256).
+ * array lengths and arithmetic, microseconds even at the caps (4096 x 256). The one exception is a
+ * big boxplot, which sorts its cells; they are coerced to numbers or blanks first, so that work is bounded
+ * by the grid caps whatever a cell holds (an array, an object, a long string), never by its content.
  *
  * It exists for the render to refuse an oversized chart BEFORE `buildChart` runs.
  * `assertDrawable` can only refuse a scene that already exists, and a dense chart
