@@ -784,6 +784,13 @@ async function resolveChartsToUpdate(
     // IS node 0, and `tryInPlaceUpdate` checks it against the scene before it
     // writes anything. See `checkShapesAgainstScene`.
     old.load("id,left,top,type,name,width,height");
+    // Whether the anchor is a picture fill (one shape) or not, asked in this same sync: see `unlistedOldShapes`.
+    // A host without a fill proxy does not answer, and the stored render flag stands in.
+    try {
+      old.fill.load("type");
+    } catch {
+      /* unanswered */
+    }
     // The config this chart was drawn from, and the fingerprint of the scene
     // it produced — both read in the sync that was already resolving the
     // shape, so the fast path below costs no extra round trip when it does

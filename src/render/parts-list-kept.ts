@@ -91,10 +91,14 @@ export const LEFT_BEHIND_UNKNOWN = "unknown";
 
 /**
  * ShapeType values that are not the anchor of an ungrouped chart: a group is one shape, a picture is a degraded chart.
- * A picture-MODE chart (`render: "image"`) is not in this set: it is a rectangle with an image fill, so its type says
- * "geometricShape". It is told by its stored config instead, below.
+ * A picture-MODE chart is not in this set: it is a rectangle with an image fill, so its type says "geometricShape".
+ * It is told by the shape's own fill type (`PICTURE_FILL`), and by the stored config's `render` flag only when that
+ * read was not answered.
  */
 const NOT_AN_UNGROUPED_ANCHOR = new Set(["", "group", "image", "picture"]);
+
+/** `Shape.fill.type` (lower-cased) of a shape that took `fill.setImage`: the chart is one raster rectangle. */
+const PICTURE_FILL = "pictureandtexture";
 
 /**
  * How many OTHER shapes the chart a redraw just replaced had, when it was ungrouped and carried no
@@ -104,6 +108,11 @@ const NOT_AN_UNGROUPED_ANCHOR = new Set(["", "group", "image", "picture"]);
  *
  * Counted from the chart's own stored config (the same scene the engine drew it from), which is an
  * estimate of what is there and not a read of it: nothing on the slide names those shapes.
+ *
+ * Whether the chart is ONE shape is asked of the shape, not the config: the web host's density guard inserts a
+ * picture and leaves `render` unset, and a `render: "image"` chart whose rasterising failed is native shapes. The
+ * anchor's `fill.type` (loaded in the sync that resolved it) says; only when that was not answered does the stored
+ * flag stand in.
  */
 export function unlistedOldShapes(chart: {
   target: EditTarget;
@@ -117,8 +126,9 @@ export function unlistedOldShapes(chart: {
   if (typeof stored !== "string") return undefined;
   try {
     const config = JSON.parse(stored) as ChartConfig;
-    // A picture-mode chart is ONE shape: there is nothing else of it to have been left.
-    if (config.render === "image") return undefined;
+    // A picture chart is ONE shape: there is nothing else of it to have been left.
+    const fill = loadedValue(() => String((chart.old as unknown as { fill: { type: unknown } }).fill.type));
+    if (fill !== undefined ? fill.toLowerCase() === PICTURE_FILL : config.render === "image") return undefined;
     // Tighter than the build's own bound: this number is a courtesy, and a tag can ask it for a million nodes.
     if (!(estimateNodeCount(config) <= LEFT_BEHIND_ESTIMATE_LIMIT)) return LEFT_BEHIND_UNKNOWN;
     const others = estimateOfficeShapes(buildStoredScene(config)) - 1;

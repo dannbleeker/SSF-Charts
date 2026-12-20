@@ -718,6 +718,11 @@ export const faults = {
    */
   unansweredTagLoads: 0,
   /**
+   * The host takes `shape.fill.load("type")` and never answers it, so `fill.type` throws PropertyNotLoaded: what a
+   * caller that asks the shape whether it is a picture has to fall back from.
+   */
+  unansweredFillLoads: false,
+  /**
    * The first N slide-tag reads answer "no such tag", and later ones tell the truth.
    *
    * The host publishing a slide's tags LATE: the slides are there, the repair pass
@@ -1442,6 +1447,8 @@ export function makeShape(
    * one thing Office.js does not do.
    */
   let handleResolved = false;
+  /** Whether `fill.load("type")` has had its sync; see `fill.type` below. */
+  let fillTypeReadable = false;
   /** What `group.shapes.load(...)` has loaded onto this group's members, and the one collection object. */
   const memberLoads = makeItemLoads();
   let memberCollection:
@@ -1650,6 +1657,20 @@ export function makeShape(
       },
       clear() {
         shape.fillCleared = true;
+      },
+      /**
+       * `Shape.fill.type`, the way Office.js answers it: not readable until `fill.load("type")` has had its sync.
+       * A shape that never took a fill reads "Solid"; `setImage` makes it "PictureAndTexture".
+       */
+      load(_p?: string) {
+        if (faults.unansweredFillLoads) return;
+        pendingShapeLoads.push(() => {
+          fillTypeReadable = true;
+        });
+      },
+      get type(): string {
+        if (!fillTypeReadable) throw propertyNotLoaded("fill.type");
+        return shape.fillType ?? "Solid";
       },
     },
     fillType: undefined as string | undefined,
@@ -3900,6 +3921,7 @@ export function installHost(
   faults.strictShapeReads = true;
   faults.noIdInCreatingSync = false;
   faults.unansweredTagLoads = 0;
+  faults.unansweredFillLoads = false;
   faults.webIgnoresDeselect = false;
   faults.selectionIgnoresIds = false;
   faults.selectionWedgesHost = false;

@@ -368,7 +368,7 @@ we did not write can carry any tag. The guards, in the order they act
   built is written by id in a context of its own, once more (`keepPartsListed`); a host that
   refuses that too returns the target with `partsUnlisted`, and the pane's status says the chart
   is on the slide and that an Update will leave its old shapes (single insert, batch insert and
-  Update). **At an Update** of an ungrouped chart (anchor type not group, picture or unread, and not a picture-mode chart: stored `render: "image"` is one shape) whose
+  Update). **At an Update** of an ungrouped chart (anchor type not group, picture or unread, and not a picture chart: an anchor whose own `fill.type` reads PictureAndTexture is one shape, whatever the stored `render` says (the web auto-picture path leaves it unset); the stored `render: "image"` stands in only when the fill read is unanswered) whose
   target carries no parts list, the redraw cannot name the old chart's other shapes; they are
   left, and the result target carries `leftBehind` (an estimate: the old config's scene, built
   and counted, minus the anchor) for the pane to say "the old chart's other N shapes could not be
