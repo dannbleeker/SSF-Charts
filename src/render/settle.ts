@@ -400,8 +400,14 @@ async function readNameCandidate(
  * `MAX_VALUE_BATCH`, so the first costs at most one value and no single sync asks for more than four (4 x 32 MiB), whatever came before it.
  */
 const RUN_VALUE_BASE = 512 * 1024;
-/** Value loads per run, whatever their size: the bound on a slide of tiny decoys, where the characters never run out. */
+/** Value loads per run before any chart is counted: the bound on a slide of tiny decoys, where the characters never run out. */
 const MAX_VALUE_LOADS = 32;
+/**
+ * Value loads each pending chart adds to that: every chart that already holds its own config needs one load to be recognised, so a
+ * flat 32 reported the 33rd of 40 charts (each on its own slide) lost, "no longer editable", over a fine chart. The characters scale
+ * with the pending configs for the same reason; a decoy costs the small per-chart allowance, never more.
+ */
+const VALUE_LOADS_PER_CHART = 4;
 /** Values asked for in one sync, at most: the worst a hostile slide can make one sync cost is this many 32 MiB tags. */
 const MAX_VALUE_BATCH = 4;
 
@@ -410,7 +416,11 @@ export type SettleRun = { values: Map<string, string>; charsLeft: number; loadsL
 
 function newSettleRun(pending: { tagData: string }[]): SettleRun {
   const wanted = pending.reduce((sum, p) => sum + p.tagData.length, 0);
-  return { values: new Map(), charsLeft: RUN_VALUE_BASE + 2 * wanted, loadsLeft: MAX_VALUE_LOADS };
+  return {
+    values: new Map(),
+    charsLeft: RUN_VALUE_BASE + 2 * wanted,
+    loadsLeft: MAX_VALUE_LOADS + VALUE_LOADS_PER_CHART * pending.length,
+  };
 }
 
 /**
