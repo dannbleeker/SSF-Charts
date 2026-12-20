@@ -202,12 +202,23 @@ export function shapeCountOf(count: { value: number } | undefined): number | und
  *
  * With no count to check a listing against, the listing stands as it always did (a host without `getCount`); a listing the
  * after-count contradicts, with no before-count to say how many went, vouches for none of them.
+ *
+ * SHAPES THAT ARRIVED BETWEEN THE COUNTS. `before` less `after` is how many left only while nothing came in: a co-author
+ * who adds shapes while the deletes are queued makes it smaller, and the difference then reads as ours staying (3 added,
+ * every one of ours gone: "3 stayed"). `idsBefore` is the slide's listing taken in the sync that counted `before`, read
+ * as soon as that sync ran. When the after-listing is complete, a shape of ours that stayed is a shape that was in the
+ * before-listing, so the count-derived answer is bounded by how many after-listed ids were: shapes that appeared after
+ * the first listing are not ours and cannot be among those that stayed. (A host that lists one shape under different
+ * ids in two reads cannot be told from one that gained shapes; on a slide that holds only our chart the bound then
+ * lets the sweep say "gone".)
  */
 export function idsStillOnSlide(
   listing: PowerPoint.ShapeCollection | undefined,
   ids: string[],
   counts: { before: number | undefined; after: number | undefined },
+  idsBefore?: Set<string>,
 ): number {
+  const first = idsBefore;
   const items = listing ? loadedItems(listing) : undefined;
   const readIds = items?.map((s) => loadedValue(() => s.id));
   const wellFormed = !!readIds && readIds.every((id) => typeof id === "string" && !!id);
@@ -216,7 +227,11 @@ export function idsStillOnSlide(
   const { before, after } = counts;
   const byCounts =
     before !== undefined && after !== undefined
-      ? Math.min(ids.length, Math.max(0, ids.length - (before - after)))
+      ? Math.min(
+          ids.length,
+          Math.max(0, ids.length - (before - after)),
+          complete ? survivorsBound(readIds as string[], first, before, ids.length) : ids.length,
+        )
       : undefined;
   if (byListing === undefined && byCounts === undefined) {
     // A listing the count contradicts, and no second count to say how many went: none is vouched for.
@@ -224,6 +239,20 @@ export function idsStillOnSlide(
     return countListedIds(listing, ids) ?? 0;
   }
   return Math.max(byListing ?? 0, byCounts ?? 0);
+}
+
+/**
+ * The most of our shapes the after-listing can show staying: how many of its ids the first listing held, less the
+ * shapes that were not ours (they are among those it held, if they stayed). No bound
+ * (`asked`) when there is no whole first listing to compare with, or when the story it tells is not credible: the
+ * shapes that were not ours (`before` less `asked`) must still be listed under their first ids, or the two listings
+ * name shapes differently and a new id says nothing about whether a shape is new.
+ */
+function survivorsBound(listed: string[], first: Set<string> | undefined, before: number, asked: number): number {
+  if (!first || first.size !== before) return asked;
+  const held = listed.filter((id) => first.has(id)).length;
+  const others = before - asked;
+  return held >= others ? held - others : asked;
 }
 
 /** Which of `ids` a collection queued by `queueSlideShapeIds` lists, or `undefined` when the host did not answer for it. */

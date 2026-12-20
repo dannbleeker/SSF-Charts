@@ -520,7 +520,9 @@ export async function deleteShapesById(slideId: string, ids: string[]): Promise<
       for (const s of shapes) queueNullCheck(s);
       // How many shapes the slide holds before any delete, in the sync that resolves them: see `idsStillOnSlide`.
       const countBefore = queueSlideShapeCount(() => slide);
+      const listingBefore = queueSlideShapeIds(() => slide);
       await context.sync();
+      const idsBefore = readSlideShapeIds(listingBefore);
       let gone = 0;
       let unresolved = 0;
       const queuedIds: string[] = [];
@@ -546,10 +548,12 @@ export async function deleteShapesById(slideId: string, ids: string[]): Promise<
       const after = queueSlideShapeIds(() => slide);
       const countAfter = queueSlideShapeCount(() => slide);
       await context.sync();
-      const stayed = idsStillOnSlide(after, queuedIds, {
-        before: shapeCountOf(countBefore),
-        after: shapeCountOf(countAfter),
-      });
+      const stayed = idsStillOnSlide(
+        after,
+        queuedIds,
+        { before: shapeCountOf(countBefore), after: shapeCountOf(countAfter) },
+        idsBefore,
+      );
       if (stayed)
         trace("insert", "the host ignored the delete of wreckage", { slideId, asked: queuedIds.length, stayed });
       gone -= stayed;
