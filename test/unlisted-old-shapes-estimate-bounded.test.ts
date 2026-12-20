@@ -45,7 +45,7 @@ afterEach(() => {
 const ask = (config: string) =>
   unlistedOldShapes({
     target: { slideId: "s", shapeId: "a" } as never,
-    old: { type: "GeometricShape" } as never,
+    old: { type: "GeometricShape", fill: { type: "Solid" } } as never,
     config: { value: config } as never,
   });
 
@@ -74,7 +74,9 @@ describe("the count of an unlisted chart's other shapes", () => {
 
   it("the pane says the shapes were left without a number, and keeps the number when it has one", () => {
     const said = shapesLeftSentences({ leftBehindUnknown: true }).join(" ");
-    expect(said).toContain("The old chart's other shapes could not be identified and were left on the slide.");
+    expect(said).toContain(
+      "The old chart's other shapes could not be counted, and some may still be on the slide beside the new chart — check the slide.",
+    );
     expect(said).not.toMatch(/\d/);
     expect(shapesLeftSentences({ leftBehind: 12 }).join(" ")).toContain("other 12 shapes");
     expect(shapesLeftIn([{ leftBehind: 3 }, { leftBehindUnknown: true }])).toMatch(

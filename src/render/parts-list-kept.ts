@@ -92,8 +92,8 @@ export const LEFT_BEHIND_UNKNOWN = "unknown";
 /**
  * ShapeType values that are not the anchor of an ungrouped chart: a group is one shape, a picture is a degraded chart.
  * A picture-MODE chart is not in this set: it is a rectangle with an image fill, so its type says "geometricShape".
- * It is told by the shape's own fill type (`PICTURE_FILL`), and by the stored config's `render` flag only when that
- * read was not answered.
+ * It is told by the shape's own fill type (`PICTURE_FILL`) and by nothing else: when that
+ * read was not answered the answer is "unknown".
  */
 const NOT_AN_UNGROUPED_ANCHOR = new Set(["", "group", "image", "picture"]);
 
@@ -111,9 +111,10 @@ const PICTURE_FILL = "pictureandtexture";
  *
  * Whether the chart is ONE shape is asked of the shape, not the config: the web host's density guard inserts a
  * picture and leaves `render` unset, and a `render: "image"` chart whose rasterising failed is native shapes. The
- * anchor's `fill.type` (loaded in the sync that resolved it) says; only when that was not answered does the stored
- * flag stand in. A config tag the host never answered (an anchor recovered from the slide's collection, which lists no
- * tags) is `"unknown"`, never `undefined`: only a config the host ANSWERED as absent is "nothing to say".
+ * anchor's `fill.type` (loaded in the sync that resolved it) says; when that was not answered the stored flag cannot
+ * stand in (wrong both ways) and a chart that would have other shapes is `"unknown"`. A config tag the host never
+ * answered (an anchor recovered from the slide's collection, which lists no tags) is `"unknown"` too, never
+ * `undefined`: only a config the host ANSWERED as absent is "nothing to say".
  *
  * The recovered anchor's config and fill are not re-read to get a number: `reReadRefusedShapes` hands back the
  * collection's shape with the ORIGINAL tag proxies on purpose (see `withTrueAnchor`), and a second sync there is a
@@ -139,12 +140,17 @@ export function unlistedOldShapes(chart: {
     const config = JSON.parse(stored) as ChartConfig;
     // A picture chart is ONE shape: there is nothing else of it to have been left.
     const fill = loadedValue(() => String((chart.old as unknown as { fill: { type: unknown } }).fill.type));
-    if (fill !== undefined ? fill.toLowerCase() === PICTURE_FILL : config.render === "image") return undefined;
+    if (fill?.toLowerCase() === PICTURE_FILL) return undefined;
     // Tighter than the build's own bound: this number is a courtesy, and a tag can ask it for a million nodes.
     if (!(estimateNodeCount(config) <= LEFT_BEHIND_ESTIMATE_LIMIT)) return LEFT_BEHIND_UNKNOWN;
     const others = estimateOfficeShapes(buildStoredScene(config)) - 1;
     if (others > MAX_PART_IDS) return LEFT_BEHIND_UNKNOWN;
-    return others > 0 ? others : undefined;
+    if (!(others > 0)) return undefined;
+    // The stored `render` flag cannot decide what the fill did not say: the web density guard inserts a picture and
+    // leaves it unset (23 shapes claimed over a slide holding one), and `render: "image"` is also what a chart whose
+    // rasterising failed says over native shapes (nothing claimed over 23 that stay). Nor can a size: a native
+    // chart's node 0 can span the scene. So the honest answer is that the count cannot be given.
+    return fill === undefined ? LEFT_BEHIND_UNKNOWN : others;
   } catch (err) {
     return err instanceof SceneTooLargeError ? LEFT_BEHIND_UNKNOWN : undefined;
   }

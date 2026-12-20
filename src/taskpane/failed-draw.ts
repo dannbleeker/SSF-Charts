@@ -98,7 +98,11 @@ export function shapesLeftSentences(next: {
         : t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: left }),
     );
   if (next.leftBehindUnknown)
-    said.push(t("The old chart's other shapes could not be identified and were left on the slide."));
+    said.push(
+      t(
+        "The old chart's other shapes could not be counted, and some may still be on the slide beside the new chart — check the slide.",
+      ),
+    );
   if (next.partsUnlisted)
     said.push(
       t(

@@ -15,10 +15,10 @@ afterEach(() => vi.unstubAllGlobals());
 const live = (s: FakeShape) => !s.deleted;
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-const ask = (config: ChartConfig) =>
+const ask = (config: ChartConfig, fill = "Solid") =>
   unlistedOldShapes({
     target: { slideId: "s", shapeId: "a" } as never,
-    old: { type: "GeometricShape" } as never,
+    old: { type: "GeometricShape", fill: { type: fill } } as never,
     config: { value: JSON.stringify(config) } as never,
   });
 
@@ -26,7 +26,7 @@ describe("unlistedOldShapes", () => {
   it("says nothing of a picture-mode chart, and still counts the shapes-mode one", () => {
     const cfg = JSON.parse(JSON.stringify(sampleConfig("clustered"))) as ChartConfig;
     expect(ask({ ...cfg, render: "shapes" }), "control: shapes mode has other shapes").toBeGreaterThan(0);
-    expect(ask({ ...cfg, render: "image" })).toBeUndefined();
+    expect(ask({ ...cfg, render: "image" }, "PictureAndTexture")).toBeUndefined();
   });
 });
 

@@ -2,13 +2,13 @@
 /**
  * Whether the old chart was ONE shape is asked of the shape (its fill type), not of the stored config:
  * the web host's auto-picture path draws a PNG and leaves `render` unset, and a `render: "image"` chart whose
- * rasterising failed is native shapes. The stored flag stands in only when the fill read is unanswered.
+ * rasterising failed is native shapes. When the fill read is unanswered the stored flag cannot decide: unknown.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
-import { unlistedOldShapes } from "../src/render/parts-list-kept";
+import { LEFT_BEHIND_UNKNOWN, unlistedOldShapes } from "../src/render/parts-list-kept";
 import { faults, hostSlideSize, installHost, makeSlide, type FakeShape } from "./helpers/office-host";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -31,15 +31,15 @@ describe("unlistedOldShapes asks the shape", () => {
   it("a solid anchor is native shapes even when the stored render says image", () => {
     expect(ask({ ...base(), render: "image" }, "Solid")).toBeGreaterThan(0);
   });
-  it("an unanswered fill read falls back to the stored flag", () => {
-    expect(ask({ ...base(), render: "image" })).toBeUndefined();
-    expect(ask(base())).toBeGreaterThan(0);
+  it("an unanswered fill read is unknown: the stored flag is wrong both ways", () => {
+    expect(ask({ ...base(), render: "image" })).toBe(LEFT_BEHIND_UNKNOWN);
+    expect(ask(base())).toBe(LEFT_BEHIND_UNKNOWN);
   });
 });
 
 describe("an Update of an auto-picture chart (render unset, picture drawn)", () => {
   for (const unanswered of [false, true])
-    it(`${unanswered ? "reads the fill unanswered and the stored flag says shapes: counts" : "reports no shapes left"}`, async () => {
+    it(`${unanswered ? "reads the fill unanswered: says it could not count, never a number" : "reports no shapes left"}`, async () => {
       const R = await import("../src/render/powerpoint");
       const slides = [makeSlide("s1")];
       installHost(slides, [], slides[0]);
@@ -64,7 +64,9 @@ describe("an Update of an auto-picture chart (render unset, picture drawn)", () 
         tagData: JSON.stringify(c2),
         pictureBase64: PNG,
       });
-      if (unanswered) expect(res.leftBehind, "no answer, no render flag: the config's count stands").toBeGreaterThan(0);
-      else expect(res.leftBehind, "the old chart was one picture and it was replaced").toBeUndefined();
+      if (unanswered) {
+        expect(res.leftBehind, "no fill answer: no number the render flag could have made up").toBeUndefined();
+        expect(res.leftBehindUnknown, "the count is said to be unknown").toBe(true);
+      } else expect(res.leftBehind, "the old chart was one picture and it was replaced").toBeUndefined();
     });
 });
