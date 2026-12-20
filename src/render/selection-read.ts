@@ -76,6 +76,15 @@ export function deckIdForSelectedSlide(rangeId: string | undefined, deckIds: str
 }
 
 /**
+ * The most selected shapes `loadChartFromSelection` asks the host for tags. It returns the FIRST chart it finds and
+ * parses only that one, but it used to queue all three tags of every selected shape, so Ctrl+A on a slide of
+ * hundreds of shapes carrying 31 MiB configs transferred every one of them to read one. The shapes it asks about are
+ * the first of the selection, in the host's order; a chart past them is "not found", the same answer a selection of
+ * many shapes gives for "which one is THE selected chart". A selection is a chart and its caption, not a slide.
+ */
+export const MAX_SHAPES_ASKED = 8;
+
+/**
  * Read the SSF Charts config back from the current selection (the tag written
  * at insert time). Returns null when the selection is not an SSF chart.
  * Requires PowerPointApi 1.5 (getSelectedShapes).
@@ -111,7 +120,7 @@ export async function loadChartFromSelection(
       // Past the placeholders, as every tag sweep is (`isPlaceholderShape`): a
       // date placeholder rejects the whole sync of a tag read addressed to it,
       // and Ctrl+A selects it with everything else.
-      const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
+      const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x)).slice(0, MAX_SHAPES_ASKED);
       const tags = selectedTags(selected);
       await context.sync();
 
