@@ -99,9 +99,7 @@ export function shapesLeftSentences(next: {
     );
   if (next.leftBehindUnknown)
     said.push(
-      t(
-        "The old chart's other shapes could not be counted, and some may still be on the slide beside the new chart — check the slide.",
-      ),
+      t("The old chart's other shapes could not be counted, and some may still be on the slide — check the slide."),
     );
   if (next.partsUnlisted)
     said.push(

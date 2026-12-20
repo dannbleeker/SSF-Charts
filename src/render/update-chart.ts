@@ -813,7 +813,8 @@ async function resolveChartsToUpdate(
     // writes anything. See `checkShapesAgainstScene`.
     old.load("id,left,top,type,name,width,height");
     // Whether the anchor is a picture fill (one shape) or not, asked in this same sync: see `unlistedOldShapes`.
-    // A host without a fill proxy does not answer, and the stored render flag stands in.
+    // A host without a fill proxy does not answer, and an unanswered fill makes the count "unknown": the stored render flag
+    // does not stand in (it is wrong both ways).
     try {
       old.fill.load("type");
     } catch {

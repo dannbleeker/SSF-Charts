@@ -291,8 +291,8 @@ export const EN = {
     "The old chart's other {n} shapes could not be identified and were left on the slide.",
   "The old chart's other shape could not be identified and was left on the slide.":
     "The old chart's other shape could not be identified and was left on the slide.",
-  "The old chart's other shapes could not be counted, and some may still be on the slide beside the new chart — check the slide.":
-    "The old chart's other shapes could not be counted, and some may still be on the slide beside the new chart — check the slide.",
+  "The old chart's other shapes could not be counted, and some may still be on the slide — check the slide.":
+    "The old chart's other shapes could not be counted, and some may still be on the slide — check the slide.",
   "1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.":
     "1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.",
   "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.":

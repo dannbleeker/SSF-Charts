@@ -30,7 +30,7 @@
  * asked for 145,676 shapes (past `MAX_PART_IDS`) and cost 1.1 s of CPU for a number nothing on the slide
  * backed. A config whose grid estimates past `LEFT_BEHIND_ESTIMATE_LIMIT` nodes is not built, and one that
  * builds past `MAX_PART_IDS` is not believed: either way the answer is "unknown", which the pane says as
- * "the old chart's other shapes could not be identified and were left" with no number.
+ * "the old chart's other shapes could not be counted, and some may still be on the slide — check the slide" with no number.
  */
 import { estimateNodeCount } from "../core/node-estimate";
 import { estimateOfficeShapes } from "../core/scene";
