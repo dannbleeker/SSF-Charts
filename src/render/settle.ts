@@ -7,7 +7,7 @@ import { loadedValue } from "./office-proxy-read";
 import { NOT_COMPLETE_NAME } from "../core/reconcile";
 import { supports } from "./host-support";
 import { ppRun } from "./host-run";
-import { CHART_ORIGIN_TAG, CHART_TAG, GROUP_NAME } from "./chart-tags";
+import { CHART_ORIGIN_TAG, CHART_TAG, GROUP_NAME, isPlaceholderShape } from "./chart-tags";
 import { boundedSync } from "./host-deadline";
 import type { Scene } from "../core/scene";
 import { sceneDrawnExtent, sceneInkOffset } from "../core/scene-diff";
@@ -455,11 +455,14 @@ async function settleByCollectionRead(
   try {
     return await ppRun(async (context) => {
       const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
-      shapes.load("items/id,items/name");
+      // `items/type` so a placeholder can be told from a bar BEFORE any tag is read: the looks below queue a tag read
+      // on every shape they measure, and one addressed to a date or footer placeholder rejects the whole sync on the web.
+      shapes.load("items/id,items/name,items/type");
       await boundedSync(context, "re-reading a slide to tag the chart it would not tag");
       let items: PowerPoint.Shape[];
       try {
-        items = shapes.items;
+        // Never a placeholder (`isPlaceholderShape`): this add-in tags only shapes it drew, so none is the chart or its anchor.
+        items = shapes.items.filter((sh) => !isPlaceholderShape(sh));
       } catch (err) {
         trace("group", "the settle's re-read would not answer", { slideId, error: errorText(err) });
         return false;
