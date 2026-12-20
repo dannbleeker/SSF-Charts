@@ -127,7 +127,17 @@ export function useNodeEstimator(estimate: NodeEstimator = PREBUILD_ESTIMATE): v
  * (NaN, a throwing core function's absent answer) is a refusal too: what cannot be sized is not built.
  */
 export function assertBuildable(config: ChartConfig, estimate: NodeEstimator): void {
-  if (!(estimate(config) <= MAX_PART_IDS)) throw new SceneTooLargeError();
+  if (!isBuildable(config, estimate)) throw new SceneTooLargeError();
+}
+
+/**
+ * The test `assertBuildable` refuses by, as a question: could `buildStoredScene` ever build this config?
+ *
+ * One predicate, so a caller that must know in advance (Same Scale budgets only the charts it will build) cannot
+ * drift from the refusal. An estimate that is not a number is not buildable.
+ */
+export function isBuildable(config: ChartConfig, estimate: NodeEstimator = estimator): boolean {
+  return estimate(config) <= MAX_PART_IDS;
 }
 
 /**

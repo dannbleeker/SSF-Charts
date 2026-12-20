@@ -3,7 +3,7 @@ import { estimateNodeCount } from "../core/node-estimate";
 import { MAX_PART_IDS } from "../render/chart-tags";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
-import { buildStoredScene } from "../render/scene-limit";
+import { buildStoredScene, isBuildable } from "../render/scene-limit";
 import {
   isStopped,
   isStopRequested,
@@ -94,15 +94,33 @@ export function sameScaleNote(parts: { base: string; rescued?: string; degraded?
 function readChartsToRescale(charts: { target: EditTarget; configJson: string }[]): {
   parsed: { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } }[];
   skipped: string;
+  tooLarge: boolean;
 } {
   const unreadable = new Map<string, number>();
   const parsed: { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } }[] = [];
+  let total = 0;
+  let tooLarge = false;
   for (const c of charts) {
     let cfg: ChartConfig | undefined;
     try {
       cfg = JSON.parse(c.configJson) as ChartConfig;
+      // Sized BEFORE `valueExtent`, which walks every value: a deck of chart tags that together pass the budget is
+      // refused at the chart that passes it, not after all of them have been read (31 charts of 2.1 MB of settings
+      // were ~16 s of synchronous reading before the refusal). A chart with no value axis never counts, so it is
+      // only let decide the matter once it would tip the total.
+      const cost = sameScaleCost(cfg);
+      if (total + cost > SAME_SCALE_NODE_BUDGET) {
+        if (valueExtent(cfg)) {
+          tooLarge = true;
+          break;
+        }
+        continue;
+      }
       const extent = valueExtent(cfg);
-      if (extent) parsed.push({ target: c.target, cfg, extent });
+      if (extent) {
+        total += cost;
+        parsed.push({ target: c.target, cfg, extent });
+      }
     } catch {
       // The same name twice is counted.
       const name = tagName(cfg);
@@ -116,7 +134,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
         which: names.slice(0, 5).join(", ") + (names.length > 5 ? ", …" : ""),
       })
     : "";
-  return { parsed, skipped };
+  return { parsed, skipped, tooLarge };
 }
 
 /**
@@ -229,8 +247,14 @@ function sayNeedsTwoCharts(scope: "deck" | "selection", skipped: string): void {
  */
 export const SAME_SCALE_NODE_BUDGET = 16 * MAX_PART_IDS;
 
-/** What one chart adds to the budget: core's estimate of its nodes, or the most one chart may hold when that is not a number. */
+/**
+ * What one chart adds to the budget: core's estimate of its nodes, or the most one chart may hold when that is not a number.
+ *
+ * A chart `buildStoredScene` would refuse alone (a forged 4096 x 256 tag) adds nothing: it is skipped as "could not
+ * draw" whatever the rest of the deck is, and counting it made one hostile tag refuse a deck of good charts.
+ */
 function sameScaleCost(cfg: ChartConfig): number {
+  if (!isBuildable(cfg)) return 0;
   const n = estimateNodeCount(cfg);
   return Number.isFinite(n) ? n : MAX_PART_IDS;
 }
@@ -246,8 +270,8 @@ export function sameScaleTooLarge(charts: { cfg: ChartConfig }[]): boolean {
 }
 
 /** Say so and stop, before any scene is built, when the run is past the budget. */
-function refuseOversizedRun(charts: { cfg: ChartConfig }[]): boolean {
-  if (!sameScaleTooLarge(charts)) return false;
+function refuseOversizedRun(read: { parsed: { cfg: ChartConfig }[]; tooLarge: boolean }): boolean {
+  if (!read.tooLarge && !sameScaleTooLarge(read.parsed)) return false;
   note("Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.", "err");
   return true;
 }
@@ -278,7 +302,7 @@ async function runSameScale(scope: "deck" | "selection") {
     return;
   }
   const read = readChartsToRescale(charts);
-  if (refuseOversizedRun(read.parsed)) return;
+  if (refuseOversizedRun(read)) return;
   const built = rescaleCharts(read.parsed);
   const parsed = built.rescaled;
   const skipped = [read.skipped, built.skipped].filter(Boolean).join(" ");

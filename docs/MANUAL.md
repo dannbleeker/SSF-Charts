@@ -1512,6 +1512,9 @@ numbers Excel stores:
   hold at most about 2.1 million estimated shapes (the estimate runs 4 to 12 times over what a chart draws; a few hundred
   ordinary charts, or twelve 1000 x 20 ones). Past that it says "Too many chart shapes for one Same scale — select fewer
   charts and try again" and changes nothing: select some of the charts, or run it on fewer slides.
+  A chart too large to be drawn at all (a forged or damaged setting of thousands of categories and series) does not count
+  towards it: Same scale skips that chart, as it always did, and the others still share one scale. The check stops reading
+  at the chart that passes the limit, so a refusal does not wait for the whole deck to be read.
 
 ## Troubleshooting
 
