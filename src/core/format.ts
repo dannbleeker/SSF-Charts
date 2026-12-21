@@ -546,13 +546,21 @@ const EMBEDDED_NUMBER_DATE = /(?<!\d)\d{1,2}([./-]|\s) ?\d{1,2}\1 ?(?:\d{4}|\d{2
  * Intl rejects, is not day-first: with no evidence there is no winner to pick.
  * Year-first locales (ja-JP, sv-SE, hu-HU) put the month first of the two and are
  * not day-first either.
+ *
+ * BOUNDED like `NUMBER_FORMATTERS`: the tag is whatever the config says, so the map holds at most
+ * `MAX_DAY_FIRST_LOCALES` tags, least recently used out first, and a tag past `MAX_FORMATTER_KEY` characters is
+ * not kept (60 distinct 1 MB locales kept 60 MB). It is asked again each time, which is one `Intl` call.
  */
+const MAX_DAY_FIRST_LOCALES = 64;
 const DAY_FIRST_LOCALES = new Map<string, boolean>();
 function readsDayFirst(locale: string | undefined): boolean {
   if (typeof locale !== "string" || !locale) return false;
   const tag = localeTag(locale);
   let dayFirst = DAY_FIRST_LOCALES.get(tag);
-  if (dayFirst === undefined) {
+  if (dayFirst !== undefined) {
+    DAY_FIRST_LOCALES.delete(tag);
+    DAY_FIRST_LOCALES.set(tag, dayFirst);
+  } else {
     dayFirst = false;
     try {
       if (Intl.DateTimeFormat.supportedLocalesOf(tag).length) {
@@ -567,7 +575,11 @@ function readsDayFirst(locale: string | undefined): boolean {
       // A malformed tag has no date order, exactly as `numberFormatter` finds it
       // has no digits: the fallback is the answer that picks no winner.
     }
-    DAY_FIRST_LOCALES.set(tag, dayFirst);
+    if (tag.length <= MAX_FORMATTER_KEY) {
+      if (DAY_FIRST_LOCALES.size >= MAX_DAY_FIRST_LOCALES)
+        DAY_FIRST_LOCALES.delete(DAY_FIRST_LOCALES.keys().next().value as string);
+      DAY_FIRST_LOCALES.set(tag, dayFirst);
+    }
   }
   return dayFirst;
 }
