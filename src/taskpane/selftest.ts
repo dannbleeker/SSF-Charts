@@ -953,6 +953,7 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
   // Charts the host would not CONFIRM: not a loss (nothing was found missing), so they neither count as a lost config nor
   // feed the flip detector; the readback below says whether they took the scale.
   let unconfirmed = 0;
+  const unconfirmedAt = new Set<number>();
   // WHY, not just how many. This scenario has reported "3 of 8 charts carry the
   // shared scale … the host flipped at chart 4 of 8" in all 34 rounds it has run,
   // and the reason each chart was lost existed only in the trace — so reading a
@@ -1000,7 +1001,10 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
       updateChartChecked(buildChart(next), c.target, { tagData: JSON.stringify(next) }),
     );
     const unanswered = back === null && lastUpdateUnconfirmed;
-    if (unanswered) unconfirmed++;
+    if (unanswered) {
+      unconfirmed++;
+      unconfirmedAt.add(n);
+    }
     const why = unanswered ? undefined : back === null ? "chart-gone" : back.lost;
     if (why) lost[why] = (lost[why] ?? 0) + 1;
     outcomes.push(why ?? undefined);
@@ -1029,13 +1033,15 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
     .map(([k, n]) => `${n}×${k}`)
     .join(", ");
   // The host would not confirm some charts and the others account for the rest: that is not a verdict on the add-in either
-  // way (the unconfirmed ones may well have taken the scale), so it is an inconclusive skip, never a failure.
+  // way (the unconfirmed ones may well have taken the scale), so it is an inconclusive skip, never a failure. ONLY if every
+  // chart that did not take the scale is one the host would not confirm: a chart that answered and still lacks the scale is a
+  // real failure, and a count of the unconfirmed cannot tell it from them.
   if (
     unconfirmed > 0 &&
     !why &&
     after.length === charts.length &&
     scaled < charts.length &&
-    scaled + unconfirmed >= charts.length
+    after.every((c, i) => c.cfg.scale?.max === max || unconfirmedAt.has(i))
   )
     return {
       ok: false,
