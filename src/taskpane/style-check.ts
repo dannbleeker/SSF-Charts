@@ -7,9 +7,31 @@ import { PALETTE } from "../core/style";
  * `{"palette":[1,2]}`, `{"palette":["notacolor"]}` and `{"fontSize":"big"}` were stored
  * under a green "Style imported" and then reached every chart as a colour or a size it
  * could not read. Each known field is checked on its own: a field that cannot be used is
- * dropped and named, the rest are kept. A key this check does not know is left as it is
- * (a style file may carry fields a later version reads).
+ * dropped and named, the rest are kept. A key that is not one of the ten `ChartStyle` fields is not kept: the style is
+ * stored in the browser and spread into every chart's style and tag, so a 4 MB `junk` field or a `__proto__` rode into
+ * all of them. Only the known keys are copied, as own properties of a fresh object.
  */
+
+/** The fields of a `ChartStyle`: the only keys a stored or imported style keeps. */
+const STYLE_KEYS = [
+  "fontFamily",
+  "fontSize",
+  "palette",
+  "text",
+  "mutedText",
+  "axis",
+  "gridline",
+  "negative",
+  "neutral",
+  "background",
+] as const;
+
+/** A fresh object holding only the known style keys `raw` has as its own properties. */
+function knownFields(raw: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of STYLE_KEYS) if (Object.prototype.hasOwnProperty.call(raw, key)) out[key] = raw[key];
+  return out;
+}
 
 /** The bounds `normalizeDeckStyle` holds a deck style's font size to (core/deck-style.ts). */
 const MIN_FONT = 1;
@@ -44,7 +66,7 @@ export interface StyleCheck {
 }
 
 export function checkStyleFields(raw: Record<string, unknown>): StyleCheck {
-  const style: Record<string, unknown> = { ...raw };
+  const style = knownFields(raw);
   const dropped: string[] = [];
   const rejected: string[] = [];
   let trimmed = 0;
@@ -93,9 +115,7 @@ const STORED_MAX_FONT = 2000;
  * config and tag: the palette length cap, the string lengths, non-finite numbers and the prototype keys.
  */
 export function repairStoredStyle(raw: Record<string, unknown>): Record<string, unknown> {
-  const style: Record<string, unknown> = {};
-  for (const key of Object.keys(raw))
-    if (key !== "__proto__" && key !== "constructor" && key !== "prototype") style[key] = raw[key];
+  const style = knownFields(raw);
   if ("palette" in style) {
     const list = Array.isArray(style.palette) ? style.palette.slice(0, MAX_PALETTE) : [];
     if (list.some((c) => isColour(c)))

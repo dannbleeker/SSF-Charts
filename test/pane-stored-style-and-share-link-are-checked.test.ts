@@ -80,6 +80,18 @@ describe("a stored style is repaired the way the engine reads it, not dropped", 
     expect("fontSize" in repairStoredStyle({ fontSize: "big" })).toBe(false);
   }, 60000);
 
+  it("keeps only the ten known style keys, on read-back and on import, and never a prototype key", async () => {
+    const { repairStoredStyle, checkStyleFields } = await import("../src/taskpane/style-check");
+    const raw = JSON.parse(
+      `{"palette":["#112233"],"fontSize":12,"junk":"${"x".repeat(4_000_000)}","__proto__":{"palette":["red"]},"constructor":1}`,
+    ) as Record<string, unknown>;
+    for (const out of [repairStoredStyle(raw), checkStyleFields(raw).style]) {
+      expect(Object.keys(out).sort()).toEqual(["fontSize", "palette"]);
+      expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+      expect(JSON.stringify(out).length).toBeLessThan(200);
+    }
+  }, 60000);
+
   it("still caps a hostile palette of 200k mixed entries and drops a prototype key", async () => {
     const { repairStoredStyle } = await import("../src/taskpane/style-check");
     const hostile = JSON.parse('{"__proto__":{"polluted":1},"palette":[]}') as Record<string, unknown>;
