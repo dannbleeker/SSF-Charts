@@ -1479,7 +1479,10 @@ describe("looking away while a chart redraws", () => {
     // ...and a host that answers the collection empty while still counting two.
     faults.hollowNameReads = 1;
     try {
-      expect(await slideHoldsOnlyChart("s1"), "believed a hollow read and offered the swap").toBe(false);
+      expect(
+        await slideHoldsOnlyChart("s1"),
+        "believed a hollow read and offered the swap",
+      ).toBe(false);
     } finally {
       faults.hollowNameReads = 0;
     }
@@ -2326,8 +2329,9 @@ describe("proxy lifecycle", () => {
     installHost([slide], [a, b]);
     await listChartsInSelection();
     // Key first (see test/selection-reads-tag-keys-before-values.test.ts): both selected shapes' config KEY, then the
-    // config, parts AND origin tags of the one shape that carries a config. It was 6: three tags of each shape.
-    expect(untracked.tags).toBe(5);
+    // config, parts, origin AND draw-nonce tags of the one shape that carries a config. It was 6: three tags of each
+    // shape; it is 6 again with the nonce (`EditTarget.nonce`), 2 keys and 4 values.
+    expect(untracked.tags).toBe(6);
     expect(untracked.shapes).toBe(2);
   });
 });
