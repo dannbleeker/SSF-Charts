@@ -755,7 +755,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   can't go. The real deliverable is still **Insert into slide** (editable shapes).
 - **Copy chart link** (overflow menu) copies a URL that reopens the exact chart
   on the hosted gallery — the config rides in the link's `#c=` hash (never a
-  server log). Good for support or sharing a config without a file.
+  server log). Good for support or sharing a config without a file. A link that
+  does not hold a chart (no `data` with categories and series) is refused with a
+  note that says so, and the pane is left as it was.
 - **Small multiples** (`multiples: {columns?}`, JSON): splits a multi-series
   chart into a grid of single-series panels titled by series name, on one
   shared value scale (column family, line/area, waterfall, radar; a table of
@@ -817,6 +819,13 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   `none`) is refused and named in the message. An imported palette keeps its
   first 64 colours; the note says when it was cut. A style stored in the
   presentation keeps at most 48, so a longer one is cut when the deck is read.
+  A style stored in your browser is re-checked each time the pane loads, because an
+  older version may have stored it unchecked. It is **repaired**, not refused: a palette
+  entry that is not a colour is replaced by the default colour for its place (a palette
+  with no colour at all is dropped), a font size is brought into 2–2,000 pt, and a
+  palette is cut to 64 colours. A font size that is not a positive number, a colour or
+  font name the charts cannot read, and any key that is not one of the ten style
+  fields are **dropped**. Nothing is said about it, since there is no file to point at.
 - **Save style to deck / Use deck style**: the same style file, stored **in the
   presentation** instead of in your browser. Your imported style follows the
   browser, so a branded deck sent to a colleague used to arrive with none of it

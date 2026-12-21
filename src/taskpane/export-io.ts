@@ -33,9 +33,10 @@ export const CONFIG_HASH = "#c=";
  * tripped there: "Cannot read properties of undefined (reading 'series')". True, and
  * useless to the person who pasted it. The three things every chart must have are
  * checked first; anything subtler still falls to the generic note below.
- * Returns true when it refused (and has said why); nothing has been touched then.
+ * Returns true when it refused (and has said why); nothing has been touched then. `fromLink` words the refusal for a shared
+ * link ("That link does not hold a chart"), which has no JSON box to point at.
  */
-export function refusedShape(parsed: unknown, one: unknown): boolean {
+export function refusedShape(parsed: unknown, one: unknown, fromLink = false): boolean {
   const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
   if (Array.isArray(parsed) && parsed.length === 0) {
     noteUntilEdit("That list has no charts in it.", "err");
@@ -43,7 +44,9 @@ export function refusedShape(parsed: unknown, one: unknown): boolean {
   }
   if (!isObject(one) || !isObject(one.data)) {
     noteUntilEdit(
-      'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
+      fromLink
+        ? 'That link does not hold a chart: a chart is an object with a "data" part holding categories and series.'
+        : 'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
       "err",
     );
     return true;
@@ -51,7 +54,9 @@ export function refusedShape(parsed: unknown, one: unknown): boolean {
   const { categories, series } = one.data;
   if (!Array.isArray(categories) || !Array.isArray(series)) {
     noteUntilEdit(
-      'That is valid JSON, but not a chart: "data" must hold a list of "categories" and a list of "series".',
+      fromLink
+        ? 'That link does not hold a chart: "data" must hold a list of "categories" and a list of "series".'
+        : 'That is valid JSON, but not a chart: "data" must hold a list of "categories" and a list of "series".',
       "err",
     );
     return true;
@@ -60,7 +65,9 @@ export function refusedShape(parsed: unknown, one: unknown): boolean {
   // (reading '0')" out of `stateFromConfig`. A name of another type is coerced to text by the pane, so it is not refused.
   if (!series.every((x) => isObject(x) && Array.isArray(x.values))) {
     noteUntilEdit(
-      'That is valid JSON, but not a chart: every entry of "series" must be an object with a list of values.',
+      fromLink
+        ? 'That link does not hold a chart: every entry of "series" must be an object with a list of values.'
+        : 'That is valid JSON, but not a chart: every entry of "series" must be an object with a list of values.',
       "err",
     );
     return true;

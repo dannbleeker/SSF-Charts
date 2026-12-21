@@ -775,7 +775,7 @@ if (location.hash.startsWith(CONFIG_HASH)) {
     if (cfg && typeof cfg === "object" && cfg.kind) {
       // The same shape check as the JSON box and the templates: a link that is no chart says so, in words, and touches
       // nothing. Said again once boot has drawn its first preview, which clears a note that is only about an input.
-      if (refusedShape(cfg, cfg)) setTimeout(() => refusedShape(cfg, cfg), 0);
+      if (refusedShape(cfg, cfg, true)) setTimeout(() => refusedShape(cfg, cfg, true), 0);
       else if (!applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, false, "baseline"))
         note("Chart loaded from a shared link.", "ok");
     }

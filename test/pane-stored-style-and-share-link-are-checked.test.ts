@@ -110,7 +110,8 @@ describe("a shared chart link is held to the shape check of the JSON box", () =>
       window.location.hash = "#c=" + enc({ kind: "stacked", title: "FROM A BAD LINK" });
     });
     await sleep(50);
-    expect(document.body.textContent).toMatch(/not a chart/);
+    expect(document.body.textContent).toMatch(/That link does not hold a chart/);
+    expect(document.body.textContent).not.toMatch(/valid JSON/);
     expect(exportCfg().title).not.toBe("FROM A BAD LINK");
   }, 60000);
 
