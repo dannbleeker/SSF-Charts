@@ -914,8 +914,10 @@ describe("a style file with a null palette is refused, not persisted (r3-49)", (
 
   it("still accepts a style without a palette and one with a list", async () => {
     await bootPane();
+    // A file with no style field at all is refused (it would store an empty style over the real one);
+    // see style-import-with-no-style-field-is-refused.
     importStyle("{}");
-    expect(note()).toMatch(/Style imported/);
+    expect(note()).toMatch(/Style import failed/);
     importStyle('{"palette": ["#112233"], "fontSize": 12}');
     expect(note()).toMatch(/Style imported/);
     expect(window.localStorage.getItem("ssf-charts-style")).toContain("#112233");
