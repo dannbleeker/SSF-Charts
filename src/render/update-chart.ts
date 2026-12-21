@@ -55,7 +55,7 @@ import {
   shapeCountOf,
 } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
-import { type ChartBox, drawnChartBox, settleUntaggedCharts } from "./settle";
+import { type ChartBox, drawnChartBox, type Rivals, settleUntaggedCharts } from "./settle";
 import { ZOrderPlan } from "./z-order";
 
 /**
@@ -477,6 +477,22 @@ function withPerItemAnswer(
 }
 
 /**
+ * The other charts this batch redrew on chart `i`'s slide, as the settle needs them to tell a group found by name from one a
+ * LATER redraw made (I1): `priorIds` is taken at chart `i`'s own delete, so a group another chart's redraw made after that is not in it.
+ * A rival whose new shape ids were read back lends them (the settle excludes them); one whose ids were not leaves `unproven`.
+ */
+function rivalsOf(updated: EditTarget[], i: number, untargeted: Set<number>, drawn: Map<number, ChartBox>): Rivals {
+  const ids = new Set<string>();
+  let unproven = false;
+  updated.forEach((t, j) => {
+    if (j === i || !drawn.has(j) || t.slideId !== updated[i].slideId) return;
+    if (untargeted.has(j) || !t.shapeId || (t.lost && t.lost !== "no-config")) unproven = true;
+    else for (const id of [t.shapeId, ...(t.partIds ?? [])]) ids.add(id);
+  });
+  return { ids, unproven };
+}
+
+/**
  * The charts an update drew whose config tag did not land, as the settle pass
  * wants them — keyed by their index in `updated`.
  *
@@ -491,7 +507,15 @@ function chartsToSettle(
   untargeted: Set<number>,
   drawn: Map<number, ChartBox>,
   priorIds: Map<number, Set<string>>,
-): { key: string; slideId: string; tagData: string; shapeId?: string; box?: ChartBox; priorIds?: Set<string> }[] {
+): {
+  key: string;
+  slideId: string;
+  tagData: string;
+  shapeId?: string;
+  box?: ChartBox;
+  priorIds?: Set<string>;
+  rivals?: Rivals;
+}[] {
   return (
     updated
       // `planned`, not `items` — the two are different index spaces the moment a
@@ -511,6 +535,7 @@ function chartsToSettle(
         box: untargeted.has(i) ? drawn.get(i) : undefined,
         // And what the slide held before the redraw: a group found by name that was already there is another chart's.
         priorIds: untargeted.has(i) ? priorIds.get(i) : undefined,
+        rivals: untargeted.has(i) ? rivalsOf(updated, i, untargeted, drawn) : undefined,
       }))
   );
 }

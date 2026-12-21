@@ -79,6 +79,9 @@ export async function retagSlideChart(slideIndex: number, tagData: string | unde
   }
 }
 
+/** The other charts one batch redrew on the same slide: the ids their draws are known to hold, and whether any of them could not be read. */
+export type Rivals = { ids: Set<string>; unproven: boolean };
+
 async function settleAndTagChart(
   slideId: string,
   tagData: string,
@@ -86,6 +89,7 @@ async function settleAndTagChart(
   shapeId?: string,
   box?: ChartBox,
   priorIds?: Set<string>,
+  rivals?: Rivals,
 ): Promise<boolean | "blind"> {
   if (!supports("1.3") || !tagData) return false;
   // THE BINDING FIRST, because the two routes below are the ones this host has
@@ -155,7 +159,7 @@ async function settleAndTagChart(
       error: errorText(refusal),
     });
   }
-  return settleByCollectionRead(slideId, tagData, run, shapeId, box, priorIds);
+  return settleByCollectionRead(slideId, tagData, run, shapeId, box, priorIds, rivals);
 }
 
 /**
@@ -640,6 +644,7 @@ async function settleByCollectionRead(
   shapeId?: string,
   box?: ChartBox,
   priorIds?: Set<string>,
+  rivals?: Rivals,
 ): Promise<boolean | "blind"> {
   // A by-id write that was refused left a nonce of its own: this read starts clean, so a chart it settles without a write has none.
   run.nonce = undefined;
@@ -745,6 +750,17 @@ async function settleByCollectionRead(
           trace("group", "the chart found by name was not shown to be made by this redraw", { slideId, fresh });
           return (await ownLoose()) || (blind || fresh === undefined ? "blind" : false);
         }
+        // Made after this chart's own listing, so possibly by another chart redrawn in the same batch on this slide: not ours
+        // when that chart's draw is known to hold it, and not shown to be ours when a rival's ids were not read back.
+        const targetId = loadedValue(() => (target as unknown as { id?: string }).id);
+        if (rivals && typeof targetId === "string" && rivals.ids.has(targetId)) {
+          trace("group", "the chart found by name belongs to another chart redrawn in this batch", { slideId });
+          return (await ownLoose()) || false;
+        }
+        if (rivals?.unproven) {
+          trace("group", "the chart found by name may belong to another chart redrawn in this batch", { slideId });
+          return (await ownLoose()) || "blind";
+        }
       }
       // Only the config tag. The origin pair is deliberately not rewritten
       // here, for the reason `retagSlideChart` spells out: this context cannot
@@ -778,6 +794,7 @@ export async function settleUntaggedCharts(
     shapeId?: string;
     box?: ChartBox;
     priorIds?: Set<string>;
+    rivals?: Rivals;
   }[],
   blind: Set<string> = new Set(),
   nonces: Map<string, string> = new Map(),
@@ -793,7 +810,7 @@ export async function settleUntaggedCharts(
   const run = newSettleRun(pending);
   for (const p of pending) {
     run.nonce = undefined;
-    const done = await settleAndTagChart(p.slideId, p.tagData, run, p.shapeId, p.box, p.priorIds);
+    const done = await settleAndTagChart(p.slideId, p.tagData, run, p.shapeId, p.box, p.priorIds, p.rivals);
     if (done === true) {
       settled.add(p.key);
       // The nonce the settled write carried, for the chart's target: only a write that landed names one.
