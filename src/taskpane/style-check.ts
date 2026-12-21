@@ -1,4 +1,5 @@
 import { isReadableColor } from "../core/color";
+import { PALETTE } from "../core/style";
 
 /**
  * Which fields of an imported style file the charts can use.
@@ -77,4 +78,40 @@ export function checkStyleFields(raw: Record<string, unknown>): StyleCheck {
     drop(key);
   }
   return { style, dropped, rejected, trimmed };
+}
+
+/** The size range the engine draws (`clampFontSize`, core/chart.ts): a stored size inside it is kept, outside it is brought to the nearest end. */
+const STORED_MIN_FONT = 2;
+const STORED_MAX_FONT = 2000;
+
+/**
+ * A style an older build stored, read back the way the engine reads it rather than the way an import is judged.
+ * An import tells the user what it refused; a stored style has no one to tell, and dropping what the engine would
+ * have drawn makes the same chart look different after a reload. So an unreadable palette entry takes the default
+ * palette's colour for its slot (as `dropPaletteThatIsNoList` does), a palette with nothing usable is dropped, and a
+ * size outside the engine's range is clamped. What stays strict is what keeps a hostile value out of every chart's
+ * config and tag: the palette length cap, the string lengths, non-finite numbers and the prototype keys.
+ */
+export function repairStoredStyle(raw: Record<string, unknown>): Record<string, unknown> {
+  const style: Record<string, unknown> = {};
+  for (const key of Object.keys(raw))
+    if (key !== "__proto__" && key !== "constructor" && key !== "prototype") style[key] = raw[key];
+  if ("palette" in style) {
+    const list = Array.isArray(style.palette) ? style.palette.slice(0, MAX_PALETTE) : [];
+    if (list.some((c) => isColour(c)))
+      style.palette = list.map((c, i) => (isColour(c) ? c : PALETTE[i % PALETTE.length]));
+    else delete style.palette;
+  }
+  if ("fontSize" in style) {
+    const size = style.fontSize;
+    if (typeof size === "number" && Number.isFinite(size) && size > 0)
+      style.fontSize = Math.min(STORED_MAX_FONT, Math.max(STORED_MIN_FONT, size));
+    else delete style.fontSize;
+  }
+  if ("fontFamily" in style) {
+    const family = style.fontFamily;
+    if (!(typeof family === "string" && family.trim() !== "" && family.length <= MAX_TEXT)) delete style.fontFamily;
+  }
+  for (const key of COLOUR_KEYS) if (key in style && !isColour(style[key])) delete style[key];
+  return style;
 }
