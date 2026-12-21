@@ -240,7 +240,8 @@ export const CLAIM_SHAPES_PER_SYNC_MAX = 64;
 const CLAIM_SMALL_BYTES = 4 * 1024;
 
 /**
- * The most syncs the claims read spends on tag TEXT, for all its slides together. What is left unasked is not read:
+ * The flat part of the syncs the claims read may spend on tag TEXT, for all its slides together (`claimValueSyncs` adds one per
+ * `CLAIM_SHAPES_PER_SYNC_MAX` anchors and listed parts' owners). What is left unasked is not read:
  * its slide fails closed (its charts' parts are left where they are), as a tag past a slide's byte budget does.
  */
 export const MAX_CLAIM_VALUE_SYNCS = 40;
@@ -317,7 +318,7 @@ function claimValueItems(slides: SlideClaims[], asked: ClaimAsk[]): ValueItem[] 
  * length (200 owner tags of 32 MiB: 6,400 MiB), and a slide's budget was its own, so twelve slides took twelve
  * (6,144 MiB). Now EVERY tag text goes through the batches below, anchors first, then the listed parts' owners, then
  * every other shape in slide order: a batch of `CLAIM_SHAPES_PER_SYNC` shapes that ramps while the tags are ordinary,
- * charged to its slide AND to `MAX_CLAIM_BYTES_PER_RUN`, and at most `MAX_CLAIM_VALUE_SYNCS` syncs in all. What is
+ * charged to its slide AND to `MAX_CLAIM_BYTES_PER_RUN`, and at most `claimValueSyncs(items)` syncs in all (`MAX_CLAIM_VALUE_SYNCS` and one more per 64 anchors and owners). What is
  * left is NOT asked and counts as unreadable (`ClaimAsk.unread`, `SlideClaims.unreadOwners`, `unreadDraws`), so its
  * slide fails closed: its charts' parts are left where they are. An owner or draw tag past `MAX_NONCE_TAG_BYTES`
  * is unusable the same way. An ordinary slide is read in the one sync it always was.
