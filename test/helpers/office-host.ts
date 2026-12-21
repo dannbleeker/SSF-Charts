@@ -2366,7 +2366,10 @@ export function makeSlide(id: string) {
               ),
             )
           : null;
-        const liveShapes = created.filter((s) => !s.deleted && !(grouped && grouped.has(String(s.id))));
+        // A listing a caller queued answers with the slide AS IT STOOD WHERE THE LOAD SAT IN THE BATCH (the snapshot
+        // `collectionView` takes), not as it stands once the whole batch has landed.
+        const listed = (listingSnapshot as FakeShape[] | null) ?? created.filter((s) => !s.deleted);
+        const liveShapes = listed.filter((s) => !(grouped && grouped.has(String(s.id))));
         const live = liveShapes.map((s) => freshHandle(s, undefined, itemLoads.record(s)));
         // The web host has been observed answering a shape-collection read
         // with FAR fewer shapes than it holds: one readback page asked about
@@ -2668,6 +2671,44 @@ export function makeSlide(id: string) {
       },
     },
   };
+  /**
+   * `slide.shapes`, one collection object per ACCESS the way Office.js hands one back (`getItemOrNullObject(id)` is a
+   * new proxy and so is its `shapes`), all over the one set of shapes. A load queued on a view is answered with the
+   * slide as it stood where the load sat among the commands before the sync (the deletes queued before it have landed,
+   * the ones queued after it have not): the host answers loads in command order. The view that was loaded keeps that
+   * answer, and a view loaded behind a delete holds the slide without it.
+   */
+  const collectionView = (raw: typeof slide.shapes) => {
+    let snapshot: FakeShape[] | null = null;
+    const load = (p?: string) => {
+      raw.load(p);
+      if (p === undefined || !p.trim().startsWith("items")) return;
+      snapshot = null;
+      pendingEffects.push(() => {
+        snapshot = created.filter((s) => !s.deleted);
+      });
+    };
+    // A test that replaces a member (`slide.shapes.addGroup = ...`) replaces it on the one collection, whichever view it went through.
+    return new Proxy(raw, {
+      get(target, prop) {
+        if (prop === "load") return load;
+        if (prop !== "items") return Reflect.get(target, prop);
+        listingSnapshot = snapshot;
+        try {
+          return target.items;
+        } finally {
+          listingSnapshot = null;
+        }
+      },
+      set: (target, prop, value) => Reflect.set(target, prop, value),
+    });
+  };
+  const rawShapes = slide.shapes;
+  Object.defineProperty(slide, "shapes", {
+    enumerable: true,
+    configurable: true,
+    get: () => collectionView(rawShapes),
+  });
   // See `faults.slideIdUnreadableBeforeFirstSync`. Installed unconditionally
   // and gated inside, so a test can arm the fault after the deck is built; the
   // getter is a plain read-through in every other case.
@@ -2969,6 +3010,12 @@ function slideReadsEmptyNow(): boolean {
 
 /** Shape-collection reads that come back EMPTY without throwing — see `items`. */
 let lastShapeLoad = "";
+
+/**
+ * The shapes a collection's `items/...` load saw when ITS command ran, while its `items` getter is read; `null`
+ * outside that read. See `collectionView`.
+ */
+let listingSnapshot: unknown[] | null = null;
 
 /**
  * The property list of the most recent `shapes.load(...)`.
