@@ -892,6 +892,36 @@ const oneChartAlone: Scenario = async (prefix) => {
   };
 };
 
+/**
+ * True when every chart the readback found WITHOUT the shared scale is one whose update the host would not confirm.
+ *
+ * Paired by what the chart IS (its slide and its title), never by position: the readback is in the deck's shape order and
+ * a redraw that deletes and re-adds a chart puts it on top of its slide, so with two probe charts on one slide the
+ * readback can list them the other way round from `charts`, and an index pairing would credit a chart that answered and
+ * failed to the unconfirmed one beside it. A chart the host would not confirm was not touched, so its slide is the one it
+ * was read from; titles alone are not enough (the probe charts repeat them across slides). Each unconfirmed chart excuses
+ * ONE unscaled chart of its own slide and title, so two unscaled charts where one was unconfirmed is a failure. Two
+ * charts with the same slide AND title cannot be told apart by anything the readback holds; that case is accepted.
+ */
+export function everyUnscaledIsUnconfirmed(
+  after: { cfg: ChartConfig; target: { slideId: string } }[],
+  charts: { cfg: ChartConfig; target: { slideId: string } }[],
+  unconfirmedAt: ReadonlySet<number>,
+  max: number,
+): boolean {
+  const key = (c: { cfg: ChartConfig; target: { slideId: string } }): string =>
+    `${c.target.slideId}\u0000${c.cfg.title}`;
+  const excuses = new Map<string, number>();
+  for (const i of unconfirmedAt) if (charts[i]) excuses.set(key(charts[i]), (excuses.get(key(charts[i])) ?? 0) + 1);
+  for (const c of after) {
+    if (c.cfg.scale?.max === max) continue;
+    const left = excuses.get(key(c)) ?? 0;
+    if (left <= 0) return false;
+    excuses.set(key(c), left - 1);
+  }
+  return true;
+}
+
 const sameScaleAcrossDeck: Scenario = async (prefix) => {
   const { found: charts, blind, gap } = await probeCharts(prefix);
   if (charts.length < 2)
@@ -1041,7 +1071,7 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
     !why &&
     after.length === charts.length &&
     scaled < charts.length &&
-    after.every((c, i) => c.cfg.scale?.max === max || unconfirmedAt.has(i))
+    everyUnscaledIsUnconfirmed(after, charts, unconfirmedAt, max)
   )
     return {
       ok: false,
