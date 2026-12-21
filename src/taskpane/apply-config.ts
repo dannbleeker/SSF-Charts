@@ -1,5 +1,6 @@
 import { showBreaks } from "./line-breaks";
-import { clampDim, DEFAULT_SIZE } from "../core/chart";
+import { clampDim, DEFAULT_SIZE, MAX_CATEGORIES } from "../core/chart";
+import { repairStoredStyle } from "./style-check";
 import { buildPaneScene } from "./guarded-build";
 import { CHART_KINDS, sampleConfig } from "../core/samples";
 import type { ChartConfig, ChartKind } from "../core/types";
@@ -53,12 +54,13 @@ import { onRestoreChart, setSheet } from "./sheet-history";
  * grid mounts (`MAX_SHEET_CELLS`), and the sheet shows a window of it while the chart keeps all of it.
  */
 export function applyConfig(
-  cfg: ChartConfig,
+  config: ChartConfig,
   editTarget: EditTarget | null,
   fresh = false,
   history: "swap" | "baseline" | "restoring" = "swap",
 ): boolean {
   const from = history === "swap" ? holdChart() : null;
+  const cfg = withSafeStyle(config, editTarget !== null);
   const clipped = chartClipNote(cfg.data);
   Object.assign(state, stateFromConfig(cfg), { editTarget });
   if (fresh && cfg.render == null) state.renderImage = newChartPicturePref();
@@ -104,6 +106,24 @@ export function applyConfig(
   renderActionState();
   if (clipped) note(clipped[0], "none", clipped[1]);
   return clipped !== null;
+}
+
+/**
+ * A style carried INSIDE a chart config (a JSON box paste, a `#c=` link, a saved template, a deck's tag) read the way the
+ * engine reads one, with the keys and lengths a hostile value needs cut: a 200,000-colour palette or `fontSize: 1e9` there
+ * went into the pane's state and from it into every inserted chart's tag (about 1 MB), under a green "Done". It is the
+ * lenient `repairStoredStyle` that a stored style gets, not the strict style-file check: a chart pasted with one bad
+ * colour still draws, as the engine draws it (that slot takes the default colour), and nothing is dropped that the
+ * engine would have painted. A palette is cut to 64 colours; a chart read OFF A SLIDE (`fromDeck`) keeps up to a
+ * colour per category (the most a chart holds), because a pie of 70 slices cycles its palette by slice and cutting it
+ * would redraw an existing chart in other colours. The config passed in is not touched.
+ */
+function withSafeStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {
+  const style = cfg.style as unknown;
+  if (style == null) return cfg;
+  if (typeof style !== "object" || Array.isArray(style)) return { ...cfg, style: undefined };
+  const safe = repairStoredStyle(style as Record<string, unknown>, fromDeck ? MAX_CATEGORIES : undefined);
+  return { ...cfg, style: safe as ChartConfig["style"] };
 }
 
 /** The chart the pane holds right now, as a copy; null if the pane cannot describe it (the swap is then a fresh timeline). */

@@ -112,12 +112,12 @@ const STORED_MAX_FONT = 2000;
  * have drawn makes the same chart look different after a reload. So an unreadable palette entry takes the default
  * palette's colour for its slot (as `dropPaletteThatIsNoList` does), a palette with nothing usable is dropped, and a
  * size outside the engine's range is clamped. What stays strict is what keeps a hostile value out of every chart's
- * config and tag: the palette length cap, the string lengths, non-finite numbers and the prototype keys.
+ * config and tag: the palette length cap (`maxPalette`, 64 unless the caller has a reason for more), the string lengths, non-finite numbers and the prototype keys.
  */
-export function repairStoredStyle(raw: Record<string, unknown>): Record<string, unknown> {
+export function repairStoredStyle(raw: Record<string, unknown>, maxPalette = MAX_PALETTE): Record<string, unknown> {
   const style = knownFields(raw);
   if ("palette" in style) {
-    const list = Array.isArray(style.palette) ? style.palette.slice(0, MAX_PALETTE) : [];
+    const list = Array.isArray(style.palette) ? style.palette.slice(0, maxPalette) : [];
     if (list.some((c) => isColour(c)))
       style.palette = list.map((c, i) => (isColour(c) ? c : PALETTE[i % PALETTE.length]));
     else delete style.palette;

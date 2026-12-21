@@ -758,6 +758,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   server log). Good for support or sharing a config without a file. A link that
   does not hold a chart (no `data` with categories and series) is refused with a
   note that says so, and the pane is left as it was.
+  A `style` inside the chart a link (or the JSON box, or a saved template) carries is read like a style stored in your
+  browser (see Export style / Import style): repaired, with no note, and cut to 64 palette colours.
 - **Small multiples** (`multiples: {columns?}`, JSON): splits a multi-series
   chart into a grid of single-series panels titled by series name, on one
   shared value scale (column family, line/area, waterfall, radar; a table of
@@ -826,6 +828,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   palette is cut to 64 colours. A font size that is not a positive number, a colour or
   font name the charts cannot read, and any key that is not one of the ten style
   fields are **dropped**. Nothing is said about it, since there is no file to point at.
+  The same repair is applied to a style written inside a chart's own settings (pasted JSON,
+  a shared link, a saved template). A chart opened from a slide keeps its own palette
+  whole up to 4,096 colours, so an existing chart is not recoloured.
 - **Save style to deck / Use deck style**: the same style file, stored **in the
   presentation** instead of in your browser. Your imported style follows the
   browser, so a branded deck sent to a colleague used to arrive with none of it
