@@ -146,7 +146,20 @@ export async function shapeGeometryByName(
   }
 }
 
-export async function slideShapeList(slideId: string): Promise<{ id: string; name: string }[] | null> {
+/** One shape of a slide's listing. `draw` is asked only of a lone shape named `PowerChart`: its draw tag, null if it has none. */
+export interface ListedShape {
+  id: string;
+  name: string;
+  draw?: string | null;
+}
+
+/**
+ * The slide's shapes, id and name, read through the collection (never by id: the web host refuses a by-id lookup).
+ * `withLoneDraw` also reads the draw tag of the slide's one shape when it is named `PowerChart` (the swap gate asks it
+ * to tell the target from another chart that took its id): one value read of one shape, taken from the collection's own
+ * item, so a slide of many shapes is never asked and the transfer is bounded by one tag, per gate.
+ */
+export async function slideShapeList(slideId: string, withLoneDraw = false): Promise<ListedShape[] | null> {
   try {
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
@@ -172,10 +185,14 @@ export async function slideShapeList(slideId: string): Promise<{ id: string; nam
         trace("insert", "the host would not corroborate a slide's shapes", { slideId, seen: read.length, count: n });
         return null;
       }
-      return read.map((s) => ({
+      const listed: ListedShape[] = read.map((s) => ({
         id: typeof s.id === "string" ? s.id : "",
         name: typeof s.name === "string" ? s.name : "",
       }));
+      if (withLoneDraw && listed.length === 1 && listed[0].name === GROUP_NAME) {
+        listed[0].draw = await loneDrawOf(context, items[0]);
+      }
+      return listed;
     });
   } catch {
     return null;
@@ -260,7 +277,7 @@ export async function slideShapeNames(slideId: string): Promise<string[] | null>
  * took A's freed id has another). No target proven, no swap.
  */
 export async function slideHoldsOnlyChart(slideId: string, target: SwapTarget): Promise<boolean> {
-  const list = await slideShapeList(slideId);
+  const list = await slideShapeList(slideId, !!target.nonce);
   if (!list) return false;
   const names = list.map((s) => s.name);
   if (names.length === 0) {
@@ -283,7 +300,7 @@ export async function slideHoldsOnlyChart(slideId: string, target: SwapTarget): 
   }
   // A lone chart is the one being updated only if it IS the target: the other chart of a slide whose chart was deleted
   // is not, and the swap would replace it with the deleted one.
-  if (list[0].id !== target.shapeId || !(await loneShapeHoldsNonce(slideId, list[0].id, target.nonce))) {
+  if (list[0].id !== target.shapeId || (target.nonce && list[0].draw !== target.nonce)) {
     trace("insert", "not offering the slide swap: the lone chart is not the chart being updated", { slideId });
     return false;
   }
@@ -297,22 +314,20 @@ export interface SwapTarget {
 }
 
 /**
- * Does the shape under `id` hold the draw nonce the target remembers? One read, on the failure path only.
- * A target with no nonce is the config-tag-only proof of `anchor-proof.ts`; a shape with none, or one the host would
- * not answer for, is not the target's.
+ * The draw tag of a shape taken from a loaded collection (one sync): its value, null if it has none, undefined if the host
+ * would not answer. Asked of the lone shape only and only where the target remembers a nonce, so it is never asked of a
+ * target whose nonce the scan refused as too long; a tag value has no length-first form, so the one read is accepted.
  */
-async function loneShapeHoldsNonce(slideId: string, id: string, nonce: string | undefined): Promise<boolean> {
-  if (!nonce) return true;
+async function loneDrawOf(
+  context: PowerPoint.RequestContext,
+  shape: PowerPoint.Shape,
+): Promise<string | null | undefined> {
   try {
-    return await ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemOrNullObject(slideId);
-      const draw = slide.shapes.getItemOrNullObject(id).tags.getItemOrNullObject(CHART_DRAW_TAG);
-      draw.load("value");
-      await context.sync();
-      const held = drawNonceOf(draw);
-      return held === nonce;
-    });
+    const draw = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
+    draw.load("value");
+    await context.sync();
+    return drawNonceOf(draw);
   } catch {
-    return false;
+    return undefined;
   }
 }
