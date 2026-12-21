@@ -3,7 +3,7 @@
  * point labels and names. Split out of `column-combo.ts`.
  */
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat, Series } from "../types";
-import { contrastInk, textWidth, type SceneNode, type TextNode } from "../scene";
+import { contrastInk, textWidth, type TextNode } from "../scene";
 import { contrastRatio } from "../color";
 import { tightBox } from "../collide";
 import { clipToWidth } from "../elements";
@@ -25,6 +25,7 @@ import { lineNumberFormat } from "./combo-axis";
 import { horizontalNameY, legendNamesItAndSomethingIsInTheWay, ownNamePlacer, uprightNameY } from "./combo-names";
 import type { GutterName } from "./column-names";
 import { maxOf, minOf } from "../agg";
+import { FillIndex } from "./combo-fill-index";
 
 /**
  * The nearest drawn category before / after `c`, or -1.
@@ -636,6 +637,7 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
   /** Point for a value at a category, in the base chart's orientation. */
   const pointAt = (q: number, c: number) => (H ? { x: q, y: anchors.categoryX[c] } : { x: anchors.categoryX[c], y: q });
 
+  const fills = new FillIndex(nodes);
   let prev: { x: number; y: number } | null = null;
   let last: { x: number; y: number } | null = null;
   for (const [c, v] of s.values.entries()) {
@@ -674,7 +676,7 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
     // `pointFs` is 0 when the row is too thin to carry a legible label, which
     // is the same "no room" answer the label placers give elsewhere — drawn
     // anyway it would be a zero-size font, which OOXML rejects.
-    const label = inkOverFill(comboPointLabel(ov, li, c, v, pt, r, neighbourFs), nodes);
+    const label = inkOverFill(comboPointLabel(ov, li, c, v, pt, r, neighbourFs), fills);
     if (label) nodes.push(label);
     prev = pt;
     last = pt;
@@ -689,15 +691,10 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
  * then takes the ink that fill calls for. Only a label drawn over a fill is
  * touched, and only when the ink it has fails there.
  */
-function inkOverFill(label: TextNode | null, nodes: SceneNode[]): TextNode | null {
+function inkOverFill(label: TextNode | null, fills: FillIndex): TextNode | null {
   if (!label) return label;
   const b = tightBox(label);
-  const cx = b.x + b.w / 2;
-  const cy = b.y + b.h / 2;
-  let fill: string | null = null;
-  for (const n of nodes)
-    if (n.kind === "rect" && /^(seg|combo-marker)-/.test(n.name ?? "") && typeof n.fill === "string")
-      if (cx >= n.x && cx <= n.x + n.w && cy >= n.y && cy <= n.y + n.h) fill = n.fill;
+  const fill = fills.fillAt(b.x + b.w / 2, b.y + b.h / 2);
   if (fill && contrastRatio(label.color as string, fill) < 3) label.color = contrastInk(fill);
   return label;
 }

@@ -1,0 +1,87 @@
+/**
+ * Which fill sits under a point: the one a line's value label has to be readable on.
+ *
+ * A line's point label asks "what is drawn under my centre?" once per point, and the answer used to come from
+ * walking every node of the scene: a combo of 175 lines of 32 points held 14,000 nodes and spent 1.6 s of its
+ * 3 s there (350 x 32: 13 s). The nodes are indexed once instead, in a spatial hash, and a node pushed since is
+ * indexed when it is next asked about. The answer is the same one: of the fills that contain the point (edges
+ * included), the one drawn last, which is the one on top.
+ */
+import { BoxHash } from "../grid";
+import type { SceneNode } from "../scene";
+
+/** The nodes a label's ink is measured against: a column segment or a line's marker. */
+const FILL_NAME = /^(seg|combo-marker)-/;
+
+/** A box spanning more than this many cells either way is kept out of the hash and scanned instead. */
+const MAX_SPAN_CELLS = 48;
+
+interface Fill {
+  at: number;
+  fill: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const holds = (f: Fill, x: number, y: number) => x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h;
+
+export class FillIndex {
+  private readonly hash: BoxHash<Fill>;
+  private readonly cell: number;
+  /** Fills too large for the hash's cells; scanned on every ask. There are none in a chart this draws. */
+  private readonly wide: Fill[] = [];
+  private done = 0;
+
+  constructor(private readonly nodes: readonly SceneNode[]) {
+    this.cell = cellFor(nodes);
+    this.hash = new BoxHash<Fill>(this.cell);
+  }
+
+  /** The fill of the topmost fill node containing (x, y), or null. */
+  fillAt(x: number, y: number): string | null {
+    for (; this.done < this.nodes.length; this.done++) this.add(this.nodes[this.done], this.done);
+    let top: Fill | null = null;
+    const see = (f: Fill) => {
+      if (holds(f, x, y) && (!top || f.at > top.at)) top = f;
+      return false;
+    };
+    this.hash.some({ x, y, w: 0, h: 0 }, see);
+    for (const f of this.wide) see(f);
+    return top ? (top as Fill).fill : null;
+  }
+
+  private add(n: SceneNode, at: number): void {
+    if (!isFill(n)) return;
+    const f: Fill = { at, fill: n.fill as string, x: n.x, y: n.y, w: n.w, h: n.h };
+    if (f.w > this.cell * MAX_SPAN_CELLS || f.h > this.cell * MAX_SPAN_CELLS) this.wide.push(f);
+    else this.hash.insert(f, f);
+  }
+}
+
+function isFill(n: SceneNode): n is Extract<SceneNode, { kind: "rect" }> {
+  return n.kind === "rect" && FILL_NAME.test(n.name ?? "") && typeof n.fill === "string";
+}
+
+/**
+ * A cell the size of a typical fill, from every fill's widest side (one pass) and the 90th percentile of an
+ * evenly spaced sample of them (sorting all of a 60,000-node scene once per line was a tenth of the time), and
+ * never under 1/48 of the widest (`MAX_SPAN_CELLS`), so that one wide fill does not make every cell hold the chart.
+ */
+function cellFor(nodes: readonly SceneNode[]): number {
+  const stride = Math.max(1, Math.floor(nodes.length / 256));
+  const sample: number[] = [];
+  let widest = 0;
+  let seen = 0;
+  for (const n of nodes) {
+    if (!isFill(n)) continue;
+    const side = Math.max(n.w, n.h);
+    if (!Number.isFinite(side)) continue;
+    if (side > widest) widest = side;
+    if (seen++ % stride === 0) sample.push(side);
+  }
+  sample.sort((a, b) => a - b);
+  const typical = sample.length ? sample[Math.floor(0.9 * (sample.length - 1))] : 0;
+  return Math.max(8, typical, widest / MAX_SPAN_CELLS);
+}
