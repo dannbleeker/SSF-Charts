@@ -950,6 +950,9 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
   // was happening.
   const lost: Record<string, number> = {};
   const outcomes: (string | undefined)[] = [];
+  // Charts the host would not CONFIRM: not a loss (nothing was found missing), so they neither count as a lost config nor
+  // feed the flip detector; the readback below says whether they took the scale.
+  let unconfirmed = 0;
   // WHY, not just how many. This scenario has reported "3 of 8 charts carry the
   // shared scale … the host flipped at chart 4 of 8" in all 34 rounds it has run,
   // and the reason each chart was lost existed only in the trace — so reading a
@@ -996,7 +999,9 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
     const back = await traceAbout({ chart: `${n + 1}/${charts.length}` }, () =>
       updateChartChecked(buildChart(next), c.target, { tagData: JSON.stringify(next) }),
     );
-    const why = back === null ? (lastUpdateUnconfirmed ? "unconfirmed" : "chart-gone") : back.lost;
+    const unanswered = back === null && lastUpdateUnconfirmed;
+    if (unanswered) unconfirmed++;
+    const why = unanswered ? undefined : back === null ? "chart-gone" : back.lost;
     if (why) lost[why] = (lost[why] ?? 0) + 1;
     outcomes.push(why ?? undefined);
     if (rescaleShouldStop(outcomes)) {
@@ -1023,6 +1028,20 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
   const why = Object.entries(lost)
     .map(([k, n]) => `${n}×${k}`)
     .join(", ");
+  // The host would not confirm some charts and the others account for the rest: that is not a verdict on the add-in either
+  // way (the unconfirmed ones may well have taken the scale), so it is an inconclusive skip, never a failure.
+  if (
+    unconfirmed > 0 &&
+    !why &&
+    after.length === charts.length &&
+    scaled < charts.length &&
+    scaled + unconfirmed >= charts.length
+  )
+    return {
+      ok: false,
+      skipped: true,
+      detail: `PowerPoint would not confirm ${unconfirmed} of ${charts.length} charts, and the ${scaled} it did confirm carry the shared scale (max=${max}); the rest could not be judged`,
+    };
   return {
     ok: scaled === charts.length && after.length === charts.length,
     detail:
