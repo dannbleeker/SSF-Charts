@@ -2583,7 +2583,7 @@ describe("updating a chart the live canvas will not redraw", () => {
     await loadThenUpdate();
     // No picture update was attempted on the original.
     expect(host.calls.updateChart.filter((c) => c.opts.pictureBase64)).toHaveLength(0);
-    expect($("host-note").textContent).toMatch(/two slides/i);
+    expect($("host-note").textContent).toMatch(/original was kept/i);
   });
 
   it("gives up on a canvas that never answers instead of hanging the pane", async () => {

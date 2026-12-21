@@ -104,7 +104,7 @@ async function trySwap(
   const gate = canInsertSlidesFromBase64() && (await slideHoldsOnlyChart(slideId, target));
   if (!gate) return { gate, swap: undefined };
   const built = await buildDeckBase64([{ scene, title: "Chart", configJson: tagData }], await slideSize());
-  return { gate, swap: await replaceSlideWithDeck(slideId, built.base64) };
+  return { gate, swap: await replaceSlideWithDeck(slideId, built.base64, target) };
 }
 
 describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER chart", () => {

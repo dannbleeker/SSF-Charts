@@ -1596,17 +1596,18 @@ describe("looking away while a chart redraws", () => {
       [{ scene: buildChart(sampleConfig("clustered")), title: "A", configJson: "{}", slot: 0, run: "r1" }],
       { width: 720, height: 405 },
     );
-    const deck = [makeSlide("s1"), makeSlide("s2")];
+    // A slide id nothing else in this file uses: the swap rechecks the gate, which reads `shapesDrawnOnSlide`, a per-run total.
+    const deck = [makeSlide("swap-gone-s1"), makeSlide("s2")];
     installHost(deck);
     // The host takes the null check for s1 and answers nothing — neither "gone"
     // nor "there", which is the state `isLive` is deliberately pessimistic about.
-    unansweredNullChecks.add("s1");
+    unansweredNullChecks.add("swap-gone-s1");
     try {
-      expect(await replaceSlideWithDeck("s1", built.base64)).toBe("swapped");
+      expect(await replaceSlideWithDeck("swap-gone-s1", built.base64, { shapeId: "none" })).toBe("swapped");
       expect(
         deck.map((s) => s.id),
         "left the replaced slide in the deck",
-      ).not.toContain("s1");
+      ).not.toContain("swap-gone-s1");
     } finally {
       unansweredNullChecks.clear();
     }
@@ -1632,13 +1633,14 @@ describe("looking away while a chart redraws", () => {
       [{ scene: buildChart(sampleConfig("clustered")), title: "A", configJson: "{}", slot: 0, run: "r1" }],
       { width: 720, height: 405 },
     );
-    const deck = [makeSlide("s1"), makeSlide("s2")];
+    // A slide id nothing else in this file uses: the swap rechecks the gate, which reads `shapesDrawnOnSlide`, a per-run total.
+    const deck = [makeSlide("swap-gone-s1"), makeSlide("s2")];
     installHost(deck);
     faults.slideCountCeiling = 2;
     faults.slideCountCeilingBinds = 1;
     _setCountSettleDelayForTest(20);
     try {
-      expect(await replaceSlideWithDeck("s1", built.base64)).toBe("swapped");
+      expect(await replaceSlideWithDeck("swap-gone-s1", built.base64, { shapeId: "none" })).toBe("swapped");
       // The allowance is spent by the raw read too, so this proves the lag
       // happened whichever version is running — it cannot be the assertion that
       // does the work.

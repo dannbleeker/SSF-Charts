@@ -404,7 +404,15 @@ we did not write can carry any tag. The guards, in the order they act
   one holding the chart) is offered on a slide with one chart left only when that chart IS the target (its shape id and
   draw nonce): with charts A and B and A deleted by a co-author, a failed first sync of A's update used to take B for A,
   replace the slide with one holding only A, destroy B and resurrect A (`slideHoldsOnlyChart`,
-  `test/slide-swap-needs-the-target.test.ts`).
+  `test/slide-swap-needs-the-target.test.ts`). **The swap looks again before it deletes the old slide**
+  (`replaceSlideWithDeck`, `test/slide-swap-rechecks-before-deleting.test.ts`): the gate is asked before the deck is built,
+  inserted and settled, which takes seconds, so the same gate (`slideHoldsOnlyChart`, with the same target) is asked once
+  more right before the delete (a no is asked a second time before it is believed, since one refused read is not the slide
+  having changed), so the swap path pays the gate's syncs again and nothing else does. A slide that now holds anything but nothing or the
+  target chart, or a recheck the host would not answer, keeps both slides and the swap answers `duplicated`; the pane says
+  the original was kept (it may have been changed meanwhile). Residual, named: an EMPTY slide passes the gate with no proof
+  that it is the target's (an empty slide has no shape to prove; accepted, see the gate's docstring), and whatever lands on
+  the slide between the recheck and the delete is still deleted.
 - **An update asks for the draw tag value only of a target that holds a nonce** (`resolveChartsToUpdate`,
   `test/update-skips-the-draw-value-of-a-target-without-a-nonce.test.ts`). A target without one is a chart whose scan
   refused an over-long value, and asking for it again re-transferred a hostile value on every update, auto-update and Same

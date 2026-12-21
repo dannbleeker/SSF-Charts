@@ -11,6 +11,7 @@ import { slideSize } from "./slide-size";
 import { deleteSlideById, masterCount, settledSlideCount, slideCount } from "./deck-slides";
 import { withTimeoutOrVerify } from "./host-deadline";
 import { ppRun } from "./host-run";
+import { slideHoldsOnlyChart, type SwapTarget } from "./slide-shapes";
 
 /**
  * How long to leave the host alone after a structural change to the deck.
@@ -229,7 +230,7 @@ export async function insertSlidesFromPptx(
  */
 export type SwapOutcome = "swapped" | "failed" | "duplicated";
 
-export async function replaceSlideWithDeck(slideId: string, base64: string): Promise<SwapOutcome> {
+export async function replaceSlideWithDeck(slideId: string, base64: string, target: SwapTarget): Promise<SwapOutcome> {
   const before = await slideCount();
   try {
     // Silence is not failure here — office-js#1650 is this exact call not
@@ -274,6 +275,19 @@ export async function replaceSlideWithDeck(slideId: string, base64: string): Pro
   // cheap against a swap that already costs several, and against the failure it
   // avoids — a sync that never comes back and a duplicate slide left on screen.
   await settle();
+  // LOOK AGAIN BEFORE THE ONE THING HERE THAT CANNOT BE UNDONE. The gate that offered this swap was asked before the deck
+  // was built, inserted and settled (seconds), in which a co-author may have put content on the slide, and deleting it
+  // would lose theirs. The same gate is asked now: only nothing, or the target chart, may be deleted. A recheck the host
+  // would not answer is not a yes, but a single refused read is not the slide having changed either, so a no is asked
+  // once more before it is believed. Both slides stay and the caller says so ("duplicated"). The recheck costs the
+  // gate's syncs again, on this path only; what lands between it and the delete is the window that remains
+  // (docs/WHAT-WE-KNOW.md).
+  if (!(await slideHoldsOnlyChart(slideId, target)) && !(await slideHoldsOnlyChart(slideId, target))) {
+    trace("insert", "slide swap kept the original: the slide no longer holds only the chart being replaced", {
+      slideId,
+    });
+    return "duplicated";
+  }
   // Through `deleteSlideById`, which knows that a refused lookup is not a
   // verdict.
   //

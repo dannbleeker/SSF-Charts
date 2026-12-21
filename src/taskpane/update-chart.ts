@@ -117,7 +117,7 @@ async function updateChartResilient(
     try {
       note("Rebuilding that slide…", "busy");
       const built = await buildDeckBase64([{ scene, title: "Chart", configJson: opts.tagData }], await slideSize());
-      const swap = await replaceSlideWithDeck(target.slideId, built.base64);
+      const swap = await replaceSlideWithDeck(target.slideId, built.base64, target);
       if (swap === "swapped") return { next: null, swapped: true };
       // The new slide landed; only the old one's removal failed. Falling
       // through to the picture layer here would rasterize the chart onto that
@@ -245,12 +245,12 @@ export async function updateChartOnSlide(
   // What the failed redraw's sweep could not clear goes with it (`updateChartResilient` kept it off the discarded error).
   const swept = remains ?? [];
   if (duplicated) {
-    // Both slides hold the chart: the rebuilt one and the original PowerPoint
-    // would not remove. Nothing here can safely pick one — deleting the wrong
-    // slide loses the user's notes or transitions — so name it and let them.
+    // Both slides stay: the rebuilt one, and the original PowerPoint would not remove or that changed while the new one
+    // was built (the swap rechecks before it deletes). Nothing here can safely pick one — deleting the wrong slide loses
+    // the user's notes, transitions or a co-author's content — so name it and let them.
     dropTarget(began);
     note(
-      "Rebuilt that slide, but PowerPoint would not remove the original — the chart is now on two slides. Delete whichever you don't want.",
+      "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.",
       "err",
     );
     return;
