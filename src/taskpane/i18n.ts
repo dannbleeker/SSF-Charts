@@ -248,8 +248,8 @@ export const EN = {
   // never be — they are `{placeholder}` templates now — and Insert batch's three
   // had replaced the "Inserted {n} chart(s) on the current slide." this file used
   // to hold, which no caller used any more. Catalogued, not translated.
-  "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.":
-    "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.",
+  "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, did not answer in time, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.":
+    "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, did not answer in time, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.",
   "Rebuilt that slide — PowerPoint would not redraw it in place. The chart is back, but the slide was REPLACED, so any speaker notes, transition or animation on it are gone (undo restores them). Select the chart to keep editing.":
     "Rebuilt that slide — PowerPoint would not redraw it in place. The chart is back, but the slide was REPLACED, so any speaker notes, transition or animation on it are gone (undo restores them). Select the chart to keep editing.",
   "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores the version that was.":

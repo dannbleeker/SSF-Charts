@@ -245,12 +245,12 @@ export async function updateChartOnSlide(
   // What the failed redraw's sweep could not clear goes with it (`updateChartResilient` kept it off the discarded error).
   const swept = remains ?? [];
   if (duplicated) {
-    // Both slides stay: the rebuilt one, and the original PowerPoint would not remove or that changed while the new one
+    // Both slides stay: the rebuilt one, and the original: PowerPoint would not remove it, did not answer in time, or it changed while the new one
     // was built (the swap rechecks before it deletes). Nothing here can safely pick one — deleting the wrong slide loses
     // the user's notes, transitions or a co-author's content — so name it and let them.
     dropTarget(began);
     note(
-      "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.",
+      "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, did not answer in time, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.",
       "err",
     );
     return;

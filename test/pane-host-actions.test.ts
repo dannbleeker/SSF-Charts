@@ -2584,6 +2584,8 @@ describe("updating a chart the live canvas will not redraw", () => {
     // No picture update was attempted on the original.
     expect(host.calls.updateChart.filter((c) => c.opts.pictureBase64)).toHaveLength(0);
     expect($("host-note").textContent).toMatch(/original was kept/i);
+    // All three causes are named, so the note is true when the recheck got no answer at all (a deadline now).
+    expect($("host-note").textContent).toMatch(/would not remove it, did not answer in time, or someone changed it/);
   });
 
   it("gives up on a canvas that never answers instead of hanging the pane", async () => {
