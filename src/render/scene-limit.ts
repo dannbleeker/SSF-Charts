@@ -107,7 +107,8 @@ export const PREBUILD_SLACK: Record<ChartKind, number> = {
  * the render imports core already and no build site runs before this module has loaded.
  */
 export const PREBUILD_ESTIMATE: NodeEstimator = (config) =>
-  estimateNodeCount(config) / (PREBUILD_SLACK[config?.kind] ?? 1);
+  estimateNodeCount(config) /
+  (Object.prototype.hasOwnProperty.call(PREBUILD_SLACK, config?.kind) ? PREBUILD_SLACK[config.kind] : 1);
 
 /** An estimator that answers 0 and so refuses nothing: what a test passes to see the build run unasked. */
 export const PLACEHOLDER_ESTIMATE: NodeEstimator = () => 0;

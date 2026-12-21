@@ -1,4 +1,5 @@
 import { DEFAULT_SIZE } from "../core/chart";
+import { isChartKind } from "../core/samples";
 import { buildPaneScene } from "./guarded-build";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
@@ -70,6 +71,12 @@ export function refusedShape(parsed: unknown, one: unknown, fromLink = false): b
         : 'That is valid JSON, but not a chart: every entry of "series" must be an object with a list of values.',
       "err",
     );
+    return true;
+  }
+  // A kind the engine does not know is drawn as a default column chart (`buildChart`'s `layoutColumns`), so storing it
+  // would put a type in the tag that is not what the slide shows. A config with no kind at all is left to the pane.
+  if (one.kind !== undefined && !isChartKind(one.kind)) {
+    noteUntilEdit('"{kind}" is not a chart type SSF Charts knows.', "err", { kind: String(one.kind).slice(0, 40) });
     return true;
   }
   return false;

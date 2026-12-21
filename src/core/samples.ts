@@ -287,6 +287,11 @@ export function sampleConfig(kind: ChartKind): ChartConfig {
   return { kind: known ? kind : "stacked", ...DEFAULT_SIZE, ...(known ? SAMPLES[kind]!() : stackedSample()) };
 }
 
+/** Whether `kind` is a chart type the engine draws as itself (an own entry of `CHART_KINDS`; `"constructor"` and `"notakind"` are not). */
+export function isChartKind(kind: unknown): kind is ChartKind {
+  return typeof kind === "string" && CHART_KINDS.some((k) => k.kind === kind);
+}
+
 export const CHART_KINDS: { kind: ChartKind; label: string }[] = [
   { kind: "stacked", label: "Stacked" },
   { kind: "clustered", label: "Clustered" },

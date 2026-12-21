@@ -757,7 +757,10 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   on the hosted gallery — the config rides in the link's `#c=` hash (never a
   server log). Good for support or sharing a config without a file. A link that
   does not hold a chart (no `data` with categories and series) is refused with a
-  note that says so, and the pane is left as it was.
+  note that says so, and the pane is left as it was. So is a config, from a link, the JSON box or a
+  template, whose `kind` is not one of the chart types ("`notakind`" is not a chart type SSF Charts
+  knows): the engine would draw it as a plain column chart, so it is not stored as that kind. A config
+  with no `kind` is still accepted.
   A `style` inside the chart a link (or the JSON box, or a saved template) carries is read like a style stored in your
   browser (see Export style / Import style): repaired, with no note, and cut to 64 palette colours.
 - **Small multiples** (`multiples: {columns?}`, JSON): splits a multi-series

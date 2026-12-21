@@ -199,7 +199,8 @@ export function estimateNodeCount(config: ChartConfig): number {
   const seriesList = Array.isArray(data?.series) ? data.series : [];
   const C = Math.min(categories, MAX_CATEGORIES);
   const S = Math.min(seriesList.length, MAX_SERIES);
-  const kind = config.kind in PER_CELL ? config.kind : "stacked";
+  // Own keys only: `"constructor" in PER_CELL` is true, and its cost per cell is not a number.
+  const kind = Object.prototype.hasOwnProperty.call(PER_CELL, config.kind) ? config.kind : "stacked";
   if (kind === "boxplot" && Array.isArray(data?.categories))
     return boxplotNodes(config, C, S, seriesList) + listEntryNodes(config) + (config.multiples ? S * 600 : 0);
   const cells = PER_FILLED_CELL.has(kind) ? filledCells(seriesList.slice(0, S), C) : C * S;
