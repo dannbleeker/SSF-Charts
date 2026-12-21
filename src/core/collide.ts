@@ -599,6 +599,18 @@ function overlapArea(a: Box, others: Box[]): number {
 }
 
 /**
+ * HOW MANY SETTLED BOXES MAY SHARE A LABEL'S CELLS BEFORE `climbIntoGap` STOPS LOOKING FOR A GAP.
+ *
+ * The search tries a spot beside every one of them and tests each spot against the same neighbourhood, so a
+ * label's work is the square of its neighbours and the pass over a crowd of them the cube: a 4096 x 16 line
+ * chart whose values were +-1e300 piled tens of thousands of labels on one spot and took 274 s, where the same
+ * chart with values that fit takes a second or two. A real chart puts a handful of labels in a neighbourhood;
+ * a label with more than this around it has no gap to find, and the search says so, which is the answer it
+ * already gives when none is clear.
+ */
+const MAX_GAP_NEIGHBOURS = 64;
+
+/**
  * A free spot ABOVE a label's starting point that the fixed climb stepped over.
  *
  * The climb moves 0.55 em at a time, which is blind to a gap narrower than a
@@ -619,10 +631,12 @@ function climbIntoGap(node: TextNode, startY: number, reach: number, settled: Bo
   const lift = home.y - node.y;
   const query = { x: home.x, y: Math.max(0, home.y - reach - home.h), w: home.w, h: reach + home.h * 2 };
   const near: Box[] = [];
-  settled.some(query, (s) => {
+  const crowded = settled.some(query, (s) => {
     near.push(s);
-    return false;
+    return near.length > MAX_GAP_NEIGHBOURS;
   });
+  // Past the bound the label has piled onto a spot with no gap worth searching for: the same answer as finding none.
+  if (crowded) return false;
   const tops = [0, ...near.flatMap((o) => [o.y - home.h - AIR, o.y + o.h + AIR])]
     .filter((t) => t >= 0 && t <= home.y && home.y - t <= reach)
     .sort((a, b) => b - a);

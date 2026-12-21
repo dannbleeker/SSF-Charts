@@ -25,13 +25,16 @@ import { mayBeRemovedByEndPass, type EndPassContext } from "./end-pass";
  * number, so a stopped build's count is at most 1,200 over `max` as before. The nodes held can be more
  * (every one the end may remove is kept until the build stops); only the count is bounded.
  *
+ * A build that holds more than `RAW_CEILING_FACTOR` times `max` is stopped whatever the ledger says is removable
+ * (see below); its `count` is then the nodes held.
+ *
  * No budget is installed unless a caller asks, so `buildChart` behaves as it always did. The state is
  * module-level because the build is synchronous: it is set and restored around one call and nothing
  * else runs in between.
  */
 export class NodeBudgetExceeded extends Error {
   constructor(
-    /** How many nodes the build held, not counting those its end may remove, when it was stopped. */
+    /** How many nodes the build held, not counting those its end may remove (all of them, past the ceiling), when it was stopped. */
     readonly count: number,
     /** The bound it was stopped at. */
     readonly max: number,
@@ -40,6 +43,25 @@ export class NodeBudgetExceeded extends Error {
     this.name = "NodeBudgetExceeded";
   }
 }
+
+/**
+ * HOW MANY TIMES THE BOUND THE NODES A BUILD HOLDS MAY REACH, whatever the ledger says is removable.
+ *
+ * The ledger takes off every node the end of `buildChart` MAY remove, and a node whose coordinates are not finite
+ * is one of them (`finiteNodes`), so a grid of +-1e300 values has all of its marks "removable" and the check
+ * above never stops it: a 4096 x 16 line chart held 200,691 nodes (1.53 times the bound) and the passes after
+ * it took minutes. The ledger is a SUPERSET of what is removed, so it can only be trusted for what it keeps, not
+ * for how much it lets pile up. This ceiling is the other half: a build holding more than this many nodes is
+ * stopped without asking the ledger.
+ *
+ * It must never stop a build whose scene fits, so it is set past anything a scene that fits has been built
+ * from. What a build may hold beyond what it returns is the text its end passes cut (a name a narrow plot
+ * clipped to "", a label under the floor, ...), and the most that has been measured is 2.31 times what was
+ * returned (a line chart at width 1 with every label on, `node-budget-raw-ceiling.test.ts`: raw 1,401 held for a
+ * scene of 606; 2.0 would have refused it). 4 leaves the next-worst family almost twice that again. A scene
+ * that fits is under 1 times the bound, so a build that fits holds at most 4 times it at its peak.
+ */
+const RAW_CEILING_FACTOR = 4;
 
 /** What the check has learned about the arrays a build is filling. */
 interface Ledger {
@@ -138,6 +160,7 @@ export function checkNodeBudget(count: number, nodes?: readonly SceneNode[]): vo
   if (nodes && !ledger.seen.has(nodes)) ledger.seen.set(nodes, 0);
   const held = carried + count;
   if (held <= budget) return;
+  if (held > budget * RAW_CEILING_FACTOR) throw new NodeBudgetExceeded(held, budget);
   const kept = held - removableSoFar();
   if (kept > budget) throw new NodeBudgetExceeded(kept, budget);
 }

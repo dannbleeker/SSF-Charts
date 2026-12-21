@@ -652,7 +652,19 @@ we did not write can carry any tag. The guards, in the order they act
   were stopped at 131,083 and 131,074. A layout hands `checkNodeBudget` the array it is filling with
   its count, the nodes in it the end may remove are set aside (the question is asked once per node, by
   the functions the end uses), and the build stops only when what is certain to stay already passes the
-  bound. A check is O(1) until the raw count passes the bound. The line chart's slope, bump and
+  bound. A check is O(1) until the raw count passes the bound. **The ledger has a ceiling.** What the end may remove is a superset of what it removes (a node with a
+  coordinate that is not finite is one), so a grid of +-1e300 values has every node "removable" and the
+  ledger alone never stops it: a 4096 x 16 line chart with segment labels and a difference held 200,691
+  nodes (1.53 times the bound) and its collision pass ran 274 s. A build that holds more than 4 times the
+  bound (`RAW_CEILING_FACTOR`) is therefore stopped whatever the ledger says, and the count it reports is
+  the nodes held, not the ones certain to stay. It is 4 because 2 would refuse scenes that fit: a line chart
+  at width 1 with every label on holds 2.31 times what it returns (raw 1,401 for 606; the most found over
+  every instrumented kind, widths 1 to 48, fonts 6 to 48, moved labels and small multiples), and more than
+  twice the bound at a size whose scene fits (`test/node-budget-raw-ceiling.test.ts`). The collision pass is
+  bounded on its own: `climbIntoGap` gives up on a label that has more than 64 settled boxes in its cells,
+  which is the answer it gives when no gap is clear (the fullest neighbourhood in the snapshot, showcase,
+  collision and line suites holds 13), so the pass is linear in a pile of labels and the same chart takes
+  4 s (`test/collide-gap-search-is-bounded-per-label.test.ts` counts the queries). The line chart's slope, bump and
   sparkline variants are instrumented too (they were not: line + slope 1490 x 64 completed with 190,858
   nodes, area + sparkline 285,889). **Small multiples are counted across panels**: `buildMultiples`
   builds each panel with `withNodesHeld` (the nodes the panels before it will leave, after the canvas
@@ -667,7 +679,7 @@ we did not write can carry any tag. The guards, in the order they act
   one box of 256 observations (262) or one line, radar or heat-map cell (5 at most), because every loop
   checks per iteration, not per series or row. The nodes held can be more than the count the stop reports
   (the ones the end may remove are kept until the build stops), and a stopped build's count is the nodes
-  certain to stay. That was not true before round 38: a line series was checked once, so one 4096-category series
+  certain to stay (or, past the ceiling, the nodes held). That was not true before round 38: a line series was checked once, so one 4096-category series
   (a segment, a marker and a label a category) went 8,193 to 16,375 over, a heat-map row 8,200, an area
   series 3,500, a combo overlay line was not checked at all (128 lines over 559 categories built
   214,000 nodes first), and a radar was not instrumented (1.05 million nodes at the caps). The kinds
