@@ -9,10 +9,10 @@ This file is the same idea as `KNOWN_ISSUES` in `scripts/office-js-watch.mjs`.
 An entry says what was checked and what was decided, **including "no exposure"**,
 which records that somebody looked. An alert not listed here has not been read.
 
-**Open as of 2026-11-23** (read from `npm audit`; GitHub's alert API answers this
-session's token with 403): **0 findings**. The `image-size`, `qs`, `fast-uri` and
-`minimatch` entries further down are held by `overrides` in `package.json`, each
-with its `_why` key.
+**Open as of 2026-12-21** (read from `npm audit`; GitHub's alert API answers this
+session's token with 403): **0 findings**, after the vite and Stryker bumps below.
+The `image-size`, `qs`, `fast-uri` and `minimatch` entries further down are held by
+`overrides` in `package.json`, each with its `_why` key.
 
 Re-read it with:
 
@@ -70,6 +70,38 @@ level with the sheet": `Invalid regular expression: /\r\n|[\n\r\V\f\u0085\p{Zl}\
 The test passes under `vitest.mutation.config.ts` outside Stryker and the scoped
 run above passes, so it is something about instrumenting all 44 files at once.
 Measured 2026-11-23 on Node 22.23.5; not yet explained.
+
+## Cleared 2026-12-21: `vite` (critical) and `semver` under Stryker
+
+`npm audit` on `main` (`9b097ff`) reported 5 findings: 1 critical, 4 moderate.
+
+- **`vite`** 8.1.6 (GHSA-p4f5-76q4-ffq7, critical: a network-exposed dev server
+  permits remote code execution, `>=8.0.0 <8.1.7`). A direct devDependency, so
+  the range moved from `^8.1.6` to `^8.4.5`. Exposure was the dev server only
+  (`npm run dev`, the pane-shot and visual tooling); the built add-in is static
+  files and carries no vite code. The bump does not move the build output that
+  matters: the showcase deck generated from a fresh `build:lib` is byte-identical
+  under `ppt/` on vite 8.1.6 and 8.4.5.
+- **`semver`** (GHSA-rfgr-cjwv-66j6, moderate, ReDoS in range parsing: 6.3.1 and
+  7.7.4 / 7.8.5) under `@stryker-mutator/core`, `instrumenter` and
+  `vitest-runner` 9.6.1, the 6.x copies through Babel 7. Fixed by Stryker's major,
+  not by an override: `@stryker-mutator/core` and `@stryker-mutator/vitest-runner`
+  went to `^10.2.0`, whose instrumenter is on Babel 8 and declares
+  `semver ~7.8.0`, and `npm audit fix` (no `--force`) took the in-range copies to
+  7.8.6. No semver 6 is left in the tree.
+
+Stryker 10's only breaking change is dropping Node 20; every workflow here runs
+Node 22, so neither `stryker.config.json` nor `vitest.mutation.config.ts` needed a
+change. Measured rather than assumed, the way the weekly sweep runs it:
+`npx stryker run --dryRunOnly --mutate src/core/format.ts` on 10.2.0 reports
+`Instrumented 1 source file(s) with 1071 mutant(s)` and `Initial test run
+succeeded. Ran 3531 tests in 8 minutes and 49 seconds`. The "Unknown stryker
+config option `_comment_…`" warnings it prints are not new: 9.6.1's options
+validator has the same rule (only keys that END in `_comment` are skipped).
+
+Stryker 10.2.0 still declares `minimatch ~10.2.4` and still pulls
+`typed-rest-client` (and so `qs`) and `ajv` (and so `fast-uri`), so the
+`minimatch`, `qs` and `fast-uri` overrides stay. Development scope, never shipped.
 
 ## Held by overrides (the original triage, kept for the reasoning)
 
