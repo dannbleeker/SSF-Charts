@@ -54,11 +54,33 @@ describe("a stored config the estimate admits but the scene exceeds is refused b
     expect(() => buildStoredScene(cfg, PLACEHOLDER_ESTIMATE)).toThrow(SceneTooLargeError);
   });
 
-  it("the same grids with +-1e300 values are refused alike", () => {
-    for (const [kind, C, S] of ADMITTED_THEN_REFUSED.slice(0, 4)) {
-      const cfg = grid(kind, C, S, (i, k) => ((i + k) % 2 ? 1e300 : -1e300));
-      expect(() => buildStoredScene(cfg), kind).toThrow(SceneTooLargeError);
-    }
+  // +-1e300 values make every label a 300-digit number, so a full-size grid costs ~5 s to build. Four of them
+  // in one test timed out at 20 s on a loaded host. The property is that the budget stops such a build at
+  // its bound, whatever the labels cost, so it is proved on grids a tenth of the size under a smaller
+  // bound (what is counted is the nodes held at the stop), and once through the door at full size.
+  const EXTREME = (i: number, k: number) => ((i + k) % 2 ? 1e300 : -1e300);
+  const SMALL_BOUND = 12_000;
+  for (const [kind, C, S] of ADMITTED_THEN_REFUSED.slice(0, 4))
+    it(`a ${kind} grid with +-1e300 values is stopped at a bound of ${SMALL_BOUND} nodes`, async () => {
+      // Absent before the budget existed; read here so that case is an assertion, not an import error.
+      const nb = await import("../src/core/node-budget").catch(() => null);
+      expect(nb, "there is no node budget to stop the build").not.toBeNull();
+      const { buildChart } = await import("../src/core/chart");
+      const cfg = grid(kind, Math.round(C / 10), S, EXTREME);
+      let stopped = -1;
+      try {
+        nb!.withNodeBudget(SMALL_BOUND, () => buildChart(cfg));
+      } catch (e) {
+        if (!(e instanceof nb!.NodeBudgetExceeded)) throw e;
+        stopped = e.count;
+      }
+      expect(stopped, "the build ran to the end").toBeGreaterThan(SMALL_BOUND);
+      expect(stopped).toBeLessThanOrEqual(SMALL_BOUND + 1200);
+    });
+
+  it("a full-size grid with +-1e300 values is refused alike", () => {
+    const cfg = grid("clustered", 2950, 64, EXTREME);
+    expect(() => buildStoredScene(cfg)).toThrow(SceneTooLargeError);
   });
 });
 
