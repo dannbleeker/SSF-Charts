@@ -10,7 +10,7 @@ import type { LayoutResult } from "./column";
 
 const M = 40;
 
-const quantile = (sorted: number[], p: number): number => {
+const quantile = (sorted: ArrayLike<number>, p: number): number => {
   /* v8 ignore next -- defensive: every caller guards samples.length >= 2 first */
   if (!sorted.length) return 0;
   const idx = p * (sorted.length - 1);
@@ -20,13 +20,66 @@ const quantile = (sorted: number[], p: number): number => {
 };
 
 /**
+ * How many bandwidths a kernel is followed before it is dropped. exp(-0.5 * 9^2)
+ * is 2.5e-18 of the peak, below what a double adds to a sum of order one.
+ */
+const KERNEL_REACH = 9;
+
+/**
+ * The un-normalised kernel sum, sum over samples of exp(-0.5 * ((y_k - s) / h)^2),
+ * at the M+1 evenly spaced grid points y_k = gLo + k * step. Exported for the
+ * parity test against `kernelSumsExact`.
+ *
+ * It used to evaluate that with one `Math.exp` per (grid point, observation) --
+ * 41 * n of them per category, 43 million at the 4096-category, 256-series cap,
+ * which held the thread for several seconds. A Gaussian sampled on an even grid
+ * needs only ONE exp per observation: consecutive values differ by a ratio a_k
+ * that itself shrinks by the constant q = exp(-step^2 / h^2) per step, so
+ *   g_(k+1) = g_k * a_k,   a_(k+1) = a_k * q
+ * are two multiplications. The result is the same sum, not an approximation of
+ * it: the error is double rounding (about 1e-15 over 41 steps) plus the dropped
+ * tail beyond KERNEL_REACH bandwidths. Starting each observation at its first
+ * point inside that reach also keeps g away from underflow, which would
+ * otherwise zero the recurrence for good.
+ */
+export function kernelSums(samples: number[], gLo: number, step: number, h: number): number[] {
+  const sums = new Array<number>(M + 1).fill(0);
+  const reach = KERNEL_REACH * h;
+  const q = Math.exp(-((step / h) ** 2));
+  for (const s of samples) {
+    const kLo = Math.max(0, Math.ceil((s - reach - gLo) / step));
+    const kHi = Math.min(M, Math.floor((s + reach - gLo) / step));
+    if (kLo > kHi) continue;
+    const z0 = gLo + step * kLo - s;
+    let g = Math.exp(-0.5 * (z0 / h) ** 2);
+    let a = Math.exp(-(step * (2 * z0 + step)) / (2 * h * h));
+    for (let k = kLo; k <= kHi; k++) {
+      sums[k] += g;
+      g *= a;
+      a *= q;
+    }
+  }
+  return sums;
+}
+
+/** The same sums by direct evaluation: the clipped-axis fallback and the parity oracle. */
+export function kernelSumsExact(samples: number[], gLo: number, step: number, h: number): number[] {
+  const sums = new Array<number>(M + 1).fill(0);
+  for (let k = 0; k <= M; k++) {
+    const y = gLo + step * k;
+    for (const s of samples) sums[k] += Math.exp(-0.5 * ((y - s) / h) ** 2);
+  }
+  return sums;
+}
+
+/**
  * The density curve of one category's observations on a fixed M+1 grid across
  * its own support (clamped to the axis), plus the tallest density for scaling.
  * `null` when the window collapses (see the guards below).
  */
 function kdeLevels(
   samples: number[],
-  sorted: number[],
+  sorted: ArrayLike<number>,
   vmin: number,
   vmax: number,
 ): { levels: { y: number; d: number }[]; maxD: number } | null {
@@ -53,14 +106,17 @@ function kdeLevels(
   const gHi = Math.min(vmax, hi + h);
   /* v8 ignore next -- unreachable: valueScale guarantees vmax > vmin and h > 0, so the window never collapses */
   if (!(gHi > gLo)) return null;
+  const step = (gHi - gLo) / M;
+  let sums = kernelSums(samples, gLo, step, h);
+  // Only reachable when every observation lies more than KERNEL_REACH bandwidths
+  // outside the axis window (a pinned axis that clips the whole category): the
+  // truncated sums are all zero where the exact ones were merely tiny.
+  if (!sums.some((v) => v > 0)) sums = kernelSumsExact(samples, gLo, step, h);
   const levels: { y: number; d: number }[] = [];
   let maxD = 0;
   for (let k = 0; k <= M; k++) {
-    const y = gLo + ((gHi - gLo) * k) / M;
-    let d = 0;
-    for (const s of samples) d += Math.exp(-0.5 * ((y - s) / h) ** 2);
-    d /= samples.length * h * Math.sqrt(2 * Math.PI);
-    levels.push({ y, d });
+    const d = sums[k] / (samples.length * h * Math.sqrt(2 * Math.PI));
+    levels.push({ y: gLo + step * k, d });
     if (d > maxD) maxD = d;
   }
   /* v8 ignore next -- unreachable: the loop always fills M+1 levels and a Gaussian KDE sum is > 0 */
@@ -114,7 +170,7 @@ export function layoutViolin(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   data.categories.forEach((_, c) => {
     const samples = samplesOf(c);
     if (samples.length < 2) return;
-    const sorted = samples.slice().sort((a, b) => a - b);
+    const sorted = Float64Array.from(samples).sort();
     const kde = kdeLevels(samples, sorted, vmin, vmax);
     if (!kde) return;
     const { levels, maxD } = kde;
