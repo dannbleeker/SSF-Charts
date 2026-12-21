@@ -405,6 +405,12 @@ we did not write can carry any tag. The guards, in the order they act
   draw nonce): with charts A and B and A deleted by a co-author, a failed first sync of A's update used to take B for A,
   replace the slide with one holding only A, destroy B and resurrect A (`slideHoldsOnlyChart`,
   `test/slide-swap-needs-the-target.test.ts`).
+- **An update asks for the draw tag value only of a target that holds a nonce** (`resolveChartsToUpdate`,
+  `test/update-skips-the-draw-value-of-a-target-without-a-nonce.test.ts`). A target without one is a chart whose scan
+  refused an over-long value, and asking for it again re-transferred a hostile value on every update, auto-update and Same
+  Scale. Residual: a target WITH a nonce is read once per target (and once per swap gate), and a shape that took its id may
+  hold a long value there; a tag value has no length-first form to ask for, so that read is bounded by the target count,
+  not capped.
 - **Shape names are loaded for every shape of a slide, with no byte budget (residual).** The claims listing and the
   slide re-read ask for `items/name` of every shape, and there is no key-only form to ask first (a name has no key). The
   claims listing needs names for placeholders alone, but a name asked of a placeholder one by one is a call addressed to

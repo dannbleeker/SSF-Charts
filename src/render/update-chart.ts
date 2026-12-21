@@ -871,9 +871,15 @@ async function resolveChartsToUpdate(
     try {
       wasConfig = old.tags.getItemOrNullObject(CHART_TAG);
       wasConfig.load("value");
-      // The anchor's draw nonce, for `ownAnchors` (a short tag, in this same sync).
-      wasDraw = old.tags.getItemOrNullObject(CHART_DRAW_TAG);
-      wasDraw.load("value");
+      // The anchor's draw nonce, for `ownAnchors`, asked only where the target REMEMBERS one: that is the only case the
+      // judge and `queueReads` use it for. A target without a nonce is one whose scan refused an over-long value
+      // (`nonceField`), and asking here would re-transfer that very value on every update. A target WITH a nonce costs one
+      // read per target, bounded by the target count; a shape that took its id may hold a long value, and a tag value has
+      // no length-first form to ask for, so that read is accepted rather than capped.
+      if (it.target.nonce) {
+        wasDraw = old.tags.getItemOrNullObject(CHART_DRAW_TAG);
+        wasDraw.load("value");
+      }
       // The KEY only: its text is asked for later, in batches under a budget (`readSceneTags`).
       wasScene = sceneKeyOf(old, sceneTexts++ < SCENE_FIRST_BATCH);
     } catch {
