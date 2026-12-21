@@ -99,7 +99,7 @@ describe("a chart the settle repaired is proved by a nonce", () => {
       faults.refuseTagWrites = 0;
       expect(got.lost, "the settle repaired the config tag").toBeUndefined();
       const held = slide.created.find((s) => s.id === got.shapeId)?.tagStore.get(CHART_DRAW_TAG);
-      expect(held, "the settled anchor holds a draw tag").toMatch(HEX);
+      expect(held ?? "none", "the settled anchor holds a draw tag").toMatch(HEX);
       expect(got.nonce, "the target names the nonce the settle wrote").toBe(held);
     }, 60000);
 
@@ -117,7 +117,7 @@ describe("a chart the settle repaired is proved by a nonce", () => {
       faults.refuseTagWrites = 0;
       expect(t?.lost, "the settle repaired the config tag").toBeUndefined();
       const held = slide.created.find((s) => s.id === t?.shapeId)?.tagStore.get(CHART_DRAW_TAG);
-      expect(held).toMatch(HEX);
+      expect(held ?? "none", "the settled anchor holds a draw tag").toMatch(HEX);
       expect(t?.nonce).toBe(held);
     }, 60000);
 
