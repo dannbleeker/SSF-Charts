@@ -65,7 +65,11 @@ jobs:
           name: ssf-charts-skill
           path: skill-dist/ssf-charts.zip
       # The committed showcase deck must match a fresh build — regenerate and
-      # compare slide XMLs (deterministic; docProps timestamps excluded).
+      # compare every part under ppt/ (docProps and the zip's entry times carry
+      # the build time, so they are left out). Pictures under ppt/media/ are
+      # rasterised and differ between machines (measured on this runner,
+      # 2026-12-21), so for those only the set of names is compared. Comparing
+      # only the slide XMLs let all 123 tag parts go stale unnoticed.
       - name: Showcase deck is current
         run: |
           cp examples/showcase.pptx /tmp/committed.pptx
@@ -74,9 +78,12 @@ jobs:
           import sys, zipfile
           a = zipfile.ZipFile('/tmp/committed.pptx')
           b = zipfile.ZipFile('examples/showcase.pptx')
-          slides_a = sorted(n for n in a.namelist() if n.startswith('ppt/slides/slide'))
-          slides_b = sorted(n for n in b.namelist() if n.startswith('ppt/slides/slide'))
-          if slides_a != slides_b or any(a.read(n) != b.read(n) for n in slides_a):
+          slides_a = sorted(n for n in a.namelist() if n.startswith('ppt/'))
+          slides_b = sorted(n for n in b.namelist() if n.startswith('ppt/'))
+          raster = lambda n: n.startswith('ppt/media/')
+          differ = sorted(set(slides_a) ^ set(slides_b)) + [n for n in slides_a if n in slides_b and not raster(n) and a.read(n) != b.read(n)]
+          if differ:
+              print("parts that differ:", ", ".join(differ[:20]), f"({len(differ)} in all)")
               sys.exit("examples/showcase.pptx is stale — run `npm run showcase` and commit the result")
           print("showcase deck is current")
           EOF
