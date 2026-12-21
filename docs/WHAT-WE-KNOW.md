@@ -415,7 +415,7 @@ we did not write can carry any tag. The guards, in the order they act
   draw nonce, or, for a target with none, no draw tag at all): with charts A and B and A deleted by a co-author, a failed first sync of A's update used to take B for A,
   replace the slide with one holding only A, destroy B and resurrect A (`slideHoldsOnlyChart`,
   `test/slide-swap-needs-the-target.test.ts`). The nonce is read off the listing's own item (`slideShapeList` with
-  `withLoneDraw`, a second sync only for a lone `PowerChart`: the nonce's value for a target that holds one, only the draw tag's key for one that does not), never by id: the web host
+  `withLoneDraw`, a second sync only for a lone `PowerChart` whose id IS the target's (`onlyIfId`, taken from the same listing; another id answers no with no draw read, so a co-author's lone chart with a huge draw value costs no transfer, not one per gate and recheck): the nonce's value for a target that holds one, only the draw tag's key for one that does not), never by id: the web host
   refuses a by-id lookup, and the gate used to answer no there, so the rebuild rung was dead on the host it exists for
   (`test/slide-swap-gate-reads-no-shape-by-id.test.ts`). **The swap looks again before it deletes the old slide**
   (`replaceSlideWithDeck`, `test/slide-swap-rechecks-before-deleting.test.ts`): the gate is asked before the deck is built,

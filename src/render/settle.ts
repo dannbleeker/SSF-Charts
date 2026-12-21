@@ -812,6 +812,13 @@ export async function settleUntaggedCharts(
   return settled;
 }
 
+/**
+ * HARNESS / DEMO ONLY. Groups and tags the slide's loose shapes by SLIDE INDEX with no proof that they are this chart's
+ * (no anchor id, no draw nonce, no ownership check): on a deck a co-author is editing it would group and tag their shapes
+ * as ours. It is reachable only through `reconcileDeck` / `applyReconcilePlan` (deck-reconcile.ts), which `demo-deck.ts`
+ * and `harness-ui.ts` drive on a deck the harness built itself. Never call it from a user-facing path (insert, update,
+ * Explode, Same Scale, the pane); `test/rescue-group-and-tag-is-harness-only.test.ts` fails if another module imports it.
+ */
 export async function rescueGroupAndTag(
   slideIndex: number,
   tagData: string | undefined,

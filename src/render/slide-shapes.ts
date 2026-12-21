@@ -160,11 +160,15 @@ export interface ListedShape {
  * `withLoneDraw` also reads the draw tag of the slide's one shape when it is named `PowerChart` (the swap gate asks it
  * to tell the target from another chart that took its id): one value read of one shape, taken from the collection's own
  * item, so a slide of many shapes is never asked and the transfer is bounded by one tag, per gate. `"key"` asks only
- * whether the tag is there (`noDraw`), for a target that remembers no nonce: nothing is transferred.
+ * whether the tag is there (`noDraw`), for a target that remembers no nonce: nothing is transferred. `onlyIfId` reads the
+ * tag only when the lone shape's id (from this same listing) equals it: the swap gate passes the target's id, because a
+ * lone chart under another id is not the target whatever its tag holds, and a co-author's chart with a huge draw value
+ * must not cost a value transfer (times three per refused swap: the gate and its two rechecks). No extra sync.
  */
 export async function slideShapeList(
   slideId: string,
   withLoneDraw: boolean | "key" = false,
+  onlyIfId?: string,
 ): Promise<ListedShape[] | null> {
   try {
     return await ppRun(async (context) => {
@@ -195,7 +199,12 @@ export async function slideShapeList(
         id: typeof s.id === "string" ? s.id : "",
         name: typeof s.name === "string" ? s.name : "",
       }));
-      if (withLoneDraw && listed.length === 1 && listed[0].name === GROUP_NAME) {
+      if (
+        withLoneDraw &&
+        listed.length === 1 &&
+        listed[0].name === GROUP_NAME &&
+        (onlyIfId === undefined || listed[0].id === onlyIfId)
+      ) {
         if (withLoneDraw === "key") listed[0].noDraw = await loneNoDrawOf(context, items[0]);
         else listed[0].draw = await loneDrawOf(context, items[0]);
       }
@@ -285,7 +294,7 @@ export async function slideShapeNames(slideId: string): Promise<string[] | null>
  * draw tag either, asked by key (a chart this build draws always has one: `anchor-proof.ts`). No target proven, no swap.
  */
 export async function slideHoldsOnlyChart(slideId: string, target: SwapTarget): Promise<boolean> {
-  const list = await slideShapeList(slideId, target.nonce ? true : "key");
+  const list = await slideShapeList(slideId, target.nonce ? true : "key", target.shapeId);
   if (!list) return false;
   const names = list.map((s) => s.name);
   if (names.length === 0) {
