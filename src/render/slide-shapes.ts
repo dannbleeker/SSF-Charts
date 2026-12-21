@@ -8,6 +8,7 @@ import { boundedRun } from "./host-deadline";
 import { BATCH_TIMEOUT_MS } from "./host-timing";
 import { supports } from "./host-support";
 import { shapesDrawnOn, slidesWithALostChart } from "./run-state";
+import { isStopRequested, untilStopped } from "./run-stop";
 import { CHART_DRAW_TAG, drawNonceOf, GROUP_NAME } from "./chart-tags";
 
 /**
@@ -317,8 +318,15 @@ export async function slideHoldsOnlyChart(slideId: string, target: SwapTarget): 
   // (deck-slides.ts), are bounded by `BATCH_TIMEOUT_MS` (the default of `boundedSync`), so this uses it: long enough for
   // a slow host, still finite, and a no (never a yes) when it passes. The recheck asks up to twice, so a wedged host
   // costs the swap at most twice this before both slides are kept.
-  const list = await slideShapeList(slideId, target.nonce ? true : "key", target.shapeId, BATCH_TIMEOUT_MS);
-  if (!list) return false;
+  // A STOP ENDS THE WAIT, AND IS A NO. The listing is bounded only by the batch budget (45 s on a wedged host, and the
+  // recheck asks up to twice), and nothing between the stall and the delete read the Stop flag. A pressed Stop is never
+  // a yes to deleting a slide.
+  if (isStopRequested()) return false;
+  const list = await untilStopped(
+    slideShapeList(slideId, target.nonce ? true : "key", target.shapeId, BATCH_TIMEOUT_MS),
+    null,
+  );
+  if (!list || isStopRequested()) return false;
   const names = list.map((s) => s.name);
   if (names.length === 0) {
     const drew = shapesDrawnOn(slideId);

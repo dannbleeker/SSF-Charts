@@ -12,6 +12,7 @@ import { deleteSlideById, masterCount, settledSlideCount, slideCount } from "./d
 import { withTimeoutOrVerify } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { slideHoldsOnlyChart, type SwapTarget } from "./slide-shapes";
+import { isStopRequested } from "./run-stop";
 
 /**
  * How long to leave the host alone after a structural change to the deck.
@@ -282,9 +283,15 @@ export async function replaceSlideWithDeck(slideId: string, base64: string, targ
   // once more before it is believed. Both slides stay and the caller says so ("duplicated"). The recheck costs the
   // gate's syncs again, on this path only; what lands between it and the delete is the window that remains
   // (docs/WHAT-WE-KNOW.md).
-  if (!(await slideHoldsOnlyChart(slideId, target)) && !(await slideHoldsOnlyChart(slideId, target))) {
+  // A Stop pressed since the gate (or during it) is a no as well: nothing is deleted after a Stop, and both slides stay.
+  if (
+    isStopRequested() ||
+    (!(await slideHoldsOnlyChart(slideId, target)) && !(await slideHoldsOnlyChart(slideId, target))) ||
+    isStopRequested()
+  ) {
     trace("insert", "slide swap kept the original: the slide no longer holds only the chart being replaced", {
       slideId,
+      stopped: isStopRequested(),
     });
     return "duplicated";
   }

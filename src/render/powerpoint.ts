@@ -133,7 +133,7 @@ export {
   deleteSlideById,
   deleteTrailingSlides,
 } from "./deck-slides";
-export { requestStop, resetStop, isStopRequested, isStopped } from "./run-stop";
+export { requestStop, resetStop, isStopRequested, isStopped, asStopped } from "./run-stop";
 export {
   deckIdForSelectedSlide,
   loadChartFromSelection,

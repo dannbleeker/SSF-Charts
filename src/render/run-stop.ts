@@ -20,10 +20,14 @@ const STOPPED_KEY = "__powerchartStopped";
  */
 let stopRequested = false;
 
+/** Waits that end the moment a Stop is requested (`untilStopped`). */
+const stopWaiters = new Set<() => void>();
+
 /** Ask the render in flight to stop at its next batch boundary. */
 export function requestStop(): void {
   stopRequested = true;
   trace("pane", "stop requested", {});
+  for (const wake of [...stopWaiters]) wake();
 }
 
 /** Clear any pending stop. Called at the start of every guarded pane action. */
@@ -46,6 +50,34 @@ function stopped(): Error {
   const e = new Error("Stopped.") as Error & Record<string, unknown>;
   e[STOPPED_KEY] = true;
   return e;
+}
+
+/**
+ * `work`, or `whenStopped` the moment a Stop is requested (at once when one already is). For a wait that has no
+ * batch boundary of its own, a host read bounded only by its deadline (45 s on a wedged host): the read keeps running
+ * unanswered, which is all a host read can do, but the caller is no longer held by it.
+ */
+export function untilStopped<T>(work: Promise<T>, whenStopped: T): Promise<T> {
+  if (stopRequested) return Promise.resolve(whenStopped);
+  let wake: () => void = () => {};
+  const stop = new Promise<T>((resolve) => {
+    wake = () => resolve(whenStopped);
+    stopWaiters.add(wake);
+  });
+  return Promise.race([work, stop]).finally(() => stopWaiters.delete(wake));
+}
+
+/** `err` marked as the user's own stop, whatever else it carries (a wreckage, what a sweep left); a fresh stop when it cannot be marked. */
+export function asStopped(err: unknown): Error {
+  if (err && typeof err === "object") {
+    try {
+      (err as Record<string, unknown>)[STOPPED_KEY] = true;
+      return err as Error;
+    } catch {
+      /* frozen error: a plain stop */
+    }
+  }
+  return stopped();
 }
 
 /** True when this error is the user's own stop, not a host failure. */

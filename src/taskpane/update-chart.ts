@@ -7,6 +7,8 @@ import {
   canInsertSlidesFromBase64,
   insertSceneIntoSlide,
   isStopped,
+  isStopRequested,
+  asStopped,
   OFFSCREEN_BATCH,
   replaceSlideWithDeck,
   slideHoldsOnlyChart,
@@ -113,7 +115,12 @@ async function updateChartResilient(
   // stall does, and leaving it there would make Stop destructive.
   if (isStopped(stall)) throw stall;
 
-  if (canInsertSlidesFromBase64() && opts.tagData && (await slideHoldsOnlyChart(target.slideId, target))) {
+  const swapOffered =
+    canInsertSlidesFromBase64() && !!opts.tagData && (await slideHoldsOnlyChart(target.slideId, target));
+  // A Stop pressed while the gate waited is not a "no" to try the next rung: the picture below is the one thing Stop
+  // says it does not want. The error keeps what the stall carried (its wreckage), so the note says what happened to the chart.
+  if (isStopRequested()) throw asStopped(stall);
+  if (swapOffered) {
     try {
       note("Rebuilding that slide…", "busy");
       const built = await buildDeckBase64([{ scene, title: "Chart", configJson: opts.tagData }], await slideSize());
