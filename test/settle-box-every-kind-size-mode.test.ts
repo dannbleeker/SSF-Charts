@@ -61,7 +61,13 @@ describe("a chart's own group or picture is taken by name, whatever the kind, si
               const extra = picture ? { pictureBase64: PNG } : {};
               await R.insertSceneIntoSlide(scene, { slideId: "s1", ...FRAME, ...extra } as never);
               const settled = await settleUntaggedCharts([
-                { key: "k", slideId: "s1", tagData: "CFG", box: drawnChartBox(FRAME, scene) },
+                {
+                  key: "k",
+                  slideId: "s1",
+                  tagData: "CFG",
+                  box: drawnChartBox(FRAME, scene),
+                  priorIds: new Set<string>(),
+                },
               ]);
               if (!settled.has("k"))
                 refused.push(`${titled ? "titled" : "untitled"} ${w}x${h} ${picture ? "picture" : "native"}`);

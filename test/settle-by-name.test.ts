@@ -29,7 +29,14 @@ describe("settle by name", () => {
     expect(group, "fixture: an untagged PowerChart group").toBeTruthy();
     expect(group!.tagStore.get("POWERCHART_CONFIG")).toBeUndefined();
     const settled = await settleUntaggedCharts([
-      { key: "k", slideId: "s1", tagData: "CFG", box: { left: 60, top: 90, width: scene.width, height: scene.height } },
+      {
+        key: "k",
+        slideId: "s1",
+        tagData: "CFG",
+        box: { left: 60, top: 90, width: scene.width, height: scene.height },
+        // The slide held nothing before the draw: the group is new.
+        priorIds: new Set<string>(),
+      },
     ]);
     expect([...settled]).toEqual(["k"]);
     expect(group!.tagStore.get("POWERCHART_CONFIG")).toBe("CFG");

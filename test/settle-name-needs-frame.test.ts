@@ -94,7 +94,8 @@ describe("the settle with no id", () => {
     const ours = slides[0].created.find((s) => !s.deleted && s.type === "group")!;
     expect(ours.tagStore.has("POWERCHART_CONFIG"), "precondition: an untagged group").toBe(false);
     const box = { left: 20, top: 20, width: scene.width, height: scene.height };
-    const settled = await settleUntaggedCharts([{ key: "k", slideId: "s1", tagData: "CFG", box }]);
+    // The slide was empty before the draw, so the group is new.
+    const settled = await settleUntaggedCharts([{ key: "k", slideId: "s1", tagData: "CFG", box, priorIds: new Set() }]);
     expect([...settled]).toEqual(["k"]);
     expect(ours.tagStore.get("POWERCHART_CONFIG")).toBe("CFG");
   });

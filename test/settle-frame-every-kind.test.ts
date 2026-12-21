@@ -47,7 +47,7 @@ describe("a chart's own group matches the box it was drawn at, for every kind", 
       expect(boxMatchesFrame(live, drawnChartBox(FRAME, scene)), "with the scene's ink box").toBe(true);
       // And the settle that carries it by name tags it.
       const settled = await settleUntaggedCharts([
-        { key: "k", slideId: "s1", tagData: "CFG", box: drawnChartBox(FRAME, scene) },
+        { key: "k", slideId: "s1", tagData: "CFG", box: drawnChartBox(FRAME, scene), priorIds: new Set<string>() },
       ]);
       expect([...settled]).toEqual(["k"]);
     });
