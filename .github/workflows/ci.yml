@@ -78,7 +78,9 @@ jobs:
           b = zipfile.ZipFile('examples/showcase.pptx')
           slides_a = sorted(n for n in a.namelist() if n.startswith('ppt/'))
           slides_b = sorted(n for n in b.namelist() if n.startswith('ppt/'))
-          if slides_a != slides_b or any(a.read(n) != b.read(n) for n in slides_a):
+          differ = sorted(set(slides_a) ^ set(slides_b)) + [n for n in slides_a if n in slides_b and a.read(n) != b.read(n)]
+          if differ:
+              print("parts that differ:", ", ".join(differ[:20]), f"({len(differ)} in all)")
               sys.exit("examples/showcase.pptx is stale — run `npm run showcase` and commit the result")
           print("showcase deck is current")
           EOF
