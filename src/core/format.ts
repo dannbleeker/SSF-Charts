@@ -22,13 +22,25 @@ const safeDecimals = (d: number): number => (Number.isFinite(d) ? Math.min(100, 
  * `grouping` is part of the key and `useGrouping` is passed ONLY when it is off:
  * the default option is locale-dependent (es-ES and pl-PL do not group four-digit
  * numbers at all), so spelling out `true` would change what those print.
+ *
+ * BOUNDED. The locale in the key is whatever the config says, verbatim, and a stored config is deck
+ * content: 5,000 distinct locales took 1.1 s and the map kept all of them. It now holds at most
+ * `MAX_NUMBER_FORMATTERS` entries, least recently used out first (a chart uses a handful, so nothing
+ * ordinary is ever evicted), and a key past `MAX_FORMATTER_KEY` characters, which no real BCP-47 tag
+ * reaches, is built and not kept at all.
  */
+const MAX_NUMBER_FORMATTERS = 64;
+const MAX_FORMATTER_KEY = 128;
 const NUMBER_FORMATTERS = new Map<string, Intl.NumberFormat>();
 function numberFormatter(locale: string, decimals: number, style?: "percent", grouping = true): Intl.NumberFormat {
   const tag = localeTag(locale);
   const key = `${tag} ${decimals} ${style ?? ""} ${grouping ? "" : "ungrouped"}`;
   let nf = NUMBER_FORMATTERS.get(key);
-  if (!nf) {
+  if (nf) {
+    // Most recently used goes last in a Map's order, so the first key is always the one to drop.
+    NUMBER_FORMATTERS.delete(key);
+    NUMBER_FORMATTERS.set(key, nf);
+  } else {
     const opts: Intl.NumberFormatOptions = {
       style,
       minimumFractionDigits: decimals,
@@ -43,7 +55,11 @@ function numberFormatter(locale: string, decimals: number, style?: "percent", gr
     } catch {
       nf = new Intl.NumberFormat("en-US", opts);
     }
-    NUMBER_FORMATTERS.set(key, nf);
+    if (key.length <= MAX_FORMATTER_KEY) {
+      if (NUMBER_FORMATTERS.size >= MAX_NUMBER_FORMATTERS)
+        NUMBER_FORMATTERS.delete(NUMBER_FORMATTERS.keys().next().value as string);
+      NUMBER_FORMATTERS.set(key, nf);
+    }
   }
   return nf;
 }
