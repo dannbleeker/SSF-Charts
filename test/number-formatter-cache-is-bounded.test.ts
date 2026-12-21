@@ -5,7 +5,7 @@ import { formatNumber } from "../src/core/format";
  * `NUMBER_FORMATTERS` kept every (locale, decimals, style, grouping) it was ever asked for, under a key that
  * held the locale string verbatim: 5,000 distinct locales in a stored config took 1.1 s and the map kept
  * them all. It is now a 64-entry least-recently-used cache, and a key too long to be a real tag goes in a second
- * cache of eight. (It was not kept at all, and a valid 193-character locale then built a formatter per label:
+ * cache of eight, and past 1,024 characters only the last such tag is kept. (It was not kept at all, and a valid 193-character locale then built a formatter per label:
  * 20,000 labels took 6.2 s against 1.1 s.) What is observable is when `Intl.NumberFormat` is constructed, so that is
  * what is counted.
  */
@@ -67,11 +67,14 @@ describe("the number formatter cache", () => {
     expect(first).toBe("1.234,5");
   });
 
-  it("does not keep a key longer than any real tag", () => {
+  it("keeps only the last very long tag: repeated use builds once, a second tag drops the first", () => {
     const huge = "en-x-" + "a".repeat(5000);
+    const other = "en-x-" + "b".repeat(5000);
+    for (let k = 0; k < 2000; k++) fmt(huge);
+    expect(built.filter((l) => l === huge).length, "2,000 labels in one very long locale").toBe(1);
+    fmt(other);
     fmt(huge);
-    fmt(huge);
-    expect(built.filter((l) => l === huge).length).toBe(2);
+    expect(built.filter((l) => l === huge).length, "the slot holds one tag").toBe(2);
   });
 
   it("keeps a long but valid locale: 2,000 formats build the formatter once", () => {
