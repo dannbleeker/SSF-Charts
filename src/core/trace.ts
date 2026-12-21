@@ -63,7 +63,7 @@ const STEP_VALUE_CHARS = 140;
 export function formatTraceValue(v: unknown): string | undefined {
   if (v === undefined || v === "") return undefined;
   // A string is capped like an object: a megabyte of text in one step would fill the crash log's quota (localStorage).
-  if (typeof v === "string") return capStepValue(v);
+  if (typeof v === "string") return capStepString(v);
   if (v === null || typeof v !== "object") return String(v);
   // Objects and arrays, compactly. A circular payload is a caller's mistake
   // rather than a reason to lose the line, so it degrades to a shape.
@@ -74,6 +74,17 @@ export function formatTraceValue(v: unknown): string | undefined {
     text = Array.isArray(v) ? `[${v.length} items]` : "{…}";
   }
   return capStepValue(text);
+}
+
+/**
+ * A string capped to `STEP_VALUE_CHARS` keeps its first and its last words, with `…` between. A scenario's `detail` says what
+ * it was doing first and what the host did LAST ("... PowerPoint did not respond while drawing shapes 1-10 of 16"), and the
+ * known-host-bug signature `scripts/triage.mjs` looks for is that last part: a head-only cut lost the note on a crash log.
+ */
+function capStepString(text: string): string {
+  if (text.length <= STEP_VALUE_CHARS) return text;
+  const tail = Math.floor((STEP_VALUE_CHARS - 1) / 2);
+  return `${text.slice(0, STEP_VALUE_CHARS - 1 - tail)}…${text.slice(text.length - tail)}`;
 }
 
 function capStepValue(text: string): string {

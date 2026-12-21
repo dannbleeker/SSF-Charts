@@ -9,7 +9,8 @@ describe("a string value on a step line", () => {
   it("is capped, with an ellipsis marker, for a 1 MB string", () => {
     const out = formatTraceValue("x".repeat(1_000_000))!;
     expect(out.length).toBeLessThanOrEqual(140);
-    expect(out.endsWith("…")).toBe(true);
+    // Cut in the middle, not at the end: the last words of a string are where a host says what it did (see `test/trace-cap-keeps-the-triage-signature.test.ts`).
+    expect(out).toContain("…");
   });
 
   it("is kept whole when short, and capped on the line", () => {
