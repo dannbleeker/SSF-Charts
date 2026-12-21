@@ -24,7 +24,33 @@ import { remainsOf, sayChartRemoved, shapesLeftSentences, sweepWreckage } from "
 import { adoptKeptSize, dropTarget, paneStillHolds } from "./edit-target";
 import { t } from "./i18n";
 import { state } from "./pane-state";
-import { note } from "./status";
+import { markStopSaid, note } from "./status";
+
+/** The slide swap kept the original because the user pressed Stop (see `SwapOutcome`). */
+const STOPPED_SWAP_NOTE =
+  "Stopped before the original was removed — both slides are kept; delete the one you don't want.";
+
+/**
+ * The swap built the new slide and kept the original: both slides stay. Nothing here can safely pick one — deleting the
+ * wrong slide loses the user's notes, transitions or a co-author's content — so name it and let them.
+ *
+ * `stopped`: the Stop is what kept it, and the note says so, without the swap's other causes (PowerPoint refusing, no
+ * answer, a co-author's change) and without the guard's own Stop sentence after it (it is marked said).
+ * Otherwise the original was kept because PowerPoint would not remove it, did not answer in time, or it changed while
+ * the new one was built (the swap rechecks before it deletes).
+ */
+function sayOriginalKept(began: EditTarget, stopped: boolean): void {
+  dropTarget(began);
+  if (stopped) {
+    note(STOPPED_SWAP_NOTE, "err");
+    markStopSaid();
+    return;
+  }
+  note(
+    "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, did not answer in time, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.",
+    "err",
+  );
+}
 
 /**
  * Updating the chart the pane is bound to, in place on its slide — and what to do
@@ -60,6 +86,8 @@ async function updateChartResilient(
   next: EditTarget | null;
   swapped?: boolean;
   duplicated?: boolean;
+  /** The swap kept the original because the user pressed Stop: both slides stay, and the cause is the Stop. */
+  stopped?: boolean;
   picture?: boolean;
   /** The chart was re-drawn from scratch after a failed update destroyed it. */
   recovered?: boolean;
@@ -132,6 +160,7 @@ async function updateChartResilient(
       // shapes and once as a picture, and a message saying it went fine. Stop
       // and say what happened instead.
       if (swap === "duplicated") return { next: null, duplicated: true };
+      if (swap === "stopped") return { next: null, stopped: true };
     } catch (err) {
       console.warn("SSF Charts: slide swap failed — falling back to a picture", err);
     }
@@ -212,6 +241,7 @@ export async function updateChartOnSlide(
     next,
     swapped,
     duplicated,
+    stopped,
     picture,
     recovered,
     leftBehind,
@@ -251,15 +281,8 @@ export async function updateChartOnSlide(
   };
   // What the failed redraw's sweep could not clear goes with it (`updateChartResilient` kept it off the discarded error).
   const swept = remains ?? [];
-  if (duplicated) {
-    // Both slides stay: the rebuilt one, and the original: PowerPoint would not remove it, did not answer in time, or it changed while the new one
-    // was built (the swap rechecks before it deletes). Nothing here can safely pick one — deleting the wrong slide loses
-    // the user's notes, transitions or a co-author's content — so name it and let them.
-    dropTarget(began);
-    note(
-      "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, did not answer in time, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.",
-      "err",
-    );
+  if (stopped || duplicated) {
+    sayOriginalKept(began, !!stopped);
     return;
   }
   if (swapped) {

@@ -227,9 +227,11 @@ export async function insertSlidesFromPptx(
  * picture over the ORIGINAL chart while the new slide sat there holding the
  * same chart in native shapes. One stall, two charts, and a success message.
  * `duplicated` is that case named, so a caller can stop instead of making it
- * worse.
+ * worse. `stopped` is the same two slides when the user's Stop is what kept the
+ * original (nothing is deleted after a Stop): the cause is the user's, and the
+ * caller must not blame PowerPoint or a co-author for it.
  */
-export type SwapOutcome = "swapped" | "failed" | "duplicated";
+export type SwapOutcome = "swapped" | "failed" | "duplicated" | "stopped";
 
 export async function replaceSlideWithDeck(slideId: string, base64: string, target: SwapTarget): Promise<SwapOutcome> {
   const before = await slideCount();
@@ -284,14 +286,22 @@ export async function replaceSlideWithDeck(slideId: string, base64: string, targ
   // gate's syncs again, on this path only; what lands between it and the delete is the window that remains
   // (docs/WHAT-WE-KNOW.md).
   // A Stop pressed since the gate (or during it) is a no as well: nothing is deleted after a Stop, and both slides stay.
-  if (
-    isStopRequested() ||
-    (!(await slideHoldsOnlyChart(slideId, target)) && !(await slideHoldsOnlyChart(slideId, target))) ||
-    isStopRequested()
-  ) {
+  // `stopped` is that same no said truthfully: the original is kept because the user pressed Stop, not because the
+  // slide changed or the host failed, and the caller words it as the Stop it was.
+  if (isStopRequested()) {
+    trace("insert", "slide swap kept the original: Stop was pressed before the delete", { slideId });
+    return "stopped";
+  }
+  const holdsOnlyChart = (await slideHoldsOnlyChart(slideId, target)) || (await slideHoldsOnlyChart(slideId, target));
+  // A Stop pressed during the recheck ends its wait (and so reads as a no), or lands just after it said yes: either
+  // way the user's Stop is what is known, not a change to the slide.
+  if (isStopRequested()) {
+    trace("insert", "slide swap kept the original: Stop was pressed while the slide was rechecked", { slideId });
+    return "stopped";
+  }
+  if (!holdsOnlyChart) {
     trace("insert", "slide swap kept the original: the slide no longer holds only the chart being replaced", {
       slideId,
-      stopped: isStopRequested(),
     });
     return "duplicated";
   }

@@ -82,7 +82,7 @@ describe("a Stop at the slide-swap gate", () => {
     const out = replaceSlideWithDeck("s1", b64, { shapeId: "gone" });
     setTimeout(() => requestStop(), 1_500);
     const verdict = await Promise.race([out, new Promise((res) => setTimeout(() => res("HUNG"), 6_000))]);
-    expect(verdict).toBe("duplicated");
+    expect(verdict).toBe("stopped");
     expect(Date.now() - started, "the wait outlived the Stop").toBeLessThan(5_000);
     expect(slides.includes(slide), "the original slide was deleted after a Stop").toBe(true);
     expect(slides.length, "the new slide landed").toBe(2);
@@ -100,7 +100,7 @@ describe("a Stop at the slide-swap gate", () => {
       // the first run after the insert (run 2) and its settle is the recheck's listing: press Stop as it answers
       return ++runs >= 3 ? r.then((v) => (requestStop(), v)) : r;
     };
-    expect(await replaceSlideWithDeck("s1", b64, { shapeId: "gone" })).toBe("duplicated");
+    expect(await replaceSlideWithDeck("s1", b64, { shapeId: "gone" })).toBe("stopped");
     expect(slides.includes(slide), "the original slide was deleted after a Stop").toBe(true);
     expect(slides.length).toBe(2);
   }, 30000);
