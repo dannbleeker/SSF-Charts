@@ -18,6 +18,7 @@ import {
 } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
+import { checkNodeBudget } from "../node-budget";
 
 /**
  * How far the gradient legend's ink reaches below its own top, in font sizes:
@@ -334,6 +335,7 @@ function cellNodes(
   // other row label in this engine; at any font that already fits, nothing moves.
   const rowFs = bandFontSize(fs, ch, 1.15);
   rows.forEach((s, ri) => {
+    checkNodeBudget(nodes.length);
     if (rowFs > 0)
       nodes.push({
         kind: "text",

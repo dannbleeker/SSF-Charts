@@ -109,7 +109,9 @@ export function formatNumber(v: number, fmt: Partial<NumberFormat> = {}): string
   // non-Latin digits in others — no pattern match on the output survives all
   // three, and -0 leaked through in every locale that does any of them.
   const nf = numberFormatter(f.locale ?? "en-US", decimals, undefined, f.grouping !== false);
-  if (printsAsZero(nf, v)) v = 0;
+  // Only a value under 1 can print as zero: from 1 up every digit string differs from 0's, so the
+  // two extra formats are skipped there (for a value past 1e21 each is a 300-digit string, ~6 us).
+  if (abs < 1 && printsAsZero(nf, v)) v = 0;
   // `!== false`, not truthiness: a config is JSON, and only the documented `false`
   // takes the separator off. See `NumberFormat.grouping`.
   let s = nf.format(v);

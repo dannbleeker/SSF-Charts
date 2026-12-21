@@ -23,6 +23,7 @@ import {
 import { legendRow, namesWithoutMark, seriesLabelNodes, type LayoutResult } from "./column";
 import { columnHasData, columnPositiveTotal } from "./totals";
 import { segmentOrder } from "./segment-order";
+import { checkNodeBudget } from "../node-budget";
 
 /**
  * What a mekko segment prints: the pane's "Label content" menu applied to it, as it
@@ -496,6 +497,7 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   let pos = H ? frame.y : frame.x;
 
   for (let c = 0; c < n; c++) {
+    checkNodeBudget(nodes.length);
     const ext = (extents[c] / grand) * catLen;
     centers.push(pos + ext / 2);
     widths.push(ext);

@@ -39,6 +39,7 @@ import {
   type LineSeriesDraw,
 } from "./line-draw";
 import { separatePointLabels } from "./line-labels";
+import { checkNodeBudget } from "../node-budget";
 import { layoutSlope, periodHeaderNodes, valueRange } from "./line-slope";
 
 // The sampler lives in `line-draw.ts`, shared with the sideways layout; tests and other
@@ -229,6 +230,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     // Stacked areas drawn as per-category slabs (renderers have no polygon fill).
     const { bands, top } = areaBands(shape);
     data.series.forEach((s, si) => {
+      checkNodeBudget(nodes.length);
       const band = bands[si];
       // The stack's reach AFTER this series — the same sum the column layout
       // publishes, so a level arrow on an area chart reads like one on a stack.
@@ -706,6 +708,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (area) {
     const { bands, top } = areaBands(shape);
     data.series.forEach((s, si) => {
+      checkNodeBudget(nodes.length);
       if (s.values.some((v) => v != null))
         nodes.push(
           ...areaSlabNodes({ ...along, n, stepped: decor.stepped }, bands[si], seriesColor(style, si, s.color), si),

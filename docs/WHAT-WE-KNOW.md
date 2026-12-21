@@ -636,7 +636,15 @@ we did not write can carry any tag. The guards, in the order they act
   `buildChart`, at every site that builds one (`buildStoredScene`: frame-origin,
   in-place x3, explode, same-scale, guarded-build). The estimator has a real default, core's
   `estimateNodeCount` divided by the kind's `PREBUILD_SLACK`; a test may swap it
-  with `useNodeEstimator`, and an unlisted kind is not scaled.
+  with `useNodeEstimator`, and an unlisted kind is not scaled. The estimate is loose on purpose
+  (`PREBUILD_SLACK`), so a grid it admits can still pass `MAX_PART_IDS` once built, and building it
+  whole before `assertDrawable` refused it cost up to 22 s with +-1e300 values. `buildStoredScene`
+  therefore builds under `withNodeBudget(MAX_PART_IDS, ...)` (core, `node-budget.ts`): the layouts
+  that can grow past it (columns, waterfall, mekko, line and area, heat map, boxplot) call
+  `checkNodeBudget` with their node count once per category, row or box, and the build stops with the
+  same `SceneTooLargeError` at the bound plus one step (`test/node-budget.test.ts` counts the nodes held
+  at the stop: at most 8,200 over it). `assertDrawable` still counts the scene that does come back (a
+  radar's shapes, for one, are not its nodes), and a budget is never installed by `buildChart` itself.
 - **The shape has to say it is the chart's.** `isEngineName` accepts a closed
   list of shapes (`ENGINE_NAME_SHAPES`), not a stem plus anything, and never a
   slide placeholder (its type is read: this add-in draws and tags none). It is the

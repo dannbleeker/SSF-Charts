@@ -33,6 +33,7 @@ import {
 } from "./column-totals";
 import { varianceNodes } from "./column-variance";
 import { seriesLabelNodes, unmarkedAnchor } from "./column-names";
+import { checkNodeBudget } from "../node-budget";
 
 // The combo and the helpers other layouts import live in their own modules now;
 // everything that was exported from here still is.
@@ -641,6 +642,7 @@ function columnTotalNodes(d: ColumnDraw, band: ColumnBand, topQ: number): SceneN
  * records where the column tops out for the anchors.
  */
 function drawColumn(d: ColumnDraw, c: number): void {
+  checkNodeBudget(d.nodes.length);
   const { cfg, shape, frame } = d;
   const { H, pct, stacked, posTotals, denominators } = shape;
   const band = columnBand(d, c);

@@ -19,6 +19,7 @@ import {
   type ValueScale,
 } from "./frame";
 import { horizontalChrome, legendRow, type LayoutResult } from "./column";
+import { checkNodeBudget } from "../node-budget";
 
 /** The five-number-summary datasheet rows (think-cell's own boxplot recipe). */
 const SUMMARY_ROWS: [keyof FiveNum, RegExp][] = [
@@ -733,6 +734,7 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const cellColors = data.series.find((s) => s.colors)?.colors;
   grouped.forEach((groupBoxes, gi) =>
     groupBoxes.forEach((b, c) => {
+      checkNodeBudget(nodes.length);
       // Sub-slot offset: groups sit side by side within the category slot.
       const subW = nG > 1 ? (slotW * 0.7) / nG : boxW;
       const p = nG > 1 ? centers[c] - (slotW * 0.7) / 2 + subW * (gi + 0.5) : centers[c];

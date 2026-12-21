@@ -19,10 +19,17 @@
  * first, at six sites (`buildStoredScene`), so `assertBuildable` asks an
  * estimator about the config before any of them builds anything. The estimator
  * is core's `estimateNodeCount` scaled by `PREBUILD_SLACK`, the module default.
+ *
+ * The estimate is deliberately loose, so a grid it admits can still be past the bound once it is built,
+ * and building it whole (up to 22 s with +-1e300 values) before refusing it was the cost. The build
+ * itself therefore runs under a node budget of `MAX_PART_IDS` (core's `withNodeBudget`): a layout
+ * that has grown past it stops and the refusal is the same `SceneTooLargeError`, at about the bound's
+ * worth of work. `assertDrawable` still counts the scene that does come back.
  */
 import { buildChart } from "../core/chart";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { estimateNodeCount } from "../core/node-estimate";
+import { NodeBudgetExceeded, withNodeBudget } from "../core/node-budget";
 import type { ChartConfig, ChartKind } from "../core/types";
 import { MAX_PART_IDS } from "./chart-tags";
 
@@ -145,9 +152,16 @@ export function isBuildable(config: ChartConfig, estimate: NodeEstimator = estim
  * `buildChart` for a config read out of a deck, behind `assertBuildable`.
  *
  * Every site in the render layer that builds a scene from a STORED config goes through here, so the
- * estimator is asked once per site and nowhere is a stored config built unasked.
+ * estimator is asked once per site and nowhere is a stored config built unasked. A build that passes
+ * `MAX_PART_IDS` nodes on the way is stopped there (see the top of this file) and refused likewise.
  */
 export function buildStoredScene(config: ChartConfig, estimate: NodeEstimator = estimator): Scene {
   assertBuildable(config, estimate);
-  return buildChart(config);
+  try {
+    return withNodeBudget(MAX_PART_IDS, () => buildChart(config));
+  } catch (e) {
+    // A build stopped at the bound is the refusal `assertDrawable` would have made of its result.
+    if (e instanceof NodeBudgetExceeded) throw new SceneTooLargeError();
+    throw e;
+  }
 }

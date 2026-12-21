@@ -147,11 +147,12 @@ describe("a hostile config tag is refused before buildChart", () => {
     expect(() => limit.buildStoredScene(grid("line", 2048, 128))).toThrow(limit.SceneTooLargeError);
     expect(built).toEqual([]);
   });
-  it("a size inside the estimate's slack is built and left to the exact check (the documented trade)", () => {
-    // 1024 x 64 lines draw 196,608 nodes: over the bound, under 6x the bound once estimated. Built, then refused.
-    const scene = limit.buildStoredScene(grid("line", 1024, 64));
+  it("a size inside the estimate's slack is started, then stopped at the bound and refused", () => {
+    // 1024 x 64 lines draw 196,608 nodes: over the bound, under 6x the bound once estimated, so the estimate
+    // admits it. The build runs under a node budget, so it is stopped on the way past the bound with the same
+    // refusal `assertDrawable` would have made of the finished scene (test/build-stops-at-the-node-bound.test.ts).
+    expect(() => limit.buildStoredScene(grid("line", 1024, 64))).toThrow(limit.SceneTooLargeError);
     expect(built).toHaveLength(1);
-    expect(() => limit.assertDrawable(scene)).toThrow(limit.SceneTooLargeError);
   });
   it("a realistic chart still builds through the same door", () => {
     expect(limit.buildStoredScene(grid("line", 1000, 20)).nodes.length).toBeGreaterThan(1000);

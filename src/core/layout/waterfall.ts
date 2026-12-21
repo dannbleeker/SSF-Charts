@@ -19,6 +19,7 @@ import {
 } from "./frame";
 import { horizontalChrome, sidewaysBaselineNode } from "./column-chrome";
 import type { LayoutResult } from "./column";
+import { checkNodeBudget } from "../node-budget";
 
 /**
  * think-cell style waterfall: deltas build a running total; categories marked
@@ -506,6 +507,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   const columnTop: number[] = [];
   const drawStart = nodes.length;
   bars.forEach((b, c) => {
+    checkNodeBudget(nodes.length);
     const topQ = drawBar(draw, b, c);
     columnTop.push(b.segs.length ? (H ? frame.x + topQ : frame.y + frame.h - topQ) : y0);
     nodes.push(...levelRules(draw, b, c, chain));

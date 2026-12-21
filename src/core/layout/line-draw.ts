@@ -13,6 +13,7 @@ import { resolveFormat } from "../format";
 import { maxOf, minOf } from "../agg";
 import { lerpColor } from "../color";
 import { seriesColor } from "../style";
+import { checkNodeBudget } from "../node-budget";
 import { markInFrame, type Frame } from "./frame";
 import { columnHasData } from "./totals";
 import { segmentOrder } from "./segment-order";
@@ -563,6 +564,7 @@ export const smoothSteps = (points: number): number =>
  */
 export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
   const { cfg, style, decor, nodes, sideways, n } = d;
+  checkNodeBudget(nodes.length);
   const fc = decor.forecastFrom;
   const color = seriesColor(style, si, s.color);
   // Smooth (Catmull-Rom) curves, sampled to a dense polyline. Ignored when
