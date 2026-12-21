@@ -85,6 +85,14 @@ export interface EditTarget {
    */
   partIds?: string[];
   /**
+   * The DRAW NONCE the chart's anchor held when this target was read or written (`CHART_DRAW_TAG`): new for every
+   * anchor, so it tells a shape that still IS this chart's anchor from another real chart that took the id after
+   * the anchor was deleted (a paste, a Ctrl+D copy). `ownAnchors` requires the shape's own to equal it. Absent on
+   * a chart whose nonce was never written or read (an older build, a refused write): the proof is then the config
+   * tag's presence alone, as before.
+   */
+  nonce?: string;
+  /**
    * The frame origin the chart was drawn at, from CHART_ORIGIN_TAG. Present on
    * charts inserted since that tag existed; an in-place update re-renders here
    * so it lands where it already is instead of walking across the slide.

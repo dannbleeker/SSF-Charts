@@ -358,16 +358,32 @@ we did not write can carry any tag. The guards, in the order they act
   reads no id back and the pre-grouping re-read falls to "the last N shapes of the slide", that
   guess may still be grouped but is never written into the parts tag (so never owner-tagged or
   deleted): on a slide where one batch drew two charts it names the second chart's shapes for both.
-- **An update deletes the shape under a remembered id only when it still carries the chart's config tag.** A target is a
-  snapshot (slide id, shape id): the chart can be deleted and PowerPoint can hand its id to a user's shape before the
-  update lands, and the redraw's delete would take it. Every shape the update resolved is therefore asked for its
-  `POWERCHART_CONFIG` key (the resolve sync already carries the read; a shape the slide's own listing gave back after a
-  refused lookup, or one whose `.tags` would not queue, is asked in one sync of its own, only then), and one that
-  answers "no tag" is not touched: the chart is reported as gone, as a deleted one is, and nothing is drawn in its place
-  (`src/render/anchor-proof.ts`, `test/update-never-deletes-a-shape-that-took-a-reused-id.test.ts`). A chart whose config
-  write was refused (`lost: "no-config"`) is not editable anyway and the settle pass that repairs it never deletes by id.
-  Residual: the proof is as old as the sync that read it, so an id taken over in the few round trips between that read
-  and the delete is still deleted.
+- **An update touches the shape under a remembered id only when it still carries the chart's config tag AND the draw
+  nonce the target remembers.** A target is a snapshot (slide id, shape id, and the anchor's `POWERCHART_DRAW` nonce, `EditTarget.nonce`):
+  the chart can be deleted and PowerPoint can hand its id to another shape before the update lands, and the redraw's
+  delete would take it. Every shape the update resolved is therefore read for its `POWERCHART_CONFIG` and `POWERCHART_DRAW`
+  tags. The resolve sync already carries both reads, and they are VALUE reads (the config text is transferred on every
+  update; it was never a key-only read, and moving it to one is not free: the in-place path needs the text from the same
+  sync). A shape the slide's own listing gave back after a refused lookup, or one whose `.tags` would not queue, is asked
+  in one sync of its own, only then. A shape with no config tag (a logo that took the id) is not touched, and neither is
+  one whose nonce ANSWERS as another (another real chart that took the id: a paste, a Ctrl+D copy after the original was
+  deleted; before this it was deleted, or, grouped, overwritten in place with the other chart's config). The chart is
+  reported as gone, as a deleted one is, and nothing is drawn in its place (`src/render/anchor-proof.ts`,
+  `test/update-never-deletes-a-shape-that-took-a-reused-id.test.ts`, `test/anchor-draw-nonce.test.ts`). The nonce is
+  written for EVERY chart now: an ungrouped chart's by `owner-tags.ts` (its parts carry it), any other chart's in the
+  config tag's own sync (no extra sync). It reaches the target from Insert, the deck scan, the selection read and an
+  Update's result (a redraw's new anchor has a new nonce; an in-place edit keeps the anchor and its nonce). **Fallback:**
+  where either side has no nonce (a chart drawn by an older build, a nonce write the host refused, a target from a
+  settle) the config tag's presence is the only proof, as before; so a shape that carries a config tag and no nonce
+  under a target that has one is still taken as the chart. A Ctrl+D copy holds the original's nonce under another id:
+  an update of the original never reaches it, but if the original is deleted and the copy takes its id, the copy IS an
+  identical chart and is updated. A chart whose config write was refused (`lost: "no-config"`) is not editable anyway and
+  the settle pass that repairs it never deletes by id. Residual: the proof is as old as the sync that read it, so an id
+  taken over in the few round trips between that read and the delete is still deleted. Residual, separate: the wreckage
+  sweep of a failed redraw (`deleteShapesById`, `run-state.ts` `wreck()`, `failed-draw.ts`) deletes the ids the failed
+  redraw itself drew with no ownership check, because the sweep resolves ids by a null check only and a tag proof would be a
+  read the stalled context cannot be trusted with; the window is the stall's length, so a user shape that takes one of
+  those freed ids meanwhile is deleted.
 - **Shape names are loaded for every shape of a slide, with no byte budget (residual).** The claims listing and the
   slide re-read ask for `items/name` of every shape, and there is no key-only form to ask first (a name has no key). The
   claims listing needs names for placeholders alone, but a name asked of a placeholder one by one is a call addressed to

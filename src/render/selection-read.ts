@@ -16,6 +16,7 @@ import {
   configTagValue,
   DECK_SCAN_CONFIG_BUDGET,
   isPlaceholderShape,
+  nonceField,
   originOf,
   partIdsOf,
   readChartTagValues,
@@ -150,7 +151,7 @@ export async function loadChartFromSelection(
       const notRead = await readChartTagValues(
         carriers,
         () => context.sync(),
-        (i, { config, parts, origin }) => {
+        (i, { config, parts, origin, draw }) => {
           const configJson = configTagValue(config);
           const at = targetRef(carriers[i]);
           if (!configJson || !at) return true;
@@ -163,6 +164,7 @@ export async function loadChartFromSelection(
               top: at.top,
               partIds: partIdsOf(parts, at.id),
               origin: originOf(origin),
+              ...nonceField(draw),
             },
           };
           return false;
@@ -324,7 +326,7 @@ export async function listChartsInSelection(): Promise<{
       const notAsked = await readChartTagValues(
         carriers,
         () => context.sync(),
-        (i, { config, parts, origin }) => {
+        (i, { config, parts, origin, draw }) => {
           const configJson = configTagValue(config);
           const at = targetRef(carriers[i]);
           // A shape whose position the host would not answer for cannot become an edit target: every later update
@@ -340,6 +342,7 @@ export async function listChartsInSelection(): Promise<{
               top: at.top,
               partIds: partIdsOf(parts, at.id),
               origin: originOf(origin),
+              ...nonceField(draw),
             },
           });
           return true;

@@ -409,6 +409,7 @@ async function insertSceneIntoSlideInner(
       left: t.left,
       top: t.top,
       partIds: tagged?.partIds,
+      ...(tagged?.nonce ? { nonce: tagged.nonce } : {}),
       origin: { left: opts.left ?? 60, top: opts.top ?? 90, anchorLeft: t.left, anchorTop: t.top },
       ...(tagged?.tagged ? {} : { lost: "no-config" as const }),
       ...(tagged?.loose ? { looseShapes: tagged.loose } : {}),

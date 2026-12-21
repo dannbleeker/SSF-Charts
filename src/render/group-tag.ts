@@ -19,11 +19,18 @@ import { hostFriction, slideKeyFor } from "./run-state";
 import { syncsOf } from "./host-run";
 import { chooseGroupMembers, positionalGuessNamesOurs } from "./group-members";
 import { supports } from "./host-support";
-import { CHART_ORIGIN_TAG, CHART_PARTS_TAG, CHART_SCENE_TAG, CHART_TAG, GROUP_NAME } from "./chart-tags";
+import {
+  CHART_DRAW_TAG,
+  CHART_ORIGIN_TAG,
+  CHART_PARTS_TAG,
+  CHART_SCENE_TAG,
+  CHART_TAG,
+  GROUP_NAME,
+} from "./chart-tags";
 import { applyAltText } from "./shape-draw";
 import { bareSync, boundedSync } from "./host-deadline";
 import { ungroupedFallback } from "./ungrouped-fallback";
-import { tagPartsWithTheirOwner } from "./owner-tags";
+import { newDrawNonce, tagPartsWithTheirOwner } from "./owner-tags";
 import { bindingShape, bindTagTarget, mintBindingId } from "./tag-binding";
 
 /** One chart's committed shapes, awaiting grouping and tagging. */
@@ -700,14 +707,28 @@ async function groupChartShapes(
  * the charts whose config tag COMMITTED to `taggedOk`. Tags are PowerPointApi
  * 1.3+; the caller has checked.
  */
+/**
+ * Queue a draw nonce on a chart that has no parts to tag with one (a grouped chart, a picture): in the config tag's own
+ * sync, so it costs none. An ungrouped chart's is written by `tagPartsWithTheirOwner`, which tags its parts with it.
+ */
+function addDrawNonce(target: PowerPoint.Shape, i: number, pending: Map<number, string>): void {
+  const nonce = newDrawNonce();
+  if (!nonce) return;
+  target.tags.add(CHART_DRAW_TAG, nonce);
+  pending.set(i, nonce);
+}
+
 async function writeChartTags(
   context: PowerPoint.RequestContext,
   run: GroupingRun,
   taggable: { it: Grouping; i: number; target: PowerPoint.Shape | undefined }[],
   partsJson: (string | undefined)[],
   taggedOk: Set<number>,
+  nonces: Map<number, string>,
 ): Promise<void> {
   const { bindingIds, targetFrom } = run;
+  /** The nonce each chart's config sync carries, kept only for the charts whose sync landed. */
+  const pending = new Map<number, string>();
   /** Charts whose tag writes were successfully QUEUED — see the loop below. */
   const queued: typeof taggable = [];
   try {
@@ -737,6 +758,7 @@ async function writeChartTags(
         // The rest of an ungrouped chart travels with the tagged shape, so an
         // in-place update can delete all of it — see CHART_PARTS_TAG.
         if (partsJson[i]) target!.tags.add(CHART_PARTS_TAG, partsJson[i]!);
+        else addDrawNonce(target!, i, pending);
         // What this chart was drawn from, so its next update can tell a scene
         // it can diff from one it only thinks it can. See CHART_SCENE_TAG.
         if (it.opts.sceneTag) target!.tags.add(CHART_SCENE_TAG, it.opts.sceneTag);
@@ -760,7 +782,11 @@ async function writeChartTags(
     // The config tag is on the slide from here. The origin tag below is a
     // separate sync and a separate risk — losing it costs drag tracking,
     // not re-editability — so `tagged` is decided at THIS line, not after.
-    for (const { i } of queued) taggedOk.add(i);
+    for (const { i } of queued) {
+      taggedOk.add(i);
+      const drawn = pending.get(i);
+      if (drawn) nonces.set(i, drawn);
+    }
     // WHICH ROUTE WORKED, because only the failures were ever recorded and a
     // rate needs both halves.
     //
@@ -898,6 +924,8 @@ export async function groupAndTagAll(
     tagged?: boolean;
     tagUnconfirmed?: true;
     bindingId?: string;
+    /** The draw nonce the anchor now holds: the target's `nonce`. Absent when none was written. */
+    nonce?: string;
     loose?: number;
     looseUngrouped?: true;
   }[]
@@ -1031,9 +1059,11 @@ export async function groupAndTagAll(
   // Which items' config tag COMMITTED. Not "was queued": the queue is where
   // this silently failed before, and the caller reports this number.
   const taggedOk = new Set<number>();
-  if (taggable.length && supports("1.3")) await writeChartTags(context, run, taggable, partsJson, taggedOk);
+  /** The draw nonce each chart's anchor holds, by index, for the charts it was written for. */
+  const nonces = new Map<number, string>();
+  if (taggable.length && supports("1.3")) await writeChartTags(context, run, taggable, partsJson, taggedOk, nonces);
   // Which chart drew each part, now the anchor's id is known: see CHART_OWNER_TAG.
-  await tagPartsWithTheirOwner(context, items, tagTargets, partsJson, taggedOk);
+  for (const [i, n] of await tagPartsWithTheirOwner(context, items, tagTargets, partsJson, taggedOk)) nonces.set(i, n);
   // Whatever the tagging sync did not resolve, ask for once more, on its own.
   //
   // Only the taggable items got `load("id,left,top")` above, and only if that
@@ -1085,6 +1115,7 @@ export async function groupAndTagAll(
     // so they are for THIS operation's note and are not unlisted leftovers a later Update should count.
     ...(loose.get(i) ? { loose: loose.get(i), ...(grouped.has(i) ? {} : { looseUngrouped: true as const }) } : {}),
     tagged: taggedOk.has(i),
+    ...(nonces.has(i) ? { nonce: nonces.get(i) } : {}),
     // The config add was queued and its readback refused: not refused, not confirmed (see `GroupingRun.unconfirmed`).
     ...(unconfirmed.has(i) && !taggedOk.has(i) ? { tagUnconfirmed: true as const } : {}),
     // Carried out so the settle can reach a chart whose tag was refused. Only

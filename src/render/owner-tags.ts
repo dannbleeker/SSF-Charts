@@ -36,7 +36,8 @@
  *
  * A GROUPED CHART HAS NO PARTS TO TAG. Its shapes are members of the group, which
  * Update deletes whole by reading the group; no list names them, so none of this
- * runs for it.
+ * runs for it. Its anchor still gets a nonce, written with its config tag (`group-tag.ts`),
+ * for the edit target's proof of the anchor (`anchor-proof.ts`).
  */
 import { trace } from "../core/trace";
 import { CHART_DRAW_TAG, CHART_OWNER_TAG } from "./chart-tags";
@@ -50,6 +51,8 @@ export const OWNER_WRITES_PER_SYNC = 40;
 
 /** A chart's parts, to be tagged with its anchor's id and nonce. */
 interface OwnerWrite {
+  /** The chart's place in the run, so the nonce it was given can be handed back. */
+  index: number;
   getSlide: SlideThunk;
   anchorId: string;
   partIds: string[];
@@ -134,6 +137,9 @@ async function writeOps(context: PowerPoint.RequestContext, ops: Op[], what: str
  * `tagTargets[i]` is chart i's anchor, loaded by the config write's sync;
  * `partsJson[i]` is the parts tag value written for it; `committed` holds the
  * charts whose config tag landed. A chart missing any of the three is skipped.
+ *
+ * Answers the nonce each chart's anchor now holds, by index: it is the target's `nonce` (`EditTarget.nonce`), what
+ * tells the anchor from another chart that took its id. A chart whose nonce write was refused has none.
  */
 export async function tagPartsWithTheirOwner(
   context: PowerPoint.RequestContext,
@@ -141,16 +147,17 @@ export async function tagPartsWithTheirOwner(
   tagTargets: (PowerPoint.Shape | undefined)[],
   partsJson: (string | undefined)[],
   committed: ReadonlySet<number>,
-): Promise<void> {
-  if (!supports("1.3")) return;
+): Promise<Map<number, string>> {
+  const written = new Map<number, string>();
+  if (!supports("1.3")) return written;
   const writes: OwnerWrite[] = [];
   items.forEach((it, i) => {
     const anchorId = committed.has(i) ? targetRef(tagTargets[i])?.id : undefined;
     const partIds = listedIds(partsJson[i]);
     const nonce = anchorId && partIds.length ? newDrawNonce() : undefined;
-    if (anchorId && nonce) writes.push({ getSlide: it.getSlide, anchorId, partIds, nonce });
+    if (anchorId && nonce) writes.push({ index: i, getSlide: it.getSlide, anchorId, partIds, nonce });
   });
-  if (!writes.length) return;
+  if (!writes.length) return written;
   try {
     // The anchors first: a part is never tagged with a nonce its anchor does not hold.
     const anchorOps: Op[] = writes.map((w) => ({
@@ -158,6 +165,7 @@ export async function tagPartsWithTheirOwner(
       queue: (shapes) => shapes.getItemOrNullObject(w.anchorId).tags.add(CHART_DRAW_TAG, w.nonce),
     }));
     const noNonce = await writeOps(context, anchorOps, "writing the draw nonce on each chart");
+    for (const w of writes) if (!noNonce.has(w)) written.set(w.index, w.nonce);
     const partOps: Op[] = writes
       .filter((w) => !noNonce.has(w))
       .flatMap((w) =>
@@ -174,4 +182,5 @@ export async function tagPartsWithTheirOwner(
       error: errorText(err),
     });
   }
+  return written;
 }

@@ -112,6 +112,7 @@ import {
   CHART_TAG,
   isFurniturePlaceholder,
   isPlaceholderShape,
+  MAX_NONCE_TAG_BYTES,
   partIdsOf,
 } from "./chart-tags";
 import { bareSync, boundedSync } from "./host-deadline";
@@ -249,12 +250,7 @@ export const MAX_CLAIM_VALUE_SYNCS = 40;
 /** The most tag text, in characters, the claims read receives in all (a slide is held to `MAX_CLAIM_BYTES_PER_SLIDE`). */
 export const MAX_CLAIM_BYTES_PER_RUN = 4 * MAX_CLAIM_BYTES_PER_SLIDE;
 
-/**
- * The longest an owner tag (`<anchor id>:<128-bit nonce as hex>`) or a draw tag (the nonce) may be. A real one is
- * well under a hundred characters; a longer one is not ours, is never compared, and leaves its part (or fails its
- * slide) closed, because a host sends the whole tag before its length can be seen.
- */
-export const MAX_NONCE_TAG_BYTES = 256;
+export { MAX_NONCE_TAG_BYTES };
 
 /**
  * The syncs the claims read may spend on tag text: `MAX_CLAIM_VALUE_SYNCS`, and one more per `CLAIM_SHAPES_PER_SYNC_MAX`

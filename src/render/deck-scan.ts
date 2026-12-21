@@ -16,6 +16,7 @@ import {
   configValueOf,
   isGroupShape,
   isPlaceholderShape,
+  nonceField,
   originOf,
   partIdsOf,
   readChartTagValues,
@@ -326,7 +327,7 @@ async function chartsOfLookups(
   const notAsked = await readChartTagValues(
     carriers.map((l) => l.shape),
     sync,
-    (i, { config, parts, origin }) => {
+    (i, { config, parts, origin, draw }) => {
       const l = carriers[i];
       l.asked = true;
       l.configJson = configTagValue(config);
@@ -340,6 +341,7 @@ async function chartsOfLookups(
           left: at.left,
           top: at.top,
           origin: originOf(origin),
+          ...nonceField(draw),
           partIds: partIdsOf(parts, at.id),
         },
       });

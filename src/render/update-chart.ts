@@ -22,7 +22,7 @@ import {
   wreck,
 } from "./run-state";
 import { boundedSync } from "./host-deadline";
-import { CHART_TAG } from "./chart-tags";
+import { CHART_DRAW_TAG, CHART_TAG } from "./chart-tags";
 import { readSceneTags, SCENE_FIRST_BATCH, sceneKeyOf } from "./scene-tags";
 import { forgetNamedShape, rememberNamedShape } from "./named-shape";
 import { forgetGroupReadRefusal, ppRun, step } from "./host-run";
@@ -656,6 +656,8 @@ interface ResolvedChart {
   groupMembers: PowerPoint.ShapeScopedCollection | undefined;
   /** The config and scene-fingerprint tags, read in the same sync. */
   wasConfig: PowerPoint.Tag | undefined;
+  /** The anchor's draw nonce tag, read in the same sync: see `ownAnchors`. */
+  wasDraw: PowerPoint.Tag | undefined;
   wasScene: PowerPoint.Tag | undefined;
   /** The shape came back from a collection read, which is positive proof it exists. */
   reacquired: boolean;
@@ -845,14 +847,19 @@ async function resolveChartsToUpdate(
     // check that would have caught it is a sync away, and this has to be
     // queued before it. No tags read is simply no fast path.
     let wasConfig: PowerPoint.Tag | undefined;
+    let wasDraw: PowerPoint.Tag | undefined;
     let wasScene: PowerPoint.Tag | undefined;
     try {
       wasConfig = old.tags.getItemOrNullObject(CHART_TAG);
       wasConfig.load("value");
+      // The anchor's draw nonce, for `ownAnchors` (a short tag, in this same sync).
+      wasDraw = old.tags.getItemOrNullObject(CHART_DRAW_TAG);
+      wasDraw.load("value");
       // The KEY only: its text is asked for later, in batches under a budget (`readSceneTags`).
       wasScene = sceneKeyOf(old, sceneTexts++ < SCENE_FIRST_BATCH);
     } catch {
       wasConfig = undefined;
+      wasDraw = undefined;
       wasScene = undefined;
     }
     // An ungrouped chart is more than its tagged shape (see CHART_PARTS_TAG).
@@ -910,7 +917,7 @@ async function resolveChartsToUpdate(
     // round to measure rather than restructured on that theory — the batch
     // shape here has three shipped-broken fixes on record behind it.
     const groupMembers = parts.length ? undefined : queueGroupMembers(old);
-    return { it, k, old, parts, groupMembers, wasConfig, wasScene };
+    return { it, k, old, parts, groupMembers, wasConfig, wasDraw, wasScene };
   });
   // WHAT THE BATCH ARRIVED CARRYING — the measurement the comment above asks
   // for, taken before the sync that may refuse it.
@@ -1462,6 +1469,8 @@ function updatedTargetsFor(
       left: t.left,
       top: t.top,
       partIds: ri === undefined ? undefined : tagged[ri]?.partIds,
+      // The new anchor's own nonce, never the old one's: the old anchor is gone.
+      ...(ri !== undefined && tagged[ri]?.nonce ? { nonce: tagged[ri]!.nonce } : {}),
       origin: { ...frameOriginAt(it.target, at), anchorLeft: t.left, anchorTop: t.top },
       // Redrawn and located, but the config tag did not land — so the chart is
       // on the slide and cannot be re-opened. Same signal the insert path

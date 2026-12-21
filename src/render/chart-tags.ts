@@ -63,6 +63,9 @@ export const CHART_OWNER_TAG = "POWERCHART_OWNER";
  * its parts: written before any part is tagged (`owner-tags.ts`), never copied into
  * a part, and new for every anchor (a redraw makes a new anchor). It is the half of an
  * owner tag that an id reused by another shape cannot supply. See `CHART_OWNER_TAG`.
+ * A chart with no parts to tag (grouped, a picture) gets one too, written in its config
+ * tag's sync (`group-tag.ts`), because it is also what the edit target remembers
+ * (`EditTarget.nonce`) and `anchor-proof.ts` checks against the shape under its id.
  */
 export const CHART_DRAW_TAG = "POWERCHART_DRAW";
 
@@ -165,11 +168,38 @@ export function configTagValue(tag: { isNullObject: boolean; value: string }): s
   return v !== undefined && v.length <= MAX_CONFIG_TAG_BYTES ? v : undefined;
 }
 
-/** Both SSF Charts tags of one shape, queued for the next sync. */
+/**
+ * The longest an owner tag (`<anchor id>:<128-bit nonce as hex>`) or a draw tag (the nonce) may be. A real one is
+ * well under a hundred characters; a longer one is not ours, is never compared, and leaves its part (or fails its
+ * slide) closed, because a host sends the whole tag before its length can be seen.
+ */
+export const MAX_NONCE_TAG_BYTES = 256;
+
+/**
+ * What a draw tag holds: the nonce (a string), `null` when the host answered that there is none (no such tag, or an
+ * empty one), `undefined` when it did not answer. One reader for the target's nonce and for the anchor proof.
+ */
+export function drawNonceOf(tag: { isNullObject: boolean; value: string } | undefined): string | null | undefined {
+  const gone = loadedValue(() => tag?.isNullObject);
+  if (gone === undefined) return undefined;
+  if (gone) return null;
+  const value = loadedValue(() => tag?.value);
+  if (typeof value !== "string") return undefined;
+  return value === "" ? null : value;
+}
+
+/** The `nonce` field of an edit target read from a shape's draw tag: only a usable nonce, and only under the cap. */
+export function nonceField(draw: PowerPoint.Tag): { nonce?: string } {
+  const n = drawNonceOf(draw);
+  return typeof n === "string" && n.length <= MAX_NONCE_TAG_BYTES ? { nonce: n } : {};
+}
+
+/** The tags of one shape, queued for the next sync: the config, the parts list, the origin and the draw nonce. */
 export interface ChartTags {
   config: PowerPoint.Tag;
   parts: PowerPoint.Tag;
   origin: PowerPoint.Tag;
+  draw: PowerPoint.Tag;
 }
 
 /** The config tag's VALUE alone, queued: what a read that needs only a nested chart's title asks of a shape. */
@@ -192,7 +222,10 @@ export function chartTagsOf(shape: PowerPoint.Shape): ChartTags {
   parts.load("value");
   const origin = shape.tags.getItemOrNullObject(CHART_ORIGIN_TAG);
   origin.load("value");
-  return { config, parts, origin };
+  // The draw nonce rides the same sync (a short tag, charged to the budget like the rest): see `EditTarget.nonce`.
+  const draw = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
+  draw.load("value");
+  return { config, parts, origin, draw };
 }
 
 /**
