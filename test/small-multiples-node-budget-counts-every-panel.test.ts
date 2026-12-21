@@ -62,3 +62,63 @@ describe("small multiples are stopped by the node budget across their panels", (
     expect(count).toBeLessThanOrEqual(BUDGET + 1200);
   }, 120_000);
 });
+
+/**
+ * HOW FAR A STOPPED MULTIPLES BUILD GOES PAST THE BOUND, stated for what it is.
+ *
+ * A single chart stops within 1,200 nodes of the bound (one category of one loop). A small-multiples panel is
+ * counted differently while it is built: its labels and rectangles are not counted (the composition's canvas passes
+ * may still cut them, so they are not certain to stay), and are counted once the panel is placed. A build the bound
+ * stops INSIDE a panel holds at most the bound plus 1,200 as before, and one the panel's end stops holds the nodes of
+ * the panel that crossed it on top of the bound: up to a panel of 4,096 categories. Two panels of 700 categories
+ * overshot a budget of 1,000 by 405, and the last panel of a build was never stopped at all (its scene came back,
+ * to be refused by `assertDrawable`).
+ */
+describe("a stopped multiples build holds at most the bound plus the larger of 1,200 and one panel", () => {
+  const BUDGET = 1000;
+  const countAt = (cfg: ChartConfig): number => {
+    try {
+      withNodeBudget(BUDGET, () => buildChart(structuredClone(cfg)));
+    } catch (e) {
+      if (e instanceof NodeBudgetExceeded) return e.count;
+      throw e;
+    }
+    return -1;
+  };
+  const onePanel = (cfg: ChartConfig): number =>
+    buildChart({
+      ...structuredClone(cfg),
+      multiples: undefined,
+      data: { ...cfg.data, series: [cfg.data.series[0]] },
+    } as ChartConfig).nodes.length;
+
+  for (const kind of ["clustered", "stacked", "line", "area"] as const)
+    for (const C of [300, 700, 1500, 4000])
+      it(`${kind}, 3 panels of ${C} categories`, () => {
+        const cfg = { ...grid(kind, C, 3, { segmentLabels: true }), multiples: { columns: 2 } } as ChartConfig;
+        const count = countAt(cfg);
+        const panel = onePanel(cfg);
+        // Panels that fit under the bound entirely are not stopped; the rest are, within the stated overshoot.
+        if (panel * 3 <= BUDGET) expect(count).toBe(-1);
+        else {
+          expect(count, "never stopped").toBeGreaterThan(BUDGET);
+          expect(count).toBeLessThanOrEqual(BUDGET + Math.max(1200, panel));
+        }
+      });
+
+  it("the panel that takes a build past the bound stops it where it ends, last panel included", () => {
+    // 2 panels of 703 nodes: the second ends at 1,406. Its own labels and rectangles were not counted while it was
+    // built, and nothing came after it to count them, so the scene came back whole.
+    const cfg = { ...grid("clustered", 700, 2), multiples: { columns: 2 } } as ChartConfig;
+    expect(buildChart(structuredClone(cfg)).nodes.length).toBeGreaterThan(BUDGET);
+    expect(countAt(cfg), "the last panel was not stopped").toBeGreaterThan(BUDGET);
+    expect(countAt(cfg)).toBeLessThanOrEqual(BUDGET + onePanel(cfg));
+  });
+
+  it("does not stop a multiples scene that fits the bound", () => {
+    const cfg = { ...grid("clustered", 700, 2), multiples: { columns: 2 } } as ChartConfig;
+    expect(() =>
+      withNodeBudget(buildChart(structuredClone(cfg)).nodes.length, () => buildChart(structuredClone(cfg))),
+    ).not.toThrow();
+  });
+});

@@ -695,7 +695,13 @@ we did not write can carry any tag. The guards, in the order they act
   category after the layout and were not checked: 3202 x 40 clustered is 128,122 nodes and the two rows add 9,606, and
   it built whole and was refused afterwards. They push into the scene's array and check once a category, with the end
   passes in view like a layout (`test/node-budget-covers-every-node-accumulating-layout.test.ts`, and the same kinds
-  in `test/node-budget-never-stops-a-scene-that-fits.test.ts`).
+  in `test/node-budget-never-stops-a-scene-that-fits.test.ts`). **The 1,200 is for one chart. A stopped
+  small-multiples build holds at most the bound plus the larger of 1,200 and one panel.** A panel's labels and
+  rectangles are not counted while it is built (the composition's canvas passes may still cut them) but are when it
+  is placed, and the check after each panel stops the build there: so a build the bound stops inside a panel is
+  within 1,200 as before, and one the end of a panel stops holds the nodes of the panel that crossed it, up to a
+  panel of 4,096 categories. Two panels of 700 categories ended at 1,406 under a bound of 1,000, and the last panel of a
+  build was never stopped at all (`test/small-multiples-node-budget-counts-every-panel.test.ts`).
   `test/node-budget.test.ts` and `test/node-budget-covers-every-node-accumulating-layout.test.ts` count
   the nodes held at the stop, and `test/combo-overlay-stops-at-the-node-budget.test.ts` does it for the overlay. `assertDrawable` still counts the scene that does come back (a
   radar's shapes, for one, are not its nodes), and a budget is never installed by `buildChart` itself.

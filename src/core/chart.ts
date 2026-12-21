@@ -1403,6 +1403,10 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     const dx = (si % cols) * (panelW + gap);
     const dy = titleH + Math.floor(si / cols) * (panelH + gap);
     pushAll(nodes, fitToCanvas(translateNodes(panel.nodes, dx, dy, `p${si}-`)));
+    // The panel's own labels and rectangles were not counted while it was built (the canvas passes may still cut
+    // them); now they have been, so the count is exact, and a build past the bound stops here and not at the next
+    // panel's first category.
+    checkNodeBudget(nodes.length);
   });
   const foot = footnoteNode(cfg, style, String(cfg.footnote ?? ""));
   if (foot) pushAll(nodes, fitToCanvas([foot]));

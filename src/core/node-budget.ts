@@ -23,7 +23,9 @@ import { mayBeRemovedByEndPass, type EndPassContext } from "./end-pass";
  * when the nodes that are certain to stay already pass `max`, which is when the scene `buildChart` would
  * have returned passes it too (anything added later only adds). `NodeBudgetExceeded.count` is that
  * number, so a stopped build's count is at most 1,200 over `max` as before. The nodes held can be more
- * (every one the end may remove is kept until the build stops); only the count is bounded.
+ * (every one the end may remove is kept until the build stops); only the count is bounded. The 1,200 is for one
+ * chart: a small-multiples build stopped at the end of a panel holds that panel's nodes on top of `max`, because a
+ * panel's labels and rectangles are counted only once it is placed (`withNodesHeld`).
  *
  * A build that holds more than `RAW_CEILING_FACTOR` times `max` is stopped whatever the ledger says is removable
  * (see below); its `count` is then the nodes held.
