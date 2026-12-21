@@ -84,11 +84,25 @@ export function formatTraceValue(v: unknown): string | undefined {
 function capStepString(text: string): string {
   if (text.length <= STEP_VALUE_CHARS) return text;
   const tail = Math.floor((STEP_VALUE_CHARS - 1) / 2);
-  return `${text.slice(0, STEP_VALUE_CHARS - 1 - tail)}…${text.slice(text.length - tail)}`;
+  return `${headOf(text, STEP_VALUE_CHARS - 1 - tail)}…${tailOf(text, tail)}`;
+}
+
+/** The first `n` UTF-16 units of `text`, less a trailing high surrogate: a cut between the halves of a pair leaves a lone one. */
+function headOf(text: string, n: number): string {
+  const head = text.slice(0, n);
+  const last = head.charCodeAt(head.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? head.slice(0, -1) : head;
+}
+
+/** The last `n` UTF-16 units of `text`, less a leading low surrogate, for the same reason. */
+function tailOf(text: string, n: number): string {
+  const tail = n > 0 ? text.slice(text.length - n) : "";
+  const first = tail.charCodeAt(0);
+  return first >= 0xdc00 && first <= 0xdfff ? tail.slice(1) : tail;
 }
 
 function capStepValue(text: string): string {
-  return text.length > STEP_VALUE_CHARS ? `${text.slice(0, STEP_VALUE_CHARS - 1)}…` : text;
+  return text.length > STEP_VALUE_CHARS ? `${headOf(text, STEP_VALUE_CHARS - 1)}…` : text;
 }
 
 /**
