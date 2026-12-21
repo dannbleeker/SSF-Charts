@@ -428,9 +428,10 @@ we did not write can carry any tag. The guards, in the order they act
   the slide between the recheck and the delete is still deleted.
 - **An update asks for the draw tag value only of a target that holds a nonce** (`resolveChartsToUpdate`,
   `test/update-skips-the-draw-value-of-a-target-without-a-nonce.test.ts`). A target without one is a chart whose scan
-  refused an over-long value, and asking for it again re-transferred a hostile value on every update, auto-update and Same
+  refused an over-long value, one an older build drew, one the deck writer made (a swapped slide, a deck insert), or one
+  whose settle could not write a nonce; asking for the value again re-transferred a hostile value on every update, auto-update and Same
   Scale. It is asked the draw tag's KEY instead (`load("key")`, no value), so a shape that took the id can still be told
-  from the older build's chart the target names. Residual: a target WITH a nonce is read once per target (and once per swap gate), and a shape that took its id may
+  from the older build's chart the target names. Residual: a target WITH a nonce is read once per target (and once per swap gate, only when the lone chart carries the target's id), and a shape that took its id may
   hold a long value there; a tag value has no length-first form to ask for, so that read is bounded by the target count,
   not capped.
 - **Shape names are loaded for every shape of a slide, with no byte budget (residual).** The claims listing and the
