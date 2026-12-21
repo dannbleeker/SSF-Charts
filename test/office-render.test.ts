@@ -2708,8 +2708,10 @@ describe("Office round-trips do not scale with the chart count", () => {
   });
   const targetsOn = (slide: FakeSlide, n: number) =>
     Array.from({ length: n }, (_, i) => {
-      // A real target names a shape that exists on the slide; make one per chart.
+      // A real target names a shape that exists on the slide; make one per chart, carrying the config tag
+      // every writer puts on a chart's anchor (an update leaves a shape without it alone: `anchor-proof.ts`).
       const s = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
+      s.tags.add(CHART_TAG, `{"i":${i}}`);
       return {
         scene: buildChart(cfgFor(i)),
         target: { slideId: slide.id, shapeId: s.id, left: 10, top: 20 },
@@ -2779,6 +2781,7 @@ describe("Office round-trips do not scale with the chart count", () => {
     const slide2 = makeSlide("s2");
     installHost([slide2]);
     const s = hostShape(slide2.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
+    s.tags.add(CHART_TAG, "{}");
     await updateChartInSlide(buildChart(config), { slideId: "s2", shapeId: s.id, left: 0, top: 0 }, { tagData: "{}" });
     expect(trips.contexts).toBe(1);
   });
@@ -2822,7 +2825,7 @@ describe("Office round-trips do not scale with the chart count", () => {
       // One refreshed target per chart — the caller needs them to stay live.
       await expect(updateChartsInSlides(items)).resolves.toHaveLength(items.length);
       // Each chart's OWN config, back on each chart's OWN first shape.
-      const tagged = slide.created.filter((s) => s.tagStore.has(CHART_TAG));
+      const tagged = slide.created.filter((s) => !s.deleted && s.tagStore.has(CHART_TAG));
       expect(tagged.map((s) => s.tagStore.get(CHART_TAG))).toEqual(['{"i":0}', '{"i":1}', '{"i":2}']);
       expect(tagged.every((s) => s.type !== "group")).toBe(true);
     } finally {
@@ -2841,9 +2844,10 @@ describe("Office round-trips do not scale with the chart count", () => {
     const slide = makeSlide("s1");
     installHost([slide]);
     const batches = Math.ceil(buildChart(cfgFor(0)).nodes.length / 10);
-    // 2 resolve syncs, then per chart 1 delete + `batches` renders. Fail the
+    // 2 resolve syncs, one more for the in-place check a chart that carries its config tag gets (a bare rectangle
+    // skipped it), then per chart 1 delete + `batches` renders. Fail the
     // FIRST render batch of chart 2 (0-based index 1).
-    faults.failSyncOn = 2 + (1 + batches) + 1 + 1;
+    faults.failSyncOn = 2 + 1 + (1 + batches) + 1 + 1;
     const failed: string[] = [];
     try {
       const items = targetsOn(slide, 3);
@@ -2851,7 +2855,7 @@ describe("Office round-trips do not scale with the chart count", () => {
       // Chart 2 is reported, once, by name.
       expect(failed).toEqual(['{"i":1}']);
       // Charts 1 and 3 are re-editable — they redrew and carry their OWN tags.
-      const tagged = slide.created.filter((s) => s.tagStore.has(CHART_TAG));
+      const tagged = slide.created.filter((s) => !s.deleted && s.tagStore.has(CHART_TAG));
       expect(tagged.map((s) => s.tagStore.get(CHART_TAG))).toEqual(['{"i":0}', '{"i":2}']);
       // And the caller's targets are not shifted onto each other: chart 3 must
       // NOT be handed chart 1's new shape id. Indexing `tagged` by position
@@ -3969,6 +3973,7 @@ describe("a target whose slide is gone is nothing to do, not a crash", () => {
     const live = makeSlide("s-live");
     installHost([live]);
     const s = hostShape(live.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
+    s.tags.add(CHART_TAG, "{}"); // an update redraws only a shape that still carries the config tag (`anchor-proof.ts`)
     await expect(
       updateChartsInSlides([
         {
@@ -5113,6 +5118,7 @@ describe("stopping work in flight", () => {
   const targetsOn = (slide: FakeSlide, n: number) =>
     Array.from({ length: n }, (_, i) => {
       const s = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
+      s.tags.add(CHART_TAG, `{"i":${i}}`); // an update redraws only a shape that still carries the config tag (`anchor-proof.ts`)
       return {
         scene: buildChart(cfgFor(i)),
         target: { slideId: slide.id, shapeId: s.id, left: 10, top: 20 },

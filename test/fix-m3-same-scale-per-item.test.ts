@@ -219,12 +219,16 @@ const hostDeclines =
 describe("updateChartsInSlides answers for every chart it was asked about, in the order asked", () => {
   const stacked = (v: number): ChartConfig => cfgOf(`T${v}`, [v, v + 1]);
 
-  /** n tagless charts on one slide: each target names a real shape, so each is redrawn. */
+  /**
+   * n charts on one slide, each a rectangle carrying the config tag every writer puts on a chart's anchor: an update
+   * redraws only a shape that proves it is still a chart (`anchor-proof.ts`), so a bare rectangle would be left alone.
+   */
   function loose(n: number) {
     const slide = makeSlide("s1");
     installHost([slide]);
     const items = Array.from({ length: n }, (_, i) => {
       const s = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
+      s.tags.add("POWERCHART_CONFIG", JSON.stringify(stacked(i)));
       return {
         scene: buildChart(stacked(i)),
         target: { slideId: "s1", shapeId: s.id as string, left: 10, top: 20 } as EditTarget,

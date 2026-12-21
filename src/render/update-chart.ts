@@ -35,6 +35,7 @@ import type { SeenOnTheSlide } from "./shape-evidence";
 import { keepResizedSize, tryInPlaceUpdate } from "./in-place";
 import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
+import { ownAnchors } from "./anchor-proof";
 import { assertDrawable } from "./scene-limit";
 import {
   keepSettledPartsListed,
@@ -1072,7 +1073,11 @@ async function resolveChartsToUpdate(
   // as a deletion.
   // Read the live positions off the proxies BEFORE the delete below detaches
   // them; from here on `at` is where each chart actually sits on the slide.
-  const survivors = withOldSettled.filter(({ old, reacquired }) => reacquired || isLive(old));
+  // And a shape that answers under the remembered id is not yet the chart: see `ownAnchors`.
+  const survivors = await ownAnchors(
+    context,
+    withOldSettled.filter(({ old, reacquired }) => reacquired || isLive(old)),
+  );
   await readSceneTags(survivors, () => boundedSync(context, "reading the charts' scene fingerprints"));
   const alive = survivors.map((e) => {
     // The live position, falling back to the caller's snapshot when the

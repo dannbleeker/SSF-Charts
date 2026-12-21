@@ -480,11 +480,12 @@ describe("a tag that is not the legacy one is read exactly as before", () => {
   it("keeps the tag of a chart the update cannot read the stored config of", async () => {
     const cfg = untitled();
     const { slide, group, ink } = await drawLegacy(cfg);
-    // The config tag the host would not give back: nothing to say what the group
+    // A config tag the update cannot parse: nothing to say what the group
     // on the slide drew, so the tag is read as it came (framing on the live corner,
-    // as before) and not guessed at from the config being drawn.
+    // as before) and not guessed at from the config being drawn. The tag is still THERE:
+    // deleting it would model a shape that is no chart, which an update leaves alone (`anchor-proof.ts`).
     const target = await targetOf();
-    group.tagStore.delete(CHART_TAG);
+    group.tagStore.set(CHART_TAG, "{not json");
     setTracing(true);
     const next = aRowMore(cfg);
     await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
