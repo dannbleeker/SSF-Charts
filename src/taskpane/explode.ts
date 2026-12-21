@@ -178,11 +178,17 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   }
   // Same live-canvas wall as an ordinary update: exploding a picture draws
   // every shape onto the slide in view. Look away while it happens.
+  const answer: { unconfirmed?: boolean } = {};
   const next = await withSlideDeselected([found.target.slideId], (deselected) =>
-    updateChartInSlide(scene, found.target, {
-      tagData: JSON.stringify(cfg),
-      ...(deselected ? { shapesPerSync: OFFSCREEN_BATCH } : {}),
-    }),
+    updateChartInSlide(
+      scene,
+      found.target,
+      {
+        tagData: JSON.stringify(cfg),
+        ...(deselected ? { shapesPerSync: OFFSCREEN_BATCH } : {}),
+      },
+      answer,
+    ),
   ).catch(async (err: unknown) => {
     // A THROW AFTER THE PICTURE'S DELETE leaves what the committed batches drew,
     // untagged, so nothing can find it again. The Update path sweeps that and
@@ -201,13 +207,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     throw err;
   });
   if (!next) {
-    // The picture is gone from the slide. Only clear the pane's edit target if
-    // it was pointing at this same chart — Explode works on the selection. Same
-    // CHART means slide as well as shape id: ids repeat from slide to slide, and
-    // a copy of the loaded chart on another slide, after Duplicate Slide, has
-    // the loaded chart's id.
-    dropTarget(found.target);
-    note("That chart is no longer on the slide.", "err");
+    sayNoChart(found.target, answer.unconfirmed === true);
     return;
   }
   if (next.lost) {
@@ -370,4 +370,20 @@ function keepPaneThroughExplode(
   if (box) box.checked = false;
   if (state.width === sizeAtStart.width && state.height === sizeAtStart.height) adoptKeptSize(next);
   return behind;
+}
+
+/**
+ * An Explode whose update answered null. Gone: the picture is gone from the slide, so the pane's edit target is cleared
+ * only if it was pointing at this same chart (Explode works on the selection; ids repeat from slide to slide, and a copy
+ * of the loaded chart on another slide, after Duplicate Slide, has the loaded chart's id). Unconfirmed: the host could not
+ * say whether the picture is still there and nothing was changed, so the pane keeps its state and says to try again,
+ * never "no longer on the slide" (see `UpdatedTargets.unconfirmed`).
+ */
+function sayNoChart(target: EditTarget, unconfirmed: boolean): void {
+  if (unconfirmed) {
+    note("PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again.", "err");
+    return;
+  }
+  dropTarget(target);
+  note("That chart is no longer on the slide.", "err");
 }

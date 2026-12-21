@@ -373,7 +373,11 @@ we did not write can carry any tag. The guards, in the order they act
   it is not reported as gone either, because nothing says it is. The update hands it back on `UpdatedTargets.unconfirmed`
   (nothing is thrown: the pane's recovery ladder rebuilds the slide on a throw), and the pane says it could not confirm
   the chart and to try again, keeping the target, where it used to say "no longer on the slide — insert it again" over a
-  chart nothing had touched. The same holds for a slide or a shape the host never ANSWERED for (the by-id lookup and the
+  chart nothing had touched. Every caller of `updateChartInSlide` that tells a person or a harness that a chart is gone reads it:
+  the pane's Update (and its recovery ladder, which stops at it), Explode (says PowerPoint would not confirm the chart,
+  nothing changed, try again, and keeps the pane's target), and the self-test's scenarios (an inconclusive skip, never a
+  loss). Same Scale reads `UpdatedTargets` directly: an unconfirmed chart is one of the charts "PowerPoint would not
+  answer for" in its note and the pane keeps its target. The same holds for a slide or a shape the host never ANSWERED for (the by-id lookup and the
   slide's own listing both refused, or the slide itself would not say): that is not "gone" either, it is unconfirmed.
   A placeholder that took the id is not the chart and is never asked a tag read (it carries
   none of ours, and a read addressed to the date placeholder rejects the whole sync on the web host, office-js#6237,

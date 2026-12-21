@@ -455,6 +455,32 @@ const countlessSkip = () => ({
   detail: "the host would not say how many slides the deck holds, so nothing about what it gained means anything",
 });
 
+/**
+ * `updateChartInSlide`, remembering whether a null answer meant the host could not CONFIRM the chart (nothing was
+ * touched) rather than that it is gone: a scenario that reads the first as the second reports a loss that did not happen.
+ */
+let lastUpdateUnconfirmed = false;
+async function updateChartChecked(
+  scene: Scene,
+  target: Parameters<typeof updateChartInSlide>[1],
+  opts?: Parameters<typeof updateChartInSlide>[2],
+): Promise<Awaited<ReturnType<typeof updateChartInSlide>>> {
+  const answer: { unconfirmed?: boolean } = {};
+  const next = await updateChartInSlide(scene, target, opts, answer);
+  lastUpdateUnconfirmed = !!answer.unconfirmed;
+  return next;
+}
+
+/** The verdict for an update that answered null: inconclusive when it could not be confirmed, a loss when it is gone. */
+function noUpdate(gone: string): { ok: boolean; detail: string; skipped?: boolean } {
+  if (!lastUpdateUnconfirmed) return { ok: false, detail: gone };
+  return {
+    ok: false,
+    skipped: true,
+    detail: "PowerPoint would not confirm the chart is still on the slide, so nothing was changed — no finding",
+  };
+}
+
 type Scenario = (prefix: string) => Promise<{ ok: boolean; detail: string; skipped?: boolean; blind?: boolean }>;
 
 /**
@@ -670,8 +696,8 @@ const editOnVisibleSlide: Scenario = async (prefix) => {
     return blind ? blindSkip(gap) : { ok: false, skipped: true, detail: "no probe chart in the deck to edit" };
   const shown = await showSlide(chart.target.slideId);
   const next = { ...chart.cfg, title: `${chart.cfg.title} (edited)` };
-  const target = await updateChartInSlide(buildChart(next), chart.target, { tagData: JSON.stringify(next) });
-  if (!target) return { ok: false, detail: "the chart was gone from the slide after the update" };
+  const target = await updateChartChecked(buildChart(next), chart.target, { tagData: JSON.stringify(next) });
+  if (!target) return noUpdate("the chart was gone from the slide after the update");
   // A blind READBACK is not a finding. Every scenario here guards its first
   // scan and then draws its loudest conclusion from a second one it never
   // checked — and on the web a short deck scan is routine, which is why
@@ -852,9 +878,9 @@ const oneChartAlone: Scenario = async (prefix) => {
     return { ok: false, detail: `scale.max=${max} redraws the chart identically — the run would time no work` };
   const next: ChartConfig = { ...c.cfg, scale: { max } };
   const back = await traceAbout({ chart: "1/1" }, () =>
-    updateChartInSlide(buildChart(next), c.target, { tagData: JSON.stringify(next) }),
+    updateChartChecked(buildChart(next), c.target, { tagData: JSON.stringify(next) }),
   );
-  if (back === null) return { ok: false, detail: "the chart was gone before it could be updated alone" };
+  if (back === null) return noUpdate("the chart was gone before it could be updated alone");
   // The TIMING is the deliverable and it is already traced by the update itself.
   // This verdict only has to say the run was real work that survived — a lost
   // config here would mean the timing described a redraw, not an update.
@@ -968,9 +994,9 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
     // this scenario's result is made of used to be recovered by pairing trace
     // lines against timestamps by hand.
     const back = await traceAbout({ chart: `${n + 1}/${charts.length}` }, () =>
-      updateChartInSlide(buildChart(next), c.target, { tagData: JSON.stringify(next) }),
+      updateChartChecked(buildChart(next), c.target, { tagData: JSON.stringify(next) }),
     );
-    const why = back === null ? "chart-gone" : back.lost;
+    const why = back === null ? (lastUpdateUnconfirmed ? "unconfirmed" : "chart-gone") : back.lost;
     if (why) lost[why] = (lost[why] ?? 0) + 1;
     outcomes.push(why ?? undefined);
     if (rescaleShouldStop(outcomes)) {
@@ -1516,8 +1542,8 @@ const dragThenUpdate: Scenario = async (prefix) => {
     };
 
   const next = { ...atMoved.cfg, title: `${atMoved.cfg.title} (moved)` };
-  const target = await updateChartInSlide(buildChart(next), atMoved.target, { tagData: JSON.stringify(next) });
-  if (!target) return { ok: false, detail: "the chart was gone from the slide after the update" };
+  const target = await updateChartChecked(buildChart(next), atMoved.target, { tagData: JSON.stringify(next) });
+  if (!target) return noUpdate("the chart was gone from the slide after the update");
   const { found: after, blind: afterBlind, gap: afterGap } = await probeCharts(prefix);
   if (afterBlind) return blindSkip(afterGap);
   const redrawn = after.find((c) => c.cfg.title === next.title);
@@ -2077,9 +2103,9 @@ const resizeThenEdit: Scenario = async (prefix) => {
       const was = next.data.series[0].values[1];
       next.data.series[0].values[1] = was === 30 ? 31 : 30;
       doing = "editing";
-      const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+      const back = await updateChartChecked(buildChart(next), target, { tagData: JSON.stringify(next) });
       own(back);
-      if (!back) return { ok: false, detail: "the chart was gone from the slide after the update" };
+      if (!back) return noUpdate("the chart was gone from the slide after the update");
       // Redrawn and then not named: the target is the OLD one with `lost` on it, and
       // reading it would read a shape that is gone and call that the chart.
       if (back.lost)
@@ -2172,10 +2198,11 @@ const explodePicture: Scenario = async (prefix) => {
   // From the SCENARIO's start. See `updateLossNote`: the refusal that makes an
   // id untrustworthy is routinely in an earlier step than the call that fails.
   const refusalsAtStart = hostFrictionCounts().idRefusals;
-  const pictured = await updateChartInSlide(buildChart(asPicture), chart.target, {
+  const pictured = await updateChartChecked(buildChart(asPicture), chart.target, {
     tagData: JSON.stringify(asPicture),
     pictureBase64: png,
   });
+  if (!pictured && lastUpdateUnconfirmed) return noUpdate("");
   if (!pictured)
     return {
       ok: false,
@@ -2255,7 +2282,8 @@ const explodePicture: Scenario = async (prefix) => {
   const confirmed = delta !== undefined;
   if (!confirmed) trace("selftest", "the host would not confirm the picture is one shape", { slide: pictured.slideId });
   const asShapes: ChartConfig = { ...chart.cfg, render: "shapes" };
-  const exploded = await updateChartInSlide(buildChart(asShapes), pictured, { tagData: JSON.stringify(asShapes) });
+  const exploded = await updateChartChecked(buildChart(asShapes), pictured, { tagData: JSON.stringify(asShapes) });
+  if (!exploded && lastUpdateUnconfirmed) return noUpdate("");
   if (!exploded) {
     const refusals = hostFrictionCounts().idRefusals - refusalsAtStart;
     const onSlide = await stillThere(pictured);
@@ -2563,8 +2591,8 @@ const editViaSelection: Scenario = async (prefix) => {
     // scan produced. The two are built by different code from different reads,
     // and only one of them is what a user's edit actually travels on.
     const next = { ...was, title: `${was.title} (via selection)` };
-    const target = await updateChartInSlide(buildChart(next), picked.target, { tagData: JSON.stringify(next) });
-    if (!target) return { ok: false, detail: "the chart was gone from the slide after editing the selection" };
+    const target = await updateChartChecked(buildChart(next), picked.target, { tagData: JSON.stringify(next) });
+    if (!target) return noUpdate("the chart was gone from the slide after editing the selection");
     // A blind READBACK is not a finding — see the sweep note above.
     const rescan = await probeCharts(prefix);
     if (rescan.blind) return blindSkip(rescan.gap);
@@ -4391,8 +4419,8 @@ const editViaRealClick: Scenario = async () => {
   // different code, from a different read, than the one the deck scan makes —
   // and only this one is what a user's edit actually travels on.
   const next = { ...was, title: `${title} (via a real click)` };
-  const target = await updateChartInSlide(buildChart(next), picked.target, { tagData: JSON.stringify(next) });
-  if (!target) return { ok: false, detail: `${read} — and the host would not edit through that target` };
+  const target = await updateChartChecked(buildChart(next), picked.target, { tagData: JSON.stringify(next) });
+  if (!target) return noUpdate(`${read} — and the host would not edit through that target`);
   const round = await loadChartFromSelection(selectionBudgetMs()).catch(() => null);
   return {
     ok: true,
