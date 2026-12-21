@@ -50,7 +50,12 @@ class Cells<T> {
     // allocating a Map key on each pass. Not slow: unbounded, in both time and
     // memory, from a number someone can type into a cell.
     if (!Number.isFinite(x0) || !Number.isFinite(x1) || !Number.isFinite(y0) || !Number.isFinite(y1)) return;
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > MAX_CELLS_PER_BOX) {
+    // Past 2^52 cells a step of one no longer changes the index (`gx++` leaves it where it
+    // was), so the loop below would never end: such a box gets the one cell degenerate
+    // geometry gets. Reachable only by calling the index directly with coordinates near
+    // 1e300, which no built chart passes it, but an unending loop is not a thing to leave in.
+    const far = Math.max(Math.abs(x0), Math.abs(x1), Math.abs(y0), Math.abs(y1)) > 2 ** 52;
+    if (far || (x1 - x0 + 1) * (y1 - y0 + 1) > MAX_CELLS_PER_BOX) {
       // Degenerate geometry still gets ONE cell, so it neither disappears from
       // the index nor drags the rest of the pass down with it. The cost is a
       // label that may overlap something — which is what it was already doing.
