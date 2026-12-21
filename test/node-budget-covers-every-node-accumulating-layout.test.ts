@@ -5,6 +5,7 @@ import { NodeBudgetExceeded, withNodeBudget } from "../src/core/node-budget";
 import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig, ChartKind } from "../src/core/types";
 import { MAX_PART_IDS } from "../src/render/chart-tags";
+import { withErrorAndTarget } from "./helpers/budget-sweep";
 
 /**
  * The node budget's stated overshoot (docs/WHAT-WE-KNOW.md, "A stored config is sized before it is
@@ -66,6 +67,49 @@ describe("every layout that can pass MAX_PART_IDS stops within the stated oversh
   for (const [name, kind, C, S, extra] of CASES)
     it(`${name} (${kind} ${C} x ${S}) held at most ${MAX_PART_IDS + OVERSHOOT} nodes when it was stopped`, () => {
       const count = stoppedAt(grid(kind, C, S, extra));
+      expect(count, "the budget never stopped the build").toBeGreaterThan(MAX_PART_IDS);
+      expect(count).toBeLessThanOrEqual(MAX_PART_IDS + OVERSHOOT);
+    });
+
+  /**
+   * Error and Target rows are drawn after the layout (`errorBarNodes`, `targetTickNodes`), and were not counted:
+   * a chart whose layout stayed under the bound built whole with up to four whisker and tick nodes a category on
+   * top, and was refused only afterwards. 3202 x 40 clustered is 128,122 nodes and the rows add 9,606.
+   */
+  const ROWS: [string, ChartKind, number, number, Record<string, unknown>][] = [
+    [
+      "clustered with Error and Target rows",
+      "clustered",
+      3202,
+      40,
+      { decorations: { segmentLabels: false, totals: false } },
+    ],
+    [
+      "stacked with Error and Target rows",
+      "stacked",
+      3202,
+      40,
+      { decorations: { segmentLabels: false, totals: false } },
+    ],
+    [
+      "horizontal clustered with Error and Target rows",
+      "clustered",
+      3202,
+      40,
+      { horizontal: true, decorations: { segmentLabels: false, totals: false } },
+    ],
+    ["line with Error and Target rows", "line", 4096, 15, { decorations: { segmentLabels: false, totals: false } }],
+    [
+      "waterfall with Error and Target rows",
+      "waterfall",
+      3300,
+      38,
+      { decorations: { segmentLabels: false, totals: false } },
+    ],
+  ];
+  for (const [name, kind, C, S, extra] of ROWS)
+    it(`${name} (${kind} ${C} x ${S}) is stopped within the overshoot`, () => {
+      const count = stoppedAt(withErrorAndTarget(grid(kind, C, S, extra)));
       expect(count, "the budget never stopped the build").toBeGreaterThan(MAX_PART_IDS);
       expect(count).toBeLessThanOrEqual(MAX_PART_IDS + OVERSHOOT);
     });

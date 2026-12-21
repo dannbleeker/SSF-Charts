@@ -47,7 +47,7 @@ import { clipTextToFrame, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
 import { keepInCanvas } from "./multiples-fit";
 import { endPassContext } from "./end-pass";
-import { withEndPass, withNodesHeld } from "./node-budget";
+import { checkNodeBudget, withEndPass, withNodesHeld } from "./node-budget";
 
 export const DEFAULT_SIZE = { width: 480, height: 300 };
 
@@ -1569,17 +1569,22 @@ function widenScaleForMarks(
 /**
  * Error bars from Error / Error+ / Error− rows: a whisker with caps at the
  * column total (or line point), on the shared value scale.
+ *
+ * Added to the scene `nodes` as they are built, and counted against the node budget once a category: they are
+ * nodes of the scene like any other (a chart just under the bound with an Error row and a Target row built
+ * whole and was refused only after).
  */
 function errorBarNodes(
+  nodes: SceneNode[],
   cfg: ChartConfig,
   style: ChartStyle,
   a: LayoutAnchors,
   errors: ErrorDeltas,
   valueToPos: (v: number) => number,
-): SceneNode[] {
-  const nodes: SceneNode[] = [];
+): void {
   const H = !!cfg.horizontal;
   cfg.data.categories.forEach((_, c) => {
+    checkNodeBudget(nodes.length, nodes);
     const plus = errors.plus[c];
     const minus = errors.minus[c];
     if (plus == null && minus == null) return;
@@ -1604,7 +1609,6 @@ function errorBarNodes(
     if (minus != null)
       nodes.push({ kind: "line", ...across(lo), stroke: style.axis, strokeWidth: 1, name: `error-cap-lo-${c}` });
   });
-  return nodes;
 }
 
 /**
@@ -1664,18 +1668,20 @@ function targetGapNodes(
 
 /**
  * Bullet-chart target ticks: a bold marker across each column at the target
- * value (combine with decorations.bands for the range zones).
+ * value (combine with decorations.bands for the range zones). Added to `nodes` and counted against the node
+ * budget once a category, like `errorBarNodes`.
  */
 function targetTickNodes(
+  nodes: SceneNode[],
   cfg: ChartConfig,
   style: ChartStyle,
   a: LayoutAnchors,
   targets: (number | null)[],
   valueToPos: (v: number) => number,
-): SceneNode[] {
-  const nodes: SceneNode[] = [];
+): void {
   const H = !!cfg.horizontal;
   cfg.data.categories.forEach((_, c) => {
+    checkNodeBudget(nodes.length, nodes);
     const t = targets[c];
     if (t == null) return;
     const mid = a.categoryX[c];
@@ -1689,7 +1695,6 @@ function targetTickNodes(
     nodes.push({ kind: "line", ...tick, stroke: style.text, strokeWidth: 2.25, name: `target-${c}` });
     if (cfg.kind === "waterfall") pushAll(nodes, targetGapNodes(cfg, style, a, c, t, valueToPos));
   });
-  return nodes;
 }
 
 /** The footnote line's parts: the "100% = N" note, the author's source, the spread disclosure. */
@@ -1800,8 +1805,14 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     ? [...bands, ...result.nodes]
     : [...bands, ...result.nodes, ...decorationNodes(cfg, style, decor, result.anchors)];
 
-  if (errors && markPos) pushAll(nodes, errorBarNodes(cfg, style, result.anchors, errors, markPos));
-  if (targets && markPos) pushAll(nodes, targetTickNodes(cfg, style, result.anchors, targets, markPos));
+  // Counted against the node budget with the end passes in view, as the layouts' nodes are.
+  withEndPass(
+    () => endPassContext(cfg, style, decor),
+    () => {
+      if (errors && markPos) errorBarNodes(nodes, cfg, style, result.anchors, errors, markPos);
+      if (targets && markPos) targetTickNodes(nodes, cfg, style, result.anchors, targets, markPos);
+    },
+  );
 
   // Footnote line: source citation and/or the "100% = N" note, bottom-left.
   const footParts = footnoteParts(cfg, decor);

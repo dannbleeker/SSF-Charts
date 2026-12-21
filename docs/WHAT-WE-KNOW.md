@@ -691,6 +691,11 @@ we did not write can carry any tag. The guards, in the order they act
   8,197, violin 8,193, cascade 4,384, pie 4,097, the rest fewer) and are not instrumented. Tails after a
   loop (totals strips, legends, a heat map's column totals, which add up to a few thousand) are not
   checks: a build that ends inside one is refused by `assertDrawable` as before.
+  **Error and Target rows are counted.** `errorBarNodes` and `targetTickNodes` (chart.ts) add up to four nodes a
+  category after the layout and were not checked: 3202 x 40 clustered is 128,122 nodes and the two rows add 9,606, and
+  it built whole and was refused afterwards. They push into the scene's array and check once a category, with the end
+  passes in view like a layout (`test/node-budget-covers-every-node-accumulating-layout.test.ts`, and the same kinds
+  in `test/node-budget-never-stops-a-scene-that-fits.test.ts`).
   `test/node-budget.test.ts` and `test/node-budget-covers-every-node-accumulating-layout.test.ts` count
   the nodes held at the stop, and `test/combo-overlay-stops-at-the-node-budget.test.ts` does it for the overlay. `assertDrawable` still counts the scene that does come back (a
   radar's shapes, for one, are not its nodes), and a budget is never installed by `buildChart` itself.

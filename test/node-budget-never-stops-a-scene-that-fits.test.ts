@@ -3,7 +3,7 @@ import { buildChart } from "../src/core/chart";
 import { estimateOfficeShapes } from "../src/core/scene";
 import { MAX_PART_IDS } from "../src/render/chart-tags";
 import { assertDrawable, buildStoredScene } from "../src/render/scene-limit";
-import { around, combo, fits, grid, stopped, wellOver, type Make } from "./helpers/budget-sweep";
+import { around, combo, fits, grid, stopped, wellOver, withErrorAndTarget, type Make } from "./helpers/budget-sweep";
 
 /**
  * THE NODE BUDGET REFUSES A BUILD ONLY WHEN THE SCENE `assertDrawable` WOULD COUNT IS PAST THE BOUND.
@@ -46,6 +46,27 @@ const CASES: [string, Make, number][] = [
   ["radar", (n) => grid("radar", n, 40, { segmentLabels: true }), 2000],
   ["waterfall", (n) => grid("waterfall", n, 128, { segmentLabels: true }), 3000],
   ["mekko", (n) => grid("mekko", n, 40, { segmentLabels: true }), 3000],
+  [
+    "clustered with Error and Target rows",
+    (n) => withErrorAndTarget(grid("clustered", n, 40, { segmentLabels: false, totals: false })),
+    2800,
+  ],
+  [
+    "stacked with Error and Target rows, labels",
+    (n) => withErrorAndTarget(grid("stacked", n, 40, { segmentLabels: true, totals: true })),
+    2800,
+  ],
+  [
+    "horizontal clustered with Error and Target rows",
+    (n) => ({ ...withErrorAndTarget(grid("clustered", n, 40, { segmentLabels: false })), horizontal: true }),
+    2800,
+  ],
+  ["line with Error and Target rows", (n) => withErrorAndTarget(grid("line", n, 20, { segmentLabels: true })), 2000],
+  [
+    "waterfall with Error and Target rows",
+    (n) => withErrorAndTarget(grid("waterfall", n, 128, { segmentLabels: true })),
+    3000,
+  ],
 ];
 
 describe("the node budget never stops a build whose scene fits", () => {

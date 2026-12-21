@@ -107,3 +107,19 @@ export function wellOver(make: Make, over: number): number | undefined {
     return undefined;
   }
 }
+
+/** The same chart with an Error row and a Target row, which the end of `buildChart` draws as whiskers and ticks. */
+export function withErrorAndTarget(cfg: ChartConfig): ChartConfig {
+  const categories = cfg.data.categories;
+  return {
+    ...cfg,
+    data: {
+      ...cfg.data,
+      series: [
+        ...cfg.data.series,
+        { name: "Error", values: categories.map((_, i) => 1 + (i % 4)) },
+        { name: "Target", values: categories.map((_, i) => 10 + (i % 9)) },
+      ],
+    },
+  } as ChartConfig;
+}
