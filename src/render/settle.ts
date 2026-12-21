@@ -184,77 +184,31 @@ async function settleAndTagChart(
 }
 
 /**
- * Find the chart by re-reading the slide's shapes, and tag the one that matches.
+ * Is a shape the settle found only by NAME a candidate for this chart?
  *
- * With a `shapeId` this is exact: the read loads `items/id` and the caller's id
- * picks its own shape out. Without one it falls back to the reach the repair
- * pass's `retag` has — the slide must hold exactly ONE thing that calls itself
- * a chart, because with several nothing here can say which of them lost its
- * config and a guess overwrites a bystander's.
+ * NOTHING IS WRITTEN ONTO A NAME MATCH: identity is proven by shape id or draw nonce, never by name. So this decides only what the
+ * settle may SAY about the group it found. Yes, and the candidate carries exactly the config being written (`ownConfig`): it is
+ * this chart's own group, tagged while the host would not read its id back, and it is settled with no write. Yes without that
+ * (no config tag, in the drawn box): it could be this chart and cannot be shown to be, so the chart is reported unidentified
+ * ("blind", `unknown-shape`: click it and press Edit it). No: a different config (somebody else's chart), a box that is not the
+ * draw's, or a host that would not say, and the chart is reported lost, unless the look was blind.
+ *
+ * Only a caller with NO id gets here: one that holds its chart's id and does not find it in the read has found a shape that is
+ * not its chart, by the uniqueness of ids, and says so before asking. The box test (`boxMatchesFrame`) is geometry and a
+ * backstop: a table beside the chart is also a group named `PowerChart` with no config, which is why a yes is never a write.
+ *
+ * Extracted because the end-to-end path resolves by id and never reaches the name branch, the same reason `chooseGroupMembers`
+ * and `targetWithNoTagResult` are their own functions: the rule is what is worth checking.
  */
-/**
- * May this shape take the config the settle is carrying?
- *
- * The settle finds its shape two ways, and only one of them is proof. By ID it
- * is exactly ours — the read loads `items/id` and the caller's id picks its own
- * shape out. By NAME it is a guess, and the guard for that guess used to be
- * "the slide holds exactly one thing that calls itself a chart".
- *
- * That stops the guess when there are several. It does not stop it when the one
- * on the slide is somebody ELSE'S: our chart is ungrouped — which is why it has
- * no shape id, and why the name search cannot see it — while the group that is
- * there belongs to a chart whose own config landed perfectly well. Writing over
- * it reports a repair and hands the user a chart that opens as a different one.
- *
- * A shape that already carries a config is by definition not the shape that
- * lost one, with ONE exception: a config equal to the very one being written (`ownConfig`), in the
- * box it was drawn at, is this chart's own group — its tag landed while the host would not read its
- * id back — and it is settled without a write. `undefined` means the host would not say, and that is refused too:
- * an ungrouped chart carrying no config can be inserted again, while a
- * bystander carrying the WRONG config means editing one chart silently
- * rewrites another.
- *
- * Carrying no config is not proof either. A table or any other element is also
- * a group named `PowerChart` with no config tag, and it is as much somebody
- * else's. The one thing that does settle it is an id: a caller that HOLDS its
- * chart's shape id (`idHeld`) and does not find it in the read has, by the
- * uniqueness of ids, found a shape that is not its chart, so no name match may
- * take the config. (Under a short slide read the only `PowerChart` listed was
- * a table; the Insert wrote the mekko's config onto it and reported success.)
- * The chart is then reported lost, which is true, instead of re-editable as the
- * wrong object.
- *
- * A caller with NO id is an update whose new shapes were never read back (the
- * repair pass does not come through here: `retagSlideChart` has its own
- * single-chart rule). It cannot name its shape, but it does know where it drew:
- * the frame and size of the redraw, and so where its group lands. A name match is
- * then ours only if its box is one the chart can have (`boxMatchesFrame`; `frameMatches`
- * here): the frame itself (a picture-mode chart), the group's ink box where the scene can
- * say it, or, where it cannot, a box inside the frame from the scene's near corner and not
- * too small to be a chart. The group's box is not the frame's corner, so comparing that
- * refused the chart's own group. No tag or id tells a table's group from a chart's here
- * (neither carries one), so this is geometry, and a backstop. A table beside the
- * chart is a group named `PowerChart` with no config, and with the new group
- * unread it was the only candidate, so an Update wrote the chart's config onto
- * the table. A no-id caller that cannot say where it drew is refused outright.
- *
- * Extracted because the end-to-end path resolves by id and never reaches the
- * name branch — the same reason `chooseGroupMembers` and `targetWithNoTagResult`
- * are their own functions. The rule is what is worth checking; driving four
- * simultaneous host failures through the fake to reach it tells you less.
- */
-export function mayTakeConfig(o: {
-  foundById: boolean;
+export function nameMatchIsACandidate(o: {
   hasConfig?: boolean;
-  idHeld?: boolean;
   /** The candidate's config is exactly the one being written: this chart's own group, already tagged. */
   ownConfig?: boolean;
-  /** Only for a caller with no id: true only when the candidate's box is where the chart was drawn; absent is refused. */
+  /** True only when the candidate's box is where the chart was drawn; absent is refused. */
   frameMatches?: boolean;
 }): boolean {
-  if (o.foundById) return true;
   // A different config is somebody else's (I1), and an unreadable one is refused.
-  return !o.idHeld && o.frameMatches === true && (o.hasConfig === false || o.ownConfig === true);
+  return o.frameMatches === true && (o.hasConfig === false || o.ownConfig === true);
 }
 
 /**
@@ -646,6 +600,13 @@ async function listSlideToSettle(
   return { items, blind: short || hollow };
 }
 
+/**
+ * Find the chart by re-reading the slide's shapes, and tag the one the caller's id names.
+ *
+ * With a `shapeId` this is exact: the read loads `items/id` and the caller's id picks its own shape out, and that is the only
+ * shape written onto. Without one a group found by name is never written onto (see `nameMatchIsACandidate`): it settles the
+ * chart only when it already carries exactly this chart's config, and otherwise the chart is reported unidentified or lost.
+ */
 async function settleByCollectionRead(
   slideId: string,
   tagData: string,
@@ -714,7 +675,7 @@ async function settleByCollectionRead(
       // somebody else's: our chart is ungrouped — which is WHY it has no
       // shapeId, and why the name search cannot see it — while the group that
       // is there belongs to a chart whose own config landed perfectly well. The
-      // settle would then write our config over theirs and report a repair, so
+      // settle then wrote our config over theirs and reported a repair, so
       // the user opens that chart and gets a different one's data.
       //
       // A shape that already carries a config is by definition not the shape
@@ -739,8 +700,8 @@ async function settleByCollectionRead(
           return false;
         }
         const { unread, ...read } = await readNameCandidate(context, target, tagData, box, slideId, run);
-        if (!mayTakeConfig({ foundById: false, idHeld: Boolean(shapeId), ...read })) {
-          trace("group", "the chart found by name is not ours to tag", { slideId, ...read, unread });
+        if (!nameMatchIsACandidate(read)) {
+          trace("group", "the chart found by name is not a candidate for this chart", { slideId, ...read, unread });
           // A candidate whose box or tags would not be read is not shown to be someone else's.
           return (await ownLoose()) || (blind || unread ? "blind" : false);
         }

@@ -151,7 +151,7 @@ export { mintBindingId } from "./tag-binding";
 export { moveShapeBy, resizeShapeBy, readChartShapes } from "./chart-shapes";
 export { anchorIsPicture } from "./parts-list-kept";
 export type { ChartReading } from "./chart-shapes";
-export { mayTakeConfig } from "./settle";
+export { nameMatchIsACandidate } from "./settle";
 export {
   requirementSets,
   marksThisHostWillDrop,

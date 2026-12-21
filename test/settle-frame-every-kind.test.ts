@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
-import { boxMatchesFrame, drawnChartBox, mayTakeConfig, settleUntaggedCharts } from "../src/render/settle";
+import { boxMatchesFrame, drawnChartBox, nameMatchIsACandidate, settleUntaggedCharts } from "../src/render/settle";
 import type { ChartConfig } from "../src/core/types";
 import { faults, installHost, makeSlide } from "./helpers/office-host";
 
@@ -71,10 +71,10 @@ describe("a table or group elsewhere is still refused", () => {
   });
 });
 
-describe("mayTakeConfig fails closed on a name match", () => {
+describe("nameMatchIsACandidate fails closed on a name match", () => {
   it("takes it only when the frame match is a definite yes", () => {
-    expect(mayTakeConfig({ foundById: false, hasConfig: false, frameMatches: undefined })).toBe(false);
-    expect(mayTakeConfig({ foundById: false, hasConfig: false })).toBe(false);
-    expect(mayTakeConfig({ foundById: false, hasConfig: false, frameMatches: true })).toBe(true);
+    expect(nameMatchIsACandidate({ hasConfig: false, frameMatches: undefined })).toBe(false);
+    expect(nameMatchIsACandidate({ hasConfig: false })).toBe(false);
+    expect(nameMatchIsACandidate({ hasConfig: false, frameMatches: true })).toBe(true);
   });
 });

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { buildTableScene } from "../src/core/elements";
 import { sampleConfig } from "../src/core/samples";
-import { boxMatchesFrame, mayTakeConfig, settleUntaggedCharts } from "../src/render/settle";
+import { boxMatchesFrame, nameMatchIsACandidate, settleUntaggedCharts } from "../src/render/settle";
 import { faults, hostSlideSize, installHost, makeSlide } from "./helpers/office-host";
 import { groupBoxFollowsMembers } from "./helpers/group-resize";
 
@@ -33,11 +33,10 @@ describe("boxMatchesFrame", () => {
   });
 });
 
-describe("mayTakeConfig with a frame", () => {
+describe("nameMatchIsACandidate with a frame", () => {
   it("refuses a name match whose box is not the frame, and is otherwise unchanged", () => {
-    expect(mayTakeConfig({ foundById: false, hasConfig: false, frameMatches: false })).toBe(false);
-    expect(mayTakeConfig({ foundById: false, hasConfig: false, frameMatches: true })).toBe(true);
-    expect(mayTakeConfig({ foundById: true, frameMatches: false })).toBe(true);
+    expect(nameMatchIsACandidate({ hasConfig: false, frameMatches: false })).toBe(false);
+    expect(nameMatchIsACandidate({ hasConfig: false, frameMatches: true })).toBe(true);
   });
 });
 

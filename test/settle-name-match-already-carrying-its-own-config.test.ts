@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
-import { mayTakeConfig } from "../src/render/settle";
+import { nameMatchIsACandidate } from "../src/render/settle";
 import { faults, hostSlideSize, installHost, makeSlide } from "./helpers/office-host";
 import { bootPane } from "./helpers/pane-boot";
 
@@ -17,19 +17,16 @@ afterEach(() => {
   faults.refuseIdLeftTopLoads = 0;
 });
 
-describe("mayTakeConfig for a candidate that already carries a config", () => {
+describe("nameMatchIsACandidate for a candidate that already carries a config", () => {
   it("accepts it only when the config is the one being written and the box is the draw's", () => {
-    expect(mayTakeConfig({ foundById: false, hasConfig: true, ownConfig: true, frameMatches: true })).toBe(true);
-    expect(mayTakeConfig({ foundById: false, hasConfig: true, ownConfig: true, frameMatches: false })).toBe(false);
-    expect(mayTakeConfig({ foundById: false, hasConfig: true, ownConfig: true })).toBe(false);
+    expect(nameMatchIsACandidate({ hasConfig: true, ownConfig: true, frameMatches: true })).toBe(true);
+    expect(nameMatchIsACandidate({ hasConfig: true, ownConfig: true, frameMatches: false })).toBe(false);
+    expect(nameMatchIsACandidate({ hasConfig: true, ownConfig: true })).toBe(false);
   });
-  it("still refuses a different config, an unreadable one, and any name match for a caller that holds an id", () => {
-    expect(mayTakeConfig({ foundById: false, hasConfig: true, ownConfig: false, frameMatches: true })).toBe(false);
-    expect(mayTakeConfig({ foundById: false, hasConfig: true, frameMatches: true })).toBe(false);
-    expect(mayTakeConfig({ foundById: false, hasConfig: undefined, frameMatches: true })).toBe(false);
-    expect(
-      mayTakeConfig({ foundById: false, hasConfig: true, ownConfig: true, frameMatches: true, idHeld: true }),
-    ).toBe(false);
+  it("still refuses a different config, and an unreadable one", () => {
+    expect(nameMatchIsACandidate({ hasConfig: true, ownConfig: false, frameMatches: true })).toBe(false);
+    expect(nameMatchIsACandidate({ hasConfig: true, frameMatches: true })).toBe(false);
+    expect(nameMatchIsACandidate({ hasConfig: undefined, frameMatches: true })).toBe(false);
   });
 });
 

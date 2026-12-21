@@ -8,20 +8,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { buildTableScene } from "../src/core/elements";
 import { sampleConfig } from "../src/core/samples";
-import { mayTakeConfig } from "../src/render/settle";
+import { nameMatchIsACandidate } from "../src/render/settle";
 import { faults, hostSlideSize, installHost, makeSlide, type FakeShape } from "./helpers/office-host";
 
 afterEach(() => vi.unstubAllGlobals());
 const live = (s: FakeShape) => !s.deleted;
 
-describe("mayTakeConfig for a caller that holds its chart's id", () => {
-  it("refuses any name match: the shape it holds is not the one that was found", () => {
-    expect(mayTakeConfig({ foundById: false, hasConfig: false, idHeld: true })).toBe(false);
-  });
-  it("is unchanged for a caller with no id, and an id match is always ours", () => {
-    expect(mayTakeConfig({ foundById: false, hasConfig: false, frameMatches: true })).toBe(true);
-    expect(mayTakeConfig({ foundById: false, hasConfig: undefined })).toBe(false);
-    expect(mayTakeConfig({ foundById: true, idHeld: true })).toBe(true);
+// A caller that holds its chart's id never asks (the settle says "the id is not in the read" first); the end-to-end cases below cover it.
+describe("nameMatchIsACandidate for a caller with no id", () => {
+  it("takes a candidate with no config in the drawn box, and refuses one the host would not describe", () => {
+    expect(nameMatchIsACandidate({ hasConfig: false, frameMatches: true })).toBe(true);
+    expect(nameMatchIsACandidate({ hasConfig: undefined })).toBe(false);
   });
 });
 

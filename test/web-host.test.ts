@@ -36,7 +36,7 @@ import {
   chooseGroupMembers,
   deckIdForSelectedSlide,
   OFFSCREEN_BATCH,
-  mayTakeConfig,
+  nameMatchIsACandidate,
   afterSettle,
   targetWithNoTagResult,
   rasteriseTimeoutMs,
@@ -2761,23 +2761,16 @@ describe("an off-screen chart that fitted in one batch IS sent to re-read the sl
  * the fake to arrive at it would test the fake's plumbing, not the rule.
  */
 describe("the settle does not take a bystander chart's config", () => {
-  it("writes through a shape it found BY ID, which is proof it is ours", () => {
-    expect(mayTakeConfig({ foundById: true, hasConfig: undefined })).toBe(true);
-    // Even one that already has a config: by id it IS our chart, and the config
-    // it carries is the one this settle is replacing.
-    expect(mayTakeConfig({ foundById: true, hasConfig: true })).toBe(true);
-  });
-
-  it("writes through a name match only when it carries no config", () => {
-    expect(mayTakeConfig({ foundById: false, hasConfig: false, frameMatches: true })).toBe(true);
-    expect(mayTakeConfig({ foundById: false, hasConfig: true })).toBe(false);
+  it("treats a name match as a candidate only when it carries no config (and is never written onto)", () => {
+    expect(nameMatchIsACandidate({ hasConfig: false, frameMatches: true })).toBe(true);
+    expect(nameMatchIsACandidate({ hasConfig: true })).toBe(false);
   });
 
   it("refuses a name match the host would not describe", () => {
     // An ungrouped chart carrying no config can be inserted again; a bystander
     // carrying the WRONG config means editing one chart rewrites another. So an
     // unreadable answer is refused rather than guessed.
-    expect(mayTakeConfig({ foundById: false, hasConfig: undefined })).toBe(false);
+    expect(nameMatchIsACandidate({ hasConfig: undefined })).toBe(false);
   });
 });
 
