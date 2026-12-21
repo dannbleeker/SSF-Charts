@@ -5,7 +5,7 @@ import { isLive, loadedItems, loadedValue } from "./office-proxy-read";
 import { trace } from "../core/trace";
 import { ppRun } from "./host-run";
 import { boundedRun } from "./host-deadline";
-import { SELECTION_TIMEOUT_MS } from "./host-timing";
+import { BATCH_TIMEOUT_MS } from "./host-timing";
 import { supports } from "./host-support";
 import { shapesDrawnOn, slidesWithALostChart } from "./run-state";
 import { CHART_DRAW_TAG, drawNonceOf, GROUP_NAME } from "./chart-tags";
@@ -308,7 +308,16 @@ export async function slideShapeNames(slideId: string): Promise<string[] | null>
  * draw tag either, asked by key (a chart this build draws always has one: `anchor-proof.ts`). No target proven, no swap.
  */
 export async function slideHoldsOnlyChart(slideId: string, target: SwapTarget): Promise<boolean> {
-  const list = await slideShapeList(slideId, target.nonce ? true : "key", target.shapeId, SELECTION_TIMEOUT_MS);
+  // THE DEADLINE IS THE BATCH BUDGET, NOT THE SELECTION ONE. This is a listing of every shape on a slide in three syncs
+  // (load, count, a tag read), not one question about one shape, and `SELECTION_TIMEOUT_MS` (4s) is sized for the click-path
+  // reads of a single shape's bounds. 4s is also what an idle host costs on a first call: `SLIDE_SIZE_TIMEOUT_MS` records
+  // a 4,000ms flat stall on the first read after the host sat, of a call that then answers in 250-500ms. A gate that
+  // gave up at 4s would say no to a slide that is fine and end a swap as "duplicated". The nearest existing reads of
+  // the same thing, "listing the slide's shapes before/after drawing" (draw-debris.ts) and "counting a slide's shapes"
+  // (deck-slides.ts), are bounded by `BATCH_TIMEOUT_MS` (the default of `boundedSync`), so this uses it: long enough for
+  // a slow host, still finite, and a no (never a yes) when it passes. The recheck asks up to twice, so a wedged host
+  // costs the swap at most twice this before both slides are kept.
+  const list = await slideShapeList(slideId, target.nonce ? true : "key", target.shapeId, BATCH_TIMEOUT_MS);
   if (!list) return false;
   const names = list.map((s) => s.name);
   if (names.length === 0) {

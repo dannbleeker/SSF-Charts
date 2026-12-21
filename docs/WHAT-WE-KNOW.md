@@ -422,7 +422,7 @@ we did not write can carry any tag. The guards, in the order they act
   inserted and settled, which takes seconds, so the same gate (`slideHoldsOnlyChart`, with the same target) is asked once
   more right before the delete (a no is asked a second time before it is believed, since one refused read is not the slide
   having changed), so the swap path pays the gate's syncs again and nothing else does. A slide that now holds anything but nothing or the
-  target chart, or a recheck the host would not answer, keeps both slides (the gate and the recheck read through `slideShapeList` with a deadline, `SELECTION_TIMEOUT_MS`, so a host that never answers is a no and not a hang with both slides on the deck: `test/slide-swap-recheck-has-a-deadline.test.ts`) and the swap answers `duplicated`; the pane says
+  target chart, or a recheck the host would not answer, keeps both slides (the gate and the recheck read through `slideShapeList` with a deadline, `BATCH_TIMEOUT_MS` (45s, what the other whole-slide listings use: a three-sync listing of every shape is not the 4s single-shape selection read, and an idle host stalls a first call for 4s), so a host that never answers is a no and not a hang with both slides on the deck: `test/slide-swap-recheck-has-a-deadline.test.ts`) and the swap answers `duplicated`; the pane says
   the original was kept and names all three causes (PowerPoint would not remove it, did not answer in time, or someone changed it meanwhile). Residual, named: an EMPTY slide passes the gate with no proof
   that it is the target's (an empty slide has no shape to prove; accepted, see the gate's docstring), and whatever lands on
   the slide between the recheck and the delete is still deleted.
