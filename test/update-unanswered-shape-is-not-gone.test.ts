@@ -18,6 +18,7 @@ afterEach(() => {
   faults.tagsUndefinedOn = 0;
   faults.refuseShapeById = false;
   faults.refuseGroupReadTimes = 0;
+  faults.faultShapeCollectionLoad = false;
   faults.refuseGroups = 0;
 });
 const note = () => document.getElementById("host-note")?.textContent ?? "";
@@ -63,16 +64,23 @@ describe("an update of a chart the host would not answer for", () => {
     }, 60000);
   }
 
+  // BOTH READS REFUSED, honestly. `refuseShapeById` makes every by-id lookup poison its sync (the shape read), and
+  // `faultShapeCollectionLoad` makes the slide's own listing refuse to queue (the re-read that would have recovered
+  // the shape): the host answered neither, so the resolve is unanswerable and the chart unconfirmed. A refused GROUP
+  // read (`refuseGroupReadTimes`) is not a knob for this: with the fake's error kept inside the sync that queued it
+  // it no longer reaches the re-read, which then answers and the update succeeds and redraws. Armed only around the
+  // update, so the draw and the checks below read a healthy host.
   for (const picture of [false, true]) {
     it(`does not call a chart whose shape and slide listing were both refused gone (${picture ? "picture" : "grouped"})`, async () => {
       const { R, state, found, update } = await chartOnSlide({ picture });
       faults.refuseShapeById = true;
-      faults.refuseGroupReadTimes = 1;
+      faults.faultShapeCollectionLoad = true;
       await update();
       faults.refuseShapeById = false;
-      faults.refuseGroupReadTimes = 0;
+      faults.faultShapeCollectionLoad = false;
       expect((await R.listChartsInDeck()).charts, "the chart is on the slide").toHaveLength(1);
       expect(note()).not.toMatch(/no longer on the slide|insert it again/i);
+      expect(note(), "the pane said it could not confirm the chart").toMatch(/would not confirm/i);
       expect(state.editTarget, "the pane let go of a chart that is still there").toBe(found.target);
     }, 60000);
   }
