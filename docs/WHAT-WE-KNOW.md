@@ -670,7 +670,11 @@ we did not write can carry any tag. The guards, in the order they act
   builds each panel with `withNodesHeld` (the nodes the panels before it will leave, after the canvas
   passes have run on each), and the panel being built counts neither labels nor rectangles, which those
   passes may still remove (750 x 100 line multiples built 140,751 nodes before `assertDrawable` refused
-  them; a radar multiples of 700 x 4 completed under a 2,000 budget with 6,322). The kinds this was
+  them; a radar multiples of 700 x 4 completed under a 2,000 budget with 6,322). A panel is a config spread from the
+  composition's, so `labelOffsets` is the same object in every panel: `cleanOffsets` remembers what it
+  returned (a `WeakSet`) and `endPassContext` the set of names an object nudges (a `WeakMap`), so the entries
+  are gone over once and not once a panel (64 panels of 200,000 entries took 72 s, now 0.24 s;
+  `test/small-multiples-clean-label-offsets-once.test.ts` counts the entries visited). The kinds this was
   checked for are in `test/node-budget-never-stops-a-scene-that-fits.test.ts` (at sizes either side of
   the bound the budget stops a build only when the scene it returns does not fit, and a scene well past
   it is stopped) and `test/small-multiples-node-budget-counts-every-panel.test.ts`.

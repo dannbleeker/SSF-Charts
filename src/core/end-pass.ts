@@ -38,13 +38,23 @@ export interface EndPassContext {
   moved: ReadonlySet<string>;
 }
 
+/** The names each `labelOffsets` object nudges, which a chart and each of its small-multiples panels share. */
+const movedNames = new WeakMap<object, ReadonlySet<string>>();
+
+function movedBy(offsets: ChartConfig["labelOffsets"]): ReadonlySet<string> {
+  if (!offsets) return new Set();
+  let names = movedNames.get(offsets);
+  if (!names) movedNames.set(offsets, (names = new Set(Object.keys(offsets))));
+  return names;
+}
+
 /** The context `buildChart` has by the time it lays a chart out. */
 export function endPassContext(cfg: ChartConfig, style: ChartStyle, decor: Decorations): EndPassContext {
   return {
     width: cfg.width,
     baseFontSize: style.fontSize,
     priority: decor.tightLabelPriority ?? "columns",
-    moved: new Set(cfg.labelOffsets ? Object.keys(cfg.labelOffsets) : []),
+    moved: movedBy(cfg.labelOffsets),
   };
 }
 

@@ -662,12 +662,24 @@ function dropPaletteThatIsNoList(style: Partial<ChartStyle> | undefined): Partia
   return rest;
 }
 
-/** Drop label nudges carrying a non-finite delta (they corrupt a node's coords). */
+/** The label nudges `cleanOffsets` has returned, which it does not go over again. */
+const cleanedOffsets = new WeakSet<object>();
+
+/**
+ * Drop label nudges carrying a non-finite delta (they corrupt a node's coords).
+ *
+ * What it returns is remembered, and handed back as it is when it comes in again: small multiples spread the
+ * config into every panel and each panel is normalised, so the same entries were gone over once a panel (64
+ * panels of 200,000 entries took 72 s, 256 of 300,000 did not finish). The result is not changed after it is
+ * returned: it belongs to a config this module built.
+ */
 function cleanOffsets(offs: Record<string, { dx: number; dy: number }>): Record<string, { dx: number; dy: number }> {
+  if (cleanedOffsets.has(offs)) return offs;
   const out: Record<string, { dx: number; dy: number }> = {};
   for (const [k, o] of Object.entries(offs)) {
     if (o && Number.isFinite(o.dx) && Number.isFinite(o.dy)) out[k] = o;
   }
+  cleanedOffsets.add(out);
   return out;
 }
 
