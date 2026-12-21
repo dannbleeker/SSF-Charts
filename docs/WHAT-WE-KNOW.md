@@ -373,10 +373,12 @@ we did not write can carry any tag. The guards, in the order they act
   it is not reported as gone either, because nothing says it is. The update hands it back on `UpdatedTargets.unconfirmed`
   (nothing is thrown: the pane's recovery ladder rebuilds the slide on a throw), and the pane says it could not confirm
   the chart and to try again, keeping the target, where it used to say "no longer on the slide — insert it again" over a
-  chart nothing had touched. A placeholder that took the id is not the chart and is never asked a tag read (it carries
+  chart nothing had touched. The same holds for a slide or a shape the host never ANSWERED for (the by-id lookup and the
+  slide's own listing both refused, or the slide itself would not say): that is not "gone" either, it is unconfirmed.
+  A placeholder that took the id is not the chart and is never asked a tag read (it carries
   none of ours, and a read addressed to the date placeholder rejects the whole sync on the web host, office-js#6237,
   which used to cost the charts beside it their proof) (`src/render/anchor-proof.ts`,
-  `test/update-never-deletes-a-shape-that-took-a-reused-id.test.ts`, `test/anchor-draw-nonce.test.ts`, `test/anchor-proof-unconfirmed.test.ts`, `test/anchor-proof-placeholder.test.ts`). The nonce is
+  `test/update-never-deletes-a-shape-that-took-a-reused-id.test.ts`, `test/anchor-draw-nonce.test.ts`, `test/anchor-proof-unconfirmed.test.ts`, `test/anchor-proof-placeholder.test.ts`, `test/update-unanswered-shape-is-not-gone.test.ts`). The nonce is
   written for EVERY chart now: an ungrouped chart's by `owner-tags.ts` (its parts carry it), any other chart's in the
   config tag's own sync (no extra sync). It reaches the target from Insert, the deck scan, the selection read and an
   Update's result (a redraw's new anchor has a new nonce; an in-place edit keeps the anchor and its nonce). **Fallback:**

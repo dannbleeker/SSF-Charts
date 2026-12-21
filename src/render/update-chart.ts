@@ -814,6 +814,8 @@ async function resolveChartsToUpdate(
   // Confirmed present, never merely "not confirmed gone". A slide the host
   // would not answer for is one we cannot safely delete a chart off.
   const present = found.filter(({ slide }) => isLive(slide));
+  // A slide the host would not ANSWER for is not a slide that is gone: the chart is unconfirmed, never reported deleted.
+  for (const { slide, k } of found) if (loadedValue(() => slide.isNullObject) === undefined) unproven.add(k);
   if (!present.length) return [];
   const live = await withListsOnTheSlide(context, present);
   let sceneTexts = 0;
@@ -1102,6 +1104,9 @@ async function resolveChartsToUpdate(
     context,
     withOldSettled.filter(({ old, reacquired }) => reacquired || isLive(old)),
   );
+  // A shape the host never answered for, by id or by the slide's own listing, is not a shape that is gone either.
+  for (const e of withOldSettled)
+    if (!e.reacquired && loadedValue(() => e.old.isNullObject) === undefined) unproven.add(e.k);
   // Not the chart gone: the host could not be asked, so the chart is left as it is and the caller says so.
   for (const e of unconfirmed) unproven.add(e.k);
   await readSceneTags(survivors, () => boundedSync(context, "reading the charts' scene fingerprints"));
