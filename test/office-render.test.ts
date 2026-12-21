@@ -4098,6 +4098,7 @@ describe("reading a demo deck back and repairing it", () => {
     if (opts.picture) {
       const pic = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 100, height: 100 });
       pic.name = "PowerChart";
+      pic.fill.setImage("AAAA"); // picture mode is a rectangle with an image fill
       if (opts.tagged) pic.tags.add(CHART_TAG, `{"kind":"line"}`);
       return slide;
     }

@@ -27,6 +27,29 @@ import { sceneDrawnExtent, sceneInkOffset } from "../core/scene-diff";
  * ungrouped into a re-editable one.
  */
 /**
+ * Whether the lone shape named `PowerChart` can be a chart that lost its config, and not somebody else's shape.
+ *
+ * A name is not proof, but two things the shape says about itself rule a candidate out. It already carries a config tag: it is a
+ * chart's (this one's, or a copy's), and a write would replace that config with another chart's. Or it is not what a chart
+ * without a config is: a group (native shapes), an image, or a rectangle that took a picture fill (picture mode). A table, a
+ * text box or a plain rectangle named `PowerChart` is a bystander. Anything the host would not answer is refused as well:
+ * the repair then reports the chart unidentified, which is true.
+ */
+async function mayBeRetagged(context: PowerPoint.RequestContext, target: PowerPoint.Shape): Promise<boolean> {
+  const kind = String(loadedValue(() => (target as unknown as { type?: string }).type) ?? "").toLowerCase();
+  if (!kind) return false;
+  const existing = target.tags.getItemOrNullObject(CHART_TAG);
+  existing.load("key");
+  const mayBePicture = kind.startsWith("geometric");
+  if (mayBePicture) target.fill.load("type");
+  await context.sync();
+  // `true` is "no config here"; `false` is a config, and `undefined` is a host that would not say.
+  if (loadedValue(() => existing.isNullObject) !== true) return false;
+  if (kind === "group" || kind === "image" || kind === "picture") return true;
+  return mayBePicture && String(loadedValue(() => target.fill.type) ?? "").toLowerCase() === "pictureandtexture";
+}
+
+/**
  * Write the config tag onto a slide's single SSF Charts object.
  *
  * The other half of `rescueGroupAndTag`, for the case where there is nothing
@@ -43,7 +66,7 @@ export async function retagSlideChart(slideIndex: number, tagData: string | unde
   try {
     return await ppRun(async (context) => {
       const shapes = context.presentation.slides.getItemAt(slideIndex).shapes;
-      shapes.load("items/name");
+      shapes.load("items/name,items/type");
       await context.sync();
       // The chart object, never the banner: tagging the NOT COMPLETE stripe
       // would make the stripe the editable "chart".
@@ -52,6 +75,7 @@ export async function retagSlideChart(slideIndex: number, tagData: string | unde
       const named = shapes.items.filter((sh) => (sh as unknown as { name?: string }).name === GROUP_NAME);
       if (named.length !== 1) return false;
       const target = named[0] as PowerPoint.Shape;
+      if (!(await mayBeRetagged(context, target))) return false;
       // ONLY the config tag. The origin is deliberately not written here, and
       // takes no parameter, so it cannot be.
       //

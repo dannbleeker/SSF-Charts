@@ -15,6 +15,7 @@ function slideWithCharts(count: number) {
   const shapes = Array.from({ length: count }, (_, i) => {
     const sh = slide.shapes.addGeometricShape("rectangle", { left: 10 * i, top: 0, width: 50, height: 50 });
     sh.name = "PowerChart";
+    sh.fill.setImage("AAAA"); // a picture-mode chart: a rectangle with an image fill
     return sh;
   });
   return { slide, shapes };
