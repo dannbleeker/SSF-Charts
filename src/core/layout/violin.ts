@@ -45,14 +45,18 @@ const KERNEL_REACH = 9;
 export function kernelSums(samples: number[], gLo: number, step: number, h: number): number[] {
   const sums = new Array<number>(M + 1).fill(0);
   const reach = KERNEL_REACH * h;
-  const q = Math.exp(-((step / h) ** 2));
+  // Everything below is in BANDWIDTH units (u, zh), never data units squared:
+  // `2 * h * h` overflows for values near 1e155 and underflows near 1e-162, which
+  // made the first ratio NaN and the violin vanish at those scales.
+  const u = step / h;
+  const q = Math.exp(-u * u);
   for (const s of samples) {
     const kLo = Math.max(0, Math.ceil((s - reach - gLo) / step));
     const kHi = Math.min(M, Math.floor((s + reach - gLo) / step));
     if (kLo > kHi) continue;
-    const z0 = gLo + step * kLo - s;
-    let g = Math.exp(-0.5 * (z0 / h) ** 2);
-    let a = Math.exp(-(step * (2 * z0 + step)) / (2 * h * h));
+    const zh = (gLo + step * kLo - s) / h;
+    let g = Math.exp(-0.5 * zh * zh);
+    let a = Math.exp((-u * (2 * zh + u)) / 2);
     for (let k = kLo; k <= kHi; k++) {
       sums[k] += g;
       g *= a;
@@ -73,6 +77,21 @@ export function kernelSumsExact(samples: number[], gLo: number, step: number, h:
 }
 
 /**
+ * The population standard deviation. The sum of squared deviations is formed in data units
+ * squared, which is Infinity for values past ~1e154 and 0 below ~1e-162 (a bandwidth of
+ * Infinity, or none at all), so outside that range the deviations are first divided by the
+ * largest one. Inside it the plain form runs, so every ordinary chart is bit-for-bit unchanged.
+ */
+function stdDev(samples: number[]): number {
+  const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
+  let big = 0;
+  for (const v of samples) big = Math.max(big, Math.abs(v - mean));
+  if (big === 0 || (big > 1e-150 && big < 1e150))
+    return Math.sqrt(samples.reduce((a, b) => a + (b - mean) ** 2, 0) / samples.length);
+  return big * Math.sqrt(samples.reduce((a, b) => a + ((b - mean) / big) ** 2, 0) / samples.length);
+}
+
+/**
  * The density curve of one category's observations on a fixed M+1 grid across
  * its own support (clamped to the axis), plus the tallest density for scaling.
  * `null` when the window collapses (see the guards below).
@@ -83,8 +102,7 @@ function kdeLevels(
   vmin: number,
   vmax: number,
 ): { levels: { y: number; d: number }[]; maxD: number } | null {
-  const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
-  const sd = Math.sqrt(samples.reduce((a, b) => a + (b - mean) ** 2, 0) / samples.length);
+  const sd = stdDev(samples);
   // Silverman's rule-of-thumb bandwidth. A category whose observations are all
   // equal has sd 0, and the axis floor below is then the whole bandwidth — a
   // spike a sixtieth of the axis tall, whatever the unit. There was a fallback
@@ -115,7 +133,10 @@ function kdeLevels(
   const levels: { y: number; d: number }[] = [];
   let maxD = 0;
   for (let k = 0; k <= M; k++) {
-    const d = sums[k] / (samples.length * h * Math.sqrt(2 * Math.PI));
+    // The raw kernel sum, not the density: dividing by n * h * sqrt(2 * pi) only rescales
+    // the curve, and a violin is drawn as d / maxD. In data units h is 1e-300 or 1e300 for
+    // some charts, and that division overflowed or flushed the whole curve to 0.
+    const d = sums[k];
     levels.push({ y: gLo + step * k, d });
     if (d > maxD) maxD = d;
   }
