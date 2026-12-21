@@ -3810,6 +3810,10 @@ export function installHost(
         pendingTagLoads.length = 0;
         pendingShapeLoads.length = 0;
         pendingEffects.length = 0;
+        // And so is the host error a command in this batch queued: it belongs to
+        // THIS batch's sync. Left latched by a sync that rejected for another
+        // reason, it surfaced at the next unrelated sync, in a fresh context.
+        pendingHostError = null;
       };
       if (trips.syncs === faults.failSyncOn || failSyncsOn.has(trips.syncs)) {
         discard();
