@@ -24,7 +24,9 @@
  * and building it whole (up to 22 s with +-1e300 values) before refusing it was the cost. The build
  * itself therefore runs under a node budget of `MAX_PART_IDS` (core's `withNodeBudget`): a layout
  * that has grown past it stops and the refusal is the same `SceneTooLargeError`, at about the bound's
- * worth of work. `assertDrawable` still counts the scene that does come back.
+ * worth of work. The budget counts what the scene will still hold once `buildChart` has finished with it (core's
+ * `end-pass.ts`), and across the panels of small multiples, so it stops a build only where `assertDrawable`
+ * would refuse the scene that build returns. `assertDrawable` still counts the scene that does come back.
  */
 import { buildChart } from "../core/chart";
 import { estimateOfficeShapes, type Scene } from "../core/scene";

@@ -643,10 +643,31 @@ we did not write can carry any tag. The guards, in the order they act
   that can grow past it (columns, waterfall, mekko, line and area, heat map, boxplot, radar, and a
   combo's overlay lines) call `checkNodeBudget` with their node count once per category, heat map cell,
   box, radar spoke or marker, and the build stops with the same `SceneTooLargeError` at the bound plus
-  one step. **A build the budget stops held at most 1,200 over it**: the step is one category of 256
-  series (measured at most 511: a combo column and its lines), one box of 256 observations (262) or one
-  line, radar or heat-map cell (5 at most), because every loop checks per iteration, not per series or
-  row. That was not true before round 38: a line series was checked once, so one 4096-category series
+  one step. **What is counted is what the scene will still hold.** The scene `assertDrawable` counts is
+  the one `buildChart` returns, after its end has taken nodes out (`end-pass.ts`: nodes that are not
+  finite, labels under the font floor, labels with no text or no room in the frame, the combo drop, band
+  names and tick numbers a point label covers, labels a `labelOffsets` entry moves), and a count of what
+  a layout had built refused scenes that fit: clustered 3202 x 40 builds 131,324 nodes (3,202 category
+  names cut to "") and returns 128,122, and line 2151 x 20 with segment labels returns 129,073; they
+  were stopped at 131,083 and 131,074. A layout hands `checkNodeBudget` the array it is filling with
+  its count, the nodes in it the end may remove are set aside (the question is asked once per node, by
+  the functions the end uses), and the build stops only when what is certain to stay already passes the
+  bound. A check is O(1) until the raw count passes the bound. The line chart's slope, bump and
+  sparkline variants are instrumented too (they were not: line + slope 1490 x 64 completed with 190,858
+  nodes, area + sparkline 285,889). **Small multiples are counted across panels**: `buildMultiples`
+  builds each panel with `withNodesHeld` (the nodes the panels before it will leave, after the canvas
+  passes have run on each), and the panel being built counts neither labels nor rectangles, which those
+  passes may still remove (750 x 100 line multiples built 140,751 nodes before `assertDrawable` refused
+  them; a radar multiples of 700 x 4 completed under a 2,000 budget with 6,322). The kinds this was
+  checked for are in `test/node-budget-never-stops-a-scene-that-fits.test.ts` (at sizes either side of
+  the bound the budget stops a build only when the scene it returns does not fit, and a scene well past
+  it is stopped) and `test/small-multiples-node-budget-counts-every-panel.test.ts`.
+  **A build the budget stops held at most 1,200 over it**: the step is one category of 256
+  series (measured at most 770: a lollipop column with labels, 769; a combo column and its lines, 511),
+  one box of 256 observations (262) or one line, radar or heat-map cell (5 at most), because every loop
+  checks per iteration, not per series or row. The nodes held can be more than the count the stop reports
+  (the ones the end may remove are kept until the build stops), and a stopped build's count is the nodes
+  certain to stay. That was not true before round 38: a line series was checked once, so one 4096-category series
   (a segment, a marker and a label a category) went 8,193 to 16,375 over, a heat-map row 8,200, an area
   series 3,500, a combo overlay line was not checked at all (128 lines over 559 categories built
   214,000 nodes first), and a radar was not instrumented (1.05 million nodes at the caps). The kinds
