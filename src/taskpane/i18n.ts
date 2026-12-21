@@ -48,6 +48,7 @@
  */
 import { errorText, NO_ERROR_DETAIL } from "../render/office-error-text";
 import { SCENE_TOO_LARGE } from "../render/scene-limit";
+import { pushAll } from "../core/agg";
 
 /**
  * The canonical catalogue of every translatable string — UI chrome, runtime
@@ -482,7 +483,7 @@ function findDict(language: string | undefined): { tag: string; dict: Record<Str
   const tags: string[] = [];
   for (let n = parts.length; n > 0; n--) tags.push(parts.slice(0, n).join("-"));
   const norwegian = { nb: ["no"], nn: ["no"], no: ["nb", "nn"] }[parts[0]];
-  if (norwegian) tags.push(...norwegian);
+  if (norwegian) pushAll(tags, norwegian);
   for (const tag of tags) if (Object.prototype.hasOwnProperty.call(DICTS, tag)) return { tag, dict: DICTS[tag] };
   return undefined;
 }

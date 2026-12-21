@@ -24,6 +24,7 @@ import type { ComboPlan } from "./combo-base";
 import { lineNumberFormat } from "./combo-axis";
 import { horizontalNameY, legendNamesItAndSomethingIsInTheWay, ownNamePlacer, uprightNameY } from "./combo-names";
 import type { GutterName } from "./column-names";
+import { maxOf, minOf } from "../agg";
 
 /**
  * The nearest drawn category before / after `c`, or -1.
@@ -177,7 +178,7 @@ function comboLineScales(
     // [min,max]) so its shape is visible whatever its units; the point labels
     // carry the real values since there is no shared numeric axis to read.
     const nums = s.values.filter((v): v is number => v != null);
-    const ownTicks = independent && nums.length ? niceTicks(Math.min(...nums), Math.max(...nums)) : [0, 1];
+    const ownTicks = independent && nums.length ? niceTicks(minOf(nums), maxOf(nums)) : [0, 1];
     const lo = ownTicks[0];
     const hi = ownTicks[ownTicks.length - 1];
     return independent

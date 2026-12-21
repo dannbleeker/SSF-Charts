@@ -17,6 +17,7 @@ import { seriesColor } from "../style";
 import type { LayoutResult } from "./column";
 import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS } from "./frame";
 import { lerpColor, zoneFill } from "../color";
+import { maxOf, minOf, pushAll } from "../agg";
 
 /** A plot rectangle in points — the shape `fitPlot` returns. */
 interface PlotBox {
@@ -230,8 +231,8 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
       const ok = vals.length >= 2;
       return {
         label: s.name.replace(/^bracket\s*:?\s*/i, "").trim(),
-        from: ok ? Math.min(...vals) : 0,
-        to: ok ? Math.max(...vals) : 0,
+        from: ok ? minOf(vals) : 0,
+        to: ok ? maxOf(vals) : 0,
         ok,
       };
     })
@@ -255,7 +256,7 @@ function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
       const cells = s.values.map((v) => (v == null ? "" : formatNumber(v, fmt)));
       const w = Math.min(
         cfg.width * 0.12,
-        Math.max(textWidth(label, fs * 0.9), ...cells.map((t) => textWidth(t, fs))) + 10,
+        Math.max(textWidth(label, fs * 0.9), maxOf(cells.map((t) => textWidth(t, fs)))) + 10,
       );
       return { label, cells, w };
     });
@@ -360,9 +361,12 @@ function ganttGutters(cfg: ChartConfig, rows: GanttRows, fs: number): Gutters {
    * name simply ran out of the gutter and across the plot. Two defects that
    * cancelled in appearance and compounded in fact.
    */
-  const catW0 = Math.min(cfg.width * 0.32, Math.max(0, ...acts.map((c, i) => textWidth(c, fs) + indents[i] * 10)) + 10);
-  const ownerW0 = rows.hasOwners ? Math.max(0, ...owners.map((o) => textWidth(o, fs))) + 12 : 0;
-  const remarkW0 = rows.hasRemarks ? Math.max(0, ...remarks.map((o) => textWidth(o, fs * 0.9))) + 12 : 0;
+  const catW0 = Math.min(
+    cfg.width * 0.32,
+    Math.max(0, maxOf(acts.map((c, i) => textWidth(c, fs) + indents[i] * 10))) + 10,
+  );
+  const ownerW0 = rows.hasOwners ? Math.max(0, maxOf(owners.map((o) => textWidth(o, fs)))) + 12 : 0;
+  const remarkW0 = rows.hasRemarks ? Math.max(0, maxOf(remarks.map((o) => textWidth(o, fs * 0.9)))) + 12 : 0;
   // Nothing capped what the gutters take TOGETHER: a "Column" row is capped at
   // 12% of the width but their COUNT is not, and the owner/remark gutters grow
   // with their longest string, so enough of them drove plot.w NEGATIVE — which
@@ -510,8 +514,8 @@ function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
     ...rows.holidays,
     ...rows.brackets.flatMap((b) => [b.from, b.to]),
   ].filter((v): v is number => v != null);
-  const lo = Math.min(...(all.length ? all : [0]));
-  const hi = Math.max(...(all.length ? all : [1]));
+  const lo = minOf(all.length ? all : [0]);
+  const hi = maxOf(all.length ? all : [1]);
   // Calendar granularity by span: weeks → months → quarters → years.
   //
   // The years tier is what keeps a long plan's axis under it. Quarters used to
@@ -1006,7 +1010,7 @@ function taskRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
       name: `row-${c}`,
     });
   }
-  nodes.push(...taskMarkNodes(env, c, cy));
+  pushAll(nodes, taskMarkNodes(env, c, cy));
   return nodes;
 }
 
@@ -1167,9 +1171,9 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // PUSH ORDER IS PAINT ORDER. Brackets sit above the header; both shadings go
   // behind everything the plot draws. Each gate is here rather than inside its
   // helper so the three passes read as one decision about the calendar.
-  nodes.push(...bracketNodes(rows.brackets, scale.toX, geo.titleH, fs, style, spanLabel));
-  if (!scale.workdays) nodes.push(...holidayNodes(rows.holidays, scale.toX, plot, style));
-  if (span.weeks && !scale.workdays) nodes.push(...weekendNodes(span, scale.toX, plot, style));
+  pushAll(nodes, bracketNodes(rows.brackets, scale.toX, geo.titleH, fs, style, spanLabel));
+  if (!scale.workdays) pushAll(nodes, holidayNodes(rows.holidays, scale.toX, plot, style));
+  if (span.weeks && !scale.workdays) pushAll(nodes, weekendNodes(span, scale.toX, plot, style));
   // Pushed one by one throughout: a spread of a data-sized array overflows the call stack.
   for (const n of timelineHeaderNodes(span, scale.toX, tickLabel, geo, style, cfg.width)) nodes.push(n);
 
@@ -1181,7 +1185,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   });
   for (const n of gutterColumnNodes(env)) nodes.push(n);
   for (const n of dependencyNodes(env, predOf)) nodes.push(n);
-  nodes.push(...todayNodes(rows.today, span, scale.toX, plot, style));
+  pushAll(nodes, todayNodes(rows.today, span, scale.toX, plot, style));
 
   return {
     nodes,

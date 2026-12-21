@@ -28,6 +28,7 @@ import { drawPreview } from "./preview";
 import { tagName } from "./selection-load";
 import { note } from "./status";
 import { inWriteTurn } from "./write-turn";
+import { maxOf, minOf, pushAll } from "../core/agg";
 
 /**
  * Same scale: give every value-axis chart in the deck (or the selection) one
@@ -219,9 +220,9 @@ export function rescaleCharts(
       if (typeof m !== "number" || !Number.isFinite(m) || m === w?.autoMin) return undefined;
       return tidy(m);
     };
-    const min = tidy(Math.min(...live.map((c) => setMin(c) ?? c.extent.min)));
+    const min = tidy(minOf(live.map((c) => setMin(c) ?? c.extent.min)));
     const keepMin = min < 0 || live.some((c) => setMin(c) === min);
-    const max = tidy(Math.max(...live.map((c) => c.extent.max)));
+    const max = tidy(maxOf(live.map((c) => c.extent.max)));
     const rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"]; scene: Scene }[] = [];
     const failed: Parsed[] = [];
     for (const c of live) {
@@ -240,7 +241,10 @@ export function rescaleCharts(
       return { max, rescaled, skipped: names.length ? skippedBuild(names) : "" };
     }
     for (const c of failed) c.cfg.scale = was.get(c);
-    dropped.push(...failed.map((c) => tagName(c.cfg)));
+    pushAll(
+      dropped,
+      failed.map((c) => tagName(c.cfg)),
+    );
     live = live.filter((c) => !failed.includes(c));
   }
 }

@@ -5,6 +5,7 @@ import { lerpColor } from "../color";
 import { MIN_LABEL_FS, fitPlot, footnoteH, titleHeight, titleNode, widestLine } from "./frame";
 import type { LayoutResult } from "./column";
 import { PALETTE, paletteColor } from "../style";
+import { pushAll } from "../agg";
 
 interface Rect {
   x: number;
@@ -228,7 +229,7 @@ export function layoutTreemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     });
     if (!decor.segmentLabels) return;
     const ink = contrastInk(fill);
-    nodes.push(...tileText(r, `${label}`, formatNumber(value, fmt), ink, fs, r.h - headerH, r.y + headerH, name));
+    pushAll(nodes, tileText(r, `${label}`, formatNumber(value, fmt), ink, fs, r.h - headerH, r.y + headerH, name));
   };
 
   if (!grouped) {

@@ -5,7 +5,7 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, resolveFormat } from "../format";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
 import { clipToWidth } from "../elements";
 import { MIN_LABEL_FS, fitPlot, footnoteH, markInFrame, titleHeight, titleNode } from "./frame";
@@ -53,11 +53,11 @@ function slopeLabels(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat): Sl
     s.values[c] == null ? "" : `${s.name} ${formatNumber(s.values[c]!, fmt)}`;
   const gutterL = Math.min(
     cfg.width * 0.34,
-    Math.max(fs, ...data.series.map((s) => textWidth(endLabel(s, 0), fs))) + 10,
+    Math.max(fs, maxOf(data.series.map((s) => textWidth(endLabel(s, 0), fs)))) + 10,
   );
   const gutterR = Math.min(
     cfg.width * 0.34,
-    Math.max(fs, ...data.series.map((s) => textWidth(endLabel(s, last), fs))) + 10,
+    Math.max(fs, maxOf(data.series.map((s) => textWidth(endLabel(s, last), fs)))) + 10,
   );
   /**
    * The size both gutters' labels are drawn at.
@@ -122,8 +122,9 @@ function slopeChrome(cfg: ChartConfig, style: ChartStyle, g: SlopeGeom): SceneNo
     });
   }
   if (headerFits)
-    nodes.push(
-      ...periodHeaderNodes(cfg, style, xs, plot.w, titleH, headerH, {
+    pushAll(
+      nodes,
+      periodHeaderNodes(cfg, style, xs, plot.w, titleH, headerH, {
         bold: false,
         color: style.mutedText,
         name: (c) => `category-${c}`,
@@ -159,7 +160,7 @@ export function periodHeaderNodes(
   const fs = style.fontSize;
   const slot = n > 1 ? plotW / (n - 1) : Math.max(plotW, fs * 3);
   const gap = Math.min(6, slot * 0.1);
-  const widest = (size: number) => Math.max(0, ...cats.map((c) => textWidth(c, size, look.bold)));
+  const widest = (size: number) => Math.max(0, maxOf(cats.map((c) => textWidth(c, size, look.bold))));
   const floor = Math.max(MIN_LABEL_FS, fs * 0.75);
   let size = fs;
   while (size > floor && widest(size) > slot - gap) size = Math.max(floor, size - 0.5);

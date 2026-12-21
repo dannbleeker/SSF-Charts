@@ -2,7 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { authoredDecimals, resolveFormat, segmentLabel, tickStepFloor } from "../format";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
 import {
   MIN_LABEL_FS,
@@ -510,7 +510,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
     checkNodeBudget(nodes.length);
     const topQ = drawBar(draw, b, c);
     columnTop.push(b.segs.length ? (H ? frame.x + topQ : frame.y + frame.h - topQ) : y0);
-    nodes.push(...levelRules(draw, b, c, chain));
+    pushAll(nodes, levelRules(draw, b, c, chain));
   });
 
   if (!H) placeBreakMarker(nodes, drawStart, frame, scale, style, cfg.width);

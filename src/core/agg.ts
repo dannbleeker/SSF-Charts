@@ -1,18 +1,35 @@
 /**
- * Fold-based min / max over an array.
+ * Fold- and loop-based replacements for the spread-into-a-call forms.
  *
- * `Math.max(seed, ...arr)` passes every element as a separate call argument,
- * which throws `RangeError: Maximum call stack size exceeded` once the array
- * exceeds V8's argument limit (~10⁵ elements). That is reachable with a valid,
- * within-cap data grid: `normalizeData` allows up to MAX_CATEGORIES × MAX_SERIES
- * ≈ 10⁶ cells, and the extent/format passes flatten the whole grid before taking
- * a min/max — so a large-but-legal chart crashed instead of rendering.
+ * `Math.max(seed, ...arr)` and `dst.push(...arr)` pass every element as a
+ * separate call ARGUMENT, which throws `RangeError: Maximum call stack size
+ * exceeded` once the array exceeds V8's argument limit (~1.2x10^5 on Node,
+ * lower in a browser). That is reachable with a valid, within-cap data grid:
+ * `normalizeData` allows up to MAX_CATEGORIES x MAX_SERIES ~ 10^6 cells, the
+ * extent/format passes flatten the whole grid before taking a min/max, and a
+ * layout that returns one node per cell (connectors, ribbons, error bars, a
+ * small-multiples panel) hands the whole list to one `push`. A large-but-legal
+ * chart crashed instead of rendering.
  *
  * A reduce with the SAME two-argument `Math.max`/`Math.min` is byte-identical to
- * the spread (both are order-independent and share `NaN`/`±0` semantics) and
- * can't overflow the argument list. Use these for any array whose length scales
- * with the data (cells or samples); a fixed handful of scalars can stay inline.
+ * the spread (both are order-independent and share `NaN`/`+-0` semantics, and an
+ * empty array gives the same +-Infinity) and can't overflow the argument list;
+ * `pushAll` appends the same elements in the same order one at a time. Use these
+ * for any array that scales with the data, in `src/` that is every array: the
+ * source guard `test/no-spread-into-a-call.test.ts` forbids the spread forms
+ * outright, because "provably small" is a claim a later edit silently breaks.
  */
 export const maxOf = (arr: readonly number[], seed = -Infinity): number => arr.reduce((m, v) => Math.max(m, v), seed);
 
 export const minOf = (arr: readonly number[], seed = Infinity): number => arr.reduce((m, v) => Math.min(m, v), seed);
+
+/**
+ * `dst.push(...src)` without the argument list. Elements are appended in order;
+ * `src.length` is read once, so pushing an array onto itself appends a copy of
+ * it rather than looping forever. A hole in `src` is appended as `undefined`,
+ * as the spread would have.
+ */
+export function pushAll<T>(dst: T[], src: readonly T[]): void {
+  const n = src.length;
+  for (let i = 0; i < n; i++) dst.push(src[i]);
+}

@@ -10,7 +10,7 @@
 import type { ChartConfig, ChartData, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import type { SceneNode } from "../scene";
 import { resolveFormat } from "../format";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, pushAll } from "../agg";
 import { lerpColor } from "../color";
 import { seriesColor } from "../style";
 import { checkNodeBudget } from "../node-budget";
@@ -357,8 +357,9 @@ export function ribbonsOf(
   const out: SceneNode[] = [];
   // Confidence/uncertainty band from Band low / Band high rows.
   if (bandLow && bandHigh)
-    out.push(
-      ...ribbonNodes(
+    pushAll(
+      out,
+      ribbonNodes(
         ribbon,
         bandLow,
         bandHigh,
@@ -373,8 +374,9 @@ export function ribbonsOf(
     const sa = data.series[ai]?.values;
     const sb = data.series[bi]?.values;
     if (sa && sb)
-      out.push(
-        ...ribbonNodes(
+      pushAll(
+        out,
+        ribbonNodes(
           ribbon,
           sa,
           sb,

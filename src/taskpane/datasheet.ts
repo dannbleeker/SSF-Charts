@@ -1935,7 +1935,7 @@ function shiftFormulas(cells: string[][], edit: ShiftEdit): void {
 /** Swap rows and columns (think-cell's Transpose): series become categories. */
 export function transposeSheet(sheet: SheetModel): SheetModel {
   const rows = sheet.cells.length;
-  const cols = Math.max(0, ...sheet.cells.map((r) => r.length));
+  const cols = Math.max(0, maxOf(sheet.cells.map((r) => r.length)));
   const cells = Array.from({ length: cols }, (_, c) =>
     Array.from({ length: rows }, (_, r) => {
       const v = sheet.cells[r][c] ?? "";

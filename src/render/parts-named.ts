@@ -127,6 +127,7 @@ import {
   type ClaimsAgainst,
 } from "./parts-claims";
 import type { EditTarget } from "./render-types";
+import { pushAll } from "../core/agg";
 
 /** What `partsNamedByAnotherChart` reads off an entry: the target whose list is judged. */
 export interface NamedEntry {
@@ -527,7 +528,7 @@ async function readPlaceholderDraws(context: PowerPoint.RequestContext, slides: 
   for (let at = 0; at < askable.length; at += PLACEHOLDERS_PER_SYNC) {
     const group = skipRefuserNames(run, askable.slice(at, at + PLACEHOLDERS_PER_SYNC));
     if (!group.length) continue;
-    if (run.deadline - Date.now() <= 0) run.unread.push(...group);
+    if (run.deadline - Date.now() <= 0) pushAll(run.unread, group);
     else if (!(await askPlaceholders(run, group))) await findRefusers(run, group);
   }
   // Groups the budget or the deadline left unasked hold readable placeholders as likely as a refuser:
@@ -630,7 +631,8 @@ async function findRefusers(run: PlaceholderRun, group: PlaceholderAsk[]): Promi
   let rejectedAlone = group.length === 1; // the read that held only it was the one rejected
   while (suspects.length > 1) {
     if (!canAsk(run)) {
-      run.unread.push(...suspects, ...rest);
+      pushAll(run.unread, suspects);
+      pushAll(run.unread, rest);
       return;
     }
     const size = probeSize(run, suspects.length);
@@ -639,17 +641,17 @@ async function findRefusers(run: PlaceholderRun, group: PlaceholderAsk[]): Promi
       suspects = suspects.slice(size);
       rejectedAlone = false;
     } else {
-      rest.push(...suspects.slice(size));
+      pushAll(rest, suspects.slice(size));
       suspects = first;
       rejectedAlone = first.length === 1;
     }
   }
-  if (!rejectedAlone && !canAsk(run)) run.unread.push(...suspects);
+  if (!rejectedAlone && !canAsk(run)) pushAll(run.unread, suspects);
   else if (rejectedAlone || !(await askBisect(run, suspects))) markRefusers(run, suspects);
   rest = skipRefuserNames(run, rest);
   if (!rest.length) return;
   if (!canAsk(run)) {
-    run.unread.push(...rest);
+    pushAll(run.unread, rest);
     return;
   }
   if (!(await askBisect(run, rest))) await findRefusers(run, rest);

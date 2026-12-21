@@ -17,6 +17,7 @@ import {
   type ValueScale,
 } from "./frame";
 import { columnHasData, columnPositiveTotal, columnSignedTotal } from "./totals";
+import { maxOf, minOf } from "../agg";
 
 /**
  * The value a CLUSTERED category publishes to every decoration that reads one.
@@ -39,8 +40,8 @@ import { columnHasData, columnPositiveTotal, columnSignedTotal } from "./totals"
 export function clusteredTopValue(values: number[]): number {
   const finite = values.filter((v) => Number.isFinite(v));
   if (!finite.length) return 0;
-  const hi = Math.max(...finite);
-  return hi > 0 ? hi : Math.min(...finite);
+  const hi = maxOf(finite);
+  return hi > 0 ? hi : minOf(finite);
 }
 
 /**

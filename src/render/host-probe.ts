@@ -50,6 +50,7 @@ import { SYMBOL_PRESET } from "../core/geometry";
 // SAME one the CLI and the CI gate read. Two copies of it is how a claim
 // quietly stops matching its check.
 import { FAKE_BASELINE, KNOWN_DIVERGENCES, UNSTABLE_ANSWERS, diffAnswers } from "../../scripts/host-baseline.mjs";
+import { maxOf } from "../core/agg";
 
 /** One question and what this host said. */
 export interface HostAnswer {
@@ -4782,7 +4783,7 @@ export function mergeHostSheets(base: HostAnswerSheet, extra: HostAnswerSheet): 
   // including this file's own per-pass shortlist arithmetic — would take the
   // last sample for the first. Offsetting keeps the samples in the order they
   // were actually taken, which is the one thing a pass number is for.
-  const after = Math.max(0, ...base.answers.flatMap((r) => (r.samples ?? []).map((x) => x.pass)));
+  const after = Math.max(0, maxOf(base.answers.flatMap((r) => (r.samples ?? []).map((x) => x.pass))));
   const shifted = new Map(
     extra.answers.map((r) => [r.id, { ...r, samples: (r.samples ?? []).map((x) => ({ ...x, pass: x.pass + after })) }]),
   );

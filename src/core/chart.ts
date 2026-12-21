@@ -1,6 +1,6 @@
 import type { ChartConfig, ChartData, ChartKind, ChartStyle, Decorations, LayoutAnchors } from "./types";
 import type { Scene } from "./scene";
-import { maxOf, minOf } from "./agg";
+import { maxOf, minOf, pushAll } from "./agg";
 import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
 import { isReadableColor } from "./color";
@@ -1370,7 +1370,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     // before r1-11.
     const allVals = dataSeries.flatMap((s) => s.values.filter((v): v is number => v != null));
     const global = exts.every((e) => e != null)
-      ? { min: Math.min(...exts.map((e) => e!.min)), max: Math.max(...exts.map((e) => e!.max)) }
+      ? { min: minOf(exts.map((e) => e!.min)), max: maxOf(exts.map((e) => e!.max)) }
       : { min: minOf(allVals, 0), max: maxOf(allVals, 0) || 1 };
     scale = { min: scale?.min ?? global.min, max: scale?.max ?? global.max };
   }
@@ -1382,7 +1382,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     const panel = buildChart({ ...panelCfg(s, si), scale });
     const dx = (si % cols) * (panelW + gap);
     const dy = titleH + Math.floor(si / cols) * (panelH + gap);
-    nodes.push(...translateNodes(panel.nodes, dx, dy, `p${si}-`));
+    pushAll(nodes, translateNodes(panel.nodes, dx, dy, `p${si}-`));
   });
   const foot = footnoteNode(cfg, style, String(cfg.footnote ?? ""));
   if (foot) nodes.push(foot);
@@ -1667,7 +1667,7 @@ function targetTickNodes(
       ? { x1: v, y1: mid - half, x2: v, y2: mid + half }
       : { x1: mid - half, y1: v, x2: mid + half, y2: v };
     nodes.push({ kind: "line", ...tick, stroke: style.text, strokeWidth: 2.25, name: `target-${c}` });
-    if (cfg.kind === "waterfall") nodes.push(...targetGapNodes(cfg, style, a, c, t, valueToPos));
+    if (cfg.kind === "waterfall") pushAll(nodes, targetGapNodes(cfg, style, a, c, t, valueToPos));
   });
   return nodes;
 }
@@ -1775,8 +1775,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     ? [...bands, ...result.nodes]
     : [...bands, ...result.nodes, ...decorationNodes(cfg, style, decor, result.anchors)];
 
-  if (errors && markPos) nodes.push(...errorBarNodes(cfg, style, result.anchors, errors, markPos));
-  if (targets && markPos) nodes.push(...targetTickNodes(cfg, style, result.anchors, targets, markPos));
+  if (errors && markPos) pushAll(nodes, errorBarNodes(cfg, style, result.anchors, errors, markPos));
+  if (targets && markPos) pushAll(nodes, targetTickNodes(cfg, style, result.anchors, targets, markPos));
 
   // Footnote line: source citation and/or the "100% = N" note, bottom-left.
   const footParts = footnoteParts(cfg, decor);
@@ -1942,8 +1942,8 @@ function widenForAnatomy(
   // would poison the scale of every chart on the slide.
   const nums = (xs: (number | null | undefined)[] | null | undefined) =>
     (xs ?? []).filter((v): v is number => typeof v === "number" && Number.isFinite(v));
-  const maxPlus = Math.max(0, ...nums(errors?.plus));
-  const maxMinus = Math.max(0, ...nums(errors?.minus));
+  const maxPlus = Math.max(0, maxOf(nums(errors?.plus)));
+  const maxMinus = Math.max(0, maxOf(nums(errors?.minus)));
   const targetVals = nums(targets);
   // Same normalization decor.ts applies to the legacy single valueLine. Only an
   // explicit threshold can sit outside the data — a "mean" line never can.
@@ -1958,8 +1958,8 @@ function widenForAnatomy(
   const low = Number.isFinite(base.min - maxMinus) ? base.min - maxMinus : 0;
   const high = Number.isFinite(base.max + maxPlus) ? base.max + maxPlus : 0;
   return {
-    min: Math.min(low, 0, ...targetVals, ...lineVals),
-    max: Math.max(high, 0, ...targetVals, ...lineVals),
+    min: Math.min(low, 0, minOf(targetVals), minOf(lineVals)),
+    max: Math.max(high, 0, maxOf(targetVals), maxOf(lineVals)),
   };
 }
 

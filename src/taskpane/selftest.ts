@@ -105,6 +105,7 @@ import {
   type ChartReading,
 } from "../render/powerpoint";
 import { trace, traceAbout, traceElapsed, traceLog, traceMark, type TraceEntry } from "../core/trace";
+import { maxOf, minOf } from "../core/agg";
 
 /**
  * How long to sit still between the deck scan and the first chart of a run.
@@ -869,7 +870,7 @@ const oneChartAlone: Scenario = async (prefix) => {
     .filter((v) => Number.isFinite(v));
   if (!values.length) return { ok: false, skipped: true, detail: "the probe chart carries no numbers to scale" };
   const ALONE_HEADROOM = 2.25;
-  const max = Math.round(Math.max(...values) * ALONE_HEADROOM);
+  const max = Math.round(maxOf(values) * ALONE_HEADROOM);
   // The same guard the deck rescale carries, for the same reason: a ceiling that
   // redraws the identical scene makes this a timing of nothing.
   const wasInk = barInk(buildChart(c.cfg));
@@ -955,7 +956,7 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
   // Headroom fixes that at the source. Every bar has to shrink to fit a
   // ceiling nothing in the data reaches.
   const HEADROOM = 1.5;
-  const max = Math.round(Math.max(...values) * HEADROOM);
+  const max = Math.round(maxOf(values) * HEADROOM);
   // And prove the ceiling bites, rather than trusting the arithmetic above to
   // stay true. The no-op survived for as long as it did because nothing ever
   // checked that the new config DREW anything different; a future sample whose
@@ -1821,8 +1822,8 @@ export function judgeResizeKept(o: {
     return {
       ok: false,
       detail:
-        `the chart is not at one scale after the edit: its bars are ${Math.min(...w).toFixed(2)}x to ${Math.max(...w).toFixed(2)}x as wide and ` +
-        `${Math.min(...h).toFixed(2)}x to ${Math.max(...h).toFixed(2)}x as tall as the config draws them (${keptRects.length} compared; ` +
+        `the chart is not at one scale after the edit: its bars are ${minOf(w).toFixed(2)}x to ${maxOf(w).toFixed(2)}x as wide and ` +
+        `${minOf(h).toFixed(2)}x to ${maxOf(h).toFixed(2)}x as tall as the config draws them (${keptRects.length} compared; ` +
         `${o.redrawn ? "redrawn" : "written in place"}; group ${box(o.drawn)} drawn, ${box(o.resized)} resized, ${box(o.after)} after)`,
     };
   }

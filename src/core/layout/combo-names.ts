@@ -9,6 +9,7 @@ import { clipToWidth } from "../elements";
 import { MAX_NUDGE_TRAVEL, nearestClearCentre, resolveLabelCollisions, tightBox } from "../collide";
 import { footnoteH, titleInkBottom } from "./frame";
 import { seriesLabelNodes, type GutterName } from "./column-names";
+import { maxOf, minOf, pushAll } from "../agg";
 
 /**
  * Where a horizontal combo's line name sits relative to the line's last point.
@@ -218,11 +219,11 @@ export function ownNamePlacer(nodes: SceneNode[], cfg: ChartConfig, style: Chart
     slot(natural: number, endY: number, li: number, name: string, from: number, to: number, lx: number, lw: number) {
       const above = (d: (typeof drawn)[number]) => d.endY < endY || (d.endY === endY && d.li < li);
       const limits = {
-        top: Math.max(titleInkBottom(cfg, style), ...drawn.filter(above).map((d) => d.box.y + d.box.h)),
+        top: Math.max(titleInkBottom(cfg, style), maxOf(drawn.filter(above).map((d) => d.box.y + d.box.h))),
         // Not into the footnote's band, which is added after the layouts are done.
         bottom: Math.min(
           cfg.height - footnoteH(cfg, style, decor),
-          ...drawn.filter((d) => !above(d)).map((d) => d.box.y),
+          minOf(drawn.filter((d) => !above(d)).map((d) => d.box.y)),
         ),
       };
       for (let f = from; f >= to; f -= 0.5) {
@@ -289,7 +290,7 @@ export function applyGutterSpread(
     // The line names drawn on their own are laid out again with the rest.
     if (/^series-label-\d+$/.test(name) || (fallback && /^combo-series-label-\d+$/.test(name))) nodes.splice(i, 1);
   }
-  nodes.push(...gutter);
+  pushAll(nodes, gutter);
   /**
    * AND THE SECONDARY STRIP YIELDS AGAIN, because it shares this gutter and
    * its own rule ran too early to see these names.

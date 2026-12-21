@@ -5,6 +5,7 @@
 import type { Scene, SceneNode } from "./scene";
 import { contrastInk, ellipsize, finiteNodes, textWidth } from "./scene";
 import { DEFAULT_STYLE, PALETTE } from "./style";
+import { maxOf, pushAll } from "./agg";
 
 const S = DEFAULT_STYLE;
 
@@ -453,11 +454,11 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
   // every scene it renders, including this one, and an empty img with no
   // accessible name is the same 1.1.1 failure as a full one.
   if (rows === 0) return { width, height: 0, desc: "Empty table.", nodes: [] };
-  const cols = Math.max(1, ...cells.map((r) => r.length));
+  const cols = Math.max(1, maxOf(cells.map((r) => r.length)));
   const parsed = cells.map((row) => row.map((c) => parseCell(c)));
   const colWidths = (f: number) =>
     Array.from({ length: cols }, (_, c) =>
-      Math.max(f * 3, ...parsed.map((r) => textWidth(r[c]?.text ?? "", f) + effectW(r[c] ?? { text: "" }, f) + 12)),
+      Math.max(f * 3, maxOf(parsed.map((r) => textWidth(r[c]?.text ?? "", f) + effectW(r[c] ?? { text: "" }, f) + 12))),
     );
   /**
    * The font every cell is drawn at, shrunk until the row of them fits.
@@ -546,7 +547,7 @@ export function buildTableScene(cellsIn: string[][], width = 480, opts: TableOpt
       const alignRight = c !== 0;
       const bold = header || total;
       const gx = alignRight ? Math.max(x + 5, x + w - 5 - textWidth(cell.text, fs, bold) - ew) : x + 5;
-      nodes.push(...cellEffectNodes(cell, gx, y + rowH / 2, fs, ri, c));
+      pushAll(nodes, cellEffectNodes(cell, gx, y + rowH / 2, fs, ri, c));
       nodes.push({
         kind: "text",
         x: x + 5 + ew,

@@ -15,6 +15,7 @@ import {
   titleHeight,
   titleNode,
 } from "./frame";
+import { maxOf, pushAll } from "../agg";
 
 /**
  * One size for the whole strip, fitted to the distance between its ticks.
@@ -105,7 +106,7 @@ function butterflyFrame(
   // Room for outside value labels on each flank. Scaled down below, with the
   // category gutter, when the two together would leave the BARS nothing.
   const valueW0 = fs * 3.4;
-  const gutterW0 = Math.min(cfg.width * 0.3, Math.max(0, ...cfg.data.categories.map((c) => textWidth(c, fs))) + 12);
+  const gutterW0 = Math.min(cfg.width * 0.3, Math.max(0, maxOf(cfg.data.categories.map((c) => textWidth(c, fs)))) + 12);
   // The chrome — a value strip on each flank and the category gutter down the
   // middle — is priced in font sizes and label widths, so on a small frame it
   // takes the chart: 84 of 120 points at a thumbnail, leaving both sets of bars
@@ -448,7 +449,7 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
   // chart has its guard; a floor of 1 on top forced every chart whose data is
   // BELOW 1 onto a 0..1 axis. Shares and rates typed as 0.08 drew their longest
   // bar at 22pt where the same numbers as 8 drew 149 — the unit set the picture.
-  const ticks = niceTicks(0, Math.max(0, ...sums), 4, tickStepFloor(cfg.numberFormat));
+  const ticks = niceTicks(0, Math.max(0, maxOf(sums)), 4, tickStepFloor(cfg.numberFormat));
   const max = ticks[ticks.length - 1];
   const fmt = resolveFormat(all, cfg.numberFormat);
   const qOf = (v: number) => (Math.abs(v) / max) * halfW;
@@ -467,14 +468,14 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
   if (!stacked) {
-    if (decor.seriesLabels) nodes.push(...headerNodes(cfg, style, decor, frame, left[0], right[0]));
+    if (decor.seriesLabels) pushAll(nodes, headerNodes(cfg, style, decor, frame, left[0], right[0]));
   } else if (legendFits) {
     // Stacked flanks: one legend of all series across the top, via the shared
     // wrapping row — the forked single-row walk marched chips off the canvas.
     // Gated by the predicate that reserved its rows (see `legendFits`).
-    nodes.push(...legendRow(cfg, style, plot.x, titleH, { maxX: cfg.width - 4, entries: legendEntries }));
+    pushAll(nodes, legendRow(cfg, style, plot.x, titleH, { maxX: cfg.width - 4, entries: legendEntries }));
   }
-  if (decor.gridlines) nodes.push(...gridlineNodes(style, frame, ticks, qOf));
+  if (decor.gridlines) pushAll(nodes, gridlineNodes(style, frame, ticks, qOf));
 
   const nameFs = categoryFontSize(data.categories, fs, gutterW, rowFs);
   const columnTop: number[] = [];
@@ -506,8 +507,8 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
       rowTotal: stackSum(left, c) + stackSum(right, c),
       percentDecimals: authoredDecimals(cfg.numberFormat),
     };
-    nodes.push(...flankBars(style, decor, fmt, qOf, row, left, -1, leftEdge));
-    nodes.push(...flankBars(style, decor, fmt, qOf, row, right, 1, rightEdge));
+    pushAll(nodes, flankBars(style, decor, fmt, qOf, row, left, -1, leftEdge));
+    pushAll(nodes, flankBars(style, decor, fmt, qOf, row, right, 1, rightEdge));
   }
 
   // Center axis lines flanking the gutter.
@@ -524,7 +525,7 @@ export function layoutButterfly(cfg: ChartConfig, style: ChartStyle, decor: Deco
     });
   }
 
-  if (axisH > 0) nodes.push(...valueTickNodes(style, frame, ticks, fmt, qOf));
+  if (axisH > 0) pushAll(nodes, valueTickNodes(style, frame, ticks, fmt, qOf));
 
   return {
     nodes,

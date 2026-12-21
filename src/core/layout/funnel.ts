@@ -5,6 +5,7 @@ import { authoredDecimals, formatPercent, resolveFormat, segmentLabel, shareDeci
 import { MIN_LABEL_FS, bandFontSize, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
+import { maxOf } from "../agg";
 
 /** A stage's value label from `decorations.labelContent` (percent is the share of the first stage). */
 function stageLabel(
@@ -44,13 +45,13 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   // was a 21pt sliver. Below ~0.005 every band hit the 2pt minimum and the stages
   // stopped comparing at all. The width says "proportional to the value", so the
   // unit must not set how much of the plot it takes.
-  const vMax = Math.max(0, ...values) || 1;
+  const vMax = Math.max(0, maxOf(values)) || 1;
   const fmt = resolveFormat(values, cfg.numberFormat);
 
   const titleH = titleHeight(cfg, style);
   // Left gutter for stage names when category labels are on (default).
   const catW = decor.categoryAxis
-    ? Math.min(cfg.width * 0.28, Math.max(0, ...data.categories.map((c) => textWidth(c, fs))) + 10)
+    ? Math.min(cfg.width * 0.28, Math.max(0, maxOf(data.categories.map((c) => textWidth(c, fs)))) + 10)
     : 2;
   const plot = fitPlot(cfg, {
     x: catW,

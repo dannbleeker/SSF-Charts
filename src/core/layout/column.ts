@@ -17,7 +17,7 @@ import {
 } from "./frame";
 import { columnHasData, columnNegativeTotal, columnPositiveTotal, columnSignedTotal } from "./totals";
 import { segmentOrder } from "./segment-order";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, pushAll } from "../agg";
 import { horizontalChrome, sidewaysBaselineNode } from "./column-chrome";
 import { markPaint } from "./column-legend";
 import { dotMarkNodes, type Box, type DotLabelContext } from "./column-dots";
@@ -220,7 +220,7 @@ function columnDomain(cfg: ChartConfig, shape: ColumnShape, allValues: number[])
       ),
     };
   }
-  if (stacked) return { dataMin: Math.min(0, ...negTotals), dataMax: Math.max(0, ...posTotals) };
+  if (stacked) return { dataMin: Math.min(0, minOf(negTotals)), dataMax: Math.max(0, maxOf(posTotals)) };
   return { dataMin: minOf(allValues, 0), dataMax: maxOf(allValues, 0) };
 }
 
@@ -235,14 +235,14 @@ function percentScaleOf(shape: ColumnShape, numberFormat?: ChartConfig["numberFo
   const { posTotals, negTotals, denominators } = shape;
   // 100% charts: negatives are shares below the zero line. The axis drops to
   // the most-negative column share (0 when all data is positive → unchanged).
-  const pctNegMin = Math.min(0, ...denominators.map((d, c) => (d > 0 ? negTotals[c] / d : 0)));
+  const pctNegMin = Math.min(0, minOf(denominators.map((d, c) => (d > 0 ? negTotals[c] / d : 0))));
   // …and the ceiling is not always 100%. An authored "100% =" denominator can be
   // SMALLER than the column it normalises — a multi-select survey ("100% = 500
   // respondents", answers totalling 180%), or a typo. Pinning max at 1 painted
   // those segments outside the plot and outside the chart frame; `waffle` already
   // handles the same input. Left at exactly 1 whenever no column overflows, so
   // every well-formed 100% chart is untouched.
-  const pctPosMax = Math.max(1, ...denominators.map((d, c) => (d > 0 ? posTotals[c] / d : 0)));
+  const pctPosMax = Math.max(1, maxOf(denominators.map((d, c) => (d > 0 ? posTotals[c] / d : 0))));
   return (f) => ({
     min: pctNegMin,
     max: pctPosMax,
@@ -582,7 +582,7 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
       d.dots,
       style,
     );
-    nodes.push(...dot.nodes);
+    pushAll(nodes, dot.nodes);
     if (c === n - 1) d.lastSegMid[si] = dot.anchor;
     return;
   }
@@ -656,12 +656,12 @@ function drawColumn(d: ColumnDraw, c: number): void {
       ? posTotals[c] / denominators[c]
       : 0
     : stacked
-      ? Math.max(...band.ups)
+      ? maxOf(band.ups)
       : clusteredTopValue(cfg.data.series.map((s) => s.values[c] ?? 0));
   const topQ = d.qOf(Math.max(0, topV));
   d.columnTop.push(H ? frame.x + topQ : frame.y + frame.h - topQ);
   d.drawnTopValue.push(topV);
-  d.nodes.push(...columnTotalNodes(d, band, topQ));
+  pushAll(d.nodes, columnTotalNodes(d, band, topQ));
 }
 
 /**
@@ -776,12 +776,12 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // deviation from a reference (plan / previous year) as signed bars from a zero
   // line. Vertical only; the band height was reserved in computeFrame.
   if (decor.variance && !H && vframe && vframe.res.varianceH > 0)
-    nodes.push(...varianceNodes(cfg, style, fmt, decor.variance, frame, vframe.res.varianceH, geom, nodes.length));
+    pushAll(nodes, varianceNodes(cfg, style, fmt, decor.variance, frame, vframe.res.varianceH, geom, nodes.length));
 
   // `nStacks === 1` and `stacked` are facts about the DATA's shape, so they are
   // read here rather than inside the helper — see `connectorNodes`.
   if (decor.connectors && stacked && shape.nStacks === 1)
-    nodes.push(...connectorNodes(draw.posBounds, draw.negBounds, n, geom, style, nodes.length));
+    pushAll(nodes, connectorNodes(draw.posBounds, draw.negBounds, n, geom, style, nodes.length));
 
   if (!H) placeBreakMarker(nodes, drawStart, frame, scale, style, cfg.width);
 
@@ -789,7 +789,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   nodes.push(H ? sidewaysBaselineNode(frame, y0, style) : baselineNode(frame, y0, style));
 
   if (decor.seriesLabels && !H) {
-    nodes.push(...seriesLabelNodes(cfg, style, frame, draw.lastSegMid));
+    pushAll(nodes, seriesLabelNodes(cfg, style, frame, draw.lastSegMid));
   }
 
   return {

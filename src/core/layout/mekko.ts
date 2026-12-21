@@ -24,6 +24,7 @@ import { legendRow, namesWithoutMark, seriesLabelNodes, type LayoutResult } from
 import { columnHasData, columnPositiveTotal } from "./totals";
 import { segmentOrder } from "./segment-order";
 import { checkNodeBudget } from "../node-budget";
+import { maxOf, pushAll } from "../agg";
 
 /**
  * What a mekko segment prints: the pane's "Label content" menu applied to it, as it
@@ -449,7 +450,7 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // end and is published for the mean and the arrows — see `LayoutAnchors`.
   const measured = data.categories.map((_, c) => columnHasData(data.series, c));
   const extents = units ? data.categories.map((_, c) => Math.max(0, data.xExtent?.[c] ?? 0)) : totals;
-  const maxTotal = Math.max(1e-9, ...totals);
+  const maxTotal = Math.max(1e-9, maxOf(totals));
   const fmt = resolveFormat(
     [...data.series.flatMap((s) => s.values.filter((v): v is number => v != null)), ...totals],
     cfg.numberFormat,
@@ -504,7 +505,7 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     // %-variant: every column fills the plot; units variant: length ∝ total.
     const colLen = units ? (totals[c] / maxTotal) * (H ? frame.w : frame.h) : H ? frame.w : frame.h;
     const col: MekkoColumn = { c, pos, ext, colLen };
-    nodes.push(...segmentNodes(env, col, lastSegMid));
+    pushAll(nodes, segmentNodes(env, col, lastSegMid));
     columnTop.push(H ? frame.x + colLen : frame.y + frame.h - colLen);
     const total = columnTotalNode(env, col);
     if (total) nodes.push(total);
@@ -512,16 +513,11 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   }
 
   // Chrome: title only via chromeNodes, custom category labels per orientation.
-  nodes.push(
-    ...chromeNodes(
-      cfg,
-      style,
-      { ...decorFull, categoryAxis: false, valueAxis: false, gridlines: false },
-      frame,
-      centers,
-    ),
+  pushAll(
+    nodes,
+    chromeNodes(cfg, style, { ...decorFull, categoryAxis: false, valueAxis: false, gridlines: false }, frame, centers),
   );
-  if (decor.categoryAxis) nodes.push(...categoryNameNodes(env, units, extents, grand, centers, widths, gap));
+  if (decor.categoryAxis) pushAll(nodes, categoryNameNodes(env, units, extents, grand, centers, widths, gap));
   if (H) {
     nodes.push({
       kind: "line",
@@ -543,7 +539,7 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     // the row labels — four overlapping pairs, all inside the frame, so no
     // overflow gate could see it.
     if (decor.seriesLabels && data.series.length > 1 && horizontalLegendFits(cfg, style, decorFull)) {
-      nodes.push(...legendRow(cfg, style, legendX, titleHeight(cfg, style) + 2, { maxX: cfg.width - 4 }));
+      pushAll(nodes, legendRow(cfg, style, legendX, titleHeight(cfg, style) + 2, { maxX: cfg.width - 4 }));
     }
   } else {
     nodes.push({
@@ -556,7 +552,7 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       strokeWidth: 1,
       name: "baseline",
     });
-    if (decor.seriesLabels) nodes.push(...seriesLabelNodes(cfg, style, frame, lastSegMid));
+    if (decor.seriesLabels) pushAll(nodes, seriesLabelNodes(cfg, style, frame, lastSegMid));
   }
 
   return {

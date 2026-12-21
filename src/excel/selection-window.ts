@@ -37,6 +37,7 @@
  * the cells to add, and reading them is the price of the whole window for one sentence.
  */
 import { keepVisible, leadingBlank } from "./cell-text";
+import { pushAll } from "../core/agg";
 
 /** How often the window is widened for the blank edge before it is taken as it is. */
 export const WIDEN_PASSES = 4;
@@ -234,7 +235,7 @@ async function reachBoth(
       modern,
     );
     asked.forEach(({ s }, i) => {
-      s.flags.push(...parts[i]);
+      pushAll(s.flags, parts[i]);
       s.visible += parts[i].filter(Boolean).length;
     });
   }

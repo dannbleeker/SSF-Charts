@@ -7,6 +7,7 @@ import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, niceTicks, resolveAxisFormat, tickStepFloor } from "../format";
 import { CLIP_SLACK, MIN_LABEL_FS, printsOnTitle, tickGapScale, type Frame } from "./frame";
 import { tightBox } from "../collide";
+import { maxOf, minOf } from "../agg";
 
 /**
  * The number format of a combo's line values. A Pareto's cumulative line is a
@@ -37,16 +38,16 @@ export function lineNumberFormat(cfg: ChartConfig): ChartConfig["numberFormat"] 
 function sidewaysStripShift(ats: number[], inks: number[], boxW: number, half: number, canvasW: number): number {
   // The boxes' rule, as it always was: each is `boxW` wide, centred on its tick.
   const lefts = ats.map((q) => q - half);
-  const under = Math.min(...lefts);
-  const over = Math.max(...lefts) + boxW - canvasW;
+  const under = minOf(lefts);
+  const over = maxOf(lefts) + boxW - canvasW;
   if (under < 0 && over > 0) return NaN; // wider than the canvas — see below
   const shift = under < 0 ? -under : over > 0 ? -over : 0;
   // And the ink's, which is what the clip reads.
   const on = (s: number) =>
     ats.every((q, i) => q + s - inks[i] / 2 >= -CLIP_SLACK && q + s + inks[i] / 2 <= canvasW + CLIP_SLACK);
   if (on(shift)) return shift;
-  const lo = Math.min(...ats.map((q, i) => q - inks[i] / 2));
-  const hi = Math.max(...ats.map((q, i) => q + inks[i] / 2));
+  const lo = minOf(ats.map((q, i) => q - inks[i] / 2));
+  const hi = maxOf(ats.map((q, i) => q + inks[i] / 2));
   if (hi - lo > canvasW) return NaN;
   return lo < 0 ? -lo : hi > canvasW ? canvasW - hi : 0;
 }
@@ -85,7 +86,7 @@ export function secondaryStripRoom(
   const toY = (v: number) => plot.y + plot.h - ((v - min) / (max - min || 1)) * plot.h;
   // The size the labels will be drawn at, the one `layoutCombo` fits them to.
   const scale = tickGapScale(fs * 0.9, ticks, toY, plot.h, () => fs * 1.4);
-  const ink = Math.max(0, ...ticks.map((t) => textWidth(formatNumber(t, axisFmt), fs * 0.9 * scale)));
+  const ink = Math.max(0, maxOf(ticks.map((t) => textWidth(formatNumber(t, axisFmt), fs * 0.9 * scale))));
   const right = plot.x + plot.w;
   // Where the strip starts today, and whether its widest label is cut there.
   if (scale <= 0 || Math.max(0, Math.min(right + 2, canvasW - fs * 3.4 * scale)) + ink <= canvasW + CLIP_SLACK)
@@ -127,7 +128,7 @@ function secondaryStrip(
   const inksAt = (scale: number) => texts.map((t) => textWidth(t, fs * 0.9 * scale));
   const inks = inksAt(gapScale);
   if (gapScale <= 0 || sideways) return { boxW, scale: gapScale, inks };
-  const ink = Math.max(0, ...inks);
+  const ink = Math.max(0, maxOf(inks));
   const left = (w: number) => Math.max(0, Math.min(plotRight + 2, canvasW - w));
   if (left(boxW) + ink <= canvasW + CLIP_SLACK) return { boxW, scale: gapScale, inks };
   const cap = canvasW * 0.4;

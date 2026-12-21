@@ -5,6 +5,7 @@ import { formatNumber, formatPercent, resolveFormat } from "../format";
 import { titleInkBottom, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
+import { maxOf, pushAll } from "../agg";
 
 /** What every stage of a cascade is drawn against. */
 interface CascadeDraw {
@@ -296,7 +297,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // 1)` — also clamped any cascade whose data is below 1, and a cascade has no
   // value axis to show why: [0.09, 0.06, 0.03] drew its first stage, which is the
   // chart's whole reference, at 25.6pt of a 284pt plot.
-  const v0 = Math.max(0, ...values) || 1;
+  const v0 = Math.max(0, maxOf(values)) || 1;
 
   const titleH = titleHeight(cfg, style);
   const hasGroups = groups.some(Boolean);
@@ -349,7 +350,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
-  if (groupsFit && hasGroups) nodes.push(...groupHeaderNodes(draw, groups, titleH));
+  if (groupsFit && hasGroups) pushAll(nodes, groupHeaderNodes(draw, groups, titleH));
 
   const columnTop: number[] = [];
   const centers: number[] = [];
@@ -373,7 +374,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
      */
     const known = raw[c] !== null && raw[c - 1] !== null && raw[c]! >= 0 && raw[c - 1]! >= 0;
     const pct = c > 0 && known && values[c - 1] > 0 ? values[c] / values[c - 1] : null;
-    nodes.push(...stageNodes(draw, c, stages[c], v, x, h, pct));
+    pushAll(nodes, stageNodes(draw, c, stages[c], v, x, h, pct));
 
     // Remainder box: what the previous stage lost at this split.
     // `known`, or the remainder is invented: with a blank stage clamped to 0 the
@@ -381,7 +382,7 @@ export function layoutCascade(cfg: ChartConfig, style: ChartStyle, decor: Decora
     // "Other: 1,000 (100.0%)". If we do not know this stage, we do not know what
     // stopped here.
     const rem = c > 0 && known ? Math.max(0, values[c - 1] - v) : 0;
-    if (rem > 0) nodes.push(...remainderNodes(draw, c, x, draw.toH(v), rem, values[c - 1], dropLabels[c]));
+    if (rem > 0) pushAll(nodes, remainderNodes(draw, c, x, draw.toH(v), rem, values[c - 1], dropLabels[c]));
   });
 
   return {

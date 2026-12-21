@@ -32,6 +32,7 @@ import { deleteShapesById } from "./update-chart";
 import { assertDrawable } from "./scene-limit";
 import { identifyDrawDebris, slideShapeIds } from "./draw-debris";
 import { keepPartsListed } from "./parts-list-kept";
+import { pushAll } from "../core/agg";
 
 export async function insertSceneIntoSlide(
   scene: Scene,
@@ -766,7 +767,7 @@ async function attributeAgendaAdd(
   const known = new Set(pre);
   const fresh = post.filter((id) => !known.has(id));
   if (fresh.length !== expected) made.unattributed += fresh.length;
-  else if (committed || (await allBlank(fresh))) made.ids.push(...fresh);
+  else if (committed || (await allBlank(fresh))) pushAll(made.ids, fresh);
   else made.unattributed += fresh.length;
 }
 

@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartData, ChartStyle, Decorations, NumberFormat } from "../types";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, pushAll } from "../agg";
 import { textWidth, type SceneNode } from "../scene";
 import { formatNumber, forwardDays, resolveFormat, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
@@ -224,7 +224,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   const seriesLevels = lineLevels(cfg, area);
 
   const along = { centers: slots.centers, pos: scale.toY, sideways: false };
-  nodes.push(...ribbonsOf(shape, style, decor, along, nodes.length));
+  pushAll(nodes, ribbonsOf(shape, style, decor, along, nodes.length));
 
   if (area) {
     // Stacked areas drawn as per-category slabs (renderers have no polygon fill).
@@ -238,8 +238,9 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
       // A series with no value at all draws no slabs: its band is a zero-height sliver per
       // category, a shape on the slide that is nothing.
       if (s.values.some((v) => v != null))
-        nodes.push(
-          ...areaSlabNodes(
+        pushAll(
+          nodes,
+          areaSlabNodes(
             { ...along, n, stepped: decor.stepped },
             band,
             seriesColor(style, si, s.color),
@@ -292,7 +293,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   // a chart whose `Band low` / `Band high` rows came first labelled its one
   // drawn line "Band low" — a row the reference says is never drawn as a line
   // at all.
-  if (decor.seriesLabels) nodes.push(...seriesLabelNodes(drawn, style, frame, lastSegMid));
+  if (decor.seriesLabels) pushAll(nodes, seriesLabelNodes(drawn, style, frame, lastSegMid));
 
   return {
     nodes,
@@ -518,7 +519,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
    * floor. Where the cap does not bite — every comfortable chart — the gutter is
    * the widest name plus `fs` and nothing moves.
    */
-  const nameW = Math.min(cfg.width * 0.34, Math.max(fs * 3, ...data.series.map((s) => textWidth(s.name, fs))) + fs);
+  const nameW = Math.min(cfg.width * 0.34, Math.max(fs * 3, maxOf(data.series.map((s) => textWidth(s.name, fs)))) + fs);
   const nameRoom = Math.max(1, nameW - fs * 0.5);
   let nameFs = fs;
   while (nameFs > MIN_LABEL_FS && data.series.some((s) => textWidth(s.name, nameFs) > nameRoom))
@@ -543,8 +544,9 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
   // paid for is not drawn; the ranks and their end labels are the chart.
   const headerFits = titleH + headerH <= cfg.height;
   if (headerFits)
-    nodes.push(
-      ...periodHeaderNodes(cfg, style, xs, plot.w, titleH, headerH, {
+    pushAll(
+      nodes,
+      periodHeaderNodes(cfg, style, xs, plot.w, titleH, headerH, {
         bold: true,
         color: style.text,
         name: (c) => `period-${c}`,
@@ -709,15 +711,16 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // no-op — the band a reader is meant to see as the GAP between plan and actual
   // was not drawn.
   const along = { centers, pos: toX, sideways: true };
-  nodes.push(...ribbonsOf(shape, style, decor, along, nodes.length));
+  pushAll(nodes, ribbonsOf(shape, style, decor, along, nodes.length));
 
   if (area) {
     const { bands, top } = areaBands(shape);
     data.series.forEach((s, si) => {
       checkNodeBudget(nodes.length);
       if (s.values.some((v) => v != null))
-        nodes.push(
-          ...areaSlabNodes(
+        pushAll(
+          nodes,
+          areaSlabNodes(
             { ...along, n, stepped: decor.stepped },
             bands[si],
             seriesColor(style, si, s.color),

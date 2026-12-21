@@ -5,6 +5,7 @@ import { buildChart, DEFAULT_SIZE } from "./chart";
 import { buildAgendaScene } from "./agenda";
 import { buildKpiTile, buildProcessFlow, buildTableScene } from "./elements";
 import { PALETTE } from "./style";
+import { pushAll } from "./agg";
 
 /**
  * One entry per demo slide. `configJson` is set for real charts so the inserted
@@ -459,8 +460,8 @@ export function buildResultsScene(
       }),
     );
   } else {
-    nodes.push(...resultsHeader(headerY));
-    failures.forEach((r, i) => nodes.push(...resultsRow(r, headerY + 26 + i * 22)));
+    pushAll(nodes, resultsHeader(headerY));
+    failures.forEach((r, i) => pushAll(nodes, resultsRow(r, headerY + 26 + i * 22)));
   }
   const height = Math.max(360, headerY + 26 + failures.length * 22 + 20);
   return { width: 840, height, nodes };

@@ -2,6 +2,7 @@ import type { SceneNode, TextNode } from "./scene";
 import { textWidth } from "./scene";
 import { BoxHash, gridCellFor } from "./grid";
 import { MIN_LABEL_FS } from "./layout/frame";
+import { minOf } from "./agg";
 
 /**
  * Global label de-collision pass (a lightweight take on think-cell's
@@ -571,7 +572,7 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number): void {
       })
       .filter((s) => s.text < text0 && s.mark <= mark0 + 0.5);
     if (!scored.length) continue;
-    const least = Math.min(...scored.map((s) => s.text + s.mark));
+    const least = minOf(scored.map((s) => s.text + s.mark));
     const best = scored
       .filter((s) => s.text + s.mark <= least + 0.5)
       .sort((a, b) => Math.abs(a.d) - Math.abs(b.d))[0].d;

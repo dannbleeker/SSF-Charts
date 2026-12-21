@@ -3,7 +3,7 @@ import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, parseDateToken, resolveFormat } from "../format";
 import { divergingScale, lerpColor, noDataFill, sequentialScale, zoneFill } from "../color";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, pushAll } from "../agg";
 import {
   bandFontSize,
   CLIP_SLACK,
@@ -82,7 +82,7 @@ const anyData = (vals: (number | null)[]) => vals.some((v) => typeof v === "numb
 /** Each margin's total as it is printed ("" for a margin with nothing in it), and the widest one's bold ink at `fs`. */
 function marginTotals(margins: (number | null)[][], fmt: NumberFormat, fs: number): { text: string[]; ink: number } {
   const text = margins.map((vals) => (anyData(vals) ? formatNumber(sum(vals), fmt) : ""));
-  return { text, ink: Math.max(0, ...text.map((t) => textWidth(t, fs, true))) };
+  return { text, ink: Math.max(0, maxOf(text.map((t) => textWidth(t, fs, true)))) };
 }
 
 /**
@@ -211,7 +211,7 @@ function heatGrid(
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   const headerH = decor.categoryAxis !== false ? fs * 1.5 : 2;
-  const rowLabelW = Math.min(cfg.width * 0.28, Math.max(fs, ...data.series.map((s) => textWidth(s.name, fs))) + 8);
+  const rowLabelW = Math.min(cfg.width * 0.28, Math.max(fs, maxOf(data.series.map((s) => textWidth(s.name, fs)))) + 8);
   const legendH = fs * 3;
   const totalFs = fs * 0.95;
   const wantRowTotals = opts.totals === "row" || opts.totals === "both";
@@ -277,7 +277,7 @@ function heatGrid(
 function columnHeaderNodes(cfg: ChartConfig, style: ChartStyle, grid: HeatGrid): SceneNode[] {
   const fs = style.fontSize;
   const { plot, cw, headerH, titleH } = grid;
-  const widest = Math.max(0, ...cfg.data.categories.map((cat) => textWidth(cat, fs)));
+  const widest = Math.max(0, maxOf(cfg.data.categories.map((cat) => textWidth(cat, fs))));
   const wide = widest > cw - 2 && widest > 0 ? fs * ((cw - 2) / widest) : fs;
   // Anchored to the PLOT, not to the title. The header row was drawn at
   // `titleH` whatever `fitPlot` did with the grid, and on an 80x60 frame at
@@ -559,7 +559,7 @@ function heatLegendNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations
   // half the bar is ten points and the numbers are fifteen.
   const endBand = cfg.height - foot - (ly + fs * 0.95);
   const ends = [formatNumber(min, fmt), formatNumber(max, fmt)];
-  const widestEnd = Math.max(...ends.map((t) => textWidth(t, fs * 0.85)));
+  const widestEnd = maxOf(ends.map((t) => textWidth(t, fs * 0.85)));
   const endFs = Math.min(
     bandFontSize(fs * 0.85, endBand, 1.21),
     widestEnd > 0 ? (fs * 0.85 * (lw / 2)) / widestEnd : fs * 0.85,
@@ -712,12 +712,12 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
-  if (decor.categoryAxis !== false) nodes.push(...columnHeaderNodes(cfg, style, grid));
+  if (decor.categoryAxis !== false) pushAll(nodes, columnHeaderNodes(cfg, style, grid));
   // Pushed one by one: a spread of a per-cell array overflows the call stack on a large grid.
   for (const n of cellNodes(cfg, style, decor, grid, rows, scale, wantSign, nodes.length)) nodes.push(n);
   if (grid.wantRowTotals) for (const n of rowTotalNodes(cfg, style, grid, rows)) nodes.push(n);
   if (grid.wantColTotals) for (const n of colTotalNodes(cfg, style, scale.fmt, grid)) nodes.push(n);
-  nodes.push(...heatLegendNodes(cfg, style, decor, grid, scale));
+  pushAll(nodes, heatLegendNodes(cfg, style, decor, grid, scale));
   if (cl) for (const n of dendrogramNodes(cl, grid, style)) nodes.push(n);
 
   return {
@@ -835,7 +835,7 @@ const MAX_CALENDAR_WEEKS = 4096;
  */
 function fitsCalendar(days: (number | null)[]): boolean {
   if (!days.every((d): d is number => d != null)) return false;
-  return Math.ceil((Math.max(...days) - Math.min(...days)) / 7) + 1 <= MAX_CALENDAR_WEEKS;
+  return Math.ceil((maxOf(days) - minOf(days)) / 7) + 1 <= MAX_CALENDAR_WEEKS;
 }
 
 /** The month names above a calendar, thinned so no two overprint. */
@@ -916,8 +916,8 @@ function calendarLayout(
 ): LayoutResult {
   const fs = style.fontSize;
   const weekdayOf = (d: number) => (((d + 3) % 7) + 7) % 7; // Mon=0 … Sun=6
-  const minDay = Math.min(...days);
-  const maxDay = Math.max(...days);
+  const minDay = minOf(days);
+  const maxDay = maxOf(days);
   const weekStart = minDay - weekdayOf(minDay); // Monday of the first week
   const weekOf = (d: number) => Math.floor((d - weekStart) / 7);
   const nWeeks = weekOf(maxDay) + 1;
@@ -960,7 +960,7 @@ function calendarLayout(
       });
     }
   }
-  nodes.push(...monthNodes(style, titleH, monthH, gridX, cell, weekStart, minDay, nWeeks));
+  pushAll(nodes, monthNodes(style, titleH, monthH, gridX, cell, weekStart, minDay, nWeeks));
   // Day cells.
   days.forEach((d, i) => {
     const v = values[i];

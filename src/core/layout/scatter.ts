@@ -39,6 +39,7 @@ import {
   widestLine,
 } from "./frame";
 import type { LayoutResult } from "./column";
+import { maxOf, minOf, pushAll } from "../agg";
 
 /**
  * Scatter / bubble chart, think-cell datasheet convention: categories are
@@ -105,8 +106,8 @@ export function scatterDomain(cfg: ChartConfig, axis: "x" | "y", pad = 0): [numb
   for (const b of cfg.decorations?.bands ?? []) if (b.axis === axis) extra.push(b.from, b.to);
   const all = [...vals, ...extra].filter((v) => Number.isFinite(v));
   if (!all.length) return [0, 1];
-  let lo = Math.min(...all);
-  let hi = Math.max(...all);
+  let lo = minOf(all);
+  let hi = maxOf(all);
   if (lo === hi) {
     const flat = Math.abs(lo) > 1e-9 ? Math.abs(lo) * 0.1 : 1;
     lo -= flat;
@@ -488,7 +489,7 @@ function marginalNodes(
       x.hi,
       (x.ticks.length - 1) * binMult,
     );
-    const peak = Math.max(1, ...counts);
+    const peak = Math.max(1, maxOf(counts));
     const bw = plot.w / counts.length;
     counts.forEach((n, i) => {
       if (!n) return;
@@ -511,7 +512,7 @@ function marginalNodes(
       y.hi,
       (y.ticks.length - 1) * binMult,
     );
-    const peak = Math.max(1, ...counts);
+    const peak = Math.max(1, maxOf(counts));
     const bh = plot.h / counts.length;
     counts.forEach((n, i) => {
       if (!n) return;
@@ -767,7 +768,7 @@ function axisNodes(
  * ones it would have had.
  */
 function yAxisColumn(yTicks: number[], yFmt: NumberFormat, fs: number, width: number): number {
-  const ink = Math.max(0, ...yTicks.map((t) => textWidth(formatNumber(t, yFmt), fs * 0.9)));
+  const ink = Math.max(0, maxOf(yTicks.map((t) => textWidth(formatNumber(t, yFmt), fs * 0.9))));
   return stripWidth(34, 30, ink, 4, width * 0.4);
 }
 
@@ -850,9 +851,9 @@ function pointEncoding(cfg: ChartConfig, pts: readonly ScatterPoint[]): PointEnc
   const colorScale =
     colorNums.length > 0
       ? {
-          min: Math.min(...colorNums),
-          max: Math.max(...colorNums),
-          of: sequentialScale(Math.min(...colorNums), Math.max(...colorNums), (cfg.style?.palette ?? PALETTE)[0]),
+          min: minOf(colorNums),
+          max: maxOf(colorNums),
+          of: sequentialScale(minOf(colorNums), maxOf(colorNums), (cfg.style?.palette ?? PALETTE)[0]),
         }
       : null;
   return { markers, markerFor, colorScale };
@@ -1127,8 +1128,8 @@ function polyTrendNodes(
   // Sample within the data's x-range (extrapolating a polynomial past the
   // data is meaningless), clamping y to the plot so an overshoot rides the
   // edge instead of drawing over the rest of the chart.
-  const lo = Math.max(x.lo, Math.min(...pts.map((p) => p.x)));
-  const hi = Math.min(x.hi, Math.max(...pts.map((p) => p.x)));
+  const lo = Math.max(x.lo, minOf(pts.map((p) => p.x)));
+  const hi = Math.min(x.hi, maxOf(pts.map((p) => p.x)));
   const clampY = (v: number) => Math.max(plot.y - 2, Math.min(plot.y + plot.h + 2, y.to(v)));
   const SAMPLES = 40;
   let px = x.to(lo);
@@ -1440,7 +1441,7 @@ interface BubbleScale {
 }
 
 function bubbleScale(cfg: ChartConfig, pts: readonly ScatterPoint[], plot: PlotRect): BubbleScale {
-  const maxSize = Math.max(1e-9, ...pts.map((p) => Math.abs(p.size ?? 0)));
+  const maxSize = Math.max(1e-9, maxOf(pts.map((p) => Math.abs(p.size ?? 0))));
   const maxR = Math.min(plot.w, plot.h) * 0.09;
   const radius = (p: ScatterPoint) =>
     cfg.kind === "bubble" && p.size != null ? Math.max(2.5, Math.sqrt(Math.abs(p.size) / maxSize) * maxR) : 3;
@@ -1555,7 +1556,7 @@ function sizeLegendNodes(
   // two circles whose values cannot be read explain nothing. Half the plot is
   // the bound because the legend sits at the plot's right edge — a label
   // reaching past the midpoint is into the chart, not beside it.
-  const widestRef = Math.max(...refs.map((v) => textWidth(formatNumber(v, sizeFmt), fs * 0.8)));
+  const widestRef = maxOf(refs.map((v) => textWidth(formatNumber(v, sizeFmt), fs * 0.8)));
   let sizeLegendFits = widestRef <= plot.w * 0.5;
   // The numbers hang `fs * 1.35` above the tallest reference circle, and
   // nothing held them inside the chart: on a 300x60 frame at 32pt they were
@@ -1887,7 +1888,7 @@ function bubbleClearFrame(
   const first = scatterFrame(cfg, style, decor, pts, enc.colorScale);
   if (cfg.kind !== "bubble" || !pts.some((p) => p.size != null)) return first;
   const bubbles = bubbleScale(cfg, pts, first.plot);
-  const e = Math.max(0, ...pts.map((p) => markerExtent(enc.markerFor(p.group), bubbles.radius(p))));
+  const e = Math.max(0, maxOf(pts.map((p) => markerExtent(enc.markerFor(p.group), bubbles.radius(p)))));
   const padFor = (axis: "x" | "y", len: number) => {
     const [lo, hi] = scatterDomain(cfg, axis);
     return len > 4 * e ? (e * (hi - lo)) / (len - 2 * e) : 0;
@@ -1907,26 +1908,27 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
   // Behind the gridlines and the points — push order is paint order.
-  if (decor.quadrants) nodes.push(...quadrantNodes(decor.quadrants, xAxis, yAxis, plot, style, fs));
-  if (decor.bands) nodes.push(...bandNodes(decor.bands, xAxis, yAxis, plot, style, fs));
-  nodes.push(...axisNodes(xAxis, yAxis, plot, style, fs, cfg));
-  nodes.push(...partitionLineNodes(xLines, yLines, xAxis, yAxis, plot, style));
-  if (wantTrend) nodes.push(...trendNodes(cfg, style, pts, xAxis, yAxis, plot));
-  if (enc.colorScale) nodes.push(...colorLegendNodes(cfg, style, enc.colorScale, frame));
+  if (decor.quadrants) pushAll(nodes, quadrantNodes(decor.quadrants, xAxis, yAxis, plot, style, fs));
+  if (decor.bands) pushAll(nodes, bandNodes(decor.bands, xAxis, yAxis, plot, style, fs));
+  pushAll(nodes, axisNodes(xAxis, yAxis, plot, style, fs, cfg));
+  pushAll(nodes, partitionLineNodes(xLines, yLines, xAxis, yAxis, plot, style));
+  if (wantTrend) pushAll(nodes, trendNodes(cfg, style, pts, xAxis, yAxis, plot));
+  if (enc.colorScale) pushAll(nodes, colorLegendNodes(cfg, style, enc.colorScale, frame));
   const groupLegend = groupLegendNodes(cfg, style, pts, enc, frame);
-  nodes.push(...groupLegend.nodes);
+  pushAll(nodes, groupLegend.nodes);
 
   const bubbles = bubbleScale(cfg, pts, plot);
   const place = markerPlacement(cfg, pts, frame, bubbles, enc.markerFor);
   const sizeLegend = sizeLegendNodes(cfg, style, pts, bubbles, frame, groupLegend.right);
-  nodes.push(...sizeLegend.nodes);
+  pushAll(nodes, sizeLegend.nodes);
 
   // Both drawn BEHIND the markers, which is why they sit here and not later:
   // `nodes` is z-ordered and the push order is the paint order.
-  if (decor.trajectory && pts.length > 1) nodes.push(...trajectoryNodes(pts, xAxis, yAxis, style, cfg));
+  if (decor.trajectory && pts.length > 1) pushAll(nodes, trajectoryNodes(pts, xAxis, yAxis, style, cfg));
   if (frame.mTop > 0 || frame.mRight > 0)
-    nodes.push(
-      ...marginalNodes(
+    pushAll(
+      nodes,
+      marginalNodes(
         pts,
         xAxis,
         yAxis,

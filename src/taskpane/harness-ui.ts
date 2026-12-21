@@ -131,6 +131,7 @@ import { type ExpectedItem, type SlideSnapshot, describeReconcile, planReconcile
 import { type Scene, estimateOfficeShapes } from "../core/scene";
 import { buildDeckBase64 } from "../render/pptx-deck";
 import { note, noteHostActivity, setProgress } from "./status";
+import { maxOf, minOf } from "../core/agg";
 
 /** Vite replaces this at build time; see `vite.config.ts`. Module-scoped, so it is declared again here. */
 declare const __BUILD_STAMP__: string;
@@ -446,8 +447,8 @@ async function repairDeckSpan(
         : "read no slides at all",
     };
   }
-  const first = Math.min(...tagged.map((s) => s.index));
-  const last = Math.max(...tagged.map((s) => s.index));
+  const first = minOf(tagged.map((s) => s.index));
+  const last = maxOf(tagged.map((s) => s.index));
   const inSpan = snapshots.filter((s) => s.index >= first && s.index <= last);
   // Now that the span is known, enrich only it.
   await enrichSnapshots(inSpan);

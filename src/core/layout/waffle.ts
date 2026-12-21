@@ -5,6 +5,7 @@ import { noDataFill } from "../color";
 import { MIN_LABEL_FS, firstSeriesValues, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
+import { maxOf } from "../agg";
 
 /**
  * Waffle chart: a 10×10 unit grid where each cell is 1% — the honest
@@ -69,7 +70,7 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   const legendW =
     decor.seriesLabels === false
       ? 0
-      : Math.max(...legendEntries.map((e) => textWidth(`${e.name}  ${e.pct}`.trimEnd(), fs))) + fs * 2.2;
+      : maxOf(legendEntries.map((e) => textWidth(`${e.name}  ${e.pct}`.trimEnd(), fs))) + fs * 2.2;
 
   const footH = footnoteH(cfg, style, decor);
   const availH = cfg.height - titleH - footH - 8;

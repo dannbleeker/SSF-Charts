@@ -215,6 +215,7 @@ for (const cfg of extras) {
 
 // --- Elements showcase -------------------------------------------------------
 import { buildCheckbox, buildHarveyBall, buildProcessFlow, buildTableScene } from "../core/elements";
+import { maxOf } from "../core/agg";
 
 const elements = document.getElementById("elements")!;
 const elementScenes: [string, ReturnType<typeof buildHarveyBall>][] = [
@@ -265,7 +266,7 @@ function combineRow(scenes: ReturnType<typeof buildHarveyBall>[], gap: number) {
     x += s.width + gap;
     return shifted;
   });
-  return { width: x - gap, height: Math.max(...scenes.map((s) => s.height)), nodes };
+  return { width: x - gap, height: maxOf(scenes.map((s) => s.height)), nodes };
 }
 
 function addFigure(caption: string, cfg: ChartConfig) {

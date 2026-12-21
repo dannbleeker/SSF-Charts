@@ -434,18 +434,19 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
       dash: [2, 2],
       name,
     });
-    if (measurable)
+    if (measurable) {
+      nodes.push(level("diff-level", from, yFrom));
+      // The arrow stands beside the LATER column. Pointing back at an earlier
+      // one ({from: 3, to: 0}) its start level had a stub and its tip hung in
+      // the air, so the tip gets a level line of its own, running to the column
+      // it points at - the mirror of the forward case, where the arrow's
+      // column is the one it points at.
+      if (from > to) nodes.push(level("diff-level-to", to, yTo));
       nodes.push(
-        level("diff-level", from, yFrom),
-        // The arrow stands beside the LATER column. Pointing back at an earlier
-        // one ({from: 3, to: 0}) its start level had a stub and its tip hung in
-        // the air, so the tip gets a level line of its own, running to the column
-        // it points at - the mirror of the forward case, where the arrow's
-        // column is the one it points at.
-        ...(from > to ? [level("diff-level-to", to, yTo)] : []),
         { kind: "line", x1: x, y1: yFrom, x2: x, y2: yTo, stroke: style.text, strokeWidth: 1.25, name: "diff-line" },
         { kind: "arrowhead", x, y: yTo, angle: yTo < yFrom ? -90 : 90, size: 5, fill: style.text, name: "diff-head" },
       );
+    }
     const usePct = decor.difference.percent ?? true;
     /**
      * A PERCENTAGE NEEDS A POSITIVE BASE, and `vFrom !== 0` was not enough.

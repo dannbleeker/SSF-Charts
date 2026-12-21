@@ -15,6 +15,7 @@ import { forgetShapesDrawnOn, shapesDrawnOnSlide, slideKeyFor } from "./run-stat
 import { idleSinceLastAnswer, lastAnsweredCall, lastAnsweredMs, withTimeout } from "./host-deadline";
 import { BATCH_TIMEOUT_MS } from "./host-timing";
 import { assertDrawable } from "./scene-limit";
+import { pushAll } from "../core/agg";
 
 /**
  * Ceiling on the base64 payload handed to one sync — a GUARD, not a limit we
@@ -348,7 +349,7 @@ export async function renderShapesChunked(
         nodes: scene.nodes.length,
         shapes: estimateOfficeShapes(scene),
       });
-      sink?.push(...picture);
+      if (sink) pushAll(sink, picture);
       return picture;
     }
     trace("draw", "the picture was refused — drawing the nodes instead", { ms: Date.now() - picStartedAt });
@@ -414,7 +415,7 @@ export async function renderShapesChunked(
     // budget — a single indivisible node (a 16-triangle wedge fan) is its own
     // floor, and drawing it alone is the smallest batch available.
     do {
-      created.push(...steps[s++](shapes));
+      pushAll(created, steps[s++](shapes));
     } while (s < steps.length && created.length - before < batchSize);
     // Read each shape's id back on the batch's OWN sync — free, because the
     // sync is happening anyway, and it is what lets a later re-fetch find these

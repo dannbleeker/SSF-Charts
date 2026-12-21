@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
 import { formatNumber, resolveFormat, tickStepFloor } from "../format";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, pushAll } from "../agg";
 import { seriesColor } from "../style";
 import { lerpColor } from "../color";
 import {
@@ -87,7 +87,7 @@ function meanMark(
     bandFontSize(fs, pitch, sideways ? MEAN_INK_UP + MEAN_INK_DOWN : MEAN_INK_W),
   ];
   if (!fits.every((f) => f > 0)) return null;
-  const size = Math.min(...fits);
+  const size = minOf(fits);
   const k = size / fs;
   return {
     kind: "text",
@@ -665,7 +665,7 @@ function boxNodes(
   const { c, p, suffix, fill } = slot;
   const nodes = whiskerNodes(b, slot, plane, style);
   const body = boxBodyNodes(b, slot, plane, opts, style);
-  nodes.push(...body.nodes);
+  pushAll(nodes, body.nodes);
   const qMed = qOf(b.median);
   nodes.push(segLine(H, p - body.medHalf, qMed, p + body.medHalf, qMed, 1.75, fill, `median-${c}${suffix}`));
   // Settled before the median number below, which has to clear it. The nearest
@@ -717,8 +717,9 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
 
   // Group legend (grouped mode only) — wrapping, via the shared row.
   if (nG > 1 && decor.seriesLabels) {
-    nodes.push(
-      ...legendRow(cfg, style, frame.x, titleHeight(cfg, style), {
+    pushAll(
+      nodes,
+      legendRow(cfg, style, frame.x, titleHeight(cfg, style), {
         maxX: cfg.width - 4,
         entries: groupNames.map((g, gi) => ({
           label: g,
@@ -743,7 +744,7 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
         if (gi === 0) columnTop.push(frame.y + frame.h);
         return;
       }
-      if (gi === 0) columnTop.push(H ? p - w / 2 : Math.min(qOf(b.max), ...b.outliers.map(qOf)));
+      if (gi === 0) columnTop.push(H ? p - w / 2 : Math.min(qOf(b.max), minOf(b.outliers.map(qOf))));
       const slot: BoxSlot = {
         c,
         p,

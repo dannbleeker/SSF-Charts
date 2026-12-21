@@ -6,7 +6,7 @@ import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { extraLinesHeight, lineCount, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { axisTickLabel } from "../format";
-import { minOf } from "../agg";
+import { minOf, pushAll } from "../agg";
 import {
   MIN_LABEL_FS,
   bandFontSize,
@@ -71,7 +71,7 @@ export function horizontalChrome(
     // ticks this is `fs * 0.9` and nothing moves.
     const tickGap =
       scale.ticks.length > 1
-        ? Math.min(...scale.ticks.slice(1).map((t, i) => Math.abs(qOf(t) - qOf(scale.ticks[i]))))
+        ? minOf(scale.ticks.slice(1).map((t, i) => Math.abs(qOf(t) - qOf(scale.ticks[i]))))
         : frame.w;
     const room = Math.max(1, tickGap - 2);
     /**
@@ -195,8 +195,9 @@ export function horizontalChrome(
   // with one line has a single series HERE and two on the chart, and the old
   // count sent it away with no legend for either.
   if (decor.seriesLabels && legendLabelsFor(cfg, decor).length > 1 && horizontalLegendFits(cfg, style, decor)) {
-    nodes.push(
-      ...legendRow(cfg, style, frame.x, titleHeight(cfg, style) + 2, {
+    pushAll(
+      nodes,
+      legendRow(cfg, style, frame.x, titleHeight(cfg, style) + 2, {
         maxX: cfg.width - 4,
         entries: legendEntriesFor(cfg, style, decor),
       }),

@@ -1,5 +1,6 @@
 import type { SceneNode, TextNode } from "./scene";
 import { textWidth } from "./scene";
+import { maxOf, minOf } from "./agg";
 
 /**
  * SMALL MULTIPLES: NOTHING IS DRAWN OUTSIDE THE CANVAS.
@@ -76,10 +77,10 @@ function shiftInto(lo: number, hi: number, size: number): number {
 
 function union(boxes: Box[]): Box {
   return {
-    x0: Math.min(...boxes.map((b) => b.x0)),
-    y0: Math.min(...boxes.map((b) => b.y0)),
-    x1: Math.max(...boxes.map((b) => b.x1)),
-    y1: Math.max(...boxes.map((b) => b.y1)),
+    x0: minOf(boxes.map((b) => b.x0)),
+    y0: minOf(boxes.map((b) => b.y0)),
+    x1: maxOf(boxes.map((b) => b.x1)),
+    y1: maxOf(boxes.map((b) => b.y1)),
   };
 }
 

@@ -2,7 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../type
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, pushAll } from "../agg";
 import { lerpColor, noDataFill, sequentialScale } from "../color";
 import { seriesColor } from "../style";
 import { resolveTileLayout, type TileLayout } from "./tilemap-layouts";
@@ -223,8 +223,8 @@ function tileGrid(
   const { data } = cfg;
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
-  const cols = Math.max(...Object.values(layout).map(([c]) => c)) + 1;
-  const rows = Math.max(...Object.values(layout).map(([, r]) => r)) + 1;
+  const cols = maxOf(Object.values(layout).map(([c]) => c)) + 1;
+  const rows = maxOf(Object.values(layout).map(([, r]) => r)) + 1;
   const gutter = 2.5;
   // The reservation is the legend's own ink (see LEGEND_INK) plus one gutter of
   // slack, because `rowsBottom` adds a gutter per row where the height budget
@@ -570,7 +570,7 @@ function gradientLegendNodes(
   const endText = [formatNumber(min, fmt), formatNumber(max, fmt)];
   const endFs = (() => {
     const base = fs * 0.85;
-    const widest = Math.max(...endText.map((t) => textWidth(t, base)));
+    const widest = maxOf(endText.map((t) => textWidth(t, base)));
     if (!(widest > 0)) return base;
     const f = Math.min(base, base * (lw / 2 / widest));
     return f >= MIN_LABEL_FS ? f : 0;
@@ -604,7 +604,7 @@ function gradientLegendNodes(
         name: "legend-max",
       },
     );
-  if (scale.values.size < nRegions) nodes.push(...noDataKeyNodes(cfg, style, x0, lw, ly));
+  if (scale.values.size < nRegions) pushAll(nodes, noDataKeyNodes(cfg, style, x0, lw, ly));
   return nodes;
 }
 
@@ -664,15 +664,16 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const grid = tileGrid(cfg, style, decor, layout, hex, !!glyph, scale.vals.length > 0);
 
   for (const [code, pos] of Object.entries(layout))
-    nodes.push(...tileNodes(code, pos, style, decor, grid, scale, glyph));
+    pushAll(nodes, tileNodes(code, pos, style, decor, grid, scale, glyph));
 
   // Glyph mode: a series legend instead of the value gradient.
   if (glyph && decor.seriesLabels && grid.glyphLegendRows > 0 && grid.legendClearOfTitle) {
     // Hung from the grid's left edge, where it has always been, whenever that
     // costs no more rows than were reserved; from the margin otherwise.
     const fromGrid = legendRowCount(grid.legendNames, fs, grid.x0, cfg.width - 4) <= grid.glyphLegendRows;
-    nodes.push(
-      ...glyphLegendNodes(
+    pushAll(
+      nodes,
+      glyphLegendNodes(
         data.series,
         style,
         fs,
@@ -686,12 +687,12 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // Gradient legend + "no data" swatch.
   if (!glyph && scale.vals.length && grid.legendClearOfTitle) {
     const nRegions = Object.keys(layout).length;
-    if (scale.min !== scale.max) nodes.push(...gradientLegendNodes(cfg, style, grid, scale, nRegions));
+    if (scale.min !== scale.max) pushAll(nodes, gradientLegendNodes(cfg, style, grid, scale, nRegions));
     // Constant data has no gradient to draw, but its regions without data are still grey tiles that
     // want explaining: the key alone, on the line the gradient would have been on (its swatch at the
     // grid's left edge, which is what a bar of width -fs gives).
     else if (scale.values.size < nRegions)
-      nodes.push(...noDataKeyNodes(cfg, style, grid.x0, -style.fontSize, grid.legendTop + style.fontSize * 0.5));
+      pushAll(nodes, noDataKeyNodes(cfg, style, grid.x0, -style.fontSize, grid.legendTop + style.fontSize * 0.5));
   }
 
   return {

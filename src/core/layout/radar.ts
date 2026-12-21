@@ -5,7 +5,7 @@ import { seriesColor } from "../style";
 import { bandFontSize, fitPlot, footnoteH, legendRowCount, titleHeight, titleNode } from "./frame";
 import { legendRow, type LayoutResult, type LegendEntry } from "./column";
 import { columnPositiveTotal } from "./totals";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, pushAll } from "../agg";
 import { checkNodeBudget } from "../node-budget";
 
 /**
@@ -62,7 +62,7 @@ function radarWeb(cfg: ChartConfig, style: ChartStyle, decor: Decorations, legen
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
   // Perimeter labels need a margin around the web.
-  const labelW = Math.max(0, ...data.categories.map((c) => textWidth(c, fs)));
+  const labelW = Math.max(0, maxOf(data.categories.map((c) => textWidth(c, fs))));
   // The vertical term already reserves `fs * 2` for the perimeter label ring,
   // so the web fits its frame — unless the 10pt floor overrides it, which on a
   // small frame is exactly when it does: at 120x90 the fit asks for ~8 and the
@@ -250,7 +250,7 @@ function radarScale(cfg: ChartConfig, r: number, stacked: boolean): RadarScale {
   // onto the centre: -20, -5 and 0 drew at one point, and an all-negative series put
   // every vertex there under rings labelled 0.5 and 1.0. A stacked web only ever
   // stacks the positive parts (`columnPositiveTotal`), so its floor stays 0.
-  const tickMax = stacked ? Math.max(0, ...spokeSum) : maxOf(all, 0);
+  const tickMax = stacked ? Math.max(0, maxOf(spokeSum)) : maxOf(all, 0);
   const tickMin = stacked ? 0 : minOf(all, 0);
   const rawTicks = niceTicks(
     Math.min(0, cfg.scale?.min ?? tickMin),
@@ -318,7 +318,7 @@ function ringNodes(
   // by a quarter — 7.0 where the rings are 5.6 apart on a 120x90 web. The
   // labels were then fitted to a gap they did not have and drew through each
   // other at 8pt and at 14pt.
-  const ringGap = rings.length > 1 ? Math.min(...rings.slice(1).map((x, i) => x.rr - rings[i].rr)) : r;
+  const ringGap = rings.length > 1 ? minOf(rings.slice(1).map((x, i) => x.rr - rings[i].rr)) : r;
   const tickGap = Math.max(0, ringGap);
   const tickFs = Math.min(fs * 0.85, tickGap / 1.2);
   // The box is `fs * 1.2` for a font of `fs * 0.85` — deliberately taller than
@@ -428,8 +428,8 @@ function peerBandNodes(
   const peerMax: number[] = [];
   for (let c = 0; c < n; c++) {
     const vals = peers.map((s) => s.values[c]).filter((v): v is number => v != null);
-    peerMin[c] = vals.length ? Math.max(min, Math.min(...vals)) : min;
-    peerMax[c] = vals.length ? Math.max(min, Math.max(...vals)) : min;
+    peerMin[c] = vals.length ? Math.max(min, minOf(vals)) : min;
+    peerMax[c] = vals.length ? Math.max(min, maxOf(vals)) : min;
   }
   const minPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMin[c], c), angle(c)));
   const maxPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMax[c], c), angle(c)));
@@ -578,7 +578,7 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     // Each spoke normalises against its OWN maximum — that is the whole point
     // of perSpoke (a 0–1 rate beside a count). The floor only guards a
     // non-positive divisor; clamping at 1 kept any sub-1 spoke off its rim.
-    const m = Math.max(0, ...data.series.map((s) => s.values[c] ?? 0));
+    const m = Math.max(0, maxOf(data.series.map((s) => s.values[c] ?? 0)));
     return m > 0 ? m : 1;
   });
   const toRc = (v: number, c: number) => (perSpoke ? (Math.max(0, v) / spokeMax[c]) * r : toR(Math.max(min, v)));
@@ -597,7 +597,7 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     const drawIdx = band ? [data.series.length - 1] : data.series.map((_, i) => i);
     for (const n of seriesPolygonNodes(cfg, style, decor, web, min, toRc, drawIdx, nodes.length)) nodes.push(n);
   }
-  nodes.push(...radarLegendNodes(cfg, style, web));
+  pushAll(nodes, radarLegendNodes(cfg, style, web));
 
   const angle = spokeAngle(n);
   return {
@@ -629,7 +629,7 @@ function radialRingNodes(
   // small frame cannot stack them on top of each other.
   const ringTicks = ticks.filter((t) => t > 0);
   const radii = ringTicks.map(toR);
-  const ringGap = radii.length > 1 ? Math.min(...radii.slice(1).map((x, i) => x - radii[i])) : r;
+  const ringGap = radii.length > 1 ? minOf(radii.slice(1).map((x, i) => x - radii[i])) : r;
   const tickFs = Math.min(fs * 0.85, Math.max(0, ringGap) / 1.2);
   const tickScale = tickFs / (fs * 0.85);
   for (const t of ringTicks) {
@@ -691,7 +691,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // Scale reaches the per-category stack sums (a single series is its own sum).
   const catSum = data.categories.map((_, c) => columnPositiveTotal(data.series, c));
   // No floor of 1 — see the radar web above: it only clamped data below 1.
-  const rawTicks = niceTicks(0, cfg.scale?.max ?? Math.max(0, ...catSum), 4, tickStepFloor(cfg.numberFormat));
+  const rawTicks = niceTicks(0, cfg.scale?.max ?? Math.max(0, maxOf(catSum)), 4, tickStepFloor(cfg.numberFormat));
   const max = cfg.scale?.max ?? rawTicks[rawTicks.length - 1];
   // Same clamp as the radar web above: a pinned scale.max must not leave rings
   // outside the outer radius.
@@ -708,7 +708,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
 
-  nodes.push(...radialRingNodes(style, web, ticks, toR, fmt));
+  pushAll(nodes, radialRingNodes(style, web, ticks, toR, fmt));
 
   // Perimeter names: shrunk then dropped by the same neighbour check the radar
   // web uses, at the angle each sector's name is actually drawn at.
@@ -756,7 +756,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   });
 
   // Series legend (multi-series stacks) — shared wrapping row, same as above.
-  nodes.push(...radarLegendNodes(cfg, style, web));
+  pushAll(nodes, radarLegendNodes(cfg, style, web));
 
   return {
     nodes,

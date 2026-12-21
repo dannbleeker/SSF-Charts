@@ -2,6 +2,7 @@ import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../type
 import { LINE_PITCH, extraLinesHeight, labelLines, lineCount, maxLineCount, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { niceTicks, axisTickLabel, segmentLabel } from "../format";
+import { maxOf, minOf, pushAll } from "../agg";
 
 export interface Frame {
   /** Plot rectangle in chart coordinates. */
@@ -152,8 +153,8 @@ export function tickGapScale(
   span: number,
   want: (t: number) => number,
 ): number {
-  const gap = vals.length > 1 ? Math.min(...vals.slice(1).map((t, i) => Math.abs(to(t) - to(vals[i])))) : span;
-  const need = Math.max(1, ...vals.map(want));
+  const gap = vals.length > 1 ? minOf(vals.slice(1).map((t, i) => Math.abs(to(t) - to(vals[i])))) : span;
+  const need = Math.max(1, maxOf(vals.map(want)));
   const scale = Math.min(1, gap / need);
   return drawnFs * scale < MIN_LABEL_FS ? 0 : scale;
 }
@@ -647,7 +648,9 @@ export function placeBreakMarker(
     if (part.hi - part.lo <= 0) continue;
     t.y = (part.lo + part.hi) / 2 - t.h / 2;
   }
-  nodes.push(...marks, ...marker, ...texts);
+  pushAll(nodes, marks);
+  pushAll(nodes, marker);
+  pushAll(nodes, texts);
 }
 
 export interface FrameReservations {
@@ -851,7 +854,7 @@ export function titleHeight(cfg: ChartConfig, style: ChartStyle): number {
 /** The widest of `text`'s lines at `fontSize` - the width a multi-line label needs. */
 export function widestLine(text: string, fontSize: number, bold: boolean): number {
   if (lineCount(text) <= 1) return textWidth(text, fontSize, bold);
-  return Math.max(...labelLines(text).map((l) => textWidth(l, fontSize, bold)));
+  return maxOf(labelLines(text).map((l) => textWidth(l, fontSize, bold)));
 }
 
 /** The size the title is actually drawn at, once it has been fitted to the width. */
@@ -1209,9 +1212,7 @@ function valueTickStrip(
   // label at several heights. See axisTickLabel for that and for the share case.
   const axisLabel = axisTickLabel(ticks, scale.percent, cfg.numberFormat);
   const tickGap =
-    ticks.length > 1
-      ? Math.min(...ticks.slice(1).map((t, i) => Math.abs(scale.toY(t) - scale.toY(ticks[i]))))
-      : frame.h;
+    ticks.length > 1 ? minOf(ticks.slice(1).map((t, i) => Math.abs(scale.toY(t) - scale.toY(ticks[i])))) : frame.h;
   const texts = ticks.map((t) => axisLabel(t));
   const tickScale = Math.min(1, tickGap / (fs * 1.4 + extraLinesHeight(maxLineCount(texts), fs * 0.9)));
   return { marks, ticks, texts, tickScale };
@@ -1245,7 +1246,7 @@ export function tickWidthFit(
     return ink <= boxW + CLIP_SLACK ? 1 : boxW / ink;
   });
   const keep = fits.map((f) => f >= floor);
-  return { scale: Math.min(1, ...fits.filter((_, i) => keep[i])), keep };
+  return { scale: Math.min(1, minOf(fits.filter((_, i) => keep[i]))), keep };
 }
 
 /**
@@ -1270,7 +1271,7 @@ function valueAxisGutter(
   if (drawnFs < MIN_LABEL_FS) return VALUE_AXIS_W;
   // The box's margin: the label box is `frame.x - 4` wide, `- 6` beside the dashes.
   const pad = marks ? 6 : 4;
-  const ink = Math.max(0, ...texts.map((t) => textWidth(t, drawnFs)));
+  const ink = Math.max(0, maxOf(texts.map((t) => textWidth(t, drawnFs))));
   return stripWidth(VALUE_AXIS_W, VALUE_AXIS_W - pad, ink, pad, cfg.width * STRIP_CAP);
 }
 
@@ -1301,7 +1302,7 @@ export function computeFrame(
   const categoryAxisH = categoryStripHeight(cfg, decor, style);
   let valueAxisW = decor.valueAxis ? VALUE_AXIS_W : 2;
   const seriesLabelsW = decor.seriesLabels
-    ? Math.min(cfg.width * 0.3, Math.max(0, ...seriesNames.map((s) => textWidth(s, fs))) + 14)
+    ? Math.min(cfg.width * 0.3, Math.max(0, maxOf(seriesNames.map((s) => textWidth(s, fs)))) + 14)
     : 2;
   // Extra headroom when a difference arrow is drawn past the last column.
   const diffW = decor.difference ? 26 : 0;
@@ -1349,7 +1350,7 @@ export function horizontalLegendFits(cfg: ChartConfig, style: ChartStyle, decor:
   const labels = decor.seriesLabels ? legendLabelsFor(cfg, decor) : [];
   if (!labels.length) return true;
   const catW = decor.categoryAxis
-    ? Math.min(cfg.width * 0.3, Math.max(0, ...cfg.data.categories.map((c) => textWidth(c, fs))) + 8)
+    ? Math.min(cfg.width * 0.3, Math.max(0, maxOf(cfg.data.categories.map((c) => textWidth(c, fs)))) + 8)
     : 2;
   const rows = legendRowCount(labels, fs, catW, cfg.width - 4);
   const legendH = rows > 0 ? rows * (fs * 1.6) + 4 : fs * 0.6;
@@ -1460,7 +1461,7 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   const catW = decor.categoryAxis
-    ? Math.min(cfg.width * 0.3, Math.max(0, ...cfg.data.categories.map((c) => textWidth(c, fs))) + 8)
+    ? Math.min(cfg.width * 0.3, Math.max(0, maxOf(cfg.data.categories.map((c) => textWidth(c, fs)))) + 8)
     : 2;
   // Reserve one row per wrapped legend row, not a fixed single row: many/long
   // series names on a narrow chart make legendRow wrap (same walk), and each

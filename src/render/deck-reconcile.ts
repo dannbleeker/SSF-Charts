@@ -21,6 +21,7 @@ import { COUNT_SETTLE_MS, READBACK_PAGE } from "./host-timing";
 import { isStopRequested } from "./run-stop";
 import { slotTagsLookUnpublished, supports } from "./host-support";
 import { rescueGroupAndTag, retagSlideChart } from "./settle";
+import { pushAll } from "../core/agg";
 
 /** Top-level shape counts for slides [start, end), read in one settled sync. */
 async function shapeCounts(start: number, end: number): Promise<number[]> {
@@ -242,7 +243,7 @@ export async function readAddedSlides(
       unread += end - start;
       continue;
     }
-    snapshots.push(...page);
+    pushAll(snapshots, page);
   }
   if (enrich) await enrichSnapshots(snapshots);
   trace("repair", "read the deck back", {
@@ -374,7 +375,10 @@ async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<Sli
     // that threw already reports. "We did not check" and "checked, no tag" are
     // different answers and the repair plan acts on them differently.
     if (isStopRequested()) {
-      undetermined.push(...snapshots.slice(start).filter((s) => s.shapes > 0));
+      pushAll(
+        undetermined,
+        snapshots.slice(start).filter((s) => s.shapes > 0),
+      );
       trace("repair", "tag pass stopped by the user", { from: start });
       break;
     }
@@ -427,7 +431,7 @@ async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<Sli
         },
       );
       for (const s of page) if (result.hit.has(s.index)) s.tagged = true;
-      undetermined.push(...result.short);
+      pushAll(undetermined, result.short);
       trace("repair", "tag pass over a page", {
         attempt,
         from: page[0]?.index,
@@ -453,7 +457,7 @@ async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<Sli
     } catch {
       // A page that threw told us nothing at all — every slide on it is
       // undetermined, not untagged.
-      undetermined.push(...page);
+      pushAll(undetermined, page);
     }
   }
   return undetermined;

@@ -1,3 +1,4 @@
+import { maxOf } from "./agg";
 /**
  * Where the next chart goes on a slide that already has things on it.
  *
@@ -106,7 +107,7 @@ function slidePast(
     const here: Rect = axis === "x" ? { left: at, top: origin.top, ...size } : { left: origin.left, top: at, ...size };
     const hits = occupied.filter((r) => overlaps(here, r));
     if (!hits.length) break;
-    const past = Math.max(...hits.map((r) => (axis === "x" ? r.left + r.width : r.top + r.height)));
+    const past = maxOf(hits.map((r) => (axis === "x" ? r.left + r.width : r.top + r.height)));
     if (past + GAP <= at) break; // not making progress — stop rather than spin
     at = past + GAP;
   }

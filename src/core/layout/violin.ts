@@ -326,7 +326,7 @@ export function layoutViolin(cfg: ChartConfig, style: ChartStyle, decor: Decorat
       // Anchor an empty category on the plot floor instead.
       columnTop: data.categories.map((_, c) => {
         const s = samplesOf(c);
-        return s.length ? scale.toY(Math.max(...s)) : frame.y + frame.h;
+        return s.length ? scale.toY(maxOf(s)) : frame.y + frame.h;
       }),
       columnValue: data.categories.map((_, c) => {
         const s = samplesOf(c);

@@ -3,6 +3,7 @@ import { type SceneNode } from "../scene";
 import { tickStepFloor } from "../format";
 import { chromeNodes, computeFrame, valueScale, type Frame } from "./frame";
 import type { LayoutResult } from "./column";
+import { maxOf, minOf } from "../agg";
 
 /**
  * Candlestick / OHLC chart. Datasheet rows named Open / High / Low / Close
@@ -22,8 +23,8 @@ export function layoutCandlestick(cfg: ChartConfig, style: ChartStyle, decor: De
   const close = find(/^close$/i);
 
   const all = [...open, ...high, ...low, ...close].filter((v): v is number => v != null);
-  const dataMin = Math.min(...(all.length ? all : [0]));
-  const dataMax = Math.max(...(all.length ? all : [1]));
+  const dataMin = minOf(all.length ? all : [0]);
+  const dataMax = maxOf(all.length ? all : [1]);
   // A function of the frame, because the value-axis column is sized from the ticks
   // it prints (see `computeFrame`). No forced zero: OHLC prices rarely include 0.
   const scaleOf = (f: Frame) =>
@@ -88,7 +89,7 @@ export function layoutCandlestick(cfg: ChartConfig, style: ChartStyle, decor: De
       // period actually has; a wholly empty period sits on the plot floor.
       columnTop: data.categories.map((_, c) => {
         const priced = [high[c], open[c], close[c], low[c]].filter((v): v is number => v != null);
-        return priced.length ? scale.toY(Math.max(...priced)) : frame.y + frame.h;
+        return priced.length ? scale.toY(maxOf(priced)) : frame.y + frame.h;
       }),
       columnValue: data.categories.map((_, c) => close[c] ?? 0),
       // A period with no Close is a period that has not closed (today's, a

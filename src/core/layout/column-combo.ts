@@ -10,6 +10,7 @@ import { secondaryAxis } from "./combo-axis";
 import { comboOverlay, drawComboLine } from "./combo-overlay";
 import { applyGutterSpread } from "./combo-names";
 import type { LayoutResult } from "./column";
+import { pushAll } from "../agg";
 
 /**
  * A combo's `seriesLevels` IN THE CONFIG'S INDEXING, the one a decoration's
@@ -72,7 +73,7 @@ export function layoutCombo(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   if (secondary) {
     const axis = secondaryAxis(cfg, style, anchors, nodes, plan.lineMin, plan.lineMax);
     lineToY = axis.toY;
-    nodes.push(...axis.nodes);
+    pushAll(nodes, axis.nodes);
   }
   const overlay = comboOverlay(cfg, style, decor, plan, result, lineToY);
   lines.forEach((s: Series, li) => drawComboLine(overlay, s, li));

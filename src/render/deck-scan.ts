@@ -23,6 +23,7 @@ import {
 } from "./chart-tags";
 import { supports } from "./host-support";
 import { slideCount } from "./deck-slides";
+import { pushAll } from "../core/agg";
 
 /**
  * What a deck-wide chart scan found, AND what it could not see.
@@ -590,12 +591,12 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
     const end = Math.min(start + READBACK_PAGE, total);
     try {
       const page = await readChartsPage(start, end, !!opts.withInventory, budget);
-      charts.push(...page.charts);
-      inventory.push(...page.inventory);
+      pushAll(charts, page.charts);
+      pushAll(inventory, page.inventory);
       unread += page.unread;
       short += page.short;
       tagsUnread += page.tagsUnread;
-      nested.push(...page.nested);
+      pushAll(nested, page.nested);
       overBudget += page.overBudget;
       /**
        * WHAT THIS PAGE ACTUALLY CONTRIBUTED, because the aggregate below cannot

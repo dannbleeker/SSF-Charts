@@ -16,6 +16,7 @@ import {
   sliceLabeller,
   type RingLabel,
 } from "./pie-labels";
+import { maxOf, pushAll } from "../agg";
 
 /** One drawn slice: its value and the category it is (or "other", the collapsed breakout). */
 type Slice = { v: number; c: number | "other" };
@@ -82,7 +83,7 @@ function pieModel(
   // 0.8 drew its slices at 0.70r / 0.90r where 40 / 80 drew 0.75r / 1.00r — the
   // unit decided how much of the ring the largest slice reached.
   const radius = varR
-    ? { vals: radiusVals!, max: Math.max(0, ...radiusVals!.map((v) => Math.max(0, v ?? 0))) || 1 }
+    ? { vals: radiusVals!, max: Math.max(0, maxOf(radiusVals!.map((v) => Math.max(0, v ?? 0)))) || 1 }
     : null;
   // Slice list: with a breakout, the collapsed categories become one muted
   // "Other" slice drawn last, and the pie rotates so Other faces the bar
@@ -605,7 +606,7 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
     ringLabels: [],
   };
   const otherStart = sliceNodes(ctx);
-  if (model.hasBreakout && model.otherSum > 0) nodes.push(...breakoutBarNodes(ctx, otherStart));
+  if (model.hasBreakout && model.otherSum > 0) pushAll(nodes, breakoutBarNodes(ctx, otherStart));
   if (doughnut) {
     const hole = holeLabelNode(style, frame, model);
     if (hole) nodes.push(hole);
