@@ -661,10 +661,16 @@ we did not write can carry any tag. The guards, in the order they act
   at width 1 with every label on holds 2.31 times what it returns (raw 1,401 for 606; the most found over
   every instrumented kind, widths 1 to 48, fonts 6 to 48, moved labels and small multiples), and more than
   twice the bound at a size whose scene fits (`test/node-budget-raw-ceiling.test.ts`). The collision pass is
-  bounded on its own: `climbIntoGap` gives up on a label that has more than 64 settled boxes in its cells,
-  which is the answer it gives when no gap is clear (the fullest neighbourhood in the snapshot, showcase,
-  collision and line suites holds 13), so the pass is linear in a pile of labels and the same chart takes
-  4 s (`test/collide-gap-search-is-bounded-per-label.test.ts` counts the queries). The line chart's slope, bump and
+  bounded on its own: `climbIntoGap` gives up on a label with more than 64 settled boxes that INTERSECT its
+  search area (each counted once), which is the answer it gives when no gap is clear. It used to count every item
+  the spatial hash returned, which is every resident of the hash cells the area touches (an item spanning cells,
+  once per cell) and the cells are as wide as the title, so a 20 x 3 stacked chart at 480 x 300 with totals, CAGR
+  and a mean line tripped it and lost the gap beside its title (12 of 25,000 dense scenes differed from before
+  the cap). Over 28,500 charts (stacked, clustered, combo, line, area, scatter, bubble, 320 x 200 to 960 x 540,
+  up to 80 categories x 10 series) the most boxes touching one search area was 50 (the cap is 64) and the most
+  the hash handed back was 780; a second bound at 4,096 handed back stops a cell sized by one very wide box from
+  making the search walk the whole chart. The pass is linear in a pile of labels and the same chart takes
+  4 s (`test/collide-gap-search-is-bounded-per-label.test.ts` counts the queries; `test/collide-gap-neighbour-cap-counts-boxes-that-touch.test.ts` holds the count to boxes that touch). **The spatial hash is not sized by the widest box.** Its overlap tests run in cells the size of a typical box (`gridCellRobust`: the 90th percentile, never under 1/48 of the widest), so a 7,000 px title no longer puts every label in one bucket (`test/grid-cell-is-not-sized-by-one-wide-box.test.ts` counts the tests run); the cell only prunes, so no scene changes, and `climbIntoGap` still looks at the cells of the widest box (`BoxHash.nearby`), which its candidate spots have always come from. The line chart's slope, bump and
   sparkline variants are instrumented too (they were not: line + slope 1490 x 64 completed with 190,858
   nodes, area + sparkline 285,889). **Small multiples are counted across panels**: `buildMultiples`
   builds each panel with `withNodesHeld` (the nodes the panels before it will leave, after the canvas

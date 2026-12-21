@@ -1,6 +1,6 @@
 import type { SceneNode, TextNode } from "./scene";
 import { textWidth } from "./scene";
-import { BoxHash, gridCellFor } from "./grid";
+import { BoxHash, gridCellFor, gridCellRobust } from "./grid";
 import { MIN_LABEL_FS } from "./layout/frame";
 import { minOf } from "./agg";
 
@@ -164,8 +164,11 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
   // Spatial hash over the settled boxes so each movable label tests only its
   // neighbourhood, not the whole settled set on every one of its ≤10 nudges. The
   // exact `overlaps` test still decides, so the nudged positions are identical.
-  const cell = gridCellFor([...fixed, ...movable.map((m) => tightBox(m.node))]);
-  const settled = new BoxHash<Box>(cell);
+  //
+  // The cells that answer overlap tests are sized by a typical box, so one wide title does not make every label
+  // share a bucket with it; `climbIntoGap` looks at the cells of the widest box (`nearby`), as it always has.
+  const boxes = [...fixed, ...movable.map((m) => tightBox(m.node))];
+  const settled = new BoxHash<Box>(gridCellRobust(boxes), gridCellFor(boxes));
   for (const b of fixed) settled.insert(b, b);
   for (const { node } of movable) {
     const startY = node.y;
@@ -599,16 +602,31 @@ function overlapArea(a: Box, others: Box[]): number {
 }
 
 /**
- * HOW MANY SETTLED BOXES MAY SHARE A LABEL'S CELLS BEFORE `climbIntoGap` STOPS LOOKING FOR A GAP.
+ * HOW MANY SETTLED BOXES MAY TOUCH A LABEL'S SEARCH AREA BEFORE `climbIntoGap` STOPS LOOKING FOR A GAP.
  *
  * The search tries a spot beside every one of them and tests each spot against the same neighbourhood, so a
  * label's work is the square of its neighbours and the pass over a crowd of them the cube: a 4096 x 16 line
  * chart whose values were +-1e300 piled tens of thousands of labels on one spot and took 274 s, where the same
  * chart with values that fit takes a second or two. A real chart puts a handful of labels in a neighbourhood;
- * a label with more than this around it has no gap to find, and the search says so, which is the answer it
- * already gives when none is clear.
+ * a label with more than this ON ITS SEARCH AREA has no gap to find, and the search says so, which is the answer
+ * it already gives when none is clear.
+ *
+ * What is counted is the boxes that INTERSECT the search area, each once. It used to be every box the spatial
+ * hash handed back, which is every resident of the cells the area touches (a box spanning several cells once per
+ * cell), and the cells are as wide as the widest box, usually the title: an ordinary 20 x 3 stacked chart tripped
+ * the bound and lost the gap beside its title. Over 28,500 charts the most that touched one area was 50.
  */
 const MAX_GAP_NEIGHBOURS = 64;
+
+/**
+ * HOW MANY BOXES `climbIntoGap` MAY BE HANDED BY THE HASH, touching the area or not, before it gives up.
+ *
+ * The bound above is on what the label could search among; this one is on what the hash returns on the way,
+ * which is every resident of the cells the area touches, and a cell sized by one very wide box holds the whole
+ * chart. No chart reaches it: the most any one search was handed over those 28,500 charts (up to 80 categories
+ * x 10 series, 320 x 200 to 960 x 540) was 780.
+ */
+const MAX_GAP_VISITED = 4096;
 
 /**
  * A free spot ABOVE a label's starting point that the fixed climb stepped over.
@@ -631,11 +649,18 @@ function climbIntoGap(node: TextNode, startY: number, reach: number, settled: Bo
   const lift = home.y - node.y;
   const query = { x: home.x, y: Math.max(0, home.y - reach - home.h), w: home.w, h: reach + home.h * 2 };
   const near: Box[] = [];
-  const crowded = settled.some(query, (s) => {
+  const seen = new Set<Box>();
+  let touching = 0;
+  let visited = 0;
+  const crowded = settled.nearby(query, (s) => {
+    if (++visited > MAX_GAP_VISITED) return true;
+    if (seen.has(s)) return false;
+    seen.add(s);
     near.push(s);
-    return near.length > MAX_GAP_NEIGHBOURS;
+    if (overlaps(query, s)) touching++;
+    return touching > MAX_GAP_NEIGHBOURS;
   });
-  // Past the bound the label has piled onto a spot with no gap worth searching for: the same answer as finding none.
+  // Past either bound the label has piled onto a spot with no gap worth searching for: the same answer as finding none.
   if (crowded) return false;
   const tops = [0, ...near.flatMap((o) => [o.y - home.h - AIR, o.y + o.h + AIR])]
     .filter((t) => t >= 0 && t <= home.y && home.y - t <= reach)

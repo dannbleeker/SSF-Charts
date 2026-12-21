@@ -5,7 +5,7 @@
  * Points are processed as given (callers can pre-sort by importance).
  */
 
-import { BoxHash, gridCellFor } from "./grid";
+import { BoxHash, gridCellRobust } from "./grid";
 
 export interface Box {
   x: number;
@@ -61,7 +61,7 @@ export function placeLabels(requests: LabelRequest[], bounds: Box, obstacles: Bo
   // near-linear instead of scanning every placed label/marker (the old
   // `taken.some(...)` was 8·n² across all points). The exact `overlaps` test
   // still decides, so placement is byte-identical to the full scan.
-  const cell = gridCellFor([...obstacles, ...requests.map((r) => ({ w: r.w, h: r.h }))]);
+  const cell = gridCellRobust([...obstacles, ...requests.map((r) => ({ w: r.w, h: r.h }))]);
   const taken = new BoxHash<Box>(cell);
   for (const o of obstacles) taken.insert(o, o);
   requests.forEach((req, index) => {

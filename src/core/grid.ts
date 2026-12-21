@@ -29,7 +29,8 @@ export interface GridBox {
  */
 const MAX_CELLS_PER_BOX = 4096;
 
-export class BoxHash<T> {
+/** One grid of cells: a box is registered in every cell it overlaps. */
+class Cells<T> {
   private readonly inv: number;
   private readonly buckets = new Map<string, T[]>();
 
@@ -69,13 +70,6 @@ export class BoxHash<T> {
     });
   }
 
-  /**
-   * Run `test` against every item sharing a cell with `b`, short-circuiting on
-   * the first truthy result — the pruned equivalent of `taken.some(test)`. An
-   * item spanning several of the query's cells may be visited more than once;
-   * the test is a pure predicate, so that only costs a repeat check, never a
-   * wrong answer.
-   */
   some(b: GridBox, test: (item: T) => boolean): boolean {
     let hit = false;
     this.forEachCell(b, (key) => {
@@ -94,6 +88,47 @@ export class BoxHash<T> {
   }
 }
 
+/**
+ * The index. `cell` sizes the grid that `some` answers from; `neighbourhood` (default: the same) sizes a second,
+ * coarser one that `nearby` answers from, so that "what shares a cell with this box" can mean the same thing
+ * whatever `cell` is. Give them different sizes when one very wide box would otherwise make every cell hold the
+ * whole chart (see `gridCellRobust`); with one size the two are one grid.
+ */
+export class BoxHash<T> {
+  private readonly fine: Cells<T>;
+  private readonly coarse: Cells<T> | null;
+
+  constructor(cell: number, neighbourhood: number = cell) {
+    this.fine = new Cells<T>(cell);
+    this.coarse = neighbourhood === cell ? null : new Cells<T>(neighbourhood);
+  }
+
+  insert(b: GridBox, item: T): void {
+    this.fine.insert(b, item);
+    this.coarse?.insert(b, item);
+  }
+
+  /**
+   * Run `test` against every item sharing a cell with `b`, short-circuiting on
+   * the first truthy result — the pruned equivalent of `taken.some(test)`. An
+   * item spanning several of the query's cells may be visited more than once;
+   * the test is a pure predicate, so that only costs a repeat check, never a
+   * wrong answer.
+   */
+  some(b: GridBox, test: (item: T) => boolean): boolean {
+    return this.fine.some(b, test);
+  }
+
+  /**
+   * `some`, but over the `neighbourhood` grid: every item sharing one of ITS cells with `b`, which is a
+   * superset of what intersects `b`. For a caller that wants to look at the surroundings rather than test for
+   * a hit. An item may be visited more than once.
+   */
+  nearby(b: GridBox, test: (item: T) => boolean): boolean {
+    return (this.coarse ?? this.fine).some(b, test);
+  }
+}
+
 /** A cell size ~ the largest box, so any overlapping pair lands within a step. */
 export function gridCellFor(boxes: { w: number; h: number }[], min = 8): number {
   let m = min;
@@ -102,4 +137,27 @@ export function gridCellFor(boxes: { w: number; h: number }[], min = 8): number 
     if (b.h > m) m = b.h;
   }
   return m;
+}
+
+/**
+ * The cell for the grid that answers overlap tests: `gridCellFor`, but not wider than most boxes need.
+ *
+ * `gridCellFor` sizes to the WIDEST box, which is the title, so every label of a chart shares a few cells with it
+ * and a title 7000 px wide made 40,000 labels one bucket: 62 s, against 0.2 s with a cell the size of a label.
+ * Here the cell is the size the 90th-percentile box needs, and never less than 1/48 of the widest, so the widest
+ * box covers at most 49 x 49 cells, far under `MAX_CELLS_PER_BOX`, whatever else the chart holds. The cell only
+ * prunes (a query still runs the exact test on what it finds), so the answers do not depend on it.
+ */
+export function gridCellRobust(boxes: { w: number; h: number }[], min = 8): number {
+  const widest = gridCellFor(boxes, min);
+  if (!Number.isFinite(widest)) return widest;
+  const sizes: number[] = [];
+  for (const b of boxes) {
+    const m = Math.max(b.w, b.h);
+    if (Number.isFinite(m)) sizes.push(m);
+  }
+  if (!sizes.length) return widest;
+  sizes.sort((a, b) => a - b);
+  const typical = sizes[Math.floor(0.9 * (sizes.length - 1))];
+  return Math.min(widest, Math.max(min, typical, widest / 48));
 }
