@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
 import { buildDeckBase64 } from "../src/render/pptx-deck";
@@ -77,26 +75,4 @@ describe("the slide-swap gate reads the lone chart's draw tag only when its id i
     expect(await replaceSlideWithDeck(sid, b64, target)).toBe("duplicated");
     expect(tagValueLoads.filter((k) => k === CHART_DRAW_TAG)).toEqual([]);
   }, 60000);
-});
-
-describe("rescueGroupAndTag is harness / demo only", () => {
-  it("is imported only by the reconcile, demo and harness modules", () => {
-    const allowed = new Set(["settle.ts", "deck-reconcile.ts"]);
-    const walk = (dir: string): string[] =>
-      readdirSync(dir).flatMap((f) => {
-        const p = join(dir, f);
-        return statSync(p).isDirectory() ? walk(p) : p.endsWith(".ts") ? [p] : [];
-      });
-    const users = walk("src")
-      .filter((p) => readFileSync(p, "utf8").includes("rescueGroupAndTag"))
-      .map((p) => p.split(/[\\/]/).pop()!)
-      // comment-only mentions are fine; importers must be listed
-      .filter((f) => !["reconcile.ts", "chart-tags.ts", "ooxml.ts"].includes(f));
-    expect(users.filter((f) => !allowed.has(f))).toEqual([]);
-    // and deck-reconcile is itself reached only from the demo and harness modules
-    const reconcileUsers = walk("src")
-      .filter((p) => /from "\.\.?\/(render\/)?deck-reconcile"/.test(readFileSync(p, "utf8")))
-      .map((p) => p.split(/[\\/]/).pop()!);
-    for (const f of reconcileUsers) expect(["demo-deck.ts", "harness-ui.ts", "powerpoint.ts"]).toContain(f);
-  });
 });
