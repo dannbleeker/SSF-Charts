@@ -27,19 +27,34 @@ const safeDecimals = (d: number): number => (Number.isFinite(d) ? Math.min(100, 
  * content: 5,000 distinct locales took 1.1 s and the map kept all of them. It now holds at most
  * `MAX_NUMBER_FORMATTERS` entries, least recently used out first (a chart uses a handful, so nothing
  * ordinary is ever evicted), and a key past `MAX_FORMATTER_KEY` characters, which no real BCP-47 tag
- * reaches, is built and not kept at all.
+ * reaches, goes in a second, much smaller cache (`MAX_LONG_FORMATTERS` entries) and not at all past
+ * `MAX_LONG_KEY`. Not kept at all was the first answer, and it cost a chart whose locale is a long but valid
+ * tag (a 193-character one with extensions is) a formatter built per label: 20,000 labels took 6.2 s against
+ * 1.1 s. A chart uses a few (decimals, style) pairs of its one locale, which the small cache holds; a stream of
+ * different long keys evicts one entry each, so both caches stay bounded however the keys are chosen.
  */
 const MAX_NUMBER_FORMATTERS = 64;
 const MAX_FORMATTER_KEY = 128;
+const MAX_LONG_FORMATTERS = 8;
+const MAX_LONG_KEY = 1024;
 const NUMBER_FORMATTERS = new Map<string, Intl.NumberFormat>();
+const LONG_FORMATTERS = new Map<string, Intl.NumberFormat>();
+
+/** Put `nf` in `cache` as its most recent entry, the oldest going out when it is past `cap`. */
+function remember(cache: Map<string, Intl.NumberFormat>, cap: number, key: string, nf: Intl.NumberFormat): void {
+  cache.delete(key);
+  if (cache.size >= cap) cache.delete(cache.keys().next().value as string);
+  cache.set(key, nf);
+}
 function numberFormatter(locale: string, decimals: number, style?: "percent", grouping = true): Intl.NumberFormat {
   const tag = localeTag(locale);
   const key = `${tag} ${decimals} ${style ?? ""} ${grouping ? "" : "ungrouped"}`;
-  let nf = NUMBER_FORMATTERS.get(key);
+  const long = key.length > MAX_FORMATTER_KEY;
+  const cache = long ? LONG_FORMATTERS : NUMBER_FORMATTERS;
+  let nf = cache.get(key);
   if (nf) {
     // Most recently used goes last in a Map's order, so the first key is always the one to drop.
-    NUMBER_FORMATTERS.delete(key);
-    NUMBER_FORMATTERS.set(key, nf);
+    remember(cache, Infinity, key, nf);
   } else {
     const opts: Intl.NumberFormatOptions = {
       style,
@@ -55,11 +70,8 @@ function numberFormatter(locale: string, decimals: number, style?: "percent", gr
     } catch {
       nf = new Intl.NumberFormat("en-US", opts);
     }
-    if (key.length <= MAX_FORMATTER_KEY) {
-      if (NUMBER_FORMATTERS.size >= MAX_NUMBER_FORMATTERS)
-        NUMBER_FORMATTERS.delete(NUMBER_FORMATTERS.keys().next().value as string);
-      NUMBER_FORMATTERS.set(key, nf);
-    }
+    if (!long) remember(NUMBER_FORMATTERS, MAX_NUMBER_FORMATTERS, key, nf);
+    else if (key.length <= MAX_LONG_KEY) remember(LONG_FORMATTERS, MAX_LONG_FORMATTERS, key, nf);
   }
   return nf;
 }
