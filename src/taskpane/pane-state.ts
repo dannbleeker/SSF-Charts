@@ -14,10 +14,10 @@ import {
   formulaReader,
   fractionalDays,
   restoreFractionalDays,
-  sheetToData,
   type SheetModel,
 } from "./datasheet";
 import { clipChartData } from "./sheet-budget";
+import { sheetData } from "./sheet-data-memo";
 
 /**
  * The pane's state, and the two translations between it and a `ChartConfig`.
@@ -536,8 +536,7 @@ export function paletteNameFor(palette?: string[]): string {
 }
 
 export function currentConfig(): ChartConfig {
-  const totals = new Set<number>();
-  const data = sheetToData(state.sheet, state.kind === "waterfall" ? totals : undefined);
+  const { data, totals } = sheetData(state.sheet, state.kind === "waterfall");
   // Size is state now, not a DOM read — the inputs write state on edit.
   const size = { width: state.width, height: state.height };
   const min = state.scaleMin.trim() === "" ? undefined : Number(state.scaleMin);

@@ -1,4 +1,4 @@
-import { seriesNamesOf, sheetToData } from "./datasheet";
+import { categoriesOf, seriesNamesOf } from "./datasheet";
 import { state } from "./pane-state";
 
 /**
@@ -111,7 +111,7 @@ function cellColours(at: number, n: number): (string | null)[] {
 }
 
 function categoryItems(kind: "boxplot" | "violin"): ColourItem[] {
-  const categories = sheetToData(state.sheet).categories;
+  const categories = categoriesOf(state.sheet);
   const firstWith = (test: (colors: (string | null)[]) => boolean) =>
     state.seriesMeta.findIndex((m) => Array.isArray(m?.colors) && test(m.colors));
   return categories.map((category, c) => ({
@@ -145,7 +145,7 @@ function categoryItems(kind: "boxplot" | "violin"): ColourItem[] {
  * series' `colors` cell or the palette at the category's position, and never from its one `color`.
  */
 function barCategoryItems(): ColourItem[] {
-  return sheetToData(state.sheet).categories.map((category, c, all) => ({
+  return categoriesOf(state.sheet).map((category, c, all) => ({
     caption: category || `Bar ${c + 1}`,
     shown: (palette) => {
       const own: unknown = state.seriesMeta[0]?.colors;

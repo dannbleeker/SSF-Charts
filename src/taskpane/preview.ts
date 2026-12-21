@@ -67,10 +67,15 @@ export function syncSeriesSwatches(): void {
   if (!host) return;
   const items = colourItems();
   const palette = mergedStyle()?.palette ?? PALETTES.Default;
+  // Held in an array: a violin lists one swatch per category (4096 at the cap), and indexing the live `children`
+  // collection is a walk of the list in some DOMs, which made this loop quadratic.
+  const swatches = Array.from(host.children) as HTMLLabelElement[];
+  // New ones go in together at the end, where they all belong: one insertion, not one per swatch.
+  const added = document.createDocumentFragment();
   items.forEach((item, i) => {
     const name = item.caption;
-    let wrap = host.children[i] as HTMLLabelElement | undefined;
-    if (!wrap) host.appendChild((wrap = seriesSwatch(i)));
+    let wrap = swatches[i] as HTMLLabelElement | undefined;
+    if (!wrap) added.appendChild((wrap = swatches[i] = seriesSwatch(i)));
     const input = wrap.firstElementChild as HTMLInputElement;
     // Shown as #rrggbb, which is all a colour picker takes ("#abc" or "red" would
     // read as black). Display only: `state.seriesColors` keeps the spelling it was
@@ -82,7 +87,8 @@ export function syncSeriesSwatches(): void {
     const caption = wrap.lastChild as Text;
     if (caption.data !== name) caption.data = name;
   });
-  while (host.children.length > items.length) host.lastElementChild?.remove();
+  host.appendChild(added);
+  while (swatches.length > items.length) swatches.pop()?.remove();
 }
 
 /**
@@ -140,7 +146,7 @@ let renderTimer: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * Cells past which an edit no longer redraws the preview by itself. Drawing re-derives the whole chart from the
- * sheet (`sheetToData`: about 1.5 s for 256 series x 4096 categories), and that ran after every keystroke, so
+ * sheet (`sheetToData`: a million cell parses at 256 series x 4096 categories), and that ran after every keystroke, so
  * the next one waited behind it. Update still writes the whole, exact chart: it reads the sheet itself.
  */
 export const PREVIEW_PAUSE_CELLS = 100_000;

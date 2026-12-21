@@ -88,6 +88,9 @@ function refCell(letters: string, digits: string): { row: number; col: number } 
   return col > LAST_INDEX || row > LAST_INDEX ? null : { row, col };
 }
 
+/** `numericValue`'s one-reading shape: "12", "-3", "0.5", "-12.75". */
+const PLAIN_DECIMAL = /^-?\d+(?:\.\d+)?$/;
+
 /**
  * A cell's number, accepting the US thousands grouping Excel copies ("1,234")
  * and the dressing Excel puts around a number it DISPLAYS — see `readNumberText`.
@@ -96,6 +99,10 @@ function refCell(letters: string, digits: string): { row: number; col: number } 
  * 15. Refuse those instead — a visible gap beats a wrong number.
  */
 function numericValue(text: string): number {
+  // The commonest cell by far, and one with a single reading: ASCII digits, at most one leading minus, at
+  // most one ". digits". Nothing below can read it any other way (no dressing, no group mark, no native
+  // digit), and it cost ~3 us of regexes per cell: seconds for a sheet of a million.
+  if (PLAIN_DECIMAL.test(text)) return Number(text);
   const d = readNumberText(text);
   // The trailing "%" is taken off HERE and not by the caller, so that a percent
   // sign inside accounting parentheses ("(20%)") and one beside a currency sign
@@ -1705,16 +1712,26 @@ export function restoreFractionalDays(
   });
 }
 
-export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): ChartData {
-  const [head = [], ...rows] = sheet.cells;
-  const nCats = Math.max(0, head.length - 1);
+/**
+ * The category names `sheetToData` gives its chart, read from the header row alone. The colour pickers of a
+ * violin or a box plot are one per category (4096 of them at the cap) and are brought level after every draw,
+ * and they read the names through `sheetToData`, which parsed every cell of the sheet to hand back a header.
+ */
+export function categoriesOf(sheet: SheetModel): string[] {
+  const head = sheet.cells[0] ?? [];
   // `""` is how a series with no name and no values keeps its row (see `EMPTY_NAME`), and
   // transposing carries that cell into the header row, where it would otherwise be a
   // category literally called two quote marks.
-  const categories = Array.from({ length: nCats }, (_, i) => {
+  return Array.from({ length: Math.max(0, head.length - 1) }, (_, i) => {
     const c = head[i + 1] ?? `Cat ${i + 1}`;
     return c.trim() === EMPTY_NAME ? "" : c;
   });
+}
+
+export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): ChartData {
+  const [head = [], ...rows] = sheet.cells;
+  const nCats = Math.max(0, head.length - 1);
+  const categories = categoriesOf(sheet);
   let sawDate = false;
   const formula = formulaReader(sheet.cells);
   const parseRow = (r: string[], catIdxTotals?: Set<number>) =>
