@@ -31,7 +31,7 @@ function config(kind: (typeof CHART_KINDS)[number]["kind"], titled: boolean): Ch
   return cfg;
 }
 
-describe("a chart's own group matches the box it was drawn at, for every kind", () => {
+describe("a chart's own group matches the box it was drawn at, for every kind, and is still not written onto", () => {
   for (const { kind, titled } of variants) {
     it(`${titled ? "titled" : "untitled"} ${kind}`, async () => {
       const R = await import("../src/render/powerpoint");
@@ -45,11 +45,15 @@ describe("a chart's own group matches the box it was drawn at, for every kind", 
       const plain = { ...FRAME, width: scene.width, height: scene.height };
       expect(boxMatchesFrame(live, plain), "with the frame only").toBe(true);
       expect(boxMatchesFrame(live, drawnChartBox(FRAME, scene)), "with the scene's ink box").toBe(true);
-      // And the settle that carries it by name tags it.
-      const settled = await settleUntaggedCharts([
-        { key: "k", slideId: "s1", tagData: "CFG", box: drawnChartBox(FRAME, scene), priorIds: new Set<string>() },
-      ]);
-      expect([...settled]).toEqual(["k"]);
+      // The settle finds it by name and fits it to the frame, and writes nothing: it is reported unidentified (blind).
+      const blind = new Set<string>();
+      const settled = await settleUntaggedCharts(
+        [{ key: "k", slideId: "s1", tagData: "CFG", box: drawnChartBox(FRAME, scene) }],
+        blind,
+      );
+      expect([...settled]).toEqual([]);
+      expect([...blind]).toEqual(["k"]);
+      expect(group!.tagStore.has("POWERCHART_CONFIG")).toBe(false);
     });
   }
 });

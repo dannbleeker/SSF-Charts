@@ -85,7 +85,7 @@ describe("the settle with no id", () => {
     expect(table.tagStore.has("POWERCHART_CONFIG")).toBe(false);
   });
 
-  it("still tags the chart's own untagged group, which sits in the frame", async () => {
+  it("finds the chart's own untagged group in the frame, and still writes nothing onto it", async () => {
     const R = await import("../src/render/powerpoint");
     const slides = [makeSlide("s1")];
     installHost(slides, [], slides[0]);
@@ -94,10 +94,12 @@ describe("the settle with no id", () => {
     const ours = slides[0].created.find((s) => !s.deleted && s.type === "group")!;
     expect(ours.tagStore.has("POWERCHART_CONFIG"), "precondition: an untagged group").toBe(false);
     const box = { left: 20, top: 20, width: scene.width, height: scene.height };
-    // The slide was empty before the draw, so the group is new.
-    const settled = await settleUntaggedCharts([{ key: "k", slideId: "s1", tagData: "CFG", box, priorIds: new Set() }]);
-    expect([...settled]).toEqual(["k"]);
-    expect(ours.tagStore.get("POWERCHART_CONFIG")).toBe("CFG");
+    const blind = new Set<string>();
+    const settled = await settleUntaggedCharts([{ key: "k", slideId: "s1", tagData: "CFG", box }], blind);
+    expect([...settled]).toEqual([]);
+    // Unidentified (blind), where the table beside it is lost: the frame is what tells the two apart.
+    expect([...blind]).toEqual(["k"]);
+    expect(ours.tagStore.has("POWERCHART_CONFIG")).toBe(false);
   });
 
   it("does not stamp an Update's config onto a table when its new shapes cannot be read back", async () => {

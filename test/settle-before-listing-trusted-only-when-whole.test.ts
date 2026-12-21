@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 /**
- * I1: never put our config on a shape that is not ours. The settle by name takes a group only when its id is NOT in the slide's
- * listing from before the redraw. That listing is evidence only when it counts every shape: a host that lists a slide short
- * (the real one did, 2026-08-11) leaves another chart's orphan group out of it, and the group then reads as made by this draw.
- * The redraw keeps the listing only when its size equals the slide's shape count read in the same sync; otherwise the settle is
- * blind and writes nothing.
+ * I1: never put our config on a shape that is not ours. A host that lists a slide short (the real one did, 2026-08-11) leaves
+ * another chart's orphan group out of the listing taken before a redraw, and a settle that trusted that listing to tell a new group
+ * from an old one wrote onto the orphan. The settle no longer writes onto a group found by name at all, so however the listing
+ * is short the orphan takes no config and the chart is reported unidentified.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";

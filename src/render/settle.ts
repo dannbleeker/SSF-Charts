@@ -79,17 +79,12 @@ export async function retagSlideChart(slideIndex: number, tagData: string | unde
   }
 }
 
-/** The other charts one batch redrew on the same slide: the ids their draws are known to hold, and whether any of them could not be read. */
-export type Rivals = { ids: Set<string>; unproven: boolean };
-
 async function settleAndTagChart(
   slideId: string,
   tagData: string,
   run: SettleRun,
   shapeId?: string,
   box?: ChartBox,
-  priorIds?: Set<string>,
-  rivals?: Rivals,
 ): Promise<boolean | "blind"> {
   if (!supports("1.3") || !tagData) return false;
   // THE BINDING FIRST, because the two routes below are the ones this host has
@@ -159,7 +154,7 @@ async function settleAndTagChart(
       error: errorText(refusal),
     });
   }
-  return settleByCollectionRead(slideId, tagData, run, shapeId, box, priorIds, rivals);
+  return settleByCollectionRead(slideId, tagData, run, shapeId, box);
 }
 
 /**
@@ -625,26 +620,12 @@ async function listSlideToSettle(
   return { items, blind: short || hollow };
 }
 
-/**
- * Is this shape one the redraw made? `true` when the slide's listing from before the redraw was read whole (every id read, as many
- * as the slide's shape count taken in the same sync: the caller keeps `priorIds` only then) and the shape's id is
- * read and not in it; `false` when it was listed then (another chart's, or the old chart's own leftover); `undefined` when
- * either side is unread, which proves nothing. Only `true` may take a config written by name (I1).
- */
-function madeByThisDraw(shape: PowerPoint.Shape, priorIds: Set<string> | undefined): boolean | undefined {
-  const id = loadedValue(() => (shape as unknown as { id?: string }).id);
-  if (!priorIds || typeof id !== "string" || !id) return undefined;
-  return !priorIds.has(id);
-}
-
 async function settleByCollectionRead(
   slideId: string,
   tagData: string,
   run: SettleRun,
   shapeId?: string,
   box?: ChartBox,
-  priorIds?: Set<string>,
-  rivals?: Rivals,
 ): Promise<boolean | "blind"> {
   // A by-id write that was refused left a nonce of its own: this read starts clean, so a chart it settles without a write has none.
   run.nonce = undefined;
@@ -743,24 +724,13 @@ async function settleByCollectionRead(
           trace("group", "the chart found by name already carries this chart's config", { slideId });
           return true;
         }
-        // A WRITE onto a shape found by name needs proof it is this redraw's: a group the slide held before it drew is another
-        // chart's, whatever its box. Its box can lie inside the frame (an overlapping chart whose own config never landed).
-        const fresh = madeByThisDraw(target, priorIds);
-        if (fresh !== true) {
-          trace("group", "the chart found by name was not shown to be made by this redraw", { slideId, fresh });
-          return (await ownLoose()) || (blind || fresh === undefined ? "blind" : false);
-        }
-        // Made after this chart's own listing, so possibly by another chart redrawn in the same batch on this slide: not ours
-        // when that chart's draw is known to hold it, and not shown to be ours when a rival's ids were not read back.
-        const targetId = loadedValue(() => (target as unknown as { id?: string }).id);
-        if (rivals && typeof targetId === "string" && rivals.ids.has(targetId)) {
-          trace("group", "the chart found by name belongs to another chart redrawn in this batch", { slideId });
-          return (await ownLoose()) || false;
-        }
-        if (rivals?.unproven) {
-          trace("group", "the chart found by name may belong to another chart redrawn in this batch", { slideId });
-          return (await ownLoose()) || "blind";
-        }
+        // IDENTITY IS PROVEN BY ID OR BY DRAW NONCE, NEVER BY NAME. PowerPoint does not keep `PowerChart` unique: another chart's
+        // group (an overlapping chart whose own config write was refused, or one redrawn in this batch) is named the same and
+        // can sit in this frame, and three rounds of writes onto the wrong chart came of trusting that it is this one. A group
+        // found only by name is not written onto however well it fits; the chart is reported unidentified ("blind", the
+        // `unknown-shape` note: click it and press Edit it).
+        trace("group", "the chart found by name is not shown to be ours, so no config is written onto it", { slideId });
+        return (await ownLoose()) || "blind";
       }
       // Only the config tag. The origin pair is deliberately not rewritten
       // here, for the reason `retagSlideChart` spells out: this context cannot
@@ -768,7 +738,7 @@ async function settleByCollectionRead(
       // teleports the chart on its first edit.
       queueConfigTag(target, tagData, run);
       // See the by-id write's label: these two must not share a name.
-      await boundedSync(context, `settling the config tag on a shape found by ${byId ? "id" : "name"}`);
+      await boundedSync(context, "settling the config tag on a shape found by id");
       return true;
     });
   } catch {
@@ -793,8 +763,6 @@ export async function settleUntaggedCharts(
     tagData: string;
     shapeId?: string;
     box?: ChartBox;
-    priorIds?: Set<string>;
-    rivals?: Rivals;
   }[],
   blind: Set<string> = new Set(),
   nonces: Map<string, string> = new Map(),
@@ -810,7 +778,7 @@ export async function settleUntaggedCharts(
   const run = newSettleRun(pending);
   for (const p of pending) {
     run.nonce = undefined;
-    const done = await settleAndTagChart(p.slideId, p.tagData, run, p.shapeId, p.box, p.priorIds, p.rivals);
+    const done = await settleAndTagChart(p.slideId, p.tagData, run, p.shapeId, p.box);
     if (done === true) {
       settled.add(p.key);
       // The nonce the settled write carried, for the chart's target: only a write that landed names one.

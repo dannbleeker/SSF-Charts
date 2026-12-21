@@ -55,7 +55,7 @@ import {
   shapeCountOf,
 } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
-import { type ChartBox, drawnChartBox, type Rivals, settleUntaggedCharts } from "./settle";
+import { type ChartBox, drawnChartBox, settleUntaggedCharts } from "./settle";
 import { ZOrderPlan } from "./z-order";
 
 /**
@@ -477,22 +477,6 @@ function withPerItemAnswer(
 }
 
 /**
- * The other charts this batch redrew on chart `i`'s slide, as the settle needs them to tell a group found by name from one a
- * LATER redraw made (I1): `priorIds` is taken at chart `i`'s own delete, so a group another chart's redraw made after that is not in it.
- * A rival whose new shape ids were read back lends them (the settle excludes them); one whose ids were not leaves `unproven`.
- */
-function rivalsOf(updated: EditTarget[], i: number, untargeted: Set<number>, drawn: Map<number, ChartBox>): Rivals {
-  const ids = new Set<string>();
-  let unproven = false;
-  updated.forEach((t, j) => {
-    if (j === i || !drawn.has(j) || t.slideId !== updated[i].slideId) return;
-    if (untargeted.has(j) || !t.shapeId || (t.lost && t.lost !== "no-config")) unproven = true;
-    else for (const id of [t.shapeId, ...(t.partIds ?? [])]) ids.add(id);
-  });
-  return { ids, unproven };
-}
-
-/**
  * The charts an update drew whose config tag did not land, as the settle pass
  * wants them — keyed by their index in `updated`.
  *
@@ -506,15 +490,12 @@ function chartsToSettle(
   planned: (string | undefined)[],
   untargeted: Set<number>,
   drawn: Map<number, ChartBox>,
-  priorIds: Map<number, Set<string>>,
 ): {
   key: string;
   slideId: string;
   tagData: string;
   shapeId?: string;
   box?: ChartBox;
-  priorIds?: Set<string>;
-  rivals?: Rivals;
 }[] {
   return (
     updated
@@ -533,9 +514,6 @@ function chartsToSettle(
         shapeId: untargeted.has(i) ? undefined : t.shapeId,
         // With no id the name search has only where the chart was drawn to tell it from a table beside it.
         box: untargeted.has(i) ? drawn.get(i) : undefined,
-        // And what the slide held before the redraw: a group found by name that was already there is another chart's.
-        priorIds: untargeted.has(i) ? priorIds.get(i) : undefined,
-        rivals: untargeted.has(i) ? rivalsOf(updated, i, untargeted, drawn) : undefined,
       }))
   );
 }
@@ -1278,13 +1256,11 @@ async function redrawChart(
     notRemoved: Map<number, number>;
     /** Chart index to how many of the shapes its list named were left on the slide, listed and not its to delete. */
     keptOld: Map<number, number>;
-    /** Chart index to the ids the slide listed when its old chart was deleted, before the redraw: what the settle proves a name match is new against. */
-    priorIds: Map<number, Set<string>>;
   },
   onFailed: ((item: UpdateItem, err: unknown) => void) | undefined,
 ): Promise<unknown> {
   const { it, old, parts, listedParts, partIds, listedIds, another, frame, opts, i } = chart;
-  const { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld, priorIds } = ledger;
+  const { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld } = ledger;
   const getSlide: SlideThunk = () => context.presentation.slides.getItemOrNullObject(it.target.slideId);
   // Everything the redraw manages to commit, whether or not it finishes.
   // On the failure path this is the litter to clear; see the catch.
@@ -1310,9 +1286,6 @@ async function redrawChart(
   try {
     // Rides the delete's own sync, so a redraw costs no round-trip more. See `draw-debris.ts`.
     const listing = queueSlideShapeIds(getSlide);
-    // The slide's shape count, queued beside the listing so both describe the slide before the delete: the listing is
-    // trusted for ownership only when it counts every shape (below).
-    const countBeforeDelete = queueSlideShapeCount(getSlide);
     old.delete();
     // Only the siblings the host CONFIRMED are there. One it would not
     // answer for is left alone: deleting a shape we cannot see risks
@@ -1369,11 +1342,6 @@ async function redrawChart(
     // What the slide held at the delete's sync, read off the listing queued with it: a draw that
     // fails can be told from the slide's own listing even when the host will not read its ids back.
     before = readSlideShapeIds(listing);
-    // priorIds decides who owns a group found by name (I1), so it must be WHOLE: a listing the host gave short (or empty
-    // on a slide that holds shapes) leaves another chart's group out, and that group then reads as new. Kept only when
-    // its size equals the slide's count; an unread count or a different size leaves it unset and the settle writes nothing.
-    const totalBefore = shapeCountOf(countBeforeDelete);
-    if (before && totalBefore !== undefined && before.size === totalBefore) priorIds.set(i, before);
     const created = await step("redrawing the chart's shapes", () =>
       renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
     );
@@ -1628,8 +1596,6 @@ export async function updateChartsInSlides(
   const unconfirmed = new Set<number>();
   /** Where each redrawn chart was drawn, by index in `alive`: all the settle has to tell it from a bystander by name. */
   const drawn = new Map<number, ChartBox>();
-  /** The ids each redrawn chart's slide listed before its redraw, by index in `alive`: what a chart found by name must not be in. */
-  const priorIds = new Map<number, Set<string>>();
   /**
    * The orphan instrument's before-reading, and what each slide churned.
    *
@@ -1803,7 +1769,7 @@ export async function updateChartsInSlides(
       const failure = await redrawChart(
         context,
         { it, old, parts, listedParts, partIds, listedIds, another, wasConfig, frame, opts, i },
-        { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld, priorIds },
+        { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld },
         onFailed,
       );
       if (firstFailure === undefined) firstFailure = failure;
@@ -1851,7 +1817,7 @@ export async function updateChartsInSlides(
 
   // Outside the run, for the reason the insert path is: the context that could
   // not write the tag cannot write it now either.
-  const untagged = chartsToSettle(updated, planned, untargeted, drawn, priorIds);
+  const untagged = chartsToSettle(updated, planned, untargeted, drawn);
   /**
    * Every chart this batch can still call re-editable — see `namedShape`.
    *

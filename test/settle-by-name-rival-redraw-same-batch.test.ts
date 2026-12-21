@@ -4,7 +4,9 @@
  * unreadable and chart 1's addGroup refused: chart 1 is left ungrouped and chart 2 is the ONE group named PowerChart. Chart 1's
  * settle finds that group by name, inside its frame, and it is not in the slide listing taken at chart 1's own delete because chart 2's
  * redraw made it later in the same batch. A group found by name is therefore this chart's only if no other chart redrawn in the
- * batch on that slide could have made it: chart 2's draw is known to hold it, or its ids were not read back and nothing is proven.
+ * batch on that slide could have made it. That rule is gone: a group found by name is never written onto at all (identity is proven
+ * by id or draw nonce), so the rival is not asked about and the chart is reported unidentified. This file keeps the end-to-end
+ * case that motivated it, and the settle's answer for a group that is the one named PowerChart on the slide.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
@@ -61,25 +63,17 @@ describe("a group found by name that another chart redrawn in the same batch mad
     }
   }, 60000);
 
-  it("the settle takes no group a rival's draw is known to hold, and calls one it cannot rule out blind", async () => {
+  it("the settle writes onto no group it found only by name, and calls the chart unidentified (blind)", async () => {
     const { live } = await twoOverlappingCharts();
     const [group, other] = live().filter((s) => s.type === "group");
     other.deleted = true; // the slide holds one group named PowerChart, as it did once chart 1's addGroup was refused
     group.tagStore.delete(CHART_TAG);
     const box = { left: group.left, top: group.top, width: group.width, height: group.height };
     const tag = JSON.stringify(mk("stacked", "ANOTHER", 338, 265));
-    const pending = (rivals: { ids: Set<string>; unproven: boolean }) => [
-      { key: "0", slideId: "s1", tagData: tag, box, priorIds: new Set<string>(["gone"]), rivals },
-    ];
-    const known = new Set<string>();
-    const settledKnown = await settleUntaggedCharts(pending({ ids: new Set([group.id]), unproven: false }), known);
-    expect(settledKnown.size, "a rival's own group").toBe(0);
-    expect(known.size, "known to be the rival's is not blind").toBe(0);
-    expect(group.tagStore.has(CHART_TAG)).toBe(false);
-    const unknown = new Set<string>();
-    const settledUnknown = await settleUntaggedCharts(pending({ ids: new Set(), unproven: true }), unknown);
-    expect(settledUnknown.size).toBe(0);
-    expect([...unknown], "a rival whose ids were not read is blind").toEqual(["0"]);
+    const blind = new Set<string>();
+    const settled = await settleUntaggedCharts([{ key: "0", slideId: "s1", tagData: tag, box }], blind);
+    expect(settled.size, "a group that may be a rival's").toBe(0);
+    expect([...blind], "not shown to be this chart's, so unidentified").toEqual(["0"]);
     expect(group.tagStore.has(CHART_TAG)).toBe(false);
   }, 60000);
 });

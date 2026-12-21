@@ -4,7 +4,7 @@
  * insert, so its group is an orphan: a group named PowerChart carrying no config. A redraw of chart 2 whose new shapes the host
  * will not name or group leaves the settle only its name search, which found that ONE group, and its box lay inside the frame chart 2
  * was drawn in, so chart 2's config landed on chart 1 (and a later Update of "chart 2" deleted chart 1's children). Geometry cannot
- * tell the two; the slide's listing from before the redraw can: a group that was already there is not this redraw's.
+ * tell the two, and neither can the name: identity is proven by id or draw nonce, so a group found only by name is never written onto.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
@@ -93,7 +93,7 @@ describe("a group named PowerChart that was on the slide before the redraw", () 
   }, 60000);
 });
 
-describe("the settle by name with the slide's listing from before the draw", () => {
+describe("the settle by name, whatever the slide listed before the draw", () => {
   const FRAME = { left: 60, top: 90 };
   async function oneGroup() {
     const R = await import("../src/render/powerpoint");
@@ -104,32 +104,15 @@ describe("the settle by name with the slide's listing from before the draw", () 
     const group = slide.created.find((s) => !s.deleted && s.type === "group")!;
     return { group, box: drawnChartBox(FRAME, scene) };
   }
-  const pend = (box: ReturnType<typeof drawnChartBox>, priorIds?: Set<string>) => [
-    { key: "k", slideId: "s1", tagData: "CFG", box, priorIds },
-  ];
 
-  it("refuses a group the listing held before the draw, and says the chart is lost", async () => {
+  // The listing from before the draw used to decide this (a listed group was another chart's: lost; an unlisted one was written
+  // onto). Nothing is written by name now, so a group in the frame is reported unidentified whether or not it is new.
+  it("writes nothing onto a group in the frame, and reports the chart unidentified", async () => {
     const { group, box } = await oneGroup();
     const blind = new Set<string>();
-    const settled = await settleUntaggedCharts(pend(box, new Set([group.id])), blind);
-    expect([...settled]).toEqual([]);
-    expect([...blind], "a group shown to be another chart's is not blind").toEqual([]);
-    expect(group.tagStore.has(CHART_TAG)).toBe(false);
-  });
-
-  it("refuses, as unproven, when the listing from before the draw was not read", async () => {
-    const { group, box } = await oneGroup();
-    const blind = new Set<string>();
-    const settled = await settleUntaggedCharts(pend(box, undefined), blind);
+    const settled = await settleUntaggedCharts([{ key: "k", slideId: "s1", tagData: "CFG", box }], blind);
     expect([...settled]).toEqual([]);
     expect([...blind]).toEqual(["k"]);
     expect(group.tagStore.has(CHART_TAG)).toBe(false);
-  });
-
-  it("takes a group the listing did not hold", async () => {
-    const { group, box } = await oneGroup();
-    const settled = await settleUntaggedCharts(pend(box, new Set(["not-this-one"])));
-    expect([...settled]).toEqual(["k"]);
-    expect(group.tagStore.get(CHART_TAG)).toBe("CFG");
   });
 });

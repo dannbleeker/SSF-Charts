@@ -45,7 +45,7 @@ function config(kind: (typeof CHART_KINDS)[number]["kind"], titled: boolean, w: 
   return { ...cfg, width: w, height: h };
 }
 
-describe("a chart's own group or picture is taken by name, whatever the kind, size and mode", () => {
+describe("a chart's own group or picture is found by name and fitted to its frame, whatever the kind, size and mode, and not written onto", () => {
   for (const { kind } of CHART_KINDS) {
     it(
       kind,
@@ -60,19 +60,24 @@ describe("a chart's own group or picture is taken by name, whatever the kind, si
               const scene = buildChart(config(kind, titled, w, h));
               const extra = picture ? { pictureBase64: PNG } : {};
               await R.insertSceneIntoSlide(scene, { slideId: "s1", ...FRAME, ...extra } as never);
-              const settled = await settleUntaggedCharts([
-                {
-                  key: "k",
-                  slideId: "s1",
-                  tagData: "CFG",
-                  box: drawnChartBox(FRAME, scene),
-                  priorIds: new Set<string>(),
-                },
-              ]);
-              if (!settled.has("k"))
+              const blind = new Set<string>();
+              const settled = await settleUntaggedCharts(
+                [
+                  {
+                    key: "k",
+                    slideId: "s1",
+                    tagData: "CFG",
+                    box: drawnChartBox(FRAME, scene),
+                  },
+                ],
+                blind,
+              );
+              const written = slides[0].created.some((s) => !s.deleted && s.tagStore.has("POWERCHART_CONFIG"));
+              // Fitted to the frame is what makes it blind (unidentified) and not lost; written onto is never allowed.
+              if (settled.has("k") || written || !blind.has("k"))
                 refused.push(`${titled ? "titled" : "untitled"} ${w}x${h} ${picture ? "picture" : "native"}`);
             }
-        expect(refused, `${kind}: refused its own chart`).toEqual([]);
+        expect(refused, `${kind}: its own chart was written onto or not fitted to its frame`).toEqual([]);
       },
       120000,
     );
