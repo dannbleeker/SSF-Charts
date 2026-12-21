@@ -51,6 +51,8 @@ export function kernelSums(samples: number[], gLo: number, step: number, h: numb
   const u = step / h;
   const q = Math.exp(-u * u);
   for (const s of samples) {
+    // A sample that is not a number has no grid point: its index would be NaN.
+    if (!Number.isFinite(s)) continue;
     const kLo = Math.max(0, Math.ceil((s - reach - gLo) / step));
     const kHi = Math.min(M, Math.floor((s + reach - gLo) / step));
     if (kLo > kHi) continue;
@@ -98,9 +100,12 @@ export function kernelSumsFar(
   const q = Math.exp(-u * u);
   const nearest = (s: number): number => Math.min(M, Math.max(0, Math.round((s - gLo) / step)));
   const tAt = (s: number): number => (gLo + step * nearest(s) - s) / h;
+  // A sample that is not a number has no grid point: `sums[NaN]` is a stray property, not a bin, and its
+  // distance would make `zmin` NaN and every weight with it.
+  const finite = samples.filter(Number.isFinite);
   let zmin = Infinity;
-  for (const s of samples) zmin = Math.min(zmin, Math.abs(tAt(s)));
-  for (const s of samples) {
+  for (const s of finite) zmin = Math.min(zmin, Math.abs(tAt(s)));
+  for (const s of finite) {
     const k0 = nearest(s);
     const t = tAt(s);
     // 0.5 * (|t|^2 - zmin^2) as a product of a difference, which stays exact where the two are close.
@@ -141,6 +146,9 @@ export function kernelSumsExact(samples: number[], gLo: number, step: number, h:
  * squared, which is Infinity for values past ~1e154 and 0 below ~1e-162 (a bandwidth of
  * Infinity, or none at all), so outside that range the deviations are first divided by the
  * largest one. Inside it the plain form runs, so every ordinary chart is bit-for-bit unchanged.
+ * Below 1e-102 the rescale is reachable only through a pinned axis (the default axis collapses there
+ * and no violin is drawn): data at 1e-200 on a pinned axis needs it, or the deviation reads 0 and the
+ * bandwidth is the axis's alone, far too narrow.
  */
 function stdDev(samples: number[]): number {
   const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
@@ -195,8 +203,10 @@ function kdeLevels(
   let maxD = 0;
   for (let k = 0; k <= M; k++) {
     // The raw kernel sum, not the density: dividing by n * h * sqrt(2 * pi) only rescales
-    // the curve, and a violin is drawn as d / maxD. In data units h is 1e-300 or 1e300 for
-    // some charts, and that division overflowed or flushed the whole curve to 0.
+    // the curve, and a violin is drawn as d / maxD. In data units h is as small as 1e-300 on a
+    // PINNED axis (the default axis collapses below ~1e-102 and draws no violin at all, see
+    // `violin-extreme-magnitude.test.ts`) or as large as 1e300, and that division overflowed or
+    // flushed the whole curve to 0.
     const d = sums[k];
     levels.push({ y: gLo + step * k, d });
     if (d > maxD) maxD = d;

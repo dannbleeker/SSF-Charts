@@ -11,6 +11,12 @@ import type { ChartConfig } from "../src/core/types";
  * every sum NaN, and the violin vanished without a word. The bandwidth's standard deviation had the same
  * flaw one line up (a sum of squared deviations is Infinity past ~1e154), which made h Infinity.
  * The arithmetic now runs in bandwidth units, so a chart does not change shape when its unit does.
+ *
+ * WHAT IS CLAIMED, AND WHAT IS NOT. `kernelSums` is proved at every magnitude below, 1e-300 included. A
+ * CHART is drawn down to 1e-100 only: on the default axis the value axis collapses near 1e-102 and no
+ * violin is drawn below it (as before round 36), which is why the chart loop filters `>= 1e-100`. Below
+ * that a violin is drawn only on a pinned axis; `violin-magnitude-reach.test.ts` covers that, and is the
+ * only route to the standard-deviation rescale for data below 1e-150.
  */
 const MAGNITUDES = [1e-300, 1e-200, 1e-170, 1e-100, 1e-50, 1, 1e100, 1e150, 1e155, 1e200, 1e300];
 
