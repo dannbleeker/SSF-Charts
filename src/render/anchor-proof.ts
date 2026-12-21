@@ -24,6 +24,11 @@
  *   no tag proxy that landed; or a host whose `.tags` would not queue one) has its config KEY (and the nonce, when the
  *   target has one) asked here, in one sync, only when there is such a shape.
  *
+ * NEVER A READ ON A PLACEHOLDER. `old` has its `type` loaded by the resolve sync, so a placeholder that took a chart's id
+ * is known to be one without asking it anything: it is not the chart, and a tag read addressed to it (the date
+ * placeholder) rejects the whole sync on the web host (office-js#6237), which used to cost the legitimate charts beside
+ * it in the same batch (Same Scale) their proof.
+ *
  * THREE ANSWERS, NOT TWO. A shape the host answered for is `ours` or `not`; a shape it could not be asked about (the
  * read would not queue, or this sync failed) is `unconfirmed`: it is not touched, but it is not reported as gone either,
  * because nothing says it is. The caller hands that on (`UpdatedTargets.unconfirmed`) and the pane says it could not
@@ -35,7 +40,7 @@
  * window is a few round trips, not the whole time the pane held the target.
  */
 import { boundedSync } from "./host-deadline";
-import { CHART_DRAW_TAG, CHART_TAG, drawNonceOf } from "./chart-tags";
+import { CHART_DRAW_TAG, CHART_TAG, drawNonceOf, isPlaceholderShape } from "./chart-tags";
 import { loadedValue } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { trace } from "../core/trace";
@@ -56,7 +61,7 @@ interface Reads {
   draw?: PowerPoint.Tag;
 }
 
-/** Queue, for one entry, the reads its resolve sync did not answer. Nothing is queued on a placeholder. */
+/** Queue, for one entry, the reads its resolve sync did not answer (never for a placeholder: see `ownAnchors`). */
 function queueReads(e: Anchor): Reads | undefined {
   const needConfig = loadedValue(() => e.wasConfig?.isNullObject) === undefined;
   const needDraw = !!e.it.target.nonce && drawNonceOf(e.wasDraw) === undefined;
@@ -80,6 +85,9 @@ function queueReads(e: Anchor): Reads | undefined {
 
 /** The verdict on one entry, from the resolve sync's answers and the reads this file asked for. */
 function judge(e: Anchor, reads: Reads | undefined): Verdict {
+  // A placeholder carries none of our tags (everything we write goes onto a shape we drew) and a read addressed to one
+  // rejects the whole sync on the web host (office-js#6237): it is not the chart, whatever else is asked.
+  if (isPlaceholderShape(e.old)) return "not";
   const gone = loadedValue(() => (reads?.config ?? e.wasConfig)?.isNullObject);
   if (gone === undefined) return "unconfirmed";
   if (gone) return "not";
@@ -101,6 +109,7 @@ export async function ownAnchors<E extends Anchor>(
 ): Promise<{ mine: E[]; unconfirmed: E[] }> {
   const asked = new Map<E, Reads>();
   for (const e of entries) {
+    if (isPlaceholderShape(e.old)) continue;
     const reads = queueReads(e);
     if (reads) asked.set(e, reads);
   }
