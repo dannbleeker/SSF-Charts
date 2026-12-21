@@ -558,15 +558,23 @@ const EMBEDDED_NUMBER_DATE = /(?<!\d)\d{1,2}([./-]|\s) ?\d{1,2}\1 ?(?:\d{4}|\d{2
  *
  * BOUNDED like `NUMBER_FORMATTERS`: the tag is whatever the config says, so the map holds at most
  * `MAX_DAY_FIRST_LOCALES` tags, least recently used out first, and a tag past `MAX_FORMATTER_KEY` characters is
- * not kept (60 distinct 1 MB locales kept 60 MB). It is asked again each time, which is one `Intl` call.
+ * not kept in it (60 distinct 1 MB locales kept 60 MB). The last such tag is kept in one slot instead: asking
+ * again on every call cost a chart of 20,000 ambiguous dates in a 187-character locale 9 s, against 0.1 s.
  */
 const MAX_DAY_FIRST_LOCALES = 64;
 const DAY_FIRST_LOCALES = new Map<string, boolean>();
+let lastLongDayFirst: { tag: string; dayFirst: boolean } | null = null;
 function readsDayFirst(locale: string | undefined): boolean {
   if (typeof locale !== "string" || !locale) return false;
   const tag = localeTag(locale);
-  let dayFirst = DAY_FIRST_LOCALES.get(tag);
+  const long = tag.length > MAX_FORMATTER_KEY;
+  let dayFirst = long
+    ? lastLongDayFirst?.tag === tag
+      ? lastLongDayFirst.dayFirst
+      : undefined
+    : DAY_FIRST_LOCALES.get(tag);
   if (dayFirst !== undefined) {
+    if (long) return dayFirst;
     DAY_FIRST_LOCALES.delete(tag);
     DAY_FIRST_LOCALES.set(tag, dayFirst);
   } else {
@@ -584,7 +592,8 @@ function readsDayFirst(locale: string | undefined): boolean {
       // A malformed tag has no date order, exactly as `numberFormatter` finds it
       // has no digits: the fallback is the answer that picks no winner.
     }
-    if (tag.length <= MAX_FORMATTER_KEY) {
+    if (long) lastLongDayFirst = { tag, dayFirst };
+    else {
       if (DAY_FIRST_LOCALES.size >= MAX_DAY_FIRST_LOCALES)
         DAY_FIRST_LOCALES.delete(DAY_FIRST_LOCALES.keys().next().value as string);
       DAY_FIRST_LOCALES.set(tag, dayFirst);

@@ -49,10 +49,13 @@ describe("the day-first locale cache", () => {
     expect(read("da-DK")).toBe(first);
   });
 
-  it("does not keep a tag longer than any real one", () => {
+  it("keeps only the last tag longer than any real one: read again and again, it is asked once", () => {
     const huge = "en-x-" + "abcdefgh-".repeat(20) + "abcdefgh";
+    const other = "en-x-" + "zyxwvuts-".repeat(20) + "zyxwvuts";
+    for (let k = 0; k < 100; k++) read(huge);
+    expect(built.filter((l) => l === huge).length, "100 reads of one long tag").toBe(1);
+    read(other);
     read(huge);
-    read(huge);
-    expect(built.filter((l) => l === huge).length).toBe(2);
+    expect(built.filter((l) => l === huge).length, "the slot holds one tag").toBe(2);
   });
 });
