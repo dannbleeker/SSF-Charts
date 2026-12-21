@@ -622,7 +622,8 @@ async function listSlideToSettle(
 }
 
 /**
- * Is this shape one the redraw made? `true` when the slide's listing from before the redraw was read whole and the shape's id is
+ * Is this shape one the redraw made? `true` when the slide's listing from before the redraw was read whole (every id read, as many
+ * as the slide's shape count taken in the same sync: the caller keeps `priorIds` only then) and the shape's id is
  * read and not in it; `false` when it was listed then (another chart's, or the old chart's own leftover); `undefined` when
  * either side is unread, which proves nothing. Only `true` may take a config written by name (I1).
  */

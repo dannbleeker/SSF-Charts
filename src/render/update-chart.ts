@@ -1285,6 +1285,9 @@ async function redrawChart(
   try {
     // Rides the delete's own sync, so a redraw costs no round-trip more. See `draw-debris.ts`.
     const listing = queueSlideShapeIds(getSlide);
+    // The slide's shape count, queued beside the listing so both describe the slide before the delete: the listing is
+    // trusted for ownership only when it counts every shape (below).
+    const countBeforeDelete = queueSlideShapeCount(getSlide);
     old.delete();
     // Only the siblings the host CONFIRMED are there. One it would not
     // answer for is left alone: deleting a shape we cannot see risks
@@ -1341,7 +1344,11 @@ async function redrawChart(
     // What the slide held at the delete's sync, read off the listing queued with it: a draw that
     // fails can be told from the slide's own listing even when the host will not read its ids back.
     before = readSlideShapeIds(listing);
-    if (before) priorIds.set(i, before);
+    // priorIds decides who owns a group found by name (I1), so it must be WHOLE: a listing the host gave short (or empty
+    // on a slide that holds shapes) leaves another chart's group out, and that group then reads as new. Kept only when
+    // its size equals the slide's count; an unread count or a different size leaves it unset and the settle writes nothing.
+    const totalBefore = shapeCountOf(countBeforeDelete);
+    if (before && totalBefore !== undefined && before.size === totalBefore) priorIds.set(i, before);
     const created = await step("redrawing the chart's shapes", () =>
       renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
     );

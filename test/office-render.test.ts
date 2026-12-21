@@ -2029,11 +2029,13 @@ describe("updateChartInSlide", () => {
       _setReReadRetryDelayForTest(1);
       setTracing(true);
       try {
-        // Three counts happen for one slide: the before-reading, then the
-        // after-reading twice. Lagging the first TWO leaves the two
-        // after-reads disagreeing, which is the round-084 shape — the earlier
-        // one answering as though the group were still loose shapes.
-        faults.shapeCountLag = 2;
+        // Four counts happen for one slide: the before-reading, the count the
+        // redraw queues beside its pre-delete listing (it decides whether that
+        // listing may prove ownership), then the after-reading twice. Lagging
+        // the first THREE leaves the two after-reads disagreeing, which is the
+        // round-084 shape — the earlier one answering as though the group
+        // were still loose shapes.
+        faults.shapeCountLag = 3;
         faults.shapeCountLagBy = 23;
         await updateChartsInSlides([{ scene, target: found[0].target, opts: { tagData: "cfg" } }]);
         // KEPT AND FLAGGED, not dropped. This test used to assert the reading
