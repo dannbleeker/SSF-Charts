@@ -7,6 +7,7 @@ import type { EditTarget } from "../render/powerpoint";
 import { formatNumber } from "../core/format";
 import { isTotalToken, waterfallChain } from "../core/layout/waterfall";
 import { t } from "./i18n";
+import { checkStyleFields } from "./style-check";
 import {
   contiguousStacks,
   dataToSheet,
@@ -401,7 +402,10 @@ try {
     localStorage.getItem(STYLE_KEY) ?? localStorage.getItem("powerchart-style") ?? "{}",
   );
   // A style is one object: stored text, a list or a number would be spread into every chart, key by index.
-  if (stored && typeof stored === "object" && !Array.isArray(stored)) styleSources.file = stored as StyleFile;
+  // HELD TO THE SAME FIELD CHECKS AS AN IMPORT (`checkStyleFields`, style-ui.ts): an older build stored what it was given,
+  // and a 200,000-colour palette or a font size of 1e9 read back here would reach every chart's config and its tag.
+  if (stored && typeof stored === "object" && !Array.isArray(stored))
+    styleSources.file = checkStyleFields(stored as Record<string, unknown>).style as StyleFile;
 } catch {
   /* corrupted style file — start fresh */
 }

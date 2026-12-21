@@ -41,7 +41,7 @@ import { wireAgendaInsert, wireElementInserts } from "./element-inserts";
 import { wireElementPreviews } from "./elements-ui";
 import { wireAgendaPreview } from "./agenda-ui";
 import { doExplode } from "./explode";
-import { CONFIG_HASH, wireExportIo } from "./export-io";
+import { CONFIG_HASH, refusedShape, wireExportIo } from "./export-io";
 import { errorLine, localizePane, t } from "./i18n";
 import { updateGroupCounts, renderOptions } from "./options-panel";
 import { wireActionsMenu, wireSizeInputs, wireTabs, wireTitleInput } from "./pane-chrome";
@@ -773,7 +773,10 @@ if (location.hash.startsWith(CONFIG_HASH)) {
   try {
     const cfg = JSON.parse(decodeURIComponent(atob(location.hash.slice(CONFIG_HASH.length)))) as ChartConfig;
     if (cfg && typeof cfg === "object" && cfg.kind) {
-      if (!applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, false, "baseline"))
+      // The same shape check as the JSON box and the templates: a link that is no chart says so, in words, and touches
+      // nothing. Said again once boot has drawn its first preview, which clears a note that is only about an input.
+      if (refusedShape(cfg, cfg)) setTimeout(() => refusedShape(cfg, cfg), 0);
+      else if (!applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, false, "baseline"))
         note("Chart loaded from a shared link.", "ok");
     }
   } catch {
