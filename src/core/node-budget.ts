@@ -56,17 +56,37 @@ let budget = Infinity;
 let carried = 0;
 let ledger: Ledger = newLedger();
 let endPass: EndPassContext | null = null;
+/** Whether the build is one small-multiples panel, which the composition's own passes go over again. */
+let inPanel = false;
 
 /** Run `build` with at most `max` nodes allowed per scene; an enclosing, tighter bound still applies. */
 export function withNodeBudget<T>(max: number, build: () => T): T {
-  const outer = { budget, carried, ledger };
+  const outer = { budget, carried, ledger, inPanel };
   budget = Math.min(budget, max);
   carried = 0;
+  inPanel = false;
   ledger = newLedger();
   try {
     return build();
   } finally {
-    ({ budget, carried, ledger } = outer);
+    ({ budget, carried, ledger, inPanel } = outer);
+  }
+}
+
+/**
+ * Run `build` (one small-multiples panel) as a build that already holds `held` nodes that will stay: its
+ * count is `held` plus its own, against the same bound, so the budget sees the whole scene and not one panel
+ * of it. The panel is a build of its own for everything else: what it has looked at is not the next one's.
+ */
+export function withNodesHeld<T>(held: number, build: () => T): T {
+  const outer = { carried, ledger, endPass, inPanel };
+  carried += held;
+  inPanel = true;
+  ledger = newLedger();
+  try {
+    return build();
+  } finally {
+    ({ carried, ledger, endPass, inPanel } = outer);
   }
 }
 
@@ -85,13 +105,24 @@ export function withEndPass<T>(context: () => EndPassContext, build: () => T): T
   }
 }
 
+/**
+ * What the composition does to a panel's nodes after the panel's own end: `keepInCanvas` drops a label that
+ * leaves the canvas at its head or foot and a rectangle cut back to nothing, and `clipTextToFrame` and
+ * `aboveLabelFloor` run again at the composition's frame. Where each node ends up is not known yet, so the
+ * panel being built counts neither labels nor rectangles; the panels placed before it are counted exactly.
+ */
+function inPanelPassRemoves(n: SceneNode): boolean {
+  return inPanel && (n.kind === "text" || n.kind === "rect");
+}
+
 /** How many of the nodes handed in so far the end of `buildChart` may remove; looks only at what is new. */
 function removableSoFar(): number {
-  if (!endPass) return 0;
+  if (!endPass && !inPanel) return 0;
   for (const [nodes, from] of ledger.seen) {
     // An array that shrank was rebuilt; its nodes are looked at again (the set holds each once).
     for (let i = nodes.length < from ? 0 : from; i < nodes.length; i++)
-      if (mayBeRemovedByEndPass(nodes[i], endPass)) ledger.removable.add(nodes[i]);
+      if (inPanelPassRemoves(nodes[i]) || (endPass !== null && mayBeRemovedByEndPass(nodes[i], endPass)))
+        ledger.removable.add(nodes[i]);
     ledger.seen.set(nodes, nodes.length);
   }
   return ledger.removable.size;

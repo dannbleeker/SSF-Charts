@@ -47,7 +47,7 @@ import { clipTextToFrame, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
 import { keepInCanvas } from "./multiples-fit";
 import { endPassContext } from "./end-pass";
-import { withEndPass } from "./node-budget";
+import { withEndPass, withNodesHeld } from "./node-budget";
 
 export const DEFAULT_SIZE = { width: 480, height: 300 };
 
@@ -1377,21 +1377,27 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     scale = { min: scale?.min ?? global.min, max: scale?.max ?? global.max };
   }
 
+  // The canvas passes the whole composition goes through, run on each part as it is placed so the node budget
+  // knows how many nodes the panels so far will leave (every one of them is per node or per panel group).
+  const fitToCanvas = (part: SceneNode[]) =>
+    clipTextToFrame(aboveLabelFloor(keepInCanvas(part, cfg.width, cfg.height), style.fontSize), cfg.width);
   const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
-  if (titleN) nodes.push(titleN);
+  if (titleN) pushAll(nodes, fitToCanvas([titleN]));
   dataSeries.forEach((s, si) => {
-    const panel = buildChart({ ...panelCfg(s, si), scale });
+    // Built as a build that already holds the panels before it: one panel is a small part of a scene the
+    // budget bounds as a whole (750 panels of a 100-series chart was 140,751 nodes before the render layer said no).
+    const panel = withNodesHeld(nodes.length, () => buildChart({ ...panelCfg(s, si), scale }));
     const dx = (si % cols) * (panelW + gap);
     const dy = titleH + Math.floor(si / cols) * (panelH + gap);
-    pushAll(nodes, translateNodes(panel.nodes, dx, dy, `p${si}-`));
+    pushAll(nodes, fitToCanvas(translateNodes(panel.nodes, dx, dy, `p${si}-`)));
   });
   const foot = footnoteNode(cfg, style, String(cfg.footnote ?? ""));
-  if (foot) nodes.push(foot);
+  if (foot) pushAll(nodes, fitToCanvas([foot]));
   return {
     width: cfg.width,
     height: cfg.height,
-    nodes: clipTextToFrame(aboveLabelFloor(keepInCanvas(nodes, cfg.width, cfg.height), style.fontSize), cfg.width),
+    nodes,
     // Described from what the panels DRAW, as `buildChart` describes a single
     // chart (see the comment there): the categories in the order the panels plot
     // them, and the series that became panels — the Error, Target and Band rows
