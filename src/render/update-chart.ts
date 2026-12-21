@@ -871,15 +871,15 @@ async function resolveChartsToUpdate(
     try {
       wasConfig = old.tags.getItemOrNullObject(CHART_TAG);
       wasConfig.load("value");
-      // The anchor's draw nonce, for `ownAnchors`, asked only where the target REMEMBERS one: that is the only case the
-      // judge and `queueReads` use it for. A target without a nonce is one whose scan refused an over-long value
-      // (`nonceField`), and asking here would re-transfer that very value on every update. A target WITH a nonce costs one
-      // read per target, bounded by the target count; a shape that took its id may hold a long value, and a tag value has
-      // no length-first form to ask for, so that read is accepted rather than capped.
-      if (it.target.nonce) {
-        wasDraw = old.tags.getItemOrNullObject(CHART_DRAW_TAG);
-        wasDraw.load("value");
-      }
+      // The anchor's draw tag, for `ownAnchors`. A target that REMEMBERS a nonce has the nonce read: one value per target,
+      // bounded by the target count; a shape that took its id may hold a long value, and a tag value has no length-first
+      // form to ask for, so that read is accepted rather than capped. A target WITHOUT one (an older build's chart, a
+      // settle that could not write one, a scan that refused an over-long value: `nonceField`) is proven by its config tag
+      // alone, which a chart that took its id also carries. Every chart this build draws holds a draw tag, so the KEY is
+      // asked, never the value (nothing is transferred, and a long value is not re-read on every update): a shape that
+      // holds one is not an anchor the nonce-less target was read from.
+      wasDraw = old.tags.getItemOrNullObject(CHART_DRAW_TAG);
+      wasDraw.load(it.target.nonce ? "value" : "key");
       // The KEY only: its text is asked for later, in batches under a budget (`readSceneTags`).
       wasScene = sceneKeyOf(old, sceneTexts++ < SCENE_FIRST_BATCH);
     } catch {
@@ -1799,26 +1799,43 @@ export async function updateChartsInSlides(
   // run returned: a settle that lands changes the target it answers with.
   const answer = (ts: EditTarget[]) => withPerItemAnswer(recordNamed(ts), touchedAs, items.length, unproven);
   if (!untagged.length) return answer(updated);
+  return answer(await settledTargets(updated, untagged, { untargeted, unconfirmed }));
+}
+
+/** The tail of an update: settle the config tags the drawing context lost, and answer each chart's target as the settle left it. */
+async function settledTargets(
+  updated: EditTarget[],
+  untagged: ReturnType<typeof chartsToSettle>,
+  k: { untargeted: Set<number>; unconfirmed: Set<number> },
+): Promise<EditTarget[]> {
   const blind = new Set<string>();
-  const settledIds = await settleUntaggedCharts(untagged, blind);
+  const nonces = new Map<string, string>();
+  const settledIds = await settleUntaggedCharts(untagged, blind, nonces);
   // Per chart, by INDEX: a run where one settle landed and another did not must
   // not report both as re-editable, and the pane reads `lost` per target. Shape
   // id cannot do this job — the charts that most need the settle are exactly
   // the ones with no id to be keyed by.
-  const settled = updated.map((t, i) => afterSettle(t, settleFacts(i, { settledIds, untargeted, blind, unconfirmed })));
-  // The settle wrote the config alone; an ungrouped chart's list of parts rode the refused tag sync.
-  return answer(await keepSettledPartsListed(updated, settled));
+  const settled = updated.map((t, i) => afterSettle(t, settleFacts(i, { settledIds, ...k, blind, nonces })));
+  // The settle wrote the config (and a nonce) alone; an ungrouped chart's list of parts rode the refused tag sync.
+  return keepSettledPartsListed(updated, settled);
 }
 
 /** What the run knows about chart `i` that `afterSettle` needs: the settle's answer and how its config write ended. */
 function settleFacts(
   i: number,
-  k: { settledIds: Set<string>; untargeted: Set<number>; blind: Set<string>; unconfirmed: Set<number> },
+  k: {
+    settledIds: Set<string>;
+    untargeted: Set<number>;
+    blind: Set<string>;
+    unconfirmed: Set<number>;
+    nonces: Map<string, string>;
+  },
 ): Parameters<typeof afterSettle>[1] {
   return {
     settled: k.settledIds.has(String(i)),
     untargeted: k.untargeted.has(i),
     blind: k.blind.has(String(i)),
+    nonce: k.nonces.get(String(i)),
     // Refused unless its add was accepted and only the readback failed (`GroupingRun.unconfirmed`).
     refused: !k.unconfirmed.has(i),
   };
@@ -1857,13 +1874,14 @@ function settleFacts(
  */
 export function afterSettle(
   t: EditTarget,
-  o: { settled: boolean; untargeted: boolean; blind?: boolean; refused?: boolean },
+  o: { settled: boolean; untargeted: boolean; blind?: boolean; refused?: boolean; nonce?: string },
 ): EditTarget {
   if (t.lost !== "no-config") return t;
   if (!o.settled) return o.blind && !o.refused ? { ...t, lost: "unknown-shape" } : t;
   if (o.untargeted) return { ...t, lost: "unknown-shape" };
   const { lost: _lost, ...ok } = t;
-  return ok;
+  // The settle wrote a nonce with the config, on the anchor the target names: it carries it, so a later id reuse is told apart.
+  return o.nonce ? { ...ok, nonce: o.nonce } : ok;
 }
 
 /**

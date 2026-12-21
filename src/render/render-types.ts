@@ -88,8 +88,11 @@ export interface EditTarget {
    * The DRAW NONCE the chart's anchor held when this target was read or written (`CHART_DRAW_TAG`): new for every
    * anchor, so it tells a shape that still IS this chart's anchor from another real chart that took the id after
    * the anchor was deleted (a paste, a Ctrl+D copy). `ownAnchors` requires the shape's own to equal it. Absent on
-   * a chart whose nonce was never written or read (an older build, a refused write): the proof is then the config
-   * tag's presence alone, as before. A shape with no nonce under a target that has one is not that anchor.
+   * a chart whose nonce was never written or read (an older build's chart, a scan that refused an over-long value): the
+   * proof is then the config tag's presence AND the shape holding no draw tag (key only). Every chart this build draws
+   * or repairs holds a draw tag, so a nonce-less target never passes for another chart that took its id. A shape with no
+   * nonce under a target that has one is not that anchor. A repair by the settle pass writes the nonce with the config
+   * and hands it back in the target, so a chart whose tag write was refused and then settled is not nonce-less.
    */
   nonce?: string;
   /**

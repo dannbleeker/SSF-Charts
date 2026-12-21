@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHART_DRAW_TAG } from "../src/render/chart-tags";
 import {
   readDeckStyle,
   readDeckStyleWithReason,
@@ -1761,7 +1762,13 @@ describe("updateChartInSlide", () => {
     await insertSceneIntoSlide(buildChart(config), { tagData: "x" });
     const oldGroup = slide.created.find((s) => s.type === "group")!;
     const before = slide.created.length;
-    await updateChartInSlide(buildChart(config), { slideId: "s1", shapeId: oldGroup.id, left: 33, top: 44 });
+    await updateChartInSlide(buildChart(config), {
+      slideId: "s1",
+      shapeId: oldGroup.id,
+      left: 33,
+      top: 44,
+      nonce: oldGroup.tagStore.get(CHART_DRAW_TAG),
+    });
     expect(oldGroup.deleted).toBe(true);
     const fresh = slide.created.slice(before).filter((s) => s.type !== "group");
     expect(fresh.length).toBeGreaterThan(0);
@@ -1814,6 +1821,7 @@ describe("updateChartInSlide", () => {
       const next = await updateChartInSlide(buildChart(config), {
         slideId: "s1",
         shapeId: group.id,
+        nonce: group.tagStore.get(CHART_DRAW_TAG),
         left: 33,
         top: 44,
       });
@@ -2104,7 +2112,11 @@ describe("updateChartInSlide", () => {
     // Small batches, so the redraw spans several and asks for the re-read that
     // faults — the exact condition on a live canvas.
     await expect(
-      updateChartInSlide(scene, { slideId: "s1", shapeId: group.id, left: 10, top: 20 }, { shapesPerSync: 2 }),
+      updateChartInSlide(
+        scene,
+        { slideId: "s1", shapeId: group.id, left: 10, top: 20, nonce: group.tagStore.get(CHART_DRAW_TAG) },
+        { shapesPerSync: 2 },
+      ),
     ).resolves.not.toThrow();
     faults.faultShapeCollectionLoad = false;
 
@@ -7677,7 +7689,7 @@ describe("the named id across an update", () => {
     // pass for a reason that has nothing to do with what it is checking.
     await updateChartInSlide(
       buildChart(config),
-      { slideId: "s1", shapeId: oldGroup.id, left: 33, top: 44 },
+      { slideId: "s1", shapeId: oldGroup.id, left: 33, top: 44, nonce: oldGroup.tagStore.get(CHART_DRAW_TAG) },
       { tagData: JSON.stringify(config) },
     );
     const named = namedShape();
@@ -7706,6 +7718,7 @@ describe("the named id across an update", () => {
     const next = await updateChartInSlide(buildChart(config), {
       slideId: "s1",
       shapeId: oldGroup.id,
+      nonce: oldGroup.tagStore.get(CHART_DRAW_TAG),
       left: 33,
       top: 44,
     });
@@ -7871,7 +7884,7 @@ describe("a group refused in the batch redraws, and says so", () => {
     try {
       await updateChartInSlide(
         buildChart(config),
-        { slideId: "s1", shapeId: group.id, left: 0, top: 0 },
+        { slideId: "s1", shapeId: group.id, left: 0, top: 0, nonce: group.tagStore.get(CHART_DRAW_TAG) },
         { tagData: JSON.stringify(config) },
       );
       const said = traceLog().entries;

@@ -11,9 +11,16 @@
  * Ctrl+D copy, an undo) is told apart by the DRAW NONCE: the anchor's `CHART_DRAW_TAG` is new for every anchor, the
  * target remembers it (`EditTarget.nonce`), and the shape must hold the same one. The nonce is read in the same
  * sync as the config tag. A Ctrl+D copy holds the original's nonce but another id, so an update of the original never
- * reaches it. Where the TARGET has no nonce (a chart drawn by an older build, a nonce write the host refused) the
- * config tag's presence is all the proof there is, as before. Where the target has one, a shape that answers with no
- * nonce, or another, is not the anchor it was read from (a user shape that copied the config tag, another chart).
+ * reaches it. Where the target has one, a shape that answers with no nonce, or another, is not the anchor it was read
+ * from (a user shape that copied the config tag, another chart).
+ *
+ * A TARGET WITH NO NONCE (a chart drawn by an older build, a scan that refused an over-long value) is not proved by the
+ * config tag alone: another real chart that took the id carries that too. Every chart this build draws holds a draw tag
+ * (the settle pass that repairs a refused config write writes one with it, and the target it hands back names it), so a
+ * nonce-less target is the anchor only of a shape that holds NO draw tag, asked by key in the same sync as the config
+ * tag (nothing is transferred, no sync is added). A chart of an older build has none and is proved by presence, as before.
+ * Residual: a chart whose nonce write the host refused while its config landed has none either, and so does a user shape
+ * that copied the config tag onto a recycled id: both pass as an older build's chart.
  *
  * An anchor whose tag write was refused (`lost: "no-config"`) is not editable (nothing finds it, and the pane says so)
  * and the settle pass that repairs it does not delete by id, so refusing a redraw on it loses nothing.
@@ -65,7 +72,9 @@ interface Reads {
 /** Queue, for one entry, the reads its resolve sync did not answer (never for a placeholder: see `ownAnchors`). */
 function queueReads(e: Anchor): Reads | undefined {
   const needConfig = loadedValue(() => e.wasConfig?.isNullObject) === undefined;
-  const needDraw = !!e.it.target.nonce && drawNonceOf(e.wasDraw) === undefined;
+  const needDraw = e.it.target.nonce
+    ? drawNonceOf(e.wasDraw) === undefined
+    : loadedValue(() => e.wasDraw?.isNullObject) === undefined;
   if (!needConfig && !needDraw) return undefined;
   try {
     const reads: Reads = {};
@@ -75,13 +84,24 @@ function queueReads(e: Anchor): Reads | undefined {
     }
     if (needDraw) {
       reads.draw = e.old.tags.getItemOrNullObject(CHART_DRAW_TAG);
-      reads.draw.load("value");
+      // The nonce where the target has one; only whether the tag is there where it has none (see `judge`).
+      reads.draw.load(e.it.target.nonce ? "value" : "key");
     }
     return reads;
   } catch {
     // Nothing queued for it: the host would not take the read, and the entry is unconfirmed.
     return undefined;
   }
+}
+
+/**
+ * The verdict for a target that remembers NO nonce, on the config tag having proved the shape a chart: it is the anchor only if
+ * it holds no draw tag either. A chart this build drew always has one, so a shape that does is another chart that took the
+ * id; one with none is what the target was read from (an older build's, or a repair whose nonce write was refused).
+ */
+function bareAnchorVerdict(draw: PowerPoint.Tag | undefined): Verdict {
+  const absent = loadedValue(() => draw?.isNullObject);
+  return absent === undefined ? "unconfirmed" : absent ? "ours" : "not";
 }
 
 /** The verdict on one entry, from the resolve sync's answers and the reads this file asked for. */
@@ -93,7 +113,7 @@ function judge(e: Anchor, reads: Reads | undefined): Verdict {
   if (gone === undefined) return "unconfirmed";
   if (gone) return "not";
   const want = e.it.target.nonce;
-  if (!want) return "ours";
+  if (!want) return bareAnchorVerdict(reads?.draw ?? e.wasDraw);
   const held = drawNonceOf(reads?.draw ?? e.wasDraw);
   if (held === undefined) return "unconfirmed";
   // The target read this nonce off the anchor, so a shape with none, or another, is not that anchor.

@@ -92,8 +92,9 @@ describe("an anchor is proved by its draw nonce", () => {
     expect(next).toHaveLength(0);
   }, 60000);
 
-  it("a target with no nonce is proved by the config tag alone, as before", async () => {
-    const { aT } = await twoCharts(false);
+  it("a target with no nonce is proved by the config tag alone where the shape has no draw tag, as before (an older build's chart)", async () => {
+    const { aT, a } = await twoCharts(false);
+    a.tagStore.delete(CHART_DRAW_TAG);
     const { nonce: _nonce, ...bare } = aT;
     const next = await updateChartsInSlides(push(A2, bare), () => undefined);
     expect(next).toHaveLength(1);

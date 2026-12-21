@@ -7,7 +7,8 @@ import { loadedValue } from "./office-proxy-read";
 import { NOT_COMPLETE_NAME } from "../core/reconcile";
 import { supports } from "./host-support";
 import { ppRun } from "./host-run";
-import { CHART_ORIGIN_TAG, CHART_TAG, GROUP_NAME, isPlaceholderShape } from "./chart-tags";
+import { CHART_DRAW_TAG, CHART_ORIGIN_TAG, CHART_TAG, GROUP_NAME, isPlaceholderShape } from "./chart-tags";
+import { newDrawNonce } from "./owner-tags";
 import { boundedSync } from "./host-deadline";
 import type { Scene } from "../core/scene";
 import { sceneDrawnExtent, sceneInkOffset } from "../core/scene-diff";
@@ -107,10 +108,11 @@ async function settleAndTagChart(
     let refusal: unknown;
     try {
       const wrote = await ppRun(async (context) => {
-        context.presentation.slides
-          .getItemOrNullObject(slideId)
-          .shapes.getItemOrNullObject(shapeId)
-          .tags.add(CHART_TAG, tagData);
+        queueConfigTag(
+          context.presentation.slides.getItemOrNullObject(slideId).shapes.getItemOrNullObject(shapeId),
+          tagData,
+          run,
+        );
         // Named apart from the collection-read write below, and that is the
         // whole point of the wording. Both used to say "settling the chart's
         // config tag", so a refusal in the round log could be either — and
@@ -414,7 +416,32 @@ const VALUE_LOADS_PER_CHART = 4;
 const MAX_VALUE_BATCH = 4;
 
 /** One settle run's memory: each config value already read (keyed by slide and shape id) and what is left to spend on more. */
-export type SettleRun = { values: Map<string, string>; charsLeft: number; loadsLeft: number };
+export type SettleRun = {
+  values: Map<string, string>;
+  charsLeft: number;
+  loadsLeft: number;
+  /** The draw nonce the config write in flight carries (`queueConfigTag`): meaningful only once that write has landed. */
+  nonce?: string;
+};
+
+/**
+ * Queue a settled chart's config tag and, in the SAME sync (no round trip), a fresh draw nonce on the same shape. A chart the
+ * settle repairs is as much an anchor as one the drawing context tagged, and a target with no nonce can only be proven by the
+ * config tag's presence: left bare, an id another chart later takes would pass for it (`anchor-proof.ts`). The nonce is the run's
+ * to hand back (`run.nonce`) once the write landed. A nonce add the host will not queue leaves the config alone, as before.
+ */
+function queueConfigTag(shape: PowerPoint.Shape, tagData: string, run: SettleRun): void {
+  run.nonce = undefined;
+  shape.tags.add(CHART_TAG, tagData);
+  const nonce = newDrawNonce();
+  if (!nonce) return;
+  try {
+    shape.tags.add(CHART_DRAW_TAG, nonce);
+    run.nonce = nonce;
+  } catch {
+    // The config is queued and stands alone.
+  }
+}
 
 function newSettleRun(pending: { tagData: string }[]): SettleRun {
   const wanted = pending.reduce((sum, p) => sum + p.tagData.length, 0);
@@ -600,6 +627,8 @@ async function settleByCollectionRead(
   shapeId?: string,
   box?: ChartBox,
 ): Promise<boolean | "blind"> {
+  // A by-id write that was refused left a nonce of its own: this read starts clean, so a chart it settles without a write has none.
+  run.nonce = undefined;
   try {
     return await ppRun(async (context) => {
       const { items, blind } = await listSlideToSettle(context, slideId, shapeId);
@@ -700,7 +729,7 @@ async function settleByCollectionRead(
       // here, for the reason `retagSlideChart` spells out: this context cannot
       // know where the chart was originally drawn, and a wrong origin
       // teleports the chart on its first edit.
-      target.tags.add(CHART_TAG, tagData);
+      queueConfigTag(target, tagData, run);
       // See the by-id write's label: these two must not share a name.
       await boundedSync(context, `settling the config tag on a shape found by ${byId ? "id" : "name"}`);
       return true;
@@ -723,6 +752,7 @@ async function settleByCollectionRead(
 export async function settleUntaggedCharts(
   pending: { key: string; slideId: string; tagData: string; shapeId?: string; box?: ChartBox }[],
   blind: Set<string> = new Set(),
+  nonces: Map<string, string> = new Map(),
 ): Promise<Set<string>> {
   const settled = new Set<string>();
   if (!pending.length) return settled;
@@ -734,9 +764,13 @@ export async function settleUntaggedCharts(
   // One run, one memory of the config values read: see `holdsOwnValue`.
   const run = newSettleRun(pending);
   for (const p of pending) {
+    run.nonce = undefined;
     const done = await settleAndTagChart(p.slideId, p.tagData, run, p.shapeId, p.box);
-    if (done === true) settled.add(p.key);
-    else if (done === "blind") blind.add(p.key);
+    if (done === true) {
+      settled.add(p.key);
+      // The nonce the settled write carried, for the chart's target: only a write that landed names one.
+      if (run.nonce) nonces.set(p.key, run.nonce);
+    } else if (done === "blind") blind.add(p.key);
   }
   // Say which of the three happened, in the MESSAGE. It used to be one
   // sentence — "settled the config tag the drawing context could not write" —

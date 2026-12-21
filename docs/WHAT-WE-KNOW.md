@@ -388,9 +388,19 @@ we did not write can carry any tag. The guards, in the order they act
   written for EVERY chart now, in the config tag's own sync (no extra sync; an ungrouped chart's parts are then tagged with it by
   `owner-tags.ts`). It reaches the target from Insert, the deck scan, the selection read and an
   Update's result (a redraw's new anchor has a new nonce, also on a host that refuses by-id lookups and for a redraw grouping was refused for or a
-  picture; an in-place edit keeps the anchor and its nonce: `test/returned-target-carries-the-draw-nonce.test.ts`). A chart whose config sync did not land has no nonce to carry. **Fallback:**
-  where the TARGET has no nonce (a chart drawn by an older build, a nonce write the host refused, a target from a
-  settle) the config tag's presence is the only proof, as before. A target that has one is stricter: a shape that
+  picture; an in-place edit keeps the anchor and its nonce: `test/returned-target-carries-the-draw-nonce.test.ts`). A chart whose config sync did not land has no nonce to carry. **A chart the settle pass repairs gets one too:**
+  the pass that writes the config tag a refused drawing context lost (`settleUntaggedCharts`, by id or by the slide's own
+  read) queues a fresh nonce on the same shape in the same sync, and the target the Insert or Update hands back names it
+  (an Update whose tag write was refused twice used to leave a re-editable chart whose target had no nonce: round 33,
+  `test/fix-r33-nonceless-target-takes-the-id.test.ts`). **A target with no nonce** (a chart drawn by an older build, a scan that
+  refused an over-long nonce) is proved by the config tag AND the shape holding NO draw tag, asked by key in the same
+  sync as the config read (nothing transferred, no sync added): every chart this build draws holds one, so another real chart
+  that took the id fails the proof and is left alone, as it is for a target with a nonce. Before this, presence alone passed it:
+  grouped, its config was overwritten in place; ungrouped or a picture, one of its shapes was deleted, with no "gone" note.
+  An older build's chart has no draw tag and is proved by presence, as before. Residual: a chart whose config landed while
+  its nonce write was refused (the nonce rides the config's sync on this build, so only another route) and a user shape that
+  copied the config tag onto a recycled id both have no draw tag and pass as an older build's. A target that has a nonce is
+  stricter still: a shape that
   carries a config tag and no nonce (a user shape that copied the tag) is not the anchor the target was read from, and
   is left alone like another chart. A Ctrl+D copy holds the original's nonce under another id:
   an update of the original never reaches it, but if the original is deleted and the copy takes its id, the copy IS an
@@ -402,10 +412,10 @@ we did not write can carry any tag. The guards, in the order they act
   read the stalled context cannot be trusted with; the window is the stall's length, so a user shape that takes one of
   those freed ids meanwhile is deleted. **The slide swap** (the recovery ladder's second rung, which replaces the slide by
   one holding the chart) is offered on a slide with one chart left only when that chart IS the target (its shape id and
-  draw nonce): with charts A and B and A deleted by a co-author, a failed first sync of A's update used to take B for A,
+  draw nonce, or, for a target with none, no draw tag at all): with charts A and B and A deleted by a co-author, a failed first sync of A's update used to take B for A,
   replace the slide with one holding only A, destroy B and resurrect A (`slideHoldsOnlyChart`,
   `test/slide-swap-needs-the-target.test.ts`). The nonce is read off the listing's own item (`slideShapeList` with
-  `withLoneDraw`, a second sync only for a lone `PowerChart` of a target that holds a nonce), never by id: the web host
+  `withLoneDraw`, a second sync only for a lone `PowerChart`: the nonce's value for a target that holds one, only the draw tag's key for one that does not), never by id: the web host
   refuses a by-id lookup, and the gate used to answer no there, so the rebuild rung was dead on the host it exists for
   (`test/slide-swap-gate-reads-no-shape-by-id.test.ts`). **The swap looks again before it deletes the old slide**
   (`replaceSlideWithDeck`, `test/slide-swap-rechecks-before-deleting.test.ts`): the gate is asked before the deck is built,
@@ -419,7 +429,8 @@ we did not write can carry any tag. The guards, in the order they act
 - **An update asks for the draw tag value only of a target that holds a nonce** (`resolveChartsToUpdate`,
   `test/update-skips-the-draw-value-of-a-target-without-a-nonce.test.ts`). A target without one is a chart whose scan
   refused an over-long value, and asking for it again re-transferred a hostile value on every update, auto-update and Same
-  Scale. Residual: a target WITH a nonce is read once per target (and once per swap gate), and a shape that took its id may
+  Scale. It is asked the draw tag's KEY instead (`load("key")`, no value), so a shape that took the id can still be told
+  from the older build's chart the target names. Residual: a target WITH a nonce is read once per target (and once per swap gate), and a shape that took its id may
   hold a long value there; a tag value has no length-first form to ask for, so that read is bounded by the target count,
   not capped.
 - **Shape names are loaded for every shape of a slide, with no byte budget (residual).** The claims listing and the

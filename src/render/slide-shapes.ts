@@ -151,15 +151,21 @@ export interface ListedShape {
   id: string;
   name: string;
   draw?: string | null;
+  /** The lone shape's draw tag by KEY (`withLoneDraw: "key"`): true when it holds none, false when it holds one, absent when unanswered. */
+  noDraw?: boolean;
 }
 
 /**
  * The slide's shapes, id and name, read through the collection (never by id: the web host refuses a by-id lookup).
  * `withLoneDraw` also reads the draw tag of the slide's one shape when it is named `PowerChart` (the swap gate asks it
  * to tell the target from another chart that took its id): one value read of one shape, taken from the collection's own
- * item, so a slide of many shapes is never asked and the transfer is bounded by one tag, per gate.
+ * item, so a slide of many shapes is never asked and the transfer is bounded by one tag, per gate. `"key"` asks only
+ * whether the tag is there (`noDraw`), for a target that remembers no nonce: nothing is transferred.
  */
-export async function slideShapeList(slideId: string, withLoneDraw = false): Promise<ListedShape[] | null> {
+export async function slideShapeList(
+  slideId: string,
+  withLoneDraw: boolean | "key" = false,
+): Promise<ListedShape[] | null> {
   try {
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
@@ -190,7 +196,8 @@ export async function slideShapeList(slideId: string, withLoneDraw = false): Pro
         name: typeof s.name === "string" ? s.name : "",
       }));
       if (withLoneDraw && listed.length === 1 && listed[0].name === GROUP_NAME) {
-        listed[0].draw = await loneDrawOf(context, items[0]);
+        if (withLoneDraw === "key") listed[0].noDraw = await loneNoDrawOf(context, items[0]);
+        else listed[0].draw = await loneDrawOf(context, items[0]);
       }
       return listed;
     });
@@ -274,10 +281,11 @@ export async function slideShapeNames(slideId: string): Promise<string[] | null>
  * this update) leaves no record at all: with charts A and B on a slide and A gone, an update of A's stale target that
  * failed its first sync found one `PowerChart` and swapped the slide for one holding only A, destroying B and bringing
  * A back. The lone shape must carry the target's shape id and, where the target has one, its draw nonce (a chart that
- * took A's freed id has another). No target proven, no swap.
+ * took A's freed id has another). A target with NO nonce (an older build's chart) is the lone shape only if that holds no
+ * draw tag either, asked by key (a chart this build draws always has one: `anchor-proof.ts`). No target proven, no swap.
  */
 export async function slideHoldsOnlyChart(slideId: string, target: SwapTarget): Promise<boolean> {
-  const list = await slideShapeList(slideId, !!target.nonce);
+  const list = await slideShapeList(slideId, target.nonce ? true : "key");
   if (!list) return false;
   const names = list.map((s) => s.name);
   if (names.length === 0) {
@@ -300,7 +308,9 @@ export async function slideHoldsOnlyChart(slideId: string, target: SwapTarget): 
   }
   // A lone chart is the one being updated only if it IS the target: the other chart of a slide whose chart was deleted
   // is not, and the swap would replace it with the deleted one.
-  if (list[0].id !== target.shapeId || (target.nonce && list[0].draw !== target.nonce)) {
+  // No nonce on the target: the lone chart must hold no draw tag either (see `bareAnchorVerdict` in `anchor-proof.ts`).
+  const isTheTarget = target.nonce ? list[0].draw === target.nonce : list[0].noDraw === true;
+  if (list[0].id !== target.shapeId || !isTheTarget) {
     trace("insert", "not offering the slide swap: the lone chart is not the chart being updated", { slideId });
     return false;
   }
@@ -327,6 +337,18 @@ async function loneDrawOf(
     draw.load("value");
     await context.sync();
     return drawNonceOf(draw);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the lone shape holds NO draw tag, asked by key alone: true when it has none, false when it has one, undefined if the host would not answer. */
+async function loneNoDrawOf(context: PowerPoint.RequestContext, shape: PowerPoint.Shape): Promise<boolean | undefined> {
+  try {
+    const draw = shape.tags.getItemOrNullObject(CHART_DRAW_TAG);
+    draw.load("key");
+    await context.sync();
+    return loadedValue(() => draw.isNullObject);
   } catch {
     return undefined;
   }

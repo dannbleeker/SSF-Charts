@@ -418,7 +418,8 @@ async function insertSceneIntoSlideInner(
   });
   // After the run, never inside it: the context that could not write the tag is
   // the one thing that certainly cannot write it now.
-  const settled = (await settleUntaggedCharts(untagged)).size;
+  const nonces = new Map<string, string>();
+  const settled = (await settleUntaggedCharts(untagged, undefined, nonces)).size;
   // A chart that is re-editable again must not still be reported as lost —
   // `lost: "no-config"` is what makes the pane tell the user their chart cannot
   // be re-opened. Decided from the settle's own committed sync, not from a
@@ -427,7 +428,9 @@ async function insertSceneIntoSlideInner(
   if (inserted?.lost === "no-config" && settled > 0) {
     const { lost: _lost, ...reEditable } = inserted;
     // The settle wrote the config alone; the parts list rode the tag sync that was refused.
-    return keepPartsListed(reEditable);
+    // The settle gave the anchor a nonce with the config, so the target names it (a nonce-less target is proven by presence alone).
+    const nonce = nonces.get(reEditable.shapeId);
+    return keepPartsListed(nonce ? { ...reEditable, nonce } : reEditable);
   }
   return inserted;
 }
