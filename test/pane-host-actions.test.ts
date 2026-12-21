@@ -401,6 +401,12 @@ vi.mock("../src/render/powerpoint", () => ({
   slideSize: vi.fn(async () => host.slideSize),
   isStopped: (err: unknown) =>
     !!err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartStopped"),
+  // Marks an error as the user's own stop, as run-stop.ts does.
+  asStopped: (err: unknown) => {
+    const e = (err && typeof err === "object" ? err : new Error("Stopped.")) as Record<string, unknown>;
+    e.__powerchartStopped = true;
+    return e;
+  },
   updateChartsInSlides: vi.fn(
     async (
       items: { scene: unknown; target: { slideId?: string }; opts?: { tagData?: string } }[],
