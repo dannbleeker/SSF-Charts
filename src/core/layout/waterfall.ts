@@ -507,7 +507,7 @@ export function layoutWaterfall(cfg: ChartConfig, style: ChartStyle, decor: Deco
   const columnTop: number[] = [];
   const drawStart = nodes.length;
   bars.forEach((b, c) => {
-    checkNodeBudget(nodes.length);
+    checkNodeBudget(nodes.length, nodes);
     const topQ = drawBar(draw, b, c);
     columnTop.push(b.segs.length ? (H ? frame.x + topQ : frame.y + frame.h - topQ) : y0);
     pushAll(nodes, levelRules(draw, b, c, chain));

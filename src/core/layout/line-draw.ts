@@ -318,7 +318,7 @@ function ribbonNodes(
   const { n, centers, pos, sideways } = d;
   const out: SceneNode[] = [];
   for (let c = 0; c < n - 1; c++) {
-    checkNodeBudget(held + out.length);
+    checkNodeBudget(held + out.length, out);
     const l0 = lows[c];
     const l1 = lows[c + 1];
     const h0 = highs[c];
@@ -443,7 +443,7 @@ export function areaSlabNodes(
   const { n, centers, pos, sideways, stepped } = d;
   const out: SceneNode[] = [];
   for (let c = 0; c < n - 1; c++) {
-    checkNodeBudget(held + out.length);
+    checkNodeBudget(held + out.length, out);
     // Approximate the trapezoid with a rect at the average height.
     const up0 = pos(band.upper[c]);
     const up1 = pos(band.upper[c + 1]);
@@ -573,7 +573,7 @@ export const smoothSteps = (points: number): number =>
  */
 export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
   const { cfg, style, decor, nodes, sideways, n } = d;
-  checkNodeBudget(nodes.length);
+  checkNodeBudget(nodes.length, nodes);
   const fc = decor.forecastFrom;
   const color = seriesColor(style, si, s.color);
   // Smooth (Catmull-Rom) curves, sampled to a dense polyline. Ignored when
@@ -586,7 +586,7 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
     });
     const steps = smoothSteps(n * cfg.data.series.length);
     for (const seg of splineSegments(pts, steps)) {
-      checkNodeBudget(nodes.length);
+      checkNodeBudget(nodes.length, nodes);
       nodes.push({
         kind: "line",
         x1: seg.x1,
@@ -602,7 +602,7 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
   }
   let prev: Pt | null = null;
   for (let c = 0; c < n; c++) {
-    checkNodeBudget(nodes.length);
+    checkNodeBudget(nodes.length, nodes);
     const v = s.values[c];
     const pt = d.pointAt(v, c);
     if (v == null || pt == null) {

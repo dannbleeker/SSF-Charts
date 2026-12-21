@@ -1,3 +1,6 @@
+import type { SceneNode } from "./scene";
+import { mayBeRemovedByEndPass, type EndPassContext } from "./end-pass";
+
 /**
  * A bound on how many scene nodes one build may accumulate, so a build that is going to be refused
  * stops at the bound instead of finishing first.
@@ -12,13 +15,23 @@
  * spoke), and the first call past the bound throws `NodeBudgetExceeded`. One iteration adds at most a few
  * hundred nodes (a category of 256 series), so a stopped build holds at most 1,200 over `max`.
  *
+ * WHAT IS COUNTED IS WHAT THE SCENE WILL STILL HOLD. The scene `assertDrawable` counts is the one
+ * `buildChart` returns, after the passes at its end have taken nodes out (`end-pass.ts` lists them): a
+ * 3202-category column chart builds 131,324 nodes and returns 128,122, and a count of what the layout
+ * held refused a scene the render layer admits. So a layout passes the array it is filling along with
+ * its count, and nodes in it that those passes may remove are not counted. The check stops a build only
+ * when the nodes that are certain to stay already pass `max`, which is when the scene `buildChart` would
+ * have returned passes it too (anything added later only adds). `NodeBudgetExceeded.count` is that
+ * number, so a stopped build's count is at most 1,200 over `max` as before. The nodes held can be more
+ * (every one the end may remove is kept until the build stops); only the count is bounded.
+ *
  * No budget is installed unless a caller asks, so `buildChart` behaves as it always did. The state is
  * module-level because the build is synchronous: it is set and restored around one call and nothing
  * else runs in between.
  */
 export class NodeBudgetExceeded extends Error {
   constructor(
-    /** How many nodes the build held when it was stopped. */
+    /** How many nodes the build held, not counting those its end may remove, when it was stopped. */
     readonly count: number,
     /** The bound it was stopped at. */
     readonly max: number,
@@ -28,20 +41,72 @@ export class NodeBudgetExceeded extends Error {
   }
 }
 
+/** What the check has learned about the arrays a build is filling. */
+interface Ledger {
+  /** Each array a layout has handed in, and how far into it has been looked at. */
+  seen: Map<readonly SceneNode[], number>;
+  /** The nodes, in those arrays, that the end of `buildChart` may remove. */
+  removable: Set<SceneNode>;
+}
+
+const newLedger = (): Ledger => ({ seen: new Map(), removable: new Set() });
+
 let budget = Infinity;
+/** Nodes already built that count against this build too: the small-multiples panels before this one. */
+let carried = 0;
+let ledger: Ledger = newLedger();
+let endPass: EndPassContext | null = null;
 
 /** Run `build` with at most `max` nodes allowed per scene; an enclosing, tighter bound still applies. */
 export function withNodeBudget<T>(max: number, build: () => T): T {
-  const outer = budget;
-  budget = Math.min(outer, max);
+  const outer = { budget, carried, ledger };
+  budget = Math.min(budget, max);
+  carried = 0;
+  ledger = newLedger();
   try {
     return build();
   } finally {
-    budget = outer;
+    ({ budget, carried, ledger } = outer);
   }
 }
 
-/** Throw `NodeBudgetExceeded` when `count` nodes are already past the installed bound. */
-export function checkNodeBudget(count: number): void {
-  if (count > budget) throw new NodeBudgetExceeded(count, budget);
+/**
+ * Run `build` (a chart's layout) knowing what the end of `buildChart` will do to what it builds. Only while a
+ * bound is installed: an unbounded build asks nothing of the context, so it is not made.
+ */
+export function withEndPass<T>(context: () => EndPassContext, build: () => T): T {
+  if (budget === Infinity) return build();
+  const outer = endPass;
+  endPass = context();
+  try {
+    return build();
+  } finally {
+    endPass = outer;
+  }
+}
+
+/** How many of the nodes handed in so far the end of `buildChart` may remove; looks only at what is new. */
+function removableSoFar(): number {
+  if (!endPass) return 0;
+  for (const [nodes, from] of ledger.seen) {
+    // An array that shrank was rebuilt; its nodes are looked at again (the set holds each once).
+    for (let i = nodes.length < from ? 0 : from; i < nodes.length; i++)
+      if (mayBeRemovedByEndPass(nodes[i], endPass)) ledger.removable.add(nodes[i]);
+    ledger.seen.set(nodes, nodes.length);
+  }
+  return ledger.removable.size;
+}
+
+/**
+ * Throw `NodeBudgetExceeded` when `count` nodes, less the ones the end of `buildChart` may remove, are already
+ * past the installed bound. `nodes` is the array the count is the length of (or part of): without it nothing
+ * is taken off.
+ */
+export function checkNodeBudget(count: number, nodes?: readonly SceneNode[]): void {
+  if (budget === Infinity) return;
+  if (nodes && !ledger.seen.has(nodes)) ledger.seen.set(nodes, 0);
+  const held = carried + count;
+  if (held <= budget) return;
+  const kept = held - removableSoFar();
+  if (kept > budget) throw new NodeBudgetExceeded(kept, budget);
 }

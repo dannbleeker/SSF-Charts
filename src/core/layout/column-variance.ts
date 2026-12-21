@@ -68,7 +68,7 @@ export function varianceNodes(
     name: "variance-zero",
   });
   deltas.forEach((d, c) => {
-    checkNodeBudget(held + nodes.length);
+    checkNodeBudget(held + nodes.length, nodes);
     if (d == null) return;
     const favorable = goodIsUp ? d >= 0 : d <= 0;
     const color = d === 0 ? style.mutedText : favorable ? VARIANCE_GOOD : style.negative;

@@ -336,7 +336,7 @@ function cellNodes(
   // other row label in this engine; at any font that already fits, nothing moves.
   const rowFs = bandFontSize(fs, ch, 1.15);
   rows.forEach((s, ri) => {
-    checkNodeBudget(held + nodes.length);
+    checkNodeBudget(held + nodes.length, nodes);
     if (rowFs > 0)
       nodes.push({
         kind: "text",
@@ -353,7 +353,7 @@ function cellNodes(
       });
     cfg.data.categories.forEach((_, c) => {
       // Per cell, not per row: a row of 4096 cells with labels is ~8,200 nodes.
-      checkNodeBudget(held + nodes.length);
+      checkNodeBudget(held + nodes.length, nodes);
       const v = s.values[c];
       const fill = v == null ? noDataFill(style.background) : colorOf(v);
       const x = plot.x + c * cw;

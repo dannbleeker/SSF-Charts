@@ -103,7 +103,7 @@ function connectorNodes(
       ? { x: frame.x + q, y: centers[c] + (side * colThick) / 2 }
       : { x: centers[c] + (side * colThick) / 2, y: frame.y + frame.h - q };
   for (let c = 0; c < n - 1; c++) {
-    checkNodeBudget(held + out.length);
+    checkNodeBudget(held + out.length, out);
     for (const bounds of [posBounds, negBounds]) {
       const a = bounds[c] ?? [];
       const b = bounds[c + 1] ?? [];
@@ -644,7 +644,7 @@ function columnTotalNodes(d: ColumnDraw, band: ColumnBand, topQ: number): SceneN
  * records where the column tops out for the anchors.
  */
 function drawColumn(d: ColumnDraw, c: number): void {
-  checkNodeBudget(d.nodes.length);
+  checkNodeBudget(d.nodes.length, d.nodes);
   const { cfg, shape, frame } = d;
   const { H, pct, stacked, posTotals, denominators } = shape;
   const band = columnBand(d, c);

@@ -385,7 +385,7 @@ function spokeNodes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb, names: b
   const sizes = perimeterSizes(cfg, style, web);
   const nodes: SceneNode[] = [];
   data.categories.forEach((cat, c) => {
-    checkNodeBudget(held + nodes.length);
+    checkNodeBudget(held + nodes.length, nodes);
     const end = polar(cx, cy, r, angle(c));
     nodes.push({
       kind: "line",
@@ -434,7 +434,7 @@ function peerBandNodes(
   const minPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMin[c], c), angle(c)));
   const maxPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMax[c], c), angle(c)));
   for (let c = 0; c < n; c++) {
-    checkNodeBudget(held + nodes.length);
+    checkNodeBudget(held + nodes.length, nodes);
     const c2 = (c + 1) % n;
     nodes.push({
       kind: "polygon",
@@ -516,7 +516,7 @@ function seriesPolygonNodes(
       name: `series-${si}`,
     });
     pts.forEach((p, c) => {
-      checkNodeBudget(held + nodes.length);
+      checkNodeBudget(held + nodes.length, nodes);
       if (s.values[c] == null) return;
       nodes.push({
         kind: "ellipse",
@@ -714,7 +714,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // web uses, at the angle each sector's name is actually drawn at.
   const sizes = perimeterSizes(cfg, style, web, (k) => (c) => (360 / Math.max(1, k)) * (c + 0.5));
   data.categories.forEach((cat, c) => {
-    checkNodeBudget(nodes.length);
+    checkNodeBudget(nodes.length, nodes);
     const a0 = (((angle(c) + pad / 2) % 360) + 360) % 360;
     const aSpan = sector - pad;
     let base = 0;

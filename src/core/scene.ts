@@ -237,7 +237,12 @@ export type { SymbolShape };
  * For a valid config this drops nothing, so it is a floor and not a filter.
  */
 export function finiteNodes(nodes: SceneNode[]): SceneNode[] {
-  return nodes.filter((n) => allNumbersFinite(n) && hasRequiredNumbers(n) && !degeneratePolygon(n));
+  return nodes.filter(isDrawableNode);
+}
+
+/** The test `finiteNodes` keeps a node by, for one node. */
+export function isDrawableNode(n: SceneNode): boolean {
+  return allNumbersFinite(n) && hasRequiredNumbers(n) && !degeneratePolygon(n);
 }
 
 /** The keys of node type `N` that are a required `number`: not optional, not a string or a list. */
@@ -285,6 +290,35 @@ function hasRequiredNumbers(n: SceneNode): boolean {
 }
 
 /**
+ * What `clipTextToFrame` does to ONE label: `null` when it fits and stays as it is, the shorter text it is cut
+ * to, or `""` when it is dropped. Pure: it changes nothing, so the node budget can ask the same question of a
+ * label that is still being built (see `end-pass.ts`) and the two cannot drift apart.
+ */
+export function clippedText(t: TextNode, width: number): string | null {
+  // A label with no text at all goes the same way, whoever emptied it. The
+  // layouts clip to their own marks before this runs, so a category name on a
+  // narrow chart arrives here already reduced to "" — five of them on an
+  // 80x60 line chart, 203 across the kind/frame/font sweep. Each is a text
+  // box PowerPoint has to create, on a host where the cost of a draw grows
+  // with the shapes already on the slide.
+  if (!t.text) return "";
+  const ink = textWidth(t.text, t.fontSize, t.bold);
+  const x = t.align === "right" ? t.x + t.w - ink : t.align === "center" ? t.x + (t.w - ink) / 2 : t.x;
+  if (x >= -0.5 && x + ink <= width + 0.5) return null;
+  // The room in front of the anchor this node was positioned by. A centred
+  // label may only grow to twice its distance from the nearer edge before one
+  // side leaves the frame.
+  const centre = t.x + t.w / 2;
+  const room =
+    t.align === "right" ? t.x + t.w : t.align === "center" ? 2 * Math.min(centre, width - centre) : width - t.x;
+  if (room <= 0) return "";
+  // Through the shared walk — see `ellipsize`. This was its own copy of the
+  // same loop, and it kept cutting emoji in half after the copy in
+  // `clipToWidth` was fixed.
+  return ellipsize(t.text, t.fontSize, !!t.bold, room) || "";
+}
+
+/**
  * Text clipped to what the chart can actually hold — the backstop under every
  * layout's own fitting.
  *
@@ -325,37 +359,8 @@ export function clipTextToFrame<T extends SceneNode>(nodes: T[], width: number):
   for (const n of nodes) {
     if (n.kind !== "text") continue;
     const t = n as unknown as TextNode;
-    // A label with no text at all goes the same way, whoever emptied it. The
-    // layouts clip to their own marks before this runs, so a category name on a
-    // narrow chart arrives here already reduced to "" — five of them on an
-    // 80x60 line chart, 203 across the kind/frame/font sweep. Each is a text
-    // box PowerPoint has to create, on a host where the cost of a draw grows
-    // with the shapes already on the slide.
-    if (!t.text) {
-      dropped.add(n);
-      continue;
-    }
-    const ink = textWidth(t.text, t.fontSize, t.bold);
-    const x = t.align === "right" ? t.x + t.w - ink : t.align === "center" ? t.x + (t.w - ink) / 2 : t.x;
-    if (x >= -0.5 && x + ink <= width + 0.5) continue;
-    // The room in front of the anchor this node was positioned by. A centred
-    // label may only grow to twice its distance from the nearer edge before one
-    // side leaves the frame.
-    const centre = t.x + t.w / 2;
-    const room =
-      t.align === "right" ? t.x + t.w : t.align === "center" ? 2 * Math.min(centre, width - centre) : width - t.x;
-    // The same ellipsis walk as `clipToWidth` in `elements.ts`, inlined rather
-    // than imported: that module imports `textWidth` and `finiteNodes` from
-    // here, so reaching back for it would put this file in an import cycle with
-    // it for four lines of loop.
-    if (room <= 0) {
-      dropped.add(n);
-      continue;
-    }
-    // Through the shared walk — see `ellipsize`. This was its own copy of the
-    // same loop, and it kept cutting emoji in half after the copy in
-    // `clipToWidth` was fixed.
-    const cut = ellipsize(t.text, t.fontSize, !!t.bold, room);
+    const cut = clippedText(t, width);
+    if (cut === null) continue;
     if (cut) t.text = cut;
     else dropped.add(n);
   }

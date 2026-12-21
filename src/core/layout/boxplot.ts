@@ -735,7 +735,7 @@ export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const cellColors = data.series.find((s) => s.colors)?.colors;
   grouped.forEach((groupBoxes, gi) =>
     groupBoxes.forEach((b, c) => {
-      checkNodeBudget(nodes.length);
+      checkNodeBudget(nodes.length, nodes);
       // Sub-slot offset: groups sit side by side within the category slot.
       const subW = nG > 1 ? (slotW * 0.7) / nG : boxW;
       const p = nG > 1 ? centers[c] - (slotW * 0.7) / 2 + subW * (gi + 0.5) : centers[c];

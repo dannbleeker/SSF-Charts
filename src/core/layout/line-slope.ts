@@ -11,6 +11,7 @@ import { clipToWidth } from "../elements";
 import { MIN_LABEL_FS, fitPlot, footnoteH, markInFrame, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { firstSeriesHasData, ownValueLevels } from "./line-draw";
+import { checkNodeBudget } from "../node-budget";
 
 /**
  * The value range a chart with no value axis maps onto its plot: the scale it
@@ -275,6 +276,7 @@ function slopeSeriesNodes(
     const color = seriesColor(style, si, s.color);
     let prev: { x: number; y: number } | null = null;
     for (let c = 0; c < n; c++) {
+      checkNodeBudget(nodes.length, nodes);
       const v = s.values[c];
       if (v == null) {
         prev = null;

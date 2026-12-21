@@ -46,6 +46,8 @@ import type { SceneNode } from "./scene";
 import { clipTextToFrame, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
 import { keepInCanvas } from "./multiples-fit";
+import { endPassContext } from "./end-pass";
+import { withEndPass } from "./node-budget";
 
 export const DEFAULT_SIZE = { width: 480, height: 300 };
 
@@ -1758,7 +1760,12 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   const style: ChartStyle = resolveStyle(cfg.style);
   const decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations };
 
-  const result = (LAYOUT_BY_KIND.get(cfg.kind) ?? layoutColumns)(cfg, style, decor);
+  // The layouts count their nodes against the node budget; the context says which of them the end of this
+  // function may still remove (see `end-pass.ts`), so a scene that fits when it is returned is never stopped.
+  const result = withEndPass(
+    () => endPassContext(cfg, style, decor),
+    () => (LAYOUT_BY_KIND.get(cfg.kind) ?? layoutColumns)(cfg, style, decor),
+  );
 
   const decorless = DECORLESS_KINDS.has(cfg.kind);
   const skipDecor = cfg.horizontal || decorless;

@@ -54,6 +54,13 @@ describe("every layout that can pass MAX_PART_IDS stops within the stated oversh
     ["radar (largest grid)", "radar", 4096, 256, {}],
     ["combo overlay lines", "combo", 4096, 40, {}],
     ["horizontal combo overlay lines", "combo", 4096, 40, { horizontal: true }],
+    ["line slope chart", "line", 4096, 40, { decorations: { slope: true } }],
+    ["line bump chart", "line", 4096, 40, { decorations: { bump: true } }],
+    ["line sparkline", "line", 4096, 40, { decorations: { sparkline: true } }],
+    ["area sparkline", "area", 4096, 40, { decorations: { sparkline: true } }],
+    ["horizontal line", "line", 4096, 40, { horizontal: true }],
+    ["horizontal area", "area", 4096, 40, { horizontal: true }],
+    ["radial bars", "radar", 4096, 40, { radar: { bars: true } }],
     ["jittered boxplot", "boxplot", 1000, 256, { boxplot: { jitter: true } }],
   ];
   for (const [name, kind, C, S, extra] of CASES)

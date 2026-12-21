@@ -498,7 +498,7 @@ export function layoutMekko(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   let pos = H ? frame.y : frame.x;
 
   for (let c = 0; c < n; c++) {
-    checkNodeBudget(nodes.length);
+    checkNodeBudget(nodes.length, nodes);
     const ext = (extents[c] / grand) * catLen;
     centers.push(pos + ext / 2);
     widths.push(ext);

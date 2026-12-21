@@ -230,7 +230,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
     // Stacked areas drawn as per-category slabs (renderers have no polygon fill).
     const { bands, top } = areaBands(shape);
     data.series.forEach((s, si) => {
-      checkNodeBudget(nodes.length);
+      checkNodeBudget(nodes.length, nodes);
       const band = bands[si];
       // The stack's reach AFTER this series — the same sum the column layout
       // publishes, so a level arrow on an area chart reads like one on a stack.
@@ -390,6 +390,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
       const fill = lerpColor(style.background, color, 0.16);
       const floor = plot.y + plot.h;
       for (let i = 0; i < pts.length - 1; i++) {
+        checkNodeBudget(nodes.length, nodes);
         const span = pts[i + 1].x - pts[i].x;
         // Cap at the sparkline's pre-#128 fixed count: slabSteps' 24 is the
         // column/area budget, so a wide sparkline segment tripled its shape count
@@ -412,6 +413,7 @@ function layoutSparkline(cfg: ChartConfig, style: ChartStyle, _decor: Decoration
       }
     }
     for (let i = 0; i < pts.length - 1; i++) {
+      checkNodeBudget(nodes.length, nodes);
       nodes.push({
         kind: "line",
         x1: pts[i].x,
@@ -559,6 +561,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
     let firstC = -1;
     let lastC = -1;
     s.values.forEach((v, c) => {
+      checkNodeBudget(nodes.length, nodes);
       if (v == null) {
         prev = null;
         return;
@@ -580,6 +583,7 @@ function layoutBump(cfg: ChartConfig, style: ChartStyle, _decor: Decorations): L
       prev = pt;
     });
     s.values.forEach((v, c) => {
+      checkNodeBudget(nodes.length, nodes);
       if (v == null) return;
       const br = markInFrame(cfg, xs[c], toY(v), 4);
       if (br > 0)
@@ -716,7 +720,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (area) {
     const { bands, top } = areaBands(shape);
     data.series.forEach((s, si) => {
-      checkNodeBudget(nodes.length);
+      checkNodeBudget(nodes.length, nodes);
       if (s.values.some((v) => v != null))
         pushAll(
           nodes,
