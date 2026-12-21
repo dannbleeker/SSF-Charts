@@ -15,6 +15,7 @@ import {
   takeUnnamedUntaggedInsert,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
+import { shapeRefusal, withSafeStyle } from "./config-check";
 import { errorLine, t } from "./i18n";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
@@ -114,9 +115,19 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       out.stopped = true;
       break;
     }
+    // The checks every other way in applies (the JSON box, a link, a template): a list entry that is not a chart, or
+    // names a kind the engine does not know, is skipped and says why, instead of reaching the deck's tag.
+    const refusal = shapeRefusal(c, c);
+    if (refusal) {
+      const why = t(refusal.text, refusal.params);
+      trace("pane", "a batch chart was refused", { chart: i + 1, why });
+      out.skipped.push({ n: i + 1, title: typeof c?.title === "string" ? c.title : "", why });
+      continue;
+    }
     let slideAdded = false;
     try {
-      const requested = { ...DEFAULT_SIZE, ...c };
+      // Its style is repaired the way a pasted chart's is (see `withSafeStyle`): a hostile one reached every tag.
+      const requested = { ...DEFAULT_SIZE, ...withSafeStyle(c, false) };
       const size = {
         width: clampDim(requested.width, DEFAULT_SIZE.width),
         height: clampDim(requested.height, DEFAULT_SIZE.height),

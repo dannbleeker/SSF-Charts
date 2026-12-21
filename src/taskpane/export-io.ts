@@ -1,5 +1,4 @@
 import { DEFAULT_SIZE } from "../core/chart";
-import { isChartKind } from "../core/samples";
 import { buildPaneScene } from "./guarded-build";
 import type { ChartConfig } from "../core/types";
 import type { Scene } from "../core/scene";
@@ -10,6 +9,7 @@ import { $ } from "./dom";
 import { currentConfig } from "./pane-state";
 import { canvasColor } from "./preview";
 import { rasterSize } from "./raster-size";
+import { shapeRefusal } from "./config-check";
 import { note, noteUntilEdit } from "./status";
 
 /**
@@ -38,48 +38,10 @@ export const CONFIG_HASH = "#c=";
  * link ("That link does not hold a chart"), which has no JSON box to point at.
  */
 export function refusedShape(parsed: unknown, one: unknown, fromLink = false): boolean {
-  const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-  if (Array.isArray(parsed) && parsed.length === 0) {
-    noteUntilEdit("That list has no charts in it.", "err");
-    return true;
-  }
-  if (!isObject(one) || !isObject(one.data)) {
-    noteUntilEdit(
-      fromLink
-        ? 'That link does not hold a chart: a chart is an object with a "data" part holding categories and series.'
-        : 'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
-      "err",
-    );
-    return true;
-  }
-  const { categories, series } = one.data;
-  if (!Array.isArray(categories) || !Array.isArray(series)) {
-    noteUntilEdit(
-      fromLink
-        ? 'That link does not hold a chart: "data" must hold a list of "categories" and a list of "series".'
-        : 'That is valid JSON, but not a chart: "data" must hold a list of "categories" and a list of "series".',
-      "err",
-    );
-    return true;
-  }
-  // Each series is an object whose "values" is a list: one without threw "Cannot read properties of undefined
-  // (reading '0')" out of `stateFromConfig`. A name of another type is coerced to text by the pane, so it is not refused.
-  if (!series.every((x) => isObject(x) && Array.isArray(x.values))) {
-    noteUntilEdit(
-      fromLink
-        ? 'That link does not hold a chart: every entry of "series" must be an object with a list of values.'
-        : 'That is valid JSON, but not a chart: every entry of "series" must be an object with a list of values.',
-      "err",
-    );
-    return true;
-  }
-  // A kind the engine does not know is drawn as a default column chart (`buildChart`'s `layoutColumns`), so storing it
-  // would put a type in the tag that is not what the slide shows. A config with no kind at all is left to the pane.
-  if (one.kind !== undefined && !isChartKind(one.kind)) {
-    noteUntilEdit('"{kind}" is not a chart type SSF Charts knows.', "err", { kind: String(one.kind).slice(0, 40) });
-    return true;
-  }
-  return false;
+  const refusal = shapeRefusal(parsed, one, fromLink);
+  if (!refusal) return false;
+  noteUntilEdit(refusal.text, "err", refusal.params);
+  return true;
 }
 
 /**

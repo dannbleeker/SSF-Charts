@@ -761,6 +761,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   template, whose `kind` is not one of the chart types ("`notakind`" is not a chart type SSF Charts
   knows): the engine would draw it as a plain column chart, so it is not stored as that kind. A config
   with no `kind` is still accepted.
+  **Insert batch** applies the same checks to each config in its list: one that is not a chart, or whose `kind` is
+  not a chart type, is skipped and the note says why (`chart 2: "notakind" is not a chart type SSF Charts knows`), and the
+  rest go in; the `style` of each is repaired and cut to 64 palette colours before it is stored on the slide.
   A `style` inside the chart a link (or the JSON box, or a saved template) carries is read like a style stored in your
   browser (see Export style / Import style): repaired, with no note, and cut to 64 palette colours.
 - **Small multiples** (`multiples: {columns?}`, JSON): splits a multi-series
@@ -820,6 +823,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   the style the pane is currently drawing with — which is not always your own
   (see below). A style whose `"palette"` is null or not a list of colours is
   refused with a message and not stored; leave the key out to say "no palette".
+  A file with no usable style field in it (an empty object, or only keys that are not one of the ten style fields) is
+  refused and says so, instead of reporting "Style imported" over nothing.
   A colour the charts cannot read (`oklch()`, `lab()`, `hwb()`, `color()`, `currentcolor`,
   `none`) is refused and named in the message. An imported palette keeps its
   first 64 colours; the note says when it was cut. A style stored in the
@@ -832,7 +837,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   font name the charts cannot read, and any key that is not one of the ten style
   fields are **dropped**. Nothing is said about it, since there is no file to point at.
   The same repair is applied to a style written inside a chart's own settings (pasted JSON,
-  a shared link, a saved template). A chart opened from a slide keeps its own palette
+  a shared link, a saved template, a list given to Insert batch). A chart opened from a slide keeps its own palette
   whole up to 4,096 colours, so an existing chart is not recoloured.
 - **Save style to deck / Use deck style**: the same style file, stored **in the
   presentation** instead of in your browser. Your imported style follows the

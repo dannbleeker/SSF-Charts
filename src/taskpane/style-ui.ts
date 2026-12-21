@@ -84,6 +84,12 @@ export function wireStyleButtons(): void {
           named(dropped) +
             " could not be used — a palette is a list of colours, a font size a number of points (1 to 400)",
         );
+      // Nothing dropped and nothing kept: the file had no style field at all (`{}`, or only keys that are not one of
+      // the ten), and "Style imported" over it replaced the stored style with an empty one.
+      if (Object.keys(usable).length === 0)
+        throw new Error(
+          "it has no style field in it — a style has palette, fontSize, fontFamily, text, background and so on",
+        );
       // STORED FIRST, KEPT AFTER. Kept first, a browser that refused the write
       // (site data blocked in the Office frame, or storage full) was told in red
       // that the import failed, while every chart made for the rest of the session
