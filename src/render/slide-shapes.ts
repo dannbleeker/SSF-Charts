@@ -4,6 +4,8 @@
 import { isLive, loadedItems, loadedValue } from "./office-proxy-read";
 import { trace } from "../core/trace";
 import { ppRun } from "./host-run";
+import { boundedRun } from "./host-deadline";
+import { SELECTION_TIMEOUT_MS } from "./host-timing";
 import { supports } from "./host-support";
 import { shapesDrawnOn, slidesWithALostChart } from "./run-state";
 import { CHART_DRAW_TAG, drawNonceOf, GROUP_NAME } from "./chart-tags";
@@ -169,50 +171,59 @@ export async function slideShapeList(
   slideId: string,
   withLoneDraw: boolean | "key" = false,
   onlyIfId?: string,
+  budgetMs?: number,
 ): Promise<ListedShape[] | null> {
   try {
-    return await ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemOrNullObject(slideId);
-      slide.load("id");
-      await context.sync();
-      if (!isLive(slide)) return null;
-      slide.shapes.load("items/id,items/name");
-      let count: { value: number } | undefined;
-      try {
-        count = slide.shapes.getCount();
-      } catch {
-        count = undefined;
-      }
-      await context.sync();
-      const items = loadedItems(slide.shapes);
-      if (!items) return null;
-      const read = items.map((s) => ({
-        id: loadedValue(() => (s as unknown as { id: string }).id),
-        name: loadedValue(() => (s as unknown as { name: string }).name),
-      }));
-      const n = count ? loadedValue(() => count.value) : undefined;
-      if (typeof n !== "number" || n !== read.length) {
-        trace("insert", "the host would not corroborate a slide's shapes", { slideId, seen: read.length, count: n });
-        return null;
-      }
-      const listed: ListedShape[] = read.map((s) => ({
-        id: typeof s.id === "string" ? s.id : "",
-        name: typeof s.name === "string" ? s.name : "",
-      }));
-      if (
-        withLoneDraw &&
-        listed.length === 1 &&
-        listed[0].name === GROUP_NAME &&
-        (onlyIfId === undefined || listed[0].id === onlyIfId)
-      ) {
-        if (withLoneDraw === "key") listed[0].noDraw = await loneNoDrawOf(context, items[0]);
-        else listed[0].draw = await loneDrawOf(context, items[0]);
-      }
-      return listed;
-    });
+    const read = (context: PowerPoint.RequestContext) => listSlide(context, slideId, withLoneDraw, onlyIfId);
+    return await (budgetMs === undefined ? ppRun(read) : boundedRun("listing a slide's shapes", read, budgetMs));
   } catch {
     return null;
   }
+}
+
+async function listSlide(
+  context: PowerPoint.RequestContext,
+  slideId: string,
+  withLoneDraw: boolean | "key",
+  onlyIfId: string | undefined,
+): Promise<ListedShape[] | null> {
+  const slide = context.presentation.slides.getItemOrNullObject(slideId);
+  slide.load("id");
+  await context.sync();
+  if (!isLive(slide)) return null;
+  slide.shapes.load("items/id,items/name");
+  let count: { value: number } | undefined;
+  try {
+    count = slide.shapes.getCount();
+  } catch {
+    count = undefined;
+  }
+  await context.sync();
+  const items = loadedItems(slide.shapes);
+  if (!items) return null;
+  const read = items.map((s) => ({
+    id: loadedValue(() => (s as unknown as { id: string }).id),
+    name: loadedValue(() => (s as unknown as { name: string }).name),
+  }));
+  const n = count ? loadedValue(() => count.value) : undefined;
+  if (typeof n !== "number" || n !== read.length) {
+    trace("insert", "the host would not corroborate a slide's shapes", { slideId, seen: read.length, count: n });
+    return null;
+  }
+  const listed: ListedShape[] = read.map((s) => ({
+    id: typeof s.id === "string" ? s.id : "",
+    name: typeof s.name === "string" ? s.name : "",
+  }));
+  if (
+    withLoneDraw &&
+    listed.length === 1 &&
+    listed[0].name === GROUP_NAME &&
+    (onlyIfId === undefined || listed[0].id === onlyIfId)
+  ) {
+    if (withLoneDraw === "key") listed[0].noDraw = await loneNoDrawOf(context, items[0]);
+    else listed[0].draw = await loneDrawOf(context, items[0]);
+  }
+  return listed;
 }
 
 /** The names alone, for callers that do not need to tell one shape from another. */
@@ -294,7 +305,7 @@ export async function slideShapeNames(slideId: string): Promise<string[] | null>
  * draw tag either, asked by key (a chart this build draws always has one: `anchor-proof.ts`). No target proven, no swap.
  */
 export async function slideHoldsOnlyChart(slideId: string, target: SwapTarget): Promise<boolean> {
-  const list = await slideShapeList(slideId, target.nonce ? true : "key", target.shapeId);
+  const list = await slideShapeList(slideId, target.nonce ? true : "key", target.shapeId, SELECTION_TIMEOUT_MS);
   if (!list) return false;
   const names = list.map((s) => s.name);
   if (names.length === 0) {
