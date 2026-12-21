@@ -708,8 +708,10 @@ async function groupChartShapes(
  * 1.3+; the caller has checked.
  */
 /**
- * Queue a draw nonce on a chart that has no parts to tag with one (a grouped chart, a picture): in the config tag's own
- * sync, so it costs none. An ungrouped chart's is written by `tagPartsWithTheirOwner`, which tags its parts with it.
+ * Queue a draw nonce on a chart's anchor, in the config tag's own sync, so it costs none and needs no second lookup of
+ * the anchor: the host that refuses a by-id lookup (the web host's usual refusal) still takes it, and the target the
+ * run hands back can name it. A chart with a parts list (ungrouped) has its parts tagged with the same nonce afterwards
+ * (`tagPartsWithTheirOwner`), only once this sync landed.
  */
 function addDrawNonce(target: PowerPoint.Shape, i: number, pending: Map<number, string>): void {
   const nonce = newDrawNonce();
@@ -758,7 +760,7 @@ async function writeChartTags(
         // The rest of an ungrouped chart travels with the tagged shape, so an
         // in-place update can delete all of it — see CHART_PARTS_TAG.
         if (partsJson[i]) target!.tags.add(CHART_PARTS_TAG, partsJson[i]!);
-        else addDrawNonce(target!, i, pending);
+        addDrawNonce(target!, i, pending);
         // What this chart was drawn from, so its next update can tell a scene
         // it can diff from one it only thinks it can. See CHART_SCENE_TAG.
         if (it.opts.sceneTag) target!.tags.add(CHART_SCENE_TAG, it.opts.sceneTag);
@@ -1063,7 +1065,8 @@ export async function groupAndTagAll(
   const nonces = new Map<number, string>();
   if (taggable.length && supports("1.3")) await writeChartTags(context, run, taggable, partsJson, taggedOk, nonces);
   // Which chart drew each part, now the anchor's id is known: see CHART_OWNER_TAG.
-  for (const [i, n] of await tagPartsWithTheirOwner(context, items, tagTargets, partsJson, taggedOk)) nonces.set(i, n);
+  for (const [i, n] of await tagPartsWithTheirOwner(context, items, tagTargets, partsJson, taggedOk, nonces))
+    nonces.set(i, n);
   // Whatever the tagging sync did not resolve, ask for once more, on its own.
   //
   // Only the taggable items got `load("id,left,top")` above, and only if that

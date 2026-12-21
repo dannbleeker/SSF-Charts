@@ -278,7 +278,9 @@ we did not write can carry any tag. The guards, in the order they act
   `POWERCHART_OWNER` whose value is `<anchor id>:<nonce>`: the id of the anchor that
   drew it and the anchor's per-draw random nonce, which the anchor holds in
   `POWERCHART_DRAW` (`owner-tags.ts`, written by id through a fresh slide handle, 40
-  a sync, after the config tag commits; the anchors' nonces go first in their own
+  a sync, after the config tag commits; the nonce itself is written on the anchor in the
+  config tag's own sync, so the parts are tagged only for a chart whose config landed, and the second by-id
+  lookup is not needed to know it; a nonce a caller did not write is minted and goes first in its own
   sync; a refused write is traced and leaves that chart's parts on the legacy
   rules below, and never another chart's). On Update a listed part is deleted only
   if its owner tag is the updating chart's anchor id AND the nonce its anchor holds
@@ -383,9 +385,10 @@ we did not write can carry any tag. The guards, in the order they act
   none of ours, and a read addressed to the date placeholder rejects the whole sync on the web host, office-js#6237,
   which used to cost the charts beside it their proof) (`src/render/anchor-proof.ts`,
   `test/update-never-deletes-a-shape-that-took-a-reused-id.test.ts`, `test/anchor-draw-nonce.test.ts`, `test/anchor-proof-unconfirmed.test.ts`, `test/anchor-proof-placeholder.test.ts`, `test/update-unanswered-shape-is-not-gone.test.ts`). The nonce is
-  written for EVERY chart now: an ungrouped chart's by `owner-tags.ts` (its parts carry it), any other chart's in the
-  config tag's own sync (no extra sync). It reaches the target from Insert, the deck scan, the selection read and an
-  Update's result (a redraw's new anchor has a new nonce; an in-place edit keeps the anchor and its nonce). **Fallback:**
+  written for EVERY chart now, in the config tag's own sync (no extra sync; an ungrouped chart's parts are then tagged with it by
+  `owner-tags.ts`). It reaches the target from Insert, the deck scan, the selection read and an
+  Update's result (a redraw's new anchor has a new nonce, also on a host that refuses by-id lookups and for a redraw grouping was refused for or a
+  picture; an in-place edit keeps the anchor and its nonce: `test/returned-target-carries-the-draw-nonce.test.ts`). A chart whose config sync did not land has no nonce to carry. **Fallback:**
   where the TARGET has no nonce (a chart drawn by an older build, a nonce write the host refused, a target from a
   settle) the config tag's presence is the only proof, as before. A target that has one is stricter: a shape that
   carries a config tag and no nonce (a user shape that copied the tag) is not the anchor the target was read from, and
