@@ -113,7 +113,7 @@ async function updateChartResilient(
   // stall does, and leaving it there would make Stop destructive.
   if (isStopped(stall)) throw stall;
 
-  if (canInsertSlidesFromBase64() && opts.tagData && (await slideHoldsOnlyChart(target.slideId))) {
+  if (canInsertSlidesFromBase64() && opts.tagData && (await slideHoldsOnlyChart(target.slideId, target))) {
     try {
       note("Rebuilding that slide…", "busy");
       const built = await buildDeckBase64([{ scene, title: "Chart", configJson: opts.tagData }], await slideSize());

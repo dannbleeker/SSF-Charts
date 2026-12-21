@@ -1480,7 +1480,7 @@ describe("looking away while a chart redraws", () => {
     faults.hollowNameReads = 1;
     try {
       expect(
-        await slideHoldsOnlyChart("s1"),
+        await slideHoldsOnlyChart("s1", { shapeId: "no-chart" }),
         "believed a hollow read and offered the swap",
       ).toBe(false);
     } finally {
@@ -1499,7 +1499,7 @@ describe("looking away while a chart redraws", () => {
     // only while unnamed draws banked under the `(visible)` sentinel, which is
     // the bug `slideKeyFor` fixes.
     installHost([makeSlide("swap-bare")]);
-    expect(await slideHoldsOnlyChart("swap-bare")).toBe(true);
+    expect(await slideHoldsOnlyChart("swap-bare", { shapeId: "no-chart" })).toBe(true);
   });
 
   /**
@@ -1536,7 +1536,7 @@ describe("looking away while a chart redraws", () => {
     faults.slideReadsEmpty = "now";
     try {
       expect(
-        await slideHoldsOnlyChart("swap-drawn-on"),
+        await slideHoldsOnlyChart("swap-drawn-on", { shapeId: "no-chart" }),
         "believed an empty read on a slide this run had drawn on, and offered to delete it",
       ).toBe(false);
     } finally {
@@ -1572,7 +1572,7 @@ describe("looking away while a chart redraws", () => {
     faults.slideReadsEmpty = "now";
     try {
       expect(
-        await slideHoldsOnlyChart("swap-swept"),
+        await slideHoldsOnlyChart("swap-swept", { shapeId: "no-chart" }),
         "refused a swept slide, which is the case the fallback is for",
       ).toBe(true);
     } finally {

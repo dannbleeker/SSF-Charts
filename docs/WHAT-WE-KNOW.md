@@ -392,7 +392,11 @@ we did not write can carry any tag. The guards, in the order they act
   sweep of a failed redraw (`deleteShapesById`, `run-state.ts` `wreck()`, `failed-draw.ts`) deletes the ids the failed
   redraw itself drew with no ownership check, because the sweep resolves ids by a null check only and a tag proof would be a
   read the stalled context cannot be trusted with; the window is the stall's length, so a user shape that takes one of
-  those freed ids meanwhile is deleted.
+  those freed ids meanwhile is deleted. **The slide swap** (the recovery ladder's second rung, which replaces the slide by
+  one holding the chart) is offered on a slide with one chart left only when that chart IS the target (its shape id and
+  draw nonce): with charts A and B and A deleted by a co-author, a failed first sync of A's update used to take B for A,
+  replace the slide with one holding only A, destroy B and resurrect A (`slideHoldsOnlyChart`,
+  `test/slide-swap-needs-the-target.test.ts`).
 - **Shape names are loaded for every shape of a slide, with no byte budget (residual).** The claims listing and the
   slide re-read ask for `items/name` of every shape, and there is no key-only form to ask first (a name has no key). The
   claims listing needs names for placeholders alone, but a name asked of a placeholder one by one is a call addressed to

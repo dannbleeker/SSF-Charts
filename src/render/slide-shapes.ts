@@ -6,7 +6,7 @@ import { trace } from "../core/trace";
 import { ppRun } from "./host-run";
 import { supports } from "./host-support";
 import { shapesDrawnOn, slidesWithALostChart } from "./run-state";
-import { GROUP_NAME } from "./chart-tags";
+import { CHART_DRAW_TAG, drawNonceOf, GROUP_NAME } from "./chart-tags";
 
 /**
  * The names of every shape on a slide, or `null` when the host would not say.
@@ -252,10 +252,17 @@ export async function slideShapeNames(slideId: string): Promise<string[] | null>
  * update's own record (`slidesWithALostChart`) decides: where a chart was
  * destroyed, whatever one is left is not it. The empty branch needs no such
  * record, because an empty slide has nothing else on it to lose.
+ *
+ * AND IT HAS TO BE THE TARGET'S OWN SHAPE, whether or not a chart was destroyed. A chart deleted by a co-author (not by
+ * this update) leaves no record at all: with charts A and B on a slide and A gone, an update of A's stale target that
+ * failed its first sync found one `PowerChart` and swapped the slide for one holding only A, destroying B and bringing
+ * A back. The lone shape must carry the target's shape id and, where the target has one, its draw nonce (a chart that
+ * took A's freed id has another). No target proven, no swap.
  */
-export async function slideHoldsOnlyChart(slideId: string): Promise<boolean> {
-  const names = await slideShapeNames(slideId);
-  if (!names) return false;
+export async function slideHoldsOnlyChart(slideId: string, target: SwapTarget): Promise<boolean> {
+  const list = await slideShapeList(slideId);
+  if (!list) return false;
+  const names = list.map((s) => s.name);
   if (names.length === 0) {
     const drew = shapesDrawnOn(slideId);
     if (drew > 0) {
@@ -274,5 +281,37 @@ export async function slideHoldsOnlyChart(slideId: string): Promise<boolean> {
     });
     return false;
   }
+  // A lone chart is the one being updated only if it IS the target: the other chart of a slide whose chart was deleted
+  // is not, and the swap would replace it with the deleted one.
+  if (list[0].id !== target.shapeId || !(await loneShapeHoldsNonce(slideId, list[0].id, target.nonce))) {
+    trace("insert", "not offering the slide swap: the lone chart is not the chart being updated", { slideId });
+    return false;
+  }
   return true;
+}
+
+/** The chart an update was asked for, as far as the swap gate needs to know it: its anchor's id and draw nonce. */
+export interface SwapTarget {
+  shapeId: string;
+  nonce?: string;
+}
+
+/**
+ * Does the shape under `id` hold the draw nonce the target remembers? One read, on the failure path only.
+ * No nonce on either side is the config-tag-only proof of `anchor-proof.ts`; a nonce the host would not answer is no.
+ */
+async function loneShapeHoldsNonce(slideId: string, id: string, nonce: string | undefined): Promise<boolean> {
+  if (!nonce) return true;
+  try {
+    return await ppRun(async (context) => {
+      const slide = context.presentation.slides.getItemOrNullObject(slideId);
+      const draw = slide.shapes.getItemOrNullObject(id).tags.getItemOrNullObject(CHART_DRAW_TAG);
+      draw.load("value");
+      await context.sync();
+      const held = drawNonceOf(draw);
+      return held === null || held === nonce;
+    });
+  } catch {
+    return false;
+  }
 }
