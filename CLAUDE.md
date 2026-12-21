@@ -2894,10 +2894,13 @@ about the chart` when the rasteriser is unstable. If that fires, every "the
   modified `examples/showcase.pptx` in `git status` as no evidence at all that
   the deck moved. Two builds of identical code differ at byte 11, because
   `docProps/core.xml` carries a wall-clock build timestamp and the zip carries
-  entry timestamps. Every file under `ppt/` is byte-identical, which is why the
-  CI gate compares every part under `ppt/` and says so at the step. It compared
-  only `ppt/slides/slide*` until 2026-12-21, and in that gap the committed deck
-  went stale in all 123 tag parts (no `POWERCHART_ORIGIN`) and one picture,
+  entry timestamps. On one machine every file under `ppt/` is byte-identical;
+  across machines the rasterised pictures in `ppt/media/` are not (the CI
+  runner and a dev container wrote different bytes for `image-122-1.png`,
+  2026-12-21). So the CI gate compares every part under `ppt/` byte for byte
+  except `ppt/media/`, where it compares the set of names, and says so at the
+  step. It compared only `ppt/slides/slide*` until 2026-12-21, and in that gap
+  the committed deck went stale in all 123 tag parts (no `POWERCHART_ORIGIN`)
   with CI green: a gate narrower than what it guards.
 
   This line used to read "the showcase build is byte-deterministic", and that
