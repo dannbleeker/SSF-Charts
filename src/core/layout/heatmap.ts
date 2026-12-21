@@ -322,6 +322,7 @@ function cellNodes(
   rows: Series[],
   scale: HeatScale,
   wantSign: boolean,
+  held: number,
 ): SceneNode[] {
   const fs = style.fontSize;
   const { plot, cw, ch, dendroW, rowLabelW } = grid;
@@ -335,7 +336,7 @@ function cellNodes(
   // other row label in this engine; at any font that already fits, nothing moves.
   const rowFs = bandFontSize(fs, ch, 1.15);
   rows.forEach((s, ri) => {
-    checkNodeBudget(nodes.length);
+    checkNodeBudget(held + nodes.length);
     if (rowFs > 0)
       nodes.push({
         kind: "text",
@@ -351,6 +352,8 @@ function cellNodes(
         name: `row-${ri}`,
       });
     cfg.data.categories.forEach((_, c) => {
+      // Per cell, not per row: a row of 4096 cells with labels is ~8,200 nodes.
+      checkNodeBudget(held + nodes.length);
       const v = s.values[c];
       const fill = v == null ? noDataFill(style.background) : colorOf(v);
       const x = plot.x + c * cw;
@@ -711,7 +714,7 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (titleN) nodes.push(titleN);
   if (decor.categoryAxis !== false) nodes.push(...columnHeaderNodes(cfg, style, grid));
   // Pushed one by one: a spread of a per-cell array overflows the call stack on a large grid.
-  for (const n of cellNodes(cfg, style, decor, grid, rows, scale, wantSign)) nodes.push(n);
+  for (const n of cellNodes(cfg, style, decor, grid, rows, scale, wantSign, nodes.length)) nodes.push(n);
   if (grid.wantRowTotals) for (const n of rowTotalNodes(cfg, style, grid, rows)) nodes.push(n);
   if (grid.wantColTotals) for (const n of colTotalNodes(cfg, style, scale.fmt, grid)) nodes.push(n);
   nodes.push(...heatLegendNodes(cfg, style, decor, grid, scale));

@@ -640,10 +640,22 @@ we did not write can carry any tag. The guards, in the order they act
   (`PREBUILD_SLACK`), so a grid it admits can still pass `MAX_PART_IDS` once built, and building it
   whole before `assertDrawable` refused it cost up to 22 s with +-1e300 values. `buildStoredScene`
   therefore builds under `withNodeBudget(MAX_PART_IDS, ...)` (core, `node-budget.ts`): the layouts
-  that can grow past it (columns, waterfall, mekko, line and area, heat map, boxplot) call
-  `checkNodeBudget` with their node count once per category, row or box, and the build stops with the
-  same `SceneTooLargeError` at the bound plus one step (`test/node-budget.test.ts` counts the nodes held
-  at the stop: at most 8,200 over it). `assertDrawable` still counts the scene that does come back (a
+  that can grow past it (columns, waterfall, mekko, line and area, heat map, boxplot, radar, and a
+  combo's overlay lines) call `checkNodeBudget` with their node count once per category, heat map cell,
+  box, radar spoke or marker, and the build stops with the same `SceneTooLargeError` at the bound plus
+  one step. **A build the budget stops held at most 1,200 over it**: the step is one category of 256
+  series (measured at most 511: a combo column and its lines), one box of 256 observations (262) or one
+  line, radar or heat-map cell (5 at most), because every loop checks per iteration, not per series or
+  row. That was not true before round 38: a line series was checked once, so one 4096-category series
+  (a segment, a marker and a label a category) went 8,193 to 16,375 over, a heat-map row 8,200, an area
+  series 3,500, a combo overlay line was not checked at all (128 lines over 559 categories built
+  214,000 nodes first), and a radar was not instrumented (1.05 million nodes at the caps). The kinds
+  whose `PREBUILD_SLACK` is `Infinity` cannot reach the bound at the caps (measured at 4096 x 256: butterfly
+  8,197, violin 8,193, cascade 4,384, pie 4,097, the rest fewer) and are not instrumented. Tails after a
+  loop (totals strips, legends, a heat map's column totals, which add up to a few thousand) are not
+  checks: a build that ends inside one is refused by `assertDrawable` as before.
+  `test/node-budget.test.ts` and `test/node-budget-covers-every-node-accumulating-layout.test.ts` count
+  the nodes held at the stop, and `test/combo-overlay-stops-at-the-node-budget.test.ts` does it for the overlay. `assertDrawable` still counts the scene that does come back (a
   radar's shapes, for one, are not its nodes), and a budget is never installed by `buildChart` itself.
 - **The shape has to say it is the chart's.** `isEngineName` accepts a closed
   list of shapes (`ENGINE_NAME_SHAPES`), not a stem plus anything, and never a

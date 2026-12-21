@@ -64,9 +64,9 @@ describe("a build stops within one category of the bound", () => {
     ["waterfall", 4096, 256, 1200],
     ["mekko", 4096, 256, 1200],
     ["combo", 4096, 256, 1200],
-    ["line", 1500, 64, 4000],
-    ["area", 1500, 64, 4000],
-    ["heatmap", 3400, 64, 8200],
+    ["line", 1500, 64, 1200],
+    ["area", 1500, 64, 1200],
+    ["heatmap", 3400, 64, 1200],
   ];
   for (const [kind, C, S, step] of CASES) {
     it(`${kind} ${C} x ${S} held at most ${MAX_PART_IDS + step} nodes when it was stopped`, () => {

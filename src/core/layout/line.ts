@@ -224,7 +224,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   const seriesLevels = lineLevels(cfg, area);
 
   const along = { centers: slots.centers, pos: scale.toY, sideways: false };
-  nodes.push(...ribbonsOf(shape, style, decor, along));
+  nodes.push(...ribbonsOf(shape, style, decor, along, nodes.length));
 
   if (area) {
     // Stacked areas drawn as per-category slabs (renderers have no polygon fill).
@@ -239,7 +239,13 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
       // category, a shape on the slide that is nothing.
       if (s.values.some((v) => v != null))
         nodes.push(
-          ...areaSlabNodes({ ...along, n, stepped: decor.stepped }, band, seriesColor(style, si, s.color), si),
+          ...areaSlabNodes(
+            { ...along, n, stepped: decor.stepped },
+            band,
+            seriesColor(style, si, s.color),
+            si,
+            nodes.length,
+          ),
         );
       // A series with no data at all is not named — see `namesWithoutMark`.
       lastSegMid[si] =
@@ -703,7 +709,7 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // no-op — the band a reader is meant to see as the GAP between plan and actual
   // was not drawn.
   const along = { centers, pos: toX, sideways: true };
-  nodes.push(...ribbonsOf(shape, style, decor, along));
+  nodes.push(...ribbonsOf(shape, style, decor, along, nodes.length));
 
   if (area) {
     const { bands, top } = areaBands(shape);
@@ -711,7 +717,13 @@ function layoutLineHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decora
       checkNodeBudget(nodes.length);
       if (s.values.some((v) => v != null))
         nodes.push(
-          ...areaSlabNodes({ ...along, n, stepped: decor.stepped }, bands[si], seriesColor(style, si, s.color), si),
+          ...areaSlabNodes(
+            { ...along, n, stepped: decor.stepped },
+            bands[si],
+            seriesColor(style, si, s.color),
+            si,
+            nodes.length,
+          ),
         );
     });
     for (let c = 0; c < n; c++) columnTop[c] = toX(top[c]);

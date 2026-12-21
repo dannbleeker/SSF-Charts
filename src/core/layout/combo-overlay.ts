@@ -9,6 +9,7 @@ import { tightBox } from "../collide";
 import { clipToWidth } from "../elements";
 import { formatNumber, niceTicks, resolveFormat } from "../format";
 import { seriesColor } from "../style";
+import { checkNodeBudget } from "../node-budget";
 import {
   titleInkBottom,
   aboveMarkFontSize,
@@ -628,12 +629,16 @@ export function drawComboLine(ov: ComboOverlay, s: Series, li: number): void {
   // larger, since it has no line to carry it.
   const markersOnly = s.type === "marker";
   const neighbourFs = neighbourFontSizes(ov, s, li);
+  // A line adds a segment, a marker and a label per category (~12,000 nodes for one 4096-category series), so
+  // the node budget is asked here and again once per category below, not once per series.
+  checkNodeBudget(nodes.length);
   /** Point for a value at a category, in the base chart's orientation. */
   const pointAt = (q: number, c: number) => (H ? { x: q, y: anchors.categoryX[c] } : { x: anchors.categoryX[c], y: q });
 
   let prev: { x: number; y: number } | null = null;
   let last: { x: number; y: number } | null = null;
   for (const [c, v] of s.values.entries()) {
+    checkNodeBudget(nodes.length);
     if (v == null || c >= anchors.categoryX.length) {
       prev = null;
       continue;

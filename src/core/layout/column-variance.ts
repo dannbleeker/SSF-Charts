@@ -7,6 +7,7 @@ import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../type
 import type { SceneNode } from "../scene";
 import { authoredDecimals, formatNumber, formatPercent } from "../format";
 import { maxOf } from "../agg";
+import { checkNodeBudget } from "../node-budget";
 import type { Frame } from "./frame";
 
 /** The favourable colour: green, where `goodIsUp` says up is good. */
@@ -41,6 +42,7 @@ export function varianceNodes(
   frame: Frame,
   bandH: number,
   cols: { centers: number[]; slotLen: number; colThick: number },
+  held = 0,
 ): SceneNode[] {
   const { mode = "absolute", goodIsUp = true } = variance;
   const { centers, slotLen, colThick } = cols;
@@ -66,6 +68,7 @@ export function varianceNodes(
     name: "variance-zero",
   });
   deltas.forEach((d, c) => {
+    checkNodeBudget(held + nodes.length);
     if (d == null) return;
     const favorable = goodIsUp ? d >= 0 : d <= 0;
     const color = d === 0 ? style.mutedText : favorable ? VARIANCE_GOOD : style.negative;

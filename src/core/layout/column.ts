@@ -94,6 +94,7 @@ function connectorNodes(
   n: number,
   geom: ColumnGeom,
   style: ChartStyle,
+  held: number,
 ): SceneNode[] {
   const out: SceneNode[] = [];
   const { H, frame, centers, colThick, qOf } = geom;
@@ -102,6 +103,7 @@ function connectorNodes(
       ? { x: frame.x + q, y: centers[c] + (side * colThick) / 2 }
       : { x: centers[c] + (side * colThick) / 2, y: frame.y + frame.h - q };
   for (let c = 0; c < n - 1; c++) {
+    checkNodeBudget(held + out.length);
     for (const bounds of [posBounds, negBounds]) {
       const a = bounds[c] ?? [];
       const b = bounds[c + 1] ?? [];
@@ -769,18 +771,17 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (decor.grandTotal && !pct && !H && n > 0 && grandY >= 0)
     nodes.push(grandTotalNode(signedTotals, frame, grandY, fs, fmt, style));
 
+  const geom = { H, frame, centers, colThick, qOf, slotLen };
   // IBCS variance tier: a strip below the columns showing an actual series'
   // deviation from a reference (plan / previous year) as signed bars from a zero
   // line. Vertical only; the band height was reserved in computeFrame.
   if (decor.variance && !H && vframe && vframe.res.varianceH > 0)
-    nodes.push(
-      ...varianceNodes(cfg, style, fmt, decor.variance, frame, vframe.res.varianceH, { centers, slotLen, colThick }),
-    );
+    nodes.push(...varianceNodes(cfg, style, fmt, decor.variance, frame, vframe.res.varianceH, geom, nodes.length));
 
   // `nStacks === 1` and `stacked` are facts about the DATA's shape, so they are
   // read here rather than inside the helper — see `connectorNodes`.
   if (decor.connectors && stacked && shape.nStacks === 1)
-    nodes.push(...connectorNodes(draw.posBounds, draw.negBounds, n, { H, frame, centers, colThick, qOf }, style));
+    nodes.push(...connectorNodes(draw.posBounds, draw.negBounds, n, geom, style, nodes.length));
 
   if (!H) placeBreakMarker(nodes, drawStart, frame, scale, style, cfg.width);
 

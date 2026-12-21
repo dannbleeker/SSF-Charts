@@ -8,7 +8,9 @@
  * build with +-1e300 values (every label is a 300-digit number), and then thrown away. A caller that
  * will refuse any scene past `max` runs its build inside `withNodeBudget(max, ...)`; the layouts that
  * can grow past it call `checkNodeBudget` with the length of the array they are filling, once per
- * category (or cell row, or box), and the first call past the bound throws `NodeBudgetExceeded`.
+ * iteration of every loop that adds nodes (a category, a heat-map cell, a box, a line's point, a radar
+ * spoke), and the first call past the bound throws `NodeBudgetExceeded`. One iteration adds at most a few
+ * hundred nodes (a category of 256 series), so a stopped build holds at most 1,200 over `max`.
  *
  * No budget is installed unless a caller asks, so `buildChart` behaves as it always did. The state is
  * module-level because the build is synchronous: it is set and restored around one call and nothing

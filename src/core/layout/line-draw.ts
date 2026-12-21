@@ -313,10 +313,12 @@ function ribbonNodes(
   highs: (number | null)[],
   fill: string,
   name: string,
+  held: number,
 ): SceneNode[] {
   const { n, centers, pos, sideways } = d;
   const out: SceneNode[] = [];
   for (let c = 0; c < n - 1; c++) {
+    checkNodeBudget(held + out.length);
     const l0 = lows[c];
     const l1 = lows[c + 1];
     const h0 = highs[c];
@@ -347,6 +349,7 @@ export function ribbonsOf(
   style: ChartStyle,
   decor: Decorations,
   d: { centers: number[]; pos: (v: number) => number; sideways: boolean },
+  held = 0,
 ): SceneNode[] {
   const { data, bandLow, bandHigh, n, area } = shape;
   if (area) return [];
@@ -361,6 +364,7 @@ export function ribbonsOf(
         bandHigh,
         lerpColor(style.background, seriesColor(style, 0, data.series[0]?.color), 0.18),
         "band-ribbon",
+        held,
       ),
     );
   // Filled gap between two named series (plan-vs-actual ribbon).
@@ -376,6 +380,7 @@ export function ribbonsOf(
           sb,
           lerpColor(style.background, seriesColor(style, ai, data.series[ai]?.color), 0.22),
           "fill-between",
+          held + out.length,
         ),
       );
   }
@@ -431,10 +436,12 @@ export function areaSlabNodes(
   band: AreaBand,
   fill: string,
   si: number,
+  held = 0,
 ): SceneNode[] {
   const { n, centers, pos, sideways, stepped } = d;
   const out: SceneNode[] = [];
   for (let c = 0; c < n - 1; c++) {
+    checkNodeBudget(held + out.length);
     // Approximate the trapezoid with a rect at the average height.
     const up0 = pos(band.upper[c]);
     const up1 = pos(band.upper[c + 1]);
@@ -577,6 +584,7 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
     });
     const steps = smoothSteps(n * cfg.data.series.length);
     for (const seg of splineSegments(pts, steps)) {
+      checkNodeBudget(nodes.length);
       nodes.push({
         kind: "line",
         x1: seg.x1,
@@ -592,6 +600,7 @@ export function drawLineSeries(d: LineSeriesDraw, s: Series, si: number): void {
   }
   let prev: Pt | null = null;
   for (let c = 0; c < n; c++) {
+    checkNodeBudget(nodes.length);
     const v = s.values[c];
     const pt = d.pointAt(v, c);
     if (v == null || pt == null) {

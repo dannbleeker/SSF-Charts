@@ -6,6 +6,7 @@ import { bandFontSize, fitPlot, footnoteH, legendRowCount, titleHeight, titleNod
 import { legendRow, type LayoutResult, type LegendEntry } from "./column";
 import { columnPositiveTotal } from "./totals";
 import { maxOf, minOf } from "../agg";
+import { checkNodeBudget } from "../node-budget";
 
 /**
  * Smallest a perimeter name may be drawn before it is dropped instead.
@@ -376,7 +377,7 @@ function ringNodes(
  * carry a legible label — the same answer, from the same reasoning, for the two
  * ways the room can run out.
  */
-function spokeNodes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb, names: boolean): SceneNode[] {
+function spokeNodes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb, names: boolean, held: number): SceneNode[] {
   const { data } = cfg;
   const fs = style.fontSize;
   const { cx, cy, r } = web;
@@ -384,6 +385,7 @@ function spokeNodes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb, names: b
   const sizes = perimeterSizes(cfg, style, web);
   const nodes: SceneNode[] = [];
   data.categories.forEach((cat, c) => {
+    checkNodeBudget(held + nodes.length);
     const end = polar(cx, cy, r, angle(c));
     nodes.push({
       kind: "line",
@@ -414,6 +416,7 @@ function peerBandNodes(
   web: RadarWeb,
   min: number,
   toRc: (v: number, c: number) => number,
+  held: number,
 ): SceneNode[] {
   const { data } = cfg;
   const n = data.categories.length;
@@ -431,6 +434,7 @@ function peerBandNodes(
   const minPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMin[c], c), angle(c)));
   const maxPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMax[c], c), angle(c)));
   for (let c = 0; c < n; c++) {
+    checkNodeBudget(held + nodes.length);
     const c2 = (c + 1) % n;
     nodes.push({
       kind: "polygon",
@@ -491,6 +495,7 @@ function seriesPolygonNodes(
   min: number,
   toRc: (v: number, c: number) => number,
   drawIdx: number[],
+  held: number,
 ): SceneNode[] {
   const { data } = cfg;
   const { cx, cy } = web;
@@ -511,6 +516,7 @@ function seriesPolygonNodes(
       name: `series-${si}`,
     });
     pts.forEach((p, c) => {
+      checkNodeBudget(held + nodes.length);
       if (s.values[c] == null) return;
       nodes.push({
         kind: "ellipse",
@@ -582,14 +588,14 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   if (titleN) nodes.push(titleN);
   // Pushed one by one: a spread of a cells-sized array overflows the call stack on a large grid.
   for (const n of ringNodes(cfg, style, decor, web, scale, perSpoke)) nodes.push(n);
-  for (const n of spokeNodes(cfg, style, web, decor.categoryAxis)) nodes.push(n);
-  if (band) for (const n of peerBandNodes(cfg, style, web, min, toRc)) nodes.push(n);
+  for (const n of spokeNodes(cfg, style, web, decor.categoryAxis, nodes.length)) nodes.push(n);
+  if (band) for (const n of peerBandNodes(cfg, style, web, min, toRc, nodes.length)) nodes.push(n);
   if (stacked) {
     for (const n of stackedSeriesNodes(cfg, style, decor, web, toR)) nodes.push(n);
   } else {
     // In band mode only the last series ("us") is drawn over the band.
     const drawIdx = band ? [data.series.length - 1] : data.series.map((_, i) => i);
-    for (const n of seriesPolygonNodes(cfg, style, decor, web, min, toRc, drawIdx)) nodes.push(n);
+    for (const n of seriesPolygonNodes(cfg, style, decor, web, min, toRc, drawIdx, nodes.length)) nodes.push(n);
   }
   nodes.push(...radarLegendNodes(cfg, style, web));
 
@@ -708,6 +714,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // web uses, at the angle each sector's name is actually drawn at.
   const sizes = perimeterSizes(cfg, style, web, (k) => (c) => (360 / Math.max(1, k)) * (c + 0.5));
   data.categories.forEach((cat, c) => {
+    checkNodeBudget(nodes.length);
     const a0 = (((angle(c) + pad / 2) % 360) + 360) % 360;
     const aSpan = sector - pad;
     let base = 0;
