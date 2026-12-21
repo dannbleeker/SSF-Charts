@@ -175,7 +175,10 @@ export async function slideShapeList(
 ): Promise<ListedShape[] | null> {
   try {
     const read = (context: PowerPoint.RequestContext) => listSlide(context, slideId, withLoneDraw, onlyIfId);
-    return await (budgetMs === undefined ? ppRun(read) : boundedRun("listing a slide's shapes", read, budgetMs));
+    // QUIET: the caller answers a late or missing listing itself (a no at the swap gate, a fallback), so the host
+    // answering after the deadline is recorded (`deadlinesFired`, `lastLateSync`) and never shown as a red note about
+    // a read whose fallback already worked. See `withTimeout`'s `quiet`.
+    return await (budgetMs === undefined ? ppRun(read) : boundedRun("listing a slide's shapes", read, budgetMs, true));
   } catch {
     return null;
   }
