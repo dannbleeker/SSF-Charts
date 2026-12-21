@@ -66,7 +66,67 @@ export function kernelSums(samples: number[], gLo: number, step: number, h: numb
   return sums;
 }
 
-/** The same sums by direct evaluation: the clipped-axis fallback and the parity oracle. */
+/**
+ * A kernel's weight below which it adds nothing to a sum whose largest term is 1: what a double
+ * keeps of a value of order one is 1.1e-16, so the walk of `kernelSumsFar` stops a decade under it.
+ */
+const FAR_FLOOR = 1e-18;
+
+/**
+ * The kernel sums of a category that lies wholly beyond `KERNEL_REACH` bandwidths of the grid (a
+ * pinned axis that clips it), as { sums, zmin } with the true sum at grid point k being
+ * `sums[k] * exp(-zmin * zmin / 2)`, where zmin is the distance in bandwidths from the nearest
+ * observation to the nearest grid point.
+ *
+ * The true values are real but tiny (e^-98 for a cluster 14 bandwidths off), and what a violin
+ * draws is their proportions, so the common factor exp(-zmin^2 / 2) is taken out: the nearest term
+ * is exactly 1 and nothing underflows, however far the category is. That also draws a category the
+ * direct sum flushed to 0 (past ~38.6 bandwidths) as the shape it has.
+ *
+ * Each observation is entered at the grid point nearest it and walked outwards with the same
+ * two-multiplication recurrence as `kernelSums`, stopping when its weight passes `FAR_FLOOR`. That
+ * is three `Math.exp` per observation; the direct sum this replaced in that corner was 41.
+ */
+export function kernelSumsFar(
+  samples: number[],
+  gLo: number,
+  step: number,
+  h: number,
+): { sums: number[]; zmin: number } {
+  const sums = new Array<number>(M + 1).fill(0);
+  const u = step / h;
+  const q = Math.exp(-u * u);
+  const nearest = (s: number): number => Math.min(M, Math.max(0, Math.round((s - gLo) / step)));
+  const tAt = (s: number): number => (gLo + step * nearest(s) - s) / h;
+  let zmin = Infinity;
+  for (const s of samples) zmin = Math.min(zmin, Math.abs(tAt(s)));
+  for (const s of samples) {
+    const k0 = nearest(s);
+    const t = tAt(s);
+    // 0.5 * (|t|^2 - zmin^2) as a product of a difference, which stays exact where the two are close.
+    const w0 = Math.exp(-0.5 * (Math.abs(t) - zmin) * (Math.abs(t) + zmin));
+    sums[k0] += w0;
+    let w = w0;
+    let ra = Math.exp(-u * t - (u * u) / 2);
+    for (let k = k0 + 1; k <= M; k++) {
+      w *= ra;
+      if (w < FAR_FLOOR) break;
+      sums[k] += w;
+      ra *= q;
+    }
+    w = w0;
+    ra = Math.exp(u * t - (u * u) / 2);
+    for (let k = k0 - 1; k >= 0; k--) {
+      w *= ra;
+      if (w < FAR_FLOOR) break;
+      sums[k] += w;
+      ra *= q;
+    }
+  }
+  return { sums, zmin };
+}
+
+/** The same sums by direct evaluation: the parity oracle (41 `Math.exp` per observation). */
 export function kernelSumsExact(samples: number[], gLo: number, step: number, h: number): number[] {
   const sums = new Array<number>(M + 1).fill(0);
   for (let k = 0; k <= M; k++) {
@@ -128,8 +188,9 @@ function kdeLevels(
   let sums = kernelSums(samples, gLo, step, h);
   // Only reachable when every observation lies more than KERNEL_REACH bandwidths
   // outside the axis window (a pinned axis that clips the whole category): the
-  // truncated sums are all zero where the exact ones were merely tiny.
-  if (!sums.some((v) => v > 0)) sums = kernelSumsExact(samples, gLo, step, h);
+  // truncated sums are all zero where the true ones are merely tiny. Their
+  // proportions are what is drawn, and `kernelSumsFar` returns exactly those.
+  if (!sums.some((v) => v > 0)) sums = kernelSumsFar(samples, gLo, step, h).sums;
   const levels: { y: number; d: number }[] = [];
   let maxD = 0;
   for (let k = 0; k <= M; k++) {
