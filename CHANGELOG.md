@@ -15,6 +15,11 @@ before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **Update, Explode and Same Scale no longer put a chart's settings on a group they find only by its name.** When PowerPoint
+  would not give back a chart's identity after a redraw, the settings could land on a neighbouring chart that overlapped
+  it. Now such a chart is reported as one the add-in could not identify (click it and press Edit it), and nothing is
+  written onto any other chart. A chart whose settings could not be saved at all still says it is no longer editable.
+  The repair tool keeps its old behaviour.
 - The **100%= row** of a datasheet must be spelled "100%=": a row named just
   "100%" is a series like any other, in the pane and from Excel.
 - An **unnamed series with no values** is written with `""` in its name cell, so
