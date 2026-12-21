@@ -368,6 +368,11 @@ we did not write can carry any tag. The guards, in the order they act
   write was refused (`lost: "no-config"`) is not editable anyway and the settle pass that repairs it never deletes by id.
   Residual: the proof is as old as the sync that read it, so an id taken over in the few round trips between that read
   and the delete is still deleted.
+- **Shape names are loaded for every shape of a slide, with no byte budget (residual).** The claims listing and the
+  slide re-read ask for `items/name` of every shape, and there is no key-only form to ask first (a name has no key). The
+  claims listing needs names for placeholders alone, but a name asked of a placeholder one by one is a call addressed to
+  it, which the web host rejects for the date placeholder and which would poison the sync, so the listing keeps loading
+  all of them. A deck that gives its shapes enormous names is paid for in transfer.
 - **An ungrouped chart whose parts tag never landed is said so, at both ends, and never
   "cleaned up" by guessing.** The draw writes the config, parts and scene tags in ONE sync; when
   that sync is refused (`strictTags`, `refuseTagWrites` 1 or 2 in the fake) the settle writes the
