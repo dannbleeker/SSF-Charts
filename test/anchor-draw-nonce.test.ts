@@ -4,7 +4,7 @@ import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
 import { CHART_DRAW_TAG } from "../src/render/chart-tags";
 import { insertSceneIntoSlide, listChartsInDeck, updateChartsInSlides, CHART_TAG } from "../src/render/powerpoint";
-import { faults, installHost, makeSlide, type FakeShape } from "./helpers/office-host";
+import { faults, installHost, makeShape, makeSlide, type FakeShape } from "./helpers/office-host";
 
 /**
  * An edit target remembers the draw nonce of the anchor it was read from, and `ownAnchors` requires the shape under
@@ -79,6 +79,18 @@ describe("an anchor is proved by its draw nonce", () => {
       expect(copy.tagStore.get(CHART_TAG), "the copy's config was rewritten").toBe(copyConfig);
     }, 60000);
   }
+
+  it("a user shape that copied the config tag but holds no nonce is left alone", async () => {
+    const { slide, aT, a } = await twoCharts(false);
+    const logo = makeShape("geometricShape", "rectangle", { left: 20, top: 20, width: 100, height: 50 }) as FakeShape;
+    logo.tagStore.set(CHART_TAG, a.tagStore.get(CHART_TAG)!);
+    slide.created.splice(slide.created.indexOf(a), 1);
+    logo.id = a.id;
+    slide.created.push(logo);
+    const next = await updateChartsInSlides(push(A2, aT), () => undefined);
+    expect(wasDeleted(logo), "the user's shape was deleted").toBe(false);
+    expect(next).toHaveLength(0);
+  }, 60000);
 
   it("a target with no nonce is proved by the config tag alone, as before", async () => {
     const { aT } = await twoCharts(false);

@@ -298,7 +298,8 @@ export interface SwapTarget {
 
 /**
  * Does the shape under `id` hold the draw nonce the target remembers? One read, on the failure path only.
- * No nonce on either side is the config-tag-only proof of `anchor-proof.ts`; a nonce the host would not answer is no.
+ * A target with no nonce is the config-tag-only proof of `anchor-proof.ts`; a shape with none, or one the host would
+ * not answer for, is not the target's.
  */
 async function loneShapeHoldsNonce(slideId: string, id: string, nonce: string | undefined): Promise<boolean> {
   if (!nonce) return true;
@@ -309,7 +310,7 @@ async function loneShapeHoldsNonce(slideId: string, id: string, nonce: string | 
       draw.load("value");
       await context.sync();
       const held = drawNonceOf(draw);
-      return held === null || held === nonce;
+      return held === nonce;
     });
   } catch {
     return false;

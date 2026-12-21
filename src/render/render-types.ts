@@ -89,7 +89,7 @@ export interface EditTarget {
    * anchor, so it tells a shape that still IS this chart's anchor from another real chart that took the id after
    * the anchor was deleted (a paste, a Ctrl+D copy). `ownAnchors` requires the shape's own to equal it. Absent on
    * a chart whose nonce was never written or read (an older build, a refused write): the proof is then the config
-   * tag's presence alone, as before.
+   * tag's presence alone, as before. A shape with no nonce under a target that has one is not that anchor.
    */
   nonce?: string;
   /**

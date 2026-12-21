@@ -382,9 +382,10 @@ we did not write can carry any tag. The guards, in the order they act
   written for EVERY chart now: an ungrouped chart's by `owner-tags.ts` (its parts carry it), any other chart's in the
   config tag's own sync (no extra sync). It reaches the target from Insert, the deck scan, the selection read and an
   Update's result (a redraw's new anchor has a new nonce; an in-place edit keeps the anchor and its nonce). **Fallback:**
-  where either side has no nonce (a chart drawn by an older build, a nonce write the host refused, a target from a
-  settle) the config tag's presence is the only proof, as before; so a shape that carries a config tag and no nonce
-  under a target that has one is still taken as the chart. A Ctrl+D copy holds the original's nonce under another id:
+  where the TARGET has no nonce (a chart drawn by an older build, a nonce write the host refused, a target from a
+  settle) the config tag's presence is the only proof, as before. A target that has one is stricter: a shape that
+  carries a config tag and no nonce (a user shape that copied the tag) is not the anchor the target was read from, and
+  is left alone like another chart. A Ctrl+D copy holds the original's nonce under another id:
   an update of the original never reaches it, but if the original is deleted and the copy takes its id, the copy IS an
   identical chart and is updated. A chart whose config write was refused (`lost: "no-config"`) is not editable anyway and
   the settle pass that repairs it never deletes by id. Residual: the proof is as old as the sync that read it, so an id

@@ -11,8 +11,9 @@
  * Ctrl+D copy, an undo) is told apart by the DRAW NONCE: the anchor's `CHART_DRAW_TAG` is new for every anchor, the
  * target remembers it (`EditTarget.nonce`), and the shape must hold the same one. The nonce is read in the same
  * sync as the config tag. A Ctrl+D copy holds the original's nonce but another id, so an update of the original never
- * reaches it. Where either side has no nonce (a chart drawn by an older build, a nonce write the host refused) the
- * config tag's presence is all the proof there is, as before; an answered, different nonce is another chart.
+ * reaches it. Where the TARGET has no nonce (a chart drawn by an older build, a nonce write the host refused) the
+ * config tag's presence is all the proof there is, as before. Where the target has one, a shape that answers with no
+ * nonce, or another, is not the anchor it was read from (a user shape that copied the config tag, another chart).
  *
  * An anchor whose tag write was refused (`lost: "no-config"`) is not editable (nothing finds it, and the pane says so)
  * and the settle pass that repairs it does not delete by id, so refusing a redraw on it loses nothing.
@@ -95,8 +96,8 @@ function judge(e: Anchor, reads: Reads | undefined): Verdict {
   if (!want) return "ours";
   const held = drawNonceOf(reads?.draw ?? e.wasDraw);
   if (held === undefined) return "unconfirmed";
-  // No nonce on the shape: the config tag's presence is all the proof there is, as before.
-  return held === null || held === want ? "ours" : "not";
+  // The target read this nonce off the anchor, so a shape with none, or another, is not that anchor.
+  return held === want ? "ours" : "not";
 }
 
 /**
