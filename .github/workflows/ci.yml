@@ -65,7 +65,9 @@ jobs:
           name: ssf-charts-skill
           path: skill-dist/ssf-charts.zip
       # The committed showcase deck must match a fresh build — regenerate and
-      # compare slide XMLs (deterministic; docProps timestamps excluded).
+      # compare every part under ppt/ (deterministic; docProps and the zip's
+      # entry times carry the build time, so they are left out). Comparing only
+      # the slide XMLs let 123 tag parts and a picture go stale unnoticed.
       - name: Showcase deck is current
         run: |
           cp examples/showcase.pptx /tmp/committed.pptx
@@ -74,8 +76,8 @@ jobs:
           import sys, zipfile
           a = zipfile.ZipFile('/tmp/committed.pptx')
           b = zipfile.ZipFile('examples/showcase.pptx')
-          slides_a = sorted(n for n in a.namelist() if n.startswith('ppt/slides/slide'))
-          slides_b = sorted(n for n in b.namelist() if n.startswith('ppt/slides/slide'))
+          slides_a = sorted(n for n in a.namelist() if n.startswith('ppt/'))
+          slides_b = sorted(n for n in b.namelist() if n.startswith('ppt/'))
           if slides_a != slides_b or any(a.read(n) != b.read(n) for n in slides_a):
               sys.exit("examples/showcase.pptx is stale — run `npm run showcase` and commit the result")
           print("showcase deck is current")

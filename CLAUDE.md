@@ -2895,7 +2895,10 @@ about the chart` when the rasteriser is unstable. If that fires, every "the
   the deck moved. Two builds of identical code differ at byte 11, because
   `docProps/core.xml` carries a wall-clock build timestamp and the zip carries
   entry timestamps. Every file under `ppt/` is byte-identical, which is why the
-  CI gate compares `ppt/slides/slide*` and says so at the step.
+  CI gate compares every part under `ppt/` and says so at the step. It compared
+  only `ppt/slides/slide*` until 2026-12-21, and in that gap the committed deck
+  went stale in all 123 tag parts (no `POWERCHART_ORIGIN`) and one picture,
+  with CI green: a gate narrower than what it guards.
 
   This line used to read "the showcase build is byte-deterministic", and that
   cost time twice in one session: once nearly committing pure timestamp churn as
