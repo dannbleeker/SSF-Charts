@@ -71,8 +71,12 @@ async function updateChartResilient(
   oldNotRemoved?: number;
   /** What the sweep of the failed redraw could not clear: its own sentences, kept because `stall` is not thrown here. */
   remains?: string[];
+  /** The host could not say whether the chart is still on the slide: it was left as it is, and `next` is null. */
+  unconfirmed?: boolean;
 }> {
   let stall: unknown;
+  /** Set by an update that could not confirm the chart is still there: nothing was touched, and nothing below may run. */
+  const answer: { unconfirmed?: boolean } = {};
   /**
    * What layer 1 destroyed before it failed, when it destroyed anything.
    *
@@ -85,9 +89,9 @@ async function updateChartResilient(
   let wreckage: UpdateWreckage | undefined;
   try {
     const next = await withSlideDeselected([target.slideId], (deselected) =>
-      updateChartInSlide(scene, target, deselected ? { ...opts, shapesPerSync: OFFSCREEN_BATCH } : opts),
+      updateChartInSlide(scene, target, deselected ? { ...opts, shapesPerSync: OFFSCREEN_BATCH } : opts, answer),
     );
-    return { next };
+    return answer.unconfirmed ? { next: null, unconfirmed: true } : { next };
   } catch (err) {
     console.warn("SSF Charts: in-place redraw stalled — trying the slide swap", err);
     stall = err;
@@ -149,7 +153,8 @@ async function updateChartResilient(
           left: wreckage.at.left,
           top: wreckage.at.top,
         })
-      : await updateChartInSlide(scene, target, { ...opts, pictureBase64: png });
+      : await updateChartInSlide(scene, target, { ...opts, pictureBase64: png }, answer);
+    if (answer.unconfirmed) return { next: null, unconfirmed: true };
     return {
       next,
       picture: true,
@@ -196,22 +201,41 @@ export async function updateChartOnSlide(
   // shape id that no longer existed, get filtered out as "the user deleted
   // this chart", and do nothing — silently. With auto-update on, that meant
   // only the first debounced push ever landed.
-  const { next, swapped, duplicated, picture, recovered, leftBehind, leftBehindUnknown, oldNotRemoved, remains } =
-    await updateChartResilient(scene, began, {
-      tagData: JSON.stringify(cfg),
-      pictureBase64: png,
-    }).catch((err: unknown) => {
-      // AN UPDATE THAT THROWS AFTER ITS DELETE HAS NO CHART LEFT TO COME BACK TO.
-      // `wreckageOf` is the proof: the renderer attaches it only once the old
-      // shapes' delete has committed, and `updateChartResilient` has swept what
-      // the redraw drew before it rethrows. The target still names the shape
-      // that delete removed, so the next push resolved a dead id and said "that
-      // chart is no longer on the slide" — after `guard` had said "Failed", or,
-      // for a Stop, that anything drawn was kept. A throw WITHOUT wreckage is a
-      // host that refused before touching the chart, whose target is still good.
-      if (wreckageOf(err)) dropTarget(began);
-      throw err;
-    });
+  const {
+    next,
+    swapped,
+    duplicated,
+    picture,
+    recovered,
+    leftBehind,
+    leftBehindUnknown,
+    oldNotRemoved,
+    remains,
+    unconfirmed,
+  } = await updateChartResilient(scene, began, {
+    tagData: JSON.stringify(cfg),
+    pictureBase64: png,
+  }).catch((err: unknown) => {
+    // AN UPDATE THAT THROWS AFTER ITS DELETE HAS NO CHART LEFT TO COME BACK TO.
+    // `wreckageOf` is the proof: the renderer attaches it only once the old
+    // shapes' delete has committed, and `updateChartResilient` has swept what
+    // the redraw drew before it rethrows. The target still names the shape
+    // that delete removed, so the next push resolved a dead id and said "that
+    // chart is no longer on the slide" — after `guard` had said "Failed", or,
+    // for a Stop, that anything drawn was kept. A throw WITHOUT wreckage is a
+    // host that refused before touching the chart, whose target is still good.
+    if (wreckageOf(err)) dropTarget(began);
+    throw err;
+  });
+  // The host could not say whether the chart is still on the slide, and nothing was done to it: the target stays, and
+  // "no longer on the slide" (below) is NOT said, because inserting it again would make a second one.
+  if (unconfirmed) {
+    note(
+      t("PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again."),
+      "err",
+    );
+    return;
+  }
   // The old chart's shapes the failed in-place redraw left under the picture that replaced it: said with every outcome.
   const stayed = {
     ...(leftBehind ? { leftBehind } : {}),

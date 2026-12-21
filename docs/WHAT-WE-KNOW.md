@@ -368,8 +368,13 @@ we did not write can carry any tag. The guards, in the order they act
   in one sync of its own, only then. A shape with no config tag (a logo that took the id) is not touched, and neither is
   one whose nonce ANSWERS as another (another real chart that took the id: a paste, a Ctrl+D copy after the original was
   deleted; before this it was deleted, or, grouped, overwritten in place with the other chart's config). The chart is
-  reported as gone, as a deleted one is, and nothing is drawn in its place (`src/render/anchor-proof.ts`,
-  `test/update-never-deletes-a-shape-that-took-a-reused-id.test.ts`, `test/anchor-draw-nonce.test.ts`). The nonce is
+  reported as gone, as a deleted one is, and nothing is drawn in its place. A shape the host could not be ASKED about
+  (the read would not queue, or the confirmation sync failed) is a third answer, **unconfirmed**: it is not touched, and
+  it is not reported as gone either, because nothing says it is. The update hands it back on `UpdatedTargets.unconfirmed`
+  (nothing is thrown: the pane's recovery ladder rebuilds the slide on a throw), and the pane says it could not confirm
+  the chart and to try again, keeping the target, where it used to say "no longer on the slide — insert it again" over a
+  chart nothing had touched (`src/render/anchor-proof.ts`,
+  `test/update-never-deletes-a-shape-that-took-a-reused-id.test.ts`, `test/anchor-draw-nonce.test.ts`, `test/anchor-proof-unconfirmed.test.ts`). The nonce is
   written for EVERY chart now: an ungrouped chart's by `owner-tags.ts` (its parts carry it), any other chart's in the
   config tag's own sync (no extra sync). It reaches the target from Insert, the deck scan, the selection read and an
   Update's result (a redraw's new anchor has a new nonce; an in-place edit keeps the anchor and its nonce). **Fallback:**

@@ -215,7 +215,16 @@ export interface EditTarget {
  * reads the targets keeps reading them. Not enumerable, so the list is still
  * exactly what a comparison, a spread or `JSON.stringify` sees it as.
  */
-export type UpdatedTargets = EditTarget[] & { readonly perItem: readonly (EditTarget | null)[] };
+export type UpdatedTargets = EditTarget[] & {
+  readonly perItem: readonly (EditTarget | null)[];
+  /**
+   * The places, in what was asked, of the charts the update could not CONFIRM: the host would not say whether the
+   * shape under the remembered id is still the chart (a refused read, a failed confirmation sync). They are not gone:
+   * nothing was drawn, deleted or written for them, and their targets are still the truth. Their `perItem` is `null`.
+   * Never set for a shape that answered as another (a deleted chart, or one whose id another shape took): that is gone.
+   */
+  readonly unconfirmed: readonly number[];
+};
 
 /**
  * Where an insert has got to. A host that stops answering does not throw — the

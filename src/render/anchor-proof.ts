@@ -12,16 +12,24 @@
  * target remembers it (`EditTarget.nonce`), and the shape must hold the same one. The nonce is read in the same
  * sync as the config tag. A Ctrl+D copy holds the original's nonce but another id, so an update of the original never
  * reaches it. Where either side has no nonce (a chart drawn by an older build, a nonce write the host refused) the
- * config tag's presence is all the proof there is, as before; an answered, different nonce is another chart. An anchor whose tag write was refused (`lost: "no-config"`) is not editable
- * (nothing finds it, and the pane says so) and the settle pass that repairs it does not delete by id, so refusing a
- * redraw on it loses nothing.
+ * config tag's presence is all the proof there is, as before; an answered, different nonce is another chart.
+ *
+ * An anchor whose tag write was refused (`lost: "no-config"`) is not editable (nothing finds it, and the pane says so)
+ * and the settle pass that repairs it does not delete by id, so refusing a redraw on it loses nothing.
  *
  * Two ways to the evidence:
- * - a shape the by-id lookup resolved carries the tag read queued in the same sync (`wasConfig`): present means ours,
- *   and a tag the host ANSWERED as absent means it is not;
+ * - a shape the by-id lookup resolved carries the tag reads queued in the same sync (`wasConfig`, `wasDraw`, both VALUE
+ *   reads): present means ours, and a tag the host ANSWERED as absent means it is not;
  * - a shape with no answered tag read (re-acquired from the slide's own collection after a refused sync, which carried
- *   no tag proxy that landed; or a host whose `.tags` would not queue one) has its key asked here, in one sync, only
- *   when there is such a shape. A read that fails proves nothing and leaves the shape alone.
+ *   no tag proxy that landed; or a host whose `.tags` would not queue one) has its config KEY (and the nonce, when the
+ *   target has one) asked here, in one sync, only when there is such a shape.
+ *
+ * THREE ANSWERS, NOT TWO. A shape the host answered for is `ours` or `not`; a shape it could not be asked about (the
+ * read would not queue, or this sync failed) is `unconfirmed`: it is not touched, but it is not reported as gone either,
+ * because nothing says it is. The caller hands that on (`UpdatedTargets.unconfirmed`) and the pane says it could not
+ * confirm the chart and to try again, instead of "no longer on the slide — insert it again", which made a duplicate of a
+ * chart that was still there. Nothing is thrown: the pane's recovery ladder rebuilds the slide on a throw. What the
+ * resolve sync already answered stands when this sync fails.
  *
  * The read is as old as the sync that carried it, so an id taken over between that sync and the delete is not seen. That
  * window is a few round trips, not the whole time the pane held the target.
@@ -39,56 +47,81 @@ interface Anchor {
   it: { target: { nonce?: string } };
 }
 
-/** The nonce the entry's shape holds against the one its target remembers: false only for another one, answered. */
-function sameChartNonce(e: Anchor, asked: PowerPoint.Tag | undefined): boolean {
-  const want = e.it.target.nonce;
-  if (!want) return true;
-  const held = drawNonceOf(asked ?? e.wasDraw);
-  // An unread nonce proves nothing for or against a shape whose config the host did answer for: the older rule stands.
-  return held === undefined || held === null || held === want;
+/** What ownAnchors found of one entry: `ours`, `not` (the host answered, and it is not the chart), `unconfirmed` (it could not say). */
+type Verdict = "ours" | "not" | "unconfirmed";
+
+/** The tag reads queued for an entry whose resolve sync did not answer them. */
+interface Reads {
+  config?: PowerPoint.Tag;
+  draw?: PowerPoint.Tag;
 }
 
-/** The entries whose shape proved to carry a chart's config tag; the rest are returned as not there. */
-export async function ownAnchors<E extends Anchor>(context: PowerPoint.RequestContext, entries: E[]): Promise<E[]> {
-  const asked = new Map<E, PowerPoint.Tag>();
-  const askedDraw = new Map<E, PowerPoint.Tag>();
-  for (const e of entries) {
-    const needConfig = loadedValue(() => e.wasConfig?.isNullObject) === undefined;
-    const needDraw = !!e.it.target.nonce && drawNonceOf(e.wasDraw) === undefined;
-    if (!needConfig && !needDraw) continue;
-    try {
-      if (needConfig) {
-        const tag = e.old.tags.getItemOrNullObject(CHART_TAG);
-        tag.load("key");
-        asked.set(e, tag);
-      }
-      if (needDraw) {
-        const draw = e.old.tags.getItemOrNullObject(CHART_DRAW_TAG);
-        draw.load("value");
-        askedDraw.set(e, draw);
-      }
-    } catch {
-      // Nothing queued for it: it is not proven, and stays out.
+/** Queue, for one entry, the reads its resolve sync did not answer. Nothing is queued on a placeholder. */
+function queueReads(e: Anchor): Reads | undefined {
+  const needConfig = loadedValue(() => e.wasConfig?.isNullObject) === undefined;
+  const needDraw = !!e.it.target.nonce && drawNonceOf(e.wasDraw) === undefined;
+  if (!needConfig && !needDraw) return undefined;
+  try {
+    const reads: Reads = {};
+    if (needConfig) {
+      reads.config = e.old.tags.getItemOrNullObject(CHART_TAG);
+      reads.config.load("key");
     }
+    if (needDraw) {
+      reads.draw = e.old.tags.getItemOrNullObject(CHART_DRAW_TAG);
+      reads.draw.load("value");
+    }
+    return reads;
+  } catch {
+    // Nothing queued for it: the host would not take the read, and the entry is unconfirmed.
+    return undefined;
   }
-  if (asked.size || askedDraw.size) {
+}
+
+/** The verdict on one entry, from the resolve sync's answers and the reads this file asked for. */
+function judge(e: Anchor, reads: Reads | undefined): Verdict {
+  const gone = loadedValue(() => (reads?.config ?? e.wasConfig)?.isNullObject);
+  if (gone === undefined) return "unconfirmed";
+  if (gone) return "not";
+  const want = e.it.target.nonce;
+  if (!want) return "ours";
+  const held = drawNonceOf(reads?.draw ?? e.wasDraw);
+  if (held === undefined) return "unconfirmed";
+  // No nonce on the shape: the config tag's presence is all the proof there is, as before.
+  return held === null || held === want ? "ours" : "not";
+}
+
+/**
+ * Sort the entries into the ones whose shape proved to be the chart (`mine`), the ones the host could not be asked about
+ * (`unconfirmed`: nothing was touched and the chart may well be there) and the rest, which are not there.
+ */
+export async function ownAnchors<E extends Anchor>(
+  context: PowerPoint.RequestContext,
+  entries: E[],
+): Promise<{ mine: E[]; unconfirmed: E[] }> {
+  const asked = new Map<E, Reads>();
+  for (const e of entries) {
+    const reads = queueReads(e);
+    if (reads) asked.set(e, reads);
+  }
+  if (asked.size) {
     try {
       await boundedSync(context, "confirming the charts are still charts");
     } catch (err) {
       trace("update", "the charts could not be confirmed — leaving them alone", { error: errorText(err) });
+      // What the resolve sync already answered still stands; what this sync was to answer is unanswered.
       asked.clear();
-      askedDraw.clear();
     }
   }
-  const mine = entries.filter(
-    (e) =>
-      loadedValue(() => (asked.get(e) ?? e.wasConfig)?.isNullObject) === false && sameChartNonce(e, askedDraw.get(e)),
-  );
+  const verdicts = entries.map((e) => judge(e, asked.get(e)));
+  const mine = entries.filter((_, i) => verdicts[i] === "ours");
+  const unconfirmed = entries.filter((_, i) => verdicts[i] === "unconfirmed");
   if (mine.length < entries.length) {
     trace("update", "a remembered shape id no longer names a chart — not touching it", {
       asked: entries.length,
       kept: mine.length,
+      unconfirmed: unconfirmed.length,
     });
   }
-  return mine;
+  return { mine, unconfirmed };
 }
