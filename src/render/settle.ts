@@ -47,9 +47,11 @@ export async function retagSlideChart(slideIndex: number, tagData: string | unde
       await context.sync();
       // The chart object, never the banner: tagging the NOT COMPLETE stripe
       // would make the stripe the editable "chart".
-      const target = shapes.items.find((sh) => (sh as unknown as { name?: string }).name === GROUP_NAME) as
-        PowerPoint.Shape | undefined;
-      if (!target) return false;
+      // Exactly ONE shape named `PowerChart`, or nothing is written: a name is not proof of identity, and with two the first
+      // is as likely another chart's as this one's. The repair reports the chart as refused (unidentified).
+      const named = shapes.items.filter((sh) => (sh as unknown as { name?: string }).name === GROUP_NAME);
+      if (named.length !== 1) return false;
+      const target = named[0] as PowerPoint.Shape;
       // ONLY the config tag. The origin is deliberately not written here, and
       // takes no parameter, so it cannot be.
       //
