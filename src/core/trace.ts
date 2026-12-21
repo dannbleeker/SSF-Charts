@@ -62,6 +62,8 @@ const STEP_VALUE_CHARS = 140;
  */
 export function formatTraceValue(v: unknown): string | undefined {
   if (v === undefined || v === "") return undefined;
+  // A string is capped like an object: a megabyte of text in one step would fill the crash log's quota (localStorage).
+  if (typeof v === "string") return capStepValue(v);
   if (v === null || typeof v !== "object") return String(v);
   // Objects and arrays, compactly. A circular payload is a caller's mistake
   // rather than a reason to lose the line, so it degrades to a shape.
@@ -71,6 +73,10 @@ export function formatTraceValue(v: unknown): string | undefined {
   } catch {
     text = Array.isArray(v) ? `[${v.length} items]` : "{…}";
   }
+  return capStepValue(text);
+}
+
+function capStepValue(text: string): string {
   return text.length > STEP_VALUE_CHARS ? `${text.slice(0, STEP_VALUE_CHARS - 1)}…` : text;
 }
 
