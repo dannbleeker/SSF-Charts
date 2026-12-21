@@ -1358,6 +1358,8 @@ function updatedTargetsFor(
     touchedAs: Map<number, number>;
     /** Charts that reached the slide and came back with NO tagged target. */
     untargeted: Set<number>;
+    /** Charts whose config tag add was accepted but never confirmed, so not refused (see `afterSettle`). */
+    unconfirmed: Set<number>;
     /** How many shapes of each chart's old drawing the delete left on the slide. */
     notRemoved: Map<number, number>;
     /** How many shapes of each chart's parts list the update kept (not provably its own) and that are still there. */
@@ -1373,6 +1375,7 @@ function updatedTargetsFor(
     planned,
     touchedAs,
     untargeted,
+    unconfirmed,
     notRemoved,
     keptOld,
   } = run;
@@ -1412,6 +1415,7 @@ function updatedTargetsFor(
     // NEXT chart's shape id — an edit target pointing at somebody else's
     // chart, which the next update would then overwrite.
     const ri = placed.get(i);
+    if (ri !== undefined && tagged[ri]?.tagUnconfirmed) unconfirmed.add(i);
     const t = ri === undefined ? undefined : tagged[ri]?.target;
     // No id for the new shape. The caller's old target is the only thing left
     // to hand back, and its `shapeId` names the shape THIS CALL DELETED — so
@@ -1508,6 +1512,7 @@ export async function updateChartsInSlides(
    * identifies them.
    */
   const untargeted = new Set<number>();
+  const unconfirmed = new Set<number>();
   /** Where each redrawn chart was drawn, by index in `alive`: all the settle has to tell it from a bystander by name. */
   const drawn = new Map<number, ChartBox>();
   /**
@@ -1714,6 +1719,7 @@ export async function updateChartsInSlides(
       planned,
       touchedAs,
       untargeted,
+      unconfirmed,
       notRemoved,
       keptOld,
     });
@@ -1752,11 +1758,23 @@ export async function updateChartsInSlides(
   // not report both as re-editable, and the pane reads `lost` per target. Shape
   // id cannot do this job — the charts that most need the settle are exactly
   // the ones with no id to be keyed by.
-  const settled = updated.map((t, i) =>
-    afterSettle(t, { settled: settledIds.has(String(i)), untargeted: untargeted.has(i), blind: blind.has(String(i)) }),
-  );
+  const settled = updated.map((t, i) => afterSettle(t, settleFacts(i, { settledIds, untargeted, blind, unconfirmed })));
   // The settle wrote the config alone; an ungrouped chart's list of parts rode the refused tag sync.
   return answer(await keepSettledPartsListed(updated, settled));
+}
+
+/** What the run knows about chart `i` that `afterSettle` needs: the settle's answer and how its config write ended. */
+function settleFacts(
+  i: number,
+  k: { settledIds: Set<string>; untargeted: Set<number>; blind: Set<string>; unconfirmed: Set<number> },
+): Parameters<typeof afterSettle>[1] {
+  return {
+    settled: k.settledIds.has(String(i)),
+    untargeted: k.untargeted.has(i),
+    blind: k.blind.has(String(i)),
+    // Refused unless its add was accepted and only the readback failed (`GroupingRun.unconfirmed`).
+    refused: !k.unconfirmed.has(i),
+  };
 }
 
 /**
@@ -1785,10 +1803,17 @@ export async function updateChartsInSlides(
  * missing: the drawing context's tag write is reported failed when its readback was refused, and the tag had landed anyway (the deck
  * scan found the new config, while the pane said "no longer editable ... Undo"). That one is `unknown-shape`, the same honest
  * "click the chart and press Edit it", and it never writes onto a shape found this way.
+ *
+ * But only where the write was not REFUSED (`refused`; false for a chart whose config add the drawing context accepted and only
+ * its readback failed, `GroupingRun.unconfirmed`). A write the host rejected (the add threw, or the sync carrying it was rejected)
+ * left no config anywhere, so a blind look proves nothing either way and `no-config` stands: Edit would find nothing.
  */
-export function afterSettle(t: EditTarget, o: { settled: boolean; untargeted: boolean; blind?: boolean }): EditTarget {
+export function afterSettle(
+  t: EditTarget,
+  o: { settled: boolean; untargeted: boolean; blind?: boolean; refused?: boolean },
+): EditTarget {
   if (t.lost !== "no-config") return t;
-  if (!o.settled) return o.blind ? { ...t, lost: "unknown-shape" } : t;
+  if (!o.settled) return o.blind && !o.refused ? { ...t, lost: "unknown-shape" } : t;
   if (o.untargeted) return { ...t, lost: "unknown-shape" };
   const { lost: _lost, ...ok } = t;
   return ok;

@@ -88,6 +88,12 @@ interface GroupingRun {
    * ended up ungrouped, all but its anchor. Which of the two is `grouped` (cleared for an ungrouped chart).
    */
   loose: Map<number, number>;
+  /**
+   * The charts whose config tag add the host ACCEPTED (queued without throwing) but whose write was never confirmed: the
+   * readback queued after it was refused, so nothing says the tag committed, and nothing says it was refused either. A chart
+   * absent from here and not tagged had its write REFUSED (the add itself threw, or the sync that carried it was rejected).
+   */
+  unconfirmed: Set<number>;
 }
 
 /**
@@ -717,6 +723,7 @@ async function writeChartTags(
       // their config without ever being attempted. `updateChartsInSlides`
       // was made per-chart resilient for exactly this shape of failure; this
       // loop never was.
+      let configQueued = false;
       try {
         // BEFORE the tag write, in this same batch, while `target` is still the
         // live proxy that drew the shape. A binding taken here is the one
@@ -726,6 +733,7 @@ async function writeChartTags(
         bindingIds[i] = mintBindingId();
         if (!bindTagTarget(context, target!, bindingIds[i]!)) bindingIds[i] = undefined;
         target!.tags.add(CHART_TAG, it.opts.tagData!);
+        configQueued = true;
         // The rest of an ungrouped chart travels with the tagged shape, so an
         // in-place update can delete all of it — see CHART_PARTS_TAG.
         if (partsJson[i]) target!.tags.add(CHART_PARTS_TAG, partsJson[i]!);
@@ -735,6 +743,8 @@ async function writeChartTags(
         target!.load("id,left,top");
         queued.push(t);
       } catch (err) {
+        // The add was taken and a later queueing step threw: written, not confirmed, and not refused.
+        if (configQueued) run.unconfirmed.add(i);
         trace("group", "a chart's tag could not even be queued", {
           index: i,
           from: targetFrom[i],
@@ -850,6 +860,8 @@ async function writeChartTags(
       });
     }
   } catch (err) {
+    // The sync that carried the writes was rejected (`queued` is not empty): refused, whatever was queued with them.
+    if (queued.length) run.unconfirmed.clear();
     // The charts are on the slide but carry no config, so they are not
     // re-editable — and this used to be entirely silent, which is why a real
     // run shipped 19 untagged charts with nothing in the log to say when or
@@ -884,6 +896,7 @@ export async function groupAndTagAll(
     partIds?: string[];
     grouped?: boolean;
     tagged?: boolean;
+    tagUnconfirmed?: true;
     bindingId?: string;
     loose?: number;
     looseUngrouped?: true;
@@ -976,7 +989,18 @@ export async function groupAndTagAll(
   const startedAt = Date.now();
 
   const loose = new Map<number, number>();
-  const run: GroupingRun = { items, tagTargets, bindingIds, targetFrom, grouped, freshMembers, wholeMatch, loose };
+  const unconfirmed = new Set<number>();
+  const run: GroupingRun = {
+    items,
+    tagTargets,
+    bindingIds,
+    targetFrom,
+    grouped,
+    freshMembers,
+    wholeMatch,
+    loose,
+    unconfirmed,
+  };
   const reReadFaulted = refresher.length ? await reReadBeforeGrouping(context, run, refresher, startedAt) : false;
 
   // A refreshed single shape is the tag target from here — the whole point of
@@ -1061,6 +1085,8 @@ export async function groupAndTagAll(
     // so they are for THIS operation's note and are not unlisted leftovers a later Update should count.
     ...(loose.get(i) ? { loose: loose.get(i), ...(grouped.has(i) ? {} : { looseUngrouped: true as const }) } : {}),
     tagged: taggedOk.has(i),
+    // The config add was queued and its readback refused: not refused, not confirmed (see `GroupingRun.unconfirmed`).
+    ...(unconfirmed.has(i) && !taggedOk.has(i) ? { tagUnconfirmed: true as const } : {}),
     // Carried out so the settle can reach a chart whose tag was refused. Only
     // ever set where the host took the binding; see `bindTagTarget`.
     bindingId: bindingIds[i],

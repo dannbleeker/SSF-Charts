@@ -64,12 +64,19 @@ import { inWriteTurn } from "./write-turn";
  * which Insert batch uses for what it skipped or could not give a slide: work the
  * user asked for that did not happen.
  */
-export function sameScaleNote(parts: { base: string; rescued?: string; degraded?: string; setback?: string }): {
+export function sameScaleNote(parts: {
+  base: string;
+  rescued?: string;
+  degraded?: string;
+  setback?: string;
+  /** A hint, not a failure: charts most likely fine that the host would not confirm. Never makes the note an error. */
+  unconfirmed?: string;
+}): {
   text: string;
   status: "ok" | "err";
 } {
   return {
-    text: [parts.base, parts.rescued, parts.degraded, parts.setback].filter(Boolean).join(" "),
+    text: [parts.base, parts.rescued, parts.degraded, parts.setback, parts.unconfirmed].filter(Boolean).join(" "),
     status: parts.degraded || parts.setback ? "err" : "ok",
   };
 }
@@ -607,7 +614,6 @@ async function runSameScale(scope: "deck" | "selection") {
       skipped,
       leftOver,
       paneLostTrack,
-      unconfirmedSentence(applied, paneLost === "unknown-shape"),
       uneditable
         ? t(
             "{n} chart(s) were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
@@ -617,6 +623,8 @@ async function runSameScale(scope: "deck" | "selection") {
     ]
       .filter(Boolean)
       .join(" "),
+    // After the setbacks, and no part of them: it must not turn a note that has none into an error.
+    unconfirmed: unconfirmedSentence(applied, paneLost === "unknown-shape"),
   });
   note(said.text, said.status);
 }
