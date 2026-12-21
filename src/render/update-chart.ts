@@ -1382,6 +1382,46 @@ async function redrawChart(
 }
 
 /**
+ * What the old chart (and the new one's loose shapes) left on the slide after a redraw, as fields of the answer.
+ * ONE place for every return of `updatedTargetsFor`: the branch whose new shape could not be read back used to return
+ * before these were worked out, so an old chart that stayed under its redraw was never named. See `parts-list-kept.ts`.
+ */
+function leftoversOf(c: {
+  it: UpdateItem;
+  old: ResolvedChart["old"];
+  wasConfig: ResolvedChart["wasConfig"];
+  ri: number | undefined;
+  tagged: Awaited<ReturnType<typeof groupAndTagAll>>;
+  keptOld: number | undefined;
+  notRemoved: number | undefined;
+}): Partial<EditTarget> {
+  const { it, old, wasConfig, ri, tagged, keptOld, notRemoved } = c;
+  // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
+  const estimated = ri === undefined ? undefined : unlistedOldShapes({ target: it.target, old, config: wasConfig });
+  // The old chart's own loose shapes (a group that held only a subset) are not on any list: the target it was
+  // handed carries how many there were, and the redraw replaced the group and nothing else. A chart that was
+  // never grouped carries a count too, but those shapes ARE on its list, so `unlistedLoose` gives 0 for it.
+  const loose = ri === undefined ? 0 : unlistedLoose(it.target);
+  const leftKept = (ri === undefined ? 0 : (keptOld ?? 0)) + loose;
+  // The estimate stands in for a list the chart does not have. When the slide's own listing counted old shapes the
+  // list named and the redraw left (`leftKept`), those ARE the shapes the estimate guesses at (a redraw that failed
+  // before the delete lands leaves them all): saying both made the pane sum them and report twice what is there.
+  const leftBehind = leftKept ? undefined : estimated;
+  const newTag = ri === undefined ? undefined : tagged[ri];
+  const newLoose = newTag?.loose;
+  return {
+    ...(typeof leftBehind === "number" ? { leftBehind } : {}),
+    ...(leftKept ? { leftKept } : {}),
+    ...(leftBehind === LEFT_BEHIND_UNKNOWN ? { leftBehindUnknown: true as const } : {}),
+    // The new chart's own shapes the group did not take: the same sentence the insert says.
+    ...(newLoose ? { looseShapes: newLoose } : {}),
+    ...(newLoose && newTag?.looseUngrouped ? { looseUngrouped: true as const } : {}),
+    // The old chart is still on the slide under this one: the delete was ignored.
+    ...(notRemoved ? { oldNotRemoved: notRemoved } : {}),
+  };
+}
+
+/**
  * Step 6 of an update: the NEW target of every chart that survived the resolve,
  * in `alive` order, with the bookkeeping the settle and the per-item answer need.
  */
@@ -1471,28 +1511,26 @@ function updatedTargetsFor(
     // `wrecked` is what keeps this honest. A chart the stop broke out BEFORE
     // still has its shapes and its target; only one whose delete committed has
     // lost them. An existing test caught a version of this that marked both.
+    //
+    // The OLD chart's leftovers are said on this answer too: a redraw whose new shape could not be read back still
+    // left the old chart's other shapes on the slide, and the pane reads them off whichever target comes back.
+    const leftover = leftoversOf({
+      it,
+      old,
+      wasConfig,
+      ri,
+      tagged,
+      keptOld: keptOld.get(i),
+      notRemoved: notRemoved.get(i),
+    });
     if (!t) {
       const back = targetWithNoTagResult(it.target, { drew: placed.has(i), wrecked: wrecked.has(i) });
       if (back.lost === "no-config") untargeted.add(i);
-      return back;
+      return Object.keys(leftover).length ? { ...back, ...leftover } : back;
     }
     // The origin this pass actually rendered at, paired with where the tagged
     // shape landed — the same (origin, anchor) contract groupAndTagAll wrote to
     // the tag, so the caller's in-memory target and the on-slide tag agree.
-    // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
-    const estimated = ri === undefined ? undefined : unlistedOldShapes({ target: it.target, old, config: wasConfig });
-    // The old chart's own loose shapes (a group that held only a subset) are not on any list: the target it was
-    // handed carries how many there were, and the redraw replaced the group and nothing else. A chart that was
-    // never grouped carries a count too, but those shapes ARE on its list, so `unlistedLoose` gives 0 for it.
-    const loose = ri === undefined ? 0 : unlistedLoose(it.target);
-    const kept = ri === undefined ? undefined : keptOld.get(i);
-    const leftKept = (kept ?? 0) + loose;
-    // The estimate stands in for a list the chart does not have. When the slide's own listing counted old shapes the
-    // list named and the redraw left (`leftKept`), those ARE the shapes the estimate guesses at (a redraw that failed
-    // before the delete lands leaves them all): saying both made the pane sum them and report twice what is there.
-    const leftBehind = leftKept ? undefined : estimated;
-    const newTag = ri === undefined ? undefined : tagged[ri];
-    const newLoose = newTag?.loose;
     return {
       slideId: it.target.slideId,
       shapeId: t.id,
@@ -1510,14 +1548,7 @@ function updatedTargetsFor(
       // next edit is built at the old one. Absent unless the person resized.
       ...(keptSize.has(i) ? { size: keptSize.get(i) } : {}),
       // The old shapes nobody listed stay on the slide; the pane says so. See `parts-list-kept.ts`.
-      ...(typeof leftBehind === "number" ? { leftBehind } : {}),
-      ...(leftKept ? { leftKept } : {}),
-      ...(leftBehind === LEFT_BEHIND_UNKNOWN ? { leftBehindUnknown: true as const } : {}),
-      // The new chart's own shapes the group did not take: the same sentence the insert says.
-      ...(newLoose ? { looseShapes: newLoose } : {}),
-      ...(newLoose && newTag?.looseUngrouped ? { looseUngrouped: true as const } : {}),
-      // The old chart is still on the slide under this one: the delete was ignored.
-      ...(notRemoved.get(i) ? { oldNotRemoved: notRemoved.get(i) } : {}),
+      ...leftover,
     };
   });
 }
