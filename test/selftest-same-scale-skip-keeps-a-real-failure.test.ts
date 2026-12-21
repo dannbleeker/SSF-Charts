@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { installHost, makeSlide } from "./helpers/office-host";
 import { runSelfTest, setSelfTestRasterizer } from "../src/taskpane/selftest";
 
-// "unconfirmed-only": chart 1 never confirmed and lacks the scale. "plus-a-liar": chart 2 also claims success
+// "unconfirmed-only": chart 1 never confirmed and lacks the scale; "plus-a-liar": chart 1 took the scale unconfirmed. "plus-a-liar": chart 2 also claims success
 // and drew nothing, which is a real failure the unconfirmed chart must not hide.
 let mode: "unconfirmed-only" | "plus-a-liar" = "unconfirmed-only";
 let calls = 0;
@@ -16,7 +16,8 @@ vi.mock("../src/render/powerpoint", async (orig) => {
         return real.updateChartInSlide(s, t, o, answer);
       const n = calls++;
       if (n === 0) {
-        // the host never said whether chart 1 took the scale; here it did not
+        // the host never said whether chart 1 took the scale: with the liar below it did (the counts then add up), alone it did not
+        if (mode === "plus-a-liar") await real.updateChartInSlide(s, t, o);
         if (answer) answer.unconfirmed = true;
         return null;
       }
