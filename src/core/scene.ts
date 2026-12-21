@@ -655,6 +655,14 @@ function isBreakUnit(c: number): boolean {
 const LABEL_BREAK = /\r\n|[\n\r\v\f\u0085\p{Zl}\p{Zp}]/u;
 /** The same break without the CRLF pairing: does the text hold ANY line break? */
 const HAS_BREAK = /[\n\r\v\f\u0085\p{Zl}\p{Zp}]/u;
+/**
+ * Text no code point of which is a line break, a surrogate, a combining mark or full-width: printable ASCII and the
+ * Latin-1 and Latin Extended letters up to U+02FF. Every code point of such text is one narrow unit, so its width is
+ * `length * narrow * fontSize` and a cut takes off one equal width a character, which `textWidth` and `ellipsize`
+ * would otherwise find out by asking four questions of each character (a 400-digit label read as 1e300 is the case:
+ * 64 million of them for 32,768 labels).
+ */
+const ONE_UNIT_TEXT = /^[\x20-\x7e\xa0-\u02ff]*$/;
 /** `LABEL_BREAK` as a capture group, so a split keeps each break as it was spelled. */
 const LABEL_BREAK_KEPT = new RegExp(`(${LABEL_BREAK.source})`, "u");
 
@@ -741,7 +749,14 @@ export function ellipsize(text: string, fontSize: number, bold: boolean, maxW: n
   const rtl = RTL_LETTER.test(s);
   const ell = textWidth("…", fontSize, bold) + (rtl ? textWidth(RLM, fontSize, bold) : 0);
   let end = s.length;
+  // Every character of such text costs the same, so the walk needs no question asked of it.
+  const unit = ONE_UNIT_TEXT.test(s) ? charWidth(0x61, fontSize, bold) : -1;
   while (end > 0 && w + ell > maxW) {
+    if (unit >= 0) {
+      w -= unit;
+      end -= 1;
+      continue;
+    }
     const last = s.charCodeAt(end - 1);
     const prev = end > 1 ? s.charCodeAt(end - 2) : 0;
     // A pair comes off together — half a pair is a lone surrogate, which is
@@ -870,6 +885,8 @@ function ellipsizeLines(s: string, fontSize: number, bold: boolean, maxW: number
 export function textWidth(text: string, fontSize: number, bold = false): number {
   const s = String(text ?? "");
   const narrow = bold ? 0.58 : 0.54;
+  // The loop below, for text it can only answer one way: `(0 + length * narrow) * fontSize`, bit for bit.
+  if (s.length > 16 && ONE_UNIT_TEXT.test(s)) return s.length * narrow * fontSize;
   /**
    * THE LATIN PATH IS BYTE-IDENTICAL, deliberately.
    *
