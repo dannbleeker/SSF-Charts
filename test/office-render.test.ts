@@ -5655,7 +5655,7 @@ describe("reading the presentation's slide size", () => {
     });
 
     it("does not call any other best-effort read that answered late an error", async () => {
-      // 0d25f00 quieted the export, showSlide and dropShapeSelection, and the
+      // dbe6dd9 quieted the export, showSlide and dropShapeSelection, and the
       // CHANGELOG said a best-effort step that answers late no longer puts
       // "Host answered late" in red over an insert that worked. Rung 1 of the
       // same ladder, the Insert's two bounds reads and the deselect's park all

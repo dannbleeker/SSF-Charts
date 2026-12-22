@@ -9,8 +9,8 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug and performance hunt of 2026-12-15. Each was reproduced
-before it was touched and carries a test that fails without it;
+Fixes from the bug, performance and security hunt of 2026-12-15 to 2026-12-22. Each was
+reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
@@ -87,8 +87,9 @@ before it was touched and carries a test that fails without it;
   it no longer reads back as a stack separator. A blank row still separates.
 - A **semicircle gauge** reserves a band above its arc for its labels, so a label
   is no longer drawn on the arc or on the label beside it.
-- A **slice under 0.5%** on a pie, doughnut, gauge or breakout prints one decimal
-  ("0.3%") instead of "0%".
+- A **share that would round to 0%** prints one decimal ("0.3%") instead of "0%": pie,
+  doughnut, gauge and breakout slices, Mekko widths, funnel conversions, and any label set to
+  show a percent. A waffle does so only under a cell's worth, 1%.
 - A **scale typed into its box** while Same Scale runs is kept, as the sizes are.
 
 ### Fixed
