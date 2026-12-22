@@ -839,6 +839,12 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   sync is what the host refused, the shapes carry none, and every true "untagged" would become "unknown". A true refusal under whole
   listings still says "untagged" (`test/unnamed-insert-short-before-listing-is-unknown.test.ts`). A host whose listing is
   permanently short now says "unknown" for an unnamed Insert, never the other two.
+- **THE RULE for a delete: "it is gone" only from a listing that ANSWERED and is PROVEN WHOLE.** Anything else is "not confirmed" and is said
+  (`oldUnconfirmed`). Closed as a class in four commits (C, A, B, D of the round-47 trace). **C:** the success path of `redrawChart` read
+  a verifying listing that never answered (`verify` undefined, or its items never came back) as "none of ours listed" and added nothing
+  to `unverified`; it now does. The failure path's `stays` uses the same test (`still === undefined`). A delete is always queued on
+  this path and the listing is the baseline API of every host the add-in runs on (manifests admit hosts from 1.8), so an old host has
+  no listing to distrust: this fires only for a host that refused the read (`test/update-unanswered-verifying-listing-is-unconfirmed.test.ts`).
 
 ## Open
 

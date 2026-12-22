@@ -31,6 +31,8 @@ before it was touched and carries a test that fails without it;
 - **An Insert PowerPoint would not name no longer says "can't be reopened" over a chart that carries its settings.** When the slide's
   shape listing taken before the draw was short, an old shape it had hidden was taken for the new chart, and having no settings it
   made the pane say the chart could not be reopened. The pane now says it could not confirm, unless both listings are whole.
+- **An Update whose check of the old chart's removal never got an answer no longer looks clean.** When PowerPoint refused the listing read behind
+  the delete, the old chart could stay under the new one and nothing was said. The note now says PowerPoint did not confirm the old chart was removed.
 - A slide that is missing from a short list of the deck's slides is no longer reported as deleted.
 - Two parsers of the generated deck's XML take time in proportion to the input on malformed files (100 KB of unterminated tags took 5 s).
 - **Update, Explode and Same Scale no longer put a chart's settings on a group they find only by its name.** When PowerPoint

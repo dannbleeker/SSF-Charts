@@ -1366,8 +1366,12 @@ async function redrawChart(
     );
     // A listing that cannot be the whole slide proves nothing was removed, and counting it "none left" is the false all-clear.
     const short = listingIsShort(verify, zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId));
-    if (short) unverified.add(i);
     const left = short ? undefined : countListedIds(verify, deletedIds);
+    // "It is gone" is concluded only from a listing that ANSWERED and is not proven short. One that never answered (the load was
+    // refused, or its items never came back) reads "none of ours listed" no more than a short one does: not confirmed, and said.
+    // (A delete is always queued here, and the listing is the baseline API of every host the add-in runs on, so an Update on an
+    // old host has no listing to distrust: this is only ever a host that refused the read.)
+    if (short || left === undefined) unverified.add(i);
     if (left) notRemoved.set(i, left);
     const kept = shapesKeptOnTheSlide(short ? undefined : listedAmong(verify, listedIds), {
       fallback: it.target.partIds ?? [],
@@ -1396,11 +1400,11 @@ async function redrawChart(
     // single-chart path never noticed because it only ever has failure #1.
     const found = deleted ? await identifyDrawDebris(it.target.slideId, before, drawn) : undefined;
     const short = deleted && listingIsShort(verify, zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId));
-    const stays = deleted
-      ? (oldShapesThatStay(chart, deletedNow) ?? (short ? LEFT_BEHIND_UNKNOWN : undefined))
-      : undefined;
     // The old chart's shapes the host did not take off: the delete's sync has answered the listing queued behind it.
     const still = deleted && !short ? countListedIds(verify, deletedNow) : undefined;
+    const stays = deleted
+      ? (oldShapesThatStay(chart, deletedNow) ?? (still === undefined ? LEFT_BEHIND_UNKNOWN : undefined))
+      : undefined;
     // Not read at all (short, or the listing never answered) is NOT "none left": whether the delete took is unknown.
     const failure = wreck(
       err,
