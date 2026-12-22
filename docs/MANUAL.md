@@ -712,6 +712,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   spoke as nested filled bands (part-to-whole across dimensions).
 - **Variable-radius pie** (`pie.variableRadius`, or a `Radius` datasheet row):
   slice angle encodes the first series while radius encodes a second metric.
+  The labels hang from the outer edge of the largest slice, with a leader line
+  back to each slice, so a small slice's name is never printed over a larger one.
 - **Cell-size heatmap** (`heatmap.sizeEncode`): each cell's area encodes the
   value's magnitude (colour still encodes the signed value) — the corrplot view
   for correlation / signed matrices.
