@@ -11,6 +11,8 @@ export const key = (r: number, c: number) => `${r},${c}`;
 
 export const sheet = {
   cells: new Map<string, unknown>(),
+  /** Number format codes by cell, for the cells that are not "General" (a date, say). */
+  formats: new Map<string, string>(),
   hiddenRows: new Set<number>(),
   hiddenCols: new Set<number>(),
   selection: { r0: 0, c0: 0, rows: 1, cols: 1 },
@@ -18,6 +20,7 @@ export const sheet = {
   served: 0,
   reset() {
     this.cells = new Map();
+    this.formats = new Map();
     this.hiddenRows = new Set();
     this.hiddenCols = new Set();
   },
@@ -82,7 +85,14 @@ class FakeRange {
     return this.grid((v) => v);
   }
   get numberFormat() {
-    return this.grid(() => "General");
+    const out = this.grid(() => "General");
+    if (out)
+      for (const [k, code] of sheet.formats) {
+        const [r, c] = k.split(",").map(Number);
+        const [y, x] = [r - this.r0, c - this.c0];
+        if (y >= 0 && y < this.rowCount && x >= 0 && x < this.columnCount) out[y][x] = code;
+      }
+    return out;
   }
   get text() {
     return this.grid((v) => String(v));

@@ -1451,6 +1451,12 @@ numbers Excel stores:
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate
   ExcelApi 1.2 cannot report them; the note says so and every row is kept.)
+- **A selection with no header row** — only data rows (Nord 1 2 / Syd 3 4), or only numbers — is still read
+  with its first row as the labels and its first column as the series names. When every cell of that first row
+  past the corner is a number a header would not hold, the note says so and names the row that was used
+  (*The selection has no header row: its first row (Nord, 1, 2) was used as the category labels …*). Years
+  such as 2023 and dates are headers and get no such word, nor does any selection whose first row holds text.
+  Transposed, the same is said of the first column.
 - **A selection with nothing to chart** — one cell, blank cells, a header row with
   no numbers under it — says so (*There is nothing to chart in …*) and leaves the
   JSON box empty, as does any other failure: the box never holds the previous
