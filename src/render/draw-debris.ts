@@ -23,6 +23,7 @@
  * shape is counted `unidentified` and left: "up to N shapes from the failed draw remain".
  */
 import { trace } from "../core/trace";
+import { noteListingWhole } from "./listing-whole";
 import { isEngineName } from "./part-evidence";
 import { boundedSync } from "./host-deadline";
 import { ppRun } from "./host-run";
@@ -291,6 +292,8 @@ export async function slideShapeIds(
 ): Promise<Set<string> | undefined> {
   const shapes = queueSlideShapeIds(getSlide);
   if (!shapes) return undefined;
+  // The slide's count rides the same sync (no sync is added), so the listing can be told whole or short: see `listingWasWhole`.
+  const count = queueSlideShapeCount(getSlide);
   try {
     // BOUNDED, like every sync of a draw: this one precedes the first batch, and a host that never
     // answers must not hang the pane here with nothing to say. A silence is not an answer about the
@@ -301,7 +304,11 @@ export async function slideShapeIds(
     // debris will be reported as unidentified, which is the honest answer.
     return undefined;
   }
-  return readSlideShapeIds(shapes);
+  const ids = readSlideShapeIds(shapes);
+  if (ids) {
+    noteListingWhole(ids, shapeCountOf(count));
+  }
+  return ids;
 }
 
 /** What the slide's listing says of a shape that was not there before the draw. */

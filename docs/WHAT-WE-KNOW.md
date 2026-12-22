@@ -828,6 +828,17 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   `test/update-left-is-carried-whole.test.ts` runs every field through every layer and fails when one is added and not carried.
   Left as it was: Insert's note (`insertOutcome`) and the batch clause say the first of the fields Insert can set, by priority, one
   cause per note; a chart with `partsUnlisted` and `looseShapes` says the first.
+- **"Untagged" is said only of shapes proven to be this draw's, all of them seen.** `newShapesCarryConfig` (`unnamed-insert.ts`) diffed the
+  slide's listing before the draw against the one after and took both to be whole. A listing that was short BEFORE the draw makes
+  every shape it hid look gained: an old user shape has no config, so the verdict was "untagged" ("can't be reopened") over a chart
+  that carried its config, and an old CHART among the hidden shapes would have answered "carries the config" for a chart the host
+  never tagged. Every listing `slideShapeIds` takes now queues the slide's shape count in its own sync (no sync is added; `listing-whole.ts`
+  records whether the two matched) and the verdict is a clear "tagged" or "untagged" only when the BEFORE listing was proven whole;
+  "untagged" also needs the AFTER listing not proven short (a count that never answered does not block it). Otherwise it is
+  "unknown" ("could not confirm"). Requiring this draw's own tag or nonce on the shape was not used: when the tag
+  sync is what the host refused, the shapes carry none, and every true "untagged" would become "unknown". A true refusal under whole
+  listings still says "untagged" (`test/unnamed-insert-short-before-listing-is-unknown.test.ts`). A host whose listing is
+  permanently short now says "unknown" for an unnamed Insert, never the other two.
 
 ## Open
 

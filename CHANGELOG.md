@@ -28,6 +28,9 @@ before it was touched and carries a test that fails without it;
 - **Explode no longer reports a clean success over a picture whose delete could not be verified.** Its note was built from a hand-picked
   list of five of the fields an update answers with and left out "PowerPoint did not confirm the old chart was removed". Every layer now
   takes the whole answer from one shared type, so a field added later cannot be dropped by one of them.
+- **An Insert PowerPoint would not name no longer says "can't be reopened" over a chart that carries its settings.** When the slide's
+  shape listing taken before the draw was short, an old shape it had hidden was taken for the new chart, and having no settings it
+  made the pane say the chart could not be reopened. The pane now says it could not confirm, unless both listings are whole.
 - A slide that is missing from a short list of the deck's slides is no longer reported as deleted.
 - Two parsers of the generated deck's XML take time in proportion to the input on malformed files (100 KB of unterminated tags took 5 s).
 - **Update, Explode and Same Scale no longer put a chart's settings on a group they find only by its name.** When PowerPoint
