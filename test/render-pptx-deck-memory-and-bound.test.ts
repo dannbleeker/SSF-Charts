@@ -167,7 +167,9 @@ describe("the showcase deck is the one it was", () => {
     expect(Object.keys(made.files).sort()).toEqual(Object.keys(kept.files).sort());
     const differing: string[] = [];
     for (const name of Object.keys(kept.files)) {
-      if (kept.files[name].dir) continue;
+      // A picture is drawn with the machine's own fonts, so its bytes are not the same everywhere (CI's showcase check
+      // leaves them out for the same reason); that it is there was asked above.
+      if (kept.files[name].dir || name.startsWith("ppt/media/")) continue;
       const a = await made.file(name)!.async("uint8array");
       const b = await kept.file(name)!.async("uint8array");
       if (Buffer.compare(Buffer.from(a), Buffer.from(b)) !== 0) differing.push(name);
