@@ -1,10 +1,11 @@
-import type { Rect } from "../core/placement";
+import { clampDim, DEFAULT_SIZE } from "../core/chart";
+import { placeChart, type Rect } from "../core/placement";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import type { ChartConfig } from "../core/types";
-import { dropShapeSelection, readInsertSelection, readSelectedSlideId } from "../render/powerpoint";
+import { dropShapeSelection, readInsertSelection, readSelectedSlideId, slideSize } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { buildPaneScene } from "./guarded-build";
-import { placeOnCurrentSlide, type Placed } from "./slide-placement";
+import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
 /**
  * Where a new chart goes, at what size, and the scene built for that size: the front half of an Insert, worked out
@@ -76,3 +77,25 @@ export async function replanIfMoved(shown: string | null, base: ChartConfig): Pr
 
 /** A selected slide's id up to its `#suffix`, which a host may attach to one read and not the other. */
 const sameSlide = (a: string, b: string): boolean => a.split("#")[0] === b.split("#")[0];
+
+/**
+ * The plan for a slide of its own: nothing on it, so the chart takes the origin at the size it was asked for, with
+ * nothing to say about neighbours.
+ *
+ * The plan made on the crowded slide is no use there. It had the chart scaled into that slide's free corner and
+ * `moved: "beside"`, so a chart on its new blank slide came out shrunk and the note said "Placed beside the last chart
+ * and scaled to fit". Worked out for the empty slide the answer is the ordinary one: full size, at the origin.
+ */
+export async function planOnOwnSlide(
+  base: ChartConfig,
+  was: ChartConfig,
+): Promise<InsertPlan & { pic?: ReplannedInsert["pic"] }> {
+  const size = { width: clampDim(base.width, DEFAULT_SIZE.width), height: clampDim(base.height, DEFAULT_SIZE.height) };
+  const at = placeChart([], size, INSERT_ORIGIN, INSERT_ORIGIN, await slideSize());
+  const cfg = { ...base, width: at.width, height: at.height };
+  const scene = buildPaneScene(cfg);
+  const plan = { cfg, at, occupied: [], scene, sceneShapes: estimateOfficeShapes(scene) };
+  // A picture made at the crowded slide's size is made again only when this slide's size is not that.
+  if (cfg.width === was.width && cfg.height === was.height) return plan;
+  return { ...plan, pic: await chartPicture(cfg, scene) };
+}

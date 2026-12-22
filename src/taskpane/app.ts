@@ -52,7 +52,7 @@ import { doLoadSelection } from "./selection-load";
 import { hostWorkFinished, hostWorkStarted, watchSelection } from "./selection-watch";
 import { wireDatasheet } from "./sheet-history";
 import { dismissOffer, offerNativeInsteadOfPicture, offerOwnSlide } from "./slow-insert-offers";
-import { planInsert, replanIfMoved, slideShowing } from "./insert-plan";
+import { planInsert, planOnOwnSlide, replanIfMoved, slideShowing } from "./insert-plan";
 import type { Placed } from "./slide-placement";
 import { doSameScale, sameScaleNote } from "./same-scale";
 import { appendToNote, note, noteUntilEdit, onStopRequested, whileUserDecides } from "./status";
@@ -307,7 +307,9 @@ async function runInsert(asNew: boolean, updating = false) {
     (await asked(await slideShowing(), offerNativeInsteadOfPicture(sceneShapes))) === "own-slide"
   ) {
     note("Building a slide for it…", "busy");
-    const landed = await chartOnItsOwnSlideAsFile(scene, cfg);
+    // Sized for the empty slide it goes on, not for the crowded one it was asked about (`planOnOwnSlide`).
+    const own = await planOnOwnSlide(base, cfg);
+    const landed = await chartOnItsOwnSlideAsFile(own.scene, own.cfg);
     if (landed === 1) {
       dropTarget(began);
       note("Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.", "ok");
@@ -353,6 +355,12 @@ async function runInsert(asNew: boolean, updating = false) {
       // Losing the offer is a nuisance; losing the chart is not acceptable.
       ownSlideId = (await addSlideForChart()) ?? undefined;
       if (!ownSlideId) setbacks.push(t("Could not add a slide — inserting here instead."));
+      else {
+        // The chart is drawn on a blank slide: place, size and note are that slide's (`planOnOwnSlide`).
+        const own = await planOnOwnSlide(base, cfg);
+        ({ cfg, at, scene, sceneShapes } = own);
+        if (own.pic) pic = own.pic;
+      }
     }
   }
   // PLACEMENT IS RECOMPUTED FOR AN EMPTY SLIDE. `at` was cascaded around the

@@ -202,6 +202,22 @@ describe("answering the slow-insert question after moving to another slide", () 
     expect(overlap, "the new chart was drawn over the one already on slide 2").toBe(false);
   }, 90000);
 
+  it("'On a slide of its own' with no move: full size at the origin, and no note about neighbours that are not there", async () => {
+    // Slide 1 is crowded enough that the chart was planned into its free corner, scaled and \"beside\" something.
+    const deck = [crowded("s1")];
+    await questionOpen(deck);
+    await answer("slow-offer-own");
+    expect(deck.length).toBe(2);
+    expect(live(deck[0])).toBe(80);
+    const b = boxOf(deck[1]);
+    expect(b.left).toBe(60);
+    expect(b.top).toBe(90);
+    expect(b.right - b.left, "scaled down on a slide with room").toBeGreaterThanOrEqual(470);
+    expect(b.bottom - b.top).toBeGreaterThanOrEqual(290);
+    expect(note()).not.toMatch(/beside the last chart|scaled to fit/i);
+    expect(note()).toBe("Done.");
+  }, 60000);
+
   it("control: the user stays on the slide they pressed on, and the chart goes into that slide's free corner", async () => {
     const deck = [crowded("s1"), makeSlide("s2")];
     await questionOpen(deck);
