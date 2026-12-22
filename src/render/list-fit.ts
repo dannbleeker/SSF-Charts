@@ -25,6 +25,7 @@
  */
 import type { SceneNode } from "../core/scene";
 import type { ChartConfig } from "../core/types";
+import { maxOf, minOf } from "../core/agg";
 import { trace } from "../core/trace";
 import { configTagValue } from "./chart-tags";
 import { isLive, loadedValue } from "./office-proxy-read";
@@ -92,7 +93,7 @@ function listOffItsAnchor(
     off.dx.push(dx);
     off.dy.push(dy);
   }
-  const spread = (v: number[]) => Math.max(...v) - Math.min(...v);
+  const spread = (v: number[]) => maxOf(v) - minOf(v);
   return (
     proof >= MIN_PROOF &&
     seen >= MIN_SAMPLES &&
