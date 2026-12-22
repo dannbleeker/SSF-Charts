@@ -8,14 +8,15 @@ import { seriesColor } from "../style";
 import { layoutGauge } from "./pie-gauge";
 import {
   breakoutLabelSizes,
+  clampToFrame,
   clearDrawnLabels,
   isRightHalf,
   leaderNode,
-  neighbourBudget,
   ringAnchors,
   sliceLabeller,
   type RingLabel,
 } from "./pie-labels";
+import { placeOutsideLabels, type LabelPlan } from "./pie-spread";
 import { maxOf, pushAll } from "../agg";
 
 /** One drawn slice: its value and the category it is (or "other", the collapsed breakout). */
@@ -238,10 +239,13 @@ function insideLabelFs(m: PieModel, sliceText: SliceText, r: number, fs: number,
  *
  * So: SHRINK, THEN DROP — the order this file already takes for the whole
  * ring, for inside labels, and that the funnel's rows and the butterfly's
- * names take before it (`neighbourBudget`). Nothing moves, so nothing can end up
- * beside the wrong slice; the smallest slices lose their labels first, because
- * their angular gaps are smallest, and those are the labels worth least. The
- * wedges are all still drawn, so no data leaves the chart.
+ * names take before it (`neighbourBudget`) — and the smallest slices lose their
+ * labels first: a dropped label is put back, largest share first, where the
+ * labels that stand leave it room (`placeOutsideLabels`). Where a SMALL slice
+ * has none on its own height, its label may hang a little way along its side,
+ * keeping its order and with its leader running to it, so a wedge is not left
+ * without a name; nothing passes a neighbour, so nothing ends up beside the
+ * wrong slice. The wedges are all still drawn, so no data leaves the chart.
  *
  * AN ESTIMATE, judged from the full radius round the un-moved centre — which
  * is where every label is drawn unless its slice is exploded or the pie has a
@@ -249,8 +253,9 @@ function insideLabelFs(m: PieModel, sliceText: SliceText, r: number, fs: number,
  * drawn, by `clearDrawnLabels` at the end of the layout; the budget is left as
  * it is so that a chart it already got right does not move.
  */
-function outsideLabelBudget(m: PieModel, f: PieFrame): (number | null)[] {
-  if (!f.outerLabelsFit) return m.slices.map(() => null);
+function outsideLabelBudget(m: PieModel, f: PieFrame): LabelPlan {
+  if (!f.outerLabelsFit) return { size: m.slices.map(() => null), dy: m.slices.map(() => 0) };
+  const radius = f.r + f.outerFs * 0.8;
   const anchors = ringAnchors(
     m.slices.map((s) => s.v),
     m.denom,
@@ -258,10 +263,14 @@ function outsideLabelBudget(m: PieModel, f: PieFrame): (number | null)[] {
     startAngle(m),
     f.cx,
     f.cy,
-    f.r + f.outerFs * 0.8,
+    radius,
   );
-  return neighbourBudget(anchors, f.outerFs, 1.25);
+  const outside = m.slices.map((sl) => !sliceInside(m, (sl.v / m.denom) * 360));
+  return placeOutsideLabels(anchors, f.outerFs, 1.25, f.cy - radius, f.cy + radius, outside);
 }
+
+/** Whether a slice of `span` degrees carries its label inside it: a wide slice of a plain pie. */
+const sliceInside = (m: PieModel, span: number): boolean => span >= 30 && !m.doughnut && !m.radius;
 
 /** What the slice loop shares across slices. */
 interface SliceCtx {
@@ -293,6 +302,36 @@ interface DrawnSlice {
   inside: boolean;
   /** The outside label's neighbour budget, or null when it is dropped. */
   budget: number | null;
+  /** How far the outside label hangs from its slice's own height, to make room for a neighbour's. */
+  dy: number;
+}
+
+/**
+ * Where an outside label hangs: on the circle round the slice's centre that every
+ * outside label stands on, `dy` from the height its own slice puts it at. A label
+ * moved along that circle stays clear of the ring wherever it lands, which one
+ * moved straight up or down does not near the top and the foot of the pie.
+ */
+function outsideLabelAt(s: DrawnSlice, radius: number): { x: number; y: number } {
+  const p = polar(s.ecx, s.ecy, radius, s.mid);
+  if (!s.dy) return p;
+  const y = Math.min(Math.max(p.y + s.dy, s.ecy - radius), s.ecy + radius);
+  const dx = Math.sqrt(Math.max(0, radius * radius - (y - s.ecy) ** 2));
+  return { x: s.ecx + (isRightHalf(s.mid) ? dx : -dx), y };
+}
+
+/**
+ * The line from the arc to an outside label: radial to where the label hangs when it is on its slice's own
+ * height, and when the label was moved along its side to clear a neighbour, from the arc to the label itself.
+ */
+function sliceLeader(ctx: SliceCtx, s: DrawnSlice, p: { x: number; y: number }, name: string): SceneNode {
+  const { cfg, style, frame } = ctx;
+  const { outerFs } = frame;
+  if (!s.dy) return leaderNode(cfg, style, s.ecx, s.ecy, s.rr + 1, s.rr + outerFs * 0.65, s.mid, name);
+  const a = clampToFrame(polar(s.ecx, s.ecy, s.rr + 1, s.mid), cfg);
+  // Ends beside the label's near edge, short of it by the 0.15 of a font the radial leader leaves.
+  const b = clampToFrame({ x: p.x + (isRightHalf(s.mid) ? -1 : 1) * outerFs * 0.15, y: p.y }, cfg);
+  return { kind: "line", x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: style.mutedText, strokeWidth: 0.75, name };
 }
 
 /**
@@ -319,10 +358,10 @@ interface DrawnSlice {
 function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   const { cfg, style, frame, nodes } = ctx;
   const { outerFs } = frame;
-  const { v, c, mid, span, ecx, ecy, rr, fill, inside } = s;
+  const { v, c, mid, span, rr, fill, inside } = s;
   const other = c === "other";
   const label = ctx.sliceText(v, c);
-  const p = polar(ecx, ecy, inside ? rr * 0.62 : rr + outerFs * 0.8, mid);
+  const p = outsideLabelAt(s, inside ? rr * 0.62 : rr + outerFs * 0.8);
   const rightHalf = isRightHalf(mid);
   let lf = inside ? ctx.insideFs : (s.budget ?? outerFs);
   let room = inside ? insideChord(frame.r, span) : Math.max(style.fontSize, (rightHalf ? cfg.width - p.x : p.x) - 4);
@@ -345,10 +384,7 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   // all, and the leader that would point at it goes with it.
   if (!shown) return;
   // Leader line from the arc edge toward the label, both ends held inside the chart.
-  if (!inside)
-    nodes.push(
-      leaderNode(cfg, style, ecx, ecy, rr + 1, rr + outerFs * 0.65, mid, other ? "leader-other" : `leader-${c}`),
-    );
+  if (!inside) nodes.push(sliceLeader(ctx, s, p, other ? "leader-other" : `leader-${c}`));
   const node: TextNode = {
     kind: "text",
     x: inside ? p.x - w / 2 : rightHalf ? p.x : p.x - w,
@@ -374,7 +410,7 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
 function sliceNodes(ctx: SliceCtx): number {
   const { cfg, style, decor, model, frame, nodes } = ctx;
   const { cx, cy, r, holeR, outerLabelsFit } = frame;
-  const { slices, denom, doughnut, radius } = model;
+  const { slices, denom, radius } = model;
   const outsideFs = outsideLabelBudget(model, frame);
   let angle = startAngle(model);
   let otherStart = 0;
@@ -406,13 +442,25 @@ function sliceNodes(ctx: SliceCtx): number {
       strokeWidth: 1,
       name: other ? "slice-other" : `slice-${c}`,
     });
-    const inside = span >= 30 && !doughnut && !radius;
+    const inside = sliceInside(model, span);
     // An outside label now needs room from its NEIGHBOUR as well as from the
     // ring — `outsideFs` is null when even the 5pt floor will not fit between
     // this label and the one next to it on the same side.
-    const budget = outsideFs[sliceIndex];
+    const budget = outsideFs.size[sliceIndex];
     if (decor.segmentLabels && (inside || (outerLabelsFit && budget !== null)))
-      sliceLabel(ctx, { v, c, mid: angle + span / 2, span, ecx, ecy, rr, fill, inside, budget });
+      sliceLabel(ctx, {
+        v,
+        c,
+        mid: angle + span / 2,
+        span,
+        ecx,
+        ecy,
+        rr,
+        fill,
+        inside,
+        budget,
+        dy: outsideFs.dy[sliceIndex],
+      });
     angle += span;
   });
   return otherStart;

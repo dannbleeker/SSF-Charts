@@ -59,13 +59,21 @@ describe("a pie with more labels than ring", () => {
     expect(overlappingPairs(labels), "outside labels are colliding again").toBe(0);
   });
 
-  it("drops the ones that cannot fit rather than shrinking past legibility", () => {
-    // The mechanism has to actually engage — a rule that kept all 24 and simply
-    // made them tiny would pass the overlap check and fail the reader. Measured:
-    // 21 of 24 survive at this size, and the three lost are the narrowest
-    // slices, whose labels are worth least.
+  it("shrinks the crowded ones to the floor rather than past it, and names every wedge it can", () => {
+    // The mechanism has to actually engage — a rule that kept all 24 at full size
+    // would pass the floor check below and fail the reader. It did, as
+    // drop-the-smallest: 21 of 24 survived and the three lost were the narrowest
+    // slices. Since `pie-label-largest-first.test.ts` a dropped label is put
+    // back, shrunk to the gap its neighbours leave it, and slid a little along
+    // its side with its leader when it has to be: an unnamed wedge is worse than
+    // a small label. So the rule now is that the crowd is SHRUNK, not that it
+    // is thinned — and what it may not do is go under the floor or touch.
     const labels = labelsOf(pie(24));
-    expect(labels.length, "nothing was dropped, so nothing was crowded out").toBeLessThan(24);
+    const full = Math.max(...labels.map((l) => l.fontSize));
+    expect(
+      labels.filter((l) => l.fontSize < full - 0.01).length,
+      "nothing was shrunk, so nothing was crowded",
+    ).toBeGreaterThan(0);
     expect(labels.length, "too much was dropped to still be a labelled chart").toBeGreaterThan(12);
     // Nothing below the 5pt floor this file already uses for the whole ring.
     for (const l of labels) expect(l.fontSize, `${l.text} is below the legibility floor`).toBeGreaterThanOrEqual(5);

@@ -381,7 +381,7 @@ export function ringAnchors(
  * separate touching by the difference.
  */
 export function neighbourBudget(anchors: LabelAnchor[], base: number, boxRatio: number): (number | null)[] {
-  return anchors.map((me, i) => {
+  const budget = anchors.map((me, i) => {
     if (me.span <= 0) return null;
     let gap = Infinity;
     for (let j = 0; j < anchors.length; j++) {
@@ -392,6 +392,46 @@ export function neighbourBudget(anchors: LabelAnchor[], base: number, boxRatio: 
     const size = gap === Infinity ? base : Math.min(base, gap / boxRatio);
     return size >= MIN_LABEL_FS ? size : null;
   });
+  return restoreLargest(anchors, budget, boxRatio, base);
+}
+
+/**
+ * THE LARGEST SHARE KEEPS ITS NAME. The per-label rule above judges each label
+ * against its nearest neighbour whatever that neighbour is, so a colliding pair
+ * both fall under the floor and BOTH go: 3% and 2% side by side lost their names
+ * and left two wedges nobody could read, and a 0.05% sliver took the 1% label
+ * beside it. "The smallest slices lose their labels first" was the intent and
+ * never ran.
+ *
+ * Here the dropped labels are taken again from the largest share down. One comes
+ * back, sized to the gap to the nearest label that stands, when that is still
+ * the floor or more; otherwise it stays dropped, because it collides with a
+ * label that is kept. The labels the first pass kept keep their size, so a chart
+ * that lost nothing is untouched. Nothing moves (see `outsideLabelBudget`).
+ */
+function restoreLargest(
+  anchors: LabelAnchor[],
+  budget: (number | null)[],
+  boxRatio: number,
+  base: number,
+): (number | null)[] {
+  const out = budget.slice();
+  const order = anchors
+    .map((_, i) => i)
+    .filter((i) => out[i] === null && anchors[i].span > 0)
+    .sort((a, b) => anchors[b].span - anchors[a].span || a - b);
+  for (const i of order) {
+    // The first pass's own rule, over the labels that stand: no bigger than the
+    // gap to the nearest of them allows. The ones that stand were sized to fit
+    // the gap to every label there is, this one included, so each clears it.
+    let size = base;
+    anchors.forEach((o, j) => {
+      if (j === i || out[j] === null || o.right !== anchors[i].right) return;
+      size = Math.min(size, Math.abs(o.y - anchors[i].y) / boxRatio);
+    });
+    if (size >= MIN_LABEL_FS) out[i] = size;
+  }
+  return out;
 }
 
 /**
