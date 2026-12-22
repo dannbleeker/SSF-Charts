@@ -35,7 +35,7 @@ function pieSample(): Sample {
  * Each kind's starter datasheet. A builder per kind, not a shared object: the
  * caller owns what it gets back and edits it freely.
  */
-const SAMPLES: Partial<Record<ChartKind, () => Sample>> = {
+const STARTERS: Partial<Record<ChartKind, () => Sample>> = {
   waterfall: () => ({
     title: "EBITDA bridge",
     data: {
@@ -281,9 +281,12 @@ function stackedSample(): Sample {
   };
 }
 
+/** The starters by kind. A `Map`, because a kind can come from a link or a file, and an object would also answer `"constructor"`. */
+const SAMPLES = new Map<string, () => Sample>(Object.entries(STARTERS));
+
 /** Starter data per chart type, mirroring think-cell's insert defaults. */
 export function sampleConfig(kind: ChartKind): ChartConfig {
-  const make = Object.prototype.hasOwnProperty.call(SAMPLES, kind) ? SAMPLES[kind] : undefined;
+  const make = SAMPLES.get(kind);
   if (typeof make !== "function") return { kind: "stacked", ...DEFAULT_SIZE, ...stackedSample() };
   return { kind, ...DEFAULT_SIZE, ...make() };
 }
