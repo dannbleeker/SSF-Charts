@@ -106,4 +106,23 @@ describe("a second Insert on a slide that holds a chart", () => {
     expect($("host-note").className, "ended busy").not.toMatch(/busy/);
     expect(live(slide), "the first slide's chart was disturbed").toBe(before);
   }, 30000);
+
+  it("Stop while the offer is open closes it, inserts nothing and says Stopped", async () => {
+    const slide = await paneWithAChart();
+    const before = live(slide);
+    $("insert").click();
+    await sleep(400);
+    expect($("slow-offer").hidden, "the question is not showing").toBe(false);
+    $("status-stop").click();
+    for (let i = 0; i < 100 && ($("insert") as HTMLButtonElement).disabled; i++) await sleep(50);
+    expect($("slow-offer").hidden, "Stop left the offer open").toBe(true);
+    expect($("host-note").textContent, "the note does not say Stopped").toMatch(/^Stopped/);
+    expect($("host-note").textContent).not.toMatch(/Failed/);
+    expect(($("insert") as HTMLButtonElement).disabled, "Insert is still locked").toBe(false);
+    // A click on a button of the closed offer must not bring the chart back.
+    $("slow-offer-here").click();
+    await sleep(300);
+    expect(live(slide), "the stopped insert drew a chart").toBe(before);
+    expect($("host-note").textContent).toMatch(/^Stopped/);
+  }, 30000);
 });

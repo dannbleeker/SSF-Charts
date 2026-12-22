@@ -123,6 +123,9 @@ reproduced before it was touched and carries a test that fails without it;
   the chart, in its slice's order and at most two label heights from it, with its leader line running to it, and a dropped label comes back
   shrunk to what its neighbours leave it (never under the 5pt minimum). A pie whose labels already cleared each other is unchanged. The gauge, whose
   labels do not move, keeps the larger of a colliding pair. A 24-slice pie now names all 24 wedges, the crowded ones small, where it used to drop three.
+- **Stop closes the slow-insert offer.** Pressing Stop while an Insert waited on "a slide of its own?" left the question open with live buttons, and
+  an answer clicked afterwards inserted the chart that had been cancelled. Stop now takes the question down, nothing is inserted, and the note says
+  "Stopped" (not "Failed").
 - **A pie label that was moved to make room no longer has its leader line through its own text, and labels squeezed together read as one size.**
   The first version drew the leader of a moved label to the near end of the text at the label's own height, so for a name above its wedge (near
   12 o'clock) the line ran back through the "%"; and each label in a crowd took the size its own gap allowed, so "Category 2 2%" stood at full size

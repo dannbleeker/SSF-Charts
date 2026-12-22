@@ -1364,7 +1364,7 @@ Inserting a whole demo deck, or applying **Same scale** across many charts, can
 run for minutes on the web; Stop is the way out.
 
 An Insert onto a slide that already holds a crowded chart stops to ask whether to use a slide of its own, and waits for your answer in the box under the
-progress bar for as long as it takes: the strip reads *Waiting for your choice below.* and the silence count stays at zero until you answer.
+progress bar for as long as it takes: the strip reads *Waiting for your choice below.* and the silence count stays at zero until you answer. **Stop** closes that question, inserts nothing and says *Stopped*; the question's buttons then do nothing.
 
 It stops at the next safe point rather than instantly. PowerPoint cannot abort
 a round trip already in flight, so the batch being drawn finishes first — the

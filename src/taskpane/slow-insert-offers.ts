@@ -9,6 +9,20 @@ import { t } from "./i18n";
 
 // --- UI wiring ------------------------------------------------------------
 
+/** Takes down the offer that is open, without answering it; `null` when none is. */
+let closeOpenOffer: (() => void) | null = null;
+
+/**
+ * Close the offer that is open WITHOUT answering it: the box goes, its buttons
+ * are let go of, and the promise it returned is left unresolved for the caller
+ * that stopped waiting for it (Stop, see `askUser` in `app.ts`). A promise
+ * nobody awaits costs nothing; a box left up over a stopped insert, with buttons
+ * that would insert the chart after all, is the defect this is for.
+ */
+export function dismissOffer(): void {
+  closeOpenOffer?.();
+}
+
 /**
  * Ask whether to put this chart on its own slide, and wait for the answer.
  *
@@ -51,13 +65,18 @@ export function offerOwnSlide(
   // because the curve behind them fails out of sample. See BACKLOG item 20.
   text.textContent = offerSentence(present);
   return new Promise((resolve) => {
-    const done = (choice: "own-slide" | "here" | "picture") => () => {
+    const release = () => {
       own.removeEventListener("click", onOwn);
       here.removeEventListener("click", onHere);
       picture.removeEventListener("click", onPicture);
       box.hidden = true;
+      closeOpenOffer = null;
+    };
+    const done = (choice: "own-slide" | "here" | "picture") => () => {
+      release();
       resolve(choice);
     };
+    closeOpenOffer = release;
     const onOwn = done("own-slide");
     const onHere = done("here");
     const onPicture = done("picture");
@@ -115,13 +134,18 @@ export function offerNativeInsteadOfPicture(shapes: number): Promise<"own-slide"
     { shapes },
   );
   return new Promise((resolve) => {
-    const done = (choice: "own-slide" | "picture") => () => {
+    const release = () => {
       own.removeEventListener("click", onOwn);
       picture.removeEventListener("click", onPicture);
       here.hidden = false;
       box.hidden = true;
+      closeOpenOffer = null;
+    };
+    const done = (choice: "own-slide" | "picture") => () => {
+      release();
       resolve(choice);
     };
+    closeOpenOffer = release;
     const onOwn = done("own-slide");
     const onPicture = done("picture");
     own.addEventListener("click", onOwn);

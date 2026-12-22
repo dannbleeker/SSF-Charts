@@ -277,416 +277,430 @@ const host = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("../src/render/powerpoint", () => ({
-  // FLIPPABLE, to reproduce the ordering the real host has. app.ts asks this at
-  // MODULE SCOPE, long before `Office.context` exists, and asked it only once.
-  isPowerPointHost: () => hostReadiness.answer(),
-  // The round-start line evaluates this as an argument, so a mock without it
-  // throws and the line vanishes — which is how eight tests in this file went
-  // red at once when it was added. Kept minimal on purpose: the pane must not
-  // depend on any field of it.
-  roundEnvironment: () => ({ requirementSets: [] }),
-  // Same reason: the battery stamps every scenario with the host-friction
-  // delta, so it is on the round's critical path now. (`deckSlideIds` is
-  // already mocked further down, with the round's own growth modelled.)
-  // FOUR NAMES HERE, EIGHT IN THE REAL THING. This listed the counters that
-  // existed when it was written, so a caller reading any of the four added
-  // since got `undefined` from the double and a number from production — a
-  // fake that cannot fail, which this repo has been bitten by before.
-  //
-  // A `vi.mock` factory is hoisted and cannot read the real module, so the list
-  // stays literal. `the pane's friction double carries every counter` below
-  // compares it against `vi.importActual` and goes red the day a ninth is added.
-  hostFrictionCounts: () => ({
-    errors: 0,
-    idRefusals: 0,
-    generalExceptions: 0,
-    emptyReReads: 0,
-    shortReReads: 0,
-    unmatchedReReads: 0,
-    reReadsRepaired: 0,
-  }),
-  canInsertPicture: vi.fn(() => host.canPicture),
-  getSelectionBounds: vi.fn(async () => host.selectionBounds),
-  readInsertSelection: vi.fn(async () => ({ bounds: host.selectionBounds, empty: host.selectionEmpty })),
-  dropShapeSelection: vi.fn(async () => {
-    host.selectionDropped.push(host.calls.insertScene.length);
-    return true;
-  }),
-  // The self-test runs its probes through this so a deliberately timed call is not held back by the view-settle wait; the mock
-  // runs the callback and nothing else, because no host call here waits on a view move.
-  withoutViewSettle: <T>(fn: () => T): T => fn(),
-  getSlideShapeBounds: vi.fn(async () => host.slideShapes),
-  addSlideForChart: vi.fn(async () => {
-    host.addSlideCalls++;
-    return host.addSlideResult;
-  }),
-  insertSceneIntoSlide: vi.fn(
-    async (
-      scene: { nodes: unknown[] },
-      opts: { tagData?: string; left?: number; top?: number },
-      onPhase?: (phase: string, detail?: string) => void,
-    ) => {
-      // Report phases the way the real renderer does. The mock used to ignore
-      // `onPhase` entirely, and that silence is what hid a live bug for good:
-      // with no phase notes the pane's note stayed exactly "Working…", which is
-      // the one string the old `guard` recognised as "nothing was said", so
-      // every test saw the "Done." a real PowerPoint never printed.
-      onPhase?.("context");
-      onPhase?.("queue", `${scene.nodes.length} nodes`);
-      onPhase?.("commit", `${scene.nodes.length} of ${scene.nodes.length} shapes`);
-      onPhase?.("group");
-      if (host.gate) await host.gate;
-      if (host.failInsertOnce) {
-        host.failInsertOnce = false;
-        throw new Error("host refused the insert");
-      }
-      host.calls.insertScene.push(opts);
-      // The sibling of `updateGate`, for holding an INSERT open. Needed to show
-      // two guarded actions overlapping in either order: the update path had a
-      // gate and the insert path did not, so a test could hold the outer action
-      // but never the nested one.
-      if (host.insertGate) await host.insertGate;
-      // The last thing a successful insert ever says — and it is still "busy".
-      onPhase?.("done");
-      return host.insertResult;
+vi.mock("../src/render/powerpoint", () => {
+  const stopWaiters = new Set<() => void>();
+  return {
+    // FLIPPABLE, to reproduce the ordering the real host has. app.ts asks this at
+    // MODULE SCOPE, long before `Office.context` exists, and asked it only once.
+    isPowerPointHost: () => hostReadiness.answer(),
+    // The round-start line evaluates this as an argument, so a mock without it
+    // throws and the line vanishes — which is how eight tests in this file went
+    // red at once when it was added. Kept minimal on purpose: the pane must not
+    // depend on any field of it.
+    roundEnvironment: () => ({ requirementSets: [] }),
+    // Same reason: the battery stamps every scenario with the host-friction
+    // delta, so it is on the round's critical path now. (`deckSlideIds` is
+    // already mocked further down, with the round's own growth modelled.)
+    // FOUR NAMES HERE, EIGHT IN THE REAL THING. This listed the counters that
+    // existed when it was written, so a caller reading any of the four added
+    // since got `undefined` from the double and a number from production — a
+    // fake that cannot fail, which this repo has been bitten by before.
+    //
+    // A `vi.mock` factory is hoisted and cannot read the real module, so the list
+    // stays literal. `the pane's friction double carries every counter` below
+    // compares it against `vi.importActual` and goes red the day a ninth is added.
+    hostFrictionCounts: () => ({
+      errors: 0,
+      idRefusals: 0,
+      generalExceptions: 0,
+      emptyReReads: 0,
+      shortReReads: 0,
+      unmatchedReReads: 0,
+      reReadsRepaired: 0,
+    }),
+    canInsertPicture: vi.fn(() => host.canPicture),
+    getSelectionBounds: vi.fn(async () => host.selectionBounds),
+    readInsertSelection: vi.fn(async () => ({ bounds: host.selectionBounds, empty: host.selectionEmpty })),
+    dropShapeSelection: vi.fn(async () => {
+      host.selectionDropped.push(host.calls.insertScene.length);
+      return true;
+    }),
+    // The self-test runs its probes through this so a deliberately timed call is not held back by the view-settle wait; the mock
+    // runs the callback and nothing else, because no host call here waits on a view move.
+    withoutViewSettle: <T>(fn: () => T): T => fn(),
+    getSlideShapeBounds: vi.fn(async () => host.slideShapes),
+    addSlideForChart: vi.fn(async () => {
+      host.addSlideCalls++;
+      return host.addSlideResult;
+    }),
+    insertSceneIntoSlide: vi.fn(
+      async (
+        scene: { nodes: unknown[] },
+        opts: { tagData?: string; left?: number; top?: number },
+        onPhase?: (phase: string, detail?: string) => void,
+      ) => {
+        // Report phases the way the real renderer does. The mock used to ignore
+        // `onPhase` entirely, and that silence is what hid a live bug for good:
+        // with no phase notes the pane's note stayed exactly "Working…", which is
+        // the one string the old `guard` recognised as "nothing was said", so
+        // every test saw the "Done." a real PowerPoint never printed.
+        onPhase?.("context");
+        onPhase?.("queue", `${scene.nodes.length} nodes`);
+        onPhase?.("commit", `${scene.nodes.length} of ${scene.nodes.length} shapes`);
+        onPhase?.("group");
+        if (host.gate) await host.gate;
+        if (host.failInsertOnce) {
+          host.failInsertOnce = false;
+          throw new Error("host refused the insert");
+        }
+        host.calls.insertScene.push(opts);
+        // The sibling of `updateGate`, for holding an INSERT open. Needed to show
+        // two guarded actions overlapping in either order: the update path had a
+        // gate and the insert path did not, so a test could hold the outer action
+        // but never the nested one.
+        if (host.insertGate) await host.insertGate;
+        // The last thing a successful insert ever says — and it is still "busy".
+        onPhase?.("done");
+        return host.insertResult;
+      },
+    ),
+    updateChartInSlide: vi.fn(
+      async (_scene: unknown, target: unknown, opts: { tagData?: string; pictureBase64?: string }) => {
+        host.calls.updateChart.push({ target, opts });
+        if (host.updateGate) await host.updateGate;
+        // A stop taken while this was in flight surfaces the way the renderer
+        // surfaces it: a marked error carrying whatever the halted redraw had
+        // already committed. Stopping mid-batch leaves the same debris a stall
+        // does, so the wreckage is not optional.
+        if (host.stopRequested) {
+          const err = new Error("Stopped.") as Error & Record<string, unknown>;
+          err.__powerchartStopped = true;
+          err.__powerchartWreckage = { slideId: "s1", at: { left: 40, top: 50 }, strayIds: ["stray-1"] };
+          throw err;
+        }
+        // Models the live-canvas stall: the in-place redraw refuses, a picture
+        // update (which draws one shape) does not.
+        if (host.updateChartThrows && !opts.pictureBase64) {
+          // Carrying wreckage, because the real one always does: an update deletes
+          // the old chart and COMMITS that before it draws a single new shape, so
+          // a stall mid-redraw is never a no-op. A double that threw a bare error
+          // modelled a rollback the host does not have, and every fallback below
+          // was written against that fiction.
+          const err = new Error("did not respond while drawing shapes 1-10") as Error & Record<string, unknown>;
+          err.__powerchartWreckage = { slideId: "s1", at: { left: 40, top: 50 }, strayIds: ["stray-1", "stray-2"] };
+          throw err;
+        }
+        return host.updateResult;
+      },
+    ),
+    wreckageOf: (err: unknown) =>
+      err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartWreckage")
+        ? (err as Record<string, unknown>).__powerchartWreckage
+        : undefined,
+    deleteShapesById: vi.fn(async (slideId: string, ids: string[]) => {
+      host.calls.swept.push({ slideId, ids });
+      return ids.length;
+    }),
+    // The cooperative stop. Modelled with the real semantics — a flag the render
+    // loops read — so a test can press Stop mid-action and see what the pane does
+    // with it, rather than only that the button exists.
+    requestStop: vi.fn(() => {
+      host.stopRequested = true;
+      for (const wake of [...stopWaiters]) wake();
+    }),
+    // A wait that ends the moment Stop is pressed, as run-stop.ts's does.
+    untilStopped: <T>(work: Promise<T>, whenStopped: T): Promise<T> => {
+      if (host.stopRequested) return Promise.resolve(whenStopped);
+      let wake: () => void = () => {};
+      const stop = new Promise<T>((resolve) => {
+        wake = () => resolve(whenStopped);
+        stopWaiters.add(wake);
+      });
+      return Promise.race([work, stop]).finally(() => stopWaiters.delete(wake));
     },
-  ),
-  updateChartInSlide: vi.fn(
-    async (_scene: unknown, target: unknown, opts: { tagData?: string; pictureBase64?: string }) => {
-      host.calls.updateChart.push({ target, opts });
-      if (host.updateGate) await host.updateGate;
-      // A stop taken while this was in flight surfaces the way the renderer
-      // surfaces it: a marked error carrying whatever the halted redraw had
-      // already committed. Stopping mid-batch leaves the same debris a stall
-      // does, so the wreckage is not optional.
-      if (host.stopRequested) {
-        const err = new Error("Stopped.") as Error & Record<string, unknown>;
-        err.__powerchartStopped = true;
-        err.__powerchartWreckage = { slideId: "s1", at: { left: 40, top: 50 }, strayIds: ["stray-1"] };
-        throw err;
-      }
-      // Models the live-canvas stall: the in-place redraw refuses, a picture
-      // update (which draws one shape) does not.
-      if (host.updateChartThrows && !opts.pictureBase64) {
-        // Carrying wreckage, because the real one always does: an update deletes
-        // the old chart and COMMITS that before it draws a single new shape, so
-        // a stall mid-redraw is never a no-op. A double that threw a bare error
-        // modelled a rollback the host does not have, and every fallback below
-        // was written against that fiction.
-        const err = new Error("did not respond while drawing shapes 1-10") as Error & Record<string, unknown>;
-        err.__powerchartWreckage = { slideId: "s1", at: { left: 40, top: 50 }, strayIds: ["stray-1", "stray-2"] };
-        throw err;
-      }
-      return host.updateResult;
+    resetStop: vi.fn(() => {
+      host.stopRequested = false;
+    }),
+    isStopRequested: vi.fn(() => host.stopRequested),
+    // The destination deck's slide size, which the deck builder needs so the
+    // generated file declares the size it is being inserted into.
+    slideSize: vi.fn(async () => host.slideSize),
+    isStopped: (err: unknown) =>
+      !!err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartStopped"),
+    // Marks an error as the user's own stop, as run-stop.ts does.
+    asStopped: (err: unknown) => {
+      const e = (err && typeof err === "object" ? err : new Error("Stopped.")) as Record<string, unknown>;
+      e.__powerchartStopped = true;
+      return e;
     },
-  ),
-  wreckageOf: (err: unknown) =>
-    err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartWreckage")
-      ? (err as Record<string, unknown>).__powerchartWreckage
-      : undefined,
-  deleteShapesById: vi.fn(async (slideId: string, ids: string[]) => {
-    host.calls.swept.push({ slideId, ids });
-    return ids.length;
-  }),
-  // The cooperative stop. Modelled with the real semantics — a flag the render
-  // loops read — so a test can press Stop mid-action and see what the pane does
-  // with it, rather than only that the button exists.
-  requestStop: vi.fn(() => {
-    host.stopRequested = true;
-  }),
-  resetStop: vi.fn(() => {
-    host.stopRequested = false;
-  }),
-  isStopRequested: vi.fn(() => host.stopRequested),
-  // The destination deck's slide size, which the deck builder needs so the
-  // generated file declares the size it is being inserted into.
-  slideSize: vi.fn(async () => host.slideSize),
-  isStopped: (err: unknown) =>
-    !!err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartStopped"),
-  // Marks an error as the user's own stop, as run-stop.ts does.
-  asStopped: (err: unknown) => {
-    const e = (err && typeof err === "object" ? err : new Error("Stopped.")) as Record<string, unknown>;
-    e.__powerchartStopped = true;
-    return e;
-  },
-  updateChartsInSlides: vi.fn(
-    async (
-      items: { scene: unknown; target: { slideId?: string }; opts?: { tagData?: string } }[],
-      onFailed?: (item: unknown, err: unknown) => void,
-    ) => {
-      host.calls.updateCharts.push(items);
-      // Report the stalls the test asked for, exactly as the renderer does:
-      // the error carries the wreckage, because that is the only channel the
-      // caller has for finding out what was left on the slide.
-      for (const [i, strayIds] of host.updateChartsStalls) {
-        const item = items[i];
-        if (!item) continue;
-        const err = new Error("host stalled") as Error & Record<string, unknown>;
-        err.__powerchartWreckage = {
-          slideId: item.target?.slideId ?? `s${i}`,
-          at: { left: 0, top: 0 },
-          strayIds,
-        };
-        onFailed?.(item, err);
+    updateChartsInSlides: vi.fn(
+      async (
+        items: { scene: unknown; target: { slideId?: string }; opts?: { tagData?: string } }[],
+        onFailed?: (item: unknown, err: unknown) => void,
+      ) => {
+        host.calls.updateCharts.push(items);
+        // Report the stalls the test asked for, exactly as the renderer does:
+        // the error carries the wreckage, because that is the only channel the
+        // caller has for finding out what was left on the slide.
+        for (const [i, strayIds] of host.updateChartsStalls) {
+          const item = items[i];
+          if (!item) continue;
+          const err = new Error("host stalled") as Error & Record<string, unknown>;
+          err.__powerchartWreckage = {
+            slideId: item.target?.slideId ?? `s${i}`,
+            at: { left: 0, top: 0 },
+            strayIds,
+          };
+          onFailed?.(item, err);
+        }
+        // One target per chart the host RESOLVED — the real contract, and the
+        // only channel a caller has for "this chart was dropped without a word".
+        // The renderer's `live`/`alive` filters drop a chart whose slide or shape
+        // the host declines to answer for, and they are early returns rather than
+        // throws, so `onFailed` never fires for them. A stalled chart is still in
+        // this array (it comes back carrying its OLD target), which is why the two
+        // signals do not double-count. `updateChartsDrops` is how a test arms the
+        // silent case.
+        const resolved = items.slice(host.updateChartsDrops).map((it, i) => ({
+          ...(host.updateChartsKept.has(i)
+            ? { ...(it.target as object), size: host.updateChartsKept.get(i) }
+            : it.target),
+          ...(host.updateChartsLost.has(i) ? { lost: host.updateChartsLost.get(i) } : {}),
+        }));
+        // And the per-chart answer the real one attaches (`UpdatedTargets.perItem`):
+        // one entry for every chart ASKED, in the order asked, `null` for the ones
+        // dropped above — which is how the pane tells its own chart apart.
+        const dropped = Array.from({ length: Math.min(host.updateChartsDrops, items.length) }, () => null);
+        return Object.assign(resolved, { perItem: [...dropped, ...resolved] });
+      },
+    ),
+    listChartsInDeck: vi.fn(async (opts: { withInventory?: boolean } = {}) => {
+      if (opts.withInventory) {
+        host.deckInventoryScans++;
+        if (host.deckScanHangsOnScan !== null && host.deckInventoryScans >= host.deckScanHangsOnScan)
+          return new Promise(() => {});
       }
-      // One target per chart the host RESOLVED — the real contract, and the
-      // only channel a caller has for "this chart was dropped without a word".
-      // The renderer's `live`/`alive` filters drop a chart whose slide or shape
-      // the host declines to answer for, and they are early returns rather than
-      // throws, so `onFailed` never fires for them. A stalled chart is still in
-      // this array (it comes back carrying its OLD target), which is why the two
-      // signals do not double-count. `updateChartsDrops` is how a test arms the
-      // silent case.
-      const resolved = items.slice(host.updateChartsDrops).map((it, i) => ({
-        ...(host.updateChartsKept.has(i)
-          ? { ...(it.target as object), size: host.updateChartsKept.get(i) }
-          : it.target),
-        ...(host.updateChartsLost.has(i) ? { lost: host.updateChartsLost.get(i) } : {}),
-      }));
-      // And the per-chart answer the real one attaches (`UpdatedTargets.perItem`):
-      // one entry for every chart ASKED, in the order asked, `null` for the ones
-      // dropped above — which is how the pane tells its own chart apart.
-      const dropped = Array.from({ length: Math.min(host.updateChartsDrops, items.length) }, () => null);
-      return Object.assign(resolved, { perItem: [...dropped, ...resolved] });
-    },
-  ),
-  listChartsInDeck: vi.fn(async (opts: { withInventory?: boolean } = {}) => {
-    if (opts.withInventory) {
-      host.deckInventoryScans++;
-      if (host.deckScanHangsOnScan !== null && host.deckInventoryScans >= host.deckScanHangsOnScan)
-        return new Promise(() => {});
-    }
-    if (host.deckScanThrows) throw new Error("the host refused to describe the deck");
-    return {
-      charts: host.deckCharts,
-      unread: host.deckScanUnread,
-      short: 0,
-      tagsUnread: 0,
-      slides: host.slideCount,
-      // Only when asked, exactly like the real one — a mock that always returns
-      // the inventory would let a caller that forgot to ask still find it.
-      ...(opts.withInventory ? { inventory: host.deckInventory } : {}),
-    };
-  }),
-  // The deck GROWS across a round, because that is the only thing the id diff
-  // is measuring. A double that answered the same list twice would make the
-  // diff empty and every assertion about it vacuous.
-  deckSlideIds: vi.fn(async () => {
-    const first = host.deckSlideIdCalls++ === 0;
-    // ONLY THE BEFORE-READ FAILS, which is the state that matters and the one a
-    // double answering `undefined` to BOTH calls cannot express. With both
-    // unreadable the old code and the fixed code agree on an empty list, so a
-    // test built that way passes with the fix deleted — it did, before this
-    // existed.
-    if (host.deckSlideIdsBeforeFails && first) return undefined;
-    if (!host.deckSlideIds) return undefined;
-    return first ? host.deckSlideIds : [...host.deckSlideIds, ...host.roundAddsSlides];
-  }),
-  slotTaggedSlideIds: vi.fn(async (ids: string[]) =>
-    host.slotTagsUnreadable ? undefined : ids.filter((id) => !host.untaggedSlides.includes(id)),
-  ),
-  slideShots: vi.fn(async (ids: string[], opts: { max?: number } = {}) =>
-    ids.map((slideId, i) => (i < (opts.max ?? 12) && host.canRaster ? { slideId, png: "UE5H" } : { slideId })),
-  ),
-  scanIsComplete: (s: { unread: number; short: number; tagsUnread: number }) =>
-    s.unread === 0 && s.short === 0 && s.tagsUnread === 0,
-  scanGap: (s: { unread: number; slides: number }) =>
-    s.unread ? `${s.unread} of ${s.slides} slide(s) would not answer` : "",
-  listChartsInSelection: vi.fn(async () => ({ charts: host.selectionCharts, overBudget: 0 })),
-  // Explode asks whether the chart is already shapes; the double answers "no answer", which it takes for a picture.
-  readChartShapes: vi.fn(async () => null),
-  // ... and whether an ungrouped chart's anchor is a picture; the double says it is, as the chart it loads is one.
-  anchorIsPicture: vi.fn(async () => true),
-  loadChartFromSelection: vi.fn(async (budgetMs?: number) => {
-    host.selectionBudgets.push(budgetMs);
-    if (host.selectionGate) await host.selectionGate;
-    return host.loadSelectionResult;
-  }),
-  insertAgendaSlides: vi.fn(async (scenes: unknown[][]) => {
-    host.agendaSlides.push(scenes);
-  }),
-  insertDemoDeck: vi.fn(
-    async (
-      items: { title?: string; scene: { nodes: unknown[] } }[],
-      _onProgress?: unknown,
-      runOpts?: { reconcile?: boolean },
-    ) => {
-      host.demoRuns++;
-      const call = host.demoRuns;
-      host.demoDeckCalls.push(items);
-      host.demoDeckOpts.push(runOpts);
-      if (host.demoDeckGate && call === host.demoDeckGateOn) await host.demoDeckGate;
-      if (host.demoDeckPageFailures.has(call)) throw new Error(`page ${call} refused`);
-      // Fabricated report — each item counted as failed so the pane's results
-      // path has rows to render. Callers that need a specific status set
-      // demoDeckStatusOverride.
-      const status = host.demoDeckStatusOverride ?? "failed";
-      const results = items.map(() => ({ created: 5, status, ms: 100 }));
+      if (host.deckScanThrows) throw new Error("the host refused to describe the deck");
       return {
-        // The run's identity, as the real renderer reports it — the join key
-        // between the downloaded log and the .pptx it produced. Fabricated
-        // per call so a test can tell two runs apart.
-        run: `fake-run-${call}`,
-        results,
-        slidesAdded: items.length,
-        addsIssued: items.length,
-        blankSlides: [],
-        blankItems: [],
-        blanksRead: true,
-        reconcile: host.demoReconcile,
-        totalMs: items.length * 100,
+        charts: host.deckCharts,
+        unread: host.deckScanUnread,
+        short: 0,
+        tagsUnread: 0,
+        slides: host.slideCount,
+        // Only when asked, exactly like the real one — a mock that always returns
+        // the inventory would let a caller that forgot to ask still find it.
+        ...(opts.withInventory ? { inventory: host.deckInventory } : {}),
       };
-    },
-  ),
-  loadThemePalette: vi.fn(async () => null),
-  // The deck's own style file. `null` is the ordinary answer — a deck nobody
-  // has branded — and the pane must be usable before this resolves, which is
-  // what the startup read being fire-and-forget is for.
-  readDeckStyle: vi.fn(async () => {
-    if (host.deckStyleGate) await host.deckStyleGate;
-    return host.deckStyle;
-  }),
-  // The same read, saying why it came back empty. The button awaits THIS one,
-  // because "the read failed" and "the deck carries none" send the person at
-  // the pane to opposite conclusions about their own document.
-  // The pane warms the custom-XML surface before reading it — a call whose
-  // failure is the point. Absent from this mock, app.ts throws at boot and every
-  // test in this file dies, which is how 110 of them went red at once.
-  // Found by `pane-mock-covers-the-renderer` on its first run: app.ts:2864 calls
-  // this and the mock had no such key, so any pane test reaching that line would
-  // have taken all 110 down with it. A landmine, not yet a crater.
-  enrichSnapshots: vi.fn(async () => {}),
-  warmCustomXmlSurface: vi.fn(async () => {}),
-  readDeckStyleWithReason: vi.fn(async () => ({
-    style: host.deckStyleUnreadable ? null : host.deckStyle,
-    unreadable: host.deckStyleUnreadable,
-  })),
-  writeDeckStyle: vi.fn(async (style: unknown) => {
-    host.deckStyleWrites.push(style);
-    return host.deckStyleWritable;
-  }),
-  onLateSync: vi.fn(),
-  errorText: (e: unknown) => String(e),
-  // The one-shot deck path. Off by default so the existing cases keep
-  // exercising the shape-by-shape renderer they were written for.
-  canInsertSlidesFromBase64: vi.fn(() => host.canInsertFile),
-  // EMITS, rather than doing nothing. A no-op here is why 69 rounds shipped with
-  // `traceEnvironment` on the wrong side of the round's trace mark and no test
-  // could see it: the defect is WHERE this is called, and a stub that traces
-  // nothing cannot express where. `traceRef.fn` is pointed at the real `trace`
-  // by the test that cares.
-  traceEnvironment: vi.fn((build: string) => traceRef.fn("host", "environment", { build })),
-  wantsAutoPicture: vi.fn(() => host.autoPicture),
-  takeUnnamedUntaggedInsert: vi.fn(() => false),
-  takeUnnamedInsertLeft: vi.fn(() => ({})),
-  // What this host cannot draw AT ALL — empty for every test that does not say
-  // otherwise, which is a host that can draw everything. A real export has to
-  // be listed here or it arrives `undefined` and the call throws: this module
-  // is mocked whole, and adding `marksThisHostWillDrop` to the renderer took 55
-  // tests down before it appeared in this object.
-  marksThisHostWillDrop: vi.fn(() => host.cannotDraw),
-  // Selection juggling around an in-place redraw. The fake host has no view,
-  // so it just runs the body — with `deselected` false, which is the honest
-  // answer for a host that cannot move the selection.
-  withSlideDeselected: vi.fn(async (ids: string[], fn: (d: boolean) => Promise<unknown>) => {
-    host.calls.deselected.push(ids);
-    return fn(false);
-  }),
-  slideHoldsOnlyChart: vi.fn(async () => host.slideHoldsOnlyChart),
-  // Three outcomes, not two: "duplicated" is the swap that inserted the new
-  // slide but could not remove the old one.
-  replaceSlideWithDeck: vi.fn(async () => host.swapOutcome),
-  newRunId: vi.fn(() => "run-under-test"),
-  runIdMark: vi.fn(() => 0),
-  runIdsSince: vi.fn(() => new Set(["run-under-test"])),
-  OFFSCREEN_BATCH: 40,
-  insertSlidesFromPptx: vi.fn(async (b64: string, expected: number) => {
-    host.calls.insertFile.push({ b64, expected });
-    if (host.insertFileError) throw host.insertFileError;
-    return host.insertFileLands ?? expected;
-  }),
-  /**
-   * The own-slide-as-a-file route, which moved OUT of `app.ts` and into the
-   * renderer so a self-test scenario could drive the shipped code rather than a
-   * copy of it. Mocked here because it is now a renderer import.
-   *
-   * SWALLOWS, LIKE THE REAL ONE. `chartOnItsOwnSlideAsFile` catches its own
-   * errors and returns 0, because every failure on that path is a fallback and
-   * the caller's floor is the picture. A mock that threw instead would make the
-   * pane's fallback look broken in exactly the tests written to prove it works.
-   */
-  chartOnItsOwnSlideAsFile: vi.fn(async () => {
-    host.calls.insertFile.push({ b64: "generated-one-slide", expected: 1 });
-    if (host.insertFileError) return 0;
-    return host.insertFileLands ?? 1;
-  }),
-  reconcileDeck: vi.fn(async () => host.reconcileOutcome),
-  applyReconcilePlan: vi.fn(async () => host.reconcileOutcome),
-  snapshotAddedSlides: vi.fn(async () => []),
-  readAddedSlides: vi.fn(async () => ({ snapshots: [], unread: 0 })),
-  slideCount: vi.fn(async () => {
-    host.slideCountCalls++;
-    if (host.slideCountThrowsAfter !== null && host.slideCountCalls > host.slideCountThrowsAfter) {
-      throw new Error("host would not report the slide count");
-    }
-    return host.slideCount;
-  }),
-  // What the host probe needs, and only that. The probe's own answers are
-  // covered exhaustively in `host-probe.test.ts` against the real fake host;
-  // what this file cares about is that "Run the whole round" puts a COMPLETE
-  // sheet and the self-test's verdicts into ONE file. A host that will not give
-  // out a scratch slide produces a complete sheet of `no-scratch-slide`, which
-  // is exactly enough to test the bundling and nothing more.
-  addScratchSlide: vi.fn(async () => null),
-  // No chart this host has agreed to name.
-  //
-  // This mock's whole point is a host that refuses a scratch slide, so every
-  // question comes back `no-scratch-slide` — not `no-scratch-shape` — and the
-  // round's re-ask has nothing to re-ask. Which is the honest state for a mock
-  // that never draws: `namedShape` is set by a chart whose TAG WROTE, and
-  // nothing here writes one.
-  namedShape: vi.fn(() => null),
-  // No chart to observe either. This mock refuses a scratch slide and draws
-  // nothing, so a scan finds no chart and the round's re-ask has nothing to ask
-  // with — which is the honest state rather than a stubbed convenience.
-  refreshNamedShapeFromDeck: vi.fn(async () => null),
-  // The sync counter. A real number rather than a `vi.fn()` returning
-  // undefined, because `app.ts` writes `syncs: syncsSoFar()` straight into the
-  // round file — a mock answering undefined would let a round ship with the
-  // field silently missing and every test here still pass.
-  syncsSoFar: vi.fn(() => 0),
-  resetSyncCount: vi.fn(() => {
-    if (host.syncResetThrows) throw new Error("the pane's own code fell over");
-  }),
-  deleteSlideById: vi.fn(async (id: string) => {
-    host.deletedSlides.push(id);
-    return !host.refuseSlideDelete.includes(id);
-  }),
-  isTimeout: vi.fn(() => false),
-  // `host-probe.ts` reads the raw value of a property the same way the update's
-  // trace does, so it imports the one reader. Nothing here asks a host, so the
-  // double only has to be a function that names what it was given.
-  rawRead: vi.fn((read: () => unknown) => {
-    try {
-      return String(read());
-    } catch {
-      return "threw";
-    }
-  }),
-  requirementSets: vi.fn(() => ["1.1", "1.5"]),
-  ScratchSlideUnavailable: class ScratchSlideUnavailable extends Error {},
-  withProbeContext: vi.fn(async () => {
-    throw new Error("no scratch slide in this harness");
-  }),
-  deadlinesFired: 0,
-  // The other half of a stall report: a scenario that gives up asks whether the
-  // call ever came back. This harness has no host to answer late, so the double
-  // says "nothing arrived" — which is the reading every real round has produced.
-  lastLateSync: null,
-  lastLateSyncSeq: 0,
-  waitForLateSync: vi.fn(async () => false),
-}));
+    }),
+    // The deck GROWS across a round, because that is the only thing the id diff
+    // is measuring. A double that answered the same list twice would make the
+    // diff empty and every assertion about it vacuous.
+    deckSlideIds: vi.fn(async () => {
+      const first = host.deckSlideIdCalls++ === 0;
+      // ONLY THE BEFORE-READ FAILS, which is the state that matters and the one a
+      // double answering `undefined` to BOTH calls cannot express. With both
+      // unreadable the old code and the fixed code agree on an empty list, so a
+      // test built that way passes with the fix deleted — it did, before this
+      // existed.
+      if (host.deckSlideIdsBeforeFails && first) return undefined;
+      if (!host.deckSlideIds) return undefined;
+      return first ? host.deckSlideIds : [...host.deckSlideIds, ...host.roundAddsSlides];
+    }),
+    slotTaggedSlideIds: vi.fn(async (ids: string[]) =>
+      host.slotTagsUnreadable ? undefined : ids.filter((id) => !host.untaggedSlides.includes(id)),
+    ),
+    slideShots: vi.fn(async (ids: string[], opts: { max?: number } = {}) =>
+      ids.map((slideId, i) => (i < (opts.max ?? 12) && host.canRaster ? { slideId, png: "UE5H" } : { slideId })),
+    ),
+    scanIsComplete: (s: { unread: number; short: number; tagsUnread: number }) =>
+      s.unread === 0 && s.short === 0 && s.tagsUnread === 0,
+    scanGap: (s: { unread: number; slides: number }) =>
+      s.unread ? `${s.unread} of ${s.slides} slide(s) would not answer` : "",
+    listChartsInSelection: vi.fn(async () => ({ charts: host.selectionCharts, overBudget: 0 })),
+    // Explode asks whether the chart is already shapes; the double answers "no answer", which it takes for a picture.
+    readChartShapes: vi.fn(async () => null),
+    // ... and whether an ungrouped chart's anchor is a picture; the double says it is, as the chart it loads is one.
+    anchorIsPicture: vi.fn(async () => true),
+    loadChartFromSelection: vi.fn(async (budgetMs?: number) => {
+      host.selectionBudgets.push(budgetMs);
+      if (host.selectionGate) await host.selectionGate;
+      return host.loadSelectionResult;
+    }),
+    insertAgendaSlides: vi.fn(async (scenes: unknown[][]) => {
+      host.agendaSlides.push(scenes);
+    }),
+    insertDemoDeck: vi.fn(
+      async (
+        items: { title?: string; scene: { nodes: unknown[] } }[],
+        _onProgress?: unknown,
+        runOpts?: { reconcile?: boolean },
+      ) => {
+        host.demoRuns++;
+        const call = host.demoRuns;
+        host.demoDeckCalls.push(items);
+        host.demoDeckOpts.push(runOpts);
+        if (host.demoDeckGate && call === host.demoDeckGateOn) await host.demoDeckGate;
+        if (host.demoDeckPageFailures.has(call)) throw new Error(`page ${call} refused`);
+        // Fabricated report — each item counted as failed so the pane's results
+        // path has rows to render. Callers that need a specific status set
+        // demoDeckStatusOverride.
+        const status = host.demoDeckStatusOverride ?? "failed";
+        const results = items.map(() => ({ created: 5, status, ms: 100 }));
+        return {
+          // The run's identity, as the real renderer reports it — the join key
+          // between the downloaded log and the .pptx it produced. Fabricated
+          // per call so a test can tell two runs apart.
+          run: `fake-run-${call}`,
+          results,
+          slidesAdded: items.length,
+          addsIssued: items.length,
+          blankSlides: [],
+          blankItems: [],
+          blanksRead: true,
+          reconcile: host.demoReconcile,
+          totalMs: items.length * 100,
+        };
+      },
+    ),
+    loadThemePalette: vi.fn(async () => null),
+    // The deck's own style file. `null` is the ordinary answer — a deck nobody
+    // has branded — and the pane must be usable before this resolves, which is
+    // what the startup read being fire-and-forget is for.
+    readDeckStyle: vi.fn(async () => {
+      if (host.deckStyleGate) await host.deckStyleGate;
+      return host.deckStyle;
+    }),
+    // The same read, saying why it came back empty. The button awaits THIS one,
+    // because "the read failed" and "the deck carries none" send the person at
+    // the pane to opposite conclusions about their own document.
+    // The pane warms the custom-XML surface before reading it — a call whose
+    // failure is the point. Absent from this mock, app.ts throws at boot and every
+    // test in this file dies, which is how 110 of them went red at once.
+    // Found by `pane-mock-covers-the-renderer` on its first run: app.ts:2864 calls
+    // this and the mock had no such key, so any pane test reaching that line would
+    // have taken all 110 down with it. A landmine, not yet a crater.
+    enrichSnapshots: vi.fn(async () => {}),
+    warmCustomXmlSurface: vi.fn(async () => {}),
+    readDeckStyleWithReason: vi.fn(async () => ({
+      style: host.deckStyleUnreadable ? null : host.deckStyle,
+      unreadable: host.deckStyleUnreadable,
+    })),
+    writeDeckStyle: vi.fn(async (style: unknown) => {
+      host.deckStyleWrites.push(style);
+      return host.deckStyleWritable;
+    }),
+    onLateSync: vi.fn(),
+    errorText: (e: unknown) => String(e),
+    // The one-shot deck path. Off by default so the existing cases keep
+    // exercising the shape-by-shape renderer they were written for.
+    canInsertSlidesFromBase64: vi.fn(() => host.canInsertFile),
+    // EMITS, rather than doing nothing. A no-op here is why 69 rounds shipped with
+    // `traceEnvironment` on the wrong side of the round's trace mark and no test
+    // could see it: the defect is WHERE this is called, and a stub that traces
+    // nothing cannot express where. `traceRef.fn` is pointed at the real `trace`
+    // by the test that cares.
+    traceEnvironment: vi.fn((build: string) => traceRef.fn("host", "environment", { build })),
+    wantsAutoPicture: vi.fn(() => host.autoPicture),
+    takeUnnamedUntaggedInsert: vi.fn(() => false),
+    takeUnnamedInsertLeft: vi.fn(() => ({})),
+    // What this host cannot draw AT ALL — empty for every test that does not say
+    // otherwise, which is a host that can draw everything. A real export has to
+    // be listed here or it arrives `undefined` and the call throws: this module
+    // is mocked whole, and adding `marksThisHostWillDrop` to the renderer took 55
+    // tests down before it appeared in this object.
+    marksThisHostWillDrop: vi.fn(() => host.cannotDraw),
+    // Selection juggling around an in-place redraw. The fake host has no view,
+    // so it just runs the body — with `deselected` false, which is the honest
+    // answer for a host that cannot move the selection.
+    withSlideDeselected: vi.fn(async (ids: string[], fn: (d: boolean) => Promise<unknown>) => {
+      host.calls.deselected.push(ids);
+      return fn(false);
+    }),
+    slideHoldsOnlyChart: vi.fn(async () => host.slideHoldsOnlyChart),
+    // Three outcomes, not two: "duplicated" is the swap that inserted the new
+    // slide but could not remove the old one.
+    replaceSlideWithDeck: vi.fn(async () => host.swapOutcome),
+    newRunId: vi.fn(() => "run-under-test"),
+    runIdMark: vi.fn(() => 0),
+    runIdsSince: vi.fn(() => new Set(["run-under-test"])),
+    OFFSCREEN_BATCH: 40,
+    insertSlidesFromPptx: vi.fn(async (b64: string, expected: number) => {
+      host.calls.insertFile.push({ b64, expected });
+      if (host.insertFileError) throw host.insertFileError;
+      return host.insertFileLands ?? expected;
+    }),
+    /**
+     * The own-slide-as-a-file route, which moved OUT of `app.ts` and into the
+     * renderer so a self-test scenario could drive the shipped code rather than a
+     * copy of it. Mocked here because it is now a renderer import.
+     *
+     * SWALLOWS, LIKE THE REAL ONE. `chartOnItsOwnSlideAsFile` catches its own
+     * errors and returns 0, because every failure on that path is a fallback and
+     * the caller's floor is the picture. A mock that threw instead would make the
+     * pane's fallback look broken in exactly the tests written to prove it works.
+     */
+    chartOnItsOwnSlideAsFile: vi.fn(async () => {
+      host.calls.insertFile.push({ b64: "generated-one-slide", expected: 1 });
+      if (host.insertFileError) return 0;
+      return host.insertFileLands ?? 1;
+    }),
+    reconcileDeck: vi.fn(async () => host.reconcileOutcome),
+    applyReconcilePlan: vi.fn(async () => host.reconcileOutcome),
+    snapshotAddedSlides: vi.fn(async () => []),
+    readAddedSlides: vi.fn(async () => ({ snapshots: [], unread: 0 })),
+    slideCount: vi.fn(async () => {
+      host.slideCountCalls++;
+      if (host.slideCountThrowsAfter !== null && host.slideCountCalls > host.slideCountThrowsAfter) {
+        throw new Error("host would not report the slide count");
+      }
+      return host.slideCount;
+    }),
+    // What the host probe needs, and only that. The probe's own answers are
+    // covered exhaustively in `host-probe.test.ts` against the real fake host;
+    // what this file cares about is that "Run the whole round" puts a COMPLETE
+    // sheet and the self-test's verdicts into ONE file. A host that will not give
+    // out a scratch slide produces a complete sheet of `no-scratch-slide`, which
+    // is exactly enough to test the bundling and nothing more.
+    addScratchSlide: vi.fn(async () => null),
+    // No chart this host has agreed to name.
+    //
+    // This mock's whole point is a host that refuses a scratch slide, so every
+    // question comes back `no-scratch-slide` — not `no-scratch-shape` — and the
+    // round's re-ask has nothing to re-ask. Which is the honest state for a mock
+    // that never draws: `namedShape` is set by a chart whose TAG WROTE, and
+    // nothing here writes one.
+    namedShape: vi.fn(() => null),
+    // No chart to observe either. This mock refuses a scratch slide and draws
+    // nothing, so a scan finds no chart and the round's re-ask has nothing to ask
+    // with — which is the honest state rather than a stubbed convenience.
+    refreshNamedShapeFromDeck: vi.fn(async () => null),
+    // The sync counter. A real number rather than a `vi.fn()` returning
+    // undefined, because `app.ts` writes `syncs: syncsSoFar()` straight into the
+    // round file — a mock answering undefined would let a round ship with the
+    // field silently missing and every test here still pass.
+    syncsSoFar: vi.fn(() => 0),
+    resetSyncCount: vi.fn(() => {
+      if (host.syncResetThrows) throw new Error("the pane's own code fell over");
+    }),
+    deleteSlideById: vi.fn(async (id: string) => {
+      host.deletedSlides.push(id);
+      return !host.refuseSlideDelete.includes(id);
+    }),
+    isTimeout: vi.fn(() => false),
+    // `host-probe.ts` reads the raw value of a property the same way the update's
+    // trace does, so it imports the one reader. Nothing here asks a host, so the
+    // double only has to be a function that names what it was given.
+    rawRead: vi.fn((read: () => unknown) => {
+      try {
+        return String(read());
+      } catch {
+        return "threw";
+      }
+    }),
+    requirementSets: vi.fn(() => ["1.1", "1.5"]),
+    ScratchSlideUnavailable: class ScratchSlideUnavailable extends Error {},
+    withProbeContext: vi.fn(async () => {
+      throw new Error("no scratch slide in this harness");
+    }),
+    deadlinesFired: 0,
+    // The other half of a stall report: a scenario that gives up asks whether the
+    // call ever came back. This harness has no host to answer late, so the double
+    // says "nothing arrived" — which is the reading every real round has produced.
+    lastLateSync: null,
+    lastLateSyncSeq: 0,
+    waitForLateSync: vi.fn(async () => false),
+  };
+});
 
 // The deck builder is a real pptxgenjs run; the pane's own tests care about
 // which path was taken, not about the bytes (test/pptx-deck.test.ts covers those).
