@@ -129,12 +129,9 @@ reproduced before it was touched and carries a test that fails without it;
   the chart, in its slice's order and at most two label heights from it, with its leader line running to it, and a dropped label comes back
   shrunk to what its neighbours leave it (never under the 5pt minimum). A pie whose labels already cleared each other is unchanged. The gauge, whose
   labels do not move, keeps the larger of a colliding pair. A 24-slice pie now names all 24 wedges, the crowded ones small, where it used to drop three.
-- **A pie label's leader line never enters a wedge but its own.** In a 24-slice pie the leaders of "Category 3" to "Category 7" ran along the rim of
-  their neighbours and over them, pointing at the wrong slice, and an exploded slice stood over the leader beside it. A leader may now touch the
-  rim of its own wedge and nothing else (it keeps one point clear of the others): a moved label's leader runs straight to the label where that
-  is clear and otherwise radially out of its own wedge first and then to the label; where no leader can be drawn the label is moved less (down to
-  not at all) before it is left out, the smallest share first and never a larger share for a smaller one; an exploded neighbour's leader is
-  shortened to stop before the slice that stands over it. The 24-slice pie still names all 24 wedges.
+- **A pie label's leader line crosses nothing.** A leader touches the rim of its own wedge and stays clear of every other wedge, every label
+  and every other leader; an exploded neighbour's leader stops before the slice that stands over it. Where no clear leader can be drawn the label is
+  moved less, down to not at all, before it is left out, the smallest share first.
 - **A pie label drawn inside its wedge no longer runs out of it, and a cut label keeps its number.** The inside label was fitted to the chord
   across its wedge, which is the width of a line at right angles to the wedge, so a name on a wedge pointing at 3 o'clock ran from the middle of
   the pie to past its rim: "Omsætning fra erhvervskunder i Region Hovedstaden 44%" left its blue wedge and the white "44%" was lost on the white
@@ -147,15 +144,9 @@ reproduced before it was touched and carries a test that fails without it;
 - **Stop closes the slow-insert offer.** Pressing Stop while an Insert waited on "a slide of its own?" left the question open with live buttons, and
   an answer clicked afterwards inserted the chart that had been cancelled. Stop now takes the question down, nothing is inserted, and the note says
   "Stopped" (not "Failed").
-- **A pie label that was moved to make room no longer has its leader line through its own text, and labels squeezed together read as one size.**
-  The first version drew the leader of a moved label to the near end of the text at the label's own height, so for a name above its wedge (near
-  12 o'clock) the line ran back through the "%"; and each label in a crowd took the size its own gap allowed, so "Category 2 2%" stood at full size
-  between 5pt neighbours. Now a moved label's leader ends at the near end of the label, or at the middle of its bottom or top edge, whichever
-  clears every label and every other leader (it never crosses its own label, another label or another leader; where no way is clear the smallest
-  share's label is left out); the labels of a crowd, and the one beside each end of it, are drawn at ONE size, the largest at which they all
-  fit; a crowd is never drawn larger than the names inside the wedges of the same pie (a narrow pie had "Vest 3%" cut to "Vest…" beside
-  smaller names inside, and now has it whole at the inside size); and a size that would cut a name the room holds in full is not taken. A pie whose
-  labels already cleared each other is unchanged, as is every shipped sample and showcase pie.
+- **Pie labels squeezed together read as one size.** The labels of a crowd, and the one beside each end of it, are drawn at one size, the largest
+  at which they all fit, and never larger than the names inside the wedges of the same pie. A size that would cut a name the room holds in full is
+  not taken. A pie whose labels already cleared each other is unchanged, as is every shipped sample and showcase pie.
 - **The add-in pauses for up to a second after it moves the view or the selection, before it asks PowerPoint anything else.** In an
   automated browser on PowerPoint for the web, a request made straight after such a move got no answer in 6 of 7 tries, and none was lost
   after a pause of 750 ms or more (23 of 23). Actions that move the view away and back take up to about 2 seconds longer. This does NOT
