@@ -15,6 +15,9 @@ before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **A selection whose size Excel reports as NaN no longer spins.** `sizeOf` accepted any number; the window scan ends after looking at `size`
+  rows, never true of NaN, so the pane kept asking. A size that is not a whole number of rows and columns is refused with "Excel reported a
+  size for {range} that is not a number of rows and columns ..., select the cells again."
 - **A blank slide the add-in could not remove is now said.** To redraw off-screen on a one-slide deck the add-in adds a temporary blank slide
   and deletes it afterwards; when the delete could not be confirmed it only wrote a console line, so a blank slide stayed in the deck unsaid
   (seen on the real PowerPoint for the web in the stall above). Every action's note (Update, Explode, Same Scale, auto-update, any other, on success

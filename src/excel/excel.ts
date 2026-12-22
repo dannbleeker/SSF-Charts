@@ -142,7 +142,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
   await context.sync();
 
   let address = range.address;
-  let size = sizeOf(range);
+  let size = sizeOf(range, address);
   let usedRange = false;
   /**
    * A WHOLE COLUMN OR ROW HAS NO CELL DATA TO READ, AND ITS TOP-LEFT IS NOT WHERE THE DATA IS.
@@ -155,7 +155,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
   if (size && (size.rows >= SHEET_ROWS || size.cols >= SHEET_COLS)) {
     range = await usedWithin(context, range, modern, address);
     address = range.address;
-    size = sizeOf(range);
+    size = sizeOf(range, address);
     usedRange = true;
   }
   const rowNeed = (transpose ? MAX_CATEGORIES : MAX_SERIES) + 1;
@@ -170,7 +170,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     if (usedRange) throw new Error(`The cells of ${address} could not be read.`);
     range = await usedWithin(context, range, modern, address);
     address = range.address;
-    size = sizeOf(range);
+    size = sizeOf(range, address);
     usedRange = true;
   }
   const grids = reading.grids;
@@ -219,11 +219,22 @@ function shownGrid(g: Grids, grid: unknown[][] | undefined, blank: unknown): unk
 /** A sheet's rows and columns: a selection of whole columns or whole rows reaches them. */
 const SHEET_ROWS = 1048576;
 const SHEET_COLS = 16384;
-/** The loaded size of a range, or nothing from a host that does not report it. */
-function sizeOf(range: Excel.Range): { rows: number; cols: number } | undefined {
+/**
+ * The loaded size of a range, or nothing from a host that does not report it.
+ *
+ * A size that IS reported must be a count of rows and columns: a whole number a script can hold exactly. `typeof NaN` is "number", and
+ * the window scan (`reachBoth`, `scanSpans`) ends when it has looked at `size` rows, which is never true of NaN, so a host that
+ * answered `rowCount: NaN` kept the pane asking for ever. Anything else is refused with a note that says what Excel said.
+ */
+function sizeOf(range: Excel.Range, address: string): { rows: number; cols: number } | undefined {
   const rows = range.rowCount;
   const cols = range.columnCount;
-  return typeof rows === "number" && typeof cols === "number" ? { rows, cols } : undefined;
+  if (typeof rows !== "number" || typeof cols !== "number") return undefined;
+  if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(cols) || rows < 0 || cols < 0)
+    throw new Error(
+      `Excel reported a size for ${address} that is not a number of rows and columns (${rows} rows by ${cols} columns), so it cannot be read — select the cells again.`,
+    );
+  return { rows, cols };
 }
 
 /**
