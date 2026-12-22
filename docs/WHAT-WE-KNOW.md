@@ -1017,6 +1017,16 @@ harness could not reach).
   anchor alone was dragged reads as a copy (a note and no deletion), and a copy pasted at the same place on another slide fits.
   Test: `test/legacy-copy-update-list-is-not-the-anchors.test.ts`.
 
+- **Silence in a selection read is "did not answer", never "not a chart" (seeds 650162, 650455, 655293).** `configPresent` answers true,
+  false or undefined, and `loadChartFromSelection` / `listChartsInSelection` filtered on `=== true`. It was not only the multi-select
+  fall-through: a single selected chart whose key load went unanswered (`faults.unansweredTagLoads`) said "not an SSF chart" in 8 of 8
+  variants (one or Ctrl+A, grouped or not, one or two unanswered loads). Now `loadChartFromSelection` throws the did-not-answer sentence when
+  it found no chart and a key went unanswered, and `listChartsInSelection` refuses the whole selection (the union of ALL the charts is what
+  Same Scale scales to). Callers: Edit, Explode and Same Scale show it through the guard; the banner's `catch` leaves the banner as it was. The
+  fall-through (a later selected chart that did answer is loaded when the first one did not) is unchanged, a pending owner decision. Not
+  changed: a host that will not name the slide still reads as "no chart" (`typeof slideId !== "string"`), by design. Test:
+  `test/selection-unanswered-key-is-not-no-chart.test.ts`.
+
 ## Open
 
 - **A redrawn chart keeps its z-order: UNVERIFIED on a real host.** `z-order.ts` reads

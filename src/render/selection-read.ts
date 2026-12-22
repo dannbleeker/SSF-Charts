@@ -44,6 +44,20 @@ function selectedKeys(selected: PowerPoint.Shape[]): PowerPoint.Tag[] {
   return tags;
 }
 
+/**
+ * How many selected shapes the host would not say whether they carry a chart's settings for (`configPresent` undefined:
+ * the key read was refused, or never answered). Silence is not "no": such a shape may be a chart, so a read that finds no
+ * chart among the others says it did not hear, and does not say the selection is not a chart.
+ */
+function unansweredKeys(keys: PowerPoint.Tag[]): number {
+  return keys.filter((k) => configPresent(k) === undefined).length;
+}
+
+/** The sentence for a selection read that found no chart and was not answered for `n` shapes (or, for a list, any). */
+function didNotAnswer(n: number): string {
+  return `Could not read the selected chart's settings: PowerPoint did not answer for ${n} selected shape(s). Try again.`;
+}
+
 /** What the selected-chart read says when the selection holds more tag text than one read takes. */
 function tooLargeToRead(shapes: number): string {
   return (
@@ -131,6 +145,7 @@ export async function loadChartFromSelection(
       const keys = selectedKeys(selected);
       await context.sync();
       const carriers = selected.filter((_, i) => configPresent(keys[i]) === true);
+      const unanswered = unansweredKeys(keys);
       for (const k of keys) untrack(k);
 
       // The selected slide's id, once, matched against the deck's own list rather than trusted: a host that
@@ -176,6 +191,8 @@ export async function loadChartFromSelection(
       // The budget closed on a shape (all its tags were charged, not only its config) before a chart was found:
       // say so rather than answer "not a chart" for a shape that was never read.
       if (!found && notRead > 0) throw new Error(tooLargeToRead(carriers.length));
+      // A shape the host would not answer for may be the chart: no chart found among the others is "did not hear".
+      if (!found && unanswered > 0) throw new Error(didNotAnswer(unanswered));
       return found;
     },
     budgetMs,
@@ -305,6 +322,7 @@ export async function listChartsInSelection(): Promise<{
       const keys = selectedKeys(selected);
       await context.sync();
       const carriers = selected.filter((_, i) => configPresent(keys[i]) === true);
+      const unanswered = unansweredKeys(keys);
       for (const k of keys) untrack(k);
       // The selected slide's id, once, matched against the deck's own list rather than trusted: a host that
       // will not name the slide leaves no target to hand back (the pane's "not an SSF chart" answer, survivable,
@@ -319,6 +337,10 @@ export async function listChartsInSelection(): Promise<{
         trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
       // No slide id, no target: no value is asked for a chart that could never be handed on.
       if (typeof slideId !== "string") return { charts: [], overBudget: 0 };
+      // A selection that holds a shape the host would not answer for is not read as the charts that did answer: the
+      // caller acts on "the charts in the selection" (Same Scale takes the union of ALL of them), and one it never heard
+      // from may be a chart. Refused whole, as a selection past the budget is.
+      if (unanswered > 0) throw new Error(didNotAnswer(unanswered));
       const budget = { left: DECK_SCAN_CONFIG_BUDGET };
       const charts: { configJson: string; target: EditTarget }[] = [];
       // THE SAME RUNNING BUDGET AS THE DECK SCAN's, in the same order: a chart that does not fit closes it, and

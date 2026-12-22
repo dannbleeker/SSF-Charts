@@ -94,6 +94,12 @@ before it was touched and carries a test that fails without it;
 ### Fixed
 
 - **Explode, Update and Same Scale no longer freeze PowerPoint on the web right after the add-in moves the view.** To draw off-screen the add-in moves the view to another slide and back, and on PowerPoint for the web the very next request after such a move got no answer (Explode stalled for 45 s in 8 of 8 tries on the published build, sometimes crashing PowerPoint and leaving a blank slide behind). The add-in now lets about a second pass after a view or selection move before it asks PowerPoint anything else. Those actions take up to about 2 seconds longer where the view is moved away and back; nothing else about them changes. Measured on one machine and one day; see `docs/WHAT-WE-KNOW.md`.
+- **A selection the host did not answer for is no longer "not an SSF chart".** The selection reads kept only the shapes whose settings key the
+  host answered "present" for, so a chart whose key read went unanswered fell out of the selection: Edit selected chart said "The selection
+  is not an SSF chart", Explode said "Select an inserted chart first", the banner hid itself, and Same Scale on a selection rescaled the charts
+  it did hear from as if there were no others. All of them now say "Could not read the selected chart's settings: PowerPoint did not answer for
+  N selected shape(s). Try again." (Same Scale also changes nothing). A chart that did answer later in the selection is still found, and a
+  selection the host answered for in full that holds no chart still says it is not one.
 - **An Update of a copy of an old-build chart no longer deletes the original's shapes unsaid.** A chart from a build before owner tags has a
   parts list that names no anchor, so a Ctrl+D copy carries the original's list. Updating the original and then the copy deleted shapes the
   copy's list named (the original's) and left the copy's own, with an empty note (23 shapes for a clustered chart, 66 for a heatmap). The

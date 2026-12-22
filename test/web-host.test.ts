@@ -828,9 +828,27 @@ describe("the everyday paths under a host that answers nothing it was not asked 
     return { slide, chart };
   }
 
+  /**
+   * A selection read that was not answered for says so in one clean sentence (round 48: silence is "did not answer", never "not a
+   * chart"), and that sentence is the one throw a quiet tag may cause. Anything else is a crash.
+   */
+  async function saidSo<T>(read: () => Promise<T>): Promise<T | undefined> {
+    try {
+      return await read();
+    } catch (err) {
+      if (
+        /^Could not read the selected chart's settings: PowerPoint did not answer for \d+ selected shape\(s\)\. Try again\.$/.test(
+          String((err as Error).message),
+        )
+      )
+        return undefined;
+      throw err;
+    }
+  }
+
   /** Every host entry point the pane reaches, run once. */
   async function everydayPaths() {
-    await loadChartFromSelection();
+    await saidSo(() => loadChartFromSelection());
     await insertSceneIntoSlide(buildChart(cfg()), { tagData: JSON.stringify(cfg()) });
     const deck = await listChartsInDeck();
     if (deck.charts.length) {
@@ -838,7 +856,7 @@ describe("the everyday paths under a host that answers nothing it was not asked 
         tagData: JSON.stringify({ ...cfg(), title: "edited" }),
       });
     }
-    await listChartsInSelection();
+    await saidSo(() => listChartsInSelection());
     return deck.charts;
   }
 
@@ -867,22 +885,22 @@ describe("the everyday paths under a host that answers nothing it was not asked 
     expect(thrown && errorText(thrown), "an everyday path threw").toBeFalsy();
   });
 
-  it("treats a tag the host stayed quiet about as 'not a chart', not as a crash", async () => {
+  it("answers a tag the host stayed quiet about with 'did not answer', not as a crash", async () => {
     // `isNullObject` and `value` on a config tag are what every "is this shape
     // a chart" question comes down to, and both were read raw. A host that
     // takes the load and answers nothing then does not mean "no chart here" —
     // it means the pane's most-used reads throw. One quiet tag per entry point
-    // is enough: what has to survive is the CALL, whatever it concludes.
+    // is enough: what has to survive is the CALL. It concludes "did not answer" (round 48), never "not a chart".
     const { slide, chart } = deckWithChart();
     installHost([slide], [chart], slide);
     faults.unansweredTagLoads = 3;
     let thrown: unknown;
     try {
-      await loadChartFromSelection();
+      await saidSo(() => loadChartFromSelection());
       faults.unansweredTagLoads = 3;
       await listChartsInDeck();
       faults.unansweredTagLoads = 3;
-      await listChartsInSelection();
+      await saidSo(() => listChartsInSelection());
     } catch (err) {
       thrown = err;
     } finally {
