@@ -21,7 +21,7 @@ import {
   type UpdateWreckage,
 } from "../render/powerpoint";
 import { chartPicture, rasterizeScene } from "./chart-picture";
-import { remainsOf, sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
+import { explainRefusedLookup, remainsOf, sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, paneStillHolds } from "./edit-target";
 import { t } from "./i18n";
 import { state } from "./pane-state";
@@ -262,6 +262,7 @@ export async function updateChartOnSlide(
     // for a Stop, that anything drawn was kept. A throw WITHOUT wreckage is a
     // host that refused before touching the chart, whose target is still good.
     if (wreckageOf(err)) dropTarget(began);
+    explainRefusedLookup(err);
     throw err;
   });
   // The shape under the target is there and holds no settings: not found, not gone, and nothing was done to it. Say what is

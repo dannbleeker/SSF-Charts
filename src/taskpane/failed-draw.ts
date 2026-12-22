@@ -20,6 +20,28 @@ export function addToError(err: unknown, sentence: string): void {
   }
 }
 
+const REFUSED_LOOKUP =
+  "PowerPoint would not look up one of the chart's shapes, so the update did not finish. Try again.";
+
+/** The host's refusal of a lookup of a shape by its id (`slide.shapes.getItem(id)`), as its message begins. */
+const ID_REFUSAL = /^\s*InvalidParam passed to GetItem/i;
+
+/**
+ * A failed Update whose error is the host's raw refusal of an id lookup: a sentence a person can read goes BEFORE the host's
+ * words, which stay after it for whoever reports the failure. The sentence is the one the other refused reads use ("PowerPoint
+ * would not ...", then what to do); anything the sweep appended to the message after the host's words stays after them.
+ */
+export function explainRefusedLookup(err: unknown): void {
+  if (!err || typeof err !== "object") return;
+  const e = err as { message?: unknown };
+  try {
+    const message = String(e.message ?? "");
+    if (ID_REFUSAL.test(message)) e.message = `${t(REFUSED_LOOKUP)} | ${message}`;
+  } catch {
+    /* a frozen error: the host's words stand alone */
+  }
+}
+
 /**
  * The sweep's "remains on the slide" sentences, by the error they were added to. A Stop prints `stopNote`, not the
  * error's message, so without this record the half-drawn chart a sweep could not clear stayed on the slide unsaid.
