@@ -1461,6 +1461,9 @@ numbers Excel stores:
   (*The selection has no header row: its first row (Nord, 1, 2) was used as the category labels …*). Years
   such as 2023 and dates are headers and get no such word, nor does any selection whose first row holds text.
   Transposed, the same is said of the first column.
+- **Several separate ranges selected** (Ctrl-click) cannot be read together: Excel refuses to hand them over as one range. The note
+  says that Generate needs one block of cells and how to get one — hide the columns or rows between them, or copy the ranges side by
+  side into one block and select that — and gives Excel's own message in brackets. Any other failure shows Excel's message alone.
 - **A selection with nothing to chart** — one cell, blank cells, a header row with
   no numbers under it — says so (*There is nothing to chart in …*) and leaves the
   JSON box empty, as does any other failure: the box never holds the previous
