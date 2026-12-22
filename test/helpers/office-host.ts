@@ -961,6 +961,13 @@ export const faults = {
    */
   newSlideRefusedForFirst: 0,
   /**
+   * Slide ids the deck's slide LIST (`slides.load("items/id")`, then `items`) leaves out while `slides.getCount()` still counts
+   * them: a list that came back short. Off by default (empty).
+   */
+  slideListOmits: [] as string[],
+  /** `slides.getCount()` is queued but its value never arrives (the host did not answer the count). */
+  slideCountUnanswered: false,
+  /**
    * How this host refuses a PowerPointApi 1.8 shape binding, if it does.
    *
    * `"call"` throws from `bindings.add` itself. `"sync"` takes the call and
@@ -3255,7 +3262,9 @@ export function installHost(
   const context = {
     presentation: {
       slides: {
-        items: slides,
+        get items() {
+          return faults.slideListOmits.length ? slides.filter((s) => !faults.slideListOmits.includes(s.id)) : slides;
+        },
         load() {},
         /**
          * By id — and single-sync when the slide was added in this session.
@@ -3931,7 +3940,8 @@ export function installHost(
         // a slow sync eventually reports success and the shapes are on the
         // slide by then.
         await new Promise((r) => setTimeout(r, stallSyncDelayMs));
-        for (const r of pendingCounts) r.value = reportedCount();
+        for (const r of pendingCounts)
+          r.value = faults.slideCountUnanswered ? (undefined as unknown as number) : reportedCount();
         pendingCounts.length = 0;
         land();
         advanceCommitted();
@@ -3948,7 +3958,8 @@ export function installHost(
       }
       // Each getCount from this batch resolves to the PRE-batch committed count,
       // then this batch's adds become visible to the NEXT sync's getCount.
-      for (const r of pendingCounts) r.value = reportedCount();
+      for (const r of pendingCounts)
+        r.value = faults.slideCountUnanswered ? (undefined as unknown as number) : reportedCount();
       pendingCounts.length = 0;
       land();
       advanceCommitted();
@@ -4052,6 +4063,8 @@ export function installHost(
   faults.heldSlideProxyRelentsAfter = null;
   heldProxyRefusals = 0;
   faults.newSlideRefusedForFirst = 0;
+  faults.slideListOmits = [];
+  faults.slideCountUnanswered = false;
   faults.refuseBindings = null;
   faults.renumbersOnAdd = false;
   faults.addsAtFront = false;
