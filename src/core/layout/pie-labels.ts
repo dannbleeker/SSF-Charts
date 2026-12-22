@@ -146,6 +146,8 @@ export interface RingLabel {
   room: number;
   /** The slice's value: of two labels that cannot both stay, the smaller share's goes. */
   v: number;
+  /** The label at size `f` in `room`, with the NAME cut and its number kept; the plain clip where this is not set. */
+  clip?: (f: number, room: number) => string;
   /** Moved along its side off its slice's height, to make room: it reads as one group with its neighbours. */
   moved?: boolean;
 }
@@ -195,7 +197,7 @@ export function clearDrawnLabels(nodes: SceneNode[], labels: RingLabel[], width:
  * hangs off, `left` giving the box's x for its new width.
  */
 function redrawRingLabel(l: RingLabel, f: number, left: (w: number) => number): void {
-  const text = clipToWidth(l.text, f, l.room);
+  const text = l.clip ? l.clip(f, l.room) : clipToWidth(l.text, f, l.room);
   const w = textWidth(text, f) + 4;
   Object.assign(l.node, { x: left(w), y: l.cy - f * 0.75, w, h: f * 1.5, text, fontSize: f });
 }

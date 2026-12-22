@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
-import { textWidth, type LineNode, type SceneNode, type TextNode } from "../src/core/scene";
+import { textWidth, type LineNode, type SceneNode, type TextNode, type WedgeNode } from "../src/core/scene";
 import { MIN_LABEL_FS } from "../src/core/layout/frame";
 
 /**
@@ -34,6 +34,7 @@ const patterns: Record<string, (n: number) => number[]> = {
   equal: (n) => Array.from({ length: n }, () => 10),
   ramp: (n) => Array.from({ length: n }, (_, i) => 10 + i),
   geometric: (n) => Array.from({ length: n }, (_, i) => 100 * 0.7 ** i),
+  dominant: (n) => Array.from({ length: n }, (_, i) => (i === 0 ? 70 : 30 / (n - 1))),
   bigThenSmall: (n) => Array.from({ length: n }, (_, i) => (i < 3 ? 40 : 1 + (i % 3))),
   tailFirst: (n) => Array.from({ length: n }, (_, i) => (i < n - 3 ? 1 + (i % 3) : 40)),
   mixed: (n) => Array.from({ length: n }, (_, i) => [45, 30, 20, 3, 2, 0.5, 8, 1, 12, 0.05][i % 10]),
@@ -88,6 +89,44 @@ const cross = (a: LineNode, b: LineNode) =>
   orient(a.x1, a.y1, a.x2, a.y2, b.x1, b.y1) * orient(a.x1, a.y1, a.x2, a.y2, b.x2, b.y2) < 0 &&
   orient(b.x1, b.y1, b.x2, b.y2, a.x1, a.y1) * orient(b.x1, b.y1, b.x2, b.y2, a.x2, a.y2) < 0;
 
+/** Whether (x, y) lies inside a wedge or ring segment, `pad` points clear of its edges. */
+function inWedge(w: WedgeNode, x: number, y: number, pad: number): boolean {
+  const dx = x - w.cx;
+  const dy = y - w.cy;
+  const d = Math.hypot(dx, dy);
+  if (d > w.r - pad || d < w.innerR + pad) return false;
+  const span = w.endAngle - w.startAngle;
+  if (span >= 359.99) return true;
+  const into = ((((Math.atan2(dx, -dy) * 180) / Math.PI - w.startAngle) % 360) + 360) % 360;
+  if (into > span) return false;
+  // Clear of the two straight edges by `pad`.
+  for (const a of [w.startAngle, w.endAngle]) {
+    const ex = Math.sin((a * Math.PI) / 180);
+    const ey = -Math.cos((a * Math.PI) / 180);
+    const off = Math.abs(dx * ey - dy * ex);
+    if ((dx * ex + dy * ey > 0 ? off : d) < pad) return false;
+  }
+  return true;
+}
+
+/** Every way the labels of one scene break the wedge rules: ink out of its wedge, a name without its number, */
+function wedgeViolations(nodes: SceneNode[], labels: TextNode[]): string[] {
+  const out: string[] = [];
+  const wedges = nodes.filter((n): n is WedgeNode => n.kind === "wedge");
+  const wedgeOf = (name: string) => wedges.find((w) => w.name === name.replace(/^(label|leader)-/, "slice-"));
+  for (const l of labels) {
+    if (!/\d/.test(l.text)) out.push(`${l.name} "${l.text}" has lost its number`);
+    if (l.align !== "center") continue;
+    const w = wedgeOf(l.name!);
+    const b = ink(l);
+    const bad =
+      !w ||
+      [b.x0, (b.x0 + b.x1) / 2, b.x1].some((x) => [b.y0, (b.y0 + b.y1) / 2, b.y1].some((y) => !inWedge(w, x, y, 0.5)));
+    if (bad) out.push(`${l.name} "${l.text}" leaves its wedge`);
+  }
+  return out;
+}
+
 /** Every way one scene breaks the rules above. */
 function violations(cfg: ChartConfig): string[] {
   const nodes = buildChart(cfg).nodes;
@@ -95,7 +134,7 @@ function violations(cfg: ChartConfig): string[] {
   const leaders = linesOf(nodes);
   const wedge = (name: string) =>
     nodes.find((n) => n.kind === "wedge" && n.name === name) as { cx: number; cy: number };
-  const out: string[] = [];
+  const out: string[] = wedgeViolations(nodes, labels);
   // A label is MOVED when its leader is not a radial line out of its wedge's centre. A leader that
   // lies on the frame's edge is held there by the clamp, not moved, and is left out.
   const moved = new Set<string>();

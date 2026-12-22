@@ -251,10 +251,14 @@ describe("inside labels measured against each other", () => {
     [300, 60],
     [60, 300],
   ]) {
-    it(`prints no inside label through another at ${w}x${h}`, () => {
-      const labels = inside(small(w, h));
-      expect(labels.length, "set-up: fewer than two inside labels, so nothing can clash").toBeGreaterThan(1);
-      expect(clashes(labels), "inside labels print through each other").toEqual([]);
+    // CHANGED EXPECTATION. At these sizes no label lies inside its wedge any more (the wedge is 15pt across and the
+    // old chord rule let a name run out of it), so they go OUTSIDE where there is room (300x60) and are not drawn
+    // where there is none (60x300); what is claimed — that no label's ink goes through another's — is measured over
+    // every label drawn, inside or out.
+    it(`prints no label through another at ${w}x${h}`, () => {
+      const labels = labelsOf(small(w, h));
+      if (w > h) expect(labels.length, "set-up: fewer than two labels, so nothing can clash").toBeGreaterThan(1);
+      expect(clashes(labels), "labels print through each other").toEqual([]);
     });
   }
 
@@ -266,7 +270,8 @@ describe("inside labels measured against each other", () => {
   });
 
   it("drops the smaller share's name, not the larger one's", () => {
-    const labels = inside(small(300, 60));
+    // CHANGED EXPECTATION: measured over every label, for the reason given above (the inside ones went outside).
+    const labels = labelsOf(small(300, 60));
     const names = labels.map((l) => l.name);
     // 30/25/20/15/10: whichever pair had to give, the biggest slice keeps its name.
     expect(names, "the largest slice lost its inside label").toContain("label-0");

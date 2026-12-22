@@ -534,12 +534,18 @@ describe("a pie's slices tile the circle", () => {
  */
 describe("a pie label drawn inside its slice", () => {
   /**
-   * The room the label has: the chord of its slice at the radius the label sits
-   * on. Deliberately the same arithmetic the layout uses — the point is that the
-   * label is fitted to its own wedge, and a second, subtly different chord here
-   * would be measuring something the layout never promised.
+   * CHANGED EXPECTATION. This measured the label's WIDTH against the chord of its slice at the radius the label sits on,
+   * which is the width of a line at right angles to the wedge: it says nothing about a label that lies along the page,
+   * and a name on a wedge pointing to 3 o'clock ran from the middle of the pie to past its rim and passed. It now asks
+   * what is meant: every corner and edge middle of the label's ink lies inside its own wedge.
    */
-  const chord = (spanDeg: number, r: number) => 2 * (r * 0.62) * Math.sin((Math.min(spanDeg, 180) * Math.PI) / 360);
+  const inWedge = (w: WedgeNode, x: number, y: number) => {
+    const dx = x - w.cx;
+    const dy = y - w.cy;
+    if (Math.hypot(dx, dy) > w.r) return false;
+    const into = ((((Math.atan2(dx, -dy) * 180) / Math.PI - w.startAngle) % 360) + 360) % 360;
+    return into <= w.endAngle - w.startAngle;
+  };
 
   const SIZES: [number, number][] = [
     [120, 90],
@@ -565,11 +571,15 @@ describe("a pie label drawn inside its slice", () => {
         if (!label || nodes.some((n) => n.name === `leader-${c}`)) continue;
         checked++;
         const ink = textWidth(label.text, label.fontSize, label.bold);
-        expect(ink, `${JSON.stringify(label.text)} is wider than slice ${c}`).toBeLessThanOrEqual(
-          chord(w.endAngle - w.startAngle, w.r) + 0.5,
-        );
+        const mid = label.y + label.h / 2;
+        for (const up of [-0.44, 0, 0.57])
+          for (const x of [label.x + label.w / 2 - ink / 2, label.x + label.w / 2, label.x + label.w / 2 + ink / 2])
+            expect(inWedge(w, x, mid + up * label.fontSize), `${JSON.stringify(label.text)} leaves slice ${c}`).toBe(
+              true,
+            );
       }
-      expect(checked, "no inside label was actually checked").toBeGreaterThan(0);
+      // At 120x90 no label lies inside its wedge any more: they hang outside, where the frame has room.
+      if (width >= 160) expect(checked, "no inside label was actually checked").toBeGreaterThan(0);
     });
   }
 

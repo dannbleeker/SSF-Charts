@@ -129,6 +129,15 @@ reproduced before it was touched and carries a test that fails without it;
   the chart, in its slice's order and at most two label heights from it, with its leader line running to it, and a dropped label comes back
   shrunk to what its neighbours leave it (never under the 5pt minimum). A pie whose labels already cleared each other is unchanged. The gauge, whose
   labels do not move, keeps the larger of a colliding pair. A 24-slice pie now names all 24 wedges, the crowded ones small, where it used to drop three.
+- **A pie label drawn inside its wedge no longer runs out of it, and a cut label keeps its number.** The inside label was fitted to the chord
+  across its wedge, which is the width of a line at right angles to the wedge, so a name on a wedge pointing at 3 o'clock ran from the middle of
+  the pie to past its rim: "Omsætning fra erhvervskunder i Region Hovedstaden 44%" left its blue wedge and the white "44%" was lost on the white
+  slide, and "Nord 45%" touched the edge on a narrow pie. The text is now measured as drawn, a box against the wedge's shape, and a label is helped
+  in this order: moved within its wedge, the one size for the inside labels made smaller (never below the 5pt minimum), put outside in the ordinary
+  outside style when the whole label fits there, and last its NAME is cut with an ellipsis while the number stays ("Omsætning fra erhvervsk… 44%");
+  where not even that fits no label is drawn, rather than one with its number gone. An outside label that is too wide for its room is cut the same way
+  (it used to lose its end, which is the number). A pie whose labels already lay inside their wedges is unchanged, as is every shipped sample and
+  showcase pie; on very small frames labels that used to be drawn half out of their wedge now hang outside it or are left out.
 - **Stop closes the slow-insert offer.** Pressing Stop while an Insert waited on "a slide of its own?" left the question open with live buttons, and
   an answer clicked afterwards inserted the chart that had been cancelled. Stop now takes the question down, nothing is inserted, and the note says
   "Stopped" (not "Failed").
