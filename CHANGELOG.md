@@ -22,7 +22,7 @@ before it was touched and carries a test that fails without it;
   rows, never true of NaN, so the pane kept asking. A size that is not a whole number of rows and columns is refused with "Excel reported a
   size for {range} that is not a number of rows and columns ..., select the cells again."
 - **A blank slide the add-in could not remove is now said.** To redraw off-screen on a one-slide deck the add-in adds a temporary blank slide
-  and deletes it afterwards; when the delete could not be confirmed it only wrote a console line, so a blank slide stayed in the deck unsaid (found in review, not seen on a real host). Every action's note (Update, Explode, Same Scale, auto-update, any other, on success
+  and deletes it afterwards; when the delete could not be confirmed it only wrote a console line, so a blank slide stayed in the deck unsaid (observed once in two stalled Explodes on PowerPoint for the web, 2026-12-22). Every action's note (Update, Explode, Same Scale, auto-update, any other, on success
   and on failure) now ends with "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand."
   The position is said only when the deck's own listing showed the slide last. A leftover is not deleted on the next action: its id is not
   reliable on that host, so it is left and said.

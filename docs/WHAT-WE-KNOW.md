@@ -917,13 +917,14 @@ This was seen through the pane's note and the later listings, not through a prob
   promise Undo for a chart that may be there.
 - **Fake host.** `faults.hostCrashesInDraw`: `"stale"`, `"silent"` or `"kept"` (the delete really did not take). Tests:
   `test/failed-redraw-after-a-stall-rereads-the-slide.test.ts`.
-- **A scratch slide the add-in could not remove is said (round 48).** To redraw off-screen on a one-slide deck, `withSlideDeselected`
+- **A scratch slide the add-in could not remove is said (round 48).** **Observed once in two stalled Explodes on PowerPoint for the web, 2026-12-22:** after the first the deck had an extra slide with layout "Blank" and no shapes; after the second it did not. A later check of the published build stalled the same way 4 of 4 times without leaving a blank slide. To redraw off-screen on a one-slide deck, `withSlideDeselected`
   adds a blank slide, parks the view on it and deletes it afterwards. An unconfirmed delete was a `console.warn`; it is now recorded
   (`scratch-leftover.ts`) and the action guard (and the auto-update push) says "A blank slide the add-in used while drawing could not be
   removed. It is the last slide; delete it by hand." in the action's note, on success and on failure. "It is the last slide" is said only
   when the deck's own listing, read on this failure path alone, shows that id last; otherwise the position is left out. It does NOT delete
   a leftover on the next action: on this host a slide id from an earlier call does not reliably resolve, and proving "empty and the
   scratch one" costs syncs a fault-free path must not pay. It is left and said.
+- **A fault-free Same Scale said "PowerPoint did not confirm the old chart was removed" in the FAKE and not on the real host (the real one said "Same scale applied to 2 charts (max 113)").** The product was right: the redraw queues the slide listing and count behind its delete on a windowed slide handle, and the fake answered the listing as the slide stood when the items were read (new shape included) and the count as of the delete, so `listingIsProvenWhole` saw 1 item against a count of 0. The measured host answers both at the delete and they agree (`docs/evidence/same-sync-listing-after-delete-2026-12-22.json`). The fake now does too (`test/same-scale-no-fault-says-no-doubt.test.ts`; it only shows on slides the session added, which the host hands back windowed).
 - **A size Excel reports as NaN.** `sizeOf` took any number. The window scan ends after `size` rows, never true of NaN, and the loop
   never synced, so the pane froze. A reported size must be a non-negative safe integer or the selection is refused with a note. The old
   loop cannot be made to fail an assertion (it never yields), so its proof is that the parent run hangs and is killed.

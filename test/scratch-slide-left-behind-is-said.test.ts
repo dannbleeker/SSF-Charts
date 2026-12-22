@@ -9,8 +9,8 @@ import { $, bootPane } from "./helpers/pane-boot";
  * A BLANK SLIDE THE ADD-IN ADDED TO LOOK AWAY, AND COULD NOT TAKE BACK OUT, IS SAID.
  *
  * `withSlideDeselected` adds a temporary slide on a one-slide deck, parks the view on it, and deletes it in a `finally`. When the
- * delete was not confirmed it only wrote a console.warn: the user never learned their deck had a blank slide more (found in
- * review, not seen on a real host). The pane's action guard now says so in the note of whatever
+ * delete was not confirmed it only wrote a console.warn: the user never learned their deck had a blank slide more (observed
+ * once in two stalled Explodes on PowerPoint for the web, 2026-12-22). The pane's action guard now says so in the note of whatever
  * action it was, beside its own result or error, and never says where the slide is unless the deck's listing showed it last.
  */
 afterEach(() => {
