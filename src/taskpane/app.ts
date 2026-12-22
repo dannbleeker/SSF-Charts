@@ -1,6 +1,4 @@
 import { DEFAULT_SIZE } from "../core/chart";
-import { buildPaneScene } from "./guarded-build";
-import { estimateOfficeShapes } from "../core/scene";
 import { insertOutcomeSentence, worthOwnSlide } from "../core/insert-cost";
 import { CHART_KINDS, sampleConfig } from "../core/samples";
 import { setTracing, trace } from "../core/trace";
@@ -14,16 +12,13 @@ import {
   canInsertPicture,
   canInsertSlidesFromBase64,
   chartOnItsOwnSlideAsFile,
-  dropShapeSelection,
   errorText,
-  getSlideShapeBounds,
   insertSceneIntoSlide,
   isPowerPointHost,
   isStopped,
   wreckageOf,
   onLateSync,
   readDeckStyle,
-  readInsertSelection,
   asStopped,
   requestStop,
   untilStopped,
@@ -57,7 +52,8 @@ import { doLoadSelection } from "./selection-load";
 import { hostWorkFinished, hostWorkStarted, watchSelection } from "./selection-watch";
 import { wireDatasheet } from "./sheet-history";
 import { dismissOffer, offerNativeInsteadOfPicture, offerOwnSlide } from "./slow-insert-offers";
-import { placeOnCurrentSlide, type Placed } from "./slide-placement";
+import { planInsert, replanIfMoved, slideShowing } from "./insert-plan";
+import type { Placed } from "./slide-placement";
 import { doSameScale, sameScaleNote } from "./same-scale";
 import { appendToNote, note, noteUntilEdit, onStopRequested, whileUserDecides } from "./status";
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
@@ -163,7 +159,8 @@ async function doInsert(asNew: boolean) {
 }
 
 async function runInsert(asNew: boolean, updating = false) {
-  let cfg = currentConfig();
+  // The pane's own config; the size a chart is drawn at is worked out per slide (`planInsert`) and never carried between them.
+  const base = currentConfig();
   // The chart this action works on, read BEFORE its first await and carried
   // through every one after it. `state.editTarget` is whatever the pane holds
   // NOW, and the pane keeps moving while the host works — see `paneStillHolds`.
@@ -197,44 +194,11 @@ async function runInsert(asNew: boolean, updating = false) {
     return;
   }
   if (!asNew && began) {
-    await updateChartOnSlide(cfg, began, sizeAtStart);
+    await updateChartOnSlide(base, began, sizeAtStart);
     return;
   }
-  // New chart: use the selected placeholder's bounds when one is selected.
-  const { bounds, empty: nothingSelected } = await readInsertSelection();
-  const intoPlaceholder = !!bounds && bounds.width > 40 && bounds.height > 40;
-  // Read the selection, then let go of it — see `dropShapeSelection`.
-  //
-  // Two published web bugs fire on exactly this flow, and both need a shape to
-  // still be selected while we draw: office-js#2775 deletes the selected shape
-  // when a text box is added (every chart here has text boxes), and
-  // office-js#3698 refuses a picture insert while one is selected (this same
-  // call inserts a picture for a chart too dense to draw). The bounds have
-  // already been read by this line, so nothing downstream wants the selection.
-  //
-  // Not when that read ANSWERED with nothing selected: there is nothing to let go
-  // of, and the drop is 760-876ms. Any other outcome (no answer, an error, a
-  // chart, one shape, several) still drops. `readInsertSelection` says what the
-  // skip trusts, and office-js#4222 is what it cannot rule out.
-  if (!nothingSelected) await dropShapeSelection();
-  // Where the chart goes, and at what size — decided BEFORE the scene is built,
-  // because both branches can change the size and the raster has to be of the
-  // scene that sizes the picture's rect. A raster of a differently-sized scene
-  // is a stretched chart.
-  // `moved` is absent on the placeholder branch, and deliberately: the user
-  // picked that position themselves, so there is nothing to report about it.
-  // Hoisted so the slow-insert offer below can price the target slide from the
-  // read this path already makes. `null` means the host would not say.
-  let occupied: Awaited<ReturnType<typeof getSlideShapeBounds>> = null;
-  let at: Placed;
-  if (intoPlaceholder) {
-    at = { left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height };
-  } else {
-    // Nothing selected, so the chart has to be placed — see `placeOnCurrentSlide`.
-    ({ at, occupied } = await placeOnCurrentSlide(cfg));
-  }
-  cfg = { ...cfg, width: at.width, height: at.height };
-  const scene = buildPaneScene(cfg);
+  // New chart: the selected placeholder's bounds when one is selected, else a free place on the slide; see `planInsert`.
+  let { cfg, at, occupied, scene, sceneShapes } = await planInsert(base);
   /**
    * THE SLOW-INSERT OFFER. Adding to a loaded slide costs several times what
    * the same chart costs on an empty one, and nothing used to say so — the pane
@@ -282,7 +246,29 @@ async function runInsert(asNew: boolean, updating = false) {
    * `insertOutcomeSentence`.
    */
   const setbacks: string[] = [];
-  const sceneShapes = estimateOfficeShapes(scene);
+  /**
+   * A QUESTION IS ANSWERED WHERE THE USER IS, NOT WHERE THEY PRESSED.
+   *
+   * The box stays open as long as they like, and they can go to another slide meanwhile. `at` was worked out on the
+   * slide they pressed on: answered "Add here anyway" from an empty slide 2, the chart was squeezed into slide 1's free
+   * corner and the note said it sat beside a last chart that is not on that slide. So once the answer is in, the plan,
+   * the scene and the picture are made again for the slide now showing (`replanIfMoved`), and the second question is
+   * not put again: they answered one already, and a crowded slide 2 is theirs to have chosen.
+   *
+   * The slide is read BEFORE the box opens (callers pass `await slideShowing()` ahead of the offer, which opens it when
+   * it is built), and only on this slow path. `pricedShapes` below is not refreshed: it only gates the second question,
+   * which `answered` has already closed by then.
+   */
+  let answered = false;
+  const asked = async <T>(shown: string | null, offer: Promise<T>): Promise<T> => {
+    const answer = await askUser(offer);
+    const moved = await replanIfMoved(shown, base);
+    if (moved) {
+      ({ cfg, at, occupied, scene, sceneShapes, pic } = moved);
+      answered = true;
+    }
+    return answer;
+  };
   /**
    * THE PICTURE IS DECIDED BEFORE THE OFFER, because the offer quotes a TIME and
    * the time depends on it.
@@ -318,7 +304,7 @@ async function runInsert(asNew: boolean, updating = false) {
     cfg.render !== "image" &&
     canInsertSlidesFromBase64() &&
     wantsAutoPicture(sceneShapes, { web: isWebHost(), canPicture: canInsertPicture(), alreadyPicture: false }) &&
-    (await askUser(offerNativeInsteadOfPicture(sceneShapes))) === "own-slide"
+    (await asked(await slideShowing(), offerNativeInsteadOfPicture(sceneShapes))) === "own-slide"
   ) {
     note("Building a slide for it…", "busy");
     const landed = await chartOnItsOwnSlideAsFile(scene, cfg);
@@ -337,8 +323,9 @@ async function runInsert(asNew: boolean, updating = false) {
       }),
     );
   }
-  if (occupied && worthOwnSlide(pricedShapes, occupied.length)) {
-    const choice = await askUser(
+  if (occupied && worthOwnSlide(pricedShapes, occupied.length) && !answered) {
+    const choice = await asked(
+      await slideShowing(),
       offerOwnSlide(
         occupied.length,
         // Offer the switch only when there is something to switch TO: a host that

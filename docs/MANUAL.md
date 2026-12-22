@@ -1378,6 +1378,8 @@ run for minutes on the web; Stop is the way out.
 An Insert onto a slide that already holds a crowded chart stops to ask whether to use a slide of its own, and waits for your answer in the box under the
 progress bar for as long as it takes: the strip reads *Waiting for your choice below.* and the silence count stays at zero until you answer. **Stop** closes that question, inserts nothing and says *Stopped*; the question's buttons then do nothing.
 
+The chart goes where you are when you answer. If you move to another slide while the question is open, "here" means the slide you are looking at then: the place, the size and the note are worked out for that slide, a picture goes onto it, and a slide of its own is still added at the end of the deck. The question is not asked again for the slide you moved to, even if it is crowded too.
+
 It stops at the next safe point rather than instantly. PowerPoint cannot abort
 a round trip already in flight, so the batch being drawn finishes first — the
 button reads *Stopping…* until it does. What that safe point is depends on the

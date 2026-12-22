@@ -63,6 +63,8 @@ const host = vi.hoisted(() => ({
    * pair of shapes), so the default is the guarded path every older test needs.
    */
   selectionEmpty: false,
+  /** The slide the user is looking at, as `readSelectedSlideId` answers; `null` for a host that would not say. */
+  selectedSlideId: "s1" as string | null,
   /** What is already on the slide the next insert would draw onto. */
   /**
    * What `getSlideShapeBounds` answers — `null` for a host that would not read
@@ -319,6 +321,7 @@ vi.mock("../src/render/powerpoint", () => {
     // runs the callback and nothing else, because no host call here waits on a view move.
     withoutViewSettle: <T>(fn: () => T): T => fn(),
     getSlideShapeBounds: vi.fn(async () => host.slideShapes),
+    readSelectedSlideId: vi.fn(async () => host.selectedSlideId),
     addSlideForChart: vi.fn(async () => {
       host.addSlideCalls++;
       return host.addSlideResult;
@@ -738,6 +741,7 @@ async function bootHostPane(opts?: {
 }) {
   host.selectionBounds = null;
   host.selectionEmpty = false;
+  host.selectedSlideId = "s1";
   host.slideShapes = [];
   host.deckCharts = [];
   host.deckScanUnread = 0;
