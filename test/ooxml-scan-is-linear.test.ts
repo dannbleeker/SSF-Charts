@@ -7,7 +7,7 @@
  * regexes are kept here as the reference the new scans must agree with, on the slide XML pptxgenjs writes for every chart kind,
  * on the showcase deck's presentation.xml, and on a few tens of thousands of random small strings built from the characters
  * that matter (a raw `>` inside a quoted value, comments, CDATA, unterminated quotes). Growth is asserted as a ratio of work
- * on an input and the same input doubled, never as a wall-clock limit.
+ * on an input and the same input quadrupled, never as a wall-clock limit.
  */
 import { readFileSync } from "node:fs";
 import JSZip from "jszip";
@@ -163,9 +163,9 @@ function perCall(fn: () => void): number {
   return best;
 }
 
-describe("work grows about linearly when the hostile input doubles", () => {
-  // A linear scan doubles (2x) and a quadratic one quadruples (4x); 3 sits between with room for a loaded machine.
-  const LIMIT = 3;
+describe("work grows about linearly when the hostile input quadruples", () => {
+  // Quadrupled: linear work grows about 4x (a little more from allocation), quadratic about 16x; 9 sits between with room for load.
+  const LIMIT = 9;
   const cases: [string, (n: number) => string, (s: string) => unknown][] = [
     ["topLevelElements: '<b ' with no '>'", (n) => "<b ".repeat(n), topLevelElements],
     ["topLevelElements: an unterminated quote after every tag", (n) => '<b "'.repeat(n), topLevelElements],
@@ -176,9 +176,9 @@ describe("work grows about linearly when the hostile input doubles", () => {
     it(
       name,
       () => {
-        const n = 6000;
+        const n = 3000;
         const small = perCall(() => fn(make(n)));
-        const big = perCall(() => fn(make(2 * n)));
+        const big = perCall(() => fn(make(4 * n)));
         expect(big / small, `${name}: ${small.toFixed(3)} ms -> ${big.toFixed(3)} ms`).toBeLessThan(LIMIT);
       },
       120000,
