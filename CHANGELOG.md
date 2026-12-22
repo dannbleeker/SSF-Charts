@@ -93,6 +93,7 @@ before it was touched and carries a test that fails without it;
 
 ### Fixed
 
+- **Explode, Update and Same Scale no longer freeze PowerPoint on the web right after the add-in moves the view.** To draw off-screen the add-in moves the view to another slide and back, and on PowerPoint for the web the very next request after such a move got no answer (Explode stalled for 45 s in 8 of 8 tries on the published build, sometimes crashing PowerPoint and leaving a blank slide behind). The add-in now lets about a second pass after a view or selection move before it asks PowerPoint anything else. Those actions take up to about 2 seconds longer where the view is moved away and back; nothing else about them changes. Measured on one machine and one day; see `docs/WHAT-WE-KNOW.md`.
 - **Edit it** is offered, not "no longer editable", when PowerPoint would not let
   the add-in look at the slide after an Update (the shape list threw): the new
   chart's settings had been saved, and a look that saw nothing is not a finding

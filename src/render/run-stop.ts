@@ -90,3 +90,17 @@ export function isStopped(err: unknown): boolean {
 export function throwIfStopped(): void {
   if (stopRequested) throw stopped();
 }
+
+/**
+ * Be woken by the NEXT Stop, whether or not one is already pending; returns how to stop listening.
+ *
+ * `untilStopped` answers at once when a Stop is already standing, which is right for a wait that has no business starting. A wait
+ * that belongs to the unwind a Stop causes (the view-settle wait before the call that puts the view back) does have business,
+ * and must end only when the user presses Stop DURING it.
+ */
+export function onNextStop(wake: () => void): () => void {
+  stopWaiters.add(wake);
+  return () => {
+    stopWaiters.delete(wake);
+  };
+}

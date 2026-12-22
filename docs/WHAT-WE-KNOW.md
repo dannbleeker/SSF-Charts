@@ -354,7 +354,7 @@ we did not write can carry any tag. The guards, in the order they act
   onto ANOTHER slide still shares the nonce unseen. Grouped charts
   carry no owner tags; a chart is legacy until its next redraw. Shape ids are
   assumed stable across save and reopen (the parts tag already stores ids and is
-  read in later sessions; the file keeps `cNvPr id`); if PowerPoint renumbers on
+  read in later sessions; the file keeps `cNvPr id`; **measured 2026-12-22: a deleted shape's id IS handed out again after a reopen**, see "A call straight after a view or selection move"); if PowerPoint renumbers on
   paste or duplicate, the owner stops matching, which is the safe direction.
   A parts list is only ever the shapes the chart drew or a re-read named BY ID: when the host
   reads no id back and the pre-grouping re-read falls to "the last N shapes of the slide", that
@@ -890,7 +890,7 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   (4 loose shapes, 4 groups) the listing and the count queued behind the delete agreed with each other, no longer held the shape, and
   matched a fresh read afterwards; the same two reads queued before the delete still held it. A count queued behind an `addGroup` in the
   same sync was stale 4 of 4 times, so a count is never to be trusted there. In 6 delete-and-add rounds no shape id was handed out twice. One
-  small deck in one session: it says nothing about a busy or a large one, or about ids after the deck is reopened.
+  small deck in one session: it says nothing about a busy or a large one. **Ids after a reopen are NOT stable: a deleted shape's id was handed out again (see "A call straight after a view or selection move" below).**
 
 ## Evidence taken before a timeout is stale (round 48)
 
@@ -937,6 +937,66 @@ This was seen through the pane's note and the later listings, not through a prob
   What this does not cover: a real browser's own fragment parsing, which we did not measure.
 - **Grammar.** One shape left is said in the singular in every variant ("1 of its shapes is still on the slide", "at least 1 shape ...
   is"); the "shape(s)" placeholder is gone.
+
+## A call straight after a view or selection move gets no answer (round 48)
+
+**Measured on PowerPoint for the web, 2026-12-22: one machine, one tenant, one day, Chrome 159, one two-slide deck.** Answers and the harness:
+`docs/evidence/view-move-then-call-hangs-2026-12-22.json` and `.js`.
+
+- **The move answers; the call issued straight after it does not.** `presentation.setSelectedSlides([id])` plus its sync answered in 0.3-0.6 s
+  every time. The next host call, whoever made it, then got no answer in 25-60 s (6 of 7 tries; sometimes PowerPoint's own crash dialog).
+  Selecting the slide that is ALREADY selected does it too (the view does not change). `slide.setSelectedShapes([id])` plus a sync, then an
+  immediate read, hung (1 of 1). So the cause is the move, not the wait for a different slide to be shown, and the older reading
+  ("`setSelectedShapes` wedges the selection subsystem for good", office-js#7111, "selection wedges the host") was too narrow: nothing stays
+  wedged.
+- **The pause between the move and the next call decides it.**
+
+  | Pause | Result |
+  |---|---|
+  | none | 6 of 7 next calls never answered (25-60 s); the .json keeps the two timed to 25 s |
+  | 4 s | 3 of 3 answered |
+  | 1 s | 6 of 6 answered (one of them threw "items not available" after the window was minimised and restored) |
+  | 750 ms | 14 of 14 answered |
+  | 500 ms | no hang, 2 of 14 reads threw ("result object has not been loaded yet") |
+  | 250 ms | 1 of 14 threw |
+  | 100 ms | the 6th move's next call hung |
+
+  The edge is therefore a little under a second here, with errors rather than hangs between about 100 and 500 ms. We wait 1000 ms
+  (`VIEW_SETTLE_MS`): 750 ms and 1 s never hung (20 of 20 together) and 1 s has a margin; it is a measurement on this machine, not a property of the host.
+- **Drawing is not the problem.** 35 shapes took 0.15 s with another slide in view and about 0.65 s a shape on the visible slide.
+- **What it did to the product.** `withSlideDeselected` moves the view away and the draw followed immediately. On the published build an
+  Explode stalled 45 s in 8 of 8 tries, sometimes crashed PowerPoint and left the scratch slide behind (which is what the "stalled draw" and
+  "scratch slide" notes of this round describe).
+- **The fix (`src/render/view-settle.ts`).** After a sync that carried a view or selection move, the NEXT host call waits until 1000 ms have
+  passed since that sync answered. Only the remainder is waited; nothing waits if no call follows. Decisions:
+  - The wait sits in `ppRun`'s patched `context.sync` and in `boundedSync`, `bareSync` and `boundedRun`, so every call, including a
+    later sync in the SAME context as the move and the pane's own selection-changed read, waits. The move's own sync does not.
+  - A move whose own sync timed out or threw still counts as a move (the host may have moved the view): the next call waits the grace
+    plus the settle, not less.
+  - The wait is not charged to the next call's deadline (`creditedTimer`: the budget is the call's own plus the time it waited) and it
+    ends at once on Stop. It holds no lock, so the pane's busy counter and the selection watcher are not blocked: concurrent callers wait
+    together.
+  - `ppRun`'s closing auto-sync (the one Office.js adds when the callback returns) does not wait. It is the same call the move ran in, and
+    the move's run answered in 0.3-0.6 s with it included. This rests on that observation, not on a probe of its own.
+  - Exempt by design (`withoutViewSettle`): the self-test's held-selection scenarios and `selectionLadder`, which ask the OLD question
+    ("is a call straight after a move answered?") and would otherwise be unable to ask it. They still stall on the real host as before. The
+    archived held-selection claim is qualified, not retired: the control arm also draws after a slide move and did not stall in 516
+    draws, so "selection STANDING" is no longer the only reading.
+  - Same Scale redraws in place (`updateChartsInSlides`) and does not move the view itself; it is covered because the wait is central, so
+    a Same Scale pressed straight after an Update's restore, an Insert's let-go or a click on another slide waits too.
+  - No sync is added and no note changes on a fault-free host; the cost is wall time only, at most 1 s per move that a call follows
+    (about 2 s for an Update or Explode that parks the view and puts it back).
+  - Fake host: `faults.hangWithinMsOfSelectionChange` (a sync issued within N ms of a selection change never settles), with
+    `selectedSlidesLoadable` (the fake's `getSelectedSlides` has no `load` unless asked; no suite had ever parked the view before) and
+    `moveRaisesSelectionEvent`. Tests: `test/view-settle.test.ts` (the mechanism) and `test/view-move-then-call-actions.test.ts` (Update,
+    Explode, Same Scale on one- and two-slide decks, Insert over a selected shape, batch insert, template then Insert, Edit selected chart).
+- **Not verified:** the fix itself on the real host. The fake models the hang by a wall-clock window, not the real mechanism, and 1000 ms is
+  the edge measured on one machine and one day.
+- **Shape ids after a reopen (recorded here, measured the same day).** PowerPoint DOES hand out a deleted shape's id again after the deck
+  is reopened: new shapes got ids 2, 3 and 4 where 2 and 3 had been the deleted title and subtitle (`live8`, last listing of the run; not
+  kept in `docs/evidence`, which holds hangs, waits and counts). Within one session 6 of 6 adds got new ids
+  (`same-sync-listing-after-delete-2026-12-22.json`). So an id is unique within a session and may be reused across a reopen; the owner tag
+  and the nonce (see "The parts tag is forgeable") are what tell a reused id from the shape that held it.
 
 ## Open
 

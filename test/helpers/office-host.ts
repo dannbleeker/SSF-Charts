@@ -817,6 +817,34 @@ export const faults = {
    */
   slideSelectNeverAnswers: false,
   /**
+   * A call issued within N ms after a selection change never answers.
+   *
+   * MEASURED on PowerPoint for the web, 2026-12-22 (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers"):
+   * `setSelectedSlides([id])` and its sync answer in 0.3-0.6 s, and the NEXT call, whoever makes it, then does not answer when it
+   * comes within about a second (6 of 7 tries; 750 ms was fine 14 of 14). `setSelectedShapes` does it, and so does selecting the
+   * slide that is ALREADY selected.
+   *
+   * Counted from when the sync that carried the move was taken, and it hangs the SYNC of any call made inside the window, the
+   * next move's included, and not the closing auto-sync (not charged here either, and a run that moved the view ends with one at
+   * once on the real host). It never settles, which is the failure shape: only a deadline can see it. Narrower than
+   * `selectionWedgesHost` (sticky, after one `setSelectedShapes`) and than `slideSelectNeverAnswers` (the move's own sync): the
+   * move answers, and a call that comes too soon after it does not. Off (null) by default. A test sets it a little below the
+   * view-settle wait it also sets, so a call that waits the full remainder is never inside it.
+   */
+  hangWithinMsOfSelectionChange: null as null | number,
+  /** A programmatic selection change raises the selection-changed event, as the host does for our own move. Off by default. */
+  moveRaisesSelectionEvent: false,
+  /**
+   * `presentation.getSelectedSlides()` answers like the real one: a collection that `load("items/id")` fills.
+   *
+   * It does not by default, and that is a gap worth knowing about rather than a feature: the fake's collection has only
+   * `getItemAt`, so `withSlideDeselected` (which loads it first) throws on the very first line of its setup, falls back to the
+   * live canvas, and no suite that goes through it has ever moved the view. Off by default because switching it on makes every
+   * Update, Explode and Same Scale park and restore, which adds syncs to tests that pin sync numbers. A test of the view moving
+   * turns it on for itself.
+   */
+  selectedSlidesLoadable: false,
+  /**
    * `Slide.exportAsBase64` never answers: the sync carrying it neither resolves
    * nor rejects.
    *
@@ -1191,6 +1219,10 @@ const selectionLoads = makeItemLoads();
 let selectionWedged = false;
 /** A selection call joined the sync now being built, and it will never land. */
 let wedgeThisSync = false;
+/** When the last sync that carried a selection change was taken; 0 before any. See `faults.hangWithinMsOfSelectionChange`. */
+let lastSelectionChangeAt = 0;
+/** A selection change was queued and its sync has not been taken yet. */
+let selectionChangeQueued = false;
 /**
  * Set when a batch touched a shape that will not be re-addressed by id — see
  * `makeDatePlaceholder`. The sync carrying it rejects, whole, as the web
@@ -2283,6 +2315,7 @@ export function makeSlide(id: string) {
      */
     setSelectedShapes(ids: string[]) {
       noteSelectionCall();
+      selectionChangeQueued = true;
       if (!ids.length) trips.emptyDeselects++;
       // Taken, and poisonous. The select itself still happens below — the web
       // host does perform it — and only what comes AFTER stops answering.
@@ -2993,6 +3026,8 @@ export const trips = {
   emptyDeselects: 0,
   /** Calls to `setSelectedSlides`, answered or not — see `faults.slideSelectNeverAnswers`. */
   slideSelects: 0,
+  /** Syncs that never answered because they came inside `faults.hangWithinMsOfSelectionChange`. A caller that swallows the timeout still shows here. */
+  hungSyncs: 0,
   /** Calls to `Slide.exportAsBase64`, answered or not — see `faults.slideExportNeverAnswers`. */
   slideExports: 0,
 };
@@ -3738,6 +3773,14 @@ export function installHost(
         return { items, load() {} };
       },
       getSelectedSlides: () => ({
+        ...(faults.selectedSlidesLoadable
+          ? {
+              get items() {
+                return [selectedSlide];
+              },
+              load() {},
+            }
+          : {}),
         getItemAt: () =>
           faults.selectedSlideIdAs === null
             ? selectedSlide
@@ -3766,6 +3809,7 @@ export function installHost(
       }),
       setSelectedSlides: (ids: string[]) => {
         noteSelectionCall();
+        selectionChangeQueued = true;
         trips.slideSelects++;
         if (faults.slideSelectNeverAnswers) {
           wedgeThisSync = true;
@@ -3831,6 +3875,21 @@ export function installHost(
       syncsInContext++;
       // See `faults.hostCrashesInDraw`: a dead page answers nothing, and the first sync after arming is the baseline of what it keeps.
       if (hostIsDead) await new Promise(() => {});
+      // See `faults.hangWithinMsOfSelectionChange`. A call inside the window never answers, the sync carrying the next move included.
+      if (
+        faults.hangWithinMsOfSelectionChange !== null &&
+        lastSelectionChangeAt &&
+        Date.now() - lastSelectionChangeAt < faults.hangWithinMsOfSelectionChange
+      ) {
+        selectionChangeQueued = false;
+        trips.hungSyncs++;
+        await new Promise(() => {});
+      }
+      if (selectionChangeQueued) {
+        selectionChangeQueued = false;
+        lastSelectionChangeAt = Date.now();
+        if (faults.moveRaisesSelectionEvent) setTimeout(() => selectionHandlers.slice().forEach((h) => h()), 0);
+      }
       if (faults.hostCrashesInDraw && !deletedAtArming)
         deletedAtArming = new Set(slides.flatMap((sl) => sl.created.filter((sh: FakeShape) => sh.deleted)));
       // Charged BEFORE anything else this sync does, and unconditionally, so
@@ -4045,6 +4104,7 @@ export function installHost(
   trips.syncs = 0;
   trips.emptyDeselects = 0;
   trips.slideSelects = 0;
+  trips.hungSyncs = 0;
   trips.slideExports = 0;
   reAddressedARefuser = false;
   trips.contexts = 0;
@@ -4124,6 +4184,11 @@ export function installHost(
   faults.selectionIgnoresIds = false;
   faults.selectionWedgesHost = false;
   faults.slideSelectNeverAnswers = false;
+  faults.hangWithinMsOfSelectionChange = null;
+  faults.moveRaisesSelectionEvent = false;
+  faults.selectedSlidesLoadable = false;
+  lastSelectionChangeAt = 0;
+  selectionChangeQueued = false;
   faults.slideExportNeverAnswers = false;
   selectionWedged = false;
   wedgeThisSync = false;

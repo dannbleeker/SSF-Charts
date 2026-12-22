@@ -102,6 +102,7 @@ import {
   lastLateSyncSeq,
   waitForLateSync,
   shapesDrawnOn,
+  withoutViewSettle,
   type ChartReading,
 } from "../render/powerpoint";
 import { trace, traceAbout, traceElapsed, traceLog, traceMark, type TraceEntry } from "../core/trace";
@@ -2625,7 +2626,9 @@ const editViaSelection: Scenario = async (prefix) => {
   const chart = leastLoadedChart(found, shapesDrawnOn);
   if (!chart)
     return blind ? blindSkip(gap) : { ok: false, skipped: true, detail: "no probe chart in the deck to select" };
-  if (!(await selectShape(chart.target.slideId, chart.target.shapeId, selectionBudgetMs()))) {
+  // EXEMPT FROM THE VIEW-SETTLE WAIT (view-settle.ts), select and read both: this scenario's claim is what the host does with the
+  // read made straight after a programmatic select, and the product's own calls wait precisely so as not to make that one.
+  if (!(await withoutViewSettle(() => selectShape(chart.target.slideId, chart.target.shapeId, selectionBudgetMs())))) {
     return { ok: false, skipped: true, detail: "the host would not select the chart" };
   }
   try {
@@ -2637,7 +2640,7 @@ const editViaSelection: Scenario = async (prefix) => {
     // `setSelectedSlides` also silent. At the full budget this scenario costs
     // three minutes to learn a thing we already know, so it is given ten
     // seconds and a name for what it found.
-    const picked = await loadChartFromSelection(selectionBudgetMs());
+    const picked = await withoutViewSettle(() => loadChartFromSelection(selectionBudgetMs()));
     if (!picked) return { ok: false, detail: "the selected chart did not read back as an SSF chart" };
     const was = JSON.parse(picked.configJson) as ChartConfig;
     if (was.title !== chart.cfg.title) {
@@ -4591,7 +4594,9 @@ const selectionSurvivesInsert: Scenario = async (prefix) => {
     (await listChartsInDeck({ withInventory: true })).inventory?.find((s) => s.slideId === slideId);
   const before = await inventory();
   if (!before) return { ok: false, skipped: true, detail: "the host would not say what is on the slide" };
-  if (!(await selectShape(slideId, victim.target.shapeId, selectionBudgetMs()))) {
+  // EXEMPT FROM THE VIEW-SETTLE WAIT (view-settle.ts), the select and the draw both: the archived claim below is about a draw made
+  // straight after a programmatic select, and the product never makes one. See the note in the catch.
+  if (!(await withoutViewSettle(() => selectShape(slideId, victim.target.shapeId, selectionBudgetMs())))) {
     return { ok: false, skipped: true, detail: "the host would not select the chart" };
   }
   try {
@@ -4601,11 +4606,21 @@ const selectionSurvivesInsert: Scenario = async (prefix) => {
     // Slot 3 — the last of the four. See `sideSlot`: three other charts share
     // this slide, and drawing full-size on top of them is what left the owner a
     // heap to look at.
-    const { left, top, ...box } = sideSlot(3, await slideSize(), boxOf(victim));
-    const extra: ChartConfig = { ...cfg(`${prefix} drawn while selected`), ...box };
-    await insertSceneIntoSlide(buildChart(extra), { slideId, tagData: JSON.stringify(extra), left, top });
+    await withoutViewSettle(async () => {
+      const { left, top, ...box } = sideSlot(3, await slideSize(), boxOf(victim));
+      const extra: ChartConfig = { ...cfg(`${prefix} drawn while selected`), ...box };
+      await insertSceneIntoSlide(buildChart(extra), { slideId, tagData: JSON.stringify(extra), left, top });
+    });
   } catch (err) {
     // Named, rather than left to the runner's generic "the host got in the way".
+    //
+    // QUALIFIED 2026-12-22 (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers"). The reading below, that
+    // this draw stalls because a selection is STANDING, is no longer the only one the evidence allows: a call made straight
+    // after `setSelectedSlides` alone, with no shape selected at all, never answers either, and this draw is made straight
+    // after `selectShape`. The control arm also draws after a slide move and has not stalled in 516 draws, so that
+    // evidence does not by itself explain the difference between the arms (what separates them is not established, and the
+    // calls between the move and the draw in each arm were not timed). The scenario stays exempt from the wait so that it
+    // keeps measuring what it measured.
     //
     // This draw stalls FAR more than any other in the battery, but only
     // RECENTLY — and an earlier version of this note implied a standing

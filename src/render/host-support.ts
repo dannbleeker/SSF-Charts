@@ -167,7 +167,9 @@ export const canSelectShapes = (): boolean => supports("1.5");
  * `DocumentSelectionChanged` is a **Common API** event, not a PowerPointApi
  * one — so it is available on hosts far below 1.5, and, more to the point, it
  * does not go through the selection subsystem that a programmatic
- * `setSelectedShapes` wedges. The pane has used it for the "A SSF Charts is
+ * `setSelectedShapes` was thought to wedge (measured 2026-12-22: the host ignores
+ * the NEXT call for about a second after any selection or view move, which
+ * `view-settle.ts` now waits out; it is not a permanent wedge). The pane has used it for the "A SSF Charts is
  * selected" banner all along.
  */
 export function canWatchSelection(): boolean {

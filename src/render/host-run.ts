@@ -4,6 +4,7 @@
 import { errorText, STEP_KEY } from "./office-error-text";
 import { trace } from "../core/trace";
 import { hostFriction } from "./run-state";
+import { pendingViewWait } from "./view-settle";
 
 /**
  * How many `context.sync()` calls this round has made.
@@ -55,8 +56,9 @@ export function resetSyncCount(): void {
  * this function, and nothing destructures `sync` — so wrapping it here before
  * the callback runs is complete by construction.
  *
- * The wrapper adds no host call and changes no behaviour: it increments a
- * number and returns the original promise.
+ * The wrapper adds no host call. It increments a number and returns the original promise, except that a sync made within
+ * `VIEW_SETTLE_MS` of the view having moved first waits out the remainder (view-settle.ts), so a call a second sooner than the
+ * host will answer is never sent. With no move it is the same tick as before.
  */
 export function ppRun<T>(fn: (context: PowerPoint.RequestContext) => Promise<T>): Promise<T> {
   return PowerPoint.run(async (context: PowerPoint.RequestContext) => {
@@ -121,13 +123,53 @@ export function ppRun<T>(fn: (context: PowerPoint.RequestContext) => Promise<T>)
        */
       const counted = (<T>(passThroughValue?: T) => {
         SYNCS++;
-        return sync(passThroughValue);
+        // THE ONE PLACE EVERY HOST CALL PASSES. PowerPoint on the web does not answer a call made within about a second of the
+        // view having moved (view-settle.ts), and the call can be anybody's: an action's draw, the pane's read of the
+        // selection our own move changed, a callback's bare sync. Waiting HERE covers them all without a caller having to
+        // remember. Nothing to wait for (no move, or settled): sent in this very tick, exactly as before.
+        if (takeClosingSync(context)) return sync(passThroughValue);
+        const settling = pendingViewWait(context);
+        return settling ? settling.then(() => sync(passThroughValue)) : sync(passThroughValue);
       }) as Counted;
       counted.counted = true;
       context.sync = counted;
     }
-    return fn(context);
+    // The run's CLOSING sync, which Office.js makes after the callback to carry its return value, is a sync of this
+    // context too, and must not wait: it carries no command, and it is how the measurement itself ended every run that
+    // moved the view (steps2.js: the move's run answered in 0.3-0.6 s with the closing sync in it).
+    // A callback that throws is not followed by one: the run rejects instead.
+    return fn(context).then((value) => {
+      owedClosingSync(context);
+      return value;
+    });
   });
+}
+
+/**
+ * The closing syncs the runs of a context are owed, each stamped with when its callback returned. See `ppRun`.
+ *
+ * A COUNT AND A CLOCK, not a flag. Office.js hands every run a context of its own, but the shared test fake hands out one
+ * for all of them, so a flag set by a nested run's end would also excuse the OUTER run's next sync from waiting. A closing sync
+ * follows its callback's return at once, so a debt older than `CLOSING_SYNC_MS` is not one: a host whose runs do not close
+ * through the patched sync cannot leave a stale excuse behind that skips a wait it owed.
+ */
+const owed = new WeakMap<object, { n: number; at: number }>();
+const CLOSING_SYNC_MS = 50;
+
+function owedClosingSync(context: object): void {
+  owed.set(context, { n: (owed.get(context)?.n ?? 0) + 1, at: Date.now() });
+}
+
+/** Whether this sync is a run's closing one, which is taken as the debt it settles. */
+function takeClosingSync(context: object): boolean {
+  const debt = owed.get(context);
+  if (!debt) return false;
+  if (debt.n <= 0 || Date.now() - debt.at > CLOSING_SYNC_MS) {
+    owed.delete(context);
+    return false;
+  }
+  debt.n -= 1;
+  return true;
 }
 
 /**

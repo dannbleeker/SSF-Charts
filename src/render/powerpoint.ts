@@ -107,12 +107,15 @@ export {
   _setSlideExportTimeoutForTest,
   _setDocumentFileTimeoutForTest,
   _setCountSettleDelayForTest,
+  _setViewSettleForTest,
+  VIEW_SETTLE_MS,
   READBACK_PAGE,
   _setReadbackTimeoutForTest,
   readbackTimeoutMs,
   deckStyleTimeoutMs,
   rasteriseTimeoutMs,
 } from "./host-timing";
+export { viewSettleStats, withoutViewSettle, _resetViewSettleForTest } from "./view-settle";
 export { insertSceneIntoSlide, addSlideForChart, insertAgendaSlides } from "./insert-chart";
 export {
   updateChartInSlide,

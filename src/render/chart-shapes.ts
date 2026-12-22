@@ -64,9 +64,12 @@ import { isGroupShape } from "./chart-tags";
  * the manual test that does is still owed; it proves the ARITHMETIC, which is
  * what is failing.
  *
- * Deliberately no selection call. `setSelectedShapes` wedges this host's whole
- * selection subsystem (`docs/RESEARCH.md`), and a check that risked that to
- * simulate a drag would cost more than it measures.
+ * Deliberately no selection call. A selection or view move makes PowerPoint for
+ * the web ignore the NEXT host call for a while (`docs/WHAT-WE-KNOW.md`, "A call
+ * straight after a view or selection move": measured 2026-12-22, it answers once
+ * about a second has passed; before that it can hang). It was once read as
+ * `setSelectedShapes` wedging the whole selection subsystem. A check that risked
+ * that to simulate a drag would cost more than it measures.
  */
 export async function moveShapeBy(slideId: string, shapeId: string, dx: number, dy: number): Promise<boolean> {
   if (!supports("1.3")) return false;

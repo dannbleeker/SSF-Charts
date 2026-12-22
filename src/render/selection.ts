@@ -9,6 +9,7 @@ import type { EditTarget } from "./render-types";
 import { canSelectShapes, canWatchSelection, supports } from "./host-support";
 import { loadChartFromSelection } from "./selection-read";
 import { step } from "./host-run";
+import { syncViewMove, waitCredit, withoutViewSettle } from "./view-settle";
 import { READBACK_TIMEOUT_MS, SELECTION_TIMEOUT_MS } from "./host-timing";
 import { addScratchSlide, deleteSlideById, slideIds } from "./deck-slides";
 import { noteStrayScratchSlide } from "./scratch-leftover";
@@ -35,7 +36,7 @@ export async function showSlide(slideId: string, budgetMs?: number): Promise<boo
           setSelectedSlides(ids: string[]): void;
         };
         presentation.setSelectedSlides([slideId]);
-        await context.sync();
+        await syncViewMove(context);
         return true;
       },
       budgetMs,
@@ -185,7 +186,7 @@ async function setShapeSelection(slideId: string, ids: string[], budgetMs: numbe
       await context.sync();
       if (!isLive(slide)) throw new Error("the host would not resolve the slide");
       (slide as unknown as { setSelectedShapes(x: string[]): void }).setSelectedShapes(ids);
-      await context.sync();
+      await syncViewMove(context);
     },
     budgetMs,
   );
@@ -214,6 +215,14 @@ async function setShapeSelection(slideId: string, ids: string[], budgetMs: numbe
  * failure has the first without the second.
  */
 export async function selectionLadder(slideId: string, shapeId: string, budgetMs: number): Promise<LadderRung[]> {
+  // EXEMPT FROM THE VIEW-SETTLE WAIT, on purpose. The ladder asks what this host does with the call that comes straight after
+  // a selection call, and its archived answers ("silent at the read after selecting a shape") are about exactly that call.
+  // With the wait in, every rung would be an answer to a different question and the claim would be quietly retired. The
+  // moves it makes are still recorded, so the first call after the ladder waits like any other (view-settle.ts).
+  return withoutViewSettle(() => climbLadder(slideId, shapeId, budgetMs));
+}
+
+async function climbLadder(slideId: string, shapeId: string, budgetMs: number): Promise<LadderRung[]> {
   const rungs: LadderRung[] = [];
   const run = async (step: string, fn: () => Promise<string>): Promise<boolean> => {
     const at = Date.now();
@@ -293,7 +302,14 @@ export async function selectShape(slideId: string, shapeId: string, budgetMs?: n
         // and a caller asking for ten seconds still waited the full ninety
         // here — the outer `boundedRun` cannot cut in while this one holds.
         await step("selecting a shape", () =>
-          withTimeout(context.sync(), budgetMs ?? READBACK_TIMEOUT_MS, "selecting a shape"),
+          withTimeout(
+            syncViewMove(context),
+            budgetMs ?? READBACK_TIMEOUT_MS,
+            "selecting a shape",
+            undefined,
+            false,
+            () => waitCredit(context),
+          ),
         );
         return true;
       },
@@ -384,6 +400,9 @@ export async function dropShapeSelection(budgetMs?: number): Promise<boolean> {
     // the everyday Insert (which passes nothing) gave the slide move the 90s
     // readback budget, before drawing anything. office-js#7111 is that move
     // never answering, and on 2026-12-15 it did not, eight times in eight.
+    // 2026-12-22 narrowed this: the move answers in 0.3-0.6 s and it is the call
+    // issued straight AFTER it that gets no answer (`view-settle.ts`), so a read
+    // that follows a move now waits out the settle first. The budget stays.
     await clearShapeSelection(slideId, budgetMs ?? SELECTION_TIMEOUT_MS);
     return true;
   } catch {
@@ -484,7 +503,7 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
         // user back afterwards. Returning null here (as this did) threw that away.
         if (!elsewhere) return { previous, parkedOn: null };
         presentation.setSelectedSlides([elsewhere]);
-        await context.sync();
+        await syncViewMove(context);
         return { previous, parkedOn: elsewhere };
       },
       SELECTION_TIMEOUT_MS,
@@ -565,7 +584,7 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
           const ids = now.items.map((s) => s.id);
           if (ids.length !== 1 || ids[0] !== parkedOn) return;
           presentation.setSelectedSlides(restore);
-          await context.sync();
+          await syncViewMove(context);
         },
         SELECTION_TIMEOUT_MS,
         true, // quiet: a cosmetic restore, below; its late answer is recorded, not shown in red

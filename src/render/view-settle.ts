@@ -1,0 +1,212 @@
+/**
+ * The one place that knows PowerPoint on the web does not answer a call made straight after the view has moved.
+ *
+ * THE FACT (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers", measured 2026-12-22). A sync that carries
+ * `presentation.setSelectedSlides` or `slide.setSelectedShapes` answers in 0.3-0.6 s, and the NEXT call, whoever makes it, then
+ * never answers if it comes within a second or so of that answer (6 of 7 tries; sometimes PowerPoint's own crash dialog). A
+ * pause of 750 ms was fine 14 of 14 and a second 6 of 6. Selecting the slide that is already selected does it too.
+ *
+ * THE RULE, kept here so no caller can forget it. After a sync that carried a view move, the next host call waits until
+ * `VIEW_SETTLE_MS` has passed since that sync answered. Only the remainder is waited, and nothing waits when no call follows.
+ *
+ * HOW. `ppRun` patches `context.sync` to ask `pendingViewWait` before it sends (host-run.ts), so every sync of every run waits,
+ * `boundedSync`, `bareSync` and the bare `context.sync()` a callback makes alike. The sites that move the view say so through
+ * `syncViewMove`, which records the move when its sync answers. Nothing else in the add-in has to know.
+ *
+ * DECISIONS, each of which a test pins (test/view-settle.test.ts):
+ *
+ * - A SYNC LATER IN THE SAME CONTEXT waits too: the patch is on the context, and it does not care which run made the move.
+ * - A MOVE WHOSE SYNC TIMED OUT OR THREW STILL COUNTS. `syncViewMove` records in a `finally`; a sync that never settles is
+ *   counted from when it was issued plus `VIEW_MOVE_GRACE_MS`, the longest any move is given.
+ * - THE WAIT DOES NOT EAT THE NEXT CALL'S DEADLINE. A wait is credited to the context that made it (`waitCredit`), and
+ *   `withTimeout` and `bareSync` re-arm their timer by that credit: the deadline is the budget PLUS the wait.
+ * - THE WAIT YIELDS TO STOP. A Stop pressed during it ends it at once and the call goes ahead. A Stop already standing does not
+ *   skip the wait, because the calls that unwind a Stop (deleting a scratch slide, putting the view back) are exactly the ones
+ *   that must not be sent into a view that has just moved.
+ * - NO LOCK. The wait is a timer inside the one call; the pane's busy counter, the selection watcher and every other call are
+ *   unaffected, and each of them computes its own remainder from the same two numbers.
+ * - THE PANE'S SELECTION READ WAITS TOO, and for free: the event our own move raises is read through `ppRun`. A move still in
+ *   flight when the event arrives is waited for (`inFlight`), because the event can come before the move's sync answers.
+ * - THE CLOSING SYNC OF A RUN DOES NOT WAIT. It carries only the value the run returns; the run that moved the view ends with
+ *   one at once, which is how the measurement was taken (the move's run answered, closing sync included, in 0.3-0.6 s).
+ *
+ * `withoutViewSettle` switches the wait off for a probe that is MEASURING a call made straight after a move; see there.
+ */
+import { trace } from "../core/trace";
+import { onNextStop } from "./run-stop";
+import { VIEW_MOVE_GRACE_MS, VIEW_SETTLE_MS } from "./host-timing";
+
+/** A move whose sync has been sent and has not come back. */
+interface MoveInFlight {
+  since: number;
+}
+
+/** When the last move's sync came back, answered or refused; 0 before any. */
+let answeredAt = 0;
+const inFlight = new Set<MoveInFlight>();
+/** Depth of `withoutViewSettle` scopes; the wait is off while above zero. */
+let exempt = 0;
+/** The context whose next sync is the move's own, and must not wait for itself. */
+let ownSyncOf: object | null = null;
+/** How a wait is polled while a move is in flight and its answer is not known. */
+const POLL_MS = 25;
+
+/** What the waits have cost, for tests and for the report of an action. */
+export const viewSettleStats = { moves: 0, waits: 0, waitedMs: 0 };
+
+/** Per context: what its waits have totalled, and when the wait now under way began. */
+const credit = new WeakMap<object, { done: number; since: number | null }>();
+
+/** Forget everything: a test starts from a view that has never moved. */
+export function _resetViewSettleForTest(): void {
+  answeredAt = 0;
+  inFlight.clear();
+  exempt = 0;
+  ownSyncOf = null;
+  viewSettleStats.moves = 0;
+  viewSettleStats.waits = 0;
+  viewSettleStats.waitedMs = 0;
+}
+
+/** Milliseconds the next call has still to wait; 0 when it may go. */
+export function viewSettleRemainingMs(now = Date.now()): number {
+  if (VIEW_SETTLE_MS <= 0 || exempt > 0) return 0;
+  let due = answeredAt ? answeredAt + VIEW_SETTLE_MS : 0;
+  for (const move of inFlight) {
+    // Its answer is not known. Inside the grace it is waited for in small steps; past it, it is counted as having happened at
+    // the end of the grace, which is the latest it can have.
+    due = Math.max(
+      due,
+      now < move.since + VIEW_MOVE_GRACE_MS ? now + POLL_MS : move.since + VIEW_MOVE_GRACE_MS + VIEW_SETTLE_MS,
+    );
+  }
+  return Math.max(0, due - now);
+}
+
+/**
+ * How long this context has been made to wait, a wait still under way included. A deadline that wraps one of this context's
+ * calls adds it to its budget: see `withTimeout`.
+ */
+export function waitCredit(context: object): number {
+  const c = credit.get(context);
+  if (!c) return 0;
+  return c.done + (c.since === null ? 0 : Date.now() - c.since);
+}
+
+/** Wait until the view has settled, or until a Stop. Every pass recomputes, so a move that lands during the wait is waited for. */
+async function settle(context: object): Promise<void> {
+  const state = credit.get(context) ?? { done: 0, since: null };
+  credit.set(context, state);
+  const began = Date.now();
+  state.since = began;
+  // A Stop pressed DURING the wait ends it. One already standing does not: the calls that unwind a Stop (putting the view back,
+  // deleting the scratch slide) are the ones that must not be sent into a view that has just moved.
+  let stopped = false;
+  let wake: () => void = () => undefined;
+  const off = onNextStop(() => {
+    stopped = true;
+    wake();
+  });
+  try {
+    while (!stopped) {
+      const remaining = viewSettleRemainingMs();
+      if (remaining <= 0) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+        timer = setTimeout(resolve, remaining);
+      });
+      clearTimeout(timer);
+    }
+  } finally {
+    off();
+    const waited = Date.now() - began;
+    state.done += waited;
+    state.since = null;
+    viewSettleStats.waits += 1;
+    viewSettleStats.waitedMs += waited;
+    trace("host", "waited for the view move to settle", { waitedMs: waited, settleMs: VIEW_SETTLE_MS });
+  }
+}
+
+/**
+ * What a sync of `context` has to wait for first, or null when it may go now. Called by the patched `context.sync`, which is the
+ * one caller, synchronously, so a sync that has nothing to wait for is sent in the same tick as before.
+ */
+export function pendingViewWait(context: object): Promise<void> | null {
+  if (ownSyncOf === context) {
+    ownSyncOf = null;
+    return null;
+  }
+  return viewSettleRemainingMs() > 0 ? settle(context) : null;
+}
+
+/**
+ * The sync that carries a view move (`setSelectedSlides`, `setSelectedShapes`), recorded.
+ *
+ * Waits first for an EARLIER move (this is a call made after it), then sends, and notes in a `finally` when it came back: an
+ * answer, a refusal and a throw all count, because the view moved in each. A sync that never settles stays in flight, and is
+ * counted from when it was issued plus the grace (`viewSettleRemainingMs`).
+ */
+export async function syncViewMove(context: PowerPoint.RequestContext): Promise<void> {
+  const earlier = pendingViewWait(context);
+  if (earlier) await earlier;
+  const move: MoveInFlight = { since: Date.now() };
+  inFlight.add(move);
+  viewSettleStats.moves += 1;
+  // Already waited above, and a second wait would be for the move being made.
+  ownSyncOf = context;
+  try {
+    await context.sync();
+  } finally {
+    ownSyncOf = null;
+    inFlight.delete(move);
+    answeredAt = Date.now();
+  }
+}
+
+/**
+ * Run `fn` with the wait off, for a probe that is MEASURING a call made straight after a move.
+ *
+ * The self-test's selection ladder and its two select-then-read/draw scenarios exist to ask what this host does with exactly
+ * that call, and the archive's claims about them ("the host stops answering after a programmatic select", "a draw made with a
+ * selection standing stalls") are about the call made at once. Waiting there would turn them into a different experiment and
+ * quietly retire the claim, so they are asked as they always were. The moves they make are still recorded, so the first call
+ * after the scope waits as any other.
+ */
+export async function withoutViewSettle<T>(fn: () => Promise<T>): Promise<T> {
+  exempt += 1;
+  try {
+    return await fn();
+  } finally {
+    exempt -= 1;
+  }
+}
+
+/**
+ * A deadline that is `ms` PLUS whatever `creditOf` says has been waited in the meantime, and the way to cancel it.
+ *
+ * The wait for the view to settle is not the host being slow, so it must not come out of the budget of the call it delays. The
+ * timer fires at `ms`, asks how much of the call's own wait it spans, and when that is more than it has already been given
+ * re-arms for the difference; a wait still under way counts up to now. With no `creditOf` it is a plain `setTimeout`.
+ */
+export function creditedTimer(ms: number, creditOf: (() => number) | undefined, fire: () => void): () => void {
+  if (!creditOf) {
+    const plain = setTimeout(fire, ms);
+    return () => clearTimeout(plain);
+  }
+  const base = creditOf();
+  let granted = 0;
+  let timer: ReturnType<typeof setTimeout>;
+  const arm = (after: number): void => {
+    timer = setTimeout(() => {
+      const extra = creditOf() - base - granted;
+      if (extra > 0) {
+        granted += extra;
+        arm(extra);
+      } else fire();
+    }, after);
+  };
+  arm(ms);
+  return () => clearTimeout(timer);
+}

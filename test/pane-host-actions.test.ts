@@ -313,6 +313,9 @@ vi.mock("../src/render/powerpoint", () => ({
     host.selectionDropped.push(host.calls.insertScene.length);
     return true;
   }),
+  // The self-test runs its probes through this so a deliberately timed call is not held back by the view-settle wait; the mock
+  // runs the callback and nothing else, because no host call here waits on a view move.
+  withoutViewSettle: <T>(fn: () => T): T => fn(),
   getSlideShapeBounds: vi.fn(async () => host.slideShapes),
   addSlideForChart: vi.fn(async () => {
     host.addSlideCalls++;

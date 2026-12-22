@@ -295,3 +295,43 @@ export const deckStyleTimeoutMs = (): number => Number(globalThis.process?.env?.
  * testable at the one site that most needed bounding.
  */
 export const rasteriseTimeoutMs = (): number => Math.min(20_000, READBACK_TIMEOUT_MS);
+
+/**
+ * How long PowerPoint on the web needs after the view or the selection has moved before it will answer the next call.
+ *
+ * MEASURED 2026-12-22, one machine, one tenant, one day, Chrome 159 (docs/WHAT-WE-KNOW.md, "a call straight after a view move
+ * never answers"). `presentation.setSelectedSlides([id])` and its sync answer in 0.3-0.6 s, and a call issued straight after
+ * that answer never answers (6 of 7 tries; selecting the slide that is already selected does it too; `setSelectedShapes` the
+ * same, 1 of 1). Gap between the answer and the next call: 4 s 3 of 3 fine, 1 s 6 of 6 answered (one threw), 750 ms 14 of 14
+ * fine, 500 ms none hung but 2 of 14 reads threw, 250 ms 1 of 14 threw, 100 ms hung on the sixth move. One second is the
+ * shortest gap with no hang and no throw in the sample that is not a sample of one, and it is a measured edge, not a derived
+ * one: see `view-settle.ts`, which is the only reader.
+ */
+export let VIEW_SETTLE_MS = underVitest() ? 0 : 1_000;
+
+/**
+ * Whether this is a vitest run. The wait above is for a host that has a view to settle; a suite's fake has none, and the pane
+ * suites re-import every module (`vi.resetModules()`), which hands a test a fresh copy this file's setup hook never reached.
+ * Defaulting to off under vitest is what keeps every one of them from paying a second per view move; a test of the mechanism
+ * turns it on for itself with `_setViewSettleForTest`.
+ */
+function underVitest(): boolean {
+  return !!globalThis.process?.env?.VITEST;
+}
+
+/**
+ * How long a view move that has not answered yet is waited for before it is counted as having happened.
+ *
+ * A move whose own sync timed out or threw still moved the view, and nothing marks the moment it did; counting it from when it
+ * was issued, plus this, is the latest it can have been. The selection budget (4 s) is the longest any move is given.
+ */
+export let VIEW_MOVE_GRACE_MS = underVitest() ? 0 : 4_000;
+
+/**
+ * Test-only. `settleMs` 0 switches the wait off, which is what `test/setup.ts` does: a fake host has no view to settle, so no
+ * suite pays for one. A test of the mechanism itself sets both to something small and real.
+ */
+export function _setViewSettleForTest(settleMs: number, graceMs: number = settleMs * 4): void {
+  VIEW_SETTLE_MS = settleMs;
+  VIEW_MOVE_GRACE_MS = graceMs;
+}

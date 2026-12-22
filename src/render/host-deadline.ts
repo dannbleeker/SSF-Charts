@@ -6,6 +6,7 @@ import { errorText } from "./office-error-text";
 import { resetHostFriction, shapesDrawnOnSlide, slidesWithALostChart } from "./run-state";
 import { BATCH_TIMEOUT_MS, READBACK_TIMEOUT_MS } from "./host-timing";
 import { ppRun, step, syncsOf, syncsPerContext } from "./host-run";
+import { creditedTimer, waitCredit } from "./view-settle";
 
 /**
  * Reported when a timed-out call finally settles — see `withTimeout`.
@@ -281,7 +282,15 @@ export async function waitForLateSync(maxMs = 5_000): Promise<boolean> {
  * `lastLateSync` — the difference between "sync at 60s, chart on the slide"
  * (rendered late) and "sync never returned" (a real host death).
  */
-export function withTimeout<T>(p: Promise<T>, ms: number, what: string, op?: string, quiet = false): Promise<T> {
+export function withTimeout<T>(
+  p: Promise<T>,
+  ms: number,
+  what: string,
+  op?: string,
+  quiet = false,
+  /** What the call's own context has waited for the view to settle so far: the deadline is `ms` plus that. See `creditedTimer`. */
+  creditOf?: () => number,
+): Promise<T> {
   const started = Date.now();
   // Whose call this is — read now, while it is being issued. Reading it in
   // `describe` instead would credit the run that happened to be running when
@@ -307,11 +316,12 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string, op?: str
   };
   return new Promise<T>((resolve, reject) => {
     let done = false;
+    let clearTimer: () => void = () => undefined;
     p.then(
       (v) => {
         if (!done) {
           done = true;
-          clearTimeout(timer);
+          clearTimer();
           answered();
           resolve(v);
         } else {
@@ -321,7 +331,7 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string, op?: str
       (err: unknown) => {
         if (!done) {
           done = true;
-          clearTimeout(timer);
+          clearTimer();
           answered();
           reject(err);
         } else {
@@ -329,7 +339,7 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string, op?: str
         }
       },
     );
-    const timer = setTimeout(() => {
+    clearTimer = creditedTimer(ms, creditOf, () => {
       if (done) return;
       done = true;
       // Track the abandoned promise's eventual settle so waitForLateSync can
@@ -363,7 +373,7 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string, op?: str
         shape: stallShape(lastStall.idleMs),
       });
       reject(new Error(`PowerPoint did not respond while ${what} (${ms / 1000}s)`));
-    }, ms);
+    });
   });
 }
 
@@ -373,7 +383,7 @@ export function boundedSync(
   budgetMs = BATCH_TIMEOUT_MS,
 ): Promise<void> {
   syncsPerContext.set(context, syncsOf(context) + 1);
-  return step(what, () => withTimeout(context.sync(), budgetMs, what));
+  return step(what, () => withTimeout(context.sync(), budgetMs, what, undefined, false, () => waitCredit(context)));
 }
 
 /**
@@ -390,7 +400,20 @@ export function boundedRun<T>(
   budgetMs = READBACK_TIMEOUT_MS,
   quiet = false,
 ): Promise<T> {
-  return withTimeout(ppRun(fn), budgetMs, what, undefined, quiet);
+  // The deadline is the budget PLUS what this run's own syncs waited for the view to settle (view-settle.ts), and the run's
+  // context is not known until its callback starts.
+  let own: PowerPoint.RequestContext | null = null;
+  return withTimeout(
+    ppRun((context) => {
+      own = context;
+      return fn(context);
+    }),
+    budgetMs,
+    what,
+    undefined,
+    quiet,
+    () => (own ? waitCredit(own) : 0),
+  );
 }
 
 /**
@@ -464,20 +487,24 @@ export async function bareSync(context: PowerPoint.RequestContext, budgetMs: num
   // A late answer or a late refusal, after the deadline, must not surface as an
   // unhandled rejection.
   sync.catch(() => undefined);
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let clearTimer: () => void = () => undefined;
   let timedOut = false;
   try {
     await Promise.race([
       sync,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          timedOut = true;
-          reject(new Error(`no answer in ${budgetMs}ms`));
-        }, budgetMs);
+        clearTimer = creditedTimer(
+          budgetMs,
+          () => waitCredit(context),
+          () => {
+            timedOut = true;
+            reject(new Error(`no answer in ${budgetMs}ms`));
+          },
+        );
       }),
     ]);
   } finally {
-    clearTimeout(timer);
+    clearTimer();
     // AN ANSWER IS STILL AN ANSWER, a refusal included, as `withTimeout` books
     // it: a call the host refused still says it was listening. So the next stall
     // report names this as the last call answered and counts idle time from
