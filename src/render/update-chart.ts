@@ -447,6 +447,7 @@ const hasAnAnswer = (t: EditTarget): boolean =>
     t.leftBehind ||
     t.leftKept ||
     t.leftBehindUnknown ||
+    t.oldUnconfirmed ||
     t.partsUnlisted ||
     t.partsUnlistedUnknown ||
     t.oldNotRemoved
@@ -459,6 +460,7 @@ function withoutSize(target: EditTarget): EditTarget {
     leftBehind: _left,
     leftKept: _leftKept,
     leftBehindUnknown: _unknown,
+    oldUnconfirmed: _unconfirmed,
     partsUnlisted: _unlisted,
     partsUnlistedUnknown: _unlistedUnknown,
     oldNotRemoved: _kept,
@@ -1449,12 +1451,15 @@ function leftoversOf(c: {
 }): Partial<EditTarget> {
   const { it, old, wasConfig, ri, tagged, keptOld, notRemoved } = c;
   // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
-  const estimated = ri === undefined ? undefined : unlistedOldShapes({ target: it.target, old, config: wasConfig });
+  // A delete that was not verified (the listing behind it was short) may not have happened at all: the old chart may still be on the
+  // slide, and a number counted on the assumption that it did is not known to be right. Said once, as "may still be there".
+  const estimated =
+    ri === undefined || c.unverified ? undefined : unlistedOldShapes({ target: it.target, old, config: wasConfig });
   // The old chart's own loose shapes (a group that held only a subset) are not on any list: the target it was
   // handed carries how many there were, and the redraw replaced the group and nothing else. A chart that was
   // never grouped carries a count too, but those shapes ARE on its list, so `unlistedLoose` gives 0 for it.
   const loose = ri === undefined ? 0 : unlistedLoose(it.target);
-  const leftKept = (ri === undefined ? 0 : (keptOld ?? 0)) + loose;
+  const leftKept = (ri === undefined || c.unverified ? 0 : (keptOld ?? 0)) + loose;
   // The estimate stands in for a list the chart does not have. When the slide's own listing counted old shapes the
   // list named and the redraw left (`leftKept`), those ARE the shapes the estimate guesses at (a redraw that failed
   // before the delete lands leaves them all): saying both made the pane sum them and report twice what is there.
@@ -1468,6 +1473,7 @@ function leftoversOf(c: {
     ...(typeof leftBehind === "number" ? { leftBehind } : {}),
     ...(leftKept ? { leftKept } : {}),
     ...(leftBehind === LEFT_BEHIND_UNKNOWN || listIsNotItsOwn ? { leftBehindUnknown: true as const } : {}),
+    ...(ri !== undefined && c.unverified ? { oldUnconfirmed: true as const } : {}),
     // The new chart's own shapes the group did not take: the same sentence the insert says.
     ...(newLoose ? { looseShapes: newLoose } : {}),
     ...(newLoose && newTag?.looseUngrouped ? { looseUngrouped: true as const } : {}),

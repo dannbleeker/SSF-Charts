@@ -89,15 +89,19 @@ export async function sweepAllWreckage(wreckage: UpdateWreckage[]): Promise<stri
  * with no saved list of parts loses only its anchor, and Update never deletes a shape nobody listed, so the rest of
  * the old chart stays beside the new one.
  */
-export function shapesLeftSentences(next: {
-  leftBehind?: number;
-  leftKept?: number;
-  leftBehindUnknown?: true;
-  partsUnlisted?: true;
-  partsUnlistedUnknown?: true;
-  oldNotRemoved?: number;
-  looseShapes?: number;
-}): string[] {
+export function shapesLeftSentences(
+  next: {
+    leftBehind?: number;
+    leftKept?: number;
+    leftBehindUnknown?: true;
+    oldUnconfirmed?: true;
+    partsUnlisted?: true;
+    partsUnlistedUnknown?: true;
+    oldNotRemoved?: number;
+    looseShapes?: number;
+  },
+  ofSeveralCharts = false,
+): string[] {
   const said: string[] = [];
   // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted.
   if (next.oldNotRemoved)
@@ -110,13 +114,30 @@ export function shapesLeftSentences(next: {
     );
   // The estimate and the count of what was kept are one sentence: either way the old chart's shapes stayed.
   const left = (next.leftBehind ?? 0) + (next.leftKept ?? 0);
-  if (left)
+  // On ONE chart a count AND "could not be counted" is one fact, not two: some are known to be there and there may be more.
+  // Said once. Over several charts (`shapesLeftIn`) they are about different charts and each stands.
+  const more = !!next.leftBehindUnknown && !next.oldUnconfirmed && !ofSeveralCharts;
+  if (left && more)
+    said.push(
+      t(
+        "At least {n} of the old chart's other shapes could not be identified and were left on the slide, and there may be more — check the slide.",
+        { n: left },
+      ),
+    );
+  else if (left)
     said.push(
       left === 1
         ? t("The old chart's other shape could not be identified and was left on the slide.")
         : t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: left }),
     );
-  if (next.leftBehindUnknown)
+  // The delete was not verified: the old chart itself may still be there, which covers its other shapes too.
+  if (next.oldUnconfirmed)
+    said.push(
+      t(
+        "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.",
+      ),
+    );
+  else if (next.leftBehindUnknown && !(more && left))
     said.push(
       t("The old chart's other shapes could not be counted, and some may still be on the slide — check the slide."),
     );
@@ -152,26 +173,41 @@ export function shapesLeftIn(
     leftBehind?: number;
     leftKept?: number;
     leftBehindUnknown?: true;
+    oldUnconfirmed?: true;
     partsUnlisted?: true;
     partsUnlistedUnknown?: true;
     oldNotRemoved?: number;
     looseShapes?: number;
   }[],
 ): string {
+  // A chart that carries both a count and "could not be counted" says it once (see `shapesLeftSentences`), apart from the rest.
+  const counted = (x: (typeof targets)[number]) => (x.leftBehind ?? 0) + (x.leftKept ?? 0) > 0;
+  const onOneChart = targets.filter((x) => x.leftBehindUnknown && !x.oldUnconfirmed && counted(x));
+  const merged = onOneChart.flatMap((x) =>
+    shapesLeftSentences({ leftBehind: x.leftBehind, leftKept: x.leftKept, leftBehindUnknown: true }),
+  );
+  targets = targets.map((x) =>
+    onOneChart.includes(x) ? { ...x, leftBehind: undefined, leftKept: undefined, leftBehindUnknown: undefined } : x,
+  );
   const looseShapes = targets.reduce((n, x) => n + (x.looseShapes ?? 0), 0);
   const leftBehind = targets.reduce((n, x) => n + (x.leftBehind ?? 0), 0);
   const leftKept = targets.reduce((n, x) => n + (x.leftKept ?? 0), 0);
   const oldNotRemoved = targets.reduce((n, x) => n + (x.oldNotRemoved ?? 0), 0);
   const partsUnlisted = targets.some((x) => x.partsUnlisted);
-  return shapesLeftSentences({
-    ...(leftBehind ? { leftBehind } : {}),
-    ...(leftKept ? { leftKept } : {}),
-    ...(targets.some((x) => x.leftBehindUnknown) ? { leftBehindUnknown: true as const } : {}),
-    ...(oldNotRemoved ? { oldNotRemoved } : {}),
-    ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
-    ...(!partsUnlisted && targets.some((x) => x.partsUnlistedUnknown) ? { partsUnlistedUnknown: true as const } : {}),
-    ...(looseShapes ? { looseShapes } : {}),
-  }).join(" ");
+  const rest = shapesLeftSentences(
+    {
+      ...(leftBehind ? { leftBehind } : {}),
+      ...(leftKept ? { leftKept } : {}),
+      ...(targets.some((x) => x.leftBehindUnknown) ? { leftBehindUnknown: true as const } : {}),
+      ...(targets.some((x) => x.oldUnconfirmed) ? { oldUnconfirmed: true as const } : {}),
+      ...(oldNotRemoved ? { oldNotRemoved } : {}),
+      ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
+      ...(!partsUnlisted && targets.some((x) => x.partsUnlistedUnknown) ? { partsUnlistedUnknown: true as const } : {}),
+      ...(looseShapes ? { looseShapes } : {}),
+    },
+    true,
+  );
+  return [...merged, ...rest].join(" ");
 }
 
 /**

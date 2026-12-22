@@ -308,6 +308,10 @@ export const EN = {
     "The old chart's other {n} shapes could not be identified and were left on the slide.",
   "The old chart's other shape could not be identified and was left on the slide.":
     "The old chart's other shape could not be identified and was left on the slide.",
+  "At least {n} of the old chart's other shapes could not be identified and were left on the slide, and there may be more — check the slide.":
+    "At least {n} of the old chart's other shapes could not be identified and were left on the slide, and there may be more — check the slide.",
+  "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.":
+    "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.",
   "The old chart's other shapes could not be counted, and some may still be on the slide — check the slide.":
     "The old chart's other shapes could not be counted, and some may still be on the slide — check the slide.",
   "1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.":

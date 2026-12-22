@@ -172,6 +172,13 @@ export interface EditTarget {
   /** Shapes were left but the count could not be bounded or believed (a hostile or huge config): said without a number. */
   leftBehindUnknown?: true;
   /**
+   * The listing behind the redraw's delete was not the whole slide, so whether the OLD chart was removed is not known: it may
+   * still be on the slide under this one. Set with `leftBehindUnknown` and in place of the numbers that assume the delete
+   * worked (`leftBehind`, and the part of `leftKept` counted off the listing). Never set with `oldNotRemoved` (that one is
+   * a listing that WAS whole). OUTPUT ONLY, like `size`.
+   */
+  oldUnconfirmed?: true;
+  /**
    * How many of the shapes an Update deleted to replace this chart were STILL on the slide when the redraw
    * landed: the host took `delete()` without error and did not do it (`Shape.delete` is silent), so the old
    * chart sits under the new one. Read off a listing queued with the redraw's first sync, so it costs none.
