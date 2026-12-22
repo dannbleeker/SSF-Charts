@@ -93,7 +93,10 @@ before it was touched and carries a test that fails without it;
 
 ### Fixed
 
-- **Explode, Update and Same Scale no longer freeze PowerPoint on the web right after the add-in moves the view.** To draw off-screen the add-in moves the view to another slide and back, and on PowerPoint for the web the very next request after such a move got no answer (Explode stalled for 45 s in 8 of 8 tries on the published build, sometimes crashing PowerPoint and leaving a blank slide behind). The add-in now lets about a second pass after a view or selection move before it asks PowerPoint anything else. Those actions take up to about 2 seconds longer where the view is moved away and back; nothing else about them changes. Measured on one machine and one day; see `docs/WHAT-WE-KNOW.md`.
+- **The add-in pauses for up to a second after it moves the view or the selection, before it asks PowerPoint anything else.** In an
+  automated browser on PowerPoint for the web, a request made straight after such a move got no answer in 6 of 7 tries, and none was lost
+  after a pause of 750 ms or more (23 of 23). Actions that move the view away and back take up to about 2 seconds longer. This does NOT
+  cure the stall of Explode in that same browser: the next test, with the pause in, still stalled. See `docs/WHAT-WE-KNOW.md`.
 - **A failed Update that ends in the host's "InvalidParam passed to GetItem(id)" now says what happened first.** The pane showed only that raw text. It now shows "PowerPoint would not look up one of the chart's shapes, so the update did not finish. Try again." followed by the host's words, which stay for whoever reports it. The chart was left as it was.
 - **Updating a picture chart whose anchor lost its settings no longer says "That chart is no longer on the slide — insert it again".** The shape is still there; only its settings are gone, so the add-in cannot find the chart by them. Update and Explode now say "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again." The "no longer on the slide" sentence is kept for a shape or slide the host reported gone. Nothing is drawn or deleted either way.
 - **A selection the host did not answer for is no longer "not an SSF chart".** The selection reads kept only the shapes whose settings key the

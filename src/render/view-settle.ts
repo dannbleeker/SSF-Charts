@@ -1,5 +1,6 @@
 /**
- * The one place that knows PowerPoint on the web does not answer a call made straight after the view has moved.
+ * The one place that waits after the view has moved, because PowerPoint on the web, in the automated browser it was measured in,
+ * did not answer a call made straight after (whether an ordinary browser does the same is OPEN: docs/WHAT-WE-KNOW.md).
  *
  * THE FACT (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers", measured 2026-12-22). A sync that carries
  * `presentation.setSelectedSlides` or `slide.setSelectedShapes` answers in 0.3-0.6 s, and the NEXT call, whoever makes it, then

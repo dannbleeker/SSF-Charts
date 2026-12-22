@@ -942,6 +942,21 @@ This was seen through the pane's note and the later listings, not through a prob
 
 ## A call straight after a view or selection move gets no answer (round 48)
 
+**OPEN, and read this first: the pause below did not cure the stall it was written for, and the stall has only been seen in a browser
+driven by Playwright.** Nobody has yet reported or reproduced it by hand in an ordinary browser. Later the same day, with the pause in the
+build, Explode of a picture chart stalled again (1 of 1). A probe then deleted a SELECTED shape and drew 35 more, one fresh session per row:
+
+| Before the draw | Draw answered | A later plain read then hung |
+|---|---|---|
+| pause of 1, 1.5 or 3 s after the delete, another slide in view | 7 of 9 | 7 of those 7 |
+| selection dropped first (another slide in view, or the slide itself) | 6 of 9 | 5 of those 6 |
+| nothing, waited 110 s | 1 of 1 | 1 of 1 |
+
+Raw answers: `docs/evidence/delete-selected-then-draw-2026-12-22.json`. In 13 of the 19 sessions one read answered and the identical read issued straight after it did not. A cause that is only "the selection
+moved" does not explain that, so treat every row here, and the pause table below, as a description of this automated session and not
+as a property of PowerPoint. In 171 earlier live runs up to September `explode a degraded picture` never stalled. What would settle it: the
+same Explode by hand in an ordinary browser.
+
 **Measured on PowerPoint for the web, 2026-12-22: one machine, one tenant, one day, Chrome 159, one two-slide deck.** Answers and the harness:
 `docs/evidence/view-move-then-call-hangs-2026-12-22.json` and `.js`.
 
@@ -950,8 +965,8 @@ This was seen through the pane's note and the later listings, not through a prob
   Selecting the slide that is ALREADY selected does it too (the view does not change). `slide.setSelectedShapes([id])` plus a sync, then an
   immediate read, hung (1 of 1). So the cause is the move, not the wait for a different slide to be shown, and the older reading
   ("`setSelectedShapes` wedges the selection subsystem for good", office-js#7111, "selection wedges the host") was too narrow: nothing stays
-  wedged.
-- **The pause between the move and the next call decides it.**
+  wedged (that is what these tries showed; see the open question at the top).
+- **In these tries the pause between the move and the next call decided it.**
 
   | Pause | Result |
   |---|---|
@@ -966,8 +981,8 @@ This was seen through the pane's note and the later listings, not through a prob
   The edge is therefore a little under a second here, with errors rather than hangs between about 100 and 500 ms. We wait 1000 ms
   (`VIEW_SETTLE_MS`): 750 ms and 1 s never hung (20 of 20 together) and 1 s has a margin; it is a measurement on this machine, not a property of the host.
 - **Drawing is not the problem.** 35 shapes took 0.15 s with another slide in view and about 0.65 s a shape on the visible slide.
-- **What it did to the product.** `withSlideDeselected` moves the view away and the draw followed immediately. On the published build an
-  Explode stalled 45 s in 8 of 8 tries, sometimes crashed PowerPoint and left the scratch slide behind (which is what the "stalled draw" and
+- **What it did to the product.** `withSlideDeselected` moves the view away and the draw followed immediately. In the automated browser an
+  Explode on the published build stalled 45 s in every one of 5 tries (3 more on this branch's build), sometimes crashed PowerPoint and left the scratch slide behind (which is what the "stalled draw" and
   "scratch slide" notes of this round describe).
 - **The fix (`src/render/view-settle.ts`).** After a sync that carried a view or selection move, the NEXT host call waits until 1000 ms have
   passed since that sync answered. Only the remainder is waited; nothing waits if no call follows. Decisions:
