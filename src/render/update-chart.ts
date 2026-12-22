@@ -1420,10 +1420,18 @@ async function redrawChart(
       : undefined;
     // The old chart's shapes the host did not take off: the delete's sync has answered the listing queued behind it.
     const still = deleted && !short ? countListedIds(verify, deletedNow) : undefined;
-    const failure = wreck(err, deleted, it.target, frame, drawn, found, stays, {
-      still: still ?? 0,
-      of: deletedNow.length,
-    });
+    // Not read at all (short, or the listing never answered) is NOT "none left": whether the delete took is unknown.
+    const failure = wreck(
+      err,
+      deleted,
+      it.target,
+      frame,
+      drawn,
+      found,
+      stays,
+      { still: still ?? 0, of: deletedNow.length },
+      deleted && still === undefined,
+    );
     trace("draw", "chart update failed mid-batch", { index: i, error: errorText(err) });
     onFailed?.(it, failure);
     return failure;

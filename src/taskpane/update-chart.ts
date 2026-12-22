@@ -97,6 +97,8 @@ async function updateChartResilient(
    */
   leftBehind?: number;
   leftBehindUnknown?: true;
+  /** The delete behind the failed redraw was not confirmed: the old chart may still be on the slide, under the picture. */
+  oldUnconfirmed?: true;
   /** How many shapes of the old chart the host's ignored delete left on the slide, under the picture that replaced it. */
   oldNotRemoved?: number;
   /** What the sweep of the failed redraw could not clear: its own sentences, kept because `stall` is not thrown here. */
@@ -197,6 +199,7 @@ async function updateChartResilient(
       recovered: !!wreckage,
       ...(wreckage?.leftBehind ? { leftBehind: wreckage.leftBehind } : {}),
       ...(wreckage?.leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
+      ...(wreckage?.oldUnconfirmed ? { oldUnconfirmed: true as const } : {}),
       // The picture lands and the failure that led to it is discarded, so what it left on the slide has to ride out here.
       ...(wreckage?.oldNotRemoved ? { oldNotRemoved: wreckage.oldNotRemoved } : {}),
       ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}),
@@ -246,6 +249,7 @@ export async function updateChartOnSlide(
     recovered,
     leftBehind,
     leftBehindUnknown,
+    oldUnconfirmed,
     oldNotRemoved,
     remains,
     unconfirmed,
@@ -277,6 +281,7 @@ export async function updateChartOnSlide(
   const stayed = {
     ...(leftBehind ? { leftBehind } : {}),
     ...(leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
+    ...(oldUnconfirmed ? { oldUnconfirmed: true as const } : {}),
     ...(oldNotRemoved ? { oldNotRemoved } : {}),
   };
   // What the failed redraw's sweep could not clear goes with it (`updateChartResilient` kept it off the discarded error).
@@ -371,6 +376,7 @@ export async function updateChartOnSlide(
       // Not when the old chart stayed: the slide then holds the old chart AND the new one, and "from scratch" says it does not.
       recovered &&
         !oldNotRemoved &&
+        !oldUnconfirmed &&
         t("PowerPoint would not redraw that chart in place, so it was redrawn from scratch."),
       picture && !png && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);

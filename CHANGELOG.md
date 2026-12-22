@@ -21,6 +21,10 @@ before it was touched and carries a test that fails without it;
   really refused still says so. Insert also stops saying "would not save its settings" when its check of the slide saw nothing.
 - **An Update whose delete could not be verified says one thing.** It used to give a count of the old chart's shapes left and, next to it, that
   they could not be counted. It now says PowerPoint did not confirm the old chart was removed, so it may still be on the slide.
+- **A redraw that fails after a delete nobody could verify no longer says the old chart was removed.** When the listing read behind the
+  delete was short or never answered, the note said "The chart was removed and not redrawn. Undo restores it" (and Same Scale counted the
+  chart as "now empty"). It now says PowerPoint did not confirm the old chart was removed, so it may still be on the slide, and that Undo
+  restores it if it was. A delete the host took, and one it ignored, say what they always said.
 - A slide that is missing from a short list of the deck's slides is no longer reported as deleted.
 - Two parsers of the generated deck's XML take time in proportion to the input on malformed files (100 KB of unterminated tags took 5 s).
 - **Update, Explode and Same Scale no longer put a chart's settings on a group they find only by its name.** When PowerPoint

@@ -316,6 +316,15 @@ export interface UpdateWreckage {
   oldNotRemoved?: number;
   /** Set with `oldNotRemoved` when it is every shape the delete was queued for: nothing of the old chart was taken. */
   oldNoneRemoved?: true;
+  /**
+   * Whether the old chart was removed was NOT confirmed: the listing read behind the delete was short (it cannot be the
+   * whole slide) or never answered, so "none of its shapes are listed" proves nothing. The old chart may still be on the
+   * slide under whatever replaces it. Never set with `oldNotRemoved` (that is a listing that WAS whole). When it is set the
+   * numbers that assume the delete worked (`leftBehind`, `leftBehindUnknown`) are not: the one sentence says the old
+   * chart may be there, which covers its other shapes. Nothing is swept or deleted on the strength of it: `strayIds` is
+   * only what the failed redraw drew.
+   */
+  oldUnconfirmed?: true;
 }
 
 const WRECKAGE_KEY = "__powerchartWreckage";
@@ -360,6 +369,8 @@ export function wreck(
   unlisted?: number | "unknown",
   /** How many of the shapes the delete was queued for the slide still listed after it, out of how many it asked for. */
   notRemoved?: { still: number; of: number },
+  /** The listing behind the delete was short or unanswered: whether the old chart went is not known (`UpdateWreckage.oldUnconfirmed`). */
+  unconfirmed?: boolean,
 ): unknown {
   if (!destroyed) return err;
   slidesWithALostChart.add(target.slideId);
@@ -381,8 +392,9 @@ export function wreck(
     at,
     strayIds,
     ...(found?.unidentified ? { unidentified: found.unidentified } : {}),
-    ...(typeof unlisted === "number" ? { leftBehind: unlisted } : {}),
-    ...(unlisted === "unknown" ? { leftBehindUnknown: true as const } : {}),
+    ...(!unconfirmed && typeof unlisted === "number" ? { leftBehind: unlisted } : {}),
+    ...(!unconfirmed && unlisted === "unknown" ? { leftBehindUnknown: true as const } : {}),
+    ...(unconfirmed ? { oldUnconfirmed: true as const } : {}),
     ...(notRemoved && notRemoved.still > 0 ? { oldNotRemoved: notRemoved.still } : {}),
     ...(notRemoved && notRemoved.still > 0 && notRemoved.still >= notRemoved.of
       ? { oldNoneRemoved: true as const }

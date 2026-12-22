@@ -232,6 +232,16 @@ export function chartGoneSentence(w: UpdateWreckage | undefined, stopped: boolea
           "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
           { n: w.oldNotRemoved },
         );
+  // The listing behind the delete could not say: neither "removed" nor "still there" is known, so neither is said. Undo is
+  // offered for what MAY have gone, and not as a promise.
+  if (w?.oldUnconfirmed)
+    return stopped
+      ? t(
+          "Stopped — the chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide. If it was removed, Undo (Ctrl+Z) restores it.",
+        )
+      : t(
+          "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide. If it was removed, Undo (Ctrl+Z) restores it.",
+        );
   return stopped
     ? t("Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it.")
     : t("The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.");
@@ -247,15 +257,24 @@ export function chartGoneSentence(w: UpdateWreckage | undefined, stopped: boolea
 export function failedChartsSentences(failed: (UpdateWreckage | undefined)[]): string[] {
   const kept = failed.filter((w) => w?.oldNoneRemoved).length;
   const part = failed.filter((w) => w?.oldNotRemoved && !w.oldNoneRemoved);
-  const empty = failed.length - kept - part.length;
+  // A chart whose delete could not be confirmed is neither empty nor unchanged: it may be either.
+  const unsure = failed.filter((w) => w?.oldUnconfirmed && !w.oldNoneRemoved && !w.oldNotRemoved).length;
+  const empty = failed.length - kept - part.length - unsure;
   const said: string[] = [];
   if (empty) said.push(t("{n} chart(s) are now empty; undo (Ctrl+Z) restores them.", { n: empty }));
   // "Empty" is true of the anchor and false of the rest: an ungrouped chart with no list of parts lost only its anchor, and the
   // other shapes of the old chart stay (`leftBehind`, or `leftBehindUnknown`). Said for the charts counted as empty only; a chart
   // the host did not (fully) delete already says its old shapes are still on the slide.
-  const emptied = failed.filter((w) => !w?.oldNoneRemoved && !w?.oldNotRemoved);
+  const emptied = failed.filter((w) => !w?.oldNoneRemoved && !w?.oldNotRemoved && !w?.oldUnconfirmed);
   const left = shapesLeftIn(emptied.flatMap((w) => (w ? [w] : [])));
   if (left) said.push(left);
+  if (unsure)
+    said.push(
+      t(
+        "{n} chart(s) were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.",
+        { n: unsure },
+      ),
+    );
   if (kept)
     said.push(
       t(

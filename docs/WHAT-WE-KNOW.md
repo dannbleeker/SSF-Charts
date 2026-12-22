@@ -797,7 +797,20 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   with loose shapes) says it once, "at least N ... may be more". Pairs checked over every combination of `leftBehind`, `leftKept`,
   `leftBehindUnknown`, `oldUnconfirmed`, `oldNotRemoved`, `partsUnlisted`, `partsUnlistedUnknown`, `looseShapes`: the others never
   contradict or repeat; `oldNotRemoved` (a whole listing) and `oldUnconfirmed` (a short one) are never set together. Not changed: the
-  failed-redraw path (`wreck`) still words a short listing as "removed" (`test/left-behind-sentences-do-not-contradict.test.ts`).
+  failed-redraw path, which the next bullet covers (`test/left-behind-sentences-do-not-contradict.test.ts`).
+- **A failed redraw after a short or unanswered listing no longer says "removed".** `wreck()` read "none of the old shapes are listed" off
+  the listing behind the delete, and a listing that cannot be the whole slide (the anchor was not in the listing from before the
+  delete, or it never answered) says nothing of the kind. The wreckage now carries `oldUnconfirmed` and the note has three states:
+  removed (whole listing, none left: "removed and not redrawn. Undo restores it"), not removed (`oldNoneRemoved` or `oldNotRemoved`, wording
+  unchanged), and not confirmed ("did not confirm the old chart was removed, so it may still be on the slide ... if it was removed, Undo
+  restores it"). Undo is offered as a promise only in the first state, as "the part that was removed" in the partial one, and as a
+  condition in the third. Not confirmed carries no `leftBehind`: a count that assumes the delete worked. Readers: the Update note and the
+  Stop note (`chartGoneSentence`), the picture rung of the Update ladder (carries `oldUnconfirmed` out, and does not say "redrawn from
+  scratch" over it), Same Scale's "now empty" count (`failedChartsSentences`: its own third sentence, not counted as empty), Explode (same
+  sentence). The sweep takes `strayIds` only (what the failed redraw drew), so nothing is deleted on the strength of the flag; the slide
+  swap rung replaces the slide whole, so its own note is true. A delete whose OWN sync timed out never reaches the sentence: `deleted` is
+  set after that sync, so no wreckage is attached and the timeout's own message is what is shown
+  (`test/failed-redraw-unverified-delete-is-not-removed.test.ts`, `test/update-picture-fallback-after-an-unverified-delete.test.ts`).
 - **A short slide list proves nothing about a slide.** `slideIdsListed` queues `slides.getCount()` in its own sync (asked only after a null
   answer) and answers undefined when the list is shorter than the count or the count is unanswered (`test/slide-list-short-is-not-gone.test.ts`).
 - **`topLevelElements` and `parseSlideSizeEmu` are linear.** They rescanned to the end of the text from every failed `<`; they now remember
