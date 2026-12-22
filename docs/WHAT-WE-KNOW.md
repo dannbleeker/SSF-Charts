@@ -738,6 +738,39 @@ names older builds drew. Add an option to the engine and the overlays in
   table. A longer code is no format Excel would hold, so it is General (`test/excel-format-over-limit-is-general.test.ts`).
 - **A data cell's text past 1,024 characters is a gap.** Only labels went through `capText`; the text of a data cell (up to 32,767 characters, `=REPT("x",32767)`) flowed whole into the European vote and the datasheet reader at ~0.27 microseconds a character, so a thousand such cells were 6.6 to 14 seconds in a window that allows 257 x 4,097 cells. No number, date or percent is that long, so `cellText` answers "" for a non-label string past `MAX_DATA_CELL_CHARS` (before the formula test, so the `'` prefix of a short text starting with `=` is unchanged) (`test/excel-data-cell-text-bounded.test.ts`).
 
+## A look that could not see is not a finding (round 46)
+
+Three notes said something false for the same reason: a look that saw nothing was read as a look that saw the answer.
+
+- **The settle's re-read of the slide threw, and the chart was reported lost.** `listSlideToSettle` called `shapes.load` unguarded, so
+  a host that threw there reached `settleByCollectionRead`'s outer catch, which answered `false` (lost), and `afterSettle` kept
+  `no-config` over a chart whose config had landed. Now a throw before the write is queued answers `"blind"` (`unknown-shape`, click
+  the chart and press Edit it), and one after it answers `false`: that is a write the host refused, and no config is on the
+  slide. The several-candidates read (`anyHoldsOwnConfig`) used to turn its own refusal into "not found" and says `"blind"` too
+  (`test/settle-look-refused.test.ts`).
+- **A slide id that answers null is not a slide that is gone.** `resolveChartsToUpdate` dropped such charts and returned nothing,
+  which the pane says as "no longer on the slide", though the host's resolution of a slide added this session comes and goes
+  (the 2026-08-12 rounds) and the deck still listed it. On a null answer only, `slideIdsListed` reads the deck's slide list: a
+  listed slide, or a list that was not read, makes the chart unconfirmed; a slide the whole list does not name is gone. No sync is
+  added when every slide resolves (`test/update-null-slide-answer-is-not-gone.test.ts`). The other readers of a slide id are the
+  deck scan and selection, which list their slides, Explode and Update, which take `unconfirmed` from this, and Same Scale,
+  which counts a chart the update dropped as not reached and never says it is gone.
+- **A Ctrl+D copy of an ungrouped chart has the original's parts list.** Its own other shapes are on no list; the redraw rightly
+  deletes none of the original's, and `shapesKeptOnTheSlide` counts nothing that is another chart's, so the Update was silent.
+  `listIsAnothers` (every listed id provably another chart's) now sets `leftBehindUnknown`, in the words an uncounted leftover
+  always had. The shapes are not deleted and no number is claimed: a count would be an estimate nothing on the slide backs
+  (`test/update-copy-of-ungrouped-chart-says-what-stays.test.ts`).
+- **An empty listing behind a delete is not "all removed" (D4).** `redrawChart` counted the old shapes its verifying listing still
+  showed, and a listing that showed none counted as zero left. A host that ignored the delete and read the slide empty
+  (`slideReadsEmpty`) got a silent "Done." over the old chart. `listingIsShort` (`draw-debris.ts`) judges the listing against what
+  the batch already read before its first delete for the z-order (`ZOrderPlan.anchorSeenBefore`: no new sync): the chart's anchor was
+  resolved moments ago, so a pre-read without it is a host showing less than the slide holds, and the delete is unverified. Said
+  as the existing "could not be counted, and some may still be on the slide — check the slide", on a landed redraw and a failed one.
+  An empty listing alone is never judged short: a slide that held only the chart lists nothing behind an honoured delete, and the
+  fake's group lists its members, which die with it. A host below 1.8 has no pre-read and proves nothing. `idsStillOnSlide` (the
+  sweep's own count, with before/after counts) is a separate reader and was not changed
+  (`test/update-empty-verifying-listing-clears-nothing.test.ts`).
+
 ## Open
 
 - **A redrawn chart keeps its z-order: UNVERIFIED on a real host.** `z-order.ts` reads

@@ -3737,7 +3737,12 @@ none is a task yet: each is an owner call or a measurement.
 3. **A copied ungrouped chart's tie-break (r2-19).** When two anchors name the same
    parts, the older (lower numeric shape id) owns them and an unorderable id means
    nobody does. Residuals: a copy edited this way leaves its own old parts under
-   the new drawing, and a loose chart copied to another slide whose ids were
+   the new drawing (r46: this is no longer silent. The copy's list names only
+   the original's shapes, all provably another chart's, so nothing is counted
+   and nothing is deleted, and the Update, good or failed, says the old chart's
+   other shapes "could not be counted, and some may still be on the slide":
+   `listIsAnothers`, `test/update-copy-of-ungrouped-chart-says-what-stays.test.ts`),
+   and a loose chart copied to another slide whose ids were
    renumbered can still name unrelated shapes. Alternatives: bind the anchor id
    into the parts tag at draw time, or a geometric check of parts against the
    stored scene.

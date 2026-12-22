@@ -39,6 +39,23 @@ before it was touched and carries a test that fails without it;
 
 ### Fixed
 
+- **Edit it** is offered, not "no longer editable", when PowerPoint would not let
+  the add-in look at the slide after an Update (the shape list threw): the new
+  chart's settings had been saved, and a look that saw nothing is not a finding
+  that they were not. A write PowerPoint really refused still says the chart is
+  no longer editable.
+- **Update** no longer says "That chart is no longer on the slide" when
+  PowerPoint answers "no such slide" for a slide it still lists, which it does
+  for a slide added in the same session. It says it could not confirm the chart
+  and left it as it is. A slide that is really gone still says so.
+- Updating a **Ctrl+D copy of an ungrouped chart** says that the old chart's other
+  shapes could not be counted and some may still be on the slide, as a failed
+  redraw and a good one. The copy's own shapes were on nobody's list and the
+  note was silent. Nothing is deleted.
+- **Update** no longer says nothing when PowerPoint ignored the delete of the old
+  chart and then listed the slide as empty: the old chart stayed under the new
+  one with no note. It now says some of the old chart's shapes may still be on the
+  slide, so check it. An Update that really removed the old chart says nothing.
 - The **CAGR arrow** counts its periods between the categories as authored, so
   a category sort or Pareto ranking no longer changes the rate it prints. Its
   caption is also as wide as its text, so a point label on a combo line is moved
