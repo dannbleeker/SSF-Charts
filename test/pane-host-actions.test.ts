@@ -576,6 +576,7 @@ vi.mock("../src/render/powerpoint", () => ({
   traceEnvironment: vi.fn((build: string) => traceRef.fn("host", "environment", { build })),
   wantsAutoPicture: vi.fn(() => host.autoPicture),
   takeUnnamedUntaggedInsert: vi.fn(() => false),
+  takeUnnamedInsertLeft: vi.fn(() => ({})),
   // What this host cannot draw AT ALL — empty for every test that does not say
   // otherwise, which is a host that can draw everything. A real export has to
   // be listed here or it arrives `undefined` and the call throws: this module

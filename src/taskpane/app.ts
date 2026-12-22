@@ -27,13 +27,16 @@ import {
   requestStop,
   warmCustomXmlSurface,
   wantsAutoPicture,
+  takeUnnamedInsertLeft,
   takeUnnamedUntaggedInsert,
 } from "../render/powerpoint";
 import type { UnnamedInsertVerdict } from "../render/powerpoint";
+import type { UpdateLeft } from "../render/render-types";
 import { createGuard, keepDisabled, phaseNote } from "./action-guard";
 import { applyTypeFilter, renderGallery, applyConfig } from "./apply-config";
 import { setAutoUpdatePush, wireAutoUpdateToggle } from "./auto-update";
 import { batchClauses, insertChartBatch } from "./batch-insert";
+import { insertRestOf, shapesLeftSentences } from "./failed-draw";
 import { wireBuildStamp } from "./build-stamp";
 import { boundedRaster, chartPicture, isWebHost, wirePicturePreference } from "./chart-picture";
 import { $, optionsHost } from "./dom";
@@ -377,6 +380,7 @@ async function runInsert(asNew: boolean, updating = false) {
     at,
     inserted ? "tagged" : takeUnnamedUntaggedInsert(),
     sceneShapes === 0 && !png,
+    inserted ? {} : takeUnnamedInsertLeft(),
   );
   /**
    * SETBACK FIRST, and RED whenever there is one.
@@ -401,13 +405,32 @@ async function runInsert(asNew: boolean, updating = false) {
 }
 
 /**
+ * `ownInsertOutcome` and then whatever else the Insert left on the slide: the whole record of `UpdateLeft` (`insertRestOf`) is read,
+ * from the target, or, when the Insert got no id and so returned no target, from what the renderer noted for it
+ * (`takeUnnamedInsertLeft`). The refused picture's leftover rectangle was the field this layer dropped; the next one is not.
+ */
+function insertOutcome(
+  inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>,
+  warn: string | undefined,
+  at: Placed,
+  unnamed: UnnamedInsertVerdict,
+  drewNothing: boolean,
+  unnamedLeft: Partial<UpdateLeft>,
+): { text: string; status: "ok" | "err" } | undefined {
+  const own = ownInsertOutcome(inserted, warn, at, unnamed, drewNothing);
+  const more = drewNothing ? [] : shapesLeftSentences(insertRestOf(inserted ?? unnamedLeft));
+  if (!more.length) return own;
+  return { text: [own ? t(own.text) : "", ...more].filter(Boolean).join(" "), status: "err" };
+}
+
+/**
  * What the pane says about the chart an Insert just drew, apart from any setback.
  *
  * Same conditions and the same texts as when this was inline in `runInsert`: a chart the host would
  * not tag, one whose list of shapes it would not save, a rasterizer warning, then where the chart
  * went. `undefined` is an ordinary insert.
  */
-function insertOutcome(
+function ownInsertOutcome(
   inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>,
   warn: string | undefined,
   at: Placed,

@@ -101,3 +101,51 @@ describe("every layer that says what an update left says every field it carries"
     expect(Object.keys(updateLeftOf(w as never)).sort()).toEqual([...WRECKAGE].sort());
   });
 });
+
+/**
+ * Fields an Insert says in its own words (its note's three branches, the batch's three counters), so the whole-record reader
+ * (`insertRestOf`) leaves them out. Every other field must reach the Insert's note and the batch's.
+ */
+const INSERT_SAYS_ITSELF = new Set<keyof UpdateLeft>([
+  "partsUnlisted",
+  "partsUnlistedUnknown",
+  "looseShapes",
+  "looseUngrouped",
+]);
+
+describe("Insert and Insert batch say every field they do not say themselves", () => {
+  it("what an Insert reads of a target is every field but its own three", async () => {
+    const { insertRestOf } = await import("../src/taskpane/failed-draw");
+    for (const k of keys) expect(insertRestOf(only(k)), k).toEqual(INSERT_SAYS_ITSELF.has(k) ? {} : only(k));
+  });
+
+  it("the Insert's note carries each of them, as Update's does", async () => {
+    const { insertRestOf, shapesLeftSentences } = await import("../src/taskpane/failed-draw");
+    for (const k of keys) {
+      if (INSERT_SAYS_ITSELF.has(k)) continue;
+      expect(shapesLeftSentences(insertRestOf(only(k))).join(" "), `Insert drops ${k}`).not.toBe("");
+    }
+  });
+
+  it("the batch's note says each of them, and sums a count over the charts", async () => {
+    const { batchClauses } = await import("../src/taskpane/batch-insert");
+    const base = {
+      landed: 2,
+      crowded: 0,
+      skipped: [],
+      stranded: 0,
+      rescued: 0,
+      degraded: 0,
+      uneditable: 0,
+      stopped: false,
+    };
+    const bare = batchClauses({ ...base }, 2).setback;
+    for (const k of keys) {
+      if (INSERT_SAYS_ITSELF.has(k)) continue;
+      const said = batchClauses({ ...base, left: [only(k), {}] }, 2).setback;
+      expect(said, `batch drops ${k}`).not.toBe(bare);
+      if (COUNTS.has(k))
+        expect(batchClauses({ ...base, left: [only(k), only(k)] }, 2).setback, `${k} summed`).toMatch(/\b4\b/);
+    }
+  });
+});

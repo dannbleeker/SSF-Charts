@@ -4,7 +4,7 @@
 import { loadedValue } from "./office-proxy-read";
 import { traceSubject } from "../core/trace";
 import { errorText } from "./office-error-text";
-import type { EditTarget, InsertOptions, SlideThunk } from "./render-types";
+import type { EditTarget, InsertOptions, SlideThunk, UpdateLeft } from "./render-types";
 
 /**
  * How many shapes THIS RUN has already put on each slide.
@@ -459,5 +459,24 @@ export function noteUnnamedInsert(verdict: UnnamedInsertVerdict): void {
 export function takeUnnamedUntaggedInsert(): UnnamedInsertVerdict {
   const was = unnamedVerdict;
   unnamedVerdict = "tagged";
+  return was;
+}
+
+/**
+ * What the Insert that returned `null` (no id, so no target to carry the fields of `UpdateLeft`) left on the slide: the host's
+ * refused picture, whose rectangle a target would have said as `pictureLeft`. Same lifetime as `unnamedVerdict`: set by the
+ * insert, read once by the caller straight after it returns, reset by the next insert.
+ */
+let unnamedLeft: Partial<UpdateLeft> = {};
+
+/** Record what the Insert now ending left on the slide, for the caller that gets no target back. */
+export function noteUnnamedInsertLeft(left: Partial<UpdateLeft>): void {
+  unnamedLeft = left;
+}
+
+/** What the Insert that just returned `null` left on the slide, read once. */
+export function takeUnnamedInsertLeft(): Partial<UpdateLeft> {
+  const was = unnamedLeft;
+  unnamedLeft = {};
   return was;
 }

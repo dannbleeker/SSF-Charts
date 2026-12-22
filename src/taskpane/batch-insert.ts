@@ -4,6 +4,7 @@ import { buildPaneScene } from "./guarded-build";
 import { placeChart } from "../core/placement";
 import { trace } from "../core/trace";
 import type { ChartConfig } from "../core/types";
+import type { UpdateLeft } from "../render/render-types";
 import {
   addSlideForChart,
   dropShapeSelection,
@@ -12,10 +13,12 @@ import {
   isStopped,
   isStopRequested,
   slideSize,
+  takeUnnamedInsertLeft,
   takeUnnamedUntaggedInsert,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { shapeRefusal, withSafeStyle } from "./config-check";
+import { insertRestOf, shapesLeftIn } from "./failed-draw";
 import { errorLine, t } from "./i18n";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
@@ -55,6 +58,11 @@ interface BatchOutcome {
   unlistedUnknown?: number;
   /** Of the landed charts, the ones whose group holds only part of their shapes: the rest sit loose beside it. Counted in `landed` too. */
   loose?: number;
+  /**
+   * What the landed charts left on the slide that the counters above do not say, one record per chart that left something: read whole
+   * (`insertRestOf`), so a field of `UpdateLeft` added later (a refused picture's leftover rectangle was the first) is said too.
+   */
+  left?: Partial<UpdateLeft>[];
   /** Of the landed charts, the ones whose scene held no shapes (no data): nothing was drawn, so there is nothing to tag. */
   empty?: number;
   /** Stop was pressed. The counts are then not a verdict, and `guard` words the stop. */
@@ -169,6 +177,9 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       else if (inserted?.partsUnlisted) out.unlisted = (out.unlisted ?? 0) + 1;
       else if (inserted?.partsUnlistedUnknown) out.unlistedUnknown = (out.unlistedUnknown ?? 0) + 1;
       else if (inserted?.looseShapes) out.loose = (out.loose ?? 0) + 1;
+      // Apart from the counters above, and not in their else-if chain: a chart can be unlisted AND have left a picture behind.
+      const rest = insertRestOf(inserted ?? takeUnnamedInsertLeft());
+      if (Object.keys(rest).length) (out.left ??= []).push(rest);
       if (!slideId) out.crowded++;
       // A warn WITH a png is the rescue succeeding, not failing — see the same
       // distinction in doSameScale.
@@ -255,6 +266,7 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
         n: r.loose,
       }),
     );
+  if (r.left?.length) setbacks.push(shapesLeftIn(r.left));
   const base = !r.landed
     ? t("Nothing inserted.")
     : r.skipped.length || r.crowded

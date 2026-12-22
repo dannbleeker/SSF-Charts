@@ -349,3 +349,21 @@ export function sayChartRemoved(err: unknown, w?: UpdateWreckage): void {
   if (isStopped(err)) return;
   for (const sentence of chartGoneSentences(w, false)) addToError(err, sentence);
 }
+
+/** The fields of `UpdateLeft` an Insert says in its own words (and its own batch counters), so `insertRestOf` leaves them out. */
+const INSERT_SAYS_ITSELF = new Set<keyof UpdateLeft>([
+  "partsUnlisted",
+  "partsUnlistedUnknown",
+  "looseShapes",
+  "looseUngrouped",
+]);
+
+/**
+ * Every field of `UpdateLeft` that `x` carries and an Insert does not say itself: read as the whole record (`updateLeftOf`), so a
+ * field added to the interface reaches the Insert's note and the batch's without either layer being edited.
+ */
+export function insertRestOf(x: Partial<UpdateLeft> | undefined): Partial<UpdateLeft> {
+  const rest: Record<string, unknown> = { ...updateLeftOf(x) };
+  for (const k of INSERT_SAYS_ITSELF) delete rest[k];
+  return rest as Partial<UpdateLeft>;
+}

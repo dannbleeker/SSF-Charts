@@ -97,6 +97,7 @@ export {
   hostFrictionCounts,
   wreckageOf,
   takeUnnamedUntaggedInsert,
+  takeUnnamedInsertLeft,
 } from "./run-state";
 export type { UpdateWreckage, UnnamedInsertVerdict } from "./run-state";
 export {

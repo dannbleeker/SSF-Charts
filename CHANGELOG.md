@@ -15,6 +15,9 @@ before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **Insert says the picture rectangle PowerPoint refused and would not delete.** Update and Explode already said it; Insert (and Insert batch,
+  and an Insert that got no id) printed a green "Done." over a stray rectangle. Both layers now read the whole `UpdateLeft` record instead of
+  a hand-picked list, so the next field added there cannot be dropped again.
 - **Notes no longer say a write was refused when PowerPoint simply never answered.** A chart whose settings write timed out (and may have
   landed) was reported as "no longer editable", and a parts list whose write timed out was reported as one PowerPoint "would not save".
   Both now say PowerPoint did not confirm it (click the chart and press Edit it; the next Update may leave the old shapes). A write PowerPoint
