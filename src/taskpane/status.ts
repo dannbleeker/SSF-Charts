@@ -105,6 +105,12 @@ export function markStopSaid(): void {
  */
 /** The note a successful "Edit selected chart" posts; it holds only while the pane keeps that chart's target. */
 export const CHART_LOADED_NOTE = "Chart loaded — edits will update it in place.";
+/**
+ * What an Update or Explode says when the shape under its target is there and holds no chart settings (a chart whose settings
+ * tag write was refused, so it is a picture on the slide that nothing can find). Not "no longer on the slide": it may be there.
+ */
+export const CHART_SETTINGS_GONE =
+  "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.";
 let shownText = "";
 let clearOnEdit = false;
 

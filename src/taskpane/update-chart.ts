@@ -3,7 +3,7 @@ import { insertOutcomeSentence } from "../core/insert-cost";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import type { ChartConfig } from "../core/types";
 import { buildDeckBase64 } from "../render/pptx-deck";
-import { updateLeftOf, type UpdateLeft } from "../render/render-types";
+import { updateLeftOf, type UpdateAnswer, type UpdateLeft } from "../render/render-types";
 import {
   canInsertSlidesFromBase64,
   insertSceneIntoSlide,
@@ -25,7 +25,7 @@ import { remainsOf, sayChartRemoved, shapesLeftSentences, sweepWreckage } from "
 import { adoptKeptSize, dropTarget, paneStillHolds } from "./edit-target";
 import { t } from "./i18n";
 import { state } from "./pane-state";
-import { markStopSaid, note } from "./status";
+import { CHART_SETTINGS_GONE, markStopSaid, note } from "./status";
 
 /** The slide swap kept the original because the user pressed Stop (see `SwapOutcome`). */
 const STOPPED_SWAP_NOTE =
@@ -102,10 +102,12 @@ async function updateChartResilient(
   remains?: string[];
   /** The host could not say whether the chart is still on the slide: it was left as it is, and `next` is null. */
   unconfirmed?: boolean;
+  /** The shape is there and holds no chart settings: it was left as it is, `next` is null, and the chart may still be on the slide. */
+  settingsGone?: boolean;
 }> {
   let stall: unknown;
   /** Set by an update that could not confirm the chart is still there: nothing was touched, and nothing below may run. */
-  const answer: { unconfirmed?: boolean } = {};
+  const answer: UpdateAnswer = {};
   /**
    * What layer 1 destroyed before it failed, when it destroyed anything.
    *
@@ -120,6 +122,7 @@ async function updateChartResilient(
     const next = await withSlideDeselected([target.slideId], (deselected) =>
       updateChartInSlide(scene, target, deselected ? { ...opts, shapesPerSync: OFFSCREEN_BATCH } : opts, answer),
     );
+    if (answer.settingsGone) return { next: null, settingsGone: true };
     return answer.unconfirmed ? { next: null, unconfirmed: true } : { next };
   } catch (err) {
     console.warn("SSF Charts: in-place redraw stalled — trying the slide swap", err);
@@ -189,6 +192,7 @@ async function updateChartResilient(
           top: wreckage.at.top,
         })
       : await updateChartInSlide(scene, target, { ...opts, pictureBase64: png }, answer);
+    if (answer.settingsGone) return { next: null, settingsGone: true };
     if (answer.unconfirmed) return { next: null, unconfirmed: true };
     return {
       next,
@@ -244,6 +248,7 @@ export async function updateChartOnSlide(
     stayed: stayedOver,
     remains,
     unconfirmed,
+    settingsGone,
   } = await updateChartResilient(scene, began, {
     tagData: JSON.stringify(cfg),
     pictureBase64: png,
@@ -259,6 +264,12 @@ export async function updateChartOnSlide(
     if (wreckageOf(err)) dropTarget(began);
     throw err;
   });
+  // The shape under the target is there and holds no settings: not found, not gone, and nothing was done to it. Say what is
+  // known, and that the slide is the place to look, because inserting again beside a chart that is still there makes a second one.
+  if (settingsGone) {
+    note(CHART_SETTINGS_GONE, "err");
+    return;
+  }
   // The host could not say whether the chart is still on the slide, and nothing was done to it: the target stays, and
   // "no longer on the slide" (below) is NOT said, because inserting it again would make a second one.
   if (unconfirmed) {

@@ -18,13 +18,13 @@ import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
 import { $ } from "./dom";
 import { sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
-import { updateLeftOf, type UpdateLeft } from "../render/render-types";
+import { updateLeftOf, type UpdateAnswer, type UpdateLeft } from "../render/render-types";
 import { t } from "./i18n";
 import { adoptKeptSize, dropTarget, paneStillHolds, sameChart } from "./edit-target";
 import { state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
 import { lastLoad, paneFingerprint } from "./selection-load";
-import { note } from "./status";
+import { CHART_SETTINGS_GONE, note } from "./status";
 import { inWriteTurn } from "./write-turn";
 
 /**
@@ -179,7 +179,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   }
   // Same live-canvas wall as an ordinary update: exploding a picture draws
   // every shape onto the slide in view. Look away while it happens.
-  const answer: { unconfirmed?: boolean } = {};
+  const answer: UpdateAnswer = {};
   const next = await withSlideDeselected([found.target.slideId], (deselected) =>
     updateChartInSlide(
       scene,
@@ -209,7 +209,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     throw err;
   });
   if (!next) {
-    sayNoChart(found.target, answer.unconfirmed === true);
+    sayNoChart(found.target, answer);
     return;
   }
   if (next.lost) {
@@ -377,8 +377,12 @@ function keepPaneThroughExplode(
  * say whether the picture is still there and nothing was changed, so the pane keeps its state and says to try again,
  * never "no longer on the slide" (see `UpdatedTargets.unconfirmed`).
  */
-function sayNoChart(target: EditTarget, unconfirmed: boolean): void {
-  if (unconfirmed) {
+function sayNoChart(target: EditTarget, answer: UpdateAnswer): void {
+  if (answer.settingsGone) {
+    note(CHART_SETTINGS_GONE, "err");
+    return;
+  }
+  if (answer.unconfirmed) {
     note("PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again.", "err");
     return;
   }

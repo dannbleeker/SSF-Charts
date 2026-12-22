@@ -132,6 +132,8 @@ export const EN = {
   "Stopping…": "Stopping…",
   "Stopped — anything already drawn was kept.": "Stopped — anything already drawn was kept.",
   "That chart is no longer on the slide — insert it again.": "That chart is no longer on the slide — insert it again.",
+  "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.":
+    "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.",
   "PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again.":
     "PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again.",
   "Chart loaded — edits will update it in place.": "Chart loaded — edits will update it in place.",

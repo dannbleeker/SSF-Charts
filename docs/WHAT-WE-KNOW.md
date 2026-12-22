@@ -1026,6 +1026,7 @@ harness could not reach).
   fall-through (a later selected chart that did answer is loaded when the first one did not) is unchanged, a pending owner decision. Not
   changed: a host that will not name the slide still reads as "no chart" (`typeof slideId !== "string"`), by design. Test:
   `test/selection-unanswered-key-is-not-no-chart.test.ts`.
+- **A chart whose anchor lost its settings is not "no longer on the slide" (seed 630297, round 48).** The anchor shape answered, so the chart was there, but its config key read absent, so `anchor-proof.ts` judged it `no-settings` and dropped it from the update; the pane then said "That chart is no longer on the slide — insert it again", an invitation to duplicate a chart that is still visible. `ownAnchors` now reports those separately (`noSettings`), `UpdatedTargets.settingsGone` carries them and `UpdateAnswer.settingsGone` hands it to the pane, which says "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again." Update and Explode both use it. "No longer on the slide" is kept where the shape or slide is proven gone (`slide-listed.ts`), and the unconfirmed sentence where the host did not answer. Proven at the fake host only (`faults.refuseTagWrites` at insert); the Explode path is tested at the renderer-answer level. Test: `test/update-of-a-chart-that-lost-its-settings-says-check-the-slide.test.ts`.
 
 ## Open
 

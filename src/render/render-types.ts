@@ -288,6 +288,12 @@ export interface EditTarget extends UpdateLeft {
  * reads the targets keeps reading them. Not enumerable, so the list is still
  * exactly what a comparison, a spread or `JSON.stringify` sees it as.
  */
+/** What an update that returned `null` says about why, beyond "gone": see `UpdatedTargets.unconfirmed` and `.settingsGone`. */
+export interface UpdateAnswer {
+  unconfirmed?: boolean;
+  settingsGone?: boolean;
+}
+
 export type UpdatedTargets = EditTarget[] & {
   readonly perItem: readonly (EditTarget | null)[];
   /**
@@ -297,6 +303,13 @@ export type UpdatedTargets = EditTarget[] & {
    * Never set for a shape that answered as another (a deleted chart, or one whose id another shape took): that is gone.
    */
   readonly unconfirmed: readonly number[];
+  /**
+   * The places, in what was asked, of the charts whose remembered shape is THERE and answered that it holds no chart
+   * settings (a chart whose settings tag write was refused, or another shape that took the id). Nothing was drawn, deleted
+   * or written for them; their `perItem` is `null`. Not gone, and not found either: the add-in cannot find the chart by its
+   * settings, so the pane says to check the slide before inserting it again.
+   */
+  readonly settingsGone: readonly number[];
 };
 
 /**

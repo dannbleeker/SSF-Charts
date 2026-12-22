@@ -13,7 +13,7 @@ import { hostAnswered, isLive, loadedValue, queueNullCheck } from "./office-prox
 import { errorText } from "./office-error-text";
 import { sceneFingerprint } from "../core/scene-diff";
 import { hasUpdateAnswer, withoutUpdateAnswer } from "./render-types";
-import type { EditTarget, InsertOptions, SlideThunk, UpdatedTargets } from "./render-types";
+import type { EditTarget, InsertOptions, SlideThunk, UpdateAnswer, UpdatedTargets } from "./render-types";
 import {
   drawKey,
   forgetShapesDrawnOn,
@@ -69,13 +69,14 @@ import { ZOrderPlan } from "./z-order";
  *
  * `null` is a chart that is gone, or that nothing was done to. `answer.unconfirmed` is set, with `null`, when the host
  * could not be asked whether the chart is still there (`UpdatedTargets.unconfirmed`): it is not gone, and a caller that
- * says it is makes the person insert a duplicate.
+ * says it is makes the person insert a duplicate. `answer.settingsGone` is set, with `null`, when the shape is there and holds no
+ * settings (`UpdatedTargets.settingsGone`): the add-in cannot find the chart, and it may still be on the slide.
  */
 export async function updateChartInSlide(
   scene: Scene,
   target: EditTarget,
   opts: InsertOptions = {},
-  answer?: { unconfirmed?: boolean },
+  answer?: UpdateAnswer,
 ): Promise<EditTarget | null> {
   return traceAbout(drawKey(), () => updateChartInSlideInner(scene, target, opts, answer));
 }
@@ -101,11 +102,12 @@ async function updateChartInSlideInner(
   scene: Scene,
   target: EditTarget,
   opts: InsertOptions = {},
-  answer?: { unconfirmed?: boolean },
+  answer?: UpdateAnswer,
 ): Promise<EditTarget | null> {
   const updated = await updateChartsInSlides([{ scene, target, opts }]);
   const [next] = updated;
   if (answer && updated.unconfirmed.length) answer.unconfirmed = true;
+  if (answer && updated.settingsGone.length) answer.settingsGone = true;
   // SAY SO WHEN NOTHING COMES BACK. `explode a degraded picture` fails by
   // reaching exactly this null — and until 2026-08-16 the round said nothing at
   // all between the deck scan and the verdict, so five failures across eight
@@ -466,10 +468,12 @@ function withPerItemAnswer(
   touchedAs: Map<number, number>,
   asked: number,
   unproven: ReadonlySet<number> = new Set(),
+  noConfig: ReadonlySet<number> = new Set(),
 ): UpdatedTargets {
   const perItem = Array.from({ length: asked }, (): EditTarget | null => null);
   for (const [i, k] of touchedAs) perItem[k] = targets[i] ?? null;
   Object.defineProperty(targets, "unconfirmed", { value: [...unproven].sort((a, b) => a - b) });
+  Object.defineProperty(targets, "settingsGone", { value: [...noConfig].sort((a, b) => a - b) });
   return Object.defineProperty(targets, "perItem", { value: perItem }) as UpdatedTargets;
 }
 
@@ -837,6 +841,7 @@ async function resolveChartsToUpdate(
   context: PowerPoint.RequestContext,
   items: UpdateItem[],
   unproven: Set<number>,
+  noConfig: Set<number>,
 ): Promise<ResolvedChart[]> {
   // 1. Resolve every old shape — one sync for all of them.
   //
@@ -1154,15 +1159,15 @@ async function resolveChartsToUpdate(
   // Read the live positions off the proxies BEFORE the delete below detaches
   // them; from here on `at` is where each chart actually sits on the slide.
   // And a shape that answers under the remembered id is not yet the chart: see `ownAnchors`.
-  const { mine: survivors, unconfirmed } = await ownAnchors(
-    context,
-    withOldSettled.filter(({ old, reacquired }) => reacquired || isLive(old)),
-  );
+  const toProve = withOldSettled.filter(({ old, reacquired }) => reacquired || isLive(old));
+  const { mine: survivors, unconfirmed, noSettings } = await ownAnchors(context, toProve);
   // A shape the host never answered for, by id or by the slide's own listing, is not a shape that is gone either.
   for (const e of withOldSettled)
     if (!e.reacquired && loadedValue(() => e.old.isNullObject) === undefined) unproven.add(e.k);
   // Not the chart gone: the host could not be asked, so the chart is left as it is and the caller says so.
   for (const e of unconfirmed) unproven.add(e.k);
+  // Not the chart gone either: the shape is there and holds no settings, so the chart is not found, and the caller says that.
+  for (const e of noSettings) noConfig.add(e.k);
   await readSceneTags(survivors, () => boundedSync(context, "reading the charts' scene fingerprints"));
   const alive = survivors.map((e) => {
     // The live position, falling back to the caller's snapshot when the
@@ -1767,10 +1772,10 @@ export async function updateChartsInSlides(
    */
   const touchedAs = new Map<number, number>();
   /** The charts (by place in what was asked) the host could not be asked about: see `UpdatedTargets.unconfirmed`. */
-  const unproven = new Set<number>();
+  const [unproven, noConfig] = [new Set<number>(), new Set<number>()];
   const updated = await ppRun(async (context) => {
-    unproven.clear();
-    const alive = await resolveChartsToUpdate(context, items, unproven);
+    for (const s of [unproven, noConfig]) s.clear();
+    const alive = await resolveChartsToUpdate(context, items, unproven, noConfig);
     if (!alive.length) return [];
 
     // 2-3. Per chart: drop its old shapes, then redraw it. Both, before moving
@@ -1983,7 +1988,7 @@ export async function updateChartsInSlides(
   };
   // The per-chart answer is attached to what the settle leaves, not to what the
   // run returned: a settle that lands changes the target it answers with.
-  const answer = (ts: EditTarget[]) => withPerItemAnswer(recordNamed(ts), touchedAs, items.length, unproven);
+  const answer = (ts: EditTarget[]) => withPerItemAnswer(recordNamed(ts), touchedAs, items.length, unproven, noConfig);
   if (!untagged.length) return answer(updated);
   return answer(await settledTargets(updated, untagged, { untargeted, unconfirmed }));
 }

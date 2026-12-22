@@ -60,8 +60,12 @@ interface Anchor {
   it: { target: { nonce?: string } };
 }
 
-/** What ownAnchors found of one entry: `ours`, `not` (the host answered, and it is not the chart), `unconfirmed` (it could not say). */
-type Verdict = "ours" | "not" | "unconfirmed";
+/**
+ * What ownAnchors found of one entry: `ours`, `not` (the host answered, and it is not the chart), `unconfirmed` (it could not
+ * say), `no-settings` (the shape is there and the host answered that it holds no settings: a chart whose settings tag write was
+ * refused, or another shape that took the id. Not the chart as far as the add-in can tell, and not proof the chart is gone).
+ */
+type Verdict = "ours" | "not" | "unconfirmed" | "no-settings";
 
 /** The tag reads queued for an entry whose resolve sync did not answer them. */
 interface Reads {
@@ -111,7 +115,7 @@ function judge(e: Anchor, reads: Reads | undefined): Verdict {
   if (isPlaceholderShape(e.old)) return "not";
   const gone = loadedValue(() => (reads?.config ?? e.wasConfig)?.isNullObject);
   if (gone === undefined) return "unconfirmed";
-  if (gone) return "not";
+  if (gone) return "no-settings";
   const want = e.it.target.nonce;
   if (!want) return bareAnchorVerdict(reads?.draw ?? e.wasDraw);
   const held = drawNonceOf(reads?.draw ?? e.wasDraw);
@@ -122,12 +126,14 @@ function judge(e: Anchor, reads: Reads | undefined): Verdict {
 
 /**
  * Sort the entries into the ones whose shape proved to be the chart (`mine`), the ones the host could not be asked about
- * (`unconfirmed`: nothing was touched and the chart may well be there) and the rest, which are not there.
+ * (`unconfirmed`: nothing was touched and the chart may well be there), the ones whose shape is there and holds no settings
+ * (`noSettings`: nothing was touched; the add-in cannot find the chart by its settings, and a picture of it may still be on the
+ * slide, so the pane says to check the slide, not that it is gone) and the rest, which are not there.
  */
 export async function ownAnchors<E extends Anchor>(
   context: PowerPoint.RequestContext,
   entries: E[],
-): Promise<{ mine: E[]; unconfirmed: E[] }> {
+): Promise<{ mine: E[]; unconfirmed: E[]; noSettings: E[] }> {
   const asked = new Map<E, Reads>();
   for (const e of entries) {
     if (isPlaceholderShape(e.old)) continue;
@@ -146,12 +152,14 @@ export async function ownAnchors<E extends Anchor>(
   const verdicts = entries.map((e) => judge(e, asked.get(e)));
   const mine = entries.filter((_, i) => verdicts[i] === "ours");
   const unconfirmed = entries.filter((_, i) => verdicts[i] === "unconfirmed");
+  const noSettings = entries.filter((_, i) => verdicts[i] === "no-settings");
   if (mine.length < entries.length) {
     trace("update", "a remembered shape id no longer names a chart — not touching it", {
       asked: entries.length,
       kept: mine.length,
       unconfirmed: unconfirmed.length,
+      noSettings: noSettings.length,
     });
   }
-  return { mine, unconfirmed };
+  return { mine, unconfirmed, noSettings };
 }
