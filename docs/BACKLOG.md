@@ -3324,13 +3324,21 @@ No round was ever clean. What each fix does is in the CHANGELOG and `WHAT-WE-KNO
    be a proven anchor where ids and tags are refused. Whether they survive a copy or a reopen was not asked.
 4. **Shape ids are handed out again after a deck is reopened** (measured 2026-12-22). The nonce covers a chart this build drew; a legacy
    chart with neither nonce nor owner tags is covered only by what `list-fit.ts` can see.
-5. **The randomised campaign has one unexplained finding.** Round 50 replayed round 49's 19 fault-free findings and traced all but seed 680483 to
-   the harness's own bookkeeping. That seed's step 9 counts a chart twice after Same Scale, in a run where the settings writes were refused.
-6. **An ungrouped legacy chart whose anchor alone was dragged** reads as a copy: it is redrawn and its old shapes stay, and the note says so.
+5. **An ungrouped legacy chart whose anchor alone was dragged** reads as a copy: it is redrawn and its old shapes stay, and the note says so.
 
 **Round 50** (2026-12-22) went through ordinary use instead of faults and found 13 defects, most of them in what a user sees: pie labels, the bubble size
 key, keyboard focus, a set maximum lost to Same Scale. The campaign found none in 200 fresh seeds. Not driven through the pane yet: agenda, the small
 elements, and percent, currency, hidden and filtered cells through the Excel companion.
+
+**Round 51** (2026-12-22) found five defects in ordinary use and fixed them: an answer to the slow-insert question went to the slide the chart was
+asked on and not the one the user was on when they answered, and "a slide of its own" kept the crowded slide's size and the note "Placed beside the
+last chart and scaled to fit"; an outside pie label was printed over a neighbouring slice, in a variable-radius pie (63 of 200 random pies) and in
+about a tenth of exploded ones; the skill's deck bound counted shapes only, so 20,000 tiny charts or 60,000 empty ones still ended in a heap
+dump (a slide now counts as 16 shapes); and several separate ranges selected in the Excel companion gave "Failed: The current selection is invalid
+for this operation" with nothing to act on. The campaign settled round 50's open item: seed 680483 was the harness's own count, so that item is
+removed above. **Still open:** four campaign findings (seeds 710014, 710015, 710038 and 710049), which lean to the harness and not the product, and
+several harness excuses that were shown to hide faults planted in faulted Same Scale runs, so a campaign verdict that rests on one is not yet
+evidence.
 
 ### The third bug hunt, 2026-10-25: the fixes reviewed. 84 found, 79 fixed, and what is left
 

@@ -20,8 +20,8 @@ import { MIN_LABEL_FS } from "../src/core/layout/frame";
  *  - nothing is drawn under the floor,
  *  - the labels squeezed together read as one group: ONE size ("Category 2" was
  *    full size between 5pt neighbours of the same share),
- *  - no outside label's ink lies on ANY wedge as drawn, its own included: in a
- *    variable-radius pie a small slice's name used to hang from its own, smaller,
+ *  - no outside label's ink lies on ANY wedge as drawn, its own included, in every pie and doughnut: an exploded
+ *    slice stands out past the radius its neighbours' labels hung from, and in a variable-radius pie a small slice's name used to hang from its own, smaller,
  *    edge and print over the larger slice beside it (63 of 200 pies of 3 to 7 slices),
  *  - and an uncrowded pie has none of it: every leader radial.
  */
@@ -127,12 +127,7 @@ function inWedge(w: WedgeNode, x: number, y: number, pad: number): boolean {
 }
 
 /** Every way the labels of one scene break the wedge rules: ink out of its wedge, a name without its number, a leader through a wedge that is not its own. */
-function wedgeViolations(
-  nodes: SceneNode[],
-  labels: TextNode[],
-  leaders: LineNode[],
-  inkClearOfWedges: boolean,
-): string[] {
+function wedgeViolations(nodes: SceneNode[], labels: TextNode[], leaders: LineNode[]): string[] {
   const out: string[] = [];
   const wedges = nodes.filter((n): n is WedgeNode => n.kind === "wedge");
   const wedgeOf = (name: string) => wedges.find((w) => w.name === name.replace(/^(label|leader)-/, "slice-"));
@@ -147,10 +142,9 @@ function wedgeViolations(
     if (bad) out.push(`${l.name} "${l.text}" leaves its wedge`);
   }
   // An outside label's ink lies on no wedge at all, its own included. Sampled on a grid over the ink box.
-  // Asked of the variable-radius pies only. A plain EXPLODED pie still prints a small neighbour's name over the slice
-  // pushed out beside it (about a tenth of the sweep, e.g. n=7 "Ukendt 2%" over slice-3); that is older than this rule and
-  // left as it was, because every pie without a variable radius is required to stay byte-identical.
-  for (const l of inkClearOfWedges ? labels : []) {
+  // Asked of every pie and doughnut. A plain EXPLODED pie used to print a small neighbour's name over the slice pushed out
+  // beside it (about a tenth of the sweep, e.g. n=7 "Ukendt 2%" over slice-3).
+  for (const l of labels) {
     if (l.align === "center") continue;
     const b = ink(l);
     const hit = wedges.find((w) =>
@@ -183,7 +177,7 @@ function violations(cfg: ChartConfig): string[] {
   const leaders = linesOf(nodes);
   const wedge = (name: string) =>
     nodes.find((n) => n.kind === "wedge" && n.name === name) as { cx: number; cy: number };
-  const out: string[] = wedgeViolations(nodes, labels, leaders, !!cfg.pie?.variableRadius);
+  const out: string[] = wedgeViolations(nodes, labels, leaders);
   // A label is MOVED when its leader is not a radial line out of its wedge's centre. A leader that
   // lies on the frame's edge is held there by the clamp, not moved, and is left out.
   const moved = new Set<string>();

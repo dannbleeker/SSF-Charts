@@ -17,6 +17,7 @@ import {
 } from "./pie-labels";
 import { MAX_SHIFT_BOXES, placeOutsideLabels, type LabelPlan } from "./pie-spread";
 import { planInside, type InsidePlace, type InsidePlan, type InsideSlice } from "./pie-inside";
+import { pairsOutOfOrder, slicesLabelledOverWedges } from "./pie-collide";
 import { leaderField, routeLeaders, trimLeadersAtLabels, trimLeadersAtWedges, type LeaderJob } from "./pie-leaders";
 import { maxOf, pushAll } from "../agg";
 
@@ -363,6 +364,8 @@ interface SliceCtx {
   shiftBoxes: number;
   /** How many labels had to be left out because their leader could not be drawn clear. */
   routeDrops: number;
+  /** The slices whose outside label hangs out past an exploded wedge (`clear`), because it was drawn over one without. */
+  hungOut: Set<string>;
 }
 
 /** One slice as drawn: where it is and how big. */
@@ -578,7 +581,7 @@ function sliceNodes(ctx: SliceCtx): number {
         ecx,
         ecy,
         rr,
-        labelR: exploded ? edge : clear,
+        labelR: exploded ? edge : ctx.hungOut.has(String(c)) ? edge * 1.08 : clear,
         fill,
         place,
         budget,
@@ -817,6 +820,55 @@ function holeLabelNode(style: ChartStyle, frame: PieFrame, m: PieModel): SceneNo
   };
 }
 
+/** The slices, the breakout bar and the hole's total, drawn once with the labels checked against their neighbours. */
+function drawSlices(ctx: SliceCtx, doughnut: boolean, base: number): SceneNode[] {
+  const { cfg, style, model, frame, nodes } = ctx;
+  nodes.length = base;
+  const otherStart = bestSliceNodes(ctx);
+  if (model.hasBreakout && model.otherSum > 0) pushAll(nodes, breakoutBarNodes(ctx, otherStart));
+  if (doughnut) {
+    const hole = holeLabelNode(style, frame, model);
+    if (hole) nodes.push(hole);
+  }
+  // A copy: where nothing is left out the answer is `nodes` itself, which the next drawing starts again from.
+  return clearDrawnLabels(nodes, ctx.ringLabels, cfg.width).slice();
+}
+
+/**
+ * The scene, with no outside label printed over a wedge that is not its own.
+ *
+ * An exploded slice stands out to 1.08 of its radius, and a neighbour's label hangs at 1 of it, so a name next to it could
+ * end up over the pushed-out wedge and read as that slice's name (about a tenth of exploded pies of 2 to 36 slices). A pie
+ * with none printed over a wedge is drawn once, as it always was. Otherwise the slices whose label collides are drawn
+ * again with it hung out to the exploded edge (`hungOut`) and the label passes, which move and route as they did before,
+ * decide the rest; where that does not clear them the names that are still over a wedge go, the smallest share first.
+ */
+function drawSlicesClearOfExploded(ctx: SliceCtx, doughnut: boolean): SceneNode[] {
+  const base = ctx.nodes.length;
+  const exploded = new Set((ctx.cfg.pie?.explode ?? []).map(String));
+  let scene = drawSlices(ctx, doughnut, base);
+  let over = slicesLabelledOverWedges(scene);
+  if (!over.length) return scene;
+  // A name hung out past its neighbours' can overtake the one before it: those pairs are hung out too, but only the ones
+  // this made (a pie that was out of order before is left as it was).
+  const was = new Set(pairsOutOfOrder(scene, exploded));
+  const madeOutOfOrder = (sc: SceneNode[]) => pairsOutOfOrder(sc, exploded).filter((k) => !was.has(k));
+  let order = madeOutOfOrder(scene);
+  for (let pass = 0; (over.length || order.length) && pass < 6; pass++) {
+    const before = ctx.hungOut.size;
+    [...over, ...order.flatMap((k) => k.split("|"))].forEach((c) => ctx.hungOut.add(c));
+    if (ctx.hungOut.size === before) break;
+    const again = drawSlices(ctx, doughnut, base);
+    const [left, moved] = [slicesLabelledOverWedges(again), madeOutOfOrder(again)];
+    // Never worse than the pass before.
+    if (left.length + moved.length > over.length + order.length) break;
+    [scene, over, order] = [again, left, moved];
+  }
+  if (!over.length) return scene;
+  const gone = new Set(over.flatMap((c) => [`label-${c}`, `leader-${c}`]));
+  return scene.filter((n) => !gone.has(n.name ?? ""));
+}
+
 /**
  * Pie / doughnut chart from the first series; one slice per category,
  * colored by category. Slices start at 12 o'clock, clockwise, largest-first
@@ -861,16 +913,11 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
     leaderJobs: [],
     shiftBoxes: MAX_SHIFT_BOXES,
     routeDrops: 0,
+    hungOut: new Set(),
   };
-  const otherStart = bestSliceNodes(ctx);
-  if (model.hasBreakout && model.otherSum > 0) pushAll(nodes, breakoutBarNodes(ctx, otherStart));
-  if (doughnut) {
-    const hole = holeLabelNode(style, frame, model);
-    if (hole) nodes.push(hole);
-  }
-
+  const drawn = drawSlicesClearOfExploded(ctx, doughnut);
   return {
-    nodes: clearDrawnLabels(nodes, ctx.ringLabels, cfg.width),
+    nodes: drawn,
     anchors: {
       categoryX: values.map(() => cx),
       categoryWidth: values.map(() => r),
