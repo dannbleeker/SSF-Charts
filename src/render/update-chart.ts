@@ -802,9 +802,10 @@ async function withListsOnTheSlide<T extends { it: UpdateItem }>(
  */
 async function keepListedSlidesUnproven(
   context: PowerPoint.RequestContext,
-  nulled: { it: UpdateItem; k: number }[],
+  found: { it: UpdateItem; slide: PowerPoint.Slide; k: number }[],
   unproven: Set<number>,
 ): Promise<void> {
+  const nulled = found.filter(({ slide }) => loadedValue(() => slide.isNullObject) === true);
   if (!nulled.length) return;
   const listed = await slideIdsListed(
     context,
@@ -843,11 +844,7 @@ async function resolveChartsToUpdate(
   const present = found.filter(({ slide }) => isLive(slide));
   // A slide the host would not ANSWER for is not a slide that is gone: the chart is unconfirmed, never reported deleted.
   for (const { slide, k } of found) if (loadedValue(() => slide.isNullObject) === undefined) unproven.add(k);
-  await keepListedSlidesUnproven(
-    context,
-    found.filter(({ slide }) => loadedValue(() => slide.isNullObject) === true),
-    unproven,
-  );
+  await keepListedSlidesUnproven(context, found, unproven);
   if (!present.length) return [];
   const live = await withListsOnTheSlide(context, present);
   let sceneTexts = 0;
