@@ -40,6 +40,9 @@ before it was touched and carries a test that fails without it;
 - **A picture PowerPoint refused can no longer leave a stray shape without a word.** When the picture was refused after its rectangle had
   been created, the clean-up delete was never checked: the rectangle could sit beside the chart and the note said nothing. The note now
   says how many shapes of it stayed, or that one may still be there when PowerPoint could not show the slide's contents.
+- **An Insert that could not name its chart no longer says it cannot be reopened unless PowerPoint showed the whole slide.** When the count of the
+  slide's shapes was not answered, the check of what the new shapes carry could not tell a chart without its config from one it could
+  not see; it now says it could not confirm, as it does for a short list.
 - A slide that is missing from a short list of the deck's slides is no longer reported as deleted.
 - Two parsers of the generated deck's XML take time in proportion to the input on malformed files (100 KB of unterminated tags took 5 s).
 - **Update, Explode and Same Scale no longer put a chart's settings on a group they find only by its name.** When PowerPoint

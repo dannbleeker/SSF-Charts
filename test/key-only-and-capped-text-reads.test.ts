@@ -7,6 +7,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MAX_BODY_TEXT_READS, emptyBodyPlaceholders } from "../src/render/free-placeholders";
 
+// The stand-in listings carry the slide's count as a real one does (`slideShapeIds` queues it in its own sync): these sets are WHOLE.
+const wholeSet = async (s: Set<string>) => {
+  (await import("../src/render/listing-whole")).noteListingWhole(s, s.size);
+  return s;
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
   for (const m of ["host-run", "draw-debris", "host-deadline"]) vi.doUnmock("../src/render/" + m);
@@ -24,7 +30,9 @@ describe("the unnamed-insert check reads the config tag's key, not its text", ()
       ppRun: async (cb: (c: unknown) => unknown) =>
         cb({ presentation: { slides: { getItemOrNullObject: () => slide } } }),
     }));
-    vi.doMock("../src/render/draw-debris", () => ({ slideShapeIds: async () => new Set(["old", "n0", "n1"]) }));
+    vi.doMock("../src/render/draw-debris", () => ({
+      slideShapeIds: async () => wholeSet(new Set(["old", "n0", "n1"])),
+    }));
     vi.doMock("../src/render/host-deadline", () => ({ boundedSync: async () => {} }));
     const unnamed = await import("../src/render/unnamed-insert");
     await unnamed.explainUnnamedInsert({
@@ -32,7 +40,7 @@ describe("the unnamed-insert check reads the config tag's key, not its text", ()
       slideId: "s1",
       tagged: false,
       opts: { tagData: "{}" } as never,
-      before: new Set(["old"]),
+      before: await wholeSet(new Set(["old"])),
       drawn: 2,
     });
     expect(specs.length).toBeGreaterThan(0);

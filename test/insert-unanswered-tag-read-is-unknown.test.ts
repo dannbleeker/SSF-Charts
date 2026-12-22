@@ -5,6 +5,12 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
+// The stand-in listings carry the slide's count as a real one does (`slideShapeIds` queues it in its own sync): these sets are WHOLE.
+const wholeSet = async (s: Set<string>) => {
+  (await import("../src/render/listing-whole")).noteListingWhole(s, s.size);
+  return s;
+};
+
 type Mode = "present" | "absent" | "unanswered";
 
 async function verdict(modes: Mode[]): Promise<string | undefined> {
@@ -26,7 +32,7 @@ async function verdict(modes: Mode[]): Promise<string | undefined> {
     ppRun: async (cb: (c: unknown) => unknown) =>
       cb({ presentation: { slides: { getItemOrNullObject: () => slide } } }),
   }));
-  vi.doMock("../src/render/draw-debris", () => ({ slideShapeIds: async () => new Set(ids) }));
+  vi.doMock("../src/render/draw-debris", () => ({ slideShapeIds: async () => wholeSet(new Set(ids)) }));
   vi.doMock("../src/render/host-deadline", () => ({ boundedSync: async () => {} }));
   const unnamed = await import("../src/render/unnamed-insert");
   const state = await import("../src/render/run-state");
@@ -35,7 +41,7 @@ async function verdict(modes: Mode[]): Promise<string | undefined> {
     slideId: "s1",
     tagged: false,
     opts: { tagData: "{}" } as never,
-    before: new Set(),
+    before: await wholeSet(new Set()),
     drawn: ids.length,
   });
   return state.takeUnnamedUntaggedInsert();

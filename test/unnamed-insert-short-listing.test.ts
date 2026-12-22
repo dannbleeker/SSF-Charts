@@ -10,6 +10,12 @@ import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import { faults, hostSlideSize, installHost, makeSlide, type FakeShape } from "./helpers/office-host";
 
+// The stand-in listings carry the slide's count as a real one does (`slideShapeIds` queues it in its own sync): these sets are WHOLE.
+const wholeSet = async (s: Set<string>) => {
+  (await import("../src/render/listing-whole")).noteListingWhole(s, s.size);
+  return s;
+};
+
 afterEach(() => {
   vi.unstubAllGlobals();
   for (const m of ["host-run", "draw-debris", "host-deadline"]) vi.doUnmock("../src/render/" + m);
@@ -25,7 +31,7 @@ async function verdictOf(listed: number, drawn: number): Promise<string | undefi
       cb({ presentation: { slides: { getItemOrNullObject: () => slide } } }),
   }));
   const ids = Array.from({ length: listed }, (_, i) => `n${i}`);
-  vi.doMock("../src/render/draw-debris", () => ({ slideShapeIds: async () => new Set(["old", ...ids]) }));
+  vi.doMock("../src/render/draw-debris", () => ({ slideShapeIds: async () => wholeSet(new Set(["old", ...ids])) }));
   vi.doMock("../src/render/host-deadline", () => ({ boundedSync: async () => {} }));
   const unnamed = await import("../src/render/unnamed-insert");
   const state = await import("../src/render/run-state");
@@ -34,7 +40,7 @@ async function verdictOf(listed: number, drawn: number): Promise<string | undefi
     slideId: "s1",
     tagged: false,
     opts: { tagData: "{}" } as never,
-    before: new Set(["old"]),
+    before: await wholeSet(new Set(["old"])),
     drawn,
   });
   return state.takeUnnamedUntaggedInsert();

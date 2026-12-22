@@ -42,7 +42,7 @@ async function newShapesCarryConfig(slideId: string, before: Set<string>, drawn:
       // old shapes, which then look gained: an old user shape has no config ("untagged" over a chart that has it) and an old CHART
       // has one ("carries it" for a chart the host never tagged). Its count rode its own sync; short or unproven is unknown.
       const wholeBefore = listingWasWhole(before);
-      if (wholeBefore === false || wholeBefore === "unproven") return undefined;
+      if (wholeBefore !== true) return undefined;
       const gained = [...now].filter((id) => !before.has(id));
       // The draw reached its end, so it created shapes. A listing that shows none gained did not list
       // them (an empty or short answer), which says nothing about their tags: unknown, never untagged.
@@ -62,9 +62,9 @@ async function newShapesCarryConfig(slideId: string, before: Set<string>, drawn:
       // "None carries it" needs every new shape read and every tag answered: an unanswered tag or a
       // truncated list leaves the chart's own shape possibly unexamined, which is unknown, not untagged.
       if (absent.some((a) => a === undefined) || gained.length > fresh.length) return undefined;
-      // And every shape the slide holds was listed: one the listing left out may be the chart itself. (A count that never answered
-      // proves nothing either way, so it does not block: only a listing PROVEN short does.)
-      if (listingWasWhole(now) === false) return undefined;
+      // And every shape the slide holds was listed: one the listing left out may be the chart itself. "None carries it" is concluded
+      // only from a listing that answered and is PROVEN whole: a count that never answered proves nothing, so it blocks as well.
+      if (listingWasWhole(now) !== true) return undefined;
       return false;
     });
   } catch {

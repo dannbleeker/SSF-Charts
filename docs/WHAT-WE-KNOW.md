@@ -866,6 +866,12 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   that listing and its baseline are proven whole, and says the rectangle MAY be there (`pictureLeftUnknown`) when any of that is missing.
   Update and Insert both carry the two fields; an Insert whose chart could not be named (`explainUnnamedInsert`) has no answer to carry
   them on, and its own note is unchanged.
+  **D:** `unnamed-insert.ts` let an after-listing whose count never answered through to "untagged" (my own compromise in 15dc754e: only a
+  listing PROVEN short blocked it). That is the same mistake: "none of the new shapes carries the config" is concluded only from a
+  listing that answered and is proven whole, so an unanswered count is "unknown" too, and so is a set no listing recorded (a
+  hand-built one is "not asked", which production never produces: `slideShapeIds` always notes it). The four existing tests that
+  mock `slideShapeIds` now hand back sets that carry a count (`insert-unanswered-tag-read-is-unknown`, `key-only-and-capped-text-reads`,
+  `unnamed-insert-empty-listing-is-unknown`, `unnamed-insert-short-listing`): their stand-ins changed, not their assertions.
 
 ## Open
 
