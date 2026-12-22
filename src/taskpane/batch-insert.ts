@@ -163,8 +163,9 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // Checked first: a chart with no marks has no shape to carry a config, and PowerPoint is not to blame.
       if (estimateOfficeShapes(scene) === 0 && !pic.png) {
         out.empty = (out.empty ?? 0) + 1;
-      } else if (inserted?.lost || unnamed === "untagged") out.uneditable++;
-      else if (unnamed === "unknown") out.unconfirmed = (out.unconfirmed ?? 0) + 1;
+      } else if (inserted?.lost === "no-config" || unnamed === "untagged") out.uneditable++;
+      else if (unnamed === "unknown" || inserted?.lost === "unknown-shape")
+        out.unconfirmed = (out.unconfirmed ?? 0) + 1;
       else if (inserted?.partsUnlisted) out.unlisted = (out.unlisted ?? 0) + 1;
       else if (inserted?.partsUnlistedUnknown) out.unlistedUnknown = (out.unlistedUnknown ?? 0) + 1;
       else if (inserted?.looseShapes) out.loose = (out.loose ?? 0) + 1;

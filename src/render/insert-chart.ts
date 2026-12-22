@@ -28,7 +28,7 @@ import { groupAndTagAll } from "./group-tag";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
-import { deleteShapesById } from "./update-chart";
+import { afterSettle, deleteShapesById } from "./update-chart";
 import { assertDrawable } from "./scene-limit";
 import { identifyDrawDebris, slideShapeIds } from "./draw-debris";
 import { keepPartsListed } from "./parts-list-kept";
@@ -95,6 +95,8 @@ async function insertSceneIntoSlideInner(
   // See `settleAndTagChart`: on PowerPoint web this is the difference between
   // an inserted chart and a re-editable one.
   const untagged: { key: string; slideId: string; tagData: string; shapeId?: string }[] = [];
+  // Charts whose config add the drawing context accepted and only its readback failed: not refused (see `afterSettle`).
+  const unconfirmed = new Set<string>();
   const inserted = await ppRun(async (context) => {
     // Held for the whole draw, and that is a KNOWN, UNFIXED risk when the
     // caller names a freshly-added slide.
@@ -398,6 +400,7 @@ async function insertSceneIntoSlideInner(
       return null;
     }
     if (!tagged?.tagged && opts.tagData) untagged.push({ key: t.id, slideId, tagData: opts.tagData, shapeId: t.id });
+    if (!tagged?.tagged && tagged?.tagUnconfirmed) unconfirmed.add(t.id);
     // AN ID THIS HOST HAS AGREED TO NAME — see `namedShape`.
     //
     // Recorded only when the tag WROTE, because that is the evidence: the tag
@@ -417,10 +420,24 @@ async function insertSceneIntoSlideInner(
       ...(tagged?.loose && tagged.looseUngrouped ? { looseUngrouped: true as const } : {}),
     };
   });
+  return settleInsertedChart(inserted, untagged, unconfirmed);
+}
+
+/**
+ * The tail of an Insert: settle the config tags the drawing context lost, and answer the target as the settle left it.
+ * `unconfirmed` holds the charts whose config add the drawing context accepted and only its readback failed.
+ */
+async function settleInsertedChart(
+  inserted: EditTarget | null,
+  untagged: { key: string; slideId: string; tagData: string; shapeId?: string }[],
+  unconfirmed: ReadonlySet<string>,
+): Promise<EditTarget | null> {
   // After the run, never inside it: the context that could not write the tag is
   // the one thing that certainly cannot write it now.
   const nonces = new Map<string, string>();
-  const settled = (await settleUntaggedCharts(untagged, undefined, nonces)).size;
+  const blind = new Set<string>();
+  const unanswered = new Set<string>();
+  const settled = (await settleUntaggedCharts(untagged, blind, nonces, unanswered)).size;
   // A chart that is re-editable again must not still be reported as lost —
   // `lost: "no-config"` is what makes the pane tell the user their chart cannot
   // be re-opened. Decided from the settle's own committed sync, not from a
@@ -432,6 +449,17 @@ async function insertSceneIntoSlideInner(
     // The settle gave the anchor a nonce with the config, so the target names it (a nonce-less target is proven by presence alone).
     const nonce = nonces.get(reEditable.shapeId);
     return keepPartsListed(nonce ? { ...reEditable, nonce } : reEditable);
+  }
+  // The settle did not land, and the same rule Update applies (`afterSettle`): its look was blind (or its write never answered),
+  // and the drawing context's own add was not refused, so nothing says the config is missing. Not "no config": unknown.
+  if (inserted?.lost === "no-config" && settled === 0) {
+    const id = inserted.shapeId;
+    return afterSettle(inserted, {
+      settled: false,
+      untargeted: false,
+      blind: blind.has(id),
+      refused: !unconfirmed.has(id) && !unanswered.has(id),
+    });
   }
   return inserted;
 }

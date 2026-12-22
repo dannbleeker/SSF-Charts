@@ -426,7 +426,8 @@ function insertOutcome(
       status: "err",
     };
   // No id, and the slide would not say whether the config landed: not "Done.", and not a claim it is lost.
-  if (unnamed === "unknown")
+  // The same words for a chart whose id was read and whose settle could not see or confirm the config (`lost: "unknown-shape"`).
+  if (unnamed === "unknown" || inserted?.lost === "unknown-shape")
     return {
       text: "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.",
       status: "err",
