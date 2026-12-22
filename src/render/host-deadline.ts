@@ -429,9 +429,16 @@ export function isTimeout(err: unknown): boolean {
 }
 
 /**
- * What helps once PowerPoint stopped answering, said at the end of the note of every action that failed on a timeout. The host can
- * lose changes it had already acknowledged and a crashed page does not come back by itself, so the slide has to be looked at after a
- * refresh. The pane says the same words through `t()` (`hostStalledHelp`, `test/host-stall-says-what-helps.test.ts` holds the two equal).
+ * What helps once PowerPoint stopped answering, said once at the end of the note of every action that failed on a timeout. The host
+ * can lose changes it had already acknowledged and a crashed page does not come back by itself, so the slide has to be looked at
+ * after a refresh.
+ *
+ * WHO SAYS IT. An Insert adds it to its error (`insert-chart.ts`); an Update, Explode or Same Scale that timed out AFTER it deleted
+ * something says it through the wreckage sentences (`UpdateWreckage.hostTimedOut`); and any other action that failed on a timeout, an
+ * Update, Explode, Same Scale or Edit that timed out BEFORE it deleted anything included, gets it from `guard`
+ * (`addStalledHelpOnce`, which leaves a note that already ends with it alone). The pane says the same words through `t()`
+ * (`hostStalledHelp`); `test/failed-redraw-after-a-stall-rereads-the-slide.test.ts` holds the two equal and
+ * `test/timeout-before-a-delete-says-what-helps.test.ts` holds the early timeouts.
  */
 export const HOST_STALLED_HELP =
   "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.";

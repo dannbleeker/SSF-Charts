@@ -1,4 +1,5 @@
 import { appendTo } from "../core/agg";
+import { HOST_STALLED_HELP, isTimeout } from "../render/host-deadline";
 import { deleteShapesById, isStopped, type UpdateWreckage } from "../render/powerpoint";
 import { updateLeftOf, type UpdateLeft } from "../render/render-types";
 import { t } from "./i18n";
@@ -330,12 +331,25 @@ function partStillThere(n: number, stopped: boolean): string {
 
 /**
  * What the user can do when PowerPoint stopped answering: the host can lose changes it had already acknowledged, and a page that
- * crashed or hangs is mended by a refresh. Ends the note of every action that failed on a timeout (`UpdateWreckage.hostTimedOut`).
+ * crashed or hangs is mended by a refresh. Ends the note of every action that failed on a timeout: through the wreckage sentences
+ * when the action had deleted something (`UpdateWreckage.hostTimedOut`), through `addStalledHelpOnce` when it had not.
  */
 export function hostStalledHelp(): string {
   return t(
     "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.",
   );
+}
+
+/**
+ * Add `hostStalledHelp` to an error that is PowerPoint not answering, unless the message already carries it (the wreckage
+ * sentences, or an Insert, said it) or the error is not a timeout. An action that timed out before it deleted anything has no
+ * wreckage to say it through, and its note was only "did not respond while ...".
+ */
+export function addStalledHelpOnce(err: unknown): void {
+  if (!isTimeout(err)) return;
+  const message = String((err as { message?: unknown }).message ?? "");
+  if (message.includes(hostStalledHelp()) || message.includes(HOST_STALLED_HELP)) return;
+  addToError(err, hostStalledHelp());
 }
 
 /**

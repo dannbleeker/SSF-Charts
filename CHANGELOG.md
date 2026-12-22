@@ -15,6 +15,9 @@ reproduced before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **A timeout before anything was deleted now ends with what helps too.** An Update, Explode, Same Scale or Edit that gave up on PowerPoint before it
+  deleted the old chart printed only "did not respond while ..."; the note now ends with "refresh the page, then check the slide", once, as one that
+  timed out after the delete always did. The comment on `HOST_STALLED_HELP` named a test file that did not exist and is corrected.
 - **A Stop pressed while a call waits for the view to settle no longer sends that call.** The wait that follows a view move used to end at once
   on Stop and send the waiting call straight into the window it protects, and that call may be a draw the Stop was meant to prevent. It now
   ends with the ordinary "Stopped." and the call is not sent. The calls that unwind a Stop (deleting the scratch slide, putting the view back,

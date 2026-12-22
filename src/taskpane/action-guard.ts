@@ -16,7 +16,7 @@ import {
 } from "./status";
 import { stopNote } from "./write-turn";
 import { takeStrayScratchSlides } from "../render/scratch-leftover";
-import { strayScratchSentence } from "./failed-draw";
+import { addStalledHelpOnce, strayScratchSentence } from "./failed-draw";
 
 /**
  * `guard`: the wrapper every PowerPoint-touching button goes through. It posts
@@ -201,6 +201,9 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           // errorText, not err.message: a RichApi.Error's message is generic
           // ("An internal error has occurred") and the useful part is in code
           // and debugInfo, which String(err) throws away.
+          // Whatever failed on PowerPoint not answering ends with what helps, once: an Update, Explode, Same Scale or Edit that timed
+          // out before it deleted anything has no wreckage sentence to say it.
+          addStalledHelpOnce(err);
           note("Failed: {error}", "err", { error: errorLine(err) });
         }
       } finally {

@@ -916,7 +916,9 @@ This was seen through the pane's note and the later listings, not through a prob
   with its own empty count (`slideReadsEmpty`) must not turn a failed read into "gone" (`failed-draw-empty-baseline-reported`).
 - **Help.** Update, Explode, Same Scale, an Insert whose draw failed and the Stop note, when the host timed out, end with "PowerPoint
   stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide." (`HOST_STALLED_HELP`), and never
-  promise Undo for a chart that may be there.
+  promise Undo for a chart that may be there. **So does any other action whose failure was a timeout** (`addStalledHelpOnce`, called by `guard`): an Update, Explode, Same Scale or Edit that timed out
+  BEFORE it deleted anything has no wreckage sentence to carry the help and used to print only "did not respond while ..." (`test/timeout-before-a-delete-says-what-helps.test.ts`);
+  a note that already ends with the help is not given it twice.
 - **Fake host.** `faults.hostCrashesInDraw`: `"stale"`, `"silent"` or `"kept"` (the delete really did not take). Tests:
   `test/failed-redraw-after-a-stall-rereads-the-slide.test.ts`.
 - **A scratch slide the add-in could not remove is said (round 48).** **Observed once in two stalled Explodes on PowerPoint for the web, 2026-12-22:** after the first the deck had an extra slide with layout "Blank" and no shapes; after the second it did not. A later check of the published build stalled the same way 4 of 4 times without leaving a blank slide. To redraw off-screen on a one-slide deck, `withSlideDeselected`
