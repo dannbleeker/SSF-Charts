@@ -582,7 +582,7 @@ export async function deleteShapesById(
       const after = queueSlideShapeIds(() => slide);
       const countAfter = queueSlideShapeCount(() => slide);
       await context.sync();
-      const stayed = idsStillOnSlide(
+      const { stayed, unproven } = idsStillOnSlide(
         after,
         queuedIds,
         { before: shapeCountOf(countBefore), after: shapeCountOf(countAfter) },
@@ -590,11 +590,17 @@ export async function deleteShapesById(
       );
       if (stayed)
         trace("insert", "the host ignored the delete of wreckage", { slideId, asked: queuedIds.length, stayed });
-      if (stayed === undefined) {
-        trace("insert", "nothing the host answered says the wreckage is gone", { slideId, asked: queuedIds.length });
-        if (report) report.unconfirmed += queuedIds.length;
-        gone -= queuedIds.length;
-      } else gone -= stayed;
+      // Of the rest, nothing is known when no listing proven whole (or count) answered: not counted gone, and said as unconfirmed.
+      const unknown = unproven ? queuedIds.length - stayed : 0;
+      if (unknown) {
+        trace("insert", "nothing the host answered says the wreckage is gone", {
+          slideId,
+          asked: queuedIds.length,
+          stayed,
+        });
+        if (report) report.unconfirmed += unknown;
+      }
+      gone -= stayed + unknown;
       /**
        * A COLLECTION-READ FALLBACK WAS BUILT HERE AND REMOVED. Do not add it
        * back without reading this and `docs/BACKLOG.md`'s "THE RE-READ NEVER
@@ -1391,12 +1397,14 @@ async function redrawChart(
       verifyCount,
       zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId),
     );
-    const left = whole ? countListedIds(verify, deletedIds) : undefined;
+    // AN ID THE LISTING NAMES IS STILL THERE, whether or not the listing is the whole slide: a positive, counted. Only "gone" needs a
+    // listing that answered and is proven whole. Named some but not all, on a listing not proven whole, the number is a minimum.
+    const left = countListedIds(verify, deletedIds);
     // "It is gone" is concluded only from a listing that ANSWERED and is not proven short. One that never answered (the load was
     // refused, or its items never came back) reads "none of ours listed" no more than a short one does: not confirmed, and said.
     // (A delete is always queued here, and the listing is the baseline API of every host the add-in runs on, so an Update on an
     // old host has no listing to distrust: this is only ever a host that refused the read.)
-    if (!whole || left === undefined) unverified.add(i);
+    if (left === undefined || (!whole && left < deletedIds.length)) unverified.add(i);
     // What the host's refused picture left (only a draw that tried one has anything to say), judged against the slide as the
     // delete left it: only a listing proven whole can be that baseline.
     const stray = pictureLeftover(drawn, whole ? readSlideShapeIds(verify) : undefined);
@@ -1432,9 +1440,11 @@ async function redrawChart(
       deleted &&
       listingIsProvenWhole(verify, verifyCount, zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId));
     // The old chart's shapes the host did not take off: the delete's sync has answered the listing queued behind it.
-    const still = whole ? countListedIds(verify, deletedNow) : undefined;
+    // Named ids stayed whether or not the listing is whole; the rest is unconfirmed unless the whole listing says they went.
+    const still = deleted ? countListedIds(verify, deletedNow) : undefined;
+    const unconfirmed = deleted && (still === undefined || (!whole && still < deletedNow.length));
     const stays = deleted
-      ? (oldShapesThatStay(chart, deletedNow) ?? (still === undefined ? LEFT_BEHIND_UNKNOWN : undefined))
+      ? (oldShapesThatStay(chart, deletedNow) ?? (unconfirmed ? LEFT_BEHIND_UNKNOWN : undefined))
       : undefined;
     // Not read at all (short, or the listing never answered) is NOT "none left": whether the delete took is unknown.
     const failure = wreck(
@@ -1446,7 +1456,7 @@ async function redrawChart(
       found,
       stays,
       { still: still ?? 0, of: deletedNow.length },
-      deleted && still === undefined,
+      unconfirmed,
     );
     trace("draw", "chart update failed mid-batch", { index: i, error: errorText(err) });
     onFailed?.(it, failure);

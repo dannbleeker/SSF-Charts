@@ -180,27 +180,24 @@ export function notePictureCleanup(sink: object, cleanup: PictureCleanup): void 
 }
 
 /**
- * What the picture rectangle a host refused left on the slide, once the draw is done: a COUNT when the listing behind its
- * cleanup delete is proven whole (it answered, the count in the same sync answered, they agree) and a baseline taken before the
- * rectangle was proven whole too, the number of shapes the baseline did not hold; `"unknown"` when any of that is missing, since
- * "nothing is left" is concluded only from a listing that answered and is proven whole; `undefined` when no picture was refused.
+ * What the picture rectangle a host refused left on the slide, once the draw is done: a COUNT of the shapes its listing names
+ * that a baseline (proven whole, taken before the rectangle) did not hold: a shape the listing names is there, whole listing or
+ * not. `0` only when the listing is proven whole too (it answered, the count in the same sync answered, they agree);
+ * `"unknown"` when it names none and cannot show it is the whole slide, since "nothing is left" needs that; `undefined` when no picture was refused.
  */
 export function pictureLeftover(sink: object, baseline: Set<string> | undefined): number | "unknown" | undefined {
   const c = pictureCleanups.get(sink);
   if (!c) return undefined;
   if (c.unanswered || !baseline) return "unknown";
   const items = c.listing ? loadedItems(c.listing) : undefined;
+  if (!items) return "unknown";
   const total = shapeCountOf(c.count);
-  const ids = items?.map((s) => loadedValue(() => s.id));
-  if (
-    !items ||
-    total === undefined ||
-    items.length !== total ||
-    !ids ||
-    ids.some((id) => typeof id !== "string" || !id)
-  )
-    return "unknown";
-  return (ids as string[]).filter((id) => !baseline.has(id)).length;
+  const ids = items.map((s) => loadedValue(() => s.id));
+  const readable = ids.filter((id): id is string => typeof id === "string" && !!id);
+  // A shape the listing NAMES beyond the baseline is on the slide, whole listing or not: counted. "None is left" needs the whole.
+  const named = readable.filter((id) => !baseline.has(id)).length;
+  if (named > 0) return named;
+  return total !== undefined && items.length === total && readable.length === ids.length ? 0 : "unknown";
 }
 
 /** The ids a collection queued by `queueSlideShapeIds` holds, or `undefined` when the host did not answer for all. */
@@ -263,12 +260,13 @@ export function idsStillOnSlide(
   ids: string[],
   counts: { before: number | undefined; after: number | undefined },
   idsBefore?: Set<string>,
-): number | undefined {
+): { stayed: number; unproven: boolean } {
   const first = idsBefore;
   const items = listing ? loadedItems(listing) : undefined;
   const readIds = items?.map((s) => loadedValue(() => s.id));
   const wellFormed = !!readIds && readIds.every((id) => typeof id === "string" && !!id);
-  const complete = wellFormed && (counts.after === undefined || items!.length === counts.after);
+  // Whole only when the count behind the delete answered and agrees: with no count, nothing proves the listing is the slide.
+  const complete = wellFormed && counts.after !== undefined && items!.length === counts.after;
   const byListing = complete ? countListedIds(listing, ids) : undefined;
   const { before, after } = counts;
   const byCounts =
@@ -279,15 +277,15 @@ export function idsStillOnSlide(
           complete ? survivorsBound(readIds as string[], first, before, ids.length) : ids.length,
         )
       : undefined;
+  // AN ID THE LISTING NAMES IS ON THE SLIDE, whether or not the listing is the whole slide: a positive, so it counts as stayed. Only
+  // "gone" needs a listing that answered and is proven whole.
+  const named = countListedIds(listing, ids) ?? 0;
   if (byListing === undefined && byCounts === undefined) {
-    // A listing the count contradicts, and no second count to say how many went: none is vouched for.
-    if (items && counts.after !== undefined && items.length !== counts.after) return ids.length;
-    // NOTHING ANSWERED THAT CAN VOUCH: a listing that never answered, or one whose ids did not all read, with no count behind it.
-    // "None of them is left" is not what that says, so this is not a number: the caller says the sweep is not confirmed. (Ids the
-    // listing did name still count as stayed: they are on the slide whatever the rest of it says.)
-    return countListedIds(listing, ids) || undefined;
+    // NOTHING ANSWERED THAT CAN VOUCH (a listing that never answered, one whose ids did not all read, or one the count
+    // contradicts, with no second count to say how many went): the ids it names stayed, and of the rest nothing is known.
+    return { stayed: named, unproven: true };
   }
-  return Math.max(byListing ?? 0, byCounts ?? 0);
+  return { stayed: Math.max(named, byListing ?? 0, byCounts ?? 0), unproven: false };
 }
 
 /**

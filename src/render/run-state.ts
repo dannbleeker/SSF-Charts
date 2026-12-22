@@ -319,7 +319,8 @@ export interface UpdateWreckage {
   /**
    * Whether the old chart was removed was NOT confirmed: the listing read behind the delete was short (it cannot be the
    * whole slide) or never answered, so "none of its shapes are listed" proves nothing. The old chart may still be on the
-   * slide under whatever replaces it. Never set with `oldNotRemoved` (that is a listing that WAS whole). When it is set the
+   * slide under whatever replaces it. Set WITH `oldNotRemoved` when the listing named some of the old shapes but is not proven whole:
+   * that count is then a minimum, and of the rest nothing is known. When it is set the
    * numbers that assume the delete worked (`leftBehind`, `leftBehindUnknown`) are not: the one sentence says the old
    * chart may be there, which covers its other shapes. Nothing is swept or deleted on the strength of it: `strayIds` is
    * only what the failed redraw drew.
@@ -395,6 +396,7 @@ export function wreck(
     ...(!unconfirmed && typeof unlisted === "number" ? { leftBehind: unlisted } : {}),
     ...(!unconfirmed && unlisted === "unknown" ? { leftBehindUnknown: true as const } : {}),
     ...(unconfirmed ? { oldUnconfirmed: true as const } : {}),
+    // What the listing NAMES stayed, whether or not it is the whole slide; with `oldUnconfirmed` too it is a minimum.
     ...(notRemoved && notRemoved.still > 0 ? { oldNotRemoved: notRemoved.still } : {}),
     ...(notRemoved && notRemoved.still > 0 && notRemoved.still >= notRemoved.of
       ? { oldNoneRemoved: true as const }

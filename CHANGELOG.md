@@ -43,6 +43,9 @@ before it was touched and carries a test that fails without it;
 - **An Insert that could not name its chart no longer says it cannot be reopened unless PowerPoint showed the whole slide.** When the count of the
   slide's shapes was not answered, the check of what the new shapes carry could not tell a chart without its config from one it could
   not see; it now says it could not confirm, as it does for a short list.
+- **A check that cannot show the old chart is gone still reports the shapes it can see.** When PowerPoint's list of the slide was not the whole
+  slide, a shape of the old chart that the list still named was dropped from the count. It is counted now, and the note says "at least N
+  could not be removed, and PowerPoint did not confirm the rest were", with Undo offered only for what may have been removed.
 - A slide that is missing from a short list of the deck's slides is no longer reported as deleted.
 - Two parsers of the generated deck's XML take time in proportion to the input on malformed files (100 KB of unterminated tags took 5 s).
 - **Update, Explode and Same Scale no longer put a chart's settings on a group they find only by its name.** When PowerPoint

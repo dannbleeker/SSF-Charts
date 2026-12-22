@@ -114,7 +114,15 @@ export async function sweepAllWreckage(wreckage: UpdateWreckage[]): Promise<stri
 export function shapesLeftSentences(next: Partial<UpdateLeft>, ofSeveralCharts = false): string[] {
   const said: string[] = [];
   // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted.
-  if (next.oldNotRemoved)
+  // Named by a listing that is not proven whole (`oldUnconfirmed` too): a minimum, and nothing is said of the rest but that it is unconfirmed.
+  if (next.oldNotRemoved && next.oldUnconfirmed)
+    said.push(
+      t(
+        "Redrawn, but at least {n} shape(s) of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
+        { n: next.oldNotRemoved },
+      ),
+    );
+  else if (next.oldNotRemoved)
     said.push(
       next.oldNotRemoved === 1
         ? t("Redrawn, but the old chart could not be removed (1 shape) — delete it by hand.")
@@ -141,13 +149,14 @@ export function shapesLeftSentences(next: Partial<UpdateLeft>, ofSeveralCharts =
         : t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: left }),
     );
   // The delete was not verified: the old chart itself may still be there, which covers its other shapes too.
-  if (next.oldUnconfirmed)
-    said.push(
-      t(
-        "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.",
-      ),
-    );
-  else if (next.leftBehindUnknown && !(more && left))
+  if (next.oldUnconfirmed) {
+    if (!next.oldNotRemoved)
+      said.push(
+        t(
+          "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.",
+        ),
+      );
+  } else if (next.leftBehindUnknown && !(more && left))
     said.push(
       t("The old chart's other shapes could not be counted, and some may still be on the slide — check the slide."),
     );
@@ -230,6 +239,18 @@ export function chartGoneSentence(w: UpdateWreckage | undefined, stopped: boolea
     return stopped
       ? t("Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.")
       : t("The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.");
+  // A listing that named some of the old shapes and is not proven whole: those stay, of the rest nothing is known, so no part is said
+  // to have been removed and Undo is not promised for one.
+  if (w?.oldNotRemoved && w.oldUnconfirmed)
+    return stopped
+      ? t(
+          "Stopped — the chart was not redrawn. At least {n} shape(s) of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
+          { n: w.oldNotRemoved },
+        )
+      : t(
+          "The chart was not redrawn. At least {n} shape(s) of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
+          { n: w.oldNotRemoved },
+        );
   if (w?.oldNotRemoved)
     return stopped
       ? t(
@@ -274,10 +295,12 @@ export function chartGoneSentences(w: UpdateWreckage | undefined, stopped: boole
  */
 export function failedChartsSentences(failed: (UpdateWreckage | undefined)[]): string[] {
   const kept = failed.filter((w) => w?.oldNoneRemoved).length;
-  const part = failed.filter((w) => w?.oldNotRemoved && !w.oldNoneRemoved);
+  const part = failed.filter((w) => w?.oldNotRemoved && !w.oldNoneRemoved && !w.oldUnconfirmed);
+  // Named by a listing not proven whole: at least that many stay, and of the rest nothing is known.
+  const atLeast = failed.filter((w) => w?.oldNotRemoved && w.oldUnconfirmed && !w.oldNoneRemoved);
   // A chart whose delete could not be confirmed is neither empty nor unchanged: it may be either.
   const unsure = failed.filter((w) => w?.oldUnconfirmed && !w.oldNoneRemoved && !w.oldNotRemoved).length;
-  const empty = failed.length - kept - part.length - unsure;
+  const empty = failed.length - kept - part.length - atLeast.length - unsure;
   const said: string[] = [];
   if (empty) said.push(t("{n} chart(s) are now empty; undo (Ctrl+Z) restores them.", { n: empty }));
   // "Empty" is true of the anchor and false of the rest: an ungrouped chart with no list of parts lost only its anchor, and the
@@ -298,6 +321,13 @@ export function failedChartsSentences(failed: (UpdateWreckage | undefined)[]): s
       t(
         "{n} chart(s) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
         { n: kept },
+      ),
+    );
+  if (atLeast.length)
+    said.push(
+      t(
+        "{n} chart(s) were not redrawn: at least {shapes} shape(s) of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
+        { n: atLeast.length, shapes: atLeast.reduce((sum, w) => sum + (w?.oldNotRemoved ?? 0), 0) },
       ),
     );
   if (part.length)

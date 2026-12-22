@@ -872,6 +872,20 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   hand-built one is "not asked", which production never produces: `slideShapeIds` always notes it). The four existing tests that
   mock `slideShapeIds` now hand back sets that carry a count (`insert-unanswered-tag-read-is-unknown`, `key-only-and-capped-text-reads`,
   `unnamed-insert-empty-listing-is-unknown`, `unnamed-insert-short-listing`): their stand-ins changed, not their assertions.
+  **THE OTHER HALF OF THE RULE: a named id is proof it is there.** A listing that cannot show something is GONE can still show it is
+  THERE. An old id the listing answered and NAMES stayed, whether or not the listing is proven whole, so it is counted
+  (`oldNotRemoved`) on the success path, the failure path (`wreck`), the sweep (`idsStillOnSlide`) and the picture's rectangle
+  (`pictureLeftover`). Four states, said apart: named + whole (N stayed), named + unproven (AT LEAST N stayed; `oldNotRemoved` and
+  `oldUnconfirmed` together, and of the rest nothing is known, so no note says or implies the rest was removed and Undo is offered only as
+  "if any of it was removed", never for "the part that was removed"), none + whole (gone) and none + unproven (not confirmed). A
+  listing that names EVERY id the delete was queued for is whole for that purpose, so it never carries the minimum. In the sweep the rest
+  of a minimum is reported through `report.unconfirmed` ("may remain"); the Insert sweep reads the same report. Without a count to check
+  it against a listing is not whole (the sweep used to trust it): the old reading of a host with no `getCount` is gone, as
+  `getCount` is baseline API. **Can a lagging listing still name a shape already removed?** It cannot be ruled out, and has never been
+  seen: the listing is queued BEHIND the delete in the same sync, so it describes the slide as the batch stood after the delete, and the
+  round-084 lag was a count taken in a LATER sync than an `addGroup`. If it happened, it would read as an ignored delete (the host's own
+  listing still names the shape), and one read cannot tell the two apart; we would say what we say now ("could not be removed — delete
+  it by hand"), and the user would find nothing to delete. We do not guess the other way: a shape the host names is reported.
 
 ## Open
 

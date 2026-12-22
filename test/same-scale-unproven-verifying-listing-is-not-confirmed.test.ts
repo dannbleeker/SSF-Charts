@@ -68,15 +68,17 @@ async function runSameScale() {
 }
 
 describe("Same Scale under a listing that is not proven whole", () => {
-  it("a count that never answers, over an ignored delete: says the removal was not confirmed", async () => {
+  it("a count that never answers, over an ignored delete the listing still names: those shapes stayed, said as ever", async () => {
     await twoCharts();
     arm = () => {
       F.refuseShapeDelete = true;
       F.faultShapeGetCount = true;
     };
     const text = await runSameScale();
-    expect(text).toMatch(/PowerPoint did not confirm the old chart was removed/);
-    expect(text).not.toMatch(/could not be removed/);
+    // The listing NAMES every old shape the delete was queued for: each is there whether or not the listing is the whole slide, so
+    // nothing is left unconfirmed and the count of what stayed stands.
+    expect(text).toMatch(/could not be removed/);
+    expect(text).not.toMatch(/did not confirm/);
   }, 90000);
 
   it("a list that went blind after the first reads: says the removal was not confirmed", async () => {

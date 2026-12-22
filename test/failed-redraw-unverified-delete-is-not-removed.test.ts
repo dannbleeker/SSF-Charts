@@ -327,11 +327,16 @@ describe("every wreckage the redraw can produce, through the Stop note and the t
               /was removed and not redrawn/.test(said),
               /did not remove the old one|removed only part of the old chart/.test(said),
               /did not confirm the old chart was removed/.test(said),
+              // The listing named some of the old shapes and is not proven whole: a minimum, said once, in its own words.
+              /At least \d+ shape\(s\) of the old chart are still on the slide/.test(said),
             ].filter(Boolean).length;
             expect(lead, `one statement about the old chart: ${label}`).toBe(1);
             const sentences = said.split(/(?<=\.) /);
             expect(new Set(sentences).size, `no sentence twice: ${label}`).toBe(sentences.length);
-            if (unconfirmed) expect(said, label).not.toMatch(/(?<!If it was removed, )Undo \(Ctrl\+Z\) restores it/);
+            if (unconfirmed)
+              expect(said, label).not.toMatch(
+                /(?<!If it was removed, )(?<!If any of it was removed, )Undo \(Ctrl\+Z\) restores it/,
+              );
           }
           // Not confirmed carries no count that assumes the delete worked.
           if (unconfirmed) {

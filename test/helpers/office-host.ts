@@ -362,6 +362,13 @@ export const faults = {
   /** Answer HONESTLY for this many `items/id` reads, then short forever. */
   hollowReadsAfter: null as number | null,
   /**
+   * `hollowReadsAfter`'s SHORT sibling: honest for the first N id listings, then every one hides its last `readsMissingBy` shapes
+   * (it names the rest). A host that goes partly blind after answering fully: the listing names some of what was asked and is not the
+   * whole slide.
+   */
+  readsMissingAfter: null as number | null,
+  readsMissingBy: 3,
+  /**
    * Leave this many shapes OUT of every `items/id` read, rather than all of them.
    *
    * `hollowReads`' own comment describes a host that "asked about 19 shapes and
@@ -2402,6 +2409,10 @@ export function makeSlide(id: string) {
           if (faults.hollowReadsAfter > 0) faults.hollowReadsAfter--;
           else return [];
         }
+        if (faults.readsMissingAfter !== null && lastShapeLoad.startsWith("items/id")) {
+          if (faults.readsMissingAfter > 0) faults.readsMissingAfter--;
+          else return live.slice(0, Math.max(0, live.length - faults.readsMissingBy));
+        }
         if (slideReadsEmptyNow()) return [];
         if (faults.hollowReads > 0 && lastShapeLoad.startsWith("items/id")) {
           faults.hollowReads--;
@@ -4030,6 +4041,8 @@ export function installHost(
   faults.refuseGroups = 0;
   faults.hollowReads = 0;
   faults.hollowReadsAfter = null;
+  faults.readsMissingAfter = null;
+  faults.readsMissingBy = 3;
   faults.readsMissing = 0;
   faults.staleListingReads = 0;
   faults.staleListingKeeps = 0;

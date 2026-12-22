@@ -304,6 +304,14 @@ export const EN = {
     "PowerPoint refused the picture and left {n} shapes of it on the slide beside the chart — delete them by hand.",
   "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide beside the chart — check the slide.":
     "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide beside the chart — check the slide.",
+  "Redrawn, but at least {n} shape(s) of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":
+    "Redrawn, but at least {n} shape(s) of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
+  "Stopped — the chart was not redrawn. At least {n} shape(s) of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
+    "Stopped — the chart was not redrawn. At least {n} shape(s) of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
+  "The chart was not redrawn. At least {n} shape(s) of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
+    "The chart was not redrawn. At least {n} shape(s) of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
+  "{n} chart(s) were not redrawn: at least {shapes} shape(s) of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.":
+    "{n} chart(s) were not redrawn: at least {shapes} shape(s) of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
   "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).":
     "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).",
   "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).":

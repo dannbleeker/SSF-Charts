@@ -129,8 +129,9 @@ export interface UpdateLeft {
   /**
    * The listing behind the redraw's delete was not the whole slide, so whether the OLD chart was removed is not known: it may
    * still be on the slide under this one. Set with `leftBehindUnknown` and in place of the numbers that assume the delete
-   * worked (`leftBehind`, and the part of `leftKept` counted off the listing). Never set with `oldNotRemoved` (that one is
-   * a listing that WAS whole). OUTPUT ONLY, like `size`.
+   * worked (`leftBehind`, and the part of `leftKept` counted off the listing). Set WITH `oldNotRemoved` when the listing named
+   * some of the old shapes and is not proven whole: that count is then a MINIMUM and of the rest nothing is known. OUTPUT ONLY,
+   * like `size`.
    */
   oldUnconfirmed?: true;
   /**

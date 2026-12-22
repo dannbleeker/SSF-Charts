@@ -54,12 +54,17 @@ describe("a verifying listing that is not proven whole", () => {
     expect(r.back?.oldNotRemoved, "never both: no listing answered how many stayed").toBeUndefined();
   }, 60000);
 
-  it("an ignored delete behind a count that never answered is not confirmed either", async () => {
+  it("an ignored delete behind a count that never answered still names what its listing shows stayed", async () => {
     const r = await update(() => {
       F.refuseShapeDelete = true;
       F.faultShapeGetCount = true;
     });
-    expect(r.back?.oldUnconfirmed).toBe(true);
+    // The listing still NAMES the old shapes the ignored delete kept: those stayed (a minimum); the rest is not confirmed.
+    expect(r.back?.oldNotRemoved).toBeGreaterThan(0);
+    // The listing still NAMES the old chart's anchor, which the ignored delete kept: a named id is there whether or not the listing is
+    // the whole slide, and it names every id the delete was queued for, so nothing is left unconfirmed.
+    expect(r.back?.oldNotRemoved).toBeGreaterThan(0);
+    expect(r.back?.oldUnconfirmed).toBeUndefined();
   }, 60000);
 
   it("CONTROL: a delete the host took, with an honest listing and count, says nothing", async () => {
