@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { contrastInk, polar, textWidth, type LineNode, type SceneNode, type TextNode } from "../scene";
+import { contrastInk, polar, textWidth, type LineNode, type SceneNode, type TextNode, type WedgeNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { MIN_LABEL_FS, footnoteH, titleHeight, titleNode } from "./frame";
@@ -15,9 +15,9 @@ import {
   sliceLabeller,
   type RingLabel,
 } from "./pie-labels";
-import { placeOutsideLabels, type LabelPlan } from "./pie-spread";
+import { MAX_SHIFT_BOXES, placeOutsideLabels, type LabelPlan } from "./pie-spread";
 import { planInside, type InsidePlace, type InsidePlan, type InsideSlice } from "./pie-inside";
-import { routeLeaders, trimLeadersAtLabels, type LeaderJob } from "./pie-leaders";
+import { routeLeaders, trimLeadersAtLabels, trimLeadersAtWedges, type LeaderJob } from "./pie-leaders";
 import { maxOf, pushAll } from "../agg";
 
 /** One drawn slice: its value and the category it is (or "other", the collapsed breakout). */
@@ -281,7 +281,7 @@ function outsideLabelBudget(m: PieModel, f: PieFrame, ctx: SliceCtx): LabelPlan 
   // A crowd is never drawn larger than the names inside the wedges of the same pie: on a narrow chart those are
   // squeezed to a few points, and outside names twice their size would read as the ones that matter.
   const cap = outside.every(Boolean) ? f.outerFs : Math.max(MIN_LABEL_FS, Math.min(f.outerFs, ctx.insidePlan.fs));
-  return placeOutsideLabels(anchors, f.outerFs, 1.25, f.cy - radius, f.cy + radius, outside, fits, cap);
+  return placeOutsideLabels(anchors, f.outerFs, 1.25, f.cy - radius, f.cy + radius, outside, fits, cap, ctx.shiftBoxes);
 }
 
 /**
@@ -359,6 +359,10 @@ interface SliceCtx {
   ringLabels: RingLabel[];
   /** The leaders of the labels that were moved, drawn once all the labels are. */
   leaderJobs: LeaderJob[];
+  /** How far a label may be moved off its slice's height, in label boxes. */
+  shiftBoxes: number;
+  /** How many labels had to be left out because their leader could not be drawn clear. */
+  routeDrops: number;
 }
 
 /** One slice as drawn: where it is and how big. */
@@ -466,7 +470,13 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   };
   nodes.push(node);
   if (!inside && s.dy)
-    ctx.leaderJobs.push({ name: leaderName, from: polar(s.ecx, s.ecy, rr + 1, mid), label: node, rightHalf });
+    ctx.leaderJobs.push({
+      name: leaderName,
+      from: polar(s.ecx, s.ecy, rr + 1, mid),
+      elbow: polar(s.ecx, s.ecy, rr + outerFs * 0.35, mid),
+      label: node,
+      rightHalf,
+    });
   // Checked again where it is drawn — see `clearDrawnLabels`.
   ctx.ringLabels.push({
     node,
@@ -550,27 +560,77 @@ function sliceNodes(ctx: SliceCtx): number {
  */
 function routeMovedLeaders(ctx: SliceCtx, nodes: SceneNode[]): void {
   const { cfg, style, ringLabels } = ctx;
+  const wedges = nodes.filter((n): n is WedgeNode => n.kind === "wedge");
+  const leadersNow = () => nodes.filter((n): n is LineNode => n.kind === "line" && /^leader-/.test(n.name ?? ""));
+  const share = (j: LeaderJob) => ringLabels.find((r) => r.node === j.label)?.v ?? 0;
+  const route = (js: LeaderJob[], without?: LeaderJob) =>
+    routeLeaders(
+      js,
+      ringLabels.map((r) => r.node).filter((n) => n !== without?.label),
+      leadersNow(),
+      cfg,
+      style,
+      wedges,
+    );
+  const drop = (j: LeaderJob) => {
+    const at = nodes.indexOf(j.label);
+    if (at >= 0) nodes.splice(at, 1);
+    const ring = ringLabels.findIndex((r) => r.node === j.label);
+    if (ring >= 0) ringLabels.splice(ring, 1);
+    ctx.routeDrops++;
+  };
   let jobs = ctx.leaderJobs;
   while (jobs.length) {
-    const fixed = nodes.filter((n): n is LineNode => n.kind === "line" && /^leader-/.test(n.name ?? ""));
-    const labels = ringLabels.map((r) => r.node);
-    const { lines, failed } = routeLeaders(jobs, labels, fixed, cfg, style);
+    const { lines, failed } = route(jobs);
     if (!failed.length) {
-      pushAll(nodes, lines);
       trimLeadersAtLabels(
-        fixed,
+        leadersNow(),
         jobs.map((j) => j.label),
       );
-      return;
+      pushAll(nodes, lines);
+      break;
     }
-    const share = (k: number) => ringLabels.find((r) => r.node === jobs[k].label)?.v ?? 0;
-    const drop = jobs[failed.sort((x, y) => share(x) - share(y) || y - x)[0]];
-    const at = nodes.indexOf(drop.label);
-    if (at >= 0) nodes.splice(at, 1);
-    const ring = ringLabels.findIndex((r) => r.node === drop.label);
-    if (ring >= 0) ringLabels.splice(ring, 1);
-    jobs = jobs.filter((j) => j !== drop);
+    // The smallest share among those with no way clear goes — or, where one with a smaller share than it stands in
+    // its way (its label or its leader), that one: a larger share is never left out for a smaller one.
+    const worst = failed.map((k) => jobs[k]).sort((x, y) => share(x) - share(y))[0];
+    const smaller = jobs.filter((j) => share(j) < share(worst)).sort((x, y) => share(x) - share(y));
+    const blocker = smaller.find((c) => {
+      const rest = jobs.filter((j) => j !== c);
+      return !route(rest, c).failed.some((k) => rest[k] === worst);
+    });
+    const gone = blocker ?? worst;
+    drop(gone);
+    jobs = jobs.filter((j) => j !== gone);
   }
+  // No leader enters a wedge but its own (an exploded slice stands over its neighbour's leader).
+  trimLeadersAtWedges(leadersNow(), wedges);
+}
+
+/**
+ * The slices drawn with labels allowed to move as far as the ring needs, and where a moved label's leader could not be
+ * drawn clear of the wedges and labels beside it, again with a smaller reach, down to none: a leader that would cut across
+ * a neighbour is a reason to move the label less before it is a reason to leave it out. The attempt that names the most
+ * wedges stands, the largest reach among equals.
+ */
+function bestSliceNodes(ctx: SliceCtx): number {
+  const { nodes } = ctx;
+  const base = nodes.length;
+  let best: { named: number; otherStart: number; nodes: SceneNode[]; ringLabels: RingLabel[] } | null = null;
+  for (const reach of [MAX_SHIFT_BOXES, 1.5, 1, 0.5, 0]) {
+    ctx.shiftBoxes = reach;
+    ctx.ringLabels = [];
+    ctx.leaderJobs = [];
+    ctx.routeDrops = 0;
+    const otherStart = sliceNodes(ctx);
+    const named = nodes.slice(base).filter((n) => n.kind === "text" && /^label-/.test(n.name ?? "")).length;
+    if (!best || named > best.named) best = { named, otherStart, nodes: nodes.slice(base), ringLabels: ctx.ringLabels };
+    if (!ctx.routeDrops) break;
+    nodes.length = base;
+  }
+  nodes.length = base;
+  pushAll(nodes, best!.nodes);
+  ctx.ringLabels = best!.ringLabels;
+  return best!.otherStart;
 }
 
 /** A bar shorter than this cannot be told apart, let alone labelled; it is left out. */
@@ -761,8 +821,10 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
     nodes,
     ringLabels: [],
     leaderJobs: [],
+    shiftBoxes: MAX_SHIFT_BOXES,
+    routeDrops: 0,
   };
-  const otherStart = sliceNodes(ctx);
+  const otherStart = bestSliceNodes(ctx);
   if (model.hasBreakout && model.otherSum > 0) pushAll(nodes, breakoutBarNodes(ctx, otherStart));
   if (doughnut) {
     const hole = holeLabelNode(style, frame, model);

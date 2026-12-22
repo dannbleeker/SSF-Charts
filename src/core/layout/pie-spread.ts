@@ -14,7 +14,7 @@ interface Slot {
 }
 
 /** How far a label may sit from its own slice, in label boxes. A pointer that long still points; a longer one points past a neighbour. */
-const MAX_SHIFT_BOXES = 2;
+export const MAX_SHIFT_BOXES = 2;
 
 /**
  * The heights the labels take when none of them may sit closer than the taller
@@ -189,6 +189,7 @@ export function placeOutsideLabels(
   outside: boolean[],
   fits: (i: number, y: number, s: number) => boolean = () => true,
   cap: number = base,
+  shiftBoxes: number = MAX_SHIFT_BOXES,
 ): LabelPlan {
   const size = ownGapBudget(anchors, base, boxRatio);
   const dy = anchors.map(() => 0);
@@ -204,7 +205,7 @@ export function placeOutsideLabels(
       boxRatio,
       lo,
       hi,
-      maxShift: MAX_SHIFT_BOXES * base * boxRatio,
+      maxShift: shiftBoxes * base * boxRatio,
       sizes: trialSizes(Math.min(base, cap)),
       fits,
     };

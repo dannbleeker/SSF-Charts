@@ -129,6 +129,12 @@ reproduced before it was touched and carries a test that fails without it;
   the chart, in its slice's order and at most two label heights from it, with its leader line running to it, and a dropped label comes back
   shrunk to what its neighbours leave it (never under the 5pt minimum). A pie whose labels already cleared each other is unchanged. The gauge, whose
   labels do not move, keeps the larger of a colliding pair. A 24-slice pie now names all 24 wedges, the crowded ones small, where it used to drop three.
+- **A pie label's leader line never enters a wedge but its own.** In a 24-slice pie the leaders of "Category 3" to "Category 7" ran along the rim of
+  their neighbours and over them, pointing at the wrong slice, and an exploded slice stood over the leader beside it. A leader may now touch the
+  rim of its own wedge and nothing else (it keeps one point clear of the others): a moved label's leader runs straight to the label where that
+  is clear and otherwise radially out of its own wedge first and then to the label; where no leader can be drawn the label is moved less (down to
+  not at all) before it is left out, the smallest share first and never a larger share for a smaller one; an exploded neighbour's leader is
+  shortened to stop before the slice that stands over it. The 24-slice pie still names all 24 wedges.
 - **A pie label drawn inside its wedge no longer runs out of it, and a cut label keeps its number.** The inside label was fitted to the chord
   across its wedge, which is the width of a line at right angles to the wedge, so a name on a wedge pointing at 3 o'clock ran from the middle of
   the pie to past its rim: "Omsætning fra erhvervskunder i Region Hovedstaden 44%" left its blue wedge and the white "44%" was lost on the white

@@ -109,8 +109,8 @@ function inWedge(w: WedgeNode, x: number, y: number, pad: number): boolean {
   return true;
 }
 
-/** Every way the labels of one scene break the wedge rules: ink out of its wedge, a name without its number, */
-function wedgeViolations(nodes: SceneNode[], labels: TextNode[]): string[] {
+/** Every way the labels of one scene break the wedge rules: ink out of its wedge, a name without its number, a leader through a wedge that is not its own. */
+function wedgeViolations(nodes: SceneNode[], labels: TextNode[], leaders: LineNode[]): string[] {
   const out: string[] = [];
   const wedges = nodes.filter((n): n is WedgeNode => n.kind === "wedge");
   const wedgeOf = (name: string) => wedges.find((w) => w.name === name.replace(/^(label|leader)-/, "slice-"));
@@ -124,6 +124,19 @@ function wedgeViolations(nodes: SceneNode[], labels: TextNode[]): string[] {
       [b.x0, (b.x0 + b.x1) / 2, b.x1].some((x) => [b.y0, (b.y0 + b.y1) / 2, b.y1].some((y) => !inWedge(w, x, y, 0.5)));
     if (bad) out.push(`${l.name} "${l.text}" leaves its wedge`);
   }
+  for (const ld of leaders)
+    for (const w of wedges) {
+      if (w === wedgeOf(ld.name!)) continue;
+      const steps = Math.max(8, Math.ceil(Math.hypot(ld.x2 - ld.x1, ld.y2 - ld.y1) / 0.5));
+      for (let k = 1; k <= steps; k++) {
+        const x = ld.x1 + ((ld.x2 - ld.x1) * k) / steps;
+        const y = ld.y1 + ((ld.y2 - ld.y1) * k) / steps;
+        if (inWedge(w, x, y, -0.75)) {
+          out.push(`${ld.name} runs into ${w.name}`);
+          break;
+        }
+      }
+    }
   return out;
 }
 
@@ -134,7 +147,7 @@ function violations(cfg: ChartConfig): string[] {
   const leaders = linesOf(nodes);
   const wedge = (name: string) =>
     nodes.find((n) => n.kind === "wedge" && n.name === name) as { cx: number; cy: number };
-  const out: string[] = wedgeViolations(nodes, labels);
+  const out: string[] = wedgeViolations(nodes, labels, leaders);
   // A label is MOVED when its leader is not a radial line out of its wedge's centre. A leader that
   // lies on the frame's edge is held there by the clamp, not moved, and is left out.
   const moved = new Set<string>();
