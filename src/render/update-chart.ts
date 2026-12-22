@@ -49,7 +49,7 @@ import {
 } from "./parts-list-kept";
 import {
   countListedIds,
-  listingIsShort,
+  listingIsProvenWhole,
   identifyDrawDebris,
   idsStillOnSlide,
   listedAmong,
@@ -522,7 +522,16 @@ function chartsToSettle(
  * recovery that follows it. The count it answers is what the slide still lists after the delete, not the deletes queued: a
  * host that ignores `delete()` throws nothing.
  */
-export async function deleteShapesById(slideId: string, ids: string[]): Promise<number> {
+export async function deleteShapesById(
+  slideId: string,
+  ids: string[],
+  /**
+   * Filled with how many of the shapes the delete is NOT confirmed for: the listing behind it never answered or could not be
+   * trusted, so "gone" is not what it says and the number returned does not count them. Distinct from a shape the host kept
+   * (that one is proven, and is simply not in the number returned). A caller that says what stays says these "may" stay.
+   */
+  report?: { unconfirmed: number },
+): Promise<number> {
   if (!ids.length) return 0;
   // BEFORE the attempt, not after it. These ids are wreckage from a redraw that
   // stalled, so they are no longer ids this host will vouch for whether or not
@@ -580,7 +589,11 @@ export async function deleteShapesById(slideId: string, ids: string[]): Promise<
       );
       if (stayed)
         trace("insert", "the host ignored the delete of wreckage", { slideId, asked: queuedIds.length, stayed });
-      gone -= stayed;
+      if (stayed === undefined) {
+        trace("insert", "nothing the host answered says the wreckage is gone", { slideId, asked: queuedIds.length });
+        if (report) report.unconfirmed += queuedIds.length;
+        gone -= queuedIds.length;
+      } else gone -= stayed;
       /**
        * A COLLECTION-READ FALLBACK WAS BUILT HERE AND REMOVED. Do not add it
        * back without reading this and `docs/BACKLOG.md`'s "THE RE-READ NEVER
@@ -651,6 +664,8 @@ export async function deleteShapesById(slideId: string, ids: string[]): Promise<
       return gone;
     });
   } catch {
+    // The sweep itself threw (a refused or a timed-out sync): a delete it queued may have landed, so none is confirmed either way.
+    if (report) report.unconfirmed += ids.length;
     return 0;
   }
 }
@@ -1289,6 +1304,8 @@ async function redrawChart(
   // The slide's listing queued behind the delete (below), kept out here for the catch: a Stop or a stall that comes
   // after the delete reads it to tell whether the host took the delete at all.
   let verify: PowerPoint.ShapeCollection | undefined;
+  /** The slide's shape count, queued in the same sync as `verify`: what proves the listing whole. */
+  let verifyCount: { value: number } | undefined;
   // The ids this redraw's delete took, once it committed: what a failure after it has not taken off the slide is the rest.
   let deletedNow: string[] = [];
   // WHAT A REDRAW'S DELETE COSTS, which nothing has ever recorded.
@@ -1330,6 +1347,7 @@ async function redrawChart(
     // there? `delete()` on a host that ignores it does not throw, and a Stop or a stall can come before the first batch
     // lands, so the failure path below has to be able to read this without waiting for one.
     verify = queueSlideShapeIds(getSlide);
+    verifyCount = queueSlideShapeCount(getSlide);
     await boundedSync(context, "deleting the chart being replaced");
     // Paired with `batch issued`'s timings, this is the whole cost of a
     // redraw. `removed` is what the host CONFIRMED and took, not what the
@@ -1365,15 +1383,19 @@ async function redrawChart(
       renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
     );
     // A listing that cannot be the whole slide proves nothing was removed, and counting it "none left" is the false all-clear.
-    const short = listingIsShort(verify, zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId));
-    const left = short ? undefined : countListedIds(verify, deletedIds);
+    const whole = listingIsProvenWhole(
+      verify,
+      verifyCount,
+      zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId),
+    );
+    const left = whole ? countListedIds(verify, deletedIds) : undefined;
     // "It is gone" is concluded only from a listing that ANSWERED and is not proven short. One that never answered (the load was
     // refused, or its items never came back) reads "none of ours listed" no more than a short one does: not confirmed, and said.
     // (A delete is always queued here, and the listing is the baseline API of every host the add-in runs on, so an Update on an
     // old host has no listing to distrust: this is only ever a host that refused the read.)
-    if (short || left === undefined) unverified.add(i);
+    if (!whole || left === undefined) unverified.add(i);
     if (left) notRemoved.set(i, left);
-    const kept = shapesKeptOnTheSlide(short ? undefined : listedAmong(verify, listedIds), {
+    const kept = shapesKeptOnTheSlide(whole ? listedAmong(verify, listedIds) : undefined, {
       fallback: it.target.partIds ?? [],
       deletedIds,
       another,
@@ -1399,9 +1421,11 @@ async function redrawChart(
     // chart on each stalled slide while reporting them empty. The
     // single-chart path never noticed because it only ever has failure #1.
     const found = deleted ? await identifyDrawDebris(it.target.slideId, before, drawn) : undefined;
-    const short = deleted && listingIsShort(verify, zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId));
+    const whole =
+      deleted &&
+      listingIsProvenWhole(verify, verifyCount, zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId));
     // The old chart's shapes the host did not take off: the delete's sync has answered the listing queued behind it.
-    const still = deleted && !short ? countListedIds(verify, deletedNow) : undefined;
+    const still = whole ? countListedIds(verify, deletedNow) : undefined;
     const stays = deleted
       ? (oldShapesThatStay(chart, deletedNow) ?? (still === undefined ? LEFT_BEHIND_UNKNOWN : undefined))
       : undefined;

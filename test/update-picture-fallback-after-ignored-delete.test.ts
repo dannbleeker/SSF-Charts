@@ -62,7 +62,9 @@ async function run(stall: () => void) {
     (s) =>
       !s.deleted && s.type !== "group" && !held.has(s) && !s.tagStore.has("POWERCHART_CONFIG") && s.name !== "User",
   );
-  return { text, oldStays: !oldAnchor.deleted, loose: loose.length };
+  // The old chart stays only if the slide it sits on does: a slide swap replaces the whole slide, so an anchor the host never
+  // deleted is gone with it (the swap gate reads the slide's count, which now counts top-level shapes as a host does).
+  return { text, oldStays: !oldAnchor.deleted && slides.includes(sl), loose: loose.length };
 }
 
 const SAYS = /could not be removed|remains? on the slide|still on the slide|delete (it|them) by hand/;

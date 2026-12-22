@@ -33,6 +33,10 @@ before it was touched and carries a test that fails without it;
   made the pane say the chart could not be reopened. The pane now says it could not confirm, unless both listings are whole.
 - **An Update whose check of the old chart's removal never got an answer no longer looks clean.** When PowerPoint refused the listing read behind
   the delete, the old chart could stay under the new one and nothing was said. The note now says PowerPoint did not confirm the old chart was removed.
+- **An Update no longer calls the old chart removed on the word of a listing that cannot be the whole slide.** If PowerPoint answered the
+  check behind the delete with an empty or short list while the slide held other shapes, an ignored delete left the old chart under
+  the new one in silence; the note now says the removal was not confirmed. The same goes for the sweep that clears a failed redraw's
+  leftovers: shapes it could not check are said to "may remain", not counted as removed.
 - A slide that is missing from a short list of the deck's slides is no longer reported as deleted.
 - Two parsers of the generated deck's XML take time in proportion to the input on malformed files (100 KB of unterminated tags took 5 s).
 - **Update, Explode and Same Scale no longer put a chart's settings on a group they find only by its name.** When PowerPoint

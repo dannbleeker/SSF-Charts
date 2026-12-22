@@ -39,8 +39,20 @@ export function remainsOf(err: unknown): string[] {
 }
 
 /** What stays on the slide after a sweep, in the pane's words: shapes it could not remove, and shapes it could not name. */
-function remainsSentences(unswept: number, unidentified: number): string[] {
+function remainsSentences(unswept: number, unidentified: number, unconfirmed = 0): string[] {
   const said: string[] = [];
+  // The sweep's delete went unanswered or could not be checked: they may be gone, and nothing says so.
+  if (unconfirmed)
+    said.push(
+      unconfirmed === 1
+        ? t("Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).")
+        : t(
+            "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).",
+            {
+              n: unconfirmed,
+            },
+          ),
+    );
   if (unswept)
     said.push(
       t("The partly drawn chart remains on the slide ({n} of its shapes could not be removed).", { n: unswept }),
@@ -62,10 +74,16 @@ function remainsSentences(unswept: number, unidentified: number): string[] {
 
 /** Take the shapes a failed redraw left off the slide, and say so on `err` when some stay. */
 export async function sweepWreckage(err: unknown, w: UpdateWreckage): Promise<void> {
-  const swept = w.strayIds.length ? await deleteShapesById(w.slideId, w.strayIds) : 0;
+  const report = { unconfirmed: 0 };
+  const swept = w.strayIds.length ? await deleteShapesById(w.slideId, w.strayIds, report) : 0;
   if (w.strayIds.length)
     console.warn(`SSF Charts: swept ${swept} of ${w.strayIds.length} shapes left by the stalled redraw`);
-  for (const sentence of remainsSentences(w.strayIds.length - swept, w.unidentified ?? 0)) sayRemains(err, sentence);
+  for (const sentence of remainsSentences(
+    w.strayIds.length - swept - report.unconfirmed,
+    w.unidentified ?? 0,
+    report.unconfirmed,
+  ))
+    sayRemains(err, sentence);
 }
 
 /**
@@ -76,13 +94,16 @@ export async function sweepWreckage(err: unknown, w: UpdateWreckage): Promise<vo
 export async function sweepAllWreckage(wreckage: UpdateWreckage[]): Promise<string> {
   let unswept = 0;
   let unidentified = 0;
+  let unconfirmed = 0;
   for (const w of wreckage) {
-    const swept = w.strayIds.length ? await deleteShapesById(w.slideId, w.strayIds) : 0;
+    const report = { unconfirmed: 0 };
+    const swept = w.strayIds.length ? await deleteShapesById(w.slideId, w.strayIds, report) : 0;
     console.warn(`SSF Charts: swept ${swept} of ${w.strayIds.length} shapes left by a stalled redraw`);
-    unswept += w.strayIds.length - swept;
+    unswept += w.strayIds.length - swept - report.unconfirmed;
+    unconfirmed += report.unconfirmed;
     unidentified += w.unidentified ?? 0;
   }
-  return remainsSentences(unswept, unidentified).join(" ");
+  return remainsSentences(unswept, unidentified, unconfirmed).join(" ");
 }
 
 /**

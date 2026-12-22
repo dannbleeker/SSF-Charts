@@ -298,6 +298,10 @@ export const EN = {
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
   "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).":
     "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
+  "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).":
+    "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).",
+  "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).":
+    "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).",
   "Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed).":
     "Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed).",
   "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.":

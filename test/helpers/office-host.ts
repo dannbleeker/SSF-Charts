@@ -2646,10 +2646,21 @@ export function makeSlide(id: string) {
         // is read, one queued after has not (the sweep asks before and after its deletes). Before the sync it holds
         // the count as of the call, which no real host lets a caller read.
         // Only the shapes it counted can leave it: one added later in the batch is not in it.
+        // TOP-LEVEL shapes, as the host's count is and as `items` lists them: with `groupHidesChildren` a group's members are not
+        // in either. (The count used to include them while the listing did not, so the two described different slides.)
+        const topLevel = (list: typeof created) => {
+          if (!faults.groupHidesChildren) return list;
+          const members = new Set(
+            created.flatMap((s) =>
+              ((s.grouped ?? []) as { id?: string }[]).map((c) => String(c?.id ?? "")).filter(Boolean),
+            ),
+          );
+          return list.filter((s) => !members.has(String(s.id)));
+        };
         const counted = created.filter((s) => !s.deleted);
-        const result = { value: counted.length + lag };
+        const result = { value: topLevel(counted).length + lag };
         pendingEffects.push(() => {
-          result.value = counted.filter((s) => !s.deleted).length + lag;
+          result.value = topLevel(counted.filter((s) => !s.deleted)).length + lag;
         });
         return result;
       },

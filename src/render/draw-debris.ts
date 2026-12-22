@@ -218,7 +218,7 @@ export function idsStillOnSlide(
   ids: string[],
   counts: { before: number | undefined; after: number | undefined },
   idsBefore?: Set<string>,
-): number {
+): number | undefined {
   const first = idsBefore;
   const items = listing ? loadedItems(listing) : undefined;
   const readIds = items?.map((s) => loadedValue(() => s.id));
@@ -237,7 +237,10 @@ export function idsStillOnSlide(
   if (byListing === undefined && byCounts === undefined) {
     // A listing the count contradicts, and no second count to say how many went: none is vouched for.
     if (items && counts.after !== undefined && items.length !== counts.after) return ids.length;
-    return countListedIds(listing, ids) ?? 0;
+    // NOTHING ANSWERED THAT CAN VOUCH: a listing that never answered, or one whose ids did not all read, with no count behind it.
+    // "None of them is left" is not what that says, so this is not a number: the caller says the sweep is not confirmed. (Ids the
+    // listing did name still count as stayed: they are on the slide whatever the rest of it says.)
+    return countListedIds(listing, ids) || undefined;
   }
   return Math.max(byListing ?? 0, byCounts ?? 0);
 }
@@ -273,6 +276,23 @@ export function listingIsShort(
   anchorSeen: boolean | undefined,
 ): boolean {
   return anchorSeen === false && !!listing && !!loadedItems(listing);
+}
+
+/**
+ * Whether the listing taken behind a delete is PROVEN to be the whole slide: it answered, the slide's shape count (queued in the
+ * SAME sync, so no sync is added) answered, they agree, and the chart's anchor was not missing from the read taken before the
+ * delete (see `listingIsShort`). After a delete, "it is gone" may be concluded only from such a listing; a short one, an empty
+ * one over a slide that held other shapes, one the count contradicts, one that never answered and one with no count to check it
+ * against are all "not confirmed".
+ */
+export function listingIsProvenWhole(
+  listing: PowerPoint.ShapeCollection | undefined,
+  count: { value: number } | undefined,
+  anchorSeen: boolean | undefined,
+): boolean {
+  const items = listing ? loadedItems(listing) : undefined;
+  const total = shapeCountOf(count);
+  return !!items && total !== undefined && items.length === total && anchorSeen !== false;
 }
 
 /** Which of `ids` a collection queued by `queueSlideShapeIds` lists, or `undefined` when the host did not answer for it. */

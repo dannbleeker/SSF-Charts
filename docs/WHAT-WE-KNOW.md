@@ -845,6 +845,20 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   to `unverified`; it now does. The failure path's `stays` uses the same test (`still === undefined`). A delete is always queued on
   this path and the listing is the baseline API of every host the add-in runs on (manifests admit hosts from 1.8), so an old host has
   no listing to distrust: this fires only for a host that refused the read (`test/update-unanswered-verifying-listing-is-unconfirmed.test.ts`).
+  **A:** the anchor-seen test only judged a verifying listing short when the order read before it had NOT seen the anchor, so a host
+  that went blind in between (an empty or short answer over a slide that held the user's shapes) cleared an ignored delete. The
+  slide's shape count is now queued in the SAME sync as the verifying listing (no sync added; `getCount` is the same API level as the
+  listing and the sweep already queues it beside its deletes) and a listing is "proven whole" only when it answered, the count
+  answered, and they agree (`listingIsProvenWhole`). A slide that held only the chart reads 0 and 0 and is believed. The sweep of
+  wreckage (`idsStillOnSlide`) read "nothing answered" as `0` stayed, so it counted every shape swept; it now reports them as
+  unconfirmed (`deleteShapesById`'s optional `report`), and the pane says they MAY remain (never "could not be removed", which
+  is the host refusing and is a different fact). THE FAKE WAS WRONG: `getCount` counted a group's members that its listing hid
+  (`groupHidesChildren`), so the two described different slides and any comparison broke; both now count top-level shapes as a
+  host does. That also makes the slide-swap gate (which compares the two) believe a chart-only slide, so
+  `update-picture-fallback-after-ignored-delete` measures "the old chart stays" as "its slide is still in the deck" (a swap
+  replaces the slide, taking an anchor the host never deleted with it). `group-tag.ts` (`members.length < it.created.length`) is NOT
+  this class: it only ever says shapes ARE loose, from what it queued, and says nothing from absence, so no "gone" is concluded
+  there; a null-object member would fail the grouping sync rather than group fewer.
 
 ## Open
 

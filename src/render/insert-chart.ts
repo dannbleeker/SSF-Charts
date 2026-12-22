@@ -918,12 +918,25 @@ async function sweepFailedDraw(
   // draw: a host that committed shapes and would not name them still leaves them findable.
   const { ids, unidentified } = await identifyDrawDebris(slideId, before, drawn);
   if (!ids.length && !unidentified) return;
-  const swept = ids.length && slideId ? await deleteShapesById(slideId, ids) : 0;
-  trace("insert", "swept the shapes a refused draw had committed", { drawn: ids.length, swept, unidentified });
-  if (swept < ids.length)
+  const report = { unconfirmed: 0 };
+  const swept = ids.length && slideId ? await deleteShapesById(slideId, ids, report) : 0;
+  trace("insert", "swept the shapes a refused draw had committed", {
+    drawn: ids.length,
+    swept,
+    unconfirmed: report.unconfirmed,
+    unidentified,
+  });
+  if (swept + report.unconfirmed < ids.length)
     appendToError(
       err,
-      `The partly drawn chart remains on the slide (${ids.length - swept} of its shapes could not be removed).`,
+      `The partly drawn chart remains on the slide (${ids.length - swept - report.unconfirmed} of its shapes could not be removed).`,
+    );
+  if (report.unconfirmed)
+    appendToError(
+      err,
+      report.unconfirmed === 1
+        ? "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed)."
+        : `Up to ${report.unconfirmed} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).`,
     );
   if (unidentified)
     appendToError(

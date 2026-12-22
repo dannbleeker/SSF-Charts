@@ -2029,13 +2029,15 @@ describe("updateChartInSlide", () => {
       _setReReadRetryDelayForTest(1);
       setTracing(true);
       try {
-        // Three counts happen for one slide: the before-reading, then the
-        // after-reading twice (the redraw no longer counts beside its
-        // pre-delete listing: nothing is settled by name any more). Lagging
-        // the first TWO leaves the two after-reads disagreeing, which is the
-        // round-084 shape — the earlier one answering as though the group
-        // were still loose shapes.
-        faults.shapeCountLag = 2;
+        // Four counts happen for one slide: the before-reading, the one the
+        // redraw queues in the sync of its delete (it proves the verifying
+        // listing whole: it is not one of the instrument's readings), then the
+        // after-reading twice. Lagging the first THREE leaves the instrument's
+        // two after-reads disagreeing, which is the round-084 shape — the
+        // earlier one answering as though the group were still loose shapes.
+        // (It was two before the redraw counted in its delete's sync; the
+        // reading under test is unchanged.)
+        faults.shapeCountLag = 3;
         faults.shapeCountLagBy = 23;
         await updateChartsInSlides([{ scene, target: found[0].target, opts: { tagData: "cfg" } }]);
         // KEPT AND FLAGGED, not dropped. This test used to assert the reading
