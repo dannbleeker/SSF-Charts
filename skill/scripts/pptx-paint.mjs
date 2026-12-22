@@ -113,7 +113,14 @@ export const CSS_NAMES = Object.fromEntries(
 // handle — black from `hex`, opaque from `alphaOf` — so a bad paint degrades
 // like an unrecognised one. Same fix as `src/core/color.ts`; the two sinks are
 // deliberately separate code and both had it.
-const paintText = (c) => (typeof c === "string" ? c.trim() : "");
+//
+// A paint over 200 characters (`MAX_COLOUR_CHARS` in src/core/color.ts) reads as empty as well: no colour is
+// that long, and the two sinks must give the same answer for it.
+const MAX_COLOUR_CHARS = 200;
+const paintText = (c) => {
+  const text = typeof c === "string" ? c.trim() : "";
+  return text.length <= MAX_COLOUR_CHARS ? text : "";
+};
 
 // Normalise ANY paint the SVG allow-list accepts to a validated 6-digit hex, so
 // the headless pptx matches the preview instead of falling back to black for

@@ -103,6 +103,7 @@ reproduced before it was touched and carries a test that fails without it;
 
 ### Fixed
 
+- **A series colour of tens of thousands of characters no longer freezes the pane.** The swatch reader's `rgb()` pattern split a run of blanks two ways at every position, so a colour written as "rgb(1" and 40,000 spaces (from a share link, an imported config or a deck tag) held the pane for 6.4 seconds. The pattern is now linear, nothing is run on a colour over 200 characters (`MAX_COLOUR_CHARS`, the length a style colour was always held to), the engine and the deck writer read such a colour as no colour, and the pane's config gate drops a series colour or a per-category colour over the cap. Every accepted spelling (`#abc`, names, `rgb(10, 20, 200)`, `rgb(10 20 200 / 50%)`, `rgba(...)`) reads as before. Test: `test/colour-display-linear-and-capped.test.ts`.
 - **The add-in pauses for up to a second after it moves the view or the selection, before it asks PowerPoint anything else.** In an
   automated browser on PowerPoint for the web, a request made straight after such a move got no answer in 6 of 7 tries, and none was lost
   after a pause of 750 ms or more (23 of 23). Actions that move the view away and back take up to about 2 seconds longer. This does NOT

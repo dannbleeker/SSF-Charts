@@ -19,9 +19,17 @@
  * already handle: mid grey from `toRgb`, opaque from `alphaOf`. That is the
  * same answer they give for a named CSS colour, so a bad paint degrades exactly
  * like an unrecognised one rather than taking the chart down.
+ *
+ * A paint longer than `MAX_COLOUR_CHARS` reads as empty too: no colour anyone
+ * writes is that long (the longest, `rgba(255, 255, 255, 0.5)`, is 24), and a
+ * 40,000-character "colour" from a share link or an imported config used to be
+ * read, matched against several patterns and kept as the series colour.
  */
+export const MAX_COLOUR_CHARS = 200;
 function paintText(color: unknown): string {
-  return typeof color === "string" ? color.trim() : "";
+  if (typeof color !== "string") return "";
+  const text = color.trim();
+  return text.length <= MAX_COLOUR_CHARS ? text : "";
 }
 
 /**

@@ -8,6 +8,8 @@
  * null so the caller leaves the control alone rather than writing a guess.
  */
 
+import { MAX_COLOUR_CHARS } from "../core/color";
+
 /** The CSS names a hand-written config is likely to use; the canvas covers the rest where it exists. */
 const NAMED: Record<string, string> = {
   black: "#000000",
@@ -60,6 +62,15 @@ const hex2 = (n: number): string =>
     .toString(16)
     .padStart(2, "0");
 
+/**
+ * rgb(r, g, b) / rgba(r, g, b, a) in the comma and the space spelling. Each gap is ONE of "optional blanks, a
+ * comma, optional blanks" or "blanks": the earlier `\s*[, ]\s*` could split a run of blanks between its two
+ * `\s*` and the space at every position, which made a colour of "rgb(1" and 40,000 spaces cost seconds.
+ * Exported so a test can time the pattern itself, apart from the length cap in `displayHex`.
+ */
+export const RGB_FUNCTION =
+  /^rgba?\(\s*(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})(?:\s*,\s*|\s+)(\d{1,3})\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/i;
+
 /** "#rrggbb" / "#rgb" / "rgb(r, g, b)" / "rgba(r, g, b, a)" read directly, no browser needed. */
 function parseDirect(c: string): string | null {
   const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
@@ -67,7 +78,7 @@ function parseDirect(c: string): string | null {
     const h = hex[1].toLowerCase();
     return "#" + (h.length === 3 ? [...h].map((x) => x + x).join("") : h);
   }
-  const rgb = /^rgba?\(\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/i.exec(c);
+  const rgb = RGB_FUNCTION.exec(c);
   if (rgb) return "#" + hex2(+rgb[1]) + hex2(+rgb[2]) + hex2(+rgb[3]);
   return null;
 }
@@ -104,5 +115,8 @@ function viaCanvas(c: string): string | null {
 export function displayHex(colour: unknown): string | null {
   if (typeof colour !== "string") return null;
   const c = colour.trim();
+  // The engine reads no colour longer than this (`MAX_COLOUR_CHARS`), so a longer one has no swatch to show,
+  // and nothing below - a pattern, the canvas - is run on it.
+  if (c.length > MAX_COLOUR_CHARS) return null;
   return parseDirect(c) ?? NAMED[c.toLowerCase()] ?? viaCanvas(c);
 }
