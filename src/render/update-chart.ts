@@ -22,6 +22,7 @@ import {
   wreck,
 } from "./run-state";
 import { boundedSync } from "./host-deadline";
+import { slideIdsListed } from "./slide-listed";
 import { CHART_DRAW_TAG, CHART_TAG } from "./chart-tags";
 import { readSceneTags, SCENE_FIRST_BATCH, sceneKeyOf } from "./scene-tags";
 import { forgetNamedShape, rememberNamedShape } from "./named-shape";
@@ -793,6 +794,24 @@ async function withListsOnTheSlide<T extends { it: UpdateItem }>(
 }
 
 /**
+ * A slide the host answered null for is gone only when the deck's own slide list agrees. Listed there, or the list not read, the
+ * chart is unconfirmed: "That chart is no longer on the slide" would be said of a chart the deck lists. Asked only for a null
+ * answer (`slideIdsListed`), so a run in which every slide resolves adds no sync.
+ */
+async function keepListedSlidesUnproven(
+  context: PowerPoint.RequestContext,
+  nulled: { it: UpdateItem; k: number }[],
+  unproven: Set<number>,
+): Promise<void> {
+  if (!nulled.length) return;
+  const listed = await slideIdsListed(
+    context,
+    nulled.map(({ it }) => it.target.slideId),
+  );
+  for (const { it, k } of nulled) if (!listed || listed.has(it.target.slideId)) unproven.add(k);
+}
+
+/**
  * Steps 1 of an update: find each chart's slide and old shapes, and keep the
  * ones the host confirms are still there. Empty when none are.
  */
@@ -822,6 +841,11 @@ async function resolveChartsToUpdate(
   const present = found.filter(({ slide }) => isLive(slide));
   // A slide the host would not ANSWER for is not a slide that is gone: the chart is unconfirmed, never reported deleted.
   for (const { slide, k } of found) if (loadedValue(() => slide.isNullObject) === undefined) unproven.add(k);
+  await keepListedSlidesUnproven(
+    context,
+    found.filter(({ slide }) => loadedValue(() => slide.isNullObject) === true),
+    unproven,
+  );
   if (!present.length) return [];
   const live = await withListsOnTheSlide(context, present);
   let sceneTexts = 0;
