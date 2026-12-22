@@ -57,7 +57,7 @@ import { wireDatasheet } from "./sheet-history";
 import { offerNativeInsteadOfPicture, offerOwnSlide } from "./slow-insert-offers";
 import { placeOnCurrentSlide, type Placed } from "./slide-placement";
 import { doSameScale, sameScaleNote } from "./same-scale";
-import { appendToNote, note, noteUntilEdit, onStopRequested } from "./status";
+import { appendToNote, note, noteUntilEdit, onStopRequested, whileUserDecides } from "./status";
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
 import { wireTemplates } from "./template-ui";
 import { updateChartOnSlide } from "./update-chart";
@@ -300,7 +300,7 @@ async function runInsert(asNew: boolean, updating = false) {
     cfg.render !== "image" &&
     canInsertSlidesFromBase64() &&
     wantsAutoPicture(sceneShapes, { web: isWebHost(), canPicture: canInsertPicture(), alreadyPicture: false }) &&
-    (await offerNativeInsteadOfPicture(sceneShapes)) === "own-slide"
+    (await whileUserDecides(offerNativeInsteadOfPicture(sceneShapes))) === "own-slide"
   ) {
     note("Building a slide for it…", "busy");
     const landed = await chartOnItsOwnSlideAsFile(scene, cfg);
@@ -320,11 +320,13 @@ async function runInsert(asNew: boolean, updating = false) {
     );
   }
   if (occupied && worthOwnSlide(pricedShapes, occupied.length)) {
-    const choice = await offerOwnSlide(
-      occupied.length,
-      // Offer the switch only when there is something to switch TO: a host that
-      // can rasterise, and a chart not already going in as one.
-      !pic.png && canInsertPicture(),
+    const choice = await whileUserDecides(
+      offerOwnSlide(
+        occupied.length,
+        // Offer the switch only when there is something to switch TO: a host that
+        // can rasterise, and a chart not already going in as one.
+        !pic.png && canInsertPicture(),
+      ),
     );
     if (choice === "picture") {
       // The user chose it here rather than in the pane, so the CONFIG changes —

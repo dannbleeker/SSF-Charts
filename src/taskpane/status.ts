@@ -231,6 +231,40 @@ export function noteHostActivity(now = Date.now()): void {
 }
 
 /**
+ * How many questions the pane has put to the user and not had answered — see `whileUserDecides`.
+ */
+let waitingOnUser = 0;
+
+/**
+ * Await a question the pane has put to the USER (the slow-insert offer), and
+ * stop the host from being blamed for the time it takes to answer.
+ *
+ * An Insert onto a slide that already holds a chart stops to ask whether to use
+ * a slide of its own, and waits for a button. Nothing is running on the host
+ * meanwhile, so no trace pulse arrives, and the silence watchdog below counted
+ * that wait as PowerPoint's: a reader who came back to the pane a minute later
+ * found "PowerPoint has not answered for 60s ... click Refresh there" over a
+ * question that was waiting for them, and before that "Working…" over nothing
+ * working. Reproduced through the pane against the fake host (no hang there: the
+ * pane is waiting for a click, as designed).
+ *
+ * While the question is open the note says so, the silence reads 0, and when it
+ * is answered the silence starts again from that moment and the note goes back
+ * to "Working…" for whatever the answer sets going.
+ */
+export async function whileUserDecides<T>(answer: Promise<T>): Promise<T> {
+  waitingOnUser++;
+  note("Waiting for your choice below.", "busy");
+  try {
+    return await answer;
+  } finally {
+    waitingOnUser--;
+    noteHostActivity();
+    note("Working…", "busy");
+  }
+}
+
+/**
  * THE WATCHDOG'S OWN FEED, WIRED HERE BECAUSE THIS IS WHERE IT IS READ.
  *
  * `noteHostActivity` used to be fed only by the testing panel's trace
@@ -287,7 +321,7 @@ export function startElapsed() {
   saidSilent = false;
   const tick = () => {
     const now = Date.now();
-    const silentMs = now - lastHostActivity;
+    const silentMs = waitingOnUser ? 0 : now - lastHostActivity;
     if (statusElapsed) statusElapsed.textContent = elapsedLabel(now - t0, silentMs);
     // Said once, not every second: the note area is shared, and a message that
     // rewrites itself every tick is one nobody reads. It also must not be an

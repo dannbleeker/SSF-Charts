@@ -123,6 +123,7 @@ export const EN = {
 
   // Runtime status — plain messages.
   "Working…": "Working…",
+  "Waiting for your choice below.": "Waiting for your choice below.",
   "Done.": "Done.",
   Stop: "Stop",
   "Placed beside the last chart — drag or resize it as you like.":
