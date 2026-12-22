@@ -892,6 +892,51 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   same sync was stale 4 of 4 times, so a count is never to be trusted there. In 6 delete-and-add rounds no shape id was handed out twice. One
   small deck in one session: it says nothing about a busy or a large one, or about ids after the deck is reopened.
 
+## Evidence taken before a timeout is stale (round 48)
+
+**Seen on PowerPoint for the web, 2026-12-22, twice in two tries (a stalled redraw of a picture chart).** The pane said the chart was
+"removed ... Undo (Ctrl+Z) restores it". Every read after that listed the picture with its ORIGINAL shape id, and after Refresh the saved
+file still had it. So the note was false: the delete had been queued and the host stopped answering, and the delete never took effect.
+This was seen through the pane's note and the later listings, not through a probe; we do not know why the host stalled.
+
+- **What the old code looked at.** After a draw that did not answer, `redrawChart` decided "removed or still there" from the listing it
+  had taken BEFORE the draw (`verify`, `anchorSeenBefore`). That listing cannot know whether the delete in the stalled batch landed, so
+  it called a delete it had queued "removed". Nothing re-read the slide for that decision. Which of "the re-read did not answer" and "the
+  re-read was not used" the code shows: **was not used.** The re-read (`identifyDrawDebris`) did run, to find strays, and the "up to N
+  shapes ... could not be identified" sentence is only produced when it did NOT answer; but its listing never reached the decision about
+  the old chart. In the fake host's `hostCrashesInDraw: "stale"` mode (the batch hangs, acknowledged deletes are rolled back) the parent
+  said "removed ... Undo restores it" over a chart that was there; in `"silent"` mode (the host never answers again) it said the same
+  plus "Up to 10 shapes ... could not be identified".
+- **The rule now.** After a timeout the old chart is decided from a fresh, whole listing taken after it (`DrawDebris.fresh`, counted
+  against the slide's own count in the same sync): an id that listing names is there (the note says so, and gives no Undo promise), an
+  id a WHOLE listing does not name is gone, and anything else is "not confirmed". With no fresh answer the note says it could not tell
+  ("some or all of each old chart may still be on the slide"). The fresh listing is trusted only after a timeout: a host that agrees
+  with its own empty count (`slideReadsEmpty`) must not turn a failed read into "gone" (`failed-draw-empty-baseline-reported`).
+- **Help.** Update, Explode, Same Scale, an Insert whose draw failed and the Stop note, when the host timed out, end with "PowerPoint
+  stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide." (`HOST_STALLED_HELP`), and never
+  promise Undo for a chart that may be there.
+- **Fake host.** `faults.hostCrashesInDraw`: `"stale"`, `"silent"` or `"kept"` (the delete really did not take). Tests:
+  `test/failed-redraw-after-a-stall-rereads-the-slide.test.ts`.
+- **A scratch slide the add-in could not remove is said (round 48).** To redraw off-screen on a one-slide deck, `withSlideDeselected`
+  adds a blank slide, parks the view on it and deletes it afterwards. An unconfirmed delete was a `console.warn`; it is now recorded
+  (`scratch-leftover.ts`) and the action guard (and the auto-update push) says "A blank slide the add-in used while drawing could not be
+  removed. It is the last slide; delete it by hand." in the action's note, on success and on failure. "It is the last slide" is said only
+  when the deck's own listing, read on this failure path alone, shows that id last; otherwise the position is left out. It does NOT delete
+  a leftover on the next action: on this host a slide id from an earlier call does not reliably resolve, and proving "empty and the
+  scratch one" costs syncs a fault-free path must not pay. It is left and said.
+- **A size Excel reports as NaN.** `sizeOf` took any number. The window scan ends after `size` rows, never true of NaN, and the loop
+  never synced, so the pane froze. A reported size must be a non-negative safe integer or the selection is refused with a note. The old
+  loop cannot be made to fail an assertion (it never yields), so its proof is that the parent run hangs and is killed.
+- **Where the time goes for share links over 1 MB (investigated, not changed).** Measured in the test harness: setting
+  `location.hash` to a 1.5 MB title link takes 3.5-5.7 s and to an 8 MB (60,000 bands) link 17-19 s, all of it in jsdom's JavaScript URL
+  parser (Node's native `URL` parses the same 8 MB fragment in 23 ms). The add-in's own work after the fragment is set is small: boot
+  with the link 0.55 s (huge title) and 0.85-0.89 s (many bands), the event loop free again within 79-98 ms, `exportCfg` 7-136 ms, and
+  `buildChart` 104 ms (huge title, 9 nodes), 3 ms (huge footnote or series name), 23 ms (many bands, 13 nodes) and 68 ms (many value
+  lines, 521 nodes), because the text and band caps apply before the cost. So the wait is the harness, and no user-felt freeze was found.
+  What this does not cover: a real browser's own fragment parsing, which we did not measure.
+- **Grammar.** One shape left is said in the singular in every variant ("1 of its shapes is still on the slide", "at least 1 shape ...
+  is"); the "shape(s)" placeholder is gone.
+
 ## Open
 
 - **A redrawn chart keeps its z-order: UNVERIFIED on a real host.** `z-order.ts` reads

@@ -2737,6 +2737,17 @@ export function makeSlide(id: string) {
     return new Proxy(raw, {
       get(target, prop) {
         if (prop === "load") return load;
+        // The loads of a WINDOWED handle (`windowedHandle`) take the same snapshot: they skip `load`'s bookkeeping of the last
+        // projection, not the slide as it stood where the load sat in the batch.
+        if (prop === "loadItemsOnly")
+          return (p?: string) => {
+            target.loadItemsOnly(p);
+            if (p === undefined || !p.trim().startsWith("items")) return;
+            snapshot = null;
+            pendingEffects.push(() => {
+              snapshot = created.filter((s) => !s.deleted);
+            });
+          };
         if (prop !== "items") return Reflect.get(target, prop);
         listingSnapshot = snapshot;
         try {
@@ -2883,6 +2894,12 @@ function windowedHandle(real: FakeSlide, makeError: () => Error) {
     pendingHostError = makeError();
     return false;
   };
+  // ONE collection view for the handle's life, so a load and the read of its items are answered by the same snapshot: a listing queued
+  // behind a delete lists the slide without it, as the count queued with it does. (A fresh view per access listed whatever the slide
+  // held at the READ, the shapes drawn since included, which the measured host never does:
+  // docs/evidence/same-sync-listing-after-delete-2026-12-22.json.) Lazy, as `shapes` below is.
+  let view: FakeSlide["shapes"] | undefined;
+  const shapesView = () => (view ??= real.shapes);
   return {
     id: real.id,
     isNullObject: false,
@@ -2924,9 +2941,9 @@ function windowedHandle(real: FakeSlide, makeError: () => Error) {
       // re-resolves its members by id off a new handle, which on a host is a new
       // proxy with a new parent path. The view answers for its own handle only.
       get items() {
-        return real.shapes.items.map((sh: FakeShape) => viewOnParent(sh, ok));
+        return shapesView().items.map((sh: FakeShape) => viewOnParent(sh, ok));
       },
-      load: (p?: string) => real.shapes.loadItemsOnly(p),
+      load: (p?: string) => shapesView().loadItemsOnly(p),
       addGeometricShape: (geo: string, box: FakeShape["box"]) =>
         ok() ? real.shapes.addGeometricShape(geo, box) : creationHandle(makeShape("geometric", geo, box)),
       addLine: (kind: string, box: FakeShape["box"]) =>
