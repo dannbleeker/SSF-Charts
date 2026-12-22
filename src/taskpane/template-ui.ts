@@ -143,9 +143,14 @@ function askTemplateName(suggested: string): Promise<string | null> {
     const onCancel = () => done(null);
     // Enter and Escape both answer, because a text box that only takes the
     // mouse is a worse dialog than the native one this replaces.
+    //
+    // The key is used up here: answering hands focus to "Save as template" while the key is still going down, and
+    // a browser then gives the same Enter to the button that has focus now, which opened the row again.
     const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== "Escape") return;
+      e.preventDefault();
       if (e.key === "Enter") onOk();
-      else if (e.key === "Escape") onCancel();
+      else onCancel();
     };
     ok.addEventListener("click", onOk);
     cancel.addEventListener("click", onCancel);

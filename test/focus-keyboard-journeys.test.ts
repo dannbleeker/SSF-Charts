@@ -59,6 +59,25 @@ describe("template name row", () => {
     expect($("template-name-row").hidden).toBe(true);
     expect(id()).toBe("template-save");
   });
+  // Seen in a real browser and not in jsdom, which gives a key no default action: focus moved to the button while Enter
+  // was going down, the browser gave that Enter to the button, and the name row opened again over a saved template.
+  it.each(["Enter", "Escape"])(
+    "uses up the %s that answers, so the button it returns to is not pressed",
+    async (key) => {
+      installHost([makeSlide("s1")]);
+      await bootPane();
+      $("template-save").click();
+      await sleep(10);
+      const typed = new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true });
+      $("template-name").dispatchEvent(typed);
+      expect(typed.defaultPrevented, "an ordinary letter is not swallowed").toBe(false);
+      const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      $("template-name").dispatchEvent(e);
+      await sleep(20);
+      expect(id()).toBe("template-save");
+      expect(e.defaultPrevented, "the browser would press the button with the same key").toBe(true);
+    },
+  );
   it("Escape and Cancel return it too", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
