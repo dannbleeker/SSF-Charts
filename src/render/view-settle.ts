@@ -42,8 +42,15 @@ interface MoveInFlight {
   since: number;
 }
 
-/** When the last move's sync came back, answered or refused; 0 before any. */
-let answeredAt = 0;
+/**
+ * The clock every wait is measured on: monotonic, so a wall clock that is set back (a sync with a time server, a DST fix, a
+ * laptop waking) cannot turn a one-second settle into a wait as long as the step. `Date.now` only where there is no
+ * `performance`.
+ */
+const mono = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
+
+/** When the last move's sync came back, answered or refused, on `mono`; null before any. */
+let answeredAt: number | null = null;
 const inFlight = new Set<MoveInFlight>();
 /** Depth of `withoutViewSettle` scopes; the wait is off while above zero. */
 let exempt = 0;
@@ -60,7 +67,7 @@ const credit = new WeakMap<object, { done: number; since: number | null }>();
 
 /** Forget everything: a test starts from a view that has never moved. */
 export function _resetViewSettleForTest(): void {
-  answeredAt = 0;
+  answeredAt = null;
   inFlight.clear();
   exempt = 0;
   ownSyncOf = null;
@@ -70,9 +77,9 @@ export function _resetViewSettleForTest(): void {
 }
 
 /** Milliseconds the next call has still to wait; 0 when it may go. */
-export function viewSettleRemainingMs(now = Date.now()): number {
+export function viewSettleRemainingMs(now = mono()): number {
   if (VIEW_SETTLE_MS <= 0 || exempt > 0) return 0;
-  let due = answeredAt ? answeredAt + VIEW_SETTLE_MS : 0;
+  let due = answeredAt === null ? 0 : answeredAt + VIEW_SETTLE_MS;
   for (const move of inFlight) {
     // Its answer is not known. Inside the grace it is waited for in small steps; past it, it is counted as having happened at
     // the end of the grace, which is the latest it can have.
@@ -81,7 +88,8 @@ export function viewSettleRemainingMs(now = Date.now()): number {
       now < move.since + VIEW_MOVE_GRACE_MS ? now + POLL_MS : move.since + VIEW_MOVE_GRACE_MS + VIEW_SETTLE_MS,
     );
   }
-  return Math.max(0, due - now);
+  // Never longer than the longest wait there is: the settle, or the grace plus the settle for a move still in flight.
+  return Math.max(0, Math.min(due - now, VIEW_SETTLE_MS + (inFlight.size ? VIEW_MOVE_GRACE_MS : 0)));
 }
 
 /**
@@ -91,14 +99,14 @@ export function viewSettleRemainingMs(now = Date.now()): number {
 export function waitCredit(context: object): number {
   const c = credit.get(context);
   if (!c) return 0;
-  return c.done + (c.since === null ? 0 : Date.now() - c.since);
+  return c.done + (c.since === null ? 0 : mono() - c.since);
 }
 
 /** Wait until the view has settled, or until a Stop. Every pass recomputes, so a move that lands during the wait is waited for. */
 async function settle(context: object): Promise<void> {
   const state = credit.get(context) ?? { done: 0, since: null };
   credit.set(context, state);
-  const began = Date.now();
+  const began = mono();
   state.since = began;
   // A Stop pressed DURING the wait ends it. One already standing does not: the calls that unwind a Stop (putting the view back,
   // deleting the scratch slide) are the ones that must not be sent into a view that has just moved.
@@ -121,7 +129,7 @@ async function settle(context: object): Promise<void> {
     }
   } finally {
     off();
-    const waited = Date.now() - began;
+    const waited = mono() - began;
     state.done += waited;
     state.since = null;
     viewSettleStats.waits += 1;
@@ -152,7 +160,7 @@ export function pendingViewWait(context: object): Promise<void> | null {
 export async function syncViewMove(context: PowerPoint.RequestContext): Promise<void> {
   const earlier = pendingViewWait(context);
   if (earlier) await earlier;
-  const move: MoveInFlight = { since: Date.now() };
+  const move: MoveInFlight = { since: mono() };
   inFlight.add(move);
   viewSettleStats.moves += 1;
   // Already waited above, and a second wait would be for the move being made.
@@ -162,7 +170,7 @@ export async function syncViewMove(context: PowerPoint.RequestContext): Promise<
   } finally {
     ownSyncOf = null;
     inFlight.delete(move);
-    answeredAt = Date.now();
+    answeredAt = mono();
   }
 }
 

@@ -990,6 +990,9 @@ same Explode by hand in an ordinary browser.
     later sync in the SAME context as the move and the pane's own selection-changed read, waits. The move's own sync does not.
   - A move whose own sync timed out or threw still counts as a move (the host may have moved the view): the next call waits the grace
     plus the settle, not less.
+  - The wait is measured on a monotonic clock (`performance.now`), not the wall clock: a clock set back by 5 s (a time sync, a laptop waking) used
+    to make the next call wait 5 s, and the remainder is also capped at the settle (the grace plus the settle for a move still in flight)
+    whatever the clock says (`test/view-settle-clock-step.test.ts`).
   - The wait is not charged to the next call's deadline (`creditedTimer`: the budget is the call's own plus the time it waited) and it
     ends at once on Stop. It holds no lock, so the pane's busy counter and the selection watcher are not blocked: concurrent callers wait
     together.

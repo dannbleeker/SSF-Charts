@@ -15,6 +15,8 @@ reproduced before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **A wall clock stepped back no longer stretches the wait after a view move.** The pause before the next PowerPoint call (about a second) was
+  measured with `Date.now`, so a clock set back by 5 s made the call wait 5 s. It now runs on `performance.now` and is capped at the settle.
 - **Singular grammar in the notes about old shapes left on the slide.** With one shape left the notes said "1 of its shapes are still on the slide"
   and "at least 1 shape(s)". Every variant (Update, Stop, a stall, a deck-wide run, a redraw that went through) now says "1 of its shapes is still on
   the slide — delete it by hand" and "at least 1 shape of the old chart is still ...", and the plural stays for two or more.
