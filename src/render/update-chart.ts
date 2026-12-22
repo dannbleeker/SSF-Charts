@@ -40,6 +40,7 @@ import { ownAnchors } from "./anchor-proof";
 import { assertDrawable } from "./scene-limit";
 import {
   keepSettledPartsListed,
+  listIsAnothers,
   LEFT_BEHIND_UNKNOWN,
   shapesKeptOnTheSlide,
   unlistedLoose,
@@ -1239,6 +1240,8 @@ function oldShapesThatStay(
   const unlisted = unlistedOldShapes({ target: chart.it.target, old: chart.old, config: chart.wasConfig });
   // A count that cannot be believed stays "unknown": the loose shapes are a known part of it, not a reason to give one.
   if (unlisted === LEFT_BEHIND_UNKNOWN) return unlisted;
+  // A list that is another chart's (a Ctrl+D copy's) names none of this chart's shapes: whatever else it had is on no list.
+  if (listIsAnothers(chart.it.target.partIds, chart.another)) return LEFT_BEHIND_UNKNOWN;
   // The old subset group's loose shapes (the ones it could not take) are on no list and no delete took them: they stay too.
   const loose = unlistedLoose(chart.it.target);
   const base =
@@ -1424,6 +1427,8 @@ function leftoversOf(c: {
   tagged: Awaited<ReturnType<typeof groupAndTagAll>>;
   keptOld: number | undefined;
   notRemoved: number | undefined;
+  /** The listed ids that provably belong to another chart (`ResolvedChart.another`). */
+  another: ReadonlySet<string>;
 }): Partial<EditTarget> {
   const { it, old, wasConfig, ri, tagged, keptOld, notRemoved } = c;
   // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
@@ -1437,12 +1442,15 @@ function leftoversOf(c: {
   // list named and the redraw left (`leftKept`), those ARE the shapes the estimate guesses at (a redraw that failed
   // before the delete lands leaves them all): saying both made the pane sum them and report twice what is there.
   const leftBehind = leftKept ? undefined : estimated;
+  // Redrawn, and the list it carried was another chart's (a Ctrl+D copy's): its own other shapes were never listed, so none
+  // was taken and none can be counted. Said as "some may still be on the slide", with no number.
+  const listIsNotItsOwn = ri !== undefined && listIsAnothers(it.target.partIds, c.another);
   const newTag = ri === undefined ? undefined : tagged[ri];
   const newLoose = newTag?.loose;
   return {
     ...(typeof leftBehind === "number" ? { leftBehind } : {}),
     ...(leftKept ? { leftKept } : {}),
-    ...(leftBehind === LEFT_BEHIND_UNKNOWN ? { leftBehindUnknown: true as const } : {}),
+    ...(leftBehind === LEFT_BEHIND_UNKNOWN || listIsNotItsOwn ? { leftBehindUnknown: true as const } : {}),
     // The new chart's own shapes the group did not take: the same sentence the insert says.
     ...(newLoose ? { looseShapes: newLoose } : {}),
     ...(newLoose && newTag?.looseUngrouped ? { looseUngrouped: true as const } : {}),
@@ -1497,7 +1505,7 @@ function updatedTargetsFor(
   //    existed, was filtered out as "the user deleted this chart", and did
   //    nothing at all — silently. Auto-update died the same way after its
   //    first push. Returning the new target is what lets a caller stay live.
-  return alive.map(({ it, at, k, old, wasConfig }, i) => {
+  return alive.map(({ it, at, k, old, wasConfig, another }, i) => {
     // The config THIS entry's chart carries, captured here and nowhere else.
     //
     // The settle plan below used to read `items[i]`, and `i` counts `alive`,
@@ -1552,6 +1560,7 @@ function updatedTargetsFor(
       tagged,
       keptOld: keptOld.get(i),
       notRemoved: notRemoved.get(i),
+      another,
     });
     if (!t) {
       const back = targetWithNoTagResult(it.target, { drew: placed.has(i), wrecked: wrecked.has(i) });

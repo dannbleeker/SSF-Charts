@@ -211,6 +211,18 @@ export function shapesKeptOnTheSlide(
 }
 
 /**
+ * Whether the parts list a chart carries is not its own: it names shapes, and every one of them provably belongs to another
+ * chart (`another`, from `partsNamedByAnotherChart`). That is a Ctrl+D copy of an ungrouped chart, whose list is the
+ * original's verbatim and names the original's shapes. The copy's OWN other shapes are on no list, so no delete takes them and
+ * nothing counts them: `shapesKeptOnTheSlide` drops what is another chart's, and an estimate would claim a number nothing on
+ * the slide backs. What can be said is that some may still be there ("unknown"). Nothing is deleted on account of it: they
+ * could be the user's.
+ */
+export function listIsAnothers(partIds: readonly string[] | undefined, another: ReadonlySet<string>): boolean {
+  return !!partIds?.length && partIds.every((id) => another.has(id));
+}
+
+/**
  * `keepPartsListed` for every target the settle just made re-editable: the ones that were `no-config`
  * before it and carry no `lost` after. `before` and `after` are in the same order.
  */
