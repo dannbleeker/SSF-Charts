@@ -523,7 +523,7 @@ async function anyHoldsOwnConfig(
   run: SettleRun,
   fits: (rect: Partial<ChartBox>, frame: ChartBox) => boolean = boxMatchesFrame,
   most = MAX_SHAPES_TO_MEASURE,
-): Promise<boolean> {
+): Promise<boolean | "blind"> {
   if (named.length > most) {
     trace("group", "too many shapes to look for this chart's config on", { slideId, shapes: named.length });
     return false;
@@ -558,8 +558,9 @@ async function anyHoldsOwnConfig(
     if (own) trace("group", "one of several charts found by name already carries this chart's config", { slideId });
     return own;
   } catch (err) {
+    // A read the host refused saw nothing, which is not the same as seeing the chart is not there.
     trace("group", "could not read the charts found by name", { slideId, error: errorText(err) });
-    return false;
+    return "blind";
   }
 }
 
@@ -584,17 +585,25 @@ async function listSlideToSettle(
   slideId: string,
   shapeId: string | undefined,
 ): Promise<{ items: PowerPoint.Shape[]; blind: boolean }> {
-  const shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
-  // `items/type` so a placeholder can be told from a bar BEFORE any tag is read: the looks below queue a tag read
-  // on every shape they measure, and one addressed to a date or footer placeholder rejects the whole sync on the web.
-  shapes.load("items/id,items/name,items/type");
+  let shapes: PowerPoint.ShapeCollection;
   let count: { value: number } | undefined;
   try {
-    count = shapes.getCount();
-  } catch {
-    count = undefined;
+    shapes = context.presentation.slides.getItemOrNullObject(slideId).shapes;
+    // `items/type` so a placeholder can be told from a bar BEFORE any tag is read: the looks below queue a tag read
+    // on every shape they measure, and one addressed to a date or footer placeholder rejects the whole sync on the web.
+    shapes.load("items/id,items/name,items/type");
+    try {
+      count = shapes.getCount();
+    } catch {
+      count = undefined;
+    }
+    await boundedSync(context, "re-reading a slide to tag the chart it would not tag");
+  } catch (err) {
+    // The host would not take the look at all (the load threw, or the sync carrying it was rejected): nothing was seen, so
+    // nothing is known about the config, and writing nothing is the whole of what this look did. It is blind, never "lost".
+    trace("group", "the settle's re-read was refused", { slideId, error: errorText(err) });
+    return { items: [], blind: true };
   }
-  await boundedSync(context, "re-reading a slide to tag the chart it would not tag");
   let listed: PowerPoint.Shape[];
   try {
     listed = shapes.items;
@@ -635,6 +644,9 @@ async function settleByCollectionRead(
 ): Promise<boolean | "blind"> {
   // A by-id write that was refused left a nonce of its own: this read starts clean, so a chart it settles without a write has none.
   run.nonce = undefined;
+  // Set the moment this run starts to WRITE. A throw before it is a look that did not see ("blind"); one after it is a write the
+  // host refused, and the config is not there ("false"): the two must not share an answer.
+  let writing = false;
   try {
     return await ppRun(async (context) => {
       const { items, blind } = await listSlideToSettle(context, slideId, shapeId);
@@ -665,18 +677,18 @@ async function settleByCollectionRead(
               insideDrawnFrame,
             )
           : false;
-      if (
-        !target &&
-        !shapeId &&
-        box &&
-        named.length > 1 &&
-        (await anyHoldsOwnConfig(context, named, tagData, box, slideId, run))
-      )
-        return true;
+      const severalHold =
+        !target && !shapeId && box && named.length > 1
+          ? await anyHoldsOwnConfig(context, named, tagData, box, slideId, run)
+          : false;
+      if (severalHold === true) return true;
       if (!target) {
-        if (await ownLoose()) return true;
+        const loose = await ownLoose();
+        if (loose === true) return true;
         // The looks above measured every shape listed; one whose box the host would not give was not looked at.
-        const unmeasured = !shapeId && !!box && items.some((sh) => !hasBox(sh));
+        // A look that was refused (`"blind"`) saw nothing either.
+        const unmeasured =
+          (!shapeId && !!box && items.some((sh) => !hasBox(sh))) || severalHold === "blind" || loose === "blind";
         trace("group", "no single untagged chart to settle a tag onto", {
           slideId,
           named: named.length,
@@ -742,13 +754,21 @@ async function settleByCollectionRead(
       // here, for the reason `retagSlideChart` spells out: this context cannot
       // know where the chart was originally drawn, and a wrong origin
       // teleports the chart on its first edit.
+      writing = true;
       queueConfigTag(target, tagData, run);
       // See the by-id write's label: these two must not share a name.
       await boundedSync(context, "settling the config tag on a shape found by id");
       return true;
     });
-  } catch {
-    return false;
+  } catch (err) {
+    // Refused after the write was queued: the config is not on the slide. Refused before: nothing was looked at, which says
+    // nothing about the config (the look's own throws are caught in `listSlideToSettle`; this is what is left, a run the host
+    // would not start or a read it threw from).
+    trace("group", writing ? "the settle's write was refused" : "the settle could not look", {
+      slideId,
+      error: errorText(err),
+    });
+    return writing ? false : "blind";
   }
 }
 
