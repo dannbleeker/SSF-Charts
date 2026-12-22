@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { sampleConfig } from "../src/core/samples";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
 import type { EllipseNode, LineNode, SceneNode } from "../src/core/scene";
@@ -159,5 +160,18 @@ describe("pickKeyCorner and keyOverlap", () => {
     expect(keyOverlap(key(100, 20), { ...none, boxes: [{ x: 95, y: 20, w: 30, h: 10 }] })).toBeGreaterThan(0);
     expect(keyOverlap(key(100, 20), { ...none, segments: [{ x1: 90, y1: -3, x2: 110, y2: -3 }] })).toBeGreaterThan(0);
     expect(keyOverlap(key(100, 20), { ...none, segments: [{ x1: 0, y1: 100, x2: 200, y2: 100 }] })).toBe(0);
+  });
+});
+
+describe("what the move may cost", () => {
+  it("never names fewer points than with the key in its usual corner, at any size", () => {
+    // Before the key looked at the points, the sample drew this many names at these sizes; the first version of the
+    // move cost one at 120x90, 160x120 and 200x150, where the only free corner held a bubble's name.
+    const named = (w: number, h: number, fontSize: number) => {
+      const base = sampleConfig("bubble");
+      const nodes = buildChart({ ...base, width: w, height: h, style: { ...base.style, fontSize } }).nodes;
+      return nodes.filter((n) => /^label-\d+$/.test(n.name ?? "")).length;
+    };
+    expect([named(120, 90, 10), named(160, 120, 14), named(200, 150, 10), named(200, 150, 18)]).toEqual([3, 3, 7, 3]);
   });
 });
