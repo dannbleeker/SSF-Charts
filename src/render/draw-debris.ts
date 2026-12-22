@@ -255,6 +255,25 @@ function survivorsBound(listed: string[], first: Set<string> | undefined, before
   return held >= others ? held - others : asked;
 }
 
+/**
+ * Whether the listing taken behind a delete cannot be the whole slide, so it cannot say what the delete took.
+ *
+ * `anchorSeen` is whether the slide's listing from before the batch's first delete held the chart's anchor
+ * (`ZOrderPlan.standingBefore`, read in a sync of its own). The anchor was resolved a moment ago, so a whole listing holds it: one
+ * that does not (an empty read, `slideReadsEmpty`) is a host that shows less than the slide holds, and a listing taken behind
+ * the delete is no more to be believed. "None of mine are listed" is then not "all of mine were removed", and a count read off
+ * it is no all-clear. Only that is proof: a listing that is empty behind a delete is the truth for a slide that held only the
+ * chart (and a slide that held a group lists nothing of it, though a host that lists a group's members lists them too), so an
+ * empty answer alone is never judged short. Nothing known of the slide beforehand (`anchorSeen` undefined, a host below 1.8)
+ * proves nothing, and is not short.
+ */
+export function listingIsShort(
+  listing: PowerPoint.ShapeCollection | undefined,
+  anchorSeen: boolean | undefined,
+): boolean {
+  return anchorSeen === false && !!listing && !!loadedItems(listing);
+}
+
 /** Which of `ids` a collection queued by `queueSlideShapeIds` lists, or `undefined` when the host did not answer for it. */
 export function listedAmong(shapes: PowerPoint.ShapeCollection | undefined, ids: string[]): string[] | undefined {
   const items = shapes ? loadedItems(shapes) : undefined;

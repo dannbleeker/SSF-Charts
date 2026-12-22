@@ -48,6 +48,7 @@ import {
 } from "./parts-list-kept";
 import {
   countListedIds,
+  listingIsShort,
   identifyDrawDebris,
   idsStillOnSlide,
   listedAmong,
@@ -1283,11 +1284,13 @@ async function redrawChart(
     notRemoved: Map<number, number>;
     /** Chart index to how many of the shapes its list named were left on the slide, listed and not its to delete. */
     keptOld: Map<number, number>;
+    /** Charts whose delete the slide's listing behind it could not vouch for (`listingIsShort`): the old chart may still be there. */
+    unverified: Set<number>;
   },
   onFailed: ((item: UpdateItem, err: unknown) => void) | undefined,
 ): Promise<unknown> {
   const { it, old, parts, listedParts, partIds, listedIds, another, frame, opts, i } = chart;
-  const { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld } = ledger;
+  const { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld, unverified } = ledger;
   const getSlide: SlideThunk = () => context.presentation.slides.getItemOrNullObject(it.target.slideId);
   // Everything the redraw manages to commit, whether or not it finishes.
   // On the failure path this is the litter to clear; see the catch.
@@ -1372,9 +1375,12 @@ async function redrawChart(
     const created = await step("redrawing the chart's shapes", () =>
       renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
     );
-    const left = countListedIds(verify, deletedIds);
+    // A listing that cannot be the whole slide proves nothing was removed, and counting it "none left" is the false all-clear.
+    const short = listingIsShort(verify, zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId));
+    if (short) unverified.add(i);
+    const left = short ? undefined : countListedIds(verify, deletedIds);
     if (left) notRemoved.set(i, left);
-    const kept = shapesKeptOnTheSlide(listedAmong(verify, listedIds), {
+    const kept = shapesKeptOnTheSlide(short ? undefined : listedAmong(verify, listedIds), {
       fallback: it.target.partIds ?? [],
       deletedIds,
       another,
@@ -1400,9 +1406,12 @@ async function redrawChart(
     // chart on each stalled slide while reporting them empty. The
     // single-chart path never noticed because it only ever has failure #1.
     const found = deleted ? await identifyDrawDebris(it.target.slideId, before, drawn) : undefined;
-    const stays = deleted ? oldShapesThatStay(chart, deletedNow) : undefined;
+    const short = deleted && listingIsShort(verify, zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId));
+    const stays = deleted
+      ? (oldShapesThatStay(chart, deletedNow) ?? (short ? LEFT_BEHIND_UNKNOWN : undefined))
+      : undefined;
     // The old chart's shapes the host did not take off: the delete's sync has answered the listing queued behind it.
-    const still = deleted ? countListedIds(verify, deletedNow) : undefined;
+    const still = deleted && !short ? countListedIds(verify, deletedNow) : undefined;
     const failure = wreck(err, deleted, it.target, frame, drawn, found, stays, {
       still: still ?? 0,
       of: deletedNow.length,
@@ -1429,6 +1438,8 @@ function leftoversOf(c: {
   notRemoved: number | undefined;
   /** The listed ids that provably belong to another chart (`ResolvedChart.another`). */
   another: ReadonlySet<string>;
+  /** The delete's verifying listing was short: whether the old chart is gone is not known. */
+  unverified: boolean;
 }): Partial<EditTarget> {
   const { it, old, wasConfig, ri, tagged, keptOld, notRemoved } = c;
   // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
@@ -1444,7 +1455,7 @@ function leftoversOf(c: {
   const leftBehind = leftKept ? undefined : estimated;
   // Redrawn, and the list it carried was another chart's (a Ctrl+D copy's): its own other shapes were never listed, so none
   // was taken and none can be counted. Said as "some may still be on the slide", with no number.
-  const listIsNotItsOwn = ri !== undefined && listIsAnothers(it.target.partIds, c.another);
+  const listIsNotItsOwn = ri !== undefined && (c.unverified || listIsAnothers(it.target.partIds, c.another));
   const newTag = ri === undefined ? undefined : tagged[ri];
   const newLoose = newTag?.loose;
   return {
@@ -1484,6 +1495,7 @@ function updatedTargetsFor(
     notRemoved: Map<number, number>;
     /** How many shapes of each chart's parts list the update kept (not provably its own) and that are still there. */
     keptOld: Map<number, number>;
+    unverified: Set<number>;
   },
 ): EditTarget[] {
   const {
@@ -1498,6 +1510,7 @@ function updatedTargetsFor(
     unconfirmed,
     notRemoved,
     keptOld,
+    unverified,
   } = run;
   // 6. Hand back the NEW targets. An update replaces every shape, so the
   //    caller's target is dead as soon as this returns: the pane used to keep
@@ -1561,6 +1574,7 @@ function updatedTargetsFor(
       keptOld: keptOld.get(i),
       notRemoved: notRemoved.get(i),
       another,
+      unverified: unverified.has(i),
     });
     if (!t) {
       const back = targetWithNoTagResult(it.target, { drew: placed.has(i), wrecked: wrecked.has(i) });
@@ -1703,6 +1717,7 @@ export async function updateChartsInSlides(
     const wrecked = new Set<number>();
     const notRemoved = new Map<number, number>();
     const keptOld = new Map<number, number>();
+    const unverified = new Set<number>();
     let firstFailure: unknown;
     /**
      * CHARTS THAT LANDED WITHOUT BEING REDRAWN, which `rendered` cannot count.
@@ -1802,7 +1817,7 @@ export async function updateChartsInSlides(
       const failure = await redrawChart(
         context,
         { it, old, parts, listedParts, partIds, listedIds, another, wasConfig, frame, opts, i },
-        { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld },
+        { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld, unverified },
         onFailed,
       );
       if (firstFailure === undefined) firstFailure = failure;
@@ -1839,6 +1854,7 @@ export async function updateChartsInSlides(
       unconfirmed,
       notRemoved,
       keptOld,
+      unverified,
     });
   });
   // OUTSIDE THE RUN, so the count is settled: one taken inside would be the
