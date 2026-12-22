@@ -30,7 +30,8 @@ import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
 import { afterSettle, deleteShapesById } from "./update-chart";
 import { assertDrawable } from "./scene-limit";
-import { identifyDrawDebris, slideShapeIds } from "./draw-debris";
+import { identifyDrawDebris, pictureLeftover, slideShapeIds } from "./draw-debris";
+import { listingWasWhole } from "./listing-whole";
 import { keepPartsListed } from "./parts-list-kept";
 import { pushAll } from "../core/agg";
 
@@ -418,6 +419,7 @@ async function insertSceneIntoSlideInner(
       ...(tagged?.tagged ? {} : { lost: "no-config" as const }),
       ...(tagged?.loose ? { looseShapes: tagged.loose } : {}),
       ...(tagged?.loose && tagged.looseUngrouped ? { looseUngrouped: true as const } : {}),
+      ...pictureLeftOf(drawn, before),
     };
   });
   return settleInsertedChart(inserted, untagged, unconfirmed);
@@ -898,6 +900,13 @@ function appendToError(err: unknown, sentence: string): void {
   } catch {
     /* a frozen error: the trace is all that says so */
   }
+}
+
+/** What a refused picture left on the slide, as fields of an Insert's answer (`pictureLeftover`); nothing when none was refused. */
+function pictureLeftOf(drawn: PowerPoint.Shape[], before: Set<string> | undefined): Partial<EditTarget> {
+  const left = pictureLeftover(drawn, before && listingWasWhole(before) === true ? before : undefined);
+  if (left === "unknown") return { pictureLeftUnknown: true };
+  return left ? { pictureLeft: left } : {};
 }
 
 /**

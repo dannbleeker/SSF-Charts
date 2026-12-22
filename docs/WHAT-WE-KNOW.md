@@ -859,6 +859,13 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   replaces the slide, taking an anchor the host never deleted with it). `group-tag.ts` (`members.length < it.created.length`) is NOT
   this class: it only ever says shapes ARE loose, from what it queued, and says nothing from absence, so no "gone" is concluded
   there; a null-object member would fail the grouping sync rather than group fewer.
+  **B:** `renderPictureShape`'s catch deleted the rectangle of a refused picture (created, but its id read refused), ignored whether the
+  delete took, and returned `[]`: a rectangle outside the new group sat on the slide and no answer counted it. The slide's listing and
+  count now ride that cleanup's own sync (only a refused picture pays; a picture that works costs nothing) and are kept against the
+  draw's sink (`pictureLeftover`). The caller counts what the listing holds beyond the slide as the delete left it (`pictureLeft`) when
+  that listing and its baseline are proven whole, and says the rectangle MAY be there (`pictureLeftUnknown`) when any of that is missing.
+  Update and Insert both carry the two fields; an Insert whose chart could not be named (`explainUnnamedInsert`) has no answer to carry
+  them on, and its own note is unchanged.
 
 ## Open
 

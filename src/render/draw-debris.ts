@@ -158,6 +158,51 @@ export function queueSlideShapeIds(getSlide: SlideThunk): PowerPoint.ShapeCollec
   }
 }
 
+/**
+ * WHAT A REFUSED PICTURE LEFT ON THE SLIDE. The picture is one rectangle whose id is read in the sync that carries it; a host
+ * that refuses that sync may still have created the rectangle, and the cleanup delete (its own sync) is not known to have taken
+ * either. The slide's listing and shape count are queued in the cleanup's own sync (a path only a refused picture takes, so a
+ * draw that works pays nothing), and kept here by the draw's `sink` for whoever owns the answer to read once the draw is done.
+ */
+export interface PictureCleanup {
+  /** A rectangle was queued and its cleanup was tried: without this there is nothing to say about the slide. */
+  attempted?: true;
+  /** The sync that carried the cleanup delete never answered: whether the rectangle went is not known. */
+  unanswered?: true;
+  listing?: PowerPoint.ShapeCollection;
+  count?: { value: number };
+}
+const pictureCleanups = new WeakMap<object, PictureCleanup>();
+
+/** Remember a refused picture's cleanup against the draw's sink. */
+export function notePictureCleanup(sink: object, cleanup: PictureCleanup): void {
+  pictureCleanups.set(sink, cleanup);
+}
+
+/**
+ * What the picture rectangle a host refused left on the slide, once the draw is done: a COUNT when the listing behind its
+ * cleanup delete is proven whole (it answered, the count in the same sync answered, they agree) and a baseline taken before the
+ * rectangle was proven whole too, the number of shapes the baseline did not hold; `"unknown"` when any of that is missing, since
+ * "nothing is left" is concluded only from a listing that answered and is proven whole; `undefined` when no picture was refused.
+ */
+export function pictureLeftover(sink: object, baseline: Set<string> | undefined): number | "unknown" | undefined {
+  const c = pictureCleanups.get(sink);
+  if (!c) return undefined;
+  if (c.unanswered || !baseline) return "unknown";
+  const items = c.listing ? loadedItems(c.listing) : undefined;
+  const total = shapeCountOf(c.count);
+  const ids = items?.map((s) => loadedValue(() => s.id));
+  if (
+    !items ||
+    total === undefined ||
+    items.length !== total ||
+    !ids ||
+    ids.some((id) => typeof id !== "string" || !id)
+  )
+    return "unknown";
+  return (ids as string[]).filter((id) => !baseline.has(id)).length;
+}
+
 /** The ids a collection queued by `queueSlideShapeIds` holds, or `undefined` when the host did not answer for all. */
 export function readSlideShapeIds(shapes: PowerPoint.ShapeCollection | undefined): Set<string> | undefined {
   const items = shapes ? loadedItems(shapes) : undefined;

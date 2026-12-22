@@ -51,6 +51,7 @@ import {
   countListedIds,
   listingIsProvenWhole,
   identifyDrawDebris,
+  pictureLeftover,
   idsStillOnSlide,
   listedAmong,
   queueSlideShapeCount,
@@ -1290,11 +1291,13 @@ async function redrawChart(
     keptOld: Map<number, number>;
     /** Charts whose delete the slide's listing behind it could not vouch for (`listingIsShort`): the old chart may still be there. */
     unverified: Set<number>;
+    /** Chart index to what its refused picture's rectangle left on the slide: a count, or "unknown" (`pictureLeftover`). */
+    pictureLeft: Map<number, number | "unknown">;
   },
   onFailed: ((item: UpdateItem, err: unknown) => void) | undefined,
 ): Promise<unknown> {
   const { it, old, parts, listedParts, partIds, listedIds, another, frame, opts, i } = chart;
-  const { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld, unverified } = ledger;
+  const { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld, unverified, pictureLeft } = ledger;
   const getSlide: SlideThunk = () => context.presentation.slides.getItemOrNullObject(it.target.slideId);
   // Everything the redraw manages to commit, whether or not it finishes.
   // On the failure path this is the litter to clear; see the catch.
@@ -1394,6 +1397,10 @@ async function redrawChart(
     // (A delete is always queued here, and the listing is the baseline API of every host the add-in runs on, so an Update on an
     // old host has no listing to distrust: this is only ever a host that refused the read.)
     if (!whole || left === undefined) unverified.add(i);
+    // What the host's refused picture left (only a draw that tried one has anything to say), judged against the slide as the
+    // delete left it: only a listing proven whole can be that baseline.
+    const stray = pictureLeftover(drawn, whole ? readSlideShapeIds(verify) : undefined);
+    if (stray) pictureLeft.set(i, stray);
     if (left) notRemoved.set(i, left);
     const kept = shapesKeptOnTheSlide(whole ? listedAmong(verify, listedIds) : undefined, {
       fallback: it.target.partIds ?? [],
@@ -1465,6 +1472,8 @@ function leftoversOf(c: {
   another: ReadonlySet<string>;
   /** The delete's verifying listing was short: whether the old chart is gone is not known. */
   unverified: boolean;
+  /** What the host's refused picture left on the slide (`pictureLeftover`). */
+  pictureLeft: number | "unknown" | undefined;
 }): Partial<EditTarget> {
   const { it, old, wasConfig, ri, tagged, keptOld, notRemoved } = c;
   // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
@@ -1496,6 +1505,8 @@ function leftoversOf(c: {
     ...(newLoose && newTag?.looseUngrouped ? { looseUngrouped: true as const } : {}),
     // The old chart is still on the slide under this one: the delete was ignored.
     ...(notRemoved ? { oldNotRemoved: notRemoved } : {}),
+    ...(c.pictureLeft === "unknown" ? { pictureLeftUnknown: true as const } : {}),
+    ...(typeof c.pictureLeft === "number" && c.pictureLeft > 0 ? { pictureLeft: c.pictureLeft } : {}),
   };
 }
 
@@ -1525,6 +1536,7 @@ function updatedTargetsFor(
     /** How many shapes of each chart's parts list the update kept (not provably its own) and that are still there. */
     keptOld: Map<number, number>;
     unverified: Set<number>;
+    pictureLeft: Map<number, number | "unknown">;
   },
 ): EditTarget[] {
   const {
@@ -1540,6 +1552,7 @@ function updatedTargetsFor(
     notRemoved,
     keptOld,
     unverified,
+    pictureLeft,
   } = run;
   // 6. Hand back the NEW targets. An update replaces every shape, so the
   //    caller's target is dead as soon as this returns: the pane used to keep
@@ -1604,6 +1617,7 @@ function updatedTargetsFor(
       notRemoved: notRemoved.get(i),
       another,
       unverified: unverified.has(i),
+      pictureLeft: pictureLeft.get(i),
     });
     if (!t) {
       const back = targetWithNoTagResult(it.target, { drew: placed.has(i), wrecked: wrecked.has(i) });
@@ -1747,6 +1761,7 @@ export async function updateChartsInSlides(
     const notRemoved = new Map<number, number>();
     const keptOld = new Map<number, number>();
     const unverified = new Set<number>();
+    const pictureLeft = new Map<number, number | "unknown">();
     let firstFailure: unknown;
     /**
      * CHARTS THAT LANDED WITHOUT BEING REDRAWN, which `rendered` cannot count.
@@ -1846,7 +1861,7 @@ export async function updateChartsInSlides(
       const failure = await redrawChart(
         context,
         { it, old, parts, listedParts, partIds, listedIds, another, wasConfig, frame, opts, i },
-        { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld, unverified },
+        { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld, unverified, pictureLeft },
         onFailed,
       );
       if (firstFailure === undefined) firstFailure = failure;
@@ -1884,6 +1899,7 @@ export async function updateChartsInSlides(
       notRemoved,
       keptOld,
       unverified,
+      pictureLeft,
     });
   });
   // OUTSIDE THE RUN, so the count is settled: one taken inside would be the

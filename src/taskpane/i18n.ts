@@ -298,6 +298,12 @@ export const EN = {
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
   "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).":
     "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
+  "PowerPoint refused the picture and left 1 shape of it on the slide beside the chart — delete it by hand.":
+    "PowerPoint refused the picture and left 1 shape of it on the slide beside the chart — delete it by hand.",
+  "PowerPoint refused the picture and left {n} shapes of it on the slide beside the chart — delete them by hand.":
+    "PowerPoint refused the picture and left {n} shapes of it on the slide beside the chart — delete them by hand.",
+  "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide beside the chart — check the slide.":
+    "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide beside the chart — check the slide.",
   "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).":
     "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).",
   "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).":

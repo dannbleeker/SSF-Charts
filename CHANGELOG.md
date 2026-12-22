@@ -37,6 +37,9 @@ before it was touched and carries a test that fails without it;
   check behind the delete with an empty or short list while the slide held other shapes, an ignored delete left the old chart under
   the new one in silence; the note now says the removal was not confirmed. The same goes for the sweep that clears a failed redraw's
   leftovers: shapes it could not check are said to "may remain", not counted as removed.
+- **A picture PowerPoint refused can no longer leave a stray shape without a word.** When the picture was refused after its rectangle had
+  been created, the clean-up delete was never checked: the rectangle could sit beside the chart and the note said nothing. The note now
+  says how many shapes of it stayed, or that one may still be there when PowerPoint could not show the slide's contents.
 - A slide that is missing from a short list of the deck's slides is no longer reported as deleted.
 - Two parsers of the generated deck's XML take time in proportion to the input on malformed files (100 KB of unterminated tags took 5 s).
 - **Update, Explode and Same Scale no longer put a chart's settings on a group they find only by its name.** When PowerPoint

@@ -164,6 +164,22 @@ export function shapesLeftSentences(next: Partial<UpdateLeft>, ofSeveralCharts =
         "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
       ),
     );
+  // The picture PowerPoint refused left its rectangle behind (or no listing could say it did not).
+  if (next.pictureLeft)
+    said.push(
+      next.pictureLeft === 1
+        ? t("PowerPoint refused the picture and left 1 shape of it on the slide beside the chart — delete it by hand.")
+        : t(
+            "PowerPoint refused the picture and left {n} shapes of it on the slide beside the chart — delete them by hand.",
+            { n: next.pictureLeft },
+          ),
+    );
+  else if (next.pictureLeftUnknown)
+    said.push(
+      t(
+        "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide beside the chart — check the slide.",
+      ),
+    );
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
   if (next.looseShapes)
     said.push(

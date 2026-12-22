@@ -141,6 +141,14 @@ export interface UpdateLeft {
    * OUTPUT ONLY, like `size`.
    */
   oldNotRemoved?: number;
+  /**
+   * How many shapes the host's REFUSED picture left on the slide: the rectangle it created and would not name, whose cleanup
+   * delete was ignored. Counted off a listing proven whole and compared with the slide before the picture. They sit loose
+   * beside the chart. Absent when none stayed. OUTPUT ONLY, like `size`.
+   */
+  pictureLeft?: number;
+  /** `pictureLeft` when no listing proven whole could say: the refused picture's rectangle may still be on the slide. OUTPUT ONLY. */
+  pictureLeftUnknown?: true;
 }
 
 /**
@@ -157,6 +165,8 @@ export const UPDATE_LEFT_KEYS: Record<keyof UpdateLeft, "answer" | "kept"> = {
   leftBehindUnknown: "answer",
   oldUnconfirmed: "answer",
   oldNotRemoved: "answer",
+  pictureLeft: "answer",
+  pictureLeftUnknown: "answer",
 };
 const leftKeys = Object.keys(UPDATE_LEFT_KEYS) as (keyof UpdateLeft)[];
 

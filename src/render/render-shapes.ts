@@ -9,7 +9,15 @@ import { canInsertPicture } from "./host-support";
 import { GROUP_NAME } from "./chart-tags";
 import { frameOrigin } from "./frame-origin";
 import { addNode, addPolygonEdges } from "./shape-draw";
-import { loadIdsOf, recordQueuedBoxes, settleBatch } from "./draw-debris";
+import {
+  loadIdsOf,
+  notePictureCleanup,
+  queueSlideShapeCount,
+  queueSlideShapeIds,
+  recordQueuedBoxes,
+  settleBatch,
+  type PictureCleanup,
+} from "./draw-debris";
 import { throwIfStopped } from "./run-stop";
 import { forgetShapesDrawnOn, shapesDrawnOnSlide, slideKeyFor } from "./run-state";
 import { idleSinceLastAnswer, lastAnsweredCall, lastAnsweredMs, withTimeout } from "./host-deadline";
@@ -242,7 +250,10 @@ async function renderPictureShape(
   getSlide: SlideThunk,
   scene: Scene,
   opts: InsertOptions,
+  /** The draw's sink: when the host refuses the picture, what the cleanup of its rectangle can say is kept against it. */
+  sink?: PowerPoint.Shape[],
 ): Promise<PowerPoint.Shape[]> {
+  const cleanup: PictureCleanup = {};
   const left = opts.left ?? 60;
   const top = opts.top ?? 90;
   let shape: PowerPoint.Shape | undefined;
@@ -285,11 +296,25 @@ async function renderPictureShape(
     // outcome, and never let cleanup failure mask the fallback.
     try {
       shape?.delete();
+      // The slide's listing and count ride the cleanup's own sync: "the rectangle is gone" is said only from a listing that
+      // answered and is proven whole (this path costs a refused picture two reads, and a picture that works none).
+      if (shape && cleanup) {
+        cleanup.attempted = true;
+        cleanup.listing = queueSlideShapeIds(getSlide);
+        cleanup.count = queueSlideShapeCount(getSlide);
+      }
       await context.sync();
     } catch {
       /* nothing landed, or the context is poisoned — either way the caller
        * draws native shapes next and a stray rect would be visible there. */
+      // But whether the rectangle went is not known: it is not said to have.
+      if (shape && cleanup) {
+        cleanup.attempted = true;
+        cleanup.unanswered = true;
+      }
     }
+    // Only when a rectangle was queued (something to clean up), and only for a caller that owns the answer (it gave a sink).
+    if (sink && cleanup.attempted) notePictureCleanup(sink, cleanup);
     return [];
   }
 }
@@ -339,7 +364,7 @@ export async function renderShapesChunked(
     // the shape-by-shape draw it replaces, and `batch issued` reports this as
     // `1 of 1` with no elapsed time at all.
     const picStartedAt = Date.now();
-    const picture = await renderPictureShape(context, getSlide, scene, opts);
+    const picture = await renderPictureShape(context, getSlide, scene, opts, sink);
     if (picture.length) {
       // `nodes` is what the picture stands in FOR — the comparison this exists
       // to make is against the same chart drawn shape by shape, and the node
