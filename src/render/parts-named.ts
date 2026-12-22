@@ -127,7 +127,7 @@ import {
   type ClaimsAgainst,
 } from "./parts-claims";
 import type { EditTarget } from "./render-types";
-import { pushAll } from "../core/agg";
+import { appendTo, pushAll } from "../core/agg";
 
 /** What `partsNamedByAnotherChart` reads off an entry: the target whose list is judged. */
 export interface NamedEntry {
@@ -188,7 +188,7 @@ export async function partsNamedByAnotherChart<E extends NamedEntry>(
   // Each chart's list as a Set, built once: it is asked of every neighbour.
   const idSets = new Map<E, Set<string>>(listed.map((e) => [e, new Set(e.it.target.partIds)]));
   const bySlide = new Map<string, E[]>();
-  for (const e of listed) bySlide.set(e.it.target.slideId, [...(bySlide.get(e.it.target.slideId) ?? []), e]);
+  for (const e of listed) appendTo(bySlide, e.it.target.slideId, e);
   try {
     const slides = await readSlideClaims(context, bySlide);
     // A slide the host would not list has no entry: its charts are unanswered, so foreign.

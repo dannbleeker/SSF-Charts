@@ -1,3 +1,4 @@
+import { appendTo } from "../core/agg";
 import { deleteShapesById, isStopped, type UpdateWreckage } from "../render/powerpoint";
 import { updateLeftOf, type UpdateLeft } from "../render/render-types";
 import { t } from "./i18n";
@@ -51,7 +52,7 @@ const remainsOnError = new WeakMap<object, string[]>();
 /** `addToError` for a sentence about what the sweep left on the slide: also kept for the Stop note (`remainsOf`). */
 export function sayRemains(err: unknown, sentence: string): void {
   if (!sentence) return;
-  if (err && typeof err === "object") remainsOnError.set(err, [...(remainsOnError.get(err) ?? []), sentence]);
+  if (err && typeof err === "object") appendTo(remainsOnError, err, sentence);
   addToError(err, sentence);
 }
 

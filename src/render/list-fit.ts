@@ -25,7 +25,7 @@
  */
 import type { SceneNode } from "../core/scene";
 import type { ChartConfig } from "../core/types";
-import { maxOf, minOf } from "../core/agg";
+import { appendTo, maxOf, minOf } from "../core/agg";
 import { trace } from "../core/trace";
 import { configTagValue } from "./chart-tags";
 import { isLive, loadedValue } from "./office-proxy-read";
@@ -61,7 +61,7 @@ function listOffItsAnchor(
   const byName = new Map<string, PowerPoint.Shape[]>();
   for (const s of shapes) {
     const nm = s && loadedValue(() => s.name);
-    if (s && nm) byName.set(nm, [...(byName.get(nm) ?? []), s]);
+    if (s && nm) appendTo(byName, nm, s);
   }
   let proof = 0;
   let seen = 0;

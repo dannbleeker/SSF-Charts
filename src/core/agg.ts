@@ -33,3 +33,18 @@ export function pushAll<T>(dst: T[], src: readonly T[]): void {
   const n = src.length;
   for (let i = 0; i < n; i++) dst.push(src[i]);
 }
+
+/**
+ * `map.set(key, [...(map.get(key) ?? []), value])` without the copy. That form re-copies the whole list on every append, so a
+ * key that gathers n values costs n squared; this appends in place and costs n. Returns the list the value went into.
+ */
+export function appendTo<K, V>(map: Map<K, V[]> | WeakMap<K & object, V[]>, key: K, value: V): V[] {
+  const m = map as Map<K, V[]>;
+  let list = m.get(key);
+  if (!list) {
+    list = [];
+    m.set(key, list);
+  }
+  list.push(value);
+  return list;
+}
