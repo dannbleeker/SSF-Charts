@@ -844,6 +844,11 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   The same repair is applied to a style written inside a chart's own settings (pasted JSON,
   a shared link, a saved template, a list given to Insert batch). A chart opened from a slide keeps its own palette
   whole up to 4,096 colours, so an existing chart is not recoloured.
+  **Remove style** (beside **Import style**, shown only while your browser holds an imported style) forgets that
+  style: it is deleted from the browser, the preview is redrawn, and the note says what is in force now (this
+  deck's own style when the deck carries one, else the defaults). The deck's own style is never touched. A browser
+  that will not delete the stored copy (site data blocked) still lets the pane drop it for the session; the note
+  then says the stored copy comes back when the pane reloads.
 - **Save style to deck / Use deck style**: the same style file, stored **in the
   presentation** instead of in your browser. Your imported style follows the
   browser, so a branded deck sent to a colleague used to arrive with none of it

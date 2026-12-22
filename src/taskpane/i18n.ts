@@ -81,6 +81,7 @@ export const EN = {
   "Insert batch": "Insert batch",
   "Export style": "Export style",
   "Import style": "Import style",
+  "Remove style": "Remove style",
   "Save style to deck": "Save style to deck",
   "Use deck style": "Use deck style",
   "Save as template": "Save as template",
@@ -235,6 +236,11 @@ export const EN = {
   "That is valid JSON, but not a chart this pane can open: {error}":
     "That is valid JSON, but not a chart this pane can open: {error}",
   "Host answered late — {message}": "Host answered late — {message}",
+  "Imported style removed — charts now use {now}.": "Imported style removed — charts now use {now}.",
+  "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.":
+    "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.",
+  "this deck's own style": "this deck's own style",
+  "the default style": "the default style",
   "Same scale applied to {n} charts (max {max}).": "Same scale applied to {n} charts (max {max}).",
   "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.":
     "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.",
