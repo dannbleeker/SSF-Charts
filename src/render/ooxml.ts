@@ -69,8 +69,14 @@ export const EMU_PER_POINT = 12700;
  * downstream would take as the slide.
  */
 export function parseSlideSizeEmu(presentationXml: string): { cx: number; cy: number } | null {
-  const tag = /<p:sldSz\b[^>]*\/?>/.exec(presentationXml);
-  if (!tag) return null;
+  // The first `<p:sldSz` up to the first `>` after it. `/<p:sldSz\b[^>]*\/?>/` is the same match but rescans to the end of
+  // the text from every `<p:sldSz` it fails at, which is quadratic on a part with many of them and no `>`: a `>` that is
+  // missing after the first one is missing after every later one, so the first is the only one worth asking.
+  const open = /<p:sldSz\b/.exec(presentationXml);
+  if (!open) return null;
+  const close = presentationXml.indexOf(">", open.index + open[0].length);
+  if (close < 0) return null;
+  const tag = [presentationXml.slice(open.index, close + 1)];
   const cx = /\scx="(\d+)"/.exec(tag[0]);
   const cy = /\scy="(\d+)"/.exec(tag[0]);
   if (!cx || !cy) return null;
@@ -211,19 +217,79 @@ export function topLevelElements(xml: string): string[] {
   // pptxgenjs emits `typeface="…"` without escaping it (see `xmlFontName` in
   // pptx-paint.mjs), and being one unescaped attribute away from silently
   // losing every shape on a slide is not a place to stand.
-  const tag = /<(\/?)([A-Za-z0-9:_-]+)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g;
+  // Scanned by hand, not by one regex. `/<(\/?)([A-Za-z0-9:_-]+)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g` finds the same tags, but
+  // from every `<` it fails at (no closing `>`, or a quote that never closes) it rescans to the end of the text, so 100 KB of
+  // `<b ` took 5 s. What a scan from a position finds depends only on that position, so each answer is remembered
+  // (`ends`, `jump`) and a position is never scanned twice: the work is linear in the text.
+  const at = /<(\/?)([A-Za-z0-9:_-]+)/g;
+  // Where the next `>`, `"` or `'` at or after a position is: the only characters that change what a scan does.
+  const marks: number[] = [];
+  for (let i = 0; i < xml.length; i++) {
+    const c = xml.charCodeAt(i);
+    if (c === 62 || c === 34 || c === 39) marks.push(i);
+  }
+  const nextMark = (from: number): number => {
+    let lo = 0;
+    let hi = marks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (marks[mid] < from) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < marks.length ? marks[lo] : -1;
+  };
+  /** From an opener quote: the position after its closing quote, or -1 when it never closes. */
+  const jump = new Map<number, number>();
+  /** From a position outside any quote: the `>` that ends the tag, or -1 when none does. */
+  const ends = new Map<number, number>();
+  const endOf = (from: number): number => {
+    const path: number[] = [];
+    let result = -2;
+    let p = from;
+    while (result === -2) {
+      const known = ends.get(p);
+      if (known !== undefined) {
+        result = known;
+        break;
+      }
+      path.push(p);
+      const m = nextMark(p);
+      if (m < 0) result = -1;
+      else if (xml[m] === ">") result = m;
+      else {
+        let after = jump.get(m);
+        if (after === undefined) {
+          const close = xml.indexOf(xml[m], m + 1);
+          after = close < 0 ? -1 : close + 1;
+          jump.set(m, after);
+        }
+        if (after < 0) result = -1;
+        else p = after;
+      }
+    }
+    for (const q of path) ends.set(q, result);
+    return result;
+  };
   let m: RegExpExecArray | null;
-  while ((m = tag.exec(xml))) {
+  while ((m = at.exec(xml))) {
+    const end = endOf(m.index + m[0].length);
+    if (end < 0) {
+      // No tag starts here; the next one may. Resume just after this `<`, as the regex does.
+      at.lastIndex = m.index + 1;
+      continue;
+    }
+    at.lastIndex = end + 1;
     const closing = m[1] === "/";
-    const selfClosing = m[4] === "/";
+    const selfClosing = xml[end - 1] === "/";
+    const whole = xml.slice(m.index, end + 1);
     if (selfClosing) {
-      if (depth === 0) out.push(m[0]);
+      if (depth === 0) out.push(whole);
       continue;
     }
     if (closing) {
       depth--;
       if (depth === 0 && start >= 0) {
-        out.push(xml.slice(start, m.index + m[0].length));
+        out.push(xml.slice(start, end + 1));
         start = -1;
       }
       continue;
