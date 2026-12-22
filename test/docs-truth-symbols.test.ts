@@ -85,7 +85,8 @@ describe("every code-looking name in the docs exists in the code", () => {
     it(file, () => {
       const missing = symbolsIn(read(file)).filter(
         (s) =>
-          !isAllowed(s) && !new RegExp(`(?<![A-Za-z0-9_$])${s.replace(/\$/g, "\\$")}(?![A-Za-z0-9_$])`).test(corpus),
+          !isAllowed(s) &&
+          !new RegExp(`(?<![A-Za-z0-9_$])${s.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}(?![A-Za-z0-9_$])`).test(corpus),
       );
       expect(missing, `${file} names symbols found nowhere in src/, scripts/, skill/ or test/`).toEqual([]);
     });

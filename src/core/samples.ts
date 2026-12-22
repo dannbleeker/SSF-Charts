@@ -283,8 +283,9 @@ function stackedSample(): Sample {
 
 /** Starter data per chart type, mirroring think-cell's insert defaults. */
 export function sampleConfig(kind: ChartKind): ChartConfig {
-  const known = Object.prototype.hasOwnProperty.call(SAMPLES, kind);
-  return { kind: known ? kind : "stacked", ...DEFAULT_SIZE, ...(known ? SAMPLES[kind]!() : stackedSample()) };
+  const make = Object.prototype.hasOwnProperty.call(SAMPLES, kind) ? SAMPLES[kind] : undefined;
+  if (typeof make !== "function") return { kind: "stacked", ...DEFAULT_SIZE, ...stackedSample() };
+  return { kind, ...DEFAULT_SIZE, ...make() };
 }
 
 /** Whether `kind` is a chart type the engine draws as itself (an own entry of `CHART_KINDS`; `"constructor"` and `"notakind"` are not). */

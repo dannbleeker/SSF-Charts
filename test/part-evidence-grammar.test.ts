@@ -260,7 +260,7 @@ describe("every name the engine can draw is one the grammar owns", () => {
       "holiday-%",
       "weekend-%",
     ];
-    const bad = stems.flatMap((st) => VALUE_FORMS.map((v) => st.replace("%", v))).filter((n) => !isEngineName(n));
+    const bad = stems.flatMap((st) => VALUE_FORMS.map((v) => st.split("%").join(v))).filter((n) => !isEngineName(n));
     expect(bad).toEqual([]);
     for (const n of [
       "gridline-NaN",
