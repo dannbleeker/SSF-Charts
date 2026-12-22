@@ -21,6 +21,7 @@ import { COUNT_SETTLE_MS, READBACK_PAGE } from "./host-timing";
 import { isStopRequested } from "./run-stop";
 import { slotTagsLookUnpublished, supports } from "./host-support";
 import { rescueGroupAndTag, retagSlideChart } from "./settle";
+import { parseSlotTag, proveSlide, type SlideProof } from "./slide-proof";
 import { pushAll } from "../core/agg";
 
 /** Top-level shape counts for slides [start, end), read in one settled sync. */
@@ -205,6 +206,8 @@ export async function readAddedSlides(
         for (let i = start; i < end; i++) {
           const slide = context.presentation.slides.getItemAt(i);
           slide.shapes.load("items/name");
+          // The slide's own id, in the same sync: what a step that writes by index proves the slide is still (`slide-proof.ts`).
+          slide.load("id");
           const tags = (
             slide as unknown as {
               tags: { getItemOrNullObject(k: string): { isNullObject: boolean; value: string; load(): void } };
@@ -217,14 +220,16 @@ export async function readAddedSlides(
           } catch {
             /* no slide tags on this host — the slide stays unclaimed */
           }
-          reads.push({ index: i, shapes: slide.shapes, tag });
+          reads.push({ index: i, slide, shapes: slide.shapes, tag });
         }
         await context.sync();
         return reads.map((r) => {
           const names = r.shapes.items.map((s) => (s as unknown as { name: string }).name);
           const slot = r.tag && !r.tag.isNullObject ? parseSlotTag(r.tag.value) : null;
+          const slideId = loadedValue(() => r.slide.id);
           return {
             index: r.index,
+            ...(slideId ? { slideId } : {}),
             slot: slot?.i ?? null,
             title: slot?.title ?? null,
             run: slot?.run ?? null,
@@ -260,23 +265,6 @@ export async function readAddedSlides(
     withSlotTag: snapshots.filter((s) => s.slot !== null).length,
   });
   return { snapshots, unread };
-}
-
-/** The `{ i, title }` envelope `insertDemoDeck` writes, parsed defensively. */
-function parseSlotTag(raw: string): { i: number; title: string | null; run: string | null } | null {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return null;
-    const { i, title, run } = parsed as { i?: unknown; title?: unknown; run?: unknown };
-    if (typeof i !== "number" || !Number.isInteger(i) || i < 0) return null;
-    return {
-      i,
-      title: typeof title === "string" ? title : null,
-      run: typeof run === "string" ? run : null,
-    };
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -564,17 +552,20 @@ async function countGroupChildrenPage(page: SlideSnapshot[]): Promise<void> {
   });
 }
 
-/** Delete the NOT COMPLETE banner from a slide. False when there is none. */
-async function deleteStamp(slideIndex: number): Promise<boolean> {
+/**
+ * Delete the NOT COMPLETE banner from a slide. False when there is none, or when `proof` says the slide at this index is not
+ * the one the plan profiled (see `slide-proof.ts`): the slide is read and checked in the same run as the delete.
+ */
+async function deleteStamp(slideIndex: number, proof: SlideProof): Promise<boolean> {
   try {
     return await boundedRun(`removing the banner from slide ${slideIndex + 1}`, async (context) => {
       type Named = { name: string; delete(): void };
-      const shapes = context.presentation.slides.getItemAt(slideIndex).shapes as unknown as {
+      const proven = await proveSlide(context, slideIndex, proof, "items/name");
+      if (!proven) return false;
+      const shapes = proven as unknown as {
         items: (Named & { group?: { shapes: { items: Named[]; load(p: string): void } } })[];
         load(p: string): void;
       };
-      shapes.load("items/name");
-      await context.sync();
       const stamp = shapes.items.find((s) => s.name === NOT_COMPLETE_NAME);
       if (stamp) {
         stamp.delete();
@@ -611,50 +602,21 @@ async function deleteStamp(slideIndex: number): Promise<boolean> {
  * repair re-checks before it acts (`deleteStamp` matches the shape's name);
  * this one, the only irreversible one, took the index on faith.
  *
- * So re-read the slot tag and the shape count and compare them with what was
- * profiled. A mismatch refuses the delete — reported as a step the host would
- * not do, which is exactly what it is from the user's side.
+ * So re-read the slide id, the slot tag and the shape count and compare them with
+ * what was profiled (`proveSlide`, the proof every index-addressed step shares).
+ * A mismatch refuses the delete — reported as a step the host would not do,
+ * which is exactly what it is from the user's side.
  */
 async function deleteSlide(index: number, expect?: SlideSnapshot): Promise<boolean> {
   try {
     return await boundedRun(`removing slide ${index + 1}`, async (context) => {
-      const slide = context.presentation.slides.getItemAt(index);
-      if (expect) {
-        const shapes = slide.shapes;
-        shapes.load("items/name");
-        const tag = supports("1.3")
-          ? ((
-              slide as unknown as {
-                tags: {
-                  getItemOrNullObject(k: string): { isNullObject: boolean; value: string; load(p?: string): void };
-                };
-              }
-            ).tags.getItemOrNullObject(DEMO_SLOT_TAG) ?? null)
-          : null;
-        // LOAD it, do not merely resolve it. A getItemOrNullObject proxy nobody
-        // loads takes no part in the sync, so `isNullObject` is never populated
-        // and reading it throws PropertyNotLoaded — the same trap that made
-        // editing an ungrouped chart impossible (see CHART_PARTS_TAG).
-        //
-        // Here the throw lands inside this function's own catch, so the failure
-        // was silent and total: every guarded delete refused, every time, on any
-        // host that actually enforces the load. The repair pass could then never
-        // remove a duplicate slide it had correctly identified — it reported the
-        // step as one the host would not do, and the duplicates stayed.
-        //
-        // The cast is why this survived: the inline type it was given had no
-        // `load` on it, so calling it would not have compiled and its absence
-        // read as deliberate. The type now carries `load`.
-        tag?.load("value");
-        await context.sync();
-        const slot = tag && !tag.isNullObject ? parseSlotTag(tag.value) : null;
-        // The identity that made this slide deletable in the first place.
-        if ((slot?.i ?? null) !== expect.slot || (slot?.run ?? null) !== (expect.run ?? null)) return false;
-        // …and that it still holds what it held. A slide that gained shapes
-        // since the readback is one somebody has been working on.
-        if (shapes.items.length !== expect.shapes) return false;
-      }
-      (slide as unknown as { delete(): void }).delete();
+      // The identity that made this slide deletable in the first place, and that it still holds what it held: a slide that
+      // gained shapes since the readback is one somebody has been working on. The proof is `slide-proof.ts`'s, shared with the
+      // steps that write by index; it LOADS the slot tag proxy rather than merely resolving it (a getItemOrNullObject proxy
+      // nobody loads never answers `isNullObject`, which made every guarded delete refuse, silently, on a host that enforces it).
+      if (expect && !(await proveSlide(context, index, { expect, counts: [expect.shapes] }, "items/name")))
+        return false;
+      (context.presentation.slides.getItemAt(index) as unknown as { delete(): void }).delete();
       await context.sync();
       return true;
     });
@@ -689,6 +651,16 @@ export interface ReconcileOutcome {
  * Every step is best-effort and independent: a refused delete does not stop
  * the next unstamp. Re-running the pass is always safe, which is what makes it
  * usable as a button.
+ *
+ * EVERY STEP IS ADDRESSED BY INDEX, so every step proves its slide first (`slide-proof.ts`): the slide id, slot tag and run
+ * the snapshot holds and the shape count, re-read in the same run as the write. A slide inserted, moved or deleted since the
+ * readback leaves an index pointing at another slide, and an unstamp, regroup or retag there would have deleted, grouped or
+ * tagged a user's own shapes. A mismatch writes nothing and counts as `refused`. A step with no snapshot to prove against
+ * is refused too (a delete without one keeps its old unchecked behaviour, which no caller relies on).
+ *
+ * The pass changes its own slides between planning and a later step on the same slide, and the proof allows for it: an
+ * unstamp removes one top-level shape (or none, when the banner sat inside the group), and a regroup replaces the shape
+ * count. Nothing else the pass does changes a slide it later returns to.
  */
 export async function applyReconcilePlan(
   plan: ReconcilePlan,
@@ -698,6 +670,14 @@ export async function applyReconcilePlan(
 ): Promise<ReconcileOutcome> {
   const applied = { unstamped: 0, regrouped: 0, deleted: 0 };
   let refused = 0;
+  /** The shape counts each slide may show now, after this pass's own earlier steps on it. Null: the profiled count is gone. */
+  const counts = new Map<number, number[] | null>();
+  const proofFor = (index: number): SlideProof | null => {
+    const expect = snapshots.find((s) => s.index === index);
+    if (!expect) return null;
+    if (!counts.has(index)) counts.set(index, [expect.shapes]);
+    return { expect, counts: counts.get(index) ?? null };
+  };
   for (const action of plan.actions) {
     // Between actions, never inside one. Every action so far has committed and
     // the rest have not been touched — the same boundary the draw loop stops
@@ -708,16 +688,7 @@ export async function applyReconcilePlan(
       break;
     }
     trace("repair", `applying ${action.kind}`, { index: action.index, slot: action.slot, reason: action.reason });
-    if (action.kind === "unstamp") {
-      if (await deleteStamp(action.index)) applied.unstamped++;
-      else refused++;
-    } else if (action.kind === "regroup") {
-      if (await rescueGroupAndTag(action.index, tagFor(action.slot), origin)) applied.regrouped++;
-      else refused++;
-    } else if (action.kind === "retag") {
-      if (await retagSlideChart(action.index, tagFor(action.slot))) applied.regrouped++;
-      else refused++;
-    } else {
+    if (action.kind === "delete") {
       // Deletes are checked against the snapshot that authorised them. The
       // snapshots are optional, so a caller that passes none still gets the
       // old unchecked behaviour rather than a repair that silently does
@@ -730,7 +701,26 @@ export async function applyReconcilePlan(
       )
         applied.deleted++;
       else refused++;
+      continue;
     }
+    const proof = proofFor(action.index);
+    if (!proof) {
+      trace("repair", "no readback of this slide to prove it against, so nothing is written", { index: action.index });
+      refused++;
+    } else if (action.kind === "unstamp") {
+      if (await deleteStamp(action.index, proof)) {
+        applied.unstamped++;
+        const before = counts.get(action.index);
+        // The banner was top level (one shape fewer) or buried in the group (the count is as it was): either is this pass's own.
+        if (before) counts.set(action.index, [...before, ...before.map((n) => n - 1)]);
+      } else refused++;
+    } else if (action.kind === "regroup") {
+      if (await rescueGroupAndTag(action.index, tagFor(action.slot), origin, proof)) {
+        applied.regrouped++;
+        counts.set(action.index, null);
+      } else refused++;
+    } else if (await retagSlideChart(action.index, tagFor(action.slot), proof)) applied.regrouped++;
+    else refused++;
   }
   return { snapshots, plan, applied, refused };
 }

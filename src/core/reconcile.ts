@@ -79,6 +79,11 @@ export interface SlideSnapshot {
    * duplicated to reuse.
    */
   run?: string | null;
+  /**
+   * The slide's own id when the readback could read it. A repair step that writes by INDEX proves the slide at that index
+   * still has this id before it writes (`slide-proof.ts`); absent, it proves the slot tag, the run and the shape count only.
+   */
+  slideId?: string;
   /** Top-level shapes on the slide, INCLUDING any banner. */
   shapes: number;
   /**

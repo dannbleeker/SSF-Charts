@@ -12,6 +12,7 @@ import { newDrawNonce } from "./owner-tags";
 import { boundedSync } from "./host-deadline";
 import type { Scene } from "../core/scene";
 import { sceneDrawnExtent, sceneInkOffset } from "../core/scene-diff";
+import { proveSlide, type SlideProof } from "./slide-proof";
 
 /**
  * Fresh-context group+tag rescue for a slide whose addAndRenderItem context died
@@ -60,14 +61,27 @@ async function mayBeRetagged(context: PowerPoint.RequestContext, target: PowerPo
  *
  * Needs only PowerPointApi 1.3 (shape tags), not 1.8 — there is no grouping
  * here, so a host that cannot group can still have its charts made editable.
+ *
+ * `proof` is how the repair pass proves the slide at `slideIndex` is still the one it planned (`slide-proof.ts`), read in
+ * THIS run before the write. Without it the index is taken on faith, which only a caller that has just read the slide itself
+ * may do; `applyReconcilePlan`, the only caller outside tests, always passes it.
  */
-export async function retagSlideChart(slideIndex: number, tagData: string | undefined): Promise<boolean> {
+export async function retagSlideChart(
+  slideIndex: number,
+  tagData: string | undefined,
+  proof?: SlideProof,
+): Promise<boolean> {
   if (!supports("1.3") || !tagData) return false;
   try {
     return await ppRun(async (context) => {
-      const shapes = context.presentation.slides.getItemAt(slideIndex).shapes;
-      shapes.load("items/name,items/type");
-      await context.sync();
+      let shapes: PowerPoint.ShapeCollection | null;
+      if (proof) shapes = await proveSlide(context, slideIndex, proof, "items/name,items/type");
+      else {
+        shapes = context.presentation.slides.getItemAt(slideIndex).shapes;
+        shapes.load("items/name,items/type");
+        await context.sync();
+      }
+      if (!shapes) return false;
       // The chart object, never the banner: tagging the NOT COMPLETE stripe
       // would make the stripe the editable "chart".
       // Exactly ONE shape named `PowerChart`, or nothing is written: a name is not proof of identity, and with two the first
@@ -823,17 +837,25 @@ export async function rescueGroupAndTag(
   slideIndex: number,
   tagData: string | undefined,
   origin: { left: number; top: number },
+  proof?: SlideProof,
 ): Promise<boolean> {
   if (!supports("1.8")) return false;
   try {
     return await ppRun(async (context) => {
-      const slide = context.presentation.slides.getItemAt(slideIndex);
-      const shapes = slide.shapes as unknown as PowerPoint.ShapeCollection & {
+      // The slide at this index is proved to be the planned one in THIS run, before anything is grouped: see `slide-proof.ts`.
+      // Without a proof the index is taken on faith, which only a caller that has just read the slide itself may do.
+      let proven: PowerPoint.ShapeCollection | null;
+      if (proof) proven = await proveSlide(context, slideIndex, proof, "items/name");
+      else {
+        proven = context.presentation.slides.getItemAt(slideIndex).shapes;
+        proven.load("items/name");
+        await context.sync();
+      }
+      if (!proven) return false;
+      const shapes = proven as unknown as PowerPoint.ShapeCollection & {
         items: PowerPoint.Shape[];
         addGroup(items: PowerPoint.Shape[]): PowerPoint.Shape;
       };
-      shapes.load("items/name");
-      await context.sync();
       // Never group the banner in with the chart. Once inside, it is invisible
       // to every later repair (a snapshot reads top-level names) and it rides
       // along with the chart forever. A real run shipped a Line chart whose

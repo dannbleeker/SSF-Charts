@@ -22,6 +22,10 @@ before it was touched and carries a test that fails without it;
   The repair tool still tags the one chart on a slide, but no longer touches a shape that already holds a chart's
   settings, or one that is not a chart (a table or a plain rectangle that happens to be named PowerChart); it reports
   such a chart as one it could not identify.
+- The **repair pass** of the demo deck, the harness and the self-test (never the pane's normal actions) no longer acts on a slide it did not plan
+  for. It chose each slide by its position, so a slide inserted, moved or deleted while it ran could have its shapes grouped and
+  tagged as a chart, its banner-named shape deleted, or another chart's settings written onto it. Each step now checks the slide
+  is still the planned one and otherwise writes nothing and counts the step as refused.
 - The **100%= row** of a datasheet must be spelled "100%=": a row named just
   "100%" is a series like any other, in the pane and from Excel.
 - An **unnamed series with no values** is written with `""` in its name cell, so
