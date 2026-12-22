@@ -406,6 +406,14 @@ export function isTimeout(err: unknown): boolean {
 }
 
 /**
+ * What helps once PowerPoint stopped answering, said at the end of the note of every action that failed on a timeout. The host can
+ * lose changes it had already acknowledged and a crashed page does not come back by itself, so the slide has to be looked at after a
+ * refresh. The pane says the same words through `t()` (`hostStalledHelp`, `test/host-stall-says-what-helps.test.ts` holds the two equal).
+ */
+export const HOST_STALLED_HELP =
+  "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.";
+
+/**
  * A bounded MUTATION whose result is decided by re-reading the document, not by
  * the promise.
  *

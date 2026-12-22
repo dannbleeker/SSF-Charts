@@ -326,6 +326,13 @@ export interface UpdateWreckage {
    * only what the failed redraw drew.
    */
   oldUnconfirmed?: true;
+  /**
+   * The failure was PowerPoint not answering (`isTimeout`). A host that stops answering can lose changes it had already
+   * acknowledged (seen on the real host, 2026-12-22: a delete that answered was undone when PowerPoint crashed in the draw that
+   * followed), so what was read before the silence proves nothing after it, Undo is not promised, and the note tells the user to
+   * refresh the page and check the slide. `oldNotRemoved` / `oldUnconfirmed` are then read off a listing taken AFTER the silence.
+   */
+  hostTimedOut?: true;
 }
 
 const WRECKAGE_KEY = "__powerchartWreckage";
@@ -372,6 +379,8 @@ export function wreck(
   notRemoved?: { still: number; of: number },
   /** The listing behind the delete was short or unanswered: whether the old chart went is not known (`UpdateWreckage.oldUnconfirmed`). */
   unconfirmed?: boolean,
+  /** The failure was the host not answering: see `UpdateWreckage.hostTimedOut`. */
+  timedOut?: boolean,
 ): unknown {
   if (!destroyed) return err;
   slidesWithALostChart.add(target.slideId);
@@ -396,6 +405,7 @@ export function wreck(
     ...(!unconfirmed && typeof unlisted === "number" ? { leftBehind: unlisted } : {}),
     ...(!unconfirmed && unlisted === "unknown" ? { leftBehindUnknown: true as const } : {}),
     ...(unconfirmed ? { oldUnconfirmed: true as const } : {}),
+    ...(timedOut ? { hostTimedOut: true as const } : {}),
     // What the listing NAMES stayed, whether or not it is the whole slide; with `oldUnconfirmed` too it is a minimum.
     ...(notRemoved && notRemoved.still > 0 ? { oldNotRemoved: notRemoved.still } : {}),
     ...(notRemoved && notRemoved.still > 0 && notRemoved.still >= notRemoved.of

@@ -235,6 +235,7 @@ export function shapesLeftIn(targets: Partial<UpdateLeft>[]): string {
  * Stop, whose note is not the error's message.
  */
 export function chartGoneSentence(w: UpdateWreckage | undefined, stopped: boolean): string {
+  if (w?.hostTimedOut) return timedOutGoneSentence(w, stopped);
   if (w?.oldNoneRemoved)
     return stopped
       ? t("Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.")
@@ -277,13 +278,57 @@ export function chartGoneSentence(w: UpdateWreckage | undefined, stopped: boolea
 }
 
 /**
+ * What the user can do when PowerPoint stopped answering: the host can lose changes it had already acknowledged, and a page that
+ * crashed or hangs is mended by a refresh. Ends the note of every action that failed on a timeout (`UpdateWreckage.hostTimedOut`).
+ */
+export function hostStalledHelp(): string {
+  return t(
+    "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.",
+  );
+}
+
+/**
+ * `chartGoneSentence` for a failure that was PowerPoint not answering. The old chart's shapes were read off a listing taken AFTER the
+ * silence (`judgeOldChartAfterFailure`), so the same four facts are said, but with no promise of Undo: what the host acknowledged
+ * before it stopped answering may not have been kept, so Ctrl+Z restores nothing that can be relied on. `hostStalledHelp` says what helps.
+ */
+function timedOutGoneSentence(w: UpdateWreckage, stopped: boolean): string {
+  const said = timedOutLead(w);
+  return stopped ? `${t("Stopped.")} ${said}` : said;
+}
+
+function timedOutLead(w: UpdateWreckage): string {
+  if (w.oldNoneRemoved)
+    return t("The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.");
+  if (w.oldNotRemoved && w.oldUnconfirmed)
+    return t(
+      "The chart was not redrawn. At least {n} shape(s) of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide.",
+      { n: w.oldNotRemoved },
+    );
+  if (w.oldNotRemoved)
+    return t(
+      "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand.",
+      { n: w.oldNotRemoved },
+    );
+  if (w.oldUnconfirmed)
+    return t(
+      "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide.",
+    );
+  return t("The chart was removed and not redrawn.");
+}
+
+/**
  * The sentences of a note about a redraw that failed after its delete: what happened to the OLD chart, then what of it stays.
  * The wreckage is read whole (`updateLeftOf`), so a field added to `UpdateLeft` that it carries is said; the two the lead sentence
  * already says (`oldNotRemoved`, `oldUnconfirmed`) are left out of the second half so no fact is said twice.
  */
 export function chartGoneSentences(w: UpdateWreckage | undefined, stopped: boolean): string[] {
   const { oldNotRemoved: _said, oldUnconfirmed: _alsoSaid, ...stays } = updateLeftOf(w);
-  return [chartGoneSentence(w, stopped), ...shapesLeftSentences(stays)];
+  return [
+    chartGoneSentence(w, stopped),
+    ...shapesLeftSentences(stays),
+    ...(w?.hostTimedOut ? [hostStalledHelp()] : []),
+  ];
 }
 
 /**
@@ -293,7 +338,10 @@ export function chartGoneSentences(w: UpdateWreckage | undefined, stopped: boole
  * (the redraw failed before it reached its delete) counts as empty, as it always did. A chart counted as empty that left
  * shapes of its old chart on the slide (`leftBehind`, `leftBehindUnknown`) says them, summed, after the "empty" sentence.
  */
-export function failedChartsSentences(failed: (UpdateWreckage | undefined)[]): string[] {
+export function failedChartsSentences(all: (UpdateWreckage | undefined)[]): string[] {
+  // Charts whose redraw failed because PowerPoint stopped answering are said apart, with no promise of Undo (`timedOutChartsSentences`).
+  const failed = all.filter((w) => !w?.hostTimedOut);
+  const stalled = all.filter((w): w is UpdateWreckage => !!w?.hostTimedOut);
   const kept = failed.filter((w) => w?.oldNoneRemoved).length;
   const part = failed.filter((w) => w?.oldNotRemoved && !w.oldNoneRemoved && !w.oldUnconfirmed);
   // Named by a listing not proven whole: at least that many stay, and of the rest nothing is known.
@@ -337,7 +385,38 @@ export function failedChartsSentences(failed: (UpdateWreckage | undefined)[]): s
         { n: part.length, shapes: part.reduce((sum, w) => sum + (w?.oldNotRemoved ?? 0), 0) },
       ),
     );
-  return said;
+  return [...said, ...timedOutChartsSentences(stalled)];
+}
+
+/**
+ * What a deck-wide run says of the charts whose redraw failed because PowerPoint stopped answering: the old chart's shapes were read
+ * off a listing taken after the silence, so a chart is "removed" only when that listing was whole and did not name it. Undo is not
+ * promised for any of them, and what helps is said once at the end.
+ */
+function timedOutChartsSentences(stalled: UpdateWreckage[]): string[] {
+  if (!stalled.length) return [];
+  const said: string[] = [];
+  const gone = stalled.filter((w) => !w.oldNoneRemoved && !w.oldNotRemoved && !w.oldUnconfirmed);
+  const kept = stalled.filter((w) => w.oldNoneRemoved);
+  const unsure = stalled.length - gone.length - kept.length;
+  if (gone.length) said.push(t("{n} chart(s) were removed and not redrawn.", { n: gone.length }));
+  const left = shapesLeftIn(gone);
+  if (left) said.push(left);
+  if (kept.length)
+    said.push(
+      t(
+        "{n} chart(s) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+        { n: kept.length },
+      ),
+    );
+  if (unsure)
+    said.push(
+      t(
+        "{n} chart(s) were not redrawn, and some or all of each old chart may still be on the slide — check the slides.",
+        { n: unsure },
+      ),
+    );
+  return [...said, hostStalledHelp()];
 }
 
 /**

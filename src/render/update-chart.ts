@@ -22,7 +22,7 @@ import {
   slidesWithALostChart,
   wreck,
 } from "./run-state";
-import { boundedSync } from "./host-deadline";
+import { boundedSync, isTimeout } from "./host-deadline";
 import { slideIdsListed } from "./slide-listed";
 import { CHART_DRAW_TAG, CHART_TAG } from "./chart-tags";
 import { readSceneTags, SCENE_FIRST_BATCH, sceneKeyOf } from "./scene-tags";
@@ -1435,14 +1435,16 @@ async function redrawChart(
     // undefined every time — so it could not sweep, and left a half-drawn
     // chart on each stalled slide while reporting them empty. The
     // single-chart path never noticed because it only ever has failure #1.
-    const found = deleted ? await identifyDrawDebris(it.target.slideId, before, drawn) : undefined;
-    const whole =
-      deleted &&
-      listingIsProvenWhole(verify, verifyCount, zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId));
-    // The old chart's shapes the host did not take off: the delete's sync has answered the listing queued behind it.
-    // Named ids stayed whether or not the listing is whole; the rest is unconfirmed unless the whole listing says they went.
-    const still = deleted ? countListedIds(verify, deletedNow) : undefined;
-    const unconfirmed = deleted && (still === undefined || (!whole && still < deletedNow.length));
+    // A silence is read again (see `judgeOldChartAfterFailure`), against the same anchor check as the listing behind the delete.
+    const anchorSeen = zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId);
+    const found = deleted
+      ? await identifyDrawDebris(it.target.slideId, before, drawn, isTimeout(err) && anchorSeen !== false)
+      : undefined;
+    const { still, unconfirmed, timedOut } = judgeOldChartAfterFailure(err, deleted, deletedNow, found, {
+      verify,
+      verifyCount,
+      anchorSeen,
+    });
     const stays = deleted
       ? (oldShapesThatStay(chart, deletedNow) ?? (unconfirmed ? LEFT_BEHIND_UNKNOWN : undefined))
       : undefined;
@@ -1457,12 +1459,50 @@ async function redrawChart(
       stays,
       { still: still ?? 0, of: deletedNow.length },
       unconfirmed,
+      timedOut,
     );
     trace("draw", "chart update failed mid-batch", { index: i, error: errorText(err) });
     onFailed?.(it, failure);
     return failure;
   }
   return undefined;
+}
+
+/**
+ * What a redraw that failed AFTER its delete can say of the old chart's shapes: how many the slide still holds (`still`, or
+ * `undefined` when nothing answered) and whether that is not confirmed (`unconfirmed`: the listing cannot vouch that the rest went).
+ *
+ * Read off the listing queued behind the delete (`verify`), the one the delete's own sync answered. EXCEPT when the failure was the
+ * host not answering (`isTimeout`, `timedOut`): a host that stops answering can lose changes it had already acknowledged (real
+ * PowerPoint for the web, 2026-12-22: the delete's sync answered and the listing behind it was whole and did not name the chart; the draw
+ * then got no answer, PowerPoint crashed, and the saved file still had the chart under its original id). What was read before the
+ * silence is stale after it, so the slide read AFTER the failure (`found.fresh`, whose count rides its own sync) decides instead: it
+ * names the old ids that are still there, proves their absence only when it is whole, and one that did not answer proves nothing.
+ */
+function judgeOldChartAfterFailure(
+  err: unknown,
+  deleted: boolean,
+  deletedNow: string[],
+  found: { fresh?: { ids: Set<string>; whole: boolean } } | undefined,
+  behindDelete: {
+    verify: PowerPoint.ShapeCollection | undefined;
+    verifyCount: { value: number } | undefined;
+    anchorSeen: boolean | undefined;
+  },
+): { still: number | undefined; unconfirmed: boolean; timedOut: boolean } {
+  const timedOut = deleted && isTimeout(err);
+  const { verify, verifyCount, anchorSeen } = behindDelete;
+  const fresh = found?.fresh;
+  const whole =
+    deleted &&
+    (timedOut ? !!fresh?.whole && anchorSeen !== false : listingIsProvenWhole(verify, verifyCount, anchorSeen));
+  const still = !deleted
+    ? undefined
+    : timedOut
+      ? fresh && deletedNow.filter((id) => fresh.ids.has(id)).length
+      : countListedIds(verify, deletedNow);
+  // Named ids stayed whether or not the listing is whole; the rest is unconfirmed unless the whole listing says they went.
+  return { still, unconfirmed: deleted && (still === undefined || (!whole && still < deletedNow.length)), timedOut };
 }
 
 /**

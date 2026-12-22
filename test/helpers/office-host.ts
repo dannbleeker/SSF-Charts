@@ -712,6 +712,19 @@ export const faults = {
    */
   stallNextDrawBatch: false,
   /**
+   * THE HOST THAT CRASHES IN A DRAW AND FORGETS WHAT IT ACKNOWLEDGED (real PowerPoint for the web, 2026-12-22, twice in two tries:
+   * "Sorry, we ran into a problem"). The syncs before the next draw batch answer as usual, deletes included; the draw batch never
+   * answers, its shapes never land, and every delete acknowledged since the fault was armed is undone: the slide shows the state
+   * from before them, with the ORIGINAL ids. Arm it before the action starts (the first sync after arming is the baseline).
+   *
+   * - `"stale"`: later syncs answer, from the restored slide. The re-read after the failure sees the old chart whole.
+   * - `"kept"`: the control: the draw never answers but the acknowledged deletes stand (a silence that cost nothing already acknowledged).
+   * - `"silent"`: no later sync answers either (the page is dead): the re-read after the failure cannot answer.
+   *
+   * Pair it with a short `_setBatchTimeoutForTest`, as for every stall, so the draw gives up and the test does not wait 45 s.
+   */
+  hostCrashesInDraw: false as false | "stale" | "silent" | "kept",
+  /**
    * Tag loads the host takes and never answers — the next N `load()`s on a tag
    * proxy leave it unreadable after their sync.
    *
@@ -3031,6 +3044,10 @@ const stallSyncDelayMs = 40;
  */
 let pictureLanded = false;
 
+/** `faults.hostCrashesInDraw`: the shapes already deleted when it was armed, and whether the page has died. */
+let deletedAtArming: Set<FakeShape> | null = null;
+let hostIsDead = false;
+
 /** Whether a shape selection is standing — see `faults.stallDrawAfterSelect`. */
 let selectionStanding = false;
 
@@ -3795,6 +3812,10 @@ export function installHost(
       if (inClosingAutoSync) return passThroughValue;
       trips.syncs++;
       syncsInContext++;
+      // See `faults.hostCrashesInDraw`: a dead page answers nothing, and the first sync after arming is the baseline of what it keeps.
+      if (hostIsDead) await new Promise(() => {});
+      if (faults.hostCrashesInDraw && !deletedAtArming)
+        deletedAtArming = new Set(slides.flatMap((sl) => sl.created.filter((sh: FakeShape) => sh.deleted)));
       // Charged BEFORE anything else this sync does, and unconditionally, so
       // the cost lands on every sync including the ones that go on to fail.
       // A host that only slows down when it succeeds is not a host anyone has
@@ -3954,6 +3975,21 @@ export function installHost(
       // See `faults.stallNextDrawBatch`. Decided HERE and not at the top of the
       // sync, because what makes a sync a draw batch is that shapes are queued on
       // it, and by this line nothing above has taken them.
+      if (faults.hostCrashesInDraw && slides.some((s) => s.pending.length > 0)) {
+        const mode = faults.hostCrashesInDraw;
+        faults.hostCrashesInDraw = false;
+        // Every delete acknowledged since arming is lost, group members with it.
+        for (const sl of slides)
+          for (const sh of sl.created as FakeShape[]) {
+            if (mode === "kept" || !sh.deleted || deletedAtArming?.has(sh)) continue;
+            sh.deleted = false;
+            for (const child of (sh.grouped ?? []) as { deleted: boolean }[]) child.deleted = false;
+          }
+        deletedAtArming = null;
+        discard();
+        if (mode === "silent") hostIsDead = true;
+        await new Promise(() => {});
+      }
       const stallDraw = faults.stallNextDrawBatch && slides.some((s) => s.pending.length > 0);
       if (stallDraw) faults.stallNextDrawBatch = false;
       if (stallSyncOn.has(trips.syncs) || stallDraw) {
@@ -4051,6 +4087,9 @@ export function installHost(
   faults.slideIdNeverReadable = false;
   faults.stallDrawAfterSelect = false;
   faults.stallNextDrawBatch = false;
+  faults.hostCrashesInDraw = false;
+  hostIsDead = false;
+  deletedAtArming = null;
   selectionStanding = false;
   pictureLanded = false;
   faults.selectedSlideIdAs = null;

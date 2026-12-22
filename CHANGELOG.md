@@ -15,6 +15,13 @@ before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **A stall after the delete no longer reads as "removed".** On the real PowerPoint for the web (2026-12-22, twice in two tries) the delete of an
+  Explode answered, the listing behind it was whole and did not name the picture, and the draw then got no answer for 45 s; PowerPoint crashed, the
+  pane said "The chart was removed and not redrawn. Undo restores it", and the saved file still had the picture. A host that stops answering can
+  lose changes it had already acknowledged, so after a timeout the redraw reads the slide again and decides from that read (named ids still there,
+  whole and none named: removed, not answering or not whole: not confirmed). The note no longer promises Undo, no longer says "up to N shapes
+  remain" when the fresh whole listing shows none, and ends with what helps: refresh the page, then check the slide. Same for Update, Explode,
+  Same Scale, a Stop that follows one, and Insert's failed draw.
 - **Insert says the picture rectangle PowerPoint refused and would not delete.** Update and Explode already said it; Insert (and Insert batch,
   and an Insert that got no id) printed a green "Done." over a stray rectangle. Both layers now read the whole `UpdateLeft` record instead of
   a hand-picked list, so the next field added there cannot be dropped again.

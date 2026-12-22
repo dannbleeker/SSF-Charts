@@ -39,6 +39,13 @@ export interface DrawDebris {
    * out: the draw's own shapes that came back without an id, when the slide's listing is no help.
    */
   unidentified: number;
+  /**
+   * The slide's listing as it was read AFTER the failure (the one that sorted the new shapes from the old), when it answered:
+   * every id on it, and whether the slide's shape count, read in the same sync, agrees it is the whole slide. What a listing
+   * taken BEFORE the failure said is stale once the host has stopped answering; this one is fresh. Absent when the read did
+   * not answer (a host that has stopped answering, or one that refused it).
+   */
+  fresh?: { ids: Set<string>; whole: boolean };
 }
 
 /** A shape's box as the draw handed it to the host. */
@@ -381,6 +388,12 @@ interface ListedShape extends Partial<Box> {
   type?: string;
 }
 
+/** What `shapesAddedSince` read: the shapes new since the baseline, and the whole listing they were sorted from. */
+interface AddedSince {
+  added: ListedShape[];
+  fresh: { ids: Set<string>; whole: boolean };
+}
+
 /**
  * The shapes on the slide now whose ids are not in `before`, with the name, type and box the listing
  * gives them, read in a context of its own; undefined when the ids are unreadable.
@@ -388,12 +401,14 @@ interface ListedShape extends Partial<Box> {
  * ONE sync, and no null check first: a slide the host cannot resolve rejects the listing, which is
  * the same answer (nothing could be read) and costs a round-trip less on a path that is already a failure.
  */
-async function shapesAddedSince(slideId: string, before: Set<string>): Promise<ListedShape[] | undefined> {
+async function shapesAddedSince(slideId: string, before: Set<string>): Promise<AddedSince | undefined> {
   try {
     return await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
       const shapes = slide.shapes;
       shapes.load("items/id,items/name,items/type,items/left,items/top,items/width,items/height");
+      // The slide's count rides this sync (none is added): it is what says the listing is the whole slide.
+      const count = queueSlideShapeCount(() => slide);
       await boundedSync(context, "listing the slide's shapes after the failed draw");
       const items = loadedItems(shapes);
       const listed = items?.map((s) => ({
@@ -406,7 +421,12 @@ async function shapesAddedSince(slideId: string, before: Set<string>): Promise<L
         height: loadedValue(() => s.height),
       }));
       if (!listed || listed.some((l) => typeof l.id !== "string" || !l.id)) return undefined;
-      return (listed as ListedShape[]).filter((l) => !before.has(l.id));
+      const all = listed as ListedShape[];
+      const total = shapeCountOf(count);
+      return {
+        added: all.filter((l) => !before.has(l.id)),
+        fresh: { ids: new Set(all.map((l) => l.id)), whole: total !== undefined && total === all.length },
+      };
     });
   } catch {
     return undefined;
@@ -478,12 +498,20 @@ export async function identifyDrawDebris(
   slideId: string | undefined,
   before: Set<string> | undefined,
   drawn: PowerPoint.Shape[],
+  /**
+   * The draw failed by the host not answering, and the caller trusts a listing read AFTER the silence over what the draw's batches were told
+   * before it (a host that stops answering can lose what it acknowledged): a fresh listing proven whole then clears the shapes of
+   * committed batches whose ids never came back, instead of leaving them "up to N". Not otherwise: a listing the host has hollowed
+   * out that agrees with its own empty count is no evidence against a batch that answered.
+   */
+  trustFreshListing = false,
 ): Promise<DrawDebris> {
   const readable = drawn
     .map((s) => loadedValue(() => s.id))
     .filter((id): id is string => typeof id === "string" && !!id);
   const named = new Set(readable);
-  const added = slideId && before ? await shapesAddedSince(slideId, before) : undefined;
+  const read = slideId && before ? await shapesAddedSince(slideId, before) : undefined;
+  const added = read?.added;
   if (added) {
     const queued = drawn
       .filter((s) => resolvedShapes.has(s) && !named.has(loadedValue(() => s.id) as string))
@@ -507,8 +535,11 @@ export async function identifyDrawDebris(
     const committed = drawn.filter(
       (s) => resolvedShapes.has(s) && !named.has(loadedValue(() => s.id) as string),
     ).length;
-    const unseen = Math.max(0, committed - (proven.length + unproven));
-    return { ids: [...new Set([...readable, ...proven])], unidentified: unproven + unseen };
+    // After a silence only (`trustFreshListing`): a listing proven whole (its count agrees, read in the same sync) is evidence about a shape
+    // that is NOT on it too: a committed shape whose id never came back and that the whole slide does not list is not there, whatever
+    // its batch was told. Nothing is "up to" then. (A short baseline can only make an old shape look new, never hide a new one.)
+    const unseen = trustFreshListing && read.fresh.whole ? 0 : Math.max(0, committed - (proven.length + unproven));
+    return { ids: [...new Set([...readable, ...proven])], unidentified: unproven + unseen, fresh: read.fresh };
   }
   trace("insert", "could not tell from the slide which shapes a failed draw added", {
     queued: drawn.length,

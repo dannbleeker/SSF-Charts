@@ -350,6 +350,19 @@ export const EN = {
     "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
   "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":
     "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.",
+  "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.":
+    "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.",
+  "Stopped.": "Stopped.",
+  "The chart was not redrawn. At least {n} shape(s) of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide.":
+    "The chart was not redrawn. At least {n} shape(s) of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide.",
+  "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand.":
+    "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand.",
+  "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide.":
+    "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide.",
+  "The chart was removed and not redrawn.": "The chart was removed and not redrawn.",
+  "{n} chart(s) were removed and not redrawn.": "{n} chart(s) were removed and not redrawn.",
+  "{n} chart(s) were not redrawn, and some or all of each old chart may still be on the slide — check the slides.":
+    "{n} chart(s) were not redrawn, and some or all of each old chart may still be on the slide — check the slides.",
   "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":
     "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.",
   "Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":

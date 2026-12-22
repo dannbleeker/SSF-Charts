@@ -31,6 +31,7 @@ import { isStopped } from "./run-stop";
 import { afterSettle, deleteShapesById } from "./update-chart";
 import { assertDrawable } from "./scene-limit";
 import { identifyDrawDebris, pictureLeftover, slideShapeIds } from "./draw-debris";
+import { HOST_STALLED_HELP, isTimeout } from "./host-deadline";
 import { listingWasWhole } from "./listing-whole";
 import { keepPartsListed } from "./parts-list-kept";
 import { pushAll } from "../core/agg";
@@ -337,6 +338,8 @@ async function insertSceneIntoSlideInner(
       // what was drawn, as the pane says) or the slide itself is gone (nothing left to sweep).
       if (!isStopped(err) && reading !== "gone") {
         await sweepFailedDraw(err, loadedValue(() => slide.id) ?? opts.slideId, drawn, before);
+        // Silence is not a clean failure: the host may have lost, or may yet apply, what it acknowledged. Said last.
+        if (isTimeout(err)) appendToError(err, HOST_STALLED_HELP);
       }
       throw err;
     }
