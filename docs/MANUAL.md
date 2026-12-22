@@ -726,7 +726,12 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   touch for a histogram look; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
 - **Same scale** (deck-wide or selection) re-renders charts on a common axis.
-  The shared maximum is the largest in the set. The shared minimum is automatic (zero for
+  The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set, so a
+  score chart pinned at 100 stays at 100 beside a chart whose data reach only 80; when a maximum you set
+  is what decided the axis, the note names that chart and says to clear its **Axis scale** max to let the
+  axis follow the data. A maximum that Same scale itself wrote is remembered as its own and follows the data
+  on the next run. A maximum written by an older build carries no such mark and is kept as yours, so clear
+  the **Axis scale** max on those charts once. The shared minimum is automatic (zero for
   columns) unless it goes below zero, or a chart in the set has an **Axis scale** minimum of
   its own that is the lowest bound: then every chart gets that minimum, so a truncated axis
   you set on purpose survives. When another chart in the set reaches lower than a minimum

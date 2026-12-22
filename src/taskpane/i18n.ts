@@ -236,6 +236,8 @@ export const EN = {
     "That is valid JSON, but not a chart this pane can open: {error}",
   "Host answered late — {message}": "Host answered late — {message}",
   "Same scale applied to {n} charts (max {max}).": "Same scale applied to {n} charts (max {max}).",
+  "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.":
+    "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.",
   "{n} chart(s) were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.":
     "{n} chart(s) were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
   "{n} chart(s) were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.":

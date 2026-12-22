@@ -458,7 +458,7 @@ describe("the pane follows its own chart through a Same Scale that reached only 
     expect(
       chartsOn(deck.slides[0]).find((c) => c.cfg.title === "A edited")?.cfg.scale,
       "the edit silently undid Same Scale on the chart",
-    ).toEqual({ max: 30 });
+    ).toEqual({ max: 30, autoMax: 30 });
   });
 
   it("leaves the pane on a chart a Stop kept Same Scale from reaching, and gives it no scale it never got", async () => {

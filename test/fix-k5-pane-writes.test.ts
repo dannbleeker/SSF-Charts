@@ -497,8 +497,8 @@ describe("Same scale (deck) leaves out a chart whose config cannot be built and 
     expect(noteText()).toMatch(/Same scale applied to 2 charts \(max 30\)/);
     expect(noteText(), "the skipped chart was not named").toMatch(/Skipped 1 it could not read — kind "agenda"\./);
     expect($("host-note").className, "work that did not happen was reported in green").toContain("status-err");
-    expect(chartsOn(deck.slides[0])[0].cfg.scale, "A was not rescaled").toEqual({ max: 30 });
-    expect(chartsOn(deck.slides[1])[0].cfg.scale).toEqual({ max: 30 });
+    expect(chartsOn(deck.slides[0])[0].cfg.scale, "A was not rescaled").toEqual({ max: 30, autoMax: 30 });
+    expect(chartsOn(deck.slides[1])[0].cfg.scale).toEqual({ max: 30, autoMax: 30 });
   });
 
   it("skips a tag that is not JSON and one that is null, naming them as unreadable", async () => {
