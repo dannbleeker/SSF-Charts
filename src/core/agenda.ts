@@ -7,6 +7,15 @@ import { DEFAULT_STYLE } from "./style";
 /** Standard 16:9 slide in points. */
 export const SLIDE = { width: 960, height: 540 };
 
+/**
+ * The most chapters an agenda holds. The list is one slide-high column: each row is
+ * `0.62 * 540 / n` points tall and its font 0.42 of that, so at 16 rows the font is 8.79pt (about 9pt),
+ * the floor the layout shrinks long titles to (20 rows is 7pt, 50 under 3pt). It is also the bound
+ * on cost: the pane builds one scene per chapter, each of n rows, so an unbounded list was n^2 nodes
+ * (2000 chapters 8M nodes, 5000 a heap out-of-memory). Chapters past the cap are not drawn.
+ */
+export const AGENDA_MAX_CHAPTERS = 16;
+
 export interface AgendaOptions {
   title?: string;
   /** Chapter to highlight (the slide's position in the deck); -1 = none (overview slide). */
@@ -25,7 +34,9 @@ export function buildAgendaScene(chapters: string[], opts: AgendaOptions = {}): 
   // Exported from `src/index.ts`, so the caller may be anyone — and an agenda
   // with no chapters is an ordinary thing to ask for, not a crash. Same rule
   // and same reason as `buildProcessFlow`.
-  const list: string[] = Array.isArray(chapters) ? chapters.map((c) => String(c ?? "")) : [];
+  const list: string[] = Array.isArray(chapters)
+    ? chapters.slice(0, AGENDA_MAX_CHAPTERS).map((c) => String(c ?? ""))
+    : [];
   // The same clamp `buildChart` puts on a chart's dimensions, for the same
   // reason and from the same place — that function's own comment says one rule
   // in one place, and this was a third place without it. `??` catches only null

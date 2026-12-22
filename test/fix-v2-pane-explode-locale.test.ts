@@ -31,6 +31,18 @@ const hold = vi.hoisted(() => ({
   updateAnswer: undefined as undefined | (() => unknown),
   /** Every `updateChartInSlide` call, in the order the pane made it. */
   updates: [] as { target: EditTargetLike; tagData?: string; picture: boolean }[],
+  /**
+   * When set, the NEXT `loadChartFromSelection` made without a budget (Explode's,
+   * or Edit selected chart's) takes the real answer at once and then waits on
+   * this before handing it back. Later calls pass straight through.
+   */
+  selectionGate: null as null | Promise<void>,
+  /** Set once the gated read has taken its answer. */
+  selectionHeld: false,
+  /** The same for the NEXT read made WITH a budget: the selection banner's. */
+  bannerGate: null as null | Promise<void>,
+  /** Set once the gated banner read has taken its answer. */
+  bannerHeld: false,
 }));
 
 vi.mock("../src/render/powerpoint", async (importOriginal) => {
@@ -46,6 +58,24 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
       if (hold.updateGate) await hold.updateGate;
       if (hold.updateAnswer) return hold.updateAnswer();
       return (real.updateChartInSlide as (...a: unknown[]) => unknown)(scene, target, opts);
+    },
+    loadChartFromSelection: async (...args: unknown[]) => {
+      const answer = await (real.loadChartFromSelection as (...a: unknown[]) => Promise<unknown>)(...args);
+      // Not the selection banner's read, which passes its own budget and runs
+      // whenever the selection moves: only a read made with none (Explode, Edit).
+      const held = args[0] === undefined ? hold.selectionGate : null;
+      if (held) {
+        hold.selectionGate = null;
+        hold.selectionHeld = true;
+        await held;
+      }
+      const bannerHeld = args[0] !== undefined ? hold.bannerGate : null;
+      if (bannerHeld) {
+        hold.bannerGate = null;
+        hold.bannerHeld = true;
+        await bannerHeld;
+      }
+      return answer;
     },
   };
 });
@@ -218,6 +248,10 @@ const importConfig = (cfg: Partial<ChartConfig>) => {
 };
 
 beforeEach(() => {
+  hold.selectionGate = null;
+  hold.selectionHeld = false;
+  hold.bannerGate = null;
+  hold.bannerHeld = false;
   hold.updateGate = null;
   hold.updateAnswer = undefined;
   hold.updates.length = 0;
@@ -365,6 +399,22 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     );
   });
 
+  it("does not promise Auto-update will apply an edit typed before the box was ticked", async () => {
+    // Ticking Auto-update arms nothing (`ticking on its own shouldn't push anything
+    // until the next edit`), so an edit typed with the box clear is still waiting
+    // for the Update button. The note was chosen by the box alone and said
+    // Auto-update was applying it, and nothing ever did.
+    const { deck, finish } = await explodeHeld();
+    typeTitle("typed before ticking");
+    await tickAutoUpdate();
+    await finish();
+    await sleep(1400);
+    expect(hold.updates, "set-up: ticking the box pushed the edit after all").toHaveLength(1);
+    expect(chartsOn(deck.slides[0])[0].cfg.title).toBe("A");
+    expect(noteText(), "promised an Auto-update that was never armed").not.toMatch(/being applied by Auto-update/);
+    expect(noteText()).toMatch(/has not been applied yet/);
+  });
+
   it("claims no edit when the pane only picked the exploded chart up while Explode ran", async () => {
     // The pane held B when Explode of A began; the person pressed Edit selected chart on
     // A mid-run. The pane then differs from how it STARTED (it held B), and nothing was
@@ -387,6 +437,38 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     await loadSelected("A");
     hold.updateGate = null;
     slow.open();
+    await idle("Explode to finish");
+    expect(titleBox()).toBe("A");
+    expect(noteText(), "claimed an edit nobody made").toBe(
+      "Exploded to native shapes — edits now update them in place.",
+    );
+  });
+
+  it("claims no edit when the pane picked the chart up while Explode was still reading the selection", async () => {
+    // The same mistake one await earlier. Whether the pane held the chart was
+    // decided AFTER Explode's own selection read, so an Edit selected chart that
+    // landed during that read counted as holding it from the start, the closing
+    // step compared the pane against how it was (holding B), and the note said
+    // an edit was waiting.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    userSelects(deck, "s1", deck.ids[0]);
+    const slow = gate();
+    hold.selectionGate = slow.wait;
+    $("explode").click();
+    await until("Explode's selection read to take its answer", () => hold.selectionHeld);
+    await loadSelected("A");
+    slow.open();
+    // The load's own note makes the pane look idle for a moment; wait for the write.
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
     await idle("Explode to finish");
     expect(titleBox()).toBe("A");
     expect(noteText(), "claimed an edit nobody made").toBe(
@@ -458,6 +540,172 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     expect(noteText()).toBe("Exploded to native shapes — edits now update them in place.");
   });
 
+  /**
+   * A pane the person changed WHILE Explode ran is theirs. The two tests above hand
+   * the exploded chart to a pane that held another chart, or none, when Explode was
+   * pressed, and nothing changed it meanwhile. A pane the person moved on to another
+   * chart mid-run, or started a new chart in, was replaced the same way: the edit
+   * typed into it was thrown away and the Auto-update push it armed was cancelled.
+   */
+  it("leaves a pane the person moved on to another chart while Explode ran", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", deck.ids[0]);
+    await loadSelected("A");
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    $("explode").click();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    await tickAutoUpdate();
+    typeTitle("B edited");
+    hold.updateGate = null;
+    slow.open();
+    await idle("Explode to finish");
+    expect(titleBox(), "Explode took the pane back from the chart being edited").toBe("B edited");
+    expect(noteText()).toBe("Exploded to native shapes.");
+    await until("the edit to B to go out", () => hold.updates.length === 2, 4000);
+    await idle("the auto-update to finish");
+    expect(hold.updates[1].target.slideId).toBe("s2");
+    expect(chartsOn(deck.slides[1])[0].cfg.title).toBe("B edited");
+  });
+
+  it("leaves a pane edited after Explode was pressed, while Explode waited for its turn", async () => {
+    // Explode takes a write turn, so it can wait behind an Update. The pane it
+    // may replace is the one it was pressed over: comparing against the pane as
+    // it was when its turn BEGAN counted an edit typed in the wait as
+    // "unchanged", and handed the pane the exploded chart over it.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    typeTitle("B1");
+    $("insert").click();
+    await until("the Update of B1 to reach the renderer", () => hold.updates.length === 1);
+    userSelects(deck, "s1", deck.ids[0]);
+    $("explode").click(); // waits behind the Update
+    typeTitle("B2");
+    hold.updateGate = null;
+    slow.open();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 2, 4000);
+    await idle("Explode to finish");
+    expect(titleBox(), "Explode replaced an edit typed after it was pressed").toBe("B2");
+  });
+
+  it("does not call a chart picked up while Explode ran, and then edited, up to date", async () => {
+    // A pane that did not hold the chart when Explode began was taken to be
+    // unable to differ from it, so the plain "edits now update them in place"
+    // note was posted over a title typed after Edit selected chart picked the
+    // chart up mid-run, which the slide did not have.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    userSelects(deck, "s1", deck.ids[0]);
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    $("explode").click();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
+    await loadSelected("A");
+    typeTitle("A edited after pick-up");
+    hold.updateGate = null;
+    slow.open();
+    await idle("Explode to finish");
+    expect(titleBox()).toBe("A edited after pick-up");
+    expect(chartsOn(deck.slides[0])[0].cfg.title, "set-up: the slide has the pre-edit chart").toBe("A");
+    expect(noteText(), "the note does not say the pane's edit is not on the slide").toMatch(/not been applied/);
+  });
+
+  it("calls a chart picked up while Explode ran, and left alone, up to date", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    userSelects(deck, "s1", deck.ids[0]);
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    $("explode").click();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
+    await loadSelected("A");
+    hold.updateGate = null;
+    slow.open();
+    await idle("Explode to finish");
+    expect(noteText()).not.toMatch(/not been applied/);
+  });
+
+  it("leaves a pane whose picture/shapes choice changed while Explode ran", async () => {
+    // The fingerprint leaves `render` out (Explode sets it itself on the chart
+    // it explodes), so ticking "Insert as picture" for the pane's OWN chart
+    // meanwhile looked like no change, and the hand-over replaced it.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    userSelects(deck, "s1", deck.ids[0]);
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    $("explode").click();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
+    $("render-image").click();
+    hold.updateGate = null;
+    slow.open();
+    await idle("Explode to finish");
+    expect(titleBox(), "Explode replaced the pane's own chart").toBe("B");
+    expect(($("render-image") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("leaves a new chart the person started in an empty pane while Explode ran", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]), picture: true }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", deck.ids[0]);
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    $("explode").click();
+    await until("Explode's update to reach the renderer", () => hold.updates.length === 1);
+    typeTitle("my new chart");
+    hold.updateGate = null;
+    slow.open();
+    await idle("Explode to finish");
+    expect(titleBox(), "Explode replaced the chart being started").toBe("my new chart");
+    expect($("insert").textContent).toBe("Insert into slide");
+    expect(noteText()).toBe("Exploded to native shapes.");
+    // The exploded chart is still selected and not the pane's: the banner offers it.
+    await until("the banner to offer the exploded chart", () => $("selection-banner").style.display === "", 3000);
+  });
+
   it("does not take a chart on another slide with the pane's shape id for the chart the pane holds", async () => {
     // Shape ids are per slide on a real host (round 497's deck holds "26" as a
     // PowerChart on five slides); the fake numbers them deck-wide, so make it so.
@@ -484,6 +732,68 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     await idle("Update to finish");
     expect(hold.updates[1].target.slideId).toBe("s2");
   });
+});
+
+/**
+ * An Explode that stops after the picture is gone.
+ *
+ * Explode is the one write that called `updateChartInSlide` bare. The update
+ * deletes the picture and commits that before it draws, so a stall or a Stop
+ * after that point carries wreckage: the shapes the committed batches drew. The
+ * Update path sweeps them and lets go of the dead target; Same Scale does too.
+ * Explode did neither, so the half-drawn shapes stayed on the slide, untagged
+ * (nothing could find them again), the note said the chart was "removed", and
+ * the button kept offering to Update a picture that no longer existed.
+ */
+describe("Explode that stops after the picture is gone", () => {
+  const big = (title: string) =>
+    cfgOf(
+      title,
+      Array.from({ length: 30 }, (_, i) => (i % 7) + 1),
+    );
+  const live = (s: FakeSlide) => s.created.filter((x) => !x.deleted);
+
+  async function stoppedExplode(when: "after-first-batch" | "after-delete-before-draw") {
+    const deck = await deckWith([{ slide: "s1", cfg: big("A"), picture: true }], ["s1", "s2"]);
+    const [s1] = deck.slides;
+    const picture = s1.created.find((s) => s.id === deck.ids[0])!;
+    await bootPane();
+    userSelects(deck, "s1", deck.ids[0]);
+    await loadSelected("A");
+
+    const ctx = deck.ctx as unknown as { sync: (...a: unknown[]) => Promise<unknown> };
+    const origSync = ctx.sync.bind(ctx);
+    let pressedWith: number | null = null;
+    ctx.sync = async (...args: unknown[]) => {
+      const r = await origSync(...args);
+      if (pressedWith === null && picture.deleted) {
+        const n = live(s1).length;
+        if (when === "after-first-batch" ? n > 0 : n === 0) {
+          pressedWith = n;
+          ($("status-stop") as HTMLButtonElement).click();
+        }
+      }
+      return r;
+    };
+    $("explode").click();
+    await idle("the stopped Explode to settle");
+    ctx.sync = origSync;
+    expect(pressedWith, "set-up: Stop was never pressed mid-explode").not.toBeNull();
+    return { s1, picture };
+  }
+
+  for (const when of ["after-first-batch", "after-delete-before-draw"] as const) {
+    it(`clears what it drew and lets go of the picture's dead target (${when})`, async () => {
+      const { s1, picture } = await stoppedExplode(when);
+      expect(picture.deleted, "set-up: the picture should have been replaced").toBe(true);
+      expect(live(s1).length, "the stopped Explode left its half-drawn shapes on the slide").toBe(0);
+      expect(noteText()).toMatch(/removed/i);
+      expect(noteText(), "did not say how to get it back").toMatch(/Ctrl\+Z/);
+      expect($("insert").textContent, "the pane still points an Update at the deleted picture").toBe(
+        "Insert into slide",
+      );
+    });
+  }
 });
 
 /* -------------------------------------------------------------------------- */
@@ -597,5 +907,41 @@ describe("V2c: an i18n string nothing reads", () => {
     expect(Object.keys(EN)).toContain(
       "Exploded to native shapes — the edit you made while it ran has not been applied yet. Press Update chart to apply it.",
     );
+  });
+});
+
+/**
+ * The selection banner honours the LAST selection, also one made while its own
+ * read was out.
+ *
+ * `refreshSelectionBanner` returned at once while a read was in flight and kept
+ * nothing, and only a change made while the pane was busy writing was ever caught
+ * up on. A click on another chart during a slow banner read was dropped, and the
+ * read's answer, about the chart clicked before, decided the banner.
+ */
+describe("a selection change during the banner's own read", () => {
+  it("is read again once that read is done, so the banner offers the chart now selected", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [4, 5, 6]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", deck.ids[0]);
+    await loadSelected("A");
+    const banner = () => $("selection-banner").style.display;
+    await until("the banner to settle on the loaded chart", () => banner() === "none");
+    // A again: this read answers A and is held.
+    const slow = gate();
+    hold.bannerGate = slow.wait;
+    userSelects(deck, "s1", deck.ids[0]);
+    await until("the banner's read to take its answer", () => hold.bannerHeld);
+    // Then B, while that read is still out.
+    userSelects(deck, "s2", deck.ids[1]);
+    slow.open();
+    await sleep(1500);
+    expect(banner(), "the banner went by the chart selected before, not the one selected now").toBe("");
   });
 });

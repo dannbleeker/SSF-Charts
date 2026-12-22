@@ -57,7 +57,7 @@
            sections would be seven oranges in a glance and none of them a
            signal. Decorative only, so it is hidden from assistive tech. -->
       <span class="tick" aria-hidden="true"></span>
-      <div id="selection-banner" class="banner" style="display: none">
+      <div id="selection-banner" class="banner" role="status" style="display: none">
         An SSF chart is selected on the slide.
         <button id="selection-banner-load">Edit it</button>
       </div>
@@ -88,7 +88,9 @@
               />
             </div>
             <div id="gallery"></div>
-            <p class="no-type-result" id="type-noresult" style="display: none">No chart type matches that search.</p>
+            <p class="no-type-result" id="type-noresult" role="status" style="display: none">
+              No chart type matches that search.
+            </p>
             <div class="element-row" style="margin-top: 8px">
               <select id="template-list" aria-label="Saved templates"></select>
               <button id="template-save">Save as template</button>
@@ -390,14 +392,14 @@
           <div class="run-group">
             <h3 class="run-label">Self-test</h3>
             <p class="hint">
-              The twelve things the demo deck does not cover. A full round takes minutes and leaves its slides behind;
-              one scenario is seconds.
+              The host checks the demo deck does not cover. A full round takes minutes and leaves its slides behind; one
+              scenario is seconds.
             </p>
             <div class="actions">
               <button
                 id="demo-selftest"
                 disabled
-                title="Run the twelve things the demo deck does not cover: inserting on top of an earlier run, two slides claiming one slot, editing a chart on the visible slide, editing the chart you have selected, stopping a run part-way, adding charts to a slide that already has content, a deck-wide rescale, exploding a degraded picture, which selection call wedges the host, whether a selected shape survives an insert, whether a chart is actually visible, and whether a rasterise poisons the draw that follows it. Leaves its slides in the deck."
+                title="Run the host checks the demo deck does not cover, among them inserting on top of an earlier run, two slides claiming one slot, editing a chart on the visible slide, editing the chart you have selected, stopping a run part-way, adding charts to a slide that already has content, a deck-wide rescale, exploding a degraded picture, which selection call wedges the host, whether a selected shape survives an insert, whether a chart is actually visible, and whether a rasterise poisons the draw that follows it. Leaves its slides in the deck."
               >
                 Run host self-test
               </button>
@@ -415,7 +417,7 @@
           <div class="run-group">
             <h3 class="run-label">Host probe</h3>
             <p class="hint">
-              Twenty-six fixed questions about what this PowerPoint actually does, so the fake host every test runs
+              A fixed list of questions about what this PowerPoint actually does, so the fake host every test runs
               against can be checked against the real one.
             </p>
             <div class="actions">
@@ -462,7 +464,7 @@
               <button
                 id="demo-tidy"
                 disabled
-                title="Delete the slides the last round added, and nothing else. Enabled only once a round has run, because it deletes by the id list that round recorded — never by guessing which slides look like a test."
+                title="Delete the slides the last round added, and nothing else: only slides that appeared during the round and carry its slot tag, so a slide someone else added meanwhile stays. Enabled only once a round has run, because it deletes by the id list that round recorded — never by guessing which slides look like a test."
               >
                 Clean up the last round
               </button>

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
+import { sourceDeclaring } from "./helpers/module-source";
 import { estimateOfficeShapes } from "../src/core/scene";
 import { buildChart } from "../src/core/chart";
 import { isSlowInsert, worthOwnSlide, estimateInsertMs, offerSentence, SLOW_INSERT_MS } from "../src/core/insert-cost";
@@ -212,7 +213,7 @@ describe("when the pane offers a slide of its own", () => {
     // `addSlideForChart` must go THROUGH `addSlides`, which retries and books
     // the shortfall into `lastAddsLost`. A hand-rolled add would silently put a
     // chart nowhere and report success.
-    const src = readFileSync("src/render/powerpoint.ts", "utf8");
+    const src = sourceDeclaring(/export async function addSlideForChart\(/, "src/render");
     const fn = src.slice(src.indexOf("export async function addSlideForChart"));
     const body = fn.slice(0, fn.indexOf("\n}\n"));
     expect(body, "it stopped going through addSlides").toMatch(/await addSlides\(context, 1,/);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SIZE, buildChart } from "../src/core/chart";
-import type { LineNode, RectNode, TextNode } from "../src/core/scene";
+import { formatNumber, resolveFormat } from "../src/core/format";
+import { textWidth, type LineNode, type RectNode, type SceneNode, type TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 
 /** Heatmap — cell-size encoding, clustering, calendar, marginal totals, sign marks. */
@@ -37,6 +38,187 @@ describe("heatmap marginal totals", () => {
     expect(rowOnly.nodes.some((n) => n.name === "col-total-0")).toBe(false);
     const plain = buildChart({ ...heat, heatmap: {} });
     expect(plain.nodes.some((n) => n.name?.includes("total"))).toBe(false);
+  });
+});
+
+/** EXACTLY the frame gate's `inkBox` for text, so these measure what the gates measure. */
+const ink = (t: TextNode) => {
+  const w = textWidth(t.text, t.fontSize, t.bold);
+  const x = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
+  const base =
+    t.valign === "top"
+      ? t.y + t.fontSize
+      : t.valign === "bottom"
+        ? t.y + t.h - t.fontSize * 0.25
+        : t.y + t.h / 2 + t.fontSize * 0.36;
+  return { x0: x, y0: base - t.fontSize * 0.8, x1: x + w, y1: base + t.fontSize * 0.21 };
+};
+const totalTexts = (nodes: SceneNode[], re: RegExp) =>
+  nodes.filter((n): n is TextNode => n.kind === "text" && re.test(n.name ?? "") && !!String(n.text).trim());
+/** The same chart with every value divided by `by`: totals of the size the strips were built for. */
+const scaledDown = (cfg: ChartConfig, by: number): ChartConfig => ({
+  ...cfg,
+  data: {
+    ...cfg.data,
+    series: cfg.data.series.map((s) => ({ ...s, values: s.values.map((v) => (v == null ? v : Math.round(v / by))) })),
+  },
+});
+
+/**
+ * A heatmap's row totals, printed whole.
+ *
+ * The row-total strip was a fixed `fs * 4` (40pt at the default font) and each
+ * total was drawn bold at `fs * 0.95`, centred in `totalsW - 6`, with no fit. A
+ * seven-figure total is 49.6pt of bold ink: it ran past the chart's right edge
+ * and `clipTextToFrame` cut it to "1,767,2…", a number that reads as another
+ * number. The engine's rule elsewhere (`stripWidth`, mekko's `roomForEnds`) is
+ * that the strip is sized from the measured text, and what its cap cannot hold
+ * is shrunk or left out, never cut.
+ */
+describe("a heatmap's row totals are never cut", () => {
+  const quarterly: ChartConfig = {
+    kind: "heatmap",
+    width: 480,
+    height: 300,
+    data: {
+      categories: ["Q1", "Q2", "Q3", "Q4"],
+      series: [
+        { name: "North", values: [412300, 398100, 455600, 501200] },
+        { name: "South", values: [301200, 322900, 340100, 344100] },
+        { name: "West", values: [220900, 260100, 288000, 325300] },
+      ],
+    },
+    heatmap: { totals: "both" },
+  };
+  const rowTotals = (cfg: ChartConfig) => totalTexts(buildChart(cfg).nodes, /^row-total-\d+$/);
+
+  it("prints each seven-figure total whole, as the row's real sum", () => {
+    const fmt = resolveFormat(
+      quarterly.data.series.flatMap((s) => s.values.filter((v): v is number => v != null)),
+      quarterly.numberFormat,
+    );
+    const want = quarterly.data.series.map((s) =>
+      formatNumber(
+        s.values.reduce((a: number, v) => a + (v ?? 0), 0),
+        fmt,
+      ),
+    );
+    expect(
+      rowTotals(quarterly).map((t) => t.text),
+      "a row total was cut into a different-looking number",
+    ).toEqual(want);
+  });
+
+  it("keeps every total it prints inside its strip and on the chart", () => {
+    const s = buildChart(quarterly);
+    for (const t of totalTexts(s.nodes, /^row-total-\d+$/)) {
+      const bg = s.nodes.find((n) => n.name === t.name!.replace("row-total-", "row-total-bg-")) as RectNode;
+      const k = ink(t);
+      expect(k.x0, `${t.name} starts left of its strip`).toBeGreaterThanOrEqual(bg.x - 0.5);
+      expect(k.x1, `${t.name} runs past its strip`).toBeLessThanOrEqual(bg.x + bg.w + 0.5);
+      expect(k.x1).toBeLessThanOrEqual(s.width);
+    }
+  });
+
+  it("shrinks a total the capped strip cannot hold, or leaves it out — never cuts it", () => {
+    // 120pt wide: the strip's cap is 48pt and a bold 9.5pt "1,767,200" is 49.6.
+    const narrow = rowTotals({ ...quarterly, width: 120, height: 160 });
+    expect(narrow, "nothing was drawn, so this proves nothing").toHaveLength(3);
+    for (const t of narrow) {
+      expect(t.text).not.toContain("…");
+      expect(textWidth(t.text, t.fontSize, true)).toBeLessThanOrEqual(t.w + 0.5);
+    }
+    // One size for the strip, so it still reads as one column of figures.
+    expect(new Set(narrow.map((t) => t.fontSize)).size).toBeLessThanOrEqual(1);
+  });
+
+  it("asks the clip's question on a frame narrower than the strip itself", () => {
+    // 60pt wide at 18pt: the strip's own `fs * 4` is 72, so `fitPlot` pins the
+    // plot to the left edge and the strip's box hangs off the chart's right.
+    const s = buildChart({ ...scaledDown(quarterly, 1000), width: 60, height: 300, style: { fontSize: 18 } });
+    const drawn = totalTexts(s.nodes, /^row-total-\d+$/);
+    expect(drawn.map((t) => t.text)).toEqual(["1,767", "1,308", "1,094"]);
+    for (const t of drawn) expect(ink(t).x1).toBeLessThanOrEqual(s.width + 0.5);
+  });
+
+  it("control: totals that fit the strip are drawn exactly as before", () => {
+    const small = buildChart(scaledDown(quarterly, 1000));
+    expect(totalTexts(small.nodes, /^row-total-\d+$/).map((t) => [t.text, t.fontSize, t.w])).toEqual([
+      ["1,767", 9.5, 34],
+      ["1,308", 9.5, 34],
+      ["1,094", 9.5, 34],
+    ]);
+    expect((small.nodes.find((n) => n.name === "row-total-bg-0") as RectNode).w).toBe(36);
+  });
+});
+
+/**
+ * A heatmap's column totals, fitted to their column.
+ *
+ * Cell labels are drawn only where `cw >= textWidth(label) + 4` and the column
+ * headers shrink as a set to `cw - 2`; the column totals under them were bold
+ * text centred in a box `cw - 1` wide with no fit at all. On an ordinary
+ * 12-month, two-region heatmap with six-figure values each total ("113,000",
+ * 38.6pt of bold ink) was wider than its 33.6pt column and ran into the totals
+ * on both sides — all 11 adjacent pairs, 47.8pt² each. Heatmap skips the
+ * decoration stage, so `resolveLabelCollisions` never saw them.
+ */
+describe("a heatmap's column totals fit their columns", () => {
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthly: ChartConfig = {
+    kind: "heatmap",
+    width: 480,
+    height: 300,
+    data: {
+      categories: MONTHS,
+      series: [
+        { name: "North", values: MONTHS.map((_, i) => 61000 + 1300 * i) },
+        { name: "South", values: MONTHS.map((_, i) => 52000 + 900 * i) },
+      ],
+    },
+    heatmap: { totals: "both" },
+  };
+  const colTotals = (cfg: ChartConfig) => totalTexts(buildChart(cfg).nodes, /^col-total-\d+$/);
+
+  it("draws no column total over its neighbour", () => {
+    const totals = colTotals(monthly);
+    expect(totals, "nothing was drawn, so this proves nothing").toHaveLength(12);
+    const bad: string[] = [];
+    for (let i = 1; i < totals.length; i++) {
+      const p = ink(totals[i - 1]);
+      const q = ink(totals[i]);
+      const w = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0);
+      const h = Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0);
+      if (w > 0 && h > 0)
+        bad.push(
+          `${totals[i - 1].name}=${totals[i - 1].text} / ${totals[i].name}=${totals[i].text} (${(w * h).toFixed(1)}pt²)`,
+        );
+    }
+    expect(bad, "column totals are printed through each other").toEqual([]);
+  });
+
+  it("never prints a total wider than the column it sums, and keeps one size for the strip", () => {
+    const totals = colTotals(monthly);
+    const wider = totals
+      // 1e-9: a strip shrunk to fill its box measures the box to the last bit, give or take rounding.
+      .filter((t) => textWidth(t.text, t.fontSize, t.bold) > t.w + 1e-9)
+      .map((t) => `${t.name}=${t.text}: ${textWidth(t.text, t.fontSize, t.bold).toFixed(1)}pt in ${t.w.toFixed(1)}pt`);
+    expect(wider).toEqual([]);
+    expect(new Set(totals.map((t) => t.fontSize)).size).toBe(1);
+    expect(totals[0].text).toBe("113,000");
+  });
+
+  it("drops the figures as a set where even the floor cannot hold them, keeping the strip", () => {
+    const s = buildChart({ ...monthly, width: 200 });
+    expect(totalTexts(s.nodes, /^col-total-\d+$/)).toEqual([]);
+    expect(s.nodes.filter((n) => /^col-total-bg-\d+$/.test(n.name ?? ""))).toHaveLength(12);
+  });
+
+  it("control: the sample-sized totals are drawn whole and untouched", () => {
+    const totals = colTotals(scaledDown(monthly, 1000));
+    expect(totals).toHaveLength(12);
+    expect(totals[0].text).toBe("113");
+    expect(new Set(totals.map((t) => t.fontSize))).toEqual(new Set([9.5]));
   });
 });
 

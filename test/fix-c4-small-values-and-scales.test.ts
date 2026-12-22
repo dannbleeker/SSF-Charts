@@ -426,12 +426,22 @@ describe("a sideways waterfall's outside label gets the room its row has (r1-8)"
   });
 
   it("leaves a bar that ends at the frame's edge with the box and font it had", () => {
-    // The row holds less than 4em there; there is no wider box to give, and the
-    // chart's own frame clip cuts the label at the edge as it always did.
-    const cfg = bridge([1000000000, 1234567, 12345678, -80000, null], 480, { min: 0, max: 1013000000 });
+    // The row holds less than 4em there; there is no wider box to give, so a label
+    // that fits the 40pt box keeps it and the 10pt font exactly as it always had.
+    const cfg = bridge([1000000000, 5, 12345678, -80000, null], 480, { min: 0, max: 1013000000 });
     const l = label(cfg, 1);
+    expect(l.text).toBe("+5");
     expect(l.w).toBe(40);
     expect(l.fs).toBe(10);
+  });
+
+  it("leaves out, rather than cuts, a number the edge's row cannot hold whole", () => {
+    // "+1,234,567" is wider than the 40pt box at the frame's edge. It used to be cut
+    // there ("+1,2…", a different, plausible number); a figure is never cut now, so
+    // the label is not drawn and nothing else about the row moves.
+    const cfg = bridge([1000000000, 1234567, 12345678, -80000, null], 480, { min: 0, max: 1013000000 });
+    const shown = named<TextNode>(buildChart(cfg).nodes, "text", "label-1");
+    expect(shown.map((t) => t.text)).toEqual([]);
   });
 });
 

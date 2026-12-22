@@ -174,6 +174,7 @@ describe("M2a: numberFormat.grouping switches the thousands separator off", () =
       "2000",
       "3000",
       "4000",
+      "5000",
     ]);
     const labels = textsNamed(on, /^label-\d+$/);
     expect(labels).toEqual(["a (2015, 1200)", "b (2016, 2300)", "c (2017, 3400)", "d (2018, 4500)"]);
@@ -599,7 +600,7 @@ describe("M2d: a combo's line labels honour the label content", () => {
 
   it("value + percent prints the value: a point has no share of anything", () => {
     expect(lineLabels(combo(true, ["value", "percent"]))).toEqual(["12", "30", "21"]);
-    expect(lineLabels(pareto(true, ["value", "percent"]))).toEqual(["50", "80", "95", "100"]);
+    expect(lineLabels(pareto(true, ["value", "percent"]))).toEqual(["50%", "80%", "95%", "100%"]);
   });
 
   it("a list with nothing a point can print keeps the value the line always carried", () => {
@@ -610,7 +611,7 @@ describe("M2d: a combo's line labels honour the label content", () => {
   });
 
   it("no label content is the chart it always was", () => {
-    expect(lineLabels(pareto(true))).toEqual(["50", "80", "95", "100"]);
+    expect(lineLabels(pareto(true))).toEqual(["50%", "80%", "95%", "100%"]);
     expect(lineLabels(combo(false))).toEqual(["12", "30", "21"]);
   });
 

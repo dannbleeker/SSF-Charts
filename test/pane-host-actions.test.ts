@@ -55,6 +55,14 @@ const traceRef = vi.hoisted(() => ({
 
 const host = vi.hoisted(() => ({
   selectionBounds: null as null | { left: number; top: number; width: number; height: number },
+  /**
+   * Whether the selection read ANSWERED, in time, with an empty list: the only
+   * answer `readInsertSelection` lets the Insert skip `dropShapeSelection` on.
+   * False is every other answer, the null of `selectionBounds` included
+   * (nothing there is "not trustworthy": a host that would not say, a chart, a
+   * pair of shapes), so the default is the guarded path every older test needs.
+   */
+  selectionEmpty: false,
   /** What is already on the slide the next insert would draw onto. */
   /**
    * What `getSlideShapeBounds` answers — `null` for a host that would not read
@@ -86,6 +94,8 @@ const host = vi.hoisted(() => ({
   deckStyle: null as null | Record<string, unknown>,
   /** When true, the deck-style READ fails — not the same as a deck carrying none. */
   deckStyleUnreadable: false,
+  /** When set, readDeckStyle awaits this — the boot read that has taken 10s to 90s on the web host. */
+  deckStyleGate: null as null | Promise<void>,
   /** Every style handed to `writeDeckStyle`, in order. */
   deckStyleWrites: [] as unknown[],
   /** False for a host below PowerPointApi 1.7, which cannot store one at all. */
@@ -146,6 +156,8 @@ const host = vi.hoisted(() => ({
   updateChartsStalls: new Map<number, string[]>(),
   /** Which items of a multi-chart update come back redrawn at a size the person gave them, by index. */
   updateChartsKept: new Map<number, { width: number; height: number }>(),
+  /** Which items of a multi-chart update come back with `lost` set (the settle's answer for a chart it could not confirm), by index. */
+  updateChartsLost: new Map<number, "no-config" | "unknown-shape">(),
   /**
    * How many charts `updateChartsInSlides` drops WITHOUT reporting them.
    *
@@ -237,6 +249,10 @@ const host = vi.hoisted(() => ({
   deckSlideIdCalls: 0,
   /** Slides the round is modelled as having added, seen by the second id read. */
   roundAddsSlides: ["probe-a", "probe-b"] as string[],
+  /** Of those, the ids that carry NO slot tag: a slide someone else added while the round ran. */
+  untaggedSlides: [] as string[],
+  /** The host will not read slide tags: `slotTaggedSlideIds` answers undefined. */
+  slotTagsUnreadable: false,
   /**
    * How many charts had been drawn each time the shape selection was dropped.
    *
@@ -292,10 +308,14 @@ vi.mock("../src/render/powerpoint", () => ({
   }),
   canInsertPicture: vi.fn(() => host.canPicture),
   getSelectionBounds: vi.fn(async () => host.selectionBounds),
+  readInsertSelection: vi.fn(async () => ({ bounds: host.selectionBounds, empty: host.selectionEmpty })),
   dropShapeSelection: vi.fn(async () => {
     host.selectionDropped.push(host.calls.insertScene.length);
     return true;
   }),
+  // The self-test runs its probes through this so a deliberately timed call is not held back by the view-settle wait; the mock
+  // runs the callback and nothing else, because no host call here waits on a view move.
+  withoutViewSettle: <T>(fn: () => T): T => fn(),
   getSlideShapeBounds: vi.fn(async () => host.slideShapes),
   addSlideForChart: vi.fn(async () => {
     host.addSlideCalls++;
@@ -384,6 +404,12 @@ vi.mock("../src/render/powerpoint", () => ({
   slideSize: vi.fn(async () => host.slideSize),
   isStopped: (err: unknown) =>
     !!err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartStopped"),
+  // Marks an error as the user's own stop, as run-stop.ts does.
+  asStopped: (err: unknown) => {
+    const e = (err && typeof err === "object" ? err : new Error("Stopped.")) as Record<string, unknown>;
+    e.__powerchartStopped = true;
+    return e;
+  },
   updateChartsInSlides: vi.fn(
     async (
       items: { scene: unknown; target: { slideId?: string }; opts?: { tagData?: string } }[],
@@ -412,11 +438,12 @@ vi.mock("../src/render/powerpoint", () => ({
       // this array (it comes back carrying its OLD target), which is why the two
       // signals do not double-count. `updateChartsDrops` is how a test arms the
       // silent case.
-      const resolved = items
-        .slice(host.updateChartsDrops)
-        .map((it, i) =>
-          host.updateChartsKept.has(i) ? { ...(it.target as object), size: host.updateChartsKept.get(i) } : it.target,
-        );
+      const resolved = items.slice(host.updateChartsDrops).map((it, i) => ({
+        ...(host.updateChartsKept.has(i)
+          ? { ...(it.target as object), size: host.updateChartsKept.get(i) }
+          : it.target),
+        ...(host.updateChartsLost.has(i) ? { lost: host.updateChartsLost.get(i) } : {}),
+      }));
       // And the per-chart answer the real one attaches (`UpdatedTargets.perItem`):
       // one entry for every chart ASKED, in the order asked, `null` for the ones
       // dropped above — which is how the pane tells its own chart apart.
@@ -456,6 +483,9 @@ vi.mock("../src/render/powerpoint", () => ({
     if (!host.deckSlideIds) return undefined;
     return first ? host.deckSlideIds : [...host.deckSlideIds, ...host.roundAddsSlides];
   }),
+  slotTaggedSlideIds: vi.fn(async (ids: string[]) =>
+    host.slotTagsUnreadable ? undefined : ids.filter((id) => !host.untaggedSlides.includes(id)),
+  ),
   slideShots: vi.fn(async (ids: string[], opts: { max?: number } = {}) =>
     ids.map((slideId, i) => (i < (opts.max ?? 12) && host.canRaster ? { slideId, png: "UE5H" } : { slideId })),
   ),
@@ -463,7 +493,11 @@ vi.mock("../src/render/powerpoint", () => ({
     s.unread === 0 && s.short === 0 && s.tagsUnread === 0,
   scanGap: (s: { unread: number; slides: number }) =>
     s.unread ? `${s.unread} of ${s.slides} slide(s) would not answer` : "",
-  listChartsInSelection: vi.fn(async () => host.selectionCharts),
+  listChartsInSelection: vi.fn(async () => ({ charts: host.selectionCharts, overBudget: 0 })),
+  // Explode asks whether the chart is already shapes; the double answers "no answer", which it takes for a picture.
+  readChartShapes: vi.fn(async () => null),
+  // ... and whether an ungrouped chart's anchor is a picture; the double says it is, as the chart it loads is one.
+  anchorIsPicture: vi.fn(async () => true),
   loadChartFromSelection: vi.fn(async (budgetMs?: number) => {
     host.selectionBudgets.push(budgetMs);
     if (host.selectionGate) await host.selectionGate;
@@ -509,7 +543,10 @@ vi.mock("../src/render/powerpoint", () => ({
   // The deck's own style file. `null` is the ordinary answer — a deck nobody
   // has branded — and the pane must be usable before this resolves, which is
   // what the startup read being fire-and-forget is for.
-  readDeckStyle: vi.fn(async () => host.deckStyle),
+  readDeckStyle: vi.fn(async () => {
+    if (host.deckStyleGate) await host.deckStyleGate;
+    return host.deckStyle;
+  }),
   // The same read, saying why it came back empty. The button awaits THIS one,
   // because "the read failed" and "the deck carries none" send the person at
   // the pane to opposite conclusions about their own document.
@@ -541,6 +578,8 @@ vi.mock("../src/render/powerpoint", () => ({
   // by the test that cares.
   traceEnvironment: vi.fn((build: string) => traceRef.fn("host", "environment", { build })),
   wantsAutoPicture: vi.fn(() => host.autoPicture),
+  takeUnnamedUntaggedInsert: vi.fn(() => false),
+  takeUnnamedInsertLeft: vi.fn(() => ({})),
   // What this host cannot draw AT ALL — empty for every test that does not say
   // otherwise, which is a host that can draw everything. A real export has to
   // be listed here or it arrives `undefined` and the call throws: this module
@@ -559,6 +598,8 @@ vi.mock("../src/render/powerpoint", () => ({
   // slide but could not remove the old one.
   replaceSlideWithDeck: vi.fn(async () => host.swapOutcome),
   newRunId: vi.fn(() => "run-under-test"),
+  runIdMark: vi.fn(() => 0),
+  runIdsSince: vi.fn(() => new Set(["run-under-test"])),
   OFFSCREEN_BATCH: 40,
   insertSlidesFromPptx: vi.fn(async (b64: string, expected: number) => {
     host.calls.insertFile.push({ b64, expected });
@@ -670,6 +711,8 @@ const settle = () => new Promise((r) => setTimeout(r, 0));
  */
 async function bootHostPane(opts?: {
   deckStyle?: Record<string, unknown> | null;
+  /** Hold the boot's deck-style read open until this settles. */
+  holdDeckStyle?: Promise<void>;
   keepPicturePref?: boolean;
   /** Override the pane's query string. Only the opt-in gate's own test uses it — see below. */
   search?: string;
@@ -680,6 +723,7 @@ async function bootHostPane(opts?: {
   dontWaitForHarness?: boolean;
 }) {
   host.selectionBounds = null;
+  host.selectionEmpty = false;
   host.slideShapes = [];
   host.deckCharts = [];
   host.deckScanUnread = 0;
@@ -697,6 +741,8 @@ async function bootHostPane(opts?: {
   host.addSlideResult = "own-slide-1";
   host.addSlideCalls = 0;
   host.roundAddsSlides = ["probe-a", "probe-b"];
+  host.untaggedSlides = [];
+  host.slotTagsUnreadable = false;
   host.refuseSlideDelete = [];
   host.selectionCharts = [];
   host.loadSelectionResult = null;
@@ -711,6 +757,7 @@ async function bootHostPane(opts?: {
   // parameter is optional because `beforeEach(bootHostPane)` hands this a test
   // context, which carries no `deckStyle` and so resets it like everything else.
   host.deckStyle = opts?.deckStyle ?? null;
+  host.deckStyleGate = opts?.holdDeckStyle ?? null;
   host.deckStyleWrites = [];
   host.deckStyleWritable = true;
   // Reset with its siblings, or the one test that sets it leaves every later
@@ -752,6 +799,7 @@ async function bootHostPane(opts?: {
   host.calls.updateCharts = [];
   host.updateChartsStalls.clear();
   host.updateChartsKept.clear();
+  host.updateChartsLost.clear();
   host.updateChartsDrops = 0;
   host.stopRequested = false;
   host.slideSize = { width: 960, height: 540, source: "pageSetup" };
@@ -1458,6 +1506,33 @@ describe("Insert", () => {
     expect(host.selectionDropped, "drew with the user's shape still selected").toEqual([0]);
   });
 
+  /**
+   * THE SKIP, and what it must not skip. `dropShapeSelection` costs 760-876ms of
+   * every Insert (a read of which slide is showing, then a slide move), and it
+   * has nothing to drop when nothing is selected. Only an answer that arrived,
+   * in time, as an empty list counts as nothing selected: every other answer
+   * keeps the drop, because office-js#2775 (a text box deletes the selected
+   * shape) is data loss and office-js#4222 (an empty answer while a shape IS
+   * selected) is what an empty answer cannot rule out.
+   */
+  it("does not spend the selection drop on an Insert when the read found nothing selected", async () => {
+    host.selectionBounds = null;
+    host.selectionEmpty = true;
+    $("insert").click();
+    await settle();
+    expect(host.calls.insertScene, "the chart was not drawn").toHaveLength(1);
+    expect(host.selectionDropped, "dropped a selection the read found empty").toEqual([]);
+  });
+
+  it("still drops the selection when the read could not say nothing was selected", async () => {
+    // A host that would not answer, a chart, two shapes: bounds null, not empty.
+    host.selectionBounds = null;
+    host.selectionEmpty = false;
+    $("insert").click();
+    await settle();
+    expect(host.selectionDropped, "drew with a selection the read could not rule out").toEqual([0]);
+  });
+
   it("ignores a selection too small to be a real placeholder", async () => {
     host.selectionBounds = { left: 5, top: 5, width: 20, height: 20 };
     $("insert").click();
@@ -1781,6 +1856,24 @@ describe("Same scale", () => {
     expect(maxima[0]).toBe(90);
   });
 
+  it("counts the charts it could not confirm, and says to click one and Edit it", async () => {
+    host.deckCharts = [
+      { configJson: chartJson([10, 20, 30]), target: { slideId: "s1", shapeId: "a", left: 0, top: 0 } },
+      { configJson: chartJson([5, 90]), target: { slideId: "s2", shapeId: "b", left: 0, top: 0 } },
+      { configJson: chartJson([7, 40]), target: { slideId: "s3", shapeId: "c", left: 0, top: 0 } },
+    ];
+    host.updateChartsLost.set(1, "unknown-shape");
+    host.updateChartsLost.set(2, "unknown-shape");
+    $("same-scale").click();
+    await settle();
+    const said = $("host-note").textContent ?? "";
+    expect(said, "two charts the settle could not confirm appear nowhere in the summary").toMatch(
+      /2 chart\(s\) were rescaled, but PowerPoint would not confirm/,
+    );
+    expect(said).toMatch(/Edit it/);
+    expect(said, "a blind settle is not 'no longer editable'").not.toMatch(/no longer editable/);
+  });
+
   it("refuses to apply with fewer than two value-axis charts", async () => {
     host.deckCharts = [{ configJson: chartJson([1, 2, 3]), target: { slideId: "s1", shapeId: "a", left: 0, top: 0 } }];
     $("same-scale").click();
@@ -1935,6 +2028,42 @@ describe("a chart the person resized on the slide", () => {
       [sentConfig(1).width, sentConfig(1).height],
       "the next edit was built at the old size, which redraws the chart back to it",
     ).toEqual([960, 640]);
+  });
+
+  it("says which tag it cannot open when the selection carries an agenda tag from an old deck", async () => {
+    // The skill tagged agenda slides until 84d5359, and decks written before
+    // that still carry { kind: "agenda", chapters }. Edit posted "Chart loaded"
+    // and then failed with a raw TypeError out of stateFromConfig.
+    host.loadSelectionResult = {
+      configJson: JSON.stringify({ kind: "agenda", chapters: ["Intro", "Plan"] }),
+      target: { slideId: "s1", shapeId: "shape-9", left: 10, top: 20 },
+    };
+    $("load-selection").click();
+    await settle();
+    await settle();
+    const text = $("host-note").textContent ?? "";
+    expect(text).not.toMatch(/Cannot read|TypeError/);
+    expect(text).toMatch(/not a chart this pane can open.*kind "agenda"/);
+  });
+
+  it("does not push a chart nobody edited when the deck's style answers after it was opened", async () => {
+    // The boot read of the deck's style is fired and forgotten. Landing, it
+    // redrew through renderPreview, which arms Auto-update: a chart opened with
+    // Auto-update on before the read answered was rewritten with the deck's
+    // palette although nobody had edited it (r3-30 draws an opened chart with
+    // drawPreview for exactly this reason).
+    let release!: () => void;
+    await bootHostPane({
+      deckStyle: { palette: ["#dd1122", "#dd3344"] },
+      holdDeckStyle: new Promise<void>((r) => (release = r)),
+    });
+    await loadChart();
+    ($("auto-update") as HTMLInputElement).checked = true;
+    await new Promise((r) => setTimeout(r, 200));
+    expect(host.calls.updateChart, "set-up: opening the chart pushed").toHaveLength(0);
+    release();
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(host.calls.updateChart, "the late deck style pushed an unedited chart").toHaveLength(0);
   });
 
   it("does not arm auto-update to push back a size the slide already has", async () => {
@@ -2464,7 +2593,9 @@ describe("updating a chart the live canvas will not redraw", () => {
     await loadThenUpdate();
     // No picture update was attempted on the original.
     expect(host.calls.updateChart.filter((c) => c.opts.pictureBase64)).toHaveLength(0);
-    expect($("host-note").textContent).toMatch(/two slides/i);
+    expect($("host-note").textContent).toMatch(/original was kept/i);
+    // All three causes are named, so the note is true when the recheck got no answer at all (a deadline now).
+    expect($("host-note").textContent).toMatch(/would not remove it, did not answer in time, or someone changed it/);
   });
 
   it("gives up on a canvas that never answers instead of hanging the pane", async () => {
@@ -3112,6 +3243,38 @@ describe("demo-insert one-shot deck insert", () => {
     await settle();
     expect(host.deletedSlides).toEqual(added);
     expect(host.deletedSlides, "deleted a slide that was in the deck before the round").not.toContain("s1");
+  });
+
+  it("does not clean up a slide a co-author added while the round ran", async () => {
+    // The id diff between the round's two listings also holds a slide someone else added meanwhile. Only slides that
+    // carry the round's slot tag are the round's to delete.
+    host.deckSlideIds = ["s1"];
+    host.roundAddsSlides = ["probe-a", "coauthor-slide", "probe-b"];
+    host.untaggedSlides = ["coauthor-slide"];
+    const dl = captureDownloads();
+    $("demo-round").click();
+    await settle();
+    await dl.lastJson();
+    dl.restore();
+    $("demo-tidy").click();
+    await settle();
+    expect(host.deletedSlides, "deleted a slide no round of ours made").not.toContain("coauthor-slide");
+    expect(host.deletedSlides, "left the round's own slides behind").toEqual(["probe-a", "probe-b"]);
+  });
+
+  it("leaves the clean-up greyed out when the host will not read the slides' tags", async () => {
+    // Unknown is not ours: with no proof of which slides carry the tag the list is empty, never the whole diff.
+    host.deckSlideIds = ["s1"];
+    host.slotTagsUnreadable = true;
+    const dl = captureDownloads();
+    $("demo-round").click();
+    await settle();
+    await dl.lastJson();
+    dl.restore();
+    expect(($("demo-tidy") as HTMLButtonElement).disabled).toBe(true);
+    $("demo-tidy").click();
+    await settle();
+    expect(host.deletedSlides).toEqual([]);
   });
 
   it("stays disabled until a round has named something to clean up", async () => {
@@ -3863,6 +4026,32 @@ describe("the style a deck carries", () => {
     expect($("host-note").textContent).toMatch(/travels with the file/i);
   });
 
+  it("draws, after saving, with what the deck holds, and names what it does not", async () => {
+    // A deck style holds palette, fonts, negative and neutral. The pane kept
+    // drawing with the whole style it saved, so the session exported keys the
+    // deck did not hold, and a reload (the deck wins) changed the person's
+    // charts without a word.
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ palette: ["#22aa33"], background: "#000000" });
+    $("style-import").click();
+    $("style-to-deck").click();
+    await settle();
+    expect($("host-note").textContent).toMatch(/travels with the file.*background/i);
+    host.calls.insertScene = [];
+    $("insert").click();
+    await settle();
+    const tag = (host.calls.insertScene[0] as { tagData?: string }).tagData ?? "{}";
+    expect((JSON.parse(tag) as ChartConfig).style).toEqual({ palette: ["#22aa33"] });
+  });
+
+  it("does not replace the deck's style with one that holds nothing a deck can", async () => {
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ background: "#000000" });
+    $("style-import").click();
+    $("style-to-deck").click();
+    await settle();
+    expect($("host-note").textContent).toMatch(/nothing to save/i);
+    expect(host.deckStyleWrites).toEqual([]);
+  });
+
   it("says the deck was NOT updated on a host that cannot store one", async () => {
     host.deckStyleWritable = false;
     ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ palette: ["#22aa33"] });
@@ -3870,6 +4059,49 @@ describe("the style a deck carries", () => {
     $("style-to-deck").click();
     await settle();
     expect($("host-note").textContent).toMatch(/cannot store a deck style/i);
+  });
+
+  it("refuses a list of charts, or anything else that is not one style object", async () => {
+    await bootHostPane({ deckStyle: null });
+    const before = await insertedPalette();
+    const stored = localStorage.getItem("ssf-charts-style");
+    for (const text of [JSON.stringify([{ kind: "clustered", title: "Q1" }]), "7", "null", '"Blues"']) {
+      ($("json-io") as HTMLTextAreaElement).value = text;
+      $("style-import").click();
+      expect($("host-note").textContent, text).toMatch(/import failed/i);
+      expect($("host-note").textContent, text).not.toMatch(/Cannot read/);
+    }
+    expect(localStorage.getItem("ssf-charts-style"), "stored").toBe(stored);
+    expect(await insertedPalette()).toEqual(before);
+  });
+
+  it("refuses a palette that is not a list, which no chart would draw with", async () => {
+    await bootHostPane({ deckStyle: null });
+    const before = await insertedPalette();
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ palette: "Blues" });
+    $("style-import").click();
+    expect($("host-note").textContent).toMatch(/import failed.*list of colours/i);
+    expect(await insertedPalette()).toEqual(before);
+  });
+
+  it("does not put in force a style this browser would not store", async () => {
+    // The import kept the style first and stored it second, so a browser that
+    // refused the write (site data blocked in the Office frame, or storage full)
+    // was told in red that the import failed, while every chart made for the rest
+    // of the session carried the style, and none after a reload did.
+    await bootHostPane({ deckStyle: null });
+    const before = await insertedPalette();
+    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("quota", "QuotaExceededError");
+    });
+    try {
+      ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({ palette: ["#112233", "#445566"] });
+      $("style-import").click();
+    } finally {
+      refuse.mockRestore();
+    }
+    expect($("host-note").textContent).toMatch(/import failed/i);
+    expect(await insertedPalette(), "a style the pane said it did not import is in force").toEqual(before);
   });
 
   it("leaves the browser's style in force when the deck carries none", async () => {

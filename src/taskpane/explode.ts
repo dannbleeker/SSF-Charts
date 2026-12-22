@@ -1,0 +1,391 @@
+import { estimateOfficeShapes } from "../core/scene";
+import type { ChartConfig } from "../core/types";
+import {
+  anchorIsPicture,
+  canInsertPicture,
+  loadChartFromSelection,
+  marksThisHostWillDrop,
+  OFFSCREEN_BATCH,
+  readChartShapes,
+  updateChartInSlide,
+  wantsAutoPicture,
+  withSlideDeselected,
+  wreckageOf,
+  type EditTarget,
+} from "../render/powerpoint";
+import { buildStoredScene } from "../render/scene-limit";
+import { applyConfig } from "./apply-config";
+import { isWebHost } from "./chart-picture";
+import { $ } from "./dom";
+import { sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
+import { updateLeftOf, type UpdateAnswer, type UpdateLeft } from "../render/render-types";
+import { t } from "./i18n";
+import { adoptKeptSize, dropTarget, paneStillHolds, sameChart } from "./edit-target";
+import { state } from "./pane-state";
+import { autoUpdateOnItsWay } from "./preview";
+import { lastLoad, paneFingerprint } from "./selection-load";
+import { CHART_SETTINGS_GONE, note } from "./status";
+import { inWriteTurn } from "./write-turn";
+
+/**
+ * Explode: turn the selected picture chart back into native, editable shapes —
+ * and keep the pane honest about whatever the person did while it ran.
+ */
+
+/**
+ * Turn the selected picture chart back into native, editable shapes.
+ *
+ * The whole cost of image mode is that the chart stops being editable, so this
+ * is the door back. It adds NO renderer code: read the config off the picture's
+ * tag, force `render: "shapes"`, and hand it to the ordinary in-place update
+ * with **no** `pictureBase64`. That omission is the explode — `wantsPicture`
+ * goes false and the node loop runs instead.
+ *
+ * A chart that is already native shapes is refused (see `refusedAsNative`): the redraw
+ * would change nothing and the note would still say "Exploded". Acts on the SELECTION, which need not be the
+ * chart the pane is currently editing: when it is, the pane keeps what it holds
+ * (an edit typed while this ran included) and takes the new target; when it is
+ * not, the pane is handed the exploded chart. See `keepPaneThroughExplode`.
+ *
+ * It rewrites a chart, so it takes a turn like any other write — see
+ * `inWriteTurn`.
+ */
+export const doExplode = () => {
+  // The pane as it was when Explode was PRESSED. Explode takes a write turn and
+  // can wait behind an Update for seconds, and an edit typed in that wait is the
+  // person's, not part of what Explode may replace. `render` with it, which the
+  // fingerprint leaves out (see `paneFingerprint`): ticking "Insert as picture"
+  // for the pane's own chart is a change too.
+  const pressed = { fingerprint: paneFingerprint(), render: state.renderImage };
+  return inWriteTurn(() => runExplode(pressed));
+};
+
+/**
+ * Say so and return true when the selected chart is not a picture. The stored config cannot say (a chart that went in as a picture for
+ * being too dense keeps `render: "shapes"`), so ask the slide: a chart the host calls a group, or one with a saved
+ * list of ungrouped parts, is shapes. An ungrouped chart whose list was not saved is told by its anchor, the same
+ * fill type `unlistedOldShapes` reads: one that is not a picture is native, and Explode would draw a second copy beside it.
+ * A host that does not answer that is not told either way, and a guess is worse than a refusal: on a native chart the
+ * redraw would leave the whole old chart on the slide beside the new one. Nothing is changed and the note says to try again.
+ * (Another answered signal decides first: a group, a parts list, or an anchor whose type is an image.)
+ */
+async function refusedAsNative(target: EditTarget): Promise<boolean> {
+  let native = !!target.partIds?.length || (await readChartShapes(target.slideId, target.shapeId))?.isGroup === true;
+  let unknown = false;
+  if (!native) {
+    const picture = await anchorIsPicture(target.slideId, target.shapeId);
+    native = picture === false;
+    unknown = picture === undefined;
+  }
+  if (native) note("That chart is already native shapes.", "err");
+  else if (unknown)
+    note(
+      "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.",
+      "err",
+    );
+  return native || unknown;
+}
+
+/** Say so and return true when this host would leave marks of the rebuilt chart out (the second door, in `runExplode`). */
+function refusedAsUndrawable(scene: Parameters<typeof marksThisHostWillDrop>[0]): boolean {
+  const dropped = marksThisHostWillDrop(scene);
+  if (dropped.nodes)
+    note(
+      "This PowerPoint cannot draw {what} — that needs a newer Office (PowerPointApi 1.10) — so the chart stays a picture. Exploding it here would leave them out.",
+      "err",
+      { what: dropped.what.join(" and ") },
+    );
+  return dropped.nodes > 0;
+}
+
+/**
+ * Say so and return true when the rebuilt chart has no marks (a pie or treemap whose values are all zero or null).
+ * The redraw would delete the picture and leave the slide empty, then blame PowerPoint for the missing settings.
+ */
+function refusedAsEmpty(shapes: number): boolean {
+  if (shapes > 0) return false;
+  note("Nothing to explode — the chart has no values to draw.", "err");
+  return true;
+}
+
+async function runExplode(pressed: { fingerprint: string; render: boolean }) {
+  // The pane as it is NOW, before the first await: what the closing step compares
+  // against to tell an edit typed while this ran from a pane that simply stayed put.
+  const atStart = paneFingerprint();
+  const loadAtStart = lastLoad.seq;
+  const sizeAtStart = { width: state.width, height: state.height };
+  const targetAtStart = state.editTarget;
+  const found = await loadChartFromSelection();
+  // Whether the pane HELD this chart when Explode began, which is what makes "the
+  // pane differs from how it was" mean "an edit was typed": a pane that picked the
+  // chart up mid-run (Edit selected chart) differs from the chart it held before,
+  // and nothing was typed. From the target read BEFORE the await above, like
+  // `atStart`: asked after it, a pick-up during this very read counted as holding
+  // the chart from the start, and the note claimed an edit nobody made.
+  const heldAtStart = !!found && sameChart(targetAtStart, found.target);
+  if (!found) {
+    note("Select an inserted chart first — Explode re-draws it as native shapes.", "err");
+    return;
+  }
+  if (await refusedAsNative(found.target)) return;
+  const cfg = { ...(JSON.parse(found.configJson) as ChartConfig), render: "shapes" as const };
+  // The config came out of the deck: sized before it is built.
+  const scene = buildStoredScene(cfg);
+  /**
+   * THE SAME BUDGET THE INSERT PATH USES, because this is the door back through
+   * the wall it put up — and it had no lock on it.
+   *
+   * A chart over the budget is auto-inserted as a picture with a message that
+   * ends "…\"Explode to native shapes\" turns it back." This function then
+   * rebuilt with `render: "shapes"` and went straight to `updateChartInSlide`,
+   * never consulting `wantsAutoPicture` — whose only other call site in the
+   * codebase is the insert path. So the product invited the user through the
+   * one door it had just told them was dangerous.
+   *
+   * The cost is not theoretical: 17 of the 123 shipped charts exceed the budget
+   * and the largest is 401 shapes, which at this host's measured rate is many
+   * minutes of work, well past the 425-470s window where PowerPoint has been
+   * dying all week. The user loses the session and whatever was unsaved, having
+   * followed the add-in's own instruction.
+   *
+   * Refuse with the count. `canPicture` matters: a host that cannot rasterise
+   * has no picture to fall back TO, so exploding is the only way to see the
+   * chart at all and the guard correctly stands aside.
+   *
+   * THE SAME MISTAKE HAS A SECOND DOOR, and it is the one this host actually
+   * walks through. A chart inserted as a picture because this PowerPoint cannot
+   * draw its wedges would explode into shapes with the wedges MISSING — the
+   * user asked for native shapes and would get a pie with no slices, having
+   * followed a button the add-in offered. Refused for the same reason and in
+   * the same shape as the density guard, and the insert-time message is careful
+   * not to advertise Explode on this path at all.
+   */
+  if (refusedAsUndrawable(scene)) return;
+  const shapes = estimateOfficeShapes(scene);
+  if (refusedAsEmpty(shapes)) return;
+  if (
+    wantsAutoPicture(shapes, {
+      web: isWebHost(),
+      canPicture: canInsertPicture(),
+      alreadyPicture: false,
+    })
+  ) {
+    note(
+      "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it on the desktop app to explode it, or make the chart simpler.",
+      "err",
+      { shapes },
+    );
+    return;
+  }
+  // Same live-canvas wall as an ordinary update: exploding a picture draws
+  // every shape onto the slide in view. Look away while it happens.
+  const answer: UpdateAnswer = {};
+  const next = await withSlideDeselected([found.target.slideId], (deselected) =>
+    updateChartInSlide(
+      scene,
+      found.target,
+      {
+        tagData: JSON.stringify(cfg),
+        ...(deselected ? { shapesPerSync: OFFSCREEN_BATCH } : {}),
+      },
+      answer,
+    ),
+  ).catch(async (err: unknown) => {
+    // A THROW AFTER THE PICTURE'S DELETE leaves what the committed batches drew,
+    // untagged, so nothing can find it again. The Update path sweeps that and
+    // lets go of the dead target (`updateChartResilient`, `runInsert`), and so
+    // does Same Scale; Explode called the renderer bare and did neither, so a
+    // stall or a Stop left the debris on the slide while the note said the chart
+    // was "removed" and the button offered to Update a picture that was gone. No
+    // slide-swap or picture ladder: Explode was asked for shapes. A throw WITHOUT
+    // wreckage is a host that refused before touching the chart.
+    const w = wreckageOf(err);
+    if (w) {
+      await sweepWreckage(err, w);
+      // A picture is one shape: no other shapes of the old chart stay (see `exploded`).
+      sayChartRemoved(err, { ...w, leftBehind: undefined, leftBehindUnknown: undefined });
+      dropTarget(found.target);
+    }
+    throw err;
+  });
+  if (!next) {
+    sayNoChart(found.target, answer);
+    return;
+  }
+  if (next.lost) {
+    // The shapes are on the slide and the pane cannot come back to them —
+    // exactly the case the ordinary update path handles at length, and this
+    // door onto the same host answer used to print green and adopt the dead
+    // target anyway. On a web host that refuses a shape tag write (the 5010
+    // family, recorded five times in a single round) Explode claimed success
+    // over a chart that could no longer be opened, and installed the lost
+    // target as `state.editTarget` — so the next push resolved a dead id, was
+    // filtered out as "the user deleted this chart", and did nothing. With
+    // auto-update on, every debounced push after it did nothing too.
+    //
+    // Only if the pane held THIS chart: it was cleared whatever the pane held,
+    // and Explode works on the selection, which need not be the chart open there.
+    dropTarget(found.target);
+    $("selection-banner").style.display = "none";
+    exploded(
+      next.lost === "no-config"
+        ? "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no " +
+            "longer editable from the pane. Undo (Ctrl+Z) restores the picture."
+        : "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track " +
+            "of them. Click the chart and press Edit it to carry on.",
+      next,
+      "err",
+    );
+    return;
+  }
+  // Adopt the returned target: every shape was replaced, so the old one is dead
+  // (the trap doInsert documents — a stale target makes the NEXT update no-op).
+  // At the size the chart was kept at, if the person had resized it.
+  //
+  // A pane that holds THIS chart keeps its own state and takes only the target —
+  // see `keepPaneThroughExplode`. A pane that held none, or another, is handed the
+  // chart Explode worked on, which is what Explode of the selection has always done.
+  //
+  // UNLESS THE PERSON CHANGED IT WHILE EXPLODE RAN. A pane moved on to another chart
+  // mid-run (Edit selected chart, and an edit typed into it), or a new chart begun
+  // in an empty one, was replaced all the same: the edit was thrown away and the
+  // Auto-update push it had armed was cancelled with it. What the pane held and
+  // showed when Explode was pressed is what Explode may replace; anything since is
+  // the person's, as `paneStillHolds` has every other action treat it. The
+  // exploded chart is still one click away.
+  let behind = false;
+  let leftAlone = false;
+  // The pane as it last agreed with this chart: when Explode began if it held the
+  // chart then, or as Edit selected chart picked it up meanwhile.
+  const agreed = heldAtStart ? atStart : lastLoad.seq !== loadAtStart ? lastLoad.fingerprint : undefined;
+  if (paneStillHolds(found.target)) behind = keepPaneThroughExplode(next, agreed, sizeAtStart);
+  else if (
+    paneStillHolds(targetAtStart) &&
+    paneFingerprint() === atStart &&
+    atStart === pressed.fingerprint &&
+    state.renderImage === pressed.render
+  )
+    applyConfig(next.size ? { ...cfg, ...next.size } : cfg, next, false, "baseline");
+  else leftAlone = true;
+  // Left alone, the banner is left as it was: it is still the cue to the exploded
+  // chart, which the pane does not hold.
+  if (!leftAlone) $("selection-banner").style.display = "none";
+  // With Auto-update ticked the edit's own timer pushes it the moment Explode is done
+  // (`maybeAutoUpdate` waits out a write), so "press Update chart" would send the
+  // person to redraw a chart that is already right.
+  //
+  // ARMED, NOT TICKED. Ticking the box arms nothing (see its change handler), so an
+  // edit typed with the box clear and the box ticked afterwards is still waiting for
+  // the Update button. Choosing the note by the box alone told that person
+  // Auto-update was applying it, and nothing ever did.
+  const autoUpdating = autoUpdateOnItsWay();
+  if (leftAlone) {
+    exploded("Exploded to native shapes.", next);
+    return;
+  }
+  exploded(
+    behind
+      ? autoUpdating
+        ? "Exploded to native shapes — the edit you made while it ran is being applied by Auto-update."
+        : "Exploded to native shapes — the edit you made while it ran has not been applied yet. Press Update chart to apply it."
+      : "Exploded to native shapes — edits now update them in place.",
+    next,
+  );
+}
+
+/** What an Explode that drew says of what the redraw left, from the whole target (see `exploded`). */
+export function explodeSentences(next: Partial<UpdateLeft>): string[] {
+  const { leftBehind: _noOtherShapes, leftBehindUnknown: _noneToCount, ...left } = updateLeftOf(next);
+  return shapesLeftSentences(left);
+}
+
+/**
+ * The note that ends an Explode that drew: its text, and what the redraw could not do, said from the WHOLE target it handed back
+ * (`updateLeftOf`, so a field added to `UpdateLeft` is said here too, and a hand-picked list cannot leave one out):
+ * `partsUnlisted` / `partsUnlistedUnknown` (the new chart's list of parts was not saved or not confirmed, so its next Update
+ * may leave these shapes behind), `oldNotRemoved` (the host ignored the delete of the picture), `oldUnconfirmed` (the listing
+ * behind that delete could not say whether it went: the picture may still be on the slide under the new shapes),
+ * `looseShapes` (the new chart's group holds only the shapes PowerPoint named; the rest sit beside it) and `leftKept`
+ * (old shapes the redraw found still there and did not take).
+ *
+ * TWO FIELDS ARE LEFT OUT, because they would be untrue after an Explode: `leftBehind` and `leftBehindUnknown` count the OLD
+ * chart's OTHER shapes (an ungrouped chart with no list of parts lost only its anchor), and what Explode replaces is a picture,
+ * one shape, so there is none to count or to fail to count. (Where the host would not say whether the anchor is a picture,
+ * Explode does not run at all: `refusedAsNative`.) Whether the picture itself went is `oldNotRemoved` / `oldUnconfirmed`.
+ */
+function exploded(text: string, next: Partial<UpdateLeft>, status: "ok" | "err" = "ok"): void {
+  const said = explodeSentences(next);
+  note(said.length ? [t(text), ...said].join(" ") : text, said.length ? "err" : status);
+}
+
+/**
+ * The end of an Explode of the chart the pane is holding: take the new target and
+ * leave the pane's own state exactly as it is.
+ *
+ * `applyConfig` here replaced the whole pane with the config Explode had read off
+ * the slide when it began. Explode takes tens of seconds on the web and nothing
+ * locks the pane meanwhile, so a title, a datasheet cell or any other control
+ * changed in that time was discarded without a word — and the slide never had it
+ * either, because the write drew the pre-edit chart. (Older than the third hunt
+ * that found it: a fixed write-back had masked it, which is why it showed late —
+ * docs/BACKLOG.md, "What the fixes left undone".)
+ *
+ * What the pane keeps is the person's work; what it takes is what the slide now
+ * IS. The target, because every shape was replaced and the old id is dead (the
+ * trap `runInsert` documents: the next update would resolve nothing and no-op).
+ * The size the chart was kept at, as `runInsert` takes it. And `render`: the
+ * pane may still say "picture", and an edit that went back to the slide in that
+ * state would redraw the very picture Explode had just replaced.
+ *
+ * NOTHING IS PUSHED HERE, and that is the pane's ordinary way of being ahead of
+ * the slide. An edit typed meanwhile armed Auto-update when it was typed, and that
+ * timer waits out a write in flight (`maybeAutoUpdate`) instead of being cancelled
+ * by it, so with the box ticked the edit goes out the moment Explode is done, and
+ * otherwise it waits behind the Update button. `applyConfig` cancelled that timer
+ * as well ("nothing the pane had pending applies any more"), which is the half of
+ * the old behaviour that cannot be right when the pane is kept. Calling
+ * `renderPreview` to re-arm it would be the opposite mistake: it writes the pane's
+ * reconstruction of a chart over one nothing had edited (see `applyConfig`).
+ *
+ * Returns whether the person changed the pane while Explode ran, so the note can say
+ * the slide is behind it instead of claiming the two agree. `agreed` is the pane
+ * as it last agreed with the chart: when Explode began, if it held the chart then,
+ * or as Edit selected chart picked it up while Explode ran. (A pane that picked it
+ * up meanwhile was taken to be unable to differ, and a title typed after the
+ * pick-up was called up to date while the slide lacked it: the review of the late
+ * fixes, 2026-12-15.) A size typed meanwhile is the person's pending edit like any
+ * other, so the kept size is taken only over a size they left alone.
+ */
+function keepPaneThroughExplode(
+  next: EditTarget,
+  agreed: string | undefined,
+  sizeAtStart: { width: number; height: number },
+): boolean {
+  const behind = agreed !== undefined && paneFingerprint() !== agreed;
+  state.editTarget = next;
+  state.renderImage = false;
+  const box = document.getElementById("render-image") as HTMLInputElement | null;
+  if (box) box.checked = false;
+  if (state.width === sizeAtStart.width && state.height === sizeAtStart.height) adoptKeptSize(next);
+  return behind;
+}
+
+/**
+ * An Explode whose update answered null. Gone: the picture is gone from the slide, so the pane's edit target is cleared
+ * only if it was pointing at this same chart (Explode works on the selection; ids repeat from slide to slide, and a copy
+ * of the loaded chart on another slide, after Duplicate Slide, has the loaded chart's id). Unconfirmed: the host could not
+ * say whether the picture is still there and nothing was changed, so the pane keeps its state and says to try again,
+ * never "no longer on the slide" (see `UpdatedTargets.unconfirmed`).
+ */
+function sayNoChart(target: EditTarget, answer: UpdateAnswer): void {
+  if (answer.settingsGone) {
+    note(CHART_SETTINGS_GONE, "err");
+    return;
+  }
+  if (answer.unconfirmed) {
+    note("PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again.", "err");
+    return;
+  }
+  dropTarget(target);
+  note("That chart is no longer on the slide.", "err");
+}

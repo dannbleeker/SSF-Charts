@@ -81,7 +81,6 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
   });
   return mocked as typeof real;
 });
-
 /**
  * `an edit after the person resizes a chart` as an INSTRUMENT.
  *
@@ -348,6 +347,8 @@ describe("a host that stops answering", () => {
   it("keeps the sweep's note when the stalled scenario's chart could not be taken away", async () => {
     freshDeck();
     wrapped.refuseDelete = true;
+    // The renderer sweeps a draw it gave up on by itself, below the barrel the wrapper sits on: refuse at the host.
+    faults.refuseShapeDelete = true;
     stallAfter((e) => e.message === "scenario starting" && e.data?.name === NAME);
     const { result } = await drive();
     expect(result.skipped, result.detail).toBe(true);

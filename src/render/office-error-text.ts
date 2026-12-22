@@ -12,7 +12,7 @@
  * `powerpoint.ts`, so no caller had to change. The move is the whole change,
  * and the test count either side of it is the same.
  */
-import { isStaleBuild, StaleBuildError } from "./lazy";
+import { isStaleBuild, safeString, StaleBuildError } from "./lazy";
 /**
  * Where an error was when it escaped — attached to the error itself.
  *
@@ -25,8 +25,8 @@ export const STEP_KEY = "__powerchartStep";
  * How many of `fullStatements` a trace keeps at each end. See `trimDebugInfo`.
  *
  * Ten and ten, against the batch this project actually issues: a chart is drawn
- * `SHAPES_PER_SYNC` at a time (that constant stayed in `powerpoint.ts` when this
- * file was lifted out of it, which is why the name has no definition here) and
+ * `SHAPES_PER_SYNC` at a time (that constant lives in `render-shapes.ts`, and
+ * this file was lifted out of `powerpoint.ts`, which is why the name has no definition here) and
  * each shape costs several statements, so ten at
  * the head carries the handles the batch opened with and ten at the tail carries
  * what it was doing when it stopped, without the other eight shapes' noise.
@@ -127,13 +127,34 @@ export function stepOf(err: unknown): string | undefined {
 }
 
 /**
+ * What the pane says when something was thrown that carries no message and no code.
+ * It is English here because this file knows nothing of the pane; the pane's own
+ * catalogue holds the same text under this key and translates it (`errorLine`).
+ */
+export const NO_ERROR_DETAIL = "The action failed, and the host gave no reason.";
+
+/** The message of a thrown value, or undefined when it has none worth printing. */
+function messageOf(err: object, message: unknown): string | undefined {
+  if (typeof message === "string" && message.trim() !== "") return message;
+  if (err instanceof Error) return undefined;
+  const text = safeString(err);
+  return text.trim() === "" || text === "[object Object]" ? undefined : text;
+}
+
+/**
  * Everything an Office.js error knows. A RichApi.Error's `message` is usually
  * generic ("An internal error has occurred"); the useful part — the failing
  * command and why — lives in `code` and `debugInfo`, which a plain String(err)
  * silently drops.
  */
 export function errorText(err: unknown): string {
-  if (!err || typeof err !== "object") return String(err);
+  // Nothing thrown that says anything: `throw undefined`, `throw ""`. String(err) printed
+  // "undefined" or an empty line after "Failed: ".
+  if (err === undefined || err === null) return NO_ERROR_DETAIL;
+  if (typeof err !== "object") {
+    const text = safeString(err);
+    return text.trim() === "" ? NO_ERROR_DETAIL : text;
+  }
   // A CHUNK THE SERVER NO LONGER HAS, said as a sentence and nothing else.
   //
   // Handled at the funnel rather than at each call site, so the pane, the round
@@ -148,8 +169,13 @@ export function errorText(err: unknown): string {
   if (isStaleBuild(err)) {
     return err instanceof StaleBuildError ? err.message : new StaleBuildError("one of its parts", err).message;
   }
-  const e = err as { message?: string; code?: string; debugInfo?: unknown };
-  const bits = [e.message ?? String(err)];
+  const e = err as { message?: unknown; code?: string; debugInfo?: unknown };
+  // The words the error carries, if it carries any. `Error("")`, `{}` and `{ code }` have
+  // none, and used to print an empty line or "[object Object]".
+  const head = messageOf(err, e.message);
+  const bits = head ? [head] : [];
+  // No words and no code to fall back on: say so in a sentence, ahead of whatever else is known.
+  if (!head && !e.code) bits.push(NO_ERROR_DETAIL);
   // The phase the add-in was in, when a `step` recorded one. Office.js says
   // what it refused; this says what we were doing — and a report with only the
   // first half is what made three real-host failures take a session to place.

@@ -46,25 +46,50 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    previews.
 2. **Type or paste your data** into the datasheet — row 1 is categories,
    column A is series names. Pasting a range from Excel (Ctrl+V) works.
+   Text with no tabs that is really CSV — lines that all split into the same
+   number of fields, at least two, on `;` or on `,` (a field in double quotes keeps
+   its commas) — fills the cells as a table. One line is one value (`1,234` stays
+   `1,234`), and so do a column of numbers (also with a unit or currency beside
+   them: `3,5 kg`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
+   lines of uneven length. A tab-separated paste is never reinterpreted.
 
    Numbers are read the way Excel shows them: `(1,234)` is minus 1,234, so is
    `1,234-` (the trailing minus ERP exports write), a currency sign (`$`, `€`,
    `£`, `kr.`, or one with letters in front such as `R$` and `US$`) on either
    side of the number is ignored, `−20` with a true minus sign is minus 20, and a
    space, no-break space or apostrophe can group thousands (`1 234`,
-   `1'234.50`). Indian grouping (`12,34,567.89`) and Arabic-Indic digits (`٢٥`,
-   `٣٫٥`) are read too. A paste written the European way
+   `1'234.50`). Indian grouping (`12,34,567.89`) and native digits of any
+   script (Arabic-Indic `٢٥` and `٣٫٥`, Bengali `১২`, Devanagari `१२`, Burmese `၁၂`, and
+   every other Unicode decimal digit) are read too. A paste written the European way
    (`1.234,50`, `987,5`) is converted when the whole block says so, and the pane
-   tells you how many cells it rewrote. A cell that is not a number stays a
+   tells you how many cells it rewrote. Only data cells are converted: a category in
+   row 1 or a series name in column A is a label and stays as pasted (`0,5` as a bin
+   name stays `0,5`), and labels do not count towards deciding whether the block
+   is European. A cell that is not a number stays a
    gap, and is never taken for a date unless it is spelled like one (see
    *Dates* below). A line break inside a pasted cell (Alt+Enter in Excel) shows as `↵` in
    the grid and stays a line break in the label; delete the `↵` to remove it.
+   Copying or cutting a grid cell with such a break, a tab or a double quote puts it on the clipboard as one quoted cell (Excel's own
+   way), which pastes back as one cell with its break, in the grid or in a text box; the title, axis-title, suffix
+   and footnote boxes copy the bare text with its real line break, never the `↵`. Pasting text with line breaks
+   into one of those single-line boxes shows each as `↵`.
 3. Adjust options; the preview updates live.
 4. **Insert into slide.** If a placeholder or shape is selected, the chart
-   fills its bounds. Otherwise it is placed clear of whatever is already on the
-   slide — **beside** it or **below** it, whichever leaves the bigger chart,
-   scaled down to fit the space left if it will not go at full size. The pane
-   says which it did.
+   fills its bounds. On a slide with an **empty body or content placeholder**
+   (a fresh "Title and Content" slide) and nothing selected, the chart fills
+   that placeholder; an empty title placeholder is left alone, and a placeholder
+   with text, a table or a picture in it counts as occupied. A placeholder is
+   used only if it is at least 110 pt on both sides and lies on the slide; a
+   content placeholder is preferred over a text one, and the largest wins (a
+   short "key message" text box above two content boxes is passed over).
+   Otherwise it is
+   placed clear of whatever is already on the slide — **beside** it or
+   **below** it, whichever leaves the bigger chart, scaled down to fit the
+   space left if it will not go at full size. The pane says which it did.
+   Elements (Harvey ball, checkbox, process flow, KPI tile, table) are placed
+   the same way, so two inserts never land on exactly the same spot; they keep
+   their own size and are never poured into a placeholder. If PowerPoint will
+   not say what a placeholder holds, it counts as occupied, as before.
 
    Beside usually wins on a 16:9 deck and usually loses on 4:3, and the
    difference is bigger than it sounds: a second default 480×300 chart gets a
@@ -73,7 +98,11 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    below the point of being readable, so it goes underneath instead. Your
    deck's real slide size is read from PowerPoint on every insert, not assumed,
    so both cases come out right — including after you change the slide size
-   with the pane still open.
+   with the pane still open. (On PowerPoint 1.8 and 1.9 that read opens the exported
+   slide; only the start of the exported file's presentation part is inflated, and a deck whose
+   part shows no slide size in its first 1 MiB, against a few KB in a real deck, is not
+   read: the last size read stands. Neither is a size outside what PowerPoint itself allows,
+   1 to 56 inches on a side.)
 
    A slide with room in neither direction falls back to a small cascading
    offset, so the chart lands somewhere you can see and drag rather than off
@@ -100,6 +129,12 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    banner appears for every chart except the one already open in the pane —
    including its copy on another slide after **Duplicate Slide**.
 
+   An update keeps the chart's place in front of and behind your other shapes: a
+   callout you put over the chart stays over it, and a shape behind it stays
+   behind, even when the edit redraws the chart. (If PowerPoint refuses the move, the redrawn chart lands in
+   front of everything, as it used to. The same goes for a slide of more than 5000
+   shapes, which is not worth reading twice.)
+
    If you resized the chart on the slide by hand, an edit that leaves every bar
    and label where it is (a new title, new colours, a restyled outline) keeps
    your size exactly. An edit that has to move or resize a bar or label redraws
@@ -124,18 +159,23 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 
    A chart PowerPoint would not group stays a loose set of shapes, and a copy of
    one made on the same slide (Ctrl+D) carries the original's list of shapes.
-   The pane works out which of the two is the original — the older one — and
-   edits that one as usual. The copy is redrawn without touching the
+   The pane works out which of the two is the original — the one whose shapes sit
+   where its own drawing puts them, the copy having been moved — and edits that
+   one as usual. When it cannot tell (a copy pasted exactly over its original), it
+   edits neither's old shapes. The copy is redrawn without touching the
    original, which leaves the copy's old shapes behind under the new drawing;
    delete them, or insert the copy afresh. The original is never edited by
-   accident.
+   accident. The first edit of the original after such a copy also leaves
+   its old shapes behind under the new drawing (the copy holds the same
+   draw mark, so they cannot be proven the original's); delete them once.
+   The next edit is clean.
 
    Very occasionally PowerPoint draws the chart and then refuses to save its
    settings back onto it. The chart is on the slide and looks right; it just
    cannot be re-opened from the pane. **The pane now says so** instead of
    reporting Done — insert it again if you need to keep editing it, or undo
    (Ctrl+Z) to get back the version that was editable.
-6. **Auto-update chart** pushes every pane edit to the slide live (debounced).
+6. **Auto-update chart** pushes every pane edit to the slide live (debounced). On a chart past 100,000 cells (for example 256 series of 4,096 categories) a datasheet edit does not redraw the preview or push it: the pane says *Preview paused for a chart this large; Insert or Update draws it*; the note goes when the preview draws again, and Update writes the whole, current chart.
    Opening a chart is not an edit: **Edit selected chart**, the banner's **Edit
    it** and **Explode** read the chart off the slide and push nothing back until
    you change something. Writes to the slide take turns: a push, an **Update
@@ -146,14 +186,24 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    is, so a change you type while it runs is still there afterwards; the slide
    shows the chart as it was read, so the note says the change has not been
    applied yet, and **Auto-update** or the next **Update chart** puts it on the
-   slide. An **Update chart** click that waited behind a push which lost the
-   chart (the note says why) does nothing more: it never turns into an
+   slide. **Explode** of another chart opens the exploded chart in the pane, unless
+   you opened another chart, typed into the pane or switched **Insert as
+   picture** after pressing it: then the pane stays as you left it. An **Update chart** click that waited behind a push which
+   lost the chart (the note says why) does nothing more: it never turns into an
    **Insert**, which would leave a second copy beside the first.
-7. Ctrl+Z / Ctrl+Y undo and redo datasheet edits, including the rows, columns
-   and series colours that go with them; picking a series colour is a step of
-   its own (one drag of the picker is one step). Inside any other text box — the chart
+7. Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z, with Caps Lock on or off) undo and redo datasheet edits, including the rows, columns
+   and series colours that go with them; typing in one cell is one step (it ends when you leave the cell, edit the structure or paste), so Ctrl+Z after typing "Revenue" restores the old value in one go; picking a series colour is a step of
+   its own (one drag of the picker is one step). Undo keeps the last 100 steps, fewer for a very large chart: every step holds the whole sheet, and a swap of the whole chart (a type pick, a template) holds the chart on both sides of it, so the undo and redo history together are capped at about 64 MB and the oldest steps go first (the latest step always stays). Inside any other text box — the chart
    title, the Agenda box, the Automation JSON box — they undo that box's own
-   typing and leave the datasheet alone.
+   typing and leave the datasheet alone. On the Elements, Agenda and Automation tabs the
+   shortcuts do nothing to the datasheet at all, so they cannot revert data you are not looking at.
+   Replacing the whole chart is a step too: picking another chart type, applying a
+   template, loading a JSON and **Edit selected chart** each take the data and options
+   in the pane away, and Ctrl+Z puts the previous chart back as it was (type, data,
+   options and, for a chart opened from a slide, which slide chart it edits), Ctrl+Y
+   the new one. Two replacements start a fresh history instead, because there is
+   nothing to go back to: a chart opened from a link when the pane starts, and the
+   exploded chart **Explode** opens (it replaces the slide chart the pane held).
 
 ## Chart types
 
@@ -162,7 +212,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Stacked | composition over categories | one unified engine — a simple column chart is a stacked chart with one series |
 | Clustered | side-by-side comparison | bar styles: plain bars, lollipop (stem + dot), dot plot, or a two-series dumbbell range |
 | 100% | share of total | `100%=` row lets columns fall short of 100% |
-| Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total; multiple series stack |
+| Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total; multiple series stack, gains up and losses down from where the column starts |
 | Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths |
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
@@ -171,7 +221,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically; a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
-| Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie) |
+| Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie) |
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up |
 | Heatmap | value matrices | series = rows, categories = columns, one global color scale (diverging when data spans zero); marginal row/column totals optional |
@@ -192,8 +242,9 @@ turn with them.
 
 The analytical overlays — CAGR and difference arrows, value lines, callouts,
 the grand total and the IBCS variance tier — are drawn only on an upright
-chart: they are built around a vertical value axis. On the other sixteen kinds
-the toggle does nothing at all, and leaves the chart exactly as it was.
+chart: they are built around a vertical value axis. The pane offers the toggle on
+those nine kinds only; on the other sixteen a `"horizontal": true` in the JSON
+does nothing at all, and leaves the chart exactly as it was.
 
 ## The datasheet
 
@@ -202,18 +253,71 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
 - **Navigation**: Enter/↓, ↑, and ←/→ at the text edges move between cells,
   Excel-style. **+ Row / + Column** insert at the cursor; **− Row / −
   Column** delete at the cursor; **⇄ Transpose** swaps rows and columns.
+  A transpose that would make more series than a chart holds (256) or more categories
+  than it holds (4,096) is refused: the sheet stays as it is and a note says so.
+  The CAGR and difference arrow boxes follow the sheet as well: with an arrow unticked, its
+  "to category" box names the last category after a column is added or removed or the sheet is
+  transposed; with it ticked your chosen categories stay and only the largest number the box
+  accepts changes.
+  The chart settings that point at a column or a row follow it: a CAGR or
+  difference arrow, a callout, a band over categories, the forecast start, a
+  waterfall spacer or *of which* group, an exploded or broken-out pie slice, a
+  variance pair and a fill-between pair. **+ Column** in front of a column moves
+  them along; **− Column** / **− Row** on the very column or row a setting
+  points at removes that setting (an arrow cannot lose an end and stay an arrow;
+  a callout keeps its text and drops back to the column top when only its
+  series goes), and Ctrl+Z puts them back with the sheet — moved by the
+  inverse of the edit, so a setting you changed in the panel after it stays. The
+  panel's own boxes (the arrows' from and to, the exploded slices) show the moved
+  numbers. Label nudges (`labelOffsets`, keyed `label-<series>-<category>` and so
+  on) and a butterfly chart's `split` (a count of series on the left flank) follow
+  the same edits. **⇄ Transpose** does
+  not carry them: after a transpose they would point at a different thing.
+  What the grid cannot hold does survive a transpose: per-point colours and a
+  Gantt bar's half days swap with their cells, and a series' own colour, combo
+  type, pattern and scenario are parked and come back when you transpose again,
+  so there and back leaves the chart as it was.
 - **Formulas**: cells starting with `=` evaluate A1-style references,
-  `+ - * /`, and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`). A
+  `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
+  than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`). Absolute
+  references (`$B$2`, `B$2`, `$B2`) read the cell they name — an index row such
+  as `=C2/$B$2*100` works — and **⇄ Transpose** keeps each `$` on the row or
+  column it was written on. A
   reference reads a cell exactly as the chart does, so a percent-formatted
   cell (`35%`) counts as 35 and a date cell counts as its day — `=B3-B2`
   over two dates is a duration in days. A range may run past the end of the
   sheet (`=SUM(B2:B999)` totals the whole column), and **⇄ Transpose rewrites
   every reference** so formula cells keep the numbers they had. A formula that
-  cannot be answered — a reference to text, a circular reference, or one nested
-  more than 500 levels deep (parentheses, functions and cells that name cells
+  cannot be answered — a reference to text, a circular reference, two values with
+  no operator between them (`=1 2`, `=B2 3`: a space separates, it never joins), a
+  parenthesis left open or closed twice, or one nested
+  500 or more levels deep (parentheses, functions and cells that name cells
   count together) — reads as empty, and the cells beside it are unaffected.
+  **+ Row / + Column / − Row / − Column rewrite every formula's references** the way
+  a spreadsheet does, so a formula keeps adding the cells it added: after **+ Column**
+  in front of C, `=B2+C2` reads `=B2+D2`, and removing an unrelated column no longer
+  turns `=D2*2` into a reference to its own cell. `$` anchors move too (they only
+  matter when you copy). A range grows when a row or column is inserted inside it and
+  shrinks when one of its own is removed. A reference to a row or column that was
+  removed becomes `#REF!` (a range with nothing left, likewise), which reads as empty
+  until you correct it. The rewrite is part of the same undo step as the row or column
+  itself: Ctrl+Z puts back the cells and the formula text together.
+  Formulas have a work limit as well: a formula longer than 1,000 characters
+  reads as empty, and one pass over the sheet has a work budget of about three
+  million units: a cell read for the first time, a range's cells and the length
+  and depth of a long formula's text all count (an ordinary formula, such as a
+  total or a share, costs next to nothing; ten thousand cells of a thousand
+  characters of `+-+-` or `((((` cannot use more than the budget). Once a pass
+  has used it up, the formulas after that point read as empty. A datasheet's own row and column totals stay far inside it; a chart
+  from outside (a template, a link, an imported file) cannot freeze the pane
+  with a few hundred large ranges.
 - **Blank rows split stacks**: in a stacked chart, series separated by a
   blank row form side-by-side sub-stacks (clustered-stacked).
+  Only a row that is blank all the way across is a separator. A series that has
+  no name and no values in range is written as a row whose name cell is `""`
+  (two double quotes), which reads back as that unnamed, empty series and keeps
+  its place and colour; type `""` in the name cell to make one yourself. After **⇄ Transpose** that
+  cell is in the header row, where `""` reads as an unnamed category.
 - **Dates**: ISO (`2026-01-15`), `15.01.2026`, and `Jan 2026` parse as
   calendar dates for Gantt timelines. A date written as three numbers with
   slashes, hyphens, dots or spaces, optionally followed by a time of day
@@ -236,16 +340,22 @@ the toggle does nothing at all, and leaves the chart exactly as it was.
     day-first reading is never "the only one": `15/01/26` could also be 26
     January 2015, so it needs the locale too.
 
-  A year first (`2026/01/15`, `2026-1-5`) has one reading and is always fine. A
+  A year first (`2026/01/15`, `2026-1-5`) has one reading and is always fine. A year written with four digits is read as written, so `0001-01-01` is year 1 and not 1901; only a two-digit year follows the pivot above. A
   day that does not exist in its month (`04/31/2026`, `2026-02-30`, `2026-2-30`,
   `Feb 29 2023`) reads as empty rather than being moved into the next month. Digits alone are a date only when they carry a year in full or all
   three parts: `1/2`, `1:100` and `5 12` are not dates, and read as empty.
+
+  **A date with no year** (`15 Dec`, `Mar 1`) is placed in 2001, the year the browser's
+  date reader assumes. Several of them compare correctly inside one calendar year, but
+  across New Year they do not: `10 Jan` reads as 11 months BEFORE `15 Dec`, so a Gantt
+  or a line spanning December to January is drawn in the wrong order. Write the year
+  (`15 Dec 2025`, `10 Jan 2026`) whenever the data crosses one.
 
 ### Special rows (magic series names)
 
 | Row name | Effect |
 |---|---|
-| `100%=` | per-category denominators for 100% charts |
+| `100%=` | per-category denominators for 100% charts. The `=` is part of the name: a series called just `100%` (or `100 %`) is an ordinary series, so a row labelled `100%` pasted from Excel is a series, not the denominator |
 | `X extent` | Mekko-with-units column widths |
 | `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area, point groups |
 | `X line`, `Y line` | scatter partition lines |
@@ -267,6 +377,10 @@ line; `Holiday` shades dates; `Bracket <label>` spans an annotation.
 Category cells support `Activity | Owner | Remark` columns, a leading `>`
 for indenting, and section-header rows (no Start/End). Calendar timelines
 pick weeks (with weekend shading), months, or quarters automatically.
+
+A config whose dates are epoch days with a fraction (`19723.5` for noon on 1 January 2024) opens in the datasheet as its day (`2024-01-01`), because the grid
+only writes whole days. The pane remembers the fraction and writes it back unchanged on Insert or Update chart, so opening a chart and applying it does
+not move its bars. The fraction is kept only while the cell still shows that day: type another date and the cell is read as typed (retyping the same day cannot be told from leaving it).
 
 `% Complete` is read in one unit per row. If any value in the row is above 1
 the whole row is percent, so a typed `1%` fills 1% of its bar. If every value
@@ -375,7 +489,14 @@ them; nothing is summed for you. Unlike `Remark`, these align and format.
 
 The *Format* section organises these into five collapsible groups — **Labels**,
 **Axes & scale**, **Analysis**, **Layout**, and **Colours & style** — each with a
-count of how many of its options are currently on.
+count of how many of its options are currently on. **A control is shown only on the
+kinds that read it**: a box that would change nothing on the chart in front of you
+(Gridlines on a pie, Axis break on a line, Axis scale on a scatter, Column totals on
+a 100% column) is not in the panel, and a group none of whose controls apply is not
+shown. The same fields in JSON are accepted and kept, and are ignored by those
+kinds. Controls that need the right data to show a difference stay: the number
+formats on a violin or candlestick (they print numbers once the value axis is on), a
+grouped box plot's Series labels, a glyph tile map's, a clustered combo's log scale.
 
 - **Toggles**: Segment labels (auto-hidden when they don't fit),
   Series labels, Column totals, **Grand total** (one label at the top-right of
@@ -384,22 +505,78 @@ count of how many of its options are currently on.
   **Connector lines** (joins stacked-segment boundaries between columns),
   **100% = note**, **Datamark axis (ticks only)** — Tufte-style tick dashes
   with no axis line.
+  **Category labels** switches off the category names of every kind that
+  prints them on an axis, gutter or perimeter: the column kinds, line, area,
+  waterfall, Marimekko, butterfly, combo, radar (and radial bars), box plot,
+  heatmap, cascade, funnel, violin and candlestick. Kinds whose names ARE the
+  marks (pie, doughnut, scatter, bubble, Gantt, tile map, waffle, treemap,
+  sunburst) name them through **Label content**; the pane does not offer the box there. **Series
+  labels** switches off the series names, headers and legends: the column
+  kinds, line, area, Marimekko, butterfly (headers and split legend), combo,
+  radar, waffle, a grouped box plot's group legend and a tile map's glyph
+  legend; a series with no data at all is named nowhere — not in the gutter, not in a
+  legend; kinds that show one series, or none by name, ignore it, and the pane
+  does not offer the box there. **Segment
+  labels** is honoured by the waterfall and the cascade as well (the waterfall's
+  total bars follow **Column totals** where it is set, and **Segment labels**
+  otherwise; the pane's **Column totals** box on a waterfall shows which of the
+  two the chart is drawing, so one click always changes it).
+  **Column totals** and **Grand total** take room above the plot only on a kind
+  that prints them: the stacked, clustered and combo columns (the grand total
+  upright only) and the Marimekko, whose totals are always on. A 100% column,
+  line, area, waterfall, box plot, violin or candlestick prints neither, so
+  ticking the box there changes nothing about the chart, not even its margins. A
+  CAGR or difference arrow still takes its own room on every kind that draws one.
 - **CAGR arrow** and **Difference arrow** between two categories (the
   difference arrow can compare totals, one series' level, or start from a
   value line).
+  The difference arrow reads in the direction you set: *from* 2 *to* 1 is the
+  change from category 2 to category 1 (50 → 100 prints "+100%"), and the head
+  points the way the number went. The arrow itself always stands beside the
+  later of the two categories; when it points back at an earlier one, a dashed
+  level line runs from its tip to that column as well. On 100% stacked and
+  Marimekko charts, whose columns all reach the same top, there is no height to
+  measure between, so only the caption is drawn.
+  The CAGR arrow's "p.a." is per year. When every category is a plain calendar
+  year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of
+  the two years. On a line chart whose categories are dates it divides by the
+  calendar time between them (2019-01-01 to 2020-01-01 is exactly one year) when
+  that is at least a year; a shorter span is not annualised by date, because a
+  week's growth taken to the 52nd power is not a rate. Any other chart, and any
+  shorter span, counts the categories between the two ends. A label such as
+  "1500" is not a year, and a rate that is not a finite number prints "CAGR
+  n/a". The arrow reads from the earlier category to the later whichever way
+  *from* and *to* were set, and a category sort (or a Pareto ranking) moves where
+  it stands, not what it says: the number of periods is counted between the
+  categories as you authored them, so sorting by value never changes a growth
+  rate (the difference arrow keeps the direction you set, sorted or not).
 - **Value line**: at the mean (drawn as "Ø") and/or fixed values. The mean is
   of the categories that have data: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare
   against.
-- **Segment order**: sheet / reversed / ascending / descending.
+- **Segment order**: sheet / reversed / ascending / descending. Read by every
+  kind that stacks series: the stacked, clustered and 100% columns, the combo's
+  columns, the Marimekko (its column segments) and the stacked area (its bands).
+  Ascending and descending rank the series by their value in EACH category, so
+  the order can differ from one category to the next; the legend and series names
+  stay in datasheet order.
 - **Axis scale** min/max pinning and **Axis break** (compresses an
   out-of-scale range, clearly marked). The numbers typed into these two and into
   the Value line box (a comma list, `50, 100`) are read in the *Labels* locale:
   with a decimal-comma locale (da-DK, de-DE, fr-FR) `3.000` is three thousand
   and the Value line list is separated by semicolons (`1,5; 2,5`); in en-US
-  `3.000` is three and `1,500` is fifteen hundred. A number with only one
+  `3.000` is three, and the axis boxes read `1,500` as fifteen hundred. The
+  Value line box is different: it is a LIST, and in en-US a comma separates
+  entries, so `1,500` there is two lines, at 1 and at 500 (and `50,100` is two
+  lines, not fifty thousand one hundred). Type `1500`, or separate with a
+  semicolon, to mean one line at fifteen hundred. A number with only one
   reading (`0,5`, `1.25`, `1.234,5`) is read the same in any locale.
+  A locale that groups other than by threes is read in its own grouping: with *Labels*
+  set to en-IN or hi-IN, `1,00,000` is one lakh (100000), where in any other locale it is
+  refused as not a number. That reading applies to the Axis scale and Axis break boxes only: in the
+  Value line box a comma still separates entries (a lakh `1,00,000` is three lines, at 1, 0 and 0), so type
+  `100000`, or separate the entries with semicolons, to mean one line at a lakh.
 - **Unit label** (`valueAxisTitle`) — a *short* unit at the top of the value
   axis: "€m", "%", "$m (log)". It shares the narrow band above the plot with
   the chart title and the topmost tick, so it is drawn at no more than 40% of
@@ -410,15 +587,32 @@ count of how many of its options are currently on.
   the numbers are written; month names and words such as "Today" stay English;
   a chart that carries another locale, `en-GB` or `de_DE` say, shows it in the
   box — `de_DE` as de-DE, `en-GB` as an entry of its own — and keeps what it
-  says until you change the box),
+  says until you change the box). A decimals count you set is also the finest
+  step a value axis takes: with 0 decimals the gridlines fall on whole numbers,
+  so two of them never carry the same label (on "auto" the axis adds decimals
+  instead). On "auto", values under 1 widen the decimals until the largest shows two
+  significant digits, down to twelve decimals (1e-12), so a value of 3e-9 reads
+  0.0000000030 rather than a plain 0, matching the axis; a percent label of a
+  drawn part widens the same way and never reads 0%,
   **Thousands separator** (`numberFormat.grouping`, ticked unless the chart says
   `false`: untick it for numbers that are not quantities, so a scatter whose X
   values are years reads 2015 … 2018 on its axis and beside its points, not
   2,015 — it covers axis ticks, value labels, totals and point labels, and
   every chart that is not unticked is unchanged),
   and **label content** — any combination of value, %, series, category. A
-  combo's line points read it too; a share belongs to a column, not to a point,
-  so a line whose content has nothing else to print (just `%`) keeps its value.
+  line's points (plain, sideways or a combo's) read it too; a share belongs to a
+  column, not to a point, so a line whose content has nothing else to print (just
+  `%`) keeps its value.
+  A scatter or bubble point's value label is its `(x, y)` pair, joined with a comma
+  (`(12.0, 30.0)`) and with a semicolon where the locale's decimal mark is itself a
+  comma (`(12,0; 30,0)` in `de-DE`), so the pair cannot be misread as four numbers.
+  Label content is read by the column kinds, line, combo, Marimekko, pie,
+  doughnut, scatter, bubble, **waterfall** (`%` is the share of the opening
+  bar), **butterfly** (`%` is the share of the row over both flanks) and
+  **funnel** (`%` is the share of the first stage); area, Gantt, box plot,
+  radar, heat map, tile map, cascade, waffle, treemap, sunburst, violin and
+  candlestick have no per-cell value label to rewrite and ignore it, and the
+  pane does not show the **Label content** control for them.
 - **Footnote / source** — every good chart cites its source; renders
   bottom-left.
 - **Explode slices** (pie/doughnut).
@@ -477,8 +671,22 @@ count of how many of its options are currently on.
   for it would cost the tiles their bars.
 - **100% charts with negatives**: `stacked100` now shows negative segments
   below the zero line instead of clamping them away.
-- **Semi-circle gauge** (`doughnut` + `pie.semi`): a half-doughnut scorecard.
-- **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view).
+- **Semi-circle gauge** (`doughnut` + `pie.semi`): a half-doughnut scorecard. When
+  it has slice labels, the arc starts below a band tall enough for a full-size
+  label, so a label for a slice near the top never sits on the arc and two labels
+  on one side are never drawn onto each other. A gauge with no slice labels, or
+  one too short to pay for the band, keeps the old tighter layout. A name is
+  shrunk to the room between its arc and the frame's edge and dropped if the label
+  floor will not fit it; the centre total wins where they meet. A name that is
+  dropped takes its leader line with it.
+- **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
+  positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
+  does, instead of "0%"; a share too small even for that ("0.03%", "0.001%") gets
+  decimals added until a nonzero digit shows, up to three. A true zero draws no
+  slice and no label.
+- **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
+  its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
+  be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
 - **Bump chart** (`decorations.bump`): rank-over-time on an inverted axis.
 - **Horizontal profile chart** (`horizontal` on line/area): rotates the chart
   so categories run down the left and values extend to the right. Every line
@@ -518,6 +726,14 @@ count of how many of its options are currently on.
   touch for a histogram look; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
 - **Same scale** (deck-wide or selection) re-renders charts on a common axis.
+  The shared maximum is the largest in the set. The shared minimum is automatic (zero for
+  columns) unless it goes below zero, or a chart in the set has an **Axis scale** minimum of
+  its own that is the lowest bound: then every chart gets that minimum, so a truncated axis
+  you set on purpose survives. When another chart in the set reaches lower than a minimum
+  you set, the shared axis cannot start there and the minimum goes back to automatic.
+  A minimum that Same scale itself wrote (because another chart went below zero) is remembered as
+  its own, not yours: when you run it again after the data no longer needs it, it goes back to
+  automatic. Typing a minimum into **Axis scale** makes it yours.
   It will refuse rather than half-do the job: if PowerPoint would not describe
   every slide, or would not answer for some of the charts it was asked to
   redraw, or a chart sits inside a group you made yourself (say, grouped with
@@ -534,11 +750,22 @@ count of how many of its options are currently on.
   deck marked as a chart — is left out and named in the note, and the rest are
   rescaled.
 - **Download SVG / Download PNG** (overflow menu) save the preview as a vector
-  or a 2× raster image — handy for email or chat, where the native-shape output
+  or a 2× raster image (a chart over 2,000 pt on its longer side is rastered smaller, so the
+  picture's longer side stays within 4,000 px, as in image mode) — handy for email or chat, where the native-shape output
   can't go. The real deliverable is still **Insert into slide** (editable shapes).
 - **Copy chart link** (overflow menu) copies a URL that reopens the exact chart
   on the hosted gallery — the config rides in the link's `#c=` hash (never a
-  server log). Good for support or sharing a config without a file.
+  server log). Good for support or sharing a config without a file. A link that
+  does not hold a chart (no `data` with categories and series) is refused with a
+  note that says so, and the pane is left as it was. So is a config, from a link, the JSON box or a
+  template, whose `kind` is not one of the chart types ("`notakind`" is not a chart type SSF Charts
+  knows): the engine would draw it as a plain column chart, so it is not stored as that kind. A config
+  with no `kind` is still accepted.
+  **Insert batch** applies the same checks to each config in its list: one that is not a chart, or whose `kind` is
+  not a chart type, is skipped and the note says why (`chart 2: "notakind" is not a chart type SSF Charts knows`), and the
+  rest go in; the `style` of each is repaired and cut to 64 palette colours before it is stored on the slide.
+  A `style` inside the chart a link (or the JSON box, or a saved template) carries is read like a style stored in your
+  browser (see Export style / Import style): repaired, with no note, and cut to 64 palette colours.
 - **Small multiples** (`multiples: {columns?}`, JSON): splits a multi-series
   chart into a grid of single-series panels titled by series name, on one
   shared value scale (column family, line/area, waterfall, radar; a table of
@@ -552,24 +779,66 @@ count of how many of its options are currently on.
 - **IBCS variance tier** (`decorations.variance`, JSON, column family): a strip
   below the columns showing an `actual` series' deviation from a `reference`
   (plan / previous year) per category, as signed bars from a zero line — absolute
-  Δ (default) or relative `mode:"percent"`. `goodIsUp` (default true) colours the
-  sign green (favourable) / red (not); set it false for cost-like metrics.
+  Δ (default) or relative `mode:"percent"`, written in the chart's number format
+  (its locale, and its decimals; whole percent when none are set). `goodIsUp`
+  (default true) colours the sign green (favourable) / red (not); set it false
+  for cost-like metrics.
 - Advanced (JSON-only, survive re-editing): callouts (speech bubbles),
   background bands, per-cell highlight colors, pattern fills, log scale
   presets — see `skill/reference.md` for the full schema.
 
 ## Colors and style
 
+- **Series values written as strings** (JSON): a string that spells a finite number in
+  plain decimal or exponent syntax (`"10"`, `" 2.5 "`, `"1e2"`) is read as that number,
+  as `hundredPercent` and `xExtent` always did. Any other string (hex, `Infinity`, `1,5`,
+  empty) is a blank cell. A `color` or `colors` entry that is no readable colour is dropped
+  and the kind draws its palette colour.
+- **Per-series `color` and per-cell `colors`** (JSON) are drawn by some kinds and
+  not by others, because a kind only honours them where a mark maps to a cell
+  or a series:
+
+  | Field | Drawn by | Not drawn by |
+  | --- | --- | --- |
+  | `series.color` | stacked, clustered, 100% stacked, line, area, combo, Mekko, butterfly, boxplot, violin, radar, tilemap (hue of the ramp), waterfall (the increase colour; stacked waterfall per series) | pie, doughnut, funnel, cascade, waffle, treemap, sunburst (colour by category: use `colors`), heatmap (`heatmap.color`), scatter and bubble (`Group`, `Color` row), Gantt, candlestick |
+  | `series.colors` (per cell, first series where there is one mark per category) | stacked, clustered, 100% stacked, line, combo, pie, doughnut, cascade, funnel, waffle, Mekko, butterfly, boxplot (ungrouped), violin, tilemap (tile fill), radar (only as `radar.bars` with one series), treemap and sunburst (flat, not grouped with `Group \| Item`) | area, the radar polygon, waterfall, scatter, bubble, Gantt, heatmap, candlestick |
+
+  A broken-out pie slice keeps the colour its category has in the plain pie.
 - **Palette** presets, per-series color pickers, and **Use deck theme** —
   reads the presentation's Accent 1–6 theme colors (PowerPointApi 1.10). There
-  is one picker per series in the datasheet, named for it; the list follows rows
+  is one picker per series in the datasheet, named for it, on the kinds that
+  colour by series (the "Drawn by" row of the table above); the list follows rows
   you add, delete, rename or undo, and shows the palette's colour for a series
-  you have not picked one for.
+  you have not picked one for. A kind that colours by something else lists no
+  series pickers: scatter, bubble, Gantt, heatmap and candlestick, and the kinds
+  that colour by category (pie, doughnut, funnel, cascade, waffle, treemap,
+  sunburst: use `colors`). The tile map lists its one ramp colour, or a picker
+  per series in glyph mode, and the butterfly its two sides.
+  The violin lists one picker per violin (the categories), each colouring that violin
+  alone, over the first series' `color` that colours them all; the box plot one per
+  box, or per group when its rows are grouped (`Min | A`), a group taking the first
+  colour any of its rows names.
 - **Export style / Import style**: a corporate style file (JSON: palette,
   font, negative/total colors) applied to every chart you make. Export gives you
   the style the pane is currently drawing with — which is not always your own
-  (see below). A style with `"palette": null` is refused with a message and not
-  stored; leave the key out to say "no palette".
+  (see below). A style whose `"palette"` is null or not a list of colours is
+  refused with a message and not stored; leave the key out to say "no palette".
+  A file with no usable style field in it (an empty object, or only keys that are not one of the ten style fields) is
+  refused and says so, instead of reporting "Style imported" over nothing.
+  A colour the charts cannot read (`oklch()`, `lab()`, `hwb()`, `color()`, `currentcolor`,
+  `none`) is refused and named in the message. An imported palette keeps its
+  first 64 colours; the note says when it was cut. A style stored in the
+  presentation keeps at most 48, so a longer one is cut when the deck is read.
+  A style stored in your browser is re-checked each time the pane loads, because an
+  older version may have stored it unchecked. It is **repaired**, not refused: a palette
+  entry that is not a colour is replaced by the default colour for its place (a palette
+  with no colour at all is dropped), a font size is brought into 2–2,000 pt, and a
+  palette is cut to 64 colours. A font size that is not a positive number, a colour or
+  font name the charts cannot read, and any key that is not one of the ten style
+  fields are **dropped**. Nothing is said about it, since there is no file to point at.
+  The same repair is applied to a style written inside a chart's own settings (pasted JSON,
+  a shared link, a saved template, a list given to Insert batch). A chart opened from a slide keeps its own palette
+  whole up to 4,096 colours, so an existing chart is not recoloured.
 - **Save style to deck / Use deck style**: the same style file, stored **in the
   presentation** instead of in your browser. Your imported style follows the
   browser, so a branded deck sent to a colleague used to arrive with none of it
@@ -583,13 +852,24 @@ count of how many of its options are currently on.
     **Use deck style** switches back.
   - Needs PowerPointApi 1.7. On an older host the button says the deck could not
     be updated rather than implying it was; your own style still applies.
+  - With no style in force (none imported, and none read from the deck) there is
+    nothing to save, and **Save style to deck** says so. It never clears a
+    style the deck already carries.
+  - A deck style holds the palette, the fonts and the negative and neutral
+    colours, and nothing else. Saving one that also sets, say, a background
+    says which keys were left out, and the pane draws without them from then
+    on, as it will after a reload. A style with none of those keys is not saved.
   - Chart *data* is unaffected: each chart's config stays in its own shape tag,
     which is what lets a chart survive copy/paste into another deck.
 - **Templates** — the dropdown groups built-in **Starters** (polished, ready-to-
   edit presets: revenue bridge, growth columns + CAGR, channel mix, market
   share, KPI trend, bullet vs target, programme Gantt) with **My templates**.
   **Save as template** stores the whole current chart (data + options) locally
-  under *My templates*; **Delete** removes a saved one (starters stay).
+  under *My templates*; saving under a name already in use replaces that template and
+  says so (*Replaced template “…”*); **Delete** removes a saved one (starters stay).
+  Applying a starter puts the dropdown back on its placeholder, so the same starter can be applied
+  again after you have changed the chart; a saved template stays selected until you pick a chart
+  type, because **Delete** acts on the selection.
 
 ## Small charts and big fonts
 
@@ -633,18 +913,29 @@ room with an ellipsis and still be recognisable; "100,0…" for 100,000 is not, 
 reads as a different number. So numbers get the room instead: the value axis's
 column widens to its widest tick label (the plot gives up the width, up to 40% of
 the chart), a combo's second axis takes a gutter of its own where its numbers
-would be cut, the strip beside a sideways bar widens for the longest total, and
-the last tick of a sideways axis or of a scatter's x axis moves onto the chart by
-exactly the part that hung off it. Where even that cannot hold the number it
-shrinks toward 5pt, and below that it is not drawn. A chart whose numbers
-already fit keeps the plot it had.
+would be cut, the strip beside a sideways bar and a heatmap's row-total strip
+widen for the longest total, and the last tick of a sideways axis or of a
+scatter's x axis moves onto the chart by exactly the part that hung off it.
+Where even that cannot hold the number it shrinks toward 5pt, and below that it
+is not drawn. A chart whose numbers already fit keeps the plot it had.
+
+**A number is never cut with an ellipsis, wherever it is clipped.** The walk that
+shortens a label to its room (`ellipsize` in `scene.ts`, behind `clipToWidth` and
+the frame clip) will not stop inside a figure: "1,000,000,000…" for a trillion
+and "140…" for 140 billion each read as a different number. When the cut would
+land in the middle of one (digits, grouping and decimal marks, sign, `%`, a
+currency symbol or a unit letter against the digits) the whole figure is taken off
+instead. A label that is only a number comes back empty and is not drawn; a mixed
+label such as "Series A 40,000" keeps its words and loses the figure. There is no
+compact-notation fallback ("1.0T"): the format is the author's.
 
 **Text is never drawn on top of other text.** The same sweep runs a second way,
 comparing every label's ink against every other label's, across **7 frames × 7
-fonts in both orientations**, and it is zero. The one declared exception is a
-scatter or bubble point label touching an axis tick: a point's label is data and
-a tick label is chrome, and the alternatives were measured — both of them drop
-point labels on charts as roomy as 480x300, which is the worse trade.
+fonts in both orientations**, and it is zero, with no exception. A scatter or
+bubble point label that would touch an axis tick does not share the space: a
+point's label is data and a tick label is chrome, so the tick number is dropped
+(its gridline stays). The alternatives were measured — moving the point label
+drops point labels on charts as roomy as 480x300, which is the worse trade.
 
 **Chrome yields to the title.** On a chart too small to carry a title, an axis
 and a legend at the font you have chosen, the axis strip, the legend or the
@@ -657,9 +948,11 @@ The **unit label** now follows the same rule, and until 2026-08-29 it was the on
 thing in that band that did not: on a chart with no room for both it was drawn
 straight through the title, so the reader lost the title as well as the unit.
 It is dropped only where its text would land in the title's — measured, that is
-80x60 and 300x60 at 18pt and nothing else, with every chart at 480x300 and above
-keeping its unit at every font size. As with the category names: more height, or
-a smaller font, and it comes back.
+small frames with a large font (80x60 and 300x60 from 13pt, 120x90 from 20pt),
+and at very large fonts on bigger ones (a clustered or line chart at 480x300
+from 41pt). A chart at 480x300 and above keeps its unit at every font size up
+to 40pt. As with the category names: more height, or a smaller font, and it
+comes back.
 
 **Marks stay inside the chart too.** A marker is drawn *around* its position, so
 a bubble at the very edge of the plot would put half its circle outside the
@@ -671,7 +964,7 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 
 ## Elements
 
-- **Harvey ball** — fraction-filled circle, size slider.
+- **Harvey ball** — fraction-filled circle; a Fill slider sets how much is filled, and the ball is always 24pt.
 - **Checkbox** — ✓ / ✗ / − status marks.
 - **Process flow** — chevron step bar with a highlighted step.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
@@ -683,8 +976,15 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   `[flat]` trend arrows, `[good]` `[bad]` semantic colors. A formula
   (`=SUM(B2:B3)`) and a waterfall's computed total (`e`) print as the number the
   chart shows, not as typed; every other cell prints exactly as typed.
+- An element with nothing to show is not inserted: an empty process-flow box, a KPI tile with
+  no label, value or delta (spaces count as empty), or a table whose every cell is blank gets
+  *Nothing inserted — the … is empty, so there is nothing to draw.* in place of a green "Done.".
 - **Agenda** — inserts one chapter slide per line, each highlighting its own
-  chapter.
+  chapter. If the host refuses part-way, the pane takes back the slides that run
+  had already added and leaves yours alone; when some cannot be removed the note
+  says how many slides were already added, so a retry does not double them. An agenda holds
+  at most 16 chapters (the list is one slide tall, and at 16 rows its font is down to about 9pt);
+  lines past the 16th are left out of the preview and the deck, and the note says how many.
 
 ## Automation (JSON)
 
@@ -705,7 +1005,10 @@ the **Insert as picture** checkbox beside Auto-update; in JSON it is the
 `render` key, honoured by Insert, Update chart, Insert batch (per config),
 Same scale and the skill CLI alike. The tick is remembered in the browser and
 starts every new chart (a chart type, a template) ticked; a chart you open from
-a slide or a JSON config keeps its own `render`.
+a slide or a JSON config keeps its own `render`. Ticking or clearing it while a
+chart from a slide is open changes that chart only (Auto-update pushes it like any
+other edit) and leaves the remembered default alone; the default changes when you
+tick it with no slide chart open.
 
 Reach for it only on the densest kinds (area, violin, sunburst, tile-map,
 waffle) when a shapes-mode render would push the deck past the PowerPoint-web
@@ -715,6 +1018,8 @@ costs are real and worth reading before you tick it:
 - The chart is **not editable** in PowerPoint. **Explode to native shapes**
   (⋯ menu) turns it back — it reads the config off the picture and re-draws the
   real shapes in place, so nothing is lost, but it is a manual step.
+  If PowerPoint will not say whether the selected chart is a picture, Explode changes nothing and asks you to try again
+  (guessing wrong on a native chart would draw a second copy beside it).
 - It ignores the deck theme and blurs when rescaled (it is rasterised at 2×).
 - Below PowerPointApi 1.10 it is **invisible to screen readers** — no alt text
   and no text shapes either. This is the one axis where picture mode is strictly
@@ -785,8 +1090,12 @@ so and skips rather than spending another wait to learn less. It reports *ok*
 whatever it finds, because it is a measurement rather than a check.
 
 **Clean up the last round** deletes the slides the last round added, and only
-those. It works from the list of slide ids the round watched appear, never from
-a rule about which slides look like a test — a rule could match a slide you made.
+those. It works from the list of slide ids the round watched appear, cut to the
+slides that still carry the round's own slot tag, so a slide a co-author added
+while the round ran stays, and so does a slide pasted in from an earlier round (its
+tag names that round's run, not this one's). It never works from a rule about which slides look
+like a test — a rule could match a slide you made. A host that will not read the
+tags leaves the list empty, and the button greyed out.
 It stays greyed out until a round has produced such a list, and if the host
 refuses a delete it says how many it actually removed rather than claiming a
 clean sweep.
@@ -857,14 +1166,15 @@ contexts would fix it; if both climb together, the host itself is slowing and
 they would not. It takes a minute or so and leaves two slides of small
 rectangles behind. It reports *ok* only when neither curve climbs.
 
-**Run host self-test** runs the twelve things the demo deck does not cover:
-inserting on top of an earlier run, two slides claiming one slot, editing a
+**Run host self-test** runs the host checks the demo deck does not cover, among
+them inserting on top of an earlier run, two slides claiming one slot, editing a
 chart on the slide you are looking at, adding charts to a slide that already
 has content, a deck-wide rescale, turning a degraded picture back into native
 shapes, which selection call the host stops answering, whether a shape you had
 selected survives an insert, editing the chart you have *selected*,
-stopping a run part-way, and whether a rasterise poisons the draw that follows
-it. They run in that order on
+stopping a run part-way, whether a chart is actually visible, and whether a
+rasterise poisons the draw that follows it; the Scenario menu lists them all.
+They run in that order on
 purpose: the longest-standing checks first, the newest last, so that if a run
 does not survive to the end you still have the verdicts for everything with a
 track record. Each reports what was
@@ -872,7 +1182,7 @@ actually observed; one that your host cannot run is reported as skipped rather
 than failed. It leaves its slides in the deck so you can look at them — delete
 them when you are done, exactly like the demo deck.
 
-One of the twelve — **whether a chart is actually visible** — was out of the
+One of them — **whether a chart is actually visible** — was out of the
 full run for a while, and the reason is worth knowing because it shapes what the
 battery does. It killed the browser tab in five consecutive rounds on PowerPoint
 on the web without once returning a verdict, and because the report is written
@@ -889,7 +1199,7 @@ The same turned out to be true of **adding** a slide: a second `slides.add()`
 four tenths of a second after the first killed the tab twice in the degradation
 experiment. Nothing in the battery takes a scratch slide any more.
 
-Three of those are new, and are the ones worth understanding. **Editing the
+Some of those are newer, and are the ones worth understanding. **Editing the
 chart you selected** goes through the same read the pane uses when you click a
 chart and press *Edit it* — a different code path from every other scenario,
 and the one an actual user travels on. On PowerPoint **on the web** it reports
@@ -897,8 +1207,9 @@ and the one an actual user travels on. On PowerPoint **on the web** it reports
 select a shape from code makes it stop answering selection questions
 altogether, so the scenario waits ten seconds, names the limitation and moves
 on. It is a bug in the host and it does not touch you — the pane only ever
-reads the selection *you* made with a click, which works normally. **Whether a chart is visible** — the picked-only
-one — asks the
+reads the selection *you* made with a click, which works normally. **Whether a chart is visible** — part of the full
+run, unlike the two picked-only scenarios above (*Edit the chart YOU click* and
+*What makes a long run slow down*) — asks the
 host to render a slide before and after drawing, and compares: every other
 check in the add-in counts shapes and reads tags, all of which pass happily for
 a chart drawn in white, at zero size, or off the edge of the slide. It borrows
@@ -1003,11 +1314,14 @@ to say where the run's account and the file disagree.
 
 ### Very dense charts on the web
 
-A violin is 253 native shapes; an area chart 176, a tile map 122, a waffle 103.
-PowerPoint on the web will not draw those reliably — it is the one host with no
+At the default 480x300, a tile map is 122 native shapes and an area chart 111,
+where a waffle is 103, a sunburst 101 and a violin 79. PowerPoint on the web
+will not draw the larger ones reliably — it is the one host with no
 resource limits of its own, so an add-in that asks too much takes the whole tab
-down rather than being throttled. On the web only, and only past ~90 shapes,
-SSF Charts inserts such a chart as a picture and says so. It still carries its
+down rather than being throttled. On the web only, and only past 105 shapes,
+SSF Charts inserts such a chart as a picture and says so. (A waffle, a sunburst
+and a violin at the default size stay native; a tile map and an area chart do
+not. A larger frame means more shapes, so the same kind can cross the line.) It still carries its
 configuration, so **Edit selected chart** works as usual and **Explode to native
 shapes** turns it back into shapes on a host that can take them. Ticking
 **Insert as picture** yourself always wins; this never overrides your choice.
@@ -1036,7 +1350,12 @@ three fallbacks on its own, least disruptive first:
    pane (**Explode to native shapes** turns it back), but what is on the slide is
    a raster.
 
-If all three fail you get PowerPoint's own message, not a substitute for it.
+If all three fail you get PowerPoint's own message, not a substitute for it, followed by what the
+failure cost: when the chart had already been taken off the slide it adds *The chart was removed and not
+redrawn. Undo (Ctrl+Z) restores it.*, and when the pane could not clear the half-drawn shapes either, *The
+partly drawn chart remains on the slide (n of its shapes could not be removed)*. **Explode to native shapes**
+has no ladder (it was asked for shapes): one refused redraw ends it the same way, with the same two sentences.
+A **Same scale** run in which a redraw fails says what became of that chart: that it is now empty and undo restores it when the old shapes were removed, that it is unchanged and still on the slide when PowerPoint ignored the delete, or how many of its old shapes stay when PowerPoint took only part of them.
 
 ### Stopping a long operation
 
@@ -1063,6 +1382,20 @@ operation:
   there is no chart left on the slide for **Update chart** to write to; the data
   stays in the pane. A Stop that lands before the chart is touched leaves it
   exactly as it was, and the pane says *anything already drawn was kept*.
+  If the cleanup cannot remove everything the redraw had drawn, the Stop note
+  says how many shapes remain on the slide.
+  If PowerPoint ignored the delete, so the old chart is still on the slide, the
+  note says *PowerPoint did not remove the old one* (or how many of its shapes
+  stay, when only part went) instead of claiming it was removed.
+  A Stop pressed after the redraw had finished leaves the chart as drawn; the
+  pane keeps what the Update said (for example, that shapes of the old chart
+  remain) and adds *Stopped — anything already drawn was kept*. The Stop is said
+  once: a second action queued behind a long Update that ends on the same Stop
+  adds nothing to a note that already says it.
+- **Inserting one chart** that PowerPoint refuses part-way takes back the shapes
+  it had already drawn, so the next **Insert** does not land beside them. If
+  PowerPoint will not let them go either, the *Failed* note says the partly drawn
+  chart remains on the slide. A Stop keeps what was drawn, as above.
 
 Stop never falls back to rebuilding the slide or drawing a picture. Those exist
 to get a stalled chart drawn some other way, which is the opposite of what you
@@ -1087,12 +1420,130 @@ numbers Excel stores:
 - **Dates** in the data become calendar days, which is what a Gantt needs, and
   follow the workbook's date system (1900 or 1904). A date-formatted cell that
   holds a number which is no date (a Unix timestamp, `20260105` — Excel shows
-  `########`) stays that number.
+  `########`) stays that number. So does serial 60, which is Excel's
+  fictitious 29 February 1900 and has no calendar date; serials 1 to 59 are
+  1 January to 28 February 1900 as Excel shows them.
+  A date-formatted cell holding 0, a time of day with no date (`=TIME(9,0,0)`),
+  or a negative number is no day either — Excel shows 0 as "1/0/1900" and the
+  time as "1/0/1900 9:00" — so it is a gap, not a date, and a `0` from
+  `=IF(done, date, 0)` no longer turns the chart's other dates into numbers. On the
+  1904 system only a negative number is no day.
+- **Text cells** stay text. A text cell that starts with `=` (typed as `'=1+1`) is
+  never evaluated as a formula; it is a gap. A text cell written the European way
+  (`1.234,5`, `12,5`) is read as the number it says, by the same rule a paste uses:
+  the text cells of the data block must agree on the convention, and a real number in the
+  selection takes no part in that vote.
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate
   ExcelApi 1.2 cannot report them; the note says so and every row is kept.)
+- **A selection with nothing to chart** — one cell, blank cells, a header row with
+  no numbers under it — says so (*There is nothing to chart in …*) and leaves the
+  JSON box empty, as does any other failure: the box never holds the previous
+  chart's JSON under a *Failed* note.
+- **Blank rows and columns around a table are ignored**, at the start of the
+  selection as well as the end: `A1:Z20` around a 3 × 4 table, or a selection that
+  begins one row above and one column left of it, charts the table. A blank row or
+  column inside the table is your own gap and stays. The exception is a blank first
+  column in front of numbers that have a header above them (a table with no series
+  names): it is the name column and is kept, so the first data column is still data.
+  If the header cell above those numbers is blank too (years or dates down the side,
+  empty corner cell), the numbers are row labels and the blank column is padding.
+  A selection with more than 256 series or 4,096 categories (after the transpose
+  box) is read only from its top-left, as far as a chart holds (the first row and
+  column are labels, so 257 rows by 4,097 columns), and the note says how many of
+  its rows and columns were read. Hidden rows and columns and blank rows or
+  columns at the top and left do not use up that room: the read widens past them,
+  as far as the hidden rows and columns say it must (a table filtered to every
+  17th row still fills the chart). The read asks Excel for at most about 2.1
+  million cells in all, and a wide selection whose data starts well below or right of a
+  blank stretch does not spend it on that stretch: Excel is asked where the data
+  lies and only that part is read. If hidden or blank cells ahead of the data are so many that
+  this stops it short of what a chart holds, the note says *Stopped reading early*
+  and how many series and categories were read, instead of blaming the chart's
+  limits; select just the cells that hold the data.
 - **Whole-column or whole-row selections** such as `A:D` chart the cells in them
-  that hold data, and blank rows and columns around a table are ignored.
+  that hold data: the read starts at the first used cell, wherever it is, and the
+  note's "of N rows" is the data's size, not the sheet's.
+
+## Limits
+
+- **Text length** — every text on a chart (title, footnote, value-axis title,
+  category and series names, the "Other" and "Cumulative %" labels, callout and band text, quadrant
+  corners, extra legend entries, the number suffix) holds at most **2,000
+  characters**. Text past that is cut and ends in `…`. Nothing a person writes
+  for a slide comes near it; it exists so that a pasted document in a cell
+  cannot make a chart take seconds to draw.
+- **Line breaks in a title or footnote** — an Alt+Enter line break in the
+  title or footnote is kept, and the chart makes room for every line: the plot
+  starts below the last title line and ends above the first footnote line.
+- **Frame size** — a width or height above **7,199pt** is clamped to 7,199 (a
+  slide is 720pt wide); a size that is not a positive number falls back to the
+  default.
+- **Font size** — a chart's own font size is clamped to **2 to 2,000pt**.
+- **Smallest text** — a label is never drawn smaller than 5pt. A label that
+  would have to shrink below that to fit is left out (a footnote is clipped
+  with `…` instead). A chart whose own font size is set below 6pt is
+  taken at its word and keeps its labels.
+- **Number length** — a cell typed as text is read as a number up to **400
+  characters** (more than any double needs); a longer one is treated as blank.
+- **Grid size** — at most 4,096 categories and 256 series per chart; the rest
+  are ignored.
+- **Pasting into the datasheet** — a paste brings at most what a chart holds,
+  counted from the sheet's own edge, not from the cell you paste into: the sheet
+  may not grow past 256 series down and 4,096 categories across, plus the header
+  row and the name column (a sheet that is already larger keeps its size), so a
+  paste at row 100 brings at most 157 rows. A bigger block is read only as far as that
+  (so a huge paste is quick), the first rows and columns go in, and a note says
+  "Pasted the first N rows and M columns".
+- **Cells the datasheet shows** — the grid is one box per cell, so it shows at most **20,000 cells**
+  (for example 3 series of the full 4,096 categories, or 48 series of 400: the header row and the name column are cells too). That limits what the grid
+  *shows*, not the chart: a chart of up to 256 series and 4,096 categories keeps all of its data, and a chart
+  with more cells than the grid shows (12 series of 2,000 categories, say) opens with the sheet showing its
+  first rows and columns and a note, "The sheet shows the first N series and M categories of S × C; the chart
+  keeps all of its data". The preview, **Update**, the JSON export and undo all use the whole chart, so
+  changing the title, a colour or an option never drops what the sheet does not show. A cell you edit in the
+  window changes that same cell of the chart. **+ Row**, **+ Column** and **⇄ Transpose** need the whole sheet
+  in view, so on a chart like this they change nothing and say "This chart has more data than the sheet can
+  show; edit its structure in Excel or reduce it first". **− Row** and **− Column** work on the whole sheet,
+  at the cell you last clicked (with no clicked cell in view, as after opening a new chart, they do nothing),
+  and a paste goes in as far as the sheet already reaches (it never grows it, and the note says the sheet can't grow while only part of the chart is shown). Only a config past the
+  chart's own limits (256 series, 4,096 categories) from the JSON box, a share link, a slide's tag or a
+  template is cut, to its first series and categories, and a note says "Opened the first N series and M
+  categories of S × C". A paste that would take an ordinary sheet past 20,000 cells goes in as far as it fits
+  (the cells already there are never cut) and a note says "Pasted the first N rows and M columns"; **+ Row**
+  and **+ Column** at the limit add nothing and say so.
+- **Lists you write by hand** — at most **256** entries each of value lines,
+  callouts, bands, waterfall "of which" groups (and the indices in each group),
+  waterfall total and spacer indices, and the pie's explode and breakout
+  indices; the rest are ignored. A chart that needs more than that is not a
+  chart a slide can carry. They count toward the shapes-per-chart estimate below.
+- **Shapes per chart** — a chart that would need more than **131,072**
+  shapes on the slide is refused, before anything is drawn or deleted, with
+  the line "This chart is too large to draw". The chart already on the slide
+  stays as it is. A 4,096 x 256 line chart is about 3.1 million, and no slide
+  holds that; a 100 x 100 heatmap is 10,000 and is fine. Use fewer categories
+  or series. A chart whose saved settings ask for a grid that large (a deck
+  from someone else can carry one) is sized from its category and series
+  counts first and refused the same way, without being worked out; Explode
+  refuses it with the same line, and Same Scale leaves it out of the run and names it in its note
+  ("Skipped 1 it could not draw — …"), rescaling the rest. The live preview, Download SVG/PNG and
+  the batch box refuse it the same way. Only a grid that is clearly
+  past the limit is turned away on counts alone; a borderline one is drawn
+  out and counted exactly.
+- **Chart settings read at once** — a deck-wide read (Same Scale, the deck scan behind it) keeps at
+  most **64 MiB** of saved chart settings (and part lists) in memory. A deck from someone else can carry a chart
+  whose settings run to tens of megabytes; ordinary charts are a few kilobytes, so thousands fit.
+  Charts are read in deck order until one would pass the budget; that one and every chart after it are left out of the read and named in its note ("N chart(s)
+  are too large to read with the others"), and the run does not call itself complete. Shrink or
+  delete the oversized charts, or run the command on fewer slides. Saved part lists count towards the 64 MiB, and Same Scale on a
+  selection keeps the same budget: past it, it names how many selected charts are too large and changes nothing.
+- **Shapes in one Same scale** — Same scale builds every chart in the run before it redraws any, so the charts together may
+  hold at most about 2.1 million estimated shapes (the estimate runs 4 to 12 times over what a chart draws; a few hundred
+  ordinary charts, or twelve 1000 x 20 ones). Past that it says "Too many chart shapes for one Same scale — select fewer
+  charts and try again" and changes nothing: select some of the charts, or run it on fewer slides.
+  A chart too large to be drawn at all (a forged or damaged setting of thousands of categories and series) does not count
+  towards it: Same scale skips that chart, as it always did, and the others still share one scale. The check stops reading
+  at the chart that passes the limit, so a refusal does not wait for the whole deck to be read.
 
 ## Troubleshooting
 

@@ -1,7 +1,8 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
-import { textWidth, type SceneNode } from "./scene";
-import { cagr, formatNumber, formatPercent, resolveFormat } from "./format";
-import { MIN_LABEL_FS, titleInkBottom, titleNode } from "./layout/frame";
+import { contrastInk, textWidth, type SceneNode } from "./scene";
+import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
+import { contrastRatio, zoneFill } from "./color";
+import { MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
  * THE MEAN OF WHAT WAS MEASURED, not of what was left after coercion.
@@ -154,67 +155,66 @@ function cagrEnd(
 }
 
 /**
- * think-cell's signature annotations, computed from layout anchors so they
- * work identically across chart types.
+ * Do these two categories sit at DIFFERENT places on the chart?
+ *
+ * A CAGR arrow and a difference arrow both say "between here and there", and
+ * both are drawn from `categoryX`. Seven kinds — pie, doughnut, funnel,
+ * sunburst, tilemap, treemap, waffle — have no category axis to anchor to and
+ * publish a PLACEHOLDER instead: every category at the middle of the plot,
+ * `categoryWidth` the whole plot. The decorations that only need somewhere to
+ * point (callouts, bands) are fine with that; an arrow between two of them is
+ * not, because "here" and "there" are the same point.
+ *
+ * What it produced was worse than meaningless. The difference arrow puts
+ * itself at `categoryX[to] + categoryWidth[to] / 2 + 10`, which on a
+ * placeholder anchor is the middle of the plot plus half the plot plus ten —
+ * ten points past the RIGHT EDGE of the chart. On a 480x300 treemap, an
+ * entirely ordinary size, it drew a zero-length arrow at x=488 with its label
+ * clipped to `-5…`: a claim about growth, drawn off the chart, in a chart that
+ * has no such comparison to make.
+ *
+ * So the arrow is not drawn — the same answer every reservation in this engine
+ * gives when it cannot be met. It also covers `{ from: 1, to: 1 }` on a
+ * perfectly ordinary column chart, which is the same degenerate arrow reached
+ * by a different route.
+ *
+ * ONE ARROW LEGITIMATELY HAS BOTH ENDS ON ONE CATEGORY, and the test suite
+ * said so before this shipped: a difference arrow anchored at a VALUE LINE
+ * (`fromValueLine`) measures a single column against that line, so its two
+ * ends are the same x and different values. That is a real comparison drawn on
+ * a real anchor, and it is why the difference arrow asks a slightly different
+ * question from the CAGR arrow below rather than sharing one predicate.
  */
-export function decorationNodes(
-  cfg: ChartConfig,
-  style: ChartStyle,
-  decor: Decorations,
-  a: LayoutAnchors,
-): SceneNode[] {
+function anchorsDiffer(a: LayoutAnchors, from: number, to: number): boolean {
+  return a.categoryX[from] !== a.categoryX[to];
+}
+
+/** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */
+function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
-
-  // Every decoration here anchors to the category geometry (categoryX / columnTop
-  // / seriesLevels). A chart that drew NO segments — a single-0 pie or sunburst,
-  // say — has empty anchor arrays, so any anchored read comes back undefined and
-  // the decoration would emit NaN geometry. There is nothing to annotate.
-  if (!a.categoryX.length) return nodes;
-
-  /**
-   * Do these two categories sit at DIFFERENT places on the chart?
-   *
-   * A CAGR arrow and a difference arrow both say "between here and there", and
-   * both are drawn from `categoryX`. Seven kinds — pie, doughnut, funnel,
-   * sunburst, tilemap, treemap, waffle — have no category axis to anchor to and
-   * publish a PLACEHOLDER instead: every category at the middle of the plot,
-   * `categoryWidth` the whole plot. The decorations that only need somewhere to
-   * point (callouts, bands) are fine with that; an arrow between two of them is
-   * not, because "here" and "there" are the same point.
-   *
-   * What it produced was worse than meaningless. The difference arrow puts
-   * itself at `categoryX[to] + categoryWidth[to] / 2 + 10`, which on a
-   * placeholder anchor is the middle of the plot plus half the plot plus ten —
-   * ten points past the RIGHT EDGE of the chart. On a 480x300 treemap, an
-   * entirely ordinary size, it drew a zero-length arrow at x=488 with its label
-   * clipped to `-5…`: a claim about growth, drawn off the chart, in a chart that
-   * has no such comparison to make.
-   *
-   * So the arrow is not drawn — the same answer every reservation in this engine
-   * gives when it cannot be met. It also covers `{ from: 1, to: 1 }` on a
-   * perfectly ordinary column chart, which is the same degenerate arrow reached
-   * by a different route.
-   *
-   * ONE ARROW LEGITIMATELY HAS BOTH ENDS ON ONE CATEGORY, and the test suite
-   * said so before this shipped: a difference arrow anchored at a VALUE LINE
-   * (`fromValueLine`) measures a single column against that line, so its two
-   * ends are the same x and different values. That is a real comparison drawn on
-   * a real anchor, and it is why the difference arrow asks a slightly different
-   * question from the CAGR arrow below rather than sharing one predicate.
-   */
-  const anchorsDiffer = (from: number, to: number) => a.categoryX[from] !== a.categoryX[to];
-
   // --- CAGR arrow: diagonal arrow between two column tops with "+x.x% p.a." ---
   const cagrPair = decor.cagr ? clampPair(decor.cagr, a) : null;
-  if (decor.cagr && cagrPair && anchorsDiffer(cagrPair.from, cagrPair.to)) {
+  if (decor.cagr && cagrPair && anchorsDiffer(a, cagrPair.first, cagrPair.last)) {
+    // The pair arrives oriented (`cleanDecorations` puts an authored reverse pair
+    // the right way round, and a category sort moves both ends without swapping
+    // them), so it is read as it stands: the arrow runs from the start of the
+    // period to its end, wherever each now sits on the axis.
     const { from, to } = cagrPair;
     // Per-series CAGR when requested (think-cell computes on totals by default).
     const si = decor.cagr.series;
     const sVals = si != null ? cfg.data.series[si]?.values : undefined;
     const vFrom = sVals ? (sVals[from] ?? 0) : a.columnValue[from];
     const vTo = sVals ? (sVals[to] ?? 0) : a.columnValue[to];
-    const rate = cagr(vFrom, vTo, to - from);
+    // "p.a." is per YEAR, so the period count is the years between the two
+    // categories where they say so — plain years (2018, 2020, 2025) or, on a line
+    // chart that spaces its dates by time, the elapsed time. Anywhere else the
+    // categories are steps and n is how many of them lie between the two.
+    const periods =
+      (decor.cagr.periods != null && decor.cagr.periods > 0 ? decor.cagr.periods : null) ??
+      yearsBetween(cfg.data.categories, cagrPair.first, cagrPair.last, cfg.kind === "line") ??
+      cagrPair.last - cagrPair.first;
+    const rate = cagr(vFrom, vTo, periods);
     // Where each end is anchored, and whether it stands on a measurement — see
     // `cagrEnd`, which carries the reasons for both.
     const fromEnd = cagrEnd(cfg, a, from, si);
@@ -227,7 +227,7 @@ export function decorationNodes(
     // the DIFFERENCE between its ends, and shortening the lift moves both ends by
     // the same amount, so the slope and the anchors both survive. Letting it
     // stand put the arrowhead 4pt above the top of a 60pt-tall stacked column.
-    const wantLift = fs * 1.6 + (decor.totals ? fs * 1.5 : 0) + (decor.difference ? fs * 1.2 : 0);
+    const wantLift = fs * 1.6 + (printsTotals(cfg, decor) ? fs * 1.5 : 0) + (decor.difference ? fs * 1.2 : 0);
     // BOUNDED AT BOTH ENDS, and dropped when the two bounds cross.
     //
     // The lift is subtracted, so a NEGATIVE one pushes the arrow down onto the
@@ -247,10 +247,11 @@ export function decorationNodes(
     const lowest = Math.max(fromEnd.y, toEnd.y);
     const liftMax = highest - ARROW * 1.8;
     const liftMin = lowest + ARROW * 1.8 - cfg.height;
-    // A CONDITION ON THE BLOCK, never an early return. `decorationNodes` builds
-    // one list for every decoration, so returning here would silently take the
-    // difference arrow, the callouts and the bands with it — the same trap the
-    // pie's slice loop records, one file over.
+    // ONE FLAG gates the arrow and its caption together. It was a condition on
+    // the block, never an early return, while `decorationNodes` built one list
+    // for every decoration and a return here took the difference arrow and the
+    // callouts with it; each decoration is its own function now, and the flag
+    // is what still keeps the arrow and its caption from parting company.
     const arrowFits = fromEnd.measured && toEnd.measured && liftMin <= liftMax;
     const lift = Math.max(liftMin, Math.min(wantLift, liftMax));
     const x1 = a.categoryX[from];
@@ -258,7 +259,14 @@ export function decorationNodes(
     const x2 = a.categoryX[to];
     const y2 = toEnd.y - lift;
     const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-    if (arrowFits)
+    // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it
+    // tells the reader why), but an arrow over it claims growth the caption denies,
+    // and on a mekko of zeros its anchors are placeholders, the head 3-5pt off the
+    // left edge. The one n/a that keeps its arrow is a measured positive start that
+    // falls to a measured zero: there the arrow really does reach the baseline, which
+    // is the honest picture of it (the caption says why there is no rate).
+    const fallsToZero = vFrom > 0 && vTo === 0;
+    if (arrowFits && (rate != null || fallsToZero))
       nodes.push(
         { kind: "line", x1, y1, x2, y2, stroke: style.text, strokeWidth: 1.25, name: "cagr-line" },
         { kind: "arrowhead", x: x2, y: y2, angle, size: ARROW, fill: style.text, name: "cagr-head" },
@@ -295,7 +303,13 @@ export function decorationNodes(
     const capFits = (f: number) => Math.min(y1, y2) - f * 1.25 >= titleInkBottom;
     let cf = fs;
     while (cf > MIN_LABEL_FS && !capFits(cf)) cf -= 0.5;
-    const capW0 = Math.min(90, cfg.width);
+    // The box is 90pt at least, but never narrower than its own text. A caption
+    // wider than its box (`+20.2% p.a.` at 18pt bold is ~99pt) spilled out of it
+    // on both sides, where `resolveLabelCollisions` measures `min(box, text)` and
+    // so could not see the spill: it left a combo's point label standing on the
+    // caption's last glyphs. Sized to the text, the pass sees the whole caption and
+    // moves the combo label (the later rank) clear of it.
+    const capW0 = Math.min(cfg.width, Math.max(90, Math.ceil(textWidth(capText, fs, true))));
     const capX0 = Math.max(0, Math.min((x1 + x2) / 2 - capW0 / 2, cfg.width - capW0));
     // A caption sitting entirely to the RIGHT of the title's ink cannot collide
     // with it however tall it is, so it keeps its full size.
@@ -325,7 +339,13 @@ export function decorationNodes(
       });
     }
   }
+  return nodes;
+}
 
+/** The difference arrow: a dashed level line and a vertical arrow between two ends. */
+function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
+  const nodes: SceneNode[] = [];
+  const fs = style.fontSize;
   // --- Difference arrow: dashed level line + vertical arrow ---
   // Total (column totals) by default; a level difference arrow when `series`
   // names a series — it compares the cumulative stack level at that series.
@@ -350,8 +370,13 @@ export function decorationNodes(
     diffPair != null &&
     (spansValueLine || levelEndMeasured(cfg, a, diffPair.from, diffSi)) &&
     levelEndMeasured(cfg, a, diffPair.to, diffSi);
-  if (decor.difference && diffPair && diffMeasured && (anchorsDiffer(diffPair.from, diffPair.to) || spansValueLine)) {
-    const { from, to } = diffPair;
+  if (
+    decor.difference &&
+    diffPair &&
+    diffMeasured &&
+    (anchorsDiffer(a, diffPair.from, diffPair.to) || spansValueLine)
+  ) {
+    const { from, to, last } = diffPair;
     // The pixel anchor and the number the arrow prints have to describe the same
     // mark, so take BOTH from `columnValue` wherever the layout publishes a
     // value→y map. `columnTop` is the drawn top, and the two part company more
@@ -384,22 +409,44 @@ export function decorationNodes(
       vFrom = vl.mode === "mean" ? meanOfMeasured(a) : vl.value;
       yFrom = a.valueToY(vFrom);
     }
-    const x = a.categoryX[to] + a.categoryWidth[to] / 2 + 10;
-    nodes.push(
-      {
-        kind: "line",
-        x1: a.categoryX[from] + a.categoryWidth[from] / 2 + 2,
-        y1: yFrom,
-        x2: x + 4,
-        y2: yFrom,
-        stroke: style.mutedText,
-        strokeWidth: 0.75,
-        dash: [2, 2],
-        name: "diff-level",
-      },
-      { kind: "line", x1: x, y1: yFrom, x2: x, y2: yTo, stroke: style.text, strokeWidth: 1.25, name: "diff-line" },
-      { kind: "arrowhead", x, y: yTo, angle: yTo < yFrom ? -90 : 90, size: 5, fill: style.text, name: "diff-head" },
-    );
+    // Ten points right of the last category, but held inside the frame: a sparkline
+    // has no margin, so its last category sits at the edge and the arrow, its level
+    // line (4pt past it) and its head (5pt wide) were drawn off the chart. The
+    // caption below flips to the arrow's other side where its right has no room.
+    const x = Math.min(a.categoryX[last] + a.categoryWidth[last] / 2 + 10, cfg.width - 5);
+    // A kind with no value axis to measure against (100% stacked, mekko: every
+    // column shares the plot-ceiling top and `valueToY` is not published) puts
+    // both ends of the arrow on the same y. What is left is a zero-length line
+    // and a head pointing at nothing, so the geometry is left out and the caption
+    // - which reads the columns' own totals - stands alone beside the later column.
+    const measurable = !!a.valueToY || yFrom !== yTo;
+    const level = (name: string, col: number, y: number): SceneNode => ({
+      kind: "line",
+      // Held inside the frame like `x` is: with the arrow clamped back to the edge
+      // (a sparkline, whose last category sits on it) the level of a column to the
+      // RIGHT of it started up to 150pt past the chart and ran backwards.
+      x1: Math.min(a.categoryX[col] + a.categoryWidth[col] / 2 + 2, x + 4),
+      y1: y,
+      x2: x + 4,
+      y2: y,
+      stroke: style.mutedText,
+      strokeWidth: 0.75,
+      dash: [2, 2],
+      name,
+    });
+    if (measurable) {
+      nodes.push(level("diff-level", from, yFrom));
+      // The arrow stands beside the LATER column. Pointing back at an earlier
+      // one ({from: 3, to: 0}) its start level had a stub and its tip hung in
+      // the air, so the tip gets a level line of its own, running to the column
+      // it points at - the mirror of the forward case, where the arrow's
+      // column is the one it points at.
+      if (from > to) nodes.push(level("diff-level-to", to, yTo));
+      nodes.push(
+        { kind: "line", x1: x, y1: yFrom, x2: x, y2: yTo, stroke: style.text, strokeWidth: 1.25, name: "diff-line" },
+        { kind: "arrowhead", x, y: yTo, angle: yTo < yFrom ? -90 : 90, size: 5, fill: style.text, name: "diff-head" },
+      );
+    }
     const usePct = decor.difference.percent ?? true;
     /**
      * A PERCENTAGE NEEDS A POSITIVE BASE, and `vFrom !== 0` was not enough.
@@ -456,7 +503,13 @@ export function decorationNodes(
       name: "diff-label",
     });
   }
+  return nodes;
+}
 
+/** Dashed horizontals at fixed values, or at the mean of what was measured. */
+function valueLineNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
+  const nodes: SceneNode[] = [];
+  const fs = style.fontSize;
   // --- Value lines: dashed horizontals at fixed values or the mean of totals ---
   const valueLines = decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []);
   if (valueLines.length && a.valueToY) {
@@ -482,6 +535,16 @@ export function decorationNodes(
        * string it always was.
        */
       const vlFmt = finerFormat(a.columnValue, value, cfg.numberFormat);
+      /**
+       * ABOVE THE LINE, unless that is off the chart or onto the title.
+       *
+       * The label's ink reaches `fs * 1.29` over the line, and a line at the top of
+       * the axis (a target equal to the axis maximum, a mean within a percent of it)
+       * left less than that above the plot: the number was drawn off an untitled
+       * chart by up to ten points, or across the title of a titled one. Below the
+       * line it keeps the room, as every other label hung over a mark does.
+       */
+      const above = y - fs * 1.29 >= titleInkBottom(cfg, style);
       nodes.push(
         {
           kind: "line",
@@ -497,20 +560,26 @@ export function decorationNodes(
         {
           kind: "text",
           x: a.plot.x + 2,
-          y: y - fs * 1.5,
+          y: above ? y - fs * 1.5 : y + fs * 0.1,
           w: 100,
           h: fs * 1.4,
           text: (vl.mode === "mean" ? "Ø " : "") + formatNumber(value, vlFmt),
           fontSize: fs * 0.95,
           color: style.mutedText,
           align: "left",
-          valign: "bottom",
+          valign: above ? "bottom" : "top",
           name: `value-line-label-${i}`,
         },
       );
     });
   }
+  return nodes;
+}
 
+/** Speech-bubble callouts: a comment anchored to a column or level. */
+function calloutNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
+  const nodes: SceneNode[] = [];
+  const fs = style.fontSize;
   // --- Speech-bubble callouts: a comment anchored to a column or level ---
   decor.callouts?.forEach((co, i) => {
     const c = categoryAt(co.category, a.categoryX.length);
@@ -612,8 +681,30 @@ export function decorationNodes(
       },
     );
   });
-
   return nodes;
+}
+
+/**
+ * think-cell's signature annotations, computed from layout anchors so they
+ * work identically across chart types.
+ */
+export function decorationNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  a: LayoutAnchors,
+): SceneNode[] {
+  // Every decoration here anchors to the category geometry (categoryX / columnTop
+  // / seriesLevels). A chart that drew NO segments — a single-0 pie or sunburst,
+  // say — has empty anchor arrays, so any anchored read comes back undefined and
+  // the decoration would emit NaN geometry. There is nothing to annotate.
+  if (!a.categoryX.length) return [];
+  return [
+    ...cagrArrowNodes(cfg, style, decor, a),
+    ...differenceArrowNodes(cfg, style, decor, a),
+    ...valueLineNodes(cfg, style, decor, a),
+    ...calloutNodes(cfg, style, decor, a),
+  ];
 }
 
 /**
@@ -625,7 +716,9 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   const nodes: SceneNode[] = [];
   const fs = style.fontSize;
   decor.bands?.forEach((band, i) => {
-    const fill = band.color ?? "#f2f1ec";
+    // A dark canvas gets the mirrored tint, as scatter bands do: the light literal
+    // glared there and sank every total and label drawn on it.
+    const fill = band.color ?? zoneFill(style.background, "#f2f1ec");
     let r: { x: number; y: number; w: number; h: number } | null = null;
     // `axis` names the DATA axis the band spans, not a screen direction: a "y"
     // band is a range of VALUES and a "x" band is a range of CATEGORIES,
@@ -710,7 +803,7 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
           h: bf * (1.3 / 0.9),
           text: band.label,
           fontSize: bf,
-          color: style.mutedText,
+          color: bandInk(style, fill),
           align: "left",
           valign: "top",
           name: `band-label-${i}`,
@@ -743,10 +836,34 @@ function categoryAt(index: unknown, n: number): number | null {
   return Number.isNaN(v) ? null : Math.max(0, Math.min(n - 1, Math.round(v)));
 }
 
-function clampPair(p: { from: number; to: number }, a: LayoutAnchors): { from: number; to: number } | null {
+/**
+ * The two categories an arrow names, as the author wrote them (`from`, `to`)
+ * and left to right (`first`, `last`).
+ *
+ * The pair used to be returned sorted, and the difference arrow read its values
+ * from the sorted ends: {from: 1, to: 0} on [100, 50, 150] printed "-50%" where
+ * 50 -> 100 is "+100%". The DIRECTION belongs to the value and the arrow head, so
+ * they take `from`/`to`; only the geometry — where the arrow stands and how far a
+ * level line reaches — is ordered, and takes `first`/`last`.
+ */
+function clampPair(
+  p: { from: number; to: number },
+  a: LayoutAnchors,
+): { from: number; to: number; first: number; last: number } | null {
   const n = a.categoryX.length;
   const from = categoryAt(p.from, n);
   const to = categoryAt(p.to, n);
   if (from == null || to == null) return null;
-  return from <= to ? { from, to } : { from: to, to: from };
+  return { from, to, first: Math.min(from, to), last: Math.max(from, to) };
+}
+
+/**
+ * The ink for a band's own name: the muted text colour while that reads on the
+ * band's fill (3:1), else the main text colour, else whichever of black or
+ * white the fill calls for. On a dark canvas the mirrored band tint is a mid
+ * grey the muted ink only just clears.
+ */
+function bandInk(style: ChartStyle, fill: string): string {
+  for (const c of [style.mutedText, style.text]) if (contrastRatio(c, fill) >= 3) return c;
+  return contrastInk(fill);
 }

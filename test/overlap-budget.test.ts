@@ -381,7 +381,7 @@ const DATA_SHAPES: Record<string, (c: any) => any> = {
  */
 const BUDGET: Record<string, number> = {
   /**
-   * The `value-axis-title` group, 687 of the 785 — and READ THE NOTE ABOVE
+   * The `value-axis-title` group, 687 of the 781 — and READ THE NOTE ABOVE
    * BEFORE ACTING ON THIS NUMBER. It is measured with a twenty-seven-character
    * sentence in an option documented as a short unit ("e.g. `€m`"), and with the
    * same sweep run at `€m` the group is 118. Roughly two-thirds of what follows
@@ -393,19 +393,20 @@ const BUDGET: Record<string, number> = {
    */
   "value-axis-title / legend#": 308,
   "value-axis / value-axis-title": 158,
-  "value-axis-title / total#": 95,
-  "total# / value-axis-title": 93,
+  "value-axis-title / total#": 72,
+  "total# / value-axis-title": 43,
   "value-axis-title / label#": 27,
   "value-axis-title / median-label#": 6,
   // The tail.
   "combo-series-label# / combo-series-label#": 33,
-  "label# / label#": 22,
+  "label# / label#": 2,
   "title / series-label#": 10,
   "title / total#": 8,
   "series-label# / series-label#": 4,
   "header# / label##": 4,
   "title / row#": 4,
-  "tile#-value / tile#-value": 4,
+  // `tile#-value / tile#-value` (4) is gone: a treemap tile's value is fitted
+  // to its tile now, shrunk or dropped where it ran into the next one.
   "title / category#": 3,
   "label## / cagr-label": 2,
   "total# / title": 2,

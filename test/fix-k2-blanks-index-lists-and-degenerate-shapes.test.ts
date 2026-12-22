@@ -173,11 +173,13 @@ describe("r3-6 / r3-17: candlestick, boxplot, violin and mekko publish which cat
     "$label: a measured end still draws the arrow (the gate is the blank, not the kind)",
     ({ cfg, blank }) => {
       // Between two categories that were measured the arrow is drawn, as it always was.
+      // A Marimekko has no value axis to measure a height on (every column shares the
+      // plot-ceiling top), so its arrow is the caption alone: that is what "drawn" is.
       const last = cfg.data.categories.length - 1;
       const c = { ...cfg, decorations: { difference: { from: 0, to: last } } };
       expect(blank).not.toBe(0);
       expect(blank).not.toBe(last);
-      expect(drawn(c, "diff-line")).toBe(true);
+      expect(drawn(c, cfg.kind === "mekko" ? "diff-label" : "diff-line")).toBe(true);
     },
   );
 });
@@ -362,7 +364,8 @@ describe("r3-58: a category index that is no whole number never reaches a coordi
     expect(at(0.6)).toBe(at(1));
     expect(at(0.4)).toBe(at(0));
     // ...and the arrow is there, so this is not two empty charts agreeing.
-    expect(drawn(withDecor("stacked100", { difference: { from: 0.6, to: 2 } }), "diff-line")).toBe(true);
+    // (100% stacked has no height to measure, so the caption is all there is.)
+    expect(drawn(withDecor("stacked100", { difference: { from: 0.6, to: 2 } }), "diff-label")).toBe(true);
   });
 
   it("an end that is no number draws no arrow", () => {
@@ -701,8 +704,8 @@ describe("r3-38: a sideways combo line labels the point at the plot's right edge
   };
 
   it("a horizontal Pareto keeps its cumulative 100", () => {
-    expect(labels(pareto(false))).toEqual(["50", "80", "95", "100"]);
-    expect(labels(pareto(true))).toEqual(["50", "80", "95", "100"]);
+    expect(labels(pareto(false))).toEqual(["50%", "80%", "95%", "100%"]);
+    expect(labels(pareto(true))).toEqual(["50%", "80%", "95%", "100%"]);
   });
 
   it("any line value whose label cannot stand to the right of its mark takes the left", () => {

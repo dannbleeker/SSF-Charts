@@ -261,7 +261,7 @@ rule while reading a single file by name.
   it is slow rather than because it cannot run is signal thrown away.
 
 - **`function-size.test.ts`** — a ratchet over every function in `src/` at or
-  over 150 **code** lines, measured from the TypeScript AST. Code lines and not
+  over 100 **code** lines, measured from the TypeScript AST. Code lines and not
   raw lines because this source is 48% comment: a ratchet that fired when
   somebody documented a function would be switched off within a month. Growth is
   allowed, hiding it is not — re-record with `UPDATE_FUNCTION_SIZES=1`.

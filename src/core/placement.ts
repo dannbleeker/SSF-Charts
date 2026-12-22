@@ -1,3 +1,4 @@
+import { maxOf } from "./agg";
 /**
  * Where the next chart goes on a slide that already has things on it.
  *
@@ -19,6 +20,14 @@ export interface Rect {
   top: number;
   width: number;
   height: number;
+  /**
+   * An EMPTY body or content placeholder: space a chart is meant to fill, not something to avoid.
+   * Set by the host read (`getSlideShapeBounds`) and acted on by the caller, which keeps these
+   * out of `occupied`; `placeChart` itself treats every rect it is given as an obstacle.
+   */
+  fillable?: boolean;
+  /** For a `fillable` rect: a content slot (made for a chart) or a text body. */
+  fillKind?: "content" | "body";
 }
 
 /**
@@ -63,7 +72,7 @@ const MARGIN = 18;
  * below a certain height whichever axis the squeeze came from, and the aspect
  * ratio is preserved, so one floor covers both cases.
  */
-const MIN_HEIGHT = 110;
+export const MIN_HEIGHT = 110;
 
 export interface Placement {
   left: number;
@@ -80,7 +89,7 @@ export interface Placement {
   moved: "none" | "beside" | "below" | "cascade";
 }
 
-const overlaps = (a: Rect, b: Rect): boolean =>
+export const overlaps = (a: Rect, b: Rect): boolean =>
   a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
 
 /** Slide the chart along one axis until it clears everything, or give up. */
@@ -98,7 +107,7 @@ function slidePast(
     const here: Rect = axis === "x" ? { left: at, top: origin.top, ...size } : { left: origin.left, top: at, ...size };
     const hits = occupied.filter((r) => overlaps(here, r));
     if (!hits.length) break;
-    const past = Math.max(...hits.map((r) => (axis === "x" ? r.left + r.width : r.top + r.height)));
+    const past = maxOf(hits.map((r) => (axis === "x" ? r.left + r.width : r.top + r.height)));
     if (past + GAP <= at) break; // not making progress — stop rather than spin
     at = past + GAP;
   }

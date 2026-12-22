@@ -170,6 +170,18 @@ class FakeRange extends ClientObject {
     this.need("columnHidden");
     return this.tri(this.host.book.hiddenCols ?? [], this.c0, this.nc);
   }
+  /** As Excel: the one cell at (row, column) counted from this range's top-left (ExcelApi 1.1). */
+  getCell(r: number, c: number): FakeRange {
+    return new FakeRange(this.host, this.r0 + r, 1, this.c0 + c, 1, true, this.addr);
+  }
+  /** As Excel: the smallest rectangle holding this range and `o` (ExcelApi 1.1). */
+  getBoundingRect(o: FakeRange): FakeRange {
+    const r0 = Math.min(this.r0, o.r0);
+    const c0 = Math.min(this.c0, o.c0);
+    const r1 = Math.max(this.r0 + this.nr, o.r0 + o.nr);
+    const c1 = Math.max(this.c0 + this.nc, o.c0 + o.nc);
+    return new FakeRange(this.host, r0, r1 - r0, c0, c1 - c0, true, this.addr);
+  }
   getRow(i: number): FakeRange {
     this.host.counts.getRow++;
     return new FakeRange(this.host, this.r0 + i, 1, this.c0, this.nc, true, this.addr);
@@ -613,13 +625,15 @@ describe("a hidden or filtered-out row or column is not in the chart (r2-28)", (
     expect(note()).not.toContain("cannot report");
   });
 
-  it("keeps the header row when it is the only one showing", async () => {
+  it("keeps the header row when it is the only one showing, and says there is nothing to chart under it", async () => {
     const book = table();
     book.hiddenRows = Array.from({ length: 20 }, (_, i) => i + 1);
     install(book);
     await generate();
-    expect(output().data.series).toEqual([]);
-    expect(output().data.categories).toEqual(["Q1", "Q2", "Q3"]);
+    // The header row stays (the next test hides it too and gets the "everything hidden" answer),
+    // but a header over no data is no chart: it used to be generated as a config with no series.
+    expect(note()).toMatch(/^Failed: There is nothing to chart in Sheet1!A1:D21/);
+    expect(el<HTMLTextAreaElement>("output").value).toBe("");
   });
 
   it("says so, rather than charting nothing silently, when every row is hidden", async () => {

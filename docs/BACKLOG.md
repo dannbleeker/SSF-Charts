@@ -3116,6 +3116,218 @@ What ~290 rounds against the live host have established. Kept because the
 finding outlives the fix: each one says what was measured and how, so nobody
 re-derives it. Open questions among them are marked as such.
 
+### The fourth bug hunt, 2026-12-15: what was fixed on a branch, and what is left
+
+Run over `9b097ff` while live rounds were stopped (eight of eight had died at the
+first `setSelectedSlides`, office-js#7111), so nothing in the first part was seen on a real
+host; what was tried on one on 2026-12-22 is under "The numbered rounds" below. Two rounds of four read-only finders, each followed by a verifier who
+reproduced every finding before it counted, then two reviewers over the fixes
+themselves. Round 1 read the pane (write turns, Explode, Same Scale, the selection
+banner), the engine, the round trips an Insert makes, and the CPU cost of what
+runs per keystroke. Round 2 read the datasheet round trip, import (JSON, templates,
+styles), the layouts under hostile data, and the OOXML/SVG output. Every fix below
+was reproduced first and carries a test that fails without it.
+
+**Fixed, round 1 and the first review** (oldest first):
+
+- Explode: a stopped Explode sweeps its half-drawn shapes and lets go of the
+  picture's dead target (`cecb035`); whether the pane held the chart is decided
+  before the first await (`2796995`); the note promises Auto-update only when a
+  push is armed, not when the box is merely ticked (`872a471`); and a pane the
+  person changed while it ran is left alone (`94675e8`, see the decision below).
+- Same Scale and the JSON batch say in red when charts came back without their
+  config (`5a241c0`), counting only `no-config`, not a chart whose settings landed
+  (`2bff757`). Same Scale keeps a size the pane has not pushed (`3113391`), keeps
+  focus (`d02f263`), and writes back only the two scale boxes (`1ad5923`).
+- An Update keeps a size typed while it ran (`9ee69a7`). The selection banner reads
+  again when the selection moved during its own read (`75720c7`).
+- The variance tier's percent is written in the chart's locale and decimals
+  (`b12edc7`, MANUAL `deb258d`).
+- Faster: the combo keeper labels are measured once (`1572574`, 400 categories
+  52ms to 14ms); a paste grows the sheet once (`bf258cd`, 2000x20 83ms to 1.3ms);
+  the colour swatches are captioned without parsing the sheet (`2713da8`, 19ms to
+  0.01ms on 20x1000); a sheet's formulas share one cache (`6479800`, corrected by
+  `f620a78`: a 365-day running total 196ms to 2.7ms).
+- The review found `6479800` was not exact: it answered cells a formula walked
+  alone refuses, and refused one it answers, near `MAX_NESTING`. `f620a78` charges
+  every cached cell its height and re-asks alone any formula whose bound passes
+  the limit, so the answer is the lone walk's by construction. It also found the
+  slide-size export latch of `a9e4c3b` threw away a slow export's answer for the
+  session, and that today's tighter deadlines on best-effort calls put "Host
+  answered late" in red over an Insert that worked (`dbe6dd9`); and that the
+  harness readback skipped no placeholders (`30bda2d`).
+
+**Fixed, round 2** (oldest first):
+
+- Styles: Save style to deck wrote `null`, which deletes the deck's style, when
+  the pane had none in force, which is only when its boot read of the deck had
+  failed or not answered (`fcc1925`). It now saves only what a deck style holds,
+  draws with that, and names the keys it left out (`db32122`). Import style
+  stores before it puts a style in force (`b7a96c7`), and refuses a palette that
+  is not a list (`9e8b946`), a list of charts, or a scalar (`6a8a483`).
+- A colour list given as a string (`"palette": "Blues"`, a series'
+  `"colors": "#ff0000"`) painted series with its characters; the engine now drops
+  it (`9e8b946`) and the pane keeps `colors` only as a list, where a string had
+  made + Column throw half-way through a grid edit (`3c9d9d0`).
+- A stacked waterfall column with both signs painted its negative part over its
+  positive one (`ce5c33e`).
+- Datasheet: − Column reports a series row it leaves blank, so colours and
+  combo types do not slide down a series (`28d9cfe`); `0x1A`, `0b101` and a lone
+  `%` read as no number (`8a3b986`).
+- An axis break given as strings compared as text (`f68486e`).
+- The boot deck-style read redrew with `renderPreview`, which arms Auto-update,
+  so a chart nobody edited was pushed when the style answered after it was
+  opened (`93c6969`).
+- Edit selected chart on a tag the pane cannot parse said "Chart loaded" and then
+  threw; it now names the tag (`33235e2`).
+- The skill's image mode wrote alt text with a raw vertical tab, which made the
+  file invalid; it is escaped and a line break becomes a space (`dede7c0`,
+  `293c90b`).
+
+**Fixed, the layouts and the output** (found by round 2's kinds and output
+finders, fixed red-first by one agent each and checked again here):
+
+- A heatmap's row totals were cut to an ellipsis ("1,767,2…") by a flat `fs * 4`
+  strip; the strip is now sized from its widest total (`1854463`). Its column
+  totals were drawn through each other; they shrink together to fit their
+  columns, and below the floor are left out as a set with the strip kept
+  (`0201baf`).
+- A treemap group's header was printed across its neighbours; it is shrunk to its
+  group's width or, if even the floor cannot hold it, the cell is tiled whole
+  (`a6945d4`).
+- A butterfly's value-axis ticks ran into each other at six figures and up; the
+  strip shrinks to 5pt and is then dropped, keeping the gridlines, as the
+  sideways value axis does (`36d4926`). Ticks thinned to every other one would
+  keep more numbers, but no layout here thins ticks.
+- `b1f4b1c` moves those fits out of `layoutHeatmap` and `layoutButterfly`, which
+  had grown past their ratchet; 864 configs built byte-identical before and
+  after.
+- Pie: the names beside a breakout bar were printed through each other (166pt²
+  on the finder's data); they shrink together, and where even 5pt cannot part
+  two the smaller share's name goes (`2a3d59b`). A spread was rejected: the bar
+  has no leader lines, so a moved name would sit beside the wrong segment. The
+  outside labels' neighbour budget was measured at the full radius, so a
+  variable-radius or exploded slice's label could meet its neighbour's; a pass
+  over the labels as drawn now shrinks, then drops, only pairs whose ink meets
+  (`17340f3`). Over 2144 configs, those with any text overlap went from 497 to
+  41, and no plain pie or doughnut changed.
+- Treemap: a tile's name was admitted by its regular width and drawn bold in a
+  narrower box, so "Enterprise software" ran 5.6pt into the next tile; it is now
+  fitted bold to its box (`1f578d7`). The value under it was never measured
+  ("120,000,000" printed 32.6pt across its neighbour); it is fitted on its own
+  and dropped alone below 5pt, the name kept (`39ef44b`, overlap budget lowered
+  by the four overlaps it removed).
+- A chart that draws no shapes (an untitled pie of zeros) wrote a config tag no
+  shape points to, which verify-deck reads as a broken file (`7edda9e`). A
+  legend entry wider than 7200pt was written as fractional EMU, which PowerPoint
+  repairs (`693374d`).
+
+**Fixed, the second review** (of the late fixes):
+
+- `2bff757` made one case worse: a chart open in the pane that Same Scale could
+  not follow lost its red sentence, and the button turned into Insert without a
+  word (`168b03e`, never released).
+- Explode compared the pane with how it was when its turn began, not when it was
+  pressed, so an edit typed while it waited behind an Update was replaced; and
+  the fingerprint leaves `render` out, so a switch of Insert as picture was too
+  (`e981d31`). A chart picked up mid-run and then edited was called up to date
+  (`7713510`, pre-existing).
+- The two selection reads, Edit selected chart and Same Scale on a selection,
+  did not skip placeholders, and Ctrl+A selects the date placeholder with
+  everything else (`568b17e`; KNOWN_ISSUES #6237 updated). The fake's selection
+  collection refused a placeholder at its own load, which the slide's does not.
+- The formula cache charged a cell named twice in one formula twice, so
+  `=B2+(B2*0.05)` passed the limit near column 250 and fell back to n² (`7345cc7`;
+  a seeded fuzz of 55,145 formulas, 11,963 past the limit, agreed with the lone
+  walk on every one).
+- The other best-effort reads (rung 1, the selection and shape bounds, the slide
+  park and restore) were not quiet when late (`fd89d05`). A late slide export
+  asked before `_resetSlideSizeCache` wrote its size after it (`f1d12e8`,
+  test-only today).
+
+**Decided 2026-12-18 (all eight applied; item 3 kept as it is):**
+
+1. **`dropShapeSelection` when nothing is selected.** Decided 2026-12-18: applied in
+   `b12370e`. The Insert skips it when its selection read answered with an empty
+   list; any other answer still drops. #4222 (an empty answer while a shape is
+   selected) is not ruled out, and no host round has checked it.
+2. **The tag write riding the last in-place chunk** when the corner cannot move.
+   Decided 2026-12-18: applied in `6c21f10`. Relies on in-order batch semantics
+   on the real host, unverified while rounds are stopped.
+3. **Explode and a pane changed mid-run** (`94675e8`, `e981d31`). The decision
+   recorded in the third hunt (v2a below) hands the exploded chart to a pane that
+   held no chart or another. That still holds for a pane unchanged since Explode
+   was pressed; a pane the person moved on to another chart, began a chart in, or
+   edited after pressing is now left alone. Revert those two if the decision
+   meant that case too.
+4. **A series named "100%".** Decided 2026-12-18: applied in `c91400e`. The denominator
+   row is spelled "100%=" and only that, in the datasheet and in excel.ts (which
+   reads through the same `sheetToData`); a pasted Excel row labelled "100%" is
+   now a series.
+5. **An unnamed series with no values in range.** Decided 2026-12-18: applied in
+   `ffded51`. The blank row stays the stack separator; such a series is written
+   with `""` in its name cell, which reads back as no name.
+6. **The gauge's label band.** Decided 2026-12-18: applied in `17ec68f`. The arc
+   starts below a label band sized from the font; gauges too short to pay for it
+   (about 60pt of room at 18pt) keep the old layout.
+7. **"0%" on a drawn slice.** Decided 2026-12-18: applied in `1d90324`. A positive
+   share under 0.5% prints one decimal on pie, doughnut, gauge and breakout.
+8. **A scale box typed into while Same Scale runs.** Decided 2026-12-18: applied in
+   `ca794d8`. The pane takes the shared scale only while its boxes still hold the
+   slide's own, as the size does.
+
+**Fixed, the last round:**
+
+- A fractional epoch day in a Gantt date row was written as its ISO day and read
+  back floored, so a pane round trip moved the bar. The pane now keeps the
+  fraction beside the cell and gives it back while the cell still shows that day
+  (`38c39be`). Writing the bare number instead would read back without
+  `dates`, turning the calendar into a numeric timeline. Retyping the same day
+  keeps the fraction; any other day takes effect as typed.
+- A pie's inside labels were fitted to their own slice but not to each other
+  (`879699d`); a leader line stayed where the frame clip emptied its label
+  (`c7569be`); breakout-bar names were cut to "Benelu…" rather than fitted to
+  the room beside the bar (`5b4ee6c`). Over 2360 pie configs, the 239 scenes
+  with one of these changed and no other scene did. 50 breakout names still
+  cannot fit at 5pt and stay cut.
+
+**Found and not fixed:** nothing outside the decisions above.
+
+**Not verified on a host:** the placeholder skips assume the web host reports a date
+placeholder's `type` as "Placeholder" and lists it in `getSelectedShapes` (#6237's
+thread does not say); the slide-size export's 5s budget and the 4s selection
+budget are taken from the archive's answer times, not from a host that was
+hanging; #7111's crash dialog after a hung `setSelectedSlides` is not known to
+reach a user.
+
+#### The numbered rounds, 2026-12-18 to 2026-12-22: 49 rounds, about 440 defects, and what is left
+
+After a refactor that split the large modules, 49 rounds of three finders each (the new code, security, and a randomised campaign
+against the offline host) ran over the branch, every fix going back in as the next round's subject. Rounds 1 to 17 found 12 to 35
+defects each; rounds 41 to 45 one to three; rounds 46 to 48 six to nine, because three things got sharper: a finding the old code
+shared stopped being dismissed, the campaign's checks were tested with planted defects, and the build was run on PowerPoint for the web.
+No round was ever clean. What each fix does is in the CHANGELOG and `WHAT-WE-KNOW.md`; the two rules that came out of it are:
+
+- **A chart is known by its shape id and draw nonce, never by its name.** One exception, the demo and self-test repair pass, which proves
+  the slide instead (`slide-proof.ts`).
+- **Silence is never good news.** "Gone" is said only from a listing that answered and is proven whole, a write that timed out may have
+  landed, and everything else is "not confirmed" and gets said.
+
+**Left open:**
+
+1. **Explode stalls on PowerPoint for the web in an automated browser** (2026-12-22, every try, on the published build too), and the pause
+   after a view move did not cure it. Nobody has tried it by hand. If it works by hand, consider taking `view-settle.ts` out again: it costs up
+   to two seconds a redraw. See "A call straight after a view or selection move" in `WHAT-WE-KNOW.md`.
+2. **Edit and Explode on several selected charts** act on the first chart whose settings PowerPoint answered for, which can be a later
+   one than the first selected. Refusing instead is a product decision.
+3. **A chart's anchor as a shape binding** (PowerPointApi 1.8). Bindings answered on the web and survived grouping (2026-12-22), and would
+   be a proven anchor where ids and tags are refused. Whether they survive a copy or a reopen was not asked.
+4. **Shape ids are handed out again after a deck is reopened** (measured 2026-12-22). The nonce covers a chart this build drew; a legacy
+   chart with neither nonce nor owner tags is covered only by what `list-fit.ts` can see.
+5. **The campaign of round 49 was cut short**: 658 of 1,000 fault-free seeds, and 19 fault-free findings (9 chart-not-found, 6 strays,
+   3 duplicates, 1 missing part) that look like the harness's own bookkeeping but were not proven to be.
+6. **An ungrouped legacy chart whose anchor alone was dragged** reads as a copy: it is redrawn and its old shapes stay, and the note says so.
+
 ### The third bug hunt, 2026-10-25: the fixes reviewed. 84 found, 79 fixed, and what is left
 
 A third read-only hunt ran over `8f05213`, the code AFTER the 123 fixes below and the
@@ -3445,7 +3657,11 @@ instrument problem the live rounds had shown:
   masked it). Finished afterwards (v2a): a pane that holds the exploded chart now
   keeps its own state and takes only the new target, as shapes, and the note says
   the edit has not been applied yet; Auto-update, or the next Update, sends it. A
-  pane that held no chart or another one is still handed the exploded chart.
+  pane that held no chart or another one is still handed the exploded chart,
+  unless the person changed the pane after pressing Explode, including while it
+  waited behind another write (2026-12-15: moved on to another chart, began
+  one, or switched Insert as picture, and lost that edit and its Auto-update
+  push).
 - The other value-axis call sites (`line.ts`, `boxplot.ts`, `candlestick.ts`,
   `violin.ts`) got the new shrink-then-drop fallback, so no number was cut, but did
   not yet ask the layout for its tick width to widen the gutter as the column and
@@ -3548,7 +3764,20 @@ none is a task yet: each is an owner call or a measurement.
 3. **A copied ungrouped chart's tie-break (r2-19).** When two anchors name the same
    parts, the older (lower numeric shape id) owns them and an unorderable id means
    nobody does. Residuals: a copy edited this way leaves its own old parts under
-   the new drawing, and a loose chart copied to another slide whose ids were
+   the new drawing (r46: this is no longer silent. The copy's list names only
+   the original's shapes, all provably another chart's, so nothing is counted
+   and nothing is deleted, and the Update, good or failed, says the old chart's
+   other shapes "could not be counted, and some may still be on the slide":
+   `listIsAnothers`, `test/update-copy-of-ungrouped-chart-says-what-stays.test.ts`;
+   r48: the same for a copy of an old-build chart (no owner tags) whose ORIGINAL was
+   updated first. Its list names the original's shapes and nothing says so, and the
+   copy's update deleted them: `list-fit.ts` reads the listed parts' boxes against
+   the scene the old settings rebuild, and a list one shift away on every part is
+   another chart's, `test/legacy-copy-update-list-is-not-the-anchors.test.ts`.
+   Still open: a legacy chart whose anchor alone was dragged away reads as a copy
+   (a note, nothing deleted), and a copy pasted to the SAME place on another slide
+   fits its list and is not told apart),
+   and a loose chart copied to another slide whose ids were
    renumbered can still name unrelated shapes. Alternatives: bind the anchor id
    into the parts tag at draw time, or a geometric check of parts against the
    stored scene.
@@ -3985,6 +4214,33 @@ answers. Neither can be shown on the live host: the scenario fails about 2.5% of
 and a day of rounds is not enough to see a change in that rate. `reconcileDeck`,
 `planReconcile` and `insertDemoDeck` are the harness's demo path (behind `?harness=1`),
 so this was instrument quality and not a product defect.
+
+**A THIRD SIGNATURE, 2026-12-15, and it matches neither mechanism.** The eighth attempt
+of that morning (build `9b097ff`, a round that was never filed; its log is the one the
+crash investigation rescued) failed with the same sentence as 487 and 500, `4 slides
+inserted, 4 kept, 4 of 2 still re-editable; 0 queued as duplicates`, but its read-back
+was `read 4, withSlotTag 4`: every slot tag answered, which is the line every pass
+writes, including round 542's, word for word. The reconcile code did not change between
+`51eccab` (542, which deleted two) and `9b097ff`, so the host answered differently.
+`planReconcile` is pure, and it queues no delete for a slot tag it sees in exactly two
+ways, neither of which wrote anything: it REFUSED the claim (another run, another title,
+a slot the run never had), or it claimed both copies and KEPT the twin as evidence. The
+second is the likelier. The generated probe slide is one group, so every delete in this
+scenario rests on pass C counting that group's children, and a keeper whose count did not
+come back is `UNKNOWN_CONTENT`, against which no twin can be proven redundant. Pass C had
+a way to leave a count unset in silence: the page answers, and the group is not in the
+listing it came back with, or its count did not load. The end inventory puts slides 261
+to 264 (the scenario's own) at indexes 5 to 8, the range read, so a misplaced insert is
+not the answer. That attempt ran on a host whose slide moves were not answering and with
+69 leftover shapes on slide 1, so it may not recur. **Instrumented, not fixed,** at all
+three silent points. `reconcileDeck` traces `slides in the range carry a slot tag this
+run does not claim` (from `refusedClaims`, with each slide's index, slot, reason and run
+token; a run token is a base-36 timestamp first, so it also says WHEN a foreign tag was
+written) and `kept a twin as evidence instead of deleting it` (from `keptTwins`, with the
+keeper's and the twin's shape count, grouping and child count, and the reason). Pass C
+now writes `group children left unmeasured` with `answered: true` when a page answered
+without a count. Each shares its rule with the plan (`claimFor`, `twinVerdict`), so an
+explanation cannot disagree with the decision, and each is silent on a healthy pass.
 
 ### The batch limit counts SHAPES and the cost is STATEMENTS — 3.4x, 2026-09-18
 

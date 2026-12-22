@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "fs";
+import { sourceDeclaring } from "./helpers/module-source";
 import { isGroupReadRefusal } from "../src/render/powerpoint";
 
 /**
@@ -64,10 +64,13 @@ describe("the Shape.group refusal", () => {
   it("is actually consulted before queueing the read, not merely defined", () => {
     // A predicate nothing calls is decoration. Asserted on the source because
     // the latch is module state set from an error path a unit test cannot reach.
-    const src = readFileSync("src/render/powerpoint.ts", "utf8");
-    expect(src, "the classifier stopped setting the latch").toContain(
+    const stepSrc = sourceDeclaring(/async function step</, "src/render");
+    const queueSrc = sourceDeclaring(/function queueGroupMembers\(/, "src/render");
+    expect(stepSrc, "the classifier stopped setting the latch").toContain(
       "if (isGroupReadRefusal(text)) groupReadRefused = true;",
     );
-    expect(src, "queueGroupMembers stopped checking the latch").toContain("if (groupReadRefused) return undefined;");
+    expect(queueSrc, "queueGroupMembers stopped checking the latch").toContain(
+      "if (groupReadRefused) return undefined;",
+    );
   });
 });

@@ -1,7 +1,7 @@
 # SSF Charts — project memory
 
 Open-source think-cell clone: a PowerPoint charting add-in whose charts are
-**native, editable shapes** (never pictures), plus a Claude Agent Skill that
+**native, editable shapes** (not pictures by default), plus a Claude Agent Skill that
 renders the same charts headlessly. 25 chart kinds, think-cell's signature
 decorations, and "the good chart" design formalia are all implemented — see
 the README feature table for the authoritative list.
@@ -12,7 +12,7 @@ the README feature table for the authoritative list.
 Office imports) → renderer-agnostic scene graph (`rect | line | text | ellipse
 | wedge | chevron | arrowhead | polygon | symbol` nodes, coordinates in points) → three
 renderers: SVG (`src/render/svg.ts`, preview + tests), Office.js
-(`src/render/powerpoint.ts`, live add-in; config persisted in a
+(`src/render/powerpoint.ts` and the modules behind it, live add-in; config persisted in a
 `POWERCHART_CONFIG` shape tag for re-editing), and PptxgenJS
 (`skill/scripts/render-pptx.mjs`, the skill's headless output). Details:
 `docs/ARCHITECTURE.md`; the research that shaped it: `docs/RESEARCH.md`.
@@ -21,14 +21,14 @@ renderers: SVG (`src/render/svg.ts`, preview + tests), Office.js
 
 `test/README.md` maps the test suite; this is the source side.
 
-| directory                       | what it owns                                                                                                                                                                                                                                                                                                                           |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/core/`                     | the engine, **zero Office imports**: `chart.ts` (`buildChart`), `layout/<kind>.ts` one per chart kind, `decor.ts`, `scene.ts` (the node contract **and** the three-renderer parity rules), `geometry.ts`, `format.ts`, `color.ts`, `collide.ts`, `samples.ts`                                                                          |
-| `src/core/`, run-time reasoning | `placement.ts` (where a chart goes on a slide that already has content), `reconcile.ts` (what a run ACTUALLY produced, once the host stopped moving), `trace.ts` (the ordered record a run nobody watched leaves behind)                                                                                                               |
-| `src/render/`                   | `svg.ts` (the reference renderer), `powerpoint.ts` (Office.js, the live add-in), `ooxml.ts` (post-processes a `.pptx` to carry the slot tags and groups pptxgenjs cannot write), `pptx-deck.ts` (builds a whole deck in the browser, handed over in one call), `host-probe.ts` (the answer sheet — what THIS PowerPoint actually does) |
-| `src/taskpane/`                 | `app.ts` (the product's own pane), `harness-ui.ts` (the Testing panel and every helper only it uses — see below), `status.ts` (the status strip both of them write to), `datasheet.ts`, `selftest.ts` (the in-host battery), `crashlog.ts` (the record that survives a run which never ends), `i18n.ts`, `templates.ts`                |
-| `skill/scripts/`                | `render-pptx.mjs` + `pptx-paint.mjs`, the headless renderer. **Outside `tsconfig.include` (`["src", "test"]`), so never typechecked**                                                                                                                                                                                                  |
-| `scripts/`                      | `triage.mjs`, `verify-deck.mjs`, `validate-ooxml.mjs`, `host-baseline.mjs`, `visible-charts.mjs`, `office-js-watch.mjs`, and the `build-*` set                                                                                                                                                                                         |
+| directory                       | what it owns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/core/`                     | the engine, **zero Office imports**: `chart.ts` (`buildChart`), `layout/<kind>.ts` one per chart kind, `decor.ts`, `scene.ts` (the node contract **and** the three-renderer parity rules), `geometry.ts`, `format.ts`, `color.ts`, `collide.ts`, `samples.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `src/core/`, run-time reasoning | `placement.ts` (where a chart goes on a slide that already has content), `reconcile.ts` (what a run ACTUALLY produced, once the host stopped moving), `trace.ts` (the ordered record a run nobody watched leaves behind)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `src/render/`                   | `svg.ts` (the reference renderer), `powerpoint.ts` (the public façade of the Office.js live add-in: re-exports the modules behind it, which are `chart-tags`, `host-run`, `host-deadline`, `deck-slides`, `shape-draw`, `render-shapes`, `group-tag`, `in-place`, `insert-chart`, `update-chart`, `deck-reconcile`, `demo-deck` and others, each with a header saying what it holds), `ooxml.ts` (post-processes a `.pptx` to carry the slot tags and groups pptxgenjs cannot write), `pptx-deck.ts` (builds a whole deck in the browser, handed over in one call), `host-probe.ts` (the answer sheet — what THIS PowerPoint actually does)                                                                                                                                                                    |
+| `src/taskpane/`                 | `app.ts` (the product's own pane: boot order, the new-chart insert, the testing gate; the rest lives in the sibling modules `pane-state.ts` state and config translation, `write-turn.ts`, `history.ts`, `preview.ts`, `auto-update.ts`, `options-panel.ts`, `apply-config.ts`, `action-guard.ts` (`guard`), `selection-load.ts`, `selection-watch.ts`, `update-chart.ts`, `explode.ts`, `same-scale.ts`, `batch-insert.ts`, `chart-picture.ts`, `template-ui.ts`, `style-ui.ts`, `export-io.ts` and a few smaller ones), `harness-ui.ts` (the Testing panel and every helper only it uses — see below), `status.ts` (the status strip both of them write to), `datasheet.ts`, `selftest.ts` (the in-host battery), `crashlog.ts` (the record that survives a run which never ends), `i18n.ts`, `templates.ts` |
+| `skill/scripts/`                | `render-pptx.mjs` + `pptx-paint.mjs`, the headless renderer. **Outside `tsconfig.include` (`["src", "test"]`), so never typechecked**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `scripts/`                      | `triage.mjs`, `verify-deck.mjs`, `validate-ooxml.mjs`, `host-baseline.mjs`, `visible-charts.mjs`, `office-js-watch.mjs`, and the `build-*` set                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 **`app.ts` and `harness-ui.ts`, and which one a change belongs in.** The pane
 ships its own Testing panel, and until 2026-09-29 it was mixed into `app.ts` —
@@ -74,16 +74,16 @@ wired, so the round driver — which finds buttons by name in the accessibility
 tree — cannot find one it could click into nothing.
 
 **Function size is ratcheted.** `test/function-size.test.ts` records every
-function in `src/` at or over 150 CODE lines (comments and blanks excluded,
+function in `src/` at or over 100 CODE lines (comments and blanks excluded,
 measured from the TypeScript AST) and fails when one grows or a new one appears.
 Re-record deliberately with
 `UPDATE_FUNCTION_SIZES=1 node ./node_modules/vitest/vitest.mjs run test/function-size.test.ts`
 — growth is allowed, hiding it is not. Note that raw lines and code lines rank
-very differently here: `groupAndTagAll` is 827 lines and 267 of code.
+very differently here: this source is about half comment.
 
 **Adding a `SceneNode` kind: seven seams fail loudly, one does not.** Five fail
 at the SOURCE, as compile errors — `nodeToSvg` (`src/render/svg.ts`), `addNode`
-(`src/render/powerpoint.ts`), the coordinate chain in `test/fuzz.test.ts`,
+(`src/render/shape-draw.ts`), the coordinate chain in `test/fuzz.test.ts`,
 `translateNodes` in `src/core/chart.ts`, which carries an explicit `never`
 guard for exactly this, and `REQUIRED_NUMBERS` in `src/core/scene.ts`, the table
 `finiteNodes` reads to drop a node with a coordinate MISSING (typed per field,
@@ -158,9 +158,12 @@ fail in ways that read as code bugs:
   `MethodInvocationNotSupportedInConstrainedLanguage` before reaching the tool.
   Call the entry point with `node`, or run it from git-bash.
 - **AppLocker blocks an npm script that NESTS `npm run`** ("blocked by group
-  policy"). That kills `showcase`, `skill`, `build:pages` and `visible-charts`
-  — every one starts with `npm run build:lib`. Split them into their two flat
-  halves. **Any new npm script must stay flat** or it is unrunnable there.
+  policy"). That kills every script that nests `npm run` — today `showcase`,
+  `skill`, `build:pages`, `visible-charts` and `mac:webkit` (read
+  `package.json`; the list is pinned by `test/docs-truth-symbols.test.ts`). Every
+  one but `build:pages` (which starts with `npm run build:manifest`) starts with
+  `npm run build:lib`. Split them into their
+  flat halves. **Any new npm script must stay flat** or it is unrunnable there.
 
 ```bash
 node ./node_modules/typescript/bin/tsc --noEmit                 # typecheck
@@ -644,12 +647,16 @@ style` flips back. `resolveStyleFile` is the whole decision, and it never
   look like".
 
   **The trap for anything that GENERATES a deck:** Office.js enumerates only
-  parts related from `ppt/presentation.xml`. A part written at the package root
-  (`/customXml/itemN.xml`) is invisible to the API, so a generated deck that
-  drops one there produces a style no add-in can ever read. Nothing in
+  custom XML parts that `ppt/presentation.xml` references from
+  `<p:custDataLst><p:custData r:id="…"/></p:custDataLst>` (office-js#7040, the
+  reporter's finding on web and Mac). A relationship from
+  `ppt/_rels/presentation.xml.rels` alone leaves the part invisible to the
+  collection, `getByNamespace` and `getItemOrNullObject`, so a generated deck
+  that only relates its part produces a style no add-in can ever read. This
+  paragraph said until 2026-12-15 that relating it was enough. Nothing in
   `pptx-deck.ts` or `ooxml.ts` writes one today — the add-in's own write goes
-  through `customXmlParts.add`, which relates it correctly — and if that
-  changes, relate it from the presentation.
+  through `customXmlParts.add`, which the host lists — and if that changes,
+  relate it AND reference it from `p:custDataLst`.
 
   **`getOnlyItemOrNullObject` REFUSES a namespace holding two parts**, it does
   not pick one, so the write deletes every part in the namespace before adding.
@@ -943,7 +950,8 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   axis fit shrinks a label to the room it has and answers whatever the
   arithmetic says — six y ticks 1.6pt apart on a 200x150 scatter at a 26pt font
   produced six ONE-POINT labels, ink no reader can resolve, from a fit that
-  reported success. Below `MIN_TICK_FS` the labels are dropped and the gridlines
+  reported success. Below `MIN_LABEL_FS` (5pt, `layout/frame.ts`, enforced for
+  every scene by `aboveLabelFloor`) the labels are dropped and the gridlines
   kept, which is the answer the radar, sunburst, tilemap and pie reservations
   already gave when their band could not be met.
 
@@ -989,11 +997,12 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   coverage is the `batch committed` mistake in a test.
 
   Fifty of those are the scatter/bubble trade this file already records as
-  measured and refused twice, and it is DECLARED in the gate now
-  (`acceptedTrade`) rather than avoided by not looking: a point label may touch
-  an axis TICK, only those two kinds, only against a numbered point label. Every
-  other pair fails. Stating an exception and dodging the frames that would reveal
-  it are not the same thing.
+  measured and refused twice, and it was DECLARED in the gate (as a named
+  exception function, since deleted) rather than avoided by not looking: a point
+  label could touch an axis TICK, only those two kinds. That exception is gone
+  as of 2026-08-27: `tickLabelsUnderPointLabels` drops the tick number under a
+  point label (gridline kept), and the gate allows nothing. Stating an
+  exception and dodging the frames that would reveal it are not the same thing.
 
   **A second sweep took the gate to 60x300, and found the same defect class six
   more times.** A tall sidebar carried 16 pairs and an 80x60 thumbnail 52. What
@@ -1377,6 +1386,19 @@ point label the name has taken the room from` measured 120x90, where the name
   the selection's bounds precisely so it can place the chart there. Reading the
   selection and holding it are different things; `dropShapeSelection` runs
   between them. Ordering is the whole protection, and the guard asserts it.
+  **Both of its host calls are on `SELECTION_TIMEOUT_MS`.** Until 2026-12-15
+  only the read was: the slide re-select got no budget, so `showSlide` fell back
+  to the 90s readback one, and office-js#7111 (`setSelectedSlides` never
+  answering, seen live eight times that morning) made every Insert sit for a
+  minute and a half before drawing. Any new caller of `showSlide` on a path a
+  user waits on passes the selection budget; only the harness waits longer.
+- **A sweep that reads a tag off every shape on a slide skips placeholders.** On
+  the web a header/footer DATE placeholder is listed by `slide.shapes.load()`
+  and then rejects any call addressed to it, taking the whole sync with it
+  (office-js#6237). The add-in never tags a placeholder, so `isPlaceholderShape`
+  is a free filter; `readChartsPage` and `partsNamedByAnotherChart` use it, and
+  a new sweep over a slide's shapes must too. `makeDatePlaceholder` in the fake
+  host fails the sync the same way.
 - **Anything that calls `setSelectedShapes` must run after the ladder.** That
   call wedges the web host's whole selection subsystem, so the ladder
   (`which selection call wedges the host`) has to be the FIRST such call in a
@@ -2977,7 +2999,7 @@ about the chart` when the rasteriser is unstable. If that fires, every "the
   local run that touched core.
 - **There are THREE colour sinks, and they are separate code on purpose:**
   `src/core/color.ts` (preview), `skill/scripts/pptx-paint.mjs` (headless
-  pptx), `officeHex` in `powerpoint.ts` (the live add-in). The same bug has now
+  pptx), `officeHex` in `shape-draw.ts` (the live add-in). The same bug has now
   been found in all three independently — each was fixed when a sweep aimed at
   _that_ renderer found it. Change one, check the other two.
   **And a fourth gate sits in front of the preview's paint**: `color.ts` does

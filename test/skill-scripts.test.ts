@@ -182,6 +182,13 @@ describe('render-pptx.mjs — render:"image" mode', () => {
         render: "image",
         data: { categories: ["North", "South"], series: [{ name: "sample", values: [1, 2] }] },
       },
+      // A category holding U+000B, the Shift+Enter line break Word and
+      // PowerPoint write, which XML 1.0 forbids. See the descr test below.
+      {
+        kind: "violin",
+        render: "image",
+        data: { categories: ["North\u000bregion", "South"], series: [{ name: "sample", values: [1, 2] }] },
+      },
     ]);
     const r = run(["skill/scripts/render-pptx.mjs", input, out]);
     if (r.status !== 0) throw new Error(`render-pptx failed: ${r.stderr}`);
@@ -195,6 +202,17 @@ describe('render-pptx.mjs — render:"image" mode', () => {
     const slide2 = await zip.file("ppt/slides/slide2.xml")!.async("string");
     expect(slide2).toContain("<p:pic>");
     expect(slide2).not.toContain("<p:sp>");
+  });
+
+  it("writes the picture's alt text without characters XML forbids", async () => {
+    // pptxgenjs escapes & < > " ' in altText and nothing else, and every other
+    // text sink runs xmlText first. This one wrote a category's U+000B raw into
+    // descr: slide3.xml was not well-formed, PowerPoint offered to repair the
+    // deck, and the CLI reported success.
+    const slide3 = await zip.file("ppt/slides/slide3.xml")!.async("string");
+    expect(slide3, "the line break became nothing, not a space").toMatch(/descr="[^"]*North region/);
+    // eslint-disable-next-line no-control-regex
+    expect(slide3).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/);
   });
 
   it("names the picture SSF Charts, like every other chart object", async () => {

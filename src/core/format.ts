@@ -1,7 +1,7 @@
 import type { NumberFormat } from "./types";
 import { maxOf } from "./agg";
 
-export const DEFAULT_FORMAT: NumberFormat = { decimals: "auto" };
+const DEFAULT_FORMAT: NumberFormat = { decimals: "auto" };
 
 /**
  * Coerce a decimals count into the range `toFixed`/`Intl.NumberFormat` accept
@@ -22,13 +22,44 @@ const safeDecimals = (d: number): number => (Number.isFinite(d) ? Math.min(100, 
  * `grouping` is part of the key and `useGrouping` is passed ONLY when it is off:
  * the default option is locale-dependent (es-ES and pl-PL do not group four-digit
  * numbers at all), so spelling out `true` would change what those print.
+ *
+ * BOUNDED. The locale in the key is whatever the config says, verbatim, and a stored config is deck
+ * content: 5,000 distinct locales took 1.1 s and the map kept all of them. It now holds at most
+ * `MAX_NUMBER_FORMATTERS` entries, least recently used out first (a chart uses a handful, so nothing
+ * ordinary is ever evicted), and a key past `MAX_FORMATTER_KEY` characters, which no real BCP-47 tag
+ * reaches, goes in a second, much smaller cache (`MAX_LONG_FORMATTERS` entries), and past `MAX_LONG_KEY` only the
+ * formatters of the last such tag (at most `MAX_LONG_FORMATTERS` of them) are kept. Not kept at all was the first answer, and it cost a chart whose locale is a long but valid
+ * tag (a 193-character one with extensions is) a formatter built per label: 20,000 labels took 6.2 s against
+ * 1.1 s. A chart uses a few (decimals, style) pairs of its one locale, which the small cache holds; a stream of
+ * different long keys evicts one entry each, so both caches stay bounded however the keys are chosen.
  */
+const MAX_NUMBER_FORMATTERS = 64;
+const MAX_FORMATTER_KEY = 128;
+const MAX_LONG_FORMATTERS = 8;
+const MAX_LONG_KEY = 1024;
 const NUMBER_FORMATTERS = new Map<string, Intl.NumberFormat>();
+const LONG_FORMATTERS = new Map<string, Intl.NumberFormat>();
+/** The formatters of the one locale tag past `MAX_LONG_KEY` last asked for, by the rest of the key: a chart asks for the same few thousands of times, and one slot holds one tag however long it is. */
+let lastVeryLong: { tag: string; bySuffix: Map<string, Intl.NumberFormat> } | null = null;
+
+/** Put `nf` in `cache` as its most recent entry, the oldest going out when it is past `cap`. */
+function remember(cache: Map<string, Intl.NumberFormat>, cap: number, key: string, nf: Intl.NumberFormat): void {
+  cache.delete(key);
+  if (cache.size >= cap) cache.delete(cache.keys().next().value as string);
+  cache.set(key, nf);
+}
 function numberFormatter(locale: string, decimals: number, style?: "percent", grouping = true): Intl.NumberFormat {
   const tag = localeTag(locale);
-  const key = `${tag} ${decimals} ${style ?? ""} ${grouping ? "" : "ungrouped"}`;
-  let nf = NUMBER_FORMATTERS.get(key);
-  if (!nf) {
+  const suffix = `${decimals} ${style ?? ""} ${grouping ? "" : "ungrouped"}`;
+  const key = `${tag} ${suffix}`;
+  const long = key.length > MAX_FORMATTER_KEY;
+  const cache = long ? LONG_FORMATTERS : NUMBER_FORMATTERS;
+  const veryLong = key.length > MAX_LONG_KEY;
+  let nf = veryLong ? (lastVeryLong?.tag === tag ? lastVeryLong.bySuffix.get(suffix) : undefined) : cache.get(key);
+  if (nf) {
+    // Most recently used goes last in a Map's order, so the first key is always the one to drop.
+    if (!veryLong) remember(cache, Infinity, key, nf);
+  } else {
     const opts: Intl.NumberFormatOptions = {
       style,
       minimumFractionDigits: decimals,
@@ -43,7 +74,13 @@ function numberFormatter(locale: string, decimals: number, style?: "percent", gr
     } catch {
       nf = new Intl.NumberFormat("en-US", opts);
     }
-    NUMBER_FORMATTERS.set(key, nf);
+    if (!long) remember(NUMBER_FORMATTERS, MAX_NUMBER_FORMATTERS, key, nf);
+    else if (!veryLong) remember(LONG_FORMATTERS, MAX_LONG_FORMATTERS, key, nf);
+    else {
+      if (lastVeryLong?.tag !== tag || lastVeryLong.bySuffix.size >= MAX_LONG_FORMATTERS)
+        lastVeryLong = { tag, bySuffix: new Map() };
+      lastVeryLong.bySuffix.set(suffix, nf);
+    }
   }
   return nf;
 }
@@ -69,6 +106,29 @@ export function localeTag(locale: string): string {
   return typeof locale === "string" ? locale.replace(/_/g, "-") : locale;
 }
 
+/**
+ * The decimal mark `locale` prints ("." or "," ...), read from the same formatter the labels use,
+ * so `de_DE` is understood as `de-DE` and an unknown locale answers what it prints, a dot.
+ */
+export function decimalMarkOf(locale?: string): string {
+  const part = numberFormatter(locale ?? "en-US", 1)
+    .formatToParts(1.5)
+    .find((q) => q.type === "decimal");
+  return part?.value ?? ".";
+}
+
+/**
+ * Would `nf` print `v` exactly as it prints zero? Asked of the formatter
+ * itself, not of `toFixed`: `toFixed` rounds the binary value (5e-7 sits a hair
+ * under the half-way point and gives "0.000000") while Intl rounds the shortest
+ * decimal ("0.000001"), so a `toFixed` guard zeroed values Intl prints as
+ * non-zero. Comparing the two outputs is also locale-proof: sign glyph, digits
+ * and direction marks cancel out because both sides are rendered by `nf`.
+ */
+function printsAsZero(nf: Intl.NumberFormat, v: number): boolean {
+  return nf.format(Math.abs(v)) === nf.format(0);
+}
+
 /** Format a value the way think-cell's default label format does: compact, thousands-separated. */
 export function formatNumber(v: number, fmt: Partial<NumberFormat> = {}): string {
   // A non-finite value (a divide-by-zero, an empty average, a stray Infinity in
@@ -85,10 +145,13 @@ export function formatNumber(v: number, fmt: Partial<NumberFormat> = {}): string
   // locales, prefixes an invisible directional mark in RTL ones, and uses
   // non-Latin digits in others — no pattern match on the output survives all
   // three, and -0 leaked through in every locale that does any of them.
-  if (Number(v.toFixed(decimals)) === 0) v = 0;
+  const nf = numberFormatter(f.locale ?? "en-US", decimals, undefined, f.grouping !== false);
+  // Only a value under 1 can print as zero: from 1 up every digit string differs from 0's, so the
+  // two extra formats are skipped there (for a value past 1e21 each is a 300-digit string, ~6 us).
+  if (abs < 1 && printsAsZero(nf, v)) v = 0;
   // `!== false`, not truthiness: a config is JSON, and only the documented `false`
   // takes the separator off. See `NumberFormat.grouping`.
-  let s = numberFormatter(f.locale ?? "en-US", decimals, undefined, f.grouping !== false).format(v);
+  let s = nf.format(v);
   if (f.forceSign && v > 0) s = "+" + s;
   if (f.suffix) s += f.suffix;
   return s;
@@ -130,14 +193,19 @@ export function resolveFormat(values: number[], format?: Partial<NumberFormat> |
   // TICK STEP, so the same chart's axis read 0.000 / 0.001 / 0.002 beside bars
   // all labelled "0.00".
   //
-  // Capped at six: six resolves to a millionth, and past that the label is
-  // longer than the bar it sits on.
+  // Capped at twelve (a trillionth). The cap was six, which printed a plain 0 for
+  // values of 1e-7..1e-9 that the axis (which widens on its tick step) resolved,
+  // so a non-zero value read as zero under an axis that named it. A long label
+  // beats a false zero; the author can always set `decimals`.
   let decimals = maxAbs >= 10 ? 0 : maxAbs >= 1 ? 1 : 2;
   if (maxAbs > 0 && maxAbs < 1) {
-    while (decimals < 6 && maxAbs * Math.pow(10, decimals) < 10) decimals++;
+    while (decimals < MAX_AUTO_DECIMALS && maxAbs * Math.pow(10, decimals) < 10) decimals++;
   }
   return { ...DEFAULT_FORMAT, ...fmt, decimals };
 }
+
+/** The most decimals "auto" will widen to for values under 1. */
+const MAX_AUTO_DECIMALS = 12;
 
 /** Whatever arrived where a number format belongs, as something spreadable. */
 function asFormat(fmt: Partial<NumberFormat> | null | undefined): Partial<NumberFormat> {
@@ -249,9 +317,37 @@ export function formatPercent(v: number, decimals = 0, forceSign = false, locale
   // VALUE, not the formatted string — the same reason formatNumber does: the
   // sign glyph, digits and percent spacing are all locale-dependent, so no
   // pattern match on the output survives every locale.
-  if (Number((v * 100).toFixed(decimals)) === 0) v = 0;
-  const s = numberFormatter(locale ?? "en-US", decimals, "percent").format(v);
+  const nf = numberFormatter(locale ?? "en-US", decimals, "percent");
+  if (printsAsZero(nf, v)) v = 0;
+  const s = nf.format(v);
   return forceSign && v > 0 ? "+" + s : s;
+}
+
+/**
+ * Below this share, a whole-percent label would print "0%" for a slice that is
+ * drawn: half a percent rounds to zero.
+ */
+const ROUNDS_TO_ZERO_SHARE = 0.005;
+
+/** The most decimals a share label is given to keep a drawn slice from reading zero. */
+const MAX_SHARE_DECIMALS = 3;
+
+/**
+ * The decimals a share's percent label needs, so a drawn slice never reads 0%.
+ *
+ * A positive share under `below` gets one decimal where `decimals` is none, and
+ * a share that STILL rounds to zero at that precision gets decimals added until
+ * a nonzero digit shows ("0.03%", "0.001%"), up to three. Any other share keeps
+ * what it was given, and a true zero is left alone. The waffle sets `below` to
+ * 1% (a share that small gets no cell of its own); pie, doughnut, gauge and
+ * breakout use the default, where the whole-percent label would otherwise print
+ * "0%".
+ */
+export function shareDecimals(fraction: number, decimals = 0, below = ROUNDS_TO_ZERO_SHARE): number {
+  if (!(fraction > 0)) return decimals;
+  let d = fraction < below && decimals < 1 ? 1 : decimals;
+  while (d < MAX_SHARE_DECIMALS && Number((fraction * 100).toFixed(d)) === 0) d++;
+  return d;
 }
 
 /**
@@ -261,7 +357,23 @@ export function formatPercent(v: number, decimals = 0, forceSign = false, locale
 /** More gridlines than any axis can show. A ceiling, not a target. */
 const MAX_TICKS = 1000;
 
-export function niceTicks(min: number, max: number, count = 5): number[] {
+/**
+ * The finest tick step an AUTHORED decimals count can show: ticks `step` apart
+ * print as distinct labels only when `step` is at least one unit of the last
+ * printed digit. Undefined on "auto", where `resolveAxisFormat` widens the
+ * decimals to fit the step instead. Pass it as `niceTicks`'s `minStep`.
+ *
+ * `decimals: 0` on y = 0.5, 1, 1.5, 2.5 gave steps of 0.5 and the labels
+ * "1, 1, 2, 2, 3"; a clustered chart of 0.2..1.1 gave "0, 1, 1, 2". An author who
+ * fixes the decimals has said how precise the axis reads, so the axis takes
+ * the coarser step rather than print two gridlines with one name.
+ */
+export function tickStepFloor(fmt?: Partial<NumberFormat> | null): number | undefined {
+  const d = authoredDecimals(fmt);
+  return d === undefined ? undefined : Math.pow(10, -d);
+}
+
+export function niceTicks(min: number, max: number, count = 5, minStep?: number): number[] {
   // A non-finite bound (from a NaN in the data extent) or an inverted range
   // (a reversed manual scale.min>max) makes `Math.log10(span)` NaN and turns
   // every tick into NaN — invisible geometry for the whole value axis. Repair
@@ -278,9 +390,18 @@ export function niceTicks(min: number, max: number, count = 5): number[] {
   const rawStep = span / Math.max(1, count);
   const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
   const norm = rawStep / mag;
-  const step = (norm >= 5 ? 10 : norm >= 2 ? 5 : norm >= 1 ? 2 : 1) * mag;
-  const lo = Math.floor(min / step) * step;
-  const hi = Math.ceil(max / step) * step;
+  let step = (norm >= 5 ? 10 : norm >= 2 ? 5 : norm >= 1 ? 2 : 1) * mag;
+  // A coarser step than the range asked for, never a finer one: `minStep` is a
+  // power of ten, so it is itself a nice step, and every multiple of it prints
+  // distinctly at the decimals it came from. See `tickStepFloor`.
+  if (minStep != null && minStep > 0 && step < minStep * (1 - 1e-9)) step = minStep;
+  // The quotient is snapped to the nearest integer when it is within float noise of
+  // one: 0.1 + 0.2 is 0.30000000000000004, and ceil(0.30000000000000004 / 0.1) is 4,
+  // so a data max of 0.3 grew a whole extra tick (0..0.4).
+  const snap = (q: number) =>
+    Math.abs(q - Math.round(q)) <= 8 * Number.EPSILON * Math.max(1, Math.abs(q)) ? Math.round(q) : q;
+  const lo = Math.floor(snap(min / step)) * step;
+  const hi = Math.ceil(snap(max / step)) * step;
   // Rounding OUTWARDS can overflow where the raw bound did not, and a span
   // small enough to be subnormal collapses `step` to 0. Both end the same way:
   // `(hi - lo) / step` is Infinity or NaN, and the loop below has no end while
@@ -354,7 +475,15 @@ export function segmentLabel(
         case "percent":
           return ctx.fraction == null
             ? null
-            : formatPercent(ctx.fraction, ctx.percentDecimals ?? 0, false, ctx.fmt.locale);
+            : formatPercent(
+                ctx.fraction,
+                // The one place every layout's share label passes through: a drawn part never
+                // reads "0%" whatever the caller passed (funnel, waterfall, butterfly, mekko,
+                // column 100% all forwarded the bare authored count).
+                shareDecimals(Math.abs(ctx.fraction), ctx.percentDecimals ?? 0),
+                false,
+                ctx.fmt.locale,
+              );
         case "series":
           return ctx.series;
         case "category":
@@ -426,13 +555,29 @@ const EMBEDDED_NUMBER_DATE = /(?<!\d)\d{1,2}([./-]|\s) ?\d{1,2}\1 ?(?:\d{4}|\d{2
  * Intl rejects, is not day-first: with no evidence there is no winner to pick.
  * Year-first locales (ja-JP, sv-SE, hu-HU) put the month first of the two and are
  * not day-first either.
+ *
+ * BOUNDED like `NUMBER_FORMATTERS`: the tag is whatever the config says, so the map holds at most
+ * `MAX_DAY_FIRST_LOCALES` tags, least recently used out first, and a tag past `MAX_FORMATTER_KEY` characters is
+ * not kept in it (60 distinct 1 MB locales kept 60 MB). The last such tag is kept in one slot instead: asking
+ * again on every call cost a chart of 20,000 ambiguous dates in a 187-character locale 9 s, against 0.1 s.
  */
+const MAX_DAY_FIRST_LOCALES = 64;
 const DAY_FIRST_LOCALES = new Map<string, boolean>();
+let lastLongDayFirst: { tag: string; dayFirst: boolean } | null = null;
 function readsDayFirst(locale: string | undefined): boolean {
   if (typeof locale !== "string" || !locale) return false;
   const tag = localeTag(locale);
-  let dayFirst = DAY_FIRST_LOCALES.get(tag);
-  if (dayFirst === undefined) {
+  const long = tag.length > MAX_FORMATTER_KEY;
+  let dayFirst = long
+    ? lastLongDayFirst?.tag === tag
+      ? lastLongDayFirst.dayFirst
+      : undefined
+    : DAY_FIRST_LOCALES.get(tag);
+  if (dayFirst !== undefined) {
+    if (long) return dayFirst;
+    DAY_FIRST_LOCALES.delete(tag);
+    DAY_FIRST_LOCALES.set(tag, dayFirst);
+  } else {
     dayFirst = false;
     try {
       if (Intl.DateTimeFormat.supportedLocalesOf(tag).length) {
@@ -447,7 +592,12 @@ function readsDayFirst(locale: string | undefined): boolean {
       // A malformed tag has no date order, exactly as `numberFormatter` finds it
       // has no digits: the fallback is the answer that picks no winner.
     }
-    DAY_FIRST_LOCALES.set(tag, dayFirst);
+    if (long) lastLongDayFirst = { tag, dayFirst };
+    else {
+      if (DAY_FIRST_LOCALES.size >= MAX_DAY_FIRST_LOCALES)
+        DAY_FIRST_LOCALES.delete(DAY_FIRST_LOCALES.keys().next().value as string);
+      DAY_FIRST_LOCALES.set(tag, dayFirst);
+    }
   }
   return dayFirst;
 }
@@ -623,7 +773,10 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   const month = iso ? Number(iso[2]) : null;
   if (month != null && (month < 1 || month > 12)) return null;
   const ms = iso
-    ? Date.UTC(Number(iso[1]), Number(iso[2]) - 1, iso[3] ? Number(iso[3]) : 1)
+    ? // `setUTCFullYear`, not `Date.UTC`: that reads a year of 0 to 99 as 1900 to 1999, so
+      // the four digits `0001-01-01` (which `dataToSheet` writes for epoch day
+      // -719162) came back as 1901-01-01. A four-digit year is read as written.
+      new Date(0).setUTCFullYear(Number(iso[1]), Number(iso[2]) - 1, iso[3] ? Number(iso[3]) : 1)
     : // Everything else ("Jan 2026", "Mon 5 Jan") still needs the UTC anchor
       // to avoid the same local-timezone drift.
       Date.parse(`${t} UTC`);
@@ -780,10 +933,89 @@ export function monthStarts(minDay: number, maxDay: number, stepMonths = 1): num
   return out;
 }
 
-/** Compound annual growth rate between two values over `periods` steps. */
+/**
+ * The days of a list of date categories, or null unless every one is a date AND
+ * they strictly increase. The one rule for "this category axis is a time axis":
+ * the line layout spaces its x positions by it, and the CAGR arrow reads its
+ * period count from it, so the two cannot disagree about what is a date axis.
+ */
+export function forwardDays(categories: readonly string[]): number[] | null {
+  if (categories.length < 2) return null;
+  const days = categories.map((c) => parseDateToken(c));
+  if (!days.every((d): d is number => d != null)) return null;
+  for (let c = 1; c < days.length; c++) if ((days[c] as number) <= (days[c - 1] as number)) return null;
+  return days as number[];
+}
+
+/** The plausible calendar years a bare four-digit category may be read as ("1000", "9999" are not). */
+const YEAR_MIN = 1800;
+const YEAR_MAX = 2200;
+
+/** `day` (epoch days) moved `n` calendar years on, Feb 29 landing on Feb 28 in a common year. */
+function addYears(day: number, n: number): number {
+  const d = new Date(day * DAY_MS);
+  const y = d.getUTCFullYear() + n;
+  const m = d.getUTCMonth();
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return Date.UTC(y, m, Math.min(d.getUTCDate(), last)) / DAY_MS;
+}
+
+/**
+ * Whole calendar years from `a` to `b` (epoch days) plus the fraction of the next
+ * year that has elapsed, or null when they are less than a year apart.
+ *
+ * Calendar arithmetic, not days over a mean year: 2019-01-01 to 2020-01-01 is
+ * exactly one period, where 365 days over 365.2425 made it 0.9993 and printed a
+ * doubling as +100.1%.
+ */
+function calendarYears(a: number, b: number): number | null {
+  let whole = 0;
+  while (addYears(a, whole + 1) <= b) whole++;
+  if (whole < 1) return null;
+  const lo = addYears(a, whole);
+  const hi = addYears(a, whole + 1);
+  return whole + (b - lo) / (hi - lo);
+}
+
+/**
+ * How many YEARS lie between category `from` and category `to` (from < to), when
+ * the categories say so — or null, which means "count the categories".
+ *
+ * Two readings, both only where the axis is unambiguous:
+ *
+ * - every category is a plain four-digit CALENDAR year (1800 to 2200 — "1000",
+ *   "1500", "2000" are labels, not years) and they strictly increase: the
+ *   difference of the two years, so 2018 -> 2020 -> 2025 is two and then five
+ *   periods, not one and one;
+ * - `byDate` is set (the caller says the axis is date-spaced) and the categories
+ *   are dates running forward (see `forwardDays`) AT LEAST A YEAR APART: the
+ *   calendar years between them, with the fraction of the last one. Under a
+ *   year the rate is not annualised by date at all — a week's growth taken to
+ *   the 52nd power is not a rate anyone reads — and the caller counts the
+ *   categories between the two ends instead.
+ */
+export function yearsBetween(categories: readonly string[], from: number, to: number, byDate: boolean): number | null {
+  if (!(from < to) || from < 0 || to >= categories.length) return null;
+  const isYear = (c: string) => /^\d{4}$/.test(String(c ?? "").trim());
+  if (categories.every(isYear)) {
+    const y = categories.map((c) => Number(String(c).trim()));
+    const plausible = y.every((v) => v >= YEAR_MIN && v <= YEAR_MAX);
+    return plausible && y.every((v, i) => i === 0 || v > y[i - 1]) ? y[to] - y[from] : null;
+  }
+  if (!byDate) return null;
+  const days = forwardDays(categories);
+  return days ? calendarYears(days[from] as number, days[to] as number) : null;
+}
+
+/**
+ * Compound annual growth rate between two values over `periods` steps, or null
+ * where there is no rate to state: a non-positive end or period, or a result
+ * that is not a finite number.
+ */
 export function cagr(from: number, to: number, periods: number): number | null {
-  if (periods <= 0 || from <= 0 || to <= 0) return null;
-  return Math.pow(to / from, 1 / periods) - 1;
+  if (!(periods > 0) || !(from > 0) || !(to > 0)) return null;
+  const rate = Math.pow(to / from, 1 / periods) - 1;
+  return Number.isFinite(rate) ? rate : null;
 }
 
 /**

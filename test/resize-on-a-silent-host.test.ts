@@ -49,8 +49,18 @@ const SHOWCASE: ChartConfig[] = JSON.parse(readFileSync("examples/showcase.json"
 const sayings = () => traceLog().entries.filter((e) => e.message === "updated only the shapes that changed");
 
 describe("the fake host that withholds what a group's members would say", () => {
+  /**
+   * These read the fake's OWN withholding faults off a proxy, with no production
+   * code in between, so the load gate (`strictShapeReads`) is not what they are
+   * about: a member read here was never loaded, by design of the question. Off
+   * for the read, as the flag's own note allows.
+   */
+  const ungated = () => {
+    faults.strictShapeReads = false;
+  };
   it("answers nothing by default, so no other suite changes", async () => {
     const { slide } = await drawGrouped(clustered());
+    ungated();
     const group = slide.created.find((s) => s.type === "group")!;
     const shown = (group.group.shapes.items as { name?: string; width?: number; height?: number }[])[0];
     expect(typeof shown.name).toBe("string");
@@ -62,6 +72,7 @@ describe("the fake host that withholds what a group's members would say", () => 
 
   it("withholds a member's name, width and height as an unpopulated property, and keeps its id", async () => {
     const { group, members } = await drawGrouped(clustered());
+    ungated();
     faults.groupMembersSilentOn = ["name", "width", "height"];
     const first = (group.group.shapes.items as typeof members)[0];
     expect(first.id, "the id is what the host does answer").toBe(members[0].id);
@@ -74,6 +85,7 @@ describe("the fake host that withholds what a group's members would say", () => 
 
   it("can withhold as undefined instead, which is the other way a host fails to answer", async () => {
     const { group } = await drawGrouped(clustered());
+    ungated();
     faults.groupMembersSilentOn = ["width"];
     faults.silentReadsAs = "undefined";
     const first = (group.group.shapes.items as { width?: number; name?: string }[])[0];
@@ -83,6 +95,7 @@ describe("the fake host that withholds what a group's members would say", () => 
 
   it("reads the same member off the slide's own collection in full", async () => {
     const { slide, members } = await drawGrouped(clustered());
+    ungated();
     faults.groupMembersSilentOn = ["name", "width", "height"];
     const listed = slide.shapes.items.find((s) => s.id === members[0].id)!;
     expect(listed.name).toBe(members[0].name);
@@ -91,6 +104,7 @@ describe("the fake host that withholds what a group's members would say", () => 
 
   it("writes through a withheld member to the one real shape", async () => {
     const { group, members } = await drawGrouped(clustered());
+    ungated();
     faults.groupMembersSilentOn = ["name", "width", "height"];
     const first = (group.group.shapes.items as typeof members)[0];
     first.width = 123;
@@ -102,6 +116,7 @@ describe("the fake host that withholds what a group's members would say", () => 
 
   it("withholds the group's own size and not its position", async () => {
     const { slide, group } = await drawGrouped(clustered());
+    ungated();
     faults.groupSilentOn = ["width", "height"];
     const listed = slide.shapes.items.find((s) => s.id === group.id)!;
     expect(() => listed.width).toThrow(/code=PropertyNotLoaded/);

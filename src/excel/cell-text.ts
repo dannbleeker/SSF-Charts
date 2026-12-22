@@ -7,7 +7,8 @@
  * and every decision here is a pure function of what Excel handed back.
  */
 import { parseDateToken } from "../core/format";
-import { excelSerialToISO, formatPattern, isDateFormat } from "./serial-dates";
+import { fromEuropeanNumber, looksEuropean } from "../taskpane/datasheet";
+import { excelSerialToISO, formatPattern, isDateFormat, precedesFirstDay } from "./serial-dates";
 
 /**
  * IS THIS NUMBER FORMAT A PERCENT — does the cell show its value times 100?
@@ -76,6 +77,16 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
 }
 
 /**
+ * The most characters a DATA cell's text may have and still be read. A data cell is a number, a date, a percent or a
+ * formula the datasheet evaluates, and none of those is a kilobyte long: the longest legal text of a number is
+ * under 400 characters. A cell may hold 32,767 characters of text, and every one of them walks through the European
+ * vote and the datasheet reader (about 0.27 microseconds a character: a thousand such cells, 6.6 to 14 seconds, in
+ * a window that allows 257 x 4,097 cells), so a longer one is a gap, as any other text that is no number is.
+ * Labels are held to what the engine keeps of one (`capText`), not to this.
+ */
+export const MAX_DATA_CELL_CHARS = 1024;
+
+/**
  * ONE CELL AS THE TEXT THE DATASHEET READS.
  *
  * `values` hands back what a cell STORES and the sheet reads what a cell SHOWS,
@@ -92,10 +103,13 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
  *    different day than the cell holds (`displayNamesTheDay`): there the ISO date
  *    of the serial is delivered instead, because a header that DISPLAYS as
  *    "05-01-2026" is 5 January in Danish Excel and 1 May to the date reader.
+ *    A number in a column too narrow to show it displays "####"; that is read from the cell's
+ *    value like any other, not kept as a label.
  *  - A DATE becomes an ISO string, not its serial number, so a Gantt built from
  *    a real schedule column draws a calendar instead of a numeric axis (nothing
  *    downstream can tell 46027 from a revenue figure). A number that is no
- *    calendar day at all (`excelSerialToISO` answers "") stays the number it is.
+ *    calendar day at all (`excelSerialToISO` answers "") stays the number it is,
+ *    except one before the first day (0, a negative), which is a gap.
  *  - A PERCENT is multiplied back up, because Excel stores 3.5% as 0.035 and
  *    the pane's own paste reads the displayed "3.5%" as 3.5 and stores a share
  *    as 35, never 0.35. `numberFormat.suffix` only APPENDS a "%", so a chart
@@ -110,16 +124,59 @@ export function cellText(
 ): string {
   if (value == null) return "";
   const date = typeof value === "number" && Number.isFinite(value) && isDateFormat(format);
-  if (how.label && typeof shown === "string") {
+  // A cell too narrow for its number SHOWS a run of hashes, and Office.js hands that back as the
+  // text. It is the column's width talking, not the user's label, so the cell is read from what
+  // it holds, the way a value cell is (an ISO day for a date, the number otherwise).
+  const tooNarrow = typeof shown === "string" && /^\s*#+\s*$/.test(shown) && typeof value === "number";
+  if (how.label && typeof shown === "string" && !tooNarrow) {
     if (!date) return shown;
     const iso = excelSerialToISO(value, how.date1904);
     return iso && !displayNamesTheDay(shown, iso, format) ? iso : shown;
   }
   if (typeof value === "number" && Number.isFinite(value)) {
-    if (date) return excelSerialToISO(value, how.date1904) || String(value);
+    if (date) {
+      const iso = excelSerialToISO(value, how.date1904);
+      if (iso) return iso;
+      // Before the first day (0 from `=IF(done, date, 0)`, a negative) is no day,
+      // and a date column's "no date" is a gap rather than the number 0, which
+      // would be read as an ordinary quantity beside the ISO dates around it.
+      return precedesFirstDay(value, how.date1904) ? "" : String(value);
+    }
     if (isPercentFormat(format)) return String(percentPoints(value));
   }
+  // Too long to be a number, a date or a percent: a gap, and never walked (`MAX_DATA_CELL_CHARS`). Before the
+  // formula test below, whose apostrophe would make a long text longer still.
+  if (typeof value === "string" && !how.label && value.length > MAX_DATA_CELL_CHARS) return "";
+  // A TEXT cell that starts with "=" is text (typed as '=1+1), and the datasheet reader
+  // takes any cell that does for a formula and evaluates it. It has no escape of its
+  // own, so the bridge hands over a cell that cannot be mistaken: an apostrophe in
+  // front, which is how Excel itself writes "text, not a formula", and which reads
+  // as text (a gap) rather than blank, so a row of such cells is still a series.
+  // Labels are never evaluated, so theirs stay as they are.
+  if (typeof value === "string" && !how.label && /^\s*=/.test(value)) return "'" + value;
   return String(value);
+}
+
+/**
+ * TEXT-TYPED EUROPEAN NUMBERS, READ THE WAY A PASTE READS THEM.
+ *
+ * A cell holding the text "1.234,5" or "12,5" (a CSV opened as text, a column
+ * formatted as Text) arrives as a string and the datasheet reader refused it, so
+ * the chart drew a gap where a paste of the same cells draws the number. The vote
+ * is the datasheet's own (`looksEuropean`), taken over the DATA block, and the
+ * conversion is its `fromEuropeanNumber`.
+ *
+ * ONLY TEXT CELLS VOTE AND ARE CONVERTED. A real number carries no locale: it
+ * arrives as 987.5 whatever the user's separators are, and counting that as
+ * American evidence would veto the text cells beside it. Labels (the first row
+ * and column) are excluded, as in `pasteGrid`. `cells` is what `cellText` made of
+ * `values`, cell for cell, so it is called before any edge is trimmed.
+ */
+export function readEuropeanText(values: unknown[][], cells: string[][]): string[][] {
+  const isText = (r: number, c: number) => r > 0 && c > 0 && typeof values[r]?.[c] === "string";
+  const votes = cells.map((row, r) => row.map((cell, c) => (isText(r, c) ? cell : "")));
+  if (!looksEuropean(votes)) return cells;
+  return cells.map((row, r) => row.map((cell, c) => (isText(r, c) ? fromEuropeanNumber(cell) : cell)));
 }
 
 /**
@@ -134,6 +191,51 @@ export function keepVisible<T>(grid: T[][], keepRow: boolean[], keepCol: boolean
 }
 
 /**
+ * HOW MANY LEADING ROWS AND COLUMNS OF THE SELECTION ARE BLANK.
+ *
+ * Asked of the RAW values, before `cellText`, because `cellText` decides what a label is from
+ * the position of a cell (the first row and the first column). A selection that begins with a
+ * blank row or column puts the real header in row or column 2, and reading positions off the
+ * untrimmed grid made that header an ordinary cell: no displayed text, a date turned to ISO, a
+ * percent multiplied. So the leading edge is cut from `values`, `numberFormat` and `text`
+ * alike, and every position below it is the trimmed grid's.
+ *
+ * A blank column directly in front of a column of numbers WITH A HEADER is the series-name column
+ * of a table whose rows are unnamed, so one such column is kept. With a blank header cell above
+ * the numbers they are row labels and the blank column is padding. Leading blank ROWS are always
+ * cut: a row has no name-row counterpart in the sheet-to-data reading, so there is no symmetric rule.
+ *
+ * "Blank" is what `sheetToData` calls blank: nothing but whitespace. A selection with nothing
+ * in it at all is all rows, which the caller turns into its own "nothing to chart".
+ */
+export function leadingBlank(values: unknown[][]): { rows: number; cols: number } {
+  const blank = (v: unknown) => v == null || String(v).trim() === "";
+  let rows = 0;
+  while (rows < values.length && values[rows].every(blank)) rows++;
+  let cols = Infinity;
+  for (let r = rows; r < values.length; r++) {
+    let c = 0;
+    while (c < values[r].length && blank(values[r][c])) c++;
+    cols = Math.min(cols, c);
+  }
+  if (!Number.isFinite(cols)) cols = 0;
+  // A blank run is the (empty) series-name column of an unnamed table, not padding, only when the
+  // column after it is a DATA column: numbers under it AND a header above it ("Q1"). Cutting it
+  // would make that data column the name column and swallow it, so one blank column is kept.
+  // Numbers under a BLANK header cell are row labels (years, date serials) with an empty corner
+  // cell: the column after the run is the name column and the whole run is padding.
+  const header = values[rows] ?? [];
+  const dataNext = !blank(header[cols]) && values.slice(rows + 1).some((row) => typeof row[cols] === "number");
+  if (cols > 0 && dataNext) cols--;
+  return { rows, cols };
+}
+
+/** The grid with its first `rows` rows and `cols` columns cut off. */
+export function dropLeading<T>(grid: T[][] | undefined, edge: { rows: number; cols: number }): T[][] | undefined {
+  return grid?.slice(edge.rows).map((row) => row.slice(edge.cols));
+}
+
+/**
  * THE GRID WITHOUT ITS TRAILING BLANK ROWS AND COLUMNS.
  *
  * A selection is a rectangle and the data in it is not always. A trailing blank
@@ -145,6 +247,9 @@ export function keepVisible<T>(grid: T[][], keepRow: boolean[], keepCol: boolean
  * user's own gap and is left alone, as is a column with a header and no values.
  *
  * "Blank" is what `sheetToData` calls blank: nothing but whitespace.
+ *
+ * The LEADING blanks are cut earlier, off the raw values (`leadingBlank`), because which cell is a
+ * label depends on where the grid starts.
  */
 export function trimBlankEdges(cells: string[][]): string[][] {
   const blank = (cell: string | undefined) => (cell ?? "").trim() === "";

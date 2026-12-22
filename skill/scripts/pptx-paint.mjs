@@ -10,6 +10,40 @@
 
 export const IN = 1 / 72; // points → inches
 
+/**
+ * The largest size, in inches, pptxgenjs still reads as inches: it takes any
+ * number of 100 or more as EMU already and writes it unrounded, which is not a
+ * valid coordinate. chart.ts clamps the chart below it (`MAX_DIM`, 7199pt), but a
+ * text box is sized to its text, and a legend entry for a series name of about
+ * 1,300 characters came out 7204pt wide: `cx="100.058…"`, which PowerPoint
+ * repairs. Found by the output hunt of 2026-12-15.
+ */
+const MAX_IN = 7199 * IN;
+
+/** A position or size, in inches, held to what pptxgenjs reads as inches. */
+const inRange = (v) => (typeof v === "number" ? Math.max(-MAX_IN, Math.min(MAX_IN, v)) : v);
+
+/**
+ * `opts` with every position and size held to `inRange`, freeform points too.
+ * pptxgenjs takes a number of 100 or more as EMU and writes it unrounded, so ANY
+ * shape's `x`, `y`, `w` or `h` past 100in (7200pt) — a line, a legend entry,
+ * a node the layout placed off a very wide chart — was a fractional EMU in the
+ * XML, which PowerPoint repairs. Only a text box's `w` and `h` were held; the
+ * engine's own charts stay under it (`MAX_DIM`), so nothing built by it moves.
+ */
+function inBounds(opts) {
+  const out = { ...opts };
+  for (const k of ["x", "y", "w", "h"]) if (k in out) out[k] = inRange(out[k]);
+  if (Array.isArray(out.points)) out.points = out.points.map((p) => (p && "x" in p ? { ...p, x: inRange(p.x), y: inRange(p.y) } : p));
+  return out;
+}
+
+/** `slide`, with every shape and text it is given held in bounds. */
+const bounded = (slide) => ({
+  addShape: (kind, opts) => slide.addShape(kind, inBounds(opts)),
+  addText: (text, opts) => slide.addText(text, inBounds(opts)),
+});
+
 const to2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
 
 export const hslToHex = (h, s, l) => {
@@ -361,6 +395,65 @@ export const visible = (paint) => !!paint && alphaOf(paint) > 0;
  */
 const fontPt = (v) => Math.min(4000, Math.max(1, typeof v === "number" && Number.isFinite(v) ? v : 12));
 
+/** The widest outline OOXML takes: `ST_LineWidth` is 0..20116800 EMU, 1584pt. */
+const MAX_STROKE = 1584;
+
+const NUMERIC_FIELDS = {
+  rect: ["x", "y", "w", "h"],
+  line: ["x1", "y1", "x2", "y2"],
+  text: ["x", "y", "w", "h"],
+  ellipse: ["cx", "cy", "rx", "ry"],
+  wedge: ["cx", "cy", "r", "innerR", "startAngle", "endAngle"],
+  chevron: ["x", "y", "w", "h"],
+  symbol: ["cx", "cy", "size"],
+  arrowhead: ["x", "y", "size", "angle"],
+};
+/** The numbers that are a LENGTH: negative is not a smaller shape, it is a negative `cx`. */
+const EXTENT_FIELDS = {
+  rect: ["w", "h"],
+  text: ["w", "h"],
+  ellipse: ["rx", "ry"],
+  wedge: ["r"],
+  chevron: ["w", "h"],
+  symbol: ["size"],
+  arrowhead: ["size"],
+};
+const finite = (v) => typeof v === "number" && Number.isFinite(v);
+const ALIGNS = ["left", "center", "right"];
+const VALIGNS = ["top", "middle", "bottom"];
+
+/**
+ * `n` with every value this file writes into the OOXML made fit to be written.
+ *
+ * `makeAddNode` says in two places that it does not assume `finiteNodes` ran,
+ * and then trusted the node anyway: an infinite `strokeWidth` wrote
+ * `w="Infinity"`, a negative wedge `r` or chevron `w` wrote a negative
+ * `cx`/`cy`, and a `align` that was not a string threw inside pptxgenjs, at
+ * writeFile, outside every per-chart guard. So this is done at the point of
+ * writing, where the guarantee is about the bytes: a number that is not finite
+ * becomes 0, a length is held at 0 or more, an outline width that is not a
+ * usable width reads as "not given" (so the node's own default applies), and an
+ * alignment that is not one of the names pptxgenjs knows is dropped. A node the
+ * engine built is returned unchanged in every field.
+ */
+function writable(n) {
+  const out = { ...n };
+  for (const k of NUMERIC_FIELDS[n.kind] ?? []) if (!finite(out[k])) out[k] = 0;
+  for (const k of EXTENT_FIELDS[n.kind] ?? []) out[k] = Math.max(0, out[k]);
+  // A hole wider than the ring is outside the wedge's own box: negative path coordinates.
+  if (n.kind === "wedge") out.innerR = Math.min(Math.max(0, out.innerR), out.r);
+  if ("strokeWidth" in out) out.strokeWidth = finite(out.strokeWidth) && out.strokeWidth >= 0 ? Math.min(out.strokeWidth, MAX_STROKE) : undefined;
+  if ("fillOpacity" in out && !finite(out.fillOpacity)) out.fillOpacity = undefined;
+  if (n.kind === "text") {
+    if (!ALIGNS.includes(out.align)) out.align = undefined;
+    if (!VALIGNS.includes(out.valign)) out.valign = undefined;
+  }
+  if (n.kind === "polygon" && Array.isArray(n.points)) {
+    out.points = n.points.filter((p) => p && finite(p.x) && finite(p.y));
+  }
+  return out;
+}
+
 /**
  * Bind the four engine helpers a node mapping needs (dashKind, annularSectorPoints,
  * symbolPreset, arrowheadBox) and return `addNode(slide, n, dx, dy)` — a pure
@@ -369,7 +462,10 @@ const fontPt = (v) => Math.min(4000, Math.max(1, typeof v === "number" && Number
  * engine load, so it stays importable and measurable.
  */
 export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox }) {
-  return function addNode(slide, n, dx, dy) {
+  return function addNode(rawSlide, node, dx, dy) {
+    if (node === null || typeof node !== "object") return;
+    const n = writable(node);
+    const slide = bounded(rawSlide);
     switch (n.kind) {
       case "rect": {
         slide.addShape("rect", {
@@ -409,11 +505,14 @@ export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrow
         break;
       }
       case "text": {
-        slide.addText(xmlText(labelLines(n.text).join("\n")), {
+        // Text from a string or a number only: `String({})` is "[object Object]",
+        // which is a label the chart never had, and null has nothing to say.
+        if (typeof n.text !== "string" && !finite(n.text)) break;
+        slide.addText(xmlText(labelLines(String(n.text)).join("\n")), {
           x: dx + n.x * IN,
           y: dy + n.y * IN,
-          w: Math.max(0.05, n.w * IN),
-          h: Math.max(0.05, n.h * IN),
+          w: Math.min(MAX_IN, Math.max(0.05, n.w * IN)),
+          h: Math.min(MAX_IN, Math.max(0.05, n.h * IN)),
           fontSize: fontPt(n.fontSize),
           // Alpha too. A text colour carrying one — `#0b0b0b80`, an `rgba()`,
           // an `hsla()` — was drawn translucent by the SVG renderer and OPAQUE
@@ -426,7 +525,7 @@ export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrow
           bold: !!n.bold,
           align: n.align,
           valign: n.valign,
-          fontFace: xmlFontName(n.fontFamily) || "Segoe UI",
+          fontFace: (typeof n.fontFamily === "string" && xmlFontName(n.fontFamily)) || "Segoe UI",
           margin: 0,
           wrap: false,
         });
@@ -567,4 +666,23 @@ export function makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrow
       }
     }
   };
+}
+
+/** The longest side, in pixels, image mode will rasterise: a 4000 x 4000 RGBA pixmap is 64 MB. */
+const MAX_RASTER_SIDE = 4000;
+
+/**
+ * The width, in pixels, to rasterise a scene at for image mode.
+ *
+ * 2x the scene's point size (144 dpi), so the picture stays crisp on a zoomed
+ * slide, but never so large that its longer side passes `MAX_RASTER_SIDE`. The
+ * engine lets a scene be 7199pt on a side, and 2x of that is a 14398 x 14398
+ * pixmap: 830 MB of RGBA for resvg and about 1.7 GB with its copies, from one
+ * config that asked for a width of 1e9. Anything up to 2000pt on its longer side
+ * (every slide-sized chart) keeps exactly 2x.
+ */
+export function rasterWidth(scene) {
+  const longest = Math.max(scene.width, scene.height);
+  if (!(longest * 2 > MAX_RASTER_SIDE)) return Math.ceil(scene.width * 2);
+  return Math.max(1, Math.floor((scene.width * MAX_RASTER_SIDE) / longest));
 }

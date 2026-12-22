@@ -215,3 +215,75 @@ describe("a butterfly too narrow for its chrome", () => {
     expect(cat.fontSize).toBe(10);
   });
 });
+
+/**
+ * A butterfly's value-axis tick labels, fitted to the tick spacing.
+ *
+ * With `decorations.valueAxis` on, each tick label was drawn at `fs * 0.85`,
+ * centred on its tick, with no check against the distance to the next tick, and
+ * butterfly skips the decoration stage, so nothing de-collided them. The defect
+ * arrives with the magnitude: the sample's numbers x1e6 at 480x300 put
+ * "200,000,000" and "400,000,000" (50.5pt of ink each) 46.6pt apart, and the
+ * sample x1000 on a 320x200 chart ran "200,000" into "400,000" — on both flanks.
+ * Every other value axis here fits its labels to the tick spacing.
+ */
+describe("a butterfly's value-axis tick labels", () => {
+  /** Where a label's ink sits, as the frame gate reads it. */
+  const ink = (t: TextNode) => {
+    const w = textWidth(t.text, t.fontSize, t.bold);
+    const x = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
+    const base = t.y + t.h / 2 + t.fontSize * 0.36;
+    return { x0: x, y0: base - t.fontSize * 0.8, x1: x + w, y1: base + t.fontSize * 0.21 };
+  };
+  const ticksOf = (cfg: ChartConfig) =>
+    buildChart(cfg).nodes.filter(
+      (n): n is TextNode => n.kind === "text" && /^tick-/.test(n.name ?? "") && !!n.text.trim(),
+    );
+  const collisions = (ts: TextNode[]) => {
+    const out: string[] = [];
+    for (let i = 0; i < ts.length; i++)
+      for (let j = i + 1; j < ts.length; j++) {
+        const p = ink(ts[i]);
+        const q = ink(ts[j]);
+        const w = Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0);
+        const h = Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0);
+        if (w > 0 && h > 0) out.push(`${ts[i].name}=${ts[i].text} / ${ts[j].name}=${ts[j].text} (${w.toFixed(1)}pt)`);
+      }
+    return out;
+  };
+  /** The butterfly sample with its numbers scaled by `k` and the value axis on. */
+  const scaled = (k: number, width: number, height: number): ChartConfig => ({
+    kind: "butterfly",
+    width,
+    height,
+    title: "Headcount by age band",
+    data: {
+      categories: ["<30", "30–39", "40–49", "50–59", "60+"],
+      series: [
+        { name: "Women", values: [420, 610, 540, 320, 120].map((v) => v * k) },
+        { name: "Men", values: [380, 650, 600, 410, 160].map((v) => v * k) },
+      ],
+    },
+    decorations: { valueAxis: true },
+  });
+
+  it("do not print through each other at nine-figure values", () => {
+    const ts = ticksOf(scaled(1e6, 480, 300));
+    expect(ts.length, "set-up: the value axis drew no ticks").toBeGreaterThan(0);
+    expect(collisions(ts), "tick labels collide").toEqual([]);
+  });
+
+  it("do not print through each other at six-figure values on a 320x200 chart", () => {
+    const ts = ticksOf(scaled(1e3, 320, 200));
+    expect(ts.length, "set-up: the value axis drew no ticks").toBeGreaterThan(0);
+    expect(collisions(ts), "tick labels collide").toEqual([]);
+  });
+
+  it("leaves a strip whose labels already fit at its own size", () => {
+    // x1000 at 480x300: 32.1pt of ink at a 46.6pt pitch. Nothing moves.
+    const ts = ticksOf(scaled(1e3, 480, 300));
+    expect(ts.length).toBe(10);
+    expect(collisions(ts)).toEqual([]);
+    for (const t of ts) expect(t.fontSize).toBe(8.5);
+  });
+});

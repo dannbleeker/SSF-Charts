@@ -115,6 +115,8 @@ const idle = async (what = "the pane to go idle") => {
 
 const noteText = (): string => $("host-note").textContent ?? "";
 
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
 /** A stacked-column chart config, tagged the way an inserted chart carries it. */
 const cfgOf = (title: string, values: number[], extra: Partial<ChartConfig> = {}): ChartConfig => ({
   kind: "stacked",
@@ -158,6 +160,8 @@ async function deckWith(charts: { slide: string; cfg: ChartConfig }[], slideIds:
     const target = await renderer.insertSceneIntoSlide(buildChart(c.cfg), {
       tagData: JSON.stringify(c.cfg),
       slideId: c.slide,
+      // Explode refuses a chart that is already shapes, so a chart it is to work on is set up as a picture.
+      ...(c.cfg.render === "image" ? { pictureBase64: PNG } : {}),
     });
     expect(target, `the set-up chart "${c.cfg.title}" did not land`).toBeTruthy();
     ids.push((target as EditTarget).shapeId);
@@ -483,7 +487,7 @@ describe("r2-3 — an Update in flight stays with the chart it started from", ()
     const deck = await deckWith(
       [
         { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
-        { slide: "s2", cfg: cfgOf("P", [4, 5, 6]) },
+        { slide: "s2", cfg: cfgOf("P", [4, 5, 6], { render: "image" }) },
       ],
       ["s1", "s2"],
     );
@@ -689,7 +693,7 @@ describe("r2-17 — never two writes to one chart at once", () => {
   });
 
   it("holds an auto-update off while Explode rewrites the chart being edited", async () => {
-    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3], { render: "image" }) }], ["s1"]);
     await bootPane();
     userSelects(deck, "s1", deck.ids[0]);
     await loadSelected("A");
@@ -864,8 +868,8 @@ describe("r2-16 — Same Scale and the chart the pane is editing", () => {
 
 describe("r2-18 — the selection banner knows two charts on different slides apart", () => {
   /** Two identical charts on two slides, with B's shape id forced equal to A's. */
-  async function twinCharts() {
-    const cfg = cfgOf("Original", [1, 2, 3]);
+  async function twinCharts(extra: Partial<ChartConfig> = {}) {
+    const cfg = cfgOf("Original", [1, 2, 3], extra);
     const deck = await deckWith(
       [
         { slide: "s1", cfg },
@@ -910,7 +914,7 @@ describe("r2-18 — the selection banner knows two charts on different slides ap
   });
 
   it("keeps the loaded chart's edit target when Explode fails on a same-id chart elsewhere", async () => {
-    const { deck, aId } = await twinCharts();
+    const { deck, aId } = await twinCharts({ render: "image" });
     userSelects(deck, "s1", aId);
     await sleep(40);
     $("selection-banner-load").click();

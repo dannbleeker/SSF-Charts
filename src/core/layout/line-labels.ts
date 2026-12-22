@@ -1,0 +1,112 @@
+import type { SceneNode, TextNode } from "../scene";
+import { tightBox } from "../collide";
+
+type Box = ReturnType<typeof tightBox>;
+
+/** How far, in font sizes, a label may travel from where it hangs above its point. */
+const MAX_TRAVEL = 4;
+
+/**
+ * The most labels in one category that are still separated. Past it the numbers
+ * are not legible anywhere (a 540 pt plot holds 45 lines of 12 pt text), so the
+ * stack is left where the layout put it and the pass costs nothing: placing each
+ * label against every one already placed is quadratic in the series count (256
+ * coincident series x 76 categories took 2.6 s against 0.8 s for the same cells
+ * apart, and 256 x 400 took 13 s against 5.3 s).
+ */
+const MAX_SEPARATED = 48;
+
+/** The gap kept between stacked labels, so touching boxes are not read as overlapping. */
+const AIR = 0.05;
+
+const overlap = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+/**
+ * The nearest spot for `label` that no placed label covers: just below its own
+ * point, or flush against the top or the bottom of a label already placed
+ * (three lines on top of one another stack their numbers rather than print them
+ * through each other, above where the foot of the plot leaves no room below).
+ * Moves the label there and returns its box, or null with the label anywhere.
+ */
+function firstClearSpot(
+  label: TextNode,
+  base: Box,
+  markY: number,
+  home: { y: number; valign: TextNode["valign"] },
+  fs: number,
+  plotBottom: number,
+  placed: Box[],
+): Box | null {
+  const spots: [number, TextNode["valign"]][] = [[markY + fs * 0.3, "top"]];
+  // Never across its own point: a label below it starts under the point, one
+  // above it ends over the spot where it hung.
+  const below = markY + fs * 0.3;
+  const reach = fs * MAX_TRAVEL;
+  // Only labels within reach can be flush against, or in the way of, a spot.
+  const around = placed.filter((o) => o.y < home.y + label.h + reach && o.y + o.h > home.y - reach);
+  for (const o of around) {
+    spots.push([Math.max(below, o.y + o.h + AIR), "top"], [Math.min(home.y, o.y - AIR - label.h), "bottom"]);
+  }
+  const near = spots.filter(([y]) => Math.abs(y - home.y) <= reach);
+  near.sort((p, q) => Math.abs(p[0] - home.y) - Math.abs(q[0] - home.y));
+  for (const [y, valign] of near) {
+    // `tightBox`, by hand: a top label's box starts at its y, a bottom one ends at y + h.
+    const top = valign === "top" ? y : y + label.h - base.h;
+    const cand = { x: base.x, y: top, w: base.w, h: base.h };
+    if (cand.y < 0 || cand.y + cand.h > plotBottom) continue;
+    if (around.some((o) => overlap(cand, o))) continue;
+    label.y = y;
+    label.valign = valign;
+    return cand;
+  }
+  return null;
+}
+
+/**
+ * Value labels of lines that run close together, kept off one another.
+ *
+ * Every label hangs `fs * 1.65` over its own point, so two series within about
+ * a line of text of each other at one category printed their numbers through
+ * each other (Alpha 40 / Beta 41 at 480x300 shared 49.9 pt2). These labels are
+ * not in the de-collision pass's movable set: a line's number names ITS point,
+ * and that pass only nudges upward, which would put the lower series' number
+ * above the upper series' point.
+ *
+ * So per category, top series first: a label that lands on one already placed
+ * goes BELOW its own point instead, which is as true as above it (see
+ * `firstClearSpot`). Only a label that collides moves, and only to a spot that
+ * is clear and inside the plot, so a chart whose lines are apart is untouched.
+ *
+ * `marks` maps a label's node name to the y of the point it names.
+ */
+export function separatePointLabels(
+  nodes: SceneNode[],
+  marks: ReadonlyMap<string, number>,
+  fs: number,
+  plotBottom: number,
+): void {
+  const byCategory = new Map<string, TextNode[]>();
+  for (const n of nodes) {
+    if (n.kind !== "text" || !n.name || !marks.has(n.name)) continue;
+    const c = n.name.slice(n.name.lastIndexOf("-") + 1);
+    const group = byCategory.get(c);
+    if (group) group.push(n);
+    else byCategory.set(c, [n]);
+  }
+  for (const group of byCategory.values()) {
+    if (group.length > MAX_SEPARATED) continue;
+    const markOf = (t: TextNode) => marks.get(t.name!) ?? t.y;
+    group.sort((a, b) => markOf(a) - markOf(b));
+    const placed: Box[] = [];
+    for (const label of group) {
+      let box = tightBox(label);
+      if (placed.some((o) => overlap(box, o))) {
+        const home = { y: label.y, valign: label.valign };
+        const found = firstClearSpot(label, box, markOf(label), home, fs, plotBottom, placed);
+        if (found) box = found;
+        else Object.assign(label, home);
+      }
+      placed.push(box);
+    }
+  }
+}

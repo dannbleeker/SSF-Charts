@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { sourceDeclaring } from "./helpers/module-source";
 import { deckIdForSelectedSlide } from "../src/render/powerpoint";
 
 /**
@@ -26,7 +26,7 @@ import { deckIdForSelectedSlide } from "../src/render/powerpoint";
  * latent defect rather than a visible one, and why the guard is a SWEEP over
  * every reader rather than a test of one.
  */
-const SRC = readFileSync("src/render/powerpoint.ts", "utf8");
+const SRC = sourceDeclaring(/export async function loadChartFromSelection\(/, "src/render");
 
 /**
  * The CODE of a named exported function — comments stripped.
@@ -41,7 +41,7 @@ const SRC = readFileSync("src/render/powerpoint.ts", "utf8");
  */
 function bodyOf(name: string): string {
   const at = SRC.indexOf(`export async function ${name}`);
-  expect(at, `${name} is gone from powerpoint.ts — re-point this test`).toBeGreaterThan(-1);
+  expect(at, `${name} is gone from the renderer — re-point this test`).toBeGreaterThan(-1);
   const rest = SRC.slice(at);
   const end = rest.indexOf("\nexport ", 1);
   const body = end > 0 ? rest.slice(0, end) : rest;

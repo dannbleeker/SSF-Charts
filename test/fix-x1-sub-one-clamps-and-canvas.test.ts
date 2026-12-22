@@ -73,7 +73,9 @@ describe("a combo draws data below 1 as it draws the same data at x100 (r1-9)", 
     // tallest value is 0.6, so the line drew at 60% of the plot.
     sameNumbers(colHeights(combo), colHeights(scaled(combo, 100)));
     sameNumbers(markerYs(combo), markerYs(scaled(combo, 100)));
-    expect(Math.min(...markerYs(combo)), "the tallest point reaches the top of the plot").toBeLessThan(20);
+    // The line sets the axis top, so the axis now leaves a label's band over its peak (0.6 on a
+    // 0..0.8 axis, ~75% up). The floor of 1 it replaces drew the peak at 60% (y ~111).
+    expect(Math.min(...markerYs(combo)), "the tallest point is not held down by a floor of 1").toBeLessThan(90);
   });
 
   it("the shared axis follows a line that dips below the columns' base", () => {

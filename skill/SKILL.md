@@ -6,7 +6,7 @@ description: Create think-cell-style consulting charts as native, editable Power
 # SSF Charts: think-cell-style charts for PowerPoint
 
 Turn a JSON **ChartConfig** into a `.pptx` slide made of **native, individually
-editable PowerPoint shapes** (never pictures) — with think-cell's signature
+editable PowerPoint shapes** (not pictures, unless you ask for one) — with think-cell's signature
 decorations: CAGR arrows, difference arrows, value lines, automatic totals, and
 collision-avoiding labels.
 
@@ -161,7 +161,7 @@ source when you know it.
 - In the headless `.pptx` each chart IS one group carrying its config, exactly
   as the add-in draws it — so a deck rendered here opens re-editable in the
   pane. (This bullet used to say the opposite, and contradicted the usage note
-  124 lines above it: grouping shipped in #228, and the committed showcase deck
+  in the Workflow section's `render-pptx.mjs` example: grouping shipped in #228, and the committed showcase deck
   has one `p:grpSp` named `PowerChart` per slide.) An agenda slide is not a
   chart: it is loose, untagged shapes, as the pane inserts one.
 - Prefer `waterfall` over generic columns whenever the story is a change

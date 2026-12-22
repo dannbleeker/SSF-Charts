@@ -3,6 +3,8 @@ import {
   _setReReadRetryDelayForTest,
   _setCountSettleDelayForTest,
   _setRasterGapForTest,
+  _setViewSettleForTest,
+  _resetViewSettleForTest,
 } from "../src/render/powerpoint";
 
 /**
@@ -38,4 +40,9 @@ beforeEach(() => {
   // the first render and then never returns from the second. Four selftest
   // scenarios went over their five-second budget the moment it landed.
   _setRasterGapForTest(0);
+  // And the wait the real host needs after the view has moved (VIEW_SETTLE_MS, 1s; view-settle.ts). A fake host has no view to
+  // settle, so every move would be dead time, per move, in every suite that updates a chart. A test of the mechanism sets a
+  // real, small value for itself, and this resets it so one test's setting cannot leak into the next.
+  _setViewSettleForTest(0, 0);
+  _resetViewSettleForTest();
 });

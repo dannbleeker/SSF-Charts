@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { MAX_TEXT_CHARS, buildChart, normalizeConfig } from "../src/core/chart";
+import { sampleConfig } from "../src/core/samples";
+import type { TextNode } from "../src/core/scene";
+import type { ChartConfig } from "../src/core/types";
+
+const base = () =>
+  ({ ...JSON.parse(JSON.stringify(sampleConfig("clustered"))), width: 480, height: 300 }) as ChartConfig;
+
+describe("text fields are capped", () => {
+  it("documents the cap as 2,000 characters", () => {
+    expect(MAX_TEXT_CHARS).toBe(2000);
+  });
+
+  it("truncates every authored text field with an ellipsis", () => {
+    const long = "x".repeat(100_000);
+    const cfg = base();
+    cfg.title = long;
+    cfg.footnote = long;
+    cfg.valueAxisTitle = long;
+    cfg.data.categories[0] = long;
+    cfg.data.series[0].name = long;
+    cfg.decorations = {
+      callouts: [{ text: long, category: 0 }],
+      bands: [{ axis: "y", from: 0, to: 1, label: long }],
+    };
+    const n = normalizeConfig(cfg);
+    const cap = "x".repeat(MAX_TEXT_CHARS - 1) + "…";
+    expect(n.title).toBe(cap);
+    expect(n.footnote).toBe(cap);
+    expect(n.valueAxisTitle).toBe(cap);
+    expect(n.data.categories[0]).toBe(cap);
+    expect(n.data.series[0].name).toBe(cap);
+    expect(n.decorations!.callouts![0].text).toBe(cap);
+    expect(n.decorations!.bands![0].label).toBe(cap);
+  });
+
+  it("leaves text at or under the cap untouched, as the same value", () => {
+    const cfg = base();
+    cfg.title = "y".repeat(MAX_TEXT_CHARS);
+    const n = normalizeConfig(cfg);
+    expect(n.title).toBe(cfg.title);
+  });
+
+  it("does not cut a surrogate pair in half", () => {
+    const cfg = base();
+    cfg.title = "a".repeat(MAX_TEXT_CHARS - 2) + "😀😀😀";
+    const t = normalizeConfig(cfg).title!;
+    expect(t.endsWith("…")).toBe(true);
+    expect(/[\ud800-\udbff]…$/.test(t)).toBe(false);
+  });
+
+  it("builds a chart with a 1 MB title quickly", () => {
+    const cfg = base();
+    cfg.title = "T".repeat(1_000_000);
+    const t0 = Date.now();
+    const sc = buildChart(cfg);
+    expect(Date.now() - t0).toBeLessThan(2000);
+    expect(sc.nodes.some((n) => n.kind === "text" && (n as TextNode).name === "title")).toBe(true);
+  });
+});

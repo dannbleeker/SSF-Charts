@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "fs";
+import { installHost, makeSlide } from "./helpers/office-host";
+import { buildChart } from "../src/core/chart";
+import type { ChartConfig } from "../src/core/types";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function until(what: string, cond: () => boolean, ms = 8000) {
+  const end = Date.now() + ms;
+  while (!cond()) {
+    if (Date.now() > end) throw new Error(`timed out: ${what}; note="${$("host-note")?.textContent}"`);
+    await sleep(5);
+  }
+}
+async function bootPane() {
+  const O = (globalThis as any).Office;
+  O.onReady = (cb: () => void) => cb();
+  O.PlatformType = { OfficeOnline: "OfficeOnline", PC: "PC", Mac: "Mac" };
+  O.context.displayLanguage = "en-US";
+  O.context.diagnostics = { platform: "PC" };
+  window.history.replaceState({}, "", "/taskpane.html");
+  const parsed = new DOMParser().parseFromString(readFileSync("src/taskpane/taskpane.html", "utf8"), "text/html");
+  parsed.querySelectorAll("script").forEach((s) => s.remove());
+  document.body.innerHTML = parsed.body.innerHTML;
+  vi.resetModules();
+  const app = await import("../src/taskpane/app");
+  await app.harnessReady;
+  await sleep(20);
+}
+const cfgOf = (title: string, series: number[][]): ChartConfig => ({
+  kind: "stacked",
+  title,
+  width: 400,
+  height: 260,
+  data: { categories: ["C0"], series: series.map((v, i) => ({ name: "S" + i, values: v })) },
+});
+beforeEach(() => {
+  try {
+    window.localStorage.clear();
+  } catch {
+    /* */
+  }
+});
+afterEach(() => vi.unstubAllGlobals());
+
+/**
+ * A chart whose scene cannot be built used to throw out of the map that builds
+ * every chart's scene, and one such chart aborted Same scale for the whole deck.
+ */
+describe("Same scale with one chart whose scene will not build", () => {
+  it("skips that chart, says so, and rescales the rest", async () => {
+    const slides = [makeSlide("s1"), makeSlide("s2"), makeSlide("s3")];
+    installHost(slides);
+    const renderer = await import("../src/render/powerpoint");
+    const good = [cfgOf("A", [[0.1], [0.2]]), cfgOf("B", [[0.5]])];
+    for (const [i, c] of good.entries())
+      await renderer.insertSceneIntoSlide(buildChart(c), { tagData: JSON.stringify(c), slideId: "s" + (i + 1) });
+    // Valid to read (its extent is fine) and impossible to build: a title nested 100,000 levels deep.
+    const bad = cfgOf("X", [[0.3]]);
+    const deepTitle = "[".repeat(100_000) + "1" + "]".repeat(100_000);
+    const badJson = JSON.stringify(bad).replace('"title":"X"', `"title":${deepTitle}`);
+    expect(() => buildChart(JSON.parse(badJson))).toThrow(RangeError);
+    await renderer.insertSceneIntoSlide(buildChart(bad), { tagData: badJson, slideId: "s3" });
+    await bootPane();
+    $("same-scale").click();
+    await until("same scale to finish", () =>
+      /Same scale applied|Same scale needs/.test($("host-note").textContent ?? ""),
+    );
+    const note = $("host-note").textContent ?? "";
+    expect(note).toMatch(/Same scale applied to 2 charts/);
+    expect(note).toMatch(/Skipped 1 it could not draw/);
+    const scales = slides
+      .flatMap((s) => s.created.filter((x) => !x.deleted && x.tagStore?.get("POWERCHART_CONFIG")))
+      .map((x) => JSON.parse(x.tagStore.get("POWERCHART_CONFIG")!))
+      .filter((c) => typeof c.title === "string")
+      .map((c) => c.scale?.max);
+    expect(scales).toEqual([0.3, 0.5].map(() => 0.5));
+  });
+});

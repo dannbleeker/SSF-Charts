@@ -557,3 +557,52 @@ describe("ooxml: hostile strings in a title, a config or a run token", () => {
     expect(bad.slice(0, 20)).toEqual([]);
   }, 120_000);
 });
+
+describe("a chart that draws no shapes at all", () => {
+  /**
+   * An untitled pie of all zeros draws nothing, so its slide has no shape to
+   * hang the config tag on. The tag part, its relationship and its content type
+   * were written anyway, and verify-deck read the deck as broken: a config tag
+   * no shape points to.
+   */
+  it("writes no config tag that no shape points to", async () => {
+    const cfg: ChartConfig = {
+      ...sampleConfig("pie"),
+      title: undefined,
+      data: { categories: ["A", "B"], series: [{ name: "Share", values: [0, 0] }] },
+    };
+    const scene = buildChart(cfg);
+    expect(scene.nodes, "set-up: the chart should draw nothing").toHaveLength(0);
+    const built = await buildDeckBase64([{ scene, title: "Chart", configJson: JSON.stringify(cfg) }]);
+    const bytes = Uint8Array.from(atob(built.base64), (c) => c.charCodeAt(0));
+    expect(faultsIn(await readDeckBytes(bytes))).toEqual([]);
+  });
+});
+
+describe("a text box wider than 100 inches", () => {
+  /**
+   * pptxgenjs reads any coordinate of 100 or more as EMU already and writes it
+   * unrounded. The chart is clamped below that (`MAX_DIM`), but a legend entry
+   * is sized to its label, so a series name of about 1,300 characters made a
+   * radar's legend box 7204pt wide: `<a:ext cx="100.058…">`, which is not an
+   * integer, and PowerPoint repairs the file.
+   */
+  it("writes every extent and offset as a whole number of EMU", async () => {
+    const cfg = sampleConfig("radar");
+    const name = "Revenue from continuing operations excluding one-off items ".repeat(23);
+    const long: ChartConfig = {
+      ...cfg,
+      data: { ...cfg.data, series: cfg.data.series.map((s, i) => (i === 0 ? { ...s, name } : s)) },
+    };
+    const scene = buildChart(long);
+    expect(
+      scene.nodes.some((n) => n.kind === "text" && n.w >= 7200),
+      "set-up: a text node should be at least 7200pt wide",
+    ).toBe(true);
+    const built = await buildDeckBase64([{ scene, title: "Chart" }]);
+    const zip = await JSZip.loadAsync(built.base64, { base64: true });
+    const xml = await zip.file("ppt/slides/slide1.xml")!.async("string");
+    const bad = [...xml.matchAll(/<a:(?:ext|off) [^>]*>/g)].map((m) => m[0]).filter((t) => /="-?\d+\.\d/.test(t));
+    expect(bad).toEqual([]);
+  });
+});

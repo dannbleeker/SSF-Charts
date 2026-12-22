@@ -1,11 +1,11 @@
-import type { ChartConfig, ChartStyle, Decorations } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, pushAll } from "../agg";
 import { lerpColor, noDataFill, sequentialScale } from "../color";
 import { seriesColor } from "../style";
-import { resolveTileLayout } from "./tilemap-layouts";
+import { resolveTileLayout, type TileLayout } from "./tilemap-layouts";
 import {
   titleInkBottom,
   bandFontSize,
@@ -120,6 +120,494 @@ function glyphLegendNodes(
  */
 const HEX_W = Math.sqrt(3) / 2;
 
+/** What the tiles are coloured by: the first series' value per region, and the sequential scale over them. */
+interface TileScale {
+  /** Value per region code (uppercased), from the first series. */
+  values: Map<string, number>;
+  vals: number[];
+  min: number;
+  max: number;
+  base: string;
+  fill: (v: number) => string;
+  fmt: NumberFormat;
+  /** Per-region fill overrides (uppercased code), from the first series' `colors`. */
+  cellColors: Map<string, string>;
+}
+
+function tileScale(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): TileScale {
+  const { data } = cfg;
+  const values = new Map<string, number>();
+  data.categories.forEach((code, c) => {
+    const v = data.series[0]?.values[c];
+    if (v != null && code.trim().toUpperCase() in layout) values.set(code.trim().toUpperCase(), v);
+  });
+  const cellColors = new Map<string, string>();
+  data.categories.forEach((code, c) => {
+    const col = data.series[0]?.colors?.[c];
+    if (col && code.trim().toUpperCase() in layout) cellColors.set(code.trim().toUpperCase(), col);
+  });
+  const vals = [...values.values()];
+  const min = minOf(vals);
+  const max = maxOf(vals);
+  const base = seriesColor(style, 0, data.series[0]?.color);
+  // Constant data: a flat mid-tone beats a zero-width ramp.
+  const fill =
+    min === max ? () => lerpColor(style.background, base, 0.5) : sequentialScale(min, max, base, style.background);
+  return { values, vals, min, max, base, fill, fmt: resolveFormat(vals, cfg.numberFormat), cellColors };
+}
+
+/** Mini-glyph mode: each region carries a series of values (one bar each), on one scale that spans zero. */
+interface GlyphData {
+  seriesVals: Map<string, (number | null)[]>;
+  /** One fill per series, the one its legend chip carries. */
+  colors: string[];
+  min: number;
+  span: number;
+}
+
+function glyphData(cfg: ChartConfig, style: ChartStyle, layout: TileLayout): GlyphData {
+  const { data } = cfg;
+  const seriesVals = new Map<string, (number | null)[]>();
+  data.categories.forEach((code, c) => {
+    const key = code.trim().toUpperCase();
+    if (key in layout)
+      seriesVals.set(
+        key,
+        data.series.map((s) => s.values[c] ?? null),
+      );
+  });
+  const glyphVals = [...seriesVals.values()].flat().filter((v): v is number => v != null);
+  // Floored at 0, not 1: a floor of 1 in data units made a map of shares typed as
+  // 0.05-0.4 draw its tallest mini-bar at 40% of the room the same numbers x100 get
+  // (the unit set the picture; butterfly, radar and cascade lost the same floor in
+  // 47aa582). The all-zero guard is the span's `|| 1` below, where it divides.
+  const max = maxOf(glyphVals, 0);
+  // The mini-bar scale spans zero: a negative value draws BELOW the tile's zero
+  // line instead of clamping to zero height, which was pixel-identical to "no
+  // change". All-positive data keeps min = 0, i.e. the original scale.
+  const min = Math.min(0, minOf(glyphVals, 0));
+  return { seriesVals, colors: data.series.map((s, si) => seriesColor(style, si, s.color)), min, span: max - min || 1 };
+}
+
+/** Where the tiles and the legend under them sit. */
+interface TileGrid {
+  hex: boolean;
+  tile: number;
+  gutter: number;
+  /** Left edge and top edge of the grid, and its width. */
+  x0: number;
+  y0: number;
+  gridW: number;
+  /** Where the legend hangs from, and whether that is clear of the title. */
+  legendTop: number;
+  legendClearOfTitle: boolean;
+  /** Rows the glyph legend wraps to (0 = dropped), and the pitch of each. */
+  glyphLegendRows: number;
+  rowPitch: number;
+  legendNames: string[];
+}
+
+/**
+ * Fits uniform square (or hex) tiles into the plot area, reserving the legend
+ * under them.
+ */
+function tileGrid(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  layout: TileLayout,
+  hex: boolean,
+  glyph: boolean,
+  hasValues: boolean,
+): TileGrid {
+  const { data } = cfg;
+  const fs = style.fontSize;
+  const titleH = titleHeight(cfg, style);
+  const cols = maxOf(Object.values(layout).map(([c]) => c)) + 1;
+  const rows = maxOf(Object.values(layout).map(([, r]) => r)) + 1;
+  const gutter = 2.5;
+  // The reservation is the legend's own ink (see LEGEND_INK) plus one gutter of
+  // slack, because `rowsBottom` adds a gutter per row where the height budget
+  // pays for the gaps BETWEEN rows — one gutter more than it is given. Those two
+  // together used to predict `fs * 0.0785 + 0.5` of overflow, and did: the min
+  // and max labels had their descenders cut by the frame on EVERY tilemap at
+  // EVERY size, 1.3pt at a 10pt font and 1.9 at 18, the measurement to the tenth.
+  const oneRowLegendH = hasValues ? LEGEND_INK * fs + gutter : fs * 0.5;
+  const availW = cfg.width - 4;
+  // The tile that fits once `legendH` is taken off the height.
+  //
+  // Hex tiles nest: rows step ~0.87·tile and odd rows shift half a column, so
+  // the footprint needs an extra half column of width and less height.
+  // The 6pt floor keeps a tile visible on an ordinary chart, and it is the last
+  // place in this engine that refused to yield to its frame: on a frame too
+  // small to pay for it, honouring the floor made the grid taller than the space
+  // budgeted for it and pushed the legend under it off the bottom — 27pt on a
+  // 120x90 thumbnail. A small tile is still legible as a SHAPE, which is what a
+  // cartogram is read for; a tile drawn outside the frame is not there at all.
+  //
+  // So the floor applies only when the frame can pay for it. It is unreachable
+  // on any chart big enough to want it, so nothing of an ordinary size moves.
+  const fitTile = (legendH: number) => {
+    const availH = cfg.height - titleH - legendH - footnoteH(cfg, style, decor) - 4;
+    const want = hex
+      ? Math.min((availW - (cols - 1) * gutter) / (cols + 0.5), availH / ((rows - 1) * 0.87 + 1))
+      : Math.min((availW - (cols - 1) * gutter) / cols, (availH - (rows - 1) * gutter) / rows);
+    return Math.max(1, want);
+  };
+  /**
+   * The glyph legend WRAPS, and the rows it needs are reserved before the grid is
+   * fitted — the same walk (`legendWrapWalk`) the boxplot, radar, scatter and
+   * butterfly legends take, so the reserver and the drawer count the same rows.
+   *
+   * It advanced a chip, a gap and a measured name per series along ONE row from
+   * the grid's left edge and never asked whether the next fit: twelve monthly
+   * series on the default Europe map put "Dec" at x=493 on a 480-wide chart, and
+   * six long names put the last chip at x=651. `clipTextToFrame` only reads
+   * text, so the names were clipped or dropped while the colour chips — rects —
+   * stayed where they were, across whatever sits beside the chart on the slide.
+   *
+   * Counted from the left MARGIN, which is the most room the legend can have,
+   * because the grid's own left edge depends on the tile and the tile depends on
+   * what is reserved here. The draw hangs it from the grid when that costs no
+   * more rows than this, so a legend that already fit keeps its place.
+   *
+   * Each row past the first costs one `legendRow` pitch (`fs * 1.6`), on top of
+   * the band every tilemap already reserves, which holds one row of it. Those
+   * rows are taken only while the tile still reaches `GLYPH_MIN_TILE`: below it
+   * the bars are not drawn at all (see the glyph loop), so a key that costs the
+   * grid its bars is naming nothing. Past that the key is DROPPED — "where there
+   * is no room for both, the key is the one that goes", as the title clearance
+   * below has it — rather than squeezing the grid to the tile floor for a legend
+   * that has nothing left to explain.
+   */
+  const legendNames = glyph && decor.seriesLabels ? data.series.map((s) => s.name) : [];
+  const wantRows = legendRowCount(legendNames, fs, LEGEND_MARGIN, cfg.width - 4);
+  const rowPitch = fs * 1.6;
+  const glyphLegendRows =
+    wantRows <= 1 || fitTile(oneRowLegendH + (wantRows - 1) * rowPitch) >= fs * GLYPH_MIN_TILE ? wantRows : 0;
+  const extraLegendH = Math.max(0, glyphLegendRows - 1) * rowPitch;
+  const legendH = oneRowLegendH + extraLegendH;
+  const tile = fitTile(legendH);
+  const gridW = (hex ? cols + 0.5 : cols) * tile + (cols - 1) * gutter;
+  const x0 = (cfg.width - gridW) / 2;
+  // The grid's own height, and a top edge that keeps it on the canvas. The tile
+  // floor above is deliberately allowed to overrun the height budget, and on a
+  // frame whose title and legend leave nothing it overran the CANVAS too: the
+  // bottom row was drawn up to 24.7pt below the foot of a 300x60 chart. Pushed
+  // up rather than shrunk further — the same call the comment above makes, since
+  // a tile over the title is still a tile and one off the chart is not there.
+  const gridH = hex ? (rows - 1) * tile * 0.87 + tile : rows * (tile + gutter);
+  const y0 = Math.max(0, Math.min(titleH + 2, cfg.height - gridH));
+  const rowsBottom = y0 + gridH;
+  /**
+   * Where the legend hangs from. Normally the bottom of the grid — but the tile
+   * floor above is explicitly allowed to overrun the height budget, and when it does the
+   * grid drags the legend off the frame with it: 17pt below a 300x60 chart. So
+   * the legend takes the grid's bottom or the last position its own reserved
+   * band still fits at, whichever is higher. On any chart whose grid fits its
+   * budget the first is always the smaller, so nothing of an ordinary size moves.
+   */
+  const legendTop = Math.max(
+    0,
+    Math.min(rowsBottom, cfg.height - LEGEND_INK * fs - extraLegendH - footnoteH(cfg, style, decor)),
+  );
+  /**
+   * …and only where that position is clear of the TITLE.
+   *
+   * The clamp above keeps the legend on the canvas, and on a 300x60 frame at
+   * 18pt the only position left on the canvas is inside the title's band — so
+   * the "no data" caption was drawn across the chart's own title. A colour key
+   * explains the tiles; the title says what the tiles are. Where there is no
+   * room for both, the key is the one that goes, which is what every other
+   * reservation in this engine does when it cannot be met.
+   */
+  const legendClearOfTitle = legendTop >= titleInkBottom(cfg, style);
+  return { hex, tile, gutter, x0, y0, gridW, legendTop, legendClearOfTitle, glyphLegendRows, rowPitch, legendNames };
+}
+
+/**
+ * One tile and what it carries: its fill, the mini bars in glyph mode, the region
+ * code and (when it fits) the value.
+ */
+function tileNodes(
+  code: string,
+  [col, row]: [number, number],
+  style: ChartStyle,
+  decor: Decorations,
+  grid: TileGrid,
+  scale: TileScale,
+  glyph: GlyphData | null,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const { hex, tile, gutter, x0, y0 } = grid;
+  const { vals, fill, fmt, base } = scale;
+  const nodes: SceneNode[] = [];
+  const v = scale.values.get(code);
+  // In glyph mode the tile is a faint backdrop for the bars; otherwise it
+  // carries the value color.
+  const tileFill = glyph
+    ? lerpColor(style.background, base, 0.1)
+    : scale.cellColors.has(code)
+      ? (scale.cellColors.get(code) as string)
+      : v == null || !vals.length
+        ? noDataFill(style.background)
+        : fill(v);
+  const x = x0 + col * (tile + gutter) + (hex && row % 2 === 1 ? (tile + gutter) / 2 : 0);
+  const y = hex ? y0 + row * tile * 0.87 : y0 + row * (tile + gutter);
+  if (hex) {
+    // A SYMBOL, not a polygon, and that is the whole fix for this chart.
+    //
+    // Office.js has no freeform fill, so a PolygonNode degrades to its stroked
+    // outline (scene.ts's parity contract). A choropleth says what it says
+    // through FILL — 51 tiles carrying 16 distinct colours — so the add-in
+    // drew the one chart whose entire message is fill as 51 hollow rings while
+    // the SVG preview beside it drew them solid. The preview did not
+    // approximate the slide; it disagreed with it. The old workaround here set
+    // stroke = fill so the outline at least carried the colour, which stopped
+    // the cartogram being white-on-white and left it hollow.
+    //
+    // SymbolNode exists for exactly this: it names a native preset the host
+    // fills itself. The cost is the tile's POINTY top — PowerPoint's `hexagon`
+    // preset points left and right, and turning it needs `Shape.rotation`, API
+    // 1.10, which no round has ever exercised and which most desktop builds do
+    // not have at all. A flat-top hexagon is still a hexagon and still reads as
+    // a cartogram; a hollow one is not a tile. It also drops the chart from 6
+    // shapes a tile to 1 — 401 shapes to 146 — which is most of why this was
+    // the heaviest chart we ship, and inside the 400-500 band that took
+    // PowerPoint down on all seven attempts in round 150.
+    nodes.push({
+      kind: "symbol",
+      shape: "hexagon",
+      cx: x + tile / 2,
+      cy: y + tile / 2,
+      // HALF-WIDTH, not half-cell: see HEX_W. `size` is half a SQUARE box side
+      // and the preset spans it corner to corner.
+      size: (tile * HEX_W) / 2,
+      fill: tileFill,
+      name: `tile-${code}`,
+    });
+  } else {
+    nodes.push({ kind: "rect", x, y, w: tile, h: tile, fill: tileFill, name: `tile-${code}` });
+  }
+  const ink = contrastInk(tileFill);
+  // Mini bar glyph: one bar per series, from the region's row of values.
+  if (glyph) {
+    const svals = glyph.seriesVals.get(code);
+    if (svals && tile >= fs * GLYPH_MIN_TILE) {
+      const nb = svals.length;
+      const bw = (tile * 0.78) / nb;
+      const bx0 = x + tile * 0.11;
+      const bBase = y + tile * 0.86;
+      const bMax = tile * 0.5;
+      const zeroY = bBase + (glyph.min / glyph.span) * bMax;
+      svals.forEach((sv, si) => {
+        if (sv == null) return;
+        const vy = bBase - ((sv - glyph.min) / glyph.span) * bMax;
+        nodes.push({
+          kind: "rect",
+          x: bx0 + si * bw,
+          y: Math.min(vy, zeroY),
+          w: Math.max(1, bw - 0.5),
+          h: Math.abs(vy - zeroY),
+          fill: glyph.colors[si],
+          name: `glyph-${code}-${si}`,
+        });
+      });
+    }
+    // A tile's code is bounded by the TILE, and a grid squeezed onto a sliver
+    // of a frame gives tiles of a point or two — so this answered fonts below
+    // anything readable, and below anything OOXML accepts. Dropped instead:
+    // the tile still carries the value through its fill.
+    const glyphCodeFs = bandFontSize(fs * 0.85, tile, 1 / 0.3);
+    if (glyphCodeFs > 0)
+      nodes.push({
+        kind: "text",
+        x,
+        y: y + tile * 0.06,
+        w: tile,
+        h: fs * 1.2,
+        text: code,
+        fontSize: glyphCodeFs,
+        bold: true,
+        color: ink,
+        align: "center",
+        valign: "middle",
+        name: `tile-code-${code}`,
+      });
+    return nodes;
+  }
+  const showValue =
+    v != null && decor.segmentLabels && tile >= fs * 2.6 && textWidth(formatNumber(v, fmt), fs * 0.8) <= tile - 2;
+  const codeFs = bandFontSize(fs, tile, 1 / 0.34);
+  if (codeFs > 0)
+    nodes.push({
+      kind: "text",
+      x,
+      y: showValue ? y + tile / 2 - fs * 1.25 : y,
+      w: tile,
+      h: showValue ? fs * 1.3 : tile,
+      text: code,
+      fontSize: codeFs,
+      bold: true,
+      color: ink,
+      align: "center",
+      valign: "middle",
+      name: `tile-code-${code}`,
+    });
+  if (showValue) {
+    nodes.push({
+      kind: "text",
+      x,
+      y: y + tile / 2,
+      w: tile,
+      h: fs * 1.2,
+      text: formatNumber(v, fmt),
+      fontSize: fs * 0.8,
+      color: ink,
+      align: "center",
+      valign: "top",
+      name: `tile-value-${code}`,
+    });
+  }
+  return nodes;
+}
+
+/**
+ * The "no data" key: a swatch and a caption, and BOTH have to fit to the right of
+ * the gradient bar. Bounding the caption's box was not enough: its box was
+ * clamped to a point wide and clipped to the empty string, and an empty text box
+ * still has an ORIGIN — 27pt past the right edge of an 80x60 chart at 24pt, with
+ * the swatch itself hanging 5pt over. A node that draws nothing is still a shape
+ * on the slide, and the overflow gate reads it as one.
+ *
+ * So this is the reservation answer the radar, sunburst, pie and the scale ends
+ * give: shrink the caption to the room it has, and where that room cannot carry a
+ * readable one, DROP THE PAIR. A swatch with no caption says nothing; the tiles it
+ * explains are still gray, and the reader loses a legend entry rather than gaining
+ * ink outside the chart.
+ */
+function noDataKeyNodes(cfg: ChartConfig, style: ChartStyle, x0: number, lw: number, ly: number): SceneNode[] {
+  const fs = style.fontSize;
+  const swatchX = x0 + lw + fs;
+  const textX = x0 + lw + fs * 2.1;
+  const room = cfg.width - textX - 2;
+  const capFs = (() => {
+    const base = fs * 0.85;
+    const w = textWidth("no data", base);
+    if (!(w > 0)) return base;
+    const f = Math.min(base, base * (room / w));
+    return f >= MIN_LABEL_FS ? f : 0;
+  })();
+  if (!(capFs > 0 && swatchX + fs * 0.9 <= cfg.width)) return [];
+  return [
+    {
+      kind: "rect",
+      x: swatchX,
+      y: ly,
+      w: fs * 0.9,
+      h: fs * 0.9,
+      fill: noDataFill(style.background),
+      name: "legend-nodata",
+    },
+    {
+      kind: "text",
+      x: textX,
+      y: ly - fs * 0.2,
+      // Bounded by the room actually left to the right of the swatch. The
+      // flat `fs * 6` is 192 points wide at a 32pt font and starts 67
+      // points in, so on a narrow chart the caption ran 37pt off the right
+      // edge. Last resort in both directions: where the flat box fits it
+      // is still the flat box, so no chart of an ordinary size moves.
+      w: Math.min(fs * 6, room),
+      h: fs * 1.3,
+      text: clipToWidth("no data", capFs, Math.min(fs * 6, room)),
+      fontSize: capFs,
+      color: style.mutedText,
+      align: "left",
+      valign: "middle",
+      name: "legend-nodata-label",
+    },
+  ];
+}
+
+/** The value gradient with its two end labels, and the "no data" key when some region has none. */
+function gradientLegendNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  grid: TileGrid,
+  scale: TileScale,
+  nRegions: number,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const { x0, gridW } = grid;
+  const { min, max, fill, fmt } = scale;
+  const nodes: SceneNode[] = [];
+  const ly = grid.legendTop + fs * 0.5;
+  const lw = Math.min(gridW * 0.5, fs * 12);
+  const steps = 24;
+  for (let i = 0; i < steps; i++) {
+    const v = min + ((max - min) * i) / (steps - 1);
+    nodes.push({
+      kind: "rect",
+      x: x0 + (lw / steps) * i,
+      y: ly,
+      w: lw / steps + 0.5,
+      h: fs * 0.9,
+      fill: fill(v),
+      name: `legend-step-${i}`,
+    });
+  }
+  // The two ends of the scale each own HALF the bar and are anchored to its
+  // outer edges, so their ink meets in the middle the moment a number is
+  // wider than `lw / 2`. The bar is `min(gridW * 0.5, fs * 12)`, so on a
+  // small frame it is a few points wide and the two numbers are drawn on top
+  // of each other — inside the frame, so no overflow gate could see it.
+  //
+  // Same answer the rest of this engine gives: shrink both together to the
+  // room they actually have, and drop the PAIR when that would be illegible.
+  // Both, never one: a gradient bar labelled at one end says the wrong thing,
+  // where an unlabelled bar just says less.
+  const endText = [formatNumber(min, fmt), formatNumber(max, fmt)];
+  const endFs = (() => {
+    const base = fs * 0.85;
+    const widest = maxOf(endText.map((t) => textWidth(t, base)));
+    if (!(widest > 0)) return base;
+    const f = Math.min(base, base * (lw / 2 / widest));
+    return f >= MIN_LABEL_FS ? f : 0;
+  })();
+  if (endFs > 0)
+    nodes.push(
+      {
+        kind: "text",
+        x: x0,
+        y: ly + fs * 0.95,
+        w: lw / 2,
+        h: fs * 1.2,
+        text: endText[0],
+        fontSize: endFs,
+        color: style.mutedText,
+        align: "left",
+        valign: "top",
+        name: "legend-min",
+      },
+      {
+        kind: "text",
+        x: x0 + lw / 2,
+        y: ly + fs * 0.95,
+        w: lw / 2,
+        h: fs * 1.2,
+        text: endText[1],
+        fontSize: endFs,
+        color: style.mutedText,
+        align: "right",
+        valign: "top",
+        name: "legend-max",
+      },
+    );
+  if (scale.values.size < nRegions) pushAll(nodes, noDataKeyNodes(cfg, style, x0, lw, ly));
+  return nodes;
+}
+
 /**
  * Tile-grid cartogram ("map chart"): every region is a uniform square, so
  * geography stays recognizable without area distortion — and it renders as
@@ -169,406 +657,42 @@ export function layoutTilemap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     return empty;
   }
 
-  // Value per region code (uppercased), from the first series.
-  const values = new Map<string, number>();
-  data.categories.forEach((code, c) => {
-    const v = data.series[0]?.values[c];
-    if (v != null && code.trim().toUpperCase() in layout) values.set(code.trim().toUpperCase(), v);
-  });
-  const vals = [...values.values()];
-  const min = minOf(vals);
-  const max = maxOf(vals);
-  const base = data.series[0]?.color ?? style.palette[0];
-  // Constant data: a flat mid-tone beats a zero-width ramp.
-  const fill =
-    min === max ? () => lerpColor(style.background, base, 0.5) : sequentialScale(min, max, base, style.background);
-  const fmt = resolveFormat(vals, cfg.numberFormat);
-
+  const scale = tileScale(cfg, style, layout);
   const topts = cfg.tilemap ?? {};
   const hex = topts.shape === "hex";
-  const glyph = topts.glyph === "bars" && data.series.length > 1;
-  // Mini-glyph mode: each region carries a series of values (one bar each).
-  const seriesVals = new Map<string, (number | null)[]>();
-  if (glyph) {
-    data.categories.forEach((code, c) => {
-      const key = code.trim().toUpperCase();
-      if (key in layout)
-        seriesVals.set(
-          key,
-          data.series.map((s) => s.values[c] ?? null),
-        );
-    });
-  }
-  const glyphVals = glyph ? [...seriesVals.values()].flat().filter((v): v is number => v != null) : [];
-  // Floored at 0, not 1: a floor of 1 in data units made a map of shares typed as
-  // 0.05-0.4 draw its tallest mini-bar at 40% of the room the same numbers x100 get
-  // (the unit set the picture; butterfly, radar and cascade lost the same floor in
-  // 47aa582). The all-zero guard is the span's `|| 1` below, where it divides.
-  const glyphMax = maxOf(glyphVals, 0);
-  // The mini-bar scale spans zero: a negative value draws BELOW the tile's zero
-  // line instead of clamping to zero height, which was pixel-identical to "no
-  // change". All-positive data keeps glyphMin = 0, i.e. the original scale.
-  const glyphMin = Math.min(0, minOf(glyphVals, 0));
-  const glyphSpan = glyphMax - glyphMin || 1;
+  const glyph = topts.glyph === "bars" && data.series.length > 1 ? glyphData(cfg, style, layout) : null;
+  const grid = tileGrid(cfg, style, decor, layout, hex, !!glyph, scale.vals.length > 0);
 
-  // Fit uniform square tiles into the plot area.
-  const cols = Math.max(...Object.values(layout).map(([c]) => c)) + 1;
-  const rows = Math.max(...Object.values(layout).map(([, r]) => r)) + 1;
-  const gutter = 2.5;
-  // The reservation is the legend's own ink (see LEGEND_INK) plus one gutter of
-  // slack, because `rowsBottom` adds a gutter per row where the height budget
-  // pays for the gaps BETWEEN rows — one gutter more than it is given. Those two
-  // together used to predict `fs * 0.0785 + 0.5` of overflow, and did: the min
-  // and max labels had their descenders cut by the frame on EVERY tilemap at
-  // EVERY size, 1.3pt at a 10pt font and 1.9 at 18, the measurement to the tenth.
-  const oneRowLegendH = vals.length ? LEGEND_INK * fs + gutter : fs * 0.5;
-  const availW = cfg.width - 4;
-  // The tile that fits once `legendH` is taken off the height.
-  //
-  // Hex tiles nest: rows step ~0.87·tile and odd rows shift half a column, so
-  // the footprint needs an extra half column of width and less height.
-  // The 6pt floor keeps a tile visible on an ordinary chart, and it is the last
-  // place in this engine that refused to yield to its frame: on a frame too
-  // small to pay for it, honouring the floor made the grid taller than the space
-  // budgeted for it and pushed the legend under it off the bottom — 27pt on a
-  // 120x90 thumbnail. A small tile is still legible as a SHAPE, which is what a
-  // cartogram is read for; a tile drawn outside the frame is not there at all.
-  //
-  // So the floor applies only when the frame can pay for it. It is unreachable
-  // on any chart big enough to want it, so nothing of an ordinary size moves.
-  const fitTile = (legendH: number) => {
-    const availH = cfg.height - titleH - legendH - footnoteH(cfg, style, decor) - 4;
-    const want = hex
-      ? Math.min((availW - (cols - 1) * gutter) / (cols + 0.5), availH / ((rows - 1) * 0.87 + 1))
-      : Math.min((availW - (cols - 1) * gutter) / cols, (availH - (rows - 1) * gutter) / rows);
-    return Math.max(1, want);
-  };
-  /**
-   * The glyph legend WRAPS, and the rows it needs are reserved before the grid is
-   * fitted — the same walk (`legendWrapWalk`) the boxplot, radar, scatter and
-   * butterfly legends take, so the reserver and the drawer count the same rows.
-   *
-   * It advanced a chip, a gap and a measured name per series along ONE row from
-   * the grid's left edge and never asked whether the next fit: twelve monthly
-   * series on the default Europe map put "Dec" at x=493 on a 480-wide chart, and
-   * six long names put the last chip at x=651. `clipTextToFrame` only reads
-   * text, so the names were clipped or dropped while the colour chips — rects —
-   * stayed where they were, across whatever sits beside the chart on the slide.
-   *
-   * Counted from the left MARGIN, which is the most room the legend can have,
-   * because the grid's own left edge depends on the tile and the tile depends on
-   * what is reserved here. The draw hangs it from the grid when that costs no
-   * more rows than this, so a legend that already fit keeps its place.
-   *
-   * Each row past the first costs one `legendRow` pitch (`fs * 1.6`), on top of
-   * the band every tilemap already reserves, which holds one row of it. Those
-   * rows are taken only while the tile still reaches `GLYPH_MIN_TILE`: below it
-   * the bars are not drawn at all (see the glyph loop), so a key that costs the
-   * grid its bars is naming nothing. Past that the key is DROPPED — "where there
-   * is no room for both, the key is the one that goes", as the title clearance
-   * below has it — rather than squeezing the grid to the tile floor for a legend
-   * that has nothing left to explain.
-   */
-  const legendNames = glyph ? data.series.map((s) => s.name) : [];
-  const wantRows = legendRowCount(legendNames, fs, LEGEND_MARGIN, cfg.width - 4);
-  const rowPitch = fs * 1.6;
-  const glyphLegendRows =
-    wantRows <= 1 || fitTile(oneRowLegendH + (wantRows - 1) * rowPitch) >= fs * GLYPH_MIN_TILE ? wantRows : 0;
-  const extraLegendH = Math.max(0, glyphLegendRows - 1) * rowPitch;
-  const legendH = oneRowLegendH + extraLegendH;
-  const tile = fitTile(legendH);
-  const gridW = (hex ? cols + 0.5 : cols) * tile + (cols - 1) * gutter;
-  const x0 = (cfg.width - gridW) / 2;
-  // The grid's own height, and a top edge that keeps it on the canvas. The tile
-  // floor above is deliberately allowed to overrun the height budget, and on a
-  // frame whose title and legend leave nothing it overran the CANVAS too: the
-  // bottom row was drawn up to 24.7pt below the foot of a 300x60 chart. Pushed
-  // up rather than shrunk further — the same call the comment above makes, since
-  // a tile over the title is still a tile and one off the chart is not there.
-  const gridH = hex ? (rows - 1) * tile * 0.87 + tile : rows * (tile + gutter);
-  const y0 = Math.max(0, Math.min(titleH + 2, cfg.height - gridH));
-  const rowsBottom = y0 + gridH;
-  /**
-   * Where the legend hangs from. Normally the bottom of the grid — but the tile
-   * floor above is explicitly allowed to overrun the height budget, and when it does the
-   * grid drags the legend off the frame with it: 17pt below a 300x60 chart. So
-   * the legend takes the grid's bottom or the last position its own reserved
-   * band still fits at, whichever is higher. On any chart whose grid fits its
-   * budget the first is always the smaller, so nothing of an ordinary size moves.
-   */
-  const legendTop = Math.max(
-    0,
-    Math.min(rowsBottom, cfg.height - LEGEND_INK * fs - extraLegendH - footnoteH(cfg, style, decor)),
-  );
-  /**
-   * …and only where that position is clear of the TITLE.
-   *
-   * The clamp above keeps the legend on the canvas, and on a 300x60 frame at
-   * 18pt the only position left on the canvas is inside the title's band — so
-   * the "no data" caption was drawn across the chart's own title. A colour key
-   * explains the tiles; the title says what the tiles are. Where there is no
-   * room for both, the key is the one that goes, which is what every other
-   * reservation in this engine does when it cannot be met.
-   */
-  const legendClearOfTitle = legendTop >= titleInkBottom(cfg, style);
-
-  for (const [code, [col, row]] of Object.entries(layout)) {
-    const v = values.get(code);
-    // In glyph mode the tile is a faint backdrop for the bars; otherwise it
-    // carries the value color.
-    const tileFill = glyph
-      ? lerpColor(style.background, base, 0.1)
-      : v == null || !vals.length
-        ? noDataFill(style.background)
-        : fill(v);
-    const x = x0 + col * (tile + gutter) + (hex && row % 2 === 1 ? (tile + gutter) / 2 : 0);
-    const y = hex ? y0 + row * tile * 0.87 : y0 + row * (tile + gutter);
-    if (hex) {
-      // A SYMBOL, not a polygon, and that is the whole fix for this chart.
-      //
-      // Office.js has no freeform fill, so a PolygonNode degrades to its stroked
-      // outline (scene.ts's parity contract). A choropleth says what it says
-      // through FILL — 51 tiles carrying 16 distinct colours — so the add-in
-      // drew the one chart whose entire message is fill as 51 hollow rings while
-      // the SVG preview beside it drew them solid. The preview did not
-      // approximate the slide; it disagreed with it. The old workaround here set
-      // stroke = fill so the outline at least carried the colour, which stopped
-      // the cartogram being white-on-white and left it hollow.
-      //
-      // SymbolNode exists for exactly this: it names a native preset the host
-      // fills itself. The cost is the tile's POINTY top — PowerPoint's `hexagon`
-      // preset points left and right, and turning it needs `Shape.rotation`, API
-      // 1.10, which no round has ever exercised and which most desktop builds do
-      // not have at all. A flat-top hexagon is still a hexagon and still reads as
-      // a cartogram; a hollow one is not a tile. It also drops the chart from 6
-      // shapes a tile to 1 — 401 shapes to 146 — which is most of why this was
-      // the heaviest chart we ship, and inside the 400-500 band that took
-      // PowerPoint down on all seven attempts in round 150.
-      nodes.push({
-        kind: "symbol",
-        shape: "hexagon",
-        cx: x + tile / 2,
-        cy: y + tile / 2,
-        // HALF-WIDTH, not half-cell: see HEX_W. `size` is half a SQUARE box side
-        // and the preset spans it corner to corner.
-        size: (tile * HEX_W) / 2,
-        fill: tileFill,
-        name: `tile-${code}`,
-      });
-    } else {
-      nodes.push({ kind: "rect", x, y, w: tile, h: tile, fill: tileFill, name: `tile-${code}` });
-    }
-    const ink = contrastInk(tileFill);
-    // Mini bar glyph: one bar per series, from the region's row of values.
-    if (glyph) {
-      const svals = seriesVals.get(code);
-      if (svals && tile >= fs * GLYPH_MIN_TILE) {
-        const nb = svals.length;
-        const bw = (tile * 0.78) / nb;
-        const bx0 = x + tile * 0.11;
-        const bBase = y + tile * 0.86;
-        const bMax = tile * 0.5;
-        const zeroY = bBase + (glyphMin / glyphSpan) * bMax;
-        svals.forEach((sv, si) => {
-          if (sv == null) return;
-          const vy = bBase - ((sv - glyphMin) / glyphSpan) * bMax;
-          nodes.push({
-            kind: "rect",
-            x: bx0 + si * bw,
-            y: Math.min(vy, zeroY),
-            w: Math.max(1, bw - 0.5),
-            h: Math.abs(vy - zeroY),
-            fill: seriesColor(style, si),
-            name: `glyph-${code}-${si}`,
-          });
-        });
-      }
-      // A tile's code is bounded by the TILE, and a grid squeezed onto a sliver
-      // of a frame gives tiles of a point or two — so this answered fonts below
-      // anything readable, and below anything OOXML accepts. Dropped instead:
-      // the tile still carries the value through its fill.
-      const glyphCodeFs = bandFontSize(fs * 0.85, tile, 1 / 0.3);
-      if (glyphCodeFs > 0)
-        nodes.push({
-          kind: "text",
-          x,
-          y: y + tile * 0.06,
-          w: tile,
-          h: fs * 1.2,
-          text: code,
-          fontSize: glyphCodeFs,
-          bold: true,
-          color: ink,
-          align: "center",
-          valign: "middle",
-          name: `tile-code-${code}`,
-        });
-      continue;
-    }
-    const showValue =
-      v != null && decor.segmentLabels && tile >= fs * 2.6 && textWidth(formatNumber(v, fmt), fs * 0.8) <= tile - 2;
-    const codeFs = bandFontSize(fs, tile, 1 / 0.34);
-    if (codeFs > 0)
-      nodes.push({
-        kind: "text",
-        x,
-        y: showValue ? y + tile / 2 - fs * 1.25 : y,
-        w: tile,
-        h: showValue ? fs * 1.3 : tile,
-        text: code,
-        fontSize: codeFs,
-        bold: true,
-        color: ink,
-        align: "center",
-        valign: "middle",
-        name: `tile-code-${code}`,
-      });
-    if (showValue) {
-      nodes.push({
-        kind: "text",
-        x,
-        y: y + tile / 2,
-        w: tile,
-        h: fs * 1.2,
-        text: formatNumber(v, fmt),
-        fontSize: fs * 0.8,
-        color: ink,
-        align: "center",
-        valign: "top",
-        name: `tile-value-${code}`,
-      });
-    }
-  }
+  for (const [code, pos] of Object.entries(layout))
+    pushAll(nodes, tileNodes(code, pos, style, decor, grid, scale, glyph));
 
   // Glyph mode: a series legend instead of the value gradient.
-  if (glyph && glyphLegendRows > 0 && legendClearOfTitle) {
+  if (glyph && decor.seriesLabels && grid.glyphLegendRows > 0 && grid.legendClearOfTitle) {
     // Hung from the grid's left edge, where it has always been, whenever that
     // costs no more rows than were reserved; from the margin otherwise.
-    const fromGrid = legendRowCount(legendNames, fs, x0, cfg.width - 4) <= glyphLegendRows;
-    nodes.push(
-      ...glyphLegendNodes(data.series, style, fs, fromGrid ? x0 : LEGEND_MARGIN, cfg.width - 4, legendTop, rowPitch),
+    const fromGrid = legendRowCount(grid.legendNames, fs, grid.x0, cfg.width - 4) <= grid.glyphLegendRows;
+    pushAll(
+      nodes,
+      glyphLegendNodes(
+        data.series,
+        style,
+        fs,
+        fromGrid ? grid.x0 : LEGEND_MARGIN,
+        cfg.width - 4,
+        grid.legendTop,
+        grid.rowPitch,
+      ),
     );
   }
   // Gradient legend + "no data" swatch.
-  if (!glyph && vals.length && min !== max && legendClearOfTitle) {
-    const ly = legendTop + fs * 0.5;
-    const lw = Math.min(gridW * 0.5, fs * 12);
-    const steps = 24;
-    for (let i = 0; i < steps; i++) {
-      const v = min + ((max - min) * i) / (steps - 1);
-      nodes.push({
-        kind: "rect",
-        x: x0 + (lw / steps) * i,
-        y: ly,
-        w: lw / steps + 0.5,
-        h: fs * 0.9,
-        fill: fill(v),
-        name: `legend-step-${i}`,
-      });
-    }
-    // The two ends of the scale each own HALF the bar and are anchored to its
-    // outer edges, so their ink meets in the middle the moment a number is
-    // wider than `lw / 2`. The bar is `min(gridW * 0.5, fs * 12)`, so on a
-    // small frame it is a few points wide and the two numbers are drawn on top
-    // of each other — inside the frame, so no overflow gate could see it.
-    //
-    // Same answer the rest of this engine gives: shrink both together to the
-    // room they actually have, and drop the PAIR when that would be illegible.
-    // Both, never one: a gradient bar labelled at one end says the wrong thing,
-    // where an unlabelled bar just says less.
-    const endText = [formatNumber(min, fmt), formatNumber(max, fmt)];
-    const endFs = (() => {
-      const base = fs * 0.85;
-      const widest = Math.max(...endText.map((t) => textWidth(t, base)));
-      if (!(widest > 0)) return base;
-      const f = Math.min(base, base * (lw / 2 / widest));
-      return f >= MIN_LABEL_FS ? f : 0;
-    })();
-    if (endFs > 0)
-      nodes.push(
-        {
-          kind: "text",
-          x: x0,
-          y: ly + fs * 0.95,
-          w: lw / 2,
-          h: fs * 1.2,
-          text: endText[0],
-          fontSize: endFs,
-          color: style.mutedText,
-          align: "left",
-          valign: "top",
-          name: "legend-min",
-        },
-        {
-          kind: "text",
-          x: x0 + lw / 2,
-          y: ly + fs * 0.95,
-          w: lw / 2,
-          h: fs * 1.2,
-          text: endText[1],
-          fontSize: endFs,
-          color: style.mutedText,
-          align: "right",
-          valign: "top",
-          name: "legend-max",
-        },
-      );
-    if (values.size < Object.keys(layout).length) {
-      // The no-data key is a swatch and a caption, and BOTH have to fit to the
-      // right of the gradient bar. Bounding the caption's box was not enough:
-      // its box was clamped to a point wide and clipped to the empty string,
-      // and an empty text box still has an ORIGIN — 27pt past the right edge of
-      // an 80x60 chart at 24pt, with the swatch itself hanging 5pt over. A node
-      // that draws nothing is still a shape on the slide, and the overflow gate
-      // reads it as one.
-      //
-      // So this is the reservation answer the radar, sunburst, pie and the
-      // scale ends above already give: shrink the caption to the room it has,
-      // and where that room cannot carry a readable one, DROP THE PAIR. A
-      // swatch with no caption says nothing; the tiles it explains are still
-      // gray, and the reader loses a legend entry rather than gaining ink
-      // outside the chart.
-      const swatchX = x0 + lw + fs;
-      const textX = x0 + lw + fs * 2.1;
-      const room = cfg.width - textX - 2;
-      const capFs = (() => {
-        const base = fs * 0.85;
-        const w = textWidth("no data", base);
-        if (!(w > 0)) return base;
-        const f = Math.min(base, base * (room / w));
-        return f >= MIN_LABEL_FS ? f : 0;
-      })();
-      if (capFs > 0 && swatchX + fs * 0.9 <= cfg.width)
-        nodes.push(
-          {
-            kind: "rect",
-            x: swatchX,
-            y: ly,
-            w: fs * 0.9,
-            h: fs * 0.9,
-            fill: noDataFill(style.background),
-            name: "legend-nodata",
-          },
-          {
-            kind: "text",
-            x: textX,
-            y: ly - fs * 0.2,
-            // Bounded by the room actually left to the right of the swatch. The
-            // flat `fs * 6` is 192 points wide at a 32pt font and starts 67
-            // points in, so on a narrow chart the caption ran 37pt off the right
-            // edge. Last resort in both directions: where the flat box fits it
-            // is still the flat box, so no chart of an ordinary size moves.
-            w: Math.min(fs * 6, room),
-            h: fs * 1.3,
-            text: clipToWidth("no data", capFs, Math.min(fs * 6, room)),
-            fontSize: capFs,
-            color: style.mutedText,
-            align: "left",
-            valign: "middle",
-            name: "legend-nodata-label",
-          },
-        );
-    }
+  if (!glyph && scale.vals.length && grid.legendClearOfTitle) {
+    const nRegions = Object.keys(layout).length;
+    if (scale.min !== scale.max) pushAll(nodes, gradientLegendNodes(cfg, style, grid, scale, nRegions));
+    // Constant data has no gradient to draw, but its regions without data are still grey tiles that
+    // want explaining: the key alone, on the line the gradient would have been on (its swatch at the
+    // grid's left edge, which is what a bar of width -fs gives).
+    else if (scale.values.size < nRegions)
+      pushAll(nodes, noDataKeyNodes(cfg, style, grid.x0, -style.fontSize, grid.legendTop + style.fontSize * 0.5));
   }
 
   return {

@@ -1,11 +1,12 @@
-import type { ChartConfig, ChartStyle, Decorations } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { polar, textWidth, type SceneNode } from "../scene";
-import { formatNumber, niceTicks, resolveAxisFormat } from "../format";
+import { formatNumber, niceTicks, resolveAxisFormat, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { bandFontSize, fitPlot, footnoteH, legendRowCount, titleHeight, titleNode } from "./frame";
 import { legendRow, type LayoutResult, type LegendEntry } from "./column";
 import { columnPositiveTotal } from "./totals";
-import { maxOf, minOf } from "../agg";
+import { maxOf, minOf, pushAll } from "../agg";
+import { checkNodeBudget } from "../node-budget";
 
 /**
  * Smallest a perimeter name may be drawn before it is dropped instead.
@@ -16,38 +17,27 @@ import { maxOf, minOf } from "../agg";
  */
 const PERIM_FLOOR_FS = 5;
 
-/**
- * Radar (spider) chart: categories = spokes (first at 12 o'clock,
- * clockwise), series = polygons with translucent fills. Gridlines are
- * straight polygons by default (business style); scale is shared across
- * all spokes and ticked on the 12 o'clock spoke only.
- */
-export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
-  if (cfg.radar?.bars) return layoutRadialBars(cfg, style, decor);
-  const { data } = cfg;
-  const n = data.categories.length;
-  const fs = style.fontSize;
+/** The web's centre and radius, and what was reserved above it — shared by the radar and the radial bars. */
+interface RadarWeb {
+  titleH: number;
+  /** Height of the legend band above the web (0 = dropped). */
+  legendH: number;
+  legendEntries: LegendEntry[];
+  cx: number;
+  cy: number;
+  r: number;
+  /** Whether the perimeter label ring has anywhere to be drawn. */
+  ringFits: boolean;
+}
 
+/**
+ * Fits the web between the title, the legend band and the footnote.
+ */
+function radarWeb(cfg: ChartConfig, style: ChartStyle, decor: Decorations, legendEntries: LegendEntry[]): RadarWeb {
+  const { data } = cfg;
+  const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   const footH = footnoteH(cfg, style, decor);
-  // Stacked radar: series stack cumulatively along each spoke, so the scale
-  // must reach the per-spoke sums, not the largest single value.
-  const stacked = !!cfg.radar?.stacked && data.series.length >= 2;
-  // Min–max band: shade the per-spoke envelope of the peer series (all but the
-  // last) and draw the last series ("us") on top — the "peer range + us" view.
-  const band = !!decor.radarBand && !stacked && data.series.length >= 2;
-  // Legend entries are needed up here because the wrap walk decides how many
-  // rows to reserve, and band mode legends two swatches, not one per series.
-  const legendEntries: LegendEntry[] = band
-    ? [
-        { label: "Peer range", color: style.mutedText, name: "legend-band" },
-        {
-          label: data.series[data.series.length - 1].name,
-          color: seriesColor(style, data.series.length - 1, data.series[data.series.length - 1].color),
-          name: "legend-us",
-        },
-      ]
-    : data.series.map((s, si) => ({ label: s.name, color: seriesColor(style, si, s.color), name: `legend-${si}` }));
   const legendRows =
     decor.seriesLabels && data.series.length > 1
       ? legendRowCount(
@@ -58,9 +48,9 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
         )
       : 0;
   // Zero when the band would not be ON the canvas. `legendH` both reserves the
-  // strip and gates the draw below (`if (legendH) drawLegend()`), so one number
-  // keeps the two in step — and it had no bound: two rows at a 32pt font want
-  // 102 points, so on a 300x60 chart the entries were drawn at y 68 and y 119,
+  // strip and gates the draw (`if (legendH) …legendRow`), so one number keeps
+  // the two in step — and it had no bound: two rows at a 32pt font want 102
+  // points, so on a 300x60 chart the entries were drawn at y 68 and y 119,
   // wholly below the foot of the chart. Chrome that cannot be paid for is not
   // drawn, and the web itself is the chart.
   const legendH = titleH + legendRows * fs * 1.6 <= cfg.height ? legendRows * fs * 1.6 : 0;
@@ -72,41 +62,180 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
   // Perimeter labels need a margin around the web.
-  const labelW = Math.max(0, ...data.categories.map((c) => textWidth(c, fs)));
-  // The vertical term already reserves `fs * 1.9` for the perimeter label ring,
+  const labelW = Math.max(0, maxOf(data.categories.map((c) => textWidth(c, fs))));
+  // The vertical term already reserves `fs * 2` for the perimeter label ring,
   // so the web fits its frame — unless the 10pt floor overrides it, which on a
   // small frame is exactly when it does: at 120x90 the fit asks for ~8 and the
   // floor insists on 10, putting the bottom category label through the frame.
   // The floor yields to the frame, like the tilemap's tile floor: a small web is
   // still a web, one drawn past the edge is a label nobody can read. Unreachable
   // on any chart big enough to want it, so nothing of an ordinary size moves.
-  const rWant = Math.min(box.w / 2 - labelW - fs, box.h / 2 - fs * 1.9);
-  const r = Math.max(1, rWant);
+  // `fs * 2`: the ring sits `fs * 0.6` off the web and the label above it (or, at 180 degrees, below
+  // it) is `1.4 * fs` tall. The `1.9` this was priced at left the top and bottom names 0.1 of a font
+  // past the frame, 2.4pt at 24pt.
+  const rWant = Math.min(box.w / 2 - labelW - fs, box.h / 2 - fs * 2);
   // The perimeter label ring is what `rWant` reserves room for on both axes. When
   // the floor has to override it the reservation is gone, so the ring no longer
   // has anywhere to be drawn — the bottom label sat 12pt past a 70pt frame. Drop
   // the ring rather than draw it off the chart: a web this small is a dot, and a
   // label nobody can read is worse than no label. Unreachable at any size that
   // wants a radar.
-  const ringFits = rWant >= 1;
-  /**
-   * The size the perimeter labels are drawn at.
-   *
-   * They sit on a ring, one per spoke, so the room each has is the SEPARATION
-   * between adjacent spokes at the radius they sit on — and none was fitted to
-   * it, so on a web whose font is large relative to its size adjacent names were
-   * drawn over each other. Bound by that separation, the same way the ring ticks
-   * are bound by their ring gap.
-   *
-   * Last resort: on any web whose names already clear each other this is `fs`,
-   * which is every radar at an ordinary size.
-   */
-  // The room a perimeter label has is the chord between two neighbouring spokes
-  // — but with a SINGLE category there is no neighbour, and `sin(PI / 1)` is
-  // zero, so the one formula that should have been unconstrained produced a
-  // font of zero. One spoke gets the chart font; two or more get the chord.
-  const perimFs = n <= 1 ? fs : bandFontSize(fs, 2 * (r + fs * 0.6) * Math.sin(Math.PI / Math.max(1, n)), 1.4);
+  return { titleH, legendH, legendEntries, cx, cy, r: Math.max(1, rWant), ringFits: rWant >= 1 };
+}
 
+/** The series legend row under the title (a no-op when the band was dropped). */
+function radarLegendNodes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb): SceneNode[] {
+  return web.legendH ? legendRow(cfg, style, 0, web.titleH, { maxX: cfg.width - 4, entries: web.legendEntries }) : [];
+}
+
+/**
+ * A perimeter label's box, anchored by which side of the web it sits on: `p` is
+ * the anchor on the ring and `a` the label's angle in [0, 360).
+ */
+function perimeterBox(p: { x: number; y: number }, a: number, text: string, size: number) {
+  const align: "center" | "left" | "right" =
+    a < 10 || a > 350 || Math.abs(a - 180) < 10 ? "center" : a < 180 ? "left" : "right";
+  const w = textWidth(text, size) + 4;
+  return {
+    x: align === "center" ? p.x - w / 2 : align === "left" ? p.x : p.x - w,
+    y: p.y - (a < 10 || a > 350 ? size * 1.4 : Math.abs(a - 180) < 10 ? 0 : size * 0.7),
+    w,
+    h: size * 1.4,
+    align,
+  };
+}
+
+/** The same anchor/box rule as a node: a perimeter name at `size`, drawn in the chart's text colour. */
+function perimeterLabelNode(
+  p: { x: number; y: number },
+  a: number,
+  text: string,
+  size: number,
+  style: ChartStyle,
+  name: string,
+): SceneNode {
+  const b = perimeterBox(p, a, text, size);
+  return {
+    kind: "text",
+    x: b.x,
+    y: b.y,
+    w: b.w,
+    h: b.h,
+    text,
+    fontSize: size,
+    color: style.text,
+    align: b.align,
+    valign: "middle",
+    name,
+  };
+}
+
+/** Where each point of the web sits in angle: the first spoke at 12 o'clock, clockwise. */
+const spokeAngle = (n: number) => (c: number) => (360 / Math.max(1, n)) * c;
+
+/**
+ * How big each perimeter name may be, given the ones beside it. `null` drops it.
+ *
+ * They sit on a ring, one per spoke, so the room each has is the SEPARATION
+ * between adjacent spokes at the radius they sit on — and none was fitted to
+ * it, so on a web whose font is large relative to its size adjacent names were
+ * drawn over each other. Bound by that separation, the same way the ring ticks
+ * are bound by their ring gap. Last resort: on any web whose names already clear
+ * each other this is `fs`, which is every radar at an ordinary size.
+ *
+ * The room a perimeter label has is the chord between two neighbouring spokes
+ * — but with a SINGLE category there is no neighbour, and `sin(PI / 1)` is
+ * zero, so the one formula that should have been unconstrained produced a
+ * font of zero. One spoke gets the chart font; two or more get the chord.
+ *
+ * `perimFs` bounds every name by the CHORD between two spokes, which is
+ * the room a label has along the ring. It is not the room it has where the
+ * ring runs horizontally: near the top and the bottom two adjacent names sit
+ * almost side by side, and what limits them there is their WIDTH, which the
+ * chord never looked at. A 24-spoke web drew `category-9` over `category-10`
+ * for exactly that reason — the last of the "24 categories" family, after the
+ * pie's outside labels were fixed the same way. Across the frame sweep: 96
+ * overlapping pairs before, none after, and 236 of 288 names still drawn.
+ *
+ * SHRINK, THEN DROP, and nothing moves. The alternative — nudging labels apart
+ * — puts a name beside the wrong spoke, which on a web is not a cosmetic loss:
+ * the whole chart is read by which axis a point sits on. A name that leaves is
+ * a name the reader looks up in the legend; a name that lies is worse than no
+ * name at all.
+ *
+ * ONLY THE TWO ADJACENT SPOKES, and that was tested rather than assumed. An
+ * all-pairs version was written first, on the worry that a wide name near the
+ * top reaches past its neighbour to the one beyond. It changed no answer: a
+ * search over 3,024 combinations — spoke counts 8 to 60, name lengths 1 to 40
+ * characters, eight frames, six fonts — found not one overlap that the
+ * neighbour check missed. Yielding to the neighbour already costs enough size
+ * to clear everything past it. The general check was kept for one commit, cost
+ * a spoke-count cap to bound its quadratic, and justified neither.
+ *
+ * Neighbours are measured at the SAME size, because an even ring shrinks
+ * uniformly where it shrinks at all.
+ */
+function perimeterSizes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  web: RadarWeb,
+  angleOf: (n: number) => (c: number) => number = spokeAngle,
+): (number | null)[] {
+  const { data } = cfg;
+  const n = data.categories.length;
+  const fs = style.fontSize;
+  const { cx, cy, r } = web;
+  const angle = angleOf(n);
+  const perimFs = n <= 1 ? fs : bandFontSize(fs, 2 * (r + fs * 0.6) * Math.sin(Math.PI / Math.max(1, n)), 1.4);
+  if (!web.ringFits || perimFs <= 0) return data.categories.map(() => null);
+  /**
+   * Where a perimeter label lands, at a given size. One source for the box the
+   * crowding check measures and the box the node is drawn with, because two
+   * copies of this arithmetic would drift and the check would then be measuring
+   * a label the chart does not draw.
+   *
+   * The ANCHOR does not move with `size` — it is pinned at `r + fs * 0.6` off
+   * the chart font — so shrinking a label pulls it in around its anchor rather
+   * than sliding it along the ring. That is what makes shrinking safe here: a
+   * label cannot travel to another spoke.
+   */
+  const boxAt = (c: number, size: number) =>
+    perimeterBox(polar(cx, cy, r + fs * 0.6, angle(c)), angle(c) % 360, data.categories[c] ?? "", size);
+  // OVERLAPPING AREA, not overlapping extent on both axes. The first version
+  // asked for more than a point of intersection in x AND in y, which let a
+  // sliver a third of a point wide and eight tall — plainly two names touching
+  // — pass as clear. Four such pairs survived the whole pass. Area is also the
+  // rule the frame gate measures overlaps by, and a layout that fits itself by
+  // a different rule than the one it is checked against will always leave a
+  // residue nobody can explain.
+  const hits = (i: number, j: number, size: number) => {
+    const a = boxAt(i, size);
+    const b = boxAt(j, size);
+    const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+    const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    return w > 0 && h > 0 && w * h > 1;
+  };
+  return data.categories.map((_, c) => {
+    if (n < 2) return perimFs;
+    const before = (c - 1 + n) % n;
+    const after = (c + 1) % n;
+    let size = perimFs;
+    while (size >= PERIM_FLOOR_FS && (hits(c, before, size) || hits(c, after, size))) size -= 0.5;
+    return size >= PERIM_FLOOR_FS ? size : null;
+  });
+}
+
+/** The value scale the rings are drawn on, clamped to its resolved domain. */
+interface RadarScale {
+  min: number;
+  max: number;
+  ticks: number[];
+  fmt: NumberFormat;
+  toR: (v: number) => number;
+}
+
+function radarScale(cfg: ChartConfig, r: number, stacked: boolean): RadarScale {
+  const { data } = cfg;
   const spokeSum = data.categories.map((_, c) => columnPositiveTotal(data.series, c));
   const all = data.series.flatMap((s) => s.values.filter((v): v is number => v != null));
   // `all` is cells-scaled (series x categories) so it must be FOLDED, not spread —
@@ -121,9 +250,14 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // onto the centre: -20, -5 and 0 drew at one point, and an all-negative series put
   // every vertex there under rings labelled 0.5 and 1.0. A stacked web only ever
   // stacks the positive parts (`columnPositiveTotal`), so its floor stays 0.
-  const tickMax = stacked ? Math.max(0, ...spokeSum) : maxOf(all, 0);
+  const tickMax = stacked ? Math.max(0, maxOf(spokeSum)) : maxOf(all, 0);
   const tickMin = stacked ? 0 : minOf(all, 0);
-  const rawTicks = niceTicks(Math.min(0, cfg.scale?.min ?? tickMin), cfg.scale?.max ?? tickMax, 4);
+  const rawTicks = niceTicks(
+    Math.min(0, cfg.scale?.min ?? tickMin),
+    cfg.scale?.max ?? tickMax,
+    4,
+    tickStepFloor(cfg.numberFormat),
+  );
   const min = cfg.scale?.min ?? rawTicks[0];
   const max = cfg.scale?.max ?? rawTicks[rawTicks.length - 1];
   // Clamp to the RESOLVED domain, as valueScale does. niceTicks rounds outward
@@ -141,110 +275,27 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // anywhere near it. A web is a picture of a scale; a point outside it is not
   // on the scale.
   const toR = (v: number) => ((Math.min(max, Math.max(min, v)) - min) / (max - min || 1)) * r;
-  const angle = (c: number) => (360 / Math.max(1, n)) * c;
+  return { min, max, ticks, fmt, toR };
+}
 
-  /**
-   * Where a perimeter label lands, at a given size. One source for the box the
-   * crowding check measures and the box the node is drawn with, because two
-   * copies of this arithmetic would drift and the check would then be measuring
-   * a label the chart does not draw.
-   *
-   * The ANCHOR does not move with `size` — it is pinned at `r + fs * 0.6` off
-   * the chart font — so shrinking a label pulls it in around its anchor rather
-   * than sliding it along the ring. That is what makes shrinking safe here: a
-   * label cannot travel to another spoke.
-   */
-  const perimBox = (c: number, size: number) => {
-    const p = polar(cx, cy, r + fs * 0.6, angle(c));
-    const a = angle(c) % 360;
-    const align: "center" | "left" | "right" =
-      a < 10 || a > 350 || Math.abs(a - 180) < 10 ? "center" : a < 180 ? "left" : "right";
-    const w = textWidth(data.categories[c] ?? "", size) + 4;
-    return {
-      x: align === "center" ? p.x - w / 2 : align === "left" ? p.x : p.x - w,
-      y: p.y - (a < 10 || a > 350 ? size * 1.4 : Math.abs(a - 180) < 10 ? 0 : size * 0.7),
-      w,
-      h: size * 1.4,
-      align,
-    };
-  };
-
-  /**
-   * How big each perimeter name may be, given the ones beside it. `null` drops it.
-   *
-   * `perimFs` above bounds every name by the CHORD between two spokes, which is
-   * the room a label has along the ring. It is not the room it has where the
-   * ring runs horizontally: near the top and the bottom two adjacent names sit
-   * almost side by side, and what limits them there is their WIDTH, which the
-   * chord never looked at. A 24-spoke web drew `category-9` over `category-10`
-   * for exactly that reason — the last of the "24 categories" family, after the
-   * pie's outside labels were fixed the same way. Across the frame sweep: 96
-   * overlapping pairs before, none after, and 236 of 288 names still drawn.
-   *
-   * SHRINK, THEN DROP, and nothing moves. The alternative — nudging labels apart
-   * — puts a name beside the wrong spoke, which on a web is not a cosmetic loss:
-   * the whole chart is read by which axis a point sits on. A name that leaves is
-   * a name the reader looks up in the legend; a name that lies is worse than no
-   * name at all.
-   *
-   * ONLY THE TWO ADJACENT SPOKES, and that was tested rather than assumed. An
-   * all-pairs version was written first, on the worry that a wide name near the
-   * top reaches past its neighbour to the one beyond. It changed no answer: a
-   * search over 3,024 combinations — spoke counts 8 to 60, name lengths 1 to 40
-   * characters, eight frames, six fonts — found not one overlap that the
-   * neighbour check missed. Yielding to the neighbour already costs enough size
-   * to clear everything past it. The general check was kept for one commit, cost
-   * a spoke-count cap to bound its quadratic, and justified neither.
-   *
-   * Neighbours are measured at the SAME size, because an even ring shrinks
-   * uniformly where it shrinks at all.
-   */
-  const perimSizes: (number | null)[] = (() => {
-    if (!ringFits || perimFs <= 0) return data.categories.map(() => null);
-    // OVERLAPPING AREA, not overlapping extent on both axes. The first version
-    // asked for more than a point of intersection in x AND in y, which let a
-    // sliver a third of a point wide and eight tall — plainly two names touching
-    // — pass as clear. Four such pairs survived the whole pass. Area is also the
-    // rule the frame gate measures overlaps by, and a layout that fits itself by
-    // a different rule than the one it is checked against will always leave a
-    // residue nobody can explain.
-    const hits = (i: number, j: number, size: number) => {
-      const a = perimBox(i, size);
-      const b = perimBox(j, size);
-      const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-      const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-      return w > 0 && h > 0 && w * h > 1;
-    };
-    return data.categories.map((_, c) => {
-      if (n < 2) return perimFs;
-      const before = (c - 1 + n) % n;
-      const after = (c + 1) % n;
-      let size = perimFs;
-      while (size >= PERIM_FLOOR_FS && (hits(c, before, size) || hits(c, after, size))) size -= 0.5;
-      return size >= PERIM_FLOOR_FS ? size : null;
-    });
-  })();
-
-  // Per-spoke scales: normalise each spoke to its own maximum so spokes in
-  // different KPI units become comparable in shape (numeric ticks dropped).
-  const perSpoke = !!cfg.radar?.perSpoke && !stacked && data.series.length >= 1;
-  const spokeMax = data.categories.map((_, c) => {
-    if (!perSpoke) return max;
-    // Each spoke normalises against its OWN maximum — that is the whole point
-    // of perSpoke (a 0–1 rate beside a count). The floor only guards a
-    // non-positive divisor; clamping at 1 kept any sub-1 spoke off its rim.
-    const m = Math.max(0, ...data.series.map((s) => s.values[c] ?? 0));
-    return m > 0 ? m : 1;
-  });
-  const toRc = (v: number, c: number) => (perSpoke ? (Math.max(0, v) / spokeMax[c]) * r : toR(Math.max(min, v)));
-
+/**
+ * Concentric rings (polygons or circles). Per-spoke mode uses fraction rings with
+ * no numeric labels (each spoke has its own scale); otherwise rings sit at the
+ * value ticks and the 12 o'clock spoke is labelled.
+ */
+function ringNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  web: RadarWeb,
+  scale: RadarScale,
+  perSpoke: boolean,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const { cx, cy, r } = web;
+  const { min, ticks, fmt, toR } = scale;
+  const angle = spokeAngle(cfg.data.categories.length);
   const nodes: SceneNode[] = [];
-  const titleN = titleNode(cfg, style);
-  if (titleN) nodes.push(titleN);
-
-  // Grid: concentric polygons (or circles). Per-spoke mode uses fraction
-  // rings with no numeric labels (each spoke has its own scale); otherwise
-  // rings sit at the value ticks and the 12 o'clock spoke is labelled.
   const gridShape = decor.gridShape ?? "polygon";
   const rings = perSpoke
     ? [0.25, 0.5, 0.75, 1].map((f) => ({ rr: f * r, t: f }))
@@ -267,7 +318,7 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // by a quarter — 7.0 where the rings are 5.6 apart on a 120x90 web. The
   // labels were then fitted to a gap they did not have and drew through each
   // other at 8pt and at 14pt.
-  const ringGap = rings.length > 1 ? Math.min(...rings.slice(1).map((x, i) => x.rr - rings[i].rr)) : r;
+  const ringGap = rings.length > 1 ? minOf(rings.slice(1).map((x, i) => x.rr - rings[i].rr)) : r;
   const tickGap = Math.max(0, ringGap);
   const tickFs = Math.min(fs * 0.85, tickGap / 1.2);
   // The box is `fs * 1.2` for a font of `fs * 0.85` — deliberately taller than
@@ -294,7 +345,7 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     } else {
       nodes.push({
         kind: "polygon",
-        points: data.categories.map((_, c) => polar(cx, cy, rr, angle(c))),
+        points: cfg.data.categories.map((_, c) => polar(cx, cy, rr, angle(c))),
         stroke: style.gridline,
         strokeWidth: 0.75,
         name: `grid-${t}`,
@@ -317,7 +368,24 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       });
     }
   }
+  return nodes;
+}
+
+/**
+ * One spoke per category, each followed by its perimeter name. A name is dropped
+ * when the ring will not fit, and equally when the chord between two spokes cannot
+ * carry a legible label — the same answer, from the same reasoning, for the two
+ * ways the room can run out.
+ */
+function spokeNodes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb, names: boolean, held: number): SceneNode[] {
+  const { data } = cfg;
+  const fs = style.fontSize;
+  const { cx, cy, r } = web;
+  const angle = spokeAngle(data.categories.length);
+  const sizes = perimeterSizes(cfg, style, web);
+  const nodes: SceneNode[] = [];
   data.categories.forEach((cat, c) => {
+    checkNodeBudget(held + nodes.length, nodes);
     const end = polar(cx, cy, r, angle(c));
     nodes.push({
       kind: "line",
@@ -329,95 +397,111 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       strokeWidth: 0.75,
       name: `spoke-${c}`,
     });
-    // Perimeter category label, anchored by which side of the web it sits on.
-    // Dropped when the ring will not fit, and equally when the chord between
-    // two spokes cannot carry a legible label — the same answer, from the same
-    // reasoning, for the two ways the room can run out.
-    if (!ringFits) return;
-    const size = perimSizes[c];
-    if (size == null) return;
-    const b = perimBox(c, size);
+    const size = sizes[c];
+    if (!names || !web.ringFits || size == null) return;
+    nodes.push(
+      perimeterLabelNode(polar(cx, cy, r + fs * 0.6, angle(c)), angle(c) % 360, cat, size, style, `category-${c}`),
+    );
+  });
+  return nodes;
+}
+
+/**
+ * Min–max band: shade the per-spoke envelope of the peer series as an annulus of
+ * per-sector quads; the last series ("us") is drawn on top by the caller.
+ */
+function peerBandNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  web: RadarWeb,
+  min: number,
+  toRc: (v: number, c: number) => number,
+  held: number,
+): SceneNode[] {
+  const { data } = cfg;
+  const n = data.categories.length;
+  const { cx, cy } = web;
+  const angle = spokeAngle(n);
+  const nodes: SceneNode[] = [];
+  const peers = data.series.slice(0, -1);
+  const peerMin: number[] = [];
+  const peerMax: number[] = [];
+  for (let c = 0; c < n; c++) {
+    const vals = peers.map((s) => s.values[c]).filter((v): v is number => v != null);
+    peerMin[c] = vals.length ? Math.max(min, minOf(vals)) : min;
+    peerMax[c] = vals.length ? Math.max(min, maxOf(vals)) : min;
+  }
+  const minPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMin[c], c), angle(c)));
+  const maxPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMax[c], c), angle(c)));
+  for (let c = 0; c < n; c++) {
+    checkNodeBudget(held + nodes.length, nodes);
+    const c2 = (c + 1) % n;
     nodes.push({
-      kind: "text",
-      x: b.x,
-      y: b.y,
-      w: b.w,
-      h: b.h,
-      text: cat,
-      fontSize: size,
-      color: style.text,
-      align: b.align,
-      valign: "middle",
-      name: `category-${c}`,
+      kind: "polygon",
+      points: [minPts[c], minPts[c2], maxPts[c2], maxPts[c]],
+      fill: style.mutedText,
+      fillOpacity: 0.16,
+      name: `band-${c}`,
+    });
+  }
+  nodes.push(
+    { kind: "polygon", points: maxPts, stroke: style.mutedText, strokeWidth: 1, name: "band-max" },
+    { kind: "polygon", points: minPts, stroke: style.mutedText, strokeWidth: 1, name: "band-min" },
+  );
+  return nodes;
+}
+
+/**
+ * Stacked radar: draw each series as an annular band between the cumulative
+ * level below it and its own cumulative level (part-to-whole across spokes).
+ */
+function stackedSeriesNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  web: RadarWeb,
+  toR: (v: number) => number,
+): SceneNode[] {
+  const { data } = cfg;
+  const n = data.categories.length;
+  const { cx, cy } = web;
+  const angle = spokeAngle(n);
+  const nodes: SceneNode[] = [];
+  const cum = data.categories.map(() => 0);
+  data.series.forEach((s, si) => {
+    const innerPts = data.categories.map((_, c) => polar(cx, cy, toR(cum[c]), angle(c)));
+    for (let c = 0; c < n; c++) cum[c] += Math.max(0, s.values[c] ?? 0);
+    const outerPts = data.categories.map((_, c) => polar(cx, cy, toR(cum[c]), angle(c)));
+    const color = seriesColor(style, si, s.color);
+    nodes.push({
+      kind: "polygon",
+      points: [...outerPts, ...innerPts.slice().reverse()],
+      fill: color,
+      fillOpacity: decor.fillOpacity ?? 0.55,
+      stroke: color,
+      strokeWidth: 1.2,
+      name: `series-${si}`,
     });
   });
+  return nodes;
+}
 
-  // Min–max band (declared above with the legend entries it changes): shade the
-  // per-spoke envelope of the peer series as an annulus of per-sector quads,
-  // then draw the last series ("us") prominently on top.
-  if (band) {
-    const peers = data.series.slice(0, -1);
-    const peerMin: number[] = [];
-    const peerMax: number[] = [];
-    for (let c = 0; c < n; c++) {
-      const vals = peers.map((s) => s.values[c]).filter((v): v is number => v != null);
-      peerMin[c] = vals.length ? Math.max(min, Math.min(...vals)) : min;
-      peerMax[c] = vals.length ? Math.max(min, Math.max(...vals)) : min;
-    }
-    const minPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMin[c], c), angle(c)));
-    const maxPts = data.categories.map((_, c) => polar(cx, cy, toRc(peerMax[c], c), angle(c)));
-    for (let c = 0; c < n; c++) {
-      const c2 = (c + 1) % n;
-      nodes.push({
-        kind: "polygon",
-        points: [minPts[c], minPts[c2], maxPts[c2], maxPts[c]],
-        fill: style.mutedText,
-        fillOpacity: 0.16,
-        name: `band-${c}`,
-      });
-    }
-    nodes.push(
-      { kind: "polygon", points: maxPts, stroke: style.mutedText, strokeWidth: 1, name: "band-max" },
-      { kind: "polygon", points: minPts, stroke: style.mutedText, strokeWidth: 1, name: "band-min" },
-    );
-  }
-
-  // Stacked radar: draw each series as an annular band between the cumulative
-  // level below it and its own cumulative level (part-to-whole across spokes).
-  if (stacked) {
-    const cum = data.categories.map(() => 0);
-    data.series.forEach((s, si) => {
-      const innerPts = data.categories.map((_, c) => polar(cx, cy, toR(cum[c]), angle(c)));
-      for (let c = 0; c < n; c++) cum[c] += Math.max(0, s.values[c] ?? 0);
-      const outerPts = data.categories.map((_, c) => polar(cx, cy, toR(cum[c]), angle(c)));
-      const color = seriesColor(style, si, s.color);
-      nodes.push({
-        kind: "polygon",
-        points: [...outerPts, ...innerPts.slice().reverse()],
-        fill: color,
-        fillOpacity: decor.fillOpacity ?? 0.55,
-        stroke: color,
-        strokeWidth: 1.2,
-        name: `series-${si}`,
-      });
-    });
-    if (legendH) drawLegend();
-    return {
-      nodes,
-      anchors: {
-        categoryX: data.categories.map((_, c) => polar(cx, cy, r, angle(c)).x),
-        categoryWidth: data.categories.map(() => r / 2),
-        columnTop: data.categories.map((_, c) => polar(cx, cy, r, angle(c)).y),
-        columnValue: data.categories.map((_, c) => data.series[0]?.values[c] ?? 0),
-        baselineY: cy,
-        plot: { x: cx - r, y: cy - r, w: r * 2, h: r * 2 },
-      },
-    };
-  }
-
-  // Series polygons: translucent fill (SVG), full-opacity outline + markers.
+/** Series polygons: translucent fill (SVG), full-opacity outline + markers. */
+function seriesPolygonNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  web: RadarWeb,
+  min: number,
+  toRc: (v: number, c: number) => number,
+  drawIdx: number[],
+  held: number,
+): SceneNode[] {
+  const { data } = cfg;
+  const { cx, cy } = web;
+  const angle = spokeAngle(data.categories.length);
+  const nodes: SceneNode[] = [];
   const defaultOpacity = data.series.length === 1 ? 0.25 : 0.18;
-  const drawIdx = band ? [data.series.length - 1] : data.series.map((_, i) => i);
   drawIdx.forEach((si) => {
     const s = data.series[si];
     const color = seriesColor(style, si, s.color);
@@ -432,6 +516,7 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       name: `series-${si}`,
     });
     pts.forEach((p, c) => {
+      checkNodeBudget(held + nodes.length, nodes);
       if (s.values[c] == null) return;
       nodes.push({
         kind: "ellipse",
@@ -446,18 +531,75 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       });
     });
   });
+  return nodes;
+}
 
-  // Legend row under the title when there are multiple series. In band mode
-  // it collapses the peers into one "Peer range" swatch plus the "us" series.
-  if (legendH) drawLegend();
+/**
+ * Legend entries: one per series, except in band mode, where the peers collapse
+ * into one "Peer range" swatch plus the "us" series. Needed before the web is
+ * fitted because the wrap walk decides how many rows to reserve.
+ */
+function radarLegendEntries(style: ChartStyle, series: Series[], band: boolean): LegendEntry[] {
+  if (!band)
+    return series.map((s, si) => ({ label: s.name, color: seriesColor(style, si, s.color), name: `legend-${si}` }));
+  const us = series[series.length - 1];
+  return [
+    { label: "Peer range", color: style.mutedText, name: "legend-band" },
+    { label: us.name, color: seriesColor(style, series.length - 1, us.color), name: "legend-us" },
+  ];
+}
 
-  // Hoisted so the stacked-radar early return can reuse it. Routed through the
-  // shared wrapping legend rather than a forked single-row walk, so the chips
-  // wrap inside cfg.width and land on exactly the rows legendRows reserved.
-  function drawLegend() {
-    nodes.push(...legendRow(cfg, style, 0, titleH, { maxX: cfg.width - 4, entries: legendEntries }));
+/**
+ * Radar (spider) chart: categories = spokes (first at 12 o'clock,
+ * clockwise), series = polygons with translucent fills. Gridlines are
+ * straight polygons by default (business style); scale is shared across
+ * all spokes and ticked on the 12 o'clock spoke only.
+ */
+export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+  if (cfg.radar?.bars) return layoutRadialBars(cfg, style, decor);
+  const { data } = cfg;
+  const n = data.categories.length;
+  // Stacked radar: series stack cumulatively along each spoke, so the scale
+  // must reach the per-spoke sums, not the largest single value.
+  const stacked = !!cfg.radar?.stacked && data.series.length >= 2;
+  // Min–max band: shade the per-spoke envelope of the peer series (all but the
+  // last) and draw the last series ("us") on top — the "peer range + us" view.
+  const band = !!decor.radarBand && !stacked && data.series.length >= 2;
+  const web = radarWeb(cfg, style, decor, radarLegendEntries(style, data.series, band));
+  const { cx, cy, r } = web;
+  const scale = radarScale(cfg, r, stacked);
+  const { min, max, toR } = scale;
+
+  // Per-spoke scales: normalise each spoke to its own maximum so spokes in
+  // different KPI units become comparable in shape (numeric ticks dropped).
+  const perSpoke = !!cfg.radar?.perSpoke && !stacked && data.series.length >= 1;
+  const spokeMax = data.categories.map((_, c) => {
+    if (!perSpoke) return max;
+    // Each spoke normalises against its OWN maximum — that is the whole point
+    // of perSpoke (a 0–1 rate beside a count). The floor only guards a
+    // non-positive divisor; clamping at 1 kept any sub-1 spoke off its rim.
+    const m = Math.max(0, maxOf(data.series.map((s) => s.values[c] ?? 0)));
+    return m > 0 ? m : 1;
+  });
+  const toRc = (v: number, c: number) => (perSpoke ? (Math.max(0, v) / spokeMax[c]) * r : toR(Math.max(min, v)));
+
+  const nodes: SceneNode[] = [];
+  const titleN = titleNode(cfg, style);
+  if (titleN) nodes.push(titleN);
+  // Pushed one by one: a spread of a cells-sized array overflows the call stack on a large grid.
+  for (const n of ringNodes(cfg, style, decor, web, scale, perSpoke)) nodes.push(n);
+  for (const n of spokeNodes(cfg, style, web, decor.categoryAxis, nodes.length)) nodes.push(n);
+  if (band) for (const n of peerBandNodes(cfg, style, web, min, toRc, nodes.length)) nodes.push(n);
+  if (stacked) {
+    for (const n of stackedSeriesNodes(cfg, style, decor, web, toR)) nodes.push(n);
+  } else {
+    // In band mode only the last series ("us") is drawn over the band.
+    const drawIdx = band ? [data.series.length - 1] : data.series.map((_, i) => i);
+    for (const n of seriesPolygonNodes(cfg, style, decor, web, min, toRc, drawIdx, nodes.length)) nodes.push(n);
   }
+  pushAll(nodes, radarLegendNodes(cfg, style, web));
 
+  const angle = spokeAngle(n);
   return {
     nodes,
     anchors: {
@@ -469,6 +611,55 @@ export function layoutRadar(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       plot: { x: cx - r, y: cy - r, w: r * 2, h: r * 2 },
     },
   };
+}
+
+/** Concentric value rings of the radial bars, with their tick labels on the 12 o'clock line. */
+function radialRingNodes(
+  style: ChartStyle,
+  web: RadarWeb,
+  ticks: number[],
+  toR: (v: number) => number,
+  fmt: NumberFormat,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const { cx, cy, r } = web;
+  const nodes: SceneNode[] = [];
+  // The tick labels are fitted to the gap between the rings exactly as the radar web's are (see
+  // ringNodes): shrunk to gap / 1.2 and dropped below 5pt, so a large font or a
+  // small frame cannot stack them on top of each other.
+  const ringTicks = ticks.filter((t) => t > 0);
+  const radii = ringTicks.map(toR);
+  const ringGap = radii.length > 1 ? minOf(radii.slice(1).map((x, i) => x - radii[i])) : r;
+  const tickFs = Math.min(fs * 0.85, Math.max(0, ringGap) / 1.2);
+  const tickScale = tickFs / (fs * 0.85);
+  for (const t of ringTicks) {
+    nodes.push({
+      kind: "ellipse",
+      cx,
+      cy,
+      rx: toR(t),
+      ry: toR(t),
+      fill: "none",
+      stroke: style.gridline,
+      strokeWidth: 0.75,
+      name: `grid-${t}`,
+    });
+    if (tickFs < 5) continue;
+    nodes.push({
+      kind: "text",
+      x: cx + 3,
+      y: cy - toR(t) - fs * 0.6 * tickScale,
+      w: fs * 3.4,
+      h: fs * 1.2 * tickScale,
+      text: formatNumber(t, fmt),
+      fontSize: tickFs,
+      color: style.mutedText,
+      align: "left",
+      valign: "middle",
+      name: `tick-${t}`,
+    });
+  }
+  return nodes;
 }
 
 /**
@@ -484,59 +675,23 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   const fs = style.fontSize;
   const multi = data.series.length > 1;
 
-  const titleH = titleHeight(cfg, style);
-  const footH = footnoteH(cfg, style, decor);
-  const legendEntries: LegendEntry[] = data.series.map((s, si) => ({
-    label: s.name,
-    color: seriesColor(style, si, s.color),
-    name: `legend-${si}`,
-  }));
-  const legendRows =
-    decor.seriesLabels && multi
-      ? legendRowCount(
-          legendEntries.map((e) => e.label),
-          fs,
-          0,
-          cfg.width - 4,
-        )
-      : 0;
-  // Zero when the band would not be ON the canvas. `legendH` both reserves the
-  // strip and gates the draw below (`if (legendH) drawLegend()`), so one number
-  // keeps the two in step — and it had no bound: two rows at a 32pt font want
-  // 102 points, so on a 300x60 chart the entries were drawn at y 68 and y 119,
-  // wholly below the foot of the chart. Chrome that cannot be paid for is not
-  // drawn, and the web itself is the chart.
-  const legendH = titleH + legendRows * fs * 1.6 <= cfg.height ? legendRows * fs * 1.6 : 0;
-  // Fitted so the web's CENTRE and RADIUS are both derived from a positive box:
-  // on a frame too short for title + legend + footnote the raw height goes
-  // negative, which put the centre below the bottom of the chart and the
-  // perimeter label ring past it.
-  const box = fitPlot(cfg, { x: 0, y: titleH + legendH, w: cfg.width, h: cfg.height - titleH - legendH - footH });
-  const cx = box.x + box.w / 2;
-  const cy = box.y + box.h / 2;
-  const labelW = Math.max(0, ...data.categories.map((c) => textWidth(c, fs)));
-  // The vertical term already reserves `fs * 1.9` for the perimeter label ring,
-  // so the web fits its frame — unless the 10pt floor overrides it, which on a
-  // small frame is exactly when it does: at 120x90 the fit asks for ~8 and the
-  // floor insists on 10, putting the bottom category label through the frame.
-  // The floor yields to the frame, like the tilemap's tile floor: a small web is
-  // still a web, one drawn past the edge is a label nobody can read. Unreachable
-  // on any chart big enough to want it, so nothing of an ordinary size moves.
-  const rWant = Math.min(box.w / 2 - labelW - fs, box.h / 2 - fs * 1.9);
-  const r = Math.max(1, rWant);
-  // The perimeter label ring is what `rWant` reserves room for on both axes. When
-  // the floor has to override it the reservation is gone, so the ring no longer
-  // has anywhere to be drawn — the bottom label sat 12pt past a 70pt frame. Drop
-  // the ring rather than draw it off the chart: a web this small is a dot, and a
-  // label nobody can read is worse than no label. Unreachable at any size that
-  // wants a radar.
-  const ringFits = rWant >= 1;
+  const web = radarWeb(
+    cfg,
+    style,
+    decor,
+    data.series.map((s, si) => ({
+      label: s.name,
+      color: seriesColor(style, si, s.color),
+      name: `legend-${si}`,
+    })),
+  );
+  const { cx, cy, r } = web;
   const innerR = r * 0.18;
 
   // Scale reaches the per-category stack sums (a single series is its own sum).
   const catSum = data.categories.map((_, c) => columnPositiveTotal(data.series, c));
   // No floor of 1 — see the radar web above: it only clamped data below 1.
-  const rawTicks = niceTicks(0, cfg.scale?.max ?? Math.max(0, ...catSum), 4);
+  const rawTicks = niceTicks(0, cfg.scale?.max ?? Math.max(0, maxOf(catSum)), 4, tickStepFloor(cfg.numberFormat));
   const max = cfg.scale?.max ?? rawTicks[rawTicks.length - 1];
   // Same clamp as the radar web above: a pinned scale.max must not leave rings
   // outside the outer radius.
@@ -553,35 +708,13 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   const titleN = titleNode(cfg, style);
   if (titleN) nodes.push(titleN);
 
-  // Concentric value rings + tick labels on the 12 o'clock line.
-  for (const t of ticks.filter((t) => t > 0)) {
-    nodes.push({
-      kind: "ellipse",
-      cx,
-      cy,
-      rx: toR(t),
-      ry: toR(t),
-      fill: "none",
-      stroke: style.gridline,
-      strokeWidth: 0.75,
-      name: `grid-${t}`,
-    });
-    nodes.push({
-      kind: "text",
-      x: cx + 3,
-      y: cy - toR(t) - fs * 0.6,
-      w: fs * 3.4,
-      h: fs * 1.2,
-      text: formatNumber(t, fmt),
-      fontSize: fs * 0.85,
-      color: style.mutedText,
-      align: "left",
-      valign: "middle",
-      name: `tick-${t}`,
-    });
-  }
+  pushAll(nodes, radialRingNodes(style, web, ticks, toR, fmt));
 
+  // Perimeter names: shrunk then dropped by the same neighbour check the radar
+  // web uses, at the angle each sector's name is actually drawn at.
+  const sizes = perimeterSizes(cfg, style, web, (k) => (c) => (360 / Math.max(1, k)) * (c + 0.5));
   data.categories.forEach((cat, c) => {
+    checkNodeBudget(nodes.length, nodes);
     const a0 = (((angle(c) + pad / 2) % 360) + 360) % 360;
     const aSpan = sector - pad;
     let base = 0;
@@ -591,9 +724,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       const rin = toR(base);
       const rout = toR(base + v);
       base += v;
-      const color = multi
-        ? seriesColor(style, si, s.color)
-        : (s.colors?.[c] ?? style.palette[c % style.palette.length]);
+      const color = multi ? seriesColor(style, si, s.color) : seriesColor(style, c, s.colors?.[c]);
       nodes.push({
         kind: "wedge",
         cx,
@@ -609,31 +740,23 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       });
     });
     // Perimeter category label.
-    if (!ringFits) return;
+    const size = sizes[c];
+    if (!decor.categoryAxis || !web.ringFits || size == null) return;
     const mid = angle(c) + sector / 2;
-    const p = polar(cx, cy, r + fs * 0.6, mid);
-    const am = ((mid % 360) + 360) % 360;
-    const align = am < 10 || am > 350 || Math.abs(am - 180) < 10 ? "center" : am < 180 ? "left" : "right";
-    const w = textWidth(cat, fs) + 4;
-    nodes.push({
-      kind: "text",
-      x: align === "center" ? p.x - w / 2 : align === "left" ? p.x : p.x - w,
-      y: p.y - (am < 10 || am > 350 ? fs * 1.4 : Math.abs(am - 180) < 10 ? 0 : fs * 0.7),
-      w,
-      h: fs * 1.4,
-      text: cat,
-      fontSize: fs,
-      color: style.text,
-      align,
-      valign: "middle",
-      name: `category-${c}`,
-    });
+    nodes.push(
+      perimeterLabelNode(
+        polar(cx, cy, r + fs * 0.6, mid),
+        ((mid % 360) + 360) % 360,
+        cat,
+        size,
+        style,
+        `category-${c}`,
+      ),
+    );
   });
 
   // Series legend (multi-series stacks) — shared wrapping row, same as above.
-  if (legendH) {
-    nodes.push(...legendRow(cfg, style, 0, titleH, { maxX: cfg.width - 4, entries: legendEntries }));
-  }
+  pushAll(nodes, radarLegendNodes(cfg, style, web));
 
   return {
     nodes,

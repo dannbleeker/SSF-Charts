@@ -1,9 +1,11 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { textWidth, type SceneNode } from "../scene";
-import { formatPercent } from "../format";
+import { formatPercent, shareDecimals } from "../format";
 import { noDataFill } from "../color";
 import { MIN_LABEL_FS, firstSeriesValues, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
+import { seriesColor } from "../style";
+import { maxOf } from "../agg";
 
 /**
  * Waffle chart: a 10×10 unit grid where each cell is 1% — the honest
@@ -62,13 +64,13 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     pct:
       raw[c] === null || raw[c]! < 0
         ? ""
-        : formatPercent(values[c] / denom, quotas[c] > 0 && quotas[c] < 1 ? 1 : 0, false, cfg.numberFormat?.locale),
-    color: data.series[0]?.colors?.[c] ?? style.palette[c % style.palette.length],
+        : formatPercent(values[c] / denom, shareDecimals(values[c] / denom, 0, 0.01), false, cfg.numberFormat?.locale),
+    color: seriesColor(style, c, data.series[0]?.colors?.[c]),
   }));
   const legendW =
     decor.seriesLabels === false
       ? 0
-      : Math.max(...legendEntries.map((e) => textWidth(`${e.name}  ${e.pct}`.trimEnd(), fs))) + fs * 2.2;
+      : maxOf(legendEntries.map((e) => textWidth(`${e.name}  ${e.pct}`.trimEnd(), fs))) + fs * 2.2;
 
   const footH = footnoteH(cfg, style, decor);
   const availH = cfg.height - titleH - footH - 8;

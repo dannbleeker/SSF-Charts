@@ -136,17 +136,18 @@ describe("r1-27 — a slide-size change made while the pane is open", () => {
     expect(Date.now() - at, "waited past the slide-size budget").toBeLessThan(1_000);
   });
 
-  it("does not re-export the slide for a measurement it already holds", async () => {
-    // Falling through to rung 2 on every call would charge a whole-file round
-    // trip per insert. With rung 1 unavailable the exported reading stands.
+  it("re-exports the slide once per call when rung 1 cannot answer, so a resize is seen", async () => {
+    // Below PowerPointApi 1.10 there is no cheap rung to re-ask, and an export-read size that
+    // stood for the session put every chart past the edge of a deck changed to 4:3 (or back).
+    // One export per call, on the insert path only; the old size stands if it fails.
     installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
     hostSlideSize.cx = 9144000;
     expect((await slideSize()).source).toBe("exportedSlide");
     hostSlideSize.cx = 12192000;
-    const before = trips.syncs;
+    const before = trips.slideExports;
     const again = await slideSize();
-    expect(again.width, "re-exported the slide instead of keeping what it held").toBe(720);
-    expect(trips.syncs - before, "synced although rung 1 cannot answer on this host").toBe(0);
+    expect(again.width, "kept the size read before the deck was resized").toBe(960);
+    expect(trips.slideExports - before, "more than one export for one call").toBe(1);
   });
 
   it("upgrades an exported reading as soon as the direct read can answer", async () => {
@@ -547,7 +548,7 @@ describe("r2-21 — a chart the user groups with their own shape", () => {
     faults.refuseGroupRead = false;
   });
 
-  it("control: a deck of untouched charts is still complete, and costs no extra sync", async () => {
+  it("control: a deck of untouched charts is still complete, and costs one sync more than it did: the text of the tags", async () => {
     const slides = await threeCharts();
     realisticListing(slides);
     const before = trips.syncs;
@@ -556,9 +557,11 @@ describe("r2-21 — a chart the user groups with their own shape", () => {
     expect(titlesOf(scan)).toEqual(["A", "B", "C"]);
     expect(scan.nested).toEqual([]);
     expect(scanIsComplete(scan)).toBe(true);
-    // slide count, the page's slide read, the page's tag read — our own chart
-    // groups are tagged, so none of them is opened.
-    expect(spent, "opened groups of our own").toBe(3);
+    // slide count, the page's slide read, the page's tag KEYS, the page's tag VALUES (only the shapes that carry a
+    // config are asked for theirs: `test/deck-scan-reads-tag-keys-before-values.test.ts`) — our own chart groups
+    // are tagged, so none of them is opened. It was 3 with the keys and the text read in one sync, which
+    // transferred the text of every shape of the page before the budget could say no.
+    expect(spent, "opened groups of our own").toBe(4);
   });
 
   it("does not report a scan complete when a chart sits inside the user's group", async () => {
@@ -643,9 +646,9 @@ describe("r2-21 — a chart the user groups with their own shape", () => {
       shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 }),
     ]);
     realisticListing(slides);
-    // The slide count is the scan's first sync, the page's slide read and tag
-    // read are the next two, and the fourth is the one that opens the group.
-    faults.failSyncOn = trips.syncs + 4;
+    // The slide count is the scan's first sync, the page's slide read, tag keys
+    // and tag values are the next three, and the fifth is the one that opens the group.
+    faults.failSyncOn = trips.syncs + 5;
     const scan = await listChartsInDeck();
     expect(titlesOf(scan), "what the page had already found was thrown away").toEqual(["A", "B", "C"]);
     expect(scan.tagsUnread, "a group nobody could open was counted as having nothing in it").toBeGreaterThan(0);
@@ -771,25 +774,15 @@ describe("r2-19 — a same-slide duplicate of an ungrouped chart", () => {
     expect(said!.data!.alsoNamedBy).toBe(anchor.id);
   });
 
-  it("still edits the ORIGINAL in place while a copy exists", async () => {
-    // The owner is the older anchor. Dropping the list from BOTH would turn the
-    // one safe edit into a stranding redraw.
+  it("redraws the ORIGINAL while a copy holds its draw nonce: old parts stay as strays, the copy is untouched", async () => {
+    // The copy carries the original's nonce, which proves nothing (`owner-nonce-duplicate.test.ts`), so
+    // the original's parts are not proven its own: it is redrawn (fresh nonce) and nothing is deleted.
     const { slide, config, original, anchor } = await looseChart();
     const copies = duplicate(slide, original, 400);
     const copyLooks = copies.map((x) => look(x.copy));
-    const heard = listen();
-    let result: Awaited<ReturnType<typeof updateChartInSlide>>;
-    try {
-      result = await selectAndEdit(anchor, config, smallEdit);
-    } finally {
-      heard.stop();
-    }
-    expect(result?.shapeId, "the original was redrawn instead of updated in place").toBe(anchor.id);
-    expect(
-      heard.lines.some((l) => l.message === "updated only the shapes that changed"),
-      "the original did not take the in-place route",
-    ).toBe(true);
-    expect(original.some((s) => s.deleted)).toBe(false);
+    const result = await selectAndEdit(anchor, config, smallEdit);
+    expect(result?.shapeId, "the original was updated in place on an unproven nonce").not.toBe(anchor.id);
+    expect(original.filter((s) => !s.deleted).length, "old parts left as strays").toBe(original.length - 1);
     expect(
       copies.map((x) => look(x.copy)),
       "editing the original touched the copy",

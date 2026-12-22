@@ -46,11 +46,11 @@ export const NOT_COMPLETE_NAME = "PowerChart:not-complete";
 
 /**
  * Minimum content-vs-expected ratio for a slide to count as a real, if
- * incomplete, chart rather than wreckage. Mirrors `PARTIAL_RENDER_THRESHOLD`
- * in the renderer: at 85%, one dropped 40-shape batch out of a typical
- * ~40-shape chart is still a chart worth keeping and grouping.
+ * incomplete, chart rather than wreckage. Nothing in the renderer
+ * shares this number; it is this module's own. At 85%, losing a few shapes of a
+ * typical ~40-shape chart still leaves a chart worth keeping and grouping.
  */
-export const PARTIAL_CONTENT_THRESHOLD = 0.85;
+const PARTIAL_CONTENT_THRESHOLD = 0.85;
 
 /**
  * One slide in the run's added range, as read back AFTER the run — top-level
@@ -79,6 +79,11 @@ export interface SlideSnapshot {
    * duplicated to reuse.
    */
   run?: string | null;
+  /**
+   * The slide's own id when the readback could read it. A repair step that writes by INDEX proves the slide at that index
+   * still has this id before it writes (`slide-proof.ts`); absent, it proves the slot tag, the run and the shape count only.
+   */
+  slideId?: string;
   /** Top-level shapes on the slide, INCLUDING any banner. */
   shapes: number;
   /**
@@ -300,6 +305,71 @@ export interface ReconcileOptions {
   run?: string;
 }
 
+/** Why a slide was not paired to one of this run's items. */
+export type ClaimRefusal = "no-slot-tag" | "unknown-slot" | "another-run" | "another-title";
+
+/**
+ * Which of this run's items a slide belongs to, or why it belongs to none.
+ *
+ * ONE rule, shared by `planReconcile` and `refusedClaims`, so the trace that
+ * explains a refusal can never disagree with the plan that made it.
+ */
+function claimFor(
+  s: SlideSnapshot,
+  known: Map<number, ExpectedItem>,
+  opts: ReconcileOptions,
+): { item: ExpectedItem } | { refused: ClaimRefusal } {
+  if (s.slot === null) return { refused: "no-slot-tag" };
+  // A slot tag naming an item the run never had is not identification — it
+  // is a stale slide from an EARLIER run sitting in the same range. Treat it
+  // as unclaimed so it can never be deleted as somebody's twin.
+  const item = known.get(s.slot);
+  if (!item) return { refused: "unknown-slot" };
+  // The run token, when the caller supplied one: slot+title names an ITEM, not
+  // an occurrence of it, so across two runs of the same deck every slide has a
+  // perfect twin. Without this check the pass deletes one of them. A slide
+  // whose token we cannot match is not ours to touch.
+  if (opts.run !== undefined && (s.run ?? null) !== opts.run) return { refused: "another-run" };
+  // The slot INDEX is not unique across runs: each results page is inserted by
+  // its own `insertDemoDeck` call and therefore lands with slot 0 — the same
+  // slot the title slide carries. Matching on the index alone would pair a
+  // Results slide with the Title item and, since Results holds more shapes,
+  // delete the title slide as its "duplicate". The title on the tag is what
+  // disambiguates them.
+  if (s.title !== null && s.title !== item.title) return { refused: "another-title" };
+  return { item };
+}
+
+/**
+ * The slides that carry a slot tag and were still not claimed, and why.
+ *
+ * WHY THIS EXISTS: a failure the archive could not explain. On 2026-12-15 (the
+ * eighth attempt of that morning, build `9b097ff`) `two slides claiming one
+ * slot` read four slides back, all four showing their slot tag
+ * (`read 4, withSlotTag 4`, the same line as every pass), and then queued NO
+ * duplicates. `planReconcile` is pure, so one of two things happened and
+ * nothing recorded which: the tags were refused here (another run, another
+ * title, an unknown slot), or they were claimed and every twin was kept as
+ * evidence (see `keptTwins`). This names the first. Both callers pass a range
+ * of slides their own run has just added, so a slide here is always an
+ * anomaly, and a healthy pass returns nothing.
+ */
+export function refusedClaims(
+  snapshots: SlideSnapshot[],
+  expected: ExpectedItem[],
+  opts: ReconcileOptions = {},
+): { index: number; slot: number; reason: ClaimRefusal; run: string | null; title: string | null }[] {
+  const known = new Map(expected.map((e) => [e.slot, e]));
+  const out: { index: number; slot: number; reason: ClaimRefusal; run: string | null; title: string | null }[] = [];
+  for (const s of snapshots) {
+    if (s.slot === null) continue;
+    const verdict = claimFor(s, known, opts);
+    if ("refused" in verdict)
+      out.push({ index: s.index, slot: s.slot, reason: verdict.refused, run: s.run ?? null, title: s.title });
+  }
+  return out;
+}
+
 /**
  * Shapes that are actually the item's: the group's children when it landed
  * grouped, otherwise the top-level count less the banner.
@@ -359,189 +429,232 @@ function pickKeeper(group: SlideSnapshot[]): SlideSnapshot {
 }
 
 /**
- * Decide what to repair. Pure: same inputs, same plan, no host involved.
+ * Why a twin of the keeper was kept rather than deleted.
  *
- * The rules, in the order they are applied per item:
- *
- * 1. No slide claims the item → `lost`. Nothing to repair; the run has to say
- *    so honestly rather than inventing a status from a stale readback.
- * 2. Several slides claim it → keep the fullest (see `pickKeeper`) and delete
- *    the others, but ONLY when the keeper is complete AND the twin holds no
- *    more than the keeper does. A twin with content the keeper lacks is
- *    reported, never deleted: two half-charts are a puzzle for a human, and
- *    the wrong delete is unrecoverable.
- * 3. The keeper wears a banner but holds everything it should → the banner is
- *    a lie the timeout told; remove it. (An item that was deliberately skipped
- *    keeps its banner: there, the banner is the truth.)
- * 4. The keeper is a chart with at least `PARTIAL_CONTENT_THRESHOLD` of its
- *    shapes but no config tag → group + tag it, which is what makes it
- *    re-editable. This is the repair for "4 charts landed ungrouped".
- * 5. Slides in range that claim no item are reported as orphans, and deleted
- *    only if they are empty and `dropOrphanBlanks` says so.
+ * Only the first two are reached today: `pickKeeper` ranks an uncounted group
+ * and the fullest copy first, so the twin is never larger or uncounted when the
+ * keeper is not. The last two keep `twinVerdict` the plan's rule word for word.
  */
-export function planReconcile(
+export type TwinKept = "keeper-unmeasured" | "keeper-incomplete" | "twin-unmeasured" | "twin-larger";
+
+/**
+ * Whether a twin may be deleted, or why it is kept as evidence.
+ *
+ * ONE rule, shared by `planReconcile` and `keptTwins`, so the trace that
+ * explains a kept twin can never disagree with the plan that kept it. `null`
+ * means delete it.
+ */
+function twinVerdict(keeper: SlideSnapshot, other: SlideSnapshot, item: ExpectedItem): TwinKept | null {
+  const kept = contentShapes(keeper);
+  if (kept === UNKNOWN_CONTENT) return "keeper-unmeasured";
+  if (kept < item.shapes) return "keeper-incomplete";
+  const theirs = contentShapes(other);
+  if (theirs === UNKNOWN_CONTENT) return "twin-unmeasured";
+  if (theirs > kept) return "twin-larger";
+  return null;
+}
+
+/**
+ * Every slide paired to the item it claims, in deck order, and the ones that
+ * claim none. ONE pairing, shared by `planReconcile` and `keptTwins`, so the
+ * trace that explains a kept twin is reading the groups the plan judged.
+ */
+function pairSlides(
   snapshots: SlideSnapshot[],
   expected: ExpectedItem[],
-  opts: ReconcileOptions = {},
-): ReconcilePlan {
-  const actions: ReconcileAction[] = [];
-  const verdicts: SlotVerdict[] = [];
-  const orphans: OrphanSlide[] = [];
-  /** Charts whose tag state the readback could not establish either way. */
-  let undetermined = 0;
-
+  opts: ReconcileOptions,
+): { bySlot: Map<number, SlideSnapshot[]>; unclaimed: SlideSnapshot[] } {
+  const known = new Map(expected.map((e) => [e.slot, e]));
   const bySlot = new Map<number, SlideSnapshot[]>();
   const unclaimed: SlideSnapshot[] = [];
-  const known = new Map(expected.map((e) => [e.slot, e]));
   for (const s of snapshots) {
-    // A slot tag naming an item the run never had is not identification — it
-    // is a stale slide from an EARLIER run sitting in the same range. Treat it
-    // as unclaimed so it can never be deleted as somebody's twin.
-    const claim = s.slot === null ? undefined : known.get(s.slot);
-    // The slot INDEX is not unique across runs: each results page is inserted
-    // by its own `insertDemoDeck` call and therefore lands with slot 0 — the
-    // same slot the title slide carries. Matching on the index alone would
-    // pair a Results slide with the Title item and, since Results holds more
-    // shapes, delete the title slide as its "duplicate". The title on the tag
-    // is what disambiguates them.
-    // And the run token, when the caller supplied one: slot+title names an
-    // ITEM, not an occurrence of it, so across two runs of the same deck every
-    // slide has a perfect twin. Without this check the pass deletes one of
-    // them. A slide whose token we cannot match is not ours to touch.
-    const sameRun = opts.run === undefined || (s.run ?? null) === opts.run;
-    if (!claim || !sameRun || (s.title !== null && s.title !== claim.title)) {
+    const verdict = claimFor(s, known, opts);
+    if ("refused" in verdict) {
       unclaimed.push(s);
       continue;
     }
-    const group = bySlot.get(claim.slot);
+    const group = bySlot.get(verdict.item.slot);
     if (group) group.push(s);
-    else bySlot.set(claim.slot, [s]);
+    else bySlot.set(verdict.item.slot, [s]);
   }
+  return { bySlot, unclaimed };
+}
 
+/**
+ * The twins the plan kept as evidence instead of deleting, and why.
+ *
+ * The other half of `refusedClaims`. When `two slides claiming one slot` reads
+ * every slide back with its slot tag and queues no duplicates, either the
+ * claims were refused (that function) or they were claimed and the plan's
+ * evidence rule kept every twin: a keeper whose group children pass C did not
+ * count is `UNKNOWN_CONTENT`, and no twin can be proven redundant against it.
+ * The generated probe slide is ONE group, so that scenario's every delete rests
+ * on pass C. A kept twin was silent until this; the plan carried only a count.
+ */
+export function keptTwins(
+  snapshots: SlideSnapshot[],
+  expected: ExpectedItem[],
+  opts: ReconcileOptions = {},
+): {
+  slot: number;
+  expected: number;
+  keeper: { index: number; shapes: number; grouped: boolean; groupChildren: number | null };
+  twin: { index: number; shapes: number; grouped: boolean; groupChildren: number | null };
+  reason: TwinKept;
+}[] {
+  const { bySlot } = pairSlides(snapshots, expected, opts);
+  const facts = (s: SlideSnapshot) => ({
+    index: s.index,
+    shapes: s.shapes,
+    grouped: s.grouped === true,
+    groupChildren: s.groupChildren ?? null,
+  });
+  const out: ReturnType<typeof keptTwins> = [];
   for (const item of expected) {
     const group = bySlot.get(item.slot) ?? [];
-    if (group.length === 0) {
-      verdicts.push({
-        slot: item.slot,
-        title: item.title,
-        status: "lost",
-        shapes: 0,
-        // A lost item was measured in the only sense that matters: the deck was
-        // read and no slide claimed this slot. Nothing was assumed.
-        measured: true,
-        expected: item.shapes,
-        index: null,
-        tagged: false,
-        duplicates: 0,
-      });
-      continue;
-    }
-
+    if (group.length < 2) continue;
     const keeper = pickKeeper(group);
-    const kept = contentShapes(keeper);
-    // A grouped slide whose children we could not count. It needs no repair
-    // (it is already grouped, which is the repair) and authorises none: with
-    // no number to compare against, no twin can be PROVEN redundant.
-    const unmeasured = kept === UNKNOWN_CONTENT;
-    const complete = unmeasured || kept >= item.shapes;
-    let duplicates = 0;
     for (const other of group) {
       if (other === keeper) continue;
-      duplicates++;
-      if (!unmeasured && complete && contentShapes(other) <= kept && contentShapes(other) !== UNKNOWN_CONTENT) {
-        actions.push({
-          kind: "delete",
-          index: other.index,
-          slot: item.slot,
-          reason: `duplicate of slide ${keeper.index + 1} (${item.title})`,
-        });
-      }
-      // else: kept as evidence — reported through `duplicates`, never deleted.
+      const reason = twinVerdict(keeper, other, item);
+      if (reason)
+        out.push({ slot: item.slot, expected: item.shapes, keeper: facts(keeper), twin: facts(other), reason });
     }
+  }
+  return out;
+}
 
-    let tagged = keeper.tagged;
-    // What a report should print for an unmeasurable slide: the intent, since
-    // the group proves the render reached the end.
-    const shown = unmeasured ? item.shapes : kept;
-    if (item.skipped) {
-      verdicts.push({
-        slot: item.slot,
-        title: item.title,
-        status: "skipped",
-        shapes: shown,
-        expected: item.shapes,
-        measured: !unmeasured,
-        index: keeper.index,
-        tagged,
-        duplicates,
-      });
-      continue;
-    }
+/** The verdict on one expected item, and whether its tag state was left undetermined. */
+interface ItemJudgement {
+  verdict: SlotVerdict;
+  /** A chart whose readback could not establish its tag either way. */
+  undetermined: boolean;
+}
 
-    if (keeper.stamped && complete) {
+/** An item no slide claims: `lost`, with nothing to repair. */
+function lostVerdict(item: ExpectedItem): SlotVerdict {
+  return {
+    slot: item.slot,
+    title: item.title,
+    status: "lost",
+    shapes: 0,
+    // A lost item was measured in the only sense that matters: the deck was
+    // read and no slide claimed this slot. Nothing was assumed.
+    measured: true,
+    expected: item.shapes,
+    index: null,
+    tagged: false,
+    duplicates: 0,
+  };
+}
+
+/**
+ * What became of one item, given the slides that claim it — and, pushed onto
+ * `actions` in the order the plan reads them, every repair its slides need.
+ */
+function judgeItem(item: ExpectedItem, group: SlideSnapshot[], actions: ReconcileAction[]): ItemJudgement {
+  if (group.length === 0) return { verdict: lostVerdict(item), undetermined: false };
+
+  const keeper = pickKeeper(group);
+  const kept = contentShapes(keeper);
+  // A grouped slide whose children we could not count. It needs no repair
+  // (it is already grouped, which is the repair) and authorises none: with
+  // no number to compare against, no twin can be PROVEN redundant.
+  const unmeasured = kept === UNKNOWN_CONTENT;
+  const complete = unmeasured || kept >= item.shapes;
+  let duplicates = 0;
+  for (const other of group) {
+    if (other === keeper) continue;
+    duplicates++;
+    if (twinVerdict(keeper, other, item) === null) {
       actions.push({
-        kind: "unstamp",
-        index: keeper.index,
+        kind: "delete",
+        index: other.index,
         slot: item.slot,
-        // `shown`, not `kept`: an unmeasured slide's `kept` is the -1 "cannot
-        // tell" sentinel, and this reason is read by a human.
-        reason: `${shown} of ${item.shapes} shapes present — the banner is stale`,
+        reason: `duplicate of slide ${keeper.index + 1} (${item.title})`,
       });
     }
+    // else: kept as evidence — reported through `duplicates`, never deleted,
+    // and named with its reason by `keptTwins`.
+  }
 
-    const worthGrouping = unmeasured || (item.shapes > 0 && kept >= Math.ceil(item.shapes * PARTIAL_CONTENT_THRESHOLD));
-    // Grouped and tagged are two different facts, and conflating them left a
-    // whole class of chart permanently un-re-editable. A degraded picture is
-    // ONE shape named `PowerChart`, so `grouped` is true and this rule used to
-    // skip it — even though the same pass had just recorded `tagged: false`.
-    // A real 38-item run ended with 19 charts in exactly that state: the run
-    // reported them, and the repair could not touch a single one.
-    //
-    // So split the repair. Loose shapes need grouping AND tagging; something
-    // already whole needs only the tag.
-    // Never repair on evidence we do not have. `tagRead === false` means the
-    // readback could not see this slide's shapes and so learned nothing about
-    // its tags — acting on that rewrites charts that were already correct. A
-    // real run did exactly that to fourteen of them.
-    // The run's own knowledge first: a write it watched fail needs no second
-    // opinion. Only where the run believes it succeeded does an unreadable
-    // slide mean "do not touch" — see `ExpectedItem.wroteTag`.
-    const tagKnown = keeper.tagRead !== false || item.wroteTag === false;
-    if (item.chart && worthGrouping && !keeper.tagged && tagKnown) {
-      actions.push(
-        keeper.grouped
-          ? {
-              kind: "retag",
-              index: keeper.index,
-              slot: item.slot,
-              reason: "chart is one object but carries no config tag",
-            }
-          : {
-              kind: "regroup",
-              index: keeper.index,
-              slot: item.slot,
-              reason: `chart is loose and untagged (${kept} shapes)`,
-            },
-      );
-      tagged = true;
-    }
+  let tagged = keeper.tagged;
+  // What a report should print for an unmeasurable slide: the intent, since
+  // the group proves the render reached the end.
+  const shown = unmeasured ? item.shapes : kept;
+  const verdictWith = (status: SlotVerdict["status"]): SlotVerdict => ({
+    slot: item.slot,
+    title: item.title,
+    status,
+    shapes: shown,
+    expected: item.shapes,
+    measured: !unmeasured,
+    index: keeper.index,
+    tagged,
+    duplicates,
+  });
+  if (item.skipped) return { verdict: verdictWith("skipped"), undetermined: false };
 
-    if (item.chart && !keeper.tagged && !tagKnown) undetermined++;
-    const status: SlotVerdict["status"] =
-      kept === 0 ? "empty" : complete ? "rendered" : worthGrouping ? "partial" : "wreckage";
-    verdicts.push({
-      slot: item.slot,
-      title: item.title,
-      status,
-      shapes: shown,
-      expected: item.shapes,
-      measured: !unmeasured,
+  if (keeper.stamped && complete) {
+    actions.push({
+      kind: "unstamp",
       index: keeper.index,
-      tagged,
-      duplicates,
+      slot: item.slot,
+      // `shown`, not `kept`: an unmeasured slide's `kept` is the -1 "cannot
+      // tell" sentinel, and this reason is read by a human.
+      reason: `${shown} of ${item.shapes} shapes present — the banner is stale`,
     });
   }
 
+  const worthGrouping = unmeasured || (item.shapes > 0 && kept >= Math.ceil(item.shapes * PARTIAL_CONTENT_THRESHOLD));
+  // Grouped and tagged are two different facts, and conflating them left a
+  // whole class of chart permanently un-re-editable. A degraded picture is
+  // ONE shape named `PowerChart`, so `grouped` is true and this rule used to
+  // skip it — even though the same pass had just recorded `tagged: false`.
+  // A real 38-item run ended with 19 charts in exactly that state: the run
+  // reported them, and the repair could not touch a single one.
+  //
+  // So split the repair. Loose shapes need grouping AND tagging; something
+  // already whole needs only the tag.
+  // Never repair on evidence we do not have. `tagRead === false` means the
+  // readback could not see this slide's shapes and so learned nothing about
+  // its tags — acting on that rewrites charts that were already correct. A
+  // real run did exactly that to fourteen of them.
+  // The run's own knowledge first: a write it watched fail needs no second
+  // opinion. Only where the run believes it succeeded does an unreadable
+  // slide mean "do not touch" — see `ExpectedItem.wroteTag`.
+  const tagKnown = keeper.tagRead !== false || item.wroteTag === false;
+  if (item.chart && worthGrouping && !keeper.tagged && tagKnown) {
+    actions.push(
+      keeper.grouped
+        ? {
+            kind: "retag",
+            index: keeper.index,
+            slot: item.slot,
+            reason: "chart is one object but carries no config tag",
+          }
+        : {
+            kind: "regroup",
+            index: keeper.index,
+            slot: item.slot,
+            reason: `chart is loose and untagged (${kept} shapes)`,
+          },
+    );
+    tagged = true;
+  }
+
+  const undetermined = item.chart && !keeper.tagged && !tagKnown;
+  const status: SlotVerdict["status"] =
+    kept === 0 ? "empty" : complete ? "rendered" : worthGrouping ? "partial" : "wreckage";
+  return { verdict: verdictWith(status), undetermined };
+}
+
+/**
+ * The slides in range that claim no item, reported as orphans — and, for an
+ * empty one that is provably ours, a delete pushed onto `actions`.
+ */
+function reportOrphans(unclaimed: SlideSnapshot[], opts: ReconcileOptions, actions: ReconcileAction[]): OrphanSlide[] {
+  const orphans: OrphanSlide[] = [];
   for (const s of unclaimed) {
     const content = contentShapes(s);
     const blank = content === 0;
@@ -569,39 +682,91 @@ export function planReconcile(
       });
     }
   }
+  return orphans;
+}
 
-  // Descending, so each delete's index is still valid when it runs — the
-  // applier relies on this ordering and a test pins it.
+/**
+ * Deletes last and in descending index, so each one's index is still valid when
+ * it runs — the applier relies on this ordering and a test pins it. Every other
+ * action keeps its deck order.
+ */
+function orderActions(actions: ReconcileAction[]): void {
   actions.sort((a, b) => {
     if (a.kind === "delete" && b.kind === "delete") return b.index - a.index;
     if (a.kind === "delete") return 1;
     if (b.kind === "delete") return -1;
     return a.index - b.index;
   });
+}
 
+/** The plan's headline counts, read off the verdicts and actions it holds. */
+function summarize(
+  expected: ExpectedItem[],
+  verdicts: SlotVerdict[],
+  actions: ReconcileAction[],
+  orphans: OrphanSlide[],
+  undetermined: number,
+): ReconcilePlan["summary"] {
   const count = (s: SlotVerdict["status"]): number => verdicts.filter((v) => v.status === s).length;
   return {
-    actions,
-    verdicts,
-    orphans,
-    summary: {
-      items: expected.length,
-      rendered: count("rendered"),
-      partial: count("partial"),
-      lost: count("lost"),
-      skipped: count("skipped"),
-      wreckage: count("wreckage"),
-      empty: count("empty"),
-      duplicates: actions.filter((a) => a.kind === "delete" && a.slot !== null).length,
-      falseStamps: actions.filter((a) => a.kind === "unstamp").length,
-      untagged: actions.filter((a) => a.kind === "regroup" || a.kind === "retag").length,
-      orphans: orphans.length,
-      undetermined,
-      // Counted off the verdicts rather than tracked in the loop, so it cannot
-      // drift from the `measured` flag a reader is looking at.
-      assumed: verdicts.filter((v) => v.status === "rendered" && !v.measured).length,
-    },
+    items: expected.length,
+    rendered: count("rendered"),
+    partial: count("partial"),
+    lost: count("lost"),
+    skipped: count("skipped"),
+    wreckage: count("wreckage"),
+    empty: count("empty"),
+    duplicates: actions.filter((a) => a.kind === "delete" && a.slot !== null).length,
+    falseStamps: actions.filter((a) => a.kind === "unstamp").length,
+    untagged: actions.filter((a) => a.kind === "regroup" || a.kind === "retag").length,
+    orphans: orphans.length,
+    undetermined,
+    // Counted off the verdicts rather than tracked in the loop, so it cannot
+    // drift from the `measured` flag a reader is looking at.
+    assumed: verdicts.filter((v) => v.status === "rendered" && !v.measured).length,
   };
+}
+
+/**
+ * Decide what to repair. Pure: same inputs, same plan, no host involved.
+ *
+ * The rules, in the order they are applied per item:
+ *
+ * 1. No slide claims the item → `lost`. Nothing to repair; the run has to say
+ *    so honestly rather than inventing a status from a stale readback.
+ * 2. Several slides claim it → keep the fullest (see `pickKeeper`) and delete
+ *    the others, but ONLY when the keeper is complete AND the twin holds no
+ *    more than the keeper does. A twin with content the keeper lacks is
+ *    reported, never deleted: two half-charts are a puzzle for a human, and
+ *    the wrong delete is unrecoverable.
+ * 3. The keeper wears a banner but holds everything it should → the banner is
+ *    a lie the timeout told; remove it. (An item that was deliberately skipped
+ *    keeps its banner: there, the banner is the truth.)
+ * 4. The keeper is a chart with at least `PARTIAL_CONTENT_THRESHOLD` of its
+ *    shapes but no config tag → group + tag it, which is what makes it
+ *    re-editable. This is the repair for "4 charts landed ungrouped".
+ * 5. Slides in range that claim no item are reported as orphans, and deleted
+ *    only if they are empty and `dropOrphanBlanks` says so.
+ */
+export function planReconcile(
+  snapshots: SlideSnapshot[],
+  expected: ExpectedItem[],
+  opts: ReconcileOptions = {},
+): ReconcilePlan {
+  const actions: ReconcileAction[] = [];
+  const verdicts: SlotVerdict[] = [];
+  /** Charts whose tag state the readback could not establish either way. */
+  let undetermined = 0;
+
+  const { bySlot, unclaimed } = pairSlides(snapshots, expected, opts);
+  for (const item of expected) {
+    const judged = judgeItem(item, bySlot.get(item.slot) ?? [], actions);
+    verdicts.push(judged.verdict);
+    if (judged.undetermined) undetermined++;
+  }
+  const orphans = reportOrphans(unclaimed, opts, actions);
+  orderActions(actions);
+  return { actions, verdicts, orphans, summary: summarize(expected, verdicts, actions, orphans, undetermined) };
 }
 
 /**

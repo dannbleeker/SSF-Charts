@@ -1,0 +1,392 @@
+import type { ChartKind } from "../core/types";
+import { sheetToData } from "./datasheet";
+import { state, type AppState } from "./pane-state";
+
+/**
+ * Config fields that are an INDEX into the datasheet's categories or series, kept
+ * pointing at the same column or row when the grid inserts or deletes one.
+ *
+ * `seriesColors` / `seriesMeta` have always followed a row or column edit (see
+ * `sheet-history.ts`). The fields below are positional in exactly the same way
+ * and did not: a CAGR arrow set from category 2 to 5 stayed on index 2 and 5
+ * after a column was added in front, so it now measured a different pair of
+ * years under the same label, and a waterfall spacer, an "of which" group, an
+ * exploded pie slice and a callout slid one place off the thing they marked.
+ * Nothing flagged it; the chart just drew something else.
+ *
+ * An index that pointed AT a removed column or row cannot follow it, so what it
+ * carried goes: an arrow loses an end and is dropped, a callout is dropped, a
+ * spacer is dropped, a band and a detail group keep what is left of them.
+ */
+
+/** `point`: for an insert, whether the column it brings back carries a scatter point (the inverse of a removal does). */
+type Edit = { insert: boolean; at: number; point?: boolean };
+
+/** Where index `i` lands after the edit, or null when it pointed at the removed one. Non-integers are not ours to move. */
+function move(i: number, e: Edit): number | null {
+  if (!Number.isInteger(i)) return i;
+  if (e.insert) return i >= e.at ? i + 1 : i;
+  return i === e.at ? null : i > e.at ? i - 1 : i;
+}
+
+/** A list of indices: moved, with those that pointed at a removed one dropped. */
+function moveList(list: unknown, e: Edit): number[] | undefined {
+  if (!Array.isArray(list)) return undefined;
+  const out: number[] = [];
+  for (const v of list) {
+    const m = typeof v === "number" ? move(v, e) : v;
+    if (m !== null) out.push(m as number);
+  }
+  return out;
+}
+
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** A range [from, to] over the axis: an end on a removed index slides inward, and the range is gone when nothing is left of it. */
+function moveRange(from: number, to: number, e: Edit): [number, number] | null {
+  const f = move(from, e) ?? from;
+  const t = move(to, e) ?? to - 1;
+  return f > t ? null : [f, t];
+}
+
+function shiftArrow(d: AppState["decorations"], key: "cagr" | "difference", field: "category" | "series", e: Edit) {
+  const v = d[key];
+  if (!isObj(v)) return;
+  if (field === "series") {
+    if (v.series === undefined) return;
+    const s = move(v.series, e);
+    // The arrow measured THAT series; without it the number would be a different one.
+    if (s === null) delete d[key];
+    else d[key] = { ...v, series: s } as never;
+    return;
+  }
+  const from = move(v.from, e);
+  const to = move(v.to, e);
+  if (from === null || to === null) delete d[key];
+  else d[key] = { ...v, from, to } as never;
+}
+
+type Axis = "series" | "category";
+
+/**
+ * One shape of the node names a label nudge can be keyed on (`labelOffsets`). `re` captures
+ * alternating literals and numbers (literal, number, literal, number, ..., literal), and `axes`
+ * says what each number counts along (null: a counter of something else, which an edit to the
+ * grid does not move). `kinds` limits the rule to the kinds whose layouts emit the name with
+ * THIS meaning: the same name is a series in one kind and a group or a category in another.
+ */
+interface NodeName {
+  re: RegExp;
+  axes: (Axis | null)[];
+  kinds?: ChartKind[];
+}
+
+/**
+ * The names are the engine's; see the `name:` of each text node in `core/layout`. A key of any
+ * other shape is not ours to move and is left as it is. The first rule that matches the key and
+ * admits the chart's kind decides.
+ */
+const NODE_NAMES: NodeName[] = [
+  // Scatter and bubble legend a GROUP (a value of the "Group" row), a boxplot a "| group" suffix of the
+  // series names: neither is a row of the grid, so no row or column edit moves them.
+  { re: /^(legend(?:-chip)?-)(\d+)()$/, axes: [null], kinds: ["scatter", "bubble", "boxplot"] },
+  // A waffle legends its CATEGORIES.
+  { re: /^(legend-(?:chip|label)-)(\d+)()$/, axes: ["category"], kinds: ["waffle"] },
+  { re: /^((?:label|seg|marker|stem)-)(\d+)(-)(\d+)()$/, axes: ["series", "category"] },
+  // A stacked waterfall's segment label: category, then the series the segment is of.
+  { re: /^(label-)(\d+)(-s)(\d+)()$/, axes: ["category", "series"], kinds: ["waterfall"] },
+  // `li` counts the LINES of a combo, not the series.
+  { re: /^(combo-label-)(\d+)(-)(\d+)()$/, axes: [null, "category"] },
+  {
+    re: /^((?:label|category|median-label|variance-label|stage-value|target-gap-label)-)(\d+)()$/,
+    axes: ["category"],
+  },
+  // `sN` is the position of the STACK, not a series.
+  { re: /^(total-)(\d+)(-s\d+|)$/, axes: ["category"] },
+  { re: /^(stage-label-)(\d+)(-)(\d+)()$/, axes: ["category", null] },
+  // Counted along the datasheet's rows and columns, in the kinds that emit them. A heatmap's rows are the series.
+  { re: /^(bar-label-)(\d+)()$/, axes: ["category"], kinds: ["gantt"] },
+  { re: /^((?:col|col-total)-)(\d+)()$/, axes: ["category"], kinds: ["heatmap"] },
+  { re: /^((?:row|row-total)-)(\d+)()$/, axes: ["series"], kinds: ["heatmap"] },
+  { re: /^(cell-label-)(\d+)(-)(\d+)()$/, axes: ["series", "category"], kinds: ["heatmap"] },
+  // A cascade's group label is numbered by the stage the group starts at.
+  { re: /^((?:drop-label|drop-value|group-label)-)(\d+)()$/, axes: ["category"], kinds: ["cascade"] },
+  { re: /^(tile-)(\d+)(-(?:label|value))$/, axes: ["category"], kinds: ["treemap"] },
+  { re: /^(conversion-)(\d+)()$/, axes: ["category"], kinds: ["funnel"] },
+  { re: /^(breakout-label-)(\d+)()$/, axes: ["category"] },
+  { re: /^(period-)(\d+)()$/, axes: ["category"], kinds: ["line"] },
+  { re: /^(bump-label-[lr]-)(\d+)()$/, axes: ["series"], kinds: ["line"] },
+  // Counted by something that is neither a row nor a column: a treemap's or a sunburst's group (found by
+  // splitting the labels), the rank of a name in the gutter (sorted by height), a combo's line, a butterfly's
+  // flank header, a tick or a size-legend step. An edit to the grid renumbers none of them.
+  { re: /^(group-label-)(\d+)()$/, axes: [null], kinds: ["treemap", "sunburst"] },
+  { re: /^((?:series-label|combo-series-label|header|tick|size-legend-label)-)(\d+)((?:-[lr])?)$/, axes: [null] },
+  { re: /^((?:legend|legend-chip)-)(\d+)()$/, axes: ["series"] },
+];
+
+/** The axis each number of a nudge key counts along for a chart of `kind`, or null when the key is not one of the engine's shapes. */
+function nameAxes(kind: ChartKind, key: string): { m: RegExpExecArray; axes: (Axis | null)[] } | null {
+  for (const { re, axes, kinds } of NODE_NAMES) {
+    if (kinds && !kinds.includes(kind)) continue;
+    const m = re.exec(key);
+    if (m) return { m, axes };
+  }
+  return null;
+}
+
+/** Which axis each number of a nudge key follows for a chart of `kind`; null when the key is not a shape the engine emits. */
+export const nudgeAxes = (kind: ChartKind, key: string): (Axis | null)[] | null => nameAxes(kind, key)?.axes ?? null;
+
+/** Whether the category at `at` of `s`'s sheet is a scatter point (it has both an X and a Y). */
+function columnHasPoint(s: AppState, at: number): boolean {
+  const data = sheetToData(s.sheet);
+  const row = (re: RegExp) => data.series.find((r) => re.test(r.name.trim()))?.values ?? [];
+  return row(/^x$/i)[at] != null && row(/^y$/i)[at] != null;
+}
+
+/**
+ * Where a scatter's point label lands after a column edit, or null when it cannot be told. The label
+ * number counts the points that have an X and a Y (see `pointsOf` in `core/layout/scatter`), so it
+ * is the column's place among those: read off the sheet as it is BEFORE the edit (the grid reports
+ * the edit first). A column the grid inserts is blank, hence no point and no renumbering; one it
+ * removes takes its point with it and renumbers the points behind it.
+ */
+function movePoint(s: AppState, n: number, e: Edit): number | null {
+  const data = sheetToData(s.sheet);
+  const row = (re: RegExp) => data.series.find((r) => re.test(r.name.trim()))?.values ?? [];
+  const xs = row(/^x$/i);
+  const ys = row(/^y$/i);
+  const has = (c: number) => xs[c] != null && ys[c] != null;
+  const cols = data.categories.map((_, c) => c).filter(has);
+  const col = cols[n];
+  if (col === undefined) return null;
+  // A column the grid inserts is blank, so it takes no point and renumbers none. The inverse of a REMOVAL
+  // brings back a column that had one, and the points behind it move up by one: leaving them where they
+  // are put a nudge made since the removal onto the wrong point.
+  if (e.insert) return n + (e.point && e.at <= col ? 1 : 0);
+  if (col === e.at) return null;
+  return n - (e.at < col && has(e.at) ? 1 : 0);
+}
+
+/** The nudges, with every key that counts along `axis` moved by the edit, and those on the removed one dropped. */
+function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
+  const offsets = s.extras.labelOffsets;
+  if (!isObj(offsets)) return;
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(offsets)) {
+    let name: string | null = key;
+    const point =
+      axis === "category" && (s.kind === "scatter" || s.kind === "bubble") ? /^label-(\d+)$/.exec(key) : null;
+    if (point) {
+      // A scatter's label is numbered among the points that HAVE both coordinates.
+      const moved = movePoint(s, Number(point[1]), e);
+      if (moved !== null) next[`label-${moved}`] = value;
+      continue;
+    }
+    const hit = nameAxes(s.kind, key);
+    if (hit) {
+      const { m, axes } = hit;
+      const nums = axes.map((a, i) => (a === axis ? move(Number(m[2 * i + 2]), e) : Number(m[2 * i + 2])));
+      name = nums.includes(null) ? null : nums.reduce<string>((acc, n, i) => acc + n + m[2 * i + 3], m[1]);
+    }
+    if (name !== null) next[name] = value;
+  }
+  s.extras.labelOffsets = next as never;
+}
+
+function shiftCategoryFields(s: AppState, e: Edit) {
+  const d = s.decorations;
+  shiftOffsets(s, e, "category");
+  shiftArrow(d, "cagr", "category", e);
+  shiftArrow(d, "difference", "category", e);
+  if (Array.isArray(d.callouts)) {
+    d.callouts = d.callouts.flatMap((c) => {
+      if (!isObj(c)) return [c];
+      const category = move(c.category, e);
+      return category === null ? [] : [{ ...c, category }];
+    });
+  }
+  // Scatter and bubble bands are in value units, not category indices.
+  if (Array.isArray(d.bands) && s.kind !== "scatter" && s.kind !== "bubble") {
+    d.bands = d.bands.flatMap((b) => {
+      if (!isObj(b) || b.axis !== "x") return [b];
+      const r = moveRange(b.from, b.to, e);
+      return r ? [{ ...b, from: r[0], to: r[1] }] : [];
+    });
+  }
+  if (typeof d.forecastFrom === "number" && Number.isInteger(d.forecastFrom)) {
+    // The first forecast category being deleted hands the boundary to the next one.
+    d.forecastFrom = move(d.forecastFrom, e) ?? d.forecastFrom;
+  }
+  const w = s.extras.waterfall;
+  if (isObj(w)) {
+    const next = { ...w };
+    if (Array.isArray(w.spacerIndices)) next.spacerIndices = moveList(w.spacerIndices, e);
+    if (Array.isArray(w.detailGroups)) {
+      next.detailGroups = w.detailGroups.flatMap((g) => {
+        if (!isObj(g)) return [g];
+        const of = move(g.of, e);
+        const indices = moveList(g.indices, e);
+        return of === null || !indices?.length ? [] : [{ ...g, of, indices }];
+      });
+    }
+    s.extras.waterfall = next;
+  }
+  const p = s.extras.pie;
+  if (isObj(p) && Array.isArray(p.breakout)) s.extras.pie = { ...p, breakout: moveList(p.breakout, e) };
+  // The pane holds the exploded slices as the user types them: 1-based, comma-separated.
+  if (s.pieExplode) {
+    s.pieExplode = s.pieExplode
+      .split(",")
+      .flatMap((tok) => {
+        const n = Number(tok.trim());
+        if (!tok.trim() || !Number.isInteger(n)) return [tok];
+        const m = move(n - 1, e);
+        return m === null ? [] : [String(m + 1)];
+      })
+      .join(",");
+  }
+}
+
+function shiftSeriesFields(s: AppState, e: Edit) {
+  const d = s.decorations;
+  shiftOffsets(s, e, "series");
+  // `butterfly.split` is a COUNT of series (the left flank's), not an index: a series added
+  // or removed before it changes how many the left flank holds.
+  const b = s.extras.butterfly;
+  if (isObj(b) && typeof b.split === "number" && Number.isInteger(b.split) && e.at < b.split) {
+    s.extras.butterfly = { ...b, split: Math.max(0, b.split + (e.insert ? 1 : -1)) };
+  }
+  shiftArrow(d, "cagr", "series", e);
+  shiftArrow(d, "difference", "series", e);
+  if (Array.isArray(d.callouts)) {
+    d.callouts = d.callouts.map((c) => {
+      if (!isObj(c) || c.series === undefined) return c;
+      // Anchored to a series that is gone: the comment stays, on the column top.
+      return { ...c, series: move(c.series, e) ?? undefined };
+    });
+  }
+  const v = d.variance;
+  if (isObj(v)) {
+    const actual = move(v.actual, e);
+    const reference = move(v.reference, e);
+    if (actual === null || reference === null) delete d.variance;
+    else d.variance = { ...v, actual, reference } as never;
+  }
+  const f = d.fillBetween;
+  if (Array.isArray(f) && f.length === 2) {
+    const a = typeof f[0] === "number" ? move(f[0], e) : f[0];
+    const b = typeof f[1] === "number" ? move(f[1], e) : f[1];
+    if (a === null || b === null) delete d.fillBetween;
+    else d.fillBetween = [a, b] as never;
+  }
+}
+
+/** A row or column edit the grid reported: carry every index-valued field along with it. */
+export function shiftIndexFields(change: StructureChange): void {
+  if (change.index === undefined) return;
+  const e: Edit = { insert: change.kind.endsWith("insert"), at: change.index, point: change.hadPoint };
+  // Said to the change itself, which the history keeps: a removal knows whether the column it takes had a
+  // point (the sheet still holds it, the grid reports the edit first), and its inverse has to be told.
+  if (change.kind === "category-remove" && (state.kind === "scatter" || state.kind === "bubble"))
+    change.hadPoint = columnHasPoint(state, change.index);
+  if (change.kind.startsWith("category")) shiftCategoryFields(state, e);
+  else if (change.kind.startsWith("series")) shiftSeriesFields(state, e);
+}
+
+/** One structure change the grid reported, as `shiftIndexFields` takes it. */
+export type StructureChange = { kind: string; index?: number; hadPoint?: boolean };
+
+const DECORATION_KEYS = ["cagr", "difference", "callouts", "bands", "forecastFrom", "variance", "fillBetween"] as const;
+
+/** The index-bearing fields, one entry per field: `dec.<name>` for decorations, the rest by their own name. */
+export type IndexFields = Record<string, unknown>;
+
+const copy = <T>(v: T): T => (v === undefined ? v : structuredClone(v));
+
+/** The index-bearing fields as a JSON-safe value, for the undo snapshot. */
+export function indexFieldsOf(s: AppState): IndexFields {
+  const d = s.decorations;
+  const w = s.extras.waterfall;
+  const out: IndexFields = {};
+  for (const k of DECORATION_KEYS) out["dec." + k] = copy(d[k]);
+  out.spacerIndices = copy(isObj(w) ? w.spacerIndices : undefined);
+  out.detailGroups = copy(isObj(w) ? w.detailGroups : undefined);
+  out.breakout = copy(isObj(s.extras.pie) ? s.extras.pie.breakout : undefined);
+  out.pieExplode = s.pieExplode;
+  out.labelOffsets = copy(s.extras.labelOffsets);
+  out.butterflySplit = isObj(s.extras.butterfly) ? s.extras.butterfly.split : undefined;
+  return out;
+}
+
+/** Write one field of `indexFieldsOf` back; `undefined` removes it. */
+function setIndexField(k: string, v: unknown): void {
+  const value = copy(v);
+  if (k.startsWith("dec.")) {
+    const d = state.decorations as Record<string, unknown>;
+    if (value === undefined) delete d[k.slice(4)];
+    else d[k.slice(4)] = value;
+  } else if (k === "spacerIndices" || k === "detailGroups") {
+    const w: Record<string, unknown> = isObj(state.extras.waterfall) ? { ...state.extras.waterfall } : {};
+    if (value === undefined) delete w[k];
+    else w[k] = value;
+    if (isObj(state.extras.waterfall) || value !== undefined) state.extras.waterfall = w as never;
+  } else if (k === "breakout") {
+    const p: Record<string, unknown> = isObj(state.extras.pie) ? { ...state.extras.pie } : {};
+    if (value === undefined) delete p.breakout;
+    else p.breakout = value;
+    if (isObj(state.extras.pie) || value !== undefined) state.extras.pie = p as never;
+  } else if (k === "pieExplode") {
+    if (typeof value === "string") state.pieExplode = value;
+  } else if (k === "labelOffsets") {
+    if (value === undefined) delete state.extras.labelOffsets;
+    else state.extras.labelOffsets = value as never;
+  } else if (k === "butterflySplit") {
+    const b: Record<string, unknown> = isObj(state.extras.butterfly) ? { ...state.extras.butterfly } : {};
+    if (value === undefined) delete b.split;
+    else b.split = value;
+    if (isObj(state.extras.butterfly) || value !== undefined) state.extras.butterfly = b as never;
+  }
+}
+
+/** Put a snapshot's index fields back — only what `indexFieldsOf` wrote, and only when the snapshot has them. */
+export function restoreIndexFields(snap: unknown): void {
+  if (!isObj(snap)) return;
+  for (const k of Object.keys(indexFieldsOf(state))) setIndexField(k, snap[k]);
+}
+
+const inverseOf = (c: StructureChange): StructureChange => ({
+  ...c,
+  kind: c.kind.endsWith("insert") ? c.kind.replace("insert", "remove") : c.kind.replace("remove", "insert"),
+});
+
+/** Whether a step of structure changes can be undone by moving the live fields: every change is a plain insert or remove. */
+export function isShiftable(changes: StructureChange[]): boolean {
+  return (
+    changes.length > 0 &&
+    changes.every((c) => /^(series|category)-(insert|remove)$/.test(c.kind) && c.index !== undefined)
+  );
+}
+
+/**
+ * Undo a structure edit on the fields as they are NOW.
+ *
+ * The undo snapshot's copy of the index fields predates everything the user did in
+ * the panel after the step, so restoring it wiped a CAGR arrow ticked since. The
+ * edit is a shift; its inverse is a shift, applied to what is there. A field the
+ * edit DROPPED (an arrow with an end on a removed column) cannot come back by
+ * shifting, so a field the user has not touched since the step — still exactly what
+ * the edit left — is put back as it stood before it (`pre`).
+ */
+export function undoStructureStep(changes: StructureChange[], pre: IndexFields, post: IndexFields): void {
+  const now = indexFieldsOf(state);
+  for (const c of [...changes].reverse()) shiftIndexFields(inverseOf(c));
+  for (const k of new Set([...Object.keys(pre), ...Object.keys(post)])) {
+    if (JSON.stringify(now[k]) === JSON.stringify(post[k])) setIndexField(k, pre[k]);
+  }
+}
+
+/** Redo a structure edit: the same shift the grid applied the first time, on the fields as they are now. */
+export function redoStructureStep(changes: StructureChange[]): void {
+  for (const c of changes) shiftIndexFields(c);
+}

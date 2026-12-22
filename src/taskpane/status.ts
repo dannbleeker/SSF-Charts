@@ -23,7 +23,7 @@
  * see. Nothing here may import `./app`, and neither may `harness-ui.ts`.
  *
  * ── WHAT DID NOT MOVE ───────────────────────────────────────────────────────
- * `guard()` stayed in `app.ts`. It is the pane's action wrapper — it disables
+ * `guard()` stayed in `action-guard.ts`. It is the pane's action wrapper — it disables
  * buttons, counts host work and runs the insert — and it USES the strip rather
  * than being part of it. Everything below is DOM plus the decisions about what
  * the DOM is allowed to say.
@@ -80,6 +80,57 @@ export function showStop(on: boolean) {
 export let settledNotes = 0;
 
 /**
+ * Whether the note now showing already says the action was stopped.
+ *
+ * A Stop is said once. Two actions can end on the same stop flag — a second one queued behind a long Update returns
+ * early on it — and the second one's guard used to append its own "Stopped — anything already drawn was kept." to the
+ * first one's "Stopped — the chart was removed and not redrawn.", two sentences that contradict each other. `note`
+ * clears this (any new note is a new statement); `markStopSaid` sets it when the guard posts or appends a Stop note.
+ */
+export let stopSaid = false;
+
+/** The guard has just put a Stop sentence on the note; a later guard that sees the same stop must not add another. */
+export function markStopSaid(): void {
+  stopSaid = true;
+}
+
+/**
+ * WHAT THE NOTE SAYS, AND WHETHER IT SPEAKS ABOUT THE INPUT RATHER THAN THE PANE.
+ *
+ * A note is a statement with a premise, and the premise can stop holding while
+ * the words stay on screen: "Chart loaded - edits will update it in place" after
+ * a chart-type pick has dropped the target, or a red "Invalid JSON" after the
+ * person has gone on to edit something else. `dropNote` takes away a note whose
+ * premise just ended; `noteUntilEdit` posts one that ends at the next edit.
+ */
+/** The note a successful "Edit selected chart" posts; it holds only while the pane keeps that chart's target. */
+export const CHART_LOADED_NOTE = "Chart loaded — edits will update it in place.";
+/**
+ * What an Update or Explode says when the shape under its target is there and holds no chart settings (a chart whose settings
+ * tag write was refused, so it is a picture on the slide that nothing can find). Not "no longer on the slide": it may be there.
+ */
+export const CHART_SETTINGS_GONE =
+  "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.";
+let shownText = "";
+let clearOnEdit = false;
+
+/** Clear the note if it is showing exactly this (English source) text. */
+export function dropNote(text: string): void {
+  if (shownText === text) note("");
+}
+
+/** A note about something the person typed, which is no longer true once they edit anything. */
+export function noteUntilEdit(text: string, status: "ok" | "err", params?: Record<string, string | number>): void {
+  note(text, status, params);
+  clearOnEdit = true;
+}
+
+/** An edit was made: clear the note that was only about what came before it. */
+export function editMade(): void {
+  if (clearOnEdit) note("");
+}
+
+/**
  * Write the host note together with its status colour. The colour is a
  * parameter rather than an afterthought because only guard() used to set it,
  * so every other message inherited whatever the previous action left behind —
@@ -90,6 +141,9 @@ export function note(
   status: "ok" | "err" | "busy" | "none" = "none",
   params?: Record<string, string | number>,
 ) {
+  shownText = text;
+  clearOnEdit = false;
+  stopSaid = false;
   /**
    * THE STRIP OPENS FIRST, AND THE ORDER IS THE WHOLE POINT.
    *
@@ -125,6 +179,19 @@ export function note(
     setProgress(null);
     settledNotes++;
   }
+}
+
+/**
+ * Add a sentence to the note that is showing, in the colour of the outcome it now tells. For an outcome that is two
+ * things at once: the note an action posted about what it did, and what the pane adds about how it ended (a Stop that
+ * landed after the work was done). `sentence` is already in the pane's language, as `stopNote` returns it.
+ */
+export function appendToNote(sentence: string, status: "ok" | "err"): void {
+  hostNote.textContent = `${hostNote.textContent ?? ""} ${sentence}`.trim();
+  hostNote.className = `hint status-${status}`;
+  // No longer the English source text `dropNote` compares with, and no longer only about the input.
+  shownText = hostNote.textContent;
+  clearOnEdit = false;
 }
 
 /**

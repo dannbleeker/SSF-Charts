@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import { paletteColor } from "../src/core/style";
+import { PALETTE, paletteColor } from "../src/core/style";
 import type { ChartConfig } from "../src/core/types";
 
 /** Palette resolution and per-category / per-group colouring. */
@@ -90,7 +90,8 @@ describe("an empty palette still paints a colour", () => {
     } as unknown as ChartConfig);
     const fills = nodes.filter((n) => n.name?.startsWith("seg-")).map((n) => (n as { fill: string }).fill);
     expect(fills.length).toBeGreaterThan(0);
-    for (const f of fills) expect(f, "a segment carries no fill").toBe("#888888");
+    // An empty list is a palette that was not given: the default one applies.
+    expect(new Set(fills)).toEqual(new Set([PALETTE[0], PALETTE[1]]));
   });
 
   it("still hands out the palette when there is one", () => {

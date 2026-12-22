@@ -1,9 +1,30 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { formatNumber, formatPercent, resolveFormat } from "../format";
+import { authoredDecimals, formatPercent, resolveFormat, segmentLabel, shareDecimals } from "../format";
 import { MIN_LABEL_FS, bandFontSize, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
+import { seriesColor } from "../style";
+import { maxOf } from "../agg";
+
+/** A stage's value label from `decorations.labelContent` (percent is the share of the first stage). */
+function stageLabel(
+  cfg: ChartConfig,
+  decor: Decorations,
+  fmt: ReturnType<typeof resolveFormat>,
+  value: number,
+  first: number,
+  c: number,
+): string {
+  return segmentLabel(decor.labelContent ?? ["value"], {
+    value,
+    fraction: first > 0 ? value / first : null,
+    series: cfg.data.series[0]?.name ?? "",
+    category: cfg.data.categories[c] ?? "",
+    fmt,
+    percentDecimals: authoredDecimals(cfg.numberFormat),
+  });
+}
 
 /**
  * Funnel chart: pipeline stages as horizontally centered bands whose width
@@ -24,13 +45,13 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   // was a 21pt sliver. Below ~0.005 every band hit the 2pt minimum and the stages
   // stopped comparing at all. The width says "proportional to the value", so the
   // unit must not set how much of the plot it takes.
-  const vMax = Math.max(0, ...values) || 1;
+  const vMax = Math.max(0, maxOf(values)) || 1;
   const fmt = resolveFormat(values, cfg.numberFormat);
 
   const titleH = titleHeight(cfg, style);
   // Left gutter for stage names when category labels are on (default).
   const catW = decor.categoryAxis
-    ? Math.min(cfg.width * 0.28, Math.max(0, ...data.categories.map((c) => textWidth(c, fs))) + 10)
+    ? Math.min(cfg.width * 0.28, Math.max(0, maxOf(data.categories.map((c) => textWidth(c, fs)))) + 10)
     : 2;
   const plot = fitPlot(cfg, {
     x: catW,
@@ -102,7 +123,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     const gutter = catW - 4;
     const tooWide = (f: number) => decor.categoryAxis && data.categories.some((c) => textWidth(c, f) > gutter);
     let f = Math.min(fs, bandH / 1.15);
-    while (f > MIN_LABEL_FS && tooWide(f)) f -= 0.5;
+    while (f > MIN_LABEL_FS && tooWide(f)) f = Math.max(MIN_LABEL_FS, f - 0.5);
     return f >= MIN_LABEL_FS ? f : 0;
   })();
 
@@ -115,7 +136,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     const y = plot.y + c * (bandH + gap);
     columnTop.push(y);
     const w = Math.max(2, (v / vMax) * plot.w);
-    const fill = data.series[0]?.colors?.[c] ?? style.palette[c % style.palette.length];
+    const fill = seriesColor(style, c, data.series[0]?.colors?.[c]);
     nodes.push({ kind: "rect", x: cx - w / 2, y, w, h: bandH, fill, name: `stage-${c}` });
 
     if (decor.categoryAxis && labelFs > 0) {
@@ -137,8 +158,8 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
     // both reach here as 0 and the label states it as measured. No value, no label
     // — which is what clustered and line have always done.
     if (decor.segmentLabels && labelFs > 0 && raw[c] !== null) {
-      const label = formatNumber(raw[c] as number, fmt);
-      const labelW = textWidth(label, labelFs) + 6;
+      const label = stageLabel(cfg, decor, fmt, raw[c] as number, values[0], c);
+      const labelW = textWidth(label, labelFs, true) + 6;
       // Outside means to the RIGHT of the band, and the widest band already
       // reaches the edge of the plot — so on a large font there is no room out
       // there and the label was drawn past the frame. `stage-value-0` landed at
@@ -151,22 +172,26 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
       // it is the WIDEST one, which is exactly the band with the most room in
       // it. A cramped label on the bar beats a missing number.
       const roomOutside = cx + w / 2 + 4 + labelW <= cfg.width;
-      const fitsInside = w >= textWidth(label, labelFs) + 8 && bandH >= labelFs * 1.3;
+      const fitsInside = w >= textWidth(label, labelFs, true) + 8 && bandH >= labelFs * 1.3;
       const inside = fitsInside || !roomOutside;
-      nodes.push({
-        kind: "text",
-        x: inside ? cx - w / 2 : cx + w / 2 + 4,
-        y: y + bandH / 2 - labelFs * 0.75,
-        w: inside ? w : labelW,
-        h: labelFs * 1.5,
-        text: label,
-        fontSize: labelFs,
-        bold: true,
-        color: inside ? contrastInk(fill) : style.text,
-        align: inside ? "center" : "left",
-        valign: "middle",
-        name: `stage-value-${c}`,
-      });
+      if (label)
+        nodes.push({
+          kind: "text",
+          x: inside ? cx - w / 2 : cx + w / 2 + 4,
+          y: y + bandH / 2 - labelFs * 0.75,
+          w: inside ? w : labelW,
+          h: labelFs * 1.5,
+          // Clipped to the band it sits in: with a long label content (category, series,
+          // value, percent) a narrow stage, or the widest one on a frame with no room
+          // beside it, printed its text past both ends of the box.
+          text: inside ? clipToWidth(label, labelFs, w, true) : label,
+          fontSize: labelFs,
+          bold: true,
+          color: inside ? contrastInk(fill) : style.text,
+          align: inside ? "center" : "left",
+          valign: "middle",
+          name: `stage-value-${c}`,
+        });
     }
     // Conversion rate vs the previous stage, in the gap between bands. The
     // marker follows the direction: a fixed ▾ contradicted itself on the
@@ -201,7 +226,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
         y: y - gap,
         w: 80,
         h: gap,
-        text: `${marker}${formatPercent(v / values[c - 1], 1, false, cfg.numberFormat?.locale)}`,
+        text: `${marker}${formatPercent(v / values[c - 1], shareDecimals(v / values[c - 1], 1), false, cfg.numberFormat?.locale)}`,
         // Off the row font, not the chart font: the conversion rate is muted
         // secondary text and must stay SMALLER than the stage names beside it.
         // Shrinking only the names inverted that — at a 28pt font the names

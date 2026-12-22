@@ -11,7 +11,9 @@
  *    the dict until EVERY key is present — a missing translation is a build error,
  *    not a silent English fallback. `test/i18n.test.ts` double-checks at runtime.
  * 2. That's it for the strings listed as reached below. `localizePane`
- *    auto-selects it from the host display language (or `?lang=`), the DOM sweep
+ *    auto-selects it from the host display language (or `?lang=`) — the full tag
+ *    first ("pt-BR"), then its primary subtag ("pt"), with Norwegian's "nb"/"nn"
+ *    and "no" standing in for each other — and sets `<html lang>` to it; the DOM sweep
  *    re-skins the static markup it covers, and `t()` covers the runtime status
  *    strings — including the `{placeholder}` templates.
  *
@@ -44,6 +46,9 @@
  *  - The Testing panel (`harness-ui.ts`) and the in-host battery (`selftest.ts`):
  *    developer tools, in English by design and outside the test above.
  */
+import { errorText, NO_ERROR_DETAIL } from "../render/office-error-text";
+import { SCENE_TOO_LARGE } from "../render/scene-limit";
+import { pushAll } from "../core/agg";
 
 /**
  * The canonical catalogue of every translatable string — UI chrome, runtime
@@ -127,13 +132,23 @@ export const EN = {
   "Stopping…": "Stopping…",
   "Stopped — anything already drawn was kept.": "Stopped — anything already drawn was kept.",
   "That chart is no longer on the slide — insert it again.": "That chart is no longer on the slide — insert it again.",
+  "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.":
+    "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.",
+  "PowerPoint would not look up one of the chart's shapes, so the update did not finish. Try again.":
+    "PowerPoint would not look up one of the chart's shapes, so the update did not finish. Try again.",
+  "PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again.":
+    "PowerPoint would not confirm that chart is still on the slide, so it was left as it is. Try again.",
   "Chart loaded — edits will update it in place.": "Chart loaded — edits will update it in place.",
   "Chart loaded from a shared link.": "Chart loaded from a shared link.",
   "Chart config loaded.": "Chart config loaded.",
   "Style exported — share the JSON as your corporate style file.":
     "Style exported — share the JSON as your corporate style file.",
   "Style imported — applied to every chart from this pane.": "Style imported — applied to every chart from this pane.",
+  "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.":
+    "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.",
   "Style saved into this deck — it travels with the file.": "Style saved into this deck — it travels with the file.",
+  "Nothing to save — no style is in force in this pane. Import one first.":
+    "Nothing to save — no style is in force in this pane. Import one first.",
   "This host cannot store a deck style (needs PowerPoint API 1.7).":
     "This host cannot store a deck style (needs PowerPoint API 1.7).",
   "Using this deck's own style.": "Using this deck's own style.",
@@ -154,6 +169,29 @@ export const EN = {
 
   // Runtime status — {placeholder} templates (filled by t(key, params)).
   "Failed: {error}": "Failed: {error}",
+  // A style import that kept some fields and dropped others (style-ui.ts).
+  "Style imported without {keys}, which could not be used — applied to every chart from this pane.":
+    "Style imported without {keys}, which could not be used — applied to every chart from this pane.",
+  // JSON import: valid JSON that is not a chart, said without the JavaScript exception (export-io.ts).
+  "That list has no charts in it.": "That list has no charts in it.",
+  // A chart config whose "kind" is not one the engine draws (export-io.ts).
+  '"{kind}" is not a chart type SSF Charts knows.': '"{kind}" is not a chart type SSF Charts knows.',
+  'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.':
+    'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
+  'That is valid JSON, but not a chart: "data" must hold a list of "categories" and a list of "series".':
+    'That is valid JSON, but not a chart: "data" must hold a list of "categories" and a list of "series".',
+  'That is valid JSON, but not a chart: every entry of "series" must be an object with a list of values.':
+    'That is valid JSON, but not a chart: every entry of "series" must be an object with a list of values.',
+  'That link does not hold a chart: a chart is an object with a "data" part holding categories and series.':
+    'That link does not hold a chart: a chart is an object with a "data" part holding categories and series.',
+  'That link does not hold a chart: "data" must hold a list of "categories" and a list of "series".':
+    'That link does not hold a chart: "data" must hold a list of "categories" and a list of "series".',
+  'That link does not hold a chart: every entry of "series" must be an object with a list of values.':
+    'That link does not hold a chart: every entry of "series" must be an object with a list of values.',
+  // What `errorText` says for a throw that carries no message and no code (office-error-text.ts).
+  "The action failed, and the host gave no reason.": "The action failed, and the host gave no reason.",
+  // A scene past what a slide can hold, refused before anything is drawn (scene-limit.ts).
+  [SCENE_TOO_LARGE]: SCENE_TOO_LARGE,
   // Auto-update is the one write path with no button behind it, so a failure
   // there has no clicked control to report against. It names itself, because a
   // user who pressed nothing needs to know WHICH thing failed — and because the
@@ -165,12 +203,44 @@ export const EN = {
   // rather than take it on trust, and the digits carry that in any language.
   "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cell(s); edit any that are wrong.":
     "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cell(s); edit any that are wrong.",
+  // A paste past what a sheet holds (datasheet.ts handlePaste): the rest was left out.
+  "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.":
+    "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.",
+  // A config opened past what a chart holds (sheet-budget.ts, via applyConfig): the first part was kept.
+  "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.":
+    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.",
+  // A chart past what the grid mounts: the sheet shows a window of it and the chart keeps all of it (this one also past the chart's limits).
+  "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} categories of those; the chart keeps all of them, and Update writes all of them.":
+    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} categories of those; the chart keeps all of them, and Update writes all of them.",
+  "The sheet shows the first {shownSeries} series and {shownCategories} categories of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.":
+    "The sheet shows the first {shownSeries} series and {shownCategories} categories of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.",
+  // + Row, + Column or Transpose on a sheet that is only a window of the chart: refused, nothing changed.
+  "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.":
+    "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.",
+  // A paste, + Row or + Column past the cell budget (sheet-budget.ts): the block was cut, or nothing was added.
+  "Pasted the first {rows} rows and {cols} columns; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.":
+    "Pasted the first {rows} rows and {cols} columns; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.",
+  "Preview paused for a chart this large; Insert or Update draws it":
+    "Preview paused for a chart this large; Insert or Update draws it",
+  "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.":
+    "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
+  "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.":
+    "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.",
+  // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
+  "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
+    "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
   "Style import failed: {error}": "Style import failed: {error}",
   "Invalid JSON: {error}": "Invalid JSON: {error}",
   "That is valid JSON, but not a chart this pane can open: {error}":
     "That is valid JSON, but not a chart this pane can open: {error}",
   "Host answered late — {message}": "Host answered late — {message}",
   "Same scale applied to {n} charts (max {max}).": "Same scale applied to {n} charts (max {max}).",
+  "{n} chart(s) were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.":
+    "{n} chart(s) were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
+  "{n} chart(s) were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.":
+    "{n} chart(s) were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.",
+  "{n} chart(s) went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.":
+    "{n} chart(s) went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.",
   // The two clauses that qualify the line above. Catalogued because they are
   // now composed WITH it: uncatalogued, a localised pane got a sentence that
   // was translated up to the full stop and English after it.
@@ -191,8 +261,10 @@ export const EN = {
   // never be — they are `{placeholder}` templates now — and Insert batch's three
   // had replaced the "Inserted {n} chart(s) on the current slide." this file used
   // to hold, which no caller used any more. Catalogued, not translated.
-  "Rebuilt that slide, but PowerPoint would not remove the original — the chart is now on two slides. Delete whichever you don't want.":
-    "Rebuilt that slide, but PowerPoint would not remove the original — the chart is now on two slides. Delete whichever you don't want.",
+  "Stopped before the original was removed — both slides are kept; delete the one you don't want.":
+    "Stopped before the original was removed — both slides are kept; delete the one you don't want.",
+  "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, did not answer in time, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.":
+    "Rebuilt that slide, but the original was kept — PowerPoint would not remove it, did not answer in time, or someone changed it while the new slide was built. The chart is on the new slide; check the original before you delete it.",
   "Rebuilt that slide — PowerPoint would not redraw it in place. The chart is back, but the slide was REPLACED, so any speaker notes, transition or animation on it are gone (undo restores them). Select the chart to keep editing.":
     "Rebuilt that slide — PowerPoint would not redraw it in place. The chart is back, but the slide was REPLACED, so any speaker notes, transition or animation on it are gone (undo restores them). Select the chart to keep editing.",
   "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores the version that was.":
@@ -207,10 +279,134 @@ export const EN = {
     "Drawn as a picture — PowerPoint would not redraw the shapes.",
   "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open this one. Insert it again if you need to keep editing it.":
     "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open this one. Insert it again if you need to keep editing it.",
+  "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.":
+    "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.",
+  "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.":
+    "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.",
+  "{n} charts went in, but PowerPoint would not confirm their settings were saved — if the pane can't reopen them, Undo (Ctrl+Z) and insert them again.":
+    "{n} charts went in, but PowerPoint would not confirm their settings were saved — if the pane can't reopen them, Undo (Ctrl+Z) and insert them again.",
   "Scaled to fit the space left on the slide — drag or resize it as you like.":
     "Scaled to fit the space left on the slide — drag or resize it as you like.",
   "Building a slide for it…": "Building a slide for it…",
   "Rebuilding that slide…": "Rebuilding that slide…",
+  "That chart is already native shapes.": "That chart is already native shapes.",
+  "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.":
+    "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.",
+  "Nothing to explode — the chart has no values to draw.": "Nothing to explode — the chart has no values to draw.",
+  "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.":
+    "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.",
+  "Nothing was drawn for {n} chart(s) — they have no values to draw.":
+    "Nothing was drawn for {n} chart(s) — they have no values to draw.",
+  "Nothing was drawn — the chart has no values to draw.": "Nothing was drawn — the chart has no values to draw.",
+  "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).":
+    "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
+  "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).":
+    "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
+  "PowerPoint refused the picture and left 1 shape of it on the slide beside the chart — delete it by hand.":
+    "PowerPoint refused the picture and left 1 shape of it on the slide beside the chart — delete it by hand.",
+  "PowerPoint refused the picture and left {n} shapes of it on the slide beside the chart — delete them by hand.":
+    "PowerPoint refused the picture and left {n} shapes of it on the slide beside the chart — delete them by hand.",
+  "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide beside the chart — check the slide.":
+    "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide beside the chart — check the slide.",
+  "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).":
+    "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).",
+  "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).":
+    "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).",
+  "Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed).":
+    "Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed).",
+  "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.":
+    "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.",
+  "{n} chart(s) went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.":
+    "{n} chart(s) went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
+  "The old chart's other {n} shapes could not be identified and were left on the slide.":
+    "The old chart's other {n} shapes could not be identified and were left on the slide.",
+  "The old chart's other shape could not be identified and was left on the slide.":
+    "The old chart's other shape could not be identified and was left on the slide.",
+  "At least {n} of the old chart's other shapes could not be identified and were left on the slide, and there may be more — check the slide.":
+    "At least {n} of the old chart's other shapes could not be identified and were left on the slide, and there may be more — check the slide.",
+  "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.":
+    "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.",
+  "The old chart's other shapes could not be counted, and some may still be on the slide — check the slide.":
+    "The old chart's other shapes could not be counted, and some may still be on the slide — check the slide.",
+  "1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.":
+    "1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.",
+  "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.":
+    "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
+  "{n} chart(s) went in, but PowerPoint would not group all of their shapes — some sit loose beside the chart.":
+    "{n} chart(s) went in, but PowerPoint would not group all of their shapes — some sit loose beside the chart.",
+  "Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.":
+    "Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.",
+  "Redrawn, but the old chart could not be removed (1 shape) — delete it by hand.":
+    "Redrawn, but the old chart could not be removed (1 shape) — delete it by hand.",
+  "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.":
+    "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
+  "{n} chart(s) went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.":
+    "{n} chart(s) went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.",
+  "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.":
+    "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
+  "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":
+    "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.",
+  "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.":
+    "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.",
+  "Stopped.": "Stopped.",
+  "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand.":
+    "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand.",
+  "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide.":
+    "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide.",
+  "The chart was removed and not redrawn.": "The chart was removed and not redrawn.",
+  "{n} chart(s) were removed and not redrawn.": "{n} chart(s) were removed and not redrawn.",
+  "{n} chart(s) were not redrawn, and some or all of each old chart may still be on the slide — check the slides.":
+    "{n} chart(s) were not redrawn, and some or all of each old chart may still be on the slide — check the slides.",
+  "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.":
+    "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.",
+  "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.":
+    "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
+  "A blank slide the add-in used while drawing could not be removed; delete it by hand.":
+    "A blank slide the add-in used while drawing could not be removed; delete it by hand.",
+  "Redrawn, but at least 1 shape of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.":
+    "Redrawn, but at least 1 shape of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
+  "Redrawn, but at least {n} shapes of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":
+    "Redrawn, but at least {n} shapes of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
+  "Stopped — the chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
+    "Stopped — the chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
+  "The chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
+    "The chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
+  "Stopped — the chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
+    "Stopped — the chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
+  "The chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
+    "The chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
+  "Stopped — the chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.":
+    "Stopped — the chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
+  "The chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.":
+    "The chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
+  "The chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide.":
+    "The chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide.",
+  "The chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide.":
+    "The chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide.",
+  "The chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand.":
+    "The chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand.",
+  "{n} chart(s) were not redrawn: at least 1 shape of their old charts is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.":
+    "{n} chart(s) were not redrawn: at least 1 shape of their old charts is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
+  "{n} chart(s) were not redrawn: at least {shapes} shapes of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.":
+    "{n} chart(s) were not redrawn: at least {shapes} shapes of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
+  "{n} chart(s) were not redrawn and PowerPoint removed only part of each old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.":
+    "{n} chart(s) were not redrawn and PowerPoint removed only part of each old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
+  "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":
+    "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.",
+  "Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":
+    "Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.",
+  "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
+    "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+  "Stopped — the chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
+    "Stopped — the chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+  "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide. If it was removed, Undo (Ctrl+Z) restores it.":
+    "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide. If it was removed, Undo (Ctrl+Z) restores it.",
+  "Stopped — the chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide. If it was removed, Undo (Ctrl+Z) restores it.":
+    "Stopped — the chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide. If it was removed, Undo (Ctrl+Z) restores it.",
+  "{n} chart(s) were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.":
+    "{n} chart(s) were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.",
+  "{n} chart(s) are now empty; undo (Ctrl+Z) restores them.":
+    "{n} chart(s) are now empty; undo (Ctrl+Z) restores them.",
   "Adding a slide…": "Adding a slide…",
   "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.":
     "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.",
@@ -249,16 +445,29 @@ export const EN = {
   "Inserted {n} chart(s), one per slide.": "Inserted {n} chart(s), one per slide.",
   "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.":
     "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.",
+  "Inserted the first {max} chapters — {n} more line(s) were left out, as an agenda holds at most {max}.":
+    "Inserted the first {max} chapters — {n} more line(s) were left out, as an agenda holds at most {max}.",
+  "Nothing inserted — the {what} is empty, so there is nothing to draw.":
+    "Nothing inserted — the {what} is empty, so there is nothing to draw.",
   // Same scale.
+  "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.":
+    "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.",
+  "{n} of the selected charts are too large to read with the others — select fewer charts and try again. Nothing was changed.":
+    "{n} of the selected charts are too large to read with the others — select fewer charts and try again. Nothing was changed.",
   "Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.":
     "Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.",
-  "Same scale: PowerPoint would not redraw {n} chart(s) — {which}. They are now empty; undo (Ctrl+Z) restores them.":
-    "Same scale: PowerPoint would not redraw {n} chart(s) — {which}. They are now empty; undo (Ctrl+Z) restores them.",
+  "Same scale: PowerPoint would not redraw {n} chart(s) — {which}.":
+    "Same scale: PowerPoint would not redraw {n} chart(s) — {which}.",
+  "{n} chart(s) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.":
+    "{n} chart(s) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+  "{n} chart(s) were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
+    "{n} chart(s) were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
   "{missed} more were never reached — the deck is not on one scale.":
     "{missed} more were never reached — the deck is not on one scale.",
   "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.":
     "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.",
   "Skipped {n} it could not read — {which}.": "Skipped {n} it could not read — {which}.",
+  "Skipped {n} it could not draw — {which}.": "Skipped {n} it could not draw — {which}.",
   "an unreadable chart": "an unreadable chart",
   // Explode.
   "Select an inserted chart first — Explode re-draws it as native shapes.":
@@ -268,6 +477,15 @@ export const EN = {
     "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane. Undo (Ctrl+Z) restores the picture.",
   "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track of them. Click the chart and press Edit it to carry on.":
     "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track of them. Click the chart and press Edit it to carry on.",
+  "Exploded to native shapes.": "Exploded to native shapes.",
+  "The chart open in the pane was rescaled, but PowerPoint would not say where it landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.":
+    "The chart open in the pane was rescaled, but PowerPoint would not say where it landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.",
+  "Nothing to save — a deck style holds a palette, fonts and the negative and neutral colours, and the style in force has none of them.":
+    "Nothing to save — a deck style holds a palette, fonts and the negative and neutral colours, and the style in force has none of them.",
+  "Style saved into this deck — it travels with the file. A deck style cannot hold {keys}, so they are left out.":
+    "Style saved into this deck — it travels with the file. A deck style cannot hold {keys}, so they are left out.",
+  "This shape's SSF tag is not a chart this pane can open ({name}).":
+    "This shape's SSF tag is not a chart this pane can open ({name}).",
   "Exploded to native shapes — edits now update them in place.":
     "Exploded to native shapes — edits now update them in place.",
   "Exploded to native shapes — the edit you made while it ran has not been applied yet. Press Update chart to apply it.":
@@ -279,6 +497,9 @@ export const EN = {
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it on the desktop app to explode it, or make the chart simpler.":
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it on the desktop app to explode it, or make the chart simpler.",
   // Templates, style and the preview.
+  "Replaced template “{name}”.": "Replaced template “{name}”.",
+  "That template is not a chart this pane can open: {error}":
+    "That template is not a chart this pane can open: {error}",
   "Couldn't save that template — this browser is not letting the pane store data ({error}).":
     "Couldn't save that template — this browser is not letting the pane store data ({error}).",
   "Couldn't delete that template — this browser is not letting the pane store data ({error}).":
@@ -302,21 +523,42 @@ export const EN = {
 export type StringKey = keyof typeof EN;
 
 /**
- * Shipped languages. Empty today (English-only). Add `de: { …Record<StringKey> }`
- * to localize; the type makes an incomplete dictionary a compile error.
+ * Shipped languages, keyed by lower-case tag ("de", or "pt-br" for a regional one).
+ * Empty today (English-only). Add `de: { …Record<StringKey> }` to localize; the type makes an incomplete dictionary a compile error.
  */
 const DICTS: Record<string, Record<StringKey, string>> = {};
 
 let activeDict: Record<StringKey, string> | undefined;
 
+/** A language tag as the dictionaries are keyed: lower case, "-" for "_" ("pt_BR" -> "pt-br"). */
+const normalizeTag = (tag: string): string => tag.trim().replace(/_/g, "-").toLowerCase();
+
 /**
- * Register a language dictionary at runtime, keyed by its 2-letter code. A seam
- * for dynamically-loaded translations (and how the tests exercise the DOM sweep
+ * Register a language dictionary at runtime, keyed by its tag: "da", or a regional
+ * one such as "pt-BR" that wins over "pt" for that region. A seam for
+ * dynamically-loaded translations (and how the tests exercise the DOM sweep
  * without a language shipping). Still `Record<StringKey, string>`, so a caller
  * cannot register an incomplete dictionary.
  */
 export function registerLanguage(code: string, dict: Record<StringKey, string>): void {
-  DICTS[code.slice(0, 2).toLowerCase()] = dict;
+  DICTS[normalizeTag(code)] = dict;
+}
+
+/**
+ * The dictionary for what the host reports, and the tag it is registered under.
+ * Office says "nb-NO", "pt-BR", "zh-TW", not "da", so the full tag is tried first
+ * (case-insensitive, "_" read as "-"), then each shorter prefix down to the primary
+ * subtag; Norwegian is one language in two written forms, so "nb" and "nn" fall back
+ * to a "no" dictionary and "no" to "nb" or "nn".
+ */
+function findDict(language: string | undefined): { tag: string; dict: Record<StringKey, string> } | undefined {
+  const parts = normalizeTag(language ?? "").split("-");
+  const tags: string[] = [];
+  for (let n = parts.length; n > 0; n--) tags.push(parts.slice(0, n).join("-"));
+  const norwegian = { nb: ["no"], nn: ["no"], no: ["nb", "nn"] }[parts[0]];
+  if (norwegian) pushAll(tags, norwegian);
+  for (const tag of tags) if (Object.prototype.hasOwnProperty.call(DICTS, tag)) return { tag, dict: DICTS[tag] };
+  return undefined;
 }
 
 // Static markup elements whose direct text (and input placeholders) get re-skinned.
@@ -341,7 +583,8 @@ function translateTree(root: ParentNode, dict: Record<string, string>): void {
       if (child.nodeType === Node.TEXT_NODE) {
         const key = child.textContent?.trim();
         const hit = key ? lookup(dict, key) : undefined;
-        if (key && hit) child.textContent = child.textContent!.replace(key, hit);
+        // A function replacer: `hit` is text, and a string would read its "$&" and "$$" as replacement patterns.
+        if (key && hit) child.textContent = child.textContent!.replace(key, () => hit);
       }
     }
   }
@@ -352,9 +595,16 @@ function translateTree(root: ParentNode, dict: Record<string, string>): void {
   }
 }
 
-/** Translate visible UI text in place; a no-op for English / unsupported languages. */
+/**
+ * Translate visible UI text in place; a no-op for English / unsupported languages.
+ * `<html lang>` is set to the language actually applied (the dictionary's tag, "en"
+ * when none matched), so a screen reader and the browser's hyphenation and quote
+ * rules follow the text and not the markup's default.
+ */
 export function localizePane(language: string | undefined): void {
-  activeDict = DICTS[(language ?? "").slice(0, 2).toLowerCase()];
+  const found = findDict(language);
+  activeDict = found?.dict;
+  document.documentElement.lang = found?.tag ?? "en";
   if (activeDict) translateTree(document, activeDict);
 }
 
@@ -372,4 +622,17 @@ export function t(key: string, params?: Record<string, string | number>): string
   let s: string = lookup(activeDict, key) ?? lookup(EN as unknown as Record<string, string>, key) ?? key;
   if (params) for (const [k, v] of Object.entries(params)) s = s.split(`{${k}}`).join(String(v));
   return s;
+}
+
+/**
+ * `errorText` for a message the person reads: the same line, with the one sentence
+ * the render layer can only write in English (`NO_ERROR_DETAIL`) put through the
+ * catalogue. Only that exact part is translated; a host's own words and the
+ * `code=` / `at=` bits are not catalogue keys and pass through as they are.
+ */
+export function errorLine(err: unknown): string {
+  return errorText(err)
+    .split(" | ")
+    .map((part) => (part === NO_ERROR_DETAIL || part === SCENE_TOO_LARGE ? t(part) : part))
+    .join(" | ");
 }

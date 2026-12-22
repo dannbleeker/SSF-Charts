@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHART_DRAW_TAG } from "../src/render/chart-tags";
 import {
   readDeckStyle,
   readDeckStyleWithReason,
@@ -16,6 +17,7 @@ import {
   CHART_TAG,
   CHART_ORIGIN_TAG,
   getSelectionBounds,
+  readInsertSelection,
   insertAgendaSlides,
   insertDemoDeck,
   insertSceneIntoSlide,
@@ -26,7 +28,9 @@ import {
   scanIsComplete,
   listChartsInSelection,
   loadChartFromSelection,
+  isTimeout,
   onLateSync,
+  showSlide,
   READBACK_PAGE,
   wantsAutoPicture,
   DEMO_SLOT_TAG,
@@ -36,6 +40,7 @@ import {
   _setReadbackTimeoutForTest,
   _setDeckInsertPerSlideForTest,
   insertSlidesFromPptx,
+  lastLateSync,
   lastLateSyncOwner,
   lastLateSyncSeq,
   waitForLateSync,
@@ -44,6 +49,7 @@ import {
   updateChartInSlide,
   updateChartsInSlides,
   withSlideDeselected,
+  dropShapeSelection,
   slideHoldsOnlyChart,
   shapesDrawnOn,
   replacedShapeCount,
@@ -65,6 +71,9 @@ import {
   slideSize,
   _resetSlideSizeCache,
   _setSlideSizeTimeoutForTest,
+  _setSlideExportTimeoutForTest,
+  _lateSlideExportForTest,
+  _setDocumentFileTimeoutForTest,
   _setReReadRetryDelayForTest,
 } from "../src/render/powerpoint";
 
@@ -79,7 +88,7 @@ import {
  */
 const ADDS_TO_DEFEAT_ONE_SLIDE = 1 + MAX_ADD_RETRY_ROUNDS;
 import { readFileSync } from "fs";
-import { describeOffenders, sourceDeclaring, sweep } from "./helpers/module-source";
+import { describeOffenders, sourceDeclaring, sourceFiles, sweep } from "./helpers/module-source";
 import { syncsSoFar, resetSyncCount, slideCount } from "../src/render/powerpoint";
 import { onTrace, setTracing, traceAbout, traceLog } from "../src/core/trace";
 import { planReconcile } from "../src/core/reconcile";
@@ -102,6 +111,7 @@ import {
   blankReadbackAt,
   failSyncsOn,
   faults,
+  hostShape,
   hostSlideSize,
   installHost,
   makeShape,
@@ -1229,6 +1239,109 @@ describe("looking away while a chart redraws", () => {
   });
 
   /**
+   * office-js#7111: `setSelectedSlides` leaves its sync pending, and the rest of
+   * the host keeps answering. Seen live on 2026-12-15, eight attempts out of
+   * eight. Across 510 archived answers the call took at most 3.2s (p99 1.9s),
+   * and none that missed a 10s budget ever answered late, so the 4s selection
+   * budget loses nothing a slower one would have caught.
+   *
+   * Two product callers handed the move NO budget, so `showSlide` fell back to
+   * the 90-second readback one: the slide re-select that lets go of the user's
+   * selection, which is the FIRST step of every Insert, and the look at a scratch
+   * slide when an update runs on a one-slide deck. On such a host the user
+   * pressed Insert and nothing happened for a minute and a half.
+   */
+  describe("a slide move the host never answers (office-js#7111)", () => {
+    afterEach(() => {
+      faults.slideSelectNeverAnswers = false;
+      _setSelectionTimeoutForTest(4_000);
+      _setReadbackTimeoutForTest(90_000);
+    });
+    const armed = () => {
+      _setSelectionTimeoutForTest(20);
+      // Long enough that a call on the readback budget cannot finish inside the
+      // race below, short enough that a red run does not stall the suite.
+      _setReadbackTimeoutForTest(2_000);
+      faults.slideSelectNeverAnswers = true;
+    };
+
+    it("lets go of the selection on the selection budget, before an Insert draws", async () => {
+      installHost([makeSlide("s1"), makeSlide("s2")]);
+      armed();
+      const saw = await returnedWithin(400, dropShapeSelection());
+      expect(trips.slideSelects, "the slide move was never made, so nothing was tested").toBe(1);
+      expect(saw, "the Insert's first step waited out the readback budget").not.toBe("never came back");
+    });
+
+    it("gives up on a scratch slide it cannot look at, on a one-slide deck, on the same budget", async () => {
+      const ctx = installHost([makeSlide("s1")]);
+      // The fake's own `setSelectedSlides` (the one the fault lives in), with a
+      // selection read that `withSlideDeselected` can load.
+      (ctx.presentation as unknown as Record<string, unknown>).getSelectedSlides = () => ({
+        items: [{ id: "s1" }],
+        load() {},
+      });
+      armed();
+      const saw = await returnedWithin(
+        400,
+        withSlideDeselected(["s1"], async (deselected) => deselected),
+      );
+      expect(trips.slideSelects, "the scratch slide was never looked at, so nothing was tested").toBeGreaterThan(0);
+      expect(saw, "an update on a one-slide deck waited out the readback budget").not.toBe("never came back");
+      expect(saw, "told the caller it was off-screen when it was not").toBe(false);
+    });
+  });
+
+  /**
+   * THE SELECTION READS A PERSON WAITS ON, which were on the 90s readback budget.
+   *
+   * office-js#7098's re-triage: the entry said every product selection read was
+   * on `SELECTION_TIMEOUT_MS`. Three were not. Edit selected chart, the banner's
+   * Edit it and Explode read through `loadChartFromSelection()` with no budget,
+   * so `boundedRun` gave them ninety seconds of "Working…"; Same Scale on a
+   * selection did the same through `listChartsInSelection`. (Use deck theme,
+   * which had no deadline at all, is pinned in error-theme.test.ts.) The banner
+   * already makes the first read on four seconds, and the archive's 57 answered
+   * "reading the selected chart" calls took at most 2,323ms.
+   */
+  describe("a selection read the host never answers, behind a button the person pressed", () => {
+    afterEach(() => {
+      faults.wedgeAfterSyncs = null;
+      _setSelectionTimeoutForTest(4_000);
+      _setReadbackTimeoutForTest(90_000);
+    });
+    const armed = () => {
+      _setSelectionTimeoutForTest(20);
+      // Long enough that a read on the readback budget cannot finish inside the
+      // race, short enough that a red run does not stall the suite.
+      _setReadbackTimeoutForTest(2_000);
+      faults.wedgeAfterSyncs = 0;
+    };
+
+    it("Edit selected chart and Explode give up on the selection budget", async () => {
+      installHost([makeSlide("s1")]);
+      armed();
+      const saw = await returnedWithin(
+        400,
+        loadChartFromSelection().catch((e: unknown) => e),
+      );
+      expect(saw, "the read waited out the readback budget").not.toBe("never came back");
+      expect(isTimeout(saw), "it came back, but not as a give-up").toBe(true);
+    });
+
+    it("Same Scale on a selection gives up on the selection budget", async () => {
+      installHost([makeSlide("s1")]);
+      armed();
+      const saw = await returnedWithin(
+        400,
+        listChartsInSelection().catch((e: unknown) => e),
+      );
+      expect(saw, "the read waited out the readback budget").not.toBe("never came back");
+      expect(isTimeout(saw), "it came back, but not as a give-up").toBe(true);
+    });
+  });
+
+  /**
    * The draw was bounded per batch and everything AFTER the last batch was not.
    *
    * `groupAndTagAll`'s five syncs and `ungroupedFallback`'s bare one all went
@@ -1267,6 +1380,19 @@ describe("looking away while a chart redraws", () => {
     try {
       expect(await returnedWithin(200, getSelectionBounds()), "getSelectionBounds never returned").toBe(null);
       expect(await returnedWithin(200, getSlideShapeBounds()), "getSlideShapeBounds never returned").toBe(null);
+    } finally {
+      faults.wedgeAfterSyncs = null;
+      _setSelectionTimeoutForTest(4_000);
+    }
+  });
+
+  it("does not take a silent selection read for an empty selection", async () => {
+    // The Insert skips `dropShapeSelection` on `empty`: silence has to keep it.
+    installHost([makeSlide("s1")], []);
+    _setSelectionTimeoutForTest(20);
+    faults.wedgeAfterSyncs = 0;
+    try {
+      expect(await returnedWithin(200, readInsertSelection()), "a silent read").toEqual({ bounds: null, empty: false });
     } finally {
       faults.wedgeAfterSyncs = null;
       _setSelectionTimeoutForTest(4_000);
@@ -1354,7 +1480,10 @@ describe("looking away while a chart redraws", () => {
     // ...and a host that answers the collection empty while still counting two.
     faults.hollowNameReads = 1;
     try {
-      expect(await slideHoldsOnlyChart("s1"), "believed a hollow read and offered the swap").toBe(false);
+      expect(
+        await slideHoldsOnlyChart("s1", { shapeId: "no-chart" }),
+        "believed a hollow read and offered the swap",
+      ).toBe(false);
     } finally {
       faults.hollowNameReads = 0;
     }
@@ -1371,7 +1500,7 @@ describe("looking away while a chart redraws", () => {
     // only while unnamed draws banked under the `(visible)` sentinel, which is
     // the bug `slideKeyFor` fixes.
     installHost([makeSlide("swap-bare")]);
-    expect(await slideHoldsOnlyChart("swap-bare")).toBe(true);
+    expect(await slideHoldsOnlyChart("swap-bare", { shapeId: "no-chart" })).toBe(true);
   });
 
   /**
@@ -1408,7 +1537,7 @@ describe("looking away while a chart redraws", () => {
     faults.slideReadsEmpty = "now";
     try {
       expect(
-        await slideHoldsOnlyChart("swap-drawn-on"),
+        await slideHoldsOnlyChart("swap-drawn-on", { shapeId: "no-chart" }),
         "believed an empty read on a slide this run had drawn on, and offered to delete it",
       ).toBe(false);
     } finally {
@@ -1444,7 +1573,7 @@ describe("looking away while a chart redraws", () => {
     faults.slideReadsEmpty = "now";
     try {
       expect(
-        await slideHoldsOnlyChart("swap-swept"),
+        await slideHoldsOnlyChart("swap-swept", { shapeId: "no-chart" }),
         "refused a swept slide, which is the case the fallback is for",
       ).toBe(true);
     } finally {
@@ -1468,17 +1597,18 @@ describe("looking away while a chart redraws", () => {
       [{ scene: buildChart(sampleConfig("clustered")), title: "A", configJson: "{}", slot: 0, run: "r1" }],
       { width: 720, height: 405 },
     );
-    const deck = [makeSlide("s1"), makeSlide("s2")];
+    // A slide id nothing else in this file uses: the swap rechecks the gate, which reads `shapesDrawnOnSlide`, a per-run total.
+    const deck = [makeSlide("swap-gone-s1"), makeSlide("s2")];
     installHost(deck);
     // The host takes the null check for s1 and answers nothing — neither "gone"
     // nor "there", which is the state `isLive` is deliberately pessimistic about.
-    unansweredNullChecks.add("s1");
+    unansweredNullChecks.add("swap-gone-s1");
     try {
-      expect(await replaceSlideWithDeck("s1", built.base64)).toBe("swapped");
+      expect(await replaceSlideWithDeck("swap-gone-s1", built.base64, { shapeId: "none" })).toBe("swapped");
       expect(
         deck.map((s) => s.id),
         "left the replaced slide in the deck",
-      ).not.toContain("s1");
+      ).not.toContain("swap-gone-s1");
     } finally {
       unansweredNullChecks.clear();
     }
@@ -1504,13 +1634,14 @@ describe("looking away while a chart redraws", () => {
       [{ scene: buildChart(sampleConfig("clustered")), title: "A", configJson: "{}", slot: 0, run: "r1" }],
       { width: 720, height: 405 },
     );
-    const deck = [makeSlide("s1"), makeSlide("s2")];
+    // A slide id nothing else in this file uses: the swap rechecks the gate, which reads `shapesDrawnOnSlide`, a per-run total.
+    const deck = [makeSlide("swap-gone-s1"), makeSlide("s2")];
     installHost(deck);
     faults.slideCountCeiling = 2;
     faults.slideCountCeilingBinds = 1;
     _setCountSettleDelayForTest(20);
     try {
-      expect(await replaceSlideWithDeck("s1", built.base64)).toBe("swapped");
+      expect(await replaceSlideWithDeck("swap-gone-s1", built.base64, { shapeId: "none" })).toBe("swapped");
       // The allowance is spent by the raw read too, so this proves the lag
       // happened whichever version is running — it cannot be the assertion that
       // does the work.
@@ -1547,8 +1678,8 @@ describe("looking away while a chart redraws", () => {
      */
     const slide = makeSlide("s1");
     installHost([slide]);
-    const a = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 });
-    const b = slide.shapes.addGeometricShape("rectangle", { left: 6, top: 0, width: 5, height: 5 });
+    const a = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 }));
+    const b = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 6, top: 0, width: 5, height: 5 }));
     unansweredNullChecks.add(a.id); // this one the host will not describe
     try {
       const swept = await deleteShapesById("s1", [a.id, b.id]);
@@ -1574,7 +1705,7 @@ describe("looking away while a chart redraws", () => {
     // rounds of nothing and no way to tell the two apart.
     const slide = makeSlide("s1");
     installHost([slide]);
-    const a = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 });
+    const a = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 }));
     setTracing(true);
     try {
       expect(await deleteShapesById("s1", [a.id])).toBe(1);
@@ -1631,7 +1762,13 @@ describe("updateChartInSlide", () => {
     await insertSceneIntoSlide(buildChart(config), { tagData: "x" });
     const oldGroup = slide.created.find((s) => s.type === "group")!;
     const before = slide.created.length;
-    await updateChartInSlide(buildChart(config), { slideId: "s1", shapeId: oldGroup.id, left: 33, top: 44 });
+    await updateChartInSlide(buildChart(config), {
+      slideId: "s1",
+      shapeId: oldGroup.id,
+      left: 33,
+      top: 44,
+      nonce: oldGroup.tagStore.get(CHART_DRAW_TAG),
+    });
     expect(oldGroup.deleted).toBe(true);
     const fresh = slide.created.slice(before).filter((s) => s.type !== "group");
     expect(fresh.length).toBeGreaterThan(0);
@@ -1684,6 +1821,7 @@ describe("updateChartInSlide", () => {
       const next = await updateChartInSlide(buildChart(config), {
         slideId: "s1",
         shapeId: group.id,
+        nonce: group.tagStore.get(CHART_DRAW_TAG),
         left: 33,
         top: 44,
       });
@@ -1891,11 +2029,15 @@ describe("updateChartInSlide", () => {
       _setReReadRetryDelayForTest(1);
       setTracing(true);
       try {
-        // Three counts happen for one slide: the before-reading, then the
-        // after-reading twice. Lagging the first TWO leaves the two
-        // after-reads disagreeing, which is the round-084 shape — the earlier
-        // one answering as though the group were still loose shapes.
-        faults.shapeCountLag = 2;
+        // Four counts happen for one slide: the before-reading, the one the
+        // redraw queues in the sync of its delete (it proves the verifying
+        // listing whole: it is not one of the instrument's readings), then the
+        // after-reading twice. Lagging the first THREE leaves the instrument's
+        // two after-reads disagreeing, which is the round-084 shape — the
+        // earlier one answering as though the group were still loose shapes.
+        // (It was two before the redraw counted in its delete's sync; the
+        // reading under test is unchanged.)
+        faults.shapeCountLag = 3;
         faults.shapeCountLagBy = 23;
         await updateChartsInSlides([{ scene, target: found[0].target, opts: { tagData: "cfg" } }]);
         // KEPT AND FLAGGED, not dropped. This test used to assert the reading
@@ -1974,7 +2116,11 @@ describe("updateChartInSlide", () => {
     // Small batches, so the redraw spans several and asks for the re-read that
     // faults — the exact condition on a live canvas.
     await expect(
-      updateChartInSlide(scene, { slideId: "s1", shapeId: group.id, left: 10, top: 20 }, { shapesPerSync: 2 }),
+      updateChartInSlide(
+        scene,
+        { slideId: "s1", shapeId: group.id, left: 10, top: 20, nonce: group.tagStore.get(CHART_DRAW_TAG) },
+        { shapesPerSync: 2 },
+      ),
     ).resolves.not.toThrow();
     faults.faultShapeCollectionLoad = false;
 
@@ -2017,6 +2163,40 @@ describe("selection readers", () => {
     expect(await getSelectionBounds()).toBeNull();
   });
 
+  /**
+   * The Insert skips `dropShapeSelection` on `empty`, so `empty` must be a
+   * positive answer and never the absence of one. Every row but the first is a
+   * way the read can come back without proving nothing is selected.
+   */
+  it("readInsertSelection calls the selection empty only when the host answered an empty list", async () => {
+    const slide = makeSlide("s1");
+    installHost([slide], []);
+    expect(await readInsertSelection()).toEqual({ bounds: null, empty: true });
+
+    const box = makeShape("geometric", "rectangle", { left: 7, top: 8, width: 100, height: 60 });
+    installHost([slide], [box]);
+    expect(await readInsertSelection(), "one plain shape").toEqual({
+      bounds: { left: 7, top: 8, width: 100, height: 60 },
+      empty: false,
+    });
+
+    box.tagStore.set(CHART_TAG, "{}");
+    installHost([slide], [box]);
+    expect(await readInsertSelection(), "a chart").toEqual({ bounds: null, empty: false });
+
+    installHost([slide], [box, makeShape("geometric", "rectangle", { left: 0, top: 0, width: 1, height: 1 })]);
+    expect(await readInsertSelection(), "two shapes").toEqual({ bounds: null, empty: false });
+  });
+
+  it("readInsertSelection does not call the selection empty when the read threw, or never answered", async () => {
+    vi.stubGlobal("PowerPoint", {
+      run: async () => {
+        throw new Error("no selection");
+      },
+    });
+    expect(await readInsertSelection(), "a refused read").toEqual({ bounds: null, empty: false });
+  });
+
   it("getSelectionBounds swallows host errors", async () => {
     vi.stubGlobal("PowerPoint", {
       run: async () => {
@@ -2032,7 +2212,8 @@ describe("selection readers", () => {
     a.tagStore.set(CHART_TAG, "{}");
     const b = makeShape("geometric", "rectangle", { left: 2, top: 2, width: 1, height: 1 });
     installHost([slide], [a, b]);
-    const res = await listChartsInSelection();
+    const { charts: res, overBudget } = await listChartsInSelection();
+    expect(overBudget).toBe(0);
     expect(res).toHaveLength(1);
     expect(res[0].target.shapeId).toBe(a.id);
   });
@@ -2165,7 +2346,10 @@ describe("proxy lifecycle", () => {
     const b = makeShape("geometric", "rectangle", { left: 2, top: 2, width: 1, height: 1 });
     installHost([slide], [a, b]);
     await listChartsInSelection();
-    expect(untracked.tags).toBe(6); // both selected shapes' config, parts AND origin tags
+    // Key first (see test/selection-reads-tag-keys-before-values.test.ts): both selected shapes' config KEY, then the
+    // config, parts, origin AND draw-nonce tags of the one shape that carries a config. It was 6: three tags of each
+    // shape; it is 6 again with the nonce (`EditTarget.nonce`), 2 keys and 4 values.
+    expect(untracked.tags).toBe(6);
     expect(untracked.shapes).toBe(2);
   });
 });
@@ -2546,8 +2730,10 @@ describe("Office round-trips do not scale with the chart count", () => {
   });
   const targetsOn = (slide: FakeSlide, n: number) =>
     Array.from({ length: n }, (_, i) => {
-      // A real target names a shape that exists on the slide; make one per chart.
-      const s = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+      // A real target names a shape that exists on the slide; make one per chart, carrying the config tag
+      // every writer puts on a chart's anchor (an update leaves a shape without it alone: `anchor-proof.ts`).
+      const s = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
+      s.tags.add(CHART_TAG, `{"i":${i}}`);
       return {
         scene: buildChart(cfgFor(i)),
         target: { slideId: slide.id, shapeId: s.id, left: 10, top: 20 },
@@ -2616,7 +2802,8 @@ describe("Office round-trips do not scale with the chart count", () => {
 
     const slide2 = makeSlide("s2");
     installHost([slide2]);
-    const s = slide2.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+    const s = hostShape(slide2.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
+    s.tags.add(CHART_TAG, "{}");
     await updateChartInSlide(buildChart(config), { slideId: "s2", shapeId: s.id, left: 0, top: 0 }, { tagData: "{}" });
     expect(trips.contexts).toBe(1);
   });
@@ -2660,7 +2847,7 @@ describe("Office round-trips do not scale with the chart count", () => {
       // One refreshed target per chart — the caller needs them to stay live.
       await expect(updateChartsInSlides(items)).resolves.toHaveLength(items.length);
       // Each chart's OWN config, back on each chart's OWN first shape.
-      const tagged = slide.created.filter((s) => s.tagStore.has(CHART_TAG));
+      const tagged = slide.created.filter((s) => !s.deleted && s.tagStore.has(CHART_TAG));
       expect(tagged.map((s) => s.tagStore.get(CHART_TAG))).toEqual(['{"i":0}', '{"i":1}', '{"i":2}']);
       expect(tagged.every((s) => s.type !== "group")).toBe(true);
     } finally {
@@ -2679,9 +2866,10 @@ describe("Office round-trips do not scale with the chart count", () => {
     const slide = makeSlide("s1");
     installHost([slide]);
     const batches = Math.ceil(buildChart(cfgFor(0)).nodes.length / 10);
-    // 2 resolve syncs, then per chart 1 delete + `batches` renders. Fail the
+    // 2 resolve syncs, one more for the in-place check a chart that carries its config tag gets (a bare rectangle
+    // skipped it), then per chart 1 delete + `batches` renders. Fail the
     // FIRST render batch of chart 2 (0-based index 1).
-    faults.failSyncOn = 2 + (1 + batches) + 1 + 1;
+    faults.failSyncOn = 2 + 1 + (1 + batches) + 1 + 1;
     const failed: string[] = [];
     try {
       const items = targetsOn(slide, 3);
@@ -2689,7 +2877,7 @@ describe("Office round-trips do not scale with the chart count", () => {
       // Chart 2 is reported, once, by name.
       expect(failed).toEqual(['{"i":1}']);
       // Charts 1 and 3 are re-editable — they redrew and carry their OWN tags.
-      const tagged = slide.created.filter((s) => s.tagStore.has(CHART_TAG));
+      const tagged = slide.created.filter((s) => !s.deleted && s.tagStore.has(CHART_TAG));
       expect(tagged.map((s) => s.tagStore.get(CHART_TAG))).toEqual(['{"i":0}', '{"i":2}']);
       // And the caller's targets are not shifted onto each other: chart 3 must
       // NOT be handed chart 1's new shape id. Indexing `tagged` by position
@@ -2717,12 +2905,13 @@ describe("Office round-trips do not scale with the chart count", () => {
     const slide = makeSlide("s1");
     installHost([slide]);
     const batches = Math.ceil(buildChart(cfgFor(0)).nodes.length / 10);
-    // Sync map: 2 resolves, then per chart 1 delete + up to `batches` renders.
-    // A chart that fails on its first render batch consumes exactly 2. So
-    // chart 1's first render is sync 5+batches, and — chart 1 having stopped
-    // there — chart 2's is 7+batches.
-    failSyncsOn.add(5 + batches);
-    failSyncsOn.add(7 + batches);
+    // Sync map: 2 resolves, 1 read of the slide's z-order before the first delete (`z-order.ts`),
+    // then per chart 1 delete + up to `batches` renders.
+    // Chart 1's first render is sync 6+batches. It stalls, and the read of the slide that finds what
+    // its failed draw left (`draw-debris.ts`: the ids were never read back) is sync 7+batches. Chart 2
+    // then deletes on 8+batches and its first render is 9+batches.
+    failSyncsOn.add(6 + batches);
+    failSyncsOn.add(9 + batches);
     const seen: { tag: string; wreckage: ReturnType<typeof wreckageOf> }[] = [];
     try {
       const items = targetsOn(slide, 3);
@@ -2962,7 +3151,7 @@ describe("Office round-trips do not scale with the chart count", () => {
         fill: "#111111",
       })),
     };
-    failSyncsOn.add(6); // the too-dense item's stampSlide — see the test above
+    failSyncsOn.add(7); // the too-dense item's stampSlide (sync 6 carries a slide add, which a refused sync now rolls back, as on the host)
     const report = await insertDemoDeck([
       { scene: dense, title: "too dense" },
       { scene: buildChart(cfgFor(1)), tagData: '{"i":1}', title: "fine" },
@@ -3736,7 +3925,7 @@ describe("EVERY insert path batches its shapes", () => {
     ).toBeLessThanOrEqual(10);
 
     const s2 = makeSlide("s2");
-    const old = s2.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+    const old = hostShape(s2.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
     expect(
       await maxPerSync(
         () => updateChartInSlide(scene(), { slideId: "s2", shapeId: old.id, left: 0, top: 0 }, {}),
@@ -3805,7 +3994,8 @@ describe("a target whose slide is gone is nothing to do, not a crash", () => {
     // take one deleted chart and lose every OTHER chart's rescale with it.
     const live = makeSlide("s-live");
     installHost([live]);
-    const s = live.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+    const s = hostShape(live.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
+    s.tags.add(CHART_TAG, "{}"); // an update redraws only a shape that still carries the config tag (`anchor-proof.ts`)
     await expect(
       updateChartsInSlides([
         {
@@ -3891,7 +4081,7 @@ describe("reading a demo deck back and repairing it", () => {
   function demoSlide(
     id: string,
     opts: {
-      slot?: { i: number; title: string };
+      slot?: { i: number; title: string; run?: string };
       shapes?: number;
       stamped?: boolean;
       tagged?: boolean;
@@ -3910,6 +4100,7 @@ describe("reading a demo deck back and repairing it", () => {
     if (opts.picture) {
       const pic = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 100, height: 100 });
       pic.name = "PowerChart";
+      pic.fill.setImage("AAAA"); // picture mode is a rectangle with an image fill
       if (opts.tagged) pic.tags.add(CHART_TAG, `{"kind":"line"}`);
       return slide;
     }
@@ -4125,6 +4316,101 @@ describe("reading a demo deck back and repairing it", () => {
       expect(outcome.applied.deleted, "an unclaimed slide was deleted").toBe(0);
       expect(deck.map((s) => s.id)).toEqual(["line", "line-dup"]);
       expect(seen.filter((e) => e.message === "the slot tags after a settle")).toHaveLength(1);
+    });
+
+    // 2026-12-15, attempt 8: `read 4, withSlotTag 4` and then no duplicates
+    // queued, with nothing in the log saying which claim the plan refused.
+    const refusedLine = "slides in the range carry a slot tag this run does not claim";
+
+    it("says which tagged slides it refused, and why, when the range holds another run's slides", async () => {
+      const deck = [
+        demoSlide("line", { slot: { i: 1, title: "Line", run: "run-a" }, shapes: 3, grouped: true, tagged: true }),
+        demoSlide("line-dup", { slot: { i: 1, title: "Line", run: "run-a" }, shapes: 3, stamped: true }),
+      ];
+      installHost(deck);
+      const seen = watch();
+      const outcome = await reconcileDeck([expect3(1, "Line")], { before: 0, after: 2 }, () => `{"kind":"line"}`, {
+        run: "run-b",
+      });
+      expect(outcome.applied.deleted, "another run's slide was deleted").toBe(0);
+      const line = seen.find((e) => e.message === refusedLine);
+      expect(line, "the refusal left no record").toBeDefined();
+      expect(line?.data).toMatchObject({
+        run: "run-b",
+        refused: [
+          { index: 0, slot: 1, reason: "another-run", run: "run-a" },
+          { index: 1, slot: 1, reason: "another-run", run: "run-a" },
+        ],
+      });
+    });
+
+    it("writes no such line when the run claims every tagged slide", async () => {
+      const deck = [
+        demoSlide("line", { slot: { i: 1, title: "Line", run: "run-b" }, shapes: 3, grouped: true, tagged: true }),
+        demoSlide("line-dup", { slot: { i: 1, title: "Line", run: "run-b" }, shapes: 3, stamped: true }),
+      ];
+      installHost(deck);
+      const seen = watch();
+      const outcome = await reconcileDeck([expect3(1, "Line")], { before: 0, after: 2 }, () => `{"kind":"line"}`, {
+        run: "run-b",
+      });
+      expect(outcome.applied.deleted).toBe(1);
+      expect(seen.some((e) => e.message === refusedLine)).toBe(false);
+    });
+
+    // The other way to queue nothing: every claim stands and the evidence rule
+    // keeps every twin. The generated probe slide is ONE group, so whether the
+    // scenario deletes rests entirely on pass C counting that group's children.
+    // A `PowerChart` that is not a group answers the page and gives no count,
+    // which is the one way through pass C that used to say nothing.
+    const keptLine = "kept a twin as evidence instead of deleting it";
+    const unmeasuredLine = "group children left unmeasured";
+
+    it("says which twin it kept and why, when pass C answered with no count", async () => {
+      const deck = [
+        demoSlide("dup-a", { slot: { i: 1, title: "Line", run: "run-b" }, picture: true, tagged: true }),
+        demoSlide("dup-b", { slot: { i: 1, title: "Line", run: "run-b" }, picture: true, tagged: true }),
+      ];
+      installHost(deck);
+      const seen = watch();
+      const outcome = await reconcileDeck([expect3(1, "Line")], { before: 0, after: 2 }, () => `{"kind":"line"}`, {
+        run: "run-b",
+      });
+      expect(outcome.applied.deleted, "an unmeasured twin was deleted").toBe(0);
+      expect(
+        seen.some((e) => e.message === refusedLine),
+        "a claimed slide was reported as refused",
+      ).toBe(false);
+      const counted = seen.find((e) => e.message === unmeasuredLine);
+      expect(counted, "pass C left both slides uncounted and said nothing").toBeDefined();
+      expect(counted?.data).toMatchObject({ answered: true, of: 2 });
+      const kept = seen.find((e) => e.message === keptLine);
+      expect(kept, "the plan kept a twin and left no record of why").toBeDefined();
+      expect(kept?.data).toMatchObject({
+        twins: [
+          {
+            slot: 1,
+            reason: "keeper-unmeasured",
+            keeper: { index: 0, grouped: true, groupChildren: null },
+            twin: { index: 1, grouped: true, groupChildren: null },
+          },
+        ],
+      });
+    });
+
+    it("writes neither line when pass C counts the twins and the duplicate goes", async () => {
+      const deck = [
+        demoSlide("line", { slot: { i: 1, title: "Line", run: "run-b" }, shapes: 3, grouped: true, tagged: true }),
+        demoSlide("line-dup", { slot: { i: 1, title: "Line", run: "run-b" }, shapes: 3, grouped: true, tagged: true }),
+      ];
+      installHost(deck);
+      const seen = watch();
+      const outcome = await reconcileDeck([expect3(1, "Line")], { before: 0, after: 2 }, () => `{"kind":"line"}`, {
+        run: "run-b",
+      });
+      expect(outcome.applied.deleted).toBe(1);
+      expect(seen.some((e) => e.message === keptLine)).toBe(false);
+      expect(seen.some((e) => e.message === unmeasuredLine)).toBe(false);
     });
   });
 
@@ -4854,7 +5140,8 @@ describe("stopping work in flight", () => {
   });
   const targetsOn = (slide: FakeSlide, n: number) =>
     Array.from({ length: n }, (_, i) => {
-      const s = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+      const s = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
+      s.tags.add(CHART_TAG, `{"i":${i}}`); // an update redraws only a shape that still carries the config tag (`anchor-proof.ts`)
       return {
         scene: buildChart(cfgFor(i)),
         target: { slideId: slide.id, shapeId: s.id, left: 10, top: 20 },
@@ -5006,7 +5293,7 @@ describe("stopping work in flight", () => {
     // Checked against the SOURCE because the labels only reach a log when a
     // write is refused, and arming a fake to refuse both halves in one run
     // exercises the fake's error plumbing rather than this property.
-    const src = readFileSync("src/render/powerpoint.ts", "utf8");
+    const src = sourceDeclaring(/async function settleAndTagChart\(/, "src/render");
     // The whole settle path: the by-id write, the collection re-read, and the
     // write through a member of that read. Sliced by function rather than
     // matched on wording, so renaming a label cannot quietly stop this looking.
@@ -5015,12 +5302,18 @@ describe("stopping work in flight", () => {
     expect(from, "settleAndTagChart is gone — this guard is looking at nothing").toBeGreaterThan(0);
     expect(to, "settleUntaggedCharts is gone — the slice below has no end").toBeGreaterThan(from);
     const labels = [...src.slice(from, to).matchAll(/boundedSync\([^,]+,\s*[`"]([^`"]+)[`"]/g)].map((m) => m[1]);
-    // FOUR since the name branch started checking that the chart it matched is
+    // FOUR (before the above) since the name branch started checking that the chart it matched is
     // not already carrying someone else's config: the by-id write, the
     // collection re-read, that check, and the write through a member of the
     // read. The number is a tripwire for a sync added without thinking — raise
     // it deliberately, as here, or find out why one appeared.
-    expect(labels.length, `expected four bounded syncs in the settle path, saw ${JSON.stringify(labels)}`).toBe(4);
+    //
+    // SIX since the several-candidates look (`anyHoldsOwnConfig`) stopped going
+    // through `readNameCandidate` once per named chart: it is now two syncs of
+    // its own however many charts there are (the four box numbers of every named
+    // group, then the config value of the few in the box), so the count is of
+    // call sites and the run-time cost went down (12 charts: 13 syncs to 4).
+    expect(labels.length, `expected six bounded syncs in the settle path, saw ${JSON.stringify(labels)}`).toBe(6);
     expect(new Set(labels).size, `two calls in the settle path share a label: ${JSON.stringify(labels)}`).toBe(
       labels.length,
     );
@@ -5147,7 +5440,7 @@ describe("saying why a chart got no parts list", () => {
     // an exit losing its report — which is the specific way this gap reopens,
     // because two of the three exits are early returns that are easy to add to
     // and easy to forget.
-    const src = readFileSync("src/render/powerpoint.ts", "utf8");
+    const src = sourceDeclaring(/async function ungroupedFallback\(/, "src/render");
     const fn = src.slice(src.indexOf("async function ungroupedFallback"));
     const body = fn.slice(0, fn.indexOf("function tracePartsOutcome"));
     const returns = (body.match(/return partsJson;/g) ?? []).length;
@@ -5231,6 +5524,231 @@ describe("reading the presentation's slide size", () => {
       _setSlideSizeTimeoutForTest(1_500);
       _resetSlideSizeCache();
     }
+  });
+
+  /**
+   * A SLIDE EXPORT THE HOST NEVER ANSWERS, AND A DOCUMENT FILE IT NEVER HANDS OVER.
+   *
+   * office-js#7015: on the web, `context.sync()` never settles after
+   * `exportAsBase64Presentation` once the export passes about 4MB, whatever the
+   * content or the slide count. Rung 2 exports the deck's FIRST slide, and it
+   * runs on the session's first Insert whenever rung 1 does not answer inside
+   * its 1.5s, which is most sessions. Whether a single-slide export hangs the
+   * same way is not known; if it does, a deck whose first slide is a large
+   * photo hung that Insert for good, with nothing for Stop to interrupt. Rung 3
+   * waited on two Common API callbacks with no deadline at all.
+   */
+  describe("a rung the host never answers", () => {
+    /** The ladder's answer, or "hung" if it has not answered inside two seconds. */
+    const within2s = async (): Promise<string> => {
+      const sentinel = new Promise<string>((resolve) => setTimeout(() => resolve("hung"), 2_000));
+      return Promise.race([slideSize().then((s) => s.source), sentinel]);
+    };
+    afterEach(() => {
+      _setSlideExportTimeoutForTest(5_000);
+      _setDocumentFileTimeoutForTest(60_000);
+    });
+
+    it("gives up on a slide export that never answers and falls through", async () => {
+      installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
+      faults.slideExportNeverAnswers = true;
+      _setSlideExportTimeoutForTest(40);
+      expect(await within2s(), "the ladder waited on the export for good").toBe("assumed");
+    });
+
+    it("does not export again while an export it gave up on has not answered", async () => {
+      // Each later Insert would otherwise pay the whole export budget again for
+      // a slide that hangs every time: #7015 is about the size, not the moment.
+      installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
+      faults.slideExportNeverAnswers = true;
+      _setSlideExportTimeoutForTest(40);
+      expect(await within2s()).toBe("assumed");
+      expect(await within2s()).toBe("assumed");
+      expect(trips.slideExports, "asked for the export again after it hung").toBe(1);
+    });
+
+    /**
+     * A SLOW EXPORT IS NOT A HUNG ONE. The budget is what the ladder will wait,
+     * not a verdict on the host: an export that answers after it has still
+     * answered, with the size the ladder wanted. It was latched as "never
+     * answered" for the session and its answer thrown away, so a 4:3 deck was
+     * told 960 wide by every Insert after, and the pane said in red that the host
+     * had answered late, over an Insert that had worked.
+     */
+    it("keeps the size an export answers after its budget, and does not call that an error", async () => {
+      installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
+      hostSlideSize.cx = 9144000; // 4:3: 720pt wide, where the assumption is 960
+      const heard: string[] = [];
+      onLateSync((m) => heard.push(m));
+      try {
+        _setSlideExportTimeoutForTest(10);
+        stallSyncOn.add(trips.syncs + 1); // the export's sync takes 40ms, then answers
+        expect((await slideSize()).source, "set-up: the export should have run out its budget").toBe("assumed");
+        await waitForLateSync(500);
+        await _lateSlideExportForTest();
+        // The set-up stall is over. The read below is NOT the one under test, so it
+        // gets the real budget: left at 10ms, a loaded machine abandons it, and its
+        // answer lands as a "late sync" inside whichever test runs next (counted
+        // by the slide-move test below, which sees one answer too many).
+        _setSlideExportTimeoutForTest(5_000);
+        expect(await slideSize(), "the export's late answer was thrown away").toMatchObject({
+          width: 720,
+          source: "exportedSlide",
+        });
+        // The late export is counted once; this call re-measured an export-read size (one more).
+        expect(trips.slideExports).toBe(2);
+        expect(heard, "a best-effort read that answered late was reported as an error").toEqual([]);
+      } finally {
+        hostSlideSize.cx = 12192000;
+        onLateSync(() => {});
+      }
+    });
+
+    it("does not let an export that answers after the cache was dropped write the old size back", async () => {
+      // _resetSlideSizeCache is "for a deck whose setup changed": an export
+      // asked of the deck before it must not land in the cache after it.
+      installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
+      hostSlideSize.cx = 9144000; // 4:3 when the export is asked
+      try {
+        _setSlideExportTimeoutForTest(10);
+        stallSyncOn.add(trips.syncs + 1);
+        expect((await slideSize()).source, "set-up: the export should have run out its budget").toBe("assumed");
+        _resetSlideSizeCache();
+        hostSlideSize.cx = 12192000; // the deck's setup changed: 16:9 now
+        await waitForLateSync(500);
+        await _lateSlideExportForTest();
+        // The set-up stall is over. The read below is NOT the one under test, so it
+        // gets the real budget: left at 10ms, a loaded machine abandons it, and its
+        // answer lands as a "late sync" inside whichever test runs next (counted
+        // by the slide-move test below, which sees one answer too many).
+        _setSlideExportTimeoutForTest(5_000);
+        expect(await slideSize(), "an export from before the reset wrote its size after it").toMatchObject({
+          width: 960,
+        });
+      } finally {
+        hostSlideSize.cx = 12192000;
+      }
+    });
+
+    it("does not call a slide move that answered late an error: every caller goes on without it", async () => {
+      installHost([makeSlide("s1")]);
+      const heard: string[] = [];
+      onLateSync((m) => heard.push(m));
+      try {
+        const seq = lastLateSyncSeq;
+        stallSyncOn.add(trips.syncs + 1);
+        expect(await showSlide("s1", 10)).toBe(false);
+        await waitForLateSync(500);
+        expect(lastLateSyncSeq, "the late answer should still be recorded").toBe(seq + 1);
+        expect(lastLateSync, "the answer recorded is not this call's").toMatch(/moving the view to a slide/);
+        expect(heard).toEqual([]);
+        // And the Insert's own first step, which asks which slide is showing.
+        stallSyncOn.add(trips.syncs + 1);
+        expect(await dropShapeSelection(10)).toBe(false);
+        await waitForLateSync(500);
+        expect(lastLateSyncSeq, `one late answer too many: ${lastLateSync}`).toBe(seq + 2);
+        expect(lastLateSync, "the answer recorded is not this call's").toMatch(/reading which slide is showing/);
+        expect(heard).toEqual([]);
+      } finally {
+        onLateSync(() => {});
+      }
+    });
+
+    it("does not call any other best-effort read that answered late an error", async () => {
+      // dbe6dd9 quieted the export, showSlide and dropShapeSelection, and the
+      // CHANGELOG said a best-effort step that answers late no longer puts
+      // "Host answered late" in red over an insert that worked. Rung 1 of the
+      // same ladder, the Insert's two bounds reads and the deselect's park all
+      // still did, though every caller goes on without the answer.
+      const ctx = installHost([makeSlide("s1"), makeSlide("s2")]);
+      // The slide selection the deselect parks and restores (the fake has none).
+      let selected = ["s1"];
+      const p = ctx.presentation as unknown as Record<string, unknown>;
+      p.getSelectedSlides = () => ({ items: selected.map((id) => ({ id })), load() {} });
+      p.setSelectedSlides = (ids: string[]) => (selected = [...ids]);
+      const heard: string[] = [];
+      onLateSync((m) => heard.push(m));
+      _setSelectionTimeoutForTest(10);
+      _setSlideSizeTimeoutForTest(10);
+      try {
+        const seq = lastLateSyncSeq;
+        const late = async (what: string, call: () => Promise<unknown>) => {
+          const before = lastLateSyncSeq;
+          stallSyncOn.add(trips.syncs + 1);
+          await call();
+          await waitForLateSync(500);
+          expect(lastLateSyncSeq, `set-up: ${what} did not answer late`).toBeGreaterThan(before);
+        };
+        await late("rung 1 of the slide size", () => slideSize());
+        await late("the selection's bounds", () => getSelectionBounds());
+        await late("the slide's shape bounds", () => getSlideShapeBounds("s1"));
+        await late("the deselect's park", () => withSlideDeselected(["s1"], async () => 0));
+        expect(lastLateSyncSeq, "the late answers should still be recorded").toBeGreaterThan(seq);
+        expect(heard, "a best-effort read that answered late was reported as an error").toEqual([]);
+      } finally {
+        _setSelectionTimeoutForTest(4_000);
+        _setSlideSizeTimeoutForTest(5_000);
+        onLateSync(() => {});
+      }
+    });
+
+    it("still exports again after an export that FAILED rather than hung", async () => {
+      // A refusal is the host talking. Only silence is latched.
+      installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.10");
+      faults.failSyncOn = trips.syncs + 1;
+      expect((await slideSize()).source).toBe("assumed");
+      expect((await slideSize()).source).toBe("exportedSlide");
+    });
+
+    it("gives up on a document file the host never hands over, and closes it if it arrives late", async () => {
+      installHost([makeSlide("s1")], [], undefined, () => false);
+      let handOver: ((r: unknown) => void) | undefined;
+      let closed = false;
+      vi.stubGlobal("Office", {
+        context: {
+          host: "PowerPoint",
+          requirements: { isSetSupported: () => false },
+          document: {
+            getFileAsync: (_t: unknown, _o: unknown, cb: (r: unknown) => void) => {
+              handOver = cb;
+            },
+          },
+        },
+        FileType: { Compressed: "compressed" },
+      });
+      _setDocumentFileTimeoutForTest(40);
+      expect(await within2s(), "the ladder waited on the document file for good").toBe("assumed");
+      // The handle arrives after the ladder gave up. A leaked one holds the
+      // host's copy of the document alive and can block later reads outright.
+      handOver!({
+        status: "succeeded",
+        value: { size: 1, sliceCount: 1, getSliceAsync: () => {}, closeAsync: () => (closed = true) },
+      });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(closed, "a handle handed over late was never closed").toBe(true);
+    });
+
+    it("gives up on a slice the host never hands over, and still closes the file", async () => {
+      installHost([makeSlide("s1")], [], undefined, () => false);
+      let closed = false;
+      vi.stubGlobal("Office", {
+        context: {
+          host: "PowerPoint",
+          requirements: { isSetSupported: () => false },
+          document: {
+            getFileAsync: (_t: unknown, _o: unknown, cb: (r: unknown) => void) =>
+              cb({
+                status: "succeeded",
+                value: { size: 1, sliceCount: 1, getSliceAsync: () => {}, closeAsync: () => (closed = true) },
+              }),
+          },
+        },
+        FileType: { Compressed: "compressed" },
+      });
+      _setDocumentFileTimeoutForTest(40);
+      expect(await within2s(), "the ladder waited on a slice for good").toBe("assumed");
+      expect(closed, "leaked the document file handle").toBe(true);
+    });
   });
 
   it("assumes 16:9 — and says so — when no rung can answer", async () => {
@@ -5742,7 +6260,7 @@ describe("the pictures a diagnostic round sends back", () => {
  * does not know is rejected inside the draw batch. One bad word did not degrade
  * one shape; it took the batch, and with it the chart.
  */
-describe("only colour names the host actually knows reach the host", () => {
+describe("no colour name reaches the host, only #RRGGBB", () => {
   const drawWith = async (color: string) => {
     const slide = makeSlide("s1");
     installHost([slide]);
@@ -5754,8 +6272,8 @@ describe("only colour names the host actually knows reach the host", () => {
     return slide.created.map((s) => s.fillColor).filter(Boolean) as string[];
   };
 
-  it("passes a real CSS name through, because Office knows it", async () => {
-    expect(await drawWith("steelblue")).toContain("steelblue");
+  it("resolves a real CSS name to its #RRGGBB, so the host is never sent a name", async () => {
+    expect(await drawWith("steelblue")).toContain("#4682b4");
   });
 
   it("normalises a word that is not a colour instead of handing it over", async () => {
@@ -6389,10 +6907,10 @@ describe("updating only what changed", () => {
  * it should" by counting what a real call sends. Neither replaces the other.
  */
 describe("the in-place applier and the adders it mirrors", () => {
-  const source = readFileSync("src/render/powerpoint.ts", "utf8");
+  const source = sourceDeclaring(/function applyNodeInPlace\(/, "src/render");
   const body = (start: RegExp): string => {
     const at = source.search(start);
-    expect(at, `could not find ${start} in powerpoint.ts`).toBeGreaterThan(-1);
+    expect(at, `could not find ${start} in the renderer`).toBeGreaterThan(-1);
     const rest = source.slice(at + 1);
     const end = rest.search(/\n(?:export )?(?:async )?function /);
     return rest.slice(0, end === -1 ? undefined : end);
@@ -6409,8 +6927,8 @@ describe("the in-place applier and the adders it mirrors", () => {
   // to count what it sends. The end pattern below already allowed for it; the
   // start did not, and the whole suite failed to LOAD rather than to assert.
   const applier = writes(body(/\n(?:export )?function applyNodeInPlace\(/));
-  const rectCase = writes(body(/\nfunction addNode\(/).split('case "line"')[0]);
-  const textAdder = writes(body(/\nfunction addText\(/));
+  const rectCase = writes(body(/\n(?:export )?function addNode\(/).split('case "line"')[0]);
+  const textAdder = writes(body(/\n(?:export )?function addText\(/));
 
   it("writes everything the rect adder writes", () => {
     const missing = [...rectCase].filter((p) => !applier.has(p));
@@ -7176,7 +7694,7 @@ describe("the named id across an update", () => {
     // pass for a reason that has nothing to do with what it is checking.
     await updateChartInSlide(
       buildChart(config),
-      { slideId: "s1", shapeId: oldGroup.id, left: 33, top: 44 },
+      { slideId: "s1", shapeId: oldGroup.id, left: 33, top: 44, nonce: oldGroup.tagStore.get(CHART_DRAW_TAG) },
       { tagData: JSON.stringify(config) },
     );
     const named = namedShape();
@@ -7205,6 +7723,7 @@ describe("the named id across an update", () => {
     const next = await updateChartInSlide(buildChart(config), {
       slideId: "s1",
       shapeId: oldGroup.id,
+      nonce: oldGroup.tagStore.get(CHART_DRAW_TAG),
       left: 33,
       top: 44,
     });
@@ -7255,7 +7774,7 @@ describe("the wreckage sweep and the named id", () => {
       await import("../src/render/powerpoint");
     const slide = makeSlide("s1");
     installHost([slide]);
-    const a = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 });
+    const a = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 }));
     _resetNamedShapeForTest();
     _rememberNamedShapeForTest("s1", a.id);
     // These ids are wreckage from a redraw that stalled. Forgetting BEFORE the
@@ -7273,7 +7792,7 @@ describe("the wreckage sweep and the named id", () => {
       await import("../src/render/powerpoint");
     const slide = makeSlide("s1");
     installHost([slide]);
-    const a = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 });
+    const a = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 5, height: 5 }));
     _resetNamedShapeForTest();
     _rememberNamedShapeForTest("s1", "kept-shape");
     await deleteShapesById("s1", [a.id]);
@@ -7370,7 +7889,7 @@ describe("a group refused in the batch redraws, and says so", () => {
     try {
       await updateChartInSlide(
         buildChart(config),
-        { slideId: "s1", shapeId: group.id, left: 0, top: 0 },
+        { slideId: "s1", shapeId: group.id, left: 0, top: 0, nonce: group.tagStore.get(CHART_DRAW_TAG) },
         { tagData: JSON.stringify(config) },
       );
       const said = traceLog().entries;
@@ -7550,10 +8069,11 @@ describe("adding the slide a slow insert is offered", () => {
     try {
       const slideId = await addSlideForChart();
       expect(slideId).toBeTruthy();
-      // The index resolution is the next sync and the first render batch
-      // follows it. COMPUTED, not hardcoded — the tests one screen up warn that
-      // a wrong index here silently stops testing anything.
-      faults.failSyncOn = trips.syncs + 2;
+      // The index resolution is the next sync, the listing of the slide the draw
+      // takes before its first shape (`draw-debris.ts`) the one after, and the
+      // first render batch follows them. COMPUTED, not hardcoded — the tests one
+      // screen up warn that a wrong index here silently stops testing anything.
+      faults.failSyncOn = trips.syncs + 3;
       let threw = false;
       await insertSceneIntoSlide(buildChart(cfg), { slideId: slideId!, tagData: JSON.stringify(cfg) }).catch(() => {
         threw = true;
@@ -7924,7 +8444,14 @@ describe("a host that cannot rotate", () => {
  * because nothing has ever counted syncs.
  */
 describe("counting what the round asks of the host", () => {
-  const source = readFileSync("src/render/powerpoint.ts", "utf8");
+  // `powerpoint.ts` is a façade over the modules it was split into, and the
+  // rule is about all of them: every file under src/render/ that is not one of
+  // the older siblings was part of it.
+  const OLDER_SIBLINGS = /\/(host-probe|experiments|ooxml|pptx-deck|svg|lazy|office-error-text|office-proxy-read)\.ts$/;
+  const source = sourceFiles("src/render")
+    .filter((f) => !OLDER_SIBLINGS.test(f.split("\\").join("/")))
+    .map((f) => readFileSync(f, "utf8"))
+    .join("\n");
 
   it("lets the value a batch returns ride out through one last sync", async () => {
     /**
@@ -8042,7 +8569,7 @@ describe("counting what the round asks of the host", () => {
     // escapes the patch entirely.
     //
     // WIDENED FROM THIS FILE TO ALL OF `src/`, 2026-09-29. `source` is
-    // `powerpoint.ts` alone, and the rule is about the sync COUNTER — the number
+    // the renderer modules alone, and the rule is about the sync COUNTER — the number
     // every round file reports as `syncs`. Counted 2026-09-29: `powerpoint.ts`
     // 97 `.sync()` calls, `host-probe.ts` 67, `experiments.ts` 34 — the last two
     // on contexts `withProbeContext` hands them, so they are counted by the same

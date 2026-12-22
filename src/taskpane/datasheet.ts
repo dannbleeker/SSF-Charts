@@ -1,7 +1,19 @@
 import type { ChartData } from "../core/types";
+import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { maxOf, minOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
 import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
+import { readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
+import {
+  blockNote,
+  clipChartData,
+  fitBlockToBudget,
+  growNote,
+  cellBudget,
+  sheetWindow,
+  windowNote,
+  windowRefusal,
+} from "./sheet-budget";
 
 export interface SheetModel {
   /** Raw cell text; row 0 = category names, column 0 = series names. */
@@ -29,7 +41,7 @@ function colLetters(index: number): string {
  * transpose cannot be total — a row with no column to become is a reference the
  * sheet is unable to write down.
  *
- * They did not. Rows go to 999 (`[0-9]{1,3}` in every reference pattern) and
+ * They did not. Rows went to 999 (`[0-9]{1,3}` in every reference pattern) and
  * columns stopped at ZZ (`[A-Za-z]{1,2}`, index 701), so `=SUM(B2:B999)` — the
  * whole-column sum an Excel user types without thinking, and one this engine
  * evaluates correctly — came back from Transpose as `=SUM(B2:ALK2)`, three
@@ -38,12 +50,14 @@ function colLetters(index: number): string {
  * was written to prevent, arriving from the other side: it is not enough for the
  * reference to MOVE correctly, the destination has to be sayable.
  *
- * So columns read three letters, and are capped at the index a 3-digit row can
- * become. Both spaces are now 0..998, which makes the swap total: every
+ * So columns read three letters, and are capped at the index a row can become.
+ * Rows now read four digits, because the grid holds 4096 categories below its
+ * header (row 4097) and `SUM(A1:A1000)` was no formula at all; both spaces are
+ * therefore 0..4096 (three letters reach FNT and beyond), which makes the swap total: every
  * reference this parser accepts transposes to one it also accepts, and
  * transposing twice is the identity.
  */
-const LAST_INDEX = 998;
+const LAST_INDEX = 4096;
 /**
  * One A1-style reference — two capture groups, shared by the evaluator's three
  * patterns and by `transposeFormula`, so the two cannot drift apart. That they
@@ -55,14 +69,27 @@ const LAST_INDEX = 998;
  * that prefix and left the digit behind — so `=A1000` came back as `=CV10`, a
  * real cell holding a real number where there had been a blank. Wrong in the
  * worse direction than blank.
+ *
+ * An optional `$` before the letters and before the digits (`$B$2`, `B$2`, `$B2`) is
+ * Excel's "absolute" marker. It changes nothing about WHICH cell is meant, only
+ * how Excel moves the reference when it is copied, so the evaluator ignores it and
+ * `transposeFormula` carries it along. The `$`s are not capture groups, so the
+ * groups the evaluator reads stay the letters and the digits.
  */
-const REF = "([A-Za-z]{1,3})([0-9]{1,3})(?![0-9])";
+const REF = "\\$?([A-Za-z]{1,3})\\$?([0-9]{1,4})(?![0-9])";
+/** The patterns the evaluator reads a token with, built once: a sheet at the cap reads millions. */
+const REF_AT = new RegExp(`^${REF}`);
+const RANGE_AT = new RegExp(`^${REF}:${REF}`);
+const ONE_REF_AT = new RegExp(`^${REF}\\s*(?=[,)])`);
 /** A reference's cell, or null when it is outside the address space above. */
 function refCell(letters: string, digits: string): { row: number; col: number } | null {
   const col = colIndex(letters);
   const row = Number(digits) - 1;
   return col > LAST_INDEX || row > LAST_INDEX ? null : { row, col };
 }
+
+/** `numericValue`'s one-reading shape: "12", "-3", "0.5", "-12.75". */
+const PLAIN_DECIMAL = /^-?\d+(?:\.\d+)?$/;
 
 /**
  * A cell's number, accepting the US thousands grouping Excel copies ("1,234")
@@ -72,18 +99,31 @@ function refCell(letters: string, digits: string): { row: number; col: number } 
  * 15. Refuse those instead — a visible gap beats a wrong number.
  */
 function numericValue(text: string): number {
+  // The commonest cell by far, and one with a single reading: ASCII digits, at most one leading minus, at
+  // most one ". digits". Nothing below can read it any other way (no dressing, no group mark, no native
+  // digit), and it cost ~3 us of regexes per cell: seconds for a sheet of a million.
+  if (PLAIN_DECIMAL.test(text)) return Number(text);
   const d = readNumberText(text);
   // The trailing "%" is taken off HERE and not by the caller, so that a percent
   // sign inside accounting parentheses ("(20%)") and one beside a currency sign
   // ("$5%", which is no number) are judged by the same reader that judges the
-  // rest of the dressing.
-  return d ? d.sign * plainNumber(d.core) : plainNumber(text.replace(/\s*%$/, ""));
+  // rest of the dressing. Not `replace(/\s*%$/, "")`: that backtracks from every space of a
+  // long run and took seconds on one cell of whitespace.
+  return d ? d.sign * plainNumber(d.core) : plainNumber(text.endsWith("%") ? text.slice(0, -1).trimEnd() : text);
 }
+
+/**
+ * Decimal syntax and nothing else: what the last resort below may hand to
+ * `Number()`, which also takes radix literals ("0x1A" is 26, "0b101" is 5) and
+ * reads an empty string as 0 (a cell holding only "%", once the percent is off).
+ * "Genuinely not a number" stays a gap (see `DRESSED_NUMBER`).
+ */
+const DECIMAL = /^\s*[+-]?(\d+(?:\.\d*)?|\.\d+)(e[+-]?\d+)?\s*$/i;
 
 /** The number in text that carries nothing but digits and separators. */
 function plainNumber(text: string): number {
   if (US_GROUPED.test(text) || LAKH_GROUPED.test(text)) return Number(text.replace(/,/g, ""));
-  return text.includes(",") ? NaN : Number(text);
+  return DECIMAL.test(text) ? Number(text) : NaN;
 }
 
 /**
@@ -184,8 +224,9 @@ const GROUP_GAP_ALL = new RegExp(GROUP_GAP, "gu");
  * which took "45-" for 1 January 2045 and charted it as 27,394 (`rawCellValue`).
  * Only a minus ADJOINING the digits counts, so "45 -" stays a gap as before.
  *
- * ARABIC-INDIC DIGITS are read as the digits they are (`latinNumerals`): ar-EG and
- * fa-IR Excel print "٢٥" and "٣٫٥", and every pattern here is anchored on ASCII.
+ * NATIVE DIGITS are read as the digits they are (`latinNumerals`, every Unicode Nd
+ * block): ar-EG and fa-IR Excel print "٢٥" and "٣٫٥", bn-BD "১২", mr-IN "१२", and
+ * every pattern here is anchored on ASCII.
  *
  * `pre` and `post` are handed back VERBATIM so `fromEuropeanNumber` can rewrite
  * the digits inside them and put the cell's own dressing back — a share table
@@ -222,21 +263,51 @@ interface ReadNumber {
 }
 
 /**
- * Text with Arabic-Indic digits and separators spelled the way every pattern in
- * this file expects: "٢٥" -> "25", "٣٫٥" -> "3.5", "١٬٢٣٤" -> "1,234", "٢٥٪" -> "25%".
- *
- * ar-EG prints U+0660-0669, fa-IR the extended U+06F0-06F9; both blocks start on a
- * multiple of 16, so the digit is the code point modulo 16. The decimal (U+066B)
- * and thousands (U+066C) marks and the percent sign (U+066A) are the same kind of
- * thing — a number in those digits with an ASCII "." would not be one — and each
- * names exactly one separator, so mapping them is not a guess. The invisible
- * direction marks (ALM, LRM, RLM) that RTL locales put round a number are dropped:
- * `trim` does not remove them, and they stood between the cell and every pattern.
+ * The code point of the "0" of every Unicode decimal-digit block (general category
+ * Nd), ascending. Every Nd block is ten contiguous code points, so a digit's value
+ * is its distance from the nearest zero at or below it. A literal, not a scan at
+ * load; `test/datasheet-native-digits.test.ts` asserts it equals a scan of `\p{Nd}`
+ * over the BMP and the SMP, so a Unicode upgrade cannot leave it stale.
  */
-function latinNumerals(text: string): string {
+export const DECIMAL_DIGIT_ZEROS: readonly number[] = [
+  0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20,
+  0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0,
+  0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30, 0x10d40, 0x11066, 0x110f0, 0x11136, 0x111d0,
+  0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0, 0x116d0, 0x116da, 0x11730, 0x118e0, 0x11950, 0x11bf0, 0x11c50, 0x11d50,
+  0x11da0, 0x11de0, 0x11f50, 0x16130, 0x16a60, 0x16ac0, 0x16b50, 0x16d70, 0x1ccf0, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec,
+  0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e5f1, 0x1e950, 0x1fbf0,
+];
+
+/** The value 0-9 of a decimal-digit code point (Nd), found from its block's zero. */
+function digitValue(cp: number): number {
+  let lo = 0;
+  let hi = DECIMAL_DIGIT_ZEROS.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (DECIMAL_DIGIT_ZEROS[mid] <= cp) lo = mid;
+    else hi = mid - 1;
+  }
+  return cp - DECIMAL_DIGIT_ZEROS[lo];
+}
+
+/**
+ * Text with native digits and separators spelled the way every pattern in this
+ * file expects: "٢٥" -> "25", "১,২৩৪.৫" -> "1,234.5", "٣٫٥" -> "3.5", "٢٥٪" -> "25%".
+ *
+ * Every Unicode decimal digit (`\p{Nd}`) is read as its value: ar-EG prints
+ * U+0660-0669, fa-IR U+06F0-06F9, and bn-BD, mr-IN, ne-NP, my-MM and others their
+ * own blocks, which `formatNumber` prints and the datasheet must read back. The
+ * Arabic decimal (U+066B) and thousands (U+066C) marks and the percent sign
+ * (U+066A) are the same kind of thing — a number in those digits with an ASCII "."
+ * would not be one — and each names exactly one separator, so mapping them is not a
+ * guess. The invisible direction marks (ALM, LRM, RLM) that RTL locales put round a
+ * number are dropped: `trim` does not remove them, and they stood between the cell
+ * and every pattern. Latin input passes through untouched.
+ */
+export function latinNumerals(text: string): string {
   return text
     .replace(/[\u{61c}\u{200e}\u{200f}]/gu, "")
-    .replace(/[\u{660}-\u{669}\u{6f0}-\u{6f9}]/gu, (d) => String((d.codePointAt(0) as number) % 16))
+    .replace(/\p{Nd}/gu, (d) => (d <= "9" ? d : String(digitValue(d.codePointAt(0) as number))))
     .replace(/\u{66b}/gu, ".")
     .replace(/\u{66c}/gu, ",")
     .replace(/\u{66a}/gu, "%");
@@ -284,6 +355,44 @@ export function decimalMark(locale: string): "." | "," {
 }
 
 /**
+ * A locale whose grouping is NOT every three digits: the pattern of a number written in it, and its marks.
+ * Null for one whose grouping is.
+ *
+ * en-IN and hi-IN write a lakh as 1,00,000: a group of three, then groups of two. The
+ * three-digit rule below read that as no number at all, in the locale whose own
+ * output it is. Read off the runtime's own formatting (the integer parts of a
+ * sample), so no locale is hard-coded; only a "," or "." group mark is taken, the
+ * two the rest of this reader understands.
+ */
+interface IrregularGrouping {
+  pattern: RegExp;
+  group: string;
+  decimal: string;
+}
+const irregularGrouping = new Map<string, IrregularGrouping | null>();
+function localeGrouping(locale: string): IrregularGrouping | null {
+  if (irregularGrouping.has(locale)) return irregularGrouping.get(locale)!;
+  let found: IrregularGrouping | null = null;
+  try {
+    const parts = new Intl.NumberFormat(localeTag(locale)).formatToParts(123456789.5);
+    const sizes = parts.filter((p) => p.type === "integer").map((p) => p.value.length);
+    const group = parts.find((p) => p.type === "group")?.value;
+    const decimal = parts.find((p) => p.type === "decimal")?.value;
+    const primary = sizes[sizes.length - 1];
+    const secondary = sizes[sizes.length - 2];
+    if (group && decimal && sizes.length > 2 && secondary !== primary && (group === "," || group === ".")) {
+      const [g, d] = [`\\${group}`, `\\${decimal}`];
+      const grouped = `[1-9]\\d{0,${secondary - 1}}(?:${g}\\d{${secondary}})*${g}\\d{${primary}}`;
+      found = { pattern: new RegExp(`^${grouped}(?:${d}\\d+)?$`), group, decimal };
+    }
+  } catch {
+    // an unparseable tag: the three-digit rule stands
+  }
+  irregularGrouping.set(locale, found);
+  return found;
+}
+
+/**
  * A NUMBER TYPED INTO ONE OF THE PANE'S OWN BOXES — Axis scale, Axis break, a
  * Value line — read in the convention of the chart's locale.
  *
@@ -325,7 +434,10 @@ export function typedNumber(text: string, locale = "en-US"): number {
   const dots = body.split(".").length - 1;
   const commas = body.split(",").length - 1;
   let n: number;
-  if (dots && commas) {
+  const own = localeGrouping(locale);
+  if (own?.pattern.test(body)) {
+    n = Number(body.split(own.group).join("").replace(own.decimal, "."));
+  } else if (dots && commas) {
     const mark = body.lastIndexOf(".") > body.lastIndexOf(",") ? "." : ",";
     const group = mark === "." ? "," : ".";
     if (!new RegExp(`^[1-9]\\d{0,2}(?:\\${group}\\d{3})+\\${mark}\\d+$`).test(body)) return NaN;
@@ -390,7 +502,201 @@ export function splitValueList(text: string, locale = "en-US"): string[] {
  * dropped now, because exactly one is what is appended.
  */
 export function parseClipboardGrid(text: string): string[][] {
+  return parseClipboardBlock(text).grid;
+}
+
+/**
+ * The most a sheet can hold, and so the most a paste can bring: the chart's 4096 categories across and 256 series
+ * down, plus the header row and the name column. A clipboard is not bounded by anything, and the grid is one
+ * <input> with listeners per cell: 3 MB of line breaks was 3,000,000 rows.
+ */
+export const MAX_SHEET_ROWS = MAX_SERIES + 1;
+export const MAX_SHEET_COLS = MAX_CATEGORIES + 1;
+
+/**
+ * The parsed block cut to what fits from the cell it lands on, and whether anything was left out.
+ *
+ * Only what would EXTEND the sheet past what a chart holds is cut. A sheet may already be longer than
+ * `MAX_SHEET_ROWS` (a transposed one has a row per category: 365 days is 366 rows), and a block that lands inside
+ * what is there replaces cells and adds none, so it is never cut: the sheet's own size raises the limit.
+ *
+ * Then the CELL budget (`MAX_SHEET_CELLS`): the sheet the block would leave may not pass it. `budget` says that
+ * was what cut it, for the note.
+ */
+function fitBlock(
+  parsed: { grid: string[][]; cut: boolean },
+  ri: number,
+  ci: number,
+  cells: string[][],
+): { grid: string[][]; cut: boolean; budget: boolean } {
+  const rows = Math.max(0, Math.max(MAX_SHEET_ROWS, cells.length) - ri);
+  const cols = Math.max(0, Math.max(MAX_SHEET_COLS, lastColumnOf(cells) + 1) - ci);
+  const capped = parsed.grid.slice(0, rows).map((r) => (r.length > cols ? r.slice(0, cols) : r));
+  const grid = fitBlockToBudget(capped, ri, ci, cells);
+  const shorter = (a: string[][], b: string[][]) => a.length < b.length || a.some((r, i) => r.length < b[i].length);
+  const budget = shorter(grid, capped);
+  return { grid, cut: parsed.cut || budget || shorter(capped, parsed.grid), budget };
+}
+
+/** "− Row" at `row`: false when the sheet is down to its minimum or `row` is the header. */
+function removeRow(cells: string[][], row: number, onStructure: (change: SheetStructureChange) => void): boolean {
+  if (cells.length <= 2 || row <= 0) return false;
+  const at = Math.min(row, cells.length - 1);
+  const si = isSeriesRow(cells, at) ? seriesIndexOfRow(cells, at) : null;
+  cells.splice(at, 1);
+  shiftFormulas(cells, { axis: "row", op: "remove", at });
+  if (si != null) onStructure({ kind: "series-remove", index: si });
+  return true;
+}
+
+/** − Column at `col`: false when there is nothing to remove (the header column, or the last category). */
+function removeColumn(cells: string[][], col: number, onStructure: (change: SheetStructureChange) => void): boolean {
+  if (cells[0].length <= 2 || col <= 0) return false;
+  const at = Math.min(col, cells[0].length - 1);
+  // A row whose only content was in this column is blank afterwards, and
+  // a blank row is a stack separator: that series is gone, and the owner
+  // has to hear it or the next series takes its colour and type.
+  const was = seriesRows(cells);
+  cells.forEach((r) => r.splice(at, 1));
+  shiftFormulas(cells, { axis: "col", op: "remove", at });
+  onStructure({ kind: "category-remove", index: at - 1 });
+  reportRowFlips(was, cells, onStructure);
+  return true;
+}
+
+/** ⇄ Transpose, saying BEFORE the swap what it replaces: the owner carries its per-series and per-category lists by these counts. */
+function transposeAndReport(model: SheetModel, onStructure: (change: SheetStructureChange) => void): SheetModel {
+  const was = { series: seriesNamesOf(model).length, categories: Math.max(0, model.cells[0].length - 1) };
+  const next = transposeSheet(model);
+  onStructure({ kind: "reset", ...was });
+  return next;
+}
+
+/** The note for a transpose that would pass what a chart holds, or null when it fits. */
+function transposeOverflow(cells: string[][]): [string, Record<string, number>] | null {
+  const width = cells.reduce((w, r) => Math.max(w, r.length), 0);
+  const series = Math.max(0, width - 1);
+  const categories = Math.max(0, cells.length - 1);
+  // The swap keeps the cell count, so it passes the budget only if the sheet already did; said anyway, as growNote does.
+  if (series <= MAX_SERIES && categories <= MAX_CATEGORIES && cells.length * width <= cellBudget()) return null;
+  return [
+    "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
+    { series, categories, maxSeries: MAX_SERIES, maxCategories: MAX_CATEGORIES },
+  ];
+}
+
+/** The note for a block that was cut: an EN catalogue key and its parameters. */
+function cutNote(grid: string[][]): [string, Record<string, number>] {
+  return [
+    "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.",
+    {
+      rows: grid.length,
+      cols: grid.reduce((w, r) => Math.max(w, r.length), 0),
+      series: MAX_SERIES,
+      categories: MAX_CATEGORIES,
+    },
+  ];
+}
+
+/** What a reader had to leave out: set when the text ran past the sheet's rows or columns. */
+interface Cut {
+  hit: boolean;
+}
+
+/** `parseClipboardGrid`, and whether the text ran past what a sheet holds (the grid then ends at the limit). */
+export function parseClipboardBlock(text: string): { grid: string[][]; cut: boolean } {
+  const tabCut: Cut = { hit: false };
+  const tabbed = parseDelimited(text, "\t", tabCut);
+  // Tab-separated is the clipboard's own format and is never second-guessed.
+  if (tabbed.some((r) => r.length > 1)) return { grid: tabbed, cut: tabCut.hit };
+  const csvCut: Cut = { hit: false };
+  const csv = csvBlock(text, tabbed, csvCut);
+  return csv ? { grid: csv, cut: csvCut.hit } : { grid: tabbed, cut: tabCut.hit };
+}
+
+/**
+ * A pasted block with NO tab that is really CSV — a table copied out of an email,
+ * a web page, a .csv opened in Notepad — as its columns; null when it is not one.
+ *
+ * Without this every line landed whole in one cell, "Region,2024,2025" under
+ * column A. The test is deliberately strict, because the same text is also what a
+ * single column of ordinary values looks like. A comma or a semicolon splits only
+ * when EVERY line has the same number of fields, at least two, over at least two
+ * lines: one line is one value ("1,234"), and ragged lines are prose. The
+ * semicolon is tried first (a decimal-comma Excel writes `1,5;2,5`), then the
+ * comma. Two further refusals, both for single-column data that happens to hold
+ * commas: a block whose every line is ONE number ("1,234", "1,5" — a column of
+ * thousands or of Danish decimals), and a block whose every comma is followed by
+ * a space ("Smith, John" — a column of names). Fields in double quotes keep their
+ * commas, as in CSV. A block of "3,5 kg" / "DKK 1.234,50" / "1,234 units" is refused
+ * like a block of bare numbers: the comma is inside the number (`isOneValue`).
+ */
+function csvBlock(text: string, whole: string[][], cut: Cut): string[][] | null {
+  if (whole.length < 2) return null;
+  for (const delim of [";", ","]) {
+    cut.hit = false;
+    const grid = parseDelimited(text, delim, cut);
+    const width = grid[0].length;
+    if (width < 2 || grid.some((r) => r.length !== width)) continue;
+    if (delim === "," && whole.every((r) => readNumberText((r[0] ?? "").trim()) !== null || isOneValue(r[0] ?? "")))
+      continue;
+    if (delim === "," && grid.every((r) => r.slice(1).every((c) => c.startsWith(" ")))) continue;
+    return grid;
+  }
+  return null;
+}
+
+/** A number written with a comma — decimal ("3,5", "1.234,50"), thousands ("1,234") or Swiss ("1'234,50") — and not a year ahead of a comma. */
+const COMMA_NUMBER = String.raw`[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:['’]\d{3})+,\d+|\d{1,3}(?:\.\d{3})*,\d+|(?!(?:19|20)\d\d,)\d+,\d+)`;
+
+/**
+ * ISO 4217 codes that are also ordinary words, names or units ("Top", "All", "Try", "Pen", "Cup", "Bob", "Mad",
+ * "Ron", "Rub", "Mop", "Kgs"). Only the UPPER-case spelling is a currency: "Top 10,5" is a label and a value.
+ */
+const WORDLIKE_CODES = new Set(
+  "ALL ANG BAM BOB COP CUP DOP GEL KGS LAK MAD MNT MOP NAD PEN RON RUB SOS STN TOP TRY WST".split(" "),
+);
+/**
+ * The words that may stand ahead of such a number as a currency. Any three capitals ("DKK", "TRY") match
+ * through the pattern below. Listed here, read in ANY case ("dkk", "Dkk"), are the other ISO 4217 codes and
+ * the abbreviations people actually write; the codes that are also words (WORDLIKE_CODES) are left out, so
+ * they match in capitals only. A whole list rather than "any short word", because "Week 1,5" and "Jan 5,3"
+ * are a label and a value, and must still split.
+ */
+const CURRENCY_WORDS = [
+  ...`AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC
+  CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD
+  JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO
+  NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS
+  TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL`
+    .split(/\s+/)
+    .filter((c) => !WORDLIKE_CODES.has(c)),
+  ...["kr", "Rs", "Fr", "Sfr", "Ft", "zł", "zl", "Kč", "Kc", "Lei", "Rp", "RM", "kn", "Tk"],
+];
+/** "kč" as a pattern that reads either case of every letter: [kK][čČ]. (The regex is case-sensitive elsewhere.) */
+const anyCase = (word: string): string =>
+  [...word].map((c) => (c.toLowerCase() !== c.toUpperCase() ? `[${c.toLowerCase()}${c.toUpperCase()}]` : c)).join("");
+const CURRENCY_PREFIX = [...CURRENCY_WORDS.map(anyCase), "[A-Z]{3}"].join("|");
+const ONE_VALUE = new RegExp(
+  // A currency sign, or a currency CODE or abbreviation ("DKK 1.234,50", "kr. 12,50", "Kč 12,50"), then the number, then
+  // a unit ("3,5 kg", "1,234 units"). Not any short word: "Week 1,5" is a label and a value, and must split.
+  String.raw`^\s*(?:(?:${CURRENCY_PREFIX})\.?\s*|R\$\s*|[^\p{L}\p{N}\s,;]{1,3}\s*)?${COMMA_NUMBER}(?:\s*[^\p{N}\s,;][^\p{N},;]{0,15})?\s*$`,
+  "u",
+);
+
+/**
+ * One value that has a comma INSIDE its number and a unit or currency beside it. `readNumberText`
+ * takes the dressing Excel puts on a displayed number, not a unit, so a column of "3,5 kg" was read
+ * as two fields, "3" and "5 kg", and split into two columns.
+ */
+const isOneValue = (line: string): boolean => ONE_VALUE.test(line);
+
+/** `parseClipboardGrid`'s reader: quoted cells, one terminator, `delim` between cells. */
+function parseDelimited(text: string, delim: string, cut: Cut): string[][] {
   const s = String(text ?? "")
+    // A byte-order mark opens a UTF-8 file (and Excel's "Unicode Text" copy). It is not data: left on, it joined the
+    // first cell, and a quoted first cell never opened its quote because the quote no longer stood at the cell's start.
+    .replace(/^\uFEFF/, "")
     .replace(/\r\n/g, "\n")
     .replace(/\r/g, "\n");
   const rows: string[][] = [];
@@ -411,17 +717,25 @@ export function parseClipboardGrid(text: string): string[][] {
     // A quote only OPENS a cell at its start. A stray quote mid-cell is data,
     // which is how a cell like `5" pipe` survives.
     if (ch === '"' && cell === "") quoted = true;
-    else if (ch === "\t") {
-      row.push(cell);
+    else if (ch === delim) {
+      if (row.length < MAX_SHEET_COLS) row.push(cell);
+      else cut.hit = true;
       cell = "";
     } else if (ch === "\n") {
-      row.push(cell);
+      if (row.length < MAX_SHEET_COLS) row.push(cell);
+      else cut.hit = true;
       rows.push(row);
       row = [];
       cell = "";
+      // Past the last row a sheet holds: the rest is not read at all, so a huge paste costs what its first rows cost.
+      if (rows.length >= MAX_SHEET_ROWS && i + 1 < s.length) {
+        cut.hit = true;
+        return rows;
+      }
     } else cell += ch;
   }
-  row.push(cell);
+  if (row.length < MAX_SHEET_COLS) row.push(cell);
+  else cut.hit = true;
   rows.push(row);
   const last = rows[rows.length - 1];
   if (rows.length > 1 && last.length === 1 && last[0] === "") rows.pop();
@@ -602,20 +916,158 @@ function mayBeDate(raw: string): boolean {
  */
 const MAX_NESTING = 500;
 
+/** The levels one formula's text may open before each further one is charged to the pass: every ordinary formula is under it. */
+const FREE_STEPS = 16;
+
+/** The end of one operand, whitespace, the start of another: a formula with no operator between two tokens. */
+const ADJACENT_OPERANDS = /[0-9A-Za-z_.$)%]\s+[0-9A-Za-z_.$(]/;
+
+/** A run of signs or opening parentheses that cannot be parsed within `MAX_NESTING` levels. */
+const TOO_DEEP_RUN = /[+-]{501,}|\({500,}/;
+
 /** Thrown from deep inside the parser to unwind it, and caught at `evaluateFormula`'s door. */
 class FormulaTooDeep extends Error {}
 
-/** Shared state for one formula evaluation pass: cycle guard, value cache, nesting budget. */
+/**
+ * The longest formula read, in characters. A cell past it reads as no value, the
+ * way a formula that does not parse does. The formula's own length is the lever
+ * for everything below: a 1.1 KB cell naming a large range a hundred times is
+ * 1.6 million cell reads, and a thousand of them took 48 seconds, synchronously,
+ * from a chart tag, a template, a JSON import or a link.
+ */
+const MAX_FORMULA_LENGTH = 1000;
+
+/**
+ * How much UNCACHED work one pass (one `formulaReader`, one `evaluateFormula`)
+ * may do, in units: a plain cell evaluated for the first time is one (a formula
+ * cell, which is also parsed, eight and more); walking a range's new cells is a
+ * quarter of a unit per cell it covers (most are cache hits and a hit is cheap);
+ * naming a range already walked is one unit, and folding it with a function it
+ * has not been folded with is a thirty-second (an eighth when it is one of several arguments). Past the budget
+ * every formula of the pass reads as no value.
+ *
+ * It used to charge a range by its size up front AND each non-blank cell again
+ * inside `cellNumeric`, hits included, against 1,000,000. A sheet of shares
+ * (`B2/SUM(B$2:B$301)` down 300 rows and across 10 series) spent it re-reading
+ * one column, and 1,337 of its 3,000 formulas came back blank; two 900-row
+ * running totals lost 387. Work that is memoised is not work, so it is not charged
+ * like it, and the budget is sized so that a sheet at the engine's cap (4096
+ * categories x 256 series) whose formulas are ordinary - totals, shares, running
+ * totals - evaluates in full (`test/formula-read-budget.test.ts`). What it still
+ * stops is the hostile sheet: every unit is a handful of microseconds of real
+ * work at most, so a hostile pass is bounded to a few seconds (about twice what a
+ * full sheet at the cap costs) whatever the formulas say; it was not bounded at
+ * all while each deep cell's fallback walk was handed a fresh budget.
+ */
+const MAX_CELL_READS = 3_000_000;
+
+/** A range covering at least this many cells is remembered by its bounds; smaller ones are cheaper to walk again. */
+const RANGE_CACHE_MIN = 64;
+
+/** Thrown when a pass has read `MAX_CELL_READS` cells. */
+class FormulaOverBudget extends Error {}
+
+/** What a pass has spent. One per `formulaReader` or `evaluateFormula` call. */
+interface ReadBudget {
+  reads: number;
+}
+
+/** A whole number with no separator, sign dressing or leading zero: `rawCellValue` reads it as itself. */
+const PLAIN_INTEGER = /^(?:0|-?[1-9]\d{0,14})$/;
+
+/** The index of the last column any row reaches, or -1 for an empty sheet. */
+function lastColumnOf(cells: string[][]): number {
+  let n = -1;
+  for (const row of cells) if (row.length - 1 > n) n = row.length - 1;
+  return n;
+}
+
+/** A walked range: the cells' values and, like a cell, how deep the walk of them could go. */
+interface RangeEntry {
+  values: (number | null)[];
+  height: number;
+  /** What SUM, AVG, MIN and MAX of the whole range came to, once asked: a share names the same total on every row. */
+  folded?: Map<string, number>;
+  /** The last row it reaches: a longer range down the same columns starts from it. */
+  rEnd: number;
+}
+
+/**
+ * What a pass remembers of the ranges it has walked.
+ *
+ * `exact` answers the same range again (a share's `SUM(B$2:B$301)`, named by
+ * every row). `frontier` holds the longest range walked down each set of
+ * columns, which a longer one extends instead of walking again: a running total
+ * (`SUM(B$2:B2)`, `SUM(B$2:B3)`, ...) is then linear in its length and not
+ * quadratic. `cells` bounds what `exact` may keep.
+ */
+interface RangeCache {
+  exact: Map<string, RangeEntry>;
+  frontier: Map<string, RangeEntry>;
+  cells: number;
+}
+
+/** The most values `RangeCache.exact` keeps: a running total's every prefix is a different range. */
+const RANGE_CACHE_CELLS = 4_000_000;
+
+function newRangeCache(): RangeCache {
+  return { exact: new Map(), frontier: new Map(), cells: 0 };
+}
+
+/** Charge `n` cell reads to the pass; unwinds it when the budget is gone. */
+function charge(ctx: EvalContext, n: number): void {
+  ctx.budget.reads += n;
+  if (ctx.budget.reads > MAX_CELL_READS) throw new FormulaOverBudget();
+}
+
+/**
+ * What parsing a top-level formula costs, in budget units: one per 32 characters, so a formula short
+ * enough to be ordinary is free and the 3,000,000 units bound the text a pass parses. A formula that reads
+ * no cell (`=+-+-...`, a run of commas, a run of junk) used to cost nothing here, however many were pasted.
+ * A formula read as a CELL is charged in `cellNumeric`, with its read.
+ */
+function chargeParse(ctx: EvalContext, expr: string): void {
+  charge(ctx, expr.length >> 5);
+}
+
+/** A cell's value, and what walking to it costs. */
+interface MemoEntry {
+  v: number;
+  /**
+   * At least as many levels as a walk from this cell could go below it, however
+   * much of its graph that walk finds cached: every level its own walk reached,
+   * and every cached cell it met charged at that cell's own height. An upper
+   * bound, which is all `formulaReader` needs to know an answer is the one a
+   * formula walked alone gives (see there).
+   */
+  height: number;
+}
+
+/**
+ * Shared state for one formula evaluation pass: cycle guard, value cache, nesting
+ * budget. One pass is one top-level formula; the cache may outlive it and serve
+ * the formulas after it (`formulaReader`), the cycle guard and budget may not.
+ */
 interface EvalContext {
-  visiting: Set<string>;
-  memo: Map<string, number>;
+  visiting: Set<number>;
+  memo: Map<number, MemoEntry>;
+  /** The ranges this pass has walked, by their bounds: see `rangeValues`. */
+  ranges: RangeCache;
   /** Levels in use right now — see `MAX_NESTING`. */
   depth: number;
+  /** The deepest level this pass could reach, cached cells charged their height. */
+  peak: number;
+  /** The cell reads this pass may still make: see `MAX_CELL_READS`. */
+  budget: ReadBudget;
+  /** The last column any row of the sheet reaches, read once: a range clamps to it. */
+  lastCol: number;
 }
 
 /** Numeric value of a cell, following "=" formulas with cycle protection. */
-function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalContext): number {
-  const key = `${row},${col}`;
+function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalContext, met?: Set<number>): number {
+  // A number, not a string: this is the innermost call of every formula and a
+  // 4096 x 256 sheet makes a million of them. Rows and columns are both below 2^16.
+  const key = row * 65536 + col;
   // Memoised: the cycle guard is added before a descent and removed after, so a
   // formula naming the same cell twice re-walked its whole subtree twice, and a
   // chain of such cells cost 2^depth evaluations — a ~25-row sheet froze the
@@ -634,26 +1086,54 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
   // re-walked 2^depth times again — 7 seconds at 20 columns and doubling, on the
   // UI thread, on every keystroke, including the ones that typed the text into
   // the first cell — and so was a chain that ends in a cycle.
+  //
+  // A HIT COSTS NOTHING TO WALK BUT IS CHARGED ITS HEIGHT, so `peak` stays an
+  // upper bound on how deep this formula would go walked alone: see
+  // `formulaReader`, which is what the bound is for.
+  //
+  // ONCE PER FORMULA (`met`, the cells this formula's text has already named).
+  // Walked alone, a cell named a second time in the same formula is a cache hit
+  // there too, so it reaches no deeper. Charged again, `=B2+(B2*0.05)` added
+  // two levels a hop where a walk alone adds one: past column 250 every balance
+  // fell back to a fresh walk, and the row cost n^2 again.
   const hit = ctx.memo.get(key);
-  if (hit !== undefined) return hit;
+  if (hit !== undefined) {
+    if (!met?.has(key)) {
+      const reach = ctx.depth + hit.height;
+      if (reach > ctx.peak) ctx.peak = reach;
+      met?.add(key);
+    }
+    return hit.v;
+  }
   if (ctx.visiting.has(key)) return NaN; // circular reference
   const raw = (cells[row]?.[col] ?? "").trim();
+  // Only a cell that is actually evaluated is work: a memo hit above is not. A
+  // formula is parsed as well as read, which costs several times a number.
+  charge(ctx, raw.startsWith("=") ? 8 + (raw.length >> 5) : 1);
   let v: number;
+  let height = 0;
   if (raw === "") {
     v = 0;
   } else if (raw.startsWith("=")) {
+    const entry = ctx.depth;
+    const outerPeak = ctx.peak;
+    ctx.peak = entry;
     ctx.visiting.add(key);
     v = evaluateWith(cells, raw.slice(1), ctx) ?? NaN;
     ctx.visiting.delete(key);
+    height = ctx.peak - entry;
+    ctx.peak = Math.max(outerPeak, ctx.peak);
   } else {
     // A non-numeric NON-blank cell (text, an error token) is not a value — NaN
     // propagates as an error, the same stance parseRow takes when it returns
     // null for the same cell in place. (A BLANK cell stays 0 above, so SUM still
     // treats gaps as zero — Excel's convention.) The old silent 0 meant a stray
     // "n/a" in a referenced cell vanished into a computed total.
-    v = rawCellValue(raw).n;
+    // A plain whole number is the same in every locale: skip the reading of dressings.
+    v = PLAIN_INTEGER.test(raw) ? Number(raw) : rawCellValue(raw).n;
   }
-  ctx.memo.set(key, v);
+  ctx.memo.set(key, { v, height });
+  met?.add(key);
   return v;
 }
 
@@ -663,16 +1143,32 @@ function cellNumeric(cells: string[][], row: number, col: number, ctx: EvalConte
  * over ranges like B2:E2. Returns null on parse errors, cycles, or a formula
  * nested deeper than `MAX_NESTING` — never throws on the shape of the text.
  */
-export function evaluateFormula(
-  cells: string[][],
-  expr: string,
-  visiting: Set<string> = new Set(),
-  memo: Map<string, number> = new Map(),
-): number | null {
-  const ctx: EvalContext = { visiting, memo, depth: 0 };
+export function evaluateFormula(cells: string[][], expr: string): number | null {
+  return evaluateAlone(cells, expr, { reads: 0 });
+}
+
+/**
+ * One formula walked alone (a fresh cache, so nothing another formula walked
+ * shortens it) and charged to `budget`. `formulaReader` falls back to this for
+ * a formula that goes deeper than `MAX_NESTING`, and passes ITS budget: with a
+ * fresh one per fallback, three hundred deep cells each re-walked a heavy shared
+ * subtree for free and took 36 seconds.
+ */
+function evaluateAlone(cells: string[][], expr: string, budget: ReadBudget): number | null {
+  const ctx: EvalContext = {
+    visiting: new Set(),
+    memo: new Map(),
+    ranges: newRangeCache(),
+    depth: 0,
+    peak: 0,
+    budget,
+    lastCol: lastColumnOf(cells),
+  };
   try {
+    chargeParse(ctx, expr);
     return evaluateWith(cells, expr, ctx);
   } catch (err) {
+    if (err instanceof FormulaOverBudget) return null;
     // The whole evaluation is refused, not just the level that ran out: a cell
     // reached through a chain that is too deep would answer differently from a
     // shorter one, and unwinding at once also stops the re-walk that a partial
@@ -682,13 +1178,188 @@ export function evaluateFormula(
   }
 }
 
+/**
+ * `evaluateFormula` for many formulas over one unchanging sheet, answering
+ * exactly what each answers alone, without walking again what an earlier one
+ * walked. The reader must not outlive an edit to `cells`.
+ *
+ * ONE CACHE PER SHEET, because one per formula made a running total cost n^2:
+ * every cell of a 365-day cumulative row re-walked the row before it, about
+ * 200ms of every keystroke. What a shared cache cannot share is the REFUSAL: a
+ * formula walked alone is refused once it goes `MAX_NESTING` levels deep, and
+ * with the cell before it cached, the 600th cell of a 900-cell chain is two
+ * levels deep. So each walk carries an upper bound on the depth it would reach
+ * alone (`peak`, cached cells charged their `height`), and:
+ *  - a finite answer whose bound is within the limit is the lone walk's answer:
+ *    values do not depend on the path (see `cellNumeric`), and the lone walk
+ *    cannot go deeper than the bound;
+ *  - anything else, which is only ever a formula at or past the limit, is asked
+ *    again the old way, alone.
+ * The first version charged only cells another formula had cached, and took a
+ * cell's height from a walk where its deep descendant was already a free hit:
+ * hundreds of levels short, so it answered cells the lone walk refuses and
+ * refused one it answers. fix-k4-pane-data-in.test.ts holds those sheets.
+ */
+export function formulaReader(cells: string[][]): (expr: string) => number | null {
+  const memo = new Map<number, MemoEntry>();
+  const ranges = newRangeCache();
+  const budget: ReadBudget = { reads: 0 };
+  const lastCol = lastColumnOf(cells);
+  return (expr) => {
+    // A spent budget answers nothing, however cheap the formula: see `MAX_CELL_READS`.
+    if (budget.reads > MAX_CELL_READS) return null;
+    const ctx: EvalContext = { visiting: new Set(), memo, ranges, depth: 0, peak: 0, budget, lastCol };
+    let v: number | null;
+    try {
+      chargeParse(ctx, expr);
+      v = evaluateWith(cells, expr, ctx);
+    } catch (err) {
+      if (err instanceof FormulaOverBudget) return null;
+      if (!(err instanceof FormulaTooDeep)) throw err;
+      // Not walked again alone: the lone walk goes through every level this one did (a cached cell only
+      // shortens a walk), so it is refused at the same place. Walking it again was a second full parse.
+      return null;
+    }
+    return v === null || ctx.peak <= MAX_NESTING ? v : evaluateAlone(cells, expr, budget);
+  };
+}
+
+// A blank cell in a range is `null`, not 0: Excel's MIN/MAX/AVG ignore empty
+// cells (only SUM treats them as 0, which it still does below). Distinguish a
+// blank from a real 0 by looking at the raw cell before cellNumeric coerces it.
+// Rows and columns the SHEET actually has. A reference past the end reads as
+// blank whatever we do, so clamping to the grid changes no answer — it only
+// stops the walk being as large as the reference someone typed. `=SUM(A1:ZZ999)`
+// is 702 x 999 cells, and it did not merely take a while: it threw
+// "Maximum call stack size exceeded" out of `sheetToData`, through
+// `currentConfig`, and into the pane's live preview. One typed cell.
+function rangeValues(cells: string[][], ctx: EvalContext, met: Set<number>, m: RegExpExecArray): RangeEntry {
+  const lastRow = cells.length - 1;
+  const lastCol = ctx.lastCol;
+  const c1 = colIndex(m[1]);
+  const r1 = Number(m[2]) - 1;
+  const c2 = colIndex(m[3]);
+  const r2 = Number(m[4]) - 1;
+  const rStart = Math.max(0, Math.min(r1, r2));
+  const cStart = Math.max(0, Math.min(c1, c2));
+  const rEnd = Math.min(Math.max(r1, r2), lastRow);
+  const cEnd = Math.min(Math.max(c1, c2), lastCol);
+  const size = Math.max(0, rEnd - rStart + 1) * Math.max(0, cEnd - cStart + 1);
+  // A range walked before is answered from what it held (its cells do not change
+  // inside a pass) for a sixty-fourth of a unit a cell; the depth it reached
+  // when it was walked is carried over, so the nesting bound stays an upper one.
+  const key = size >= RANGE_CACHE_MIN ? `${rStart},${cStart},${rEnd},${cEnd}` : undefined;
+  const seen = key === undefined ? undefined : ctx.ranges.exact.get(key);
+  if (seen) {
+    charge(ctx, 1);
+    if (ctx.depth + seen.height > ctx.peak) ctx.peak = ctx.depth + seen.height;
+    return seen;
+  }
+  // A longer range down the same columns as one walked before starts from it.
+  const down = key === undefined ? undefined : `${rStart},${cStart},${cEnd}`;
+  const prior = down === undefined ? undefined : ctx.ranges.frontier.get(down);
+  const cols = Math.max(0, cEnd - cStart + 1);
+  // Longer than this one: its first rows ARE this range (the values run row by row).
+  const from = prior && prior.rEnd < rEnd ? prior : undefined;
+  const out: (number | null)[] = from ? from.values.slice() : prior ? prior.values.slice(0, size) : [];
+  const first = from ? from.rEnd + 1 : prior ? rEnd + 1 : rStart;
+  // What is carried over is a sixty-fourth of a unit a cell; the walk of new
+  // cells an eighth, blank ones included; every cell in it that is not yet
+  // known is charged again, once, by `cellNumeric`.
+  charge(ctx, Math.ceil(out.length / 64) + Math.ceil((Math.max(0, rEnd - first + 1) * cols) / 4));
+  const entry = ctx.depth;
+  const outerPeak = ctx.peak;
+  ctx.peak = entry;
+  for (let r = first; r <= rEnd; r++)
+    for (let c = cStart; c <= cEnd; c++)
+      out.push((cells[r]?.[c] ?? "").trim() === "" ? null : cellNumeric(cells, r, c, ctx, met));
+  const height = Math.max(ctx.peak - entry, prior?.height ?? 0);
+  ctx.peak = Math.max(outerPeak, ctx.peak, entry + height);
+  if (key !== undefined && down !== undefined) {
+    const made: RangeEntry = { values: out, height, rEnd };
+    // Full: start again rather than stop remembering. What is asked for NOW is
+    // what is likely to be asked again (a running total's old prefixes are not).
+    if (ctx.ranges.cells + out.length > RANGE_CACHE_CELLS) {
+      ctx.ranges.exact.clear();
+      ctx.ranges.cells = 0;
+    }
+    ctx.ranges.exact.set(key, made);
+    ctx.ranges.cells += out.length;
+    if (!prior || prior.rEnd < rEnd) ctx.ranges.frontier.set(down, made);
+    return made;
+  }
+  return { values: out, height, rEnd };
+}
+
+/**
+ * SUM, AVG, MIN or MAX of the values a function's arguments came to.
+ */
+function fold(name: string, args: (number | null)[]): number {
+  if (!args.length) return NaN;
+  // SUM counts a blank range cell as 0 (Excel convention); MIN/MAX/AVG ignore
+  // it — an all-negative range with a gap must not report a max of 0.
+  if (name === "SUM") return args.reduce((a: number, b) => a + (b ?? 0), 0);
+  const nums = args.filter((v): v is number => v != null);
+  if (!nums.length) return NaN;
+  if (name === "AVG") return nums.reduce((a, b) => a + b, 0) / nums.length;
+  // Folded, not spread, for the same reason as the append above: a big
+  // enough range makes `Math.min(...nums)` an argument list. Folded with the
+  // two-argument `Math.min`/`Math.max` (`minOf`/`maxOf`) and not a hand-written
+  // comparison, because only those carry a NaN through. `b < a ? b : a` is
+  // false whenever either side is NaN, so a text cell ("n/a" is NaN to
+  // `cellNumeric`) survived only as the FIRST argument and was dropped in any
+  // other position — and a cycle, which also arrives as NaN, came back as the
+  // other argument: `MIN(5,B2)` in B2 was 5 while `MIN(B2,5)` was a cycle.
+  // SUM and AVG have always failed on the same cells.
+  return name === "MIN" ? minOf(nums) : maxOf(nums);
+}
+
+/**
+ * A function over what its arguments came to: the one range it names, folded
+ * once and remembered (a share names the same total on every row), or the
+ * arguments laid end to end.
+ */
+function foldParts(name: string, parts: (RangeEntry | number | null)[], ctx: EvalContext): number {
+  const only = parts.length === 1 && typeof parts[0] === "object" && parts[0] !== null ? parts[0] : undefined;
+  if (only) {
+    const known = only.folded?.get(name);
+    if (known !== undefined) {
+      charge(ctx, 1);
+      return known;
+    }
+    charge(ctx, Math.ceil(only.values.length / 32));
+    const v = fold(name, only.values);
+    (only.folded ??= new Map()).set(name, v);
+    return v;
+  }
+  const args: (number | null)[] = [];
+  for (const part of parts) {
+    if (part !== null && typeof part === "object") {
+      charge(ctx, Math.ceil(part.values.length / 8));
+      for (const v of part.values) args.push(v);
+    } else args.push(part);
+  }
+  return fold(name, args);
+}
+
 /** `evaluateFormula` on a context that a cell's own formula continues, so the nesting budget is shared. */
 function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number | null {
+  if (expr.length > MAX_FORMULA_LENGTH) return null;
+  // Whitespace separates tokens: two operands with nothing but space between them (`1 2`, `B2 3`) are a
+  // formula with a missing operator, not the one number or reference the space would otherwise glue together.
+  if (ADJACENT_OPERANDS.test(expr)) return null;
   const s = expr.replace(/\s+/g, "");
+  // A run of more signs or opening parentheses than the nesting cap is refused before it is parsed: each one
+  // is a level (the first sign of a run may be a binary operator, and the operand after the run is one more).
+  if (TOO_DEEP_RUN.test(s)) throw new FormulaTooDeep();
   let i = 0;
+  /** The cells this formula has named so far: see `cellNumeric`. */
+  const met = new Set<number>();
+  /** The levels this formula's own text has opened: see `factor`. */
+  let steps = 0;
 
   const ref = () => {
-    const m = new RegExp(`^${REF}`).exec(s.slice(i));
+    const m = REF_AT.exec(s.slice(i));
     if (!m) return null;
     // Not advanced past a reference outside the address space: `factor` then
     // takes its unparseable-token branch, which is what such a token got when
@@ -696,33 +1367,8 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
     const at = refCell(m[1], m[2]);
     if (!at) return null;
     i += m[0].length;
-    return cellNumeric(cells, at.row, at.col, ctx);
+    return cellNumeric(cells, at.row, at.col, ctx, met);
   };
-  // A blank cell in a range is `null`, not 0: Excel's MIN/MAX/AVG ignore empty
-  // cells (only SUM treats them as 0, which it still does below). Distinguish a
-  // blank from a real 0 by looking at the raw cell before cellNumeric coerces it.
-  // Rows and columns the SHEET actually has. A reference past the end reads as
-  // blank whatever we do, so clamping to the grid changes no answer — it only
-  // stops the walk being as large as the reference someone typed. `=SUM(A1:ZZ999)`
-  // is 702 x 999 cells, and it did not merely take a while: it threw
-  // "Maximum call stack size exceeded" out of `sheetToData`, through
-  // `currentConfig`, and into the pane's live preview. One typed cell.
-  const lastRow = () => cells.length - 1;
-  const lastCol = () => cells.reduce((n, row) => Math.max(n, row.length - 1), -1);
-  const rangeValues = (m: RegExpExecArray): (number | null)[] => {
-    const c1 = colIndex(m[1]);
-    const r1 = Number(m[2]) - 1;
-    const c2 = colIndex(m[3]);
-    const r2 = Number(m[4]) - 1;
-    const out: (number | null)[] = [];
-    const rEnd = Math.min(Math.max(r1, r2), lastRow());
-    const cEnd = Math.min(Math.max(c1, c2), lastCol());
-    for (let r = Math.max(0, Math.min(r1, r2)); r <= rEnd; r++)
-      for (let c = Math.max(0, Math.min(c1, c2)); c <= cEnd; c++)
-        out.push((cells[r]?.[c] ?? "").trim() === "" ? null : cellNumeric(cells, r, c, ctx));
-    return out;
-  };
-
   function expr0(): number {
     let v = term();
     while (s[i] === "+" || s[i] === "-") {
@@ -746,8 +1392,19 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
   // that is the one place the levels are counted.
   function factor(): number {
     if (++ctx.depth > MAX_NESTING) throw new FormulaTooDeep();
+    // The parse work of a formula that reads nothing: a thousand characters of `(`, `1+`, `,` or `-(` is
+    // hundreds of levels, each worth a microsecond or two (more the deeper it is) and each otherwise free.
+    if (++steps > FREE_STEPS) charge(ctx, 1 + (ctx.depth >> 6));
+    if (ctx.depth > ctx.peak) ctx.peak = ctx.depth;
     try {
-      return factorAt();
+      let v = factorAt();
+      // A trailing percent sign is Excel's postfix operator: `10%` is 0.1, and so is
+      // `(5+5)%` or `B2%`. It binds tighter than `*`, so `=B2*10%` is B2 times 0.1.
+      while (s[i] === "%") {
+        i++;
+        v /= 100;
+      }
+      return v;
     } finally {
       ctx.depth--;
     }
@@ -757,62 +1414,57 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
       i++;
       return -factor();
     }
+    // Excel reads a unary plus (`=+B2`, `=B2*+C2`) as no sign at all.
+    if (s[i] === "+") {
+      i++;
+      return factor();
+    }
     if (s[i] === "(") {
       i++;
       const v = expr0();
-      if (s[i] === ")") i++;
+      // An unclosed group is as unreadable as an unopened `)`: both leave the formula unbalanced.
+      if (s[i] !== ")") return NaN;
+      i++;
       return v;
     }
     const fn = /^(SUM|AVG|MIN|MAX)\(/i.exec(s.slice(i));
     if (fn) {
       i += fn[0].length;
-      const args: (number | null)[] = [];
+      // What the arguments came to: a range's entry (not copied), or one value.
+      const parts: (RangeEntry | number | null)[] = [];
       while (i < s.length && s[i] !== ")") {
-        const range = new RegExp(`^${REF}:${REF}`).exec(s.slice(i));
+        const range = RANGE_AT.exec(s.slice(i));
         if (range) {
           i += range[0].length;
           // Appended, never spread. `push(...values)` passes one argument per
           // value, so a range wider than the engine's argument limit overflows
           // the stack — the crash above arrived here, not in the walk.
-          for (const v of rangeValues(range)) args.push(v);
+          parts.push(rangeValues(cells, ctx, met, range));
         } else {
           // A BARE cell reference must contribute the cell's EMPTINESS, not
           // expr0()'s 0 — otherwise MIN/MAX/AVG over comma-separated args counted a
           // blank as a real 0 while the range form correctly ignores it, so
           // =MIN(B2,C2,D2) returned 0 where =MIN(B2:D2) returned 10.
-          const one = new RegExp(`^${REF}\\s*(?=[,)])`).exec(s.slice(i));
+          const one = ONE_REF_AT.exec(s.slice(i));
           const at = one && refCell(one[1], one[2]);
           if (one && at) {
             i += one[0].length;
             const { row: rr, col: cc } = at;
-            args.push((cells[rr]?.[cc] ?? "").trim() === "" ? null : cellNumeric(cells, rr, cc, ctx));
+            parts.push((cells[rr]?.[cc] ?? "").trim() === "" ? null : cellNumeric(cells, rr, cc, ctx, met));
           } else {
-            args.push(expr0());
+            parts.push(expr0());
           }
         }
         if (s[i] === ",") i++;
       }
+      if (s[i] !== ")") return NaN; // the argument list ran off the end: an unclosed call
       i++;
-      if (!args.length) return NaN;
       const name = fn[1].toUpperCase();
-      // SUM counts a blank range cell as 0 (Excel convention); MIN/MAX/AVG ignore
-      // it — an all-negative range with a gap must not report a max of 0.
-      if (name === "SUM") return args.reduce((a: number, b) => a + (b ?? 0), 0);
-      const nums = args.filter((v): v is number => v != null);
-      if (!nums.length) return NaN;
-      if (name === "AVG") return nums.reduce((a, b) => a + b, 0) / nums.length;
-      // Folded, not spread, for the same reason as the append above: a big
-      // enough range makes `Math.min(...nums)` an argument list. Folded with the
-      // two-argument `Math.min`/`Math.max` (`minOf`/`maxOf`) and not a hand-written
-      // comparison, because only those carry a NaN through. `b < a ? b : a` is
-      // false whenever either side is NaN, so a text cell ("n/a" is NaN to
-      // `cellNumeric`) survived only as the FIRST argument and was dropped in any
-      // other position — and a cycle, which also arrives as NaN, came back as the
-      // other argument: `MIN(5,B2)` in B2 was 5 while `MIN(B2,5)` was a cycle.
-      // SUM and AVG have always failed on the same cells.
-      return name === "MIN" ? minOf(nums) : maxOf(nums);
+      return foldParts(name, parts, ctx);
     }
-    const num = /^[0-9]*\.?[0-9]+/.exec(s.slice(i));
+    // An exponent (`1e1`, `1E-3`, `2.5e+2`) is part of the literal. The reference patterns already refuse an
+    // `E5` that follows a digit, so `1E5` was never a cell; it was an unreadable token.
+    const num = /^[0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?/.exec(s.slice(i));
     if (num) {
       i += num[0].length;
       return Number(num[0]);
@@ -827,8 +1479,26 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
   return i >= s.length && Number.isFinite(result) ? result : null;
 }
 
+/**
+ * How the name cell of an unnamed series that has no values is written, and read
+ * as no name. A fully blank row is the stack separator (typed by hand, documented
+ * in the manual), so a series that is blank all the way across needs a mark to be
+ * told from one; the empty-string literal of a CSV or a formula is the least
+ * surprising one, and it is shown only on that row. A series literally named
+ * `""` therefore reads back unnamed, which no one asked for.
+ */
+const EMPTY_NAME = `""`;
+const seriesNameOfCell = (cell: string | undefined): string => {
+  const name = (cell ?? "").trim();
+  return name === EMPTY_NAME ? "" : name;
+};
+
 /** think-cell's special datasheet rows, matched by row name. */
-const HUNDRED_ROW = /^100\s*%\s*=?$/i;
+// The "=" is REQUIRED, as "extent" is for XEXTENT_ROW below: a series called
+// "100%" or "100 %" is a series (decided 2026-12-18). With it optional, a pane round
+// trip took that series for the denominator row, dropped it and shifted every
+// later colour. dataToSheet always writes "100%=".
+const HUNDRED_ROW = /^100\s*%\s*=$/i;
 // "extent" is REQUIRED: scatter/bubble use a series literally named "X"
 // (layout/scatter.ts matches /^x$/i), and a lenient pattern here silently ate it
 // into the Mekko-only xExtent field on every pane round-trip. dataToSheet only
@@ -922,10 +1592,14 @@ export function contiguousStacks(data: ChartData): ChartData {
  * does hold strings. A no-op on any label that already is one, so a well-formed
  * config produces a byte-identical grid.
  */
-const cellText = (v: unknown): string => (v == null ? "" : typeof v === "string" ? v : String(v));
+// A name or category is text. A hand-edited config can hold anything there, and String({}) is
+// "[object Object]" in the grid, the swatch captions and the drawn axis; only text-like values are shown.
+const cellText = (v: unknown): string =>
+  typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "";
 
 export function dataToSheet(input: ChartData): SheetModel {
-  const data = contiguousStacks(input);
+  // Cut to what a chart holds (sheet-budget.ts), not to what the grid mounts: the grid shows a window of the sheet.
+  const data = contiguousStacks(clipChartData(input));
   const cells: string[][] = [["", ...data.categories.map(cellText)]];
   const numRow = (name: string, values: (number | null)[]) => [
     name,
@@ -952,8 +1626,16 @@ export function dataToSheet(input: ChartData): SheetModel {
     // Calendar Gantt round trip: show epoch-day values as ISO dates again.
     const name = cellText(s.name);
     const asDate = data.dates && GANTT_DATE_ROW.test(name.trim());
+    const values = data.categories.map((_, i) => {
+      const v = s.values[i];
+      return v == null ? "" : ((asDate ? isoDay(v) : null) ?? String(v));
+    });
+    // An UNNAMED series with nothing in range would be a fully blank row, which
+    // is the stack separator: it read back as a split between its neighbours
+    // and the series was gone. Its name cell says so instead (EMPTY_NAME).
+    const nameCell = name.trim() === "" && values.every((v) => v === "") ? EMPTY_NAME : name;
     cells.push([
-      name,
+      nameCell,
       // One cell per CATEGORY, as `numRow` above already does. Walking the
       // values instead produced a row shorter than the header whenever a series
       // carried fewer values than there are categories — and `mountDatasheet`
@@ -964,20 +1646,94 @@ export function dataToSheet(input: ChartData): SheetModel {
       //
       // A date row cell that is not a representable day falls back to its raw
       // number, which round-trips as a number rather than taking the load down.
-      ...data.categories.map((_, i) => {
-        const v = s.values[i];
-        return v == null ? "" : ((asDate ? isoDay(v) : null) ?? String(v));
-      }),
+      ...values,
     ]);
   }
   return { cells };
 }
 
+/**
+ * The fractional epoch days of a calendar Gantt, per series, for the pane to keep.
+ *
+ * The grid shows a Gantt date cell as its ISO day and `sheetToData` reads that
+ * day back whole, so `19723.5` came out of a pane round trip as `19723`: opening
+ * a chart and applying it moved every bar that did not start at midnight.
+ *
+ * THE FRACTION CANNOT STAY IN THE CELL. Written as the bare number it reads back
+ * exactly, but a bare number is not a date to `sheetToData`, so a plan whose
+ * dates are all fractional came back with `dates` unset and a calendar timeline
+ * turned into a plain numeric one — one defect swapped for a worse. Written as a
+ * date-time the cell would have to be read for its time of day, which
+ * `parseDateToken` refuses on purpose (a cell names a whole day, the same on
+ * every machine) and which cannot hold an arbitrary fraction exactly anyway. So
+ * the cell keeps its ISO day, `dates` is still found the way it always was, and
+ * the fraction waits in `seriesMeta[i].days`, indexed by category, beside the
+ * other things the sheet cannot carry.
+ *
+ * `undefined` for a series with nothing to keep, so a whole-day Gantt allocates
+ * nothing and its pane state is byte-identical to before.
+ */
+export function fractionalDays(data: ChartData): ((number | null)[] | undefined)[] {
+  return data.series.map((s) => {
+    if (!data.dates || !GANTT_DATE_ROW.test(cellText(s.name).trim())) return undefined;
+    const days = data.categories.map((_, i) => {
+      const v = s.values[i];
+      return v != null && !Number.isInteger(v) && isoDay(v) != null ? v : null;
+    });
+    return days.some((d) => d != null) ? days : undefined;
+  });
+}
+
+/**
+ * Give back the fractions `fractionalDays` set aside, in place, to every cell that
+ * still shows the day it was written as.
+ *
+ * Both halves are checked against the SHEET, not trusted: the value read must be
+ * the kept day's floor, and the cell text must still be that day's ISO text. So a
+ * cell the user retyped to another day is read as typed (the same day typed
+ * again cannot be told from an untouched cell), a raw number typed over it is not mistaken
+ * for it, and a kept fraction that has drifted out of step with its column can
+ * only fail to apply — never apply to a cell that is not its own.
+ */
+export function restoreFractionalDays(
+  data: ChartData,
+  sheet: SheetModel,
+  metas: ({ days?: (number | null)[] } | undefined)[],
+): void {
+  if (!metas.some((m) => m?.days)) return;
+  const rows = sheet.cells.map((_, r) => r).filter((r) => isSeriesRow(sheet.cells, r));
+  data.series.forEach((s, i) => {
+    const days = metas[i]?.days;
+    const row = sheet.cells[rows[i]];
+    if (!days || !row || !GANTT_DATE_ROW.test(s.name.trim())) return;
+    days.forEach((d, c) => {
+      if (d != null && s.values[c] === Math.floor(d) && (row[c + 1] ?? "").trim() === isoDay(d)) s.values[c] = d;
+    });
+  });
+}
+
+/**
+ * The category names `sheetToData` gives its chart, read from the header row alone. The colour pickers of a
+ * violin or a box plot are one per category (4096 of them at the cap) and are brought level after every draw,
+ * and they read the names through `sheetToData`, which parsed every cell of the sheet to hand back a header.
+ */
+export function categoriesOf(sheet: SheetModel): string[] {
+  const head = sheet.cells[0] ?? [];
+  // `""` is how a series with no name and no values keeps its row (see `EMPTY_NAME`), and
+  // transposing carries that cell into the header row, where it would otherwise be a
+  // category literally called two quote marks.
+  return Array.from({ length: Math.max(0, head.length - 1) }, (_, i) => {
+    const c = head[i + 1] ?? `Cat ${i + 1}`;
+    return c.trim() === EMPTY_NAME ? "" : c;
+  });
+}
+
 export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): ChartData {
   const [head = [], ...rows] = sheet.cells;
   const nCats = Math.max(0, head.length - 1);
-  const categories = Array.from({ length: nCats }, (_, i) => head[i + 1] ?? `Cat ${i + 1}`);
+  const categories = categoriesOf(sheet);
   let sawDate = false;
+  const formula = formulaReader(sheet.cells);
   const parseRow = (r: string[], catIdxTotals?: Set<number>) =>
     Array.from({ length: nCats }, (_, i) => {
       const raw = (r[i + 1] ?? "").trim();
@@ -987,7 +1743,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
         return 0;
       }
       if (raw.startsWith("=") && raw.length > 1) {
-        return evaluateFormula(sheet.cells, raw.slice(1));
+        return formula(raw.slice(1));
       }
       // A trailing percent sign is stripped the same way the thousands separator
       // is: Excel copies a percent-formatted cell as its DISPLAYED text ("35%"),
@@ -1037,16 +1793,36 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
       // name. A round trip may not add ink.
       //
       // Both callers that wanted the placeholder keep it at their own door,
-      // where it stays a display string: `currentSeriesNames` (the colour
+      // where it stays a display string: `seriesCaptions` (the colour
       // swatch captions) and `src/excel/excel.ts` (a spreadsheet range whose
       // column A is blank). The two grid buttons that add a row never relied on
       // it — "+ Row" and the paste-grown row both SEED the name cell, for the
       // separate reason that a fully blank row is the stack separator.
-      series.push({ name, values: parseRow(r, waterfallTotals), stack });
+      series.push({ name: seriesNameOfCell(name), values: parseRow(r, waterfallTotals), stack });
     }
   });
   if (!usedStacks) for (const s of series) delete s.stack;
   return { categories, series, hundredPercent, xExtent, dates: sawDate || undefined };
+}
+
+/**
+ * The names `sheetToData` gives its series, read without a single value. The
+ * colour swatch captions want only these, synchronously on every keystroke, and
+ * reading them through `sheetToData` parsed every cell to do it: 19ms a keystroke
+ * on a 20-series sheet of 1000 categories, before the debounced render parses it
+ * all again. The rows are skipped exactly as `sheetToData` skips them, which
+ * fix-p3-datasheet.test.ts checks against it.
+ */
+export function seriesNamesOf(sheet: SheetModel): string[] {
+  const [, ...rows] = sheet.cells;
+  const names: string[] = [];
+  rows.forEach((r) => {
+    if (r.every((c) => (c ?? "").trim() === "")) return;
+    const name = (r[0] ?? "").trim();
+    if (HUNDRED_ROW.test(name) || XEXTENT_ROW.test(name)) return;
+    names.push(seriesNameOfCell(name));
+  });
+  return names;
 }
 
 /**
@@ -1056,21 +1832,110 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
  * set of cells, silently changing the very numbers the transpose preserves.
  */
 function transposeFormula(text: string): string {
-  return text.replace(new RegExp(`(?<![A-Za-z0-9])${REF}`, "g"), (m, letters: string, digits: string) => {
+  // The `$` markers belong to the ROW or COLUMN they were written on, and those swap,
+  // so `$B2` (column fixed) becomes `2$B`'s transposed twin, `B$2`: the marker that
+  // stood in front of the letters now stands in front of the digits, and back.
+  const absolute = new RegExp(`(?<![A-Za-z0-9$])(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])`, "g");
+  return text.replace(absolute, (m, colAbs: string, letters: string, rowAbs: string, digits: string) => {
     // Left verbatim when the reference is outside the shared address space (see
     // LAST_INDEX): the parser does not accept it either, so moving it would turn
     // one unreadable reference into a different unreadable reference. Inside the
     // space the swap is total — a transposed reference always parses, and
     // transposing twice gives the text back.
     const at = refCell(letters, digits);
-    return at ? `${colLetters(at.row)}${at.col + 1}` : m;
+    return at ? `${rowAbs}${colLetters(at.row)}${colAbs}${at.col + 1}` : m;
   });
+}
+
+/**
+ * What a reference reads as once the row or column it named was removed. The evaluator
+ * does not know the token, so a formula holding it evaluates to nothing: a visible gap
+ * rather than a number from some other cell.
+ */
+const REF_ERROR = "#REF!";
+
+/** One row or column edit as the formulas see it: `at` is the 0-based row or column that moved. */
+interface ShiftEdit {
+  axis: "row" | "col";
+  op: "insert" | "remove";
+  at: number;
+}
+
+/** `n` after the edit, or null when the edit removed it. A range end keeps `lo`/`hi` (see shiftRange). */
+function shiftIndex(n: number, edit: ShiftEdit): number | null {
+  if (edit.op === "insert") return n >= edit.at ? n + 1 : n;
+  if (n === edit.at) return null;
+  return n > edit.at ? n - 1 : n;
+}
+
+/** One reference as text, rebuilt with the `$` markers it was written with. */
+function refText(colAbs: string, col: number, rowAbs: string, row: number): string {
+  return `${colAbs}${colLetters(col)}${rowAbs}${row + 1}`;
+}
+
+/**
+ * The reference(s) at one match of `A1` or `A1:B2`, moved the way a spreadsheet moves them. A cell
+ * named by a removed row or column becomes `#REF!`; a range loses only the part that was
+ * removed and becomes `#REF!` when nothing of it is left. An insert inside a range widens it.
+ * `$` anchors do NOT stop the move: they only govern copying, and this is not a copy.
+ */
+function shiftRange(m: RegExpExecArray, edit: ShiftEdit): string {
+  const [, c1a0, l1, r1a0, d1, c2a0, l2, r2a0, d2] = m;
+  let [c1a, r1a, c2a, r2a] = [c1a0, r1a0, c2a0, r2a0];
+  let one = refCell(l1, d1);
+  let two = l2 === undefined ? one : refCell(l2, d2);
+  if (!one || !two) return m[0]; // outside the address space: left as the parser leaves it
+  const along = edit.axis;
+  // A range written end-first (`D2:B2`, `B4:B2`) means the same cells as `B2:D2`. The shift below reads the
+  // first end as the start, so a reversed range lost its whole extent and became #REF!: its ends are put in
+  // order first, and it is written back in that order.
+  if (l2 !== undefined && one[along] > two[along]) {
+    [c1a, r1a, c2a, r2a] = [c2a, r2a, c1a, r1a];
+    [one, two] = [two, one];
+  }
+  const lo = shiftIndex(one[along], edit);
+  let hi = shiftIndex(two[along], edit);
+  let from = lo;
+  if (edit.op === "remove") {
+    // The ends of a range that is only PARTLY removed slide inwards: the start stays where the
+    // next cell slid into it, the end steps back onto the last cell that is left.
+    from = one[along] === edit.at ? edit.at : lo;
+    if (two[along] === edit.at) hi = edit.at - 1;
+    if (from === null || hi === null || hi < from) return REF_ERROR;
+  }
+  if (from === null || hi === null) return REF_ERROR;
+  const a = edit.axis === "row" ? { row: from, col: one.col } : { row: one.row, col: from };
+  const b = edit.axis === "row" ? { row: hi, col: two.col } : { row: two.row, col: hi };
+  const first = refText(c1a, a.col, r1a, a.row);
+  return l2 === undefined ? first : `${first}:${refText(c2a, b.col, r2a, b.row)}`;
+}
+
+/** A formula with every reference moved for one row or column edit (see `shiftRange`). */
+function shiftFormula(text: string, edit: ShiftEdit): string {
+  const ref = "(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])";
+  // `(?!\()` keeps a function name that ends in digits from being read as a cell.
+  const re = new RegExp(`(?<![A-Za-z0-9$])${ref}(?:\\:${ref})?(?!\\()`, "g");
+  return text.replace(re, (...args) => shiftRange(args as unknown as RegExpExecArray, edit));
+}
+
+/**
+ * Move every reference in every formula of the grid for a row or column the grid just
+ * inserted (`at` is where the new one stands) or removed (`at` is where it stood). Without
+ * it the cells moved and their formulas did not: `=B2+C2` kept its text while B2 and C2
+ * went elsewhere, and removing an unrelated column turned `=D2*2` into a self-reference.
+ */
+function shiftFormulas(cells: string[][], edit: ShiftEdit): void {
+  for (const row of cells) {
+    for (let c = 0; c < row.length; c++) {
+      if (row[c].startsWith("=")) row[c] = shiftFormula(row[c], edit);
+    }
+  }
 }
 
 /** Swap rows and columns (think-cell's Transpose): series become categories. */
 export function transposeSheet(sheet: SheetModel): SheetModel {
   const rows = sheet.cells.length;
-  const cols = Math.max(0, ...sheet.cells.map((r) => r.length));
+  const cols = Math.max(0, maxOf(sheet.cells.map((r) => r.length)));
   const cells = Array.from({ length: cols }, (_, c) =>
     Array.from({ length: rows }, (_, r) => {
       const v = sheet.cells[r][c] ?? "";
@@ -1092,7 +1957,7 @@ export function transposeSheet(sheet: SheetModel): SheetModel {
  */
 export type SheetStructureChange =
   | { kind: "series-insert" | "series-remove" | "category-insert" | "category-remove"; index: number }
-  | { kind: "reset" };
+  | { kind: "reset"; series?: number; categories?: number };
 
 /**
  * How many SERIES rows precede sheet row `row` — i.e. the series index a row
@@ -1142,7 +2007,8 @@ const seriesRows = (cells: string[][]): boolean[] => cells.map((_, r) => isSerie
  * is where the owner's arrays are by the time it applies this one.
  *
  * A row the edit appended is a row that "was" not a series. Rows never go away
- * under an edit (only the buttons delete them, and they report for themselves).
+ * under an edit (only the row buttons delete them, and they report for
+ * themselves). "− Column" deletes none but can blank one, so it asks here too.
  */
 function reportRowFlips(was: boolean[], cells: string[][], onStructure: (change: SheetStructureChange) => void): void {
   let index = 0;
@@ -1155,27 +2021,24 @@ function reportRowFlips(was: boolean[], cells: string[][], onStructure: (change:
 }
 
 /**
- * WHAT STANDS FOR A LINE BREAK INSIDE A CELL, in the grid's inputs.
+ * Splice a new, empty series row into the grid at `at`; returns the series index it lands on.
  *
- * `parseClipboardGrid` keeps the break in a quoted cell — Alt+Enter in a header
- * is the most ordinary thing in a finance table — and the model holds
- * "Revenue\n(EURm)". But each grid cell is an `<input type=text>`, and a text
- * input's value sanitisation strips line breaks. So the grid SHOWED
- * "Revenue(EURm)", the words run together over a label that the chart draws on
- * two lines, and the input listener wrote that stripped text back into the model
- * on the first keystroke: the break was gone for good with the words glued, in
- * the cell the user had only meant to add a character to. A label loaded from a
- * config ("Q1\n2024") failed the same way, since `dataToSheet` hands the grid
- * whatever the config holds.
- *
- * The model keeps the break — taking it out on the way in would alter the chart
- * of anyone who merely opened it — and the input shows a visible stand-in that
- * `readBreaks` turns back on the way out. Deleting the glyph deletes the break,
- * which is the only edit that should.
+ * Seeds the name cell: a FULLY blank row is sheetToData's stack separator, so "+ Row" used to
+ * split a stacked chart into two stacks before the user had typed anything. A placeholder name
+ * (unique, so it cannot collide with an existing series) reads as a new empty series instead.
  */
-const BREAK_GLYPH = "\u{21b5}";
-const showBreaks = (cell: string): string => String(cell ?? "").replace(/\r\n|[\r\n]/g, BREAK_GLYPH);
-const readBreaks = (shown: string): string => shown.split(BREAK_GLYPH).join("\n");
+function insertSeriesRow(cells: string[][], at: number): number {
+  const used = new Set(cells.map((r) => (r[0] ?? "").trim()));
+  let n = at;
+  while (used.has(`Series ${n}`)) n++;
+  const si = seriesIndexOfRow(cells, at);
+  cells.splice(
+    at,
+    0,
+    cells[0].map((_, i) => (i === 0 ? `Series ${n}` : "")),
+  );
+  return si;
+}
 
 /** One cell edited by hand, reporting any row it turned into (or out of) a series. */
 function editCell(
@@ -1191,6 +2054,17 @@ function editCell(
 }
 
 /**
+ * The pasted block with the cells that land on a LABEL blanked: row 0 is the
+ * category names and column 0 the series names, and a name is text. "0,5" as a bin
+ * label, "1.000" as a series called that, are words, and rewriting them into
+ * "0.5" / "1000" changed what the axis said; they are also not evidence about how
+ * the numbers beside them are written, so they are left out of that vote too.
+ */
+function dataCells(grid: string[][], ri: number, ci: number): string[][] {
+  return grid.map((row, dr) => row.map((v, dc) => (ri + dr === 0 || ci + dc === 0 ? "" : v)));
+}
+
+/**
  * Write a pasted block into the sheet at (`ri`, `ci`), growing it to fit, and
  * return how many cells were rewritten out of the European convention.
  */
@@ -1200,22 +2074,37 @@ function pasteGrid(cells: string[][], grid: string[][], ri: number, ci: number):
    * evidence exists. A single cell cannot say whether "1.234" is a thousand
    * or a fraction; a paste that also carries "987,5" can. See `looksEuropean`.
    */
-  const european = looksEuropean(grid);
+  const european = looksEuropean(dataCells(grid, ri, ci));
   let converted = 0;
   const grewFrom = cells.length;
+  // THE SHEET GROWS ONCE, before anything is written: every row padded to the
+  // widest column the block writes, then the rows it runs past the end
+  // appended as wide as the header row. This padded every row of the sheet for
+  // every pasted CELL, so a block cost pasted cells times rows: 83ms for a
+  // 2000x20 block and 129ms for a 10,000-value column, against 1ms now. The end state is the one the
+  // per-cell loop reached, which fix-p3-datasheet.test.ts keeps as the
+  // definition and checks against.
+  let lastRow = -1;
+  let width = 0;
+  grid.forEach((row, dr) =>
+    row.forEach((_, dc) => {
+      lastRow = Math.max(lastRow, ri + dr);
+      width = Math.max(width, ci + dc + 1);
+    }),
+  );
+  if (lastRow >= 0) {
+    for (const mr of cells) while (mr.length < width) mr.push("");
+    while (cells.length <= lastRow) cells.push(cells[0].map(() => ""));
+  }
   grid.forEach((row, dr) => {
     row.forEach((val, dc) => {
       const r = ri + dr;
       const c = ci + dc;
-      while (cells.length <= r) cells.push(cells[0].map(() => ""));
-      cells.forEach((mr) => {
-        while (mr.length <= c) mr.push("");
-      });
       // Rewritten into the GRID, so the reading is visible and correctable —
       // see `fromEuropeanNumber`. A cell that is not a European number in the
       // first place comes back identical, so `converted` counts only what
       // actually moved.
-      const stored = european ? fromEuropeanNumber(val) : val;
+      const stored = european && r > 0 && c > 0 ? fromEuropeanNumber(val) : val;
       if (stored !== val) converted++;
       cells[r][c] = stored;
     });
@@ -1281,6 +2170,24 @@ function relabelUnder(host: HTMLElement, cells: string[][], ri: number, ci: numb
 }
 
 /**
+ * The part of `cells` the grid mounts, and its extent. Whatever handed the grid a sheet, it MOUNTS at most
+ * MAX_SHEET_CELLS of it (a window from the top-left cell) and holds all of it: an edit lands on the same cell of
+ * the whole sheet, and nothing is cut from the data.
+ */
+function mountedPart(cells: string[][]): { rows: string[][]; shown: { rows: number; cols: number } } {
+  const win = sheetWindow(cells);
+  if (!win) return { rows: cells, shown: { rows: cells.length, cols: cells[0]?.length ?? 0 } };
+  const rows = cells.slice(0, win.rows).map((r) => r.slice(0, win.cols));
+  return { rows, shown: { rows: win.rows, cols: win.cols } };
+}
+
+/** Said whenever a sheet that is only shown in part is put in (a chart opened, an undo, a template). */
+function sayWindow(cells: string[][], onNote: (message: string, params?: Record<string, number>) => void): void {
+  const win = sheetWindow(cells);
+  if (win) onNote(...windowNote(win));
+}
+
+/**
  * Where focus is inside the grid, as something that survives the grid being
  * rebuilt: the cell it is on, or which of the buttons under the table it is.
  */
@@ -1311,7 +2218,8 @@ function restoreFocus(host: HTMLElement, cells: string[][], place: NonNullable<R
 export function mountDatasheet(
   host: HTMLElement,
   sheet: SheetModel,
-  onChange: (sheet: SheetModel) => void,
+  /** `typed` is the cell a keystroke landed in, so the owner can fold a run of typing into one undo step. */
+  onChange: (sheet: SheetModel, typed?: { row: number; col: number }) => void,
   onStructure: (change: SheetStructureChange) => void = () => {},
   /**
    * Something the sheet needs to SAY, not just do.
@@ -1329,8 +2237,14 @@ export function mountDatasheet(
   onNote: (message: string, params?: Record<string, string | number>) => void = () => {},
 ): { setSheet(next: SheetModel): void } {
   let model = sheet;
-  /** Last focused cell, so row/column operations act at the cursor. */
-  let cursor = { row: 1, col: 1 };
+  /**
+   * Last focused cell, so row/column operations act at the cursor. NULL when no mounted cell holds it: a new chart
+   * was opened in a window, or the grid was rebuilt smaller than the cell the cursor was on. "− Row" / "− Column"
+   * then do nothing rather than delete a row or column the grid never showed.
+   */
+  let cursor: { row: number; col: number } | null = { row: 1, col: 1 };
+  /** The rows and columns of `model` the grid mounts: all of them unless the sheet is past the cell budget (a window). */
+  let shown = { rows: 0, cols: 0 };
 
   function focusCell(row: number, col: number) {
     const el = host.querySelector<HTMLInputElement>(`input[data-row="${row}"][data-col="${col}"]`);
@@ -1342,6 +2256,12 @@ export function mountDatasheet(
 
   /** Excel-style navigation: Enter ↓, arrows move at the text boundaries. */
   function handleNav(e: KeyboardEvent, ri: number, ci: number, input: HTMLInputElement) {
+    // A KEY THAT BELONGS TO AN IME is not navigation. During a composition (Japanese,
+    // Chinese, Korean) Enter commits the text and the arrows pick a candidate; the
+    // browser reports that as `isComposing`, or as keyCode 229 where composition has
+    // already ended by the time keydown fires. Moving the cell here took the person out
+    // of the box mid-word and left the candidate window open over the wrong cell.
+    if (e.isComposing || e.keyCode === 229) return;
     const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
     const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
     const move = (r: number, c: number) => {
@@ -1349,11 +2269,11 @@ export function mountDatasheet(
       focusCell(r, c);
     };
     if (e.key === "Enter" || e.key === "ArrowDown") {
-      if (ri < model.cells.length - 1) move(ri + 1, ci);
+      if (ri < shown.rows - 1) move(ri + 1, ci);
     } else if (e.key === "ArrowUp") {
       if (ri > 0) move(ri - 1, ci);
     } else if (e.key === "ArrowRight" && atEnd) {
-      if (ci < model.cells[0].length - 1) move(ri, ci + 1);
+      if (ci < shown.cols - 1) move(ri, ci + 1);
     } else if (e.key === "ArrowLeft" && atStart) {
       if (ci > 0) move(ri, ci - 1);
     }
@@ -1367,15 +2287,19 @@ export function mountDatasheet(
     // button lost their place in the pane. Measured: `activeElement` was BODY after
     // each of them. The way out is back to the same cell or button.
     const place = focusPlace(host);
+    const mounted = mountedPart(model.cells);
+    shown = mounted.shown;
+    if (cursor && (cursor.row >= shown.rows || cursor.col >= shown.cols)) cursor = null;
     host.innerHTML = "";
     const table = document.createElement("table");
     table.className = "datasheet";
-    model.cells.forEach((row, ri) => {
+    mounted.rows.forEach((row, ri) => {
       const tr = document.createElement("tr");
       row.forEach((cell, ci) => {
         const td = document.createElement("td");
         const input = document.createElement("input");
         input.value = showBreaks(cell);
+        wireBreakCopy(input, true);
         input.dataset.row = String(ri);
         input.dataset.col = String(ci);
         if (ri === 0 || ci === 0) input.classList.add("header");
@@ -1384,7 +2308,7 @@ export function mountDatasheet(
         input.addEventListener("input", () => {
           editCell(model.cells, ri, ci, readBreaks(input.value), onStructure);
           if (ri === 0 || ci === 0) relabelUnder(host, model.cells, ri, ci);
-          onChange(model);
+          onChange(model, { row: ri, col: ci });
         });
         input.addEventListener("focus", () => {
           cursor = { row: ri, col: ci };
@@ -1403,54 +2327,43 @@ export function mountDatasheet(
     // Row/column operations act at the cursor (insert after / delete at).
     controls.append(
       button("+ Row", () => {
-        const at = Math.min(cursor.row + 1, model.cells.length);
-        // Seed the name cell: a FULLY blank row is sheetToData's stack separator,
-        // so "+ Row" used to split a stacked chart into two stacks before the
-        // user had typed anything. A placeholder name (unique, so it cannot
-        // collide with an existing series) reads as a new empty series instead.
-        const used = new Set(model.cells.map((r) => (r[0] ?? "").trim()));
-        let n = at;
-        while (used.has(`Series ${n}`)) n++;
-        const si = seriesIndexOfRow(model.cells, at);
-        model.cells.splice(
-          at,
-          0,
-          model.cells[0].map((_, i) => (i === 0 ? `Series ${n}` : "")),
-        );
+        const full = growNote(model.cells, "row");
+        if (full) return onNote(...full);
+        const at = Math.min((cursor?.row ?? model.cells.length - 1) + 1, model.cells.length);
+        const si = insertSeriesRow(model.cells, at);
+        shiftFormulas(model.cells, { axis: "row", op: "insert", at });
         onStructure({ kind: "series-insert", index: si });
         render();
         onChange(model);
       }),
       button("+ Column", () => {
-        const at = Math.min(cursor.col + 1, model.cells[0].length);
+        const full = growNote(model.cells, "col");
+        if (full) return onNote(...full);
+        const at = Math.min((cursor?.col ?? model.cells[0].length - 1) + 1, model.cells[0].length);
         model.cells.forEach((r) => r.splice(at, 0, ""));
+        shiftFormulas(model.cells, { axis: "col", op: "insert", at });
         onStructure({ kind: "category-insert", index: at - 1 });
         render();
         onChange(model);
       }),
       button("− Row", () => {
-        if (model.cells.length > 2 && cursor.row > 0) {
-          const at = Math.min(cursor.row, model.cells.length - 1);
-          const si = isSeriesRow(model.cells, at) ? seriesIndexOfRow(model.cells, at) : null;
-          model.cells.splice(at, 1);
-          if (si != null) onStructure({ kind: "series-remove", index: si });
+        if (cursor && removeRow(model.cells, cursor.row, onStructure)) {
           render();
           onChange(model);
         }
       }),
       button("− Column", () => {
-        if (model.cells[0].length > 2 && cursor.col > 0) {
-          const at = Math.min(cursor.col, model.cells[0].length - 1);
-          model.cells.forEach((r) => r.splice(at, 1));
-          onStructure({ kind: "category-remove", index: at - 1 });
+        if (cursor && removeColumn(model.cells, cursor.col, onStructure)) {
           render();
           onChange(model);
         }
       }),
       button("⇄ Transpose", () => {
-        model = transposeSheet(model);
-        // Series become categories: nothing positional survives.
-        onStructure({ kind: "reset" });
+        // A transpose past what a chart holds would drop series without a word: refuse it. So is one of a sheet
+        // that is only shown in part.
+        const over = windowRefusal(model.cells) ?? transposeOverflow(model.cells);
+        if (over) return onNote(...over);
+        model = transposeAndReport(model, onStructure);
         render();
         onChange(model);
       }),
@@ -1466,13 +2379,13 @@ export function mountDatasheet(
     // an empty line and dropping it pulls every later value onto the wrong
     // category. (A multi-column blank row arrives as "\t\t", which is why that
     // only ever bit single-column pastes.)
-    const grid = parseClipboardGrid(text);
+    const { grid, cut, budget } = fitBlock(parseClipboardBlock(text), ri, ci, model.cells);
     // Single cell — default behavior, unless it is a number the pane has to
     // rewrite out of the European convention. A Danish Excel's "1.234,5" copied
     // as one cell was taken over (it carries a terminator) and converted, and
     // the browser's default would leave it as a gap; `looksEuropean` is as sure
     // of one cell as of a column when the cell is "987,5".
-    if (isPlainCell(text, grid) && !looksEuropean(grid)) return;
+    if (!cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci))) return;
     e.preventDefault();
     // A block can blank a series row, fill a separator or append rows, and the
     // owner's per-series colours and types follow the series BY POSITION — so the
@@ -1482,6 +2395,7 @@ export function mountDatasheet(
     reportRowFlips(was, model.cells, onStructure);
     render();
     onChange(model);
+    if (cut) onNote(...(budget ? blockNote(grid, !!sheetWindow(model.cells)) : cutNote(grid)));
     // SAID, not just done. The pane read the user's numbers in a convention it
     // inferred, and rewrote their cells to match — that is a judgement about
     // their data and it has to be visible. The count is what makes it checkable:
@@ -1507,7 +2421,10 @@ export function mountDatasheet(
   return {
     setSheet(next: SheetModel) {
       model = next;
+      // A new chart: the old cell means nothing in it. A windowed one has no cursor until a cell is clicked.
+      cursor = sheetWindow(model.cells) ? null : { row: 1, col: 1 };
       render();
+      sayWindow(model.cells, onNote);
     },
   };
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   describeReconcile,
+  keptTwins,
   planReconcile,
+  refusedClaims,
   type ExpectedItem,
   type ReconcileAction,
   type SlideSnapshot,
@@ -521,6 +523,101 @@ describe("reconcile: telling one run's slides from another's", () => {
     const plan = planReconcile([slide(9, { grouped: true })], [], { run: "run-b" });
     expect(plan.orphans[0].shapes).toBe(0);
     expect(plan.orphans[0].blank).toBe(false);
+  });
+
+  // 2026-12-15, attempt 8 of `two slides claiming one slot`: four slides read
+  // back, all four showing their slot tag, and no duplicates queued. Nothing
+  // recorded WHICH tag the plan refused, so the failure could not be told apart
+  // from a misplaced insert, a mutated tag or a stale read.
+  describe("why a tagged slide was refused", () => {
+    it("names the reason for every slide that carries a slot tag and was not claimed", () => {
+      const snaps = [
+        slide(0, { slot: 0, title: "Title", shapes: 4, run: "run-a", tagged: true }),
+        slide(1, { slot: 1, title: "Lime", shapes: 36, run: "run-b", tagged: true }),
+        slide(2, { slot: 7, title: "Gantt", run: "run-b" }),
+        slide(3, { slot: 0, title: "Title", shapes: 4, run: "run-b", tagged: true }),
+        slide(4), // no slot tag: our own litter, not a refusal worth naming
+      ];
+      expect(refusedClaims(snaps, expected, { run: "run-b" })).toEqual([
+        { index: 0, slot: 0, reason: "another-run", run: "run-a", title: "Title" },
+        { index: 1, slot: 1, reason: "another-title", run: "run-b", title: "Lime" },
+        { index: 2, slot: 7, reason: "unknown-slot", run: "run-b", title: "Gantt" },
+      ]);
+    });
+
+    it("agrees with the plan: every refused slide is an orphan and every orphan with a tag is refused", () => {
+      const snaps = [...twoRuns(), slide(4, { slot: 9, title: "x", run: "run-b" }), slide(5)];
+      const plan = planReconcile(snaps, expected, { run: "run-b" });
+      const refused = refusedClaims(snaps, expected, { run: "run-b" }).map((r) => r.index);
+      const taggedOrphans = plan.orphans.map((o) => o.index).filter((i) => snaps[i].slot !== null);
+      expect(refused).toEqual(taggedOrphans);
+      expect(refused).toEqual([0, 1, 4]);
+    });
+
+    it("is empty on a healthy pass, which is what keeps its trace silent", () => {
+      const own = twoRuns().filter((s) => s.run === "run-b");
+      expect(refusedClaims(own, expected, { run: "run-b" })).toEqual([]);
+      // No token supplied: slot and title alone decide, as the plan does.
+      expect(refusedClaims(twoRuns(), expected)).toEqual([]);
+    });
+  });
+});
+
+/**
+ * The other way `two slides claiming one slot` queues nothing: every claim
+ * stands, and the evidence rule keeps every twin. The probe slide is one group,
+ * so an uncounted group (pass C) is enough.
+ */
+describe("why a claimed twin was kept", () => {
+  const items = [item(0, "A", 5), item(1, "B", 5), item(2, "C", 5), item(3, "D", 5), item(4, "E", 5)];
+  const pair = (slot: number, title: string, a: Partial<SlideSnapshot>, b: Partial<SlideSnapshot>, at: number) => [
+    slide(at, { slot, title, run: "r", ...a }),
+    slide(at + 1, { slot, title, run: "r", ...b }),
+  ];
+  // One slot per reason, and one twin the plan may delete.
+  const snaps = [
+    ...pair(0, "A", { grouped: true }, { grouped: true }, 0), // neither counted
+    ...pair(1, "B", { shapes: 3 }, { shapes: 2 }, 2), // the fullest copy is short
+    ...pair(2, "C", { shapes: 5 }, { grouped: true, groupChildren: undefined }, 4),
+    ...pair(3, "D", { grouped: true, groupChildren: 5 }, { shapes: 5 }, 6), // deletable
+    ...pair(4, "E", { grouped: true, groupChildren: 5 }, { grouped: true, groupChildren: 5 }, 8), // deletable
+  ];
+
+  it("names the reason for every twin the plan kept", () => {
+    const kept = keptTwins(snaps, items, { run: "r" });
+    expect(kept.map((k) => [k.slot, k.twin.index, k.reason])).toEqual([
+      [0, 1, "keeper-unmeasured"],
+      [1, 3, "keeper-incomplete"],
+      // pickKeeper ranks the uncounted group TOP, so it is the keeper and the
+      // counted pile of five is the twin kept beside it.
+      [2, 4, "keeper-unmeasured"],
+    ]);
+    // The facts the rule read ride along, so a trace can be checked by hand.
+    expect(kept[0]).toMatchObject({
+      expected: 5,
+      keeper: { index: 0, grouped: true, groupChildren: null },
+      twin: { index: 1, grouped: true, groupChildren: null },
+    });
+  });
+
+  it("agrees with the plan: a twin is either queued for deletion or named here, never both", () => {
+    const plan = planReconcile(snaps, items, { run: "r" });
+    const deleted = new Set(kinds(plan.actions, "delete"));
+    const kept = new Set(keptTwins(snaps, items, { run: "r" }).map((k) => k.twin.index));
+    const twins = plan.verdicts.reduce((n, v) => n + v.duplicates, 0);
+    expect(
+      [...deleted].filter((i) => kept.has(i)),
+      "a twin both deleted and kept",
+    ).toEqual([]);
+    expect(deleted.size + kept.size, "a twin neither deleted nor explained").toBe(twins);
+  });
+
+  it("is empty when no slot has a twin, which keeps its trace silent", () => {
+    const single = [slide(0, { slot: 0, title: "A", run: "r", grouped: true })];
+    expect(keptTwins(single, items, { run: "r" })).toEqual([]);
+    // Another run's twin is refused, not kept: it never reaches this rule.
+    const foreign = [...single, slide(1, { slot: 0, title: "A", run: "other", grouped: true })];
+    expect(keptTwins(foreign, items, { run: "r" })).toEqual([]);
   });
 });
 

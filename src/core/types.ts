@@ -42,13 +42,32 @@ export type ChartKind =
 
 export interface Series {
   name: string;
-  /** One value per category; null = blank cell. */
+  /**
+   * One value per category; null = blank cell. A string that spells a finite number
+   * in plain decimal or exponent syntax (`"10"`, `" 2.5 "`, `"1e2"`) is read as that
+   * number; any other string (hex, `Infinity`, `1,5`, empty) is a blank cell.
+   * A pie or doughnut draws only positive cells: a negative one is no slice and is
+   * left out of the shares and of the doughnut hole's total.
+   */
   values: (number | null)[];
-  /** Override the palette color for this series. */
+  /**
+   * Override the palette color for this series. Drawn by the column family,
+   * line, area, combo, mekko, butterfly, boxplot, violin, radar, tilemap (the
+   * ramp's hue) and waterfall (the increase colour); not by the kinds that
+   * colour by category or by value (pie, doughnut, funnel, cascade, waffle,
+   * treemap, sunburst, heatmap), scatter/bubble (`Group`, `Color`), gantt or
+   * candlestick. See "Colors and style" in the manual for the matrix.
+   */
   color?: string;
   /**
    * Per-category fill overrides — highlight a single segment, point, or
    * slice ("color on a data point"). null cells keep the series color.
+   * Drawn by the column family, line, combo, pie, doughnut, cascade, funnel,
+   * waffle, mekko, butterfly, boxplot (ungrouped), violin, tilemap (the tile
+   * fill, in the first series), radar (only as bars, `radar.bars`, with one series:
+   * one fill per category) and treemap/sunburst (flat, first series). Not
+   * drawn by area, the radar polygon, waterfall, scatter, bubble, gantt, heatmap or
+   * candlestick, where a cell is not a mark of its own.
    */
   colors?: (string | null)[];
   /**
@@ -131,7 +150,8 @@ export interface WaterfallOptions {
    *
    * The parent is named, never inferred: guessing it (say, "the nearest
    * preceding chain column") is what would make this look broken on the cases
-   * where the guess is wrong. `indices` should be contiguous and sit after
+   * where the guess is wrong. At most 256 groups, of 256 indices each, are kept
+   * (as for `totalIndices` and `spacerIndices`). `indices` should be contiguous and sit after
    * `of`. A group whose values don't sum to the parent's delta renders exactly
    * as authored — the engine draws your numbers, it doesn't reconcile them.
    */
@@ -160,11 +180,19 @@ export interface Decorations {
    * comments say has been written twice.
    */
   legendAlso?: { label: string; color: string; stroke?: string; strokeWidth?: number }[];
-  /** Value label inside each segment (hidden automatically when it doesn't fit). */
+  /**
+   * Value label inside each segment (hidden automatically when it doesn't fit). On a waterfall it
+   * labels every bar (the total bars too, unless `totals` is set to false); on a cascade it is the
+   * in-bar value and share and the remainder captions.
+   */
   segmentLabels: boolean;
-  /** Series labels to the right of the last category (think-cell placement). */
+  /**
+   * Series labels to the right of the last category (think-cell placement); on the butterfly the two
+   * flank headers and the split legend, on a grouped box plot its group legend, on a tile map its
+   * glyph legend, on a radar its key. Kinds that show one series, or none by name, ignore it.
+   */
   seriesLabels: boolean;
-  /** Column totals above each column. */
+  /** Column totals above each column. On a waterfall: the labels of the total bars (default: with `segmentLabels`). */
   totals: boolean;
   /**
    * Grand total: one label at the top-right of a stacked/clustered column chart
@@ -210,7 +238,12 @@ export interface Decorations {
    * them — keeps both.
    */
   tightLabelPriority?: "columns" | "line";
-  /** Category labels below the baseline. */
+  /**
+   * Category labels below the baseline; on the butterfly the names in the centre gutter, on a radar
+   * (and radial bars) the perimeter names, on a cascade the stage names. Kinds whose names are the
+   * marks themselves (pie, doughnut, scatter, bubble, Gantt, tile map, waffle, treemap, sunburst)
+   * name them through `labelContent` and ignore it.
+   */
   categoryAxis: boolean;
   /**
    * Numeric value axis on the left (off by default, as in think-cell).
@@ -231,10 +264,27 @@ export interface Decorations {
    * Segment label content, think-cell's label dropdown: any combination of
    * value, percent (of column), series name, and category name.
    * Default: ["value"] (["percent"] on 100% charts).
+   *
+   * READ BY: the column kinds (stacked, clustered, 100%), line, combo, mekko, pie, doughnut, scatter,
+   * bubble, and — as one label per cell — waterfall (percent = share of the opening bar), butterfly
+   * (percent = share of the row over both flanks) and funnel (percent = share of the first stage).
+   * IGNORED by area, gantt, boxplot, radar, heatmap, tilemap, cascade, waffle, treemap, sunburst, violin
+   * and candlestick: they print no per-cell value label that these four parts could rewrite (the pane
+   * hides the control for them).
    */
   labelContent?: ("value" | "percent" | "series" | "category")[];
   /** CAGR arrow between two categories; `series` computes it on one series. */
-  cagr?: { from: number; to: number; series?: number };
+  cagr?: {
+    from: number;
+    to: number;
+    series?: number;
+    /**
+     * Engine-set, not authored: the number of periods between the two categories
+     * as they stood BEFORE a category sort or pareto moved them. "p.a." belongs
+     * to the authored categories, not to where the sort left them.
+     */
+    periods?: number;
+  };
   /**
    * Difference arrow between two category indices. Without `series` it is a
    * total difference arrow (column totals); with `series` it is a level
@@ -248,7 +298,7 @@ export interface Decorations {
     /** Anchor the arrow's start at valueLines[fromValueLine] instead of a column. */
     fromValueLine?: number;
   };
-  /** Value lines: at fixed values or at the mean of column totals. */
+  /** Value lines: at fixed values or at the mean of column totals. At most 256 entries are kept. */
   valueLines?: ({ mode: "mean" } | { mode: "value"; value: number })[];
   /** @deprecated legacy single value line; normalized into valueLines. */
   valueLine?: { mode: "mean" } | { mode: "value"; value: number };
@@ -261,13 +311,13 @@ export interface Decorations {
   /**
    * Speech-bubble callouts commenting on a value: anchored to a column top,
    * or to the cumulative level of `series` within it. dx/dy nudge the bubble
-   * from its default spot above the anchor.
+   * from its default spot above the anchor. At most 256 entries are kept.
    */
   callouts?: { text: string; category: number; series?: number; dx?: number; dy?: number }[];
   /**
    * Shaded background bands highlighting a region of an axis, drawn behind
    * the data. axis "y" spans a value range; axis "x" spans category indices
-   * (scatter/bubble: both axes are in value units).
+   * (scatter/bubble: both axes are in value units). At most 256 are kept.
    */
   bands?: { axis: "x" | "y"; from: number; to: number; color?: string; label?: string }[];
   /**
@@ -584,9 +634,11 @@ export interface ChartConfig {
     cluster?: boolean;
   };
   /**
-   * Column family: collapse the long tail of series into one "Other" segment,
-   * keeping the `max` largest (by absolute total) and summing the rest. No-op
-   * when there are already `max` or fewer series. think-cell's "Move to Other".
+   * Column family: collapse the long tail of series into one "Other" segment.
+   * `max` is the most series the chart shows, "Other" included: it keeps the
+   * `max - 1` largest (by absolute total) and sums the rest into Other, so the
+   * chart never has more than `max` series. No-op when there are already `max`
+   * or fewer series. think-cell's "Move to Other".
    */
   otherBucket?: { max?: number };
   /**
@@ -668,8 +720,9 @@ export interface ChartConfig {
   };
   /**
    * Radar options. `perSpoke` normalizes each spoke to its own maximum, so
-   * spokes carrying different KPI units become comparable in shape (the shared
-   * numeric ticks are dropped in favour of per-spoke rim maxima).
+   * spokes carrying different KPI units become comparable in shape. The shared
+   * numeric ticks are dropped for unlabelled fraction rings at 25/50/75/100 %
+   * of each spoke's own maximum; the maxima themselves are not printed.
    */
   radar?: {
     perSpoke?: boolean;
@@ -712,6 +765,8 @@ export interface ChartConfig {
   labels?: {
     /** The auto-collapsed long-tail bucket in column/pie families. Default "Other". */
     other?: string;
+    /** The Pareto chart's cumulative-share line (its legend entry and end-of-line name). Default "Cumulative %". */
+    cumulative?: string;
   };
   /**
    * How to insert the chart:
@@ -721,12 +776,15 @@ export interface ChartConfig {
    *   dense-shape wall (office-js #4272 / #5022 / #6498) and every
    *   `slides.add()` drop that a chart-shape's own render can't. Not editable
    *   in PowerPoint after insert; loses theme colours and blurs on rescale.
-   *   The config tag round-trips onto the picture, so a future "Explode to
-   *   shapes" command can re-render as native shapes on demand.
+   *   The config tag round-trips onto the picture, so "Edit selected chart"
+   *   still opens it and "Explode to native shapes" re-renders it as native
+   *   shapes on demand.
    *
    * Renderer support:
    * - Skill (`skill/scripts/render-pptx.mjs`): both modes.
-   * - Office.js (`src/render/powerpoint.ts`): image mode ships in a follow-up.
+   * - Office.js (`src/render/powerpoint.ts`): image mode is the pane's
+   *   "Insert as picture" checkbox, and the density guard turns it on by
+   *   itself on the web (`wantsAutoPicture`).
    * - SVG (`src/render/svg.ts`): mode is ignored — the preview is always the
    *   vector scene.
    */

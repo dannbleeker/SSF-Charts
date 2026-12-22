@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "fs";
-import { failSyncsOn, installHost, makeSlide } from "./helpers/office-host";
+import { failSyncsOn, hostShape, installHost, makeSlide } from "./helpers/office-host";
 import type { FakeSlide } from "./helpers/office-host";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
@@ -219,12 +219,16 @@ const hostDeclines =
 describe("updateChartsInSlides answers for every chart it was asked about, in the order asked", () => {
   const stacked = (v: number): ChartConfig => cfgOf(`T${v}`, [v, v + 1]);
 
-  /** n tagless charts on one slide: each target names a real shape, so each is redrawn. */
+  /**
+   * n charts on one slide, each a rectangle carrying the config tag every writer puts on a chart's anchor: an update
+   * redraws only a shape that proves it is still a chart (`anchor-proof.ts`), so a bare rectangle would be left alone.
+   */
   function loose(n: number) {
     const slide = makeSlide("s1");
     installHost([slide]);
     const items = Array.from({ length: n }, (_, i) => {
-      const s = slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 });
+      const s = hostShape(slide.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
+      s.tags.add("POWERCHART_CONFIG", JSON.stringify(stacked(i)));
       return {
         scene: buildChart(stacked(i)),
         target: { slideId: "s1", shapeId: s.id as string, left: 10, top: 20 } as EditTarget,
@@ -275,9 +279,10 @@ describe("updateChartsInSlides answers for every chart it was asked about, in th
   it("gives a chart a Stop took the redraw of no target, while the list still carries the one it kept", async () => {
     const { items } = loose(3);
     const batches = Math.ceil(buildChart(stacked(0)).nodes.length / 10);
-    // 2 resolve syncs, then per chart 1 delete + `batches` renders: this is the
-    // first render batch of chart 2, so chart 2 is deleted and never drawn.
-    failSyncsOn.add(2 + (1 + batches) + 1 + 1);
+    // 2 resolve syncs, 1 read of the slide's z-order before its first delete (`z-order.ts`), then
+    // per chart 1 delete + `batches` renders: this is the first render batch of chart 2, so
+    // chart 2 is deleted and never drawn.
+    failSyncsOn.add(2 + 1 + (1 + batches) + 1 + 1);
     // The Stop the person presses when they see the stall — before chart 3.
     const next = await updateChartsInSlides(items, () => requestStop());
     // Chart 1 redrew; chart 2's old shapes are gone and its target is spent, not

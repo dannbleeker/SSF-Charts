@@ -119,6 +119,36 @@ export function styleToXml(style: DeckStyle): string {
 }
 
 /**
+ * The largest style part read. The payload is a palette, a font and a few
+ * colours (a few hundred bytes); a part this big is somebody else's, or hostile,
+ * and is treated as unreadable the way a malformed one is. It is read when the
+ * pane loads, from a deck we did not necessarily write.
+ */
+const MAX_STYLE_XML = 64 * 1024;
+
+/**
+ * The text between the first `<powerchartStyle ...>` and the `</powerchartStyle>`
+ * after it, or null. Found with indexOf, not a lazy regex: a regex that retries
+ * from every unclosed opening is quadratic in the number of openings (16,000 of
+ * them took 1.1 s).
+ */
+function styleElementBody(xml: string): string | null {
+  const OPEN = "<powerchartStyle";
+  const CLOSE = "</powerchartStyle>";
+  const closeAt = xml.lastIndexOf(CLOSE);
+  if (closeAt < 0) return null;
+  for (let from = xml.indexOf(OPEN); from >= 0 && from < closeAt; from = xml.indexOf(OPEN, from + OPEN.length)) {
+    // `<powerchartStyleX` is another element: the name must end here.
+    if (/[A-Za-z0-9_]/.test(xml.charAt(from + OPEN.length))) continue;
+    const tagEnd = xml.indexOf(">", from + OPEN.length);
+    if (tagEnd < 0) return null;
+    const close = xml.indexOf(CLOSE, tagEnd + 1);
+    return close < 0 ? null : xml.slice(tagEnd + 1, close);
+  }
+  return null;
+}
+
+/**
  * The style a part carries, or null when it carries none this build understands.
  *
  * Deliberately forgiving about the XML around the payload and strict about the
@@ -133,10 +163,10 @@ export function styleToXml(style: DeckStyle): string {
  * this file; the general case is not the case.
  */
 export function styleFromXml(xml: string | null | undefined): DeckStyle | null {
-  if (typeof xml !== "string" || !xml.includes(DECK_STYLE_NS)) return null;
-  const body = /<powerchartStyle\b[^>]*>([\s\S]*?)<\/powerchartStyle>/.exec(xml);
-  if (!body) return null;
-  const text = body[1]
+  if (typeof xml !== "string" || xml.length > MAX_STYLE_XML || !xml.includes(DECK_STYLE_NS)) return null;
+  const inner = styleElementBody(xml);
+  if (inner === null) return null;
+  const text = inner
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')

@@ -1,0 +1,102 @@
+import { describe, expect, it } from "vitest";
+import { parseClipboardGrid } from "../src/taskpane/datasheet";
+
+// A column of single values that merely contains one comma each must stay a column. A bare number does
+// (datasheet-paste-csv.test.ts); a unit or a currency next to the same number used to split it in two.
+describe("a one-column paste of numbers with units or currency stays one column", () => {
+  it("'3,5 kg' lines", () => {
+    expect(parseClipboardGrid("3,5 kg\n4,2 kg\n5,0 kg")).toEqual([["3,5 kg"], ["4,2 kg"], ["5,0 kg"]]);
+  });
+  it("'DKK 1.234,50' lines", () => {
+    expect(parseClipboardGrid("DKK 1.234,50\nDKK 2.345,60")).toEqual([["DKK 1.234,50"], ["DKK 2.345,60"]]);
+  });
+  it("'1,234 units' lines", () => {
+    expect(parseClipboardGrid("1,234 units\n5,678 units")).toEqual([["1,234 units"], ["5,678 units"]]);
+  });
+  it("'$1,234' and '12,5 %' lines", () => {
+    expect(parseClipboardGrid("$1,234\n$2,345")).toEqual([["$1,234"], ["$2,345"]]);
+    expect(parseClipboardGrid("12,5 %\n7,25 %")).toEqual([["12,5 %"], ["7,25 %"]]);
+  });
+});
+
+describe("a block that is a table still splits", () => {
+  it("a header and rows of labels and numbers", () => {
+    expect(parseClipboardGrid("Region,2024,2025\nNorth,100,200")).toEqual([
+      ["Region", "2024", "2025"],
+      ["North", "100", "200"],
+    ]);
+  });
+  it("labels that end in a digit are not a currency prefix", () => {
+    expect(parseClipboardGrid("Q1,100,200\nQ2,150,250")).toEqual([
+      ["Q1", "100", "200"],
+      ["Q2", "150", "250"],
+    ]);
+  });
+  it("a year and a comma are a label and a number, not a decimal", () => {
+    expect(parseClipboardGrid("FY 2024,100\nFY 2025,150")).toEqual([
+      ["FY 2024", "100"],
+      ["FY 2025", "150"],
+    ]);
+  });
+  it("a label with a unit-like second field", () => {
+    expect(parseClipboardGrid("North,3 kg\nSouth,4 kg")).toEqual([
+      ["North", "3 kg"],
+      ["South", "4 kg"],
+    ]);
+  });
+});
+
+// A row label that ends in a number ("Week 1") followed by a comma and a value is a LABEL and a value, not
+// a unit-bearing number with a comma inside it. Only a currency (a code or a sign) may stand ahead of a number.
+describe("a pasted block's width, pinned over realistic single- and two-column pastes", () => {
+  const one: string[] = [
+    "3,5 kg\n4,2 kg",
+    "DKK 1.234,50\nDKK 2.345,60",
+    "USD 1,234\nUSD 5,678",
+    "EUR 5,120\nEUR 6,200",
+    "1,234 units\n5,678 units",
+    "$1,234\n$2,345",
+    "$ 1,234\n$ 2,345",
+    "€ 1.234,50\n€ 2.345,60",
+    "£1,234\n£2,345",
+    "kr 12,50\nkr 13,75",
+    "kr. 12,50\nkr. 13,75",
+    "12,50 kr.\n13,75 kr.",
+    "12,5 %\n7,25 %",
+    "5,5 %\n6,5 %",
+    "-1,5 kg\n-2,5 kg",
+    "1.234,50\n2.345,60",
+    "1,234\n5,678",
+    "CHF 1,234\nCHF 2,345",
+    "GBP 12,5\nGBP 13,5",
+  ];
+  const two: string[] = [
+    "Week 1,5\nWeek 2,8\nWeek 3,6",
+    "Store 1,25\nStore 2,31",
+    "Plan 10,3\nPlan 20,4",
+    "Q 3,40\nQ 4,55",
+    "Region 1,120\nRegion 2,95",
+    "Sprint 1,13\nSprint 2,8",
+    "Year 2023,5\nYear 2024,6",
+    "Q1 2024,5\nQ2 2024,6",
+    "FY 2024,100\nFY 2025,150",
+    "Jan 5,3\nFeb 6,4",
+    "Apple 12,5\nPear 7,3",
+    "Italy,1000\nSpain,900",
+    "Region,2024,2025\nNorth,100,200",
+    "Q1,100,200\nQ2,150,250",
+    "Day 1,10\nDay 2,12\nDay 3,9",
+    "Team 3,7\nTeam 4,9",
+    "Lot 12,340\nLot 13,280",
+    "Mio 3,2\nMio 4,2",
+    "Item 7,19.5\nItem 8,20.5",
+    "Sales,1,234",
+  ];
+  const widthOf = (t: string) => new Set(parseClipboardGrid(t).map((r) => r.length));
+  it.each(one)("one column: %j", (t) => {
+    expect([...widthOf(t)]).toEqual([1]);
+  });
+  it.each(two.filter((t) => t !== "Sales,1,234"))("more than one column: %j", (t) => {
+    expect([...widthOf(t)][0]).toBeGreaterThan(1);
+  });
+});

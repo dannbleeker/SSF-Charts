@@ -237,7 +237,12 @@ export type { SymbolShape };
  * For a valid config this drops nothing, so it is a floor and not a filter.
  */
 export function finiteNodes(nodes: SceneNode[]): SceneNode[] {
-  return nodes.filter((n) => allNumbersFinite(n) && hasRequiredNumbers(n) && !degeneratePolygon(n));
+  return nodes.filter(isDrawableNode);
+}
+
+/** The test `finiteNodes` keeps a node by, for one node. */
+export function isDrawableNode(n: SceneNode): boolean {
+  return allNumbersFinite(n) && hasRequiredNumbers(n) && !degeneratePolygon(n);
 }
 
 /** The keys of node type `N` that are a required `number`: not optional, not a string or a list. */
@@ -285,6 +290,35 @@ function hasRequiredNumbers(n: SceneNode): boolean {
 }
 
 /**
+ * What `clipTextToFrame` does to ONE label: `null` when it fits and stays as it is, the shorter text it is cut
+ * to, or `""` when it is dropped. Pure: it changes nothing, so the node budget can ask the same question of a
+ * label that is still being built (see `end-pass.ts`) and the two cannot drift apart.
+ */
+export function clippedText(t: TextNode, width: number): string | null {
+  // A label with no text at all goes the same way, whoever emptied it. The
+  // layouts clip to their own marks before this runs, so a category name on a
+  // narrow chart arrives here already reduced to "" — five of them on an
+  // 80x60 line chart, 203 across the kind/frame/font sweep. Each is a text
+  // box PowerPoint has to create, on a host where the cost of a draw grows
+  // with the shapes already on the slide.
+  if (!t.text) return "";
+  const ink = textWidth(t.text, t.fontSize, t.bold);
+  const x = t.align === "right" ? t.x + t.w - ink : t.align === "center" ? t.x + (t.w - ink) / 2 : t.x;
+  if (x >= -0.5 && x + ink <= width + 0.5) return null;
+  // The room in front of the anchor this node was positioned by. A centred
+  // label may only grow to twice its distance from the nearer edge before one
+  // side leaves the frame.
+  const centre = t.x + t.w / 2;
+  const room =
+    t.align === "right" ? t.x + t.w : t.align === "center" ? 2 * Math.min(centre, width - centre) : width - t.x;
+  if (room <= 0) return "";
+  // Through the shared walk — see `ellipsize`. This was its own copy of the
+  // same loop, and it kept cutting emoji in half after the copy in
+  // `clipToWidth` was fixed.
+  return ellipsize(t.text, t.fontSize, !!t.bold, room) || "";
+}
+
+/**
  * Text clipped to what the chart can actually hold — the backstop under every
  * layout's own fitting.
  *
@@ -325,37 +359,8 @@ export function clipTextToFrame<T extends SceneNode>(nodes: T[], width: number):
   for (const n of nodes) {
     if (n.kind !== "text") continue;
     const t = n as unknown as TextNode;
-    // A label with no text at all goes the same way, whoever emptied it. The
-    // layouts clip to their own marks before this runs, so a category name on a
-    // narrow chart arrives here already reduced to "" — five of them on an
-    // 80x60 line chart, 203 across the kind/frame/font sweep. Each is a text
-    // box PowerPoint has to create, on a host where the cost of a draw grows
-    // with the shapes already on the slide.
-    if (!t.text) {
-      dropped.add(n);
-      continue;
-    }
-    const ink = textWidth(t.text, t.fontSize, t.bold);
-    const x = t.align === "right" ? t.x + t.w - ink : t.align === "center" ? t.x + (t.w - ink) / 2 : t.x;
-    if (x >= -0.5 && x + ink <= width + 0.5) continue;
-    // The room in front of the anchor this node was positioned by. A centred
-    // label may only grow to twice its distance from the nearer edge before one
-    // side leaves the frame.
-    const centre = t.x + t.w / 2;
-    const room =
-      t.align === "right" ? t.x + t.w : t.align === "center" ? 2 * Math.min(centre, width - centre) : width - t.x;
-    // The same ellipsis walk as `clipToWidth` in `elements.ts`, inlined rather
-    // than imported: that module imports `textWidth` and `finiteNodes` from
-    // here, so reaching back for it would put this file in an import cycle with
-    // it for four lines of loop.
-    if (room <= 0) {
-      dropped.add(n);
-      continue;
-    }
-    // Through the shared walk — see `ellipsize`. This was its own copy of the
-    // same loop, and it kept cutting emoji in half after the copy in
-    // `clipToWidth` was fixed.
-    const cut = ellipsize(t.text, t.fontSize, !!t.bold, room);
+    const cut = clippedText(t, width);
+    if (cut === null) continue;
     if (cut) t.text = cut;
     else dropped.add(n);
   }
@@ -650,6 +655,14 @@ function isBreakUnit(c: number): boolean {
 const LABEL_BREAK = /\r\n|[\n\r\v\f\u0085\p{Zl}\p{Zp}]/u;
 /** The same break without the CRLF pairing: does the text hold ANY line break? */
 const HAS_BREAK = /[\n\r\v\f\u0085\p{Zl}\p{Zp}]/u;
+/**
+ * Text no code point of which is a line break, a surrogate, a combining mark or full-width: printable ASCII and the
+ * Latin-1 and Latin Extended letters up to U+02FF. Every code point of such text is one narrow unit, so its width is
+ * `length * narrow * fontSize` and a cut takes off one equal width a character, which `textWidth` and `ellipsize`
+ * would otherwise find out by asking four questions of each character (a 400-digit label read as 1e300 is the case:
+ * 64 million of them for 32,768 labels).
+ */
+const ONE_UNIT_TEXT = /^[\x20-\x7e\xa0-\u02ff]*$/;
 /** `LABEL_BREAK` as a capture group, so a split keeps each break as it was spelled. */
 const LABEL_BREAK_KEPT = new RegExp(`(${LABEL_BREAK.source})`, "u");
 
@@ -736,7 +749,14 @@ export function ellipsize(text: string, fontSize: number, bold: boolean, maxW: n
   const rtl = RTL_LETTER.test(s);
   const ell = textWidth("…", fontSize, bold) + (rtl ? textWidth(RLM, fontSize, bold) : 0);
   let end = s.length;
+  // Every character of such text costs the same, so the walk needs no question asked of it.
+  const unit = ONE_UNIT_TEXT.test(s) ? charWidth(0x61, fontSize, bold) : -1;
   while (end > 0 && w + ell > maxW) {
+    if (unit >= 0) {
+      w -= unit;
+      end -= 1;
+      continue;
+    }
     const last = s.charCodeAt(end - 1);
     const prev = end > 1 ? s.charCodeAt(end - 2) : 0;
     // A pair comes off together — half a pair is a lone surrogate, which is
@@ -746,10 +766,48 @@ export function ellipsize(text: string, fontSize: number, bold: boolean, maxW: n
     end -= pair ? 2 : 1;
   }
   end = wholeClusterEnd(s, end);
+  end = beforeCutNumber(s, end);
   if (end <= 0) return "";
   const kept = s.slice(0, end);
   return `${kept}…${rtl && endsInRtl(kept) ? RLM : ""}`;
 }
+
+/** A character a number is spelled with: digits, grouping and decimal marks, sign, percent, a currency symbol. */
+const NUMBER_CHAR = /[\p{Nd}.,%+\-−\p{Sc}]/u;
+/** A character that can sit directly against a number and belong to it: a unit or magnitude letter ("1.5m", "40kr"). */
+const NUMBER_NEIGHBOUR = /[\p{Nd}.,%\p{L}\p{Sc}]/u;
+
+/**
+ * `end`, moved back off a cut that lands INSIDE a number. "1,000,000,000…" is
+ * not a shortened number, it is a different one (a billion for a trillion), and
+ * "140…" for 140,000,000,000 or "40.0…" for 40.05% reads as a figure the chart
+ * does not hold. A number cannot be abbreviated by cutting its tail the way a
+ * name can, so the whole token it was cut out of goes — back to the character
+ * before its first digit, sign or currency symbol. A label that is nothing but a
+ * number therefore comes back empty and its caller drops it; a mixed label
+ * ("Series A 40") keeps the words and loses the figure.
+ *
+ * Only a cut INSIDE the token moves: the last kept character is a number
+ * character and the next dropped one still belongs to it. "Q3" cut after the
+ * "Q" or "2024 revenue" cut after "2024 " are untouched.
+ */
+function beforeCutNumber(s: string, end: number): number {
+  if (end <= 0 || end >= s.length) return end;
+  // A space-grouped figure ("12 345 678") goes on past a space into a group of three.
+  const spaceGroup = GROUP_GAP.test(s.slice(end, end + 5));
+  if (!NUMBER_CHAR.test(s[end - 1]) || !(NUMBER_NEIGHBOUR.test(s[end]) || spaceGroup)) return end;
+  while (end > 0) {
+    const c = s[end - 1];
+    const gap = /[\s\u00a0\u202f]/.test(c) && end > 1 && /\p{Nd}/u.test(s[end - 2]) && /\p{Nd}/u.test(s[end] ?? "");
+    if (!NUMBER_CHAR.test(c) && !gap) break;
+    end--;
+  }
+  while (end > 0 && /\s/.test(s[end - 1])) end--;
+  return end;
+}
+
+/** The gap of a space-grouped figure and the group of three digits after it. */
+const GROUP_GAP = /^[\s\u00a0\u202f]\d{3}(?!\d)/;
 
 /** U+200F RIGHT-TO-LEFT MARK: invisible, strong right-to-left, and so a direction for the neutral before it. */
 const RLM = "\u{200f}";
@@ -827,6 +885,8 @@ function ellipsizeLines(s: string, fontSize: number, bold: boolean, maxW: number
 export function textWidth(text: string, fontSize: number, bold = false): number {
   const s = String(text ?? "");
   const narrow = bold ? 0.58 : 0.54;
+  // The loop below, for text it can only answer one way: `(0 + length * narrow) * fontSize`, bit for bit.
+  if (s.length > 16 && ONE_UNIT_TEXT.test(s)) return s.length * narrow * fontSize;
   /**
    * THE LATIN PATH IS BYTE-IDENTICAL, deliberately.
    *

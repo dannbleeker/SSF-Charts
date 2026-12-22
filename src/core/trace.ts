@@ -62,6 +62,8 @@ const STEP_VALUE_CHARS = 140;
  */
 export function formatTraceValue(v: unknown): string | undefined {
   if (v === undefined || v === "") return undefined;
+  // A string is capped like an object: a megabyte of text in one step would fill the crash log's quota (localStorage).
+  if (typeof v === "string") return capStepString(v);
   if (v === null || typeof v !== "object") return String(v);
   // Objects and arrays, compactly. A circular payload is a caller's mistake
   // rather than a reason to lose the line, so it degrades to a shape.
@@ -71,7 +73,36 @@ export function formatTraceValue(v: unknown): string | undefined {
   } catch {
     text = Array.isArray(v) ? `[${v.length} items]` : "{…}";
   }
-  return text.length > STEP_VALUE_CHARS ? `${text.slice(0, STEP_VALUE_CHARS - 1)}…` : text;
+  return capStepValue(text);
+}
+
+/**
+ * A string capped to `STEP_VALUE_CHARS` keeps its first and its last words, with `…` between. A scenario's `detail` says what
+ * it was doing first and what the host did LAST ("... PowerPoint did not respond while drawing shapes 1-10 of 16"), and the
+ * known-host-bug signature `scripts/triage.mjs` looks for is that last part: a head-only cut lost the note on a crash log.
+ */
+function capStepString(text: string): string {
+  if (text.length <= STEP_VALUE_CHARS) return text;
+  const tail = Math.floor((STEP_VALUE_CHARS - 1) / 2);
+  return `${headOf(text, STEP_VALUE_CHARS - 1 - tail)}…${tailOf(text, tail)}`;
+}
+
+/** The first `n` UTF-16 units of `text`, less a trailing high surrogate: a cut between the halves of a pair leaves a lone one. */
+function headOf(text: string, n: number): string {
+  const head = text.slice(0, n);
+  const last = head.charCodeAt(head.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? head.slice(0, -1) : head;
+}
+
+/** The last `n` UTF-16 units of `text`, less a leading low surrogate, for the same reason. */
+function tailOf(text: string, n: number): string {
+  const tail = n > 0 ? text.slice(text.length - n) : "";
+  const first = tail.charCodeAt(0);
+  return first >= 0xdc00 && first <= 0xdfff ? tail.slice(1) : tail;
+}
+
+function capStepValue(text: string): string {
+  return text.length > STEP_VALUE_CHARS ? `${headOf(text, STEP_VALUE_CHARS - 1)}…` : text;
 }
 
 /**

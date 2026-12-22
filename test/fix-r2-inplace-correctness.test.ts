@@ -15,7 +15,7 @@ import { sampleConfig } from "../src/core/samples";
 import { checkShapesAgainstScene } from "../src/core/scene-diff";
 import type { Scene } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
-import { faults, installHost, makeSlide, type FakeShape, type FakeSlide } from "./helpers/office-host";
+import { faults, installHost, makeSlide, trips, type FakeShape, type FakeSlide } from "./helpers/office-host";
 
 /**
  * The in-place update path (`tryInPlaceUpdate` and `applyNodeInPlace`) writes
@@ -708,5 +708,92 @@ describe("r1-17: an in-place edit refreshes the chart's alt text", () => {
     expect(alt(group).altTextTitle).toBeUndefined();
     expect(group.tagStore.get(CHART_TAG)).toContain("Renamed");
     expect(group.tagStore.get(CHART_SCENE_TAG)).toBeTruthy();
+  });
+});
+
+/**
+ * THE TAG WRITE RIDES THE LAST SHAPE CHUNK when the corner cannot have moved.
+ *
+ * An in-place update wrote its shapes `IN_PLACE_WRITES_PER_SYNC` at a time and
+ * then spent a sync of its own on the chart's tags. A retitle or a recolour does
+ * not touch the geometry the origin tag is measured from, so nothing is read back
+ * after the tags and they can be queued behind the last chunk's writes: one sync
+ * fewer per chart. That leans on a batch running its commands in order, so a
+ * write that fails stops the tags behind it (and the update then redraws); the
+ * fake host applies commands as they are queued and cannot show that half, so
+ * what is pinned here is the count, and that every tag still lands.
+ *
+ * A move of the corner keeps the tags in a sync of their own, because the corner
+ * is read after the shapes have been written.
+ */
+describe("the tag write rides the last in-place chunk", () => {
+  const said = () =>
+    traceLog().entries.find((e) => e.message === "updated only the shapes that changed")!.data as {
+      changed: number;
+      syncs: number;
+      syncMs: number[];
+    };
+
+  it("spends one sync on a retitle, where it spent a sync for the shape and one for the tags", async () => {
+    const cfg = clustered();
+    const slide = await drawLoose(cfg);
+    const target = (await listChartsInDeck()).charts[0].target;
+    const anchor = slide.created.find((s) => s.id === target.shapeId)!;
+    const next = edited(cfg, (c) => (c.title = "Renamed"));
+    setTracing(true);
+    const before = trips.syncs;
+    await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+    expect(routeTaken(), "the retitle was redrawn, which says nothing about the tags").toBe("in place");
+    const data = said();
+    expect(data.changed).toBe(1);
+    expect(data.syncs, "the tags still took a sync of their own").toBe(1);
+    expect(data.syncMs).toHaveLength(1);
+    // The HOST's count, not the update's own: a retitle (one shape) now costs the
+    // syncs an update that wrote no shape at all costs, which is the reads around
+    // the write plus the one sync the tags need either way.
+    const retitleSyncs = trips.syncs - before;
+    const again = (await listChartsInDeck()).charts[0].target;
+    const mark = trips.syncs;
+    await updateChartInSlide(buildChart(next), again, { tagData: JSON.stringify(next) });
+    const sameSyncs = trips.syncs - mark;
+    expect(retitleSyncs, "the host saw a sync for the tags").toBe(sameSyncs);
+    // Every tag the second sync carried is still written.
+    expect(anchor.tagStore.get(CHART_TAG)).toContain("Renamed");
+    expect(anchor.tagStore.get(CHART_SCENE_TAG)).toBeTruthy();
+    expect((await listChartsInDeck()).charts).toHaveLength(1);
+  });
+
+  it("spends one sync per chunk of shapes and none extra for the tags", async () => {
+    const cfg = clustered();
+    const slide = await drawLoose(cfg);
+    const target = (await listChartsInDeck()).charts[0].target;
+    const anchor = slide.created.find((s) => s.id === target.shapeId)!;
+    const next = edited(cfg, (c) => {
+      c.data.series[0].color = "#d62728";
+      c.data.series[1].color = "#2ca02c";
+    });
+    setTracing(true);
+    await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+    expect(routeTaken(), "the recolour was redrawn").toBe("in place");
+    const data = said();
+    expect(data.changed, "the fixture no longer needs two chunks").toBeGreaterThan(6);
+    expect(data.syncs, "a sync was spent on the tags beyond the chunks").toBe(Math.ceil(data.changed / 6));
+    expect(anchor.tagStore.get(CHART_TAG)).toContain("#d62728");
+  });
+
+  it("keeps the tags in their own sync when the edit can move the chart's corner (the control)", async () => {
+    const cfg = clustered();
+    const { group } = await drawGrouped(cfg);
+    groupBoxFollowsMembers(group);
+    const target = (await listChartsInDeck()).charts[0].target;
+    setTracing(true);
+    const next = edited(cfg, (c) => (c.data.series[0].values[1] = 30));
+    await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+    expect(routeTaken()).toBe("in place");
+    const data = said();
+    expect(data.syncs, "the corner is read after the shapes, which needs a sync after them").toBeGreaterThan(
+      Math.ceil(data.changed / 6),
+    );
+    expect(group.tagStore.get(CHART_TAG)).toContain("30");
   });
 });

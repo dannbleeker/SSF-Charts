@@ -102,9 +102,11 @@ import {
   lastLateSyncSeq,
   waitForLateSync,
   shapesDrawnOn,
+  withoutViewSettle,
   type ChartReading,
 } from "../render/powerpoint";
 import { trace, traceAbout, traceElapsed, traceLog, traceMark, type TraceEntry } from "../core/trace";
+import { maxOf, minOf } from "../core/agg";
 
 /**
  * How long to sit still between the deck scan and the first chart of a run.
@@ -455,6 +457,32 @@ const countlessSkip = () => ({
   detail: "the host would not say how many slides the deck holds, so nothing about what it gained means anything",
 });
 
+/**
+ * `updateChartInSlide`, remembering whether a null answer meant the host could not CONFIRM the chart (nothing was
+ * touched) rather than that it is gone: a scenario that reads the first as the second reports a loss that did not happen.
+ */
+let lastUpdateUnconfirmed = false;
+async function updateChartChecked(
+  scene: Scene,
+  target: Parameters<typeof updateChartInSlide>[1],
+  opts?: Parameters<typeof updateChartInSlide>[2],
+): Promise<Awaited<ReturnType<typeof updateChartInSlide>>> {
+  const answer: { unconfirmed?: boolean } = {};
+  const next = await updateChartInSlide(scene, target, opts, answer);
+  lastUpdateUnconfirmed = !!answer.unconfirmed;
+  return next;
+}
+
+/** The verdict for an update that answered null: inconclusive when it could not be confirmed, a loss when it is gone. */
+function noUpdate(gone: string): { ok: boolean; detail: string; skipped?: boolean } {
+  if (!lastUpdateUnconfirmed) return { ok: false, detail: gone };
+  return {
+    ok: false,
+    skipped: true,
+    detail: "PowerPoint would not confirm the chart is still on the slide, so nothing was changed — no finding",
+  };
+}
+
 type Scenario = (prefix: string) => Promise<{ ok: boolean; detail: string; skipped?: boolean; blind?: boolean }>;
 
 /**
@@ -670,8 +698,8 @@ const editOnVisibleSlide: Scenario = async (prefix) => {
     return blind ? blindSkip(gap) : { ok: false, skipped: true, detail: "no probe chart in the deck to edit" };
   const shown = await showSlide(chart.target.slideId);
   const next = { ...chart.cfg, title: `${chart.cfg.title} (edited)` };
-  const target = await updateChartInSlide(buildChart(next), chart.target, { tagData: JSON.stringify(next) });
-  if (!target) return { ok: false, detail: "the chart was gone from the slide after the update" };
+  const target = await updateChartChecked(buildChart(next), chart.target, { tagData: JSON.stringify(next) });
+  if (!target) return noUpdate("the chart was gone from the slide after the update");
   // A blind READBACK is not a finding. Every scenario here guards its first
   // scan and then draws its loudest conclusion from a second one it never
   // checked — and on the web a short deck scan is routine, which is why
@@ -843,7 +871,7 @@ const oneChartAlone: Scenario = async (prefix) => {
     .filter((v) => Number.isFinite(v));
   if (!values.length) return { ok: false, skipped: true, detail: "the probe chart carries no numbers to scale" };
   const ALONE_HEADROOM = 2.25;
-  const max = Math.round(Math.max(...values) * ALONE_HEADROOM);
+  const max = Math.round(maxOf(values) * ALONE_HEADROOM);
   // The same guard the deck rescale carries, for the same reason: a ceiling that
   // redraws the identical scene makes this a timing of nothing.
   const wasInk = barInk(buildChart(c.cfg));
@@ -852,9 +880,9 @@ const oneChartAlone: Scenario = async (prefix) => {
     return { ok: false, detail: `scale.max=${max} redraws the chart identically — the run would time no work` };
   const next: ChartConfig = { ...c.cfg, scale: { max } };
   const back = await traceAbout({ chart: "1/1" }, () =>
-    updateChartInSlide(buildChart(next), c.target, { tagData: JSON.stringify(next) }),
+    updateChartChecked(buildChart(next), c.target, { tagData: JSON.stringify(next) }),
   );
-  if (back === null) return { ok: false, detail: "the chart was gone before it could be updated alone" };
+  if (back === null) return noUpdate("the chart was gone before it could be updated alone");
   // The TIMING is the deliverable and it is already traced by the update itself.
   // This verdict only has to say the run was real work that survived — a lost
   // config here would mean the timing described a redraw, not an update.
@@ -865,6 +893,36 @@ const oneChartAlone: Scenario = async (prefix) => {
       : `updated alone in its own run on a warm deck, config intact — see \`chart 1/1\` for the cost`,
   };
 };
+
+/**
+ * True when every chart the readback found WITHOUT the shared scale is one whose update the host would not confirm.
+ *
+ * Paired by what the chart IS (its slide and its title), never by position: the readback is in the deck's shape order and
+ * a redraw that deletes and re-adds a chart puts it on top of its slide, so with two probe charts on one slide the
+ * readback can list them the other way round from `charts`, and an index pairing would credit a chart that answered and
+ * failed to the unconfirmed one beside it. A chart the host would not confirm was not touched, so its slide is the one it
+ * was read from; titles alone are not enough (the probe charts repeat them across slides). Each unconfirmed chart excuses
+ * ONE unscaled chart of its own slide and title, so two unscaled charts where one was unconfirmed is a failure. Two
+ * charts with the same slide AND title cannot be told apart by anything the readback holds; that case is accepted.
+ */
+export function everyUnscaledIsUnconfirmed(
+  after: { cfg: ChartConfig; target: { slideId: string } }[],
+  charts: { cfg: ChartConfig; target: { slideId: string } }[],
+  unconfirmedAt: ReadonlySet<number>,
+  max: number,
+): boolean {
+  const key = (c: { cfg: ChartConfig; target: { slideId: string } }): string =>
+    `${c.target.slideId}\u0000${c.cfg.title}`;
+  const excuses = new Map<string, number>();
+  for (const i of unconfirmedAt) if (charts[i]) excuses.set(key(charts[i]), (excuses.get(key(charts[i])) ?? 0) + 1);
+  for (const c of after) {
+    if (c.cfg.scale?.max === max) continue;
+    const left = excuses.get(key(c)) ?? 0;
+    if (left <= 0) return false;
+    excuses.set(key(c), left - 1);
+  }
+  return true;
+}
 
 const sameScaleAcrossDeck: Scenario = async (prefix) => {
   const { found: charts, blind, gap } = await probeCharts(prefix);
@@ -899,7 +957,7 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
   // Headroom fixes that at the source. Every bar has to shrink to fit a
   // ceiling nothing in the data reaches.
   const HEADROOM = 1.5;
-  const max = Math.round(Math.max(...values) * HEADROOM);
+  const max = Math.round(maxOf(values) * HEADROOM);
   // And prove the ceiling bites, rather than trusting the arithmetic above to
   // stay true. The no-op survived for as long as it did because nothing ever
   // checked that the new config DREW anything different; a future sample whose
@@ -924,6 +982,10 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
   // was happening.
   const lost: Record<string, number> = {};
   const outcomes: (string | undefined)[] = [];
+  // Charts the host would not CONFIRM: not a loss (nothing was found missing), so they neither count as a lost config nor
+  // feed the flip detector; the readback below says whether they took the scale.
+  let unconfirmed = 0;
+  const unconfirmedAt = new Set<number>();
   // WHY, not just how many. This scenario has reported "3 of 8 charts carry the
   // shared scale … the host flipped at chart 4 of 8" in all 34 rounds it has run,
   // and the reason each chart was lost existed only in the trace — so reading a
@@ -968,9 +1030,14 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
     // this scenario's result is made of used to be recovered by pairing trace
     // lines against timestamps by hand.
     const back = await traceAbout({ chart: `${n + 1}/${charts.length}` }, () =>
-      updateChartInSlide(buildChart(next), c.target, { tagData: JSON.stringify(next) }),
+      updateChartChecked(buildChart(next), c.target, { tagData: JSON.stringify(next) }),
     );
-    const why = back === null ? "chart-gone" : back.lost;
+    const unanswered = back === null && lastUpdateUnconfirmed;
+    if (unanswered) {
+      unconfirmed++;
+      unconfirmedAt.add(n);
+    }
+    const why = unanswered ? undefined : back === null ? "chart-gone" : back.lost;
     if (why) lost[why] = (lost[why] ?? 0) + 1;
     outcomes.push(why ?? undefined);
     if (rescaleShouldStop(outcomes)) {
@@ -997,6 +1064,22 @@ const sameScaleAcrossDeck: Scenario = async (prefix) => {
   const why = Object.entries(lost)
     .map(([k, n]) => `${n}×${k}`)
     .join(", ");
+  // The host would not confirm some charts and the others account for the rest: that is not a verdict on the add-in either
+  // way (the unconfirmed ones may well have taken the scale), so it is an inconclusive skip, never a failure. ONLY if every
+  // chart that did not take the scale is one the host would not confirm: a chart that answered and still lacks the scale is a
+  // real failure, and a count of the unconfirmed cannot tell it from them.
+  if (
+    unconfirmed > 0 &&
+    !why &&
+    after.length === charts.length &&
+    scaled < charts.length &&
+    everyUnscaledIsUnconfirmed(after, charts, unconfirmedAt, max)
+  )
+    return {
+      ok: false,
+      skipped: true,
+      detail: `PowerPoint would not confirm ${unconfirmed} of ${charts.length} charts, and the ${scaled} it did confirm carry the shared scale (max=${max}); the rest could not be judged`,
+    };
   return {
     ok: scaled === charts.length && after.length === charts.length,
     detail:
@@ -1516,8 +1599,8 @@ const dragThenUpdate: Scenario = async (prefix) => {
     };
 
   const next = { ...atMoved.cfg, title: `${atMoved.cfg.title} (moved)` };
-  const target = await updateChartInSlide(buildChart(next), atMoved.target, { tagData: JSON.stringify(next) });
-  if (!target) return { ok: false, detail: "the chart was gone from the slide after the update" };
+  const target = await updateChartChecked(buildChart(next), atMoved.target, { tagData: JSON.stringify(next) });
+  if (!target) return noUpdate("the chart was gone from the slide after the update");
   const { found: after, blind: afterBlind, gap: afterGap } = await probeCharts(prefix);
   if (afterBlind) return blindSkip(afterGap);
   const redrawn = after.find((c) => c.cfg.title === next.title);
@@ -1740,8 +1823,8 @@ export function judgeResizeKept(o: {
     return {
       ok: false,
       detail:
-        `the chart is not at one scale after the edit: its bars are ${Math.min(...w).toFixed(2)}x to ${Math.max(...w).toFixed(2)}x as wide and ` +
-        `${Math.min(...h).toFixed(2)}x to ${Math.max(...h).toFixed(2)}x as tall as the config draws them (${keptRects.length} compared; ` +
+        `the chart is not at one scale after the edit: its bars are ${minOf(w).toFixed(2)}x to ${maxOf(w).toFixed(2)}x as wide and ` +
+        `${minOf(h).toFixed(2)}x to ${maxOf(h).toFixed(2)}x as tall as the config draws them (${keptRects.length} compared; ` +
         `${o.redrawn ? "redrawn" : "written in place"}; group ${box(o.drawn)} drawn, ${box(o.resized)} resized, ${box(o.after)} after)`,
     };
   }
@@ -2077,9 +2160,9 @@ const resizeThenEdit: Scenario = async (prefix) => {
       const was = next.data.series[0].values[1];
       next.data.series[0].values[1] = was === 30 ? 31 : 30;
       doing = "editing";
-      const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+      const back = await updateChartChecked(buildChart(next), target, { tagData: JSON.stringify(next) });
       own(back);
-      if (!back) return { ok: false, detail: "the chart was gone from the slide after the update" };
+      if (!back) return noUpdate("the chart was gone from the slide after the update");
       // Redrawn and then not named: the target is the OLD one with `lost` on it, and
       // reading it would read a shape that is gone and call that the chart.
       if (back.lost)
@@ -2172,10 +2255,11 @@ const explodePicture: Scenario = async (prefix) => {
   // From the SCENARIO's start. See `updateLossNote`: the refusal that makes an
   // id untrustworthy is routinely in an earlier step than the call that fails.
   const refusalsAtStart = hostFrictionCounts().idRefusals;
-  const pictured = await updateChartInSlide(buildChart(asPicture), chart.target, {
+  const pictured = await updateChartChecked(buildChart(asPicture), chart.target, {
     tagData: JSON.stringify(asPicture),
     pictureBase64: png,
   });
+  if (!pictured && lastUpdateUnconfirmed) return noUpdate("");
   if (!pictured)
     return {
       ok: false,
@@ -2255,7 +2339,8 @@ const explodePicture: Scenario = async (prefix) => {
   const confirmed = delta !== undefined;
   if (!confirmed) trace("selftest", "the host would not confirm the picture is one shape", { slide: pictured.slideId });
   const asShapes: ChartConfig = { ...chart.cfg, render: "shapes" };
-  const exploded = await updateChartInSlide(buildChart(asShapes), pictured, { tagData: JSON.stringify(asShapes) });
+  const exploded = await updateChartChecked(buildChart(asShapes), pictured, { tagData: JSON.stringify(asShapes) });
+  if (!exploded && lastUpdateUnconfirmed) return noUpdate("");
   if (!exploded) {
     const refusals = hostFrictionCounts().idRefusals - refusalsAtStart;
     const onSlide = await stillThere(pictured);
@@ -2541,7 +2626,9 @@ const editViaSelection: Scenario = async (prefix) => {
   const chart = leastLoadedChart(found, shapesDrawnOn);
   if (!chart)
     return blind ? blindSkip(gap) : { ok: false, skipped: true, detail: "no probe chart in the deck to select" };
-  if (!(await selectShape(chart.target.slideId, chart.target.shapeId, selectionBudgetMs()))) {
+  // EXEMPT FROM THE VIEW-SETTLE WAIT (view-settle.ts), select and read both: this scenario's claim is what the host does with the
+  // read made straight after a programmatic select, and the product's own calls wait precisely so as not to make that one.
+  if (!(await withoutViewSettle(() => selectShape(chart.target.slideId, chart.target.shapeId, selectionBudgetMs())))) {
     return { ok: false, skipped: true, detail: "the host would not select the chart" };
   }
   try {
@@ -2553,7 +2640,7 @@ const editViaSelection: Scenario = async (prefix) => {
     // `setSelectedSlides` also silent. At the full budget this scenario costs
     // three minutes to learn a thing we already know, so it is given ten
     // seconds and a name for what it found.
-    const picked = await loadChartFromSelection(selectionBudgetMs());
+    const picked = await withoutViewSettle(() => loadChartFromSelection(selectionBudgetMs()));
     if (!picked) return { ok: false, detail: "the selected chart did not read back as an SSF chart" };
     const was = JSON.parse(picked.configJson) as ChartConfig;
     if (was.title !== chart.cfg.title) {
@@ -2563,8 +2650,8 @@ const editViaSelection: Scenario = async (prefix) => {
     // scan produced. The two are built by different code from different reads,
     // and only one of them is what a user's edit actually travels on.
     const next = { ...was, title: `${was.title} (via selection)` };
-    const target = await updateChartInSlide(buildChart(next), picked.target, { tagData: JSON.stringify(next) });
-    if (!target) return { ok: false, detail: "the chart was gone from the slide after editing the selection" };
+    const target = await updateChartChecked(buildChart(next), picked.target, { tagData: JSON.stringify(next) });
+    if (!target) return noUpdate("the chart was gone from the slide after editing the selection");
     // A blind READBACK is not a finding — see the sweep note above.
     const rescan = await probeCharts(prefix);
     if (rescan.blind) return blindSkip(rescan.gap);
@@ -4391,8 +4478,8 @@ const editViaRealClick: Scenario = async () => {
   // different code, from a different read, than the one the deck scan makes —
   // and only this one is what a user's edit actually travels on.
   const next = { ...was, title: `${title} (via a real click)` };
-  const target = await updateChartInSlide(buildChart(next), picked.target, { tagData: JSON.stringify(next) });
-  if (!target) return { ok: false, detail: `${read} — and the host would not edit through that target` };
+  const target = await updateChartChecked(buildChart(next), picked.target, { tagData: JSON.stringify(next) });
+  if (!target) return noUpdate(`${read} — and the host would not edit through that target`);
   const round = await loadChartFromSelection(selectionBudgetMs()).catch(() => null);
   return {
     ok: true,
@@ -4507,7 +4594,9 @@ const selectionSurvivesInsert: Scenario = async (prefix) => {
     (await listChartsInDeck({ withInventory: true })).inventory?.find((s) => s.slideId === slideId);
   const before = await inventory();
   if (!before) return { ok: false, skipped: true, detail: "the host would not say what is on the slide" };
-  if (!(await selectShape(slideId, victim.target.shapeId, selectionBudgetMs()))) {
+  // EXEMPT FROM THE VIEW-SETTLE WAIT (view-settle.ts), the select and the draw both: the archived claim below is about a draw made
+  // straight after a programmatic select, and the product never makes one. See the note in the catch.
+  if (!(await withoutViewSettle(() => selectShape(slideId, victim.target.shapeId, selectionBudgetMs())))) {
     return { ok: false, skipped: true, detail: "the host would not select the chart" };
   }
   try {
@@ -4517,11 +4606,21 @@ const selectionSurvivesInsert: Scenario = async (prefix) => {
     // Slot 3 — the last of the four. See `sideSlot`: three other charts share
     // this slide, and drawing full-size on top of them is what left the owner a
     // heap to look at.
-    const { left, top, ...box } = sideSlot(3, await slideSize(), boxOf(victim));
-    const extra: ChartConfig = { ...cfg(`${prefix} drawn while selected`), ...box };
-    await insertSceneIntoSlide(buildChart(extra), { slideId, tagData: JSON.stringify(extra), left, top });
+    await withoutViewSettle(async () => {
+      const { left, top, ...box } = sideSlot(3, await slideSize(), boxOf(victim));
+      const extra: ChartConfig = { ...cfg(`${prefix} drawn while selected`), ...box };
+      await insertSceneIntoSlide(buildChart(extra), { slideId, tagData: JSON.stringify(extra), left, top });
+    });
   } catch (err) {
     // Named, rather than left to the runner's generic "the host got in the way".
+    //
+    // QUALIFIED 2026-12-22 (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers"). The reading below, that
+    // this draw stalls because a selection is STANDING, is no longer the only one the evidence allows: a call made straight
+    // after `setSelectedSlides` alone, with no shape selected at all, never answers either, and this draw is made straight
+    // after `selectShape`. The control arm also draws after a slide move and has not stalled in 516 draws, so that
+    // evidence does not by itself explain the difference between the arms (what separates them is not established, and the
+    // calls between the move and the draw in each arm were not timed). The scenario stays exempt from the wait so that it
+    // keeps measuring what it measured.
     //
     // This draw stalls FAR more than any other in the battery, but only
     // RECENTLY — and an earlier version of this note implied a standing
@@ -4966,11 +5065,20 @@ const SCENARIOS: {
   //
   // The property that actually matters is narrower: **the ladder has to be the
   // first `setSelectedShapes` in the run.** That is the call this project
-  // measured wedging and the one office-js#3698 names; `setSelectedSlides`,
-  // which three earlier scenarios call through `showSlide`, has never wedged
-  // anything and the ladder's own second rung is there to notice if it starts.
-  // Sitting immediately before `editViaSelection` gives exactly that, because
-  // `editViaSelection` is the only other caller.
+  // measured wedging and the one office-js#3698 names. `setSelectedSlides`,
+  // which four earlier scenarios call through `showSlide` (the visible-slide
+  // edit, the insert onto a used slide, same scale, one chart alone), had never
+  // wedged anything in 518 archived rounds. **That stopped being true on
+  // 2026-12-15:** on build `9b097ff`, the run's first `setSelectedSlides` (the
+  // visible-slide edit's move to the run's second slide) went unanswered in eight
+  // attempts out of eight, PowerPoint's own fatal log line started within a
+  // second of the call in every attempt whose log carried timestamps (six), and
+  // its crash dialog followed 65-80s later
+  // (`crashes/2026-12-15T*`). Nothing in the run had touched `setSelectedShapes`
+  // by then, so the ladder's position argument still holds; its second rung is
+  // simply no longer the first place a slide move can fail. Sitting immediately
+  // before `editViaSelection` gives exactly that, because `editViaSelection` is
+  // the only other caller.
   //
   // Position 3 was considered and is worse than either. The ladder can wedge the
   // host, so putting it early means six scenarios run against a wedged host

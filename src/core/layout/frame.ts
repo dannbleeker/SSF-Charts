@@ -1,7 +1,8 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { LINE_PITCH, extraLinesHeight, lineCount, maxLineCount, textWidth, type SceneNode } from "../scene";
+import { LINE_PITCH, extraLinesHeight, labelLines, lineCount, maxLineCount, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { niceTicks, axisTickLabel, segmentLabel } from "../format";
+import { maxOf, minOf, pushAll } from "../agg";
 
 export interface Frame {
   /** Plot rectangle in chart coordinates. */
@@ -42,7 +43,7 @@ export const MIN_LABEL_FS = 5;
 export const CLIP_SLACK = 0.5;
 
 /** The share of the chart's width a strip sized to its labels may take. */
-const STRIP_CAP = 0.4;
+export const STRIP_CAP = 0.4;
 
 /**
  * The width of a strip that has to hold a label `ink` wide, given the `room` the
@@ -152,8 +153,8 @@ export function tickGapScale(
   span: number,
   want: (t: number) => number,
 ): number {
-  const gap = vals.length > 1 ? Math.min(...vals.slice(1).map((t, i) => Math.abs(to(t) - to(vals[i])))) : span;
-  const need = Math.max(1, ...vals.map(want));
+  const gap = vals.length > 1 ? minOf(vals.slice(1).map((t, i) => Math.abs(to(t) - to(vals[i])))) : span;
+  const need = Math.max(1, maxOf(vals.map(want)));
   const scale = Math.min(1, gap / need);
   return drawnFs * scale < MIN_LABEL_FS ? 0 : scale;
 }
@@ -242,7 +243,10 @@ export function markInFrame(cfg: ChartConfig, cx: number, cy: number, r: number)
 /**
  * The text of a point label: the pane's "Label content" parts applied to one
  * value, as the upright line and the stacked column already apply them. A point
- * has no share of anything, so a `percent` part has nothing to print.
+ * has no share of anything, so a `percent` part has nothing to print — and a
+ * content of `percent` alone keeps the value rather than deleting the label, the
+ * way a combo's line always did. The ONE place a point label's text is made, so a
+ * plain line, a sideways line and a combo's line cannot answer it differently.
  */
 export function pointLabelText(
   decor: Decorations,
@@ -251,7 +255,12 @@ export function pointLabelText(
   category: string,
   fmt: Partial<NumberFormat>,
 ): string {
-  return segmentLabel(decor.labelContent ?? ["value"], { value: v, fraction: null, series: seriesName, category, fmt });
+  const parts = decor.labelContent ?? ["value"];
+  // `labelContent` reaches here un-normalised (see OBJECT_LIST_DECORATIONS in chart.ts): a hand-written
+  // or foreign config can carry a bare string, which `segmentLabel` reads with `.includes`. Only an
+  // array can be "percent alone"; `.every` on a string threw and took the whole chart down.
+  const shareOnly = Array.isArray(parts) && parts.length > 0 && parts.every((p) => p === "percent");
+  return segmentLabel(shareOnly ? ["value"] : parts, { value: v, fraction: null, series: seriesName, category, fmt });
 }
 
 /**
@@ -397,6 +406,9 @@ export function valueScale(
   // 0 into the range squashes the data into the top of the plot — those callers
   // pass zeroFloor:false to keep the domain data-driven. cfg.scale still overrides.
   zeroFloor = true,
+  // The finest tick step the chart's authored decimals can show (`tickStepFloor`),
+  // so a fixed `decimals: 0` never gets two gridlines with one label.
+  minStep?: number,
 ): ValueScale {
   /**
    * DECLARED HERE, above both branches, because it was written for one of them
@@ -417,7 +429,16 @@ export function valueScale(
   // Logarithmic axis: decade ticks; requires positive data (falls back otherwise).
   if (logScale && dataMax > 0) {
     const minPos = Math.max(dataMin > 0 ? dataMin : dataMax / 1000, 1e-12);
-    let lo10 = Math.floor(Math.log10(override?.min && override.min > 0 ? override.min : minPos));
+    const manualMin = !!(override?.min && override.min > 0);
+    let lo10 = Math.floor(Math.log10(manualMin ? (override?.min as number) : minPos));
+    // A floor AT the smallest value is a bar 0pt high: the smallest value is
+    // drawn from the floor up, so with [1, 10, 100, 1000] the 1 was a zero-height
+    // bar and its label was dropped with it. The decade of a minimum that is an
+    // exact power of ten is that minimum, so the floor goes one decade below it
+    // (a minimum between two powers already has room under it). A floor the
+    // author pinned is theirs, and stays.
+    const minLog = Math.log10(minPos);
+    if (!manualMin && dataMin > 0 && Math.abs(minLog - Math.round(minLog)) < 1e-9) lo10 = Math.round(minLog) - 1;
     // Never let the top decade fall below the bottom one: a manual scale.min set
     // above the data would give an empty tick list → undefined min → NaN toY for
     // the whole axis. Clamp to at least one decade.
@@ -431,10 +452,16 @@ export function valueScale(
     // the floor is where a bar starts, so lowering it is what makes the data
     // visible; raising the top would leave the bars on the baseline.
     if (hi10 === lo10) lo10 -= 1;
-    const ticks: number[] = [];
-    for (let e = lo10; e <= hi10; e++) ticks.push(Math.pow(10, e));
-    const min = ticks[0];
-    const max = ticks[ticks.length - 1];
+    const decades: number[] = [];
+    for (let e = lo10; e <= hi10; e++) decades.push(Math.pow(10, e));
+    const min = decades[0];
+    const max = decades[decades.length - 1];
+    // Decades the authored decimals cannot tell apart are not labelled: with
+    // `decimals: 0` over data below 1 the decades 0.01 and 0.1 both print "0".
+    // The scale still reaches down to `min`; only the gridline and its number go,
+    // and the top decade always stays, so the axis is never left unlabelled.
+    const shown = minStep ? decades.filter((t) => t >= minStep * (1 - 1e-9)) : decades;
+    const ticks = shown.length ? shown : [max];
     const span = Math.log10(max) - Math.log10(min) || 1;
     const toY = (v: number) =>
       clip(frame.y + frame.h - ((Math.log10(Math.max(v, min)) - Math.log10(min)) / span) * frame.h);
@@ -444,7 +471,7 @@ export function valueScale(
   const autoHi = zeroFloor ? Math.max(0, dataMax) : dataMax;
   const lo = override?.min ?? autoLo;
   const hi = override?.max ?? autoHi;
-  let ticks = niceTicks(lo, hi, 5).filter(
+  let ticks = niceTicks(lo, hi, 5, minStep).filter(
     (t) => (override?.min == null || t >= override.min - 1e-9) && (override?.max == null || t <= override.max + 1e-9),
   );
   let min = override?.min ?? ticks[0];
@@ -457,7 +484,7 @@ export function valueScale(
   // non-finite scale; repair an unusable one the same way, by falling back to the
   // range the data itself asks for.
   if (!(max > min)) {
-    ticks = niceTicks(autoLo, autoHi, 5);
+    ticks = niceTicks(autoLo, autoHi, 5, minStep);
     min = ticks[0];
     max = ticks[ticks.length - 1];
   }
@@ -573,6 +600,59 @@ export function breakMarkerNodes(frame: Frame, scale: ValueScale, style: ChartSt
   ];
 }
 
+/**
+ * Add the axis-break marker to `nodes` so that it covers the BARS and nothing
+ * else: after every mark drawn from index `from` on, before every text.
+ *
+ * The marker's band is an occluder filled with the background, and it used to be
+ * pushed after the labels — so a value label centred inside the band, which is
+ * where a bar that crosses the cut puts it, was painted over and silently
+ * invisible. Text is drawn last instead (the draw order the section had, minus
+ * the marks that came after a label), and a segment label whose centre would
+ * still stand in the cut is moved into the larger visible part of its own bar.
+ * A label with no bar of its own to move into (a total over a short column) is
+ * only redrawn on top, which is enough to read it.
+ */
+export function placeBreakMarker(
+  nodes: SceneNode[],
+  from: number,
+  frame: Frame,
+  scale: ValueScale,
+  style: ChartStyle,
+  canvasW?: number,
+): void {
+  const marker = breakMarkerNodes(frame, scale, style, canvasW);
+  if (!marker.length || !scale.breakBand) return;
+  const { yLow, yHigh } = scale.breakBand;
+  const section = nodes.splice(from);
+  const marks = section.filter((n) => n.kind !== "text");
+  const texts = section.filter((n) => n.kind === "text");
+  for (const t of texts) {
+    if (t.kind !== "text" || !t.name?.startsWith("label-")) continue;
+    const cy = t.y + t.h / 2;
+    if (!(cy > yHigh && cy < yLow)) continue;
+    const rest = t.name.slice("label-".length);
+    const bar = marks.find(
+      (m) =>
+        m.kind === "rect" &&
+        (m.name === `seg-${rest}` || m.name === `bar-${rest}`) &&
+        t.x + t.w / 2 >= m.x &&
+        t.x + t.w / 2 <= m.x + m.w &&
+        cy >= m.y &&
+        cy <= m.y + m.h,
+    );
+    if (!bar || bar.kind !== "rect") continue;
+    const above = { lo: bar.y, hi: Math.min(yHigh, bar.y + bar.h) };
+    const below = { lo: Math.max(yLow, bar.y), hi: bar.y + bar.h };
+    const part = above.hi - above.lo >= below.hi - below.lo ? above : below;
+    if (part.hi - part.lo <= 0) continue;
+    t.y = (part.lo + part.hi) / 2 - t.h / 2;
+  }
+  pushAll(nodes, marks);
+  pushAll(nodes, marker);
+  pushAll(nodes, texts);
+}
+
 export interface FrameReservations {
   titleH: number;
   totalsH: number;
@@ -584,12 +664,37 @@ export interface FrameReservations {
 }
 
 /**
+ * Does this kind print a per-column totals label for `decor.totals`?
+ *
+ * The column family (stacked, clustered, combo) prints one, the mekko always
+ * does, and a 100% column is every one of them 100 so it prints none. A waterfall
+ * labels its total BARS through `segmentLabels`, in the bar's own space, so it
+ * reserves nothing for a row either. Every other kind has no totals at all.
+ * ONE predicate, asked by the band above the plot, the strip beside a sideways
+ * plot and the lift of the CAGR arrow, so a box that prints nothing cannot still
+ * take the space.
+ */
+export function printsTotals(cfg: ChartConfig, decor: Decorations): boolean {
+  if (cfg.kind === "mekko") return true;
+  return !!decor.totals && (cfg.kind === "stacked" || cfg.kind === "clustered" || cfg.kind === "combo");
+}
+
+/** Does this kind print the grand total? Only the upright column family does. */
+export function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean {
+  const column = cfg.kind === "stacked" || cfg.kind === "clustered" || cfg.kind === "combo";
+  return !!decor.grandTotal && !cfg.horizontal && column;
+}
+
+/**
  * Height of the band above the plot that carries the totals row, or the gap
  * that stands in for it. Extracted so the frame and everything that has to
- * measure the height budget against it read one number.
+ * measure the height budget against it read one number. The CAGR and difference
+ * arrows are drawn on every kind that gets this band (`decorationNodes` runs for
+ * all the upright kinds), so only the totals and the grand total are asked of
+ * the kind.
  */
-export function totalsBandHeight(decor: Decorations, style: ChartStyle): number {
-  return decor.totals || decor.cagr || decor.difference || decor.grandTotal
+export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+  return printsTotals(cfg, decor) || printsGrandTotal(cfg, decor) || decor.cagr || decor.difference
     ? style.fontSize * 1.5 + 4
     : style.fontSize * 0.8;
 }
@@ -622,8 +727,34 @@ export function categoryLines(cfg: ChartConfig): number {
   return maxLineCount(cfg.data.categories ?? []);
 }
 
+/**
+ * Whether a combo's base chart is asked to leave room for a strip of tick numbers on the
+ * right: the lines have a scale of their own (`secondaryAxis`, or a 100% / mekko base,
+ * which forces one) and are not each zoomed to theirs (`lineAxes: "independent"`). The
+ * base layout sees the columns alone, so it is read from the config the combo kept.
+ */
+function hasSecondaryStrip(cfg: ChartConfig): boolean {
+  if (cfg.horizontal || cfg.combo?.lineAxes === "independent") return false;
+  const base = cfg.combo?.columns;
+  return !!cfg.secondaryAxis || base === "stacked100" || base === "mekko";
+}
+
 /** `categoryAxisHeight` for THIS chart's names — the number a frame reserves. */
 function categoryStripHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+  if (!decor.categoryAxis && (decor.valueAxis || hasSecondaryStrip(cfg))) {
+    // No category names, but the lowest value-axis tick (the primary one, or a
+    // combo's secondary strip, which sits on the same foot) is centred on the plot's
+    // foot, so half its ink hangs below it: the bare 4pt gap left that number
+    // 1.1pt off the frame. The gap is whatever that half-label needs (the tick
+    // is drawn at most at `fs * 0.9`, with its own extra lines if the suffix breaks).
+    const lines = lineCount(`0${cfg.numberFormat?.suffix ?? ""}`);
+    const extra = extraLinesHeight(lines, style.fontSize * 0.9) / 2;
+    const half = style.fontSize * 0.45 + extra + 1;
+    // The secondary strip's label is centred on the foot at `fs * 0.9`, whose box is
+    // `1.25` of that tall: half of it is `fs * 0.5625`, a little more than the primary's.
+    const strip = hasSecondaryStrip(cfg) ? style.fontSize * 0.5625 + extra : 0;
+    return Math.max(categoryAxisHeight(decor, style, 1), half, strip);
+  }
   return categoryAxisHeight(decor, style, decor.categoryAxis ? categoryLines(cfg) : 1);
 }
 
@@ -675,7 +806,7 @@ export function varianceBandHeight(cfg: ChartConfig, decor: Decorations, style: 
   const room =
     cfg.height -
     titleHeight(cfg, style) -
-    totalsBandHeight(decor, style) -
+    totalsBandHeight(cfg, decor, style) -
     categoryStripHeight(cfg, decor, style) -
     footnoteH(cfg, style, decor);
   return room - want >= MIN_PLOT_SIDE ? want : 0;
@@ -714,7 +845,16 @@ export function firstSeriesValues(data: ChartConfig["data"], n: number): { plot:
 
 /** Height reserved above the plot for the chart title (0 when untitled). */
 export function titleHeight(cfg: ChartConfig, style: ChartStyle): number {
-  return cfg.title ? style.fontSize * 1.6 + 6 : 0;
+  // A title that holds line breaks is drawn one line under another, so the band
+  // grows by the lines past the first, at the size the title is DRAWN at. A
+  // one-line title adds exactly 0 and keeps its old reservation.
+  return cfg.title ? style.fontSize * 1.6 + 6 + extraLinesHeight(lineCount(cfg.title), titleFontSize(cfg, style)) : 0;
+}
+
+/** The widest of `text`'s lines at `fontSize` - the width a multi-line label needs. */
+export function widestLine(text: string, fontSize: number, bold: boolean): number {
+  if (lineCount(text) <= 1) return textWidth(text, fontSize, bold);
+  return maxOf(labelLines(text).map((l) => textWidth(l, fontSize, bold)));
 }
 
 /** The size the title is actually drawn at, once it has been fitted to the width. */
@@ -729,8 +869,9 @@ export function titleFontSize(cfg: ChartConfig, style: ChartStyle): number {
   // font. Bounded here rather than in `titleNode` so `titleInkBottom` and
   // `printsOnTitle` — which decide what other chrome may be drawn — agree with
   // what is actually drawn.
-  let tf = Math.min(style.fontSize * 1.2, cfg.height / 1.21);
-  while (tf > 6 && textWidth(text, tf, true) > cfg.width) tf -= 0.5;
+  const lines = lineCount(text);
+  let tf = Math.min(style.fontSize * 1.2, cfg.height / (1.21 + (lines - 1) * LINE_PITCH));
+  while (tf > 6 && widestLine(text, tf, true) > cfg.width) tf -= 0.5;
   return tf;
 }
 
@@ -767,11 +908,17 @@ export function titleFontSize(cfg: ChartConfig, style: ChartStyle): number {
  * whose axis sits well below both, is untouched.
  */
 export function printsOnTitle(cfg: ChartConfig, style: ChartStyle, inkTop: number): boolean {
+  // No title, no ink to print on: `titleInkBottom` is 0 there, which is the top
+  // edge of the chart, and a label whose box starts a hair above it (-0.3) is
+  // not ON anything — it was being dropped as if it were.
+  if (!cfg.title) return false;
   return inkTop < titleInkBottom(cfg, style);
 }
 
 export function titleInkBottom(cfg: ChartConfig, style: ChartStyle): number {
-  return cfg.title ? titleFontSize(cfg, style) * 1.21 : 0;
+  if (!cfg.title) return 0;
+  const tf = titleFontSize(cfg, style);
+  return tf * 1.21 + extraLinesHeight(lineCount(cfg.title), tf);
 }
 
 /**
@@ -805,7 +952,7 @@ export function titleNode(cfg: ChartConfig, style: ChartStyle): SceneNode | null
     x: 0,
     y: 0,
     w: cfg.width,
-    h: fs * 1.6,
+    h: fs * 1.6 + extraLinesHeight(lineCount(text), tf),
     text: clipToWidth(text, tf, cfg.width, true),
     fontSize: tf,
     bold: true,
@@ -833,13 +980,18 @@ export function footnoteNode(cfg: ChartConfig, style: ChartStyle, text: string):
   const fs = style.fontSize;
   const room = Math.max(1, cfg.width - 4);
   let ff = fs * 0.85;
-  while (ff > 5 && textWidth(text, ff) > room) ff -= 0.5;
+  // Stops AT the floor, not past it: the next half-point down is below `MIN_LABEL_FS`,
+  // and what still does not fit there is clipped (`clipToWidth`), not shrunk further.
+  while (ff > MIN_LABEL_FS && widestLine(text, ff, false) > room) ff = Math.max(MIN_LABEL_FS, ff - 0.5);
+  // A footnote with line breaks is anchored to the bottom edge, so its extra
+  // lines must be given to the box or they grow UP into the axis.
+  const extra = extraLinesHeight(lineCount(text), ff);
   return {
     kind: "text",
     x: 2,
-    y: cfg.height - fs * 1.15,
+    y: cfg.height - fs * 1.15 - extra,
     w: room,
-    h: fs * 1.1,
+    h: fs * 1.1 + extra,
     text: clipToWidth(text, ff, room),
     fontSize: ff,
     color: style.mutedText,
@@ -888,7 +1040,10 @@ export function footnoteH(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // The reservation and the draw ask one question now, which is the rule the
   // horizontal legend already follows and the reason it stopped drifting.
   const note = decor.hundredPercentNote && hundredPercentTotal(cfg) != null;
-  return cfg.footnote || note || cfg.scatter?.spread ? style.fontSize * 1.3 : 0;
+  // Lines past the first are reserved at the largest size the note is drawn at.
+  return cfg.footnote || note || cfg.scatter?.spread
+    ? style.fontSize * 1.3 + extraLinesHeight(lineCount(cfg.footnote), style.fontSize * 0.85)
+    : 0;
 }
 
 /**
@@ -968,8 +1123,23 @@ export function legendRowCount(labels: string[], fs: number, x0: number, maxX: n
  * set and their wrap walks land on the same row count.
  */
 export function seriesLegendLabels(cfg: ChartConfig): string[] {
+  return legendSeriesIndexes(cfg).map((i) => legendSeriesLabel(cfg.data.series[i]));
+}
+
+/** A legend label: the series name, scenario-qualified. */
+function legendSeriesLabel(s: ChartConfig["data"]["series"][number]): string {
+  return s.scenario ? `${s.name} (${s.scenario})` : s.name;
+}
+
+/**
+ * The indexes of the series a default legend names. A series with no data at all
+ * draws nothing for its chip to key, so it is not named — the rule the upright
+ * gutter already follows (`namesWithoutMark`). Indexes, not a filtered list, so a
+ * chip is still painted with its own series' colour.
+ */
+export function legendSeriesIndexes(cfg: ChartConfig): number[] {
   if (cfg.data.series.length <= 1) return [];
-  return cfg.data.series.map((s) => (s.scenario ? `${s.name} (${s.scenario})` : s.name));
+  return cfg.data.series.flatMap((s, i) => (s.values.some((v) => v != null) ? [i] : []));
 }
 
 /**
@@ -990,7 +1160,8 @@ export function seriesLegendLabels(cfg: ChartConfig): string[] {
 export function legendLabelsFor(cfg: ChartConfig, decor: Decorations): string[] {
   const extra = (decor.legendAlso ?? []).map((e) => e.label);
   if (!extra.length) return seriesLegendLabels(cfg);
-  return [...cfg.data.series.map((s) => (s.scenario ? `${s.name} (${s.scenario})` : s.name)), ...extra];
+  const own = cfg.data.series.filter((s) => s.values.some((v) => v != null));
+  return [...own.map(legendSeriesLabel), ...extra];
 }
 
 /** The value-axis column of a chart whose tick labels fit it, in points. */
@@ -1041,9 +1212,7 @@ function valueTickStrip(
   // label at several heights. See axisTickLabel for that and for the share case.
   const axisLabel = axisTickLabel(ticks, scale.percent, cfg.numberFormat);
   const tickGap =
-    ticks.length > 1
-      ? Math.min(...ticks.slice(1).map((t, i) => Math.abs(scale.toY(t) - scale.toY(ticks[i]))))
-      : frame.h;
+    ticks.length > 1 ? minOf(ticks.slice(1).map((t, i) => Math.abs(scale.toY(t) - scale.toY(ticks[i])))) : frame.h;
   const texts = ticks.map((t) => axisLabel(t));
   const tickScale = Math.min(1, tickGap / (fs * 1.4 + extraLinesHeight(maxLineCount(texts), fs * 0.9)));
   return { marks, ticks, texts, tickScale };
@@ -1077,7 +1246,7 @@ export function tickWidthFit(
     return ink <= boxW + CLIP_SLACK ? 1 : boxW / ink;
   });
   const keep = fits.map((f) => f >= floor);
-  return { scale: Math.min(1, ...fits.filter((_, i) => keep[i])), keep };
+  return { scale: Math.min(1, minOf(fits.filter((_, i) => keep[i]))), keep };
 }
 
 /**
@@ -1102,7 +1271,7 @@ function valueAxisGutter(
   if (drawnFs < MIN_LABEL_FS) return VALUE_AXIS_W;
   // The box's margin: the label box is `frame.x - 4` wide, `- 6` beside the dashes.
   const pad = marks ? 6 : 4;
-  const ink = Math.max(0, ...texts.map((t) => textWidth(t, drawnFs)));
+  const ink = Math.max(0, maxOf(texts.map((t) => textWidth(t, drawnFs))));
   return stripWidth(VALUE_AXIS_W, VALUE_AXIS_W - pad, ink, pad, cfg.width * STRIP_CAP);
 }
 
@@ -1129,11 +1298,11 @@ export function computeFrame(
 ): { frame: Frame; res: FrameReservations } {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
-  const totalsH = totalsBandHeight(decor, style);
+  const totalsH = totalsBandHeight(cfg, decor, style);
   const categoryAxisH = categoryStripHeight(cfg, decor, style);
   let valueAxisW = decor.valueAxis ? VALUE_AXIS_W : 2;
   const seriesLabelsW = decor.seriesLabels
-    ? Math.min(cfg.width * 0.3, Math.max(0, ...seriesNames.map((s) => textWidth(s, fs))) + 14)
+    ? Math.min(cfg.width * 0.3, Math.max(0, maxOf(seriesNames.map((s) => textWidth(s, fs)))) + 14)
     : 2;
   // Extra headroom when a difference arrow is drawn past the last column.
   const diffW = decor.difference ? 26 : 0;
@@ -1181,7 +1350,7 @@ export function horizontalLegendFits(cfg: ChartConfig, style: ChartStyle, decor:
   const labels = decor.seriesLabels ? legendLabelsFor(cfg, decor) : [];
   if (!labels.length) return true;
   const catW = decor.categoryAxis
-    ? Math.min(cfg.width * 0.3, Math.max(0, ...cfg.data.categories.map((c) => textWidth(c, fs))) + 8)
+    ? Math.min(cfg.width * 0.3, Math.max(0, maxOf(cfg.data.categories.map((c) => textWidth(c, fs)))) + 8)
     : 2;
   const rows = legendRowCount(labels, fs, catW, cfg.width - 4);
   const legendH = rows > 0 ? rows * (fs * 1.6) + 4 : fs * 0.6;
@@ -1250,7 +1419,7 @@ export function roomForEnds(cfg: ChartConfig, frame: Frame, ends: readonly EndLa
 export function endLabelFontSize(text: string, bold: boolean, fs: number, barEnd: number, canvasW: number): number {
   const fits = (f: number) => barEnd + 3 + textWidth(text, f, bold) <= canvasW + CLIP_SLACK;
   let f = fs;
-  while (f > MIN_LABEL_FS && !fits(f)) f -= 0.5;
+  while (f > MIN_LABEL_FS && !fits(f)) f = Math.max(MIN_LABEL_FS, f - 0.5);
   return f >= MIN_LABEL_FS && fits(f) ? f : 0;
 }
 
@@ -1292,7 +1461,7 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   const catW = decor.categoryAxis
-    ? Math.min(cfg.width * 0.3, Math.max(0, ...cfg.data.categories.map((c) => textWidth(c, fs))) + 8)
+    ? Math.min(cfg.width * 0.3, Math.max(0, maxOf(cfg.data.categories.map((c) => textWidth(c, fs)))) + 8)
     : 2;
   // Reserve one row per wrapped legend row, not a fixed single row: many/long
   // series names on a narrow chart make legendRow wrap (same walk), and each
@@ -1304,7 +1473,7 @@ export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, deco
   const legendRows = legendLabels.length ? legendRowCount(legendLabels, fs, catW, cfg.width - 4) : 0;
   const legendH = legendRows > 0 ? legendRows * (fs * 1.6) + 4 : fs * 0.6;
   const valueAxisH = horizontalValueAxisHeight(cfg, style, decor);
-  const totalsW = decor.totals ? fs * 4 : fs * 0.8;
+  const totalsW = printsTotals(cfg, decor) ? fs * 4 : fs * 0.8;
   return fitPlot(cfg, {
     x: catW,
     y: titleH + legendH,
@@ -1588,7 +1757,8 @@ export function chromeNodes(
     const catFs = (() => {
       const counts = rooms.map((room) => room >= textWidth("…", 5));
       let f = fs;
-      while (f > 5 && names.some((c, i) => counts[i] && textWidth(c, f) > rooms[i])) f -= 0.5;
+      while (f > MIN_LABEL_FS && names.some((c, i) => counts[i] && textWidth(c, f) > rooms[i]))
+        f = Math.max(MIN_LABEL_FS, f - 0.5);
       return f;
     })();
     names.forEach((name, i) => {

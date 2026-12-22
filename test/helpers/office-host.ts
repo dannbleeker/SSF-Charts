@@ -237,6 +237,12 @@ export const faults = {
    */
   refuseTagWrites: 0,
   /**
+   * Refuse every write of a tag with one of these names, however fresh the handle and however
+   * often it is asked. The first write the draw's tag sync makes is the config; a host that takes
+   * the config and refuses the parts list is reached by naming `POWERCHART_PARTS` here.
+   */
+  refuseTagNames: [] as string[],
+  /**
    * Refuse a tag write on a proxy a `load()` has RESOLVED, and only then.
    *
    * `strictTags` models an AGE rule — refuse anything older than one sync — and
@@ -355,6 +361,13 @@ export const faults = {
   hollowReads: 0,
   /** Answer HONESTLY for this many `items/id` reads, then short forever. */
   hollowReadsAfter: null as number | null,
+  /**
+   * `hollowReadsAfter`'s SHORT sibling: honest for the first N id listings, then every one hides its last `readsMissingBy` shapes
+   * (it names the rest). A host that goes partly blind after answering fully: the listing names some of what was asked and is not the
+   * whole slide.
+   */
+  readsMissingAfter: null as number | null,
+  readsMissingBy: 3,
   /**
    * Leave this many shapes OUT of every `items/id` read, rather than all of them.
    *
@@ -536,23 +549,31 @@ export const faults = {
    */
   faultShapeCollectionLoad: false,
   /**
-   * A shape's `id`/`left`/`top` are unreadable until a `load()` on it has been
-   * ANSWERED by a sync — which is simply how Office.js works, and how this fake
-   * has never worked.
+   * A shape's `id`, `name`, `type`, `left`, `top`, `width` and `height` are
+   * unreadable on a PROXY until a `load()` naming that property has been
+   * ANSWERED by a sync — which is how Office.js works.
    *
-   * Off by default, and only because the fake's shape objects double as the
-   * surface tests assert geometry against: turning it on globally would fail
-   * hundreds of tests on their own reads rather than on the code under test.
-   * Where it IS on, it catches the class of bug that a lenient shape hides
-   * completely — reading a position off a proxy whose load went down with a
-   * failed sync, which is `PropertyNotLoaded` at `Shape.left` on a real host
-   * and a plain number here. That is how a deck-wide rescale came to report a
-   * crash for charts that were, on the slide, correctly redrawn.
+   * ON BY DEFAULT, AND PER PROXY. This used to be off, and where it was on it
+   * tracked the load per SHAPE: once any handle had loaded `id`, every handle
+   * onto that shape could read `left`. Office.js tracks it per PROXY. Every
+   * `getItemOrNullObject(id)`, every item of a collection and every creation
+   * handle is a separate object that knows only what was loaded on it, so
+   * `getItemOrNullObject(id).load("id,name,width,height,type")` followed by a
+   * read of `left` throws `PropertyNotLoaded` on a real host and answered here.
+   * That is how a Ctrl+D copy and its original both failed the ownership proof
+   * and left strays on every update, with every test green.
    *
-   * A test may switch it back off before inspecting the fake's own state: the
-   * gate models a HOST read, not the bookkeeping a test does afterwards.
+   * A handle is gated, the shape behind it is not: `slide.created`, the shapes a
+   * test builds with `makeShape`, and everything the fake does internally read
+   * the shape itself, because that is what the HOST knows. The gate models a HOST
+   * read through a proxy, not the bookkeeping a test does afterwards.
+   *
+   * The names a load asks for are read off its argument: `"id,left"`, a
+   * collection's `"items/id,items/left"`, and no argument or `"*"` for all of
+   * them. A property written onto a handle is not made readable by writing it,
+   * as on the host.
    */
-  strictShapeReads: false,
+  strictShapeReads: true,
   /** The host refusing `Shape.group` — see the accessor. One-shot via `refuseGroupReadTimes`. */
   refuseGroupRead: false,
   /** Refuse the group read N times, then allow it — the case where a retry can pay. */
@@ -691,6 +712,19 @@ export const faults = {
    */
   stallNextDrawBatch: false,
   /**
+   * THE HOST THAT CRASHES IN A DRAW AND FORGETS WHAT IT ACKNOWLEDGED (real PowerPoint for the web, 2026-12-22, twice in two tries:
+   * "Sorry, we ran into a problem"). The syncs before the next draw batch answer as usual, deletes included; the draw batch never
+   * answers, its shapes never land, and every delete acknowledged since the fault was armed is undone: the slide shows the state
+   * from before them, with the ORIGINAL ids. Arm it before the action starts (the first sync after arming is the baseline).
+   *
+   * - `"stale"`: later syncs answer, from the restored slide. The re-read after the failure sees the old chart whole.
+   * - `"kept"`: the control: the draw never answers but the acknowledged deletes stand (a silence that cost nothing already acknowledged).
+   * - `"silent"`: no later sync answers either (the page is dead): the re-read after the failure cannot answer.
+   *
+   * Pair it with a short `_setBatchTimeoutForTest`, as for every stall, so the draw gives up and the test does not wait 45 s.
+   */
+  hostCrashesInDraw: false as false | "stale" | "silent" | "kept",
+  /**
    * Tag loads the host takes and never answers — the next N `load()`s on a tag
    * proxy leave it unreadable after their sync.
    *
@@ -703,6 +737,11 @@ export const faults = {
    * rest of a scan carry on.
    */
   unansweredTagLoads: 0,
+  /**
+   * The host takes `shape.fill.load("type")` and never answers it, so `fill.type` throws PropertyNotLoaded: what a
+   * caller that asks the shape whether it is a picture has to fall back from.
+   */
+  unansweredFillLoads: false,
   /**
    * The first N slide-tag reads answer "no such tag", and later ones tell the truth.
    *
@@ -766,6 +805,57 @@ export const faults = {
    */
   selectionWedgesHost: false,
   /**
+   * `setSelectedSlides` never answers, and NOTHING ELSE is wedged.
+   *
+   * office-js#7111 ("`setSelectedSlides()` leaves `context.sync()` pending"),
+   * and what the live host did on 2026-12-15: in eight attempts out of eight the
+   * run's first move to another slide neither resolved nor rejected, while the
+   * same host went on answering draws, scans and selection READS. Narrower than
+   * `selectionWedgesHost`, which silences every selection call after a
+   * `setSelectedShapes`, and narrower than `wedgeAfterSyncs`, which silences
+   * everything: only the sync carrying the slide move hangs.
+   */
+  slideSelectNeverAnswers: false,
+  /**
+   * A call issued within N ms after a selection change never answers.
+   *
+   * MEASURED on PowerPoint for the web, 2026-12-22 (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers"):
+   * `setSelectedSlides([id])` and its sync answer in 0.3-0.6 s, and the NEXT call, whoever makes it, then does not answer when it
+   * comes within about a second (6 of 7 tries; 750 ms was fine 14 of 14). `setSelectedShapes` does it, and so does selecting the
+   * slide that is ALREADY selected.
+   *
+   * Counted from when the sync that carried the move was taken, and it hangs the SYNC of any call made inside the window, the
+   * next move's included, and not the closing auto-sync (not charged here either, and a run that moved the view ends with one at
+   * once on the real host). It never settles, which is the failure shape: only a deadline can see it. Narrower than
+   * `selectionWedgesHost` (sticky, after one `setSelectedShapes`) and than `slideSelectNeverAnswers` (the move's own sync): the
+   * move answers, and a call that comes too soon after it does not. Off (null) by default. A test sets it a little below the
+   * view-settle wait it also sets, so a call that waits the full remainder is never inside it.
+   */
+  hangWithinMsOfSelectionChange: null as null | number,
+  /** A programmatic selection change raises the selection-changed event, as the host does for our own move. Off by default. */
+  moveRaisesSelectionEvent: false,
+  /**
+   * `presentation.getSelectedSlides()` answers like the real one: a collection that `load("items/id")` fills.
+   *
+   * It does not by default, and that is a gap worth knowing about rather than a feature: the fake's collection has only
+   * `getItemAt`, so `withSlideDeselected` (which loads it first) throws on the very first line of its setup, falls back to the
+   * live canvas, and no suite that goes through it has ever moved the view. Off by default because switching it on makes every
+   * Update, Explode and Same Scale park and restore, which adds syncs to tests that pin sync numbers. A test of the view moving
+   * turns it on for itself.
+   */
+  selectedSlidesLoadable: false,
+  /**
+   * `Slide.exportAsBase64` never answers: the sync carrying it neither resolves
+   * nor rejects.
+   *
+   * office-js#7015 is exactly that for `exportAsBase64Presentation` once the
+   * export passes about 4MB, whatever the content or slide count. Whether a
+   * single-slide export does the same is not known; this is what
+   * `slideSize`'s second rung must survive if it does, because it exports the
+   * deck's FIRST slide on the session's first Insert.
+   */
+  slideExportNeverAnswers: false,
+  /**
    * `Slide.getImageAsBase64` answers with the same bytes whatever is on the
    * slide — a host that hands back a blank render, or a cached one.
    *
@@ -796,6 +886,8 @@ export const faults = {
    * is the pattern this project keeps finding. The scenario has to notice.
    */
   refuseSlideDelete: false,
+  /** `Shape.delete()` is taken and does nothing: a sweep of a half-drawn chart finds every shape still there. */
+  refuseShapeDelete: false,
   /**
    * The deck has TWO slide masters, and its slides belong to the second.
    *
@@ -916,6 +1008,13 @@ export const faults = {
    * something to recover from.
    */
   newSlideRefusedForFirst: 0,
+  /**
+   * Slide ids the deck's slide LIST (`slides.load("items/id")`, then `items`) leaves out while `slides.getCount()` still counts
+   * them: a list that came back short. Off by default (empty).
+   */
+  slideListOmits: [] as string[],
+  /** `slides.getCount()` is queued but its value never arrives (the host did not answer the count). */
+  slideCountUnanswered: false,
   /**
    * How this host refuses a PowerPointApi 1.8 shape binding, if it does.
    *
@@ -1109,6 +1208,8 @@ const pendingExports: { result: { value: string }; build: () => Promise<string> 
  * it; the slide method writes it; the presentation getter reads it.
  */
 const selectionRef: FakeShape[] = [];
+/** What `getSelectedShapes().load(...)` has loaded onto the selected shapes. */
+const selectionLoads = makeItemLoads();
 
 /**
  * Set once a programmatic select has wedged the host — see
@@ -1118,6 +1219,128 @@ const selectionRef: FakeShape[] = [];
 let selectionWedged = false;
 /** A selection call joined the sync now being built, and it will never land. */
 let wedgeThisSync = false;
+/** When the last sync that carried a selection change was taken; 0 before any. See `faults.hangWithinMsOfSelectionChange`. */
+let lastSelectionChangeAt = 0;
+/** A selection change was queued and its sync has not been taken yet. */
+let selectionChangeQueued = false;
+/**
+ * Set when a batch touched a shape that will not be re-addressed by id — see
+ * `makeDatePlaceholder`. The sync carrying it rejects, whole, as the web
+ * host's does.
+ */
+let reAddressedARefuser = false;
+/** True while a collection load is populating its items, which the host does answer for a refuser. */
+let loadingCollection = false;
+/**
+ * The item properties the collection load now populating its items asked for,
+ * or `undefined` for all of them. Read by `shape.load` while `loadingCollection`
+ * is true, so a collection's load reaches each item as the projection it named
+ * and not as a bare `load()`.
+ */
+let collectionProjection: string[] | undefined;
+
+/**
+ * What a load made readable on ONE proxy — Office.js's rule, which is per proxy.
+ *
+ * Every `getItemOrNullObject(id)`, every item of a collection and every creation
+ * handle is its own object that knows only what was loaded on it. `all` is a
+ * load with no property list (or `*`), which populates every scalar property.
+ */
+interface LoadRecord {
+  all: boolean;
+  props: Set<string>;
+}
+
+const newRecord = (): LoadRecord => ({ all: false, props: new Set() });
+
+/** The shape properties a proxy refuses to answer for until a load has named them. */
+const GATED_READS: ReadonlySet<string> = new Set(["id", "name", "type", "left", "top", "width", "height"]);
+
+/**
+ * The property names a shape `load()` argument asks for: `undefined` for all of
+ * them (no argument, an empty one, or `*`). A nested path (`textFrame/...`) names
+ * no scalar property of the shape and is dropped.
+ */
+function loadedNames(props?: string | string[]): string[] | undefined {
+  const text = Array.isArray(props) ? props.join(",") : props;
+  if (text === undefined) return undefined;
+  const names = text
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+  if (!names.length || names.includes("*")) return undefined;
+  return names.filter((n) => !n.includes("/"));
+}
+
+/** What a collection's `load("items/id,items/left")` asks of each item; `undefined` for all of them. */
+function itemProjection(props?: string): string[] | undefined {
+  if (props === undefined || props.trim() === "" || props.trim() === "items" || props.trim() === "*") return undefined;
+  const named = props
+    .split(",")
+    .map((n) => n.trim())
+    .filter((n) => n.startsWith("items/") && !n.slice(6).includes("/"))
+    .map((n) => n.slice(6));
+  return named.includes("*") ? undefined : named;
+}
+
+/** A load's answer landing on a proxy's record. */
+function landOn(rec: LoadRecord, names: string[] | undefined): void {
+  if (!names) rec.all = true;
+  else for (const n of names) rec.props.add(n);
+}
+
+/** The error Office.js raises for a property read before its load was answered. */
+function propertyNotLoaded(prop: string): Error {
+  return new Error(
+    `The property '${prop}' is not available. Before reading the property's value, call the load ` +
+      'method on the containing object and call "context.sync()" on the associated request context. ' +
+      `| code=PropertyNotLoaded | errorLocation=Shape.${prop}`,
+  );
+}
+
+/**
+ * The shape behind a handle: what the host itself knows, which no load is needed
+ * to read. A test seeding a slide through `shapes.addGeometricShape` and then
+ * wanting the new shape's id is the host's own side of the conversation, and
+ * reads it from here (`hostShape`); production never may.
+ */
+const RAW = Symbol("the shape behind a handle");
+export function rawShape<T>(handle: T): T {
+  return ((handle as { [RAW]?: T } | undefined)?.[RAW] ?? handle) as T;
+}
+
+/**
+ * The loads a shape collection has had applied to its items, per item — the
+ * collection's `items` array is one set of proxies, so a load of it and a read
+ * of it meet on the same records. A new proxy is minted per read for its AGE
+ * (see `freshHandle`), but what it has had loaded is the collection's.
+ */
+function makeItemLoads() {
+  // Keyed by `object` rather than `FakeShape`: a shape's own `group` getter uses
+  // this, and naming the shape's type inside its definition is a cycle.
+  const records = new Map<object, LoadRecord>();
+  const record = (s: object): LoadRecord => {
+    let r = records.get(s);
+    if (!r) records.set(s, (r = newRecord()));
+    return r;
+  };
+  return {
+    record,
+    /** `collection.load(p)`: each item is loaded as `p` projects, on the sync that carries it. */
+    load(p: string | undefined, shapes: Iterable<object>) {
+      const names = itemProjection(p);
+      if (names && !names.length) return;
+      loadingCollection = true;
+      collectionProjection = names;
+      try {
+        for (const s of shapes) freshHandle(s as FakeShape, undefined, record(s)).load();
+      } finally {
+        loadingCollection = false;
+        collectionProjection = undefined;
+      }
+    },
+  };
+}
 /** A by-id shape lookup joined the sync now being built — see faults.refuseShapeById. */
 let refuseThisSync = false;
 
@@ -1160,6 +1383,26 @@ const pendingTagLoads: (() => void)[] = [];
 const pendingShapeLoads: (() => void)[] = [];
 
 /**
+ * Deletions and slide adds awaiting their sync.
+ *
+ * Office.js QUEUES `Shape.delete()`, `Slide.delete()` and `slides.add()` and the host
+ * runs them when the sync that carries them commits; a sync the host refuses rolls the
+ * whole batch back, so nothing in it happened. This fake used to apply them the moment
+ * they were called, so a refused sync that carried a delete left the chart gone while
+ * the code saw only an error, and a test of that path asserted a loss no host produces.
+ * Flushed by a successful sync, dropped by a refused one, like `pendingTagLoads`.
+ */
+const pendingEffects: (() => void)[] = [];
+
+/**
+ * The key of every tag load that ASKED FOR THE VALUE (a bare `load()` asks for everything), in order. A load of
+ * only `key` or `isNullObject` is not in it: a test that wants to show a read never transfers a tag's text
+ * empties this first and asserts on what is left. Counted, not enforced, so tests that read a value they loaded
+ * implicitly are unaffected.
+ */
+export const tagValueLoads: string[] = [];
+
+/**
  * A tag proxy that answers like Office.js does: resolving one gives you an
  * object whose properties are NOT readable until `load()` AND a sync.
  *
@@ -1176,6 +1419,7 @@ const pendingShapeLoads: (() => void)[] = [];
  */
 function makeTagProxy(store: Map<string, string>, key: string, onUntrack?: () => void) {
   let readable = false;
+  const asksForValue = (spec?: string) => spec === undefined || /(^|[,\s/])value($|[,\s])/.test(spec);
   const need = (prop: string) => {
     if (!readable) {
       throw new Error(
@@ -1186,7 +1430,8 @@ function makeTagProxy(store: Map<string, string>, key: string, onUntrack?: () =>
     }
   };
   return {
-    load(_p?: string) {
+    load(spec?: string) {
+      if (asksForValue(spec)) tagValueLoads.push(key);
       // Taken and never answered — see `faults.unansweredTagLoads`. The load
       // is still queued, so the sync carries it; nothing comes back.
       if (faults.unansweredTagLoads > 0) {
@@ -1252,40 +1497,31 @@ export function makeShape(
   let ownId = `shape-${++idSeq}`;
   let ownLeft = box.left;
   let ownTop = box.top;
-  /** Whether an answered `load()` has made this shape's properties readable. */
-  let loadedProps = false;
   /**
    * Whether THIS handle — the one `addGeometricShape` returned — has been
    * resolved by a load of its own.
    *
-   * Split from `loadedProps` on 2026-08-15, and the host is what split it.
    * `refuseTagWritesOnResolvedProxy` models "this host refuses a handle Office
-   * has rewritten into `shapes.getItem(id)`", which is a fact about a HANDLE;
-   * it was reading `loadedProps`, which is a fact about the SHAPE. So a
+   * has rewritten into `shapes.getItem(id)`", which is a fact about a HANDLE. A
    * collection re-read — `shapes.load("items/id")`, which hands back fresh
-   * handles onto the same shapes — marked the creation handle resolved too, and
-   * the drawing context's tag write was refused however carefully its own load
-   * was held back.
+   * handles onto the same shapes — must not mark the creation handle resolved,
+   * and the question went to the host rather than being argued:
+   * `collection-read-poisons-the-creation-handle` answers **`yes`** — the
+   * creation handle still takes a tag after the re-read.
    *
-   * That mattered because it refused a real fix. The question went to the host
-   * rather than being argued: `collection-read-poisons-the-creation-handle`
-   * answers **`yes`** — three passes, stable, every one taken while the host was
-   * refusing collection reads. The creation handle still takes a tag after the
-   * re-read. The fake was modelling handle state as shape state, exactly as
-   * `freshHandle` already suspected by giving each handle its own `syncCreated`.
-   *
-   * Data readability stays SHARED, because that is genuinely shape state: once
-   * any handle has loaded `id`, the value is on the object.
+   * READABILITY IS A FACT ABOUT A HANDLE TOO, since 2026-12-19: what a load made
+   * readable lives on the proxy it went through (`LoadRecord`, gated in
+   * `handleFor`), not on the shape. It used to be shared — once any handle had
+   * loaded `id`, every handle onto the shape could read `left` — and that is the
+   * one thing Office.js does not do.
    */
   let handleResolved = false;
-  const needLoaded = (prop: string) => {
-    if (!faults.strictShapeReads || loadedProps) return;
-    throw new Error(
-      `The property '${prop}' is not available. Before reading the property's value, call the load ` +
-        'method on the containing object and call "context.sync()" on the associated request context. ' +
-        `| code=PropertyNotLoaded | errorLocation=Shape.${prop}`,
-    );
-  };
+  /** Whether `fill.load("type")` has had its sync; see `fill.type` below. */
+  let fillTypeReadable = false;
+  /** What `group.shapes.load(...)` has loaded onto this group's members, and the one collection object. */
+  const memberLoads = makeItemLoads();
+  let memberCollection:
+    { getCount: () => { value: number }; readonly items: object[]; load(p?: string): void } | undefined;
   const shape = {
     type,
     geo,
@@ -1307,6 +1543,8 @@ export function makeShape(
       this._rotation = v;
     },
     deleted: false,
+    /** See `makeDatePlaceholder`. */
+    refusesReAddressing: false,
     // The sync count at proxy creation — used to model the web host's
     // getItem(id) rewrite: a shape proxy is valid within the sync that queued
     // it plus the immediately following commit sync, and stale beyond that.
@@ -1315,6 +1553,10 @@ export function makeShape(
     // A created shape's id exists only on the host: the renderer must load()
     // it back before it can write one down (see the parts tag).
     load(props?: string) {
+      if (shape.refusesReAddressing && !loadingCollection) {
+        reAddressedARefuser = true;
+        return;
+      }
       // The host refusing to say WHERE a chart landed — `groupAndTagAll`'s
       // last-ditch "reading back where the charts landed", and only that,
       // which is why the fault is keyed on the property set it asks for.
@@ -1357,23 +1599,28 @@ export function makeShape(
       // it, and a sync that rejects carries nothing — same contract as
       // `pendingTagLoads`, and the reason `faults.strictShapeReads` can tell
       // "loaded" from "asked for".
+      //
+      // WHAT IT MADE READABLE goes onto the proxy it came through (`__land`,
+      // which only a handle has), and onto no other: see `LoadRecord`. A
+      // collection's load names its own properties (`collectionProjection`).
+      const names = loadingCollection ? collectionProjection : loadedNames(props);
+      const via = this as unknown as
+        { viaFreshHandle?: boolean; __land?: (n: string[] | undefined) => void } | undefined;
       pendingShapeLoads.push(() => {
-        loadedProps = true;
+        via?.__land?.(names);
         // Through the shape's OWN handle, so this one is resolved. A load
         // arriving through a fresh collection handle takes `loadDataOnly`
         // instead and leaves this alone — see `handleResolved`.
-        if (!(this as unknown as { viaFreshHandle?: boolean } | undefined)?.viaFreshHandle) handleResolved = true;
+        if (!via?.viaFreshHandle) handleResolved = true;
       });
     },
     get id() {
-      needLoaded("id");
       return ownId;
     },
     set id(v: string) {
       ownId = v;
     },
     get left() {
-      needLoaded("left");
       return ownLeft;
     },
     set left(v: number) {
@@ -1382,7 +1629,6 @@ export function makeShape(
       ownLeft = v;
     },
     get top() {
-      needLoaded("top");
       return ownTop;
     },
     set top(v: number) {
@@ -1441,16 +1687,23 @@ export function makeShape(
               "statement=var shape = shapes.getItem(...) /* originally addTextBox(...) */",
           );
         }
+        if (faults.refuseTagNames.includes(k)) throw new Error("InvalidParam passed to GetItem(id) | code=5010");
         if (faults.refuseTagWrites > 0) {
           faults.refuseTagWrites--;
           throw new Error("InvalidParam passed to GetItem(id) | code=5010");
         }
+        if (shape.refusesReAddressing) {
+          reAddressedARefuser = true;
+          return;
+        }
         tagStore.set(k, v);
       },
-      getItemOrNullObject: (k: string) =>
-        makeTagProxy(tagStore, k, () => {
+      getItemOrNullObject: (k: string) => {
+        if (shape.refusesReAddressing) reAddressedARefuser = true;
+        return makeTagProxy(tagStore, k, () => {
           untracked.tags++;
-        }),
+        });
+      },
     },
     // Set by fill.setImage — the bare base64 the host received. Records what the
     // renderer actually handed over, so a test can prove the data:/image-prefix
@@ -1459,6 +1712,7 @@ export function makeShape(
     fill: {
       setSolidColor(c: string) {
         shape.fillColor = c;
+        shape.fillType = "Solid";
       },
       setImage(b64: string) {
         // Model the real API's one visible side effect: "This changes the fill
@@ -1473,10 +1727,32 @@ export function makeShape(
       },
       clear() {
         shape.fillCleared = true;
+        shape.fillType = "NoFill";
+      },
+      /**
+       * `Shape.fill.type`, the way Office.js answers it: not readable until `fill.load("type")` has had its sync.
+       * A shape that never took a fill reads "Solid" (a text box, "NoFill"); `setImage` makes it "PictureAndTexture", `clear` "NoFill".
+       */
+      load(_p?: string) {
+        if (faults.unansweredFillLoads) return;
+        pendingShapeLoads.push(() => {
+          fillTypeReadable = true;
+        });
+      },
+      get type(): string {
+        if (!fillTypeReadable) throw propertyNotLoaded("fill.type");
+        // A text box takes no fill unless it is given one, as on the host; every other shape reads the theme's solid fill.
+        return shape.fillType ?? (type === "text" ? "NoFill" : "Solid");
       },
     },
     fillType: undefined as string | undefined,
     lineFormat: {} as Record<string, unknown>,
+    /** `Shape.placeholderFormat` (PowerPointApi 1.8): only `makePlaceholder` sets what it answers. */
+    placeholderFormat: {
+      type: undefined as string | undefined,
+      containedType: null as string | null,
+      load(_props?: string) {},
+    },
     textFrame: {
       // `textRange.text` is a WRITE-THROUGH to the shape's own string, not a
       // property that happens to sit on a bag. `addTextBox` takes the string as
@@ -1487,6 +1763,18 @@ export function makeShape(
       textRange: {
         font: {} as Record<string, unknown>,
         paragraphFormat: {} as Record<string, unknown>,
+        load(_props?: string) {},
+        /** `TextRange.length` (PowerPointApi 1.4): the character count of the whole text. */
+        get length(): number {
+          return (shape.text ?? "").length;
+        },
+        /**
+         * `TextRange.getSubstring(start, length)` (PowerPointApi 1.4): a range over `count` characters from
+         * `start`; a host sends only that part when its `text` is loaded.
+         */
+        getSubstring(start: number, count: number) {
+          return { text: (shape.text ?? "").substr(start, count), load(_props?: string) {} };
+        },
         get text(): string | undefined {
           return shape.text;
         },
@@ -1495,7 +1783,13 @@ export function makeShape(
         },
       },
     } as Record<string, unknown> & {
-      textRange: { font: Record<string, unknown>; paragraphFormat: Record<string, unknown>; text?: string };
+      textRange: {
+        font: Record<string, unknown>;
+        paragraphFormat: Record<string, unknown>;
+        text?: string;
+        length: number;
+        getSubstring(start: number, count: number): { text: string; load(props?: string): void };
+      };
     },
     grouped: undefined as unknown[] | undefined,
     // PowerPointApi 1.8's `Shape.group` — present only on an actual group, and
@@ -1523,24 +1817,68 @@ export function makeShape(
         );
       }
       if (!shape.grouped) throw new Error("shape is not a group");
-      const live = (): { name?: string; deleted: boolean }[] =>
-        (shape.grouped as { name?: string; deleted: boolean }[]).filter((c) => !c.deleted);
+      const live = (): { deleted: boolean }[] =>
+        (shape.grouped as { deleted: boolean }[]).map((c) => rawShape(c)).filter((c) => !c.deleted);
+      // ONE object per group, as Office.js has: a read of `group.shapes` after a
+      // load of it must meet the loads it was given.
       return {
-        shapes: {
+        shapes: (memberCollection ??= {
           getCount: () => ({ value: live().length }),
           get items() {
-            return live().map((member) => memberView(member));
+            return live().map((member) =>
+              memberView(freshHandle(member as never, undefined, memberLoads.record(member))),
+            );
           },
-          load() {},
-        },
+          load(p?: string) {
+            memberLoads.load(p, live());
+          },
+        }),
       };
     },
+    /**
+     * The slide's `created` this shape was pushed onto, which is its z-order: PowerPoint adds a new
+     * shape on top, so creation order IS the stack, bottom first, and `slide.shapes.items` lists it so.
+     */
+    owner: undefined as { deleted: boolean }[] | undefined,
+    /**
+     * `Shape.setZOrder` (PowerPointApi 1.8). Queued and landed by the sync that carries it, like
+     * `delete()`. Strict: an unsupported host or an unknown position throws, as the real call does.
+     */
+    setZOrder(position: string) {
+      const requirements = (
+        globalThis as { Office?: { context?: { requirements?: { isSetSupported(s: string, v: string): boolean } } } }
+      ).Office?.context?.requirements;
+      if (!requirements?.isSetSupported("PowerPointApi", "1.8")) throw new Error("setZOrder needs PowerPointApi 1.8");
+      if (!["BringForward", "BringToFront", "SendBackward", "SendToBack"].includes(position))
+        throw new Error(`setZOrder: unknown position ${position}`);
+      pendingEffects.push(() => {
+        const stack = shape.owner;
+        if (!stack) return;
+        const at = stack.indexOf(shape);
+        if (at < 0) return;
+        stack.splice(at, 1);
+        const step = (from: number, dir: 1 | -1): number => {
+          let k = from;
+          do k += dir;
+          while (k >= 0 && k < stack.length && stack[k].deleted);
+          return k;
+        };
+        if (position === "BringToFront") stack.push(shape);
+        else if (position === "SendToBack") stack.unshift(shape);
+        else if (position === "BringForward") stack.splice(Math.min(step(at - 1, 1) + 1, stack.length), 0, shape);
+        else stack.splice(Math.max(step(at, -1), 0), 0, shape);
+      });
+    },
     delete() {
-      shape.deleted = true;
-      // Deleting a group deletes what it contains — otherwise an in-place update
-      // leaves every child on the slide and the fake shows orphans the host
-      // would never have.
-      for (const child of (shape.grouped ?? []) as { deleted: boolean }[]) child.deleted = true;
+      if (faults.refuseShapeDelete) return;
+      // Queued, and applied by the sync that carries it: see `pendingEffects`.
+      pendingEffects.push(() => {
+        shape.deleted = true;
+        // Deleting a group deletes what it contains — otherwise an in-place update
+        // leaves every child on the slide and the fake shows orphans the host
+        // would never have.
+        for (const child of (shape.grouped ?? []) as { deleted: boolean }[]) child.deleted = true;
+      });
     },
     untrack() {
       untracked.shapes++;
@@ -1621,10 +1959,41 @@ let findShape: ((id: string) => FakeShape | undefined) | null = null;
  * tell "re-fetched the collection and used the new handle" apart from
  * "re-fetched the collection and went on using the old one".
  */
-function freshHandle(shape: FakeShape, override?: { id: string }): FakeShape {
+function freshHandle(shape: FakeShape, override?: { id: string }, rec: LoadRecord = newRecord()): FakeShape {
+  return handleFor(shape, rec, override);
+}
+
+/**
+ * The handle `addGeometricShape` and its kin return: the shape's OWN proxy, as
+ * opposed to a fresh one onto it. It keeps the shape's age and its tag-writer
+ * (`refuseTagWritesOnResolvedProxy` is about exactly this handle), and it starts
+ * with nothing loaded — a created shape's `left` is not readable until a load
+ * of it has been answered, whatever it was created with.
+ */
+function creationHandle(shape: FakeShape): FakeShape {
+  return handleFor(shape, newRecord(), undefined, true);
+}
+
+function handleFor(shape: FakeShape, rec: LoadRecord, override?: { id: string }, creation = false): FakeShape {
   let own = trips.syncs;
   return new Proxy(shape, {
     get(target, prop, recv) {
+      if (prop === RAW) return target;
+      // What this proxy's loads have made readable, and where a load answered
+      // by a sync lands — see `LoadRecord`. The HOST reads through here and the
+      // shape behind it is never gated, so the fake's own bookkeeping and a
+      // test's assertions (which read `slide.created`) are not asked to load.
+      if (prop === "__rec") return rec;
+      if (prop === "__land") return (names: string[] | undefined) => landOn(rec, names);
+      if (
+        typeof prop === "string" &&
+        faults.strictShapeReads &&
+        GATED_READS.has(prop) &&
+        !rec.all &&
+        !rec.props.has(prop)
+      )
+        throw propertyNotLoaded(prop);
+      if (creation) return Reflect.get(target, prop, target);
       if (prop === "syncCreated") return own;
       // An id the caller supplies instead of the shape's own — for a host that
       // lists a slide under ids that have not settled yet. See
@@ -1662,9 +2031,14 @@ function freshHandle(shape: FakeShape, override?: { id: string }): FakeShape {
             // drawing context's write, which `settleAndTagChart` then repairs.
             // A host on which the second chance also fails is the one the
             // 2026-08-06 round found, and it was unreachable from here.
+            if (faults.refuseTagNames.includes(k)) throw new Error("InvalidParam passed to GetItem(id) | code=5010");
             if (faults.refuseTagWrites > 0) {
               faults.refuseTagWrites--;
               throw new Error("InvalidParam passed to GetItem(id) | code=5010");
+            }
+            if (target.refusesReAddressing) {
+              reAddressedARefuser = true;
+              return;
             }
             target.tagStore.set(k, v);
           },
@@ -1674,7 +2048,7 @@ function freshHandle(shape: FakeShape, override?: { id: string }): FakeShape {
       return Reflect.get(target, prop, prop === "syncCreated" ? recv : target);
     },
     set(target, prop, value) {
-      if (prop === "syncCreated") {
+      if (prop === "syncCreated" && !creation) {
         own = value as number;
         return true;
       }
@@ -1737,7 +2111,7 @@ function nullObjectProxy<T extends object>(found: T | undefined, kind: "slide" |
   // the fault is addressed by id and must not depend on the fault it models.
   const ownId = (() => {
     try {
-      return (found as { id?: string } | undefined)?.id;
+      return (rawShape(found) as { id?: string } | undefined)?.id;
     } catch {
       return undefined;
     }
@@ -1767,8 +2141,13 @@ function nullObjectProxy<T extends object>(found: T | undefined, kind: "slide" |
           // just thrown, so the update sailed on and the recovery for it could
           // not be tested at all. `discard()` clears this queue on exactly the
           // paths where the host would have answered nothing.
+          // What the load asked for lands on the proxy it resolved to, and on no
+          // other: see `LoadRecord`. A slide has no record and needs none.
+          const rec = (found as { __rec?: LoadRecord } | undefined)?.__rec;
+          const names = loadedNames(p);
           pendingShapeLoads.push(() => {
             loaded = true;
+            if (rec) landOn(rec, names);
           });
         };
       if (prop === "isNullObject") {
@@ -1788,10 +2167,53 @@ function nullObjectProxy<T extends object>(found: T | undefined, kind: "slide" |
   });
 }
 
+/**
+ * A header/footer DATE placeholder, as PowerPoint for the web has it
+ * (office-js#6237, open, its owner gone).
+ *
+ * `slide.shapes.load()` lists it like any shape, with `type` "Placeholder".
+ * What fails is addressing it again: Office.js turns an item of a loaded
+ * collection into `shapes.getItem(id)` in the next batch, and the host will not
+ * resolve this one, so ANY later read or write on it (a tag, a load) rejects
+ * the whole sync with `InvalidParam passed to GetItem(id)`. Title and subtitle
+ * placeholders read fine in this repo's archive; only the date one is reported.
+ * The web cannot add one, so a deck gets it from desktop's Header & Footer,
+ * whose "Apply to All" puts it on every slide.
+ */
+export function makeDatePlaceholder() {
+  const ph = makeShape("Placeholder", undefined, { left: 36, top: 500, width: 216, height: 29 });
+  ph.refusesReAddressing = true;
+  ph.name = "Date Placeholder 3";
+  return ph;
+}
+
+/**
+ * A layout placeholder as the host lists it: `type` "Placeholder", a `placeholderFormat.type`
+ * ("Title", "Body", "Content", ...), no contained shape, and the text the user has typed in it
+ * (empty for the prompt that shows on a fresh slide).
+ */
+export function makePlaceholder(
+  kind: string,
+  box: { left: number; top: number; width: number; height: number },
+  text = "",
+  name = `${kind} Placeholder`,
+) {
+  const ph = makeShape("Placeholder", undefined, box);
+  ph.name = name;
+  ph.placeholderFormat.type = kind;
+  ph.text = text;
+  return ph;
+}
+
 export function makeSlide(id: string) {
   // Reassignable: the `id` accessor installed at the end of this function reads
   // and writes it, so the property keeps behaving like the plain field it was.
   const created: FakeShape[] = [];
+  // Whoever pushes a shape (the fake, or a test adding one of its own) puts it on top and on this stack.
+  created.push = (...shapes: FakeShape[]) => {
+    for (const s of shapes) s.owner = created;
+    return Array.prototype.push.apply(created, shapes);
+  };
   // Shapes queued since the last successful sync. On success the pending list
   // is cleared (they're committed). On a failed sync the fake removes them
   // from `created` — the real host discards queued commands whose sync
@@ -1800,6 +2222,8 @@ export function makeSlide(id: string) {
   // from "all 47 shapes on the slide" (the PR-8 partial-landed threshold).
   const pending: FakeShape[] = [];
   const slideTagStore = new Map<string, string>();
+  /** What this slide's `shapes.load(...)` has loaded onto its items. */
+  const itemLoads = makeItemLoads();
   const slide = {
     // Plain data by default; a throwing getter only when a test arms
     // `slideIdUnreadableBeforeFirstSync`. Defined below with
@@ -1859,7 +2283,7 @@ export function makeSlide(id: string) {
     delete() {
       // Taken and not performed — see faults.refuseSlideDelete.
       if (faults.refuseSlideDelete) return;
-      deckRemove?.(slide);
+      pendingEffects.push(() => deckRemove?.(slide));
     },
     /**
      * PowerPointApi 1.8's single-slide export.
@@ -1870,6 +2294,11 @@ export function makeSlide(id: string) {
      */
     exportAsBase64() {
       const result = { value: "" };
+      trips.slideExports++;
+      if (faults.slideExportNeverAnswers) {
+        wedgeThisSync = true;
+        return result;
+      }
       pendingExports.push({ result, build: exportedDeckBase64 });
       return result;
     },
@@ -1886,6 +2315,7 @@ export function makeSlide(id: string) {
      */
     setSelectedShapes(ids: string[]) {
       noteSelectionCall();
+      selectionChangeQueued = true;
       if (!ids.length) trips.emptyDeselects++;
       // Taken, and poisonous. The select itself still happens below — the web
       // host does perform it — and only what comes AFTER stops answering.
@@ -1901,8 +2331,11 @@ export function makeSlide(id: string) {
         if (!faults.webIgnoresDeselect) selectionRef.length = 0;
         return;
       }
+      // The wrong shape is one the caller did NOT ask for. Taking simply the first live shape
+      // stopped being wrong once an Update restored z-order: the restore reorders the stack, and
+      // the first shape became the very chart the scenario selected, so the fault selected right.
       const found = faults.selectionIgnoresIds
-        ? created.filter((s) => !s.deleted).slice(0, 1)
+        ? created.filter((s) => !s.deleted && !ids.includes(s.id)).slice(0, 1)
         : created.filter((s) => !s.deleted && ids.includes(s.id));
       selectionRef.length = 0;
       selectionRef.push(...found);
@@ -1996,9 +2429,11 @@ export function makeSlide(id: string) {
               ),
             )
           : null;
-        const live = created
-          .filter((s) => !s.deleted && !(grouped && grouped.has(String(s.id))))
-          .map((s) => freshHandle(s));
+        // A listing a caller queued answers with the slide AS IT STOOD WHERE THE LOAD SAT IN THE BATCH (the snapshot
+        // `collectionView` takes), not as it stands once the whole batch has landed.
+        const listed = (listingSnapshot as FakeShape[] | null) ?? created.filter((s) => !s.deleted);
+        const liveShapes = listed.filter((s) => !(grouped && grouped.has(String(s.id))));
+        const live = liveShapes.map((s) => freshHandle(s, undefined, itemLoads.record(s)));
         // The web host has been observed answering a shape-collection read
         // with FAR fewer shapes than it holds: one readback page asked about
         // 19 slides carrying 19 shapes and got 3 back. `faults.hollowReads` models
@@ -2020,6 +2455,10 @@ export function makeSlide(id: string) {
           if (faults.hollowReadsAfter > 0) faults.hollowReadsAfter--;
           else return [];
         }
+        if (faults.readsMissingAfter !== null && lastShapeLoad.startsWith("items/id")) {
+          if (faults.readsMissingAfter > 0) faults.readsMissingAfter--;
+          else return live.slice(0, Math.max(0, live.length - faults.readsMissingBy));
+        }
         if (slideReadsEmptyNow()) return [];
         if (faults.hollowReads > 0 && lastShapeLoad.startsWith("items/id")) {
           faults.hollowReads--;
@@ -2032,7 +2471,10 @@ export function makeSlide(id: string) {
         // Short ONCE, then honest — a slide still settling. See
         // `readsMissingFirst`; checked after `readsMissing` so a test arming
         // both gets the permanent answer, which is the stricter one.
-        if (faults.readsMissingFirst > 0 && lastShapeLoad.startsWith("items/id")) {
+        // Only a listing that HAS shapes to miss is short: the draw's own listing of an empty slide
+        // before its first shape (`draw-debris.ts`) is empty whatever it is told, and must not spend
+        // the one short answer the re-read is scripted to get.
+        if (faults.readsMissingFirst > 0 && live.length > 0 && lastShapeLoad.startsWith("items/id")) {
           const drop = faults.readsMissingFirst;
           faults.readsMissingFirst = 0;
           return live.slice(0, Math.max(0, live.length - drop));
@@ -2047,7 +2489,7 @@ export function makeSlide(id: string) {
         // `unmatchedIdsFirst`.
         if (faults.unmatchedIdReads > 0 && lastShapeLoad.startsWith("items/id")) {
           faults.unmatchedIdReads--;
-          return live.map((sh) => freshHandle(sh, { id: `unsettled-${sh.id}` }));
+          return liveShapes.map((sh) => freshHandle(sh, { id: `unsettled-${sh.id}` }, itemLoads.record(sh)));
         }
         // Any projection that asks for names, not the exact string `items/name`.
         // `slideShapeList` asks for `items/id,items/name` — it needs ids to tell
@@ -2083,7 +2525,15 @@ export function makeSlide(id: string) {
         // three passes, stable: after this read the creating handle still takes
         // a tag. Data readability is shared, because that is shape state; the
         // resolution is not, because that is handle state.
-        if (p?.includes("items/")) for (const s of created) freshHandle(s).load();
+        itemLoads.load(p, created);
+      },
+      /**
+       * The loads of `load(p)` and nothing else: what a windowed slide handle's
+       * collection puts on the items, without `load`'s own bookkeeping of which
+       * projection was asked last (which the hollow-read faults are keyed on).
+       */
+      loadItemsOnly(p?: string) {
+        itemLoads.load(p, created);
       },
       addGeometricShape(geo: string, box: FakeShape["box"]) {
         const s = makeShape("geometric", geo, box);
@@ -2100,23 +2550,23 @@ export function makeSlide(id: string) {
         else if (!faults.refuseShapeAdds) {
           created.push(s);
           pending.push(s);
-          return s;
+          return creationHandle(s);
         }
         {
           pendingHostError = new Error(
             'GeneralException | code=GeneralException | debugInfo={"code":"GeneralException","message":"GeneralException","errorLocation":"ShapeCollection.addGeometricShape"}',
           );
-          return s;
+          return creationHandle(s);
         }
         created.push(s);
         pending.push(s);
-        return s;
+        return creationHandle(s);
       },
       addLine(_kind: string, box: FakeShape["box"]) {
         const s = makeShape("line", undefined, box);
         created.push(s);
         pending.push(s);
-        return s;
+        return creationHandle(s);
       },
       addTextBox(text: string, box: FakeShape["box"]) {
         // office-js#2775: on PowerPoint on the web, adding a text box DELETES
@@ -2140,9 +2590,11 @@ export function makeSlide(id: string) {
         s.text = text;
         created.push(s);
         pending.push(s);
-        return s;
+        return creationHandle(s);
       },
-      addGroup(items: FakeShape[]) {
+      addGroup(handles: FakeShape[]) {
+        // The shapes the handles stand for: the host knows them without a load.
+        const items = handles.map((h) => rawShape(h));
         // A host that refuses to group at all — the call throws where the API
         // exists but the host declines. Consumed per call, so a test can refuse
         // the render's own grouping and still let the fresh-context rescue's
@@ -2159,7 +2611,7 @@ export function makeSlide(id: string) {
         // A member whose PARENT handle has expired, however young the member
         // itself is. Unconditional, like `expiringSlideHandle`: the host named
         // this one in its own error, and the members' ages were not the reason.
-        const orphan = items.find((s) => {
+        const orphan = handles.find((s) => {
           const ok = (s as FakeShape & { parentWindowOk?: () => boolean }).parentWindowOk;
           return typeof ok === "function" && !ok();
         });
@@ -2168,11 +2620,12 @@ export function makeSlide(id: string) {
             'InvalidParam passed to GetItem(id) | code=5010 | debugInfo={"code":"5010","message":"InvalidParam passed to GetItem(id)","errorLocation":"ShapeCollection.getItem"}',
           );
         }
-        if (faults.strictGroup && items.some((s) => trips.syncs > s.syncCreated + 1)) {
+        // The AGE is the handle's, not the shape's: a handle minted by a re-read is fresh.
+        if (faults.strictGroup && handles.some((s) => trips.syncs > s.syncCreated + 1)) {
           const g = makeShape("group", undefined, { left: 0, top: 0, width: 0, height: 0 });
           // Not pushed to `created` — no group lands on the slide, exactly
           // what the web host does for a stale-proxy addGroup call.
-          return g;
+          return creationHandle(g);
         }
         // A real group's frame is the BOUNDING BOX of its children, not the
         // origin the caller drew at. Returning {0,0,0,0} made a group's position
@@ -2191,7 +2644,7 @@ export function makeSlide(id: string) {
         g.grouped = items;
         created.push(g);
         pending.push(g);
-        return g;
+        return creationHandle(g);
       },
       getItemOrNullObject(id: string) {
         // A null-object proxy still accepts load() in real Office.js — queuing a
@@ -2235,18 +2688,38 @@ export function makeSlide(id: string) {
         // signals saying zero is the whole point: one of them telling the truth
         // is the case `slideShapeList` already survives.
         if (slideReadsEmptyNow()) return { value: 0 };
-        const live = created.filter((s) => !s.deleted).length;
         // THE HOST LAGGING ITS OWN COMMIT — see `faults.shapeCountLag`. Round 084
         // reported four slides growing by 23 shapes each while the deck they
         // belonged to ended holding one grouped chart apiece; every count was
         // taken 1.3s after an `addGroup` that had already synced, and answered
         // as though the group were not there. One read of this number is not a
         // measurement, and the fake could not say so until now.
+        let lag = 0;
         if (faults.shapeCountLag > 0) {
           faults.shapeCountLag--;
-          return { value: live + faults.shapeCountLagBy };
+          lag = faults.shapeCountLagBy;
         }
-        return { value: live };
+        // A ClientResult, answered where the call stands in the batch: a delete queued before it has landed when it
+        // is read, one queued after has not (the sweep asks before and after its deletes). Before the sync it holds
+        // the count as of the call, which no real host lets a caller read.
+        // Only the shapes it counted can leave it: one added later in the batch is not in it.
+        // TOP-LEVEL shapes, as the host's count is and as `items` lists them: with `groupHidesChildren` a group's members are not
+        // in either. (The count used to include them while the listing did not, so the two described different slides.)
+        const topLevel = (list: typeof created) => {
+          if (!faults.groupHidesChildren) return list;
+          const members = new Set(
+            created.flatMap((s) =>
+              ((s.grouped ?? []) as { id?: string }[]).map((c) => String(c?.id ?? "")).filter(Boolean),
+            ),
+          );
+          return list.filter((s) => !members.has(String(s.id)));
+        };
+        const counted = created.filter((s) => !s.deleted);
+        const result = { value: topLevel(counted).length + lag };
+        pendingEffects.push(() => {
+          result.value = topLevel(counted.filter((s) => !s.deleted)).length + lag;
+        });
+        return result;
       },
       /**
        * `ShapeCollection.getItemAt(index)` — the API surface the fake was
@@ -2272,10 +2745,59 @@ export function makeSlide(id: string) {
           throw new Error(
             `InvalidArgument | code=InvalidArgument | debugInfo={"code":"InvalidArgument","errorLocation":"ShapeCollection.getItemAt"}`,
           );
-        return live[index];
+        return freshHandle(live[index]);
       },
     },
   };
+  /**
+   * `slide.shapes`, one collection object per ACCESS the way Office.js hands one back (`getItemOrNullObject(id)` is a
+   * new proxy and so is its `shapes`), all over the one set of shapes. A load queued on a view is answered with the
+   * slide as it stood where the load sat among the commands before the sync (the deletes queued before it have landed,
+   * the ones queued after it have not): the host answers loads in command order. The view that was loaded keeps that
+   * answer, and a view loaded behind a delete holds the slide without it.
+   */
+  const collectionView = (raw: typeof slide.shapes) => {
+    let snapshot: FakeShape[] | null = null;
+    const load = (p?: string) => {
+      raw.load(p);
+      if (p === undefined || !p.trim().startsWith("items")) return;
+      snapshot = null;
+      pendingEffects.push(() => {
+        snapshot = created.filter((s) => !s.deleted);
+      });
+    };
+    // A test that replaces a member (`slide.shapes.addGroup = ...`) replaces it on the one collection, whichever view it went through.
+    return new Proxy(raw, {
+      get(target, prop) {
+        if (prop === "load") return load;
+        // The loads of a WINDOWED handle (`windowedHandle`) take the same snapshot: they skip `load`'s bookkeeping of the last
+        // projection, not the slide as it stood where the load sat in the batch.
+        if (prop === "loadItemsOnly")
+          return (p?: string) => {
+            target.loadItemsOnly(p);
+            if (p === undefined || !p.trim().startsWith("items")) return;
+            snapshot = null;
+            pendingEffects.push(() => {
+              snapshot = created.filter((s) => !s.deleted);
+            });
+          };
+        if (prop !== "items") return Reflect.get(target, prop);
+        listingSnapshot = snapshot;
+        try {
+          return target.items;
+        } finally {
+          listingSnapshot = null;
+        }
+      },
+      set: (target, prop, value) => Reflect.set(target, prop, value),
+    });
+  };
+  const rawShapes = slide.shapes;
+  Object.defineProperty(slide, "shapes", {
+    enumerable: true,
+    configurable: true,
+    get: () => collectionView(rawShapes),
+  });
   // See `faults.slideIdUnreadableBeforeFirstSync`. Installed unconditionally
   // and gated inside, so a test can arm the fault after the deck is built; the
   // getter is a plain read-through in every other case.
@@ -2376,6 +2898,16 @@ function expiringSlideHandle(real: FakeSlide) {
   );
 }
 
+/**
+ * A shape proxy that answers for the slide handle that listed it: `parentWindowOk` is that
+ * handle's own window, and every other member reads and writes through to the shape.
+ */
+function viewOnParent(shape: FakeShape, parentWindowOk: () => boolean): FakeShape {
+  return new Proxy(shape, {
+    get: (target, prop) => (prop === "parentWindowOk" ? parentWindowOk : Reflect.get(target, prop)),
+  });
+}
+
 /** A slide handle that is only good inside the sync it was acquired in. */
 /** Held-handle refusals so far — see `faults.heldSlideProxyRelentsAfter`. */
 let heldProxyRefusals = 0;
@@ -2395,6 +2927,12 @@ function windowedHandle(real: FakeSlide, makeError: () => Error) {
     pendingHostError = makeError();
     return false;
   };
+  // ONE collection view for the handle's life, so a load and the read of its items are answered by the same snapshot: a listing queued
+  // behind a delete lists the slide without it, as the count queued with it does. (A fresh view per access listed whatever the slide
+  // held at the READ, the shapes drawn since included, which the measured host never does:
+  // docs/evidence/same-sync-listing-after-delete-2026-12-22.json.) Lazy, as `shapes` below is.
+  let view: FakeSlide["shapes"] | undefined;
+  const shapesView = () => (view ??= real.shapes);
   return {
     id: real.id,
     isNullObject: false,
@@ -2425,25 +2963,34 @@ function windowedHandle(real: FakeSlide, makeError: () => Error) {
       // var shape = shapes1.getItem(...)` ← 5010, in the same batch as a
       // perfectly good `getItemOrNullObject` handle. The members were never too
       // old; their parent was.
+      //
+      // THE PARENT IS CARRIED BY THE VIEW, NEVER WRITTEN ONTO THE SHAPE. This
+      // assigned `parentWindowOk` through the handle, and a handle writes
+      // through to the one real shape: every later proxy onto that shape, a
+      // member re-resolved by id off a FRESH slide handle included, inherited
+      // the dead parent of whichever handle had last listed it. So a chart on a
+      // slide this run added was ungrouped by its first redraw (the re-read
+      // lists the slide through a handle one sync old), although grouping
+      // re-resolves its members by id off a new handle, which on a host is a new
+      // proxy with a new parent path. The view answers for its own handle only.
       get items() {
-        return real.shapes.items.map((sh: FakeShape) => {
-          (sh as FakeShape & { parentWindowOk?: () => boolean }).parentWindowOk = ok;
-          return sh;
-        });
+        return shapesView().items.map((sh: FakeShape) => viewOnParent(sh, ok));
       },
-      load() {},
+      load: (p?: string) => shapesView().loadItemsOnly(p),
       addGeometricShape: (geo: string, box: FakeShape["box"]) =>
-        ok() ? real.shapes.addGeometricShape(geo, box) : makeShape("geometric", geo, box),
+        ok() ? real.shapes.addGeometricShape(geo, box) : creationHandle(makeShape("geometric", geo, box)),
       addLine: (kind: string, box: FakeShape["box"]) =>
-        ok() ? real.shapes.addLine(kind, box) : makeShape("line", undefined, box),
+        ok() ? real.shapes.addLine(kind, box) : creationHandle(makeShape("line", undefined, box)),
       addTextBox: (text: string, box: FakeShape["box"]) => {
         if (ok()) return real.shapes.addTextBox(text, box);
         const s = makeShape("text", undefined, box);
         s.text = text;
-        return s;
+        return creationHandle(s);
       },
       addGroup: (items: FakeShape[]) =>
-        ok() ? real.shapes.addGroup(items) : makeShape("group", undefined, { left: 0, top: 0, width: 0, height: 0 }),
+        ok()
+          ? real.shapes.addGroup(items)
+          : creationHandle(makeShape("group", undefined, { left: 0, top: 0, width: 0, height: 0 })),
       getItemOrNullObject: (id: string) => real.shapes.getItemOrNullObject(id),
       // FORWARDED LIKE `getItemOrNullObject`, and added for the same reason it
       // was: the windowed proxy is a SUBSET of the collection's surface, and a
@@ -2477,6 +3024,12 @@ export const trips = {
    * line by seeing the call, not by inspecting what the call would have done.
    */
   emptyDeselects: 0,
+  /** Calls to `setSelectedSlides`, answered or not — see `faults.slideSelectNeverAnswers`. */
+  slideSelects: 0,
+  /** Syncs that never answered because they came inside `faults.hangWithinMsOfSelectionChange`. A caller that swallows the timeout still shows here. */
+  hungSyncs: 0,
+  /** Calls to `Slide.exportAsBase64`, answered or not — see `faults.slideExportNeverAnswers`. */
+  slideExports: 0,
 };
 
 /** Proxy objects the renderer released via untrack(), by kind. */
@@ -2543,6 +3096,10 @@ const stallSyncDelayMs = 40;
  */
 let pictureLanded = false;
 
+/** `faults.hostCrashesInDraw`: the shapes already deleted when it was armed, and whether the page has died. */
+let deletedAtArming: Set<FakeShape> | null = null;
+let hostIsDead = false;
+
 /** Whether a shape selection is standing — see `faults.stallDrawAfterSelect`. */
 let selectionStanding = false;
 
@@ -2554,6 +3111,12 @@ function slideReadsEmptyNow(): boolean {
 
 /** Shape-collection reads that come back EMPTY without throwing — see `items`. */
 let lastShapeLoad = "";
+
+/**
+ * The shapes a collection's `items/...` load saw when ITS command ran, while its `items` getter is read; `null`
+ * outside that read. See `collectionView`.
+ */
+let listingSnapshot: unknown[] | null = null;
 
 /**
  * The property list of the most recent `shapes.load(...)`.
@@ -2790,7 +3353,9 @@ export function installHost(
   const context = {
     presentation: {
       slides: {
-        items: slides,
+        get items() {
+          return faults.slideListOmits.length ? slides.filter((s) => !faults.slideListOmits.includes(s.id)) : slides;
+        },
         load() {},
         /**
          * By id — and single-sync when the slide was added in this session.
@@ -2928,29 +3493,32 @@ export function installHost(
             faults.swallowAdds--; // the host dropped this add — no slide appears
             return;
           }
-          const made = makeSlide(`slide-${slides.length + 1}`);
-          addedSlideOrder.set(made.rawId, slideAddSeq++);
-          addedSlideIds.add(made.rawId);
-          // Appending renumbers an EXISTING slide — see `faults.renumbersOnAdd`.
-          // Done before the push so the new slide is untouched and stays last,
-          // which is the whole basis on which `addScratchSlide` claims it.
-          if (faults.renumbersOnAdd && slides.length) {
-            const victim = slides[0];
-            victim.id = `${victim.id}-renumbered-${slideAddSeq}`;
-          }
-          if (faults.addsAtFront) slides.unshift(made);
-          else slides.push(made);
-          // ONE add, TWO slides — see `faults.addLandsExtra`. The real host does
-          // this: across the archive, every `scratch slide landed but could not
-          // be named` event has `after - before === 2`, ten for ten. The fake
-          // could only ever land one, so the branch that counts them was tested
-          // against a host that never produced the state it exists for.
-          for (let extra = 0; extra < faults.addLandsExtra; extra++) {
-            const twin = makeSlide(`slide-${slides.length + 1}`);
-            addedSlideOrder.set(twin.rawId, slideAddSeq++);
-            addedSlideIds.add(twin.rawId);
-            slides.push(twin);
-          }
+          // Queued, and landed by the sync that carries it: see `pendingEffects`.
+          pendingEffects.push(() => {
+            const made = makeSlide(`slide-${slides.length + 1}`);
+            addedSlideOrder.set(made.rawId, slideAddSeq++);
+            addedSlideIds.add(made.rawId);
+            // Appending renumbers an EXISTING slide — see `faults.renumbersOnAdd`.
+            // Done before the push so the new slide is untouched and stays last,
+            // which is the whole basis on which `addScratchSlide` claims it.
+            if (faults.renumbersOnAdd && slides.length) {
+              const victim = slides[0];
+              victim.id = `${victim.id}-renumbered-${slideAddSeq}`;
+            }
+            if (faults.addsAtFront) slides.unshift(made);
+            else slides.push(made);
+            // ONE add, TWO slides — see `faults.addLandsExtra`. The real host does
+            // this: across the archive, every `scratch slide landed but could not
+            // be named` event has `after - before === 2`, ten for ten. The fake
+            // could only ever land one, so the branch that counts them was tested
+            // against a host that never produced the state it exists for.
+            for (let extra = 0; extra < faults.addLandsExtra; extra++) {
+              const twin = makeSlide(`slide-${slides.length + 1}`);
+              addedSlideOrder.set(twin.rawId, slideAddSeq++);
+              addedSlideIds.add(twin.rawId);
+              slides.push(twin);
+            }
+          });
         },
       },
       /**
@@ -3018,7 +3586,7 @@ export function installHost(
             // "If the provided ID is already being used by a binding, the
             // existing binding will be overwritten" — so a repeat key replaces
             // rather than accumulates, and a probe can use a fixed one.
-            store.set(id, shape);
+            store.set(id, rawShape(shape));
             return { id };
           },
           // THROUGH A FRESH HANDLE, which is what "deliberately NOT wired into
@@ -3205,6 +3773,14 @@ export function installHost(
         return { items, load() {} };
       },
       getSelectedSlides: () => ({
+        ...(faults.selectedSlidesLoadable
+          ? {
+              get items() {
+                return [selectedSlide];
+              },
+              load() {},
+            }
+          : {}),
         getItemAt: () =>
           faults.selectedSlideIdAs === null
             ? selectedSlide
@@ -3217,18 +3793,28 @@ export function installHost(
         // The LIVE selection, not the array installHost was handed — otherwise
         // `setSelectedShapes` would write somewhere nothing reads.
         get items() {
-          return selectionRef;
+          return selectionRef.map((s) => freshHandle(s, undefined, selectionLoads.record(s)));
         },
         // Same contract as a slide's own collection: an `items/…` selector
-        // populates the shapes it names. See ShapeCollection.load.
+        // populates the shapes it names. See ShapeCollection.load. INCLUDING
+        // `loadingCollection`: #6237's refusal is of a shape RE-ADDRESSED by id
+        // (a tag read, a load of one shape), and a collection's own load answers
+        // for a placeholder. Without it this collection refused where the
+        // slide's answers, which is a difference the host has never shown.
         load(p?: string) {
           noteSelectionCall();
           if (faults.selectionReadThrows) throw new TypeError("e.load is not a function");
-          if (p?.includes("items/")) for (const s of selectionRef) s.load();
+          selectionLoads.load(p, selectionRef);
         },
       }),
       setSelectedSlides: (ids: string[]) => {
         noteSelectionCall();
+        selectionChangeQueued = true;
+        trips.slideSelects++;
+        if (faults.slideSelectNeverAnswers) {
+          wedgeThisSync = true;
+          return;
+        }
         const found = slides.find((sl) => ids.includes(sl.id));
         if (found) selectedSlide = found;
       },
@@ -3287,6 +3873,25 @@ export function installHost(
       if (inClosingAutoSync) return passThroughValue;
       trips.syncs++;
       syncsInContext++;
+      // See `faults.hostCrashesInDraw`: a dead page answers nothing, and the first sync after arming is the baseline of what it keeps.
+      if (hostIsDead) await new Promise(() => {});
+      // See `faults.hangWithinMsOfSelectionChange`. A call inside the window never answers, the sync carrying the next move included.
+      if (
+        faults.hangWithinMsOfSelectionChange !== null &&
+        lastSelectionChangeAt &&
+        Date.now() - lastSelectionChangeAt < faults.hangWithinMsOfSelectionChange
+      ) {
+        selectionChangeQueued = false;
+        trips.hungSyncs++;
+        await new Promise(() => {});
+      }
+      if (selectionChangeQueued) {
+        selectionChangeQueued = false;
+        lastSelectionChangeAt = Date.now();
+        if (faults.moveRaisesSelectionEvent) setTimeout(() => selectionHandlers.slice().forEach((h) => h()), 0);
+      }
+      if (faults.hostCrashesInDraw && !deletedAtArming)
+        deletedAtArming = new Set(slides.flatMap((sl) => sl.created.filter((sh: FakeShape) => sh.deleted)));
       // Charged BEFORE anything else this sync does, and unconditionally, so
       // the cost lands on every sync including the ones that go on to fail.
       // A host that only slows down when it succeeds is not a host anyone has
@@ -3357,6 +3962,12 @@ export function installHost(
         for (const apply of pendingShapeLoads) apply();
         pendingShapeLoads.length = 0;
       };
+      // The deletes and slide adds the sync carries land BEFORE the committed
+      // count moves on: a slide added in this batch is the one the count reads
+      // after it.
+      const land = () => {
+        for (const apply of pendingEffects.splice(0)) apply();
+      };
       // Exports resolve on the sync that asked for them, same as a real
       // ClientResult. Awaited before `commit()` so the value is there the
       // moment the caller's `await context.sync()` returns.
@@ -3376,6 +3987,11 @@ export function installHost(
         // and reading those proxies still throws.
         pendingTagLoads.length = 0;
         pendingShapeLoads.length = 0;
+        pendingEffects.length = 0;
+        // And so is the host error a command in this batch queued: it belongs to
+        // THIS batch's sync. Left latched by a sync that rejected for another
+        // reason, it surfaced at the next unrelated sync, in a fresh context.
+        pendingHostError = null;
       };
       if (trips.syncs === faults.failSyncOn || failSyncsOn.has(trips.syncs)) {
         discard();
@@ -3385,6 +4001,15 @@ export function installHost(
       // number. `faults.failSyncOn` needs a sync index, which is the fragile
       // magic number this repo has been bitten by; this fires on the sync that
       // actually carries the offending call, wherever that lands.
+      if (reAddressedARefuser) {
+        reAddressedARefuser = false;
+        discard();
+        // Verbatim from office-js#6237's debugInfo.
+        throw new Error(
+          "InvalidParam passed to GetItem(id) | code=5010 | errorLocation=ShapeCollection.getItem | " +
+            'statement=var shape = shapes.getItem("6"); shape.load();',
+        );
+      }
       if (pendingSyncFailures.length) {
         const why = pendingSyncFailures.shift()!;
         pendingSyncFailures.length = 0;
@@ -3426,6 +4051,21 @@ export function installHost(
       // See `faults.stallNextDrawBatch`. Decided HERE and not at the top of the
       // sync, because what makes a sync a draw batch is that shapes are queued on
       // it, and by this line nothing above has taken them.
+      if (faults.hostCrashesInDraw && slides.some((s) => s.pending.length > 0)) {
+        const mode = faults.hostCrashesInDraw;
+        faults.hostCrashesInDraw = false;
+        // Every delete acknowledged since arming is lost, group members with it.
+        for (const sl of slides)
+          for (const sh of sl.created as FakeShape[]) {
+            if (mode === "kept" || !sh.deleted || deletedAtArming?.has(sh)) continue;
+            sh.deleted = false;
+            for (const child of (sh.grouped ?? []) as { deleted: boolean }[]) child.deleted = false;
+          }
+        deletedAtArming = null;
+        discard();
+        if (mode === "silent") hostIsDead = true;
+        await new Promise(() => {});
+      }
       const stallDraw = faults.stallNextDrawBatch && slides.some((s) => s.pending.length > 0);
       if (stallDraw) faults.stallNextDrawBatch = false;
       if (stallSyncOn.has(trips.syncs) || stallDraw) {
@@ -3434,8 +4074,10 @@ export function installHost(
         // a slow sync eventually reports success and the shapes are on the
         // slide by then.
         await new Promise((r) => setTimeout(r, stallSyncDelayMs));
-        for (const r of pendingCounts) r.value = reportedCount();
+        for (const r of pendingCounts)
+          r.value = faults.slideCountUnanswered ? (undefined as unknown as number) : reportedCount();
         pendingCounts.length = 0;
+        land();
         advanceCommitted();
         commit();
         return passThroughValue;
@@ -3450,8 +4092,10 @@ export function installHost(
       }
       // Each getCount from this batch resolves to the PRE-batch committed count,
       // then this batch's adds become visible to the NEXT sync's getCount.
-      for (const r of pendingCounts) r.value = reportedCount();
+      for (const r of pendingCounts)
+        r.value = faults.slideCountUnanswered ? (undefined as unknown as number) : reportedCount();
       pendingCounts.length = 0;
+      land();
       advanceCommitted();
       commit();
       return passThroughValue;
@@ -3459,6 +4103,10 @@ export function installHost(
   };
   trips.syncs = 0;
   trips.emptyDeselects = 0;
+  trips.slideSelects = 0;
+  trips.hungSyncs = 0;
+  trips.slideExports = 0;
+  reAddressedARefuser = false;
   trips.contexts = 0;
   untracked.shapes = 0;
   untracked.tags = 0;
@@ -3467,6 +4115,7 @@ export function installHost(
   // one's first sync.
   pendingTagLoads.length = 0;
   pendingShapeLoads.length = 0;
+  pendingEffects.length = 0;
   pendingExports.length = 0;
   // Back to 16:9 unless a test says otherwise — a leaked 4:3 would silently
   // change placement for every test after it.
@@ -3493,6 +4142,7 @@ export function installHost(
   faults.duplicateCustomXmlPart = false;
   faults.refuseTagWritesOnResolvedProxy = false;
   faults.refuseTagWrites = 0;
+  faults.refuseTagNames = [];
   faults.refuseIdLeftTopLoads = 0;
   faults.refuseShapeById = false;
   faults.addLandsExtra = 0;
@@ -3504,6 +4154,8 @@ export function installHost(
   faults.refuseGroups = 0;
   faults.hollowReads = 0;
   faults.hollowReadsAfter = null;
+  faults.readsMissingAfter = null;
+  faults.readsMissingBy = 3;
   faults.readsMissing = 0;
   faults.staleListingReads = 0;
   faults.staleListingKeeps = 0;
@@ -3512,6 +4164,9 @@ export function installHost(
   faults.slideIdNeverReadable = false;
   faults.stallDrawAfterSelect = false;
   faults.stallNextDrawBatch = false;
+  faults.hostCrashesInDraw = false;
+  hostIsDead = false;
+  deletedAtArming = null;
   selectionStanding = false;
   pictureLanded = false;
   faults.selectedSlideIdAs = null;
@@ -3521,18 +4176,27 @@ export function installHost(
   blankReadbackAt.clear();
   faults.faultShapeGetCount = false;
   faults.faultShapeCollectionLoad = false;
-  faults.strictShapeReads = false;
+  faults.strictShapeReads = true;
   faults.noIdInCreatingSync = false;
   faults.unansweredTagLoads = 0;
+  faults.unansweredFillLoads = false;
   faults.webIgnoresDeselect = false;
   faults.selectionIgnoresIds = false;
   faults.selectionWedgesHost = false;
+  faults.slideSelectNeverAnswers = false;
+  faults.hangWithinMsOfSelectionChange = null;
+  faults.moveRaisesSelectionEvent = false;
+  faults.selectedSlidesLoadable = false;
+  lastSelectionChangeAt = 0;
+  selectionChangeQueued = false;
+  faults.slideExportNeverAnswers = false;
   selectionWedged = false;
   wedgeThisSync = false;
   faults.constantSlideImage = false;
   faults.emptySlideImage = false;
   faults.slideImageGate = null;
   faults.refuseSlideDelete = false;
+  faults.refuseShapeDelete = false;
   faults.slideTagReadsHidden = 0;
   faults.deletedSlidesLinger = 0;
   faults.slideVanishesInsteadOfDeleting = false;
@@ -3544,6 +4208,8 @@ export function installHost(
   faults.heldSlideProxyRelentsAfter = null;
   heldProxyRefusals = 0;
   faults.newSlideRefusedForFirst = 0;
+  faults.slideListOmits = [];
+  faults.slideCountUnanswered = false;
   faults.refuseBindings = null;
   faults.renumbersOnAdd = false;
   faults.addsAtFront = false;
@@ -3719,3 +4385,6 @@ export function userClicksShape(shapeId: string | null): void {
 
 /** How many selection handlers are currently registered — leak check. */
 export const selectionHandlerCount = (): number => selectionHandlers.length;
+
+/** A test's view of a shape it seeded through a collection: the shape, not the proxy production would hold. */
+export const hostShape = rawShape;

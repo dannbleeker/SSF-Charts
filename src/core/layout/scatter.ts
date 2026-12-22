@@ -1,13 +1,15 @@
 import type { ChartConfig, ChartStyle, Decorations, MarkerSymbol, NumberFormat } from "../types";
 import { arrowheadFits, markerScale, markerSymbolOf } from "../geometry";
-import { textWidth, type SceneNode, type TextNode } from "../scene";
+import { extraLinesHeight, lineCount, textWidth, type SceneNode, type TextNode } from "../scene";
 import { tightBox } from "../collide";
 import {
   chartWideFormat,
+  decimalMarkOf,
   formatNumber,
   formatP,
   histogramBins,
   niceTicks,
+  tickStepFloor,
   polyTrend,
   resolveFormat,
   resolveAxisFormat,
@@ -34,8 +36,10 @@ import {
   tickGapScale,
   tickWidthFit,
   bandFontSize,
+  widestLine,
 } from "./frame";
 import type { LayoutResult } from "./column";
+import { maxOf, minOf, pushAll } from "../agg";
 
 /**
  * Scatter / bubble chart, think-cell datasheet convention: categories are
@@ -62,7 +66,7 @@ export function spreadCap(cfg: ChartConfig): { axis: "x" | "y"; limit: number } 
   // disclosed number matches what the viewer sees. (This used to force a zero
   // baseline of its own, which — once the plot became data-driven — let the cap
   // exceed the whole visible range on a tight cluster.)
-  const ticks = niceTicks(...scatterDomain(cfg, axis), 5);
+  const ticks = niceTicks(...scatterDomain(cfg, axis), 5, tickStepFloor(cfg.numberFormat));
   const range = ticks[ticks.length - 1] - ticks[0];
   if (!(range > 0)) return null;
   const limit = cfg.scatter?.spreadLimit ?? range * 0.02;
@@ -74,15 +78,17 @@ export function spreadCap(cfg: ChartConfig): { axis: "x" | "y"; limit: number } 
  * points' coordinates plus the decorations that must stay on-plot (partition
  * lines, a quadrant crossing, axis bands). Shared by the layout and spreadCap.
  *
+ * `pad` widens both ends by that many data units: the room a bubble needs so
+ * that its centre can stand exactly on its value (see `bubbleClearFrame`).
+ *
  * The domain follows the DATA and is NOT anchored to zero — a scatter is read by
  * point position, not by length-from-zero the way a bar chart is, so forcing a
  * zero baseline (as this once did) collapsed a tight cluster like x∈[1000,1050]
  * into a sliver.
  */
-export function scatterDomain(cfg: ChartConfig, axis: "x" | "y"): [number, number] {
-  const find = (re: RegExp) => cfg.data.series.find((s) => re.test(s.name.trim()));
-  const xs = find(/^x$/i)?.values ?? [];
-  const ys = find(/^y$/i)?.values ?? [];
+export function scatterDomain(cfg: ChartConfig, axis: "x" | "y", pad = 0): [number, number] {
+  const xs = findRow(cfg, /^x$/i)?.values ?? [];
+  const ys = findRow(cfg, /^y$/i)?.values ?? [];
   // Only points carrying BOTH coordinates are plotted; a half-specified point
   // contributes no extent.
   const vals: number[] = [];
@@ -92,7 +98,7 @@ export function scatterDomain(cfg: ChartConfig, axis: "x" | "y"): [number, numbe
     if (x == null || y == null) continue;
     vals.push(axis === "x" ? x : y);
   }
-  const extra = (find(axis === "x" ? /^x\s*line$/i : /^y\s*line$/i)?.values ?? []).filter(
+  const extra = (findRow(cfg, axis === "x" ? /^x\s*line$/i : /^y\s*line$/i)?.values ?? []).filter(
     (v): v is number => v != null,
   );
   const q = cfg.decorations?.quadrants;
@@ -100,14 +106,14 @@ export function scatterDomain(cfg: ChartConfig, axis: "x" | "y"): [number, numbe
   for (const b of cfg.decorations?.bands ?? []) if (b.axis === axis) extra.push(b.from, b.to);
   const all = [...vals, ...extra].filter((v) => Number.isFinite(v));
   if (!all.length) return [0, 1];
-  let lo = Math.min(...all);
-  let hi = Math.max(...all);
+  let lo = minOf(all);
+  let hi = maxOf(all);
   if (lo === hi) {
-    const pad = Math.abs(lo) > 1e-9 ? Math.abs(lo) * 0.1 : 1;
-    lo -= pad;
-    hi += pad;
+    const flat = Math.abs(lo) > 1e-9 ? Math.abs(lo) * 0.1 : 1;
+    lo -= flat;
+    hi += flat;
   }
-  return [lo, hi];
+  return [lo - pad, hi + pad];
 }
 
 /** Width of the continuous-color gradient bar; the group legend clears it. */
@@ -238,6 +244,8 @@ function clipToPlotY(
  * `frame.ts:192`'s `ValueScale` is passed as one parameter to `chromeNodes` and
  * `horizontalChrome` for the same reason.
  */
+type PlotRect = { x: number; y: number; w: number; h: number };
+
 interface ScatterAxis {
   /** The nice ticks, ascending. `ticks.length - 1` is the interval count. */
   ticks: number[];
@@ -257,7 +265,7 @@ function quadrantNodes(
   q: NonNullable<Decorations["quadrants"]>,
   x: ScatterAxis,
   y: ScatterAxis,
-  plot: { x: number; y: number; w: number; h: number },
+  plot: PlotRect,
   style: ChartStyle,
   fs: number,
 ): SceneNode[] {
@@ -301,7 +309,7 @@ function quadrantNodes(
      */
     const room = z.w - 8;
     let qf = fs * 0.9;
-    if (label) while (qf > MIN_LABEL_FS && textWidth(label, qf, true) > room) qf -= 0.5;
+    if (label) while (qf > MIN_LABEL_FS && textWidth(label, qf, true) > room) qf = Math.max(MIN_LABEL_FS, qf - 0.5);
     if (label && room > 0 && textWidth(label, qf, true) <= room) {
       out.push({
         kind: "text",
@@ -351,7 +359,7 @@ function bandNodes(
   bands: NonNullable<Decorations["bands"]>,
   x: ScatterAxis,
   y: ScatterAxis,
-  plot: { x: number; y: number; w: number; h: number },
+  plot: PlotRect,
   style: ChartStyle,
   fs: number,
 ): SceneNode[] {
@@ -468,7 +476,7 @@ function marginalNodes(
   pts: readonly { x: number; y: number }[],
   x: ScatterAxis,
   y: ScatterAxis,
-  plot: { x: number; y: number; w: number; h: number },
+  plot: PlotRect,
   gutter: { top: number; right: number },
   fill: string,
 ): SceneNode[] {
@@ -481,7 +489,7 @@ function marginalNodes(
       x.hi,
       (x.ticks.length - 1) * binMult,
     );
-    const peak = Math.max(1, ...counts);
+    const peak = Math.max(1, maxOf(counts));
     const bw = plot.w / counts.length;
     counts.forEach((n, i) => {
       if (!n) return;
@@ -504,7 +512,7 @@ function marginalNodes(
       y.hi,
       (y.ticks.length - 1) * binMult,
     );
-    const peak = Math.max(1, ...counts);
+    const peak = Math.max(1, maxOf(counts));
     const bh = plot.h / counts.length;
     counts.forEach((n, i) => {
       if (!n) return;
@@ -549,7 +557,7 @@ function marginalNodes(
 function axisNodes(
   xAxis: ScatterAxis,
   yAxis: ScatterAxis,
-  plot: { x: number; y: number; w: number; h: number },
+  plot: PlotRect,
   style: ChartStyle,
   fs: number,
   cfg: ChartConfig,
@@ -760,24 +768,44 @@ function axisNodes(
  * ones it would have had.
  */
 function yAxisColumn(yTicks: number[], yFmt: NumberFormat, fs: number, width: number): number {
-  const ink = Math.max(0, ...yTicks.map((t) => textWidth(formatNumber(t, yFmt), fs * 0.9)));
+  const ink = Math.max(0, maxOf(yTicks.map((t) => textWidth(formatNumber(t, yFmt), fs * 0.9))));
   return stripWidth(34, 30, ink, 4, width * 0.4);
 }
 
-export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+/** One plotted point: the category's label, both coordinates, and the optional Size / Group / Color cells. */
+interface ScatterPoint {
+  label: string;
+  x: number;
+  y: number;
+  size: number | null;
+  group: number;
+  color: number | null;
+}
+
+/** The datasheet row named by `re` (matched on its trimmed name), if there is one. */
+const findRow = (cfg: ChartConfig, re: RegExp) => cfg.data.series.find((s) => re.test(s.name.trim()));
+
+/**
+ * The plotted points — only those carrying BOTH coordinates — and the rows that
+ * decorate them: partition lines, and whether a `Trend` row asks for a fit.
+ */
+function readScatterPoints(cfg: ChartConfig): {
+  pts: ScatterPoint[];
+  xLines: number[];
+  yLines: number[];
+  wantTrend: boolean;
+} {
   const { data } = cfg;
-  const fs = style.fontSize;
-  const find = (re: RegExp) => data.series.find((s) => re.test(s.name.trim()));
-  const xs = find(/^x$/i)?.values ?? [];
-  const ys = find(/^y$/i)?.values ?? [];
-  const sizes = cfg.kind === "bubble" ? (find(/^size$/i)?.values ?? []) : [];
-  const groups = find(/^group$/i)?.values ?? [];
+  const xs = findRow(cfg, /^x$/i)?.values ?? [];
+  const ys = findRow(cfg, /^y$/i)?.values ?? [];
+  const sizes = cfg.kind === "bubble" ? (findRow(cfg, /^size$/i)?.values ?? []) : [];
+  const groups = findRow(cfg, /^group$/i)?.values ?? [];
   // A numeric "Color" row encodes a third/fourth variable on a sequential ramp.
-  const colorVals = find(/^colou?r$/i)?.values ?? [];
+  const colorVals = findRow(cfg, /^colou?r$/i)?.values ?? [];
   // Partition lines and trend line, think-cell's scatter decorations.
-  const xLines = (find(/^x\s*line$/i)?.values ?? []).filter((v): v is number => v != null);
-  const yLines = (find(/^y\s*line$/i)?.values ?? []).filter((v): v is number => v != null);
-  const wantTrend = (find(/^trend$/i)?.values ?? []).some((v) => v != null);
+  const xLines = (findRow(cfg, /^x\s*line$/i)?.values ?? []).filter((v): v is number => v != null);
+  const yLines = (findRow(cfg, /^y\s*line$/i)?.values ?? []).filter((v): v is number => v != null);
+  const wantTrend = (findRow(cfg, /^trend$/i)?.values ?? []).some((v) => v != null);
 
   const pts = data.categories
     .map((label, i) => ({
@@ -789,7 +817,26 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
       color: colorVals[i] ?? null,
     }))
     .filter((p): p is typeof p & { x: number; y: number } => p.x != null && p.y != null);
+  return { pts, xLines, yLines, wantTrend };
+}
 
+/** A continuous colour ramp over a "Color" row: its extent and the value → colour map. */
+interface ColorScale {
+  min: number;
+  max: number;
+  of: (v: number) => string;
+}
+
+/** How a point says which group it is in: colour (or the ramp), and optionally a shape per group. */
+interface PointEncoding {
+  /** Shape per group, cycled like the palette. Null => every point a circle. */
+  markers: MarkerSymbol[] | null;
+  markerFor: (group: number) => MarkerSymbol;
+  /** Continuous colour scale (a "Color" row): supersedes group colouring and swaps the chip legend for a gradient. */
+  colorScale: ColorScale | null;
+}
+
+function pointEncoding(cfg: ChartConfig, pts: readonly ScatterPoint[]): PointEncoding {
   // Shape per group, cycled like the palette. Off => every point a circle,
   // which is the ellipse the layout has always emitted.
   const markers = cfg.scatter?.markers?.length ? cfg.scatter.markers : null;
@@ -798,19 +845,55 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // have no geometry for and threw mid-render.
   const markerFor = (group: number): MarkerSymbol =>
     markers ? markerSymbolOf(markers[(group - 1) % markers.length]) : "circle";
-
   // Continuous color scale (a "Color" row): maps each point onto a sequential
   // ramp; supersedes group coloring and swaps the chip legend for a gradient.
   const colorNums = pts.map((p) => p.color).filter((v): v is number => v != null);
   const colorScale =
     colorNums.length > 0
       ? {
-          min: Math.min(...colorNums),
-          max: Math.max(...colorNums),
-          of: sequentialScale(Math.min(...colorNums), Math.max(...colorNums), (cfg.style?.palette ?? PALETTE)[0]),
+          min: minOf(colorNums),
+          max: maxOf(colorNums),
+          of: sequentialScale(minOf(colorNums), maxOf(colorNums), (cfg.style?.palette ?? PALETTE)[0]),
         }
       : null;
+  return { markers, markerFor, colorScale };
+}
 
+/** Where the plot sits, what chrome was reserved around it, and the two axes it maps. */
+interface ScatterFrame {
+  titleH: number;
+  /** Where the plot starts before any marginal gutter — the legends' anchor. */
+  chromeTop: number;
+  /**
+   * Where the legends hang from. They sit ABOVE the plot's top edge, so they
+   * have to follow the FITTED plot: `chromeTop` is the position the layout asked
+   * for, and on a frame too short to pay for its own chrome `fitPlot` moves the
+   * plot up while the legend, anchored to the request, stays behind — 9pt past
+   * the bottom of a 70pt chart. Identical to `chromeTop` whenever the plot fits.
+   */
+  legendTop: number;
+  showGroupLegend: boolean;
+  /** Height of the top and width of the right marginal gutter (0 = none). */
+  mTop: number;
+  mRight: number;
+  plot: PlotRect;
+  xAxis: ScatterAxis;
+  yAxis: ScatterAxis;
+}
+
+/**
+ * Reserves the title, the legend rows and the marginal gutters, fits the plot
+ * into what is left, and builds the two axes over the data-driven domain.
+ */
+function scatterFrame(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  pts: readonly ScatterPoint[],
+  colorScale: ColorScale | null,
+  pad: { x: number; y: number } = { x: 0, y: 0 },
+): ScatterFrame {
+  const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   // Data-driven axis domain (no forced zero baseline) shared with spreadCap;
   // folds in partition lines, a quadrant crossing and x/y bands so those
@@ -819,8 +902,8 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // Asked HERE, before the plot, because the y axis's gutter is sized from the
   // labels these ticks print: `scatterDomain` reads the config alone, so the ticks
   // are known before any plot is.
-  const xTicks = niceTicks(...scatterDomain(cfg, "x"), 5);
-  const yTicks = niceTicks(...scatterDomain(cfg, "y"), 5);
+  const xTicks = niceTicks(...scatterDomain(cfg, "x", pad.x), 5, tickStepFloor(cfg.numberFormat));
+  const yTicks = niceTicks(...scatterDomain(cfg, "y", pad.y), 5, tickStepFloor(cfg.numberFormat));
   const xFmt = resolveAxisFormat(xTicks, cfg.numberFormat);
   const yFmt = resolveAxisFormat(yTicks, cfg.numberFormat);
   const axisW = yAxisColumn(yTicks, yFmt, fs, cfg.width);
@@ -876,8 +959,10 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const roomForLegend = cfg.height - titleH - 6 - fs * 1.6 - footnoteH(cfg, style, decor) - MIN_PLOT;
   const showGroupLegend = !colorScale && legendWant > 0 ? legendWant <= roomForLegend : true;
   const legendH = showGroupLegend ? legendWant : 0;
-  /** Where the plot starts before any marginal gutter — the legends' anchor. */
-  const chromeTop = titleH + 6 + legendH;
+  // The top y tick sits ON the plot's top edge and its label is centred there, so
+  // its ink reaches 0.4 of the font above it: past the top of an untitled chart
+  // once the font outgrows the 6pt margin (5.5pt at 32pt). Never less than that.
+  const chromeTop = Math.max(titleH + 6 + legendH, fs * 0.4);
   // Marginal gutters, in font-size units like the heatmap's already-shipped
   // marginal totals, so they scale with the style instead of being a magic 34.
   const GUT = fs * 3.4;
@@ -898,14 +983,6 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
     w: bodyW - mRight,
     h: bodyH - mTop,
   });
-  /**
-   * Where the legends hang from. They sit ABOVE the plot's top edge, so they
-   * have to follow the FITTED plot: `chromeTop` is the position the layout asked
-   * for, and on a frame too short to pay for its own chrome `fitPlot` moves the
-   * plot up while the legend, anchored to the request, stays behind — 9pt past
-   * the bottom of a 70pt chart. Identical to `chromeTop` whenever the plot fits.
-   */
-  const legendTop = plot.y - mTop;
 
   // The ticks and their formats are asked above, where the y gutter needs them.
   const x0 = xTicks[0];
@@ -914,30 +991,36 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   const y1 = yTicks[yTicks.length - 1];
   const toX = (v: number) => plot.x + ((v - x0) / (x1 - x0 || 1)) * plot.w;
   const toY = (v: number) => plot.y + plot.h - ((v - y0) / (y1 - y0 || 1)) * plot.h;
+  return {
+    titleH,
+    chromeTop,
+    legendTop: plot.y - mTop,
+    showGroupLegend,
+    mTop,
+    mRight,
+    plot,
+    xAxis: { ticks: xTicks, to: toX, lo: x0, hi: x1, fmt: xFmt },
+    yAxis: { ticks: yTicks, to: toY, lo: y0, hi: y1, fmt: yFmt },
+  };
+}
 
-  // The ten loose locals above, as the two bundles every extracted block takes.
-  // See `ScatterAxis`. The originals stay: the blocks still inline here use them
-  // by name, and rewriting those call sites would make this a rewrite rather
-  // than a relocation.
-  const xAxis: ScatterAxis = { ticks: xTicks, to: toX, lo: x0, hi: x1, fmt: xFmt };
-  const yAxis: ScatterAxis = { ticks: yTicks, to: toY, lo: y0, hi: y1, fmt: yFmt };
-
-  const nodes: SceneNode[] = [];
-  const titleN = titleNode(cfg, style);
-  if (titleN) nodes.push(titleN);
-  // Behind the gridlines and the points — push order is paint order.
-  if (decor.quadrants) nodes.push(...quadrantNodes(decor.quadrants, xAxis, yAxis, plot, style, fs));
-  if (decor.bands) nodes.push(...bandNodes(decor.bands, xAxis, yAxis, plot, style, fs));
-  nodes.push(...axisNodes(xAxis, yAxis, plot, style, fs, cfg));
-
-  // Partition lines (dashed) at fixed x / y values.
+/** Partition lines (dashed) at fixed x / y values. */
+function partitionLineNodes(
+  xLines: readonly number[],
+  yLines: readonly number[],
+  x: ScatterAxis,
+  y: ScatterAxis,
+  plot: PlotRect,
+  style: ChartStyle,
+): SceneNode[] {
+  const out: SceneNode[] = [];
   for (const v of xLines) {
-    const x = toX(v);
-    nodes.push({
+    const px = x.to(v);
+    out.push({
       kind: "line",
-      x1: x,
+      x1: px,
       y1: plot.y,
-      x2: x,
+      x2: px,
       y2: plot.y + plot.h,
       stroke: style.mutedText,
       strokeWidth: 1,
@@ -946,23 +1029,161 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
     });
   }
   for (const v of yLines) {
-    const y = toY(v);
-    nodes.push({
+    const py = y.to(v);
+    out.push({
       kind: "line",
       x1: plot.x,
-      y1: y,
+      y1: py,
       x2: plot.x + plot.w,
-      y2: y,
+      y2: py,
       stroke: style.mutedText,
       strokeWidth: 1,
       dash: [3, 2],
       name: "y-line",
     });
   }
+  return out;
+}
 
-  // Trend line across all points, always stating the fit. Linear (default) is a
-  // straight OLS line; a higher `scatter.trendDegree` fits a polynomial drawn as
-  // a sampled curve.
+/** A straight OLS fit across the plot with its R² (and p) stated beside the line's end. */
+function linearTrendNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  pts: ScatterPoint[],
+  x: ScatterAxis,
+  y: ScatterAxis,
+  plot: PlotRect,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const out: SceneNode[] = [];
+  const mx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
+  const my = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+  const sxx = pts.reduce((s, p) => s + (p.x - mx) ** 2, 0);
+  if (!(sxx > 0)) return out;
+  const slope = pts.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0) / sxx;
+  const at = (v: number) => my + slope * (v - mx);
+  // CLIPPED to the plot, which the polynomial branch below already does and
+  // this one — the default — did not.
+  //
+  // The line is drawn across the padded NICE-TICK ends, not the data's own
+  // x range, and `scatterDomain` deliberately folds in `X line` rows, x-axis
+  // `bands` and a `quadrants` crossing. Any of those three documented
+  // decorations therefore stretches x0 far past the data and the
+  // extrapolated y explodes with it: an `X line` at −1000 put the trend's
+  // endpoints at y = 93043 and −45957 on a 300pt canvas.
+  //
+  // Clipped rather than clamped: clamping the endpoints would bend a
+  // straight line, and the whole claim of an OLS fit is that it is straight.
+  // Only y needs it — `toX(x0)`/`toX(x1)` are the plot's own edges.
+  const seg = clipToPlotY(x.to(x.lo), y.to(at(x.lo)), x.to(x.hi), y.to(at(x.hi)), plot.y, plot.y + plot.h);
+  if (seg) {
+    out.push({
+      kind: "line",
+      ...seg,
+      stroke: style.negative,
+      strokeWidth: 1.25,
+      dash: [4, 2],
+      name: "trend",
+    });
+  }
+  const stats = trendStats(pts);
+  if (stats) {
+    // The chart's locale, for BOTH numbers. `toFixed` and the bare `formatP`
+    // were en-US, so a de-DE chart printed "R² = 0.31, p = 0.04" under axes
+    // that read "1.234,5" — two number systems on one chart.
+    const loc = cfg.numberFormat?.locale;
+    const label = `R² = ${formatNumber(stats.r2, { decimals: 2, locale: loc })}${stats.p != null ? `, p ${formatP(stats.p, loc)}` : ""}`;
+    const endY = y.to(at(x.hi));
+    out.push({
+      kind: "text",
+      x: plot.x + plot.w - textWidth(label, fs * 0.9) - 4,
+      y: Math.max(plot.y, Math.min(plot.y + plot.h - fs * 1.3, endY + (slope >= 0 ? fs * 0.4 : -fs * 1.7))),
+      w: textWidth(label, fs * 0.9) + 4,
+      h: fs * 1.3,
+      text: label,
+      fontSize: fs * 0.9,
+      color: style.negative,
+      align: "right",
+      valign: "middle",
+      name: "trend-stats",
+    });
+  }
+  return out;
+}
+
+/** A polynomial fit of the given degree, drawn as a sampled curve with its R² and degree named. */
+function polyTrendNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  pts: ScatterPoint[],
+  degree: number,
+  x: ScatterAxis,
+  y: ScatterAxis,
+  plot: PlotRect,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const out: SceneNode[] = [];
+  const fit = polyTrend(pts, degree);
+  if (!fit || fit.degree < 2) return out;
+  // Sample within the data's x-range (extrapolating a polynomial past the
+  // data is meaningless), clamping y to the plot so an overshoot rides the
+  // edge instead of drawing over the rest of the chart.
+  const lo = Math.max(x.lo, minOf(pts.map((p) => p.x)));
+  const hi = Math.min(x.hi, maxOf(pts.map((p) => p.x)));
+  const clampY = (v: number) => Math.max(plot.y - 2, Math.min(plot.y + plot.h + 2, y.to(v)));
+  const SAMPLES = 40;
+  let px = x.to(lo);
+  let py = clampY(fit.at(lo));
+  for (let i = 1; i <= SAMPLES; i++) {
+    const sx = lo + ((hi - lo) * i) / SAMPLES;
+    const nx = x.to(sx);
+    const ny = clampY(fit.at(sx));
+    out.push({
+      kind: "line",
+      x1: px,
+      y1: py,
+      x2: nx,
+      y2: ny,
+      stroke: style.negative,
+      strokeWidth: 1.25,
+      dash: [4, 2],
+      name: `trend-seg-${i}`,
+    });
+    px = nx;
+    py = ny;
+  }
+  const names: Record<number, string> = { 2: "quadratic", 3: "cubic", 4: "quartic" };
+  // Same locale as the linear caption above, for the same reason.
+  const label = `R² = ${formatNumber(fit.r2, { decimals: 2, locale: cfg.numberFormat?.locale })} · ${names[fit.degree] ?? `deg ${fit.degree}`}`;
+  out.push({
+    kind: "text",
+    x: plot.x + plot.w - textWidth(label, fs * 0.9) - 4,
+    y: plot.y + 2,
+    w: textWidth(label, fs * 0.9) + 4,
+    h: fs * 1.3,
+    text: label,
+    fontSize: fs * 0.9,
+    color: style.negative,
+    align: "right",
+    valign: "top",
+    name: "trend-stats",
+  });
+  return out;
+}
+
+/**
+ * Trend line across all points, always stating the fit. Linear (default) is a
+ * straight OLS line; a higher `scatter.trendDegree` fits a polynomial drawn as
+ * a sampled curve.
+ */
+function trendNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  pts: ScatterPoint[],
+  x: ScatterAxis,
+  y: ScatterAxis,
+  plot: PlotRect,
+): SceneNode[] {
   const trendDeg = Math.max(1, Math.min(4, Math.floor(cfg.scatter?.trendDegree ?? 1)));
   // The fallback has to cover THREE points as well as two. `polyTrend` clamps
   // its degree to `n - 2` to keep a residual degree of freedom, so three points
@@ -970,519 +1191,477 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // degree 2 — so a `Trend` row with `trendDegree: 2` and exactly three points
   // drew no line, no R² and no diagnostic, while the same config with two
   // points drew a straight fit. Three points is not a degenerate input.
-  if (wantTrend && pts.length >= 2 && (trendDeg <= 1 || pts.length < 4)) {
-    const mx = pts.reduce((s, p) => s + p.x, 0) / pts.length;
-    const my = pts.reduce((s, p) => s + p.y, 0) / pts.length;
-    const sxx = pts.reduce((s, p) => s + (p.x - mx) ** 2, 0);
-    if (sxx > 0) {
-      const slope = pts.reduce((s, p) => s + (p.x - mx) * (p.y - my), 0) / sxx;
-      const at = (x: number) => my + slope * (x - mx);
-      // CLIPPED to the plot, which the polynomial branch below already does and
-      // this one — the default — did not.
-      //
-      // The line is drawn across the padded NICE-TICK ends, not the data's own
-      // x range, and `scatterDomain` deliberately folds in `X line` rows, x-axis
-      // `bands` and a `quadrants` crossing. Any of those three documented
-      // decorations therefore stretches x0 far past the data and the
-      // extrapolated y explodes with it: an `X line` at −1000 put the trend's
-      // endpoints at y = 93043 and −45957 on a 300pt canvas.
-      //
-      // Clipped rather than clamped: clamping the endpoints would bend a
-      // straight line, and the whole claim of an OLS fit is that it is straight.
-      // Only y needs it — `toX(x0)`/`toX(x1)` are the plot's own edges.
-      const seg = clipToPlotY(toX(x0), toY(at(x0)), toX(x1), toY(at(x1)), plot.y, plot.y + plot.h);
-      if (seg) {
-        nodes.push({
-          kind: "line",
-          ...seg,
-          stroke: style.negative,
-          strokeWidth: 1.25,
-          dash: [4, 2],
-          name: "trend",
-        });
-      }
-      const stats = trendStats(pts);
-      if (stats) {
-        // The chart's locale, for BOTH numbers. `toFixed` and the bare `formatP`
-        // were en-US, so a de-DE chart printed "R² = 0.31, p = 0.04" under axes
-        // that read "1.234,5" — two number systems on one chart.
-        const loc = cfg.numberFormat?.locale;
-        const label = `R² = ${formatNumber(stats.r2, { decimals: 2, locale: loc })}${stats.p != null ? `, p ${formatP(stats.p, loc)}` : ""}`;
-        const endY = toY(at(x1));
-        nodes.push({
-          kind: "text",
-          x: plot.x + plot.w - textWidth(label, fs * 0.9) - 4,
-          y: Math.max(plot.y, Math.min(plot.y + plot.h - fs * 1.3, endY + (slope >= 0 ? fs * 0.4 : -fs * 1.7))),
-          w: textWidth(label, fs * 0.9) + 4,
-          h: fs * 1.3,
-          text: label,
-          fontSize: fs * 0.9,
-          color: style.negative,
-          align: "right",
-          valign: "middle",
-          name: "trend-stats",
-        });
-      }
-    }
-  } else if (wantTrend && pts.length >= 3) {
-    const fit = polyTrend(pts, trendDeg);
-    if (fit && fit.degree >= 2) {
-      // Sample within the data's x-range (extrapolating a polynomial past the
-      // data is meaningless), clamping y to the plot so an overshoot rides the
-      // edge instead of drawing over the rest of the chart.
-      const lo = Math.max(x0, Math.min(...pts.map((p) => p.x)));
-      const hi = Math.min(x1, Math.max(...pts.map((p) => p.x)));
-      const clampY = (y: number) => Math.max(plot.y - 2, Math.min(plot.y + plot.h + 2, toY(y)));
-      const SAMPLES = 40;
-      let px = toX(lo);
-      let py = clampY(fit.at(lo));
-      for (let i = 1; i <= SAMPLES; i++) {
-        const x = lo + ((hi - lo) * i) / SAMPLES;
-        const nx = toX(x);
-        const ny = clampY(fit.at(x));
-        nodes.push({
-          kind: "line",
-          x1: px,
-          y1: py,
-          x2: nx,
-          y2: ny,
-          stroke: style.negative,
-          strokeWidth: 1.25,
-          dash: [4, 2],
-          name: `trend-seg-${i}`,
-        });
-        px = nx;
-        py = ny;
-      }
-      const names: Record<number, string> = { 2: "quadratic", 3: "cubic", 4: "quartic" };
-      // Same locale as the linear caption above, for the same reason.
-      const label = `R² = ${formatNumber(fit.r2, { decimals: 2, locale: cfg.numberFormat?.locale })} · ${names[fit.degree] ?? `deg ${fit.degree}`}`;
-      nodes.push({
-        kind: "text",
-        x: plot.x + plot.w - textWidth(label, fs * 0.9) - 4,
-        y: plot.y + 2,
-        w: textWidth(label, fs * 0.9) + 4,
-        h: fs * 1.3,
-        text: label,
-        fontSize: fs * 0.9,
-        color: style.negative,
-        align: "right",
-        valign: "top",
-        name: "trend-stats",
-      });
-    }
-  }
+  if (pts.length >= 2 && (trendDeg <= 1 || pts.length < 4)) return linearTrendNodes(cfg, style, pts, x, y, plot);
+  if (pts.length >= 3) return polyTrendNodes(cfg, style, pts, trendDeg, x, y, plot);
+  return [];
+}
 
-  // Continuous color legend: a discretized gradient bar with min/max labels
-  // (renderer-safe — small rects, no SVG gradient).
-  if (colorScale) {
-    /**
-     * THE COLOR ROW IS ITS OWN METRIC, so it takes only the format's
-     * metric-neutral halves.
-     *
-     * `suffix` and `forceSign` are value-axis concerns — the rule
-     * `axisTickLabel` applies to a share axis (which labelled a 100% axis
-     * "25 m%" until it did) and the gantt's gutter columns state outright:
-     * "suffix/forceSign are deliberately not picked up". This legend took the
-     * whole format, so a scatter of revenue declaring `suffix: " €m"` with a
-     * `Color` row of NPS or headcount labelled its gradient "1.0 €m" …
-     * "4.0 €m" — the y axis's unit stamped on a third variable.
-     *
-     * `chartWideFormat` carries `decimals`, `locale` and `grouping`: an authored
-     * precision and the chart's number system belong to the whole chart, not to
-     * one row.
-     */
-    const cFmt = resolveFormat([colorScale.min, colorScale.max], chartWideFormat(cfg.numberFormat));
-    const steps = 24;
-    const barW = COLOR_BAR_W;
-    const cell = barW / steps;
-    const bx = plot.x;
-    // The min/max labels hang BELOW the gradient bar, so with a top gutter the
-    // legend has to sit a little higher or they land on the marginal bars.
-    // Only when the gutter exists, so no existing output moves.
-    const by = legendTop - fs * (mTop > 0 ? 1.75 : 1.35);
-    for (let i = 0; i < steps; i++) {
-      const t = (i + 0.5) / steps;
-      nodes.push({
-        kind: "rect",
-        x: bx + i * cell,
-        y: by,
-        w: cell + 0.5,
-        h: fs * 0.7,
-        fill: colorScale.of(colorScale.min + t * (colorScale.max - colorScale.min)),
-        name: `color-legend-${i}`,
-      });
-    }
-    const colorName = find(/^colou?r$/i)?.name ?? "Color";
-    nodes.push(
-      {
-        kind: "text",
-        x: bx - 40,
-        y: by - fs * 0.15,
-        w: 38,
-        h: fs,
-        text: colorName,
-        fontSize: fs * 0.85,
-        color: style.mutedText,
-        align: "right",
-        valign: "middle",
-        name: "color-legend-title",
-      },
-      {
-        kind: "text",
-        x: bx,
-        y: by + fs * 0.75,
-        w: barW,
-        h: fs,
-        text: formatNumber(colorScale.min, cFmt),
-        fontSize: fs * 0.75,
-        color: style.mutedText,
-        align: "left",
-        valign: "middle",
-        name: "color-legend-min",
-      },
-      {
-        kind: "text",
-        x: bx,
-        y: by + fs * 0.75,
-        w: barW,
-        h: fs,
-        text: formatNumber(colorScale.max, cFmt),
-        fontSize: fs * 0.75,
-        color: style.mutedText,
-        align: "right",
-        valign: "middle",
-        name: "color-legend-max",
-      },
-    );
-  }
-
-  // Group legend when points are colored by group. A color scale normally
-  // supersedes group coloring and suppresses this — but markers put group on
-  // the SHAPE channel, which the color legend says nothing about, so the legend
-  // has to come back or the shapes stand unexplained.
-  const groupIds = colorScale && !markers ? [] : [...new Set(pts.map((p) => p.group))].sort((a, b) => a - b);
-  // `showGroupLegend` gates the DRAW as well as the reservation. Gating only the
-  // reservation is the bug this file keeps finding in others — the band is
-  // reserved as zero and the legend is drawn anyway, which is strictly worse
-  // than drawing it with room. Measured: doing exactly that took the extreme-frame
-  // overlap count from 55 to 63.
+/**
+ * Continuous color legend: a discretized gradient bar with min/max labels
+ * (renderer-safe — small rects, no SVG gradient).
+ */
+function colorLegendNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  colorScale: ColorScale,
+  frame: ScatterFrame,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const out: SceneNode[] = [];
   /**
-   * How far right the group legend's own ink reaches, or 0 when there is none.
+   * THE COLOR ROW IS ITS OWN METRIC, so it takes only the format's
+   * metric-neutral halves.
    *
-   * The bubble size key sits at the top-right of the plot and has to clear this
-   * legend — but clearing the whole BAND moves the key on charts where the two
-   * are nowhere near each other: an ordinary 480x300 bubble has "Group 1..3"
-   * ending around x=190 and the key starting past x=380, and shifting it there
-   * changed a chart with nothing wrong with it (the showcase's snapshot is what
-   * said so). What the key has to clear is the legend's INK.
+   * `suffix` and `forceSign` are value-axis concerns — the rule
+   * `axisTickLabel` applies to a share axis (which labelled a 100% axis
+   * "25 m%" until it did) and the gantt's gutter columns state outright:
+   * "suffix/forceSign are deliberately not picked up". This legend took the
+   * whole format, so a scatter of revenue declaring `suffix: " €m"` with a
+   * `Color` row of NPS or headcount labelled its gradient "1.0 €m" …
+   * "4.0 €m" — the y axis's unit stamped on a third variable.
+   *
+   * `chartWideFormat` carries `decimals`, `locale` and `grouping`: an authored
+   * precision and the chart's number system belong to the whole chart, not to
+   * one row.
    */
-  let legendRight = 0;
-  if (groupIds.length > 1 && showGroupLegend) {
-    // Clear the gradient bar when both legends are up — they share this row and
-    // both anchor at plot.x, so without the offset the chips land on the ramp.
-    let lx = plot.x + (colorScale ? COLOR_BAR_W + 16 : 0);
-    // The same shared walk the reservation used, so the drawer and the reserver
-    // cannot disagree about how many rows this legend takes.
-    const labels = groupIds.map((g) => `Group ${g}`);
-    const walk = (f: number) => legendWrapWalk(labels, f, lx, plot.x + plot.w);
-    /** What the whole block occupies, top row's ascent to bottom row's descent. */
-    const blockH = (f: number, rows: number) => (rows - 1) * f * 1.8 + f * 1.4;
-    /**
-     * One size for the whole legend, small enough that the block fits the chart.
-     *
-     * The rows are as tall as the font and there can be several of them, so a big
-     * font on a small frame asks for more legend than there is chart: three
-     * wrapped rows at a 32pt font want 173 points of a 150pt-tall scatter. No
-     * placement can fix that — the floor below holds the top row on, and the
-     * bottom row then leaves — so the size has to give first.
-     *
-     * Shrinking also un-wraps rows, which is why this re-walks rather than
-     * scaling a row count: a narrower label may need one row where it needed
-     * three. Last resort as everywhere else — at any font whose legend already
-     * fits, this is `fs` and nothing moves.
-     *
-     * The budget is the canvas LESS the title band and a minimum plot, not the
-     * whole canvas. Measured against the canvas, three wrapped rows at a 26pt
-     * font were allowed to occupy 140 points of a 150-point chart — which fits,
-     * and leaves the title and the plot underneath the legend. A legend is
-     * chrome; it may not price itself as though it were the chart.
-     */
-    const legendBudget = Math.max(fs, cfg.height - titleH - MIN_PLOT_SIDE);
-    const legendFs = (() => {
-      let f = fs;
-      while (f > 5 && blockH(f, walk(f)[labels.length - 1].row + 1) > legendBudget) f -= 0.5;
-      return f;
-    })();
-    const slots = walk(legendFs);
-    // Rows stack upward from the plot: the LAST row sits where the single row
-    // always did, so a one-row legend is byte-identical to before.
-    const rows = slots[slots.length - 1].row + 1;
-    // ...and stacking upward is how the top row leaves the chart when the plot
-    // has been pulled up to fit a short frame: 13pt above an 80x60 scatter with
-    // two legend rows. Hold the block down far enough for its own top row, which
-    // on any chart with room above the plot is no constraint at all — and no
-    // further down than its own BOTTOM row can afford, which is what the shrink
-    // above guarantees is reachable.
-    //
-    // The floor is the TITLE's bottom, not the canvas top: the title is a
-    // full-width band, so a top row merely held on canvas was held straight
-    // onto the words. The budget above is what makes this reachable, rather
-    // than a clamp that trades one collision for another.
-    const legendY = Math.min(
-      Math.max(legendTop, titleH + (rows - 1) * legendFs * 1.8 + legendFs * 1.55),
-      cfg.height - legendFs * 1.4 + legendFs * 1.55,
-    );
-    groupIds.forEach((g, gi) => {
-      const chip = legendFs * 0.7;
-      const label = `Group ${g}`;
-      lx = slots[gi].x;
-      const dy = -(rows - 1 - slots[gi].row) * legendFs * 1.8;
-      // Under a color scale the chip's color would be a lie (color means the
-      // Color row there), so the shape carries the legend in neutral ink.
-      const chipFill = colorScale ? style.mutedText : paletteColor(cfg.style?.palette ?? PALETTE, g - 1);
-      // The chip is drawn like the points it explains, area and all — so an
-      // area-matched star is 1.67x wider than `chip` and would sit on its own
-      // label. Advance by what was actually drawn. Without markers the drawn
-      // width IS chip, so the default legend's spacing is untouched.
-      const drawn = markers ? markerExtent(markerFor(g), chip / 2) * 2 : chip;
-      nodes.push(
-        markers
-          ? markerNode(
-              markerFor(g),
-              lx + drawn / 2,
-              legendY + dy - legendFs * 1.2 + chip / 2,
-              chip / 2,
-              chipFill,
-              style.background,
-              0,
-              `legend-chip-${g}`,
-            )
-          : {
-              kind: "rect",
-              x: lx,
-              y: legendY + dy - legendFs * 1.2,
-              w: chip,
-              h: chip,
-              fill: chipFill,
-              name: `legend-chip-${g}`,
-            },
-        {
-          kind: "text",
-          x: lx + drawn + 3,
-          y: legendY + dy - legendFs * 1.55,
-          w: textWidth(label, legendFs) + 6,
-          h: legendFs * 1.4,
-          text: label,
-          fontSize: legendFs,
-          color: style.text,
-          align: "left",
-          valign: "middle",
-          name: `legend-${g}`,
-        },
-      );
-      legendRight = Math.max(legendRight, lx + drawn + 3 + textWidth(label, legendFs));
+  const cFmt = resolveFormat([colorScale.min, colorScale.max], chartWideFormat(cfg.numberFormat));
+  const steps = 24;
+  const barW = COLOR_BAR_W;
+  const cell = barW / steps;
+  const bx = frame.plot.x;
+  // The min/max labels hang BELOW the gradient bar, so with a top gutter the
+  // legend has to sit a little higher or they land on the marginal bars.
+  // Only when the gutter exists, so no existing output moves.
+  const by = frame.legendTop - fs * (frame.mTop > 0 ? 1.75 : 1.35);
+  for (let i = 0; i < steps; i++) {
+    const t = (i + 0.5) / steps;
+    out.push({
+      kind: "rect",
+      x: bx + i * cell,
+      y: by,
+      w: cell + 0.5,
+      h: fs * 0.7,
+      fill: colorScale.of(colorScale.min + t * (colorScale.max - colorScale.min)),
+      name: `color-legend-${i}`,
     });
   }
+  const colorName = findRow(cfg, /^colou?r$/i)?.name ?? "Color";
+  out.push(
+    {
+      kind: "text",
+      x: bx - 40,
+      y: by - fs * 0.15,
+      w: 38,
+      h: fs,
+      text: colorName,
+      fontSize: fs * 0.85,
+      color: style.mutedText,
+      align: "right",
+      valign: "middle",
+      name: "color-legend-title",
+    },
+    {
+      kind: "text",
+      x: bx,
+      y: by + fs * 0.75,
+      w: barW,
+      h: fs,
+      text: formatNumber(colorScale.min, cFmt),
+      fontSize: fs * 0.75,
+      color: style.mutedText,
+      align: "left",
+      valign: "middle",
+      name: "color-legend-min",
+    },
+    {
+      kind: "text",
+      x: bx,
+      y: by + fs * 0.75,
+      w: barW,
+      h: fs,
+      text: formatNumber(colorScale.max, cFmt),
+      fontSize: fs * 0.75,
+      color: style.mutedText,
+      align: "right",
+      valign: "middle",
+      name: "color-legend-max",
+    },
+  );
+  return out;
+}
 
-  // Bubble radius: area ∝ size, max radius 9% of the smaller plot dimension.
-  const maxSize = Math.max(1e-9, ...pts.map((p) => Math.abs(p.size ?? 0)));
+/**
+ * Group legend when points are colored by group, and how far right its ink reaches
+ * (0 when there is none).
+ *
+ * A color scale normally supersedes group coloring and suppresses this — but
+ * markers put group on the SHAPE channel, which the color legend says nothing
+ * about, so the legend has to come back or the shapes stand unexplained.
+ *
+ * `showGroupLegend` gates the DRAW as well as the reservation. Gating only the
+ * reservation is the bug this file keeps finding in others — the band is
+ * reserved as zero and the legend is drawn anyway, which is strictly worse
+ * than drawing it with room. Measured: doing exactly that took the extreme-frame
+ * overlap count from 55 to 63.
+ *
+ * The bubble size key sits at the top-right of the plot and has to clear this
+ * legend — but clearing the whole BAND moves the key on charts where the two
+ * are nowhere near each other: an ordinary 480x300 bubble has "Group 1..3"
+ * ending around x=190 and the key starting past x=380, and shifting it there
+ * changed a chart with nothing wrong with it (the showcase's snapshot is what
+ * said so). What the key has to clear is the legend's INK, hence `right`.
+ */
+function groupLegendNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  pts: readonly ScatterPoint[],
+  enc: PointEncoding,
+  frame: ScatterFrame,
+): { nodes: SceneNode[]; right: number } {
+  const { colorScale, markers, markerFor } = enc;
+  const { plot, titleH, legendTop } = frame;
+  const fs = style.fontSize;
+  const nodes: SceneNode[] = [];
+  const groupIds = colorScale && !markers ? [] : [...new Set(pts.map((p) => p.group))].sort((a, b) => a - b);
+  let right = 0;
+  if (groupIds.length <= 1 || !frame.showGroupLegend) return { nodes, right };
+  // Clear the gradient bar when both legends are up — they share this row and
+  // both anchor at plot.x, so without the offset the chips land on the ramp.
+  let lx = plot.x + (colorScale ? COLOR_BAR_W + 16 : 0);
+  // The same shared walk the reservation used, so the drawer and the reserver
+  // cannot disagree about how many rows this legend takes.
+  const labels = groupIds.map((g) => `Group ${g}`);
+  const walk = (f: number) => legendWrapWalk(labels, f, lx, plot.x + plot.w);
+  /** What the whole block occupies, top row's ascent to bottom row's descent. */
+  const blockH = (f: number, rows: number) => (rows - 1) * f * 1.8 + f * 1.4;
+  /**
+   * One size for the whole legend, small enough that the block fits the chart.
+   *
+   * The rows are as tall as the font and there can be several of them, so a big
+   * font on a small frame asks for more legend than there is chart: three
+   * wrapped rows at a 32pt font want 173 points of a 150pt-tall scatter. No
+   * placement can fix that — the floor below holds the top row on, and the
+   * bottom row then leaves — so the size has to give first.
+   *
+   * Shrinking also un-wraps rows, which is why this re-walks rather than
+   * scaling a row count: a narrower label may need one row where it needed
+   * three. Last resort as everywhere else — at any font whose legend already
+   * fits, this is `fs` and nothing moves.
+   *
+   * The budget is the canvas LESS the title band and a minimum plot, not the
+   * whole canvas. Measured against the canvas, three wrapped rows at a 26pt
+   * font were allowed to occupy 140 points of a 150-point chart — which fits,
+   * and leaves the title and the plot underneath the legend. A legend is
+   * chrome; it may not price itself as though it were the chart.
+   */
+  const legendBudget = Math.max(fs, cfg.height - titleH - MIN_PLOT_SIDE);
+  const legendFs = (() => {
+    let f = fs;
+    while (f > MIN_LABEL_FS && blockH(f, walk(f)[labels.length - 1].row + 1) > legendBudget)
+      f = Math.max(MIN_LABEL_FS, f - 0.5);
+    return f;
+  })();
+  const slots = walk(legendFs);
+  // Rows stack upward from the plot: the LAST row sits where the single row
+  // always did, so a one-row legend is byte-identical to before.
+  const rows = slots[slots.length - 1].row + 1;
+  // ...and stacking upward is how the top row leaves the chart when the plot
+  // has been pulled up to fit a short frame: 13pt above an 80x60 scatter with
+  // two legend rows. Hold the block down far enough for its own top row, which
+  // on any chart with room above the plot is no constraint at all — and no
+  // further down than its own BOTTOM row can afford, which is what the shrink
+  // above guarantees is reachable.
+  //
+  // The floor is the TITLE's bottom, not the canvas top: the title is a
+  // full-width band, so a top row merely held on canvas was held straight
+  // onto the words. The budget above is what makes this reachable, rather
+  // than a clamp that trades one collision for another.
+  const legendY = Math.min(
+    Math.max(legendTop, titleH + (rows - 1) * legendFs * 1.8 + legendFs * 1.55),
+    cfg.height - legendFs * 1.4 + legendFs * 1.55,
+  );
+  groupIds.forEach((g, gi) => {
+    const chip = legendFs * 0.7;
+    const label = `Group ${g}`;
+    lx = slots[gi].x;
+    const dy = -(rows - 1 - slots[gi].row) * legendFs * 1.8;
+    // Under a color scale the chip's color would be a lie (color means the
+    // Color row there), so the shape carries the legend in neutral ink.
+    const chipFill = colorScale ? style.mutedText : paletteColor(cfg.style?.palette ?? PALETTE, g - 1);
+    // The chip is drawn like the points it explains, area and all — so an
+    // area-matched star is 1.67x wider than `chip` and would sit on its own
+    // label. Advance by what was actually drawn. Without markers the drawn
+    // width IS chip, so the default legend's spacing is untouched.
+    const drawn = markers ? markerExtent(markerFor(g), chip / 2) * 2 : chip;
+    nodes.push(
+      markers
+        ? markerNode(
+            markerFor(g),
+            lx + drawn / 2,
+            legendY + dy - legendFs * 1.2 + chip / 2,
+            chip / 2,
+            chipFill,
+            style.background,
+            0,
+            `legend-chip-${g}`,
+          )
+        : {
+            kind: "rect",
+            x: lx,
+            y: legendY + dy - legendFs * 1.2,
+            w: chip,
+            h: chip,
+            fill: chipFill,
+            name: `legend-chip-${g}`,
+          },
+      {
+        kind: "text",
+        x: lx + drawn + 3,
+        y: legendY + dy - legendFs * 1.55,
+        w: textWidth(label, legendFs) + 6,
+        h: legendFs * 1.4,
+        text: label,
+        fontSize: legendFs,
+        color: style.text,
+        align: "left",
+        valign: "middle",
+        name: `legend-${g}`,
+      },
+    );
+    right = Math.max(right, lx + drawn + 3 + textWidth(label, legendFs));
+  });
+  return { nodes, right };
+}
+
+/** Bubble radius: area ∝ size, max radius 9% of the smaller plot dimension. */
+interface BubbleScale {
+  maxSize: number;
+  maxR: number;
+  radius: (p: ScatterPoint) => number;
+}
+
+function bubbleScale(cfg: ChartConfig, pts: readonly ScatterPoint[], plot: PlotRect): BubbleScale {
+  const maxSize = Math.max(1e-9, maxOf(pts.map((p) => Math.abs(p.size ?? 0))));
   const maxR = Math.min(plot.w, plot.h) * 0.09;
-  const radius = (p: (typeof pts)[number]) =>
+  const radius = (p: ScatterPoint) =>
     cfg.kind === "bubble" && p.size != null ? Math.max(2.5, Math.sqrt(Math.abs(p.size) / maxSize) * maxR) : 3;
+  return { maxSize, maxR, radius };
+}
 
-  // Overlap relief along one axis. The cross axis stays exact, the named one
-  // moves by at most the disclosed cap, and every marker keeps its identity —
-  // this only shifts where a marker is drawn, never which point it is.
+/**
+ * Where each point is drawn: its exact position, plus any disclosed overlap-relief
+ * nudge on the spread axis, held far enough inside the chart for the GLYPH to fit.
+ *
+ * Overlap relief works along one axis. The cross axis stays exact, the named one
+ * moves by at most the disclosed cap, and every marker keeps its identity —
+ * this only shifts where a marker is drawn, never which point it is.
+ *
+ * A mark is drawn around its position, so a point at the very top of the plot
+ * puts half its marker above the plot — harmless while the plot has chrome
+ * over it, and not harmless when the frame cannot pay for that chrome and
+ * `fitPlot` brings the plot's top edge up against the frame's: 2.2pt of a
+ * point's disc outside an 80x60 chart at 32pt. The clamp is by the glyph's
+ * own drawn extent (a star reaches 1.67x its data radius) and against the
+ * FRAME, so a marker that already fits inside the chart does not move at all
+ * and no ordinary chart changes.
+ *
+ * A clamped mark is a point drawn a couple of points off its value, which is
+ * the same trade `fitPlot` makes for the plot itself; the alternative is a
+ * mark drawn onto whatever sits beside the chart on the slide, since neither
+ * PowerPoint renderer clips.
+ */
+function markerPlacement(
+  cfg: ChartConfig,
+  pts: readonly ScatterPoint[],
+  frame: ScatterFrame,
+  bubbles: BubbleScale,
+  markerFor: (group: number) => MarkerSymbol,
+): { px: (p: ScatterPoint, i: number) => number; py: (p: ScatterPoint, i: number) => number } {
+  const { plot, xAxis, yAxis } = frame;
   const cap = spreadCap(cfg);
   const spread = new Map<number, number>();
   if (cap) {
     const byX = cap.axis === "x";
     // The cap is quoted in data units; the relaxation works in px.
-    const limitPx = byX ? (cap.limit / (x1 - x0 || 1)) * plot.w : (cap.limit / (y1 - y0 || 1)) * plot.h;
+    const limitPx = byX
+      ? (cap.limit / (xAxis.hi - xAxis.lo || 1)) * plot.w
+      : (cap.limit / (yAxis.hi - yAxis.lo || 1)) * plot.h;
     const disp = spreadAlongAxis(
-      pts.map((p) => ({ m: byX ? toX(p.x) : toY(p.y), c: byX ? toY(p.y) : toX(p.x), r: radius(p) })),
+      pts.map((p) => ({
+        m: byX ? xAxis.to(p.x) : yAxis.to(p.y),
+        c: byX ? yAxis.to(p.y) : xAxis.to(p.x),
+        r: bubbles.radius(p),
+      })),
       byX
         ? { limit: limitPx, min: plot.x, max: plot.x + plot.w }
         : { limit: limitPx, min: plot.y, max: plot.y + plot.h },
     );
     disp.forEach((d, i) => spread.set(i, d));
   }
-  /**
-   * Drawn position: the exact one, plus any disclosed nudge on the spread axis,
-   * held far enough inside the chart for the GLYPH to fit.
-   *
-   * A mark is drawn around its position, so a point at the very top of the plot
-   * puts half its marker above the plot — harmless while the plot has chrome
-   * over it, and not harmless when the frame cannot pay for that chrome and
-   * `fitPlot` brings the plot's top edge up against the frame's: 2.2pt of a
-   * point's disc outside an 80x60 chart at 32pt. The clamp is by the glyph's
-   * own drawn extent (a star reaches 1.67x its data radius) and against the
-   * FRAME, so a marker that already fits inside the chart does not move at all
-   * and no ordinary chart changes.
-   *
-   * A clamped mark is a point drawn a couple of points off its value, which is
-   * the same trade `fitPlot` makes for the plot itself; the alternative is a
-   * mark drawn onto whatever sits beside the chart on the slide, since neither
-   * PowerPoint renderer clips.
-   */
-  const inset = (p: (typeof pts)[number]) => markerExtent(markerFor(p.group), radius(p));
-  const px = (p: (typeof pts)[number], i: number) => {
+  const inset = (p: ScatterPoint) => markerExtent(markerFor(p.group), bubbles.radius(p));
+  const px = (p: ScatterPoint, i: number) => {
     const e = inset(p);
-    const at = toX(p.x) + (cap?.axis === "x" ? (spread.get(i) ?? 0) : 0);
+    const at = xAxis.to(p.x) + (cap?.axis === "x" ? (spread.get(i) ?? 0) : 0);
     return Math.min(Math.max(at, e), Math.max(e, cfg.width - e));
   };
-  const py = (p: (typeof pts)[number], i: number) => {
+  const py = (p: ScatterPoint, i: number) => {
     const e = inset(p);
-    const at = toY(p.y) + (cap?.axis === "y" ? (spread.get(i) ?? 0) : 0);
+    const at = yAxis.to(p.y) + (cap?.axis === "y" ? (spread.get(i) ?? 0) : 0);
     return Math.min(Math.max(at, e), Math.max(e, cfg.height - e));
   };
+  return { px, py };
+}
 
-  // Bubble size legend: without a key, bubble AREA is unreadable. Two
-  // outline reference circles (a nice maximum and its half), top-right.
-  const legendBoxes: Box[] = [];
+/**
+ * Bubble size legend: without a key, bubble AREA is unreadable. Two outline
+ * reference circles (a nice maximum and its half), top-right. `boxes` are what
+ * point labels must keep clear of; `legendRight` is how far the group legend's
+ * ink reaches (see `groupLegendNodes`).
+ */
+function sizeLegendNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  pts: readonly ScatterPoint[],
+  bubbles: BubbleScale,
+  frame: ScatterFrame,
+  legendRight: number,
+): { nodes: SceneNode[]; boxes: Box[] } {
+  const { plot, chromeTop } = frame;
+  const { maxSize, maxR } = bubbles;
+  const fs = style.fontSize;
+  const nodes: SceneNode[] = [];
+  const boxes: Box[] = [];
   // A `Size` row that is entirely zero has nothing to key: `maxSize` is floored
   // to a tiny epsilon so the ratios stay finite, so the two reference circles
   // came out different sizes and BOTH were labelled "0.00", over a plot where
   // every bubble sits at the 2.5pt floor. A legend that contradicts itself and
   // the marks it explains is worse than none.
-  if (cfg.kind === "bubble" && pts.some((p) => Math.abs(p.size ?? 0) > 0)) {
-    // The `Size` row is its own metric too — see the color legend above for why
-    // `suffix`/`forceSign` are left behind. This key read "600 €m" / "300 €m"
-    // for a headcount, and "+600" / "+300" under `forceSign`.
-    const sizeFmt = resolveFormat(
-      pts.map((p) => Math.abs(p.size ?? 0)),
-      chartWideFormat(cfg.numberFormat),
-    );
-    const refMax = niceTicks(0, maxSize, 3).pop()!;
-    const refs = [refMax, refMax / 2];
-    // A size legend needs room for its widest NUMBER, not just its circles. The
-    // label box is `r * 2` centred on a reference circle, and a small circle
-    // carries a number far wider than itself — so on a narrow plot the text
-    // spills left out of the legend and across the y-axis ticks and the group
-    // legend beside it.
-    //
-    // Dropped whole rather than shrunk: this legend is a reference scale, and
-    // two circles whose values cannot be read explain nothing. Half the plot is
-    // the bound because the legend sits at the plot's right edge — a label
-    // reaching past the midpoint is into the chart, not beside it.
-    const widestRef = Math.max(...refs.map((v) => textWidth(formatNumber(v, sizeFmt), fs * 0.8)));
-    let sizeLegendFits = widestRef <= plot.w * 0.5;
-    // The numbers hang `fs * 1.35` above the tallest reference circle, and
-    // nothing held them inside the chart: on a 300x60 frame at 32pt they were
-    // drawn 33pt above its top edge while the circles themselves sat inside it.
-    // The whole key moves down by the shortfall rather than being dropped — it
-    // already overlays the top of the plot by design, so a legend a few points
-    // lower is the same legend, where a dropped one leaves the bubble areas
-    // unreadable. Zero on any chart whose numbers already fit, so nothing that
-    // fits moves.
-    const refMaxR = Math.max(2.5, Math.sqrt(refMax / maxSize) * maxR);
-    // Shifted clear of the TITLE, not merely onto the canvas. Holding the
-    // numbers at y >= 0 stopped them leaving the chart and left them lying
-    // across its title on a 120x90 frame at 18pt, which is the same trade the
-    // upright column totals used to make with their clamp.
-    // Clear of the TITLE always, and of the GROUP LEGEND only where the two
-    // actually meet: the legend fills its row from the left and the key sits at
-    // the right, so on a wide chart they never touch, and clearing the legend's
-    // whole band there moved a key that was perfectly well placed. On a narrow
-    // one the legend runs under the key and its numbers landed on "Group 3".
-    const keyLeft = plot.x + plot.w - 4 - 4 * refMaxR;
-    const clearTo = legendRight > keyLeft ? chromeTop : titleInkBottom(cfg, style);
-    const legendShift = Math.max(0, clearTo + refMaxR + fs * 1.35 - fs * 0.36 - (plot.y + maxR * 1.1));
-    // The shift has a floor as well as a ceiling. Pushed far enough to clear the
-    // group legend it ran off the foot of a 300x60 chart at 24pt, and then onto
-    // the x-axis tick labels at 14pt — one collision traded for the next. The
-    // key belongs INSIDE the plot, so that is what is asked: where the shifted
-    // circles do not fit between the plot's own top and bottom, the key is
-    // dropped, exactly as the width bound above drops it.
-    if (maxR * 1.1 + legendShift + refMaxR > plot.h) sizeLegendFits = false;
-    let lx = plot.x + plot.w - 4;
-    if (sizeLegendFits)
-      refs.forEach((v, i) => {
-        const r = Math.max(2.5, Math.sqrt(v / maxSize) * maxR);
-        const cx = lx - r;
-        const cy = plot.y + maxR * 1.1 + legendShift + (Math.sqrt(refMax / maxSize) * maxR - r); // bottom-aligned circles
-        nodes.push({
-          kind: "ellipse",
-          cx,
-          cy,
-          rx: r,
-          ry: r,
-          fill: "none",
-          stroke: style.mutedText,
-          strokeWidth: 1,
-          name: `size-legend-${i}`,
-        });
-        // THE NUMBER IS FITTED TO ITS OWN CIRCLE, and dropped below the floor.
-        //
-        // The box is `r * 2` — the circle's diameter — and the text was always
-        // `fs * 0.8`. The circles are nested reference sizes, so the smallest is
-        // a 5pt box, and a centred number wider than its box spills equally off
-        // both sides onto the neighbouring key's number. 34 pairs in the variant
-        // sweep, and the same defect the gauge's centre total had: text drawn
-        // wider than the box it is centred in.
-        //
-        // Shrink, then drop, as everywhere else. What is lost is one reference
-        // number on the smallest circle, which is the least informative of the
-        // three — the circle itself still shows the size, and the largest and
-        // middle keys still carry their values.
-        const keyFs = bandFontSize(fs * 0.8, r * 2, textWidth(formatNumber(v, sizeFmt), 1));
-        if (keyFs > 0)
-          nodes.push({
-            kind: "text",
-            x: cx - r,
-            y: cy - Math.sqrt(refMax / maxSize) * maxR - fs * 1.35,
-            w: r * 2,
-            h: fs * 1.2,
-            text: formatNumber(v, sizeFmt),
-            fontSize: keyFs,
-            color: style.mutedText,
-            align: "center",
-            valign: "bottom",
-            name: `size-legend-label-${i}`,
-          });
-        legendBoxes.push({ x: cx - r, y: cy - r - fs * 1.4, w: r * 2, h: r * 2 + fs * 1.4 });
-        lx = cx - r - fs * 0.8;
-      });
-  }
-
-  // Both drawn BEHIND the markers, which is why they sit here and not later:
-  // `nodes` is z-ordered and the push order is the paint order.
-  if (decor.trajectory && pts.length > 1) nodes.push(...trajectoryNodes(pts, xAxis, yAxis, style, cfg));
-  if (mTop > 0 || mRight > 0)
-    nodes.push(
-      ...marginalNodes(
-        pts,
-        xAxis,
-        yAxis,
-        plot,
-        { top: mTop, right: mRight },
-        lerpColor(style.background, (cfg.style?.palette ?? PALETTE)[0], 0.35),
-      ),
-    );
-
-  // Point labels treat the size legend as an obstacle.
+  if (cfg.kind !== "bubble" || !pts.some((p) => Math.abs(p.size ?? 0) > 0)) return { nodes, boxes };
+  // The `Size` row is its own metric too — see the color legend above for why
+  // `suffix`/`forceSign` are left behind. This key read "600 €m" / "300 €m"
+  // for a headcount, and "+600" / "+300" under `forceSign`.
+  const sizeFmt = resolveFormat(
+    pts.map((p) => Math.abs(p.size ?? 0)),
+    chartWideFormat(cfg.numberFormat),
+  );
+  const refMax = niceTicks(0, maxSize, 3).pop()!;
+  const refs = [refMax, refMax / 2];
+  // A size legend needs room for its widest NUMBER, not just its circles. The
+  // label box is `r * 2` centred on a reference circle, and a small circle
+  // carries a number far wider than itself — so on a narrow plot the text
+  // spills left out of the legend and across the y-axis ticks and the group
+  // legend beside it.
   //
-  // The AXIS labels are deliberately NOT obstacles, and that was measured rather
-  // than assumed. Adding them removes 35 overlapping pairs at large fonts — and
-  // makes the placer DROP point labels it can no longer position, including on a
-  // comfortable 480x300 chart where a point sits near the left edge and the y
-  // axis owns that margin. A point's label is data and a tick label is chrome;
-  // losing the first to protect the second is the wrong way round, and hiding is
-  // what this placer does when it runs out of room, so the cost lands exactly
-  // where it hurts most.
-  const markerBoxes: Box[] = [...legendBoxes];
-  // Paint back-to-front. Emitting in datasheet order lets a large bubble drawn
-  // early bury a smaller one drawn later — completely, in all three renderers,
-  // with nothing to tell the reader a point is missing. Largest first puts the
-  // big ones at the back. This is paint order only: every marker keeps its
-  // datasheet index in its name and its exact position. Ties keep datasheet
-  // order (Array.sort is stable), so the result stays deterministic. Labels
-  // already run biggest-first below, for the same reason.
-  const paintOrder = pts.map((_, i) => i).sort((a, b) => radius(pts[b]) - radius(pts[a]));
+  // Dropped whole rather than shrunk: this legend is a reference scale, and
+  // two circles whose values cannot be read explain nothing. Half the plot is
+  // the bound because the legend sits at the plot's right edge — a label
+  // reaching past the midpoint is into the chart, not beside it.
+  const widestRef = maxOf(refs.map((v) => textWidth(formatNumber(v, sizeFmt), fs * 0.8)));
+  let sizeLegendFits = widestRef <= plot.w * 0.5;
+  // The numbers hang `fs * 1.35` above the tallest reference circle, and
+  // nothing held them inside the chart: on a 300x60 frame at 32pt they were
+  // drawn 33pt above its top edge while the circles themselves sat inside it.
+  // The whole key moves down by the shortfall rather than being dropped — it
+  // already overlays the top of the plot by design, so a legend a few points
+  // lower is the same legend, where a dropped one leaves the bubble areas
+  // unreadable. Zero on any chart whose numbers already fit, so nothing that
+  // fits moves.
+  const refMaxR = Math.max(2.5, Math.sqrt(refMax / maxSize) * maxR);
+  // Shifted clear of the TITLE, not merely onto the canvas. Holding the
+  // numbers at y >= 0 stopped them leaving the chart and left them lying
+  // across its title on a 120x90 frame at 18pt, which is the same trade the
+  // upright column totals used to make with their clamp.
+  // Clear of the TITLE always, and of the GROUP LEGEND only where the two
+  // actually meet: the legend fills its row from the left and the key sits at
+  // the right, so on a wide chart they never touch, and clearing the legend's
+  // whole band there moved a key that was perfectly well placed. On a narrow
+  // one the legend runs under the key and its numbers landed on "Group 3".
+  const keyLeft = plot.x + plot.w - 4 - 4 * refMaxR;
+  const clearTo = legendRight > keyLeft ? chromeTop : titleInkBottom(cfg, style);
+  const legendShift = Math.max(0, clearTo + refMaxR + fs * 1.35 - fs * 0.36 - (plot.y + maxR * 1.1));
+  // The shift has a floor as well as a ceiling. Pushed far enough to clear the
+  // group legend it ran off the foot of a 300x60 chart at 24pt, and then onto
+  // the x-axis tick labels at 14pt — one collision traded for the next. The
+  // key belongs INSIDE the plot, so that is what is asked: where the shifted
+  // circles do not fit between the plot's own top and bottom, the key is
+  // dropped, exactly as the width bound above drops it.
+  if (maxR * 1.1 + legendShift + refMaxR > plot.h) sizeLegendFits = false;
+  let lx = plot.x + plot.w - 4;
+  if (!sizeLegendFits) return { nodes, boxes };
+  refs.forEach((v, i) => {
+    const r = Math.max(2.5, Math.sqrt(v / maxSize) * maxR);
+    const cx = lx - r;
+    const cy = plot.y + maxR * 1.1 + legendShift + (Math.sqrt(refMax / maxSize) * maxR - r); // bottom-aligned circles
+    nodes.push({
+      kind: "ellipse",
+      cx,
+      cy,
+      rx: r,
+      ry: r,
+      fill: "none",
+      stroke: style.mutedText,
+      strokeWidth: 1,
+      name: `size-legend-${i}`,
+    });
+    // THE NUMBER IS FITTED TO ITS OWN CIRCLE, and dropped below the floor.
+    //
+    // The box is `r * 2` — the circle's diameter — and the text was always
+    // `fs * 0.8`. The circles are nested reference sizes, so the smallest is
+    // a 5pt box, and a centred number wider than its box spills equally off
+    // both sides onto the neighbouring key's number. 34 pairs in the variant
+    // sweep, and the same defect the gauge's centre total had: text drawn
+    // wider than the box it is centred in.
+    //
+    // Shrink, then drop, as everywhere else. What is lost is one reference
+    // number on the smallest circle, which is the least informative of the
+    // three — the circle itself still shows the size, and the largest and
+    // middle keys still carry their values.
+    const keyFs = bandFontSize(fs * 0.8, r * 2, textWidth(formatNumber(v, sizeFmt), 1));
+    if (keyFs > 0)
+      nodes.push({
+        kind: "text",
+        x: cx - r,
+        y: cy - Math.sqrt(refMax / maxSize) * maxR - fs * 1.35,
+        w: r * 2,
+        h: fs * 1.2,
+        text: formatNumber(v, sizeFmt),
+        fontSize: keyFs,
+        color: style.mutedText,
+        align: "center",
+        valign: "bottom",
+        name: `size-legend-label-${i}`,
+      });
+    boxes.push({ x: cx - r, y: cy - r - fs * 1.4, w: r * 2, h: r * 2 + fs * 1.4 });
+    lx = cx - r - fs * 0.8;
+  });
+  return { nodes, boxes };
+}
+
+/**
+ * The point marks, painted back-to-front, and the boxes labels must keep off.
+ *
+ * Emitting in datasheet order lets a large bubble drawn early bury a smaller one
+ * drawn later — completely, in all three renderers, with nothing to tell the
+ * reader a point is missing. Largest first puts the big ones at the back. This is
+ * paint order only: every marker keeps its datasheet index in its name and its
+ * exact position. Ties keep datasheet order (Array.sort is stable), so the result
+ * stays deterministic. Labels already run biggest-first, for the same reason.
+ */
+function markNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  pts: readonly ScatterPoint[],
+  enc: PointEncoding,
+  bubbles: BubbleScale,
+  place: ReturnType<typeof markerPlacement>,
+): { nodes: SceneNode[]; boxes: Box[] } {
+  const { colorScale, markerFor } = enc;
+  const nodes: SceneNode[] = [];
+  const boxes: Box[] = [];
+  const paintOrder = pts.map((_, i) => i).sort((a, b) => bubbles.radius(pts[b]) - bubbles.radius(pts[a]));
   for (const i of paintOrder) {
     const p = pts[i];
-    const r = radius(p);
+    const r = bubbles.radius(p);
     const gi = p.group - 1;
     const fill =
       colorScale && p.color != null
@@ -1491,178 +1670,297 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
           ? style.mutedText
           : paletteColor(cfg.style?.palette ?? PALETTE, gi);
     const [markFill, markStroke, markWidth] = bubblePaint(p.size, fill, style.background);
-    nodes.push(markerNode(markerFor(p.group), px(p, i), py(p, i), r, markFill, markStroke, markWidth, `point-${i}`));
+    nodes.push(
+      markerNode(markerFor(p.group), place.px(p, i), place.py(p, i), r, markFill, markStroke, markWidth, `point-${i}`),
+    );
     // Keep labels off the mark as DRAWN: an area-matched star reaches ~1.67x
     // its data radius, and a keep-out box built from `r` would let a label sit
     // on its points.
     const mr = markerExtent(markerFor(p.group), r);
-    markerBoxes.push({ x: px(p, i) - mr, y: py(p, i) - mr, w: mr * 2, h: mr * 2 });
+    boxes.push({ x: place.px(p, i) - mr, y: place.py(p, i) - mr, w: mr * 2, h: mr * 2 });
   }
+  return { nodes, boxes };
+}
 
-  // Greedy label placement, biggest bubbles first so important points win.
-  if (decor.segmentLabels !== false) {
-    const order = pts.map((_, i) => i).sort((a, b) => radius(pts[b]) - radius(pts[a]));
-    // Point label content: category (default), optionally with "(x, y)".
-    const pointLabel = (p: (typeof pts)[number]) => {
-      // A LIST, and a config that wrote a bare `"value"` instead of `["value"]`
-      // threw `parts.map is not a function`. Same coercion as `segmentLabel`,
-      // which is the other consumer of this key — scatter builds its own label
-      // rather than going through it, so it needs its own guard.
-      const raw = decor.labelContent ?? ["category"];
-      const parts = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
-      const fmt = resolveFormat([p.x, p.y], cfg.numberFormat);
-      return parts
-        .map((part) =>
-          part === "category"
-            ? p.label
-            : part === "value"
-              ? `(${formatNumber(p.x, fmt)}, ${formatNumber(p.y, fmt)})`
-              : null,
-        )
-        .filter(Boolean)
-        .join(" ");
+/**
+ * Greedy label placement, biggest bubbles first so important points win. Reads
+ * the axis tick numbers off `nodes` (what has been drawn so far) as soft obstacles.
+ */
+function pointLabelNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  pts: readonly ScatterPoint[],
+  bubbles: BubbleScale,
+  place: ReturnType<typeof markerPlacement>,
+  plot: PlotRect,
+  markerBoxes: readonly Box[],
+  nodes: readonly SceneNode[],
+): SceneNode[] {
+  const fs = style.fontSize;
+  const out: SceneNode[] = [];
+  if (decor.segmentLabels === false) return out;
+  const order = pts.map((_, i) => i).sort((a, b) => bubbles.radius(pts[b]) - bubbles.radius(pts[a]));
+  // Point label content: category (default), optionally with "(x, y)".
+  const pointLabel = (p: ScatterPoint) => {
+    // A LIST, and a config that wrote a bare `"value"` instead of `["value"]`
+    // threw `parts.map is not a function`. Same coercion as `segmentLabel`,
+    // which is the other consumer of this key — scatter builds its own label
+    // rather than going through it, so it needs its own guard.
+    const raw = decor.labelContent ?? ["category"];
+    const parts = Array.isArray(raw) ? raw : typeof raw === "string" ? [raw] : [];
+    const fmt = resolveFormat([p.x, p.y], cfg.numberFormat);
+    return parts
+      .map((part) =>
+        part === "category"
+          ? p.label
+          : part === "value"
+            ? `(${formatNumber(p.x, fmt)}${decimalMarkOf(fmt.locale) === "," ? "; " : ", "}${formatNumber(p.y, fmt)})`
+            : null,
+      )
+      .filter(Boolean)
+      .join(" ");
+  };
+  // Anchored to the mark as DRAWN (px/py), not to the undisplaced position:
+  // beeswarm relief exists precisely to separate co-located points, so the
+  // spot a spread point vacated is typically taken by a NEIGHBOUR — and a
+  // label placed there named one bubble while sitting on another.
+  // A label with a line break is as wide as its widest line and as tall as all of
+  // them, so the placer finds it a spot that holds the whole of it.
+  const reqs: LabelRequest[] = order.map((i) => {
+    const text = pointLabel(pts[i]);
+    return {
+      cx: place.px(pts[i], i),
+      cy: place.py(pts[i], i),
+      r: bubbles.radius(pts[i]),
+      w: widestLine(text, fs, false) + 2,
+      h: fs * 1.3 + extraLinesHeight(lineCount(text), fs),
     };
-    // Anchored to the mark as DRAWN (px/py), not to the undisplaced position:
-    // beeswarm relief exists precisely to separate co-located points, so the
-    // spot a spread point vacated is typically taken by a NEIGHBOUR — and a
-    // label placed there named one bubble while sitting on another.
-    const reqs: LabelRequest[] = order.map((i) => ({
-      cx: px(pts[i], i),
-      cy: py(pts[i], i),
-      r: radius(pts[i]),
-      w: textWidth(pointLabel(pts[i]), fs) + 2,
-      h: fs * 1.3,
-    }));
-    // The band is a line and a half TALLER than the plot on purpose, and that
-    // extra strip is where the x-axis tick labels live — so a point label at
-    // the foot of the plot can be drawn on one. Confining the band to the plot
-    // was tried and MEASURED: it takes the overlapping-text count for these two
-    // kinds from 889 to 599 and drops 56 of 301 point labels, on charts as
-    // comfortable as 480x300. Same verdict as giving this placer the axis
-    // labels as obstacles, and for the same reason — a point's label is DATA
-    // and a tick label is chrome, so the chrome yields.
-    // The band starts BELOW the title's ink. Confining it to the plot was tried
-    // and measured and is refused (it drops 56 of 301 point labels on a
-    // comfortable 480x300 — a point's label is data, a tick label is chrome);
-    // this is the other bound, and it only bites when the plot itself has been
-    // squeezed into the title, where the alternative is a number printed across
-    // the chart's own name.
-    const bandTop = Math.max(plot.y, titleInkBottom(cfg, style));
-    const band = { x: 0, y: bandTop, w: cfg.width, h: plot.y + plot.h + fs * 1.5 - bandTop };
-    /**
-     * Tick numbers as SOFT obstacles: avoided if there is anywhere else to go,
-     * overwritten if there is not.
-     *
-     * The note above records that giving this placer the axis numbers as
-     * obstacles was tried and refused — it drops 56 of 301 point labels on a
-     * comfortable chart, and a point's label is data where a tick number is
-     * chrome. That verdict is about HARD obstacles, and it stands. This is the
-     * third option neither pass had: place what can dodge a tick number first,
-     * then place the rest with the ticks not counted at all.
-     *
-     * NEARLY nothing is lost by it, and the honest word is "nearly". Every
-     * request that fails the first pass is offered the second, whose obstacles
-     * are the old set plus what pass one has already put down — but pass one
-     * puts labels in different SLOTS than a single pass would, so a later label
-     * can find its spot taken, and can equally find one freed. Measured across
-     * the whole sweep at seven fonts: 266 point labels become 265 on a scatter,
-     * 265 become 267 on a bubble. Two either way out of five hundred.
-     *
-     * What it buys is a third of the loss back: of 423 tick numbers, dropping
-     * the covered ones alone leaves 310, and dodging first leaves 341. Per
-     * chart it is starker than the total — a 200x150 scatter at 18pt keeps 5 of
-     * its 10 rather than 2, and a 120x90 keeps 10 rather than 5.
-     */
-    const tickBoxes: Box[] = nodes
-      .filter((n): n is TextNode => n.kind === "text" && (n.name === "x-axis" || n.name === "y-axis") && !!n.text)
-      .map(tightBox);
-    const firstPass = placeLabels(reqs, band, [...markerBoxes, ...tickBoxes]);
-    const dodged = new Set(firstPass.map((p) => p.index));
-    const restIndex: number[] = [];
-    const rest: LabelRequest[] = [];
-    reqs.forEach((r, i) => {
-      if (!dodged.has(i)) {
-        restIndex.push(i);
-        rest.push(r);
-      }
-    });
-    const secondPass = placeLabels(rest, band, [...markerBoxes, ...firstPass.map((p) => p.box)]).map((p) => ({
-      ...p,
-      index: restIndex[p.index],
-    }));
-    for (const placed of [...firstPass, ...secondPass]) {
-      const p = pts[order[placed.index]];
-      nodes.push({
-        kind: "text",
-        x: placed.box.x,
-        y: placed.box.y,
-        w: placed.box.w,
-        h: placed.box.h,
-        text: pointLabel(p),
-        fontSize: fs,
-        color: style.text,
-        align: "left",
-        valign: "middle",
-        name: `label-${order[placed.index]}`,
-      });
-    }
-  }
-
+  });
+  // The band is a line and a half TALLER than the plot on purpose, and that
+  // extra strip is where the x-axis tick labels live — so a point label at
+  // the foot of the plot can be drawn on one. Confining the band to the plot
+  // was tried and MEASURED: it takes the overlapping-text count for these two
+  // kinds from 889 to 599 and drops 56 of 301 point labels, on charts as
+  // comfortable as 480x300. Same verdict as giving this placer the axis
+  // labels as obstacles, and for the same reason — a point's label is DATA
+  // and a tick label is chrome, so the chrome yields.
+  // The band starts BELOW the title's ink. Confining it to the plot was tried
+  // and measured and is refused (it drops 56 of 301 point labels on a
+  // comfortable 480x300 — a point's label is data, a tick label is chrome);
+  // this is the other bound, and it only bites when the plot itself has been
+  // squeezed into the title, where the alternative is a number printed across
+  // the chart's own name.
+  const bandTop = Math.max(plot.y, titleInkBottom(cfg, style));
+  const band = { x: 0, y: bandTop, w: cfg.width, h: plot.y + plot.h + fs * 1.5 - bandTop };
   /**
-   * THE FIT'S STATISTICS YIELD TO THE POINT LABELS, and here is the only place
-   * they can.
+   * Tick numbers as SOFT obstacles: avoided if there is anywhere else to go,
+   * overwritten if there is not.
    *
-   * `trend-stats` is placed at the plot's right edge on the trend line's end and
-   * is fitted against nothing: the point labels do not exist yet when it is
-   * pushed, six hundred lines above. Nor can it fall back on the global
-   * de-collision pass — scatter is a `decorlessKind`, so
-   * `resolveLabelCollisions` never runs for this layout at all. Adding
-   * `trend-stats` to that pass's MOVABLE list was tried first and is dead code
-   * for exactly that reason.
+   * The AXIS labels are deliberately NOT hard obstacles, and that was measured
+   * rather than assumed. Adding them removes 35 overlapping pairs at large
+   * fonts — and makes the placer DROP point labels it can no longer position,
+   * including on a comfortable 480x300 chart where a point sits near the left
+   * edge and the y axis owns that margin. A point's label is data and a tick
+   * label is chrome; losing the first to protect the second is the wrong way
+   * round, and hiding is what this placer does when it runs out of room, so the
+   * cost lands exactly where it hurts most.
    *
-   * So it settles here, once everything it could hit exists. It is the label
-   * that gives way because it is the only one in the plot naming no datum: a
-   * point's label says which observation this is, where R² describes the fit and
-   * reads correctly from anywhere inside the plot.
+   * That verdict is about HARD obstacles, and it stands. This is the third
+   * option neither pass had: place what can dodge a tick number first, then
+   * place the rest with the ticks not counted at all.
    *
-   * Found in the shipped showcase rather than by a sweep — `Scatter — partition
-   * lines, trend, groups` and the quadratic-fit chart both drew it through a
-   * point label at 480x300. See `test/showcase-overlap.test.ts`.
+   * NEARLY nothing is lost by it, and the honest word is "nearly". Every
+   * request that fails the first pass is offered the second, whose obstacles
+   * are the old set plus what pass one has already put down — but pass one
+   * puts labels in different SLOTS than a single pass would, so a later label
+   * can find its spot taken, and can equally find one freed. Measured across
+   * the whole sweep at seven fonts: 266 point labels become 265 on a scatter,
+   * 265 become 267 on a bubble. Two either way out of five hundred.
+   *
+   * What it buys is a third of the loss back: of 423 tick numbers, dropping
+   * the covered ones alone leaves 310, and dodging first leaves 341. Per
+   * chart it is starker than the total — a 200x150 scatter at 18pt keeps 5 of
+   * its 10 rather than 2, and a 120x90 keeps 10 rather than 5.
    */
-  const stat = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "trend-stats");
-  if (stat) {
-    const boxes = nodes
-      .filter((n): n is TextNode => n.kind === "text" && n !== stat && !!String(n.text).trim())
-      .map(tightBox);
-    const hits = () => {
-      const b = tightBox(stat);
-      return boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
-    };
-    if (hits()) {
-      const from = stat.y;
-      // Both ways, nearest first: the box already picks a side from the trend's
-      // slope, so neither direction is the wrong one. Clamped into the plot,
-      // because a statistic outside the plot labels nothing.
-      const room = [1, -1, 2, -2, 3, -3]
-        .map((k) => from + k * fs * 1.3)
-        .find((y) => {
-          if (y < plot.y || y + stat.h > plot.y + plot.h) return false;
-          stat.y = y;
-          return !hits();
-        });
-      // Restored when nothing is clear, for the reason the nudge pass restores:
-      // a label that moved and still collides has been put somewhere nobody
-      // chose.
-      stat.y = room ?? from;
+  const tickBoxes: Box[] = nodes
+    .filter((n): n is TextNode => n.kind === "text" && (n.name === "x-axis" || n.name === "y-axis") && !!n.text)
+    .map(tightBox);
+  const firstPass = placeLabels(reqs, band, [...markerBoxes, ...tickBoxes]);
+  const dodged = new Set(firstPass.map((p) => p.index));
+  const restIndex: number[] = [];
+  const rest: LabelRequest[] = [];
+  reqs.forEach((r, i) => {
+    if (!dodged.has(i)) {
+      restIndex.push(i);
+      rest.push(r);
     }
+  });
+  const secondPass = placeLabels(rest, band, [...markerBoxes, ...firstPass.map((p) => p.box)]).map((p) => ({
+    ...p,
+    index: restIndex[p.index],
+  }));
+  for (const placed of [...firstPass, ...secondPass]) {
+    const p = pts[order[placed.index]];
+    out.push({
+      kind: "text",
+      x: placed.box.x,
+      y: placed.box.y,
+      w: placed.box.w,
+      h: placed.box.h,
+      text: pointLabel(p),
+      fontSize: fs,
+      color: style.text,
+      align: "left",
+      valign: "middle",
+      name: `label-${order[placed.index]}`,
+    });
   }
+  return out;
+}
+
+/**
+ * THE FIT'S STATISTICS YIELD TO THE POINT LABELS, and here is the only place
+ * they can.
+ *
+ * `trend-stats` is placed at the plot's right edge on the trend line's end and
+ * is fitted against nothing: the point labels do not exist yet when it is
+ * pushed. Nor can it fall back on the global de-collision pass — scatter is in
+ * `DECORLESS_KINDS` (chart.ts), so `resolveLabelCollisions` never runs for this layout at all.
+ * Adding `trend-stats` to that pass's MOVABLE list was tried first and is dead
+ * code for exactly that reason.
+ *
+ * So it settles here, once everything it could hit exists. It is the label
+ * that gives way because it is the only one in the plot naming no datum: a
+ * point's label says which observation this is, where R² describes the fit and
+ * reads correctly from anywhere inside the plot.
+ *
+ * Found in the shipped showcase rather than by a sweep — `Scatter — partition
+ * lines, trend, groups` and the quadratic-fit chart both drew it through a
+ * point label at 480x300. See `test/showcase-overlap.test.ts`.
+ */
+function settleTrendStats(nodes: SceneNode[], plot: PlotRect, fs: number): void {
+  const stat = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "trend-stats");
+  if (!stat) return;
+  const boxes = nodes
+    .filter((n): n is TextNode => n.kind === "text" && n !== stat && !!String(n.text).trim())
+    .map(tightBox);
+  const hits = () => {
+    const b = tightBox(stat);
+    return boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y);
+  };
+  if (!hits()) return;
+  const from = stat.y;
+  // Both ways, nearest first: the box already picks a side from the trend's
+  // slope, so neither direction is the wrong one. Clamped into the plot,
+  // because a statistic outside the plot labels nothing.
+  const room = [1, -1, 2, -2, 3, -3]
+    .map((k) => from + k * fs * 1.3)
+    .find((y) => {
+      if (y < plot.y || y + stat.h > plot.y + plot.h) return false;
+      stat.y = y;
+      return !hits();
+    });
+  // Restored when nothing is clear, for the reason the nudge pass restores:
+  // a label that moved and still collides has been put somewhere nobody
+  // chose.
+  stat.y = room ?? from;
+}
+
+/**
+ * The frame, with both axes widened by the largest bubble.
+ *
+ * `markerPlacement` holds every mark inside the chart, so a big bubble whose
+ * centre stood near the edge of the plot was pulled inward - and a point pulled
+ * off its value is a lie: Y=20 was drawn above Y=23. The radius is a length on
+ * the page and the axis is in data units, so the plot is laid out once to learn
+ * the radius, and again over a domain widened by it (`pad = r * span / (len -
+ * 2r)` puts the extreme centre exactly r in from the edge). The clamp stays as
+ * the last resort for a frame too small to pay for it.
+ */
+function bubbleClearFrame(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  pts: readonly ScatterPoint[],
+  enc: PointEncoding,
+): ScatterFrame {
+  const first = scatterFrame(cfg, style, decor, pts, enc.colorScale);
+  if (cfg.kind !== "bubble" || !pts.some((p) => p.size != null)) return first;
+  const bubbles = bubbleScale(cfg, pts, first.plot);
+  const e = Math.max(0, maxOf(pts.map((p) => markerExtent(enc.markerFor(p.group), bubbles.radius(p)))));
+  const padFor = (axis: "x" | "y", len: number) => {
+    const [lo, hi] = scatterDomain(cfg, axis);
+    return len > 4 * e ? (e * (hi - lo)) / (len - 2 * e) : 0;
+  };
+  const pad = { x: padFor("x", first.plot.w), y: padFor("y", first.plot.h) };
+  return pad.x > 0 || pad.y > 0 ? scatterFrame(cfg, style, decor, pts, enc.colorScale, pad) : first;
+}
+
+export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+  const fs = style.fontSize;
+  const { pts, xLines, yLines, wantTrend } = readScatterPoints(cfg);
+  const enc = pointEncoding(cfg, pts);
+  const frame = bubbleClearFrame(cfg, style, decor, pts, enc);
+  const { plot, xAxis, yAxis } = frame;
+
+  const nodes: SceneNode[] = [];
+  const titleN = titleNode(cfg, style);
+  if (titleN) nodes.push(titleN);
+  // Behind the gridlines and the points — push order is paint order.
+  if (decor.quadrants) pushAll(nodes, quadrantNodes(decor.quadrants, xAxis, yAxis, plot, style, fs));
+  if (decor.bands) pushAll(nodes, bandNodes(decor.bands, xAxis, yAxis, plot, style, fs));
+  pushAll(nodes, axisNodes(xAxis, yAxis, plot, style, fs, cfg));
+  pushAll(nodes, partitionLineNodes(xLines, yLines, xAxis, yAxis, plot, style));
+  if (wantTrend) pushAll(nodes, trendNodes(cfg, style, pts, xAxis, yAxis, plot));
+  if (enc.colorScale) pushAll(nodes, colorLegendNodes(cfg, style, enc.colorScale, frame));
+  const groupLegend = groupLegendNodes(cfg, style, pts, enc, frame);
+  pushAll(nodes, groupLegend.nodes);
+
+  const bubbles = bubbleScale(cfg, pts, plot);
+  const place = markerPlacement(cfg, pts, frame, bubbles, enc.markerFor);
+  const sizeLegend = sizeLegendNodes(cfg, style, pts, bubbles, frame, groupLegend.right);
+  pushAll(nodes, sizeLegend.nodes);
+
+  // Both drawn BEHIND the markers, which is why they sit here and not later:
+  // `nodes` is z-ordered and the push order is the paint order.
+  if (decor.trajectory && pts.length > 1) pushAll(nodes, trajectoryNodes(pts, xAxis, yAxis, style, cfg));
+  if (frame.mTop > 0 || frame.mRight > 0)
+    pushAll(
+      nodes,
+      marginalNodes(
+        pts,
+        xAxis,
+        yAxis,
+        plot,
+        { top: frame.mTop, right: frame.mRight },
+        lerpColor(style.background, (cfg.style?.palette ?? PALETTE)[0], 0.35),
+      ),
+    );
+
+  const marks = markNodes(cfg, style, pts, enc, bubbles, place);
+  // Pushed one by one: a spread of a per-point array overflows the call stack on a large cloud.
+  for (const n of marks.nodes) nodes.push(n);
+  const labels = pointLabelNodes(
+    cfg,
+    style,
+    decor,
+    pts,
+    bubbles,
+    place,
+    plot,
+    [...sizeLegend.boxes, ...marks.boxes],
+    nodes,
+  );
+  for (const n of labels) nodes.push(n);
+  settleTrendStats(nodes, plot, fs);
 
   return {
     nodes,
     anchors: {
-      categoryX: pts.map((p) => toX(p.x)),
-      categoryWidth: pts.map((p) => radius(p) * 2),
-      columnTop: pts.map((p) => toY(p.y)),
+      categoryX: pts.map((p) => xAxis.to(p.x)),
+      categoryWidth: pts.map((p) => bubbles.radius(p) * 2),
+      columnTop: pts.map((p) => yAxis.to(p.y)),
       columnValue: pts.map((p) => p.y),
       baselineY: plot.y + plot.h,
       plot,

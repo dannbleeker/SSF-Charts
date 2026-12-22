@@ -1,34 +1,72 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { contrastInk, polar, textWidth, type SceneNode } from "../scene";
+import { contrastInk, polar, textWidth, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
-import { authoredDecimals, formatNumber, resolveFormat, segmentLabel } from "../format";
-import { MIN_LABEL_FS, footnoteH, titleHeight, titleNode, titleInkBottom } from "./frame";
+import { formatNumber, resolveFormat } from "../format";
+import { MIN_LABEL_FS, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
+import { seriesColor } from "../style";
+import { layoutGauge } from "./pie-gauge";
+import {
+  breakoutLabelSizes,
+  clearDrawnLabels,
+  isRightHalf,
+  leaderNode,
+  neighbourBudget,
+  ringAnchors,
+  sliceLabeller,
+  type RingLabel,
+} from "./pie-labels";
+import { maxOf, pushAll } from "../agg";
 
-/**
- * Pie / doughnut chart from the first series; one slice per category,
- * colored by category. Slices start at 12 o'clock, clockwise, largest-first
- * ordering left to the data (think-cell keeps sheet order too).
- * Labels sit inside the slice when it is wide enough, otherwise outside.
- */
-/** A point held inside the chart's own box — for chrome that hangs off the ring. */
-function clampToFrame(p: { x: number; y: number }, cfg: ChartConfig): { x: number; y: number } {
-  return { x: Math.min(Math.max(p.x, 0), cfg.width), y: Math.min(Math.max(p.y, 0), cfg.height) };
+/** One drawn slice: its value and the category it is (or "other", the collapsed breakout). */
+type Slice = { v: number; c: number | "other" };
+
+/** What the pie draws, before any geometry: the slices and the numbers they carry. */
+interface PieModel {
+  values: number[];
+  /** The honest sum shown in the doughnut hole. */
+  total: number;
+  /** `total`, guarded for the angle maths: all-zero data used to display the fallback "1" as the headline number. */
+  denom: number;
+  fmt: ReturnType<typeof resolveFormat>;
+  doughnut: boolean;
+  /** The category indices collapsed into one "Other" slice and detailed in a stacked bar beside the pie. */
+  breakout: number[];
+  hasBreakout: boolean;
+  otherSum: number;
+  slices: Slice[];
+  /** Variable-radius pie: the metric each slice's radius encodes, and the largest of it. Null for a plain pie. */
+  radius: { vals: (number | null)[]; max: number } | null;
 }
 
-export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+/** Where the ring sits in the frame, and how big the labels around it may be. */
+interface PieFrame {
+  titleH: number;
+  footH: number;
+  cx: number;
+  cy: number;
+  r: number;
+  /** A doughnut's hole; 0 for a pie. */
+  holeR: number;
+  /** The largest an outside label may be, given the band the frame leaves for it. */
+  outerFs: number;
+  /** The outer labels fit at all; below the floor the ring is dropped and the arc takes the room. */
+  outerLabelsFit: boolean;
+}
+
+/** The slice label for a value and a category (or "other"). */
+type SliceText = (v: number, c: number | "other") => string;
+
+/** The slices a pie draws, and the numbers its geometry and labels are judged on. */
+function pieModel(
+  cfg: ChartConfig,
+  values: number[],
+  total: number,
+  fmt: ReturnType<typeof resolveFormat>,
+  doughnut: boolean,
+): PieModel {
   const { data } = cfg;
-  const fs = style.fontSize;
-  const values = data.categories.map((_, c) => Math.max(0, data.series[0]?.values[c] ?? 0));
-  // `total` is the honest sum shown in the doughnut hole / gauge centre;
-  // `denom` guards the angle math against all-zero data (which used to display
-  // the fallback "1" as the headline number).
-  const total = values.reduce((a, b) => a + b, 0);
   const denom = total || 1;
-  const fmt = resolveFormat(values, cfg.numberFormat);
-  const doughnut = cfg.kind === "doughnut";
-  // Semi-circle gauge: a half-doughnut scorecard (180° arc).
-  if (doughnut && cfg.pie?.semi) return layoutGauge(cfg, style, decor, values, total, fmt);
   // Bar-of-pie breakout: these category indices collapse into one "Other"
   // slice, detailed in a stacked bar on the right (pie only).
   const breakout = !doughnut
@@ -44,34 +82,53 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // scaled any pie whose radius metric is below 1 against 1, so a Radius of 0.4 /
   // 0.8 drew its slices at 0.70r / 0.90r where 40 / 80 drew 0.75r / 1.00r — the
   // unit decided how much of the ring the largest slice reached.
-  const maxRad = varR ? Math.max(0, ...radiusVals!.map((v) => Math.max(0, v ?? 0))) || 1 : 1;
+  const radius = varR
+    ? { vals: radiusVals!, max: Math.max(0, maxOf(radiusVals!.map((v) => Math.max(0, v ?? 0)))) || 1 }
+    : null;
+  // Slice list: with a breakout, the collapsed categories become one muted
+  // "Other" slice drawn last, and the pie rotates so Other faces the bar
+  // (its midpoint at 3 o'clock).
+  const otherSum = breakout.reduce((a, c) => a + values[c], 0);
+  const slices: Slice[] = [
+    ...values.map((v, c) => ({ v, c: c as number | "other" })).filter((s) => !breakout.includes(s.c as number)),
+    ...(hasBreakout ? [{ v: otherSum, c: "other" as const }] : []),
+  ];
+  return { values, total, denom, fmt, doughnut, breakout, hasBreakout, otherSum, slices, radius };
+}
 
+/** The angle the first slice starts at: 12 o'clock, or rotated so a breakout's "Other" faces 3 o'clock. */
+const startAngle = (m: PieModel) => (m.hasBreakout ? 90 + ((m.otherSum / m.denom) * 360) / 2 : 0);
+
+/**
+ * Where the ring sits and how much of the frame its labels may take.
+ *
+ * `LABEL_SHARE` is how much of a half-extent the outer labels may take from the arc.
+ *
+ * The margins they want are flat — `fs * 7` either side for the text and
+ * `fs * 2.2` above and below for the ring — so on a small frame they are most
+ * of it: a pie under ~140pt wide once had nothing left and fell to the 1pt
+ * floor below, a 2pt dot with four labels drawn around it.
+ *
+ * Paying that bill ALL AT ONCE is what this share replaces. The margins used
+ * to be taken in full the moment the frame could afford them, so the arc
+ * collapsed at the threshold: growing a chart from 160 to 170 points wide took
+ * its radius from 75 to 15, and a 280pt-wide pie was no bigger than a 160pt
+ * one. A chart that gets SMALLER as its frame grows is the kind of thing a
+ * user reads as a bug, because it is one.
+ */
+function pieFrame(cfg: ChartConfig, style: ChartStyle, decor: Decorations, m: PieModel): PieFrame {
+  const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   const footH = footnoteH(cfg, style, decor);
-  const cx = hasBreakout ? cfg.width * 0.3 : cfg.width / 2;
+  const cx = m.hasBreakout ? cfg.width * 0.3 : cfg.width / 2;
   const cy = titleH + (cfg.height - titleH - footH) / 2;
   const availH = cfg.height - titleH - footH;
-  /**
-   * How much of a half-extent the outer labels may take from the arc.
-   *
-   * The margins they want are flat — `fs * 7` either side for the text and
-   * `fs * 2.2` above and below for the ring — so on a small frame they are most
-   * of it: a pie under ~140pt wide once had nothing left and fell to the 1pt
-   * floor below, a 2pt dot with four labels drawn around it.
-   *
-   * Paying that bill ALL AT ONCE is what this share replaces. The margins used
-   * to be taken in full the moment the frame could afford them, so the arc
-   * collapsed at the threshold: growing a chart from 160 to 170 points wide took
-   * its radius from 75 to 15, and a 280pt-wide pie was no bigger than a 160pt
-   * one. A chart that gets SMALLER as its frame grows is the kind of thing a
-   * user reads as a bug, because it is one.
-   */
   const LABEL_SHARE = 0.5;
   const halfH = availH / 2;
   /**
    * The horizontal margin is SOFT: an outer label is clipped to the room it
-   * actually gets (see `room` below), so the margin can be any size and the
-   * labels simply say less. Capping it is therefore all this axis needs — the
+   * actually gets (see `room` in `sliceLabel`), so the margin can be any size and
+   * the labels simply say less. Capping it is therefore all this axis needs — the
    * arc grows monotonically with the frame, and above ~280pt the full `fs * 7`
    * fits inside the share and nothing moves at all.
    */
@@ -84,7 +141,7 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
    * for it, and this axis becomes a slope rather than a step too.
    *
    * Shrink-then-drop, which is the same order the inside labels take (see
-   * `insideFs`) and the funnel's rows and the butterfly's names before them.
+   * `insideLabelFs`) and the funnel's rows and the butterfly's names before them.
    * Below the 5pt floor the ring is dropped outright and the arc takes the room,
    * because a label nobody can read is not worth the chart it displaced — the
    * answer the radar's web and the sunburst's ring give to the same question.
@@ -100,8 +157,8 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
    * it replaces a 17-point one; the horizontal step it sits beside was 60.
    */
   const outerFs = Math.min(fs, (halfH * LABEL_SHARE) / 2.2);
-  const outerLabelsFit = outerFs >= 5;
-  const rWidth = hasBreakout ? cfg.width * 0.24 : cfg.width * 0.5 - marginX;
+  const outerLabelsFit = outerFs >= MIN_LABEL_FS;
+  const rWidth = m.hasBreakout ? cfg.width * 0.24 : cfg.width * 0.5 - marginX;
   const rHeight = halfH - (outerLabelsFit ? outerFs * 2.2 : fs * 0.5);
   // Floor at a positive radius: on a very narrow/short frame the terms above go
   // negative, which would mirror wedges through the centre and hand the doughnut
@@ -125,116 +182,201 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   // real slide wherever the slide is not white, which the pane's own white canvas
   // hides and no setting reaches. All three renderers draw annular wedges (the
   // gauge and the sunburst already use them), so the hole is simply not drawn.
-  const holeR = doughnut ? r * 0.55 : 0;
+  const holeR = m.doughnut ? r * 0.55 : 0;
+  return { titleH, footH, cx, cy, r, holeR, outerFs, outerLabelsFit };
+}
 
-  const nodes: SceneNode[] = [];
-  const titleN = titleNode(cfg, style);
-  if (titleN) nodes.push(titleN);
+/**
+ * The room an INSIDE label has: the chord of its own slice at the radius the
+ * label sits on. A wedge is not a box, and this is the width of the one across
+ * the middle of the text — conservative for the corners, which is the right
+ * direction for a label that must not cross into the next slice.
+ */
+const insideChord = (r: number, spanDeg: number) => 2 * (r * 0.62) * Math.sin((Math.min(spanDeg, 180) * Math.PI) / 360);
 
-  // Slice list: with a breakout, the collapsed categories become one muted
-  // "Other" slice drawn last, and the pie rotates so Other faces the bar
-  // (its midpoint at 3 o'clock).
-  const otherSum = breakout.reduce((a, c) => a + values[c], 0);
-  const slices: { v: number; c: number | "other" }[] = [
-    ...values.map((v, c) => ({ v, c: c as number | "other" })).filter((s) => !breakout.includes(s.c as number)),
-    ...(hasBreakout ? [{ v: otherSum, c: "other" as const }] : []),
-  ];
-  /** The label a slice gets, so the fit below measures the text that is drawn. */
-  const sliceLabelText = (v: number, c: number | "other") =>
-    segmentLabel(decor.labelContent ?? ["category", "percent"], {
-      value: v,
-      fraction: v / denom,
-      series: data.series[0]?.name ?? "",
-      category: c === "other" ? (cfg.labels?.other ?? "Other") : data.categories[c as number],
-      fmt,
-      percentDecimals: authoredDecimals(cfg.numberFormat),
-    });
+/**
+ * One size for every inside label, small enough that each fits its own slice.
+ *
+ * These were drawn at the chart font and fitted to nothing: a name wider than
+ * its own wedge ran across the neighbouring slices, and on a small frame past
+ * the edge of the chart, where the frame clip cut it to an ellipsis. Both the
+ * preview and the deck showed "mericas 38…" on a 200x150 pie.
+ *
+ * Shrunk TOGETHER, the way the funnel's rows and the butterfly's category names
+ * are: a pie whose labels are each at a different size reads as a mistake
+ * rather than as a fit. Only slices big enough to GET an inside label take
+ * part, which is what bounds it — a thin slice is labelled outside and cannot
+ * drag the rest down with it.
+ *
+ * Last resort, like its siblings: at any size where the labels already fit this
+ * is `fs` and nothing moves, which is every pie at 300x200 and above.
+ */
+function insideLabelFs(m: PieModel, sliceText: SliceText, r: number, fs: number, enabled: boolean): number {
+  if (m.doughnut || m.radius || !enabled) return fs;
+  const wants = m.slices
+    .map(({ v, c }) => ({ span: (v / m.denom) * 360, text: sliceText(v, c) }))
+    .filter((w) => w.span >= 30);
+  let f = fs;
+  while (f > 5 && wants.some((w) => textWidth(w.text, f) > insideChord(r, w.span))) f -= 0.5;
+  return f;
+}
 
-  /**
-   * The room an INSIDE label has: the chord of its own slice at the radius the
-   * label sits on. A wedge is not a box, and this is the width of the one across
-   * the middle of the text — conservative for the corners, which is the right
-   * direction for a label that must not cross into the next slice.
-   */
-  const insideChord = (spanDeg: number) => 2 * (r * 0.62) * Math.sin((Math.min(spanDeg, 180) * Math.PI) / 360);
+/**
+ * How big each OUTSIDE label may be, given the one next to it. `null` drops it.
+ *
+ * WHY THIS EXISTS. An outside label's only fit rule was `room` in `sliceLabel` —
+ * horizontal distance to the frame edge — which cannot see a neighbour. With
+ * a handful of slices that never mattered; at 24 it is 46 of this project's 75
+ * known text overlaps, because adjacent labels sit two or three points apart
+ * vertically and each one thinks it has the whole margin to itself.
+ *
+ * De-collision is NOT the fix here, and the reason is written in `collide.ts`:
+ * `resolveLabelCollisions` nudges upward only, and pie labels are not in
+ * `MOVABLE` precisely because a nudge past a neighbour would leave the label
+ * beside the wrong wedge with its leader line pointing at it. "A label that
+ * names someone else's line" is the failure that file exists to prevent.
+ *
+ * So: SHRINK, THEN DROP — the order this file already takes for the whole
+ * ring, for inside labels, and that the funnel's rows and the butterfly's
+ * names take before it (`neighbourBudget`). Nothing moves, so nothing can end up
+ * beside the wrong slice; the smallest slices lose their labels first, because
+ * their angular gaps are smallest, and those are the labels worth least. The
+ * wedges are all still drawn, so no data leaves the chart.
+ *
+ * AN ESTIMATE, judged from the full radius round the un-moved centre — which
+ * is where every label is drawn unless its slice is exploded or the pie has a
+ * variable radius. For those two the labels are checked again once they are
+ * drawn, by `clearDrawnLabels` at the end of the layout; the budget is left as
+ * it is so that a chart it already got right does not move.
+ */
+function outsideLabelBudget(m: PieModel, f: PieFrame): (number | null)[] {
+  if (!f.outerLabelsFit) return m.slices.map(() => null);
+  const anchors = ringAnchors(
+    m.slices.map((s) => s.v),
+    m.denom,
+    360,
+    startAngle(m),
+    f.cx,
+    f.cy,
+    f.r + f.outerFs * 0.8,
+  );
+  return neighbourBudget(anchors, f.outerFs, 1.25);
+}
 
-  /**
-   * One size for every inside label, small enough that each fits its own slice.
-   *
-   * These were drawn at the chart font and fitted to nothing: a name wider than
-   * its own wedge ran across the neighbouring slices, and on a small frame past
-   * the edge of the chart, where the frame clip cut it to an ellipsis. Both the
-   * preview and the deck showed "mericas 38…" on a 200x150 pie.
-   *
-   * Shrunk TOGETHER, the way the funnel's rows and the butterfly's category names
-   * are: a pie whose labels are each at a different size reads as a mistake
-   * rather than as a fit. Only slices big enough to GET an inside label take
-   * part, which is what bounds it — a thin slice is labelled outside and cannot
-   * drag the rest down with it.
-   *
-   * Last resort, like its siblings: at any size where the labels already fit this
-   * is `fs` and nothing moves, which is every pie at 300x200 and above.
-   */
-  const insideFs = (() => {
-    if (doughnut || varR || !decor.segmentLabels) return fs;
-    const wants = slices
-      .map(({ v, c }) => ({ span: (v / denom) * 360, text: sliceLabelText(v, c) }))
-      .filter((w) => w.span >= 30);
-    let f = fs;
-    while (f > 5 && wants.some((w) => textWidth(w.text, f) > insideChord(w.span))) f -= 0.5;
-    return f;
-  })();
+/** What the slice loop shares across slices. */
+interface SliceCtx {
+  cfg: ChartConfig;
+  style: ChartStyle;
+  decor: Decorations;
+  model: PieModel;
+  frame: PieFrame;
+  sliceText: SliceText;
+  /** The one size every inside label is drawn at. */
+  insideFs: number;
+  nodes: SceneNode[];
+  /** Every label drawn, kept to be checked against its neighbours where it landed. */
+  ringLabels: RingLabel[];
+}
 
-  /**
-   * How big each OUTSIDE label may be, given the one next to it. `null` drops it.
-   *
-   * WHY THIS EXISTS. An outside label's only fit rule was `room` below —
-   * horizontal distance to the frame edge — which cannot see a neighbour. With
-   * a handful of slices that never mattered; at 24 it is 46 of this project's 75
-   * known text overlaps, because adjacent labels sit two or three points apart
-   * vertically and each one thinks it has the whole margin to itself.
-   *
-   * De-collision is NOT the fix here, and the reason is written in `collide.ts`:
-   * `resolveLabelCollisions` nudges upward only, and pie labels are not in
-   * `MOVABLE` precisely because a nudge past a neighbour would leave the label
-   * beside the wrong wedge with its leader line pointing at it. "A label that
-   * names someone else's line" is the failure that file exists to prevent.
-   *
-   * So: SHRINK, THEN DROP — the order this file already takes for the whole
-   * ring, for inside labels, and that the funnel's rows and the butterfly's
-   * names take before it. Nothing moves, so nothing can end up beside the wrong
-   * slice; the smallest slices lose their labels first, because their angular
-   * gaps are smallest, and those are the labels worth least. The wedges are all
-   * still drawn, so no data leaves the chart.
-   *
-   * Compared on the SAME SIDE only. Left and right labels are separated by the
-   * whole pie horizontally and never collide however close their anchors sit in
-   * y — comparing across would drop labels that were never in each other's way.
-   */
-  const outsideFs: (number | null)[] = (() => {
-    if (!outerLabelsFit) return slices.map(() => null);
-    let a = hasBreakout ? 90 + ((otherSum / denom) * 360) / 2 : 0;
-    const anchors = slices.map(({ v }) => {
-      const span = (v / denom) * 360;
-      const mid = a + span / 2;
-      a += span;
-      const p = polar(cx, cy, r + outerFs * 0.8, mid);
-      return { y: p.y, right: ((mid % 360) + 360) % 360 < 180, span };
-    });
-    return anchors.map((me, i) => {
-      if (me.span <= 0) return null;
-      let gap = Infinity;
-      for (let j = 0; j < anchors.length; j++) {
-        if (j === i || anchors[j].span <= 0 || anchors[j].right !== me.right) continue;
-        gap = Math.min(gap, Math.abs(anchors[j].y - me.y));
-      }
-      // A lone label on its side has no neighbour to yield to.
-      const fs = gap === Infinity ? outerFs : Math.min(outerFs, gap / 1.25);
-      return fs >= 5 ? fs : null;
-    });
-  })();
+/** One slice as drawn: where it is and how big. */
+interface DrawnSlice {
+  v: number;
+  c: number | "other";
+  /** The slice's midline angle, and the (possibly exploded) centre and radius it is drawn at. */
+  mid: number;
+  span: number;
+  ecx: number;
+  ecy: number;
+  rr: number;
+  fill: string;
+  /** The label sits inside the slice (centred on it, no leader) rather than outside. */
+  inside: boolean;
+  /** The outside label's neighbour budget, or null when it is dropped. */
+  budget: number | null;
+}
 
-  let angle = hasBreakout ? 90 + ((otherSum / denom) * 360) / 2 : 0;
+/**
+ * One slice's label — and, outside the ring, its leader line — added to the
+ * scene.
+ *
+ * An OUTSIDE label runs away from the slice edge with nothing to stop it.
+ * The radius reserves a FIXED `fs * 7` for labels — a guess, where the
+ * breakout path measures the widest label it actually has — so any category
+ * name wider than that guess put ink off the chart. "A very long category label
+ * indeed" on a 480pt frame reached x = 548: 68pt past the right edge, and
+ * neither PowerPoint renderer wraps or clips a text box, so in a deck that is a
+ * label lying across whatever sits beside the chart on the slide.
+ *
+ * Clipped to what is actually there, which is what `clipToWidth` is for and what
+ * the agenda already does with its chapter titles.
+ *
+ * An inside label is bounded by its own SLICE rather than by the frame, so it
+ * takes the chord (see `insideChord`) and the size the whole set was shrunk to.
+ * Shrink first and clip second, the same order as the funnel's rows and the
+ * butterfly's category names: shrinking keeps the whole word, and the clip is
+ * only there for the label no floor can fit.
+ */
+function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
+  const { cfg, style, frame, nodes } = ctx;
+  const { outerFs } = frame;
+  const { v, c, mid, span, ecx, ecy, rr, fill, inside } = s;
+  const other = c === "other";
+  const label = ctx.sliceText(v, c);
+  const p = polar(ecx, ecy, inside ? rr * 0.62 : rr + outerFs * 0.8, mid);
+  const rightHalf = isRightHalf(mid);
+  let lf = inside ? ctx.insideFs : (s.budget ?? outerFs);
+  let room = inside ? insideChord(frame.r, span) : Math.max(style.fontSize, (rightHalf ? cfg.width - p.x : p.x) - 4);
+  // "Other" faces the breakout bar, which stands in the way of the frame's edge:
+  // shrink the label to the gap, and only clip what no size above the floor fits.
+  const bar = other && ctx.model.hasBreakout ? breakoutBarBox(ctx) : null;
+  if (bar) {
+    const gap = bar.barX - p.x - 4;
+    const need = textWidth(label, lf);
+    if (gap > 0 && need > gap && lf * (gap / need) >= MIN_LABEL_FS) lf = lf * (gap / need);
+    room = Math.min(room, Math.max(gap, 0));
+  }
+  const shown = clipToWidth(label, lf, room);
+  const w = textWidth(shown, lf) + 4;
+  // `clipToWidth` answers the EMPTY STRING when not even one character and
+  // an ellipsis fit, and an empty text node is not nothing: it still has an
+  // origin, and that origin is computed from the label's own anchor out on
+  // the ring — 5pt left of a 60x300 doughnut, 2pt under an 80x60 pie. A node
+  // that draws no ink is still a shape on the slide, so it is not drawn at
+  // all, and the leader that would point at it goes with it.
+  if (!shown) return;
+  // Leader line from the arc edge toward the label, both ends held inside the chart.
+  if (!inside)
+    nodes.push(
+      leaderNode(cfg, style, ecx, ecy, rr + 1, rr + outerFs * 0.65, mid, other ? "leader-other" : `leader-${c}`),
+    );
+  const node: TextNode = {
+    kind: "text",
+    x: inside ? p.x - w / 2 : rightHalf ? p.x : p.x - w,
+    y: p.y - lf * 0.75,
+    w,
+    h: lf * 1.5,
+    text: shown,
+    fontSize: lf,
+    // Inside a slice the ink must contrast with THAT slice: a pale fill (the
+    // default palette's #eda100, or any custom/per-point colour) printed white
+    // on light — invisible. Outside, the label sits on the canvas.
+    color: inside ? contrastInk(fill) : style.text,
+    align: inside ? "center" : rightHalf ? "left" : "right",
+    valign: "middle",
+    name: other ? "label-other" : `label-${c}`,
+  };
+  nodes.push(node);
+  // Checked again where it is drawn — see `clearDrawnLabels`.
+  ctx.ringLabels.push({ node, text: label, inside, rightHalf, px: p.x, cy: p.y, room, v });
+}
+
+/** The slice wedges and their labels, clockwise from the start angle; returns where "Other" starts. */
+function sliceNodes(ctx: SliceCtx): number {
+  const { cfg, style, decor, model, frame, nodes } = ctx;
+  const { cx, cy, r, holeR, outerLabelsFit } = frame;
+  const { slices, denom, doughnut, radius } = model;
+  const outsideFs = outsideLabelBudget(model, frame);
+  let angle = startAngle(model);
   let otherStart = 0;
   slices.forEach(({ v, c }, sliceIndex) => {
     const span = (v / denom) * 360;
@@ -243,10 +385,8 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
     if (other) otherStart = angle;
     // Per-slice outer radius: full r normally, scaled by the radius metric in
     // variable-radius mode (floored at half r so small slices stay visible).
-    const rr = varR && !other ? r * 0.5 + (Math.max(0, radiusVals![c as number] ?? 0) / maxRad) * (r * 0.5) : r;
-    const fill = other
-      ? style.neutral
-      : (data.series[0]?.colors?.[c as number] ?? style.palette[(c as number) % style.palette.length]);
+    const rr = radius && !other ? r * 0.5 + (Math.max(0, radius.vals[c as number] ?? 0) / radius.max) * (r * 0.5) : r;
+    const fill = other ? style.neutral : seriesColor(style, c as number, cfg.data.series[0]?.colors?.[c as number]);
     // Exploding slice: offset the wedge radially to highlight it.
     const exploded = !other && (cfg.pie?.explode?.includes(c as number) ?? false);
     const off = exploded ? polar(0, 0, rr * 0.08, angle + span / 2) : { x: 0, y: 0 };
@@ -266,206 +406,214 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       strokeWidth: 1,
       name: other ? "slice-other" : `slice-${c}`,
     });
-
-    // NB: `angle` is advanced at the END of this callback, so nothing in here may
-    // `return` — an early exit skips the advance and every later slice starts at
-    // the same place. It is written as a condition on the block for that reason.
-    const inside = span >= 30 && !doughnut && !varR;
+    const inside = span >= 30 && !doughnut && !radius;
     // An outside label now needs room from its NEIGHBOUR as well as from the
     // ring — `outsideFs` is null when even the 5pt floor will not fit between
     // this label and the one next to it on the same side.
-    const roomFromNeighbour = outsideFs[sliceIndex];
-    if (decor.segmentLabels && (inside || (outerLabelsFit && roomFromNeighbour !== null))) {
-      const mid = angle + span / 2;
-      const label = sliceLabelText(v, c);
-      const p = polar(ecx, ecy, inside ? rr * 0.62 : rr + outerFs * 0.8, mid);
-      const rightHalf = ((mid % 360) + 360) % 360 < 180;
-      // An OUTSIDE label runs away from the slice edge with nothing to stop it.
-      // The radius reserves a FIXED `fs * 7` for labels — a guess, where the
-      // breakout path 180 lines below measures the widest label it actually has
-      // — so any category name wider than that guess put ink off the chart.
-      // "A very long category label indeed" on a 480pt frame reached x = 548:
-      // 68pt past the right edge, and neither PowerPoint renderer wraps or clips
-      // a text box, so in a deck that is a label lying across whatever sits
-      // beside the chart on the slide.
-      //
-      // Clipped to what is actually there, which is what `clipToWidth` is for
-      // and what the agenda already does with its chapter titles.
-      //
-      // An inside label is bounded by its own SLICE rather than by the frame, so
-      // it takes the chord (see `insideChord`) and the size the whole set was
-      // shrunk to. Shrink first and clip second, the same order as the funnel's
-      // rows and the butterfly's category names: shrinking keeps the whole word,
-      // and the clip is only there for the label no floor can fit.
-      const lf = inside ? insideFs : (roomFromNeighbour ?? outerFs);
-      const room = inside ? insideChord(span) : Math.max(fs, (rightHalf ? cfg.width - p.x : p.x) - 4);
-      const shown = clipToWidth(label, lf, room);
-      const w = textWidth(shown, lf) + 4;
-      // `clipToWidth` answers the EMPTY STRING when not even one character and
-      // an ellipsis fit, and an empty text node is not nothing: it still has an
-      // origin, and that origin is computed from the label's own anchor out on
-      // the ring — 5pt left of a 60x300 doughnut, 2pt under an 80x60 pie. A node
-      // that draws no ink is still a shape on the slide, so it is not drawn at
-      // all, and the leader that would point at it goes with it.
-      if (shown) {
-        if (!inside) {
-          // Leader line from the arc edge toward the label. Both ends held inside
-          // the chart: the ring can sit against the frame's edge on a narrow one,
-          // and a leader that runs `outerFs * 0.65` further out then leaves it —
-          // 1.3pt to the left of a 60x300 doughnut. A leader is a pointer, so a
-          // shorter one still points; the alternative is a line on the slide
-          // beside the chart.
-          const a = clampToFrame(polar(ecx, ecy, rr + 1, mid), cfg);
-          const b = clampToFrame(polar(ecx, ecy, rr + outerFs * 0.65, mid), cfg);
-          nodes.push({
-            kind: "line",
-            x1: a.x,
-            y1: a.y,
-            x2: b.x,
-            y2: b.y,
-            stroke: style.mutedText,
-            strokeWidth: 0.75,
-            name: other ? "leader-other" : `leader-${c}`,
-          });
-        }
-        nodes.push({
-          kind: "text",
-          x: inside ? p.x - w / 2 : rightHalf ? p.x : p.x - w,
-          y: p.y - lf * 0.75,
-          w,
-          h: lf * 1.5,
-          text: shown,
-          fontSize: lf,
-          // Inside a slice the ink must contrast with THAT slice: a pale fill (the
-          // default palette's #eda100, or any custom/per-point colour) printed white
-          // on light — invisible. Outside, the label sits on the canvas.
-          color: inside ? contrastInk(fill) : style.text,
-          align: inside ? "center" : rightHalf ? "left" : "right",
-          valign: "middle",
-          name: other ? "label-other" : `label-${c}`,
-        });
-      }
-    }
+    const budget = outsideFs[sliceIndex];
+    if (decor.segmentLabels && (inside || (outerLabelsFit && budget !== null)))
+      sliceLabel(ctx, { v, c, mid: angle + span / 2, span, ecx, ecy, rr, fill, inside, budget });
     angle += span;
   });
+  return otherStart;
+}
 
-  // Detail bar for the breakout categories, joined by connector lines.
-  if (hasBreakout && otherSum > 0) {
-    const barW = fs * 2.8;
-    const barH = Math.min(r * 1.9, cfg.height - titleH - footH - fs * 2);
-    const barX = cfg.width * 0.64;
-    const barY = cy - barH / 2;
-    const mainsCount = slices.length - 1;
-    // Other's boundary edges → bar corners. The slice is centered at
-    // 3 o'clock, so its start edge (90° − span/2) is the upper one.
-    const eTop = polar(cx, cy, r, otherStart);
-    const eBot = polar(cx, cy, r, otherStart + (otherSum / denom) * 360);
-    nodes.push(
-      {
-        kind: "line",
-        x1: eTop.x,
-        y1: eTop.y,
-        x2: barX,
-        y2: barY,
-        stroke: style.mutedText,
-        strokeWidth: 0.75,
-        dash: [3, 3],
-        name: "breakout-conn-0",
-      },
-      {
-        kind: "line",
-        x1: eBot.x,
-        y1: eBot.y,
-        x2: barX,
-        y2: barY + barH,
-        stroke: style.mutedText,
-        strokeWidth: 0.75,
-        dash: [3, 3],
-        name: "breakout-conn-1",
-      },
-    );
-    let y = barY;
-    breakout.forEach((c, j) => {
-      const h = (values[c] / otherSum) * barH;
-      const fill = data.series[0]?.colors?.[c] ?? style.palette[(mainsCount + j) % style.palette.length];
-      nodes.push({
-        kind: "rect",
-        x: barX,
-        y,
-        w: barW,
-        h,
-        fill,
-        stroke: style.background,
-        strokeWidth: 1,
-        name: `breakout-seg-${c}`,
-      });
-      if (decor.segmentLabels) {
-        const label = segmentLabel(decor.labelContent ?? ["category", "percent"], {
-          value: values[c],
-          fraction: values[c] / denom,
-          series: data.series[0]?.name ?? "",
-          category: data.categories[c],
-          fmt,
-          percentDecimals: authoredDecimals(cfg.numberFormat),
-        });
-        nodes.push({
-          kind: "text",
-          x: barX + barW + 5,
-          y: y + h / 2 - fs * 0.75,
-          w: cfg.width - barX - barW - 7,
-          h: fs * 1.5,
-          text: label,
-          fontSize: fs,
-          color: style.text,
-          align: "left",
-          valign: "middle",
-          name: `breakout-label-${c}`,
-        });
-      }
-      y += h;
+/** A bar shorter than this cannot be told apart, let alone labelled; it is left out. */
+const MIN_BREAKOUT_BAR_H = 4;
+
+/**
+ * The breakout's detail bar box, or null where it does not fit. Asked by the bar
+ * itself and by the "Other" label, which must stop short of the bar where there is one.
+ */
+function breakoutBarBox(ctx: Pick<SliceCtx, "cfg" | "style" | "frame">) {
+  const { cfg, style, frame } = ctx;
+  const fs = style.fontSize;
+  const barW = fs * 2.8;
+  const barH = Math.max(0, Math.min(frame.r * 1.9, cfg.height - frame.titleH - frame.footH - fs * 2));
+  const barX = cfg.width * 0.64;
+  return barH < MIN_BREAKOUT_BAR_H || barX + barW > cfg.width ? null : { barX, barW, barH };
+}
+
+/**
+ * The detail bar for the breakout categories, joined to the "Other" slice by
+ * connector lines.
+ *
+ * The bar is `fs * 2.8` wide at 64% of the frame and as tall as the ring allows
+ * less two lines of text, so a small frame at a large font leaves it a NEGATIVE
+ * height, and a narrow one leaves it hanging off the right edge. A bar that does
+ * not fit is not drawn — nor its connectors and labels: "Other" is still there,
+ * labelled, and says what the slice is.
+ */
+function breakoutBarNodes(ctx: SliceCtx, otherStart: number): SceneNode[] {
+  const { cfg, style, decor, model, frame } = ctx;
+  const { cx, cy, r } = frame;
+  const { values, breakout, otherSum, denom } = model;
+  const fs = style.fontSize;
+  const nodes: SceneNode[] = [];
+  const box = breakoutBarBox(ctx);
+  if (!box) return nodes;
+  const { barX, barW, barH } = box;
+  const barY = cy - barH / 2;
+  // Other's boundary edges → bar corners. The slice is centered at
+  // 3 o'clock, so its start edge (90° − span/2) is the upper one.
+  const eTop = polar(cx, cy, r, otherStart);
+  const eBot = polar(cx, cy, r, otherStart + (otherSum / denom) * 360);
+  nodes.push(
+    {
+      kind: "line",
+      x1: eTop.x,
+      y1: eTop.y,
+      x2: barX,
+      y2: barY,
+      stroke: style.mutedText,
+      strokeWidth: 0.75,
+      dash: [3, 3],
+      name: "breakout-conn-0",
+    },
+    {
+      kind: "line",
+      x1: eBot.x,
+      y1: eBot.y,
+      x2: barX,
+      y2: barY + barH,
+      stroke: style.mutedText,
+      strokeWidth: 0.75,
+      dash: [3, 3],
+      name: "breakout-conn-1",
+    },
+  );
+  let y = barY;
+  // Each name fitted against the next one down — see `breakoutLabelSizes`. The
+  // text is the one a slice of the same size gets on the ring.
+  const labelX = barX + barW + 5;
+  const segs = breakout.map((c) => ({ v: values[c], text: ctx.sliceText(values[c], c) }));
+  const labelFs = breakoutLabelSizes(segs, barY, barH, otherSum, fs, cfg.width - labelX);
+  breakout.forEach((c, j) => {
+    const h = (values[c] / otherSum) * barH;
+    const fill = seriesColor(style, c, cfg.data.series[0]?.colors?.[c]);
+    nodes.push({
+      kind: "rect",
+      x: barX,
+      y,
+      w: barW,
+      h,
+      fill,
+      stroke: style.background,
+      strokeWidth: 1,
+      name: `breakout-seg-${c}`,
     });
-  }
-
-  if (doughnut) {
-    /**
-     * The total in the middle, fitted to the HOLE it sits in.
-     *
-     * It was drawn at `fs * 1.3` whatever the ring's size, so on a small frame
-     * at a large font the number was taller than the whole chart — 22.3pt below
-     * the foot of an 80x60 doughnut at 32pt — and wider than the hole it is
-     * supposed to be inside at almost any cramped size. A label is fitted to the
-     * mark it sits on; here the mark is a circle of radius `holeR`, so the
-     * bound is that circle's own box, and past the floor there is no number
-     * rather than one lying across the ring.
-     */
-    const holeBox = holeR * 2;
-    const text = formatNumber(total, fmt);
-    let holeFs = Math.min(fs * 1.3, holeBox / 1.8);
-    while (holeFs > MIN_LABEL_FS && textWidth(text, holeFs, true) > holeBox * 0.9) holeFs -= 0.5;
-    // The box moves with the font, and is `fs` ITSELF where the font was not
-    // shrunk: `holeFs / 1.3` is 9.999999999999998 for an `fs` of 10, which
-    // rounds to a different EMU and moved a showcase slide by a tenth of a
-    // point. A last resort that changes an ordinary chart is not one.
-    const holeUnit = holeFs === fs * 1.3 ? fs : holeFs / 1.3;
-    if (holeFs >= MIN_LABEL_FS && textWidth(text, holeFs, true) <= holeBox * 0.9)
+    const lf = labelFs[j];
+    if (decor.segmentLabels && lf != null) {
       nodes.push({
         kind: "text",
-        x: cx - r * 0.5,
-        y: cy - holeUnit * 0.9,
-        w: r,
-        h: holeUnit * 1.8,
-        text,
-        fontSize: holeFs,
-        bold: true,
+        x: labelX,
+        y: y + h / 2 - lf * 0.75,
+        w: cfg.width - barX - barW - 7,
+        h: lf * 1.5,
+        text: segs[j].text,
+        fontSize: lf,
         color: style.text,
-        align: "center",
+        align: "left",
         valign: "middle",
-        name: "hole-label",
+        name: `breakout-label-${c}`,
       });
+    }
+    y += h;
+  });
+  return nodes;
+}
+
+/**
+ * The total in the middle of a doughnut, fitted to the HOLE it sits in — or
+ * nothing, when no size above the floor fits.
+ *
+ * It was drawn at `fs * 1.3` whatever the ring's size, so on a small frame at a
+ * large font the number was taller than the whole chart — 22.3pt below the foot
+ * of an 80x60 doughnut at 32pt — and wider than the hole it is supposed to be
+ * inside at almost any cramped size. A label is fitted to the mark it sits on;
+ * here the mark is a circle of radius `holeR`, so the bound is that circle's own
+ * box, and past the floor there is no number rather than one lying across the
+ * ring.
+ */
+function holeLabelNode(style: ChartStyle, frame: PieFrame, m: PieModel): SceneNode | null {
+  const fs = style.fontSize;
+  const { cx, cy, r, holeR } = frame;
+  const holeBox = holeR * 2;
+  const text = formatNumber(m.total, m.fmt);
+  let holeFs = Math.min(fs * 1.3, holeBox / 1.8);
+  while (holeFs > MIN_LABEL_FS && textWidth(text, holeFs, true) > holeBox * 0.9) holeFs -= 0.5;
+  // The box moves with the font, and is `fs` ITSELF where the font was not
+  // shrunk: `holeFs / 1.3` is 9.999999999999998 for an `fs` of 10, which
+  // rounds to a different EMU and moved a showcase slide by a tenth of a
+  // point. A last resort that changes an ordinary chart is not one.
+  const holeUnit = holeFs === fs * 1.3 ? fs : holeFs / 1.3;
+  if (holeFs < MIN_LABEL_FS || textWidth(text, holeFs, true) > holeBox * 0.9) return null;
+  return {
+    kind: "text",
+    x: cx - r * 0.5,
+    y: cy - holeUnit * 0.9,
+    w: r,
+    h: holeUnit * 1.8,
+    text,
+    fontSize: holeFs,
+    bold: true,
+    color: style.text,
+    align: "center",
+    valign: "middle",
+    name: "hole-label",
+  };
+}
+
+/**
+ * Pie / doughnut chart from the first series; one slice per category,
+ * colored by category. Slices start at 12 o'clock, clockwise, largest-first
+ * ordering left to the data (think-cell keeps sheet order too).
+ * Labels sit inside the slice when it is wide enough, otherwise outside.
+ */
+export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+  const { data } = cfg;
+  const values = data.categories.map((_, c) => Math.max(0, data.series[0]?.values[c] ?? 0));
+  // `total` is the honest sum shown in the doughnut hole / gauge centre;
+  // `denom` guards the angle math against all-zero data (which used to display
+  // the fallback "1" as the headline number).
+  const total = values.reduce((a, b) => a + b, 0);
+  // The total is printed in the hole (or the gauge centre) beside the slices, so it is one of the values
+  // the shared precision is chosen from — three 9s were "9.0" under a hole that said "27.0".
+  const fmt = resolveFormat([...values, total], cfg.numberFormat);
+  const doughnut = cfg.kind === "doughnut";
+  // Semi-circle gauge: a half-doughnut scorecard (180° arc).
+  if (doughnut && cfg.pie?.semi) return layoutGauge(cfg, style, decor, values, total, fmt);
+
+  const model = pieModel(cfg, values, total, fmt, doughnut);
+  const frame = pieFrame(cfg, style, decor, model);
+  const { cx, cy, r } = frame;
+  const nodes: SceneNode[] = [];
+  const titleN = titleNode(cfg, style);
+  if (titleN) nodes.push(titleN);
+
+  const labelText = sliceLabeller(cfg, decor, fmt, model.denom);
+  const sliceText: SliceText = (v, c) =>
+    labelText(v, c === "other" ? (cfg.labels?.other ?? "Other") : data.categories[c as number]);
+  const ctx: SliceCtx = {
+    cfg,
+    style,
+    decor,
+    model,
+    frame,
+    sliceText,
+    insideFs: insideLabelFs(model, sliceText, r, style.fontSize, !!decor.segmentLabels),
+    nodes,
+    ringLabels: [],
+  };
+  const otherStart = sliceNodes(ctx);
+  if (model.hasBreakout && model.otherSum > 0) pushAll(nodes, breakoutBarNodes(ctx, otherStart));
+  if (doughnut) {
+    const hole = holeLabelNode(style, frame, model);
+    if (hole) nodes.push(hole);
   }
 
   return {
-    nodes,
+    nodes: clearDrawnLabels(nodes, ctx.ringLabels, cfg.width),
     anchors: {
       categoryX: values.map(() => cx),
       categoryWidth: values.map(() => r),
@@ -473,294 +621,6 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       columnValue: values,
       baselineY: cy,
       plot: { x: cx - r, y: cy - r, w: r * 2, h: r * 2 },
-    },
-  };
-}
-
-/**
- * Semi-circle gauge (half doughnut): categories fill a 180° arc across the top
- * (9 o'clock → 12 → 3 o'clock), with a big total in the open centre. A
- * scorecard staple.
- */
-function layoutGauge(
-  cfg: ChartConfig,
-  style: ChartStyle,
-  decor: Decorations,
-  values: number[],
-  total: number,
-  fmt: ReturnType<typeof resolveFormat>,
-): LayoutResult {
-  const { data } = cfg;
-  const fs = style.fontSize;
-  const denom = total || 1;
-  const titleH = titleHeight(cfg, style);
-  const footH = footnoteH(cfg, style, decor);
-  const availH = cfg.height - titleH - footH;
-  const cx = cfg.width / 2;
-  /** The label each slice will get, so the margin can be measured rather than guessed. */
-  const sliceLabel = (v: number, c: number) =>
-    segmentLabel(decor.labelContent ?? ["category", "percent"], {
-      value: v,
-      fraction: v / denom,
-      series: data.series[0]?.name ?? "",
-      category: data.categories[c],
-      fmt,
-      percentDecimals: authoredDecimals(cfg.numberFormat),
-    });
-  // The side margin has to hold the LABELS. `fs * 3` is 30pt at the default
-  // font, and "Others 12%" is 58 — so the outer labels of the shipped showcase
-  // gauge ran 32pt past the right edge of the slide. Measure the widest label
-  // and reserve that, never less than the old guess (so a gauge whose labels
-  // are short is unchanged).
-  const sideMargin = decor.segmentLabels
-    ? Math.max(fs * 3, values.reduce((m, v, c) => Math.max(m, textWidth(sliceLabel(v, c), fs) + 4), 0) + fs * 0.8)
-    : fs * 3;
-  const r = Math.max(20, Math.min(cfg.width / 2 - sideMargin, availH * 0.82));
-  const cy = titleH + r + fs * 0.3; // arc peak at the top, flat side at cy
-  const innerR = r * 0.58;
-
-  const nodes: SceneNode[] = [];
-  const titleN = titleNode(cfg, style);
-  if (titleN) nodes.push(titleN);
-
-  /**
-   * Where the big centre total will land, computed BEFORE the labels are placed.
-   *
-   * The note at its own push says "the centre is empty by construction so there
-   * is nothing for it to land on". That is true of the centre and not of the
-   * BOX: the total is clamped to stay inside the chart, and on a short gauge the
-   * clamp carries it down into the band the slice labels use. 58 pairs of
-   * `label` on `gauge-total` in the variant sweep — a number the gauge exists to
-   * show, with a category name printed through it.
-   *
-   * The total wins, which is the same verdict its own note reaches for a
-   * different reason. It is the headline; a slice label is a name for one wedge,
-   * and the leader line still points at that wedge whether or not the name is
-   * beside it.
-   */
-  /**
-   * FITTED TO THE ARC IT SITS IN, which it was not.
-   *
-   * The box is `r * 2` wide and the text was always `fs * 1.7`, so on a small
-   * gauge the number is drawn WIDER than its own box — centred, it then spills
-   * equally off both sides. At 160x120 and an 18pt font that is a 30.6pt number
-   * in a 40pt box, reaching 22pt to the left of where the box starts and onto
-   * the slice label there. A box-to-box check cannot see it, which is how it
-   * survived the check that was written for exactly this collision.
-   *
-   * Measured BOLD, because it is drawn bold. The first version asked `textWidth`
-   * for the plain width and came out 2% short — enough that an 80x60 gauge still
-   * had a 40.8pt number in a 40pt box and the test written for this caught it.
-   *
-   * Shrunk, not dropped, and not clamped either: the note at the push below is
-   * right that this is the number the gauge exists to show. It stays as large as
-   * the arc can hold it. Below the legibility floor there is nothing sensible
-   * left to do, so the floor wins and the number is small but present — a gauge
-   * with no total is not a gauge.
-   */
-  const totalFsPre = Math.max(
-    MIN_LABEL_FS,
-    Math.min(fs * 1.7, ((r * 2 - 2) / Math.max(1, textWidth(formatNumber(total, fmt), 1, true))) as number),
-  );
-  const totalHPre = (fs * 2 * totalFsPre) / (fs * 1.7);
-  const totalBox = {
-    x: cx - r,
-    y: Math.max(0, Math.min(cy - totalFsPre, cfg.height - totalHPre)),
-    w: r * 2,
-    h: totalHPre,
-  };
-
-  /**
-   * How big each slice label may be, given the one next to it. `null` drops it.
-   *
-   * The gauge is a doughnut drawn over half a circle, and its labels crowd for
-   * exactly the reason the full pie's outside labels did — 46 pairs of `label`
-   * on `label` in the sweep, the same shape and the same cause. It never got the
-   * fix the pie had because `layoutGauge` is a separate function that leaves
-   * before any of that code runs.
-   *
-   * Same rule, then: SHRINK, THEN DROP, and nothing moves — so no name can end
-   * up beside the wrong wedge with its leader pointing at it. Compared on the
-   * SAME SIDE only, because the two halves are separated by the whole arc and
-   * never collide however close their anchors sit in y.
-   */
-  const gaugeFs: (number | null)[] = (() => {
-    if (!decor.segmentLabels) return values.map(() => null);
-    let a = 270;
-    const anchors = values.map((v) => {
-      const span = (v / denom) * 180;
-      const mid = a + span / 2;
-      a += span;
-      const p = polar(cx, cy, r + fs * 0.8, mid);
-      return { y: p.y, right: ((mid % 360) + 360) % 360 < 180, span };
-    });
-    return anchors.map((me, i) => {
-      if (me.span <= 0) return null;
-      let gap = Infinity;
-      for (let j = 0; j < anchors.length; j++) {
-        if (j === i || anchors[j].span <= 0 || anchors[j].right !== me.right) continue;
-        gap = Math.min(gap, Math.abs(anchors[j].y - me.y));
-      }
-      // A lone label on its side has no neighbour to yield to.
-      // 1.5, not the pie's 1.25: a gauge label's box is `lf * 1.5` tall where an
-      // outside pie label's is 1.25, and a divisor copied from the other rule
-      // leaves the pairs it was supposed to separate touching by the difference.
-      const size = gap === Infinity ? fs : Math.min(fs, gap / 1.5);
-      return size >= MIN_LABEL_FS ? size : null;
-    });
-  })();
-
-  let angle = 270; // start at 9 o'clock, sweep clockwise over the top to 3 o'clock
-  values.forEach((v, c) => {
-    const span = (v / denom) * 180;
-    if (span <= 0) return;
-    const fill = data.series[0]?.colors?.[c] ?? style.palette[c % style.palette.length];
-    const a0 = ((angle % 360) + 360) % 360;
-    nodes.push({
-      kind: "wedge",
-      cx,
-      cy,
-      r,
-      innerR,
-      startAngle: a0,
-      endAngle: a0 + span,
-      fill,
-      stroke: style.background,
-      strokeWidth: 1,
-      name: `slice-${c}`,
-    });
-    if (decor.segmentLabels) {
-      const mid = angle + span / 2;
-      const label = sliceLabel(v, c);
-      const p = polar(cx, cy, r + fs * 0.8, mid);
-      /**
-       * FITTED TO THE CHART, then dropped.
-       *
-       * The x below is clamped into the frame, and a clamp cannot place a box
-       * wider than the frame: `Math.min(cfg.width - w, …)` goes negative, the
-       * `Math.max(0, …)` pins it to the left edge, and the label runs off the
-       * right — 60.6pt past a 60x300 gauge, 40.6pt past an 80x60 one. The side
-       * margin above sizes the arc so the labels fit, but it cannot make room
-       * that a 60-point-wide chart does not have.
-       *
-       * Same shrink-then-drop as every other label here: a gauge with no room
-       * for its legends is still a gauge, and its total is drawn in the middle.
-       */
-      // Starts from the neighbour budget rather than the chart font, then the
-      // frame fit below narrows it further if the chart is also too narrow.
-      const budget = gaugeFs[c];
-      if (budget == null) {
-        angle += span;
-        return;
-      }
-      let lf = budget;
-      while (lf > MIN_LABEL_FS && textWidth(label, lf) + 4 > cfg.width) lf -= 0.5;
-      if (textWidth(label, lf) + 4 > cfg.width) {
-        angle += span;
-        return;
-      }
-      const w = textWidth(label, lf) + 4;
-      const rightHalf = ((mid % 360) + 360) % 360 < 180;
-      // Both ends held inside the chart, exactly as the pie's own leaders are:
-      // the arc can sit against the frame's edge on a narrow gauge, and a leader
-      // reaching `fs * 0.65` further out then leaves it. A pointer that is a
-      // little shorter still points.
-      const a = clampToFrame(polar(cx, cy, r + 1, mid), cfg);
-      const b = clampToFrame(polar(cx, cy, r + fs * 0.65, mid), cfg);
-      nodes.push({
-        kind: "line",
-        x1: a.x,
-        y1: a.y,
-        x2: b.x,
-        y2: b.y,
-        stroke: style.mutedText,
-        strokeWidth: 0.75,
-        name: `leader-${c}`,
-      });
-      // Clamped as a floor: the margin above sizes the arc so the labels fit,
-      // but on a chart too narrow to hold them at all the arc bottoms out at
-      // its 20pt minimum and the label would still leave the canvas.
-      const lx = Math.max(0, Math.min(cfg.width - w, rightHalf ? p.x : p.x - w));
-      // Clamped vertically too. A slice ending near the gauge's flat side puts
-      // its label level with the centre line, and on a short chart the centre
-      // line is close enough to the foot that the box hangs 6pt below it. The
-      // leader above says which slice this names, so a label nudged up off the
-      // edge still reads as that slice's.
-      // CLEAR OF THE TITLE, not merely on the canvas — the fourth time this
-      // engine has clamped a label to y=0 and found the title already there. A
-      // slice near the top of the arc puts its label above the arc's peak, and on
-      // a short gauge `Math.max(0, …)` pinned it into the title's band: 16 pairs
-      // in the variant sweep, every one of them a gauge.
-      //
-      // Moved rather than dropped, because the leader line is already drawn and
-      // still points at the wedge — a label a few points lower still reads as
-      // that slice's, which is the same argument the vertical clamp below makes.
-      const ly = Math.max(titleInkBottom(cfg, style), Math.min(cfg.height - lf * 1.5, p.y - lf * 0.75));
-      // THE CENTRE TOTAL WINS. Its box is clamped into the chart too, and on a
-      // short gauge that carries it down into this band. The leader line is
-      // already drawn and still points at the wedge, so what is lost is a name,
-      // not the identification.
-      if (
-        lx < totalBox.x + totalBox.w &&
-        totalBox.x < lx + w &&
-        ly < totalBox.y + totalBox.h &&
-        totalBox.y < ly + lf * 1.5
-      ) {
-        angle += span;
-        return;
-      }
-      nodes.push({
-        kind: "text",
-        x: lx,
-        y: ly,
-        w,
-        h: lf * 1.5,
-        text: label,
-        fontSize: lf,
-        color: style.text,
-        align: rightHalf ? "left" : "right",
-        valign: "middle",
-        name: `label-${c}`,
-      });
-    }
-    angle += span;
-  });
-  // Big total in the open centre of the arc.
-  // Computed with the label budget above, so the box the labels were checked
-  // against is the box that is drawn. Two copies of this arithmetic is how a
-  // collision check comes to guard a rectangle nothing occupies.
-  const totalFs = totalFsPre;
-  const totalH = totalHPre;
-  nodes.push({
-    kind: "text",
-    x: cx - r,
-    // HELD INSIDE THE CHART. Hung from the centre line it is `fs * 1.7` tall at
-    // a font of the same size, so on a 60pt gauge at 18pt the box ends 5pt below
-    // the chart. Clamped rather than shrunk or dropped: this is the number the
-    // gauge exists to show, the centre is empty by construction so there is
-    // nothing for it to land on, and a gauge whose own total is a few points
-    // higher than the centre line still reads as that total.
-    y: Math.max(0, Math.min(cy - totalFs, cfg.height - totalH)),
-    w: r * 2,
-    h: totalH,
-    text: formatNumber(total, fmt),
-    fontSize: totalFs,
-    bold: true,
-    color: style.text,
-    align: "center",
-    valign: "middle",
-    name: "gauge-total",
-  });
-
-  return {
-    nodes,
-    anchors: {
-      categoryX: values.map(() => cx),
-      categoryWidth: values.map(() => r),
-      columnTop: values.map(() => cy - r),
-      columnValue: values,
-      baselineY: cy,
-      plot: { x: cx - r, y: cy - r, w: r * 2, h: r },
     },
   };
 }

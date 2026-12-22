@@ -95,11 +95,16 @@ async function failedRedraw(
 }
 
 /** Layer 2 of the same ladder: ask the gate, and swap the slide if it says yes. */
-async function trySwap(slideId: string, scene: ReturnType<typeof buildChart>, tagData: string) {
-  const gate = canInsertSlidesFromBase64() && (await slideHoldsOnlyChart(slideId));
+async function trySwap(
+  slideId: string,
+  scene: ReturnType<typeof buildChart>,
+  tagData: string,
+  target: { shapeId: string; nonce?: string },
+) {
+  const gate = canInsertSlidesFromBase64() && (await slideHoldsOnlyChart(slideId, target));
   if (!gate) return { gate, swap: undefined };
   const built = await buildDeckBase64([{ scene, title: "Chart", configJson: tagData }], await slideSize());
-  return { gate, swap: await replaceSlideWithDeck(slideId, built.base64) };
+  return { gate, swap: await replaceSlideWithDeck(slideId, built.base64, target) };
 }
 
 describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER chart", () => {
@@ -135,7 +140,7 @@ describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER
       "the litter was not swept down to chart B",
     ).toEqual(["PowerChart"]);
 
-    const { gate, swap } = await trySwap("r24-two", buildChart(next), JSON.stringify(next));
+    const { gate, swap } = await trySwap("r24-two", buildChart(next), JSON.stringify(next), tA!);
     expect(gate, "the gate took chart B for the chart being updated and offered to replace the slide").toBe(false);
     expect(swap).toBeUndefined();
     expect(chartsOn(two), "chart B was destroyed by the swap").toEqual(["Chart B (picture)"]);
@@ -173,7 +178,7 @@ describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER
     faults.shapeCountLag = 1;
     faults.shapeCountLagBy = topLevel.length - live(two).length;
 
-    const { gate } = await trySwap("r24-two-g", buildChart(next), JSON.stringify(next));
+    const { gate } = await trySwap("r24-two-g", buildChart(next), JSON.stringify(next), tA!);
     expect(gate, "the gate took chart B for the chart being updated").toBe(false);
     expect(chartsOn(two)).toContain("Chart B");
   });
@@ -193,7 +198,7 @@ describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER
     const next = edited(cfgA);
     const { wreckage } = await failedRedraw(buildChart(next), tA!, JSON.stringify(next));
     expect(wreckage).toBeTruthy();
-    const { gate, swap } = await trySwap("r24-solo", buildChart(next), JSON.stringify(next));
+    const { gate, swap } = await trySwap("r24-solo", buildChart(next), JSON.stringify(next), tA!);
     expect(gate, "the fallback refused the one slide it exists for").toBe(true);
     expect(swap).toBe("swapped");
   });
@@ -227,7 +232,7 @@ describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER
     expect(stall, "the first sync did not fail, so layer 1 was not stalled").toBeTruthy();
     expect(wreckageOf(stall), "nothing had been deleted yet").toBeUndefined();
     expect(chartsOn(solo)).toEqual(["Intact"]);
-    const { gate } = await trySwap("r24-intact", buildChart(next), JSON.stringify(next));
+    const { gate } = await trySwap("r24-intact", buildChart(next), JSON.stringify(next), tA!);
     expect(gate, "refused the swap for a chart that is intact and alone").toBe(true);
   });
 
@@ -254,7 +259,7 @@ describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER
     });
     const next = edited(cfgA);
     await failedRedraw(buildChart(next), tA!, JSON.stringify(next));
-    expect(await slideHoldsOnlyChart("r24-forget")).toBe(false);
+    expect(await slideHoldsOnlyChart("r24-forget", tA!)).toBe(false);
 
     // Chart B is now the only thing on the slide; update it and nothing fails.
     const found = (await listChartsInDeck()).charts.filter((c) => c.target.slideId === "r24-forget");
@@ -267,7 +272,7 @@ describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER
     });
     expect(updated, "the clean update gave up").toBeTruthy();
     expect(
-      await slideHoldsOnlyChart("r24-forget"),
+      await slideHoldsOnlyChart("r24-forget", updated!),
       "the slide kept refusing the swap after an update on it had worked",
     ).toBe(true);
   });

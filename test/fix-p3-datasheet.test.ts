@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "fs";
-import { evaluateFormula, mountDatasheet, sheetToData, type SheetModel } from "../src/taskpane/datasheet";
+import {
+  evaluateFormula,
+  fromEuropeanNumber,
+  looksEuropean,
+  mountDatasheet,
+  parseClipboardGrid,
+  seriesNamesOf,
+  sheetToData,
+  type SheetModel,
+} from "../src/taskpane/datasheet";
 import { waterfallChain } from "../src/core/layout/waterfall";
 import { buildChart, normalizeConfig } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
@@ -160,6 +169,21 @@ describe("r1-2: numbers written the way Excel DISPLAYS them are numbers, not gap
     expect(readCell("(1 234)")).toBe(-1234);
   });
 
+  it("reads a radix literal, or a percent sign alone, as no number", () => {
+    // The last resort was a bare Number(), which takes 0x, 0b and 0o literals:
+    // "0x1A" read as 26 and "0b101" as 5. And with the percent sign taken off
+    // first, a cell holding only "%" was Number(""), which is 0.
+    for (const text of ["0x1A", "0X1a", "0b101", "0o17", "0x10%", "%", " % "])
+      expect(readCell(text), JSON.stringify(text)).toBeNull();
+    // What the decimal syntax still reads.
+    expect(readCell("010")).toBe(10);
+    expect(readCell("1e3")).toBe(1000);
+    expect(readCell(".5")).toBe(0.5);
+    expect(readCell("0.5e-1")).toBe(0.05);
+    expect(readCell("+7")).toBe(7);
+    expect(readCell("25%")).toBe(25);
+  });
+
   it("carries a percent sign inside the parentheses", () => {
     expect(readCell("(20%)")).toBe(-20);
   });
@@ -302,6 +326,27 @@ describe("r1-28: a row that becomes (or stops being) a series is reported, so co
     expect(m.structure).toEqual([
       { kind: "series-insert", index: 1 },
       { kind: "series-remove", index: 1 },
+    ]);
+  });
+
+  it("reports a series row that − Column leaves blank as removed", () => {
+    // An unnamed series whose only value was in the deleted column is a blank row
+    // afterwards, which is a stack separator, so the series is gone; the column
+    // delete reported only itself, and B took the removed series' colour.
+    const m = mount({
+      cells: [
+        ["", "Q1", "Q2"],
+        ["", "5", ""],
+        ["B", "1", "2"],
+      ],
+    });
+    m.host.querySelector<HTMLInputElement>('input[data-row="1"][data-col="1"]')!.focus();
+    [...m.host.querySelectorAll<HTMLButtonElement>(".sheet-controls button")]
+      .find((b) => b.textContent === "− Column")!
+      .click();
+    expect(m.structure).toEqual([
+      { kind: "category-remove", index: 0 },
+      { kind: "series-remove", index: 0 },
     ]);
   });
 
@@ -897,5 +942,157 @@ describe("r1-55: 'Datamark axis' and 'Value axis' are two boxes over one field, 
     expect(exportConfig().decorations?.valueAxis).toBe(false);
     // Before the fix this box stayed ticked over a chart with no value axis at all.
     expect(boxFor(DATAMARK).checked).toBe(false);
+  });
+});
+
+/**
+ * A paste grows the sheet ONCE, and ends exactly where growing it cell by cell
+ * did.
+ *
+ * `pasteGrid` padded every row of the sheet for every pasted cell, so a block
+ * cost pasted cells x rows: 83ms for a 2000x20 block, 129ms for a 10,000-value
+ * column, growing faster than the block. It now pads once to the widest column written and appends
+ * the rows it needs. The per-cell loop is kept here as the definition, and the
+ * real paste event is checked against it on random sheets and blocks: ragged
+ * rows, blank lines, European numbers, pastes that run off the right and the
+ * bottom.
+ */
+describe("a paste grows the sheet as the per-cell definition does", () => {
+  /** The loop as it was: pad every row, for every cell. */
+  function definition(cells: string[][], grid: string[][], ri: number, ci: number): void {
+    const european = looksEuropean(grid);
+    const grewFrom = cells.length;
+    grid.forEach((row, dr) => {
+      row.forEach((val, dc) => {
+        const r = ri + dr;
+        const c = ci + dc;
+        while (cells.length <= r) cells.push(cells[0].map(() => ""));
+        cells.forEach((mr) => {
+          while (mr.length <= c) mr.push("");
+        });
+        cells[r][c] = european ? fromEuropeanNumber(val) : val;
+      });
+    });
+    const used = new Set(cells.map((r) => (r[0] ?? "").trim()));
+    for (let r = grewFrom; r < cells.length; r++) {
+      if (cells[r].some((v) => v.trim() !== "")) continue;
+      let n = r;
+      while (used.has(`Series ${n}`)) n++;
+      used.add(`Series ${n}`);
+      cells[r][0] = `Series ${n}`;
+    }
+  }
+
+  /** A small deterministic generator, so a failure names a seed that reproduces. */
+  const rng = (seed: number) => () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+
+  it("on 150 random sheets and pastes", () => {
+    let tookOver = 0;
+    for (let seed = 1; seed <= 150; seed++) {
+      const r = rng(seed);
+      const pick = (n: number) => Math.floor(r() * n);
+      const values = ["", "1", "2.5", "1.234", "987,5", "x", "=B2+1", " 7 "];
+      const rows = 2 + pick(4);
+      const cols = 2 + pick(4);
+      const cells = Array.from({ length: rows }, (_, i) =>
+        Array.from({ length: cols - (i > 0 && r() < 0.2 ? 1 : 0) }, (_, j) =>
+          i === 0 && j > 0 ? `C${j}` : j === 0 && i > 0 ? `S${i}` : values[pick(values.length)],
+        ),
+      );
+      const lines = Array.from({ length: 1 + pick(5) }, () =>
+        Array.from({ length: pick(5) }, () => values[pick(values.length)]).join("\t"),
+      );
+      const text = lines.join("\n");
+      const at = { r: 1 + pick(rows - 1), c: 1 + pick(Math.max(1, cols - 1)) };
+      const want = cells.map((row) => [...row]);
+      definition(want, parseClipboardGrid(text), at.r, at.c);
+      const model: SheetModel = { cells: cells.map((row) => [...row]) };
+      const host = mount(model).host;
+      const cell = input(host, at.r, at.c);
+      if (!cell) continue; // a ragged row has no input at that column
+      const e = pasteEvent(text);
+      cell.dispatchEvent(e);
+      host.remove();
+      // A single plain cell is left to the browser and never reaches `pasteGrid`.
+      if (!e.defaultPrevented) continue;
+      tookOver++;
+      expect(model.cells, `seed ${seed}: ${JSON.stringify({ cells, text, at })}`).toEqual(want);
+    }
+    expect(tookOver, "too few of the pastes reached the grid to say anything").toBeGreaterThan(90);
+  });
+});
+
+/**
+ * The swatch captions read the series names without parsing the sheet, and get
+ * exactly the names `sheetToData` gives. They went through `sheetToData` on every
+ * keystroke, synchronously, to throw every value away.
+ */
+describe("the series names read without the values", () => {
+  const rng = (seed: number) => () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+
+  it("are sheetToData's names on 300 random sheets", () => {
+    const names = ["", " ", "Sales", " EMEA ", "100%", "100% =", "X extent", "x-extent", "Total", "=B2"];
+    const values = ["", "", "1", "2.5", "x", "=B2+1", " "];
+    for (let seed = 1; seed <= 300; seed++) {
+      const r = rng(seed);
+      const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
+      const cols = 1 + Math.floor(r() * 4);
+      const rows = Math.floor(r() * 7);
+      const cells = [
+        ["", ...Array.from({ length: cols }, (_, i) => `C${i}`)],
+        ...Array.from({ length: rows }, () => [
+          pick(names),
+          ...Array.from({ length: cols - (r() < 0.2 ? 1 : 0) }, () => pick(values)),
+        ]),
+      ];
+      expect(seriesNamesOf({ cells }), JSON.stringify(cells)).toEqual(sheetToData({ cells }).series.map((s) => s.name));
+    }
+  });
+
+  it("do not read a value cell of a named row", () => {
+    let reads = 0;
+    const row = (name: string) =>
+      new Proxy([name, "1", "2", "3"], {
+        get(target, prop, receiver) {
+          if (prop !== "0" && typeof prop === "string" && /^\d+$/.test(prop)) reads++;
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+    expect(seriesNamesOf({ cells: [["", "A", "B", "C"], row("North"), row("South")] })).toEqual(["North", "South"]);
+    expect(reads).toBe(0);
+  });
+});
+
+/* ─────────────── a colour list that is not a list ─────────────── */
+
+/**
+ * `colors` is a per-category list. A chart whose series carried a string there
+ * (`"colors": "#ff0000"`, an easy slip for `color`) loaded into the pane as it
+ * was, and "+ Column" spliced it as a list: `cs.splice is not a function`, AFTER
+ * the grid had spliced its cells, so the sheet held a category the grid did not
+ * show, and the next value typed went into it.
+ */
+describe("a series whose colours are not a list", () => {
+  it("lets + Column add a column the grid shows", async () => {
+    await bootPane();
+    importConfig({
+      kind: "clustered",
+      data: { categories: ["A", "B", "C"], series: [{ name: "S", values: [1, 2, 3], colors: "#ff0000" as never }] },
+    });
+    const errors: string[] = [];
+    const onError = (e: ErrorEvent) => errors.push(String(e.message));
+    window.addEventListener("error", onError);
+    try {
+      const add = [...document.querySelectorAll<HTMLButtonElement>("#datasheet button")].find(
+        (b) => b.textContent === "+ Column",
+      );
+      expect(add, "set-up: no + Column button").toBeTruthy();
+      add!.click();
+    } finally {
+      window.removeEventListener("error", onError);
+    }
+    expect(errors, "+ Column threw").toEqual([]);
+    const shown = document.querySelectorAll('#datasheet input[data-row="0"]').length;
+    expect(shown - 1, "the sheet holds a category the grid does not show").toBe(exportConfig().data.categories.length);
   });
 });

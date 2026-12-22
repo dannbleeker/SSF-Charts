@@ -8,6 +8,7 @@ import {
   formatNumber,
   monthStarts,
   niceTicks,
+  tickStepFloor,
   resolveFormat,
   resolveAxisFormat,
   weekStarts,
@@ -16,6 +17,7 @@ import { seriesColor } from "../style";
 import type { LayoutResult } from "./column";
 import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS } from "./frame";
 import { lerpColor, zoneFill } from "../color";
+import { maxOf, minOf, pushAll } from "../agg";
 
 /** A plot rectangle in points — the shape `fitPlot` returns. */
 interface PlotBox {
@@ -163,25 +165,57 @@ function progressShares(values: (number | null)[]): (number | null)[] {
   return values.map((v) => (v == null ? null : Math.max(0, Math.min(1, percent ? v / 100 : v))));
 }
 
-/**
- * Simplified Gantt / timeline: categories are activities; rows named
- * Start and End give each activity's span on a numeric timeline (week,
- * month index, year — any number). A row named Milestone adds a diamond
- * marker at that position. think-cell's calendar-based Gantt is richer;
- * this covers the project-on-a-slide case.
- */
-export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+/** A calendar-less bracket annotation: its label and the two values it spans. */
+interface Bracket {
+  label: string;
+  from: number;
+  to: number;
+}
+
+/** A numeric gutter column beside the task labels: heading, one cell per task, width. */
+interface GutterColumn {
+  label: string;
+  cells: string[];
+  w: number;
+}
+
+/** Everything the datasheet says about the plan, read once so the drawing passes share one reading. */
+interface GanttRows {
+  starts: (number | null)[];
+  ends: (number | null)[];
+  milestones: (number | null)[];
+  /** "After" row: 1-based predecessor index → dependency arrow. */
+  after: (number | null)[];
+  /** "Today" row: a single date/number → today line. */
+  today: number | undefined;
+  /** "Holiday(s)" row: dates shaded like weekends. */
+  holidays: number[];
+  /** Progress as the share of each bar it fills (see `progressShares`). */
+  completes: (number | null)[];
+  baseStarts: (number | null)[];
+  baseEnds: (number | null)[];
+  brackets: Bracket[];
+  columns: GutterColumn[];
+  /** The "Activity | Owner | Remark" category convention; ">" prefix indents. */
+  acts: string[];
+  indents: number[];
+  owners: string[];
+  remarks: string[];
+  hasOwners: boolean;
+  hasRemarks: boolean;
+  /** A row with no bar data at all is a section header. */
+  isHeader: boolean[];
+}
+
+/** Reads the Start/End/Milestone/... rows and the "Activity | Owner | Remark" categories. */
+function readGanttRows(cfg: ChartConfig, fs: number): GanttRows {
   const { data } = cfg;
-  const fs = style.fontSize;
   const find = (re: RegExp) => data.series.find((s) => re.test(s.name.trim()));
   const starts = find(/^start$/i)?.values ?? [];
   const ends = find(/^end$/i)?.values ?? [];
   const milestones = find(/^milestone$/i)?.values ?? [];
-  /** "After" row: 1-based predecessor index → dependency arrow. */
   const after = find(/^(after|dep(endency)?)$/i)?.values ?? [];
-  /** "Today" row: a single date/number → today line. */
   const today = (find(/^today$/i)?.values ?? []).find((v): v is number => v != null);
-  /** "Holiday(s)" row: dates shaded like weekends. */
   const holidays = (find(/^holidays?$/i)?.values ?? []).filter((v): v is number => v != null);
   // Progress (0-100 or 0-1, one unit per row) and plan-vs-actual baseline rows.
   const completes = progressShares(find(/^%?\s*complete$/i)?.values ?? []);
@@ -197,8 +231,8 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       const ok = vals.length >= 2;
       return {
         label: s.name.replace(/^bracket\s*:?\s*/i, "").trim(),
-        from: ok ? Math.min(...vals) : 0,
-        to: ok ? Math.max(...vals) : 0,
+        from: ok ? minOf(vals) : 0,
+        to: ok ? maxOf(vals) : 0,
         ok,
       };
     })
@@ -222,62 +256,98 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       const cells = s.values.map((v) => (v == null ? "" : formatNumber(v, fmt)));
       const w = Math.min(
         cfg.width * 0.12,
-        Math.max(textWidth(label, fs * 0.9), ...cells.map((t) => textWidth(t, fs))) + 10,
+        Math.max(textWidth(label, fs * 0.9), maxOf(cells.map((t) => textWidth(t, fs)))) + 10,
       );
       return { label, cells, w };
     });
 
-  // "Activity | Owner | Remark" category convention; ">" prefix indents.
   const parts = data.categories.map((c) => c.split("|").map((p) => p.trim()));
-  const indents = parts.map((p) => (p[0].startsWith(">") ? 1 : 0));
-  const acts = parts.map((p) => p[0].replace(/^>+\s*/, ""));
   const owners = parts.map((p) => p[1] ?? "");
   const remarks = parts.map((p) => p[2] ?? "");
-  const hasOwners = owners.some(Boolean);
-  const hasRemarks = remarks.some(Boolean);
-  // A row with no bar data at all is a section header.
-  const isHeader = data.categories.map((_, c) => starts[c] == null && ends[c] == null && milestones[c] == null);
+  return {
+    starts,
+    ends,
+    milestones,
+    after,
+    today,
+    holidays,
+    completes,
+    baseStarts,
+    baseEnds,
+    brackets,
+    columns,
+    acts: parts.map((p) => p[0].replace(/^>+\s*/, "")),
+    indents: parts.map((p) => (p[0].startsWith(">") ? 1 : 0)),
+    owners,
+    remarks,
+    hasOwners: owners.some(Boolean),
+    hasRemarks: remarks.some(Boolean),
+    isHeader: data.categories.map((_, c) => starts[c] == null && ends[c] == null && milestones[c] == null),
+  };
+}
 
-  // Critical path: over the "After" dependency edges, find the chain with the
-  // greatest cumulative duration and flag its activities + connecting arrows.
-  const predOf = (c: number) => {
+/** The index of the activity row `c` waits on ("After" row, 1-based), or -1 when it names no usable row. */
+function predecessorOf(after: (number | null)[], nRows: number): (c: number) => number {
+  return (c) => {
     const pred = after[c];
     if (pred == null) return -1;
     const p = Math.round(pred) - 1;
-    return p >= 0 && p < data.categories.length && p !== c ? p : -1;
+    return p >= 0 && p < nRows && p !== c ? p : -1;
   };
-  const critical = new Set<number>();
-  if (decor.criticalPath && after.some((v) => v != null)) {
-    const dur = (c: number) => (starts[c] != null && ends[c] != null ? Math.max(0, ends[c]! - starts[c]!) : 0);
-    // Longest cumulative duration ending at each activity (memoized; cycle-safe).
-    const cum: number[] = data.categories.map(() => -1);
-    const seen = new Set<number>();
-    const longest = (c: number): number => {
-      if (cum[c] >= 0) return cum[c];
-      if (seen.has(c)) return dur(c); // break any accidental cycle
-      seen.add(c);
-      const p = predOf(c);
-      const v = dur(c) + (p >= 0 ? longest(p) : 0);
-      seen.delete(c);
-      return (cum[c] = v);
-    };
-    let end = -1;
-    let best = -1;
-    data.categories.forEach((_, c) => {
-      if (!isHeader[c] && longest(c) > best) {
-        best = longest(c);
-        end = c;
-      }
-    });
-    for (let c = end; c >= 0; c = predOf(c)) {
-      if (critical.has(c)) break;
-      critical.add(c);
-    }
-  }
+}
 
-  const titleH = titleHeight(cfg, style);
-  const bracketH = brackets.length ? fs * 1.9 : 0;
-  const headerH = fs * 1.6;
+/**
+ * Critical path: over the "After" dependency edges, find the chain with the
+ * greatest cumulative duration and flag its activities (the connecting arrows
+ * follow from both ends being in the set). Empty when nothing has a predecessor.
+ */
+function criticalActivities(rows: GanttRows, predOf: (c: number) => number): Set<number> {
+  const { starts, ends, isHeader } = rows;
+  const critical = new Set<number>();
+  if (!rows.after.some((v) => v != null)) return critical;
+  const dur = (c: number) => (starts[c] != null && ends[c] != null ? Math.max(0, ends[c]! - starts[c]!) : 0);
+  // Longest cumulative duration ending at each activity (memoized; cycle-safe).
+  const cum: number[] = isHeader.map(() => -1);
+  const seen = new Set<number>();
+  const longest = (c: number): number => {
+    if (cum[c] >= 0) return cum[c];
+    if (seen.has(c)) return dur(c); // break any accidental cycle
+    seen.add(c);
+    const p = predOf(c);
+    const v = dur(c) + (p >= 0 ? longest(p) : 0);
+    seen.delete(c);
+    return (cum[c] = v);
+  };
+  let end = -1;
+  let best = -1;
+  isHeader.forEach((header, c) => {
+    if (!header && longest(c) > best) {
+      best = longest(c);
+      end = c;
+    }
+  });
+  for (let c = end; c >= 0; c = predOf(c)) {
+    if (critical.has(c)) break;
+    critical.add(c);
+  }
+  return critical;
+}
+
+/** The widths of the text gutters and the numeric columns that survived the width budget. */
+interface Gutters {
+  catW: number;
+  ownerW: number;
+  remarkW: number;
+  fitted: GutterColumn[];
+  colsW: number;
+}
+
+/**
+ * The gutters either side of the timeline, sized from their longest strings and
+ * then squeezed into a budget that leaves the timeline its share.
+ */
+function ganttGutters(cfg: ChartConfig, rows: GanttRows, fs: number): Gutters {
+  const { acts, indents, owners, remarks } = rows;
   /**
    * The task-name gutter, reserved for the longest name AT ITS OWN INDENT.
    *
@@ -291,9 +361,12 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
    * name simply ran out of the gutter and across the plot. Two defects that
    * cancelled in appearance and compounded in fact.
    */
-  const catW0 = Math.min(cfg.width * 0.32, Math.max(0, ...acts.map((c, i) => textWidth(c, fs) + indents[i] * 10)) + 10);
-  const ownerW0 = hasOwners ? Math.max(0, ...owners.map((o) => textWidth(o, fs))) + 12 : 0;
-  const remarkW0 = hasRemarks ? Math.max(0, ...remarks.map((o) => textWidth(o, fs * 0.9))) + 12 : 0;
+  const catW0 = Math.min(
+    cfg.width * 0.32,
+    Math.max(0, maxOf(acts.map((c, i) => textWidth(c, fs) + indents[i] * 10))) + 10,
+  );
+  const ownerW0 = rows.hasOwners ? Math.max(0, maxOf(owners.map((o) => textWidth(o, fs)))) + 12 : 0;
+  const remarkW0 = rows.hasRemarks ? Math.max(0, maxOf(remarks.map((o) => textWidth(o, fs * 0.9)))) + 12 : 0;
   // Nothing capped what the gutters take TOGETHER: a "Column" row is capped at
   // 12% of the width but their COUNT is not, and the owner/remark gutters grow
   // with their longest string, so enough of them drove plot.w NEGATIVE — which
@@ -303,18 +376,45 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // the labels alone still overflow.
   const gutterBudget = Math.max(0, cfg.width * 0.8 - 6);
   let room = Math.max(0, gutterBudget - catW0 - ownerW0 - remarkW0);
-  const fitted = columns.filter((c) => {
+  const fitted = rows.columns.filter((c) => {
     if (c.w > room) return false;
     room -= c.w;
     return true;
   });
-  const colsW = fitted.reduce((a, c) => a + c.w, 0);
   const textGutters = catW0 + ownerW0 + remarkW0;
   const gutterScale = textGutters > gutterBudget ? gutterBudget / textGutters : 1;
-  const catW = catW0 * gutterScale;
-  const ownerW = ownerW0 * gutterScale;
-  const remarkW = remarkW0 * gutterScale;
-  const bottomH = (today != null ? fs * 1.6 : 6) + footnoteH(cfg, style, decor);
+  return {
+    catW: catW0 * gutterScale,
+    ownerW: ownerW0 * gutterScale,
+    remarkW: remarkW0 * gutterScale,
+    fitted,
+    colsW: fitted.reduce((a, c) => a + c.w, 0),
+  };
+}
+
+/** Where everything sits on the page: the fitted plot, the row pitch, the bar and the fitted font sizes. */
+interface GanttGeometry extends Gutters {
+  titleH: number;
+  plot: PlotBox;
+  /** The header strip above the plot and the font its labels are drawn at. */
+  headBand: number;
+  headFs: number;
+  slotH: number;
+  /** The font of the three row texts, and of the in-bar label and the remark. 0 = no room for one. */
+  rowFs: number;
+  smallRowFs: number;
+  barH: number;
+}
+
+/** Fits the plot between the title/brackets/header above and the today strip/footnote below, then derives the row geometry from it. */
+function ganttGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, rows: GanttRows): GanttGeometry {
+  const fs = style.fontSize;
+  const titleH = titleHeight(cfg, style);
+  const bracketH = rows.brackets.length ? fs * 1.9 : 0;
+  const headerH = fs * 1.6;
+  const gutters = ganttGutters(cfg, rows, fs);
+  const { catW, ownerW, remarkW, colsW } = gutters;
+  const bottomH = (rows.today != null ? fs * 1.6 : 6) + footnoteH(cfg, style, decor);
   // Fitted before the row geometry is derived from it: `slotH` and `barH` read
   // plotH, so a frame too short for the chrome would give every row a negative
   // height and hang the bars above the plot rather than merely squashing them.
@@ -341,7 +441,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // Row geometry is derived here rather than after the plot because the RIGHT
   // MARGIN depends on it (see `msR`). It reads `plotH` and the row count only —
   // neither depends on the plot's width — so hoisting it changes no value.
-  const slotH = plotH / Math.max(1, data.categories.length);
+  const slotH = plotH / Math.max(1, cfg.data.categories.length);
   // The three row texts — activity, owner, remark — are each centred on their
   // row in a box `fs * 1.5` tall, so once the font outgrows the row pitch they
   // overlap the rows above and below and the last one leaves the plot (8.7pt
@@ -373,7 +473,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // far enough from the edge for the whole marker to sit inside. Reserved only
   // when the data HAS a milestone, so a gantt without one keeps the geometry it
   // always had.
-  const msR = milestones.some((v) => v != null) ? barH * 0.45 : 0;
+  const msR = rows.milestones.some((v) => v != null) ? barH * 0.45 : 0;
   const plot = fitPlot(cfg, {
     x: catW + colsW,
     y: plotBox.y,
@@ -382,22 +482,40 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     w: Math.max(0, cfg.width - catW - colsW - ownerW - remarkW - 6 - msR),
     h: plotH,
   });
+  return { ...gutters, titleH, plot, headBand, headFs, slotH, rowFs, smallRowFs, barH };
+}
 
-  const dates = !!data.dates;
+/** The timeline's extent, its calendar granularity and the ticks that follow from it. */
+interface TimelineSpan {
+  dates: boolean;
+  /** The data's own extent. */
+  lo: number;
+  hi: number;
+  weeks: boolean;
+  quarters: boolean;
+  years: boolean;
+  ticks: number[];
+  /** The axis domain: the ticks, widened to the data on a calendar. */
+  t0: number;
+  t1: number;
+}
+
+function timelineSpan(cfg: ChartConfig, rows: GanttRows): TimelineSpan {
+  const dates = !!cfg.data.dates;
   const all = [
-    ...starts,
-    ...ends,
-    ...milestones,
+    ...rows.starts,
+    ...rows.ends,
+    ...rows.milestones,
     // A plan that slipped has its baseline OUTSIDE the actual span; leaving the
     // ghost bars out of the extent drew them off the plot (and off the canvas).
-    ...baseStarts,
-    ...baseEnds,
-    ...(today != null ? [today] : []),
-    ...holidays,
-    ...brackets.flatMap((b) => [b.from, b.to]),
+    ...rows.baseStarts,
+    ...rows.baseEnds,
+    ...(rows.today != null ? [rows.today] : []),
+    ...rows.holidays,
+    ...rows.brackets.flatMap((b) => [b.from, b.to]),
   ].filter((v): v is number => v != null);
-  const lo = Math.min(...(all.length ? all : [0]));
-  const hi = Math.max(...(all.length ? all : [1]));
+  const lo = minOf(all.length ? all : [0]);
+  const hi = maxOf(all.length ? all : [1]);
   // Calendar granularity by span: weeks → months → quarters → years.
   //
   // The years tier is what keeps a long plan's axis under it. Quarters used to
@@ -417,15 +535,39 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     ? weeks
       ? weekStarts(lo - 7, hi + 7)
       : monthStarts(lo - 31, hi + 31, years ? 12 : quarters ? 3 : 1)
-    : niceTicks(lo, hi, 6);
+    : niceTicks(lo, hi, 6, tickStepFloor(cfg.numberFormat));
   const t0 = dates ? Math.min(lo, ticks[0] ?? lo) : ticks[0];
   const t1 = dates ? Math.max(hi, ticks[ticks.length - 1] ?? hi) : ticks[ticks.length - 1];
+  return { dates, lo, hi, weeks, quarters, years, ticks, t0, t1 };
+}
 
-  // Working-day timeline: give non-working days zero width so a bar's length
-  // reads as the working days it contains. Every x in this file goes through
-  // toX, so bars, milestones, dependencies, brackets, summary bars, baselines,
-  // progress fills, the today line and the gridlines all follow from here.
-  // Calendar only — "working day" means nothing on a numeric timeline.
+/**
+ * Width for a span that collapses to nothing: a weekend-only task on a
+ * working-day scale, or a single-day activity (Start === End) on any scale.
+ * A constant, so the result stays deterministic.
+ */
+const HAIRLINE = 1.5;
+
+/** The value → x map and the minimum width a span keeps on it. */
+interface TimeScale {
+  toX: (v: number) => number;
+  /**
+   * Only a working-day scale can collapse a span that covers real days, so this
+   * stays 0 otherwise and no existing output moves.
+   */
+  minW: number;
+  workdays: boolean;
+}
+
+/**
+ * Working-day timeline: give non-working days zero width so a bar's length
+ * reads as the working days it contains. Every x in this file goes through
+ * toX, so bars, milestones, dependencies, brackets, summary bars, baselines,
+ * progress fills, the today line and the gridlines all follow from here.
+ * Calendar only — "working day" means nothing on a numeric timeline.
+ */
+function timeScale(cfg: ChartConfig, span: TimelineSpan, holidays: number[], plot: PlotBox): TimeScale {
+  const { dates, t0, t1 } = span;
   const wdCfg = cfg.gantt?.workdays;
   const workSet =
     wdCfg === true ? new Set([1, 2, 3, 4, 5]) : Array.isArray(wdCfg) ? new Set(wdCfg.map((n) => Math.round(n))) : null;
@@ -433,7 +575,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const SPAN_CAP = 20000;
   const workdays = dates && !!workSet && workSet.size > 0 && t1 - t0 <= SPAN_CAP;
   // ISO weekday, day 0 = Thursday. The (d%7+7)%7 fold also handles pre-1970
-  // days, which the weekend-shading loop below never did.
+  // days, which the weekend-shading loop never did.
   const isoDow = (d: number) => (((((d % 7) + 7) % 7) + 3) % 7) + 1;
   const offDays = new Set(holidays.map((h) => Math.round(h)));
   const pre: number[] = [];
@@ -456,17 +598,12 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     workdays
       ? plot.x + (workIndex(v) / Math.max(1, workTotal)) * plot.w
       : plot.x + ((v - t0) / (t1 - t0 || 1)) * plot.w;
-  /**
-   * Width for a span that collapses to nothing: a weekend-only task on a
-   * working-day scale, or a single-day activity (Start === End) on any scale.
-   * A constant, so the result stays deterministic.
-   */
-  const HAIRLINE = 1.5;
-  /**
-   * Only a working-day scale can collapse a span that covers real days, so this
-   * stays 0 otherwise and no existing output moves.
-   */
-  const minW = workdays ? HAIRLINE : 0;
+  return { toX, minW: workdays ? HAIRLINE : 0, workdays };
+}
+
+/** How a tick and a span are written: calendar tiers on a calendar, the axis number format otherwise. */
+function timelineLabels(cfg: ChartConfig, span: TimelineSpan) {
+  const { dates, years, quarters, weeks, ticks } = span;
   const fmt = resolveAxisFormat(ticks, cfg.numberFormat);
   const tickLabel = (t: number, i: number) => {
     if (!dates) return formatNumber(t, fmt);
@@ -487,18 +624,21 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   // labelled `Jan–Apr` and one running whole years `Jan–Jan`.
   const spanLabel = (s: number, e: number) =>
     dates ? formatDayRange(s, e) : `${formatNumber(s, fmt)}–${formatNumber(e, fmt)}`;
+  return { tickLabel, spanLabel };
+}
 
+/** Timeline header on top + vertical gridlines (think-cell's calendar strip). */
+function timelineHeaderNodes(
+  span: TimelineSpan,
+  toX: (v: number) => number,
+  tickLabel: (t: number, i: number) => string,
+  geo: GanttGeometry,
+  style: ChartStyle,
+  width: number,
+): SceneNode[] {
+  const { plot, headBand, headFs } = geo;
+  const fs = style.fontSize;
   const nodes: SceneNode[] = [];
-  const titleN = titleNode(cfg, style);
-  if (titleN) nodes.push(titleN);
-  // PUSH ORDER IS PAINT ORDER. Brackets sit above the header; both shadings go
-  // behind everything the plot draws. Each gate is here rather than inside its
-  // helper so the three passes read as one decision about the calendar.
-  nodes.push(...bracketNodes(brackets, toX, titleH, fs, style, spanLabel));
-  if (!workdays) nodes.push(...holidayNodes(holidays, toX, plot, style));
-  if (weeks && !workdays) nodes.push(...weekendNodes({ lo, hi }, toX, plot, style));
-
-  // Timeline header on top + vertical gridlines (think-cell's calendar strip).
   /**
    * How far apart two date labels must be before both are drawn.
    *
@@ -514,10 +654,10 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
    */
   const minLabelGap = Math.max(
     fs * 2.6,
-    ticks.reduce((m, t, i) => Math.max(m, textWidth(tickLabel(t, i), headFs)), 0) + 2,
+    span.ticks.reduce((m, t, i) => Math.max(m, textWidth(tickLabel(t, i), headFs)), 0) + 2,
   );
   let lastLabelX = -1e9;
-  ticks.forEach((t, i) => {
+  span.ticks.forEach((t, i) => {
     const x = toX(t);
     nodes.push({
       kind: "line",
@@ -539,7 +679,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
     // second rule.
     const text = tickLabel(t, i);
     const half = textWidth(text, headFs) / 2;
-    const at = Math.min(Math.max(x, half), Math.max(half, cfg.width - half));
+    const at = Math.min(Math.max(x, half), Math.max(half, width - half));
     if (at - lastLabelX >= minLabelGap) {
       // A tick label is CENTRED on its tick, so the last one puts half its width
       // past the end of the timeline and off the chart — from a 14pt font, and
@@ -568,270 +708,323 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       lastLabelX = at;
     }
   });
+  return nodes;
+}
 
-  const columnTop: number[] = [];
+/** What the row-drawing passes share: the datasheet, the page geometry, the time scale and the chart's own style. */
+interface RowEnv {
+  rows: GanttRows;
+  geo: GanttGeometry;
+  scale: TimeScale;
+  spanLabel: (s: number, e: number) => string;
+  critical: Set<number>;
+  style: ChartStyle;
+  decor: Decorations;
+  width: number;
+}
 
-  data.categories.forEach((_, c) => {
-    const cy = plot.y + slotH * (c + 0.5);
-    columnTop.push(cy - barH / 2);
-    // Section header rows: bold label, light band, no bar.
-    if (isHeader[c]) {
-      nodes.push({
-        kind: "rect",
-        x: 0,
-        y: cy - slotH / 2 + 1,
-        w: cfg.width,
-        h: slotH - 2,
-        fill: zoneFill(style.background, "#f0efec"),
-        name: `section-${c}`,
-      });
-      if (rowFs > 0)
-        nodes.push({
-          kind: "text",
-          x: 0,
-          y: cy - rowFs * 0.75,
-          w: cfg.width,
-          h: rowFs * 1.5,
-          text: acts[c],
-          fontSize: rowFs,
-          bold: true,
-          color: style.text,
-          align: "left",
-          valign: "middle",
-          name: `category-${c}`,
-        });
-      // Auto-summary bar: span min(start)→max(end) of the child activities
-      // (the rows below this header up to the next header), with end caps.
-      if (decor.summaryBars) {
-        let s = Infinity;
-        let e = -Infinity;
-        for (let k = c + 1; k < data.categories.length && !isHeader[k]; k++) {
-          for (const v of [starts[k], ends[k], milestones[k]]) {
-            if (v != null) {
-              s = Math.min(s, v);
-              e = Math.max(e, v);
-            }
-          }
-        }
-        if (e > s) {
-          const x1 = toX(s);
-          const x2 = toX(e);
-          const sbH = barH * 0.4;
-          nodes.push(
-            {
-              kind: "rect",
-              x: x1,
-              y: cy - sbH / 2,
-              w: Math.max(x2 - x1, minW),
-              h: sbH,
-              fill: style.text,
-              name: `summary-${c}`,
-            },
-            {
-              kind: "line",
-              x1,
-              y1: cy - sbH / 2,
-              x2: x1,
-              y2: cy + sbH * 1.4,
-              stroke: style.text,
-              strokeWidth: 1.25,
-              name: `summary-cap-a-${c}`,
-            },
-            {
-              kind: "line",
-              x1: x2,
-              y1: cy - sbH / 2,
-              x2,
-              y2: cy + sbH * 1.4,
-              stroke: style.text,
-              strokeWidth: 1.25,
-              name: `summary-cap-b-${c}`,
-            },
-          );
+/** A section header row: bold label, light band, no bar — and optionally the auto-summary bar over its children. */
+function sectionRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
+  const { rows, geo, scale, style, decor, width } = env;
+  const { slotH, barH, rowFs } = geo;
+  const { starts, ends, milestones, isHeader } = rows;
+  // The band is the slot less a point of air either side; a slot under two points
+  // has no room for one (the height went negative), and a header with no band is
+  // still a header: its bold name and summary bar say so.
+  const nodes: SceneNode[] =
+    slotH > 2
+      ? [
+          {
+            kind: "rect",
+            x: 0,
+            y: cy - slotH / 2 + 1,
+            w: width,
+            h: slotH - 2,
+            fill: zoneFill(style.background, "#f0efec"),
+            name: `section-${c}`,
+          },
+        ]
+      : [];
+  if (rowFs > 0)
+    nodes.push({
+      kind: "text",
+      x: 0,
+      y: cy - rowFs * 0.75,
+      w: width,
+      h: rowFs * 1.5,
+      text: rows.acts[c],
+      fontSize: rowFs,
+      bold: true,
+      color: style.text,
+      align: "left",
+      valign: "middle",
+      name: `category-${c}`,
+    });
+  // Auto-summary bar: span min(start)→max(end) of the child activities
+  // (the rows below this header up to the next header), with end caps.
+  if (decor.summaryBars) {
+    let s = Infinity;
+    let e = -Infinity;
+    for (let k = c + 1; k < isHeader.length && !isHeader[k]; k++) {
+      for (const v of [starts[k], ends[k], milestones[k]]) {
+        if (v != null) {
+          s = Math.min(s, v);
+          e = Math.max(e, v);
         }
       }
-      return;
     }
-    if (rowFs > 0) {
-      // CLIPPED TO THE GUTTER IT WAS GIVEN, which it never was.
-      //
-      // `catW` is capped at 32% of the chart and then scaled down again when the
-      // gutters together want more than 80% of it, so a long task name is
-      // routinely wider than the box it is drawn in. The box said 32 points and
-      // the ink was 86: left-aligned, the name ran straight out of the gutter,
-      // across the plot and over the bar labels inside the bars — 18 pairs in
-      // the variant sweep, and the numbers on those bars are what the chart is
-      // for.
-      //
-      // Every other label in this engine that is given a box goes through
-      // `clipToWidth`; this one was reading `acts[c]` raw. An ellipsis says the
-      // name is longer than the room, which is true and which nothing else was
-      // saying.
-      const catBoxW = catW - 6 - indents[c] * 10;
-      nodes.push({
-        kind: "text",
-        x: indents[c] * 10,
-        y: cy - rowFs * 0.75,
-        w: catBoxW,
-        h: rowFs * 1.5,
-        text: clipToWidth(acts[c], rowFs, catBoxW),
-        fontSize: rowFs,
-        color: style.text,
-        align: "left",
-        valign: "middle",
-        name: `category-${c}`,
-      });
+    if (e > s) {
+      const x1 = scale.toX(s);
+      const x2 = scale.toX(e);
+      const sbH = barH * 0.4;
+      nodes.push(
+        {
+          kind: "rect",
+          x: x1,
+          y: cy - sbH / 2,
+          w: Math.max(x2 - x1, scale.minW),
+          h: sbH,
+          fill: style.text,
+          name: `summary-${c}`,
+        },
+        {
+          kind: "line",
+          x1,
+          y1: cy - sbH / 2,
+          x2: x1,
+          y2: cy + sbH * 1.4,
+          stroke: style.text,
+          strokeWidth: 1.25,
+          name: `summary-cap-a-${c}`,
+        },
+        {
+          kind: "line",
+          x1: x2,
+          y1: cy - sbH / 2,
+          x2,
+          y2: cy + sbH * 1.4,
+          stroke: style.text,
+          strokeWidth: 1.25,
+          name: `summary-cap-b-${c}`,
+        },
+      );
     }
-    // Responsible + remark columns right of the timeline. A row that cannot carry
-    // its name cannot carry these either: the three are one family, sized from the
-    // same `rowFs`, and a zero font on any of them is a node the writers have to
-    // repair.
-    if (hasOwners && owners[c] && rowFs > 0) {
-      nodes.push({
-        kind: "text",
-        x: plot.x + plot.w + 6,
-        y: cy - rowFs * 0.75,
-        w: ownerW - 6,
-        h: rowFs * 1.5,
-        // Clipped like the task name beside it, and for the same reason: `ownerW`
-        // is scaled down whenever the gutters together want more than 80% of the
-        // chart, so this box is routinely narrower than the name in it.
-        text: clipToWidth(owners[c], rowFs, ownerW - 6),
-        fontSize: rowFs,
-        color: style.mutedText,
-        align: "left",
-        valign: "middle",
-        name: `owner-${c}`,
-      });
-    }
-    if (hasRemarks && remarks[c] && smallRowFs > 0) {
-      nodes.push({
-        kind: "text",
-        x: plot.x + plot.w + ownerW + 4,
-        y: cy - rowFs * 0.7,
-        w: remarkW - 4,
-        h: rowFs * 1.4,
-        text: clipToWidth(remarks[c], smallRowFs, remarkW - 4),
-        fontSize: smallRowFs,
-        color: style.mutedText,
-        align: "left",
-        valign: "middle",
-        name: `remark-${c}`,
-      });
-    }
-    // Faint row separator.
-    if (c > 0) {
-      nodes.push({
-        kind: "line",
-        x1: plot.x,
-        y1: cy - slotH / 2,
-        x2: plot.x + plot.w,
-        y2: cy - slotH / 2,
-        stroke: style.gridline,
-        strokeWidth: 0.5,
-        name: `row-${c}`,
-      });
-    }
-    // A pair typed end-before-start is a data-entry slip, not a reason to draw
-    // nothing: take the span in the order the two dates actually run.
-    const s0 = starts[c];
-    const e0 = ends[c];
-    const s = s0 != null && e0 != null ? Math.min(s0, e0) : s0;
-    const e = s0 != null && e0 != null ? Math.max(s0, e0) : e0;
-    // Baseline ghost bar (the original plan), thin, beneath the actual bar.
-    const bs = baseStarts[c];
-    const be = baseEnds[c];
-    if (bs != null && be != null && be > bs) {
-      nodes.push({
-        kind: "rect",
-        x: toX(bs),
-        y: cy + barH * 0.55,
-        w: Math.max(toX(be) - toX(bs), minW),
-        h: barH * 0.4,
-        // Like every other background tint in this file: unchanged on a light
-        // canvas, a faint lift off a dark one instead of a light-grey glare.
-        fill: zoneFill(style.background, "#cfcdc5"),
-        name: `gantt-baseline-${c}`,
-      });
-    }
-    if (s != null && e != null && e >= s) {
-      const isCrit = critical.has(c);
-      const barFill = seriesColor(style, 0);
-      const bx = toX(s);
-      // A task living entirely inside non-working days has zero working length,
-      // and a one-day activity (a cutover typed with the same date twice) has no
-      // span at all. Both would vanish; keep a hairline so the row still shows
-      // its activity instead of reading as empty.
-      const bw = Math.max(toX(e) - bx, e === s ? HAIRLINE : minW);
+  }
+  return nodes;
+}
+
+/** The task name, then the responsible and remark columns right of the timeline. */
+function taskLabelNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
+  const { rows, geo, style } = env;
+  const { plot, rowFs, smallRowFs, catW, ownerW, remarkW } = geo;
+  const nodes: SceneNode[] = [];
+  if (rowFs > 0) {
+    // CLIPPED TO THE GUTTER IT WAS GIVEN, which it never was.
+    //
+    // `catW` is capped at 32% of the chart and then scaled down again when the
+    // gutters together want more than 80% of it, so a long task name is
+    // routinely wider than the box it is drawn in. The box said 32 points and
+    // the ink was 86: left-aligned, the name ran straight out of the gutter,
+    // across the plot and over the bar labels inside the bars — 18 pairs in
+    // the variant sweep, and the numbers on those bars are what the chart is
+    // for.
+    //
+    // Every other label in this engine that is given a box goes through
+    // `clipToWidth`; this one was reading `acts[c]` raw. An ellipsis says the
+    // name is longer than the room, which is true and which nothing else was
+    // saying.
+    const catBoxW = catW - 6 - rows.indents[c] * 10;
+    nodes.push({
+      kind: "text",
+      x: rows.indents[c] * 10,
+      y: cy - rowFs * 0.75,
+      w: catBoxW,
+      h: rowFs * 1.5,
+      text: clipToWidth(rows.acts[c], rowFs, catBoxW),
+      fontSize: rowFs,
+      color: style.text,
+      align: "left",
+      valign: "middle",
+      name: `category-${c}`,
+    });
+  }
+  // Responsible + remark columns right of the timeline. A row that cannot carry
+  // its name cannot carry these either: the three are one family, sized from the
+  // same `rowFs`, and a zero font on any of them is a node the writers have to
+  // repair.
+  if (rows.hasOwners && rows.owners[c] && rowFs > 0) {
+    nodes.push({
+      kind: "text",
+      x: plot.x + plot.w + 6,
+      y: cy - rowFs * 0.75,
+      w: ownerW - 6,
+      h: rowFs * 1.5,
+      // Clipped like the task name beside it, and for the same reason: `ownerW`
+      // is scaled down whenever the gutters together want more than 80% of the
+      // chart, so this box is routinely narrower than the name in it.
+      text: clipToWidth(rows.owners[c], rowFs, ownerW - 6),
+      fontSize: rowFs,
+      color: style.mutedText,
+      align: "left",
+      valign: "middle",
+      name: `owner-${c}`,
+    });
+  }
+  if (rows.hasRemarks && rows.remarks[c] && smallRowFs > 0) {
+    nodes.push({
+      kind: "text",
+      x: plot.x + plot.w + ownerW + 4,
+      y: cy - rowFs * 0.7,
+      w: remarkW - 4,
+      h: rowFs * 1.4,
+      text: clipToWidth(rows.remarks[c], smallRowFs, remarkW - 4),
+      fontSize: smallRowFs,
+      color: style.mutedText,
+      align: "left",
+      valign: "middle",
+      name: `remark-${c}`,
+    });
+  }
+  return nodes;
+}
+
+/** A task's marks on the timeline: the baseline ghost, the bar with its progress fill and span label, and the milestone. */
+function taskMarkNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
+  const { rows, geo, scale, spanLabel, critical, style, decor } = env;
+  const { barH, rowFs, smallRowFs } = geo;
+  const { toX, minW } = scale;
+  const nodes: SceneNode[] = [];
+  // A pair typed end-before-start is a data-entry slip, not a reason to draw
+  // nothing: take the span in the order the two dates actually run.
+  const s0 = rows.starts[c];
+  const e0 = rows.ends[c];
+  const s = s0 != null && e0 != null ? Math.min(s0, e0) : s0;
+  const e = s0 != null && e0 != null ? Math.max(s0, e0) : e0;
+  // Baseline ghost bar (the original plan), thin, beneath the actual bar.
+  // Read in the order the two dates run, as the actual bar is just above.
+  const bs0 = rows.baseStarts[c];
+  const be0 = rows.baseEnds[c];
+  const bs = bs0 != null && be0 != null ? Math.min(bs0, be0) : bs0;
+  const be = bs0 != null && be0 != null ? Math.max(bs0, be0) : be0;
+  if (bs != null && be != null && be > bs) {
+    nodes.push({
+      kind: "rect",
+      x: toX(bs),
+      y: cy + barH * 0.55,
+      w: Math.max(toX(be) - toX(bs), minW),
+      h: barH * 0.4,
+      // Like every other background tint in this file: unchanged on a light
+      // canvas, a faint lift off a dark one instead of a light-grey glare.
+      fill: zoneFill(style.background, "#cfcdc5"),
+      name: `gantt-baseline-${c}`,
+    });
+  }
+  if (s != null && e != null && e >= s) {
+    const isCrit = critical.has(c);
+    const barFill = seriesColor(style, 0);
+    const bx = toX(s);
+    // A task living entirely inside non-working days has zero working length,
+    // and a one-day activity (a cutover typed with the same date twice) has no
+    // span at all. Both would vanish; keep a hairline so the row still shows
+    // its activity instead of reading as empty.
+    const bw = Math.max(toX(e) - bx, e === s ? HAIRLINE : minW);
+    nodes.push({
+      kind: "rect",
+      x: bx,
+      y: cy - barH / 2,
+      w: bw,
+      h: barH,
+      fill: barFill,
+      name: `bar-${c}`,
+      ...(isCrit ? { stroke: style.negative, strokeWidth: 1.75 } : {}),
+    });
+    // Percent-complete fill: a denser shade OF the bar over the elapsed share.
+    // A fixed blue read as a foreign series on any other palette, and on a
+    // dark canvas it was BRIGHTER than the bar it sat in — the opposite of
+    // what it promises. Blending toward the text ink darkens it on a light
+    // canvas and brightens it on a dark one, always in the bar's own hue.
+    const pct = rows.completes[c];
+    if (pct != null && pct > 0) {
       nodes.push({
         kind: "rect",
         x: bx,
         y: cy - barH / 2,
-        w: bw,
+        w: bw * pct,
         h: barH,
-        fill: barFill,
-        name: `bar-${c}`,
-        ...(isCrit ? { stroke: style.negative, strokeWidth: 1.75 } : {}),
+        fill: lerpColor(barFill, style.text, 0.35),
+        name: `progress-${c}`,
       });
-      // Percent-complete fill: a denser shade OF the bar over the elapsed share.
-      // A fixed blue read as a foreign series on any other palette, and on a
-      // dark canvas it was BRIGHTER than the bar it sat in — the opposite of
-      // what it promises. Blending toward the text ink darkens it on a light
-      // canvas and brightens it on a dark one, always in the bar's own hue.
-      const pct = completes[c];
-      if (pct != null && pct > 0) {
+    }
+    if (decor.segmentLabels) {
+      const label = spanLabel(s, e);
+      if (bw >= textWidth(label, style.fontSize * 0.9) + 4 && smallRowFs > 0) {
         nodes.push({
-          kind: "rect",
+          kind: "text",
           x: bx,
-          y: cy - barH / 2,
-          w: bw * pct,
-          h: barH,
-          fill: lerpColor(barFill, style.text, 0.35),
-          name: `progress-${c}`,
+          y: cy - rowFs * 0.7,
+          w: bw,
+          h: rowFs * 1.4,
+          text: label,
+          fontSize: smallRowFs,
+          // Ink chosen for the bar it sits on, like every other in-shape
+          // label: white vanished on a light palette colour.
+          color: contrastInk(barFill),
+          align: "center",
+          valign: "middle",
+          name: `bar-label-${c}`,
         });
       }
-      if (decor.segmentLabels) {
-        const label = spanLabel(s, e);
-        if (bw >= textWidth(label, fs * 0.9) + 4 && smallRowFs > 0) {
-          nodes.push({
-            kind: "text",
-            x: bx,
-            y: cy - rowFs * 0.7,
-            w: bw,
-            h: rowFs * 1.4,
-            text: label,
-            fontSize: smallRowFs,
-            // Ink chosen for the bar it sits on, like every other in-shape
-            // label: white vanished on a light palette colour.
-            color: contrastInk(barFill),
-            align: "center",
-            valign: "middle",
-            name: `bar-label-${c}`,
-          });
-        }
-      }
     }
-    const m = milestones[c];
-    if (m != null) {
-      const r = barH * 0.45;
-      // Diamond milestone marker.
-      nodes.push({
-        kind: "ellipse",
-        cx: toX(m),
-        cy,
-        rx: r,
-        ry: r,
-        fill: style.text,
-        name: `milestone-${c}`,
-      });
-    }
-  });
+  }
+  const m = rows.milestones[c];
+  if (m != null) {
+    const r = barH * 0.45;
+    // Diamond milestone marker.
+    nodes.push({
+      kind: "ellipse",
+      cx: toX(m),
+      cy,
+      rx: r,
+      ry: r,
+      fill: style.text,
+      name: `milestone-${c}`,
+    });
+  }
+  return nodes;
+}
 
-  // Gutter columns, in their own pass. This has to come after the row loop:
-  // the section-header band is a full-width rect (`section-*`, x: 0,
-  // w: cfg.width) and would paint straight over cells emitted alongside it.
-  // A header row shows whatever value it carries — nothing is auto-summed here
-  // (summaryBars sums spans, not money).
+/** A task row: its labels, the faint separator above it, then its marks. */
+function taskRowNodes(env: RowEnv, c: number, cy: number): SceneNode[] {
+  const { plot, slotH } = env.geo;
+  const nodes = taskLabelNodes(env, c, cy);
+  // Faint row separator.
+  if (c > 0) {
+    nodes.push({
+      kind: "line",
+      x1: plot.x,
+      y1: cy - slotH / 2,
+      x2: plot.x + plot.w,
+      y2: cy - slotH / 2,
+      stroke: env.style.gridline,
+      strokeWidth: 0.5,
+      name: `row-${c}`,
+    });
+  }
+  pushAll(nodes, taskMarkNodes(env, c, cy));
+  return nodes;
+}
+
+/**
+ * Gutter columns, in their own pass. This has to come after the row loop:
+ * the section-header band is a full-width rect (`section-*`, x: 0,
+ * w: cfg.width) and would paint straight over cells emitted alongside it.
+ * A header row shows whatever value it carries — nothing is auto-summed here
+ * (summaryBars sums spans, not money).
+ */
+function gutterColumnNodes(env: RowEnv): SceneNode[] {
+  const { rows, geo, style } = env;
+  const { plot, slotH, rowFs, headBand, headFs, catW, fitted } = geo;
+  const nodes: SceneNode[] = [];
   fitted.forEach((col, i) => {
     let cx = catW;
     for (let k = 0; k < i; k++) cx += fitted[k].w;
@@ -850,7 +1043,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
         valign: "middle",
         name: `col-head-${i}`,
       });
-    data.categories.forEach((_, c) => {
+    rows.isHeader.forEach((header, c) => {
       // No room for a name is no room for the figure beside it: see the owner column.
       if (!col.cells[c] || rowFs <= 0) return;
       const cy = plot.y + slotH * (c + 0.5);
@@ -862,32 +1055,35 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
         h: rowFs * 1.5,
         text: col.cells[c],
         fontSize: rowFs,
-        color: isHeader[c] ? style.text : style.mutedText,
-        bold: isHeader[c],
+        color: header ? style.text : style.mutedText,
+        bold: header,
         align: "right",
         valign: "middle",
         name: `col-${i}-${c}`,
       });
     });
   });
+  return nodes;
+}
 
-  // Dependency arrows ("After" row): elbow from the predecessor's end down
-  // to the successor's start.
-  data.categories.forEach((_, c) => {
-    const pred = after[c];
-    if (pred == null) return;
-    const p = Math.round(pred) - 1;
-    if (p < 0 || p >= data.categories.length || p === c) return;
+/** Dependency arrows ("After" row): elbow from the predecessor's end down to the successor's start. */
+function dependencyNodes(env: RowEnv, predOf: (c: number) => number): SceneNode[] {
+  const { rows, geo, scale, critical, style } = env;
+  const { plot, slotH } = geo;
+  const nodes: SceneNode[] = [];
+  rows.isHeader.forEach((_, c) => {
+    const p = predOf(c);
+    if (p < 0) return;
     // A gate row carries only a Milestone, and it is the most natural thing to
     // depend on ("Build starts after the Kickoff gate"); anchoring on End alone
     // dropped the arrow the author asked for. Same on the successor side.
-    const predEnd = ends[p] ?? milestones[p] ?? starts[p];
-    const succStart = starts[c] ?? milestones[c];
+    const predEnd = rows.ends[p] ?? rows.milestones[p] ?? rows.starts[p];
+    const succStart = rows.starts[c] ?? rows.milestones[c];
     if (predEnd == null || succStart == null) return;
-    const x1 = toX(predEnd);
+    const x1 = scale.toX(predEnd);
     const yPred = plot.y + slotH * (p + 0.5);
     const ySucc = plot.y + slotH * (c + 0.5);
-    const x2 = toX(succStart);
+    const x2 = scale.toX(succStart);
     // Edges on the critical path are drawn thicker and red.
     const critEdge = critical.has(c) && critical.has(p);
     const dcolor = critEdge ? style.negative : style.mutedText;
@@ -906,37 +1102,90 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       },
     );
   });
+  return nodes;
+}
 
-  // Today line.
-  if (today != null && today >= t0 && today <= t1) {
-    const x = toX(today);
-    nodes.push(
-      {
-        kind: "line",
-        x1: x,
-        y1: plot.y,
-        x2: x,
-        y2: plot.y + plot.h,
-        stroke: style.negative,
-        strokeWidth: 1.25,
-        dash: [3, 2],
-        name: "today-line",
-      },
-      {
-        kind: "text",
-        x: x - 24,
-        y: plot.y + plot.h + 1,
-        w: 48,
-        h: fs * 1.3,
-        text: "Today",
-        fontSize: fs * 0.85,
-        color: style.negative,
-        align: "center",
-        valign: "top",
-        name: "today-label",
-      },
-    );
-  }
+/** The today line and its label, when "today" falls on the timeline. */
+function todayNodes(
+  today: number | undefined,
+  span: TimelineSpan,
+  toX: (v: number) => number,
+  plot: PlotBox,
+  style: ChartStyle,
+): SceneNode[] {
+  if (today == null || today < span.t0 || today > span.t1) return [];
+  const fs = style.fontSize;
+  const x = toX(today);
+  return [
+    {
+      kind: "line",
+      x1: x,
+      y1: plot.y,
+      x2: x,
+      y2: plot.y + plot.h,
+      stroke: style.negative,
+      strokeWidth: 1.25,
+      dash: [3, 2],
+      name: "today-line",
+    },
+    {
+      kind: "text",
+      x: x - 24,
+      y: plot.y + plot.h + 1,
+      w: 48,
+      h: fs * 1.3,
+      text: "Today",
+      fontSize: fs * 0.85,
+      color: style.negative,
+      align: "center",
+      valign: "top",
+      name: "today-label",
+    },
+  ];
+}
+
+/**
+ * Simplified Gantt / timeline: categories are activities; rows named
+ * Start and End give each activity's span on a numeric timeline (week,
+ * month index, year — any number). A row named Milestone adds a diamond
+ * marker at that position. think-cell's calendar-based Gantt is richer;
+ * this covers the project-on-a-slide case.
+ */
+export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+  const { data } = cfg;
+  const fs = style.fontSize;
+  const rows = readGanttRows(cfg, fs);
+  const predOf = predecessorOf(rows.after, data.categories.length);
+  const critical = decor.criticalPath ? criticalActivities(rows, predOf) : new Set<number>();
+
+  const geo = ganttGeometry(cfg, style, decor, rows);
+  const { plot, slotH, barH } = geo;
+  const span = timelineSpan(cfg, rows);
+  const scale = timeScale(cfg, span, rows.holidays, plot);
+  const { tickLabel, spanLabel } = timelineLabels(cfg, span);
+  const env: RowEnv = { rows, geo, scale, spanLabel, critical, style, decor, width: cfg.width };
+
+  const nodes: SceneNode[] = [];
+  const titleN = titleNode(cfg, style);
+  if (titleN) nodes.push(titleN);
+  // PUSH ORDER IS PAINT ORDER. Brackets sit above the header; both shadings go
+  // behind everything the plot draws. Each gate is here rather than inside its
+  // helper so the three passes read as one decision about the calendar.
+  pushAll(nodes, bracketNodes(rows.brackets, scale.toX, geo.titleH, fs, style, spanLabel));
+  if (!scale.workdays) pushAll(nodes, holidayNodes(rows.holidays, scale.toX, plot, style));
+  if (span.weeks && !scale.workdays) pushAll(nodes, weekendNodes(span, scale.toX, plot, style));
+  // Pushed one by one throughout: a spread of a data-sized array overflows the call stack.
+  for (const n of timelineHeaderNodes(span, scale.toX, tickLabel, geo, style, cfg.width)) nodes.push(n);
+
+  const columnTop: number[] = [];
+  data.categories.forEach((_, c) => {
+    const cy = plot.y + slotH * (c + 0.5);
+    columnTop.push(cy - barH / 2);
+    for (const n of rows.isHeader[c] ? sectionRowNodes(env, c, cy) : taskRowNodes(env, c, cy)) nodes.push(n);
+  });
+  for (const n of gutterColumnNodes(env)) nodes.push(n);
+  for (const n of dependencyNodes(env, predOf)) nodes.push(n);
+  pushAll(nodes, todayNodes(rows.today, span, scale.toX, plot, style));
 
   return {
     nodes,
@@ -944,7 +1193,7 @@ export function layoutGantt(cfg: ChartConfig, style: ChartStyle, decor: Decorati
       categoryX: data.categories.map((_, c) => plot.y + slotH * (c + 0.5)),
       categoryWidth: data.categories.map(() => barH),
       columnTop,
-      columnValue: data.categories.map((_, c) => ends[c] ?? 0),
+      columnValue: data.categories.map((_, c) => rows.ends[c] ?? 0),
       baselineY: plot.x,
       plot,
     },

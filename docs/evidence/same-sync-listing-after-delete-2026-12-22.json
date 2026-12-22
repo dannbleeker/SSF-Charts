@@ -1,0 +1,175 @@
+{
+  "host": "PowerPoint for the web, blank one-slide deck, one session, 2026-12-22",
+  "harness": "docs/evidence/same-sync-listing-after-delete.js",
+  "support": [
+    "1.3:true",
+    "1.4:true",
+    "1.5:true",
+    "1.8:true",
+    "1.9:true",
+    "1.10:true"
+  ],
+  "start": {
+    "ids": [
+      "2",
+      "3"
+    ],
+    "names": [
+      "Title 1",
+      "Subtitle 2"
+    ],
+    "count": 2
+  },
+  "ungrouped0": {
+    "id": "6",
+    "preList": 6,
+    "preCount": 6,
+    "listQueuedBeforeDelete": 6,
+    "holdsIt": true,
+    "countQueuedBeforeDelete": 6,
+    "listQueuedAfterDelete": 5,
+    "stillListed": false,
+    "countQueuedAfterDelete": 5,
+    "postList": 5,
+    "postCount": 5,
+    "goneLater": true
+  },
+  "ungrouped1": {
+    "id": "10",
+    "preList": 9,
+    "preCount": 9,
+    "listQueuedBeforeDelete": 9,
+    "holdsIt": true,
+    "countQueuedBeforeDelete": 9,
+    "listQueuedAfterDelete": 8,
+    "stillListed": false,
+    "countQueuedAfterDelete": 8,
+    "postList": 8,
+    "postCount": 8,
+    "goneLater": true
+  },
+  "ungrouped2": {
+    "id": "14",
+    "preList": 12,
+    "preCount": 12,
+    "listQueuedBeforeDelete": 12,
+    "holdsIt": true,
+    "countQueuedBeforeDelete": 12,
+    "listQueuedAfterDelete": 11,
+    "stillListed": false,
+    "countQueuedAfterDelete": 11,
+    "postList": 11,
+    "postCount": 11,
+    "goneLater": true
+  },
+  "ungrouped3": {
+    "id": "18",
+    "preList": 15,
+    "preCount": 15,
+    "listQueuedBeforeDelete": 15,
+    "holdsIt": true,
+    "countQueuedBeforeDelete": 15,
+    "listQueuedAfterDelete": 14,
+    "stillListed": false,
+    "countQueuedAfterDelete": 14,
+    "postList": 14,
+    "postCount": 14,
+    "goneLater": true
+  },
+  "countSameSyncAsAddGroup": [
+    18,
+    20,
+    22,
+    24
+  ],
+  "grouped0": {
+    "id": "24",
+    "preList": 17,
+    "preCount": 17,
+    "listQueuedBeforeDelete": 17,
+    "holdsIt": true,
+    "countQueuedBeforeDelete": 17,
+    "listQueuedAfterDelete": 16,
+    "stillListed": false,
+    "countQueuedAfterDelete": 16,
+    "postList": 16,
+    "postCount": 16,
+    "goneLater": true
+  },
+  "grouped1": {
+    "id": "29",
+    "preList": 19,
+    "preCount": 19,
+    "listQueuedBeforeDelete": 19,
+    "holdsIt": true,
+    "countQueuedBeforeDelete": 19,
+    "listQueuedAfterDelete": 18,
+    "stillListed": false,
+    "countQueuedAfterDelete": 18,
+    "postList": 18,
+    "postCount": 18,
+    "goneLater": true
+  },
+  "grouped2": {
+    "id": "34",
+    "preList": 21,
+    "preCount": 21,
+    "listQueuedBeforeDelete": 21,
+    "holdsIt": true,
+    "countQueuedBeforeDelete": 21,
+    "listQueuedAfterDelete": 20,
+    "stillListed": false,
+    "countQueuedAfterDelete": 20,
+    "postList": 20,
+    "postCount": 20,
+    "goneLater": true
+  },
+  "grouped3": {
+    "id": "39",
+    "preList": 23,
+    "preCount": 23,
+    "listQueuedBeforeDelete": 23,
+    "holdsIt": true,
+    "countQueuedBeforeDelete": 23,
+    "listQueuedAfterDelete": 22,
+    "stillListed": false,
+    "countQueuedAfterDelete": 22,
+    "postList": 22,
+    "postCount": 22,
+    "goneLater": true
+  },
+  "idReuse": [
+    "40",
+    "41",
+    "42",
+    "43",
+    "44",
+    "45"
+  ],
+  "bindings": {
+    "shapeId": "46",
+    "readBack": "46 b1",
+    "groupId": "48",
+    "partAfterGrouping": "46 b1",
+    "groupReadBack": "48 BoundGroup",
+    "groupAfterDelete": "THREW GeneralException",
+    "cleanup": []
+  },
+  "types": [
+    "TextBox/NoFill",
+    "GeometricShape/NoFill",
+    "GeometricShape/Solid"
+  ],
+  "tidy": 20,
+  "end": {
+    "ids": [
+      "2",
+      "3"
+    ],
+    "names": [
+      "Title 1",
+      "Subtitle 2"
+    ],
+    "count": 2
+  }
+}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "fs";
-import { installHost, makeSlide } from "./helpers/office-host";
+import { faults, installHost, makeSlide } from "./helpers/office-host";
 import type { FakeSlide } from "./helpers/office-host";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
@@ -549,5 +549,350 @@ describe("Same scale (deck) leaves out a chart whose config cannot be built and 
     $("same-scale").click();
     await idle("Same Scale to finish");
     expect(noteText()).toBe("Same scale applied to 2 charts (max 30).");
+  });
+});
+
+/* ─────────────── a chart that came back without its config ─────────────── */
+
+/**
+ * The renderer marks a chart it drew but could not tag `lost: "no-config"`, and
+ * that chart is no longer an SSF chart: nothing finds it again, and clicking it
+ * says so. The single-chart paths treat that as the error it is. Same Scale and
+ * the JSON batch counted it as a success and said so in green, which is how the
+ * 2026-08-06 round's four untagged charts would have read to a person.
+ */
+describe("a chart that came back without its config is not a success", () => {
+  afterEach(() => {
+    faults.refuseTagWrites = 0;
+  });
+
+  it("Same Scale says which charts lost their settings, in red", async () => {
+    await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    faults.refuseTagWrites = 1000;
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(noteText(), "charts that lost their settings were not mentioned").toMatch(/no longer editable/);
+    expect($("host-note").className, "a rescale that left charts uneditable was reported in green").toContain(
+      "status-err",
+    );
+  });
+
+  it("Same Scale does not tell a person to undo a chart whose settings did land", async () => {
+    // `lost: "unknown-shape"` after a settle that landed: the chart was redrawn
+    // and its config written, and only its new shape id was never read back.
+    // It is editable by clicking it, and the next Same Scale finds it, so
+    // "Undo restores them" would revert a rescale that worked.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    hold.batchAnswer = async (items, real) => {
+      const back = (await real(items)) as EditTargetLike[] & { perItem: (EditTargetLike | null)[] };
+      const i = back.findIndex((t) => t.slideId === "s2");
+      const k = back.perItem.findIndex((t) => t?.slideId === "s2");
+      back[i] = { ...back[i], lost: "unknown-shape" };
+      back.perItem[k] = back[i];
+      return back;
+    };
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(chartsOn(deck.slides[1])[0].cfg.title, "set-up: B should still carry its settings").toBe("B");
+    expect(noteText(), "a chart whose settings landed was called uneditable").not.toMatch(/no longer editable|Undo/);
+    expect($("host-note").className).not.toContain("status-err");
+  });
+
+  it("Same Scale says so when the chart open in the pane comes back where the pane cannot follow it", async () => {
+    // The other half of the test above. When the unknown-shape chart is the one
+    // the pane holds, followRescale lets go of it (its old id names a shape the
+    // batch deleted), and the button turns into Insert. Saying nothing then
+    // left the person editing B and pressing a button that put a second B on
+    // the slide. Update and Explode both say this case in words.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s2", [deck.ids[1]]);
+    await loadSelected("B");
+    expect($("insert").textContent, "set-up: B is not open").toBe("Update chart");
+    hold.batchAnswer = async (items, real) => {
+      const back = (await real(items)) as EditTargetLike[] & { perItem: (EditTargetLike | null)[] };
+      const i = back.findIndex((t) => t.slideId === "s2");
+      const k = back.perItem.findIndex((t) => t?.slideId === "s2");
+      back[i] = { ...back[i], lost: "unknown-shape" };
+      back.perItem[k] = back[i];
+      return back;
+    };
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(noteText(), "the pane let go of its chart without a word").toMatch(/lost track of it.*Edit it/);
+    expect(noteText(), "and it is not a chart to undo").not.toMatch(/Undo/);
+  });
+
+  it("the JSON batch says which charts went in without their settings, in red", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    faults.refuseTagWrites = 1000;
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify([cfgOf("A", [1, 2, 3]), cfgOf("B", [4, 5, 6])]);
+    $("json-insert-batch").click();
+    await idle("the batch to finish");
+    expect(noteText(), "charts inserted without their settings were not mentioned").toMatch(/not editable/);
+    expect($("host-note").className, "a batch that left charts uneditable was reported in green").toContain(
+      "status-err",
+    );
+  });
+});
+
+/* ──────────── a size typed while an update ran is the person's edit ──────────── */
+
+/**
+ * An update that finds the chart resized on the slide redraws it at that size
+ * and hands the size back (`EditTarget.size`), and the pane adopts it so its next
+ * edit does not shrink the chart back. Explode learned (f707170) that a size
+ * TYPED while the write ran is a pending edit like any other and must survive
+ * that adoption. The ordinary Update adopted unconditionally, so a width typed
+ * during it was replaced by the slide's, and with Auto-update on the typed width
+ * never reached the slide at all.
+ */
+describe("a size typed while an Update ran survives the size the slide kept", () => {
+  it("keeps the typed width rather than the kept one", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const slow = gate();
+    hold.updateGate = slow.wait;
+    hold.updateAnswer = () => ({ ...hold.updates[0].target, size: { width: 520, height: 338 } });
+    $("insert").click();
+    await until("the Update to reach the renderer", () => hold.updates.length === 1);
+    const w = $("chart-w") as HTMLInputElement;
+    w.value = "700";
+    w.dispatchEvent(new Event("input", { bubbles: true }));
+    hold.updateGate = null;
+    slow.open();
+    await idle("the Update to finish");
+    expect(w.value, "the slide's kept size replaced a width typed while the Update ran").toBe("700");
+  });
+
+  it("still takes the kept size when nothing was typed", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    hold.updateAnswer = () => ({ ...hold.updates[0].target, size: { width: 520, height: 338 } });
+    $("insert").click();
+    await idle("the Update to finish");
+    expect(($("chart-w") as HTMLInputElement).value).toBe("520");
+    expect(($("chart-h") as HTMLInputElement).value).toBe("338");
+  });
+});
+
+/**
+ * The same rule at Same Scale's door. `followRescale` says only the scale is
+ * taken over, because the pane may hold edits the slide has not seen, and then
+ * adopted the kept size whenever the rescale redrew a resized chart, over a width
+ * the person had typed and not pushed.
+ */
+describe("a size the pane holds and has not pushed survives Same Scale's kept size", () => {
+  /** The real batch, with the pane's chart answered as kept at 520 x 338. */
+  const keptAt520 = async (items: { target: unknown }[], real: (items: unknown[]) => Promise<unknown[]>) => {
+    const r = (await real(items)) as unknown[] & { perItem: (Record<string, unknown> | null)[] };
+    const i = r.perItem.findIndex((t) => t?.slideId === "s1");
+    expect(i, "set-up: the pane's chart was not in the batch's answer").toBeGreaterThanOrEqual(0);
+    r.perItem[i] = { ...r.perItem[i], size: { width: 520, height: 338 } };
+    return r;
+  };
+
+  async function twoCharts() {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    return deck;
+  }
+
+  it("keeps a width typed before Same Scale", async () => {
+    await twoCharts();
+    const w = $("chart-w") as HTMLInputElement;
+    w.value = "700";
+    w.dispatchEvent(new Event("input", { bubbles: true }));
+    hold.batchAnswer = keptAt520;
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(noteText()).toMatch(/Same scale applied to 2 charts/);
+    expect(w.value, "Same Scale replaced a width the pane had not pushed yet").toBe("700");
+  });
+
+  it("still takes the kept size when the pane held the slide's size", async () => {
+    await twoCharts();
+    hold.batchAnswer = keptAt520;
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(($("chart-w") as HTMLInputElement).value).toBe("520");
+    expect(($("chart-h") as HTMLInputElement).value).toBe("338");
+  });
+});
+
+/**
+ * The end of Same Scale took keyboard focus from the box the person was in.
+ *
+ * `followRescale` rebuilt the whole options panel to show the pane's new scale
+ * in two number boxes, and a rebuild destroys the focused control with the
+ * rest. Same Scale runs for seconds on the web, which is exactly when someone
+ * goes on typing a footnote; their next keystrokes went to the page body.
+ */
+describe("Same Scale ending while the person types elsewhere in the pane", () => {
+  it("leaves focus where it was, and still shows the new scale", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const footnote = document.querySelector<HTMLInputElement>('input[placeholder^="e.g. Source"]');
+    expect(footnote, "set-up: the footnote box is not on the page").not.toBeNull();
+    const scaleMax = () => document.querySelector<HTMLInputElement>('input[data-number-key="scaleMax"]')!;
+    expect(scaleMax().value, "set-up: the pane already held a scale").toBe("");
+    // Pressed from the ⋯ menu, which hands focus back to its trigger; then the
+    // person clicks into the footnote and types while Same Scale runs.
+    $("same-scale").click();
+    footnote!.focus();
+    expect(document.activeElement, "set-up: the footnote box did not take focus").toBe(footnote);
+    await idle("Same Scale to finish");
+    expect(noteText()).toMatch(/Same scale applied to 2 charts/);
+    expect(scaleMax().value, "the pane does not show the scale Same Scale set").not.toBe("");
+    expect(document.activeElement, "Same Scale took focus from the box being typed in").toBe(footnote);
+  });
+
+  /**
+   * A scale typed into while Same Scale ran was written over, under the cursor:
+   * `followRescale` set both boxes to the shared scale whatever they held, so the
+   * next key turned the 30 being typed into 305. The sizes already keep what was
+   * typed (see "a size the pane holds and has not pushed survives Same Scale's
+   * kept size"); the scale is held to the same rule, against the scale the slide
+   * had before the rescale.
+   */
+  it("leaves a scale typed into its box while Same Scale ran as it was typed", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const scaleMax = document.querySelector<HTMLInputElement>('input[data-number-key="scaleMax"]')!;
+    $("same-scale").click();
+    scaleMax.focus();
+    scaleMax.value = "7";
+    scaleMax.dispatchEvent(new Event("input", { bubbles: true }));
+    await idle("Same Scale to finish");
+    expect(noteText()).toMatch(/Same scale applied to 2 charts/);
+    expect(scaleMax.value, "Same Scale wrote over a scale being typed").toBe("7");
+  });
+
+  it("keeps a scale typed before Same Scale, which the slide has not seen", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const scaleMax = document.querySelector<HTMLInputElement>('input[data-number-key="scaleMax"]')!;
+    scaleMax.value = "7";
+    scaleMax.dispatchEvent(new Event("input", { bubbles: true }));
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect(noteText()).toMatch(/Same scale applied to 2 charts/);
+    expect(scaleMax.value, "Same Scale wrote over a scale the pane held and had not pushed").toBe("7");
+  });
+
+  it("leaves a number typed half-way into the Axis break box as it was typed", async () => {
+    // The scale is all Same Scale changes. Writing the break boxes back from
+    // state turned "5." into "5" and put the cursor at the end, so the next
+    // keystroke made 55 of what was going to be 5.5.
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    const breakFrom = document.querySelector<HTMLInputElement>('input[data-number-key="breakFrom"]')!;
+    $("same-scale").click();
+    breakFrom.focus();
+    breakFrom.value = "5.";
+    breakFrom.dispatchEvent(new Event("input", { bubbles: true }));
+    await idle("Same Scale to finish");
+    expect(noteText()).toMatch(/Same scale applied to 2 charts/);
+    expect(breakFrom.value, "Same Scale rewrote a box it did not change").toBe("5.");
+    expect(document.querySelector<HTMLInputElement>('input[data-number-key="scaleMax"]')!.value).not.toBe("");
+  });
+});
+
+/* ─────────────── saving a style the pane does not hold ─────────────── */
+
+/**
+ * "Save style to deck" writes the style in force, and with none in force it
+ * wrote `null`, which deletes every part of the deck's style. The pane has no
+ * other way to clear a deck style, so a null write can only ever erase one it
+ * could not see: the boot read failed, or had not answered yet (it is fired
+ * and forgotten, and has hung for 10s and 90s on the web host). The note then
+ * said "Style saved into this deck", and the deck's branding was gone for
+ * everyone who opens the file.
+ */
+describe("Save style to deck with no style in force", () => {
+  afterEach(() => {
+    faults.refuseCustomXmlReads = false;
+  });
+
+  it("does not delete a deck style the pane could not read", async () => {
+    installHost([makeSlide("s1")]);
+    const renderer = await import("../src/render/powerpoint");
+    expect(await renderer.writeDeckStyle({ palette: ["#dd1122", "#dd3344"] }), "set-up").toBe(true);
+    faults.refuseCustomXmlReads = true;
+    await bootPane();
+    await sleep(50);
+    faults.refuseCustomXmlReads = false;
+    expect($<HTMLButtonElement>("style-to-deck").disabled, "set-up: the button is disabled").toBe(false);
+    $("style-to-deck").click();
+    await sleep(100);
+    expect(await renderer.readDeckStyle(), "the deck's style was deleted").toEqual({
+      palette: ["#dd1122", "#dd3344"],
+    });
+    expect(noteText(), "nothing was saved, and the note said it was").not.toMatch(/saved/);
   });
 });

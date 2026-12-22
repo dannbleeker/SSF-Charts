@@ -5,6 +5,7 @@ import { buildChart, DEFAULT_SIZE } from "./chart";
 import { buildAgendaScene } from "./agenda";
 import { buildKpiTile, buildProcessFlow, buildTableScene } from "./elements";
 import { PALETTE } from "./style";
+import { pushAll } from "./agg";
 
 /**
  * One entry per demo slide. `configJson` is set for real charts so the inserted
@@ -369,6 +370,62 @@ export function buildResultsScenes(rows: ResultRow[], summary: ResultsSummary): 
   return pages;
 }
 
+/** Text colours of the results slide: body ink, and the muted grey of a skipped row. */
+const RESULTS_INK = "#52514e";
+const RESULTS_GREY = "#8a8984";
+
+/** One top-left, single-line text box of the results slide. */
+function resultsText(
+  box: { x: number; y: number; w: number; h: number },
+  text: string,
+  fontSize: number,
+  color: string,
+  opts: { bold?: boolean; align?: "left" | "right"; name?: string } = {},
+): SceneNode {
+  return {
+    kind: "text",
+    ...box,
+    text,
+    fontSize,
+    ...(opts.bold ? { bold: true } : {}),
+    color,
+    align: opts.align ?? "left",
+    valign: "top",
+    ...(opts.name ? { name: opts.name } : {}),
+  };
+}
+
+/** Where the results table's four columns sit: left edge, width and alignment. */
+const RESULTS_COLUMNS = [
+  { x: 0, w: 380, align: "left" },
+  { x: 380, w: 160, align: "left" },
+  { x: 560, w: 100, align: "right" },
+  { x: 680, w: 140, align: "right" },
+] as const;
+
+/** The table's header row, one text per column. */
+function resultsHeader(y: number): SceneNode[] {
+  const names = ["chart", "status", "shapes", "ms"];
+  return ["Chart", "Status", "Shapes", "ms"].map((label, i) => {
+    const { x, w, align } = RESULTS_COLUMNS[i];
+    return resultsText({ x, y, w, h: 18 }, label, 12, RESULTS_INK, {
+      bold: true,
+      align,
+      name: `results-th-${names[i]}`,
+    });
+  });
+}
+
+/** One failed or skipped item's row. */
+function resultsRow(r: ResultRow, y: number): SceneNode[] {
+  const cells = [r.title, r.status, String(r.shapes), String(r.ms)];
+  return cells.map((text, i) => {
+    const { x, w, align } = RESULTS_COLUMNS[i];
+    const color = i !== 1 ? RESULTS_INK : r.status === "failed" ? "#c0392b" : RESULTS_GREY;
+    return resultsText({ x, y, w, h: 20 }, text, 12, color, { align });
+  });
+}
+
 /**
  * The closing results slide: a self-contained record of one regression run —
  * a summary line, the build stamp, and a table of ONLY the skipped/failed items
@@ -382,171 +439,29 @@ export function buildResultsScene(
   summary: ResultsSummary,
   page?: { page: number; totalPages: number },
 ): Scene {
-  const ink = "#52514e";
-  const grey = "#8a8984";
   const secs = (summary.totalMs / 1000).toFixed(1);
   const recovered = summary.retried ?? 0;
   const summaryText = `${summary.items} items · ${summary.rendered} rendered · ${summary.skipped} skipped · ${summary.failed} failed · ${summary.lost} lost${recovered ? ` · ${recovered} recovered` : ""} · total ${secs}s`;
+  const title = page ? `Regression results (page ${page.page} of ${page.totalPages})` : "Regression results";
   const nodes: SceneNode[] = [
-    {
-      kind: "text",
-      x: 0,
-      y: 40,
-      w: 840,
-      h: 40,
-      text: page ? `Regression results (page ${page.page} of ${page.totalPages})` : "Regression results",
-      fontSize: 28,
+    resultsText({ x: 0, y: 40, w: 840, h: 40 }, title, 28, PALETTE[0], { bold: true, name: "results-title" }),
+    resultsText({ x: 0, y: 96, w: 840, h: 24 }, summaryText, 14, RESULTS_INK, { name: "results-summary" }),
+    resultsText({ x: 0, y: 122, w: 840, h: 20 }, `Build ${summary.buildStamp}`, 12, RESULTS_INK, {
       bold: true,
-      color: PALETTE[0],
-      align: "left",
-      valign: "top",
-      name: "results-title",
-    },
-    {
-      kind: "text",
-      x: 0,
-      y: 96,
-      w: 840,
-      h: 24,
-      text: summaryText,
-      fontSize: 14,
-      color: ink,
-      align: "left",
-      valign: "top",
-      name: "results-summary",
-    },
-    {
-      kind: "text",
-      x: 0,
-      y: 122,
-      w: 840,
-      h: 20,
-      text: `Build ${summary.buildStamp}`,
-      fontSize: 12,
-      bold: true,
-      color: ink,
-      align: "left",
-      valign: "top",
       name: "results-build",
-    },
+    }),
   ];
   const failures = rows.filter((r) => r.status !== "rendered");
   const headerY = 168;
   if (failures.length === 0) {
-    nodes.push({
-      kind: "text",
-      x: 0,
-      y: headerY,
-      w: 840,
-      h: 24,
-      text: "All slides rendered cleanly.",
-      fontSize: 14,
-      color: ink,
-      align: "left",
-      valign: "top",
-      name: "results-clean",
-    });
-  } else {
     nodes.push(
-      {
-        kind: "text",
-        x: 0,
-        y: headerY,
-        w: 380,
-        h: 18,
-        text: "Chart",
-        fontSize: 12,
-        bold: true,
-        color: ink,
-        align: "left",
-        valign: "top",
-        name: "results-th-chart",
-      },
-      {
-        kind: "text",
-        x: 380,
-        y: headerY,
-        w: 160,
-        h: 18,
-        text: "Status",
-        fontSize: 12,
-        bold: true,
-        color: ink,
-        align: "left",
-        valign: "top",
-        name: "results-th-status",
-      },
-      {
-        kind: "text",
-        x: 560,
-        y: headerY,
-        w: 100,
-        h: 18,
-        text: "Shapes",
-        fontSize: 12,
-        bold: true,
-        color: ink,
-        align: "right",
-        valign: "top",
-        name: "results-th-shapes",
-      },
-      {
-        kind: "text",
-        x: 680,
-        y: headerY,
-        w: 140,
-        h: 18,
-        text: "ms",
-        fontSize: 12,
-        bold: true,
-        color: ink,
-        align: "right",
-        valign: "top",
-        name: "results-th-ms",
-      },
+      resultsText({ x: 0, y: headerY, w: 840, h: 24 }, "All slides rendered cleanly.", 14, RESULTS_INK, {
+        name: "results-clean",
+      }),
     );
-    failures.forEach((r, i) => {
-      const y = headerY + 26 + i * 22;
-      nodes.push(
-        { kind: "text", x: 0, y, w: 380, h: 20, text: r.title, fontSize: 12, color: ink, align: "left", valign: "top" },
-        {
-          kind: "text",
-          x: 380,
-          y,
-          w: 160,
-          h: 20,
-          text: r.status,
-          fontSize: 12,
-          color: r.status === "failed" ? "#c0392b" : grey,
-          align: "left",
-          valign: "top",
-        },
-        {
-          kind: "text",
-          x: 560,
-          y,
-          w: 100,
-          h: 20,
-          text: String(r.shapes),
-          fontSize: 12,
-          color: ink,
-          align: "right",
-          valign: "top",
-        },
-        {
-          kind: "text",
-          x: 680,
-          y,
-          w: 140,
-          h: 20,
-          text: String(r.ms),
-          fontSize: 12,
-          color: ink,
-          align: "right",
-          valign: "top",
-        },
-      );
-    });
+  } else {
+    pushAll(nodes, resultsHeader(headerY));
+    failures.forEach((r, i) => pushAll(nodes, resultsRow(r, headerY + 26 + i * 22)));
   }
   const height = Math.max(360, headerY + 26 + failures.length * 22 + 20);
   return { width: 840, height, nodes };

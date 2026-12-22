@@ -1,0 +1,189 @@
+/**
+ * The legend of the column family: how a series mark is painted (IBCS scenario,
+ * pattern) and the row of chips that keys it. Split out of `column.ts`; every name
+ * here is still exported from there.
+ */
+import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
+import { extraLinesHeight, lineCount, textWidth, type SceneNode } from "../scene";
+import { seriesColor } from "../style";
+import { lerpColor } from "../color";
+import { legendSeriesIndexes, legendWrapWalk, seriesLegendLabels } from "./frame";
+
+/** How one series' rectangles are painted, once IBCS notation is applied. */
+export interface MarkPaint {
+  fill: string;
+  stroke?: string;
+  strokeWidth?: number;
+  pattern?: Series["pattern"];
+}
+
+/**
+ * IBCS scenario notation restyles a series by the data's nature: PY a lighter
+ * solid, PL/BU an outlined/hollow bar, FC a hatch. AC/none stay solid, carrying
+ * only the series' own `pattern`.
+ *
+ * Shared by the plotted segment and its legend chip: a hollow PL bar keyed by a
+ * solid block — or two same-coloured series told apart only by a hatch, keyed by
+ * two identical squares — hides exactly the redundant encoding the notation
+ * exists to provide for greyscale and colour-blind readers.
+ */
+export function markPaint(
+  style: ChartStyle,
+  fill: string,
+  s: Pick<Series, "scenario" | "pattern">,
+  baseStroke?: string,
+  baseStrokeWidth?: number,
+): MarkPaint {
+  const paint: MarkPaint = { fill, stroke: baseStroke, strokeWidth: baseStrokeWidth, pattern: s.pattern };
+  if (s.scenario === "PY") {
+    paint.fill = lerpColor(style.background, fill, 0.5);
+  } else if (s.scenario === "PL" || s.scenario === "BU") {
+    paint.fill = "none";
+    paint.stroke = fill;
+    paint.strokeWidth = 1.5;
+  } else if (s.scenario === "FC") {
+    // SVG keeps the true IBCS hatch, but rect.pattern is SVG-only — both
+    // PowerPoint renderers drop it, which made FC pixel-identical to AC in
+    // the actual deliverable. Back the hatch with a fill/border encoding all
+    // three renderers can express: a light tint (distinct from PY's heavier
+    // 0.5) plus a series-coloured edge (distinct from PL/BU's hollow bar).
+    paint.pattern = "diagonal";
+    paint.fill = lerpColor(style.background, fill, 0.75);
+    paint.stroke = fill;
+    paint.strokeWidth = 1;
+  }
+  return paint;
+}
+
+/** One legend entry: a coloured chip and a label. */
+export interface LegendEntry {
+  label: string;
+  /** Chip fill, as the mark it labels is painted ("none" for a hollow bar). */
+  color: string;
+  /** Chip outline / hatch, so the chip is a miniature of that mark. */
+  stroke?: string;
+  strokeWidth?: number;
+  pattern?: Series["pattern"];
+  /** Node name for the text (defaults to `legend-${index}`). */
+  name?: string;
+}
+
+/**
+ * The legend's entries: this config's own series, then anything the layout has
+ * added through `decor.legendAlso`.
+ *
+ * Shares `legendLabelsFor`'s list so the row drawn here and the band reserved
+ * for it cannot disagree about how many entries there are.
+ */
+export function legendEntriesFor(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LegendEntry[] {
+  const kept = legendSeriesIndexes(cfg);
+  const own: LegendEntry[] = seriesLegendLabels(cfg).map((label, k) => {
+    const si = kept[k];
+    const paint = markPaint(style, seriesColor(style, si, cfg.data.series[si].color), cfg.data.series[si]);
+    return { label, color: paint.fill, stroke: paint.stroke, strokeWidth: paint.strokeWidth, pattern: paint.pattern };
+  });
+  // `seriesLegendLabels` answers EMPTY for a single series, which is right when
+  // that is the whole chart and wrong when a combo has taken the others out —
+  // one column and one line is a two-series chart, and both want naming.
+  const base =
+    own.length === 0 && (decor.legendAlso?.length ?? 0) > 0
+      ? cfg.data.series.flatMap((s, si) => {
+          if (!s.values.some((v) => v != null)) return [];
+          const paint = markPaint(style, seriesColor(style, si, s.color), s);
+          return [
+            {
+              label: s.scenario ? `${s.name} (${s.scenario})` : s.name,
+              color: paint.fill,
+              stroke: paint.stroke,
+              strokeWidth: paint.strokeWidth,
+              pattern: paint.pattern,
+            },
+          ];
+        })
+      : own;
+  return [...base, ...(decor.legendAlso ?? [])].map((e, i) => ({ ...e, name: `legend-${i}` }));
+}
+
+/**
+ * Horizontal legend of coloured chips, wrapping to new rows so a chart with many
+ * series/groups never marches its chips off the right edge (`opts.maxX`). Custom
+ * entries (group names, a "Peer range" swatch) come via `opts.entries`; without
+ * them it legends the multi-series set from `seriesLegendLabels`. Called with no
+ * opts it is byte-identical to the old single-row version (maxX defaults to no
+ * wrap).
+ */
+export function legendRow(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  x0: number,
+  y: number,
+  opts: { maxX?: number; entries?: LegendEntry[] } = {},
+): SceneNode[] {
+  const fs = style.fontSize;
+  const nodes: SceneNode[] = [];
+  const chip = fs * 0.7;
+  const rowH = fs * 1.6;
+  const maxX = opts.maxX ?? Infinity;
+  const entries: LegendEntry[] =
+    opts.entries ??
+    seriesLegendLabels(cfg).map((label, k) => {
+      const si = legendSeriesIndexes(cfg)[k];
+      // Key the chip with the paint the segments actually get, not the raw
+      // series colour — pattern and IBCS scenario are half the encoding.
+      const paint = markPaint(style, seriesColor(style, si, cfg.data.series[si].color), cfg.data.series[si]);
+      return {
+        label,
+        color: paint.fill,
+        stroke: paint.stroke,
+        strokeWidth: paint.strokeWidth,
+        pattern: paint.pattern,
+        name: `legend-${k}`,
+      };
+    });
+  // Shared wrap walk (frame.ts) so the row count here matches what the frame
+  // reserved via legendRowCount.
+  const slots = legendWrapWalk(
+    entries.map((e) => e.label),
+    fs,
+    x0,
+    maxX,
+  );
+  entries.forEach((e, si) => {
+    const wLabel = textWidth(e.label, fs);
+    const { x, row } = slots[si];
+    const ry = y + row * rowH;
+    // A name with a line break is as many pitches tall as it has lines: the walk
+    // (frame.ts) has already put the rows under it that far down, so the box
+    // grows to hold its lines, and the chip rides the middle of the block it
+    // names, which for a one-line name is the `fs * 0.35` it always was.
+    const grow = extraLinesHeight(lineCount(e.label), fs);
+    nodes.push(
+      {
+        kind: "rect",
+        x,
+        y: ry + fs * 0.35 + grow / 2,
+        w: chip,
+        h: chip,
+        fill: e.color,
+        stroke: e.stroke,
+        strokeWidth: e.strokeWidth,
+        pattern: e.pattern,
+        name: `legend-chip-${si}`,
+      },
+      {
+        kind: "text",
+        x: x + chip + 3,
+        y: ry,
+        w: wLabel + 6,
+        h: fs * 1.4 + grow,
+        text: e.label,
+        fontSize: fs,
+        color: style.text,
+        align: "left",
+        valign: "middle",
+        name: e.name ?? `legend-${si}`,
+      },
+    );
+  });
+  return nodes;
+}

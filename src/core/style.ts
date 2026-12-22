@@ -83,7 +83,7 @@ export const DEFAULT_DECOR: Decorations = {
  * and the skill's caller; the hostile-input sweep already feeds it, but its bar
  * is "does not throw", so the wrong output went unpinned.
  */
-export function seriesColor(style: ChartStyle, index: number, override?: string): string {
+export function seriesColor(style: ChartStyle, index: number, override?: string | null): string {
   return override ?? paletteColor(style.palette, index);
 }
 

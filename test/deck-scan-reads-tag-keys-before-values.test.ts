@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+/**
+ * THE DECK SCAN ASKS FOR A TAG'S KEY FIRST AND ITS TEXT ONLY FOR A SHAPE THAT CARRIES A CONFIG, WHILE ITS BUDGET IS OPEN.
+ *
+ * The scan loaded the config, parts and origin values of EVERY shape of a page and charged `DECK_SCAN_CONFIG_BUDGET`
+ * afterwards, and every later page loaded its tags after the budget had closed: a 32 MiB tag of repeated bytes is
+ * about 32 KB in a .pptx, so a small deck made the pane receive gigabytes to say "too large". Counted by the value
+ * loads the fake host saw (`tagValueLoads`), never by the clock.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CHART_ORIGIN_TAG, CHART_PARTS_TAG, CHART_TAG, listChartsInDeck } from "../src/render/powerpoint";
+import { TAG_VALUE_BATCH } from "../src/render/chart-tags";
+import { scanIsComplete } from "../src/render/deck-scan";
+import { installHost, makeShape, makeSlide, tagValueLoads } from "./helpers/office-host";
+
+beforeEach(() => {
+  tagValueLoads.length = 0;
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const MIB = 1024 * 1024;
+const SMALL = JSON.stringify({ kind: "clustered", title: "x" });
+const BIG = JSON.stringify({ kind: "pie", pad: "a".repeat(30 * MIB) });
+const loadsOf = (key: string) => tagValueLoads.filter((k) => k === key).length;
+
+/** A deck of `slides` slides, `plain` plain shapes on each and one shape holding `config` where `chartOn` says. */
+function deckOf(slides: number, plain: number, config: string, chartOn: (slide: number) => boolean) {
+  const all = [];
+  for (let n = 0; n < slides; n++) {
+    const slide = makeSlide(`s${n + 1}`);
+    for (let i = 0; i < plain; i++) {
+      const s = makeShape("geometricShape", "rectangle", { left: 10 + i, top: 10, width: 50, height: 50 });
+      // Decoys: a non-chart's parts and origin are not asked for either.
+      s.tagStore.set(CHART_PARTS_TAG, JSON.stringify(["decoy"]));
+      s.tagStore.set(CHART_ORIGIN_TAG, "decoy");
+      slide.created.push(s);
+    }
+    if (chartOn(n)) {
+      const c = makeShape("geometricShape", "rectangle", { left: 100, top: 100, width: 50, height: 50 });
+      c.tagStore.set(CHART_TAG, config);
+      slide.created.push(c);
+    }
+    all.push(slide);
+  }
+  installHost(all, [], all[0], (v) => v !== "1.8");
+}
+
+describe("the deck scan reads keys first", () => {
+  it("transfers a value only for the shapes that carry a config", async () => {
+    deckOf(3, 30, SMALL, () => true);
+    const scan = await listChartsInDeck();
+    expect(scan.charts).toHaveLength(3);
+    expect(scanIsComplete(scan)).toBe(true);
+    expect(loadsOf(CHART_TAG)).toBe(3);
+    expect(loadsOf(CHART_PARTS_TAG)).toBe(3);
+    expect(loadsOf(CHART_ORIGIN_TAG)).toBe(3);
+  });
+
+  it("asks for no value at all in a deck with no chart", async () => {
+    deckOf(3, 30, SMALL, () => false);
+    const scan = await listChartsInDeck();
+    expect(scan.charts).toHaveLength(0);
+    expect(tagValueLoads).toEqual([]);
+  });
+
+  it("stops asking once the budget has closed, on this page and on every later one", async () => {
+    deckOf(25, 3, BIG, () => true);
+    const scan = await listChartsInDeck();
+    expect(scan.charts).toHaveLength(2);
+    // Counted for what they are: every chart past the two that fit, none of them transferred.
+    expect(scan.overBudget).toBe(23);
+    expect(scanIsComplete(scan)).toBe(false);
+    // The budget (64 MiB) plus the one batch that closed it, not twenty-five charts.
+    expect(loadsOf(CHART_TAG)).toBe(TAG_VALUE_BATCH);
+  });
+});
+
+describe("the charts inside a group the user made", () => {
+  it("are read by key first, and their text only while the budget is open", async () => {
+    const slide = makeSlide("s1");
+    for (let i = 0; i < 12; i++) {
+      const member = makeShape("geometricShape", "rectangle", { left: 10, top: 10, width: 50, height: 50 });
+      member.tagStore.set(CHART_TAG, BIG);
+      const plain = makeShape("geometricShape", "rectangle", { left: 10, top: 10, width: 50, height: 50 });
+      const g = makeShape("group", undefined, { left: 10 + i, top: 10, width: 60, height: 60 });
+      (g as unknown as { grouped: unknown[] }).grouped = [member, plain];
+      slide.created.push(g);
+    }
+    installHost([slide], [], slide);
+    const scan = await listChartsInDeck();
+    expect(scan.nested).toHaveLength(12);
+    // Three of 30 MiB close a 64 MiB budget, and the batch that held the third is the last one asked.
+    expect(loadsOf(CHART_TAG)).toBeLessThan(12);
+    expect(loadsOf(CHART_TAG)).toBeLessThanOrEqual(TAG_VALUE_BATCH);
+  });
+});

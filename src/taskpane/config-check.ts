@@ -1,0 +1,72 @@
+import { MAX_CATEGORIES } from "../core/chart";
+import { isChartKind } from "../core/samples";
+import type { ChartConfig } from "../core/types";
+import { repairStoredStyle } from "./style-check";
+
+/**
+ * The checks a chart config gets before the pane stores or draws it, in one place so that every way in applies the
+ * same ones: the JSON box, a shared link and a template (through `refusedShape` and `applyConfig`), and Insert batch,
+ * which went straight from the box to the deck's tag and skipped both.
+ */
+
+/** A refusal, in the pane's own words: the sentence (a key of the i18n catalogue) and what fills it in. */
+export interface ShapeRefusal {
+  text: string;
+  params?: Record<string, string | number>;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * Why `one` is not a chart the pane can read, or null when it is. `parsed` is what was pasted (a list is refused when
+ * empty); `one` is the config itself. `fromLink` words the refusal for a shared link, which has no JSON box to point at.
+ * See `refusedShape` (export-io.ts) for what each refusal replaced.
+ */
+export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): ShapeRefusal | null {
+  if (Array.isArray(parsed) && parsed.length === 0) return { text: "That list has no charts in it." };
+  // Whole sentences, not built from parts: each is a key of the i18n catalogue.
+  if (!isObject(one) || !isObject(one.data))
+    return {
+      text: fromLink
+        ? 'That link does not hold a chart: a chart is an object with a "data" part holding categories and series.'
+        : 'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
+    };
+  const { categories, series } = one.data;
+  if (!Array.isArray(categories) || !Array.isArray(series))
+    return {
+      text: fromLink
+        ? 'That link does not hold a chart: "data" must hold a list of "categories" and a list of "series".'
+        : 'That is valid JSON, but not a chart: "data" must hold a list of "categories" and a list of "series".',
+    };
+  // Each series is an object whose "values" is a list: one without threw "Cannot read properties of undefined
+  // (reading '0')" out of `stateFromConfig`. A name of another type is coerced to text by the pane, so it is not refused.
+  if (!series.every((x) => isObject(x) && Array.isArray(x.values)))
+    return {
+      text: fromLink
+        ? 'That link does not hold a chart: every entry of "series" must be an object with a list of values.'
+        : 'That is valid JSON, but not a chart: every entry of "series" must be an object with a list of values.',
+    };
+  // A kind the engine does not know is drawn as a default column chart (`buildChart`'s `layoutColumns`), so storing it
+  // would put a type in the tag that is not what the slide shows. A config with no kind at all is left to the pane.
+  if (one.kind !== undefined && !isChartKind(one.kind))
+    return { text: '"{kind}" is not a chart type SSF Charts knows.', params: { kind: String(one.kind).slice(0, 40) } };
+  return null;
+}
+
+/**
+ * A style carried INSIDE a chart config (a JSON box paste, a `#c=` link, a saved template, a deck's tag, an Insert
+ * batch list) read the way the engine reads one, with the keys and lengths a hostile value needs cut: a 200,000-colour
+ * palette or `fontSize: 1e9` there went into the pane's state and from it into every inserted chart's tag (about 1 MB),
+ * under a green "Done". It is the lenient `repairStoredStyle` that a stored style gets, not the strict style-file
+ * check: a chart pasted with one bad colour still draws, as the engine draws it (that slot takes the default colour),
+ * and nothing is dropped that the engine would have painted. A palette is cut to 64 colours; a chart read OFF A SLIDE
+ * (`fromDeck`) keeps up to a colour per category (the most a chart holds), because a pie of 70 slices cycles its
+ * palette by slice and cutting it would redraw an existing chart in other colours. The config passed in is not touched.
+ */
+export function withSafeStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {
+  const style = cfg.style as unknown;
+  if (style == null) return cfg;
+  if (typeof style !== "object" || Array.isArray(style)) return { ...cfg, style: undefined };
+  const safe = repairStoredStyle(style as Record<string, unknown>, fromDeck ? MAX_CATEGORIES : undefined);
+  return { ...cfg, style: safe as ChartConfig["style"] };
+}

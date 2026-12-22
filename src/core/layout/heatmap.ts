@@ -1,11 +1,24 @@
-import type { ChartConfig, ChartStyle, Decorations } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { contrastInk, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, parseDateToken, resolveFormat } from "../format";
 import { divergingScale, lerpColor, noDataFill, sequentialScale, zoneFill } from "../color";
-import { maxOf, minOf } from "../agg";
-import { bandFontSize, fitPlot, footnoteH, MIN_LABEL_FS, titleHeight, titleNode, titleInkBottom } from "./frame";
+import { maxOf, minOf, pushAll } from "../agg";
+import {
+  bandFontSize,
+  CLIP_SLACK,
+  fitPlot,
+  footnoteH,
+  MIN_LABEL_FS,
+  STRIP_CAP,
+  stripWidth,
+  titleHeight,
+  titleNode,
+  titleInkBottom,
+} from "./frame";
 import type { LayoutResult } from "./column";
+import { seriesColor } from "../style";
+import { checkNodeBudget } from "../node-budget";
 
 /**
  * How far the gradient legend's ink reaches below its own top, in font sizes:
@@ -16,12 +29,6 @@ import type { LayoutResult } from "./column";
  */
 const LEGEND_INK = 2.15;
 
-/**
- * Heatmap: series = rows, categories = columns, value → color on ONE global
- * scale (comparability across rows is the whole point). Sequential scale for
- * one-signed data; diverging through white, symmetric around zero, when the
- * data spans zero. Cell labels shown when they fit; compact gradient legend.
- */
 /**
  * The +/− mark for one cell, or null where a sign would be a claim the data
  * does not make.
@@ -58,33 +65,98 @@ function signMark(
       { kind: "rect", x: cx - gs, y: cy - gs / 2, w: gs * 2, h: gs, fill: ink, name };
 }
 
-export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
-  const { data } = cfg;
-  const nCols = data.categories.length;
-  const nRows = data.series.length;
-  const fs = style.fontSize;
+const sum = (vals: (number | null)[]) => vals.reduce((a: number, v) => a + (v ?? 0), 0);
+/**
+ * Whether a margin has anything to total — asked before the number is drawn.
+ *
+ * `sum` counts a null as zero, which is right for adding up what a row HAS
+ * and wrong the moment the answer becomes a label. A row or column whose
+ * every cell is blank sums to 0 and printed `row-total = "0"`, telling the
+ * reader that quarter measured nothing when the truth is nobody filled the
+ * cells in. The same defect as the stacked column's total, one file over —
+ * and `test/blank-is-not-zero.test.ts` did not see it at first, because these
+ * marginals are `heatmap: { totals }` and not `decorations.totals`.
+ */
+const anyData = (vals: (number | null)[]) => vals.some((v) => typeof v === "number" && Number.isFinite(v));
+
+/** Each margin's total as it is printed ("" for a margin with nothing in it), and the widest one's bold ink at `fs`. */
+function marginTotals(margins: (number | null)[][], fmt: NumberFormat, fs: number): { text: string[]; ink: number } {
+  const text = margins.map((vals) => (anyData(vals) ? formatNumber(sum(vals), fmt) : ""));
+  return { text, ink: Math.max(0, maxOf(text.map((t) => textWidth(t, fs, true)))) };
+}
+
+/**
+ * One margin's grey box and, at a legible size, its total: bold and centred in
+ * a box `textW` wide over the background's `bgW`. Below the legibility floor
+ * the figure is left out and the box keeps its shape, as a blank row's does;
+ * a margin with nothing in it has "" for its text (see `anyData`).
+ */
+function marginTotal(
+  name: string,
+  [x, y, bgW, textW, h]: [number, number, number, number, number],
+  text: string,
+  fontSize: number,
+  style: ChartStyle,
+): SceneNode[] {
+  // A strip squeezed to nothing (a 40-column grid on a 60pt chart gives each cell
+  // under a point, and the "- 1" gutter below goes negative) keeps its place at
+  // zero size: a negative extent is not a smaller box, it is an invalid shape.
+  const bg: SceneNode = {
+    kind: "rect",
+    x,
+    y,
+    w: Math.max(0, bgW),
+    h: Math.max(0, h),
+    fill: zoneFill(style.background, "#f0efec"),
+    name: name.replace("-total-", "-total-bg-"),
+  };
+  if (fontSize < MIN_LABEL_FS) return [bg];
+  const ink = { text, fontSize, bold: true, color: style.text, align: "center" as const, valign: "middle" as const };
+  return [bg, { kind: "text", x, y, w: Math.max(0, textW), h: Math.max(0, h), ...ink, name }];
+}
+
+/** `fs`, or the size at which ink measured at `fs` fills `room` when it is wider than room plus `slack`. */
+const shrunkTo = (ink: number, room: number, fs: number, slack = 0) => (ink > room + slack ? fs * (room / ink) : fs);
+
+/**
+ * The most rows the row-clustering is run on. The agglomerative sweep is
+ * ~O(rows³) and a dendrogram past a few dozen leaves is unreadable anyway, so
+ * above the cap the heatmap renders in input order rather than letting an
+ * authored row count spin the CPU.
+ */
+const MAX_CLUSTER_ROWS = 64;
+
+/** The one colour scale the grid (or the calendar) is read on, with the numbers it was derived from. */
+interface HeatScale {
+  all: number[];
+  min: number;
+  max: number;
+  mode: "sequential" | "diverging";
+  /** No data, or every value the same: a flat mid-tone beats a zero-width ramp. */
+  constant: boolean;
+  colorOf: (v: number) => string;
+  fmt: NumberFormat;
+  maxAbs: number;
+}
+
+/**
+ * The scale, read off `scaled` — all the series for the matrix, whose one shared
+ * scale is what makes its rows comparable, and the FIRST alone for the calendar,
+ * which draws that row and no other. The scale, the diverging mode, `constant`
+ * and the sign marks were all read off every row while the grid drew one, so a
+ * second row on another scale washed the calendar out to its palest step (14 of
+ * 14 days, a calendar that looked empty), and a negative anywhere in it turned
+ * the drawn one diverging, put a red step on the legend for a value nobody could
+ * see, and — under `symbols: "sign"` — marked every day "+", the uniform noise
+ * `wantSign` exists to avoid. Rows past the first stay unread, as `types.ts` says
+ * of the calendar: "a single daily series".
+ */
+function heatScale(cfg: ChartConfig, style: ChartStyle, scaled: Series[]): HeatScale {
   const opts = cfg.heatmap ?? {};
-
-  // Calendar layout: a single daily series with date categories becomes a
-  // weekday × week grid (the GitHub-contributions view).
-  const calDays = data.categories.map((c) => parseDateToken(c));
-  const calendar = !!opts.calendar && data.series.length >= 1 && fitsCalendar(calDays);
-
-  // The series the scale is read from: all of them for the matrix, whose one
-  // shared scale is what makes its rows comparable, and the FIRST alone for the
-  // calendar, which draws that row and no other. The scale, the diverging mode,
-  // `constant` and the sign marks were all read off every row while the grid
-  // drew one, so a second row on another scale washed the calendar out to its
-  // palest step (14 of 14 days, a calendar that looked empty), and a negative
-  // anywhere in it turned the drawn one diverging, put a red step on the legend
-  // for a value nobody could see, and — under `symbols: "sign"` — marked every
-  // day "+", the uniform noise `wantSign` below exists to avoid. Rows past the
-  // first stay unread, as `types.ts` says of the calendar: "a single daily series".
-  const scaled = calendar ? data.series.slice(0, 1) : data.series;
   const all = scaled.flatMap((s) => s.values.filter((v): v is number => v != null));
   const min = minOf(all);
   const max = maxOf(all);
-  const positive = opts.color ?? style.palette[0];
+  const positive = opts.color ?? seriesColor(style, 0);
   const negative = opts.negativeColor ?? style.negative;
   const mode = opts.mode && opts.mode !== "auto" ? opts.mode : min < 0 && max > 0 ? "diverging" : "sequential";
   const constant = !all.length || min === max;
@@ -93,104 +165,170 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
     : mode === "diverging"
       ? divergingScale(min, max, positive, negative, style.background)
       : sequentialScale(min, max, positive, style.background);
-  const fmt = resolveFormat(all, cfg.numberFormat);
-  const maxAbs = Math.max(1e-9, Math.abs(min), Math.abs(max));
-  const sizeEncode = !!opts.sizeEncode;
-  // Sign marks only say something when the data actually has both signs. On
-  // one-signed data every cell would carry the same mark — pure noise — so the
-  // option stays inert there, the same way `mode` auto-detects diverging.
-  const wantSign = opts.symbols === "sign" && min < 0 && max > 0;
+  return {
+    all,
+    min,
+    max,
+    mode,
+    constant,
+    colorOf,
+    fmt: resolveFormat(all, cfg.numberFormat),
+    maxAbs: Math.max(1e-9, Math.abs(min), Math.abs(max)),
+  };
+}
 
-  // Hierarchical row clustering: reorder rows by average-linkage similarity and
-  // draw a dendrogram in a left gutter. Needs ≥3 rows and ≥2 columns. Capped at
-  // MAX_CLUSTER_ROWS: the agglomerative sweep is ~O(rows³) and a dendrogram past a
-  // few dozen leaves is unreadable anyway, so above the cap the heatmap renders in
-  // input order rather than letting an authored row count spin the CPU.
-  const MAX_CLUSTER_ROWS = 64;
-  const clusterOn = !!opts.cluster && nRows >= 3 && nCols >= 2 && nRows <= MAX_CLUSTER_ROWS;
-  const cl = clusterOn ? clusterRows(data.series.map((s) => data.categories.map((_, c) => s.values[c] ?? 0))) : null;
-  const rows = cl ? cl.order.map((i) => data.series[i]) : data.series;
+/** The grid's frame: the fitted plot, the row/column pitch and the gutters and strips around it. */
+interface HeatGrid {
+  titleH: number;
+  /** Height reserved for the column header row (2 when there is none). */
+  headerH: number;
+  rowLabelW: number;
+  /** Left gutter for the row dendrogram. */
+  dendroW: number;
+  /** Marginal totals reserve a strip on the right (row sums) / bottom (column sums). */
+  totalsW: number;
+  totalsH: number;
+  /** The marginal totals are drawn bold at this size, so they are measured bold at it. */
+  totalFs: number;
+  wantRowTotals: boolean;
+  wantColTotals: boolean;
+  rowTotals: { text: string[]; ink: number };
+  plot: { x: number; y: number; w: number; h: number };
+  cw: number;
+  ch: number;
+}
 
-  if (calendar) {
-    return calendarLayout(
-      cfg,
-      style,
-      decor,
-      calDays as number[],
-      data.series[0].values,
-      colorOf,
-      min,
-      max,
-      constant,
-      wantSign,
-    );
-  }
-
+function heatGrid(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  rows: Series[],
+  fmt: NumberFormat,
+  clusterOn: boolean,
+): HeatGrid {
+  const { data } = cfg;
+  const opts = cfg.heatmap ?? {};
+  const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
   const headerH = decor.categoryAxis !== false ? fs * 1.5 : 2;
-  const rowLabelW = Math.min(cfg.width * 0.28, Math.max(fs, ...data.series.map((s) => textWidth(s.name, fs))) + 8);
+  const rowLabelW = Math.min(cfg.width * 0.28, Math.max(fs, maxOf(data.series.map((s) => textWidth(s.name, fs)))) + 8);
   const legendH = fs * 3;
-  // Marginal totals reserve a strip on the right (row sums) / bottom (column sums).
+  const totalFs = fs * 0.95;
   const wantRowTotals = opts.totals === "row" || opts.totals === "both";
   const wantColTotals = opts.totals === "column" || opts.totals === "both";
-  const totalsW = wantRowTotals ? fs * 4 : 0;
+  const rowTotals = marginTotals(wantRowTotals ? rows.map((s) => s.values) : [], fmt, totalFs);
+  /**
+   * The row-total strip, sized from the widest total it has to hold.
+   *
+   * It was a flat `fs * 4`, and a constant cannot know how wide a number is: a
+   * seven-figure total ("1,767,200", 49.6pt bold at the default font) in a 34pt
+   * box ran past the chart's right edge and the frame clip cut it to
+   * "1,767,2…", which reads as another number. `stripWidth` keeps `fs * 4`, to
+   * the last bit, while the widest total fits the `totalsW - 6` box it is drawn
+   * in; otherwise the ink plus a point of air either side of it inside that box.
+   * Capped at the share of the chart every label-sized strip may take; what the
+   * cap cannot hold is shrunk below, and left out under the floor — never cut.
+   */
+  const totalsW = wantRowTotals ? stripWidth(fs * 4, fs * 4 - 6, rowTotals.ink, 6, cfg.width * STRIP_CAP) : 0;
   const totalsH = wantColTotals ? fs * 1.9 : 0;
-  const dendroW = clusterOn ? fs * 4 : 0; // left gutter for the row dendrogram
+  const dendroW = clusterOn ? fs * 4 : 0;
   const plot = fitPlot(cfg, {
     x: dendroW + rowLabelW,
     y: titleH + headerH,
     w: cfg.width - dendroW - rowLabelW - 2 - totalsW,
     h: cfg.height - titleH - headerH - legendH - totalsH - footnoteH(cfg, style, decor),
   });
-  const cw = plot.w / Math.max(1, nCols);
-  const ch = plot.h / Math.max(1, nRows);
+  return {
+    titleH,
+    headerH,
+    rowLabelW,
+    dendroW,
+    totalsW,
+    totalsH,
+    totalFs,
+    wantRowTotals,
+    wantColTotals,
+    rowTotals,
+    plot,
+    cw: plot.w / Math.max(1, data.categories.length),
+    ch: plot.h / Math.max(1, data.series.length),
+  };
+}
 
+/**
+ * The column header row.
+ *
+ * Fitted to the COLUMN, which nothing did: the box is `cw` and the name was
+ * drawn at the chart font whatever `cw` turned out to be. On a 60pt-wide
+ * heatmap a column is a few points across and every header ran across its
+ * neighbours — inside the frame, so no overflow gate saw it.
+ *
+ * Shrunk together so the row still reads as one header row, then clipped to
+ * the column, then dropped as a set below the legibility floor. All three
+ * are the answers this engine already gives elsewhere; what was missing was
+ * any of them.
+ *
+ * The COLUMN was only half of it. `headerH` is `fs * 1.5` whatever the frame
+ * is, so on a 300x60 chart at 32pt the title and the header band together
+ * are taller than the chart and the header row was drawn 39pt below its own
+ * foot. A band that cannot be paid for is not drawn: the same rule the plot,
+ * the radar's ticks and the tilemap's scale ends follow.
+ */
+function columnHeaderNodes(cfg: ChartConfig, style: ChartStyle, grid: HeatGrid): SceneNode[] {
+  const fs = style.fontSize;
+  const { plot, cw, headerH, titleH } = grid;
+  const widest = Math.max(0, maxOf(cfg.data.categories.map((cat) => textWidth(cat, fs))));
+  const wide = widest > cw - 2 && widest > 0 ? fs * ((cw - 2) / widest) : fs;
+  // Anchored to the PLOT, not to the title. The header row was drawn at
+  // `titleH` whatever `fitPlot` did with the grid, and on an 80x60 frame at
+  // 18pt the plot is pushed up ABOVE that — so the headers sat below their own
+  // columns, on top of the colour legend. A header names the column under it;
+  // it has to move with the column.
+  const headerBand = Math.max(0, Math.min(headerH, plot.y - titleH));
+  const headerFs = bandFontSize(wide, headerBand, 1.5);
+  if (headerFs < MIN_LABEL_FS) return [];
+  return cfg.data.categories.map((cat, c): SceneNode => ({
+    kind: "text",
+    x: plot.x + c * cw,
+    y: plot.y - headerBand,
+    w: cw,
+    h: headerBand,
+    text: clipToWidth(cat, headerFs, cw - 2),
+    fontSize: headerFs,
+    color: style.text,
+    align: "center",
+    valign: "middle",
+    name: `col-${c}`,
+  }));
+}
+
+/**
+ * A cell's drawn extent: the pitch less the gap that separates it from its
+ * neighbour. A fixed gap outgrew the pitch past ~800 columns (or ~2900 daily
+ * calendar weeks), so cells were drawn with a NEGATIVE width; below `2 * gap`
+ * the gap now gives way to half the pitch. Wherever the pitch is at least that,
+ * nothing moves.
+ */
+function gapped(pitch: number, gap: number): number {
+  return Math.max(pitch - gap, pitch / 2);
+}
+
+/** The row labels and the coloured cells (with their value labels or sign marks). */
+function cellNodes(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  grid: HeatGrid,
+  rows: Series[],
+  scale: HeatScale,
+  wantSign: boolean,
+  held: number,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const { plot, cw, ch, dendroW, rowLabelW } = grid;
+  const { colorOf, fmt, maxAbs } = scale;
+  const sizeEncode = !!cfg.heatmap?.sizeEncode;
   const nodes: SceneNode[] = [];
-  const titleN = titleNode(cfg, style);
-  if (titleN) nodes.push(titleN);
-  if (decor.categoryAxis !== false) {
-    // Fitted to the COLUMN, which nothing did: the box is `cw` and the name was
-    // drawn at the chart font whatever `cw` turned out to be. On a 60pt-wide
-    // heatmap a column is a few points across and every header ran across its
-    // neighbours — inside the frame, so no overflow gate saw it.
-    //
-    // Shrunk together so the row still reads as one header row, then clipped to
-    // the column, then dropped as a set below the legibility floor. All three
-    // are the answers this engine already gives elsewhere; what was missing was
-    // any of them.
-    //
-    // The COLUMN was only half of it. `headerH` is `fs * 1.5` whatever the frame
-    // is, so on a 300x60 chart at 32pt the title and the header band together
-    // are taller than the chart and the header row was drawn 39pt below its own
-    // foot. A band that cannot be paid for is not drawn: the same rule the plot,
-    // the radar's ticks and the tilemap's scale ends follow.
-    const widest = Math.max(0, ...data.categories.map((cat) => textWidth(cat, fs)));
-    const wide = widest > cw - 2 && widest > 0 ? fs * ((cw - 2) / widest) : fs;
-    // Anchored to the PLOT, not to the title. The header row was drawn at
-    // `titleH` whatever `fitPlot` did with the grid, and on an 80x60 frame at
-    // 18pt the plot is pushed up ABOVE that — so the headers sat below their own
-    // columns, on top of the colour legend. A header names the column under it;
-    // it has to move with the column.
-    const headerBand = Math.max(0, Math.min(headerH, plot.y - titleH));
-    const headerFs = bandFontSize(wide, headerBand, 1.5);
-    if (headerFs >= MIN_LABEL_FS)
-      data.categories.forEach((cat, c) => {
-        nodes.push({
-          kind: "text",
-          x: plot.x + c * cw,
-          y: plot.y - headerBand,
-          w: cw,
-          h: headerBand,
-          text: clipToWidth(cat, headerFs, cw - 2),
-          fontSize: headerFs,
-          color: style.text,
-          align: "center",
-          valign: "middle",
-          name: `col-${c}`,
-        });
-      });
-  }
-
   // A row label's BOX is the row, so the boxes never overlap — but its INK is
   // `fs` tall and centred in that box, so once the font outgrows the row the
   // names are drawn through each other. Twenty of the 237 overlapping text pairs
@@ -198,6 +336,7 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // other row label in this engine; at any font that already fits, nothing moves.
   const rowFs = bandFontSize(fs, ch, 1.15);
   rows.forEach((s, ri) => {
+    checkNodeBudget(held + nodes.length, nodes);
     if (rowFs > 0)
       nodes.push({
         kind: "text",
@@ -212,19 +351,23 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
         valign: "middle",
         name: `row-${ri}`,
       });
-    data.categories.forEach((_, c) => {
+    cfg.data.categories.forEach((_, c) => {
+      // Per cell, not per row: a row of 4096 cells with labels is ~8,200 nodes.
+      checkNodeBudget(held + nodes.length, nodes);
       const v = s.values[c];
       const fill = v == null ? noDataFill(style.background) : colorOf(v);
       const x = plot.x + c * cw;
       const y = plot.y + ri * ch;
       // The cell as DRAWN — sizeEncode shrinks it, and the sign mark has to sit
       // inside whatever is actually there.
-      let box = { x, y, w: cw - 1, h: ch - 1 };
+      const cellW = gapped(cw, 1);
+      const cellH = gapped(ch, 1);
+      let box = { x, y, w: cellW, h: cellH };
       if (sizeEncode) {
         // Centred square whose side ∝ √(|v|/maxAbs) so its area tracks magnitude.
         const frac = v == null ? 0 : Math.sqrt(Math.abs(v) / maxAbs);
-        const side = Math.max(0, Math.min(cw - 1, ch - 1) * frac);
-        box = { x: x + (cw - 1 - side) / 2, y: y + (ch - 1 - side) / 2, w: side, h: side };
+        const side = Math.max(0, Math.min(cellW, cellH) * frac);
+        box = { x: x + (cellW - side) / 2, y: y + (cellH - side) / 2, w: side, h: side };
       }
       nodes.push({ kind: "rect", ...box, fill, name: `cell-${ri}-${c}` });
 
@@ -237,8 +380,8 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
             kind: "text",
             x,
             y,
-            w: cw - 1,
-            h: ch - 1,
+            w: cellW,
+            h: cellH,
             text: label,
             fontSize: fs,
             color: contrastInk(fill),
@@ -257,96 +400,97 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
       }
     });
   });
+  return nodes;
+}
 
-  // Marginal totals: neutral sum strips outside the color scale.
-  const sum = (vals: (number | null)[]) => vals.reduce((a: number, v) => a + (v ?? 0), 0);
-  /**
-   * Whether a margin has anything to total — asked before the number is drawn.
-   *
-   * `sum` counts a null as zero, which is right for adding up what a row HAS
-   * and wrong the moment the answer becomes a label. A row or column whose
-   * every cell is blank sums to 0 and printed `row-total = "0"`, telling the
-   * reader that quarter measured nothing when the truth is nobody filled the
-   * cells in. The same defect as the stacked column's total, one file over —
-   * and `test/blank-is-not-zero.test.ts` did not see it at first, because these
-   * marginals are `heatmap: { totals }` and not `decorations.totals`.
-   */
-  const anyData = (vals: (number | null)[]) => vals.some((v) => typeof v === "number" && Number.isFinite(v));
-  if (wantRowTotals) {
-    rows.forEach((s, ri) => {
-      const y = plot.y + ri * ch;
-      nodes.push(
-        {
-          kind: "rect",
-          x: plot.x + plot.w + 2,
-          y,
-          w: totalsW - 4,
-          h: ch - 1,
-          fill: zoneFill(style.background, "#f0efec"),
-          name: `row-total-bg-${ri}`,
-        },
-        {
-          kind: "text",
-          x: plot.x + plot.w + 2,
-          y,
-          w: totalsW - 6,
-          h: ch - 1,
-          // The BACKGROUND still draws — the margin keeps its shape — and only
-          // the figure is withheld. See `anyData`.
-          text: anyData(s.values) ? formatNumber(sum(s.values), fmt) : "",
-          fontSize: fs * 0.95,
-          bold: true,
-          color: style.text,
-          align: "center",
-          valign: "middle",
-          name: `row-total-${ri}`,
-        },
-      );
-    });
-  }
-  if (wantColTotals) {
-    data.categories.forEach((_, c) => {
-      const x = plot.x + c * cw;
-      const column = data.series.map((s) => s.values[c]);
-      const total = sum(column);
-      nodes.push(
-        {
-          kind: "rect",
-          x,
-          y: plot.y + plot.h + 2,
-          w: cw - 1,
-          h: totalsH - 4,
-          fill: zoneFill(style.background, "#f0efec"),
-          name: `col-total-bg-${c}`,
-        },
-        {
-          kind: "text",
-          x,
-          y: plot.y + plot.h + 2,
-          w: cw - 1,
-          h: totalsH - 4,
-          text: anyData(column) ? formatNumber(total, fmt) : "",
-          fontSize: fs * 0.95,
-          bold: true,
-          color: style.text,
-          align: "center",
-          valign: "middle",
-          name: `col-total-${c}`,
-        },
-      );
-    });
-  }
+/**
+ * The row totals strip. One size for it, so it still reads as one column of
+ * figures: the drawn size while the widest fits its box (`stripWidth` made the
+ * box for it wherever the cap allowed), shrunk to the box where the cap did not.
+ *
+ * The room is asked in the clip's own terms as well as the box's: on a
+ * frame narrower than the strip's own `fs * 4` (60pt wide at 18pt),
+ * `fitPlot` pins the plot to the left edge and the box hangs off the right,
+ * where a centred figure can only be as wide as twice its distance from the
+ * edge. Everywhere else that is wider than the box and changes nothing.
+ */
+function rowTotalNodes(cfg: ChartConfig, style: ChartStyle, grid: HeatGrid, rows: Series[]): SceneNode[] {
+  const { plot, ch, totalsW, totalFs, rowTotals } = grid;
+  const rowBox = totalsW - 6;
+  const rowCentre = plot.x + plot.w + 2 + rowBox / 2;
+  const rowRoom = Math.min(rowBox, 2 * Math.min(rowCentre, cfg.width - rowCentre));
+  // Bound by the ROW as well as the strip: the figure is `fs` tall and centred in a
+  // row-high box, so on a row shorter than it the totals print through each other
+  // (and the first rises past the top). The same bound the row names carry; zero
+  // below the label floor, where the grey box stays and the figure goes.
+  const rowTotalFs = Math.min(shrunkTo(rowTotals.ink, rowRoom, totalFs, CLIP_SLACK), bandFontSize(totalFs, ch, 1.15));
+  const x = plot.x + plot.w + 2;
+  return rows.flatMap((_, ri) =>
+    marginTotal(
+      `row-total-${ri}`,
+      [x, plot.y + ri * ch, totalsW - 4, rowBox, ch - 1],
+      rowTotals.text[ri],
+      rowTotalFs,
+      style,
+    ),
+  );
+}
 
-  // Gradient legend: a strip of small steps with min/max (and 0) labels.
-  //
-  // The strip hangs off the bottom of the plot, and `fitPlot` grows the plot UP
-  // from the bottom edge it was given — so on a frame that cannot pay for its
-  // chrome the plot's foot is where the reservation put it and the legend below
-  // it lands outside the chart: the end labels were drawn 30pt under an 80x60
-  // chart at 32pt. Clamped to the last position its own ink allows, exactly as
-  // the tilemap's legend already is, and the labels are then fitted to whatever
-  // band is left and dropped below the legibility floor. An unlabelled gradient
-  // says less; a labelled one drawn off the chart says it somewhere else.
+/**
+ * The column totals strip, fitted to the COLUMN as the headers above it are. Each
+ * total was drawn in a box `cw - 1` wide with no fit at all, so on an ordinary
+ * 12-month heatmap with six-figure values every total ("113,000", 38.6pt bold in
+ * a 32.6pt box) ran into the totals on both sides while the cell labels above it
+ * were dropped for not fitting. Heatmap skips the decoration stage, so nothing
+ * caught it.
+ *
+ * Measured BOLD, because that is how the totals are drawn. A strip whose
+ * widest total fits its box keeps `fs * 0.95` exactly, so no chart that
+ * already fit moves; otherwise the strip is shrunk together, as the headers
+ * are, until the widest fills its box — neighbours abut and never overlap,
+ * the rule the column chart's and mekko's totals keep — and below the
+ * legibility floor the figures are left out as a set while the strip keeps
+ * its shape, as a blank column's does. A total is never cut.
+ */
+function colTotalNodes(cfg: ChartConfig, style: ChartStyle, fmt: NumberFormat, grid: HeatGrid): SceneNode[] {
+  const { data } = cfg;
+  const { plot, cw, totalsH, totalFs } = grid;
+  const colTotals = marginTotals(
+    data.categories.map((_, c) => data.series.map((s) => s.values[c])),
+    fmt,
+    totalFs,
+  );
+  const colBox = cw - 1;
+  const colTotalFs = shrunkTo(colTotals.ink, colBox, totalFs);
+  const y = plot.y + plot.h + 2;
+  return data.categories.flatMap((_, c) =>
+    marginTotal(
+      `col-total-${c}`,
+      [plot.x + c * cw, y, cw - 1, colBox, totalsH - 4],
+      colTotals.text[c],
+      colTotalFs,
+      style,
+    ),
+  );
+}
+
+/**
+ * Gradient legend: a strip of small steps with min/max (and 0) labels.
+ *
+ * The strip hangs off the bottom of the plot, and `fitPlot` grows the plot UP
+ * from the bottom edge it was given — so on a frame that cannot pay for its
+ * chrome the plot's foot is where the reservation put it and the legend below
+ * it lands outside the chart: the end labels were drawn 30pt under an 80x60
+ * chart at 32pt. Clamped to the last position its own ink allows, exactly as
+ * the tilemap's legend already is, and the labels are then fitted to whatever
+ * band is left and dropped below the legibility floor. An unlabelled gradient
+ * says less; a labelled one drawn off the chart says it somewhere else.
+ */
+function heatLegendNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, grid: HeatGrid, scale: HeatScale) {
+  const fs = style.fontSize;
+  const { plot, totalsH } = grid;
+  const { all, min, max, mode, constant, colorOf, fmt } = scale;
+  const nodes: SceneNode[] = [];
   const foot = footnoteH(cfg, style, decor);
   // FLOORED AT THE TITLE'S INK, not at zero. The clamp above keeps the legend
   // on the canvas; `Math.max(0, …)` then put it at y=0 on a chart whose plot has
@@ -354,7 +498,7 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // heatmap at 18pt drew its colour scale across its own name. The fifth time
   // this engine has clamped a label to zero and found the title already there.
   //
-  // `legendClearOfGrid` below is unchanged and still does the other half: where
+  // The `ly >= plot.y` guard below does the other half: where
   // the floor pushes the legend above the grid, there is nowhere for it and it
   // is not drawn at all.
   const ly = Math.max(
@@ -370,8 +514,8 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
    * grid and its headers are the chart; the key is chrome, and chrome that
    * cannot be paid for is not drawn.
    */
-  const legendClearOfGrid = ly >= plot.y;
-  if (constant && legendClearOfGrid) {
+  if (!(ly >= plot.y)) return nodes;
+  if (constant) {
     const swatchFs = bandFontSize(fs * 0.9, cfg.height - foot - ly, 1.35);
     if (swatchFs > 0)
       nodes.push(
@@ -390,126 +534,191 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
           name: "legend-min",
         },
       );
-  } else if (legendClearOfGrid) {
-    const lw = Math.min(plot.w * 0.5, fs * 14);
-    const steps = 24;
-    for (let i = 0; i < steps; i++) {
-      const v = min + ((max - min) * i) / (steps - 1);
-      nodes.push({
-        kind: "rect",
-        x: plot.x + (lw / steps) * i,
-        y: ly,
-        w: lw / steps + 0.5,
-        h: fs * 0.9,
-        fill: colorOf(v),
-        name: `legend-step-${i}`,
-      });
-    }
-    // Both ends or neither, for the reason the tilemap's pair gives: a gradient
-    // labelled at one end says the wrong thing.
-    //
-    // Fitted on BOTH axes, which the tilemap's pair has always been and this one
-    // was not: each end owns half the bar and is anchored to its outer edge, so
-    // two numbers wider than `lw / 2` meet in the middle — 60x300 at 18pt, where
-    // half the bar is ten points and the numbers are fifteen.
-    const endBand = cfg.height - foot - (ly + fs * 0.95);
-    const ends = [formatNumber(min, fmt), formatNumber(max, fmt)];
-    const widestEnd = Math.max(...ends.map((t) => textWidth(t, fs * 0.85)));
-    const endFs = Math.min(
-      bandFontSize(fs * 0.85, endBand, 1.21),
-      widestEnd > 0 ? (fs * 0.85 * (lw / 2)) / widestEnd : fs * 0.85,
+    return nodes;
+  }
+  const lw = Math.min(plot.w * 0.5, fs * 14);
+  const steps = 24;
+  for (let i = 0; i < steps; i++) {
+    const v = min + ((max - min) * i) / (steps - 1);
+    nodes.push({
+      kind: "rect",
+      x: plot.x + (lw / steps) * i,
+      y: ly,
+      w: lw / steps + 0.5,
+      h: fs * 0.9,
+      fill: colorOf(v),
+      name: `legend-step-${i}`,
+    });
+  }
+  // Both ends or neither, for the reason the tilemap's pair gives: a gradient
+  // labelled at one end says the wrong thing.
+  //
+  // Fitted on BOTH axes, which the tilemap's pair has always been and this one
+  // was not: each end owns half the bar and is anchored to its outer edge, so
+  // two numbers wider than `lw / 2` meet in the middle — 60x300 at 18pt, where
+  // half the bar is ten points and the numbers are fifteen.
+  const endBand = cfg.height - foot - (ly + fs * 0.95);
+  const ends = [formatNumber(min, fmt), formatNumber(max, fmt)];
+  const widestEnd = maxOf(ends.map((t) => textWidth(t, fs * 0.85)));
+  const endFs = Math.min(
+    bandFontSize(fs * 0.85, endBand, 1.21),
+    widestEnd > 0 ? (fs * 0.85 * (lw / 2)) / widestEnd : fs * 0.85,
+  );
+  if (endFs >= MIN_LABEL_FS)
+    nodes.push(
+      {
+        kind: "text",
+        x: plot.x,
+        y: ly + fs * 0.95,
+        w: lw / 2,
+        h: Math.min(fs * 1.2, endBand),
+        text: formatNumber(min, fmt),
+        fontSize: endFs,
+        color: style.mutedText,
+        align: "left",
+        valign: "top",
+        name: "legend-min",
+      },
+      {
+        kind: "text",
+        x: plot.x + lw / 2,
+        y: ly + fs * 0.95,
+        w: lw / 2,
+        h: Math.min(fs * 1.2, endBand),
+        text: formatNumber(max, fmt),
+        fontSize: endFs,
+        color: style.mutedText,
+        align: "right",
+        valign: "top",
+        name: "legend-max",
+      },
     );
-    if (endFs >= MIN_LABEL_FS)
-      nodes.push(
-        {
-          kind: "text",
-          x: plot.x,
-          y: ly + fs * 0.95,
-          w: lw / 2,
-          h: Math.min(fs * 1.2, endBand),
-          text: formatNumber(min, fmt),
-          fontSize: endFs,
-          color: style.mutedText,
-          align: "left",
-          valign: "top",
-          name: "legend-min",
-        },
-        {
-          kind: "text",
-          x: plot.x + lw / 2,
-          y: ly + fs * 0.95,
-          w: lw / 2,
-          h: Math.min(fs * 1.2, endBand),
-          text: formatNumber(max, fmt),
-          fontSize: endFs,
-          color: style.mutedText,
-          align: "right",
-          valign: "top",
-          name: "legend-max",
-        },
-      );
-    // Only mark zero when it actually lies inside the range. A FORCED diverging
-    // mode over single-signed data (auto-diverging can't reach here) would place
-    // the "0" tick off the end of the legend strip.
-    if (mode === "diverging" && min < 0 && max > 0) {
-      const zx = plot.x + ((0 - min) / (max - min)) * lw;
-      /**
-       * AND ONLY WHEN IT CLEARS THE TWO ENDS, which it did not.
-       *
-       * The zero tick is placed proportionally along the strip, so a range that
-       * is nearly all negative puts it hard against the max label and one that
-       * is nearly all positive puts it on the min — 14 pairs in the variant
-       * sweep. Both ends are placed first and both are worth more: they say what
-       * the colours MEAN, where the zero tick only says where the middle is, and
-       * a diverging scale shows that in its own neutral band anyway.
-       *
-       * Measured against the ends' INK, not their boxes. Each end label is given
-       * half the strip to sit in and uses as much of it as the number needs, so
-       * a box test would refuse the tick on almost every chart.
-       */
-      const zeroInk = { lo: zx - textWidth("0", fs * 0.85) / 2, hi: zx + textWidth("0", fs * 0.85) / 2 };
-      const minInk = plot.x + textWidth(formatNumber(min, fmt), endFs);
-      const maxInk = plot.x + lw - textWidth(formatNumber(max, fmt), endFs);
-      if (zeroInk.lo > minInk + 2 && zeroInk.hi < maxInk - 2)
-        nodes.push({
-          kind: "text",
-          x: zx - fs,
-          y: ly + fs * 0.95,
-          w: fs * 2,
-          h: fs * 1.2,
-          text: "0",
-          fontSize: fs * 0.85,
-          color: style.mutedText,
-          align: "center",
-          valign: "top",
-          name: "legend-zero",
-        });
-    }
+  // Only mark zero when it actually lies inside the range. A FORCED diverging
+  // mode over single-signed data (auto-diverging can't reach here) would place
+  // the "0" tick off the end of the legend strip.
+  if (mode === "diverging" && min < 0 && max > 0) {
+    const zx = plot.x + ((0 - min) / (max - min)) * lw;
+    /**
+     * AND ONLY WHEN IT CLEARS THE TWO ENDS, which it did not.
+     *
+     * The zero tick is placed proportionally along the strip, so a range that
+     * is nearly all negative puts it hard against the max label and one that
+     * is nearly all positive puts it on the min — 14 pairs in the variant
+     * sweep. Both ends are placed first and both are worth more: they say what
+     * the colours MEAN, where the zero tick only says where the middle is, and
+     * a diverging scale shows that in its own neutral band anyway.
+     *
+     * Measured against the ends' INK, not their boxes. Each end label is given
+     * half the strip to sit in and uses as much of it as the number needs, so
+     * a box test would refuse the tick on almost every chart.
+     */
+    const zeroInk = { lo: zx - textWidth("0", fs * 0.85) / 2, hi: zx + textWidth("0", fs * 0.85) / 2 };
+    const minInk = plot.x + textWidth(formatNumber(min, fmt), endFs);
+    const maxInk = plot.x + lw - textWidth(formatNumber(max, fmt), endFs);
+    if (zeroInk.lo > minInk + 2 && zeroInk.hi < maxInk - 2)
+      nodes.push({
+        kind: "text",
+        x: zx - fs,
+        y: ly + fs * 0.95,
+        w: fs * 2,
+        h: fs * 1.2,
+        text: "0",
+        fontSize: fs * 0.85,
+        color: style.mutedText,
+        align: "center",
+        valign: "top",
+        name: "legend-zero",
+      });
+  }
+  return nodes;
+}
+
+/** Row dendrogram in the left gutter (leaves next to the labels, root at left). */
+function dendrogramNodes(
+  cl: { order: number[]; root: ClusterNode; maxH: number },
+  grid: HeatGrid,
+  style: ChartStyle,
+): SceneNode[] {
+  const { plot, ch, dendroW } = grid;
+  const nodes: SceneNode[] = [];
+  const maxH = cl.maxH || 1;
+  const pos = new Map<number, number>();
+  cl.order.forEach((leaf, idx) => pos.set(leaf, idx));
+  const leafX = dendroW - 3;
+  const nodeX = (h: number) => Math.max(2, leafX - (leafX - 2) * (h / maxH));
+  const draw = (nd: ClusterNode): number => {
+    if (nd.leaf != null) return plot.y + (pos.get(nd.leaf)! + 0.5) * ch;
+    const yl = draw(nd.left!);
+    const yr = draw(nd.right!);
+    const x = nodeX(nd.height);
+    const xl = nd.left!.leaf != null ? leafX : nodeX(nd.left!.height);
+    const xr = nd.right!.leaf != null ? leafX : nodeX(nd.right!.height);
+    nodes.push(
+      { kind: "line", x1: x, y1: yl, x2: xl, y2: yl, stroke: style.mutedText, strokeWidth: 0.75, name: "dendro-h" },
+      { kind: "line", x1: x, y1: yr, x2: xr, y2: yr, stroke: style.mutedText, strokeWidth: 0.75, name: "dendro-h" },
+      { kind: "line", x1: x, y1: yl, x2: x, y2: yr, stroke: style.mutedText, strokeWidth: 0.75, name: "dendro-v" },
+    );
+    return (yl + yr) / 2;
+  };
+  draw(cl.root);
+  return nodes;
+}
+
+/**
+ * Heatmap: series = rows, categories = columns, value → color on ONE global
+ * scale (comparability across rows is the whole point). Sequential scale for
+ * one-signed data; diverging through white, symmetric around zero, when the
+ * data spans zero. Cell labels shown when they fit; compact gradient legend.
+ */
+export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
+  const { data } = cfg;
+  const nCols = data.categories.length;
+  const nRows = data.series.length;
+  const opts = cfg.heatmap ?? {};
+
+  // Calendar layout: a single daily series with date categories becomes a
+  // weekday × week grid (the GitHub-contributions view).
+  const calDays = data.categories.map((c) => parseDateToken(c));
+  const calendar = !!opts.calendar && data.series.length >= 1 && fitsCalendar(calDays);
+  const scale = heatScale(cfg, style, calendar ? data.series.slice(0, 1) : data.series);
+  // Sign marks only say something when the data actually has both signs. On
+  // one-signed data every cell would carry the same mark — pure noise — so the
+  // option stays inert there, the same way `mode` auto-detects diverging.
+  const wantSign = opts.symbols === "sign" && scale.min < 0 && scale.max > 0;
+  if (calendar) {
+    return calendarLayout(
+      cfg,
+      style,
+      decor,
+      calDays as number[],
+      data.series[0].values,
+      scale.colorOf,
+      scale.min,
+      scale.max,
+      scale.constant,
+      wantSign,
+    );
   }
 
-  // Row dendrogram in the left gutter (leaves next to the labels, root at left).
-  if (cl) {
-    const maxH = cl.maxH || 1;
-    const pos = new Map<number, number>();
-    cl.order.forEach((leaf, idx) => pos.set(leaf, idx));
-    const leafX = dendroW - 3;
-    const nodeX = (h: number) => Math.max(2, leafX - (leafX - 2) * (h / maxH));
-    const draw = (nd: ClusterNode): number => {
-      if (nd.leaf != null) return plot.y + (pos.get(nd.leaf)! + 0.5) * ch;
-      const yl = draw(nd.left!);
-      const yr = draw(nd.right!);
-      const x = nodeX(nd.height);
-      const xl = nd.left!.leaf != null ? leafX : nodeX(nd.left!.height);
-      const xr = nd.right!.leaf != null ? leafX : nodeX(nd.right!.height);
-      nodes.push(
-        { kind: "line", x1: x, y1: yl, x2: xl, y2: yl, stroke: style.mutedText, strokeWidth: 0.75, name: "dendro-h" },
-        { kind: "line", x1: x, y1: yr, x2: xr, y2: yr, stroke: style.mutedText, strokeWidth: 0.75, name: "dendro-h" },
-        { kind: "line", x1: x, y1: yl, x2: x, y2: yr, stroke: style.mutedText, strokeWidth: 0.75, name: "dendro-v" },
-      );
-      return (yl + yr) / 2;
-    };
-    draw(cl.root);
-  }
+  // Hierarchical row clustering: reorder rows by average-linkage similarity and
+  // draw a dendrogram in a left gutter. Needs ≥3 rows and ≥2 columns, and is
+  // skipped above MAX_CLUSTER_ROWS.
+  const clusterOn = !!opts.cluster && nRows >= 3 && nCols >= 2 && nRows <= MAX_CLUSTER_ROWS;
+  const cl = clusterOn ? clusterRows(data.series.map((s) => data.categories.map((_, c) => s.values[c] ?? 0))) : null;
+  const rows = cl ? cl.order.map((i) => data.series[i]) : data.series;
+
+  const grid = heatGrid(cfg, style, decor, rows, scale.fmt, clusterOn);
+  const { plot, cw } = grid;
+  const nodes: SceneNode[] = [];
+  const titleN = titleNode(cfg, style);
+  if (titleN) nodes.push(titleN);
+  if (decor.categoryAxis !== false) pushAll(nodes, columnHeaderNodes(cfg, style, grid));
+  // Pushed one by one: a spread of a per-cell array overflows the call stack on a large grid.
+  for (const n of cellNodes(cfg, style, decor, grid, rows, scale, wantSign, nodes.length)) nodes.push(n);
+  if (grid.wantRowTotals) for (const n of rowTotalNodes(cfg, style, grid, rows)) nodes.push(n);
+  if (grid.wantColTotals) for (const n of colTotalNodes(cfg, style, scale.fmt, grid)) nodes.push(n);
+  pushAll(nodes, heatLegendNodes(cfg, style, decor, grid, scale));
+  if (cl) for (const n of dendrogramNodes(cl, grid, style)) nodes.push(n);
 
   return {
     nodes,
@@ -626,7 +835,66 @@ const MAX_CALENDAR_WEEKS = 4096;
  */
 function fitsCalendar(days: (number | null)[]): boolean {
   if (!days.every((d): d is number => d != null)) return false;
-  return Math.ceil((Math.max(...days) - Math.min(...days)) / 7) + 1 <= MAX_CALENDAR_WEEKS;
+  return Math.ceil((maxOf(days) - minOf(days)) / 7) + 1 <= MAX_CALENDAR_WEEKS;
+}
+
+/** The month names above a calendar, thinned so no two overprint. */
+function monthNodes(
+  style: ChartStyle,
+  titleH: number,
+  monthH: number,
+  gridX: number,
+  cell: number,
+  weekStart: number,
+  minDay: number,
+  nWeeks: number,
+): SceneNode[] {
+  const fs = style.fontSize;
+  const nodes: SceneNode[] = [];
+  // Month labels above the week where each month first appears. A column is
+  // named for the month of its first day IN RANGE: its Monday can fall in the
+  // month before the data starts (a Jan-Dec calendar's first column begins on
+  // 29 December), which labelled it "Dec".
+  const monthLabels: { w: number; text: string }[] = [];
+  let lastMonth = -1;
+  for (let w = 0; w < nWeeks; w++) {
+    const mon = new Date(Math.max(minDay, weekStart + w * 7) * 86400000).getUTCMonth();
+    if (mon !== lastMonth) {
+      monthLabels.push({ w, text: MONTHS[mon] });
+      lastMonth = mon;
+    }
+  }
+  // Dense calendars (years of daily data) have more months than room for their
+  // names, which were printed through each other. Print every k-th, the smallest
+  // k at which each printed name's measured ink clears the next one printed.
+  const monthFs = fs * 0.85;
+  const monthGap = fs * 0.3;
+  const monthsClear = (k: number): boolean => {
+    for (let i = k; i < monthLabels.length; i += k) {
+      const a = monthLabels[i - k];
+      if ((a.w - monthLabels[i].w) * cell + textWidth(a.text, monthFs) + monthGap > 0) return false;
+    }
+    return true;
+  };
+  let monthStep = 1;
+  while (monthStep < monthLabels.length && !monthsClear(monthStep)) monthStep++;
+  for (let i = 0; i < monthLabels.length; i += monthStep) {
+    const { w, text } = monthLabels[i];
+    nodes.push({
+      kind: "text",
+      x: gridX + w * cell,
+      y: titleH,
+      w: cell * 5,
+      h: monthH,
+      text,
+      fontSize: monthFs,
+      color: style.mutedText,
+      align: "left",
+      valign: "middle",
+      name: `month-${w}`,
+    });
+  }
+  return nodes;
 }
 
 /**
@@ -648,8 +916,8 @@ function calendarLayout(
 ): LayoutResult {
   const fs = style.fontSize;
   const weekdayOf = (d: number) => (((d + 3) % 7) + 7) % 7; // Mon=0 … Sun=6
-  const minDay = Math.min(...days);
-  const maxDay = Math.max(...days);
+  const minDay = minOf(days);
+  const maxDay = maxOf(days);
   const weekStart = minDay - weekdayOf(minDay); // Monday of the first week
   const weekOf = (d: number) => Math.floor((d - weekStart) / 7);
   const nWeeks = weekOf(maxDay) + 1;
@@ -692,34 +960,14 @@ function calendarLayout(
       });
     }
   }
-  // Month labels above the week where each month first appears.
-  let lastMonth = -1;
-  for (let w = 0; w < nWeeks; w++) {
-    const mon = new Date((weekStart + w * 7) * 86400000).getUTCMonth();
-    if (mon !== lastMonth) {
-      nodes.push({
-        kind: "text",
-        x: gridX + w * cell,
-        y: titleH,
-        w: cell * 5,
-        h: monthH,
-        text: MONTHS[mon],
-        fontSize: fs * 0.85,
-        color: style.mutedText,
-        align: "left",
-        valign: "middle",
-        name: `month-${w}`,
-      });
-      lastMonth = mon;
-    }
-  }
+  pushAll(nodes, monthNodes(style, titleH, monthH, gridX, cell, weekStart, minDay, nWeeks));
   // Day cells.
   days.forEach((d, i) => {
     const v = values[i];
     const x = gridX + weekOf(d) * cell;
     const y = gridY + weekdayOf(d) * cell;
     const fill = v == null ? noDataFill(style.background) : colorOf(v);
-    const box = { x, y, w: cell - 1.5, h: cell - 1.5 };
+    const box = { x, y, w: gapped(cell, 1.5), h: gapped(cell, 1.5) };
     nodes.push({ kind: "rect", ...box, fill, name: `cell-${i}` });
     // A calendar never draws value labels, so colour is its ONLY sign carrier —
     // which makes it the layout that needs the marks most, not one to skip.

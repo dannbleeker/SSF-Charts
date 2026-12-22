@@ -7,6 +7,239 @@ releases are in the git history and on the [releases page][releases]; there was
 no changelog before this one, and inventing entries for 451 commits after the
 fact would produce a document nobody could trust.
 
+## Unreleased
+
+Fixes from the bug, performance and security hunt of 2026-12-15 to 2026-12-22. Each was
+reproduced before it was touched and carries a test that fails without it;
+`docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
+
+### Changed
+
+- **A timeout before anything was deleted now ends with what helps too.** An Update, Explode, Same Scale or Edit that gave up on PowerPoint before it
+  deleted the old chart printed only "did not respond while ..."; the note now ends with "refresh the page, then check the slide", once, as one that
+  timed out after the delete always did. The comment on `HOST_STALLED_HELP` named a test file that did not exist and is corrected.
+- **A Stop pressed while a call waits for the view to settle no longer sends that call.** The wait that follows a view move used to end at once
+  on Stop and send the waiting call straight into the window it protects, and that call may be a draw the Stop was meant to prevent. It now
+  ends with the ordinary "Stopped." and the call is not sent. The calls that unwind a Stop (deleting the scratch slide, putting the view back,
+  sweeping a failed draw) finish the wait and then go, and the selection banner's read is neither failed nor left stale by a Stop.
+- **A wall clock stepped back no longer stretches the wait after a view move.** The pause before the next PowerPoint call (about a second) was
+  measured with `Date.now`, so a clock set back by 5 s made the call wait 5 s. It now runs on `performance.now` and is capped at the settle.
+- **Singular grammar in the notes about old shapes left on the slide.** With one shape left the notes said "1 of its shapes are still on the slide"
+  and "at least 1 shape(s)". Every variant (Update, Stop, a stall, a deck-wide run, a redraw that went through) now says "1 of its shapes is still on
+  the slide — delete it by hand" and "at least 1 shape of the old chart is still ...", and the plural stays for two or more.
+- **A selection whose size Excel reports as NaN no longer spins.** `sizeOf` accepted any number; the window scan ends after looking at `size`
+  rows, never true of NaN, so the pane kept asking. A size that is not a whole number of rows and columns is refused with "Excel reported a
+  size for {range} that is not a number of rows and columns ..., select the cells again."
+- **A blank slide the add-in could not remove is now said.** To redraw off-screen on a one-slide deck the add-in adds a temporary blank slide
+  and deletes it afterwards; when the delete could not be confirmed it only wrote a console line, so a blank slide stayed in the deck unsaid (observed once in two stalled Explodes on PowerPoint for the web, 2026-12-22). Every action's note (Update, Explode, Same Scale, auto-update, any other, on success
+  and on failure) now ends with "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand."
+  The position is said only when the deck's own listing showed the slide last. A leftover is not deleted on the next action: its id is not
+  reliable on that host, so it is left and said.
+- **A stall after the delete no longer reads as "removed".** On the real PowerPoint for the web (2026-12-22, twice in two tries) the delete of an
+  Explode answered, the listing behind it was whole and did not name the picture, and the draw then got no answer for 45 s; PowerPoint crashed, the
+  pane said "The chart was removed and not redrawn. Undo restores it", and the saved file still had the picture. A host that stops answering can
+  lose changes it had already acknowledged, so after a timeout the redraw reads the slide again and decides from that read (named ids still there,
+  whole and none named: removed, not answering or not whole: not confirmed). The note no longer promises Undo, no longer says "up to N shapes
+  remain" when the fresh whole listing shows none, and ends with what helps: refresh the page, then check the slide. Same for Update, Explode,
+  Same Scale, a Stop that follows one, and Insert's failed draw.
+- **Insert says the picture rectangle PowerPoint refused and would not delete.** Update and Explode already said it; Insert (and Insert batch,
+  and an Insert that got no id) printed a green "Done." over a stray rectangle. Both layers now read the whole `UpdateLeft` record instead of
+  a hand-picked list, so the next field added there cannot be dropped again.
+- **Notes no longer say a write was refused when PowerPoint simply never answered.** A chart whose settings write timed out (and may have
+  landed) was reported as "no longer editable", and a parts list whose write timed out was reported as one PowerPoint "would not save".
+  Both now say PowerPoint did not confirm it (click the chart and press Edit it; the next Update may leave the old shapes). A write PowerPoint
+  really refused still says so. Insert also stops saying "would not save its settings" when its check of the slide saw nothing.
+- **An Update whose delete could not be verified says one thing.** It used to give a count of the old chart's shapes left and, next to it, that
+  they could not be counted. It now says PowerPoint did not confirm the old chart was removed, so it may still be on the slide.
+- **A redraw that fails after a delete nobody could verify no longer says the old chart was removed.** When the listing read behind the
+  delete was short or never answered, the note said "The chart was removed and not redrawn. Undo restores it" (and Same Scale counted the
+  chart as "now empty"). It now says PowerPoint did not confirm the old chart was removed, so it may still be on the slide, and that Undo
+  restores it if it was. A delete the host took, and one it ignored, say what they always said.
+- **Explode no longer reports a clean success over a picture whose delete could not be verified.** Its note was built from a hand-picked
+  list of five of the fields an update answers with and left out "PowerPoint did not confirm the old chart was removed". Every layer now
+  takes the whole answer from one shared type, so a field added later cannot be dropped by one of them.
+- **An Insert PowerPoint would not name no longer says "can't be reopened" over a chart that carries its settings.** When the slide's
+  shape listing taken before the draw was short, an old shape it had hidden was taken for the new chart, and having no settings it
+  made the pane say the chart could not be reopened. The pane now says it could not confirm, unless both listings are whole.
+- **An Update whose check of the old chart's removal never got an answer no longer looks clean.** When PowerPoint refused the listing read behind
+  the delete, the old chart could stay under the new one and nothing was said. The note now says PowerPoint did not confirm the old chart was removed.
+- **An Update no longer calls the old chart removed on the word of a listing that cannot be the whole slide.** If PowerPoint answered the
+  check behind the delete with an empty or short list while the slide held other shapes, an ignored delete left the old chart under
+  the new one in silence; the note now says the removal was not confirmed. The same goes for the sweep that clears a failed redraw's
+  leftovers: shapes it could not check are said to "may remain", not counted as removed.
+- **A picture PowerPoint refused can no longer leave a stray shape without a word.** When the picture was refused after its rectangle had
+  been created, the clean-up delete was never checked: the rectangle could sit beside the chart and the note said nothing. The note now
+  says how many shapes of it stayed, or that one may still be there when PowerPoint could not show the slide's contents.
+- **An Insert that could not name its chart no longer says it cannot be reopened unless PowerPoint showed the whole slide.** When the count of the
+  slide's shapes was not answered, the check of what the new shapes carry could not tell a chart without its config from one it could
+  not see; it now says it could not confirm, as it does for a short list.
+- **A check that cannot show the old chart is gone still reports the shapes it can see.** When PowerPoint's list of the slide was not the whole
+  slide, a shape of the old chart that the list still named was dropped from the count. It is counted now, and the note says "at least N
+  could not be removed, and PowerPoint did not confirm the rest were", with Undo offered only for what may have been removed.
+- A slide that is missing from a short list of the deck's slides is no longer reported as deleted.
+- Two parsers of the generated deck's XML take time in proportion to the input on malformed files (100 KB of unterminated tags took 5 s).
+- **Update, Explode and Same Scale no longer put a chart's settings on a group they find only by its name.** When PowerPoint
+  would not give back a chart's identity after a redraw, the settings could land on a neighbouring chart that overlapped
+  it. Now such a chart is reported as one the add-in could not identify (click it and press Edit it), and nothing is
+  written onto any other chart. A chart whose settings could not be saved at all still says it is no longer editable.
+  The repair tool (demo deck, harness and self-test only) still tags the one chart on a slide, but no longer touches a shape that already holds a chart's
+  settings, or one that is not a chart (a table or a filled rectangle that happens to be named PowerChart); it reports
+  such a chart as one it could not identify. A chart with no data to draw, which is a lone unfilled text box, is tagged
+  as it was before.
+- The **repair pass** of the demo deck, the harness and the self-test (never the pane's normal actions) no longer acts on a slide it did not plan
+  for. It chose each slide by its position, so a slide inserted, moved or deleted while it ran could have its shapes grouped and
+  tagged as a chart, its banner-named shape deleted, or another chart's settings written onto it. Each step now checks the slide
+  is still the planned one and otherwise writes nothing and counts the step as refused.
+- The **100%= row** of a datasheet must be spelled "100%=": a row named just
+  "100%" is a series like any other, in the pane and from Excel.
+- An **unnamed series with no values** is written with `""` in its name cell, so
+  it no longer reads back as a stack separator. A blank row still separates.
+- A **semicircle gauge** reserves a band above its arc for its labels, so a label
+  is no longer drawn on the arc or on the label beside it.
+- A **share that would round to 0%** prints one decimal ("0.3%") instead of "0%": pie,
+  doughnut, gauge and breakout slices, Mekko widths, funnel conversions, and any label set to
+  show a percent. A waffle does so only under a cell's worth, 1%.
+- A **scale typed into its box** while Same Scale runs is kept, as the sizes are.
+
+### Fixed
+
+- **The add-in pauses for up to a second after it moves the view or the selection, before it asks PowerPoint anything else.** In an
+  automated browser on PowerPoint for the web, a request made straight after such a move got no answer in 6 of 7 tries, and none was lost
+  after a pause of 750 ms or more (23 of 23). Actions that move the view away and back take up to about 2 seconds longer. This does NOT
+  cure the stall of Explode in that same browser: the next test, with the pause in, still stalled. See `docs/WHAT-WE-KNOW.md`.
+- **A failed Update that ends in the host's "InvalidParam passed to GetItem(id)" now says what happened first.** The pane showed only that raw text. It now shows "PowerPoint would not look up one of the chart's shapes, so the update did not finish. Try again." followed by the host's words, which stay for whoever reports it. The chart was left as it was.
+- **Updating a picture chart whose anchor lost its settings no longer says "That chart is no longer on the slide — insert it again".** The shape is still there; only its settings are gone, so the add-in cannot find the chart by them. Update and Explode now say "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again." The "no longer on the slide" sentence is kept for a shape or slide the host reported gone. Nothing is drawn or deleted either way.
+- **A selection the host did not answer for is no longer "not an SSF chart".** The selection reads kept only the shapes whose settings key the
+  host answered "present" for, so a chart whose key read went unanswered fell out of the selection: Edit selected chart said "The selection
+  is not an SSF chart", Explode said "Select an inserted chart first", the banner hid itself, and Same Scale on a selection rescaled the charts
+  it did hear from as if there were no others. All of them now say "Could not read the selected chart's settings: PowerPoint did not answer for
+  N selected shape(s). Try again." (Same Scale also changes nothing). A chart that did answer later in the selection is still found, and a
+  selection the host answered for in full that holds no chart still says it is not one.
+- **An Update of a copy of an old-build chart no longer deletes the original's shapes unsaid.** A chart from a build before owner tags has a
+  parts list that names no anchor, so a Ctrl+D copy carries the original's list. Updating the original and then the copy deleted shapes the
+  copy's list named (the original's) and left the copy's own, with an empty note (23 shapes for a clustered chart, 66 for a heatmap). The
+  update now compares the listed parts' loaded boxes with the scene its own old settings rebuild (`list-fit.ts`): when at least three sizes
+  match and every part sits off by the same shift, the whole list is treated as another chart's, nothing of it is deleted, and the note says
+  some shapes may still be on the slide. No new sync, and a chart too big to rebuild is left as it was.
+- **Edit it** is offered, not "no longer editable", when PowerPoint would not let
+  the add-in look at the slide after an Update (the shape list threw): the new
+  chart's settings had been saved, and a look that saw nothing is not a finding
+  that they were not. A write PowerPoint really refused still says the chart is
+  no longer editable.
+- **Update** no longer says "That chart is no longer on the slide" when
+  PowerPoint answers "no such slide" for a slide it still lists, which it does
+  for a slide added in the same session. It says it could not confirm the chart
+  and left it as it is. A slide that is really gone still says so.
+- Updating a **Ctrl+D copy of an ungrouped chart** says that the old chart's other
+  shapes could not be counted and some may still be on the slide, as a failed
+  redraw and a good one. The copy's own shapes were on nobody's list and the
+  note was silent. Nothing is deleted.
+- **Update** no longer says nothing when PowerPoint ignored the delete of the old
+  chart and then listed the slide as empty: the old chart stayed under the new
+  one with no note. It now says some of the old chart's shapes may still be on the
+  slide, so check it. An Update that really removed the old chart says nothing.
+- The **CAGR arrow** counts its periods between the categories as authored, so
+  a category sort or Pareto ranking no longer changes the rate it prints. Its
+  caption is also as wide as its text, so a point label on a combo line is moved
+  clear of it instead of being drawn across its last characters.
+
+- A slide with a **date, footer or slide-number placeholder** no longer hides its
+  charts from Same scale and the deck scan, and copying a chart on such a slide
+  no longer lets an edit to the copy rewrite the original. Selecting everything
+  on such a slide (Ctrl+A) no longer stops Edit selected chart and Same scale
+  reading the charts in the selection.
+- **Explode** stopped part-way now clears the shapes it had drawn and lets go of
+  the chart, as the manual says it does. Its closing note no longer says
+  Auto-update is applying an edit that nothing is going to push.
+- Pressing **Explode** while the pane picked up the same chart no longer claims
+  you made an edit, and Explode no longer replaces a chart you opened or started
+  in the pane while it ran (and the edit you typed into it), an edit typed while
+  it waited behind an update, or a switch of Insert as picture. A chart you
+  picked up while Explode ran and then edited is said to be ahead of the slide,
+  not up to date.
+- **Same scale** and inserting several charts from JSON now say in red when
+  PowerPoint would not save some charts' settings, instead of reporting success.
+  A chart whose settings did land is not counted, so the note never tells you
+  to undo a rescale that worked.
+- A **width or height typed while an update or Same scale ran** is kept, instead
+  of being replaced by the size the chart had on the slide.
+- Same scale no longer **takes the keyboard focus** from the box you are typing
+  in when it finishes, or rewrites a number half-typed into the Axis break box.
+- The **selection banner** follows the chart you clicked last, also when you click
+  a second chart while the pane is still reading the first.
+- The **IBCS variance tier** in percent mode prints in the chart's locale and
+  decimals ("+5 %" on a German chart, "-0.3%" with one decimal) instead of
+  always as a whole English percent.
+- Edit selected chart, Explode, Same scale and Use deck theme **give up after
+  four seconds** on a host that never answers the selection read, instead of
+  waiting ninety. Reading the slide size can no longer hang an insert on a host
+  that never answers the slide export or the file read; an export that is only
+  slow still gives the size, and a best-effort step that answers late no longer
+  puts "Host answered late" in red over an insert that worked.
+- **Save style to deck** no longer deletes a deck style the pane could not read
+  (it saved "nothing" over it). It saves what a deck style can hold (palette,
+  fonts, and the negative and neutral colours), draws the charts with that, and
+  says what it left out; with none of them in force it says there is nothing to
+  save.
+- **Import style** no longer puts a style in force when the browser would not
+  store it, and refuses a palette that is not a list of colours, a list of
+  charts (use Insert batch) or anything else that is not one style object.
+- A **stacked waterfall** column with positive and negative parts stacks them up
+  and down from where the column starts, as a stacked column does, instead of
+  painting the negative part over the positive one.
+- A **palette** or a series' colours given as one string (`"palette": "Blues"`,
+  `"colors": "#ff0000"`) no longer paints the series with its letters (black in
+  the preview, grey on the slide) and no longer breaks + Column and − Column
+  in the datasheet.
+- **− Column** no longer moves a series' colour and combo type onto the series
+  below when the deleted column held an unnamed series' only value.
+- The datasheet reads a hexadecimal or binary literal (`0x1A`, `0b101`) or a
+  percent sign alone as no number, instead of as 26, 5 or 0.
+- An **axis break** given as strings in JSON (`"from": "50", "to": "100"`) is
+  read as numbers, so Insert batch and the skill draw the break the preview
+  shows instead of silently leaving it out.
+- Opening the pane on a deck whose style answers late no longer **pushes the
+  selected chart** with Auto-update when nobody edited it.
+- **Edit selected chart** on a shape carrying an SSF tag the pane cannot open (an
+  agenda from an old deck, for example) says which tag it is instead of failing
+  with a raw error after saying "Chart loaded".
+- The skill's image mode writes **alt text** PowerPoint can open: a category
+  name with a vertical tab or line break no longer makes the file invalid.
+- A **heatmap's** row totals are printed whole instead of cut to "1,767,2…", and
+  its column totals shrink to fit their columns instead of printing through
+  each other.
+- A **treemap** group's header is fitted to its group instead of running across
+  the labels beside it, and a tile's name and the number under it are fitted to
+  the tile instead of printing into the next one.
+- A **pie's** names beside a breakout bar, and its outside labels on a
+  variable-radius or exploded pie, no longer print through each other: they
+  shrink, and as a last resort the smaller share's label is left out. The same
+  holds for labels inside small slices; a name beside a breakout bar is shrunk
+  to its room instead of cut short, and a leader line no longer points at a
+  label that did not fit.
+- A **Gantt** bar that starts or ends part-way through a day no longer moves to
+  the start of that day when the chart is opened in the pane and applied.
+- A **butterfly's** value-axis numbers shrink, and where even that cannot fit
+  them are left out with the gridlines kept, instead of printing through each
+  other at six figures and up.
+- A chart that draws nothing (an untitled pie of zeros) no longer leaves a broken
+  tag in the deck, and a legend entry for a very long series name no longer
+  makes PowerPoint repair the file.
+
+### Faster
+
+- **Insert** skips dropping the selection when nothing is selected, saving most
+  of a second, and a retitle or recolour saves one round trip to PowerPoint.
+- Typing in a datasheet with a **running total in formulas** is fast again: a
+  365-day cumulative row took about 200ms per keystroke and now takes about 3ms.
+  A balance that adds interest to itself (`=B2+(B2*0.05)`) is as fast past
+  column 250, where it fell back to reading the row again for every cell.
+- **Pasting** a large block (2000 rows by 20 columns) no longer spends 80ms
+  padding the sheet one cell at a time.
+- Typing in a large datasheet no longer parses the whole sheet just to caption
+  the colour swatches (about 19ms per keystroke on 20 series of 1000 values).
+- A wide **combo chart** with totals builds up to 3.7 times faster.
+
 ## 0.7.0 — 2026-12-15
 
 **Re-install the manifest to pick up its new wording.** Both prod manifests

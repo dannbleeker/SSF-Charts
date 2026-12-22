@@ -56,6 +56,15 @@ export class StaleBuildError extends Error {
   }
 }
 
+/** String(x) that cannot throw: `Object.create(null)` and a throwing `toString` both make the plain call throw. */
+export function safeString(x: unknown): string {
+  try {
+    return String(x ?? "");
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Whether this error is a module chunk that would not load — because the
  * server no longer has it, or because it could not be reached; see the note
@@ -73,7 +82,7 @@ export class StaleBuildError extends Error {
  * wording counts.
  */
 export function isStaleBuild(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err ?? "");
+  const msg = err instanceof Error ? err.message : safeString(err);
   return (
     // Chrome, Edge, and every Chromium-based host — which is what PowerPoint on
     // the web runs inside on Windows.

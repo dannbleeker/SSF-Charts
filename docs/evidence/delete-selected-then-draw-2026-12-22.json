@@ -1,0 +1,250 @@
+{
+  "host": "PowerPoint for the web in a Playwright-driven Chrome 159, one machine, one day",
+  "note": "One fresh session per entry. HANG means no answer within 25 s (110 s for the draw).",
+  "runs": [
+    {
+      "variant": "pause 1.0s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 253ms {\"deleted\":0,\"list\":6,\"count\":6}",
+        "mk 1032ms \"ok\"",
+        "selv 1185ms \"ok\"",
+        "sel:1 528ms \"ok\"",
+        "deldraw:35/1000 23735ms \"ok\"",
+        "list 178ms {\"list\":41,\"count\":41}",
+        "list 25005ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "pause 1.5s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 631ms {\"deleted\":35,\"list\":6,\"count\":6}",
+        "mk 880ms \"ok\"",
+        "selv 580ms \"ok\"",
+        "sel:1 331ms \"ok\"",
+        "deldraw:35/1500 23024ms \"ok\"",
+        "list 339ms {\"list\":41,\"count\":41}",
+        "list 25009ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "pause 3.0s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 510ms {\"deleted\":35,\"list\":6,\"count\":6}",
+        "mk 891ms \"ok\"",
+        "selv 595ms \"ok\"",
+        "sel:1 308ms \"ok\"",
+        "deldraw:35/3000 24075ms \"ok\"",
+        "list 148ms {\"list\":41,\"count\":41}",
+        "list 25009ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "deselect first, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 618ms {\"deleted\":35,\"list\":6,\"count\":6}",
+        "mk 1664ms \"ok\"",
+        "selv 1019ms \"ok\"",
+        "none 190ms \"ok\"",
+        "sel:1 848ms \"ok\"",
+        "deldraw:35/0 20555ms \"ok\"",
+        "list 195ms {\"list\":41,\"count\":41}",
+        "list 25015ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "deselect first, visible",
+      "crashDialog": true,
+      "steps": [
+        "clean 581ms {\"deleted\":35,\"list\":6,\"count\":6}",
+        "mk 911ms \"ok\"",
+        "selv 1184ms \"ok\"",
+        "none 196ms \"ok\"",
+        "deldraw:10/0 110014ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "deselect first + pause 1.0s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 302ms {\"deleted\":10,\"list\":6,\"count\":6}",
+        "mk 829ms \"ok\"",
+        "selv 536ms \"ok\"",
+        "none 197ms \"ok\"",
+        "sel:1 343ms \"ok\"",
+        "deldraw:35/1000 21886ms \"ok\"",
+        "list 266ms {\"list\":41,\"count\":41}",
+        "list 25009ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "pause 1.0s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 726ms {\"deleted\":35,\"list\":6,\"count\":6}",
+        "mk 828ms \"ok\"",
+        "selv 633ms \"ok\"",
+        "sel:1 1198ms \"ok\"",
+        "deldraw:35/1000 21703ms \"ok\"",
+        "list 175ms {\"list\":41,\"count\":41}",
+        "list 25015ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "pause 1.5s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 561ms {\"deleted\":35,\"list\":6,\"count\":6}",
+        "mk 869ms \"ok\"",
+        "selv 939ms \"ok\"",
+        "sel:1 371ms \"ok\"",
+        "deldraw:35/1500 24711ms \"ok\"",
+        "list 205ms {\"list\":41,\"count\":41}",
+        "list 25001ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "pause 3.0s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 586ms {\"deleted\":35,\"list\":6,\"count\":6}",
+        "mk 849ms \"ok\"",
+        "selv 557ms \"ok\"",
+        "sel:1 373ms \"ok\"",
+        "deldraw:35/3000 24278ms \"ok\"",
+        "list 227ms {\"list\":41,\"count\":41}",
+        "list 25002ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "deselect first, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 585ms {\"deleted\":35,\"list\":6,\"count\":6}",
+        "mk 1040ms \"ok\"",
+        "selv 657ms \"ok\"",
+        "none 255ms \"ok\"",
+        "sel:1 401ms \"ok\"",
+        "deldraw:35/0 110013ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "deselect first, visible",
+      "crashDialog": true,
+      "steps": [
+        "clean 228ms {\"deleted\":0,\"list\":7,\"count\":7}",
+        "mk 1020ms \"ok\"",
+        "selv 772ms \"ok\"",
+        "none 198ms \"ok\"",
+        "deldraw:10/0 110012ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "deselect first + pause 1.0s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 596ms {\"deleted\":10,\"list\":7,\"count\":7}",
+        "mk 1009ms \"ok\"",
+        "selv 1073ms \"ok\"",
+        "none 307ms \"ok\"",
+        "sel:1 382ms \"ok\"",
+        "deldraw:35/1000 23829ms \"ok\"",
+        "list 685ms {\"list\":42,\"count\":42}",
+        "list 25012ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "pause 1.0s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 728ms {\"deleted\":35,\"list\":7,\"count\":7}",
+        "mk 1070ms \"ok\"",
+        "selv 2246ms \"ok\"",
+        "sel:1 447ms \"ok\"",
+        "deldraw:35/1000 24124ms \"ok\"",
+        "list 643ms {\"list\":42,\"count\":42}",
+        "list 25002ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "pause 1.5s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 620ms {\"deleted\":35,\"list\":7,\"count\":7}",
+        "mk 1175ms \"ok\"",
+        "selv 1263ms \"ok\"",
+        "sel:1 1002ms \"ok\"",
+        "deldraw:35/1500 110008ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "pause 3.0s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 257ms {\"deleted\":0,\"list\":7,\"count\":7}",
+        "mk 1173ms \"ok\"",
+        "selv 1079ms \"ok\"",
+        "sel:1 386ms \"ok\"",
+        "deldraw:35/3000 110015ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "deselect first, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 307ms {\"deleted\":0,\"list\":7,\"count\":7}",
+        "mk 1038ms \"ok\"",
+        "selv 1340ms \"ok\"",
+        "none 211ms \"ok\"",
+        "sel:1 393ms \"ok\"",
+        "deldraw:35/0 21342ms \"ok\"",
+        "list 346ms {\"list\":42,\"count\":42}",
+        "list 25013ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "deselect first, visible",
+      "crashDialog": false,
+      "steps": [
+        "clean 610ms {\"deleted\":35,\"list\":7,\"count\":7}",
+        "mk 1044ms \"ok\"",
+        "selv 753ms \"THREW Cannot read properties of undefined (reading 'id')\"",
+        "none 215ms \"ok\"",
+        "deldraw:10/0 6116ms \"ok\"",
+        "list 916ms {\"list\":17,\"count\":17}",
+        "list 457ms {\"list\":17,\"count\":17}",
+        "clean 481ms {\"deleted\":10,\"list\":7,\"count\":7}"
+      ]
+    },
+    {
+      "variant": "deselect first + pause 1.0s, away",
+      "crashDialog": false,
+      "steps": [
+        "clean 280ms {\"deleted\":0,\"list\":7,\"count\":7}",
+        "mk 1060ms \"ok\"",
+        "selv 1353ms \"ok\"",
+        "none 261ms \"ok\"",
+        "sel:1 439ms \"ok\"",
+        "deldraw:35/1000 26025ms \"ok\"",
+        "list 396ms {\"list\":42,\"count\":42}",
+        "list 25010ms \"HANG\""
+      ]
+    },
+    {
+      "variant": "no pause, wait 110s for it",
+      "crashDialog": false,
+      "steps": [
+        "clean 651ms {\"deleted\":35,\"list\":7,\"count\":7}",
+        "mk 950ms \"ok\"",
+        "selv 1398ms \"ok\"",
+        "sel:1 407ms \"ok\"",
+        "deldraw:35/0 21660ms \"ok\"",
+        "list 516ms {\"list\":42,\"count\":42}",
+        "list 25007ms \"HANG\""
+      ]
+    }
+  ]
+}

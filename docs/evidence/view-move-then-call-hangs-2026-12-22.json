@@ -1,0 +1,1015 @@
+{
+  "what": "Does PowerPoint for the web answer a call made straight after the view or the selection has moved?",
+  "host": "PowerPoint for the web, Chrome 159, one machine, one tenant, 2026-12-22. A deck of two slides: the first holds 3 shapes, the second none.",
+  "harness": "docs/evidence/view-move-then-call-hangs-2026-12-22.js",
+  "notation": {
+    "sel:N": "presentation.setSelectedSlides([slide N]) and its sync, in its own PowerPoint.run (N is 0 or 1; the view starts on slide 0)",
+    "shape:N": "slide.setSelectedShapes([shape N of slide 0]) and its sync, in its own PowerPoint.run",
+    "which": "presentation.getSelectedSlides() loaded, read back",
+    "list": "slide 0's shapes loaded and counted, read back",
+    "draw:N": "N rectangles added to slide 0 in one sync",
+    "clean": "the added rectangles deleted again",
+    "wait:N": "N milliseconds of doing nothing between two calls (not a step in `steps`)",
+    "no answer": "the harness gave up after 25000 ms; the host had not answered",
+    "threw": "the host answered with an error; the text is the first 60 characters"
+  },
+  "limits": "One machine, one tenant, one day, one deck. Slide ids and everything that names a person, an account, a window or a file location are left out; only the call, how long it took and how it ended are kept.",
+  "arms": [
+    {
+      "run": "live9",
+      "name": "visible",
+      "ops": [
+        "which",
+        "list",
+        "clean",
+        "list",
+        "draw:10",
+        "list",
+        "clean",
+        "draw:20",
+        "list",
+        "clean",
+        "draw:35",
+        "list",
+        "clean",
+        "draw:35",
+        "list",
+        "clean"
+      ],
+      "steps": [
+        {
+          "op": "which",
+          "ms": 279,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 463,
+          "outcome": "answered"
+        },
+        {
+          "op": "clean",
+          "ms": 731,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 515,
+          "outcome": "answered"
+        },
+        {
+          "op": "draw:10",
+          "ms": 6573,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 1669,
+          "outcome": "answered"
+        },
+        {
+          "op": "clean",
+          "ms": 576,
+          "outcome": "answered"
+        },
+        {
+          "op": "draw:20",
+          "ms": 14260,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 1496,
+          "outcome": "answered"
+        },
+        {
+          "op": "clean",
+          "ms": 587,
+          "outcome": "answered"
+        },
+        {
+          "op": "draw:35",
+          "ms": 25015,
+          "outcome": "no answer"
+        }
+      ]
+    },
+    {
+      "run": "live9",
+      "name": "away",
+      "ops": [
+        "which",
+        "list",
+        "sel:1",
+        "which",
+        "list",
+        "draw:10",
+        "list",
+        "clean",
+        "list",
+        "draw:35",
+        "list",
+        "clean",
+        "wait:3000",
+        "list",
+        "sel:0",
+        "which",
+        "list"
+      ],
+      "steps": [
+        {
+          "op": "which",
+          "ms": 283,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 466,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 635,
+          "outcome": "answered"
+        },
+        {
+          "op": "which",
+          "ms": 25001,
+          "outcome": "no answer"
+        }
+      ]
+    },
+    {
+      "run": "live9",
+      "name": "select same",
+      "ops": [
+        "which",
+        "sel:0",
+        "which",
+        "list"
+      ],
+      "steps": [
+        {
+          "op": "which",
+          "ms": 343,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 609,
+          "outcome": "answered"
+        },
+        {
+          "op": "which",
+          "ms": 25007,
+          "outcome": "no answer"
+        }
+      ]
+    },
+    {
+      "run": "live9",
+      "name": "away again",
+      "ops": [
+        "sel:1",
+        "draw:35",
+        "wait:4000",
+        "list",
+        "clean",
+        "sel:0",
+        "list",
+        "draw:35",
+        "list",
+        "clean"
+      ],
+      "steps": [
+        {
+          "op": "sel:1",
+          "ms": 528,
+          "outcome": "answered"
+        },
+        {
+          "op": "draw:35",
+          "ms": 149,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 156,
+          "outcome": "answered"
+        },
+        {
+          "op": "clean",
+          "ms": 516,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 550,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 25007,
+          "outcome": "no answer"
+        }
+      ]
+    },
+    {
+      "run": "live10",
+      "name": "wait 1s after select",
+      "ops": [
+        "sel:1",
+        "wait:1000",
+        "which",
+        "list",
+        "sel:0",
+        "wait:1000",
+        "which",
+        "list",
+        "sel:1",
+        "wait:1000",
+        "list"
+      ],
+      "steps": [
+        {
+          "op": "sel:1",
+          "ms": 383,
+          "outcome": "answered"
+        },
+        {
+          "op": "which",
+          "ms": 144,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 332,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 369,
+          "outcome": "answered"
+        },
+        {
+          "op": "which",
+          "ms": 302,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 519,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 474,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 150,
+          "outcome": "answered"
+        }
+      ]
+    },
+    {
+      "run": "live10",
+      "name": "wait 4s after select",
+      "ops": [
+        "sel:1",
+        "wait:4000",
+        "which",
+        "list",
+        "sel:0",
+        "wait:4000",
+        "which",
+        "list",
+        "sel:1",
+        "wait:4000",
+        "list"
+      ],
+      "steps": [
+        {
+          "op": "sel:1",
+          "ms": 432,
+          "outcome": "answered"
+        },
+        {
+          "op": "which",
+          "ms": 157,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 219,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 377,
+          "outcome": "answered"
+        },
+        {
+          "op": "which",
+          "ms": 208,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 428,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 553,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 139,
+          "outcome": "answered"
+        }
+      ]
+    },
+    {
+      "run": "live10",
+      "name": "no wait",
+      "ops": [
+        "sel:1",
+        "list",
+        "sel:0",
+        "list",
+        "sel:1",
+        "list"
+      ],
+      "steps": [
+        {
+          "op": "sel:1",
+          "ms": 356,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 25013,
+          "outcome": "no answer"
+        }
+      ]
+    },
+    {
+      "run": "live10",
+      "name": "front, wait 1s",
+      "ops": [
+        "sel:1",
+        "wait:1000",
+        "which",
+        "list",
+        "sel:0",
+        "wait:1000",
+        "which",
+        "list",
+        "sel:1",
+        "wait:1000",
+        "list"
+      ],
+      "steps": [
+        {
+          "op": "sel:1",
+          "ms": 483,
+          "outcome": "answered"
+        },
+        {
+          "op": "which",
+          "ms": 131,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 296,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 265,
+          "outcome": "answered"
+        },
+        {
+          "op": "which",
+          "ms": 1259,
+          "outcome": "threw",
+          "error": "The property 'items' is not available. Before reading the pr"
+        },
+        {
+          "op": "list",
+          "ms": 1661,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 391,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 138,
+          "outcome": "answered"
+        }
+      ]
+    },
+    {
+      "run": "live10",
+      "name": "front, no wait",
+      "ops": [
+        "sel:1",
+        "list",
+        "sel:0",
+        "list",
+        "sel:1",
+        "list"
+      ],
+      "steps": [
+        {
+          "op": "sel:1",
+          "ms": 330,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 25016,
+          "outcome": "no answer"
+        }
+      ]
+    },
+    {
+      "run": "live11",
+      "name": "750 ms",
+      "steps": [
+        {
+          "op": "sel:1",
+          "ms": 361,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 181,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 375,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 228,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 336,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 134,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 293,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 222,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 317,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 131,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 339,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 203,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 388,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 145,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 309,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 199,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 360,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 148,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 335,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 204,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 339,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 133,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 357,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 223,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 347,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 141,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 350,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 225,
+          "outcome": "answered"
+        }
+      ]
+    },
+    {
+      "run": "live11",
+      "name": "500 ms",
+      "steps": [
+        {
+          "op": "sel:1",
+          "ms": 471,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 255,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 283,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 1976,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 1513,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 133,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 303,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 127,
+          "outcome": "threw",
+          "error": "The value of the result object has not been loaded yet. Befo"
+        },
+        {
+          "op": "sel:1",
+          "ms": 238,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 308,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 498,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 288,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 525,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 136,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 499,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 421,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 508,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 292,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 359,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 405,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 441,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 135,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 372,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 279,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 491,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 148,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 312,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 85,
+          "outcome": "threw",
+          "error": "The value of the result object has not been loaded yet. Befo"
+        }
+      ]
+    },
+    {
+      "run": "live11",
+      "name": "250 ms",
+      "steps": [
+        {
+          "op": "sel:1",
+          "ms": 354,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 77,
+          "outcome": "threw",
+          "error": "The value of the result object has not been loaded yet. Befo"
+        },
+        {
+          "op": "sel:0",
+          "ms": 382,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 252,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 361,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 137,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 266,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 390,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 463,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 148,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 353,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 232,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 334,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 165,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 298,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 271,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 454,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 155,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 295,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 255,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 319,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 138,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 325,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 257,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 328,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 132,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 313,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 219,
+          "outcome": "answered"
+        }
+      ]
+    },
+    {
+      "run": "live11",
+      "name": "100 ms",
+      "steps": [
+        {
+          "op": "sel:1",
+          "ms": 363,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 152,
+          "outcome": "threw",
+          "error": "The value of the result object has not been loaded yet. Befo"
+        },
+        {
+          "op": "sel:0",
+          "ms": 316,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 526,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 485,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 178,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 304,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 583,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:1",
+          "ms": 549,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 207,
+          "outcome": "answered"
+        },
+        {
+          "op": "sel:0",
+          "ms": 303,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 25010,
+          "outcome": "no answer"
+        }
+      ]
+    },
+    {
+      "run": "live11",
+      "name": "shape select, no wait",
+      "steps": [
+        {
+          "op": "shape:0",
+          "ms": 317,
+          "outcome": "answered"
+        },
+        {
+          "op": "list",
+          "ms": 25005,
+          "outcome": "no answer"
+        }
+      ]
+    }
+  ],
+  "tally": {
+    "note": "Computed from `arms`: per pause between a slide move and the next call, how many of those next calls answered, threw or never answered. The run that ended on its first no answer stops counting there, so a pause of 100 ms ends at the sixth move.",
+    "byPause": {
+      "1000 ms": {
+        "moves": 6,
+        "firstCallAnswered": 5,
+        "firstCallThrew": 1,
+        "firstCallNoAnswer": 0
+      },
+      "4000 ms": {
+        "moves": 3,
+        "firstCallAnswered": 3,
+        "firstCallThrew": 0,
+        "firstCallNoAnswer": 0
+      },
+      "none": {
+        "moves": 2,
+        "firstCallAnswered": 0,
+        "firstCallThrew": 0,
+        "firstCallNoAnswer": 2
+      },
+      "750 ms": {
+        "moves": 14,
+        "firstCallAnswered": 14,
+        "firstCallThrew": 0,
+        "firstCallNoAnswer": 0
+      },
+      "500 ms": {
+        "moves": 14,
+        "firstCallAnswered": 12,
+        "firstCallThrew": 2,
+        "firstCallNoAnswer": 0
+      },
+      "250 ms": {
+        "moves": 14,
+        "firstCallAnswered": 13,
+        "firstCallThrew": 1,
+        "firstCallNoAnswer": 0
+      },
+      "100 ms": {
+        "moves": 6,
+        "firstCallAnswered": 4,
+        "firstCallThrew": 1,
+        "firstCallNoAnswer": 1
+      }
+    }
+  }
+}

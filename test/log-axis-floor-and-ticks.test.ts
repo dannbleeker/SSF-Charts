@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import { buildChart } from "../src/core/chart";
+import type { RectNode, TextNode } from "../src/core/scene";
+
+describe("a log axis keeps the smallest bar and prints distinct tick labels", () => {
+  it("the floor is below an exact power of ten, so [1,10,100,1000] draws its 1", () => {
+    const sc = buildChart({
+      kind: "clustered",
+      width: 480,
+      height: 300,
+      logScale: true,
+      data: { categories: ["A", "B", "C", "D"], series: [{ name: "S", values: [1, 10, 100, 1000] }] },
+      decorations: { segmentLabels: true, valueAxis: true, categoryAxis: true },
+    } as never);
+    const bar = (i: number) => sc.nodes.find((n) => n.name === `seg-0-${i}`) as RectNode | undefined;
+    const labels = sc.nodes.filter((n): n is TextNode => n.kind === "text" && /^label-/.test(n.name ?? ""));
+    expect(bar(0)?.h ?? 0, "bar for value 1").toBeGreaterThan(1);
+    expect(
+      labels.map((l) => l.text),
+      "value labels drawn",
+    ).toContain("1");
+    // each decade is one step taller than the last
+    expect((bar(1)?.h ?? 0) - (bar(0)?.h ?? 0)).toBeCloseTo((bar(2)?.h ?? 0) - (bar(1)?.h ?? 0), 3);
+  });
+
+  it("a minimum that is not a power of ten keeps its own decade floor", () => {
+    const sc = buildChart({
+      kind: "clustered",
+      width: 480,
+      height: 300,
+      logScale: true,
+      data: { categories: ["A", "B"], series: [{ name: "S", values: [3, 300] }] },
+      decorations: { valueAxis: true },
+    } as never);
+    const ticks = sc.nodes
+      .filter((n): n is TextNode => n.kind === "text" && n.name === "value-axis")
+      .map((n) => n.text);
+    expect(ticks).toEqual(["1", "10", "100", "1,000"]);
+  });
+
+  for (const kind of ["clustered", "line"] as const)
+    it(`${kind}: decimals 0 over data below 1 prints no duplicate tick label`, () => {
+      const sc = buildChart({
+        kind,
+        width: 480,
+        height: 300,
+        logScale: true,
+        numberFormat: { decimals: 0 },
+        data: { categories: ["A", "B", "C", "D"], series: [{ name: "S", values: [0.02, 0.5, 3, 40] }] },
+        decorations: { valueAxis: true, categoryAxis: true },
+      } as never);
+      const ticks = sc.nodes
+        .filter((n): n is TextNode => n.kind === "text" && n.name === "value-axis")
+        .map((n) => n.text);
+      expect(ticks.length).toBeGreaterThan(0);
+      expect(new Set(ticks).size, `tick labels: ${ticks.join(" | ")}`).toBe(ticks.length);
+    });
+});

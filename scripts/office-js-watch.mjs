@@ -324,17 +324,21 @@ export const KNOWN_ISSUES = {
     "`Presentation.insertSlidesFromBase64`, a different method on a different host, and stores nothing in document " +
     "settings. Same shape of false positive as #4988, recorded for the same reason.",
   6237:
-    "Loading the tags of a DATE PLACEHOLDER throws `InvalidParam passed to GetItem(id)` on PowerPoint for the web. Open. " +
-    "POSSIBLY EXPOSED, NOT MEASURED, and the one entry in this batch that is not a no-exposure. `chartTagsOf` queues three " +
-    "`shape.tags.getItemOrNullObject(...)` reads for EVERY shape of every slide in a deck-scan page (`readChartsPage`, `READBACK_PAGE` " +
-    "slides per sync), and a real deck's slides carry date, footer and slide-number placeholders. If the report holds on this host, " +
-    "that page's tag sync rejects as a whole. The damage is contained and disclosed rather than silent: the page is counted in " +
-    "`unread` and traced as `a page did not come back`, so Same Scale skips the charts on up to 20 slides and says so. The " +
-    "selection read (`listChartsInSelection`, `getSelectionBounds`) goes through the same tag read. What nobody here knows is " +
-    "whether the host answers a placeholder's tags at all, because the test decks never had placeholders. The thread was NOT read " +
-    "(the tracker is out of reach of an agent session), so this is a reading of the title. NEXT STEP is a host-probe question, " +
-    "not more reasoning: read the three tags on a date, a footer and a slide-number placeholder of a deck that has them, on the " +
-    "web, twice. Triaged 2026-12-14.",
+    "Any per-shape read of a slide carrying a header/footer DATE placeholder fails on PowerPoint for the web with " +
+    "`InvalidParam passed to GetItem(id)` (5010). The thread's debugInfo puts it at `ShapeCollection.getItem`: Office.js " +
+    "re-addresses a listed shape as `shapes.getItem(id)` and the host will not resolve the placeholder, so the whole sync " +
+    "fails, while `slide.shapes.load()` itself succeeds and lists it. Open; Microsoft said on 2026-08-31 its owner has " +
+    "left. Title and subtitle placeholders read fine in this repo's archive; footer and slide number are untested. The " +
+    "2026-12-14 entry said Same Scale would SKIP the charts on such a page; it REFUSED: the page's tag sync rejected, " +
+    "the page counted unread, `scanIsComplete` was false, and deck-wide Same Scale said 'Try again', which could never " +
+    "work while the placeholder stood (Header & Footer's Apply to All puts it on every slide). It also missed " +
+    "`partsNamedByAnotherChart`, whose sweep lost its sync the same way and answered 'nobody else names these parts', so " +
+    "an edit of a Ctrl+D copy of an ungrouped chart wrote over the original. FIXED 2026-12-15: both sweeps skip shapes " +
+    "of type Placeholder (`isPlaceholderShape`), safe because the add-in never tags a placeholder; the fake host models " +
+    "the refusal (`makeDatePlaceholder`) and test/date-placeholder.test.ts failed without the skip. The two selection " +
+    "reads (Edit selected chart, Same Scale on a selection) failed when the placeholder was selected too, which Ctrl+A " +
+    "does; they skip it as well since 2026-12-15. NEXT STEP: the thread's repro on the web (add the date on desktop, open " +
+    "the deck on the web, run deck-wide Same Scale). Thread read 2026-12-15.",
   6195:
     "`Table.mergeCells` and `TableCell.resize` behave unlike the documentation. Closed. NO EXPOSURE: `addTable`, `mergeCells` and " +
     "`TableCell` appear zero times in `src/`; the `table` element is drawn from native shapes (see #6130). Checked 2026-12-14.",
@@ -356,44 +360,81 @@ export const KNOWN_ISSUES = {
     "matter is whether the host imports the source master, and the add-in already measures it: `insertSlidesFromPptx` traces " +
     "`mastersAfter`. REOPEN if the thread shows explicit run-level fonts being dropped as well. Checked 2026-12-14.",
   6740:
-    "PowerPoint Online: `context.sync()` on read-only operations triggers autosave. Open. The independent duplicate of #6329, " +
-    "which is the entry to read: same mechanism, same exposure (the add-in's forced saves scale with its sync count, which " +
-    "`syncsSoFar` counts), nothing separate to do. Recorded so the sweep stops re-reporting it. Triaged 2026-12-14.",
+    "PowerPoint on the web: a read-only `context.sync()` fires an autosave every time; the repro polls " +
+    "`getSelectedSlides().getCount()` every 500ms to update UI state. Open. Independent duplicate of #6329, which records " +
+    "the mechanism and the disputed 'fixed' status. THIS ONE MAPS TO A SITE #6329's ENTRY DOES NOT NAME: the pane's own " +
+    "selection watcher, `watchSelection` -> `refreshSelectionBanner` -> `loadChartFromSelection` (`getSelectedSlides()` " +
+    "plus `getSelectedShapes()`, then the tag sync). With the pane open, every selection change in the deck runs it with " +
+    "no add-in action, plus one catch-up read after a pane action during which the selection changed (`hostWorkFinished`). " +
+    "One read at a time and skipped while busy; otherwise not rate-limited. Counted by `syncsSoFar`. Possible mitigations, " +
+    "not taken: a trailing debounce on the watcher, and skipping it while the pane is hidden. Re-triaged 2026-12-15 with " +
+    "the issue body read.",
   6414:
-    "Windows versus Mac performance discrepancy around `getItemOrNullObject`. Closed. NO CODE DEPENDS ON IT, and the " +
-    "evidence here is BORROWED: this add-in's timeouts and budgets are sized from web and Windows rounds, and no Mac has ever " +
-    "answered a sheet, so a Mac-specific slowness would be unmeasured rather than ruled out. Triaged 2026-12-14 on the title.",
+    "EXCEL, not PowerPoint: an end-to-end Excel workload (1,000-row write, read, format, named ranges, full calc) averaged " +
+    "~297ms on Windows desktop against ~154ms on Mac; Windows is the SLOW side. Closed by Microsoft as not an Office.js " +
+    "defect: no isolated API, different host architectures. Reaches the sweep on `getItemOrNullObject` + `context.sync`, " +
+    "both only in the repro's sheet setup. NO EXPOSURE: nothing in the PowerPoint add-in is involved. The one Excel " +
+    "surface this repo ships, the companion pane (`src/excel/excel.ts`), does a single range read per button press, where " +
+    "a 2x platform gap is not a failure. Same false-positive shape as #4988. Re-read 2026-12-15 with the thread.",
   7015:
-    "PowerPoint Online: `context.sync()` never resolves or rejects after `exportAsBase64Presentation()` on large " +
-    "presentations (about 4MB and up). Open. NO EXPOSURE: that call is not made anywhere in this repo. The nearest are " +
-    "`slide.exportAsBase64()`, which is rung 2 of the slide-size ladder in `slideSize` and is only reached on a host without " +
-    "`pageSetup` (1.10, the manifest's floor, so effectively never), and `getFileAsync`, a Common API call. Both are bounded " +
-    "and fall through. Checked 2026-12-14.",
+    "PowerPoint Online: `context.sync()` never resolves or rejects after `exportAsBase64Presentation()` once the " +
+    "export is over about 4MB (3-4MB intermittent), whatever the content or slide count. Open, no Microsoft answer. That " +
+    "call is not made in this repo, but a SLIDE export is: rung 2 of `slideSize` exports the deck's first slide whenever " +
+    "rung 1 (`pageSetup`, 1.5s) has not answered, which is most sessions' first Insert (rounds 450-542: exportedSlide 60 " +
+    "of 93 first reads, documentFile 17, pageSetup 15). The 2026-12-14 entry called that rung effectively unreachable and " +
+    "both it and rung 3 bounded; neither was. Whether the hang extends to a single-slide export is NOT KNOWN. If it does, " +
+    "a first slide over ~4MB hung that Insert for good. NOW BOUNDED: rung 2 on SLIDE_EXPORT_TIMEOUT_MS (5s; the archive's " +
+    "exports took under 1s) and not asked again while one it gave up on is unanswered; one that answers late is kept, " +
+    "and quietly (it is no failure of the Insert). Rung 3's handle and slices on " +
+    "DOCUMENT_FILE_TIMEOUT_MS (60s), a late handle closed. NEXT STEP: a host-probe question, export a >4MB single slide " +
+    "on the web, twice. Re-triaged 2026-12-15 with the issue body read.",
   7040:
-    "`presentation.customXmlParts` omits custom XML parts not referenced in `p:custDataLst`, such as SharePoint document " +
-    "properties. Open. NO EXPOSURE: the only custom XML part this add-in reads or writes is the deck style, and it is added " +
-    "through `customXmlParts.add`, so the host references it. The add-in never enumerates the collection or reads a part " +
-    "another tool wrote. The related rule that a part written at the package root is invisible to Office.js is already in " +
-    "CLAUDE.md. Checked 2026-12-14.",
+    "`presentation.customXmlParts` lists only parts referenced from `<p:custDataLst><p:custData r:id=.../>` in " +
+    "`ppt/presentation.xml`. A part related from `ppt/_rels/presentation.xml.rels` but not referenced there (SharePoint's " +
+    "document-properties part, for one) is invisible to the collection, `getByNamespace` and `getItemOrNullObject` " +
+    "alike. The reporter's finding on web and Mac 16.116, not confirmed by Microsoft. Open. NO EXPOSURE TODAY: the only " +
+    "part this add-in touches is its deck style, written through `customXmlParts.add` and read through " +
+    "`getByNamespace(DECK_STYLE_NS)`; nothing in `pptx-deck.ts`, `ooxml.ts` or `skill/` writes a custom XML part. FOR " +
+    "ANY GENERATOR: relating the part from the presentation is NOT enough, which is what CLAUDE.md said until " +
+    "2026-12-15; it must also be listed in `p:custDataLst`, or its style can never be read. Re-read 2026-12-15 with the " +
+    "issue body.",
   7049:
-    "PowerPoint on the web: when one `context.sync()` changes several slides, only the last slide is redrawn. Open. NO " +
-    "EXPOSURE ON THE DRAW: every write is one chart on one slide per sync. `updateChartsInSlides` deletes and redraws per " +
-    "chart, `renderShapesChunked` batches within a slide, and the syncs that do span slides only read or write tags, which " +
-    "draw nothing. A stale view after a deck-wide rescale is the same preview-versus-canvas gap as #6498. Checked 2026-12-14.",
+    "PowerPoint on the web: when one `context.sync()` changes shapes on several slides, only the last slide touched is " +
+    "redrawn (canvas and thumbnail) until a page reload, though Office.js reads the change. Open. NO EXPOSURE ON THE " +
+    "PIXELS: every draw and delete syncs one chart on one slide (`updateChartsInSlides` per chart, " +
+    "`renderShapesChunked` and `insertAgendaSlides` per slide, the repair pass per slide). The 2026-12-14 entry said the " +
+    "syncs that span slides only touch tags; ONE DOES A STRUCTURAL WRITE: `updateChartsInSlides` groups every redrawn " +
+    "chart in a single batch (`groupAndTagAll`, 'grouping the chart's shapes': `addGroup`, name, alt text). After a " +
+    "deck-wide Same Scale only the last slide's view learns its chart was grouped. Pixels are identical; what a click on " +
+    "a stale-view slide selects is NOT KNOWN. NEXT STEP: a harness question (Same Scale across two slides, click the " +
+    "chart on the first, read the selection) before any per-slide split, since each extra sync is a forced save under " +
+    "#6329. Compare #6498. Re-triaged 2026-12-15 with the issue body read.",
   7098:
-    "PowerPoint on the web: `setSelectedShapes` hangs when moving the selection to another shape. Open. NO PRODUCT " +
-    "EXPOSURE: nothing a user presses calls `setSelectedShapes` — the only callers are the harness's `selectShape` and the " +
-    "selection ladder, both bounded and both after the ladder by design (see the selection gotchas in CLAUDE.md, and " +
-    "#3083/#3698 for the same family). The product's own selection calls are READS (`getSelectedShapes` behind Edit it and " +
-    "the insert's placeholder fit), each on `boundedRun` with `SELECTION_TIMEOUT_MS`, so a hang costs the budget and the " +
-    "read answers null. Triaged 2026-12-15 on the title and the APIs the sweep matched.",
+    "PowerPoint on the web: `slide.setSelectedShapes([otherId])` with one shape already selected leaves the next " +
+    "`context.sync()` pending (>30s; Firefox/macOS, build 20261201.13) and the selection unchanged. Open, Type: product " +
+    "bug. NO PRODUCT CALL: `setSelectedShapes` is reached only from the harness (`selectShape`, and `selectionLadder` " +
+    "through `setShapeSelection`, from selftest.ts behind ?harness=1) on `selectionBudgetMs()`. The product moves the " +
+    "selection BY SLIDE, in `dropShapeSelection` and `withSlideDeselected`: see #7111, the live exposure in this family. " +
+    "The first triage also said every product selection READ was on `SELECTION_TIMEOUT_MS` and answered null. Three were " +
+    "not: Edit selected chart, the banner's Edit it and Explode called `loadChartFromSelection()` with no budget and " +
+    "waited the 90s readback one, Same Scale on a selection did the same through `listChartsInSelection`, and Use deck " +
+    "theme ran `loadThemePalette` on bare `ppRun` with no deadline. All three are on `SELECTION_TIMEOUT_MS` since " +
+    "2026-12-15 (the archive's 57 answered 'reading the selected chart' calls took at most 2,323ms). A timed-out read " +
+    "rejects with the give-up, it does not answer null; only `getSelectionBounds`, `getSlideShapeBounds` and " +
+    "`loadThemePalette` catch to null. Re-triaged 2026-12-15 with the issue body read.",
   7111:
     'PowerPoint on the web: `setSelectedSlides()` leaves `context.sync()` pending, with an internal "SlideType is none" ' +
-    "error. Open. EXPOSED, AND ALREADY BOUNDED: the product calls it in `withSlideDeselected` (looking away before an " +
-    "off-screen redraw) and through `showSlide` (the scratch-slide fallback there, and `selectShape` in the harness). Every " +
-    "call is on `boundedRun` — `SELECTION_TIMEOUT_MS` in `withSlideDeselected` — and a hang falls through to drawing on the " +
-    "live canvas, which is slower and visible, not lost. This is the hang `withSlideDeselected`'s own comment records " +
-    "bounding before this issue was filed. Nothing further to do. Triaged 2026-12-15 on the title and the APIs matched.",
+    "error. Open. EXPOSED, AND NOW BOUNDED AT EVERY PRODUCT SITE: the product calls it in `withSlideDeselected` (looking " +
+    "away before an off-screen redraw, and its scratch-slide fallback on a one-slide deck, through `showSlide`) and in " +
+    "`dropShapeSelection`, the FIRST step of every Insert. Triaged that morning as already bounded, which was true of the " +
+    "park and the restore only: the Insert's re-select and the scratch-slide look passed no budget, so `showSlide` waited " +
+    "the 90s readback one. Both are on `SELECTION_TIMEOUT_MS` (4s) since 2026-12-15; 510 archived answers took at most " +
+    "3.2s. A hang in `withSlideDeselected` falls through to drawing on the live canvas, which is slower and visible, not " +
+    "lost. A hang in `dropShapeSelection` leaves the person's shape selected while the Insert draws, which is the " +
+    "#2775 case the drop exists to prevent, now after 4s where it was 90s. THE SAME DAY the " +
+    "live host showed this hang eight times in eight, and each time PowerPoint's own crash dialog followed 65-80s later " +
+    '(crashes/2026-12-15T*, docs/ROUNDS.md "The wedge"), so a bounded wait is not the whole cost: whether the dialog ' +
+    "reaches a user is not determined. Re-triaged 2026-12-15.",
 };
 
 /** Lower-cased haystack for one issue. */

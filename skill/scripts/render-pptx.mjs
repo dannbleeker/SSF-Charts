@@ -11,10 +11,27 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import pptxgen from "pptxgenjs";
 // Pure paint + node mapping (split out so it is unit-testable and measurable —
 // this CLI runs as a subprocess and can't be). Shipped alongside by build-skill.
-import { IN, hexOr, makeAddNode } from "./pptx-paint.mjs";
+import { IN, hexOr, makeAddNode, rasterWidth, xmlText } from "./pptx-paint.mjs";
+
+// pptxgenjs is loaded here, dynamically, and not with a static `import`, for one
+// reason: a skill folder nobody has run `npm install` in is the FIRST thing a new
+// user hits, and a static import of a missing package dies before any line of
+// this file runs — Node prints an ERR_MODULE_NOT_FOUND stack trace that names a
+// path inside node_modules and never says what to do. The message below names the
+// package and the one command that fixes it, as every other failure here does.
+let pptxgen;
+try {
+  ({ default: pptxgen } = await import("pptxgenjs"));
+} catch (err) {
+  console.error(
+    err?.code === "ERR_MODULE_NOT_FOUND"
+      ? "pptxgenjs is not installed — run `npm install` in the skill folder (the one holding package.json), then retry"
+      : `pptxgenjs failed to load: ${err?.message ?? err}`,
+  );
+  process.exit(1);
+}
 
 // Engine location: packaged skill layout first, then repo layout.
 let engine;
@@ -97,7 +114,7 @@ async function rasterScene(scene, background) {
   // 2× oversample: the scene is authored in points (72 dpi native), so a PNG at
   // point-size looks fuzzy on any zoomed slide. 2× = 144 dpi, matching what the
   // pane's PNG download uses via canvas.toDataURL.
-  const png = new RESVG(svg, { fitTo: { mode: "width", value: Math.ceil(scene.width * 2) } }).render().asPng();
+  const png = new RESVG(svg, { fitTo: { mode: "width", value: rasterWidth(scene) } }).render().asPng();
   return png;
 }
 
@@ -293,7 +310,16 @@ for (let i = 0; i < configs.length; i++) {
         // A picture is the one object pptxgenjs WILL carry alt text on, and an
         // image-mode chart is a single picture with no group to hang it from —
         // so this is the only route to a text alternative on those slides.
-        altText: scene.desc,
+        //
+        // Through xmlText, as every other text sink is (the group descr in
+        // shapes mode goes through ooxml's xmlAttr). pptxgenjs escapes & < > " '
+        // and nothing else, so a category holding U+000B (Shift+Enter in Word
+        // and PowerPoint) went into descr raw and the slide part was not
+        // well-formed XML: PowerPoint offered to repair the deck.
+        // Line breaks first become spaces: xmlText DELETES VT and FF, which
+        // glued "North\u000bregion" into "Northregion" (the same set pptx-paint's
+        // LINE_BREAK names).
+        altText: xmlText(String(scene.desc ?? "").replace(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/g, " ")),
       });
       imageSlides++;
     } else {

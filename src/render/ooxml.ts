@@ -60,27 +60,52 @@ export const EMU_PER_POINT = 12700;
  * is running in on hosts too old for `PageSetup`; see `slideSize`.
  *
  * Attribute order is not guaranteed, so both are matched independently rather
- * than with one positional pattern.
+ * than with one positional pattern. Each is anchored to whitespace, so `x-cx="1"`
+ * (a name that merely ends in `cx`) is not the attribute.
+ *
+ * A size outside `MIN_SLIDE_EMU`..`MAX_SLIDE_EMU` is answered with null, as no size at all:
+ * the caller falls to the next rung or keeps the last good size. The file is deck
+ * content, and `cx="9999999999999"` is 787,401,574 pt, which every placement
+ * downstream would take as the slide.
  */
 export function parseSlideSizeEmu(presentationXml: string): { cx: number; cy: number } | null {
-  const tag = /<p:sldSz\b[^>]*\/?>/.exec(presentationXml);
-  if (!tag) return null;
-  const cx = /\bcx="(\d+)"/.exec(tag[0]);
-  const cy = /\bcy="(\d+)"/.exec(tag[0]);
+  // The first `<p:sldSz` up to the first `>` after it. `/<p:sldSz\b[^>]*\/?>/` is the same match but rescans to the end of
+  // the text from every `<p:sldSz` it fails at, which is quadratic on a part with many of them and no `>`: a `>` that is
+  // missing after the first one is missing after every later one, so the first is the only one worth asking.
+  const open = /<p:sldSz\b/.exec(presentationXml);
+  if (!open) return null;
+  const close = presentationXml.indexOf(">", open.index + open[0].length);
+  if (close < 0) return null;
+  const tag = [presentationXml.slice(open.index, close + 1)];
+  const cx = /\scx="(\d+)"/.exec(tag[0]);
+  const cy = /\scy="(\d+)"/.exec(tag[0]);
   if (!cx || !cy) return null;
   const w = Number(cx[1]);
   const h = Number(cy[1]);
   // A zero or non-finite dimension is not a slide. Returning it would put a
   // divide-by-zero into every aspect-ratio calculation downstream.
-  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+  if (!isSlideDimension(w) || !isSlideDimension(h)) return null;
   return { cx: w, cy: h };
+}
+
+/**
+ * The slide size range PowerPoint itself allows: `ST_SlideSizeCoordinate` in ECMA-376 (the
+ * type of `<p:sldSz cx cy>`) is `minInclusive 914400` (1 in) and `maxInclusive 51206400`
+ * (56 in = 4032 pt, the largest slide; `MAX_ORIGIN` in `chart-tags.ts` is twice that in points).
+ */
+export const MIN_SLIDE_EMU = 914400;
+export const MAX_SLIDE_EMU = 51206400;
+
+/** A finite whole-or-fractional EMU count inside PowerPoint's own slide range. */
+function isSlideDimension(emu: number): boolean {
+  return Number.isFinite(emu) && emu >= MIN_SLIDE_EMU && emu <= MAX_SLIDE_EMU;
 }
 
 /** The name the live renderer gives a chart's group — kept identical here so
  *  `snapshotAddedSlides` recognises a generated chart as a grouped one.
  *
  *  NOT renamed with the product on 2026-08-27: it is written into the deck and
- *  matched on read. See `CHART_TAG` in `powerpoint.ts`. */
+ *  matched on read. See `CHART_TAG` in `chart-tags.ts`. */
 const GROUP_NAME = "PowerChart";
 
 /** What to add to one slide of the generated deck. */
@@ -192,19 +217,79 @@ export function topLevelElements(xml: string): string[] {
   // pptxgenjs emits `typeface="…"` without escaping it (see `xmlFontName` in
   // pptx-paint.mjs), and being one unescaped attribute away from silently
   // losing every shape on a slide is not a place to stand.
-  const tag = /<(\/?)([A-Za-z0-9:_-]+)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g;
+  // Scanned by hand, not by one regex. `/<(\/?)([A-Za-z0-9:_-]+)((?:"[^"]*"|'[^']*'|[^>"'])*?)(\/?)>/g` finds the same tags, but
+  // from every `<` it fails at (no closing `>`, or a quote that never closes) it rescans to the end of the text, so 100 KB of
+  // `<b ` took 5 s. What a scan from a position finds depends only on that position, so each answer is remembered
+  // (`ends`, `jump`) and a position is never scanned twice: the work is linear in the text.
+  const at = /<(\/?)([A-Za-z0-9:_-]+)/g;
+  // Where the next `>`, `"` or `'` at or after a position is: the only characters that change what a scan does.
+  const marks: number[] = [];
+  for (let i = 0; i < xml.length; i++) {
+    const c = xml.charCodeAt(i);
+    if (c === 62 || c === 34 || c === 39) marks.push(i);
+  }
+  const nextMark = (from: number): number => {
+    let lo = 0;
+    let hi = marks.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (marks[mid] < from) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < marks.length ? marks[lo] : -1;
+  };
+  /** From an opener quote: the position after its closing quote, or -1 when it never closes. */
+  const jump = new Map<number, number>();
+  /** From a position outside any quote: the `>` that ends the tag, or -1 when none does. */
+  const ends = new Map<number, number>();
+  const endOf = (from: number): number => {
+    const path: number[] = [];
+    let result = -2;
+    let p = from;
+    while (result === -2) {
+      const known = ends.get(p);
+      if (known !== undefined) {
+        result = known;
+        break;
+      }
+      path.push(p);
+      const m = nextMark(p);
+      if (m < 0) result = -1;
+      else if (xml[m] === ">") result = m;
+      else {
+        let after = jump.get(m);
+        if (after === undefined) {
+          const close = xml.indexOf(xml[m], m + 1);
+          after = close < 0 ? -1 : close + 1;
+          jump.set(m, after);
+        }
+        if (after < 0) result = -1;
+        else p = after;
+      }
+    }
+    for (const q of path) ends.set(q, result);
+    return result;
+  };
   let m: RegExpExecArray | null;
-  while ((m = tag.exec(xml))) {
+  while ((m = at.exec(xml))) {
+    const end = endOf(m.index + m[0].length);
+    if (end < 0) {
+      // No tag starts here; the next one may. Resume just after this `<`, as the regex does.
+      at.lastIndex = m.index + 1;
+      continue;
+    }
+    at.lastIndex = end + 1;
     const closing = m[1] === "/";
-    const selfClosing = m[4] === "/";
+    const selfClosing = xml[end - 1] === "/";
+    const whole = xml.slice(m.index, end + 1);
     if (selfClosing) {
-      if (depth === 0) out.push(m[0]);
+      if (depth === 0) out.push(whole);
       continue;
     }
     if (closing) {
       depth--;
       if (depth === 0 && start >= 0) {
-        out.push(xml.slice(start, m.index + m[0].length));
+        out.push(xml.slice(start, end + 1));
         start = -1;
       }
       continue;
@@ -327,8 +412,8 @@ export function tagFirstShape(slideXml: string, rid: string): string {
   // And NAME it, because a tag nobody can find is not a chart.
   //
   // Every downstream consumer keys on the single string "PowerChart":
-  // `retagSlideChart`, `rescueGroupAndTag`, `slideHoldsOnlyChart` and
-  // `snapshotAddedSlides` in `powerpoint.ts`, and `verify-deck`'s own
+  // `retagSlideChart`, `rescueGroupAndTag` (both `settle.ts`), `slideHoldsOnlyChart` (`slide-shapes.ts`) and
+  // `snapshotAddedSlides` in `deck-reconcile.ts`, and `verify-deck`'s own
   // chart-object test. This fallback hung the config on whatever pptxgenjs had
   // called the shape — `Text 0` — so an ordinary "no data yet" chart (a pie,
   // treemap, funnel or violin with empty categories or all-zero values, which
@@ -415,7 +500,7 @@ export function canonicalSlideSize(
   emu: { cx: number; cy: number } = CANONICAL_SLIDE_EMU,
 ): string {
   const size = usableSlideEmu(emu) ?? CANONICAL_SLIDE_EMU;
-  return presentationXml.replace(/<p:sldSz[^>]*\/>/, `<p:sldSz cx="${size.cx}" cy="${size.cy}"/>`);
+  return presentationXml.replace(/<p:sldSz[^>]*\/>/, () => `<p:sldSz cx="${size.cx}" cy="${size.cy}"/>`);
 }
 
 /**
@@ -439,7 +524,7 @@ export function canonicalSlideSize(
 function usableSlideEmu(emu: { cx: number; cy: number }): { cx: number; cy: number } | null {
   const cx = Math.round(emu?.cx as number);
   const cy = Math.round(emu?.cy as number);
-  if (!Number.isFinite(cx) || !Number.isFinite(cy) || cx <= 0 || cy <= 0) return null;
+  if (!isSlideDimension(cx) || !isSlideDimension(cy)) return null;
   return { cx, cy };
 }
 
@@ -530,7 +615,12 @@ export async function injectGroupsAndTags(
     // Beside the config, in the same part: one shape may reference only one tags
     // part, and the update path needs BOTH to take the fast path at all.
     if (item.sceneTag) groupTags.push(["POWERCHART_SCENE", item.sceneTag]);
-    if (groupTags.length) {
+    // NOT ON A SLIDE WITH NO SHAPE. An untitled chart with nothing to draw (a pie
+    // of zeros, a funnel with no data) has nothing to group and nothing to tag,
+    // so the part would be reachable from the slide's rels and from no element:
+    // a broken file by verify-deck's reading, and a config nothing can open.
+    const shapeCount = countSlideShapes(slide);
+    if (groupTags.length && shapeCount > 0) {
       const n = ++tagPartNo;
       groupRid = `rId${nextRelId(rels)}`;
       zip.file(`ppt/tags/tag${n}.xml`, tagPart(groupTags));
@@ -538,7 +628,7 @@ export async function injectGroupsAndTags(
       types = addContentTypeOverride(types, `/ppt/tags/tag${n}.xml`, TAGS_CONTENT_TYPE);
     }
 
-    shapesPerSlide.push(countSlideShapes(slide));
+    shapesPerSlide.push(shapeCount);
     if (item.group !== false) {
       const grouped = groupSlideShapes(slide, groupRid, item.desc);
       // A one-shape slide has nothing to group — an image-mode chart is a

@@ -125,7 +125,7 @@ conventions, and every option.
 | Combo secondary (right) value axis                                               | ✅                                                                                                                                          |
 | Label content menu on line & scatter labels                                      | ✅                                                                                                                                          |
 | Connector lines on stacked columns/bars                                          | ✅ (`decorations.connectors`)                                                                                                               |
-| Single data-point highlight color                                                | ✅ (per-cell `series.colors`)                                                                                                               |
+| Single data-point highlight color                                                | ✅ (per-cell `series.colors`; kinds listed in the manual)                                                                                   |
 | Speech-bubble callouts on a value                                                | ✅ (`decorations.callouts`)                                                                                                                 |
 | Shaded background bands (axis regions)                                           | ✅ (`decorations.bands`, incl. scatter)                                                                                                     |
 | Exploding pie slice                                                              | ✅ (`pie.explode`)                                                                                                                          |
@@ -242,8 +242,8 @@ conventions, and every option.
 | Download the preview as SVG or PNG (for email / chat)                            | ✅ (overflow menu; PNG rasterized at 2×)                                                                                                    |
 | Copy a shareable chart link (config in the URL hash)                             | ✅ (reopens the exact chart on the hosted gallery)                                                                                          |
 | Datasheet undo/redo (Ctrl+Z / Ctrl+Y)                                            | ✅                                                                                                                                          |
-| Very dense charts auto-insert as a picture on the web (still editable)           | ✅ (past ~90 shapes; **Explode** turns them back)                                                                                           |
-| Whole deck inserted as one generated .pptx (grouped + tagged in the file)        | ✅ (**Fast path**, on by default; falls back to shape-by-shape when the host can't take it)                                                 |
+| Very dense charts auto-insert as a picture on the web (still editable)           | ✅ (past 105 shapes; **Explode** turns them back)                                                                                           |
+| Whole deck inserted as one generated .pptx (grouped + tagged in the file)        | ✅ (**One file insert**, on by default; falls back to shape-by-shape when the host can't take it)                                           |
 | Generated decks match the destination's slide size (no rescale on insert)        | ✅ (read from `PageSetup` at 1.10, an exported slide at 1.8, or `getFileAsync` below that)                                                  |
 | Second chart placed beside or below the first, whichever leaves it bigger        | ✅ (measured against the deck's real width — beside on 16:9, below on 4:3)                                                                  |
 | Update survives a host that won't redraw (off-screen, slide swap, picture)       | ✅ (three fallbacks, least disruptive first; parks on a scratch slide when the deck has none to spare)                                      |
@@ -261,7 +261,7 @@ conventions, and every option.
 | Pie leader lines for outside labels                                              | ✅                                                                                                                                          |
 | Visual-regression snapshots + fuzz tests in CI                                   | ✅                                                                                                                                          |
 | Nothing drawn outside the chart's own box, at any size or font                   | ✅ (gated: 25 kinds × 8 frames × 7 font sizes, 60x300–960x540, 6–32pt, plus every decoration and every top-level option, both orientations) |
-| No label drawn on top of another, at any size or font                            | ✅ (gated: 25 kinds × 7 frames × 7 font sizes × both orientations; one declared exception)                                                  |
+| No label drawn on top of another, at any size or font                            | ✅ (gated: 25 kinds × 7 frames × 7 font sizes × both orientations; no exception: a tick number under a point label is dropped)              |
 | Chrome yields to the title when a frame cannot carry both                        | ✅ (axis strip / legend / colour key dropped, title kept — see docs/MANUAL.md)                                                              |
 | Visual chart gallery (Elements-style thumbnails)                                 | ✅                                                                                                                                          |
 | Output as native, editable PowerPoint shapes                                     | ✅ (grouped)                                                                                                                                |
@@ -341,7 +341,7 @@ lower floor _enlarges_ rather than narrows what Microsoft certifies, is in
   computed running total at that category, exactly like think-cell's `e` cells.
 - **`100%=` row**: name a row `100%=` to set per-category denominators for
   100% charts — columns whose series sum to less stay short of full height.
-- **`X extent` row**: name a row `X` or `X extent` to give a Mekko explicit
+- **`X extent` row**: name a row `X extent` to give a Mekko explicit
   column widths (think-cell's "Mekko with units").
 - **Re-editing**: select an inserted SSF chart on the slide and press
   **Edit selected chart** — the pane reloads its data and "Update chart"

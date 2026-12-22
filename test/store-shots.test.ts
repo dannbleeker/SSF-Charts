@@ -378,7 +378,7 @@ describe("the store screenshot capture", () => {
      */
     it("uses the name the renderers really group under", () => {
       const root = resolve(__dirname, "..");
-      const names = ["src/render/ooxml.ts", "src/render/powerpoint.ts"].map(
+      const names = ["src/render/ooxml.ts", "src/render/chart-tags.ts"].map(
         (f) => /const GROUP_NAME = "([^"]+)"/.exec(readFileSync(resolve(root, f), "utf8"))?.[1],
       );
       expect(new Set(names).size, `the renderers disagree: ${names.join(" vs ")}`).toBe(1);

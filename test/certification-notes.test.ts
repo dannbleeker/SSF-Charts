@@ -104,7 +104,7 @@ describe("the notes for certification still describe this product", () => {
 
     it("promises the group name PowerPoint will really show", () => {
       // Both renderers have to agree, or the name depends on which path drew it.
-      const names = ["src/render/ooxml.ts", "src/render/powerpoint.ts"].map(
+      const names = ["src/render/ooxml.ts", "src/render/chart-tags.ts"].map(
         (f) => /const GROUP_NAME = "([^"]+)"/.exec(text(f))?.[1],
       );
       expect(new Set(names).size, `the two renderers group under different names: ${names.join(" vs ")}`).toBe(1);

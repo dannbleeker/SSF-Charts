@@ -25,6 +25,7 @@
 
 import type { Scene, SceneNode } from "./scene";
 import { arrowheadBox, dashKind } from "./geometry";
+import { minOf } from "./agg";
 
 /**
  * Node kinds whose every drawn property can be written back onto an existing
@@ -537,7 +538,7 @@ function nodeCorner(n: SceneNode): [number, number] | null {
     case "polygon":
       // Fewer than two points is a polygon the deck builder does not write.
       if (!Array.isArray(n.points) || n.points.length < 2) return null;
-      return [Math.min(...n.points.map((p) => p.x)), Math.min(...n.points.map((p) => p.y))];
+      return [minOf(n.points.map((p) => p.x)), minOf(n.points.map((p) => p.y))];
     case "wedge":
       return [n.cx - n.r, n.cy - n.r];
     case "arrowhead": {

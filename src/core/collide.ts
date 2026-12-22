@@ -1,6 +1,8 @@
 import type { SceneNode, TextNode } from "./scene";
 import { textWidth } from "./scene";
-import { BoxHash, gridCellFor } from "./grid";
+import { BoxHash, gridCellFor, gridCellRobust } from "./grid";
+import { MIN_LABEL_FS } from "./layout/frame";
+import { minOf } from "./agg";
 
 /**
  * Global label de-collision pass (a lightweight take on think-cell's
@@ -99,7 +101,28 @@ export const MAX_NUDGE_TRAVEL = 5.5;
  */
 const POINT_LABEL = /^combo-label-/;
 
+/**
+ * Labels that may step DOWN when the climb is blocked or spent, though they are
+ * not anchored to a single point: the difference caption.
+ *
+ * It reads to the right of an arrow and says the same from a little lower, so
+ * `MAX_LOWER` font sizes of travel is nothing the arrow cannot carry. It needs
+ * this where the arrow is not drawn at all (a mekko, a 100% stack: every column
+ * shares the plot ceiling, so there is no value axis to measure against) and the
+ * caption stands on the plot ceiling, in the row of the column totals, with the
+ * top of the canvas over its head. Seven mekko columns at 480x300 laid "+100%"
+ * on the fourth column's total (40.6 pt2), and no upward nudge could clear it.
+ *
+ * Not FLIPPABLE: that list also caps the CLIMB at two font sizes, and this
+ * caption has always been free to climb the full 5.5.
+ */
+const LOWERABLE = [/^diff-label$/];
+
+/** The farthest a LOWERABLE label may step down from where the layout put it, in font sizes. */
+const MAX_LOWER = 2;
+
 const canFlip = (name: string | undefined) => !!name && FLIPPABLE.some((re) => re.test(name));
+const canLower = (name: string | undefined) => !!name && LOWERABLE.some((re) => re.test(name));
 
 const movableRank = (name: string | undefined): number => {
   if (!name) return -1;
@@ -141,8 +164,11 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
   // Spatial hash over the settled boxes so each movable label tests only its
   // neighbourhood, not the whole settled set on every one of its ≤10 nudges. The
   // exact `overlaps` test still decides, so the nudged positions are identical.
-  const cell = gridCellFor([...fixed, ...movable.map((m) => tightBox(m.node))]);
-  const settled = new BoxHash<Box>(cell);
+  //
+  // The cells that answer overlap tests are sized by a typical box, so one wide title does not make every label
+  // share a bucket with it; `climbIntoGap` looks at the cells of the widest box (`nearby`), as it always has.
+  const boxes = [...fixed, ...movable.map((m) => tightBox(m.node))];
+  const settled = new BoxHash<Box>(gridCellRobust(boxes), gridCellFor(boxes));
   for (const b of fixed) settled.insert(b, b);
   for (const { node } of movable) {
     const startY = node.y;
@@ -186,13 +212,21 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
       }
       clear = !settled.some(box, (s) => overlaps(box, s));
     }
+    // Not for a point label: its own flip decides it, and `tightLabelPriority` what is left.
+    if (!clear && !canFlip(node.name)) {
+      const climbed = node.y;
+      if (climbIntoGap(node, startY, Math.min(cap, node.fontSize * 5.5), settled)) {
+        box = tightBox(node);
+        clear = true;
+      } else node.y = climbed;
+    }
     // Up was blocked or spent, so try BELOW the mark — from the label's own
     // starting point, never from wherever the failed climb left it. Only for a
     // label anchored to a single point (see FLIPPABLE), and only while the
     // canvas height is known: without it there is no bottom edge to refuse at,
     // and this would push labels off the foot of the chart the way the guard
     // above stops it pushing them off the head.
-    if (!clear && canvasH != null && canFlip(node.name)) {
+    if (!clear && canvasH != null && (canFlip(node.name) || canLower(node.name))) {
       node.y = startY;
       /**
        * HOW FAR BELOW ITS MARK A POINT LABEL MAY LAND, which the climb above has a
@@ -217,7 +251,11 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
        */
       const home = tightBox(node);
       const markY = node.valign === "bottom" ? home.y + home.h : node.valign === "top" ? home.y : home.y + home.h / 2;
-      const reach = POINT_LABEL.test(node.name ?? "") ? markY + node.fontSize * MAX_ANCHORED_TRAVEL : Infinity;
+      const reach = POINT_LABEL.test(node.name ?? "")
+        ? markY + node.fontSize * MAX_ANCHORED_TRAVEL
+        : canLower(node.name)
+          ? home.y + node.fontSize * MAX_LOWER
+          : Infinity;
       for (let down = 0; down < 10; down++) {
         node.y += node.fontSize * 0.55;
         const cand = tightBox(node);
@@ -356,9 +394,13 @@ export function unplaceableComboLabels(nodes: SceneNode[], priority: "columns" |
     // its column totals.
     ...texts.filter((t) => /^combo-series-label-/.test(t.name ?? "")),
   ];
+  // Measured once, not once per loser: `tightBox` measures the text, nothing
+  // moves in this loop, and on a wide combo whose point labels all survive the
+  // repeated measuring was most of the build (200 categories: 60ms, 15ms after).
+  const otherBoxes = others.map(tightBox);
   for (const l of losers) {
     const lb = tightBox(l);
-    if (others.some((k) => overlaps(lb, tightBox(k)))) drop.add(l);
+    if (otherBoxes.some((kb) => overlaps(lb, kb))) drop.add(l);
   }
   return drop;
 }
@@ -404,4 +446,230 @@ export function tickLabelsUnderPointLabels(nodes: SceneNode[]): Set<SceneNode> {
     if (boxes.some((b) => overlaps(tb, b))) drop.add(t);
   }
   return drop;
+}
+
+/**
+ * A band's name is decoration: secondary text that labels a stripe of the
+ * background, and it sits where the stripe STARTS, wherever the data is. A
+ * stacked sample with a y band from 7 to 22 drew "Target zone" straight through
+ * the first category's value label.
+ *
+ * The data text wins and nothing moves. Moving the name would take it off its
+ * stripe (the stripe is what it names), so it is made SMALLER until it clears
+ * every other text, down to the label floor, and where it cannot it is left out
+ * - the same answer the CAGR caption and the tick numbers give. A name is also
+ * a casualty to another band's name: of two that meet, the one that settles
+ * later yields.
+ *
+ * Mutates the surviving names' font size in place (their box moves with it, like
+ * the layout's own fit) and returns the ones to drop.
+ */
+export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
+  const drop = new Set<SceneNode>();
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const bands = texts.filter((t) => /^band-label-/.test(t.name ?? ""));
+  if (!bands.length) return drop;
+  const obstacles = texts.filter((t) => !/^band-label-/.test(t.name ?? "")).map(tightBox);
+  for (const band of bands) {
+    const fs0 = band.fontSize;
+    const h0 = band.h;
+    const clear = () => {
+      const b = tightBox(band);
+      return !obstacles.some((o) => overlaps(b, o));
+    };
+    let fs = fs0;
+    while (!clear() && fs - 0.5 >= MIN_LABEL_FS) {
+      fs -= 0.5;
+      band.fontSize = fs;
+      band.h = h0 * (fs / fs0);
+    }
+    if (clear()) {
+      obstacles.push(tightBox(band));
+    } else {
+      band.fontSize = fs0;
+      band.h = h0;
+      drop.add(band);
+    }
+  }
+  return drop;
+}
+
+/** The gap a label shifted against another keeps from it, in points. */
+const AIR_GAP = 2;
+
+/**
+ * The grand total, stepped sideways off a label it still sits on.
+ *
+ * It is a FIXED anchor above, so the movable column totals nudge around it —
+ * but the last column's total is a movable label that cannot move: on a chart
+ * whose last column is also the tallest, that total sits in the row at the very
+ * top of the canvas, the grand total hangs in the same row at the right edge,
+ * and nudging the total up leaves the canvas (12 columns at 480x300: "98" under
+ * "675", 12.6 pt2 shared). The other way out is the grand total: it is one
+ * number for the whole chart and reads from anywhere along that row, where a
+ * column's total names the column beneath it.
+ *
+ * So, after the pass above has settled everything else, a grand total that is
+ * still covering text moves left to the nearest place that covers none, and
+ * stays where it is when there is none. A grand total on nothing is untouched.
+ */
+export function clearGrandTotal(nodes: SceneNode[]): void {
+  const grand = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "grand-total");
+  if (!grand) return;
+  const others = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && n !== grand).map(tightBox);
+  const own = tightBox(grand);
+  const hit = others.filter((o) => overlaps(own, o));
+  if (!hit.length) return;
+  // Flush against the left edge of each label in the way, and of each label past it.
+  const shifts = others.map((o) => own.x + own.w - (o.x - AIR_GAP)).filter((d) => d > 0 && own.x - d >= 0);
+  shifts.sort((a, b) => a - b);
+  const clear = shifts.find((d) => !others.some((o) => overlaps({ ...own, x: own.x - d }, o)));
+  if (clear !== undefined) grand.x -= clear;
+}
+
+/**
+ * A callout bubble, stepped sideways off the text it sits on.
+ *
+ * A bubble hovers 4.2 font sizes over its anchor, and the clamp that keeps it on
+ * the canvas (decor `calloutNodes`) pushes it DOWN into whatever else is up there
+ * when the anchor is the tallest mark: the column totals first (a 960x540 stack
+ * of [100, 40, 20] covered the first column's "100"), and, once those were
+ * cleared, a boxplot's median label, a treemap tile's name and a value line's
+ * label. Every one of those is a fixed label by now — the passes before this one
+ * have settled — and the bubble is the only thing left that can give way.
+ *
+ * The bubble has room on either side: it is a comment ABOUT its anchor and its
+ * tail still points there from a little way along. So the whole bubble (box, text
+ * and the tail's start) moves to the spot that overlaps least, text and data marks
+ * together, and stays on the canvas. It moves only where that spot is better on
+ * the TEXT and no worse on the marks: a spot that clears a label by covering the
+ * neighbouring column trades one defect for another (a 405x301 stack went from 0
+ * to 121 pt2 over bars that way), so then the bubble stays where it is. A bubble
+ * covering no label is not touched.
+ */
+export function clearCallouts(nodes: SceneNode[], canvasW: number): void {
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const marks = nodes.filter(isDataMark).map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h }));
+  for (const text of texts) {
+    const at = /^callout-text-(\d+)$/.exec(text.name ?? "");
+    if (!at) continue;
+    // `i`, as in decor.ts where these names are built: the name grammar classifies
+    // the hole by that spelling.
+    const i = at[1];
+    const box = nodes.find((n) => n.kind === "rect" && n.name === `callout-box-${i}`);
+    const tail = nodes.find((n) => n.kind === "line" && n.name === `callout-tail-${i}`);
+    const mine = tightBox(text);
+    const others = texts.filter((t) => t !== text).map(tightBox);
+    const rowMarks = marks.filter((m) => m.y < mine.y + mine.h && m.y + m.h > mine.y);
+    const text0 = overlapArea(mine, others);
+    if (text0 <= 1) continue;
+    const mark0 = overlapArea(mine, rowMarks);
+    const at0 = mine.x;
+    const edges = [...others, ...rowMarks].flatMap((o) => [o.x - AIR_GAP - mine.w - at0, o.x + o.w + AIR_GAP - at0]);
+    const scored = edges
+      // The BOX (text node) is wider than the ink; it is the box that stays on the canvas.
+      .filter((d) => text.x + d >= 0 && text.x + d + text.w <= canvasW)
+      .map((d) => {
+        const moved = { ...mine, x: at0 + d };
+        return { d, text: overlapArea(moved, others), mark: overlapArea(moved, rowMarks) };
+      })
+      .filter((s) => s.text < text0 && s.mark <= mark0 + 0.5);
+    if (!scored.length) continue;
+    const least = minOf(scored.map((s) => s.text + s.mark));
+    const best = scored
+      .filter((s) => s.text + s.mark <= least + 0.5)
+      .sort((a, b) => Math.abs(a.d) - Math.abs(b.d))[0].d;
+    text.x += best;
+    if (box?.kind === "rect") box.x += best;
+    if (tail?.kind === "line") tail.x1 += best;
+  }
+}
+
+/** A filled mark the data is drawn with — not a band, a bubble or a legend chip. */
+function isDataMark(n: SceneNode): n is Extract<SceneNode, { kind: "rect" }> {
+  return n.kind === "rect" && !/^(band|callout-box|legend|plot|bg|background)/.test(n.name ?? "") && n.w > 0 && n.h > 0;
+}
+
+/** The area `a` shares with `others`, summed. */
+function overlapArea(a: Box, others: Box[]): number {
+  let area = 0;
+  for (const o of others) {
+    const w = Math.min(a.x + a.w, o.x + o.w) - Math.max(a.x, o.x);
+    const h = Math.min(a.y + a.h, o.y + o.h) - Math.max(a.y, o.y);
+    if (w > 0 && h > 0) area += w * h;
+  }
+  return area;
+}
+
+/**
+ * HOW MANY SETTLED BOXES MAY TOUCH A LABEL'S SEARCH AREA BEFORE `climbIntoGap` STOPS LOOKING FOR A GAP.
+ *
+ * The search tries a spot beside every one of them and tests each spot against the same neighbourhood, so a
+ * label's work is the square of its neighbours and the pass over a crowd of them the cube: a 4096 x 16 line
+ * chart whose values were +-1e300 piled tens of thousands of labels on one spot and took 274 s, where the same
+ * chart with values that fit takes a second or two. A real chart puts a handful of labels in a neighbourhood;
+ * a label with more than this ON ITS SEARCH AREA has no gap to find, and the search says so, which is the answer
+ * it already gives when none is clear.
+ *
+ * What is counted is the boxes that INTERSECT the search area, each once. It used to be every box the spatial
+ * hash handed back, which is every resident of the cells the area touches (a box spanning several cells once per
+ * cell), and the cells are as wide as the widest box, usually the title: an ordinary 20 x 3 stacked chart tripped
+ * the bound and lost the gap beside its title. Over 28,500 charts the most that touched one area was 50.
+ */
+const MAX_GAP_NEIGHBOURS = 64;
+
+/**
+ * HOW MANY BOXES `climbIntoGap` MAY BE HANDED BY THE HASH, touching the area or not, before it gives up.
+ *
+ * The bound above is on what the label could search among; this one is on what the hash returns on the way,
+ * which is every resident of the cells the area touches, and a cell sized by one very wide box holds the whole
+ * chart. No chart reaches it: the most any one search was handed over those 28,500 charts (up to 80 categories
+ * x 10 series, 320 x 200 to 960 x 540) was 780.
+ */
+const MAX_GAP_VISITED = 4096;
+
+/**
+ * A free spot ABOVE a label's starting point that the fixed climb stepped over.
+ *
+ * The climb moves 0.55 em at a time, which is blind to a gap narrower than a
+ * step plus the label: a small-multiples panel with a shared scale puts its
+ * columns' totals at the top of the plot, and the panel's own title sits above
+ * them with a gap 13 pt tall. The mean line's label (11.9 pt) fits it exactly,
+ * but the steps land on the total, then across the title, then off the canvas,
+ * and the label was left on the total in every panel (46.5 pt2).
+ *
+ * So after the stepped climb has failed, try the places a label could stop
+ * against what is already settled — flush below each obstacle above it, flush
+ * above each one beside it — nearest first, within `reach` of where it started.
+ * Sets `node.y` and returns true when one is clear and on the canvas.
+ */
+function climbIntoGap(node: TextNode, startY: number, reach: number, settled: BoxHash<Box>): boolean {
+  node.y = startY;
+  const home = tightBox(node);
+  const lift = home.y - node.y;
+  const query = { x: home.x, y: Math.max(0, home.y - reach - home.h), w: home.w, h: reach + home.h * 2 };
+  const near: Box[] = [];
+  const seen = new Set<Box>();
+  let touching = 0;
+  let visited = 0;
+  const crowded = settled.nearby(query, (s) => {
+    if (++visited > MAX_GAP_VISITED) return true;
+    if (seen.has(s)) return false;
+    seen.add(s);
+    near.push(s);
+    if (overlaps(query, s)) touching++;
+    return touching > MAX_GAP_NEIGHBOURS;
+  });
+  // Past either bound the label has piled onto a spot with no gap worth searching for: the same answer as finding none.
+  if (crowded) return false;
+  const tops = [0, ...near.flatMap((o) => [o.y - home.h - AIR, o.y + o.h + AIR])]
+    .filter((t) => t >= 0 && t <= home.y && home.y - t <= reach)
+    .sort((a, b) => b - a);
+  for (const top of tops) {
+    const cand = { ...home, y: top };
+    if (settled.some(cand, (s) => overlaps(cand, s))) continue;
+    node.y = top - lift;
+    return true;
+  }
+  return false;
 }
