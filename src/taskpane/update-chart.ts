@@ -3,6 +3,7 @@ import { insertOutcomeSentence } from "../core/insert-cost";
 import { estimateOfficeShapes, type Scene } from "../core/scene";
 import type { ChartConfig } from "../core/types";
 import { buildDeckBase64 } from "../render/pptx-deck";
+import { updateLeftOf, type UpdateLeft } from "../render/render-types";
 import {
   canInsertSlidesFromBase64,
   insertSceneIntoSlide,
@@ -93,14 +94,10 @@ async function updateChartResilient(
   recovered?: boolean;
   /**
    * What the wreckage said stays of the OLD chart, when the picture fallback replaced a chart a failed redraw had
-   * destroyed: the picture lands on the slide and these shapes stay under it. See `UpdateWreckage.leftBehind`.
+   * destroyed: the picture lands on the slide and these stay under it. The wreckage's own fields of `UpdateLeft` (a count
+   * of the old chart's other shapes, that it could not be counted, that its delete was ignored or not confirmed), whole.
    */
-  leftBehind?: number;
-  leftBehindUnknown?: true;
-  /** The delete behind the failed redraw was not confirmed: the old chart may still be on the slide, under the picture. */
-  oldUnconfirmed?: true;
-  /** How many shapes of the old chart the host's ignored delete left on the slide, under the picture that replaced it. */
-  oldNotRemoved?: number;
+  stayed?: Partial<UpdateLeft>;
   /** What the sweep of the failed redraw could not clear: its own sentences, kept because `stall` is not thrown here. */
   remains?: string[];
   /** The host could not say whether the chart is still on the slide: it was left as it is, and `next` is null. */
@@ -197,11 +194,8 @@ async function updateChartResilient(
       next,
       picture: true,
       recovered: !!wreckage,
-      ...(wreckage?.leftBehind ? { leftBehind: wreckage.leftBehind } : {}),
-      ...(wreckage?.leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
-      ...(wreckage?.oldUnconfirmed ? { oldUnconfirmed: true as const } : {}),
       // The picture lands and the failure that led to it is discarded, so what it left on the slide has to ride out here.
-      ...(wreckage?.oldNotRemoved ? { oldNotRemoved: wreckage.oldNotRemoved } : {}),
+      ...(wreckage ? { stayed: updateLeftOf(wreckage) } : {}),
       ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}),
     };
   } catch (err) {
@@ -247,10 +241,7 @@ export async function updateChartOnSlide(
     stopped,
     picture,
     recovered,
-    leftBehind,
-    leftBehindUnknown,
-    oldUnconfirmed,
-    oldNotRemoved,
+    stayed: stayedOver,
     remains,
     unconfirmed,
   } = await updateChartResilient(scene, began, {
@@ -278,12 +269,7 @@ export async function updateChartOnSlide(
     return;
   }
   // The old chart's shapes the failed in-place redraw left under the picture that replaced it: said with every outcome.
-  const stayed = {
-    ...(leftBehind ? { leftBehind } : {}),
-    ...(leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
-    ...(oldUnconfirmed ? { oldUnconfirmed: true as const } : {}),
-    ...(oldNotRemoved ? { oldNotRemoved } : {}),
-  };
+  const stayed = stayedOver ?? {};
   // What the failed redraw's sweep could not clear goes with it (`updateChartResilient` kept it off the discarded error).
   const swept = remains ?? [];
   if (stopped || duplicated) {
@@ -375,8 +361,8 @@ export async function updateChartOnSlide(
       ...swept,
       // Not when the old chart stayed: the slide then holds the old chart AND the new one, and "from scratch" says it does not.
       recovered &&
-        !oldNotRemoved &&
-        !oldUnconfirmed &&
+        !stayed.oldNotRemoved &&
+        !stayed.oldUnconfirmed &&
         t("PowerPoint would not redraw that chart in place, so it was redrawn from scratch."),
       picture && !png && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);

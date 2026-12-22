@@ -18,6 +18,7 @@ import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
 import { $ } from "./dom";
 import { sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
+import { updateLeftOf, type UpdateLeft } from "../render/render-types";
 import { t } from "./i18n";
 import { adoptKeptSize, dropTarget, paneStillHolds, sameChart } from "./edit-target";
 import { state } from "./pane-state";
@@ -201,7 +202,8 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     const w = wreckageOf(err);
     if (w) {
       await sweepWreckage(err, w);
-      sayChartRemoved(err, w);
+      // A picture is one shape: no other shapes of the old chart stay (see `exploded`).
+      sayChartRemoved(err, { ...w, leftBehind: undefined, leftBehindUnknown: undefined });
       dropTarget(found.target);
     }
     throw err;
@@ -291,35 +293,29 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   );
 }
 
+/** What an Explode that drew says of what the redraw left, from the whole target (see `exploded`). */
+export function explodeSentences(next: Partial<UpdateLeft>): string[] {
+  const { leftBehind: _noOtherShapes, leftBehindUnknown: _noneToCount, ...left } = updateLeftOf(next);
+  return shapesLeftSentences(left);
+}
+
 /**
- * The note that ends an Explode that drew: its text, and what the redraw could not do for the new chart:
- * `partsUnlisted` (the new chart's list of parts was not saved, so its next Update leaves these shapes behind),
- * `oldNotRemoved` (the host ignored the delete of the picture), `looseShapes` (the new chart's group holds only the
- * shapes PowerPoint named; the rest sit beside it) and `leftKept` (old shapes the redraw found still there and did not
- * take). The `leftBehind` estimate (the old chart's other shapes) is not: it counts the OLD chart's scene, and what Explode
- * replaces is a picture, one shape, so there is nothing of it left to count. (Where the host would not say whether the
- * anchor is a picture, Explode does not run at all: `refusedAsNative`.)
+ * The note that ends an Explode that drew: its text, and what the redraw could not do, said from the WHOLE target it handed back
+ * (`updateLeftOf`, so a field added to `UpdateLeft` is said here too, and a hand-picked list cannot leave one out):
+ * `partsUnlisted` / `partsUnlistedUnknown` (the new chart's list of parts was not saved or not confirmed, so its next Update
+ * may leave these shapes behind), `oldNotRemoved` (the host ignored the delete of the picture), `oldUnconfirmed` (the listing
+ * behind that delete could not say whether it went: the picture may still be on the slide under the new shapes),
+ * `looseShapes` (the new chart's group holds only the shapes PowerPoint named; the rest sit beside it) and `leftKept`
+ * (old shapes the redraw found still there and did not take).
+ *
+ * TWO FIELDS ARE LEFT OUT, because they would be untrue after an Explode: `leftBehind` and `leftBehindUnknown` count the OLD
+ * chart's OTHER shapes (an ungrouped chart with no list of parts lost only its anchor), and what Explode replaces is a picture,
+ * one shape, so there is none to count or to fail to count. (Where the host would not say whether the anchor is a picture,
+ * Explode does not run at all: `refusedAsNative`.) Whether the picture itself went is `oldNotRemoved` / `oldUnconfirmed`.
  */
-function exploded(
-  text: string,
-  next: {
-    partsUnlisted?: true;
-    partsUnlistedUnknown?: true;
-    oldNotRemoved?: number;
-    looseShapes?: number;
-    leftKept?: number;
-  },
-  status: "ok" | "err" = "ok",
-): void {
-  const { partsUnlisted, partsUnlistedUnknown, oldNotRemoved, looseShapes, leftKept } = next;
-  const left = shapesLeftSentences({
-    ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
-    ...(partsUnlistedUnknown ? { partsUnlistedUnknown: true as const } : {}),
-    ...(oldNotRemoved ? { oldNotRemoved } : {}),
-    ...(looseShapes ? { looseShapes } : {}),
-    ...(leftKept ? { leftKept } : {}),
-  });
-  note(left.length ? [t(text), ...left].join(" ") : text, left.length ? "err" : status);
+function exploded(text: string, next: Partial<UpdateLeft>, status: "ok" | "err" = "ok"): void {
+  const said = explodeSentences(next);
+  note(said.length ? [t(text), ...said].join(" ") : text, said.length ? "err" : status);
 }
 
 /**

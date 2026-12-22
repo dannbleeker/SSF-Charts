@@ -12,6 +12,7 @@ import { trace, traceAbout, tracing } from "../core/trace";
 import { hostAnswered, isLive, loadedValue, queueNullCheck } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { sceneFingerprint } from "../core/scene-diff";
+import { hasUpdateAnswer, withoutUpdateAnswer } from "./render-types";
 import type { EditTarget, InsertOptions, SlideThunk, UpdatedTargets } from "./render-types";
 import {
   drawKey,
@@ -441,31 +442,11 @@ export function targetWithNoTagResult(old: EditTarget, o: { drew: boolean; wreck
 }
 
 /** Whether a target still carries an answer a previous call left on it, which is never a question. */
-const hasAnAnswer = (t: EditTarget): boolean =>
-  !!(
-    t.size ||
-    t.leftBehind ||
-    t.leftKept ||
-    t.leftBehindUnknown ||
-    t.oldUnconfirmed ||
-    t.partsUnlisted ||
-    t.partsUnlistedUnknown ||
-    t.oldNotRemoved
-  );
+const hasAnAnswer = (t: EditTarget): boolean => !!t.size || hasUpdateAnswer(t);
 
 /** The target without the answer a previous update left on it. See `updateChartsInSlides`. */
 function withoutSize(target: EditTarget): EditTarget {
-  const {
-    size: _size,
-    leftBehind: _left,
-    leftKept: _leftKept,
-    leftBehindUnknown: _unknown,
-    oldUnconfirmed: _unconfirmed,
-    partsUnlisted: _unlisted,
-    partsUnlistedUnknown: _unlistedUnknown,
-    oldNotRemoved: _kept,
-    ...rest
-  } = target;
+  const { size: _size, ...rest } = withoutUpdateAnswer(target);
   return rest;
 }
 

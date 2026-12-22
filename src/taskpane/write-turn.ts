@@ -1,5 +1,5 @@
 import { wreckageOf } from "../render/powerpoint";
-import { chartGoneSentence, remainsOf, shapesLeftSentences } from "./failed-draw";
+import { chartGoneSentences, remainsOf } from "./failed-draw";
 import { t } from "./i18n";
 
 /**
@@ -98,11 +98,7 @@ export function stopNote(err?: unknown): string {
   // An ungrouped chart with no list of parts lost only its anchor, and a grouped one's loose shapes were never in the
   // group: the rest of the old chart is still on the slide, and "removed" alone would say otherwise.
   return [
-    chartGoneSentence(w, true),
-    ...shapesLeftSentences({
-      ...(w.leftBehind ? { leftBehind: w.leftBehind } : {}),
-      ...(w.leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
-    }),
+    ...chartGoneSentences(w, true),
     // What the sweep of the half-drawn chart could not clear or name: the Stop path prints this note, not the error's
     // message the sweep wrote it into.
     ...remainsOf(err),

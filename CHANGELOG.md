@@ -25,6 +25,9 @@ before it was touched and carries a test that fails without it;
   delete was short or never answered, the note said "The chart was removed and not redrawn. Undo restores it" (and Same Scale counted the
   chart as "now empty"). It now says PowerPoint did not confirm the old chart was removed, so it may still be on the slide, and that Undo
   restores it if it was. A delete the host took, and one it ignored, say what they always said.
+- **Explode no longer reports a clean success over a picture whose delete could not be verified.** Its note was built from a hand-picked
+  list of five of the fields an update answers with and left out "PowerPoint did not confirm the old chart was removed". Every layer now
+  takes the whole answer from one shared type, so a field added later cannot be dropped by one of them.
 - A slide that is missing from a short list of the deck's slides is no longer reported as deleted.
 - Two parsers of the generated deck's XML take time in proportion to the input on malformed files (100 KB of unterminated tags took 5 s).
 - **Update, Explode and Same Scale no longer put a chart's settings on a group they find only by its name.** When PowerPoint

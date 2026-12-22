@@ -1,4 +1,5 @@
 import { deleteShapesById, isStopped, type UpdateWreckage } from "../render/powerpoint";
+import { updateLeftOf, type UpdateLeft } from "../render/render-types";
 import { t } from "./i18n";
 
 /**
@@ -89,19 +90,7 @@ export async function sweepAllWreckage(wreckage: UpdateWreckage[]): Promise<stri
  * with no saved list of parts loses only its anchor, and Update never deletes a shape nobody listed, so the rest of
  * the old chart stays beside the new one.
  */
-export function shapesLeftSentences(
-  next: {
-    leftBehind?: number;
-    leftKept?: number;
-    leftBehindUnknown?: true;
-    oldUnconfirmed?: true;
-    partsUnlisted?: true;
-    partsUnlistedUnknown?: true;
-    oldNotRemoved?: number;
-    looseShapes?: number;
-  },
-  ofSeveralCharts = false,
-): string[] {
+export function shapesLeftSentences(next: Partial<UpdateLeft>, ofSeveralCharts = false): string[] {
   const said: string[] = [];
   // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted.
   if (next.oldNotRemoved)
@@ -167,19 +156,17 @@ export function shapesLeftSentences(
   return said;
 }
 
+/** The fields of every target in `xs` added up: a count is summed, a flag is true when any has it. */
+function totalLeft(xs: Partial<UpdateLeft>[]): Partial<UpdateLeft> {
+  const out: Record<string, number | true> = {};
+  for (const x of xs)
+    for (const [k, v] of Object.entries(updateLeftOf(x)))
+      out[k] = typeof v === "number" ? ((out[k] as number | undefined) ?? 0) + v : true;
+  return out as Partial<UpdateLeft>;
+}
+
 /** `shapesLeftSentences` for the targets of a deck-wide run, counted together. */
-export function shapesLeftIn(
-  targets: {
-    leftBehind?: number;
-    leftKept?: number;
-    leftBehindUnknown?: true;
-    oldUnconfirmed?: true;
-    partsUnlisted?: true;
-    partsUnlistedUnknown?: true;
-    oldNotRemoved?: number;
-    looseShapes?: number;
-  }[],
-): string {
+export function shapesLeftIn(targets: Partial<UpdateLeft>[]): string {
   // A chart that carries both a count and "could not be counted" says it once (see `shapesLeftSentences`), apart from the rest.
   const counted = (x: (typeof targets)[number]) => (x.leftBehind ?? 0) + (x.leftKept ?? 0) > 0;
   const onOneChart = targets.filter((x) => x.leftBehindUnknown && !x.oldUnconfirmed && counted(x));
@@ -189,24 +176,8 @@ export function shapesLeftIn(
   targets = targets.map((x) =>
     onOneChart.includes(x) ? { ...x, leftBehind: undefined, leftKept: undefined, leftBehindUnknown: undefined } : x,
   );
-  const looseShapes = targets.reduce((n, x) => n + (x.looseShapes ?? 0), 0);
-  const leftBehind = targets.reduce((n, x) => n + (x.leftBehind ?? 0), 0);
-  const leftKept = targets.reduce((n, x) => n + (x.leftKept ?? 0), 0);
-  const oldNotRemoved = targets.reduce((n, x) => n + (x.oldNotRemoved ?? 0), 0);
-  const partsUnlisted = targets.some((x) => x.partsUnlisted);
-  const rest = shapesLeftSentences(
-    {
-      ...(leftBehind ? { leftBehind } : {}),
-      ...(leftKept ? { leftKept } : {}),
-      ...(targets.some((x) => x.leftBehindUnknown) ? { leftBehindUnknown: true as const } : {}),
-      ...(targets.some((x) => x.oldUnconfirmed) ? { oldUnconfirmed: true as const } : {}),
-      ...(oldNotRemoved ? { oldNotRemoved } : {}),
-      ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
-      ...(!partsUnlisted && targets.some((x) => x.partsUnlistedUnknown) ? { partsUnlistedUnknown: true as const } : {}),
-      ...(looseShapes ? { looseShapes } : {}),
-    },
-    true,
-  );
+  // Summed over the charts, field by field, over EVERY field of `UpdateLeft`: a count adds up, a flag is true if any chart has it.
+  const rest = shapesLeftSentences(totalLeft(targets), true);
   return [...merged, ...rest].join(" ");
 }
 
@@ -245,6 +216,16 @@ export function chartGoneSentence(w: UpdateWreckage | undefined, stopped: boolea
   return stopped
     ? t("Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it.")
     : t("The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.");
+}
+
+/**
+ * The sentences of a note about a redraw that failed after its delete: what happened to the OLD chart, then what of it stays.
+ * The wreckage is read whole (`updateLeftOf`), so a field added to `UpdateLeft` that it carries is said; the two the lead sentence
+ * already says (`oldNotRemoved`, `oldUnconfirmed`) are left out of the second half so no fact is said twice.
+ */
+export function chartGoneSentences(w: UpdateWreckage | undefined, stopped: boolean): string[] {
+  const { oldNotRemoved: _said, oldUnconfirmed: _alsoSaid, ...stays } = updateLeftOf(w);
+  return [chartGoneSentence(w, stopped), ...shapesLeftSentences(stays)];
 }
 
 /**
@@ -299,10 +280,5 @@ export function failedChartsSentences(failed: (UpdateWreckage | undefined)[]): s
  */
 export function sayChartRemoved(err: unknown, w?: UpdateWreckage): void {
   if (isStopped(err)) return;
-  addToError(err, chartGoneSentence(w, false));
-  for (const sentence of shapesLeftSentences({
-    ...(w?.leftBehind ? { leftBehind: w.leftBehind } : {}),
-    ...(w?.leftBehindUnknown ? { leftBehindUnknown: true as const } : {}),
-  }))
-    addToError(err, sentence);
+  for (const sentence of chartGoneSentences(w, false)) addToError(err, sentence);
 }

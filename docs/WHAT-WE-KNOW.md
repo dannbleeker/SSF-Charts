@@ -815,6 +815,19 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   answer) and answers undefined when the list is shorter than the count or the count is unanswered (`test/slide-list-short-is-not-gone.test.ts`).
 - **`topLevelElements` and `parseSlideSizeEmu` are linear.** They rescanned to the end of the text from every failed `<`; they now remember
   what a scan from a position finds (`test/ooxml-scan-is-linear.test.ts`, which compares their output with the regexes they replaced).
+- **What an update left is one type, carried whole.** `UpdateLeft` (`render-types.ts`) declares the nine fields once (`partsUnlisted`,
+  `partsUnlistedUnknown`, `looseShapes`, `looseUngrouped`, `leftBehind`, `leftKept`, `leftBehindUnknown`, `oldUnconfirmed`, `oldNotRemoved`);
+  `EditTarget` extends it, `UPDATE_LEFT_KEYS` lists them and the compiler holds the list to the interface, and every layer that
+  reports them takes the whole target (`updateLeftOf`) instead of naming fields: the answers a stripped target drops
+  (`hasUpdateAnswer`, `withoutUpdateAnswer`; `looseShapes` and `looseUngrouped` stay, the next update reads them), the deck-wide
+  totals (`shapesLeftIn`, summed over every field), the Stop note and the thrown error (`chartGoneSentences`), the picture rung of the
+  Update ladder (`stayed`), and Explode. Explode's note named five of the eight fields (not `oldUnconfirmed`, not `leftBehindUnknown`,
+  not `leftBehind`) and so printed "Exploded to native shapes" in green over a picture whose delete nobody had verified
+  (`test/explode-unverified-delete-is-not-a-clean-success.test.ts`). Two fields are NOT said after an Explode, and the reason is the
+  point: `leftBehind` and `leftBehindUnknown` count the old chart's OTHER shapes, and what Explode replaces is a picture, one shape.
+  `test/update-left-is-carried-whole.test.ts` runs every field through every layer and fails when one is added and not carried.
+  Left as it was: Insert's note (`insertOutcome`) and the batch clause say the first of the fields Insert can set, by priority, one
+  cause per note; a chart with `partsUnlisted` and `looseShapes` says the first.
 
 ## Open
 

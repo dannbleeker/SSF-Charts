@@ -73,60 +73,15 @@ export interface InsertOptions {
   pictureBase64?: string;
 }
 
-export interface EditTarget {
-  slideId: string;
-  shapeId: string;
-  left: number;
-  top: number;
-  /**
-   * The rest of the chart's shapes when it is UNGROUPED — read back from the
-   * parts tag, so an in-place update deletes the whole chart. See
-   * CHART_PARTS_TAG.
-   */
-  partIds?: string[];
-  /**
-   * The DRAW NONCE the chart's anchor held when this target was read or written (`CHART_DRAW_TAG`): new for every
-   * anchor, so it tells a shape that still IS this chart's anchor from another real chart that took the id after
-   * the anchor was deleted (a paste, a Ctrl+D copy). `ownAnchors` requires the shape's own to equal it. Absent on
-   * a chart whose nonce was never written or read (an older build's chart, a scan that refused an over-long value): the
-   * proof is then the config tag's presence AND the shape holding no draw tag (key only). Every chart this build draws
-   * or repairs holds a draw tag, so a nonce-less target never passes for another chart that took its id. A shape with no
-   * nonce under a target that has one is not that anchor. A repair by the settle pass writes the nonce with the config
-   * and hands it back in the target, so a chart whose tag write was refused and then settled is not nonce-less.
-   */
-  nonce?: string;
-  /**
-   * The frame origin the chart was drawn at, from CHART_ORIGIN_TAG. Present on
-   * charts inserted since that tag existed; an in-place update re-renders here
-   * so it lands where it already is instead of walking across the slide.
-   */
-  origin?: { left: number; top: number; anchorLeft: number; anchorTop: number };
-  /**
-   * Why this target cannot be used to edit the chart again — absent when it can.
-   *
-   * The chart is ON THE SLIDE in both cases. What is missing is the ability to
-   * come back to it, and it used to go missing silently, in green:
-   *
-   * - `"no-config"` — the shapes landed but `POWERCHART_CONFIG` did not.
-   *   `groupAndTagAll` has always answered this honestly (`tagged`), and the
-   *   answer had nowhere to go: `EditTarget` carried no such field, so the demo
-   *   path (which has a repair pass) consumed it and the everyday insert and
-   *   in-place update (which have none) did not. The user gets "Done." in
-   *   green, clicking the chart says "the selection is not an SSF chart", and
-   *   reopening the deck loses the config permanently. A real host produced
-   *   this four times in one run.
-   * - `"unknown-shape"` — the chart was redrawn and the host would not say
-   *   where. **`shapeId` names the shape this same call already deleted**, so
-   *   it must not be kept: the next update would resolve a dead id, or worse,
-   *   resolve a group member and draw a second chart over the rest. There is no
-   *   correct id to return here — the new one was never read back — so the
-   *   honest move is to say the target is spent.
-   *
-   * Kept as a reason rather than a boolean because the two need different
-   * sentences: one says "your chart is fine but not editable", the other says
-   * "the pane has lost track of it".
-   */
-  lost?: "no-config" | "unknown-shape";
+/**
+ * WHAT AN UPDATE (OR AN INSERT) LEFT ON THE SLIDE, as fields of the target it hands back. ONE declaration, so that every layer
+ * that carries the answer (the target, the pane's notes, a deck-wide run's totals, Explode's note, what a stripped target drops)
+ * names the same fields: `UPDATE_LEFT_KEYS` lists them and the compiler holds that list to this interface, so a field added
+ * here and not there fails to build, and `test/update-left-is-carried-whole.test.ts` fails when a layer does not carry one.
+ * Each is an ANSWER (output only, like `EditTarget.size`: a target handed back in has it stripped) except `looseShapes` and
+ * `looseUngrouped`, which the target KEEPS because the next update reads them (`unlistedLoose`).
+ */
+export interface UpdateLeft {
   /**
    * An UNGROUPED chart whose list of parts could not be saved, though its config was: the chart is
    * on the slide and the pane can edit it, but an Update will delete only its anchor and leave the
@@ -186,6 +141,98 @@ export interface EditTarget {
    * OUTPUT ONLY, like `size`.
    */
   oldNotRemoved?: number;
+}
+
+/**
+ * Every field of `UpdateLeft`, as a record the compiler holds to the interface: a field missing here (or extra) is a type error.
+ * "answer": what the update said, which a target handed back in must not echo. "kept": stays on the target for the next update.
+ */
+export const UPDATE_LEFT_KEYS: Record<keyof UpdateLeft, "answer" | "kept"> = {
+  partsUnlisted: "answer",
+  partsUnlistedUnknown: "answer",
+  looseShapes: "kept",
+  looseUngrouped: "kept",
+  leftBehind: "answer",
+  leftKept: "answer",
+  leftBehindUnknown: "answer",
+  oldUnconfirmed: "answer",
+  oldNotRemoved: "answer",
+};
+const leftKeys = Object.keys(UPDATE_LEFT_KEYS) as (keyof UpdateLeft)[];
+
+/** The fields of `UpdateLeft` that `x` carries (a falsy one is absent): what a layer hands on instead of picking fields by hand. */
+export function updateLeftOf(x: Partial<UpdateLeft> | undefined): Partial<UpdateLeft> {
+  const out: Record<string, unknown> = {};
+  for (const k of leftKeys) if (x?.[k]) out[k] = x[k];
+  return out as Partial<UpdateLeft>;
+}
+
+/** Whether `x` carries an answer a previous update left on it, which is never a question. */
+export function hasUpdateAnswer(x: Partial<UpdateLeft>): boolean {
+  return leftKeys.some((k) => UPDATE_LEFT_KEYS[k] === "answer" && !!x[k]);
+}
+
+/** `x` without the answers of a previous update (what it kept for the next one stays). */
+export function withoutUpdateAnswer<T extends Partial<UpdateLeft>>(x: T): T {
+  const rest: Record<string, unknown> = { ...x };
+  for (const k of leftKeys) if (UPDATE_LEFT_KEYS[k] === "answer") delete rest[k];
+  return rest as T;
+}
+
+export interface EditTarget extends UpdateLeft {
+  slideId: string;
+  shapeId: string;
+  left: number;
+  top: number;
+  /**
+   * The rest of the chart's shapes when it is UNGROUPED — read back from the
+   * parts tag, so an in-place update deletes the whole chart. See
+   * CHART_PARTS_TAG.
+   */
+  partIds?: string[];
+  /**
+   * The DRAW NONCE the chart's anchor held when this target was read or written (`CHART_DRAW_TAG`): new for every
+   * anchor, so it tells a shape that still IS this chart's anchor from another real chart that took the id after
+   * the anchor was deleted (a paste, a Ctrl+D copy). `ownAnchors` requires the shape's own to equal it. Absent on
+   * a chart whose nonce was never written or read (an older build's chart, a scan that refused an over-long value): the
+   * proof is then the config tag's presence AND the shape holding no draw tag (key only). Every chart this build draws
+   * or repairs holds a draw tag, so a nonce-less target never passes for another chart that took its id. A shape with no
+   * nonce under a target that has one is not that anchor. A repair by the settle pass writes the nonce with the config
+   * and hands it back in the target, so a chart whose tag write was refused and then settled is not nonce-less.
+   */
+  nonce?: string;
+  /**
+   * The frame origin the chart was drawn at, from CHART_ORIGIN_TAG. Present on
+   * charts inserted since that tag existed; an in-place update re-renders here
+   * so it lands where it already is instead of walking across the slide.
+   */
+  origin?: { left: number; top: number; anchorLeft: number; anchorTop: number };
+  /**
+   * Why this target cannot be used to edit the chart again — absent when it can.
+   *
+   * The chart is ON THE SLIDE in both cases. What is missing is the ability to
+   * come back to it, and it used to go missing silently, in green:
+   *
+   * - `"no-config"` — the shapes landed but `POWERCHART_CONFIG` did not.
+   *   `groupAndTagAll` has always answered this honestly (`tagged`), and the
+   *   answer had nowhere to go: `EditTarget` carried no such field, so the demo
+   *   path (which has a repair pass) consumed it and the everyday insert and
+   *   in-place update (which have none) did not. The user gets "Done." in
+   *   green, clicking the chart says "the selection is not an SSF chart", and
+   *   reopening the deck loses the config permanently. A real host produced
+   *   this four times in one run.
+   * - `"unknown-shape"` — the chart was redrawn and the host would not say
+   *   where. **`shapeId` names the shape this same call already deleted**, so
+   *   it must not be kept: the next update would resolve a dead id, or worse,
+   *   resolve a group member and draw a second chart over the rest. There is no
+   *   correct id to return here — the new one was never read back — so the
+   *   honest move is to say the target is spent.
+   *
+   * Kept as a reason rather than a boolean because the two need different
+   * sentences: one says "your chart is fine but not editable", the other says
+   * "the pane has lost track of it".
+   */
+  lost?: "no-config" | "unknown-shape";
   /**
    * The size the chart was redrawn at when that is NOT the size the caller's
    * scene was built at — absent on every other update.
