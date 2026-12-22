@@ -120,12 +120,75 @@ function endsOf(job: LeaderJob, from: Pt): Pt[] {
   return ends.sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y));
 }
 
-/** How many things a leader would run through or cross: label ink, other leaders. */
-function trouble(line: LineNode, boxes: InkBox[], others: LineNode[], wedges: WedgeNode[]): number {
-  const a = { x: line.x1, y: line.y1 };
-  const b = { x: line.x2, y: line.y2 };
-  const into = firstEntry(a, b, wedges) === null ? 0 : 1;
-  return boxes.filter((box) => hitsBox(a, b, box, CLEAR)).length + others.filter((o) => crosses(line, o)).length + into;
+/** One way to draw a job's leader, clear of every foreign wedge and of the leaders already drawn, and the labels whose ink it runs through. */
+interface LeaderOption {
+  legs: LineNode[];
+  through: TextNode[];
+}
+
+/** What a set of jobs is routed among, worked out once: only which labels and leaders are still there changes between tries. */
+export interface LeaderField {
+  options: Map<LeaderJob, LeaderOption[]>;
+  /** Search steps left for all the tries together, so a crowded ring costs a bounded time. */
+  steps: { left: number };
+}
+
+/** The search steps one try may take, and all the tries over one ring. */
+const STEPS_PER_TRY = 20_000;
+const STEPS_PER_RING = 200_000;
+
+/**
+ * Every way each job's leader may be drawn. `fixed` are the leaders already drawn. Asking a segment whether it enters a
+ * wedge samples it every half point against every wedge, and that answer does not change while labels are being
+ * dropped: asked again on each try it cost a 110-slice pie 10 seconds.
+ */
+export function leaderField(
+  jobs: LeaderJob[],
+  labels: TextNode[],
+  fixed: LineNode[],
+  cfg: ChartConfig,
+  style: ChartStyle,
+  wedges: WedgeNode[],
+): LeaderField {
+  const boxes = labels.map((node) => ({ node, box: inkBoxOf(node) }));
+  const seg = (p: Pt, q: Pt, name: string): LineNode => ({
+    kind: "line",
+    x1: p.x,
+    y1: p.y,
+    x2: q.x,
+    y2: q.y,
+    stroke: style.mutedText,
+    strokeWidth: 0.75,
+    name,
+  });
+  const from = (l: LineNode): Pt => ({ x: l.x1, y: l.y1 });
+  const to = (l: LineNode): Pt => ({ x: l.x2, y: l.y2 });
+  const options = new Map<LeaderJob, LeaderOption[]>();
+  for (const job of jobs) {
+    const foreign = wedges.filter((w) => w.name !== job.name.replace(/^leader-/, "slice-"));
+    // A leader of a moved label is one straight line to the label where that stays clear, and otherwise two legs: radial out
+    // of its own wedge, as an unmoved one is, and then straight to the label. A single line from the rim to a label some way
+    // along the ring cuts across the rim in between and over the wedges beside its own.
+    const a = clampToFrame(job.from, cfg);
+    const m = clampToFrame(job.elbow, cfg);
+    const ways = endsOf(job, m).flatMap((e) => {
+      const b = clampToFrame(e, cfg);
+      return [[seg(a, b, job.name)], [seg(a, m, job.name), seg(m, b, job.name)]];
+    });
+    const clear = ways.filter((legs) =>
+      legs.every((l) => !fixed.some((o) => crosses(l, o)) && firstEntry(from(l), to(l), foreign) === null),
+    );
+    options.set(
+      job,
+      clear.map((legs) => ({
+        legs,
+        through: boxes
+          .filter(({ box }) => legs.some((l) => hitsBox(from(l), to(l), box, CLEAR)))
+          .map(({ node }) => node),
+      })),
+    );
+  }
+  return { options, steps: { left: STEPS_PER_RING } };
 }
 
 /**
@@ -139,57 +202,36 @@ function trouble(line: LineNode, boxes: InkBox[], others: LineNode[], wedges: We
  * A search over the three ends of each leader finds a set with nothing in the
  * way. `failed` are the jobs of the smallest shares that stand in the way where
  * there is none: their labels are left out by the caller, since a pointer that
- * crosses another is worse than no name. `fixed` are the leaders already drawn.
+ * crosses another is worse than no name. `labels` are the
+ * labels still there.
  */
 export function routeLeaders(
   jobs: LeaderJob[],
-  labels: TextNode[],
-  fixed: LineNode[],
-  cfg: ChartConfig,
-  style: ChartStyle,
-  wedges: WedgeNode[],
+  labels: ReadonlySet<TextNode>,
+  field: LeaderField,
 ): { lines: LineNode[]; failed: number[] } {
-  const boxes = labels.map(inkBoxOf);
-  const seg = (p: Pt, q: Pt, name: string): LineNode => ({
-    kind: "line",
-    x1: p.x,
-    y1: p.y,
-    x2: q.x,
-    y2: q.y,
-    stroke: style.mutedText,
-    strokeWidth: 0.75,
-    name,
-  });
-  // A leader of a moved label is one straight line to the label where that stays clear, and otherwise two legs: radial out
-  // of its own wedge, as an unmoved one is, and then straight to the label. A single line from the rim to a label some way
-  // along the ring cuts across the rim in between and over the wedges beside its own.
-  const options = jobs.map((job) => {
-    const a = clampToFrame(job.from, cfg);
-    const m = clampToFrame(job.elbow, cfg);
-    return endsOf(job, m).flatMap((e) => {
-      const b = clampToFrame(e, cfg);
-      return [[seg(a, b, job.name)], [seg(a, m, job.name), seg(m, b, job.name)]];
-    });
-  });
-  const foreignOf = jobs.map((job) => wedges.filter((w) => w.name !== job.name.replace(/^leader-/, "slice-")));
-  const clearOf = options.map((opts, k) =>
-    opts.filter((legs) => legs.every((l) => trouble(l, boxes, fixed, foreignOf[k]) === 0)),
+  const clearOf = jobs.map((job) =>
+    (field.options.get(job) ?? []).filter((o) => !o.through.some((t) => labels.has(t))).map((o) => o.legs),
   );
   const hits = (x: LineNode[], y: LineNode[]) => x.some((l) => y.some((o) => crosses(l, o)));
-  const pick: (LineNode[] | null)[] = jobs.map(() => null);
-  let budget = 20000;
+  const pick: LineNode[][] = [];
+  const allowed = Math.min(STEPS_PER_TRY, field.steps.left);
+  let used = 0;
   const dfs = (k: number): boolean => {
     if (k === jobs.length) return true;
     for (const legs of clearOf[k]) {
-      if (budget-- < 0) return false;
-      if (pick.slice(0, k).some((o) => hits(legs, o as LineNode[]))) continue;
-      pick[k] = legs;
+      if (used++ >= allowed) return false;
+      if (pick.some((o) => hits(legs, o))) continue;
+      pick.push(legs);
       if (dfs(k + 1)) return true;
+      pick.pop();
     }
-    pick[k] = null;
     return false;
   };
-  if (dfs(0)) return { lines: (pick as LineNode[][]).flat(), failed: [] };
+  // A job with no clear way at all settles it: there is no set to search for.
+  const found = clearOf.every((ways) => ways.length > 0) && dfs(0);
+  field.steps.left -= used;
+  if (found) return { lines: pick.flat(), failed: [] };
   // No clear set: keep the jobs of the larger shares that can be drawn clear of each other, and report the rest.
   const kept: LineNode[][] = [];
   const failed: number[] = [];

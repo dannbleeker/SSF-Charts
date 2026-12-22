@@ -17,7 +17,7 @@ import {
 } from "./pie-labels";
 import { MAX_SHIFT_BOXES, placeOutsideLabels, type LabelPlan } from "./pie-spread";
 import { planInside, type InsidePlace, type InsidePlan, type InsideSlice } from "./pie-inside";
-import { routeLeaders, trimLeadersAtLabels, trimLeadersAtWedges, type LeaderJob } from "./pie-leaders";
+import { leaderField, routeLeaders, trimLeadersAtLabels, trimLeadersAtWedges, type LeaderJob } from "./pie-leaders";
 import { maxOf, pushAll } from "../agg";
 
 /** One drawn slice: its value and the category it is (or "other", the collapsed breakout). */
@@ -563,15 +563,16 @@ function routeMovedLeaders(ctx: SliceCtx, nodes: SceneNode[]): void {
   const wedges = nodes.filter((n): n is WedgeNode => n.kind === "wedge");
   const leadersNow = () => nodes.filter((n): n is LineNode => n.kind === "line" && /^leader-/.test(n.name ?? ""));
   const share = (j: LeaderJob) => ringLabels.find((r) => r.node === j.label)?.v ?? 0;
+  const field = leaderField(
+    ctx.leaderJobs,
+    ringLabels.map((r) => r.node),
+    leadersNow(),
+    cfg,
+    style,
+    wedges,
+  );
   const route = (js: LeaderJob[], without?: LeaderJob) =>
-    routeLeaders(
-      js,
-      ringLabels.map((r) => r.node).filter((n) => n !== without?.label),
-      leadersNow(),
-      cfg,
-      style,
-      wedges,
-    );
+    routeLeaders(js, new Set(ringLabels.map((r) => r.node).filter((n) => n !== without?.label)), field);
   const drop = (j: LeaderJob) => {
     const at = nodes.indexOf(j.label);
     if (at >= 0) nodes.splice(at, 1);
