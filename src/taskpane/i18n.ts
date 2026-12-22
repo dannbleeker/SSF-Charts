@@ -363,6 +363,12 @@ export const EN = {
   "{n} chart(s) were removed and not redrawn.": "{n} chart(s) were removed and not redrawn.",
   "{n} chart(s) were not redrawn, and some or all of each old chart may still be on the slide — check the slides.":
     "{n} chart(s) were not redrawn, and some or all of each old chart may still be on the slide — check the slides.",
+  "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.":
+    "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.",
+  "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.":
+    "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
+  "A blank slide the add-in used while drawing could not be removed; delete it by hand.":
+    "A blank slide the add-in used while drawing could not be removed; delete it by hand.",
   "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":
     "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.",
   "Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":

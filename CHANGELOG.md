@@ -15,6 +15,12 @@ before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **A blank slide the add-in could not remove is now said.** To redraw off-screen on a one-slide deck the add-in adds a temporary blank slide
+  and deletes it afterwards; when the delete could not be confirmed it only wrote a console line, so a blank slide stayed in the deck unsaid
+  (seen on the real PowerPoint for the web in the stall above). Every action's note (Update, Explode, Same Scale, auto-update, any other, on success
+  and on failure) now ends with "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand."
+  The position is said only when the deck's own listing showed the slide last. A leftover is not deleted on the next action: its id is not
+  reliable on that host, so it is left and said.
 - **A stall after the delete no longer reads as "removed".** On the real PowerPoint for the web (2026-12-22, twice in two tries) the delete of an
   Explode answered, the listing behind it was whole and did not name the picture, and the draw then got no answer for 45 s; PowerPoint crashed, the
   pane said "The chart was removed and not redrawn. Undo restores it", and the saved file still had the picture. A host that stops answering can

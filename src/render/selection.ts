@@ -10,7 +10,8 @@ import { canSelectShapes, canWatchSelection, supports } from "./host-support";
 import { loadChartFromSelection } from "./selection-read";
 import { step } from "./host-run";
 import { READBACK_TIMEOUT_MS, SELECTION_TIMEOUT_MS } from "./host-timing";
-import { addScratchSlide, deleteSlideById } from "./deck-slides";
+import { addScratchSlide, deleteSlideById, slideIds } from "./deck-slides";
+import { noteStrayScratchSlide } from "./scratch-leftover";
 
 /**
  * Put the view ON a slide, and say whether it worked.
@@ -494,7 +495,12 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
     if (moved.parkedOn === null) {
       // Every slide in the deck is one we are about to draw on. Make a blank
       // one at the end, look at that instead, and take it away again after.
-      scratchId = await addScratchSlide();
+      // A slide that landed, could not be used and could not be taken back out is left in the deck: said (`noteStrayScratchSlide`).
+      scratchId = await addScratchSlide(
+        undefined,
+        () => noteStrayScratchSlide(false),
+        () => noteStrayScratchSlide(false),
+      );
       if (!scratchId) {
         // The host swallowed the add: nothing landed, nothing to clean up, and
         // the live canvas is still the only surface available.
@@ -506,7 +512,7 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
         // with none this waited the 90s readback budget, on every update to a
         // chart on a one-slide deck whose host would not move the view
         // (office-js#7111).
-        await deleteSlideById(scratchId);
+        await removeScratchSlide(scratchId);
         scratchId = null;
         liveCanvas = true;
       } else {
@@ -521,7 +527,7 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
     // A host that will not tell us what is selected, or will not change it —
     // draw on the live canvas as before rather than refusing to draw at all.
     // Anything already added has to come back out on the way past.
-    if (scratchId) await deleteSlideById(scratchId);
+    if (scratchId) await removeScratchSlide(scratchId);
     liveCanvas = true;
   }
   if (liveCanvas) return fn(false);
@@ -587,14 +593,36 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
     // navigated away themselves. A blank slide the add-in left at the end of
     // their deck is litter whether or not anyone is looking at it.
     if (scratchId) {
-      const gone = await deleteSlideById(scratchId);
-      if (!gone) {
-        trace("host", "scratch slide could not be removed", { scratchId });
-        console.warn(
-          "SSF Charts: could not remove the blank slide used to redraw off-screen — " +
-            "it is the last slide in the deck and safe to delete by hand.",
-        );
-      }
+      await removeScratchSlide(scratchId);
     }
   }
+}
+
+/**
+ * Take the scratch slide `id` back out, and when that is not CONFIRMED say so (`noteStrayScratchSlide`): the pane tells the user
+ * in the note of the action, because a blank slide at the end of their deck is theirs to delete and they cannot know it is there.
+ * Whether it is the LAST slide is asked of the deck's own listing (a read on this failure path only, bounded); anything but a
+ * listing that answered and ends with this id is "not known", and the note then gives no position. Never deletes anything: the
+ * slide it names was added by this call, and a delete that did not take is not retried by another route here.
+ */
+async function removeScratchSlide(id: string): Promise<void> {
+  if (await deleteSlideById(id)) return;
+  let last = false;
+  try {
+    const ids = await withTimeout(
+      slideIds(),
+      SELECTION_TIMEOUT_MS,
+      "checking where the blank slide is",
+      undefined,
+      true,
+    );
+    last = !!ids && ids[ids.length - 1] === id;
+  } catch {
+    /* the position is simply not known */
+  }
+  trace("host", "scratch slide could not be removed", { scratchId: id, last });
+  console.warn(
+    "SSF Charts: could not remove the blank slide used to redraw off-screen — the user is told in the note.",
+  );
+  noteStrayScratchSlide(last);
 }

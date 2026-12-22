@@ -446,3 +446,14 @@ export function insertRestOf(x: Partial<UpdateLeft> | undefined): Partial<Update
   for (const k of INSERT_SAYS_ITSELF) delete rest[k];
   return rest as Partial<UpdateLeft>;
 }
+
+/** What the user is told when blank slides the add-in used while drawing could not be removed (`takeStrayScratchSlides`). */
+export function strayScratchSentence(stray: { count: number; last: boolean }): string {
+  if (stray.count > 1)
+    return t("{n} blank slides the add-in used while drawing could not be removed; delete them by hand.", {
+      n: stray.count,
+    });
+  return stray.last
+    ? t("A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.")
+    : t("A blank slide the add-in used while drawing could not be removed; delete it by hand.");
+}

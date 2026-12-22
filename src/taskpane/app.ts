@@ -36,7 +36,8 @@ import { createGuard, keepDisabled, phaseNote } from "./action-guard";
 import { applyTypeFilter, renderGallery, applyConfig } from "./apply-config";
 import { setAutoUpdatePush, wireAutoUpdateToggle } from "./auto-update";
 import { batchClauses, insertChartBatch } from "./batch-insert";
-import { insertRestOf, shapesLeftSentences } from "./failed-draw";
+import { insertRestOf, shapesLeftSentences, strayScratchSentence } from "./failed-draw";
+import { takeStrayScratchSlides } from "../render/scratch-leftover";
 import { wireBuildStamp } from "./build-stamp";
 import { boundedRaster, chartPicture, isWebHost, wirePicturePreference } from "./chart-picture";
 import { $, optionsHost } from "./dom";
@@ -56,7 +57,7 @@ import { wireDatasheet } from "./sheet-history";
 import { offerNativeInsteadOfPicture, offerOwnSlide } from "./slow-insert-offers";
 import { placeOnCurrentSlide, type Placed } from "./slide-placement";
 import { doSameScale, sameScaleNote } from "./same-scale";
-import { note, noteUntilEdit, onStopRequested } from "./status";
+import { appendToNote, note, noteUntilEdit, onStopRequested } from "./status";
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
 import { wireTemplates } from "./template-ui";
 import { updateChartOnSlide } from "./update-chart";
@@ -114,14 +115,20 @@ function wirePaneControls(): void {
 // a stop is the user's own doing and stays silent unless it took the chart with
 // it (see `stopNote`).
 setAutoUpdatePush(() =>
-  doInsert(false).catch((err: unknown) => {
-    if (isStopped(err)) {
-      if (wreckageOf(err)) note(stopNote(err), "err");
-      return;
-    }
-    trace("pane", "auto-update failed", { error: errorText(err) });
-    note("Auto-update failed: {error}", "err", { error: errorLine(err) });
-  }),
+  doInsert(false)
+    .catch((err: unknown) => {
+      if (isStopped(err)) {
+        if (wreckageOf(err)) note(stopNote(err), "err");
+        return;
+      }
+      trace("pane", "auto-update failed", { error: errorText(err) });
+      note("Auto-update failed: {error}", "err", { error: errorLine(err) });
+    })
+    .finally(() => {
+      // Not under a guard, so the blank slide an off-screen redraw could not remove is said here (see `takeStrayScratchSlides`).
+      const stray = takeStrayScratchSlides();
+      if (stray) appendToNote(strayScratchSentence(stray), "err");
+    }),
 );
 wirePaneControls();
 

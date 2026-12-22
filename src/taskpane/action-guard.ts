@@ -15,6 +15,8 @@ import {
   stopSaid,
 } from "./status";
 import { stopNote } from "./write-turn";
+import { takeStrayScratchSlides } from "../render/scratch-leftover";
+import { strayScratchSentence } from "./failed-draw";
 
 /**
  * `guard`: the wrapper every PowerPoint-touching button goes through. It posts
@@ -202,6 +204,10 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           note("Failed: {error}", "err", { error: errorLine(err) });
         }
       } finally {
+        // A blank slide the add-in used to look away while drawing and could not remove: said in the note of whatever action it was,
+        // beside its own result or error (which it neither hides nor replaces).
+        const stray = takeStrayScratchSlides();
+        if (stray) appendToNote(strayScratchSentence(stray), "err");
         actionsInFlight = Math.max(0, actionsInFlight - 1);
         /**
          * THE LAST ONE OUT TURNS OFF THE LIGHTS — not the one that turned them
