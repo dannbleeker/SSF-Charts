@@ -886,6 +886,11 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   round-084 lag was a count taken in a LATER sync than an `addGroup`. If it happened, it would read as an ignored delete (the host's own
   listing still names the shape), and one read cannot tell the two apart; we would say what we say now ("could not be removed — delete
   it by hand"), and the user would find nothing to delete. We do not guess the other way: a shape the host names is reported.
+  **MEASURED once on PowerPoint for the web (2026-12-22, `docs/evidence/same-sync-listing-after-delete-2026-12-22.json`):** in 8 of 8 deletes
+  (4 loose shapes, 4 groups) the listing and the count queued behind the delete agreed with each other, no longer held the shape, and
+  matched a fresh read afterwards; the same two reads queued before the delete still held it. A count queued behind an `addGroup` in the
+  same sync was stale 4 of 4 times, so a count is never to be trusted there. In 6 delete-and-add rounds no shape id was handed out twice. One
+  small deck in one session: it says nothing about a busy or a large one, or about ids after the deck is reopened.
 
 ## Open
 
