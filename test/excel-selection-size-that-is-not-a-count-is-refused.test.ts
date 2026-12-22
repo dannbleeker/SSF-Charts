@@ -15,6 +15,11 @@ const SPIN_LIMIT = 300;
 let ROWS: number = 0;
 let COLS: number = 0;
 let syncs = 0;
+let probes = 0;
+/** The scan can spin without ever syncing, which no sync limit stops: count the cells it asks for and fail it past any real need. */
+function probe() {
+  if (++probes > 20000) throw new Error("SPIN: the pane asked for more than 20000 cells of a selection");
+}
 
 class FakeRange {
   constructor(
@@ -28,6 +33,7 @@ class FakeRange {
   columnHidden = false;
   load() {}
   getCell(r: number, c: number) {
+    probe();
     return new FakeRange(this.r0 + r, this.c0 + c, 1, 1);
   }
   getBoundingRect(other: FakeRange) {
@@ -78,6 +84,7 @@ async function generate(rows: number, cols: number) {
   ROWS = rows;
   COLS = cols;
   syncs = 0;
+  probes = 0;
   (document.getElementById("output") as HTMLTextAreaElement).value = "";
   document.getElementById("note")!.textContent = "";
   document.getElementById("generate")!.click();
