@@ -33,6 +33,7 @@ import { queueGroupMembers, queuePartReads } from "./group-members";
 import { type Frame, frameOriginAt, withTrueAnchor } from "./frame-origin";
 import { groupAndTagAll, type Grouping } from "./group-tag";
 import { isStopRequested } from "./run-stop";
+import { unwinding } from "./view-settle";
 import type { SeenOnTheSlide } from "./shape-evidence";
 import { keepResizedSize, tryInPlaceUpdate } from "./in-place";
 import { drawnByEngine } from "./part-evidence";
@@ -528,7 +529,7 @@ function chartsToSettle(
  * recovery that follows it. The count it answers is what the slide still lists after the delete, not the deletes queued: a
  * host that ignores `delete()` throws nothing.
  */
-export async function deleteShapesById(
+export function deleteShapesById(
   slideId: string,
   ids: string[],
   /**
@@ -538,6 +539,11 @@ export async function deleteShapesById(
    */
   report?: { unconfirmed: number },
 ): Promise<number> {
+  // A sweep of wreckage: after a Stop it waits out the view settle and is then sent (`unwinding`), not abandoned.
+  return unwinding(() => sweepShapesById(slideId, ids, report));
+}
+
+async function sweepShapesById(slideId: string, ids: string[], report?: { unconfirmed: number }): Promise<number> {
   if (!ids.length) return 0;
   // BEFORE the attempt, not after it. These ids are wreckage from a redraw that
   // stalled, so they are no longer ids this host will vouch for whether or not

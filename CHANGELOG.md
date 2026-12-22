@@ -15,6 +15,10 @@ reproduced before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **A Stop pressed while a call waits for the view to settle no longer sends that call.** The wait that follows a view move used to end at once
+  on Stop and send the waiting call straight into the window it protects, and that call may be a draw the Stop was meant to prevent. It now
+  ends with the ordinary "Stopped." and the call is not sent. The calls that unwind a Stop (deleting the scratch slide, putting the view back,
+  sweeping a failed draw) finish the wait and then go, and the selection banner's read is neither failed nor left stale by a Stop.
 - **A wall clock stepped back no longer stretches the wait after a view move.** The pause before the next PowerPoint call (about a second) was
   measured with `Date.now`, so a clock set back by 5 s made the call wait 5 s. It now runs on `performance.now` and is capped at the settle.
 - **Singular grammar in the notes about old shapes left on the slide.** With one shape left the notes said "1 of its shapes are still on the slide"

@@ -28,6 +28,7 @@ import { groupAndTagAll } from "./group-tag";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
+import { unwinding } from "./view-settle";
 import { afterSettle, deleteShapesById } from "./update-chart";
 import { assertDrawable } from "./scene-limit";
 import { identifyDrawDebris, pictureLeftover, slideShapeIds } from "./draw-debris";
@@ -337,7 +338,8 @@ async function insertSceneIntoSlideInner(
       // the next Insert would land beside. Taken back unless the user stopped it (a Stop keeps
       // what was drawn, as the pane says) or the slide itself is gone (nothing left to sweep).
       if (!isStopped(err) && reading !== "gone") {
-        await sweepFailedDraw(err, loadedValue(() => slide.id) ?? opts.slideId, drawn, before);
+        // `unwinding`: a Stop pressed during the sweep's wait for the view must not abandon the sweep.
+        await unwinding(() => sweepFailedDraw(err, loadedValue(() => slide.id) ?? opts.slideId, drawn, before));
         // Silence is not a clean failure: the host may have lost, or may yet apply, what it acknowledged. Said last.
         if (isTimeout(err)) appendToError(err, HOST_STALLED_HELP);
       }

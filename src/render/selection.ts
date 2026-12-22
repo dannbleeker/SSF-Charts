@@ -9,7 +9,7 @@ import type { EditTarget } from "./render-types";
 import { canSelectShapes, canWatchSelection, supports } from "./host-support";
 import { loadChartFromSelection } from "./selection-read";
 import { step } from "./host-run";
-import { syncViewMove, waitCredit, withoutViewSettle } from "./view-settle";
+import { syncViewMove, unwinding, waitCredit, withoutViewSettle } from "./view-settle";
 import { READBACK_TIMEOUT_MS, SELECTION_TIMEOUT_MS } from "./host-timing";
 import { addScratchSlide, deleteSlideById, slideIds } from "./deck-slides";
 import { noteStrayScratchSlide } from "./scratch-leftover";
@@ -571,23 +571,26 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
       // the caller's own `finally` never runs either. The pane's busy counter
       // is decremented in one of those. Failing to restore the view is cheap;
       // never returning from the update that did it is not.
-      await boundedRun(
-        "putting the view back",
-        async (context) => {
-          const presentation = context.presentation as unknown as {
-            getSelectedSlides(): { items: { id: string }[]; load(p: string): void };
-            setSelectedSlides(ids: string[]): void;
-          };
-          const now = presentation.getSelectedSlides();
-          now.load("items/id");
-          await context.sync();
-          const ids = now.items.map((s) => s.id);
-          if (ids.length !== 1 || ids[0] !== parkedOn) return;
-          presentation.setSelectedSlides(restore);
-          await syncViewMove(context);
-        },
-        SELECTION_TIMEOUT_MS,
-        true, // quiet: a cosmetic restore, below; its late answer is recorded, not shown in red
+      // `unwinding`: after a Stop this is the call that must still go, once the view has settled.
+      await unwinding(() =>
+        boundedRun(
+          "putting the view back",
+          async (context) => {
+            const presentation = context.presentation as unknown as {
+              getSelectedSlides(): { items: { id: string }[]; load(p: string): void };
+              setSelectedSlides(ids: string[]): void;
+            };
+            const now = presentation.getSelectedSlides();
+            now.load("items/id");
+            await context.sync();
+            const ids = now.items.map((s) => s.id);
+            if (ids.length !== 1 || ids[0] !== parkedOn) return;
+            presentation.setSelectedSlides(restore);
+            await syncViewMove(context);
+          },
+          SELECTION_TIMEOUT_MS,
+          true, // quiet: a cosmetic restore, below; its late answer is recorded, not shown in red
+        ),
       ).catch(() => {
         // DELIBERATELY NOTHING, and the paragraph above is the reason: failing to
         // restore the view costs the user a scroll position, while not returning
@@ -624,7 +627,11 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
  * listing that answered and ends with this id is "not known", and the note then gives no position. Never deletes anything: the
  * slide it names was added by this call, and a delete that did not take is not retried by another route here.
  */
-async function removeScratchSlide(id: string): Promise<void> {
+function removeScratchSlide(id: string): Promise<void> {
+  return unwinding(() => removeScratchSlideNow(id));
+}
+
+async function removeScratchSlideNow(id: string): Promise<void> {
   if (await deleteSlideById(id)) return;
   let last = false;
   try {

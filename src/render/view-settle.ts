@@ -21,9 +21,13 @@
  *   counted from when it was issued plus `VIEW_MOVE_GRACE_MS`, the longest any move is given.
  * - THE WAIT DOES NOT EAT THE NEXT CALL'S DEADLINE. A wait is credited to the context that made it (`waitCredit`), and
  *   `withTimeout` and `bareSync` re-arm their timer by that credit: the deadline is the budget PLUS the wait.
- * - THE WAIT YIELDS TO STOP. A Stop pressed during it ends it at once and the call goes ahead. A Stop already standing does not
- *   skip the wait, because the calls that unwind a Stop (deleting a scratch slide, putting the view back) are exactly the ones
- *   that must not be sent into a view that has just moved.
+ * - A STOP ENDS THE WAIT AND THE CALL IS NOT SENT. The wait is where the call has not gone yet, so a Stop pressed during it (or
+ *   standing when it begins) throws the ordinary "Stopped." and the call is never made: sending it at once, as this used to, put
+ *   it into the very window the wait protects, and it may be a draw the Stop was pressed to prevent. ABORTING IS THE DEFAULT.
+ *   The calls that UNWIND a Stop (deleting the scratch slide, putting the view back, sweeping a failed draw) must instead finish
+ *   the wait and then be sent, because skipping them leaves the deck as the Stop found it; they say so with `unwinding`, and a
+ *   path that forgets to fails loudly, as a Stopped error in the cleanup, never as a call sent into the window. A pane read that
+ *   belongs to no action (the selection banner) is not the Stop's to abort either: `unrelatedToStop`.
  * - NO LOCK. The wait is a timer inside the one call; the pane's busy counter, the selection watcher and every other call are
  *   unaffected, and each of them computes its own remainder from the same two numbers.
  * - THE PANE'S SELECTION READ WAITS TOO, and for free: the event our own move raises is read through `ppRun`. A move still in
@@ -34,7 +38,7 @@
  * `withoutViewSettle` switches the wait off for a probe that is MEASURING a call made straight after a move; see there.
  */
 import { trace } from "../core/trace";
-import { onNextStop } from "./run-stop";
+import { onNextStop, throwIfStopped } from "./run-stop";
 import { VIEW_MOVE_GRACE_MS, VIEW_SETTLE_MS } from "./host-timing";
 
 /** A move whose sync has been sent and has not come back. */
@@ -102,20 +106,45 @@ export function waitCredit(context: object): number {
   return c.done + (c.since === null ? 0 : mono() - c.since);
 }
 
-/** Wait until the view has settled, or until a Stop. Every pass recomputes, so a move that lands during the wait is waited for. */
+/** Depth of `unwinding` scopes; a wait does not give way to a Stop while above zero. */
+let unwindDepth = 0;
+
+/**
+ * Run `fn` as the unwind of a Stop or of a failed action: a wait made inside it is waited out and the call then sent, whatever the
+ * Stop says. A scope on module state, like `withoutViewSettle`: one pane, one operation at a time, so nothing else is waiting
+ * during an unwind; a call that is would be waited out and sent too, which is the old behaviour and harmless.
+ */
+export async function unwinding<T>(fn: () => Promise<T>): Promise<T> {
+  unwindDepth += 1;
+  try {
+    return await fn();
+  } finally {
+    unwindDepth -= 1;
+  }
+}
+
+/** `unwinding` by another name, for a read the pane makes on its own account (the selection banner): not part of the action a Stop stops. */
+export const unrelatedToStop = unwinding;
+
+/**
+ * Wait until the view has settled. Every pass recomputes, so a move that lands during the wait is waited for. A Stop standing or
+ * pressed during it throws "Stopped." and the call is not sent, unless the call is inside `unwinding`.
+ */
 async function settle(context: object): Promise<void> {
+  const abortable = unwindDepth === 0;
+  if (abortable) throwIfStopped();
   const state = credit.get(context) ?? { done: 0, since: null };
   credit.set(context, state);
   const began = mono();
   state.since = began;
-  // A Stop pressed DURING the wait ends it. One already standing does not: the calls that unwind a Stop (putting the view back,
-  // deleting the scratch slide) are the ones that must not be sent into a view that has just moved.
   let stopped = false;
   let wake: () => void = () => undefined;
-  const off = onNextStop(() => {
-    stopped = true;
-    wake();
-  });
+  const off = abortable
+    ? onNextStop(() => {
+        stopped = true;
+        wake();
+      })
+    : () => undefined;
   try {
     while (!stopped) {
       const remaining = viewSettleRemainingMs();
@@ -127,6 +156,7 @@ async function settle(context: object): Promise<void> {
       });
       clearTimeout(timer);
     }
+    throwIfStopped();
   } finally {
     off();
     const waited = mono() - began;

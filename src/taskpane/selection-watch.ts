@@ -1,4 +1,5 @@
 import { loadChartFromSelection } from "../render/powerpoint";
+import { unrelatedToStop } from "../render/view-settle";
 import { $ } from "./dom";
 import { sameChart } from "./edit-target";
 import { state } from "./pane-state";
@@ -113,7 +114,9 @@ async function refreshSelectionBanner(): Promise<void> {
   selectionReadInFlight = true;
   selectionMovedDuringRead = false;
   try {
-    const found = await loadChartFromSelection(SELECTION_WATCH_BUDGET_MS);
+    // The banner is the pane's own read, not part of any action: a Stop pressed while it waits for the view to settle is not its to
+    // act on (`unrelatedToStop`), so it finishes and refreshes the banner rather than failing and leaving it stale.
+    const found = await unrelatedToStop(() => loadChartFromSelection(SELECTION_WATCH_BUDGET_MS));
     const banner = $("selection-banner");
     // Shown unless the selected chart IS the one the pane has open — slide and
     // shape id both. This compared the shape id alone, and ids repeat across

@@ -115,7 +115,7 @@ export {
   deckStyleTimeoutMs,
   rasteriseTimeoutMs,
 } from "./host-timing";
-export { viewSettleStats, withoutViewSettle, _resetViewSettleForTest } from "./view-settle";
+export { viewSettleStats, withoutViewSettle, unrelatedToStop, unwinding, _resetViewSettleForTest } from "./view-settle";
 export { insertSceneIntoSlide, addSlideForChart, insertAgendaSlides } from "./insert-chart";
 export {
   updateChartInSlide,

@@ -13,7 +13,7 @@ import {
 } from "../src/render/powerpoint";
 import { bareSync, boundedRun, boundedSync, isTimeout } from "../src/render/host-deadline";
 import { ppRun } from "../src/render/host-run";
-import { requestStop, resetStop } from "../src/render/run-stop";
+import { isStopped, requestStop, resetStop } from "../src/render/run-stop";
 import { syncViewMove } from "../src/render/view-settle";
 
 /**
@@ -179,15 +179,16 @@ describe("the wait after a view move", () => {
     expect(Date.now() - at).toBeGreaterThanOrEqual(SETTLE + 150 - 60);
   });
 
-  it("ends a wait the moment Stop is pressed during it", async () => {
+  it("ends a wait the moment Stop is pressed during it, and the call is not sent (view-settle-stop-aborts-the-wait.test.ts)", async () => {
     await showSlide("s2");
     const at = Date.now();
-    const read = readSlides();
+    const read = readSlides().then(
+      () => null,
+      (e: unknown) => e,
+    );
     await sleep(30);
-    // The call that goes ahead once the wait is cut short is still inside the fake's window, so let it be answered.
-    faults.hangWithinMsOfSelectionChange = null;
     requestStop();
-    await read;
+    expect(isStopped(await read)).toBe(true);
     expect(Date.now() - at).toBeLessThan(SETTLE - 40);
   });
 

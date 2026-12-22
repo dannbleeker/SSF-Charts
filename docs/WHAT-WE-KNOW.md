@@ -993,8 +993,13 @@ same Explode by hand in an ordinary browser.
   - The wait is measured on a monotonic clock (`performance.now`), not the wall clock: a clock set back by 5 s (a time sync, a laptop waking) used
     to make the next call wait 5 s, and the remainder is also capped at the settle (the grace plus the settle for a move still in flight)
     whatever the clock says (`test/view-settle-clock-step.test.ts`).
-  - The wait is not charged to the next call's deadline (`creditedTimer`: the budget is the call's own plus the time it waited) and it
-    ends at once on Stop. It holds no lock, so the pane's busy counter and the selection watcher are not blocked: concurrent callers wait
+  - The wait is not charged to the next call's deadline (`creditedTimer`: the budget is the call's own plus the time it waited). **A Stop
+    pressed during the wait (or standing when it begins) ends it with the ordinary "Stopped." and the call is NOT sent**: sending it at once
+    put it into the window the wait protects, and it may be a draw the Stop was meant to prevent. Aborting is the default. The calls that
+    UNWIND a Stop or a failed action (`deleteSlideById`, `deleteShapesById`, putting the view back, taking the scratch slide out, the
+    failed-draw sweep) are marked `unwinding` and finish the wait and then go; the selection banner's own read is marked `unrelatedToStop`, so
+    a Stop neither fails it nor leaves the banner stale. An unmarked cleanup fails loudly (Stopped in the cleanup), never by being sent into
+    the window (`test/view-settle-stop-aborts-the-wait.test.ts`). It holds no lock, so the pane's busy counter and the selection watcher are not blocked: concurrent callers wait
     together.
   - `ppRun`'s closing auto-sync (the one Office.js adds when the callback returns) does not wait. It is the same call the move ran in, and
     the move's run answered in 0.3-0.6 s with it included. This rests on that observation, not on a probe of its own.

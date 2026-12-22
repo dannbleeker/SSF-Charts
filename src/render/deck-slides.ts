@@ -9,6 +9,7 @@ import { COUNT_SETTLE_MS, READBACK_TIMEOUT_MS, readbackTimeoutMs } from "./host-
 import type { SlideThunk } from "./render-types";
 import { DEMO_SLOT_TAG } from "./chart-tags";
 import { supports } from "./host-support";
+import { unwinding } from "./view-settle";
 
 /**
  * How many slide masters the deck holds, or `undefined` if the host will not
@@ -919,8 +920,16 @@ export async function askWhatTheDeckStillHolds(
   }
 }
 
-/** Delete one slide by id, best-effort. True when it is gone (or already was). */
-export async function deleteSlideById(slideId: string): Promise<boolean> {
+/**
+ * Delete one slide by id, best-effort. True when it is gone (or already was).
+ *
+ * Only ever cleanup, so it is an `unwinding` call: after a Stop it waits out the view settle and is then sent, not abandoned.
+ */
+export function deleteSlideById(slideId: string): Promise<boolean> {
+  return unwinding(() => deleteSlideByIdNow(slideId));
+}
+
+async function deleteSlideByIdNow(slideId: string): Promise<boolean> {
   try {
     const deleted = await ppRun(async (context) => {
       const slide = context.presentation.slides.getItemOrNullObject(slideId);
