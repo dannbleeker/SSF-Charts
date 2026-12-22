@@ -1653,6 +1653,7 @@ export function makeShape(
     fill: {
       setSolidColor(c: string) {
         shape.fillColor = c;
+        shape.fillType = "Solid";
       },
       setImage(b64: string) {
         // Model the real API's one visible side effect: "This changes the fill
@@ -1667,10 +1668,11 @@ export function makeShape(
       },
       clear() {
         shape.fillCleared = true;
+        shape.fillType = "NoFill";
       },
       /**
        * `Shape.fill.type`, the way Office.js answers it: not readable until `fill.load("type")` has had its sync.
-       * A shape that never took a fill reads "Solid"; `setImage` makes it "PictureAndTexture".
+       * A shape that never took a fill reads "Solid" (a text box, "NoFill"); `setImage` makes it "PictureAndTexture", `clear` "NoFill".
        */
       load(_p?: string) {
         if (faults.unansweredFillLoads) return;
@@ -1680,7 +1682,8 @@ export function makeShape(
       },
       get type(): string {
         if (!fillTypeReadable) throw propertyNotLoaded("fill.type");
-        return shape.fillType ?? "Solid";
+        // A text box takes no fill unless it is given one, as on the host; every other shape reads the theme's solid fill.
+        return shape.fillType ?? (type === "text" ? "NoFill" : "Solid");
       },
     },
     fillType: undefined as string | undefined,

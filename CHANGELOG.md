@@ -19,9 +19,10 @@ before it was touched and carries a test that fails without it;
   would not give back a chart's identity after a redraw, the settings could land on a neighbouring chart that overlapped
   it. Now such a chart is reported as one the add-in could not identify (click it and press Edit it), and nothing is
   written onto any other chart. A chart whose settings could not be saved at all still says it is no longer editable.
-  The repair tool still tags the one chart on a slide, but no longer touches a shape that already holds a chart's
-  settings, or one that is not a chart (a table or a plain rectangle that happens to be named PowerChart); it reports
-  such a chart as one it could not identify.
+  The repair tool (demo deck, harness and self-test only) still tags the one chart on a slide, but no longer touches a shape that already holds a chart's
+  settings, or one that is not a chart (a table or a filled rectangle that happens to be named PowerChart); it reports
+  such a chart as one it could not identify. A chart with no data to draw, which is a lone unfilled text box, is tagged
+  as it was before.
 - The **repair pass** of the demo deck, the harness and the self-test (never the pane's normal actions) no longer acts on a slide it did not plan
   for. It chose each slide by its position, so a slide inserted, moved or deleted while it ran could have its shapes grouped and
   tagged as a chart, its banner-named shape deleted, or another chart's settings written onto it. Each step now checks the slide

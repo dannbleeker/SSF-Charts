@@ -30,24 +30,36 @@ import { proveSlide, type SlideProof } from "./slide-proof";
 /**
  * Whether the lone shape named `PowerChart` can be a chart that lost its config, and not somebody else's shape.
  *
- * A name is not proof, but two things the shape says about itself rule a candidate out. It already carries a config tag: it is a
+ * A name is not proof, and two things the shape says about itself rule a candidate out. It already carries a config tag: it is a
  * chart's (this one's, or a copy's), and a write would replace that config with another chart's. Or it is not what a chart
- * without a config is: a group (native shapes), an image, or a rectangle that took a picture fill (picture mode). A table, a
- * text box or a plain rectangle named `PowerChart` is a bystander. Anything the host would not answer is refused as well:
- * the repair then reports the chart unidentified, which is true.
+ * without a config can be. That is one of:
+ * - a group (native shapes), an image or a picture (picture mode), or a rectangle that took a picture fill;
+ * - a text box or geometric shape with NO fill: `tagFirstShape` (ooxml.ts) names the lone text shape `PowerChart` for a chart with no
+ *   data to draw (a pie, funnel, treemap or violin with no categories), which the host reads back as a text box, or as a geometric
+ *   shape when it is a drawn frame, and neither is filled. A FILLED rectangle that holds no picture is a bystander, and so are a
+ *   table, a line, a placeholder, and every other type.
+ *
+ * What makes the unfilled case safe is not the shape but the slide: this runs only from the repair pass, which has by now proved
+ * the slide is the run's own (`proveSlide`: its slot tag and run, in this same run), that it holds exactly one `PowerChart`
+ * shape (the caller), and that the shape has no config. A name alone would not be enough; the slide the name sits on is.
+ * Anything the host would not answer is refused as well: the repair then reports the chart unidentified, which is true.
  */
 async function mayBeRetagged(context: PowerPoint.RequestContext, target: PowerPoint.Shape): Promise<boolean> {
   const kind = String(loadedValue(() => (target as unknown as { type?: string }).type) ?? "").toLowerCase();
   if (!kind) return false;
   const existing = target.tags.getItemOrNullObject(CHART_TAG);
   existing.load("key");
-  const mayBePicture = kind.startsWith("geometric");
-  if (mayBePicture) target.fill.load("type");
+  const geometric = kind.startsWith("geometric");
+  // The host's name is `TextBox`; the offline test host calls it `text`.
+  const textBox = kind === "textbox" || kind === "text";
+  if (geometric || textBox) target.fill.load("type");
   await context.sync();
   // `true` is "no config here"; `false` is a config, and `undefined` is a host that would not say.
   if (loadedValue(() => existing.isNullObject) !== true) return false;
   if (kind === "group" || kind === "image" || kind === "picture") return true;
-  return mayBePicture && String(loadedValue(() => target.fill.type) ?? "").toLowerCase() === "pictureandtexture";
+  if (!geometric && !textBox) return false;
+  const fill = String(loadedValue(() => target.fill.type) ?? "").toLowerCase();
+  return fill === "nofill" || (geometric && fill === "pictureandtexture");
 }
 
 /**
