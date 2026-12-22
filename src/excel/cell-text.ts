@@ -6,6 +6,7 @@
  * wires the pane on import, so nothing in it can be unit-tested without a DOM,
  * and every decision here is a pure function of what Excel handed back.
  */
+import { MAX_DATA_CELL_CHARS } from "../core/chart";
 import { parseDateToken } from "../core/format";
 import { fromEuropeanNumber, looksEuropean } from "../taskpane/datasheet";
 import { excelSerialToISO, formatPattern, isDateFormat, precedesFirstDay } from "./serial-dates";
@@ -76,15 +77,8 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
   return true;
 }
 
-/**
- * The most characters a DATA cell's text may have and still be read. A data cell is a number, a date, a percent or a
- * formula the datasheet evaluates, and none of those is a kilobyte long: the longest legal text of a number is
- * under 400 characters. A cell may hold 32,767 characters of text, and every one of them walks through the European
- * vote and the datasheet reader (about 0.27 microseconds a character: a thousand such cells, 6.6 to 14 seconds, in
- * a window that allows 257 x 4,097 cells), so a longer one is a gap, as any other text that is no number is.
- * Labels are held to what the engine keeps of one (`capText`), not to this.
- */
-export const MAX_DATA_CELL_CHARS = 1024;
+// Where the cap is defined and why: core/chart.ts. Re-exported because this reader and its tests have always named it here.
+export { MAX_DATA_CELL_CHARS };
 
 /**
  * ONE CELL AS THE TEXT THE DATASHEET READS.

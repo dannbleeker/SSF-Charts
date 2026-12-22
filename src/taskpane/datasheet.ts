@@ -1,5 +1,5 @@
 import type { ChartData } from "../core/types";
-import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
+import { MAX_CATEGORIES, MAX_DATA_CELL_CHARS, MAX_SERIES } from "../core/chart";
 import { maxOf, minOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
 import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
@@ -99,6 +99,7 @@ const PLAIN_DECIMAL = /^-?\d+(?:\.\d+)?$/;
  * 15. Refuse those instead — a visible gap beats a wrong number.
  */
 function numericValue(text: string): number {
+  if (text.length > MAX_DATA_CELL_CHARS) return NaN;
   // The commonest cell by far, and one with a single reading: ASCII digits, at most one leading minus, at
   // most one ". digits". Nothing below can read it any other way (no dressing, no group mark, no native
   // digit), and it cost ~3 us of regexes per cell: seconds for a sheet of a million.
@@ -314,7 +315,10 @@ export function latinNumerals(text: string): string {
 }
 
 function readNumberText(text: string): ReadNumber | null {
-  const m = DRESSED_NUMBER.exec(latinNumerals(String(text ?? "")).trim());
+  // No number, date or percent is this long (`MAX_DATA_CELL_CHARS`): not walked, so one cell of 32,767 characters costs nothing.
+  const raw = String(text ?? "").trim();
+  if (raw.length > MAX_DATA_CELL_CHARS) return null;
+  const m = DRESSED_NUMBER.exec(latinNumerals(raw).trim());
   if (!m) return null;
   const [, pre, spaced, post] = m;
   const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
@@ -332,6 +336,8 @@ function readNumberText(text: string): ReadNumber | null {
 /** The digits-and-separators of a cell for the European vote, or the cell itself when it is no number. */
 const bareNumber = (cell: unknown): string => {
   const t = String(cell ?? "").trim();
+  // A cell too long to be a number says nothing about how the numbers are written: no pattern is run on it.
+  if (t.length > MAX_DATA_CELL_CHARS) return "";
   return readNumberText(t)?.core ?? t;
 };
 
@@ -689,7 +695,7 @@ const ONE_VALUE = new RegExp(
  * takes the dressing Excel puts on a displayed number, not a unit, so a column of "3,5 kg" was read
  * as two fields, "3" and "5 kg", and split into two columns.
  */
-const isOneValue = (line: string): boolean => ONE_VALUE.test(line);
+const isOneValue = (line: string): boolean => line.length <= MAX_DATA_CELL_CHARS && ONE_VALUE.test(line);
 
 /** `parseClipboardGrid`'s reader: quoted cells, one terminator, `delim` between cells. */
 function parseDelimited(text: string, delim: string, cut: Cut): string[][] {
@@ -703,37 +709,56 @@ function parseDelimited(text: string, delim: string, cut: Cut): string[][] {
   let row: string[] = [];
   let cell = "";
   let quoted = false;
+  // The text read since the last piece was added to `cell`, as the range [runStart, i): a cell is built from a few
+  // slices, never a character at a time. A cell of 32,767 characters built by `+=` is a chain of that many string
+  // nodes, and 600 of them cost 2.5 s of garbage collection and another 1.5 s to flatten, before any reader saw them.
+  let runStart = 0;
+  const flush = (end: number) => {
+    if (end > runStart) cell += s.slice(runStart, end);
+  };
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (quoted) {
       // `""` inside a quoted cell is one literal quote — Excel's own escape.
       if (ch === '"' && s[i + 1] === '"') {
+        flush(i);
         cell += '"';
         i++;
-      } else if (ch === '"') quoted = false;
-      else cell += ch;
+        runStart = i + 1;
+      } else if (ch === '"') {
+        flush(i);
+        quoted = false;
+        runStart = i + 1;
+      }
       continue;
     }
     // A quote only OPENS a cell at its start. A stray quote mid-cell is data,
     // which is how a cell like `5" pipe` survives.
-    if (ch === '"' && cell === "") quoted = true;
-    else if (ch === delim) {
+    if (ch === '"' && cell === "" && runStart === i) {
+      quoted = true;
+      runStart = i + 1;
+    } else if (ch === delim) {
+      flush(i);
       if (row.length < MAX_SHEET_COLS) row.push(cell);
       else cut.hit = true;
       cell = "";
+      runStart = i + 1;
     } else if (ch === "\n") {
+      flush(i);
       if (row.length < MAX_SHEET_COLS) row.push(cell);
       else cut.hit = true;
       rows.push(row);
       row = [];
       cell = "";
+      runStart = i + 1;
       // Past the last row a sheet holds: the rest is not read at all, so a huge paste costs what its first rows cost.
       if (rows.length >= MAX_SHEET_ROWS && i + 1 < s.length) {
         cut.hit = true;
         return rows;
       }
-    } else cell += ch;
+    }
   }
+  flush(s.length);
   if (row.length < MAX_SHEET_COLS) row.push(cell);
   else cut.hit = true;
   rows.push(row);
@@ -875,6 +900,7 @@ export function fromEuropeanNumber(text: string): string {
  *  - digits-only text must be spelled like a date (`NUMERIC_DATE`).
  */
 function rawCellValue(raw: string): { n: number; date: boolean } {
+  if (raw.length > MAX_DATA_CELL_CHARS) return { n: NaN, date: false };
   const num = numericValue(raw);
   if (Number.isFinite(num)) return { n: num, date: false };
   const dressed = readNumberText(raw);
@@ -1738,6 +1764,8 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
     Array.from({ length: nCats }, (_, i) => {
       const raw = (r[i + 1] ?? "").trim();
       if (raw === "") return null;
+      // A data cell this long is no number, date or formula (formulas are read to `MAX_FORMULA_LENGTH`, below it): a gap.
+      if (raw.length > MAX_DATA_CELL_CHARS) return null;
       if (catIdxTotals && isTotalToken(raw)) {
         catIdxTotals.add(i);
         return 0;

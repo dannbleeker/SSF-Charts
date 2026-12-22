@@ -226,6 +226,17 @@ const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
 /** No number anyone writes is longer (a double needs at most ~330 digits); a longer cell is not tested at all (it is a blank). Documented in the manual's Limits. */
 const MAX_NUMBER_CHARS = 400;
 const isPlainNumber = (t: string) => t.length <= MAX_NUMBER_CHARS && PLAIN_NUMBER.test(t);
+/**
+ * The most characters a DATA cell's text may have and still be read. A data cell is a number, a date, a percent or a
+ * formula the datasheet evaluates, and none of those is a kilobyte long: the longest legal text of a number is
+ * under 400 characters, and a formula is read to 1,000 (`MAX_FORMULA_LENGTH`, datasheet.ts). A cell may hold 32,767
+ * characters of text, and every one of them walks through the European vote and the datasheet reader (about 0.27
+ * microseconds a character: a thousand such cells, 6.6 to 14 seconds, in a window that allows 257 x 4,097 cells), so a
+ * longer one is a gap, as any other text that is no number is. The Excel companion (`cellText`) and the pane's own
+ * sheet reader (`sheetToData`, the paste vote) hold to the same figure. Labels are held to what the engine keeps
+ * of one (`capText`), not to this.
+ */
+export const MAX_DATA_CELL_CHARS = 1024;
 
 /**
  * A label as text, for whatever turned up where a label belongs.

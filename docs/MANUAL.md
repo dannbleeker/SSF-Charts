@@ -1486,6 +1486,10 @@ numbers Excel stores:
   taken at its word and keeps its labels.
 - **Number length** — a cell typed as text is read as a number up to **400
   characters** (more than any double needs); a longer one is treated as blank.
+- **Data cell length** — a data cell (not a label) longer than **1,024
+  characters** is read as a gap, in the datasheet and in the Excel companion;
+  no number, date or percent is that long. The grid keeps the text as pasted,
+  a formula is read to 1,000 characters, and a label keeps the 2,000 above.
 - **Grid size** — at most 4,096 categories and 256 series per chart; the rest
   are ignored.
 - **Pasting into the datasheet** — a paste brings at most what a chart holds,
