@@ -28,7 +28,22 @@ import { roundNumberOf } from "../scripts/round-pools.mjs";
  * is silently mangled. An adversarial pass hit exactly that this week and
  * misclassified 421 of 462 builds before catching it.
  */
-const FIX = "6dfaa4b";
+const FIX_BEFORE_REWRITE = "6dfaa4b";
+
+/**
+ * Every id of main from before 2026-12-22 to the id the same commit has now, seven characters each.
+ *
+ * main was rewritten that day to change the author's email address, which gave every commit a new id. The archive is
+ * append-only and its rounds are named by the build they ran, so 500-odd of them carry an id that is in no history any more.
+ * Without this table every one of those builds is "unplaced".
+ */
+const NEW_ID = new Map(
+  readFileSync(new URL("../docs/commit-map-2026-12-22.txt", import.meta.url), "utf8")
+    .split("\n")
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => line.split(" ").map((id) => id.slice(0, 7)) as [string, string]),
+);
+const FIX = NEW_ID.get(FIX_BEFORE_REWRITE)!;
 
 /**
  * Builds that contain the two-master fix, by ancestry rather than by date.
@@ -116,6 +131,8 @@ function fixEras(): Eras {
   // a clone that got that far. The fix's own entry is already in `post`.
   const pre = sevens(execFileSync("git", ["log", "--format=%H", FIX], { encoding: "utf8" }));
   for (const s of post) pre.delete(s);
+  // A build stamped before the rewrite is on the side of the commit it became.
+  for (const [was, now] of NEW_ID) (post.has(now) ? post : pre.has(now) ? pre : undefined)?.add(was);
   return { post, pre };
 }
 
