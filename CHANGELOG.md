@@ -15,6 +15,14 @@ before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **Notes no longer say a write was refused when PowerPoint simply never answered.** A chart whose settings write timed out (and may have
+  landed) was reported as "no longer editable", and a parts list whose write timed out was reported as one PowerPoint "would not save".
+  Both now say PowerPoint did not confirm it (click the chart and press Edit it; the next Update may leave the old shapes). A write PowerPoint
+  really refused still says so. Insert also stops saying "would not save its settings" when its check of the slide saw nothing.
+- **An Update whose delete could not be verified says one thing.** It used to give a count of the old chart's shapes left and, next to it, that
+  they could not be counted. It now says PowerPoint did not confirm the old chart was removed, so it may still be on the slide.
+- A slide that is missing from a short list of the deck's slides is no longer reported as deleted.
+- Two parsers of the generated deck's XML take time in proportion to the input on malformed files (100 KB of unterminated tags took 5 s).
 - **Update, Explode and Same Scale no longer put a chart's settings on a group they find only by its name.** When PowerPoint
   would not give back a chart's identity after a redraw, the settings could land on a neighbouring chart that overlapped
   it. Now such a chart is reported as one the add-in could not identify (click it and press Edit it), and nothing is

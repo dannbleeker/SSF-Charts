@@ -771,6 +771,38 @@ Three notes said something false for the same reason: a look that saw nothing wa
   sweep's own count, with before/after counts) is a separate reader and was not changed
   (`test/update-empty-verifying-listing-clears-nothing.test.ts`).
 
+## A write that never answered is not a write that was refused (round 47)
+
+Three facts must never share an answer: the host refused the write (the config is not there), the host never answered (the write
+may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothing. Round 47 found four places that read one as another.
+
+| Site | A refusal does | A timeout did, and now does |
+| --- | --- | --- |
+| `settleByCollectionRead` write (`settle.ts`) | `false`: `no-config`, "no longer editable" | was `false`; now `"blind"` (`unknown-shape`) and the chart is in `unanswered` |
+| `settleAndTagChart` by-id write | falls to the collection read | same, and remembers `run.unanswered`: whatever the later write or look says, the chart is blind, because the first may have landed |
+| `groupAndTagAll` config sync (`group-tag.ts`) | clears `unconfirmed`: refused, `no-config` stands | was the same; now stays `unconfirmed`, so a blind settle gives `unknown-shape` |
+| `writePartsTag` (`parts-list-kept.ts`) | `partsUnlisted`: "would not save ... will leave the old shapes" | was the same; now `partsUnlistedUnknown`: "did not confirm ... may leave the old shapes" |
+| `writeOps` nonce and owner tags (`owner-tags.ts`) | chart skipped, "older rules" (trace only) | thrown and traced; the target has no nonce and is proven by its config alone. No sentence |
+| `tryInPlaceUpdate` (`in-place.ts`) | "redrawing instead" | the same: the redraw replaces what a landed write touched. No claim |
+| `retagSlideChart` (repair, harness only) | counted `refused` | counted `refused` (a count, no sentence, and the repair is idempotent) |
+
+- **Insert passes the settle a `blind` set.** It used to pass none, so an empty or refused look after the draw ended as `no-config` over
+  a chart whose tag sync had timed out and landed. Insert now applies Update's `afterSettle` rule; a chart that is `unknown-shape` is said
+  with the unnamed-insert words, and the batch note counts it as unconfirmed (`test/insert-blind-settle-is-not-no-config.test.ts`; it
+  is reached by stalling the draw's tag sync while the settle's by-id write is refused and its re-read is empty).
+- **One statement about an unverified delete.** When the listing behind an Update's delete was short, `leftoversOf` gave a count (the
+  estimate, or the kept ids less the deleted ones) and "could not be counted" together. A number that assumes the delete worked is not
+  known when the delete is not, and the old chart itself may still be there: the target now carries `oldUnconfirmed` and no such
+  count, and the pane says "did not confirm the old chart was removed". One chart with a count and `leftBehindUnknown` (a Ctrl+D copy
+  with loose shapes) says it once, "at least N ... may be more". Pairs checked over every combination of `leftBehind`, `leftKept`,
+  `leftBehindUnknown`, `oldUnconfirmed`, `oldNotRemoved`, `partsUnlisted`, `partsUnlistedUnknown`, `looseShapes`: the others never
+  contradict or repeat; `oldNotRemoved` (a whole listing) and `oldUnconfirmed` (a short one) are never set together. Not changed: the
+  failed-redraw path (`wreck`) still words a short listing as "removed" (`test/left-behind-sentences-do-not-contradict.test.ts`).
+- **A short slide list proves nothing about a slide.** `slideIdsListed` queues `slides.getCount()` in its own sync (asked only after a null
+  answer) and answers undefined when the list is shorter than the count or the count is unanswered (`test/slide-list-short-is-not-gone.test.ts`).
+- **`topLevelElements` and `parseSlideSizeEmu` are linear.** They rescanned to the end of the text from every failed `<`; they now remember
+  what a scan from a position finds (`test/ooxml-scan-is-linear.test.ts`, which compares their output with the regexes they replaced).
+
 ## Open
 
 - **A redrawn chart keeps its z-order: UNVERIFIED on a real host.** `z-order.ts` reads
