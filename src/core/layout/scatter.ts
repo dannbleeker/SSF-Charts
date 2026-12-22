@@ -16,6 +16,7 @@ import {
   trendStats,
 } from "../format";
 import { placeLabels, type Box, type LabelRequest } from "../labels";
+import { nodeObstacles, pickKeyCorner, type KeyCircle, type KeyFootprint, type KeyObstacles } from "./scatter-key";
 import { spreadAlongAxis } from "../spread";
 import { PALETTE, paletteColor } from "../style";
 import { lerpColor, sequentialScale, zoneFill } from "../color";
@@ -1514,9 +1515,16 @@ function markerPlacement(
 
 /**
  * Bubble size legend: without a key, bubble AREA is unreadable. Two outline
- * reference circles (a nice maximum and its half), top-right. `boxes` are what
- * point labels must keep clear of; `legendRight` is how far the group legend's
- * ink reaches (see `groupLegendNodes`).
+ * reference circles (a nice maximum and its half), top-right unless something is
+ * under them there: the key was pinned to that corner without looking at the
+ * points, and lay over any bubble that reached it. It takes the first corner
+ * (top right, top left, bottom right, bottom left) that is clear of the bubbles,
+ * the trendline and its text and the group legend, and when none is, the one
+ * with least under it (`pickKeyCorner`). Point labels are placed afterwards and
+ * keep clear of the key (`boxes`); what that costs them is `settledSizeKey`'s
+ * question. `legendRight` is how far the group legend's ink reaches (see
+ * `groupLegendNodes`). `pinned` keeps the usual corner whatever is under it;
+ * `moved` says whether another one was taken.
  */
 function sizeLegendNodes(
   cfg: ChartConfig,
@@ -1525,7 +1533,9 @@ function sizeLegendNodes(
   bubbles: BubbleScale,
   frame: ScatterFrame,
   legendRight: number,
-): { nodes: SceneNode[]; boxes: Box[] } {
+  obstacles: KeyObstacles,
+  pinned = false,
+): SizeKey {
   const { plot, chromeTop } = frame;
   const { maxSize, maxR } = bubbles;
   const fs = style.fontSize;
@@ -1536,7 +1546,7 @@ function sizeLegendNodes(
   // came out different sizes and BOTH were labelled "0.00", over a plot where
   // every bubble sits at the 2.5pt floor. A legend that contradicts itself and
   // the marks it explains is worse than none.
-  if (cfg.kind !== "bubble" || !pts.some((p) => Math.abs(p.size ?? 0) > 0)) return { nodes, boxes };
+  if (cfg.kind !== "bubble" || !pts.some((p) => Math.abs(p.size ?? 0) > 0)) return { nodes, boxes, moved: false };
   // The `Size` row is its own metric too — see the color legend above for why
   // `suffix`/`forceSign` are left behind. This key read "600 €m" / "300 €m"
   // for a headcount, and "+600" / "+300" under `forceSign`.
@@ -1586,12 +1596,50 @@ function sizeLegendNodes(
   // circles do not fit between the plot's own top and bottom, the key is
   // dropped, exactly as the width bound above drops it.
   if (maxR * 1.1 + legendShift + refMaxR > plot.h) sizeLegendFits = false;
-  let lx = plot.x + plot.w - 4;
-  if (!sizeLegendFits) return { nodes, boxes };
-  refs.forEach((v, i) => {
-    const r = Math.max(2.5, Math.sqrt(v / maxSize) * maxR);
-    const cx = lx - r;
-    const cy = plot.y + maxR * 1.1 + legendShift + (Math.sqrt(refMax / maxSize) * maxR - r); // bottom-aligned circles
+  if (!sizeLegendFits) return { nodes, boxes, moved: false };
+  const top = Math.sqrt(refMax / maxSize) * maxR;
+  const shiftLeft = Math.max(
+    0,
+    (legendRight > plot.x ? chromeTop : titleInkBottom(cfg, style)) +
+      refMaxR +
+      fs * 1.35 -
+      fs * 0.36 -
+      (plot.y + maxR * 1.1),
+  );
+  const rings = (right: boolean, bottom: boolean) =>
+    keyRings(
+      plot,
+      refs,
+      maxSize,
+      maxR,
+      fs,
+      right,
+      bottom ? plot.y + plot.h - 4 - top : plot.y + maxR * 1.1 + (right ? legendShift : shiftLeft),
+    );
+  // The corners in the order they are tried: the top right, where the key has always been, first.
+  const fitsLow = 2 * refMaxR + fs * 1.4 + 4 < plot.h;
+  const corners = [
+    { right: true, bottom: false },
+    { right: false, bottom: false },
+    ...(fitsLow
+      ? [
+          { right: true, bottom: true },
+          { right: false, bottom: true },
+        ]
+      : []),
+  ];
+  const labelOf = (v: number) => formatNumber(v, sizeFmt);
+  const keys = corners.map((c) => rings(c.right, c.bottom));
+  const foot = (ks: KeyRing[]): KeyFootprint => ({
+    circles: ks,
+    numbers: ks.map((k) => {
+      const w = Math.min(k.r * 2, textWidth(labelOf(k.v), fs * 0.8));
+      return { x: k.cx - w / 2, y: k.cy - top - fs * 1.35, w, h: fs * 1.2 };
+    }),
+  });
+  const pick = pinned ? 0 : pickKeyCorner(keys.map(foot), obstacles);
+  keys[pick].forEach((k, i) => {
+    const { cx, cy, r, v } = k;
     nodes.push({
       kind: "ellipse",
       cx,
@@ -1616,15 +1664,15 @@ function sizeLegendNodes(
     // number on the smallest circle, which is the least informative of the
     // three — the circle itself still shows the size, and the largest and
     // middle keys still carry their values.
-    const keyFs = bandFontSize(fs * 0.8, r * 2, textWidth(formatNumber(v, sizeFmt), 1));
+    const keyFs = bandFontSize(fs * 0.8, r * 2, textWidth(labelOf(v), 1));
     if (keyFs > 0)
       nodes.push({
         kind: "text",
         x: cx - r,
-        y: cy - Math.sqrt(refMax / maxSize) * maxR - fs * 1.35,
+        y: cy - top - fs * 1.35,
         w: r * 2,
         h: fs * 1.2,
-        text: formatNumber(v, sizeFmt),
+        text: labelOf(v),
         fontSize: keyFs,
         color: style.mutedText,
         align: "center",
@@ -1632,9 +1680,59 @@ function sizeLegendNodes(
         name: `size-legend-label-${i}`,
       });
     boxes.push({ x: cx - r, y: cy - r - fs * 1.4, w: r * 2, h: r * 2 + fs * 1.4 });
-    lx = cx - r - fs * 0.8;
   });
-  return { nodes, boxes };
+  return { nodes, boxes, moved: pick !== 0 };
+}
+
+/** The bubble size key as drawn: its nodes, the boxes labels keep off, and whether it left its usual corner. */
+interface SizeKey {
+  nodes: SceneNode[];
+  boxes: Box[];
+  moved: boolean;
+}
+
+/**
+ * The size key where it costs the points nothing. A key that left its corner to
+ * clear a bubble can take the room another bubble's name stood in: on a plot the
+ * size of a thumbnail (200x150 and under) there is one free corner and a label in
+ * it. The name is the data and the key is chrome, so the key moves only where as
+ * many points are still named (`labelsWith` counts them for a given key).
+ */
+function settledSizeKey(keyAt: (pinned: boolean) => SizeKey, labelsWith: (key: SizeKey) => number): SizeKey {
+  const key = keyAt(false);
+  if (!key.moved) return key;
+  const usual = keyAt(true);
+  return labelsWith(key) < labelsWith(usual) ? usual : key;
+}
+
+/** One reference ring of the size key, and the value it stands for. */
+interface KeyRing extends KeyCircle {
+  v: number;
+}
+
+/**
+ * The size key's rings at one corner of the plot, the largest against the edge
+ * and the rest running in from it, bottom-aligned. `c0` is the centre line of the
+ * largest ring's row: the circles hang from it at the top of the plot and stand
+ * on it at the foot.
+ */
+function keyRings(
+  plot: PlotRect,
+  refs: number[],
+  maxSize: number,
+  maxR: number,
+  fs: number,
+  right: boolean,
+  c0: number,
+): KeyRing[] {
+  let lx = right ? plot.x + plot.w - 4 : plot.x + 4;
+  const top = Math.sqrt(refs[0] / maxSize) * maxR;
+  return refs.map((v) => {
+    const r = Math.max(2.5, Math.sqrt(v / maxSize) * maxR);
+    const cx = right ? lx - r : lx + r;
+    lx = right ? cx - r - fs * 0.8 : cx + r + fs * 0.8;
+    return { cx, cy: c0 + (top - r), r, v };
+  });
 }
 
 /**
@@ -1912,14 +2010,25 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
   if (decor.bands) pushAll(nodes, bandNodes(decor.bands, xAxis, yAxis, plot, style, fs));
   pushAll(nodes, axisNodes(xAxis, yAxis, plot, style, fs, cfg));
   pushAll(nodes, partitionLineNodes(xLines, yLines, xAxis, yAxis, plot, style));
-  if (wantTrend) pushAll(nodes, trendNodes(cfg, style, pts, xAxis, yAxis, plot));
+  const trend = wantTrend ? trendNodes(cfg, style, pts, xAxis, yAxis, plot) : [];
+  pushAll(nodes, trend);
   if (enc.colorScale) pushAll(nodes, colorLegendNodes(cfg, style, enc.colorScale, frame));
   const groupLegend = groupLegendNodes(cfg, style, pts, enc, frame);
   pushAll(nodes, groupLegend.nodes);
 
   const bubbles = bubbleScale(cfg, pts, plot);
   const place = markerPlacement(cfg, pts, frame, bubbles, enc.markerFor);
-  const sizeLegend = sizeLegendNodes(cfg, style, pts, bubbles, frame, groupLegend.right);
+  const keyObstacles: KeyObstacles = {
+    circles: pts.map((p, i) => ({ cx: place.px(p, i), cy: place.py(p, i), r: bubbles.radius(p) })),
+    ...nodeObstacles([...trend, ...groupLegend.nodes]),
+  };
+  const marks = markNodes(cfg, style, pts, enc, bubbles, place);
+  const labelsAround = (key: SizeKey) =>
+    pointLabelNodes(cfg, style, decor, pts, bubbles, place, plot, [...key.boxes, ...marks.boxes], nodes);
+  const sizeLegend = settledSizeKey(
+    (pinned) => sizeLegendNodes(cfg, style, pts, bubbles, frame, groupLegend.right, keyObstacles, pinned),
+    (key) => labelsAround(key).length,
+  );
   pushAll(nodes, sizeLegend.nodes);
 
   // Both drawn BEHIND the markers, which is why they sit here and not later:
@@ -1938,21 +2047,9 @@ export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decora
       ),
     );
 
-  const marks = markNodes(cfg, style, pts, enc, bubbles, place);
   // Pushed one by one: a spread of a per-point array overflows the call stack on a large cloud.
   for (const n of marks.nodes) nodes.push(n);
-  const labels = pointLabelNodes(
-    cfg,
-    style,
-    decor,
-    pts,
-    bubbles,
-    place,
-    plot,
-    [...sizeLegend.boxes, ...marks.boxes],
-    nodes,
-  );
-  for (const n of labels) nodes.push(n);
+  for (const n of labelsAround(sizeLegend)) nodes.push(n);
   settleTrendStats(nodes, plot, fs);
 
   return {

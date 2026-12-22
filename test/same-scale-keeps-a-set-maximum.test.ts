@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { afterAll, describe, expect, it } from "vitest";
+import { valueExtent, buildChart } from "../src/core/chart";
+import type { ChartConfig } from "../src/core/types";
+import { currentConfig, state, stateFromConfig } from "../src/taskpane/pane-state";
+import { rescaleCharts, sameScaleNote } from "../src/taskpane/same-scale";
+import { bootPane, sleep, $ } from "./helpers/pane-boot";
+import { installHost, makeSlide } from "./helpers/office-host";
+
+/**
+ * Same scale wrote the largest data extent over every chart's Axis scale max, so a score chart pinned
+ * at 100 (data 60 and 70) beside a chart with data to 80 ended at 80 and lost its 100. The minimum
+ * already kept a bound the user set; the maximum now does, with the same memory (`autoMax`) of what
+ * Same scale wrote itself.
+ */
+const chart = (
+  values: number[],
+  scale?: ChartConfig["scale"],
+  kind: ChartConfig["kind"] = "clustered",
+  extra: Partial<ChartConfig> = {},
+): ChartConfig => ({
+  kind,
+  width: 480,
+  height: 320,
+  scale,
+  title: `T${values.join("-")}`,
+  data: { categories: values.map((_, i) => `C${i}`), series: [{ name: "S", values }] },
+  ...extra,
+});
+const parsed = (cfgs: ChartConfig[]) =>
+  cfgs.map((cfg, i) => ({
+    target: { slideId: `s${i}`, shapeId: `a${i}`, left: 0, top: 0 },
+    cfg,
+    extent: valueExtent(cfg)!,
+  }));
+const run = (cfgs: ChartConfig[]) => rescaleCharts(parsed(cfgs));
+const scalesAfter = (cfgs: ChartConfig[]) =>
+  run(cfgs).rescaled.map((r) => r.cfg.scale as Record<string, number | undefined>);
+/** What the slide stores: the tag is JSON, so the scale goes through a round trip. */
+const stored = (s: unknown) => JSON.parse(JSON.stringify(s)) as ChartConfig["scale"];
+
+afterAll(async () => {
+  await sleep(200);
+});
+
+describe("Same scale and a maximum the user set", () => {
+  it("keeps a set maximum of 100 when the data reach only 80", () => {
+    const [a, b] = scalesAfter([chart([60, 70], { max: 100 }), chart([80, 50])]);
+    expect(a.max).toBe(100);
+    expect(b.max).toBe(100);
+  });
+  it("the shared maximum is the largest of every set maximum and every extent", () => {
+    const [a, b, c] = scalesAfter([chart([60, 70], { max: 100 }), chart([80, 50], { max: 120 }), chart([5, 150])]);
+    expect([a.max, b.max, c.max]).toEqual([150, 150, 150]);
+    const [d, e] = scalesAfter([chart([60, 70], { max: 100 }), chart([80, 50], { max: 120 })]);
+    expect([d.max, e.max]).toEqual([120, 120]);
+  });
+  it("a set maximum below the data does not hold the axis down", () => {
+    const [a, b] = scalesAfter([chart([60, 70], { max: 50 }), chart([80, 50])]);
+    expect([a.max, b.max]).toEqual([80, 80]);
+    expect(run([chart([60, 70], { max: 50 }), chart([80, 50])]).heldMax).toEqual([]);
+  });
+  it("names the chart whose maximum decided the axis, and only then", () => {
+    expect(run([chart([60, 70], { max: 100 }), chart([80, 50])]).heldMax).toEqual(["T60-70"]);
+    expect(run([chart([60, 70]), chart([80, 50])]).heldMax).toEqual([]);
+    expect(run([chart([60, 70], { max: 100 }), chart([80, 150])]).heldMax).toEqual([]);
+  });
+  it("marks the maximum it wrote on the charts that did not set it, so it follows the data next time", () => {
+    const [a, b] = scalesAfter([chart([60, 70], { max: 100 }), chart([80, 50])]);
+    expect(a.autoMax, "the user's own chart keeps its maximum as theirs").toBeUndefined();
+    expect(b.autoMax).toBe(100);
+    // The user clears chart A's Axis scale max: the maximum Same scale put on B follows the data again.
+    const [c, d] = scalesAfter([chart([60, 70], undefined), chart([80, 50], stored(b))]);
+    expect([c.max, d.max]).toEqual([80, 80]);
+    expect(d.autoMax).toBe(80);
+  });
+  it("without a held maximum, the maximum is the data's, as before, and follows them down", () => {
+    const first = scalesAfter([chart([10, 20]), chart([5, 120])]);
+    expect(first.map((s) => s.max)).toEqual([120, 120]);
+    expect(first.map((s) => s.autoMax)).toEqual([120, 120]);
+    const second = scalesAfter([chart([10, 20], stored(first[0])), chart([5, 90], stored(first[1]))]);
+    expect(second.map((s) => s.max)).toEqual([90, 90]);
+  });
+  it("a maximum an older build wrote carries no mark and is kept, and the note names the chart", () => {
+    const r = run([chart([10, 20], { max: 120 }), chart([5, 90], { max: 120 })]);
+    expect(r.rescaled.map((c) => (c.cfg.scale as { max: number }).max)).toEqual([120, 120]);
+    expect(r.heldMax).toEqual(["T10-20", "T5-90"]);
+  });
+  it("covers horizontal charts, percent charts and stacked charts", () => {
+    const horiz = scalesAfter([chart([60, 70], { max: 100 }, "clustered", { horizontal: true }), chart([80, 50])]);
+    expect(horiz.map((s) => s.max)).toEqual([100, 100]);
+    const pct = scalesAfter([
+      chart([30, 40], { max: 100 }, "clustered", { numberFormat: { suffix: "%" } }),
+      chart([60, 55], undefined, "line", { numberFormat: { suffix: "%" } }),
+    ]);
+    expect(pct.map((s) => s.max)).toEqual([100, 100]);
+    const stack = scalesAfter([chart([30, 40], { max: 200 }, "stacked"), chart([80, 50], undefined, "stacked")]);
+    expect(stack.map((s) => s.max)).toEqual([200, 200]);
+  });
+  it("a 100% stacked chart has no value extent and stays outside Same scale, as before", () => {
+    expect(valueExtent(chart([30, 40], { max: 100 }, "stacked100"))).toBeNull();
+  });
+  it("the mark survives the pane's own load and save while the box is untouched, and goes when it is typed over", () => {
+    const first = scalesAfter([chart([10, 20], { max: 100 }), chart([80, 50])]);
+    Object.assign(state, stateFromConfig(chart([80, 50], stored(first[1]))));
+    expect((currentConfig().scale as { autoMax?: number }).autoMax).toBe(100);
+    state.scaleMax = "90";
+    expect((currentConfig().scale as { autoMax?: number }).autoMax).toBeUndefined();
+    state.scaleMax = "100";
+    expect(
+      (currentConfig().scale as { autoMax?: number }).autoMax,
+      "typing the same number is typing it: still Same scale's, by value",
+    ).toBe(100);
+  });
+  it("the note composes the sentence without turning the note red", () => {
+    const n = sameScaleNote({ base: "Same scale applied to 2 charts (max 100).", held: "HELD" });
+    expect(n.text).toBe("Same scale applied to 2 charts (max 100). HELD");
+    expect(n.status).toBe("ok");
+  });
+});
+
+describe("the pane's note after Same scale", () => {
+  it("says which chart's maximum decided the axis, and how to let the data decide", async () => {
+    const slides = [makeSlide("s1"), makeSlide("s2")];
+    installHost(slides);
+    const renderer = await import("../src/render/powerpoint");
+    for (const [i, cfg] of [chart([60, 70], { max: 100 }), chart([80, 50])].entries()) {
+      await renderer.insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), slideId: `s${i + 1}` });
+    }
+    await bootPane();
+    $("same-scale").click();
+    const note = () => document.getElementById("host-note")?.textContent ?? "";
+    for (let i = 0; i < 200 && !/Same scale applied|could not|Failed/i.test(note()); i++) await sleep(25);
+    expect(note()).toMatch(/Same scale applied to 2 charts \(max 100\)/);
+    expect(note()).toContain("T60-70");
+    expect(note()).toMatch(/Axis scale max/);
+    expect(note()).toMatch(/clear/);
+  });
+  it("control: charts with no set maximum get no new words", async () => {
+    const slides = [makeSlide("s1"), makeSlide("s2")];
+    installHost(slides);
+    const renderer = await import("../src/render/powerpoint");
+    for (const [i, cfg] of [chart([60, 70]), chart([80, 50])].entries()) {
+      await renderer.insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), slideId: `s${i + 1}` });
+    }
+    await bootPane();
+    $("same-scale").click();
+    const note = () => document.getElementById("host-note")?.textContent ?? "";
+    for (let i = 0; i < 200 && !/Same scale applied|could not|Failed/i.test(note()); i++) await sleep(25);
+    expect(note()).toBe("Same scale applied to 2 charts (max 80).");
+  });
+});

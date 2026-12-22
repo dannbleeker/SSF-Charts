@@ -1,9 +1,11 @@
 import { isEmptyStyle, normalizeDeckStyle } from "../core/deck-style";
 import { isPowerPointHost, readDeckStyleWithReason, writeDeckStyle } from "../render/powerpoint";
 import { $ } from "./dom";
+import { keepFocusWhile } from "./focus";
 import { namedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleFile } from "./pane-state";
 import { drawPreview, renderPreview } from "./preview";
 import { note } from "./status";
+import { t } from "./i18n";
 import { checkStyleFields, MAX_PALETTE } from "./style-check";
 
 /**
@@ -37,7 +39,57 @@ export function syncHostOnlyButtons(): void {
   }
 }
 
-/** Wire the four style buttons, and disable the deck ones off PowerPoint. Called once, at boot. */
+/**
+ * Show "Remove style" only while the browser holds a style of the person's own (`styleSources.file`): with none, there is
+ * nothing for it to remove. It is the button that has focus when it goes, so focus moves to "Import style" beside it.
+ */
+function syncRemoveButton(): void {
+  const btn = $("style-remove");
+  const hidden = isEmptyStyle(styleSources.file);
+  if (btn.hidden !== hidden)
+    keepFocusWhile(btn, () => {
+      btn.hidden = hidden;
+    }, [$("style-import")]);
+}
+
+function wireRemoveButton(): void {
+  $("style-remove").addEventListener("click", removeImportedStyle);
+  syncRemoveButton();
+}
+
+/** The key the style was stored under before the rename (`pane-state.ts` still reads it through). */
+const OLD_STYLE_KEY = "powerchart-style";
+
+/**
+ * Forget the style imported in this browser. It goes from the browser's storage (under both keys the pane reads) and from
+ * the pane, and the deck's own style is never touched: that one travels with the file and has its own buttons.
+ * A browser that will not delete (storage blocked) still lets the pane drop its copy for this session, and the note says
+ * the stored one comes back, because it does.
+ */
+function removeImportedStyle(): void {
+  let refused: string | undefined;
+  try {
+    localStorage.removeItem(STYLE_KEY);
+    localStorage.removeItem(OLD_STYLE_KEY);
+  } catch (err) {
+    refused = err instanceof Error ? err.message : String(err);
+  }
+  styleSources.file = {};
+  // Nothing of the person's own is left to prefer: the deck's style, if it has one, is what draws.
+  styleSources.prefer = "deck";
+  syncRemoveButton();
+  renderPreview();
+  const now = isEmptyStyle(styleSources.deck) ? t("the default style") : t("this deck's own style");
+  if (refused === undefined) note("Imported style removed — charts now use {now}.", "ok", { now });
+  else
+    note(
+      "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.",
+      "err",
+      { error: refused, now },
+    );
+}
+
+/** Wire the style buttons, and disable the deck ones off PowerPoint. Called once, at boot. */
 export function wireStyleButtons(): void {
   $("style-export").addEventListener("click", () => {
     // What the pane is DRAWING with, which since decks carry their own style is
@@ -50,6 +102,8 @@ export function wireStyleButtons(): void {
     ($("json-io") as HTMLTextAreaElement).value = JSON.stringify(current, null, 2);
     note("Style exported — share the JSON as your corporate style file.", "ok");
   });
+
+  wireRemoveButton();
 
   $("style-import").addEventListener("click", () => {
     try {
@@ -101,6 +155,7 @@ export function wireStyleButtons(): void {
       // undo what they just did, on the very chart they are looking at. "Use deck
       // style" is the way back, which is why the flip needs no confirmation.
       styleSources.prefer = "mine";
+      syncRemoveButton();
       renderPreview();
       if (dropped.length > 0)
         note("Style imported without {keys}, which could not be used — applied to every chart from this pane.", "ok", {

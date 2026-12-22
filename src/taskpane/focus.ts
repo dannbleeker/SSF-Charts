@@ -1,0 +1,72 @@
+/**
+ * Where keyboard focus goes when the pane takes away the control that held it.
+ *
+ * A browser does not move focus when the focused element is hidden, replaced or
+ * disabled: it falls to the page, and the next Tab starts from the top of the pane.
+ * A mouse user never notices; a keyboard user has lost their place. Every place in
+ * the pane that hides a container which can hold focus goes through here, so the
+ * answer is one rule rather than a dozen:
+ *
+ *  - only when focus WAS inside what is being taken away (a person who has since
+ *    moved to the datasheet keeps it there), and
+ *  - to the first control in the list that a browser will give focus to NOW.
+ */
+
+/** Whether a browser would give `el` focus now: connected, not the page itself, not disabled, nothing above it hidden or closed. */
+export function canTakeFocus(el: Element | null | undefined): el is HTMLElement {
+  if (!(el instanceof HTMLElement) || !el.isConnected || el === document.body || el === document.documentElement)
+    return false;
+  if ((el as HTMLButtonElement).disabled) return false;
+  for (let e: HTMLElement | null = el; e; e = e.parentElement) {
+    if (e.hidden || e.style.display === "none" || e.inert) return false;
+    const parent = e.parentElement;
+    if (parent instanceof HTMLDetailsElement && !parent.open && e.tagName !== "SUMMARY") return false;
+  }
+  return true;
+}
+
+/** True when nothing holds focus: the page itself, or an element that can no longer take it. */
+export function focusIsLost(): boolean {
+  return !canTakeFocus(document.activeElement);
+}
+
+/** Focus the first element of `list` that can take it; false when none can. */
+export function focusFirstUsable(list: ReadonlyArray<Element | null | undefined>): boolean {
+  for (const el of list) {
+    if (canTakeFocus(el)) {
+      el.focus({ preventScroll: true });
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Run `change` (which hides, replaces or disables `host`), and if focus was inside `host` when it began, hand it to
+ * the first usable element of `fallbacks`. Focus held anywhere else is left exactly where it is.
+ */
+export function keepFocusWhile(
+  host: Element | null,
+  change: () => void,
+  fallbacks: ReadonlyArray<Element | null>,
+): void {
+  const had = !!host && host.contains(document.activeElement);
+  change();
+  if (had) focusFirstUsable(fallbacks);
+}
+
+/**
+ * The control that last held focus, kept after the browser lets go of it (a button the pane disables loses focus
+ * to the page, and the pane then cannot ask who had it). Updated on every focus move; null before the first.
+ */
+let lastFocused: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("focusin", (e) => {
+    if (e.target instanceof HTMLElement) lastFocused = e.target;
+  });
+}
+
+/** The element focus is on, or, when it has fallen to the page, the one it fell from. */
+export function focusedOrLastFocused(): HTMLElement | null {
+  return focusIsLost() ? lastFocused : (document.activeElement as HTMLElement);
+}

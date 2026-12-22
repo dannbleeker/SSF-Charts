@@ -56,6 +56,8 @@ export interface AppState {
   scaleMax: string;
   /** The minimum Same scale wrote into the chart (`StoredScale.autoMin`), while the box still holds it. */
   scaleAutoMin: number | undefined;
+  /** The maximum Same scale wrote into the chart (`StoredScale.autoMax`), while the box still holds it. */
+  scaleAutoMax: number | undefined;
   breakFrom: string;
   breakTo: string;
   decimals: string; // "auto" | "0" | "1" | "2"
@@ -307,6 +309,7 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     scaleMin: finiteText(cfg.scale?.min),
     scaleMax: finiteText(cfg.scale?.max),
     scaleAutoMin: (cfg.scale as { autoMin?: number } | undefined)?.autoMin,
+    scaleAutoMax: (cfg.scale as { autoMax?: number } | undefined)?.autoMax,
     // A partial break ({from: 100}) must not print "undefined"/"null" into the box.
     breakFrom: finiteText(cfg.axisBreak?.from),
     breakTo: finiteText(cfg.axisBreak?.to),
@@ -651,6 +654,8 @@ export function currentConfig(): ChartConfig {
             max: Number.isFinite(max!) ? max : undefined,
             // Still the minimum Same scale wrote: not one the user has set.
             ...(min === state.scaleAutoMin ? { autoMin: min } : {}),
+            // And the maximum, the same way.
+            ...(max !== undefined && max === state.scaleAutoMax ? { autoMax: max } : {}),
           }
         : undefined,
     numberFormat,

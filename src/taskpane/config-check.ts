@@ -1,4 +1,5 @@
 import { MAX_CATEGORIES } from "../core/chart";
+import { MAX_COLOUR_CHARS } from "../core/color";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
 import { repairStoredStyle } from "./style-check";
@@ -61,12 +62,47 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
  * check: a chart pasted with one bad colour still draws, as the engine draws it (that slot takes the default colour),
  * and nothing is dropped that the engine would have painted. A palette is cut to 64 colours; a chart read OFF A SLIDE
  * (`fromDeck`) keeps up to a colour per category (the most a chart holds), because a pie of 70 slices cycles its
- * palette by slice and cutting it would redraw an existing chart in other colours. The config passed in is not touched.
+ * palette by slice and cutting it would redraw an existing chart in other colours. A series' own colours are held to the same
+ * length as a palette colour (`MAX_COLOUR_CHARS`, see `withShortSeriesColours`). The config passed in is not touched.
  */
 export function withSafeStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {
+  return withShortSeriesColours(withRepairedStyle(cfg, fromDeck));
+}
+
+function withRepairedStyle(cfg: ChartConfig, fromDeck: boolean): ChartConfig {
   const style = cfg.style as unknown;
   if (style == null) return cfg;
   if (typeof style !== "object" || Array.isArray(style)) return { ...cfg, style: undefined };
   const safe = repairStoredStyle(style as Record<string, unknown>, fromDeck ? MAX_CATEGORIES : undefined);
   return { ...cfg, style: safe as ChartConfig["style"] };
+}
+
+const tooLong = (c: unknown): boolean => typeof c === "string" && c.trim().length > MAX_COLOUR_CHARS;
+
+/**
+ * A series' `color` and its per-category `colors` with every one longer than any colour is (`MAX_COLOUR_CHARS`, the
+ * length a style colour is held to) taken out: `color` is dropped and a `colors` entry becomes null, the engine's own
+ * "no colour here". The pane keeps a series colour as written (a colour it cannot read stays in the config and in the
+ * tag), so a 40,000-character one went into every tag and to every swatch; nothing else about a colour is judged here,
+ * and the SAME object comes back when no series has one.
+ */
+function withShortSeriesColours(cfg: ChartConfig): ChartConfig {
+  const series = cfg.data?.series as unknown;
+  if (!Array.isArray(series)) return cfg;
+  let changed = false;
+  const cleaned = series.map((s: Record<string, unknown>) => {
+    if (!s || typeof s !== "object") return s;
+    const colours = Array.isArray(s.colors) ? s.colors : null;
+    const longOne = tooLong(s.color);
+    const longList = colours?.some(tooLong) ?? false;
+    if (!longOne && !longList) return s;
+    changed = true;
+    const { color, ...rest } = s;
+    return {
+      ...rest,
+      ...(longOne ? {} : { color }),
+      ...(colours && longList ? { colors: colours.map((c) => (tooLong(c) ? null : c)) } : {}),
+    };
+  });
+  return changed ? { ...cfg, data: { ...cfg.data, series: cleaned as unknown as ChartConfig["data"]["series"] } } : cfg;
 }

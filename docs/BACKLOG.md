@@ -3324,9 +3324,13 @@ No round was ever clean. What each fix does is in the CHANGELOG and `WHAT-WE-KNO
    be a proven anchor where ids and tags are refused. Whether they survive a copy or a reopen was not asked.
 4. **Shape ids are handed out again after a deck is reopened** (measured 2026-12-22). The nonce covers a chart this build drew; a legacy
    chart with neither nonce nor owner tags is covered only by what `list-fit.ts` can see.
-5. **The campaign of round 49 was cut short**: 658 of 1,000 fault-free seeds, and 19 fault-free findings (9 chart-not-found, 6 strays,
-   3 duplicates, 1 missing part) that look like the harness's own bookkeeping but were not proven to be.
+5. **The randomised campaign has one unexplained finding.** Round 50 replayed round 49's 19 fault-free findings and traced all but seed 680483 to
+   the harness's own bookkeeping. That seed's step 9 counts a chart twice after Same Scale, in a run where the settings writes were refused.
 6. **An ungrouped legacy chart whose anchor alone was dragged** reads as a copy: it is redrawn and its old shapes stay, and the note says so.
+
+**Round 50** (2026-12-22) went through ordinary use instead of faults and found 13 defects, most of them in what a user sees: pie labels, the bubble size
+key, keyboard focus, a set maximum lost to Same Scale. The campaign found none in 200 fresh seeds. Not driven through the pane yet: agenda, the small
+elements, and percent, currency, hidden and filtered cells through the Excel companion.
 
 ### The third bug hunt, 2026-10-25: the fixes reviewed. 84 found, 79 fixed, and what is left
 

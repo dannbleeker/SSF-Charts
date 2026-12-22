@@ -8,7 +8,7 @@ import type { ChartConfig, ChartKind } from "../core/types";
 import { sheetToData, transposeSheet } from "../taskpane/datasheet";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";
 import { cellText, dropLeading, keepVisible, leadingBlank, readEuropeanText, trimBlankEdges } from "./cell-text";
-import { isDate1904 } from "./serial-dates";
+import { isDate1904, isDateFormat } from "./serial-dates";
 import { BLANK, leadEdge, readSized, readUnsized, type Grids, type Reading } from "./selection-window";
 
 /* global Excel, Office */
@@ -44,16 +44,54 @@ interface SelectedRange {
   span?: { rows: number; cols: number };
 }
 
-function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, transpose: boolean): ChartConfig {
-  // The leading blank rows and columns go first, so the header is row 1 and the series names are
-  // column A by the time `cellText` decides what is a label.
+/**
+ * The leading blank rows and columns go first, so the header is row 1 and the series names are
+ * column A by the time `cellText` decides what is a label.
+ */
+function withoutLeadingBlanks(selected: SelectedRange): SelectedRange {
   const edge = leadingBlank(selected.values);
-  const sel: SelectedRange = {
+  return {
     ...selected,
     values: dropLeading(selected.values, edge) ?? [],
     numberFormat: dropLeading(selected.numberFormat, edge),
     text: dropLeading(selected.text, edge),
   };
+}
+
+/** A number a header row can plausibly hold: a year (2023) or a date. Anything else is a quantity. */
+function isPlausibleHeaderNumber(v: number, format: unknown): boolean {
+  return isDateFormat(format) || (Number.isInteger(v) && v >= 1900 && v <= 2100);
+}
+
+/**
+ * SAY SO WHEN THE SELECTION HAS NO HEADER ROW. The first row becomes the category labels and the first column the
+ * series names whatever they hold (the manual says so), so a selection of data rows (Nord 1 2 / Syd 3 4) charts with
+ * its first row eaten as labels and nothing said. It is said when every cell of the label row past its corner is a
+ * number a header would not hold (years and dates are headers), and the sentence names the row that was used.
+ * Empty when the row looks like a header, which is every ordinary selection.
+ */
+function headerlessSentence(selected: SelectedRange, transpose: boolean): string {
+  const sel = withoutLeadingBlanks(selected);
+  const lead = transpose ? sel.values.map((row) => row[0]) : (sel.values[0] ?? []);
+  const leadFormat = transpose ? sel.numberFormat?.map((row) => row[0]) : sel.numberFormat?.[0];
+  const data = lead.map((v, i) => ({ v, format: leadFormat?.[i] })).slice(1);
+  const filled = data.filter((c) => c.v != null && String(c.v).trim() !== "");
+  const quantities =
+    filled.length > 0 &&
+    filled.every((c) => typeof c.v === "number" && Number.isFinite(c.v) && !isPlausibleHeaderNumber(c.v, c.format));
+  if (!quantities) return "";
+  const shown = lead
+    .slice(0, 6)
+    .map((v, i) => cellText(v, leadFormat?.[i], undefined, { label: true, date1904: sel.date1904 }))
+    .join(", ");
+  const which = `${shown}${lead.length > 6 ? ", …" : ""}`;
+  return transpose
+    ? ` The selection has no header column: its first column (${which}) was used as the category labels and its first row as the series names. If that column holds data, select the header column too.`
+    : ` The selection has no header row: its first row (${which}) was used as the category labels and its first column as the series names. If that row holds data, select the header row too.`;
+}
+
+function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, transpose: boolean): ChartConfig {
+  const sel = withoutLeadingBlanks(selected);
   // Each cell's text is decided in `cellText` (dates, percents, labels); what
   // is left to settle here is the shape. A selection larger than its data
   // leaves blank edges that would become empty categories, so they are trimmed.
@@ -334,7 +372,7 @@ async function generate() {
         transpose,
       );
       ($("output") as HTMLTextAreaElement).value = JSON.stringify(cfg, null, 2);
-      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${overLimits(cfg.data, sel.clip, sel.stopped)} Paste into SSF Charts → Automation → Import.`;
+      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${overLimits(cfg.data, sel.clip, sel.stopped)}${headerlessSentence(sel, transpose)} Paste into SSF Charts → Automation → Import.`;
     });
   } catch (err) {
     note.textContent = `Failed: ${err instanceof Error ? err.message : String(err)}`;

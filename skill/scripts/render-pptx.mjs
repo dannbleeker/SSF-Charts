@@ -13,7 +13,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 // Pure paint + node mapping (split out so it is unit-testable and measurable —
 // this CLI runs as a subprocess and can't be). Shipped alongside by build-skill.
-import { IN, hexOr, makeAddNode, rasterWidth, xmlText } from "./pptx-paint.mjs";
+import { IN, deckRefusal, hexOr, makeAddNode, rasterWidth, xmlText } from "./pptx-paint.mjs";
 
 // pptxgenjs is loaded here, dynamically, and not with a static `import`, for one
 // reason: a skill folder nobody has run `npm install` in is the FIRST thing a new
@@ -71,7 +71,7 @@ const {
   symbolPreset,
   dashKind,
   sceneToSvg,
-  injectGroupsAndTags,
+  injectGroupsAndTagsToBytes,
 } = engine;
 
 // A stale packaged lib (the skill ships no build step) can be missing an export,
@@ -84,7 +84,7 @@ for (const [name, fn] of Object.entries({
   annularSectorPoints,
   dashKind,
   sceneToSvg,
-  injectGroupsAndTags,
+  injectGroupsAndTagsToBytes,
 })) {
   if (typeof fn !== "function") {
     console.error(`SSF Charts engine is missing export "${name}" — rebuild the lib (npm run build:lib)`);
@@ -185,9 +185,10 @@ if (configs.length === 0) {
 
 const SLIDE = { w: 13.333, h: 7.5 };
 
-const pres = new pptxgen();
-pres.defineLayout({ name: "WIDE", width: SLIDE.w, height: SLIDE.h });
-pres.layout = "WIDE";
+// Held in an object so it can be let go of before the deck is read back (see below).
+const deck = { pres: new pptxgen() };
+deck.pres.defineLayout({ name: "WIDE", width: SLIDE.w, height: SLIDE.h });
+deck.pres.layout = "WIDE";
 
 // The engine helpers the node mapping needs, bound once into a pure addNode.
 const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
@@ -245,6 +246,9 @@ function errorSlide(slide, i, err) {
 
 let failed = 0;
 let imageSlides = 0;
+// What the deck is allowed to hold (see `deckRefusal`), and the refusal that ended the loop, if one did.
+let shapesSoFar = 0;
+let refusal = null;
 // What to hang on each slide after pptxgenjs is done with it — see the
 // injectGroupsAndTags call below. One entry per slide, in slide order.
 const dressing = [];
@@ -260,7 +264,12 @@ for (let i = 0; i < configs.length; i++) {
   try {
     const scene = sceneFor(cfg);
     const agenda = isAgenda(cfg);
-    slide = pres.addSlide();
+    // A picture is one shape however dense the chart; every other chart is the shapes it draws.
+    const drawn = cfg?.render === "image" && !agenda ? 1 : scene.nodes.length;
+    refusal = deckRefusal(configs.length, i, shapesSoFar, drawn);
+    if (refusal) break;
+    shapesSoFar += drawn;
+    slide = deck.pres.addSlide();
     // The chart's own canvas colour, not a fixed white: a dark-styled config
     // paints its ink for `style.background`, so a white slide under it put white
     // labels on white. Default (no style.background) stays FFFFFF.
@@ -363,11 +372,17 @@ for (let i = 0; i < configs.length; i++) {
   } catch (err) {
     failed++;
     // Exactly one slide per config, whichever half of the try failed.
-    errorSlide(slide ?? pres.addSlide(), i, err);
+    errorSlide(slide ?? deck.pres.addSlide(), i, err);
     console.error(`chart ${i + 1}: ${err?.message ?? err}`);
     // An error slide is not a chart: no group, nothing to re-edit.
     dressing.push({ group: false });
   }
+}
+
+// A deck too big for one process is said so in plain words, not left to end in a heap dump. Nothing is written.
+if (refusal) {
+  console.error(refusal);
+  process.exit(1);
 }
 
 // Group each chart and give it its POWERCHART_CONFIG tag.
@@ -379,7 +394,17 @@ for (let i = 0; i < configs.length; i++) {
 // a tag part), so the bytes are post-processed by the SAME injector the add-in
 // runs on its own generated decks. One implementation, so a chart Claude
 // generates and a chart the pane drew are the same kind of object.
-const { base64 } = await injectGroupsAndTags(await pres.write({ outputType: "base64" }), dressing);
+//
+// BYTES, NOT BASE64, from the write to the file. pptxgenjs and JSZip build a base64 result
+// one character at a time into a string, and read one the same way: 80 charts of 40 x 12
+// needed a heap of about 350 MB written and dressed as base64, and 300 of them ran out of
+// memory at 1 GB with a raw V8 dump. As bytes the same 80 charts need about 90 MB and 300
+// need under 300. The deck is the same file either way.
+const written = await deck.pres.write({ outputType: "uint8array" });
+// The slides pptxgenjs holds (about 0.8 MB a chart of 40 x 12) are in the bytes now, and
+// the dressing below needs none of them: let them go before the deck is read back.
+deck.pres = null;
+const { bytes } = await injectGroupsAndTagsToBytes(written, dressing);
 // The one step with no phrasing of its own. Every read-side failure in this
 // script is caught and worded for an agent, and this write — which runs last,
 // after all the rendering — let an output folder that does not exist, an output
@@ -387,7 +412,7 @@ const { base64 } = await injectGroupsAndTags(await pres.write({ outputType: "bas
 // Node's raw uncaught-exception dump (source excerpt, internal frames, errno
 // object, Node version) over a deck that had rendered perfectly.
 try {
-  writeFileSync(output, Buffer.from(base64, "base64"));
+  writeFileSync(output, bytes);
 } catch (err) {
   const fix =
     {

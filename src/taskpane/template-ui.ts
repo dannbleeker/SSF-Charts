@@ -2,6 +2,7 @@ import { DEFAULT_SIZE } from "../core/chart";
 import type { ChartConfig } from "../core/types";
 import { applyConfig } from "./apply-config";
 import { $ } from "./dom";
+import { keepFocusWhile } from "./focus";
 import { currentConfig, state } from "./pane-state";
 import { refusedShape } from "./export-io";
 import { note, noteUntilEdit } from "./status";
@@ -132,16 +133,24 @@ function askTemplateName(suggested: string): Promise<string | null> {
       ok.removeEventListener("click", onOk);
       cancel.removeEventListener("click", onCancel);
       input.removeEventListener("keydown", onKey);
-      row.hidden = true;
+      // Focus was in the row (the box, Save or Cancel): it goes back to the button that opened it.
+      keepFocusWhile(row, () => {
+        row.hidden = true;
+      }, [$("template-save"), $("template-list")]);
       resolve(value);
     };
     const onOk = () => done(input.value.trim() || null);
     const onCancel = () => done(null);
     // Enter and Escape both answer, because a text box that only takes the
     // mouse is a worse dialog than the native one this replaces.
+    //
+    // The key is used up here: answering hands focus to "Save as template" while the key is still going down, and
+    // a browser then gives the same Enter to the button that has focus now, which opened the row again.
     const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== "Escape") return;
+      e.preventDefault();
       if (e.key === "Enter") onOk();
-      else if (e.key === "Escape") onCancel();
+      else onCancel();
     };
     ok.addEventListener("click", onOk);
     cancel.addEventListener("click", onCancel);
@@ -241,7 +250,17 @@ export function wireTemplates(): void {
 
   $("template-delete").addEventListener("click", () => {
     const value = ($("template-list") as HTMLSelectElement).value;
-    if (!value.startsWith("user:")) return; // starters (and the placeholder) can't be deleted
+    if (!value.startsWith("user:")) {
+      // Starters (and the placeholder) can't be deleted. Said, because a press that does nothing reads as a broken button.
+      if (value.startsWith("builtin:"))
+        note("“{name}” is a starter and can't be deleted — only templates you saved yourself can.", "err", {
+          name: value.slice("builtin:".length),
+        });
+      else if (Object.keys(loadTemplates()).length)
+        note("Pick one of your saved templates first, then press Delete.", "err");
+      else note("You have not saved any templates, so there is nothing to delete.", "err");
+      return;
+    }
     const name = value.slice("user:".length);
     const all = loadTemplates();
     delete all[name];
@@ -250,6 +269,7 @@ export function wireTemplates(): void {
     )
       return;
     renderTemplateList();
+    note("Deleted template “{name}”.", "none", { name });
   });
 
   renderTemplateList();

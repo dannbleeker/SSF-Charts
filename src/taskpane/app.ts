@@ -24,7 +24,9 @@ import {
   onLateSync,
   readDeckStyle,
   readInsertSelection,
+  asStopped,
   requestStop,
+  untilStopped,
   warmCustomXmlSurface,
   wantsAutoPicture,
   takeUnnamedInsertLeft,
@@ -54,10 +56,10 @@ import { drawPreview, renderActionState, renderPreview } from "./preview";
 import { doLoadSelection } from "./selection-load";
 import { hostWorkFinished, hostWorkStarted, watchSelection } from "./selection-watch";
 import { wireDatasheet } from "./sheet-history";
-import { offerNativeInsteadOfPicture, offerOwnSlide } from "./slow-insert-offers";
+import { dismissOffer, offerNativeInsteadOfPicture, offerOwnSlide } from "./slow-insert-offers";
 import { placeOnCurrentSlide, type Placed } from "./slide-placement";
 import { doSameScale, sameScaleNote } from "./same-scale";
-import { appendToNote, note, noteUntilEdit, onStopRequested } from "./status";
+import { appendToNote, note, noteUntilEdit, onStopRequested, whileUserDecides } from "./status";
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
 import { wireTemplates } from "./template-ui";
 import { updateChartOnSlide } from "./update-chart";
@@ -131,6 +133,22 @@ setAutoUpdatePush(() =>
     }),
 );
 wirePaneControls();
+
+/**
+ * Put a question to the user (the slow-insert offer) and wait for the answer, UNLESS they press Stop first.
+ *
+ * Stop is a flag the render loops read between batches, and an insert waiting on the offer is between none: it sat
+ * there with the box open and its buttons live, and an answer clicked after Stop inserted the chart the user had
+ * cancelled. Stop now takes the offer down, and the insert ends as stopped (`isStopped`, so the guard says "Stopped"
+ * and not "Failed") with nothing drawn.
+ */
+async function askUser<T>(offer: Promise<T>): Promise<T> {
+  const stopped = Symbol("stopped");
+  const answer = await whileUserDecides(untilStopped<T | typeof stopped>(offer, stopped));
+  if (answer !== stopped) return answer;
+  dismissOffer();
+  throw asStopped(undefined);
+}
 
 async function doInsert(asNew: boolean) {
   hostWorkStarted();
@@ -300,7 +318,7 @@ async function runInsert(asNew: boolean, updating = false) {
     cfg.render !== "image" &&
     canInsertSlidesFromBase64() &&
     wantsAutoPicture(sceneShapes, { web: isWebHost(), canPicture: canInsertPicture(), alreadyPicture: false }) &&
-    (await offerNativeInsteadOfPicture(sceneShapes)) === "own-slide"
+    (await askUser(offerNativeInsteadOfPicture(sceneShapes))) === "own-slide"
   ) {
     note("Building a slide for it…", "busy");
     const landed = await chartOnItsOwnSlideAsFile(scene, cfg);
@@ -320,11 +338,13 @@ async function runInsert(asNew: boolean, updating = false) {
     );
   }
   if (occupied && worthOwnSlide(pricedShapes, occupied.length)) {
-    const choice = await offerOwnSlide(
-      occupied.length,
-      // Offer the switch only when there is something to switch TO: a host that
-      // can rasterise, and a chart not already going in as one.
-      !pic.png && canInsertPicture(),
+    const choice = await askUser(
+      offerOwnSlide(
+        occupied.length,
+        // Offer the switch only when there is something to switch TO: a host that
+        // can rasterise, and a chart not already going in as one.
+        !pic.png && canInsertPicture(),
+      ),
     );
     if (choice === "picture") {
       // The user chose it here rather than in the pane, so the CONFIG changes —

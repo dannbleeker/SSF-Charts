@@ -1,0 +1,114 @@
+// @vitest-environment jsdom
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { installHost, makeSlide } from "./helpers/office-host";
+import { $, bootPane, sleep } from "./helpers/pane-boot";
+
+/**
+ * "Import style" stored a style in the browser with no way back short of clearing site data.
+ * "Remove style" sits beside it, only while there is something to remove.
+ */
+const importStyle = async (style: object) => {
+  ($("json-io") as HTMLTextAreaElement).value = JSON.stringify(style);
+  $("style-import").click();
+  await sleep(100);
+};
+const stored = () => localStorage.getItem("ssf-charts-style");
+const note = () => $("host-note").textContent ?? "";
+const remove = (): HTMLButtonElement => {
+  const btn = document.getElementById("style-remove") as HTMLButtonElement | null;
+  expect(btn, "the pane has a Remove style button").not.toBeNull();
+  return btn!;
+};
+
+afterAll(async () => {
+  await sleep(200);
+});
+
+describe("Remove style", () => {
+  it("is not shown while no style of the person's own is stored, and appears when one is imported", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    expect(remove().hidden).toBe(true);
+    await importStyle({ palette: ["#22aa33", "#334455"] });
+    expect(remove().hidden).toBe(false);
+  });
+  it("is shown at load when the browser already holds a style", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane(() => localStorage.setItem("ssf-charts-style", JSON.stringify({ palette: ["#22aa33"] })));
+    expect(remove().hidden).toBe(false);
+  });
+  it("deletes the stored style, redraws the preview and says the defaults are in force", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importStyle({ palette: ["#22aa33", "#334455"] });
+    expect($("preview").innerHTML.toLowerCase()).toContain("#22aa33");
+    remove().click();
+    await sleep(200);
+    expect(stored()).toBeNull();
+    expect($("preview").innerHTML.toLowerCase(), "the preview still draws with the removed palette").not.toContain(
+      "#22aa33",
+    );
+    expect(note()).toBe("Imported style removed — charts now use the default style.");
+    expect(remove().hidden).toBe(true);
+    // The next chart carries nothing of it.
+    $("style-export").click();
+    expect(JSON.parse(($("json-io") as HTMLTextAreaElement).value).palette).toBeUndefined();
+  });
+  it("also forgets a style kept under the pre-rename key", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane(() => localStorage.setItem("powerchart-style", JSON.stringify({ palette: ["#22aa33"] })));
+    expect(remove().hidden).toBe(false);
+    remove().click();
+    await sleep(200);
+    expect(localStorage.getItem("powerchart-style")).toBeNull();
+  });
+  it("leaves the deck's own style alone and says it is the one in force", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importStyle({ palette: ["#22aa33", "#334455"] });
+    $("style-to-deck").click();
+    await sleep(150);
+    expect(note()).toMatch(/saved into this deck/i);
+    remove().click();
+    await sleep(200);
+    expect(note()).toBe("Imported style removed — charts now use this deck's own style.");
+    expect($("preview").innerHTML.toLowerCase(), "the deck's style still draws").toContain("#22aa33");
+    $("style-from-deck").click();
+    await sleep(150);
+    expect(note()).toBe("Using this deck's own style.");
+  });
+  it("says the truth when the browser will not delete the stored copy", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importStyle({ palette: ["#22aa33"] });
+    const spy = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("blocked by the browser");
+    });
+    try {
+      remove().click();
+      await sleep(50);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(note()).toContain("would not delete the stored copy (blocked by the browser)");
+    expect(note()).toContain("it comes back when the pane reloads");
+    expect($("host-note").className).toContain("status-err");
+    expect(stored(), "the stored copy is still there, as the note says").not.toBeNull();
+  });
+  it("hands focus to Import style when it disappears under the keyboard", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importStyle({ palette: ["#22aa33"] });
+    remove().focus();
+    remove().click();
+    await sleep(200);
+    expect(document.activeElement).toBe($("style-import"));
+  });
+  it("control: importing still works as before and says what it said", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importStyle({ palette: ["#22aa33"] });
+    expect(note()).toBe("Style imported — applied to every chart from this pane.");
+    expect(JSON.parse(stored()!)).toEqual({ palette: ["#22aa33"] });
+  });
+});

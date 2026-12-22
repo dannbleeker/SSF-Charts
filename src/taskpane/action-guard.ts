@@ -1,6 +1,7 @@
 import type { InsertPhase } from "../render/powerpoint";
 import { trace } from "../core/trace";
 import { errorText, isStopped, isStopRequested, resetStop } from "../render/powerpoint";
+import { focusFirstUsable, focusIsLost } from "./focus";
 import { hostWorkFinished, hostWorkStarted } from "./selection-watch";
 import { errorLine, t } from "./i18n";
 import {
@@ -99,6 +100,8 @@ export function createGuard(insertBtn: HTMLButtonElement) {
       const startedAt = Date.now();
       trace("pane", "action started", { action });
       const lock = [insertBtn, clicked].filter((b): b is HTMLButtonElement => !!b && !b.disabled);
+      // Who held focus when the action began: a button that is disabled for the run loses it to the page.
+      const focusedAtStart = document.activeElement as HTMLElement | null;
       for (const b of lock) b.disabled = true;
       // Before the first await: background listeners must see the host as
       // busy from the instant the action begins, not from its first sync.
@@ -247,6 +250,10 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           }
           b.disabled = false;
         }
+        // A keyboard user who pressed Insert (or a button of the `lock`) and has not moved focus since is on the page
+        // by now: the button went dead for the run, or the Stop they tabbed to went with it. Back to the button, now live.
+        if (focusIsLost() && (lock.some((b) => b === focusedAtStart) || document.activeElement?.id === "status-stop"))
+          focusFirstUsable([focusedAtStart, insertBtn]);
         // Last: this releases the selection watcher, and it must not be let
         // loose while the lines above are still touching the pane.
         hostWorkFinished();

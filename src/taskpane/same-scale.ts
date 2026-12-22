@@ -67,6 +67,8 @@ import { maxOf, minOf, pushAll } from "../core/agg";
  */
 export function sameScaleNote(parts: {
   base: string;
+  /** What decided the shared maximum when it was not the data. Information, never an error. */
+  held?: string;
   rescued?: string;
   degraded?: string;
   setback?: string;
@@ -77,7 +79,9 @@ export function sameScaleNote(parts: {
   status: "ok" | "err";
 } {
   return {
-    text: [parts.base, parts.rescued, parts.degraded, parts.setback, parts.unconfirmed].filter(Boolean).join(" "),
+    text: [parts.base, parts.held, parts.rescued, parts.degraded, parts.setback, parts.unconfirmed]
+      .filter(Boolean)
+      .join(" "),
     status: parts.degraded || parts.setback ? "err" : "ok",
   };
 }
@@ -168,10 +172,12 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
 }
 
 /**
- * A chart's stored scale as Same scale leaves it. `autoMin` is the minimum Same scale itself wrote, kept beside
- * `min` in the tag (JSON, so it survives the slide) and ignored by the engine, which reads only `min` and `max`.
+ * A chart's stored scale as Same scale leaves it. `autoMin` and `autoMax` are the minimum and maximum Same scale
+ * itself wrote, kept beside `min` and `max` in the tag (JSON, so they survive the slide) and ignored by the engine,
+ * which reads only `min` and `max`. A bound with no mark beside it is taken to be the user's: decks Same scale
+ * rewrote before `autoMax` existed hold maxima that cannot be told from one typed into Axis scale.
  */
-export type StoredScale = NonNullable<ChartConfig["scale"]> & { autoMin?: number };
+export type StoredScale = NonNullable<ChartConfig["scale"]> & { autoMin?: number; autoMax?: number };
 
 type Parsed = { target: EditTarget; cfg: ChartConfig; extent: { min: number; max: number } };
 
@@ -196,11 +202,14 @@ export function rescaleCharts(
   max: number;
   rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"]; scene: Scene }[];
   skipped: string;
+  /** The charts whose own set maximum is above every chart's data and so decided the shared one, by name. */
+  heldMax: string[];
 } {
   // What the slide held before, which `followRescale` compares the pane's boxes to.
   const was = new Map(all.map((c) => [c, c.cfg.scale]));
   const dropped: string[] = [...undrawable];
   let live = all;
+  let heldBy: Parsed[];
   for (;;) {
     // A stacked column's extent is the SUM of its series, so the union carries float noise
     // (0.1 + 0.2 is 0.30000000000000004) that would be stored in every tag and printed in
@@ -222,13 +231,32 @@ export function rescaleCharts(
     };
     const min = tidy(minOf(live.map((c) => setMin(c) ?? c.extent.min)));
     const keepMin = min < 0 || live.some((c) => setMin(c) === min);
-    const max = tidy(maxOf(live.map((c) => c.extent.max)));
+    // The same for a MAXIMUM the user set (a score chart pinned at 100): it is part of what that chart says, and the
+    // shared one is the largest of every extent and every set maximum. One Same scale wrote itself (`autoMax`, still
+    // equal to `max`) follows the data again.
+    const setMax = (c: Parsed): number | undefined => {
+      const w = was.get(c) as StoredScale | undefined;
+      const m = w?.max;
+      if (typeof m !== "number" || !Number.isFinite(m) || m === w?.autoMax) return undefined;
+      return tidy(m);
+    };
+    const dataMax = tidy(maxOf(live.map((c) => c.extent.max)));
+    const max = tidy(maxOf([dataMax, ...live.map((c) => setMax(c) ?? dataMax)]));
+    // Charts whose own set maximum is above every extent: the ones that decided the axis.
+    heldBy = max > dataMax ? live.filter((c) => setMax(c) === max) : [];
     const rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"]; scene: Scene }[] = [];
     const failed: Parsed[] = [];
     for (const c of live) {
       // Written by us (not a minimum some chart set): remembered, so the next run can tell.
       const wrote = keepMin && !live.some((l) => setMin(l) === min);
-      c.cfg.scale = { min: keepMin ? min : undefined, max, ...(wrote ? { autoMin: min } : {}) } as StoredScale;
+      // The maximum is marked on every chart whose own was not the one that was kept: written by us, so it follows the data.
+      const wroteMax = setMax(c) !== max;
+      c.cfg.scale = {
+        min: keepMin ? min : undefined,
+        max,
+        ...(wrote ? { autoMin: min } : {}),
+        ...(wroteMax ? { autoMax: max } : {}),
+      } as StoredScale;
       try {
         rescaled.push({ ...c, was: was.get(c), scene: buildStoredScene(c.cfg) });
       } catch {
@@ -238,7 +266,12 @@ export function rescaleCharts(
     if (!failed.length || live.length - failed.length < 1) {
       for (const c of failed) c.cfg.scale = was.get(c);
       const names = [...dropped, ...failed.map((c) => tagName(c.cfg))];
-      return { max, rescaled, skipped: names.length ? skippedBuild(names) : "" };
+      return {
+        max,
+        rescaled,
+        skipped: names.length ? skippedBuild(names) : "",
+        heldMax: heldBy.filter((c) => !failed.includes(c)).map((c) => tagName(c.cfg)),
+      };
     }
     for (const c of failed) c.cfg.scale = was.get(c);
     pushAll(
@@ -247,6 +280,15 @@ export function rescaleCharts(
     );
     live = live.filter((c) => !failed.includes(c));
   }
+}
+
+/** Says which chart's own maximum decided the axis (so the data did not), and how to let it follow the data. */
+function heldMaxSentence(max: number, names: string[]): string {
+  if (!names.length) return "";
+  return t(
+    "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.",
+    { max, which: names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : "") },
+  );
 }
 
 function skippedBuild(names: string[]): string {
@@ -403,6 +445,7 @@ async function runSameScale(scope: "deck" | "selection") {
     return;
   }
   const { max, rescaled } = built;
+  const held = heldMaxSentence(max, built.heldMax);
   // Rasterise every image-mode chart before opening the request context — one
   // context for the whole deck is the property doSameScale exists to protect,
   // and awaiting a canvas inside it would be both slower and unsafe.
@@ -601,6 +644,7 @@ async function runSameScale(scope: "deck" | "selection") {
    */
   const said = sameScaleNote({
     base: t("Same scale applied to {n} charts (max {max}).", { n: applied.length, max }),
+    held,
     rescued: rescued
       ? t(
           '{n} chart(s) were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
@@ -712,6 +756,7 @@ function followRescale(
     state.scaleMin = scaleText(scale?.min);
     state.scaleMax = scaleText(scale?.max);
     state.scaleAutoMin = (scale as StoredScale | undefined)?.autoMin;
+    state.scaleAutoMax = (scale as StoredScale | undefined)?.autoMax;
     // The two scale boxes, in place. This was `renderOptions()`, which rebuilds the
     // whole panel and so destroyed whichever control had focus: Same Scale runs
     // for seconds, someone types a footnote meanwhile, and their next keystrokes

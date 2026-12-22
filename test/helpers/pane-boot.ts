@@ -7,7 +7,8 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export let selectionListener: (() => unknown) | null = null;
 
-export async function bootPane(): Promise<void> {
+/** `seedStorage` runs after the browser storage is cleared and before the pane loads: what a returning user already has stored. */
+export async function bootPane(seedStorage?: () => void): Promise<void> {
   const O = (globalThis as any).Office;
   O.onReady = (cb: () => void) => cb();
   O.PlatformType = { OfficeOnline: "OfficeOnline", PC: "PC", Mac: "Mac" };
@@ -24,6 +25,7 @@ export async function bootPane(): Promise<void> {
   } catch {
     /* no storage */
   }
+  seedStorage?.();
   window.history.replaceState({}, "", "/taskpane.html");
   const parsed = new DOMParser().parseFromString(readFileSync("src/taskpane/taskpane.html", "utf8"), "text/html");
   parsed.querySelectorAll("script").forEach((s) => s.remove());

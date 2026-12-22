@@ -564,8 +564,35 @@ export async function injectGroupsAndTags(
   /** Destination slide size in EMU. Omitted, the deck declares 16:9. */
   slideEmu?: { cx: number; cy: number },
 ): Promise<{ base64: string; shapesPerSlide: number[] }> {
+  const { zip, shapesPerSlide } = await dressedDeck(base64, dressing, slideEmu);
+  return { base64: await zip.generateAsync({ type: "base64" }), shapesPerSlide };
+}
+
+/**
+ * `injectGroupsAndTags` for a deck held as bytes, returning bytes: the same dressing, the same parts, the same file.
+ *
+ * Exists for the headless renderer, which writes a deck to disk and has no use for base64. JSZip builds a base64
+ * result one character at a time into a string, and reads one the same way: a deck of 80 charts of 40 x 12 (16 MB)
+ * needed over 200 MB of heap to be read and written that way and under 60 MB as bytes, and 300 such charts ran
+ * out of memory at 1 GB. The add-in's own caller still needs base64 (`insertSlidesFromBase64`) and keeps the function above.
+ */
+export async function injectGroupsAndTagsToBytes(
+  deck: Uint8Array,
+  dressing: SlideDressing[],
+  slideEmu?: { cx: number; cy: number },
+): Promise<{ bytes: Uint8Array; shapesPerSlide: number[] }> {
+  const { zip, shapesPerSlide } = await dressedDeck(deck, dressing, slideEmu);
+  return { bytes: await zip.generateAsync({ type: "uint8array" }), shapesPerSlide };
+}
+
+/** The deck, as base64 text or as bytes, with every slide grouped and tagged and the size pinned: the zip, not yet written out. */
+async function dressedDeck(
+  deck: string | Uint8Array,
+  dressing: SlideDressing[],
+  slideEmu: { cx: number; cy: number } | undefined,
+) {
   const { default: JSZip } = await lazy(() => import("jszip"), "the file reader");
-  const zip = await JSZip.loadAsync(base64, { base64: true });
+  const zip = typeof deck === "string" ? await JSZip.loadAsync(deck, { base64: true }) : await JSZip.loadAsync(deck);
 
   // One dressing entry per slide, or nothing below can be trusted: the two are
   // paired strictly by position, so a caller whose slide count and dressing
@@ -666,7 +693,7 @@ export async function injectGroupsAndTags(
 
   zip.file("[Content_Types].xml", types);
   zip.file("ppt/presentation.xml", canonicalSlideSize(await readPart(zip, "ppt/presentation.xml"), slideEmu));
-  return { base64: await zip.generateAsync({ type: "base64" }), shapesPerSlide };
+  return { zip, shapesPerSlide };
 }
 
 /** The slide tree's top-level shapes; none for a slide without a readable tree. */

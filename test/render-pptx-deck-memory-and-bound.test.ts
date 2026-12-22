@@ -1,0 +1,179 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import JSZip from "jszip";
+import pptxgen from "pptxgenjs";
+import { MAX_DECK_SHAPES, deckRefusal } from "../skill/scripts/pptx-paint.mjs";
+import { injectGroupsAndTags, injectGroupsAndTagsToBytes } from "../src/render/ooxml";
+
+/**
+ * 300 charts of 40 categories x 12 series ran the headless deck writer out of memory at 1 GB, with a raw V8 dump
+ * and no word of what to change. Two causes. The deck was written, read back and written again as BASE64, which
+ * JSZip builds a character at a time: about 4.4 MB of heap for each chart, against about 1.1 MB as bytes. And
+ * nothing said a deck can be too big. Counted in heap and in shapes, never in seconds: the child runs under a heap
+ * limit that the old writer cannot stay under.
+ */
+
+const LIB = "dist-lib/ssf-charts.js";
+beforeAll(() => {
+  if (existsSync(LIB)) return;
+  const r = spawnSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--config", "vite.config.lib.ts"], {
+    encoding: "utf8",
+  });
+  if (r.status !== 0) throw new Error(`build:lib failed: ${r.stderr}`);
+}, 180_000);
+
+const chart = (k: number) => ({
+  kind: "clustered",
+  title: `Chart ${k}`,
+  data: {
+    categories: Array.from({ length: 40 }, (_, i) => `Cat ${i}`),
+    series: Array.from({ length: 12 }, (_, s) => ({
+      name: `Series ${s}`,
+      values: Array.from({ length: 40 }, (_, i) => 10 + ((i * 7 + s * 13 + k) % 50)),
+    })),
+  },
+});
+
+const dir = mkdtempSync(join(tmpdir(), "pc-deck-bound-"));
+const writeJson = (name: string, value: unknown) => {
+  const file = join(dir, name);
+  writeFileSync(file, JSON.stringify(value));
+  return file;
+};
+// A child that has not finished in 100 s is stopped, so a writer with no bound fails on its exit status instead of hanging the run.
+const render = (input: string, out: string, nodeArgs: string[] = []) =>
+  spawnSync(process.execPath, [...nodeArgs, "skill/scripts/render-pptx.mjs", input, out], {
+    encoding: "utf8",
+    timeout: 100_000,
+  });
+
+describe("a deck of many charts is written within a small heap", () => {
+  it("30 charts of 40 x 12 go through under an 80 MB heap, and every one is tagged", () => {
+    const input = writeJson(
+      "thirty.json",
+      Array.from({ length: 30 }, (_, k) => chart(k)),
+    );
+    const out = join(dir, "thirty.pptx");
+    // The base64 route needed about 130 MB for these; as bytes they need about 35.
+    const r = render(input, out, ["--max-old-space-size=80"]);
+    expect(r.stderr, "no V8 dump").not.toMatch(/heap out of memory|FATAL ERROR/);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("30 slide(s)");
+    return JSZip.loadAsync(readFileSync(out)).then(async (zip) => {
+      const slides = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+      expect(slides).toHaveLength(30);
+      const tags = Object.keys(zip.files).filter((f) => /^ppt\/tags\/tag\d+\.xml$/.test(f));
+      expect(tags).toHaveLength(30);
+      const one = await zip.file(tags[0])!.async("string");
+      expect(one).toContain("POWERCHART_CONFIG");
+    });
+  }, 150_000);
+
+  it("dresses a deck the same whether it is read as base64 or as bytes", async () => {
+    expect(typeof injectGroupsAndTagsToBytes).toBe("function");
+    const pres = new pptxgen();
+    for (let i = 0; i < 4; i++) {
+      const slide = pres.addSlide();
+      slide.addText(`one ${i}`, { x: 1, y: 1, w: 3, h: 1 });
+      slide.addText(`two ${i}`, { x: 1, y: 3, w: 3, h: 1 });
+    }
+    const bytes = (await pres.write({ outputType: "uint8array" })) as Uint8Array;
+    const base64 = Buffer.from(bytes).toString("base64");
+    const dressing = [
+      { configJson: JSON.stringify(chart(1)), title: "A", origin: [10, 20] as [number, number] },
+      { group: false },
+      { configJson: JSON.stringify(chart(2)), title: "B", desc: "alt <text>", origin: [0, 0] as [number, number] },
+      { configJson: JSON.stringify(chart(3)), slot: 2, title: "C" },
+    ];
+    const viaBase64 = await injectGroupsAndTags(base64, dressing);
+    const viaBytes = await injectGroupsAndTagsToBytes(bytes, dressing);
+    expect(viaBytes.shapesPerSlide).toEqual(viaBase64.shapesPerSlide);
+    const a = await JSZip.loadAsync(viaBase64.base64, { base64: true });
+    const b = await JSZip.loadAsync(viaBytes.bytes);
+    expect(Object.keys(b.files).sort()).toEqual(Object.keys(a.files).sort());
+    for (const name of Object.keys(a.files)) {
+      if (a.files[name].dir) continue;
+      expect(await b.file(name)!.async("string"), name).toBe(await a.file(name)!.async("string"));
+    }
+  });
+});
+
+describe("a deck that is too big for one process says so", () => {
+  it("never refuses the first chart, however big", () => {
+    expect(deckRefusal(5, 0, 0, MAX_DECK_SHAPES * 10)).toBeNull();
+  });
+
+  it("refuses by the shapes the charts already add up to, at the line and not before", () => {
+    expect(deckRefusal(2, 1, 100, MAX_DECK_SHAPES - 100)).toBeNull();
+    expect(deckRefusal(2, 1, 100, MAX_DECK_SHAPES - 99)).not.toBeNull();
+  });
+
+  it("names how many charts were asked for, where it stopped, and what to do", () => {
+    const why = deckRefusal(1200, 600, 320_400, 534)!;
+    expect(why).toContain("1,200 charts");
+    expect(why).toContain("charts 1 to 600");
+    expect(why).toContain("chart 601");
+    expect(why).toMatch(/Split the file/);
+    // 300,000 shapes at 534 a chart: about 561 charts a deck.
+    expect(why).toContain("about 561 charts");
+  });
+
+  it("lets every deck that works today through: the showcase, 100 and 300 charts of 40 x 12", () => {
+    const refusedAt = (count: number, each: number) => {
+      for (let i = 0; i < count; i++) if (deckRefusal(count, i, i * each, each)) return i;
+      return -1;
+    };
+    expect(refusedAt(123, 46)).toBe(-1); // the shipped showcase is 123 charts, 5,577 shapes
+    expect(refusedAt(100, 534)).toBe(-1);
+    expect(refusedAt(300, 534)).toBe(-1);
+    expect(refusedAt(600, 534)).toBe(561); // 561 charts fit (299,574 shapes); the 562nd, at index 561, would not
+  });
+
+  it("stops the writer with the message, no file and a plain exit, before it runs out of memory", () => {
+    // A small chart, then one of 4,096 categories x 40 series (about 328,000 shapes).
+    const heavy = {
+      kind: "area",
+      data: {
+        categories: Array.from({ length: 4096 }, (_, i) => `c${i}`),
+        series: Array.from({ length: 40 }, (_, s) => ({
+          name: `s${s}`,
+          values: Array.from({ length: 4096 }, (_, i) => 1 + ((i * 7 + s * 3) % 20)),
+        })),
+      },
+    };
+    const input = writeJson("heavy.json", [chart(1), heavy, chart(3)]);
+    const out = join(dir, "heavy.pptx");
+    const r = render(input, out);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("this file asks for 3 charts");
+    expect(r.stderr).toContain("charts 1 to 1");
+    expect(r.stderr).toContain("chart 2 would add");
+    expect(r.stderr).not.toMatch(/heap out of memory|at .*\.mjs:\d+/);
+    expect(existsSync(out)).toBe(false);
+  }, 150_000);
+});
+
+describe("the showcase deck is the one it was", () => {
+  it("every part of the writer's output equals the committed showcase, bar the document's own date", async () => {
+    const out = join(dir, "showcase.pptx");
+    const r = render("examples/showcase.json", out);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("123 slide(s)");
+    const made = await JSZip.loadAsync(readFileSync(out));
+    const kept = await JSZip.loadAsync(readFileSync("examples/showcase.pptx"));
+    expect(Object.keys(made.files).sort()).toEqual(Object.keys(kept.files).sort());
+    const differing: string[] = [];
+    for (const name of Object.keys(kept.files)) {
+      // A picture is drawn with the machine's own fonts, so its bytes are not the same everywhere (CI's showcase check
+      // leaves them out for the same reason); that it is there was asked above.
+      if (kept.files[name].dir || name.startsWith("ppt/media/")) continue;
+      const a = await made.file(name)!.async("uint8array");
+      const b = await kept.file(name)!.async("uint8array");
+      if (Buffer.compare(Buffer.from(a), Buffer.from(b)) !== 0) differing.push(name);
+    }
+    expect(differing).toEqual(["docProps/core.xml"]);
+  }, 150_000);
+});

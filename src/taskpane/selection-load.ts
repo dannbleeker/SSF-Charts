@@ -1,7 +1,7 @@
 import type { ChartConfig } from "../core/types";
 import { loadChartFromSelection } from "../render/powerpoint";
 import { applyConfig } from "./apply-config";
-import { $ } from "./dom";
+import { setSelectionBanner } from "./selection-banner";
 import { currentConfig } from "./pane-state";
 import { CHART_LOADED_NOTE, note } from "./status";
 import { t } from "./i18n";
@@ -48,7 +48,7 @@ export async function doLoadSelection() {
   // The banner offers to load the selected chart; once it is loaded the offer
   // is stale. Hiding it here rather than in the banner's own click handler
   // covers the other way in — the "Edit selected chart" button.
-  $("selection-banner").style.display = "none";
+  setSelectionBanner(false);
 }
 
 /**

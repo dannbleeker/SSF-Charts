@@ -1,5 +1,6 @@
 import { offerSentence } from "../core/insert-cost";
 import { $ } from "./dom";
+import { focusedOrLastFocused, keepFocusWhile } from "./focus";
 import { t } from "./i18n";
 
 /**
@@ -8,6 +9,48 @@ import { t } from "./i18n";
  */
 
 // --- UI wiring ------------------------------------------------------------
+
+/**
+ * Open the box for the keyboard: when the question came of a press on the pane's own action bar (Insert, or an item of
+ * its ⋯ menu), focus moves to `first` — the box sits BEFORE the action bar in the page, so left on Insert a keyboard
+ * user would Tab away from the question instead of into it. A question that opened under someone typing in the
+ * datasheet (an auto-update, a wait that outlived the click) leaves focus where it is. Returns the control to give
+ * focus back to when the box closes.
+ */
+function enterOffer(first: HTMLElement): HTMLElement | null {
+  const opener = focusedOrLastFocused();
+  const fromActionBar = !!opener && !!opener.closest(".action-bar");
+  if (fromActionBar) first.focus({ preventScroll: true });
+  return opener;
+}
+
+/**
+ * Take the box down. If focus was inside it, it goes back to the control that opened it, else the Stop button of the
+ * run that is waiting, else Insert, else ⋯ — the first that can take it now (Insert is disabled while the run goes
+ * on; the guard hands focus to it when the run ends). Focus held anywhere else stays there.
+ */
+function leaveOffer(box: HTMLElement, opener: HTMLElement | null, hide: () => void): void {
+  keepFocusWhile(box, hide, [
+    opener,
+    document.getElementById("status-stop"),
+    document.getElementById("insert"),
+    document.getElementById("more-actions"),
+  ]);
+}
+
+/** Takes down the offer that is open, without answering it; `null` when none is. */
+let closeOpenOffer: (() => void) | null = null;
+
+/**
+ * Close the offer that is open WITHOUT answering it: the box goes, its buttons
+ * are let go of, and the promise it returned is left unresolved for the caller
+ * that stopped waiting for it (Stop, see `askUser` in `app.ts`). A promise
+ * nobody awaits costs nothing; a box left up over a stopped insert, with buttons
+ * that would insert the chart after all, is the defect this is for.
+ */
+export function dismissOffer(): void {
+  closeOpenOffer?.();
+}
 
 /**
  * Ask whether to put this chart on its own slide, and wait for the answer.
@@ -50,14 +93,22 @@ export function offerOwnSlide(
   // durations from `estimateInsertMs` as well; those came out on 2026-09-05
   // because the curve behind them fails out of sample. See BACKLOG item 20.
   text.textContent = offerSentence(present);
+  const opener = enterOffer(own);
   return new Promise((resolve) => {
-    const done = (choice: "own-slide" | "here" | "picture") => () => {
+    const release = () => {
       own.removeEventListener("click", onOwn);
       here.removeEventListener("click", onHere);
       picture.removeEventListener("click", onPicture);
-      box.hidden = true;
+      leaveOffer(box, opener, () => {
+        box.hidden = true;
+      });
+      closeOpenOffer = null;
+    };
+    const done = (choice: "own-slide" | "here" | "picture") => () => {
+      release();
       resolve(choice);
     };
+    closeOpenOffer = release;
     const onOwn = done("own-slide");
     const onHere = done("here");
     const onPicture = done("picture");
@@ -114,14 +165,22 @@ export function offerNativeInsteadOfPicture(shapes: number): Promise<"own-slide"
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw onto this slide. It can go on a slide of its own as editable shapes, or stay on this one as a picture.",
     { shapes },
   );
+  const opener = enterOffer(own);
   return new Promise((resolve) => {
-    const done = (choice: "own-slide" | "picture") => () => {
+    const release = () => {
       own.removeEventListener("click", onOwn);
       picture.removeEventListener("click", onPicture);
-      here.hidden = false;
-      box.hidden = true;
+      leaveOffer(box, opener, () => {
+        here.hidden = false;
+        box.hidden = true;
+      });
+      closeOpenOffer = null;
+    };
+    const done = (choice: "own-slide" | "picture") => () => {
+      release();
       resolve(choice);
     };
+    closeOpenOffer = release;
     const onOwn = done("own-slide");
     const onPicture = done("picture");
     own.addEventListener("click", onOwn);

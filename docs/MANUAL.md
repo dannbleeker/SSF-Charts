@@ -218,10 +218,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale |
 | Scatter | correlation | `X`/`Y` rows; `Group` colors points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p, or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix |
-| Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically; a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
+| Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline or the group legend is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is); a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
-| Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie) |
+| Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up |
 | Heatmap | value matrices | series = rows, categories = columns, one global color scale (diverging when data spans zero); marginal row/column totals optional |
@@ -726,7 +726,12 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   touch for a histogram look; overlap (−100…100) sets how much clustered bars
   within a category overlap or gap.
 - **Same scale** (deck-wide or selection) re-renders charts on a common axis.
-  The shared maximum is the largest in the set. The shared minimum is automatic (zero for
+  The shared maximum is the largest of every chart's data and every **Axis scale** maximum you set, so a
+  score chart pinned at 100 stays at 100 beside a chart whose data reach only 80; when a maximum you set
+  is what decided the axis, the note names that chart and says to clear its **Axis scale** max to let the
+  axis follow the data. A maximum that Same scale itself wrote is remembered as its own and follows the data
+  on the next run. A maximum written by an older build carries no such mark and is kept as yours, so clear
+  the **Axis scale** max on those charts once. The shared minimum is automatic (zero for
   columns) unless it goes below zero, or a chart in the set has an **Axis scale** minimum of
   its own that is the lowest bound: then every chart gets that minimum, so a truncated axis
   you set on purpose survives. When another chart in the set reaches lower than a minimum
@@ -839,6 +844,11 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   The same repair is applied to a style written inside a chart's own settings (pasted JSON,
   a shared link, a saved template, a list given to Insert batch). A chart opened from a slide keeps its own palette
   whole up to 4,096 colours, so an existing chart is not recoloured.
+  **Remove style** (beside **Import style**, shown only while your browser holds an imported style) forgets that
+  style: it is deleted from the browser, the preview is redrawn, and the note says what is in force now (this
+  deck's own style when the deck carries one, else the defaults). The deck's own style is never touched. A browser
+  that will not delete the stored copy (site data blocked) still lets the pane drop it for the session; the note
+  then says the stored copy comes back when the pane reloads.
 - **Save style to deck / Use deck style**: the same style file, stored **in the
   presentation** instead of in your browser. Your imported style follows the
   browser, so a branded deck sent to a colleague used to arrive with none of it
@@ -866,7 +876,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   share, KPI trend, bullet vs target, programme Gantt) with **My templates**.
   **Save as template** stores the whole current chart (data + options) locally
   under *My templates*; saving under a name already in use replaces that template and
-  says so (*Replaced template “…”*); **Delete** removes a saved one (starters stay).
+  says so (*Replaced template “…”*); **Delete** removes a saved one (starters stay) and says which one it removed
+  (*Deleted template “…”*); pressed with none of your own selected, it says why nothing happened
+  instead of staying silent.
   Applying a starter puts the dropdown back on its placeholder, so the same starter can be applied
   again after you have changed the chart; a saved template stays selected until you pick a chart
   type, because **Delete** acts on the selection.
@@ -1363,6 +1375,9 @@ While the pane is working, a **Stop** button appears next to the progress bar.
 Inserting a whole demo deck, or applying **Same scale** across many charts, can
 run for minutes on the web; Stop is the way out.
 
+An Insert onto a slide that already holds a crowded chart stops to ask whether to use a slide of its own, and waits for your answer in the box under the
+progress bar for as long as it takes: the strip reads *Waiting for your choice below.* and the silence count stays at zero until you answer. **Stop** closes that question, inserts nothing and says *Stopped*; the question's buttons then do nothing.
+
 It stops at the next safe point rather than instantly. PowerPoint cannot abort
 a round trip already in flight, so the batch being drawn finishes first — the
 button reads *Stopping…* until it does. What that safe point is depends on the
@@ -1436,6 +1451,12 @@ numbers Excel stores:
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate
   ExcelApi 1.2 cannot report them; the note says so and every row is kept.)
+- **A selection with no header row** — only data rows (Nord 1 2 / Syd 3 4), or only numbers — is still read
+  with its first row as the labels and its first column as the series names. When every cell of that first row
+  past the corner is a number a header would not hold, the note says so and names the row that was used
+  (*The selection has no header row: its first row (Nord, 1, 2) was used as the category labels …*). Years
+  such as 2023 and dates are headers and get no such word, nor does any selection whose first row holds text.
+  Transposed, the same is said of the first column.
 - **A selection with nothing to chart** — one cell, blank cells, a header row with
   no numbers under it — says so (*There is nothing to chart in …*) and leaves the
   JSON box empty, as does any other failure: the box never holds the previous
@@ -1486,6 +1507,10 @@ numbers Excel stores:
   taken at its word and keeps its labels.
 - **Number length** — a cell typed as text is read as a number up to **400
   characters** (more than any double needs); a longer one is treated as blank.
+- **Data cell length** — a data cell (not a label) longer than **1,024
+  characters** is read as a gap, in the datasheet and in the Excel companion;
+  no number, date or percent is that long. The grid keeps the text as pasted,
+  a formula is read to 1,000 characters, and a label keeps the 2,000 above.
 - **Grid size** — at most 4,096 categories and 256 series per chart; the rest
   are ignored.
 - **Pasting into the datasheet** — a paste brings at most what a chart holds,

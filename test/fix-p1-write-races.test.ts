@@ -793,14 +793,14 @@ describe("r2-16 — Same Scale and the chart the pane is editing", () => {
     expect($("insert").textContent).toBe("Update chart");
     const after = chartsOn(s1);
     expect(after.map((c) => c.cfg.title)).toEqual(["A edited"]);
-    expect(after[0].cfg.scale, "the update dropped the shared scale").toEqual({ max: 30 });
+    expect(after[0].cfg.scale, "the update dropped the shared scale").toEqual({ max: 30, autoMax: 30 });
   });
 
   it("keeps the shared scale on a chart that was rescaled in place when it is then edited", async () => {
     const { deck, aId } = await rescale([10, 20, 29], [10, 20, 30]);
     const [s1] = deck.slides;
     expect(chartsOn(s1)[0].id, "set-up: this rescale is meant to land in place").toBe(aId);
-    expect(chartsOn(s1)[0].cfg.scale).toEqual({ max: 30 });
+    expect(chartsOn(s1)[0].cfg.scale).toEqual({ max: 30, autoMax: 30 });
 
     typeTitle("A edited");
     $("insert").click();
@@ -809,7 +809,7 @@ describe("r2-16 — Same Scale and the chart the pane is editing", () => {
     expect(noteText()).toBe("Done.");
     const after = chartsOn(s1);
     expect(after.map((c) => c.cfg.title)).toEqual(["A edited"]);
-    expect(after[0].cfg.scale, "the edit silently undid Same Scale").toEqual({ max: 30 });
+    expect(after[0].cfg.scale, "the edit silently undid Same Scale").toEqual({ max: 30, autoMax: 30 });
   });
 
   it("shows the shared scale in the pane's own axis fields", async () => {
@@ -1125,6 +1125,6 @@ describe("KILLED-stop — Stop during Same Scale", () => {
       "Insert into slide",
     );
     // The chart that had already landed keeps the shared scale, as documented.
-    expect(chartsOn(s1)[0].cfg.scale).toEqual({ max: 30 });
+    expect(chartsOn(s1)[0].cfg.scale).toEqual({ max: 30, autoMax: 30 });
   });
 });

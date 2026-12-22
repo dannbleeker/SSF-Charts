@@ -124,8 +124,11 @@ const BUDGET: Record<string, number> = {
  * 6392, from 6388, on 2026-12-19: a combo with independent line axes scales its
  * columns from the columns alone. "Combo: independent line axes (mixed KPIs)" +4
  * (the column axis, no longer stretched to the line's range, carries its own ticks).
+ *
+ * 6393, from 6392, on 2026-12-22, approved by the owner: the bubble size key moves off
+ * the bubbles. "Overlap relief" +1 (the label of the bubble the key used to cover).
  */
-const TOTAL_BUDGET = 6392;
+const TOTAL_BUDGET = 6393;
 
 function measure(): { byKind: Map<string, number>; total: number; worst: Map<string, string> } {
   const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];

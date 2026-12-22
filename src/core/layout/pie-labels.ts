@@ -146,6 +146,10 @@ export interface RingLabel {
   room: number;
   /** The slice's value: of two labels that cannot both stay, the smaller share's goes. */
   v: number;
+  /** The label at size `f` in `room`, with the NAME cut and its number kept; the plain clip where this is not set. */
+  clip?: (f: number, room: number) => string;
+  /** Moved along its side off its slice's height, to make room: it reads as one group with its neighbours. */
+  moved?: boolean;
 }
 
 /**
@@ -193,7 +197,7 @@ export function clearDrawnLabels(nodes: SceneNode[], labels: RingLabel[], width:
  * hangs off, `left` giving the box's x for its new width.
  */
 function redrawRingLabel(l: RingLabel, f: number, left: (w: number) => number): void {
-  const text = clipToWidth(l.text, f, l.room);
+  const text = l.clip ? l.clip(f, l.room) : clipToWidth(l.text, f, l.room);
   const w = textWidth(text, f) + 4;
   Object.assign(l.node, { x: left(w), y: l.cy - f * 0.75, w, h: f * 1.5, text, fontSize: f });
 }
@@ -269,6 +273,28 @@ function clearInsideLabels(nodes: SceneNode[], labels: RingLabel[], width: numbe
 }
 
 /**
+ * A label that was moved to make room reads as one group with the labels beside
+ * it down its side, so they are drawn at one size: the smaller of the two, made
+ * so one pair at a time until nothing beside a moved label differs. Shrinking
+ * only takes ink away, so what cleared stays clear.
+ */
+function unifyMovedCrowds(labels: RingLabel[]): void {
+  for (const rightHalf of [true, false]) {
+    const side = labels.filter((l) => l.rightHalf === rightHalf).sort((a, b) => a.cy - b.cy);
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let k = 1; k < side.length; k++) {
+        const [a, b] = [side[k - 1], side[k]];
+        if (!(a.moved || b.moved) || Math.abs(a.node.fontSize - b.node.fontSize) < 0.01) continue;
+        const f = Math.min(a.node.fontSize, b.node.fontSize);
+        for (const l of [a, b]) if (l.node.fontSize > f) redrawRingLabel(l, f, (w) => (l.rightHalf ? l.px : l.px - w));
+        changed = true;
+      }
+    }
+  }
+}
+
+/**
  * Every outside label checked against its neighbours WHERE IT IS DRAWN, and the
  * scene without the ones that had to go.
  *
@@ -326,6 +352,7 @@ function clearDrawnRingLabels(nodes: SceneNode[], labels: RingLabel[], width: nu
       return true;
     },
   );
+  unifyMovedCrowds(labels.filter((l) => !gone.has(l)));
   // A label the frame clip empties is dropped by it, after this, and its leader
   // would be left pointing at nothing: the leader goes now, the label is the
   // clip's to drop as it always was.
@@ -381,6 +408,11 @@ export function ringAnchors(
  * separate touching by the difference.
  */
 export function neighbourBudget(anchors: LabelAnchor[], base: number, boxRatio: number): (number | null)[] {
+  return restoreLargest(anchors, ownGapBudget(anchors, base, boxRatio), boxRatio, base);
+}
+
+/** Each label's size from the gap to its nearest neighbour alone: what `neighbourBudget` starts from, a crowd's labels dropped both. */
+export function ownGapBudget(anchors: LabelAnchor[], base: number, boxRatio: number): (number | null)[] {
   return anchors.map((me, i) => {
     if (me.span <= 0) return null;
     let gap = Infinity;
@@ -392,6 +424,45 @@ export function neighbourBudget(anchors: LabelAnchor[], base: number, boxRatio: 
     const size = gap === Infinity ? base : Math.min(base, gap / boxRatio);
     return size >= MIN_LABEL_FS ? size : null;
   });
+}
+
+/**
+ * THE LARGEST SHARE KEEPS ITS NAME. The per-label rule above judges each label
+ * against its nearest neighbour whatever that neighbour is, so a colliding pair
+ * both fall under the floor and BOTH go: 3% and 2% side by side lost their names
+ * and left two wedges nobody could read, and a 0.05% sliver took the 1% label
+ * beside it. "The smallest slices lose their labels first" was the intent and
+ * never ran.
+ *
+ * Here the dropped labels are taken again from the largest share down. One comes
+ * back, sized to the gap to the nearest label that stands, when that is still
+ * the floor or more; otherwise it stays dropped, because it collides with a
+ * label that is kept. The labels the first pass kept keep their size, so a chart
+ * that lost nothing is untouched. Nothing moves (see `outsideLabelBudget`).
+ */
+function restoreLargest(
+  anchors: LabelAnchor[],
+  budget: (number | null)[],
+  boxRatio: number,
+  base: number,
+): (number | null)[] {
+  const out = budget.slice();
+  const order = anchors
+    .map((_, i) => i)
+    .filter((i) => out[i] === null && anchors[i].span > 0)
+    .sort((a, b) => anchors[b].span - anchors[a].span || a - b);
+  for (const i of order) {
+    // The first pass's own rule, over the labels that stand: no bigger than the
+    // gap to the nearest of them allows. The ones that stand were sized to fit
+    // the gap to every label there is, this one included, so each clears it.
+    let size = base;
+    anchors.forEach((o, j) => {
+      if (j === i || out[j] === null || o.right !== anchors[i].right) return;
+      size = Math.min(size, Math.abs(o.y - anchors[i].y) / boxRatio);
+    });
+    if (size >= MIN_LABEL_FS) out[i] = size;
+  }
+  return out;
 }
 
 /**
