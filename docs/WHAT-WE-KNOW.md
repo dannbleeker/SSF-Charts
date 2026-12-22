@@ -307,8 +307,10 @@ we did not write can carry any tag. The guards, in the order they act
   **Legacy parts** (no owner tag: an older build, a refused owner write, a shape
   added later): judged as before by the claims index and the name grammar, except
   that an IDENTICAL list shared with any peer, or an id that overlaps another list,
-  deletes nothing. Residual, exactly: a forged list over a legacy chart's untagged
-  parts that no other chart names, for shapes with engine names, is still honoured;
+  deletes nothing. Round 48: so does a list whose parts sit one shift away from its own anchor
+  (`list-fit.ts`), which is every forged list over another chart's parts unless the forger also
+  puts its anchor where the old config would draw them. Residual, exactly: a forged list over a legacy chart's untagged
+  parts that no other chart names, for shapes with engine names, from an anchor placed so the parts fit it, is still honoured;
   a user shape named like an engine part never has an owner tag, so a forged list
   that names it is judged by the name grammar alone and is NOT closed. What the owner
   tag closes is the other direction: a part this build drew can no longer be deleted
@@ -997,6 +999,23 @@ This was seen through the pane's note and the later listings, not through a prob
   kept in `docs/evidence`, which holds hangs, waits and counts). Within one session 6 of 6 adds got new ids
   (`same-sync-listing-after-delete-2026-12-22.json`). So an id is unique within a session and may be reused across a reopen; the owner tag
   and the nonce (see "The parts tag is forgeable") are what tell a reused id from the shape that held it.
+
+## A list one shift away is another chart's, and silence is not "no" (round 48 trace)
+
+Found by tracing the randomized harness's unexplained lines (seeds 650162, 650455, 630297, 650273 and a legacy-copy scenario the
+harness could not reach).
+
+- **A copy of an old-build chart (no owner tags) updated after its original deleted the original's shapes and said nothing.** The parts
+  list is a bare list of ids with no anchor id in it, so a Ctrl+D copy carries the original's. Measured on the fake: a clustered chart 23
+  shapes, a heatmap 66, then `note: ""`. Evidence the update already holds without a sync: the listed parts' name, left, top, width and
+  height (`queuePartReads`) and the old config on the anchor (`buildStoredScene`). A part sits at `anchor + (node.xy - node0.xy)`, and
+  a list that belongs to another chart sits off that spot by ONE vector on every part (`list-fit.ts`). It says "not this chart's" only
+  when at least three rect or text sizes match the rebuilt scene (and none disagrees), at least three parts have a position, none fits and
+  they all share the shift within 1.5 pt. Moved, resized, nudged parts and a copy on another slide do not trigger it; 175 cases (25 kinds x 7
+  states) changed nothing but the copy case. The rebuild runs under `buildStoredScene`'s budget and only for a chart none of whose parts has an
+  owner tag, so a big or unparsable chart is left as it was. Not proven: a real host (the fake rounds positions exactly); a legacy chart whose
+  anchor alone was dragged reads as a copy (a note and no deletion), and a copy pasted at the same place on another slide fits.
+  Test: `test/legacy-copy-update-list-is-not-the-anchors.test.ts`.
 
 ## Open
 

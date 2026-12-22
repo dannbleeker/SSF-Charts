@@ -94,6 +94,12 @@ before it was touched and carries a test that fails without it;
 ### Fixed
 
 - **Explode, Update and Same Scale no longer freeze PowerPoint on the web right after the add-in moves the view.** To draw off-screen the add-in moves the view to another slide and back, and on PowerPoint for the web the very next request after such a move got no answer (Explode stalled for 45 s in 8 of 8 tries on the published build, sometimes crashing PowerPoint and leaving a blank slide behind). The add-in now lets about a second pass after a view or selection move before it asks PowerPoint anything else. Those actions take up to about 2 seconds longer where the view is moved away and back; nothing else about them changes. Measured on one machine and one day; see `docs/WHAT-WE-KNOW.md`.
+- **An Update of a copy of an old-build chart no longer deletes the original's shapes unsaid.** A chart from a build before owner tags has a
+  parts list that names no anchor, so a Ctrl+D copy carries the original's list. Updating the original and then the copy deleted shapes the
+  copy's list named (the original's) and left the copy's own, with an empty note (23 shapes for a clustered chart, 66 for a heatmap). The
+  update now compares the listed parts' loaded boxes with the scene its own old settings rebuild (`list-fit.ts`): when at least three sizes
+  match and every part sits off by the same shift, the whole list is treated as another chart's, nothing of it is deleted, and the note says
+  some shapes may still be on the slide. No new sync, and a chart too big to rebuild is left as it was.
 - **Edit it** is offered, not "no longer editable", when PowerPoint would not let
   the add-in look at the slide after an Update (the shape list threw): the new
   chart's settings had been saved, and a look that saw nothing is not a finding

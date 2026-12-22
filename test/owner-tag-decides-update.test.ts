@@ -188,11 +188,23 @@ describe("an older build's chart, drawn without owner tags", () => {
     expect(b.shapes.filter((s) => !s.deleted).length, "strays after the first update").toBe(0);
   });
 
-  it("a forger listing a legacy chart's parts, which no other tag names, can still delete engine-named ones (the stated residual)", async () => {
+  it("a forger listing a legacy chart's parts from an anchor elsewhere deletes nothing: the parts sit off its anchor (round 48)", async () => {
     const { slide, b } = await legacyPair();
     const a = await drawLoose(slide, cfgB, { left: 400, top: 250 });
     a.anchor.tagStore.set(CHART_PARTS_TAG, b.anchor.tagStore.get(CHART_PARTS_TAG)!);
     b.anchor.tagStore.delete(CHART_PARTS_TAG);
+    await update(a.anchor.id, next);
+    // `list-fit.ts`: the listed parts sit one shift from this anchor on every part, so the list is not this chart's.
+    expect(b.shapes.filter((s) => s !== b.anchor && s.deleted).length).toBe(0);
+  });
+
+  it("a forger whose anchor sits where the old config puts the parts can still delete engine-named ones (the stated residual)", async () => {
+    const { slide, b } = await legacyPair();
+    const a = await drawLoose(slide, cfgB, { left: 400, top: 250 });
+    a.anchor.tagStore.set(CHART_PARTS_TAG, b.anchor.tagStore.get(CHART_PARTS_TAG)!);
+    b.anchor.tagStore.delete(CHART_PARTS_TAG);
+    a.anchor.left = b.anchor.left;
+    a.anchor.top = b.anchor.top;
     await update(a.anchor.id, next);
     // Documented in docs/WHAT-WE-KNOW.md: a part with no owner has only its name to vouch for it.
     expect(b.shapes.filter((s) => s !== b.anchor && s.deleted).length).toBeGreaterThan(0);

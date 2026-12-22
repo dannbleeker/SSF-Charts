@@ -3741,7 +3741,15 @@ none is a task yet: each is an owner call or a measurement.
    the original's shapes, all provably another chart's, so nothing is counted
    and nothing is deleted, and the Update, good or failed, says the old chart's
    other shapes "could not be counted, and some may still be on the slide":
-   `listIsAnothers`, `test/update-copy-of-ungrouped-chart-says-what-stays.test.ts`),
+   `listIsAnothers`, `test/update-copy-of-ungrouped-chart-says-what-stays.test.ts`;
+   r48: the same for a copy of an old-build chart (no owner tags) whose ORIGINAL was
+   updated first. Its list names the original's shapes and nothing says so, and the
+   copy's update deleted them: `list-fit.ts` reads the listed parts' boxes against
+   the scene the old settings rebuild, and a list one shift away on every part is
+   another chart's, `test/legacy-copy-update-list-is-not-the-anchors.test.ts`.
+   Still open: a legacy chart whose anchor alone was dragged away reads as a copy
+   (a note, nothing deleted), and a copy pasted to the SAME place on another slide
+   fits its list and is not told apart),
    and a loose chart copied to another slide whose ids were
    renumbered can still name unrelated shapes. Alternatives: bind the anchor id
    into the parts tag at draw time, or a geometric check of parts against the

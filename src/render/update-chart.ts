@@ -37,6 +37,7 @@ import type { SeenOnTheSlide } from "./shape-evidence";
 import { keepResizedSize, tryInPlaceUpdate } from "./in-place";
 import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
+import { listIsNotThisAnchors } from "./list-fit";
 import { ownAnchors } from "./anchor-proof";
 import { assertDrawable } from "./scene-limit";
 import {
@@ -1080,14 +1081,18 @@ async function resolveChartsToUpdate(
     const listedParts = again && !foreign.has(e) ? again.parts : ([] as (PowerPoint.Shape | undefined)[]);
     // The tag is read from a deck the user may not have written: keep only the
     // listed shapes that show they carry an engine-style name. See `part-evidence.ts`.
-    const own = ownParts(base.parts, listedParts, e.it.target.partIds ?? [], {
-      leave: leave.get(e),
+    // A legacy chart's Ctrl+D copy names the original's shapes: when the listed parts say so, the whole list is another chart's.
+    const notMine = listIsNotThisAnchors(e, base.parts, listedParts, {
+      foreign: foreign.has(e),
       owned: owned.get(e),
+      leave: leave.get(e),
     });
+    const leaveE = notMine ? new Set(e.it.target.partIds) : leave.get(e);
+    const own = ownParts(base.parts, listedParts, e.it.target.partIds ?? [], { leave: leaveE, owned: owned.get(e) });
     // What the ask named, before any short listing or verdict cut it: the ids an update that kept shapes is judged by.
     const asked = {
       listedIds: items[e.k].target.partIds ?? [],
-      another: another.get(e) ?? new Set<string>(),
+      another: (notMine ? leaveE : another.get(e)) ?? new Set<string>(),
     };
     return again
       ? {
