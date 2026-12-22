@@ -9,7 +9,7 @@ import { supports } from "./host-support";
 import { ppRun } from "./host-run";
 import { CHART_DRAW_TAG, CHART_ORIGIN_TAG, CHART_TAG, GROUP_NAME, isPlaceholderShape } from "./chart-tags";
 import { newDrawNonce } from "./owner-tags";
-import { boundedSync } from "./host-deadline";
+import { boundedSync, isTimeout } from "./host-deadline";
 import type { Scene } from "../core/scene";
 import { sceneDrawnExtent, sceneInkOffset } from "../core/scene-diff";
 import { proveSlide, type SlideProof } from "./slide-proof";
@@ -173,6 +173,8 @@ async function settleAndTagChart(
       if (wrote) return true;
     } catch (err) {
       refusal = err;
+      // Never answered is not refused: that write may have landed, whatever the writes after it say.
+      if (isTimeout(err)) run.unanswered = true;
     }
     // Refused — and on the web that is the ordinary case, not the rare one.
     // Run 9 refused all five of them: `InvalidParam passed to GetItem(id)`,
@@ -421,6 +423,8 @@ export type SettleRun = {
   loadsLeft: number;
   /** The draw nonce the config write in flight carries (`queueConfigTag`): meaningful only once that write has landed. */
   nonce?: string;
+  /** A write of this chart's config was sent and its sync timed out: the host never answered, so it may have landed. */
+  unanswered?: boolean;
 };
 
 /**
@@ -764,11 +768,22 @@ async function settleByCollectionRead(
     // Refused after the write was queued: the config is not on the slide. Refused before: nothing was looked at, which says
     // nothing about the config (the look's own throws are caught in `listSlideToSettle`; this is what is left, a run the host
     // would not start or a read it threw from).
-    trace("group", writing ? "the settle's write was refused" : "the settle could not look", {
-      slideId,
-      error: errorText(err),
-    });
-    return writing ? false : "blind";
+    //
+    // A write the host never ANSWERED is neither: its sync timed out, and a timed-out write may have landed
+    // (`withTimeoutOrVerify`, office-js#1650). Nothing says the config is missing, so the chart is "blind" (unknown-shape:
+    // click it and press Edit it), never "false" ("no longer editable").
+    const silent = writing && isTimeout(err);
+    if (silent) run.unanswered = true;
+    trace(
+      "group",
+      silent
+        ? "the settle's write was not answered, so it may have landed"
+        : writing
+          ? "the settle's write was refused"
+          : "the settle could not look",
+      { slideId, error: errorText(err) },
+    );
+    return writing && !silent ? false : "blind";
   }
 }
 
@@ -792,6 +807,7 @@ export async function settleUntaggedCharts(
   }[],
   blind: Set<string> = new Set(),
   nonces: Map<string, string> = new Map(),
+  unanswered: Set<string> = new Set(),
 ): Promise<Set<string>> {
   const settled = new Set<string>();
   if (!pending.length) return settled;
@@ -804,8 +820,14 @@ export async function settleUntaggedCharts(
   const run = newSettleRun(pending);
   for (const p of pending) {
     run.nonce = undefined;
+    run.unanswered = false;
     const done = await settleAndTagChart(p.slideId, p.tagData, run, p.shapeId, p.box);
-    if (done === true) {
+    // A write the host never answered may have landed, so nothing after it can say the config is missing: the chart is "blind"
+    // however the later look or write ended, and `unanswered` says why (the drawing context's refusal no longer proves it absent).
+    if (done !== true && run.unanswered) {
+      blind.add(p.key);
+      unanswered.add(p.key);
+    } else if (done === true) {
       settled.add(p.key);
       // The nonce the settled write carried, for the chart's target: only a write that landed names one.
       if (run.nonce) nonces.set(p.key, run.nonce);

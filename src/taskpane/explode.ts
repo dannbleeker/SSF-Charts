@@ -304,15 +304,17 @@ function exploded(
   text: string,
   next: {
     partsUnlisted?: true;
+    partsUnlistedUnknown?: true;
     oldNotRemoved?: number;
     looseShapes?: number;
     leftKept?: number;
   },
   status: "ok" | "err" = "ok",
 ): void {
-  const { partsUnlisted, oldNotRemoved, looseShapes, leftKept } = next;
+  const { partsUnlisted, partsUnlistedUnknown, oldNotRemoved, looseShapes, leftKept } = next;
   const left = shapesLeftSentences({
     ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
+    ...(partsUnlistedUnknown ? { partsUnlistedUnknown: true as const } : {}),
     ...(oldNotRemoved ? { oldNotRemoved } : {}),
     ...(looseShapes ? { looseShapes } : {}),
     ...(leftKept ? { leftKept } : {}),

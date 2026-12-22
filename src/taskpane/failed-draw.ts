@@ -94,6 +94,7 @@ export function shapesLeftSentences(next: {
   leftKept?: number;
   leftBehindUnknown?: true;
   partsUnlisted?: true;
+  partsUnlistedUnknown?: true;
   oldNotRemoved?: number;
   looseShapes?: number;
 }): string[] {
@@ -125,6 +126,13 @@ export function shapesLeftSentences(next: {
         "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
       ),
     );
+  // Only when it did not say it would: a write the host never answered may have landed.
+  else if (next.partsUnlistedUnknown)
+    said.push(
+      t(
+        "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
+      ),
+    );
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
   if (next.looseShapes)
     said.push(
@@ -145,6 +153,7 @@ export function shapesLeftIn(
     leftKept?: number;
     leftBehindUnknown?: true;
     partsUnlisted?: true;
+    partsUnlistedUnknown?: true;
     oldNotRemoved?: number;
     looseShapes?: number;
   }[],
@@ -160,6 +169,7 @@ export function shapesLeftIn(
     ...(targets.some((x) => x.leftBehindUnknown) ? { leftBehindUnknown: true as const } : {}),
     ...(oldNotRemoved ? { oldNotRemoved } : {}),
     ...(partsUnlisted ? { partsUnlisted: true as const } : {}),
+    ...(!partsUnlisted && targets.some((x) => x.partsUnlistedUnknown) ? { partsUnlistedUnknown: true as const } : {}),
     ...(looseShapes ? { looseShapes } : {}),
   }).join(" ");
 }

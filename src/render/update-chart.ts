@@ -442,7 +442,15 @@ export function targetWithNoTagResult(old: EditTarget, o: { drew: boolean; wreck
 
 /** Whether a target still carries an answer a previous call left on it, which is never a question. */
 const hasAnAnswer = (t: EditTarget): boolean =>
-  !!(t.size || t.leftBehind || t.leftKept || t.leftBehindUnknown || t.partsUnlisted || t.oldNotRemoved);
+  !!(
+    t.size ||
+    t.leftBehind ||
+    t.leftKept ||
+    t.leftBehindUnknown ||
+    t.partsUnlisted ||
+    t.partsUnlistedUnknown ||
+    t.oldNotRemoved
+  );
 
 /** The target without the answer a previous update left on it. See `updateChartsInSlides`. */
 function withoutSize(target: EditTarget): EditTarget {
@@ -452,6 +460,7 @@ function withoutSize(target: EditTarget): EditTarget {
     leftKept: _leftKept,
     leftBehindUnknown: _unknown,
     partsUnlisted: _unlisted,
+    partsUnlistedUnknown: _unlistedUnknown,
     oldNotRemoved: _kept,
     ...rest
   } = target;
@@ -1893,12 +1902,15 @@ async function settledTargets(
 ): Promise<EditTarget[]> {
   const blind = new Set<string>();
   const nonces = new Map<string, string>();
-  const settledIds = await settleUntaggedCharts(untagged, blind, nonces);
+  const unanswered = new Set<string>();
+  const settledIds = await settleUntaggedCharts(untagged, blind, nonces, unanswered);
   // Per chart, by INDEX: a run where one settle landed and another did not must
   // not report both as re-editable, and the pane reads `lost` per target. Shape
   // id cannot do this job — the charts that most need the settle are exactly
   // the ones with no id to be keyed by.
-  const settled = updated.map((t, i) => afterSettle(t, settleFacts(i, { settledIds, ...k, blind, nonces })));
+  const settled = updated.map((t, i) =>
+    afterSettle(t, settleFacts(i, { settledIds, ...k, blind, nonces, unanswered })),
+  );
   // The settle wrote the config (and a nonce) alone; an ungrouped chart's list of parts rode the refused tag sync.
   return keepSettledPartsListed(updated, settled);
 }
@@ -1910,6 +1922,8 @@ function settleFacts(
     settledIds: Set<string>;
     untargeted: Set<number>;
     blind: Set<string>;
+    /** Charts the settle sent a config write for that the host never answered: it may have landed. */
+    unanswered: Set<string>;
     unconfirmed: Set<number>;
     nonces: Map<string, string>;
   },
@@ -1920,7 +1934,7 @@ function settleFacts(
     blind: k.blind.has(String(i)),
     nonce: k.nonces.get(String(i)),
     // Refused unless its add was accepted and only the readback failed (`GroupingRun.unconfirmed`).
-    refused: !k.unconfirmed.has(i),
+    refused: !k.unconfirmed.has(i) && !k.unanswered.has(String(i)),
   };
 }
 

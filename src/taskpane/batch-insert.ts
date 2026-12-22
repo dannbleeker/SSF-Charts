@@ -51,6 +51,8 @@ interface BatchOutcome {
    * Update of one leaves its old shapes beside the new chart. Counted in `landed` too.
    */
   unlisted?: number;
+  /** `unlisted` where the write of the list never got an answer: it may have landed. Counted in `landed` too. */
+  unlistedUnknown?: number;
   /** Of the landed charts, the ones whose group holds only part of their shapes: the rest sit loose beside it. Counted in `landed` too. */
   loose?: number;
   /** Of the landed charts, the ones whose scene held no shapes (no data): nothing was drawn, so there is nothing to tag. */
@@ -164,6 +166,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       } else if (inserted?.lost || unnamed === "untagged") out.uneditable++;
       else if (unnamed === "unknown") out.unconfirmed = (out.unconfirmed ?? 0) + 1;
       else if (inserted?.partsUnlisted) out.unlisted = (out.unlisted ?? 0) + 1;
+      else if (inserted?.partsUnlistedUnknown) out.unlistedUnknown = (out.unlistedUnknown ?? 0) + 1;
       else if (inserted?.looseShapes) out.loose = (out.loose ?? 0) + 1;
       if (!slideId) out.crowded++;
       // A warn WITH a png is the rescue succeeding, not failing — see the same
@@ -236,6 +239,13 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
       t(
         "{n} chart(s) went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
         { n: r.unlisted },
+      ),
+    );
+  if (r.unlistedUnknown)
+    setbacks.push(
+      t(
+        "{n} chart(s) went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.",
+        { n: r.unlistedUnknown },
       ),
     );
   if (r.loose)

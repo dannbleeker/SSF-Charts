@@ -438,6 +438,13 @@ function insertOutcome(
         "new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.",
       status: "err",
     };
+  if (inserted?.partsUnlistedUnknown)
+    return {
+      text:
+        "The chart is on the slide, but PowerPoint did not confirm the list of its shapes was saved — an Update may " +
+        "draw the new chart and leave the old shapes where they are. Check the slide afterwards, or insert it again.",
+      status: "err",
+    };
   if (inserted?.looseShapes)
     return {
       text:

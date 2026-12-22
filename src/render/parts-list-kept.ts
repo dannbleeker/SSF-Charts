@@ -36,7 +36,7 @@ import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { estimateOfficeShapes } from "../core/scene";
 import { trace } from "../core/trace";
 import { CHART_PARTS_TAG, MAX_PART_IDS } from "./chart-tags";
-import { boundedSync } from "./host-deadline";
+import { boundedSync, isTimeout } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { supports } from "./host-support";
 import { loadedValue } from "./office-proxy-read";
@@ -44,8 +44,11 @@ import type { EditTarget } from "./render-types";
 import { buildStoredScene, SceneTooLargeError } from "./scene-limit";
 import type { ChartConfig } from "../core/types";
 
-/** Write a chart's parts list by shape id, in a context of its own. True only once the sync committed. */
-async function writePartsTag(slideId: string, shapeId: string, partIds: string[]): Promise<boolean> {
+/**
+ * Write a chart's parts list by shape id, in a context of its own. True only once the sync committed; "unanswered" when the sync
+ * timed out (the host never answered, and a timed-out write may have landed); false when the host refused it or took no write.
+ */
+async function writePartsTag(slideId: string, shapeId: string, partIds: string[]): Promise<boolean | "unanswered"> {
   if (!supports("1.3")) return false;
   try {
     return await ppRun(async (context) => {
@@ -56,8 +59,8 @@ async function writePartsTag(slideId: string, shapeId: string, partIds: string[]
       await boundedSync(context, "writing the chart's parts list by shape id");
       return true;
     });
-  } catch {
-    return false;
+  } catch (err) {
+    return isTimeout(err) ? "unanswered" : false;
   }
 }
 
@@ -70,9 +73,21 @@ async function writePartsTag(slideId: string, shapeId: string, partIds: string[]
  */
 export async function keepPartsListed(target: EditTarget): Promise<EditTarget> {
   if (!target.partIds?.length) return target;
-  if (await writePartsTag(target.slideId, target.shapeId, target.partIds)) {
+  const wrote = await writePartsTag(target.slideId, target.shapeId, target.partIds);
+  if (wrote === true) {
     trace("group", "wrote the parts list the drawing context could not", { parts: target.partIds.length });
     return target;
+  }
+  // The host never answered: the list may be there, so neither "listed" nor "would not save" is known. Said as a "may".
+  if (wrote === "unanswered") {
+    trace(
+      "group",
+      "the parts list write was not answered: it may have landed, and an Update may leave the old shapes",
+      {
+        parts: target.partIds.length,
+      },
+    );
+    return { ...target, partsUnlistedUnknown: true };
   }
   trace("group", "the parts list could not be written either: an Update of this chart will leave its old shapes", {
     parts: target.partIds.length,

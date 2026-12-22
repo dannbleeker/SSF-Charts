@@ -28,7 +28,7 @@ import {
   GROUP_NAME,
 } from "./chart-tags";
 import { applyAltText } from "./shape-draw";
-import { bareSync, boundedSync } from "./host-deadline";
+import { bareSync, boundedSync, isTimeout } from "./host-deadline";
 import { ungroupedFallback } from "./ungrouped-fallback";
 import { newDrawNonce, tagPartsWithTheirOwner } from "./owner-tags";
 import { bindingShape, bindTagTarget, mintBindingId } from "./tag-binding";
@@ -889,7 +889,11 @@ async function writeChartTags(
     }
   } catch (err) {
     // The sync that carried the writes was rejected (`queued` is not empty): refused, whatever was queued with them.
-    if (queued.length) run.unconfirmed.clear();
+    // A sync that never ANSWERED (a timeout) is not a rejection: those writes may have landed, so they stay unconfirmed.
+    if (queued.length) {
+      if (isTimeout(err)) for (const { i } of queued) run.unconfirmed.add(i);
+      else run.unconfirmed.clear();
+    }
     // The charts are on the slide but carry no config, so they are not
     // re-editable — and this used to be entirely silent, which is why a real
     // run shipped 19 untagged charts with nothing in the log to say when or

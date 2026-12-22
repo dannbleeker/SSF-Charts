@@ -135,6 +135,11 @@ export interface EditTarget {
    */
   partsUnlisted?: true;
   /**
+   * `partsUnlisted` when the write of the list never got an answer (its sync timed out): it may have landed, so the next Update
+   * MAY leave the old shapes. Never set with `partsUnlisted`. OUTPUT ONLY, like `size`.
+   */
+  partsUnlistedUnknown?: true;
+  /**
    * How many of this chart's shapes the host would not take into its group: the chart was grouped from the
    * subset the host named (a short id read), and these sit loose beside the group, inside the chart's box. They
    * cannot be listed (the ids the host will not read back are the only ones the draw holds), so an Update cannot take
