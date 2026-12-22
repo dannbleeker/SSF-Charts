@@ -2,6 +2,7 @@ import { DEFAULT_SIZE } from "../core/chart";
 import type { ChartConfig } from "../core/types";
 import { applyConfig } from "./apply-config";
 import { $ } from "./dom";
+import { keepFocusWhile } from "./focus";
 import { currentConfig, state } from "./pane-state";
 import { refusedShape } from "./export-io";
 import { note, noteUntilEdit } from "./status";
@@ -132,7 +133,10 @@ function askTemplateName(suggested: string): Promise<string | null> {
       ok.removeEventListener("click", onOk);
       cancel.removeEventListener("click", onCancel);
       input.removeEventListener("keydown", onKey);
-      row.hidden = true;
+      // Focus was in the row (the box, Save or Cancel): it goes back to the button that opened it.
+      keepFocusWhile(row, () => {
+        row.hidden = true;
+      }, [$("template-save"), $("template-list")]);
       resolve(value);
     };
     const onOk = () => done(input.value.trim() || null);

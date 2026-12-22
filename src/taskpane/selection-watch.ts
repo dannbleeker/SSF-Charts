@@ -1,6 +1,6 @@
 import { loadChartFromSelection } from "../render/powerpoint";
 import { unrelatedToStop } from "../render/view-settle";
-import { $ } from "./dom";
+import { setSelectionBanner } from "./selection-banner";
 import { sameChart } from "./edit-target";
 import { state } from "./pane-state";
 import { writeInFlight } from "./write-turn";
@@ -117,7 +117,6 @@ async function refreshSelectionBanner(): Promise<void> {
     // The banner is the pane's own read, not part of any action: a Stop pressed while it waits for the view to settle is not its to
     // act on (`unrelatedToStop`), so it finishes and refreshes the banner rather than failing and leaving it stale.
     const found = await unrelatedToStop(() => loadChartFromSelection(SELECTION_WATCH_BUDGET_MS));
-    const banner = $("selection-banner");
     // Shown unless the selected chart IS the one the pane has open — slide and
     // shape id both. This compared the shape id alone, and ids repeat across
     // slides (Duplicate Slide keeps every one), so the copy on the next slide
@@ -128,7 +127,7 @@ async function refreshSelectionBanner(): Promise<void> {
     // Written only when it changes: the banner is a live region, and an identical re-write on every selection
     // event is a DOM mutation a screen reader may announce again.
     const display = found && !sameChart(found.target, state.editTarget) ? "" : "none";
-    if (banner.style.display !== display) banner.style.display = display;
+    setSelectionBanner(display === "");
   } catch {
     // A hiccup or a deadline. Leave the banner as it is rather than guessing:
     // hiding it loses a true offer, showing it makes a false one.

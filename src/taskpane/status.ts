@@ -12,8 +12,8 @@
  * fact about the panel.
  *
  * A module both of them import instead of one of them owning it removes that.
- * `i18n.ts` and `core/trace.ts` import nothing from the pane, so neither of this
- * file's two imports can close a cycle, and the dependency direction is now
+ * `i18n.ts`, `focus.ts` and `core/trace.ts` import nothing from the pane, so none of this
+ * file's three imports can close a cycle, and the dependency direction is now
  * stated rather than inverted.
  *
  * ── KEEP IT THAT WAY ────────────────────────────────────────────────────────
@@ -28,6 +28,7 @@
  * than being part of it. Everything below is DOM plus the decisions about what
  * the DOM is allowed to say.
  */
+import { keepFocusWhile } from "./focus";
 import { t } from "./i18n";
 import { onTracePulse } from "../core/trace";
 
@@ -59,7 +60,9 @@ export function showStop(on: boolean) {
     statusStop.disabled = false;
     statusStop.textContent = t("Stop");
   }
-  statusStop.toggleAttribute("hidden", !on);
+  // Pressed from the keyboard, Stop is the control that holds focus, and it goes with the run: focus goes to Insert. While
+  // Insert is still disabled (the guard re-enables it a line later) nothing is usable yet, and the guard hands it over.
+  keepFocusWhile(statusStop, () => statusStop.toggleAttribute("hidden", !on), [document.getElementById("insert")]);
 }
 
 /**
@@ -171,7 +174,7 @@ export function note(
    * EN catalogue key), optionally carrying {placeholders} that `params` fills
    * after translation.
    */
-  statusStrip?.toggleAttribute("hidden", !text);
+  keepFocusWhile(statusStrip, () => statusStrip?.toggleAttribute("hidden", !text), [document.getElementById("insert")]);
   hostNote.textContent = t(text, params);
   hostNote.className = status === "none" ? "hint" : `hint status-${status}`;
   statusBar?.toggleAttribute("hidden", status !== "busy");

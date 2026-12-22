@@ -16,7 +16,7 @@ import {
 import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
-import { $ } from "./dom";
+import { setSelectionBanner } from "./selection-banner";
 import { sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
 import { updateLeftOf, type UpdateAnswer, type UpdateLeft } from "../render/render-types";
 import { t } from "./i18n";
@@ -226,7 +226,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     // Only if the pane held THIS chart: it was cleared whatever the pane held,
     // and Explode works on the selection, which need not be the chart open there.
     dropTarget(found.target);
-    $("selection-banner").style.display = "none";
+    setSelectionBanner(false);
     exploded(
       next.lost === "no-config"
         ? "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no " +
@@ -269,7 +269,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   else leftAlone = true;
   // Left alone, the banner is left as it was: it is still the cue to the exploded
   // chart, which the pane does not hold.
-  if (!leftAlone) $("selection-banner").style.display = "none";
+  if (!leftAlone) setSelectionBanner(false);
   // With Auto-update ticked the edit's own timer pushes it the moment Explode is done
   // (`maybeAutoUpdate` waits out a write), so "press Update chart" would send the
   // person to redraw a chart that is already right.
