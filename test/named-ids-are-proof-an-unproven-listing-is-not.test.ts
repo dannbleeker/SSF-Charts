@@ -115,7 +115,7 @@ describe("the Update that redrew (success path)", () => {
     const FD = await import("../src/taskpane/failed-draw");
     const said = FD.shapesLeftSentences(back as never).join(" ");
     expect(said).toMatch(
-      /at least \d+ shape\(s\) of the old chart could not be removed, and PowerPoint did not confirm the rest were/,
+      /at least \d+ shapes of the old chart could not be removed, and PowerPoint did not confirm the rest were/,
     );
     expect(said).not.toMatch(/the rest (was|were) removed\b(?!,)/);
   }, 60000);
@@ -140,7 +140,7 @@ describe("the redraw that failed after its delete (failure path)", () => {
             expect(wreck?.oldNotRemoved).toBeGreaterThan(0);
             expect(wreck?.oldUnconfirmed).toBe(true);
             expect(lead).toMatch(
-              /At least \d+ shape\(s\) of the old chart are still on the slide, and PowerPoint did not confirm the rest/,
+              /At least \d+ shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest/,
             );
             expect(lead).not.toMatch(/removed only part|restores the part that was removed/);
             expect(lead).toMatch(/If any of it was removed, Undo/);
@@ -168,7 +168,7 @@ describe("the redraw that failed after its delete (failure path)", () => {
       w({ oldUnconfirmed: true }),
     ]);
     expect(said.join("\n")).toMatch(
-      /1 chart\(s\) were not redrawn: at least 2 shape\(s\) of their old charts are still on the slide/,
+      /1 chart\(s\) were not redrawn: at least 2 shapes of their old charts are still on the slide/,
     );
     expect(said.join("\n")).toMatch(
       /1 chart\(s\) were not redrawn and PowerPoint removed only part of each old chart: 3 of its shapes/,

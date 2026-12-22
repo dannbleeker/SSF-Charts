@@ -15,6 +15,9 @@ before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **Singular grammar in the notes about old shapes left on the slide.** With one shape left the notes said "1 of its shapes are still on the slide"
+  and "at least 1 shape(s)". Every variant (Update, Stop, a stall, a deck-wide run, a redraw that went through) now says "1 of its shapes is still on
+  the slide — delete it by hand" and "at least 1 shape of the old chart is still ...", and the plural stays for two or more.
 - **A selection whose size Excel reports as NaN no longer spins.** `sizeOf` accepted any number; the window scan ends after looking at `size`
   rows, never true of NaN, so the pane kept asking. A size that is not a whole number of rows and columns is refused with "Excel reported a
   size for {range} that is not a number of rows and columns ..., select the cells again."
