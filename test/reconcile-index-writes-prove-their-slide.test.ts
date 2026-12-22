@@ -11,6 +11,8 @@ import { describe, expect, it } from "vitest";
 import { planReconcile } from "../src/core/reconcile";
 import { CHART_TAG, DEMO_SLOT_TAG } from "../src/render/chart-tags";
 import { applyReconcilePlan, readAddedSlides } from "../src/render/deck-reconcile";
+import { rescueGroupAndTag, retagSlideChart } from "../src/render/settle";
+import { proofOfSlide } from "./helpers/slide-proof";
 import { installHost, makeSlide, type FakeShape, type FakeSlide } from "./helpers/office-host";
 
 const BANNER = "PowerChart:not-complete";
@@ -132,6 +134,38 @@ describe("the repair's index-addressed steps prove the slide first", () => {
     const out = await applyReconcilePlan(p.plan, () => "OURS", ORIGIN);
     expect(out.refused).toBe(1);
     expect(tagged(deck[0])).toEqual([]);
+  });
+});
+
+describe("the writers themselves refuse a proof of another slide", () => {
+  it("retagSlideChart and rescueGroupAndTag, handed the PLANNED slide's proof, write nothing onto the slide now at its index", async () => {
+    const planned = claimed("s1", 0, { parts: 3, grouped: true });
+    const deck = [planned];
+    installHost(deck);
+    const proof = await proofOfSlide(deck);
+    const intruder = usersSlide("theirs");
+    intruder.shapes.addGroup(live(intruder)).name = "PowerChart";
+    deck.unshift(intruder);
+    expect(await retagSlideChart(0, "OURS", proof)).toBe(false);
+    const other = usersSlide("theirs-2");
+    deck[0] = other;
+    expect(await rescueGroupAndTag(0, "OURS", ORIGIN, proof)).toBe(false);
+    expect(tagged(intruder)).toEqual([]);
+    expect(live(other).some((s) => s.type === "group")).toBe(false);
+    // …and the same proof still works on the slide it was read from.
+    deck[0] = planned;
+    expect(await retagSlideChart(0, "OURS", proof)).toBe(true);
+  });
+
+  it("a delete with no snapshot to prove against removes nothing", async () => {
+    const deck = [claimed("a", 0, { parts: 3 }), claimed("a-dup", 0, { parts: 3, stamped: true })];
+    installHost(deck);
+    const p = await plan(deck, 1);
+    expect(p.plan.actions.map((a) => a.kind)).toContain("delete");
+    const out = await applyReconcilePlan(p.plan, () => undefined, ORIGIN);
+    expect(out.applied.deleted).toBe(0);
+    expect(out.refused).toBe(p.plan.actions.length);
+    expect(deck.map((s) => s.id)).toEqual(["a", "a-dup"]);
   });
 });
 

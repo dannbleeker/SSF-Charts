@@ -75,24 +75,17 @@ async function mayBeRetagged(context: PowerPoint.RequestContext, target: PowerPo
  * here, so a host that cannot group can still have its charts made editable.
  *
  * `proof` is how the repair pass proves the slide at `slideIndex` is still the one it planned (`slide-proof.ts`), read in
- * THIS run before the write. Without it the index is taken on faith, which only a caller that has just read the slide itself
- * may do; `applyReconcilePlan`, the only caller outside tests, always passes it.
+ * THIS run before the write. It is REQUIRED: an optional guard is one a later caller can leave out without anything failing.
  */
 export async function retagSlideChart(
   slideIndex: number,
   tagData: string | undefined,
-  proof?: SlideProof,
+  proof: SlideProof,
 ): Promise<boolean> {
   if (!supports("1.3") || !tagData) return false;
   try {
     return await ppRun(async (context) => {
-      let shapes: PowerPoint.ShapeCollection | null;
-      if (proof) shapes = await proveSlide(context, slideIndex, proof, "items/name,items/type");
-      else {
-        shapes = context.presentation.slides.getItemAt(slideIndex).shapes;
-        shapes.load("items/name,items/type");
-        await context.sync();
-      }
+      const shapes = await proveSlide(context, slideIndex, proof, "items/name,items/type");
       if (!shapes) return false;
       // The chart object, never the banner: tagging the NOT COMPLETE stripe
       // would make the stripe the editable "chart".
@@ -844,25 +837,20 @@ export async function settleUntaggedCharts(
  * as ours. It is reachable only through `reconcileDeck` / `applyReconcilePlan` (deck-reconcile.ts), which `demo-deck.ts`
  * and `harness-ui.ts` drive on a deck the harness built itself. Never call it from a user-facing path (insert, update,
  * Explode, Same Scale, the pane); `test/rescue-group-and-tag-is-harness-only.test.ts` fails if another module imports it.
+ * It takes the `proof` the slide at `slideIndex` is the planned one (`slide-proof.ts`), required, and checks it in the write's own run.
  */
 export async function rescueGroupAndTag(
   slideIndex: number,
   tagData: string | undefined,
   origin: { left: number; top: number },
-  proof?: SlideProof,
+  proof: SlideProof,
 ): Promise<boolean> {
   if (!supports("1.8")) return false;
   try {
     return await ppRun(async (context) => {
       // The slide at this index is proved to be the planned one in THIS run, before anything is grouped: see `slide-proof.ts`.
-      // Without a proof the index is taken on faith, which only a caller that has just read the slide itself may do.
-      let proven: PowerPoint.ShapeCollection | null;
-      if (proof) proven = await proveSlide(context, slideIndex, proof, "items/name");
-      else {
-        proven = context.presentation.slides.getItemAt(slideIndex).shapes;
-        proven.load("items/name");
-        await context.sync();
-      }
+      // The proof is a REQUIRED parameter: an optional guard is one a later caller can leave out without anything failing.
+      const proven = await proveSlide(context, slideIndex, proof, "items/name");
       if (!proven) return false;
       const shapes = proven as unknown as PowerPoint.ShapeCollection & {
         items: PowerPoint.Shape[];

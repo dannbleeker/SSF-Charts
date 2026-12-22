@@ -12,12 +12,18 @@ import { planReconcile } from "../src/core/reconcile";
 import { CHART_TAG, DEMO_SLOT_TAG } from "../src/render/chart-tags";
 import { applyReconcilePlan, readAddedSlides } from "../src/render/deck-reconcile";
 import { retagSlideChart } from "../src/render/settle";
-import { faults, installHost, makeSlide } from "./helpers/office-host";
+import { faults, installHost, makeSlide, type FakeSlide } from "./helpers/office-host";
+import { proofOfSlide } from "./helpers/slide-proof";
+
+/** The slide the helper below built: the retag is handed the proof of THAT slide, read back as it stands. */
+let deck: FakeSlide[] = [];
+const retag = async (tag: string) => retagSlideChart(0, tag, await proofOfSlide(deck));
 
 /** A slide holding one shape named `PowerChart`, as the host reads a chart's lone text shape back. */
 function lone(make: "text" | "rect") {
   const slide = makeSlide("s1");
   installHost([slide], [], slide);
+  deck = [slide];
   const box = { left: 0, top: 0, width: 100, height: 40 };
   const sh =
     make === "text" ? slide.shapes.addTextBox("No data", box) : slide.shapes.addGeometricShape("rectangle", box);
@@ -28,45 +34,45 @@ function lone(make: "text" | "rect") {
 describe("retag of a lone shape the empty-data chart leaves", () => {
   it("accepts an unfilled text box", async () => {
     const { sh } = lone("text");
-    expect(await retagSlideChart(0, "CFG")).toBe(true);
+    expect(await retag("CFG")).toBe(true);
     expect(sh.tagStore.get(CHART_TAG)).toBe("CFG");
   });
 
   it("accepts an unfilled geometric shape", async () => {
     const { sh } = lone("rect");
     sh.fill.clear();
-    expect(await retagSlideChart(0, "CFG")).toBe(true);
+    expect(await retag("CFG")).toBe(true);
     expect(sh.tagStore.get(CHART_TAG)).toBe("CFG");
   });
 
   it("accepts a text box the host calls TextBox", async () => {
     const { sh } = lone("text");
     (sh as unknown as { type: string }).type = "TextBox";
-    expect(await retagSlideChart(0, "CFG")).toBe(true);
+    expect(await retag("CFG")).toBe(true);
     expect(sh.tagStore.get(CHART_TAG)).toBe("CFG");
   });
 
   it("refuses a FILLED rectangle that holds no picture", async () => {
     const { sh } = lone("rect");
-    expect(await retagSlideChart(0, "CFG")).toBe(false);
+    expect(await retag("CFG")).toBe(false);
     sh.fill.setSolidColor("#ff0000");
-    expect(await retagSlideChart(0, "CFG")).toBe(false);
+    expect(await retag("CFG")).toBe(false);
     expect(sh.tagStore.has(CHART_TAG)).toBe(false);
   });
 
   it("refuses a filled text box, and a text box holding a picture", async () => {
     const { sh } = lone("text");
     sh.fill.setSolidColor("#ff0000");
-    expect(await retagSlideChart(0, "CFG")).toBe(false);
+    expect(await retag("CFG")).toBe(false);
     sh.fill.setImage("AAAA");
-    expect(await retagSlideChart(0, "CFG")).toBe(false);
+    expect(await retag("CFG")).toBe(false);
     expect(sh.tagStore.has(CHART_TAG)).toBe(false);
   });
 
   it("refuses an unfilled shape that already carries a config", async () => {
     const { sh } = lone("text");
     sh.tags.add(CHART_TAG, "FOREIGN");
-    expect(await retagSlideChart(0, "CFG")).toBe(false);
+    expect(await retag("CFG")).toBe(false);
     expect(sh.tagStore.get(CHART_TAG)).toBe("FOREIGN");
   });
 
@@ -75,7 +81,7 @@ describe("retag of a lone shape the empty-data chart leaves", () => {
       const { sh } = lone("text");
       (sh as unknown as { type: string }).type = type;
       sh.fillType = "NoFill";
-      expect(await retagSlideChart(0, "CFG")).toBe(false);
+      expect(await retag("CFG")).toBe(false);
       expect(sh.tagStore.has(CHART_TAG)).toBe(false);
     });
 
@@ -83,7 +89,7 @@ describe("retag of a lone shape the empty-data chart leaves", () => {
     const { sh } = lone("text");
     faults.unansweredFillLoads = true;
     try {
-      expect(await retagSlideChart(0, "CFG")).toBe(false);
+      expect(await retag("CFG")).toBe(false);
     } finally {
       faults.unansweredFillLoads = false;
     }

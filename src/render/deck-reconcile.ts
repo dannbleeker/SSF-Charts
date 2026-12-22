@@ -607,15 +607,14 @@ async function deleteStamp(slideIndex: number, proof: SlideProof): Promise<boole
  * A mismatch refuses the delete — reported as a step the host would not do,
  * which is exactly what it is from the user's side.
  */
-async function deleteSlide(index: number, expect?: SlideSnapshot): Promise<boolean> {
+async function deleteSlide(index: number, expect: SlideSnapshot): Promise<boolean> {
   try {
     return await boundedRun(`removing slide ${index + 1}`, async (context) => {
       // The identity that made this slide deletable in the first place, and that it still holds what it held: a slide that
       // gained shapes since the readback is one somebody has been working on. The proof is `slide-proof.ts`'s, shared with the
       // steps that write by index; it LOADS the slot tag proxy rather than merely resolving it (a getItemOrNullObject proxy
       // nobody loads never answers `isNullObject`, which made every guarded delete refuse, silently, on a host that enforces it).
-      if (expect && !(await proveSlide(context, index, { expect, counts: [expect.shapes] }, "items/name")))
-        return false;
+      if (!(await proveSlide(context, index, { expect, counts: [expect.shapes] }, "items/name"))) return false;
       (context.presentation.slides.getItemAt(index) as unknown as { delete(): void }).delete();
       await context.sync();
       return true;
@@ -656,7 +655,7 @@ export interface ReconcileOutcome {
  * the snapshot holds and the shape count, re-read in the same run as the write. A slide inserted, moved or deleted since the
  * readback leaves an index pointing at another slide, and an unstamp, regroup or retag there would have deleted, grouped or
  * tagged a user's own shapes. A mismatch writes nothing and counts as `refused`. A step with no snapshot to prove against
- * is refused too (a delete without one keeps its old unchecked behaviour, which no caller relies on).
+ * is refused too, a delete included.
  *
  * The pass changes its own slides between planning and a later step on the same slide, and the proof allows for it: an
  * unstamp removes one top-level shape (or none, when the banner sat inside the group), and a regroup replaces the shape
@@ -688,25 +687,13 @@ export async function applyReconcilePlan(
       break;
     }
     trace("repair", `applying ${action.kind}`, { index: action.index, slot: action.slot, reason: action.reason });
-    if (action.kind === "delete") {
-      // Deletes are checked against the snapshot that authorised them. The
-      // snapshots are optional, so a caller that passes none still gets the
-      // old unchecked behaviour rather than a repair that silently does
-      // nothing.
-      if (
-        await deleteSlide(
-          action.index,
-          snapshots.find((s) => s.index === action.index),
-        )
-      )
-        applied.deleted++;
-      else refused++;
-      continue;
-    }
     const proof = proofFor(action.index);
     if (!proof) {
       trace("repair", "no readback of this slide to prove it against, so nothing is written", { index: action.index });
       refused++;
+    } else if (action.kind === "delete") {
+      if (await deleteSlide(action.index, proof.expect)) applied.deleted++;
+      else refused++;
     } else if (action.kind === "unstamp") {
       if (await deleteStamp(action.index, proof)) {
         applied.unstamped++;
