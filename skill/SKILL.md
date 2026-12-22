@@ -50,6 +50,13 @@ push the deck past the PowerPoint-web shape wall — a picture sidesteps the
 `slides.add()` drops and the "we ran into a problem" crash. Everything else
 should stay `"shapes"` so the recipient can edit the chart.
 
+**How big one deck can be.** One run holds at most 300,000 shapes (a chart of 40
+categories x 12 series is about 530, so about 560 of them). A file past that stops
+with a message that says how many charts it asked for and where it stopped, and
+writes nothing: split it and render each part. A `"image"` chart counts as one
+shape but takes one to two seconds to rasterise (the rasteriser loads the system
+fonts for each), so a deck of 300 pictures takes several minutes.
+
 **Agenda slides** use the same JSON, with `kind: "agenda"`:
 
 ```json

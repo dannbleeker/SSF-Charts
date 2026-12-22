@@ -693,3 +693,30 @@ export function rasterWidth(scene) {
   if (!(longest * 2 > MAX_RASTER_SIDE)) return Math.ceil(scene.width * 2);
   return Math.max(1, Math.floor((scene.width * MAX_RASTER_SIDE) / longest));
 }
+
+/**
+ * The most shapes one deck holds, counted over the charts drawn as native shapes (a picture is one).
+ *
+ * A chart of 40 categories x 12 series is 534 shapes, and a deck takes about 2 KB of heap for each (about 6 KB of
+ * the process's memory at its peak). 300 of those charts are 160,000 shapes and run in under 300 MB now; before
+ * the deck was written and read back as bytes they ran out of memory at 1 GB with a raw V8 dump. This is the line
+ * between a deck that needs a few hundred megabytes (a showcase of 123 mixed charts is 5,600 shapes) and one that
+ * would end the process, and it asks for a split rather than letting node print its heap dump. The first chart is
+ * never refused: one big chart is the author's to size.
+ */
+export const MAX_DECK_SHAPES = 300_000;
+
+/**
+ * Why the chart at 0-based `index`, which adds `next` shapes to the `shapes` the charts before it came to, cannot go
+ * into this deck; null when it can. `asked` is how many charts the file holds.
+ */
+export function deckRefusal(asked, index, shapes, next) {
+  if (index === 0 || shapes + next <= MAX_DECK_SHAPES) return null;
+  const fit = Math.max(1, Math.floor((index * MAX_DECK_SHAPES) / Math.max(1, shapes)));
+  const n = (v) => v.toLocaleString("en-US");
+  return (
+    `this file asks for ${n(asked)} charts, but one deck holds at most ${n(MAX_DECK_SHAPES)} shapes: charts 1 to ${n(index)} ` +
+    `come to ${n(shapes)} and chart ${n(index + 1)} would add ${n(next)}. Split the file into decks of about ${n(fit)} ` +
+    "charts or fewer and render each one on its own"
+  );
+}

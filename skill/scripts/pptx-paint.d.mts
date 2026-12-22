@@ -96,3 +96,8 @@ export function makeAddNode(
 
 /** The width in pixels image mode rasterises a scene at: 2x its point size, capped so the pixmap stays bounded. */
 export function rasterWidth(scene: { width: number; height: number }): number;
+
+/** The most shapes one deck holds, counted over the charts drawn as native shapes. */
+export const MAX_DECK_SHAPES: number;
+/** Why the chart at 0-based `index` (adding `next` shapes to the `shapes` before it) cannot go into the deck; null when it can. */
+export function deckRefusal(asked: number, index: number, shapes: number, next: number): string | null;
