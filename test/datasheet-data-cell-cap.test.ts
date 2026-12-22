@@ -125,45 +125,45 @@ describe("what is still read, at and below the cap", () => {
   });
 });
 
-describe("the clipboard reader builds the same cells it always did", () => {
-  /** The reader as it was: a cell built a character at a time. The oracle for what the sliced one must return. */
-  function oldParse(text: string, delim: string): string[][] {
-    const s = text
-      .replace(/^\uFEFF/, "")
-      .replace(/\r\n/g, "\n")
-      .replace(/\r/g, "\n");
-    const rows: string[][] = [];
-    let row: string[] = [];
-    let cell = "";
-    let quoted = false;
-    for (let i = 0; i < s.length; i++) {
-      const ch = s[i];
-      if (quoted) {
-        if (ch === '"' && s[i + 1] === '"') {
-          cell += '"';
-          i++;
-        } else if (ch === '"') quoted = false;
-        else cell += ch;
-        continue;
-      }
-      if (ch === '"' && cell === "") quoted = true;
-      else if (ch === delim) {
-        row.push(cell);
-        cell = "";
-      } else if (ch === "\n") {
-        row.push(cell);
-        rows.push(row);
-        row = [];
-        cell = "";
-      } else cell += ch;
+/** The reader as it was: a cell built a character at a time. The oracle for what the sliced one must return. */
+function oldParse(text: string, delim: string): string[][] {
+  const s = text
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quoted) {
+      if (ch === '"' && s[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cell += ch;
+      continue;
     }
-    row.push(cell);
-    rows.push(row);
-    const last = rows[rows.length - 1];
-    if (rows.length > 1 && last.length === 1 && last[0] === "") rows.pop();
-    return rows;
+    if (ch === '"' && cell === "") quoted = true;
+    else if (ch === delim) {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += ch;
   }
+  row.push(cell);
+  rows.push(row);
+  const last = rows[rows.length - 1];
+  if (rows.length > 1 && last.length === 1 && last[0] === "") rows.pop();
+  return rows;
+}
 
+describe("the clipboard reader builds the same cells it always did", () => {
   const corpus = [
     "a\tb\nc\td",
     'a\t"b\tc"\n"d""e"\tf',
@@ -198,32 +198,29 @@ describe("the clipboard reader builds the same cells it always did", () => {
 });
 
 describe("the clipboard reader builds a long cell from slices", () => {
-  it("costs a small multiple of the native scan of the same text, flattening its cells included", () => {
+  it("costs a fraction of the character-at-a-time reader on the same text, flattening its cells included", () => {
     // A cell built a character at a time is a chain of one string node per character: it is cheap to build and
-    // costs seconds in garbage collection and in the first read of each. The ratio to the native scan (the same
-    // line-ending passes and splits, every cell read once) was 125 to 530 for that reader and 10 to 40 for this one.
+    // costs seconds in garbage collection and in the first read of each. Measured against that reader (`oldParse`)
+    // and not against a native scan: under coverage V8 slows both readers and not the native code, and a ratio to
+    // the native scan went from 10 to 40 up to 118 with nothing changed.
     const cell = "x".repeat(32767);
     const text =
       Array.from({ length: 10 }, (_, r) => ["S" + r, ...Array.from({ length: 20 }, () => cell)].join("\t")).join("\n") +
       "\n";
-    const touch = (rows: string[][]) => {
-      for (const row of rows) for (const c of row) if (c.length) c.charCodeAt(c.length >> 1);
+    const cost = (read: () => string[][]) => {
+      const t0 = performance.now();
+      for (const row of read()) for (const c of row) if (c.length) c.charCodeAt(c.length >> 1);
+      return performance.now() - t0;
     };
-    const ratios = [1, 2, 3].map(() => {
-      let t0 = performance.now();
-      touch(
-        text
-          .replace(/\r\n/g, "\n")
-          .replace(/\r/g, "\n")
-          .split("\n")
-          .map((l) => l.split("\t")),
-      );
-      const native = Math.max(performance.now() - t0, 0.5);
-      t0 = performance.now();
-      touch(parseClipboardBlock(text).grid);
-      return (performance.now() - t0) / native;
-    });
-    expect(Math.min(...ratios)).toBeLessThan(70);
+    const ratios = [1, 2, 3].map(
+      () =>
+        cost(() => parseClipboardBlock(text).grid) /
+        Math.max(
+          cost(() => oldParse(text, "\t")),
+          0.5,
+        ),
+    );
+    expect(Math.min(...ratios)).toBeLessThan(0.6);
   });
 });
 
