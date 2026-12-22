@@ -245,7 +245,17 @@ export function wireTemplates(): void {
 
   $("template-delete").addEventListener("click", () => {
     const value = ($("template-list") as HTMLSelectElement).value;
-    if (!value.startsWith("user:")) return; // starters (and the placeholder) can't be deleted
+    if (!value.startsWith("user:")) {
+      // Starters (and the placeholder) can't be deleted. Said, because a press that does nothing reads as a broken button.
+      if (value.startsWith("builtin:"))
+        note("“{name}” is a starter and can't be deleted — only templates you saved yourself can.", "err", {
+          name: value.slice("builtin:".length),
+        });
+      else if (Object.keys(loadTemplates()).length)
+        note("Pick one of your saved templates first, then press Delete.", "err");
+      else note("You have not saved any templates, so there is nothing to delete.", "err");
+      return;
+    }
     const name = value.slice("user:".length);
     const all = loadTemplates();
     delete all[name];
@@ -254,6 +264,7 @@ export function wireTemplates(): void {
     )
       return;
     renderTemplateList();
+    note("Deleted template “{name}”.", "none", { name });
   });
 
   renderTemplateList();

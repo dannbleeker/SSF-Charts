@@ -236,6 +236,13 @@ export const EN = {
   "That is valid JSON, but not a chart this pane can open: {error}":
     "That is valid JSON, but not a chart this pane can open: {error}",
   "Host answered late — {message}": "Host answered late — {message}",
+  "“{name}” is a starter and can't be deleted — only templates you saved yourself can.":
+    "“{name}” is a starter and can't be deleted — only templates you saved yourself can.",
+  "Pick one of your saved templates first, then press Delete.":
+    "Pick one of your saved templates first, then press Delete.",
+  "You have not saved any templates, so there is nothing to delete.":
+    "You have not saved any templates, so there is nothing to delete.",
+  "Deleted template “{name}”.": "Deleted template “{name}”.",
   "Imported style removed — charts now use {now}.": "Imported style removed — charts now use {now}.",
   "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.":
     "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.",

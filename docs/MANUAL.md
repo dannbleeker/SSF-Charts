@@ -876,7 +876,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   share, KPI trend, bullet vs target, programme Gantt) with **My templates**.
   **Save as template** stores the whole current chart (data + options) locally
   under *My templates*; saving under a name already in use replaces that template and
-  says so (*Replaced template “…”*); **Delete** removes a saved one (starters stay).
+  says so (*Replaced template “…”*); **Delete** removes a saved one (starters stay) and says which one it removed
+  (*Deleted template “…”*); pressed with none of your own selected, it says why nothing happened
+  instead of staying silent.
   Applying a starter puts the dropdown back on its placeholder, so the same starter can be applied
   again after you have changed the chart; a saved template stays selected until you pick a chart
   type, because **Delete** acts on the selection.
