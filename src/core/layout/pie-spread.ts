@@ -1,5 +1,5 @@
 import { MIN_LABEL_FS } from "./frame";
-import { neighbourBudget, type LabelAnchor } from "./pie-labels";
+import { ownGapBudget, type LabelAnchor } from "./pie-labels";
 
 /** Where each outside label is drawn: its size (`null` drops it) and how far it sits from its slice's own height. */
 export interface LabelPlan {
@@ -17,10 +17,11 @@ interface Slot {
 const MAX_SHIFT_BOXES = 2;
 
 /**
- * The heights the labels take when none of them may move closer than its box
- * to the next, held as near their slices as the order and `lo`..`hi` allow, or
- * `null` when that takes any of them further than `maxShift` — the least-squares
- * answer, which is the isotonic regression of the targets less the box offsets.
+ * The heights the labels take when none of them may sit closer than the taller
+ * of two neighbours' boxes, held as near their slices as the order and
+ * `lo`..`hi` allow, or `null` when that takes any of them further than
+ * `maxShift`: the least-squares answer, which is the isotonic regression of the
+ * targets less the box offsets.
  */
 function spreadSlots(slots: Slot[], lo: number, hi: number, maxShift: number): number[] | null {
   const off: number[] = [];
@@ -47,56 +48,137 @@ function spreadSlots(slots: Slot[], lo: number, hi: number, maxShift: number): n
   return out.every((y, k) => Math.abs(y - slots[k].target) <= maxShift + 1e-9) ? out : null;
 }
 
-/**
- * Where a side's labels go when a dropped one is put back among them: the labels
- * standing, in the order of their slices, with the new one among them at `size`.
- * The answer is the new heights, or `null` when they cannot all be held within
- * reach of their slices.
- */
-function tryAdd(
-  anchors: LabelAnchor[],
-  size: (number | null)[],
-  order: number[],
-  add: number,
-  addSize: number,
-  boxRatio: number,
-  lo: number,
-  hi: number,
-  maxShift: number,
-): { idx: number[]; y: number[] } | null {
-  const idx = order.filter((i) => i === add || size[i] !== null);
-  const slots = idx.map((i) => ({ target: anchors[i].y, h: (i === add ? addSize : (size[i] as number)) * boxRatio }));
-  const y = spreadSlots(slots, lo, hi, maxShift);
-  return y ? { idx, y } : null;
+/** The sizes a crowd is tried at, from the full size down to the floor. */
+function trialSizes(base: number): number[] {
+  const out = [base];
+  for (let s = base * 0.95; s > MIN_LABEL_FS; s *= 0.95) out.push(s);
+  if (base > MIN_LABEL_FS) out.push(MIN_LABEL_FS);
+  return out;
 }
 
-/** The sizes a dropped label is tried at, from the full size down to the floor. */
-const trialSizes = (base: number): number[] => [base, Math.max(MIN_LABEL_FS, base * 0.75), MIN_LABEL_FS];
+/** What a side is solved over: its labels in order down the side, and the frame they hang in. */
+interface Side {
+  anchors: LabelAnchor[];
+  order: number[];
+  boxRatio: number;
+  lo: number;
+  hi: number;
+  maxShift: number;
+  /** The sizes a crowd is tried at, largest first. */
+  sizes: number[];
+  /** Whether label `i`'s whole text fits at size `s` with its middle at height `y`. */
+  fits: (i: number, y: number, s: number) => boolean;
+}
 
 /**
- * The outside labels of a ring: sized by `neighbourBudget` (shrink, then drop,
- * the smallest share first), and then every one still dropped is given a place
- * if there is one — LARGEST SHARE FIRST, so that when there is room for some of
- * them it is the larger that get it.
+ * One size for the whole crowd, the largest at which every label in it fits
+ * where the spread puts it, and the heights that go with it; `null` when none
+ * does down to the floor. `size` holds the labels outside the crowd at the
+ * sizes they already have: they are part of the spread, so the crowd cannot be
+ * moved onto them.
+ */
+function solveCrowd(side: Side, crowd: Set<number>, size: (number | null)[]) {
+  const idx = side.order.filter((i) => crowd.has(i) || size[i] !== null);
+  for (const s of side.sizes) {
+    const slots = idx.map((i) => ({
+      target: side.anchors[i].y,
+      h: (crowd.has(i) ? s : (size[i] as number)) * side.boxRatio,
+    }));
+    const y = spreadSlots(slots, side.lo, side.hi, side.maxShift);
+    if (y && idx.every((i, k) => !crowd.has(i) || side.fits(i, y[k], s))) return { s, idx, y };
+  }
+  return null;
+}
+
+/** The runs of labels down a side whose slices are closer than a label box: the ones that cannot all stand at full size. */
+function runsOf(side: Side, base: number): number[][] {
+  const runs: number[][] = [];
+  side.order.forEach((i, k) => {
+    const near = k > 0 && side.anchors[i].y - side.anchors[side.order[k - 1]].y < base * side.boxRatio;
+    if (near) runs[runs.length - 1].push(i);
+    else runs.push([i]);
+  });
+  return runs;
+}
+
+/**
+ * One side of the ring: every crowd that lost a label to the first pass is
+ * placed again as ONE group (see `placeOutsideLabels`). Fills `size` and `dy`.
+ */
+function placeSide(side: Side, base: number, size: (number | null)[], dy: number[], dropped: Set<number>): void {
+  const crowd = new Set<number>();
+  for (const run of runsOf(side, base)) {
+    if (!run.some((i) => dropped.has(i))) continue;
+    // The label either side of a crowd joins it: a full-size name between two small ones reads as a mistake.
+    const first = side.order.indexOf(run[0]);
+    const last = side.order.indexOf(run[run.length - 1]);
+    for (const i of side.order.slice(Math.max(0, first - 1), last + 2)) crowd.add(i);
+  }
+  if (!crowd.size) return;
+  const span = (i: number) => side.anchors[i].span;
+  for (let round = 0; round < 40 && crowd.size; round++) {
+    const solved = solveCrowd(side, crowd, size);
+    if (!solved) {
+      // No size down to the floor holds them all: the smallest share goes.
+      const worst = [...crowd].sort((a, b) => span(a) - span(b) || b - a)[0];
+      crowd.delete(worst);
+      size[worst] = null;
+      continue;
+    }
+    // A label outside the crowd that the spread had to move is in the crowd now.
+    const pushed = solved.idx.filter((i, k) => !crowd.has(i) && Math.abs(solved.y[k] - side.anchors[i].y) > 1e-6);
+    if (pushed.length) {
+      pushed.forEach((i) => crowd.add(i));
+      continue;
+    }
+    // A label beside one that moved, at another size, belongs to the crowd too.
+    const movedAt = new Set(
+      solved.idx.filter((i, k) => crowd.has(i) && Math.abs(solved.y[k] - side.anchors[i].y) > 1e-6),
+    );
+    const beside = side.order.filter((i, k) => {
+      if (crowd.has(i) || size[i] === null || Math.abs((size[i] as number) - solved.s) < 0.01) return false;
+      return movedAt.has(side.order[k - 1]) || movedAt.has(side.order[k + 1]);
+    });
+    if (beside.length) {
+      beside.forEach((i) => crowd.add(i));
+      continue;
+    }
+    solved.idx.forEach((i, k) => {
+      if (!crowd.has(i)) return;
+      size[i] = solved.s;
+      dy[i] = Math.abs(solved.y[k] - side.anchors[i].y) < 1e-6 ? 0 : solved.y[k] - side.anchors[i].y;
+    });
+    return;
+  }
+  for (const i of crowd) size[i] = null;
+}
+
+/**
+ * The outside labels of a ring. The first pass sizes each from the gap to its
+ * nearest neighbour (`ownGapBudget`); a label whose gap is under the floor is
+ * dropped by it, and so is its neighbour.
  *
- * WHY MOVE. A wedge with no name is worse than a small name. Nord 45, Syd 30,
- * Øst 20, Vest 3 and Udland 2 leaves "Vest" and "Udland" 3pt apart on the ring,
- * and no size at or above the floor puts two labels in that: the choice was
- * between naming one and naming neither, and neither was what drew. A name can
- * sit a little way along its side, with the leader running to it, though — and it
- * is the leader that says which wedge it is.
+ * A WEDGE WITH NO NAME is worse than a small name. Nord 45, Syd 30, Øst 20, Vest 3
+ * and Udland 2 puts "Vest" and "Udland" 3pt apart on the ring, and no size at or
+ * above the floor puts two labels in that. So the crowd — the run of labels down
+ * a side whose slices are closer than a label box, that lost one — is placed
+ * AGAIN, as one group: ONE SIZE for all of it, the largest at which they all
+ * fit, and where they will not fit at their own heights the labels slide a
+ * little along the side, with a leader running to each. Where even the floor
+ * holds them not all, the smallest share goes, never a larger one first.
  *
- * WHAT MAY MOVE, so that a name never lands beside the wrong wedge: only on a
- * side that has a dropped label to place, labels keep their ORDER down the side,
- * nobody is taken further than `MAX_SHIFT_BOXES` label boxes from its own slice,
- * and nothing leaves `lo`..`hi` — the height the ring's own labels already reach,
- * so the layout's vertical extent is the one it had. The least-squares spread
- * moves the labels in a crowd by the least that clears them, so a side that
- * dropped nothing, and a chart that needed no move, are the scene they were.
+ * WHAT MAY MOVE, so that a name never lands beside the wrong wedge: only a crowd
+ * (and what it pushes), labels keep their ORDER down the side, nobody is taken
+ * further than `MAX_SHIFT_BOXES` label boxes from its own slice, and nothing
+ * leaves `lo`..`hi`, the height the ring's own labels already reach. The
+ * least-squares spread moves the crowd by the least that clears it, so a side
+ * that dropped nothing, and a chart that needed no move, are the scene they were.
  *
- * A label that cannot be placed within reach stays dropped: it collides with
- * ones that are kept. `outside` says which slices hang their label outside the
- * ring; the others are inside their slice, take no part, and never move.
+ * `cap` is the largest size a crowd is drawn at (the names inside the wedges, where there are any).
+ * `outside` says which slices hang their label outside the ring; the others are
+ * inside their slice and take no part. `fits` says whether a label's whole text
+ * fits where it would hang: a size is not taken that cuts a name its room would
+ * have held in full.
  */
 export function placeOutsideLabels(
   anchors: LabelAnchor[],
@@ -105,25 +187,28 @@ export function placeOutsideLabels(
   lo: number,
   hi: number,
   outside: boolean[],
+  fits: (i: number, y: number, s: number) => boolean = () => true,
+  cap: number = base,
 ): LabelPlan {
-  const size = neighbourBudget(anchors, base, boxRatio);
+  const size = ownGapBudget(anchors, base, boxRatio);
   const dy = anchors.map(() => 0);
-  const maxShift = MAX_SHIFT_BOXES * base * boxRatio;
+  const dropped = new Set(size.flatMap((s, i) => (s === null && anchors[i].span > 0 && outside[i] ? [i] : [])));
   for (const right of [true, false]) {
     const order = anchors
       .map((_, i) => i)
       .filter((i) => anchors[i].right === right && anchors[i].span > 0 && outside[i])
       .sort((a, b) => anchors[a].y - anchors[b].y || a - b);
-    const dropped = order.filter((i) => size[i] === null).sort((a, b) => anchors[b].span - anchors[a].span || a - b);
-    for (const add of dropped) {
-      for (const trial of trialSizes(base)) {
-        const put = tryAdd(anchors, size, order, add, trial, boxRatio, lo, hi, maxShift);
-        if (!put) continue;
-        size[add] = trial;
-        put.idx.forEach((i, k) => (dy[i] = Math.abs(put.y[k] - anchors[i].y) < 1e-6 ? 0 : put.y[k] - anchors[i].y));
-        break;
-      }
-    }
+    const side: Side = {
+      anchors,
+      order,
+      boxRatio,
+      lo,
+      hi,
+      maxShift: MAX_SHIFT_BOXES * base * boxRatio,
+      sizes: trialSizes(Math.min(base, cap)),
+      fits,
+    };
+    placeSide(side, base, size, dy, dropped);
   }
   return { size, dy };
 }

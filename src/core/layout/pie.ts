@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { contrastInk, polar, textWidth, type SceneNode, type TextNode } from "../scene";
+import { contrastInk, polar, textWidth, type LineNode, type SceneNode, type TextNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { MIN_LABEL_FS, footnoteH, titleHeight, titleNode } from "./frame";
@@ -8,7 +8,6 @@ import { seriesColor } from "../style";
 import { layoutGauge } from "./pie-gauge";
 import {
   breakoutLabelSizes,
-  clampToFrame,
   clearDrawnLabels,
   isRightHalf,
   leaderNode,
@@ -17,6 +16,7 @@ import {
   type RingLabel,
 } from "./pie-labels";
 import { placeOutsideLabels, type LabelPlan } from "./pie-spread";
+import { routeLeaders, trimLeadersAtLabels, type LeaderJob } from "./pie-leaders";
 import { maxOf, pushAll } from "../agg";
 
 /** One drawn slice: its value and the category it is (or "other", the collapsed breakout). */
@@ -253,7 +253,7 @@ function insideLabelFs(m: PieModel, sliceText: SliceText, r: number, fs: number,
  * drawn, by `clearDrawnLabels` at the end of the layout; the budget is left as
  * it is so that a chart it already got right does not move.
  */
-function outsideLabelBudget(m: PieModel, f: PieFrame): LabelPlan {
+function outsideLabelBudget(m: PieModel, f: PieFrame, ctx: SliceCtx): LabelPlan {
   if (!f.outerLabelsFit) return { size: m.slices.map(() => null), dy: m.slices.map(() => 0) };
   const radius = f.r + f.outerFs * 0.8;
   const anchors = ringAnchors(
@@ -266,7 +266,21 @@ function outsideLabelBudget(m: PieModel, f: PieFrame): LabelPlan {
     radius,
   );
   const outside = m.slices.map((sl) => !sliceInside(m, (sl.v / m.denom) * 360));
-  return placeOutsideLabels(anchors, f.outerFs, 1.25, f.cy - radius, f.cy + radius, outside);
+  // Whether a label's whole text fits the width left beside the ring at the height it would hang at: a crowd
+  // is not squeezed to a size that cuts a name its room would have held (a name nothing holds is cut as ever).
+  const texts = m.slices.map(({ v, c }) => ctx.sliceText(v, c));
+  const roomAt = (i: number, y: number) => {
+    const dx = Math.sqrt(Math.max(0, radius * radius - (y - f.cy) ** 2));
+    const x = f.cx + (anchors[i].right ? dx : -dx);
+    return Math.max(ctx.style.fontSize, (anchors[i].right ? ctx.cfg.width - x : x) - 4);
+  };
+  const fits = (i: number, y: number, size: number) =>
+    textWidth(texts[i], size) <= roomAt(i, y) + 0.5 ||
+    textWidth(texts[i], MIN_LABEL_FS) > roomAt(i, anchors[i].y) + 0.5;
+  // A crowd is never drawn larger than the names inside the wedges of the same pie: on a narrow chart those are
+  // squeezed to a few points, and outside names twice their size would read as the ones that matter.
+  const cap = outside.every(Boolean) ? f.outerFs : Math.max(MIN_LABEL_FS, Math.min(f.outerFs, ctx.insideFs));
+  return placeOutsideLabels(anchors, f.outerFs, 1.25, f.cy - radius, f.cy + radius, outside, fits, cap);
 }
 
 /** Whether a slice of `span` degrees carries its label inside it: a wide slice of a plain pie. */
@@ -285,6 +299,8 @@ interface SliceCtx {
   nodes: SceneNode[];
   /** Every label drawn, kept to be checked against its neighbours where it landed. */
   ringLabels: RingLabel[];
+  /** The leaders of the labels that were moved, drawn once all the labels are. */
+  leaderJobs: LeaderJob[];
 }
 
 /** One slice as drawn: where it is and how big. */
@@ -318,20 +334,6 @@ function outsideLabelAt(s: DrawnSlice, radius: number): { x: number; y: number }
   const y = Math.min(Math.max(p.y + s.dy, s.ecy - radius), s.ecy + radius);
   const dx = Math.sqrt(Math.max(0, radius * radius - (y - s.ecy) ** 2));
   return { x: s.ecx + (isRightHalf(s.mid) ? dx : -dx), y };
-}
-
-/**
- * The line from the arc to an outside label: radial to where the label hangs when it is on its slice's own
- * height, and when the label was moved along its side to clear a neighbour, from the arc to the label itself.
- */
-function sliceLeader(ctx: SliceCtx, s: DrawnSlice, p: { x: number; y: number }, name: string): SceneNode {
-  const { cfg, style, frame } = ctx;
-  const { outerFs } = frame;
-  if (!s.dy) return leaderNode(cfg, style, s.ecx, s.ecy, s.rr + 1, s.rr + outerFs * 0.65, s.mid, name);
-  const a = clampToFrame(polar(s.ecx, s.ecy, s.rr + 1, s.mid), cfg);
-  // Ends beside the label's near edge, short of it by the 0.15 of a font the radial leader leaves.
-  const b = clampToFrame({ x: p.x + (isRightHalf(s.mid) ? -1 : 1) * outerFs * 0.15, y: p.y }, cfg);
-  return { kind: "line", x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: style.mutedText, strokeWidth: 0.75, name };
 }
 
 /**
@@ -384,7 +386,9 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   // all, and the leader that would point at it goes with it.
   if (!shown) return;
   // Leader line from the arc edge toward the label, both ends held inside the chart.
-  if (!inside) nodes.push(sliceLeader(ctx, s, p, other ? "leader-other" : `leader-${c}`));
+  const leaderName = other ? "leader-other" : `leader-${c}`;
+  // A label moved off its slice's height has its leader routed once every label is down (`routeLeaders`).
+  if (!inside && !s.dy) nodes.push(leaderNode(cfg, style, s.ecx, s.ecy, rr + 1, rr + outerFs * 0.65, mid, leaderName));
   const node: TextNode = {
     kind: "text",
     x: inside ? p.x - w / 2 : rightHalf ? p.x : p.x - w,
@@ -402,8 +406,10 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
     name: other ? "label-other" : `label-${c}`,
   };
   nodes.push(node);
+  if (!inside && s.dy)
+    ctx.leaderJobs.push({ name: leaderName, from: polar(s.ecx, s.ecy, rr + 1, mid), label: node, rightHalf });
   // Checked again where it is drawn — see `clearDrawnLabels`.
-  ctx.ringLabels.push({ node, text: label, inside, rightHalf, px: p.x, cy: p.y, room, v });
+  ctx.ringLabels.push({ node, text: label, inside, rightHalf, px: p.x, cy: p.y, room, v, moved: !inside && !!s.dy });
 }
 
 /** The slice wedges and their labels, clockwise from the start angle; returns where "Other" starts. */
@@ -411,7 +417,7 @@ function sliceNodes(ctx: SliceCtx): number {
   const { cfg, style, decor, model, frame, nodes } = ctx;
   const { cx, cy, r, holeR, outerLabelsFit } = frame;
   const { slices, denom, radius } = model;
-  const outsideFs = outsideLabelBudget(model, frame);
+  const outsideFs = outsideLabelBudget(model, frame, ctx);
   let angle = startAngle(model);
   let otherStart = 0;
   slices.forEach(({ v, c }, sliceIndex) => {
@@ -463,7 +469,38 @@ function sliceNodes(ctx: SliceCtx): number {
       });
     angle += span;
   });
+  routeMovedLeaders(ctx, nodes);
   return otherStart;
+}
+
+/**
+ * Draws the leaders of the moved labels once every label is down. A label whose
+ * leader cannot be drawn clear of the others is taken out again — with the least
+ * share first, so the larger shares keep theirs.
+ */
+function routeMovedLeaders(ctx: SliceCtx, nodes: SceneNode[]): void {
+  const { cfg, style, ringLabels } = ctx;
+  let jobs = ctx.leaderJobs;
+  while (jobs.length) {
+    const fixed = nodes.filter((n): n is LineNode => n.kind === "line" && /^leader-/.test(n.name ?? ""));
+    const labels = ringLabels.map((r) => r.node);
+    const { lines, failed } = routeLeaders(jobs, labels, fixed, cfg, style);
+    if (!failed.length) {
+      pushAll(nodes, lines);
+      trimLeadersAtLabels(
+        fixed,
+        jobs.map((j) => j.label),
+      );
+      return;
+    }
+    const share = (k: number) => ringLabels.find((r) => r.node === jobs[k].label)?.v ?? 0;
+    const drop = jobs[failed.sort((x, y) => share(x) - share(y) || y - x)[0]];
+    const at = nodes.indexOf(drop.label);
+    if (at >= 0) nodes.splice(at, 1);
+    const ring = ringLabels.findIndex((r) => r.node === drop.label);
+    if (ring >= 0) ringLabels.splice(ring, 1);
+    jobs = jobs.filter((j) => j !== drop);
+  }
 }
 
 /** A bar shorter than this cannot be told apart, let alone labelled; it is left out. */
@@ -652,6 +689,7 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
     insideFs: insideLabelFs(model, sliceText, r, style.fontSize, !!decor.segmentLabels),
     nodes,
     ringLabels: [],
+    leaderJobs: [],
   };
   const otherStart = sliceNodes(ctx);
   if (model.hasBreakout && model.otherSum > 0) pushAll(nodes, breakoutBarNodes(ctx, otherStart));

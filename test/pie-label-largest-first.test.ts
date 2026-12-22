@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { inkBoxOf } from "../src/core/layout/pie-leaders";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
 import { textWidth, type LineNode, type SceneNode, type TextNode } from "../src/core/scene";
@@ -118,10 +119,13 @@ describe("a label that moves to make room stays honest", () => {
     const label = textsOf(s.nodes, /^label-4$/)[0];
     const leader = s.nodes.find((n) => n.kind === "line" && n.name === "leader-4") as LineNode;
     expect(leader, "the moved label has no leader").toBeDefined();
-    const end = leader.x2;
-    const gap = label.align === "right" ? label.x + label.w - end : end - label.x;
-    expect(Math.abs(centreY(label) - leader.y2), "the leader stops beside the label").toBeLessThan(1);
-    expect(Math.abs(gap), "the leader stops at the label's edge").toBeLessThan(4);
+    // Where the leader stops is the label's near end or, for a label above or below its wedge, its bottom or
+    // top edge: within a few points of the ink, and never inside it.
+    const box = inkBoxOf(label);
+    const dx = Math.max(box.x0 - leader.x2, 0, leader.x2 - box.x1);
+    const dy = Math.max(box.y0 - leader.y2, 0, leader.y2 - box.y1);
+    expect(Math.hypot(dx, dy), "the leader stops at the label").toBeLessThan(4);
+    expect(Math.hypot(dx, dy), "the leader does not enter the ink").toBeGreaterThan(0);
   });
 
   it("stays inside the chart on a narrow and on a small frame", () => {
