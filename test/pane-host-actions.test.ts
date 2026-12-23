@@ -4832,3 +4832,107 @@ describe("a Testing panel whose chunk does not arrive", () => {
     }
   });
 });
+
+/**
+ * THE SLOW-INSERT QUESTIONS OF ONE INSERT: a second question is not put for a slide the user chose after the first, and a
+ * picture made again for a slide of its own is the one that is inserted.
+ *
+ * A mutation run left three lines of `runInsert` alive: the `answered` gate on the second question, the `answered = true`
+ * that closes it, and `if (own.pic) pic = own.pic`. None of them could be seen from a test that answers one question.
+ */
+describe("the questions one Insert can put", () => {
+  beforeEach(bootHostPane);
+
+  const crowd = () =>
+    Array.from({ length: 80 }, (_, i) => ({
+      left: 40 + (i % 4) * 120,
+      top: 70 + Math.floor(i / 4) * 12,
+      width: 110,
+      height: 10,
+    }));
+  const offerShowing = () => !($("slow-offer") as HTMLElement).hidden;
+  const offerText = () => $("slow-offer-text").textContent ?? "";
+  /** The question about a chart too dense for the web, which a forced picture puts first. */
+  const tooDense = /too many for PowerPoint on the web/;
+
+  it("puts no second question for the crowded slide the user moved to while the first was open", async () => {
+    const raster = stubRaster();
+    try {
+      host.autoPicture = true;
+      host.canInsertFile = true;
+      host.slideShapes = crowd();
+      $("insert").click();
+      await settle();
+      expect(offerText()).toMatch(tooDense);
+      // The user goes to another slide, which is crowded too, and chooses the picture.
+      host.selectedSlideId = "s2";
+      $("slow-offer-picture").click();
+      await settle();
+      await settle();
+      expect(offerShowing(), `a second question came up for the slide they chose: ${offerText()}`).toBe(false);
+      expect(host.calls.insertScene, "the chart did not land after the one answer").toHaveLength(1);
+      expect(host.calls.insertScene[0].pictureBase64).toBe("RASTER");
+    } finally {
+      raster.restore();
+    }
+  });
+
+  it("control: the same answer without moving puts the second question, for the slide it is on", async () => {
+    const raster = stubRaster();
+    try {
+      host.autoPicture = true;
+      host.canInsertFile = true;
+      host.slideShapes = crowd();
+      $("insert").click();
+      await settle();
+      expect(offerText()).toMatch(tooDense);
+      $("slow-offer-picture").click();
+      await settle();
+      await settle();
+      expect(offerShowing(), "no second question for a crowded slide the user stayed on").toBe(true);
+      expect(offerText()).not.toMatch(tooDense);
+      expect(host.calls.insertScene, "inserted before the second question was answered").toHaveLength(0);
+      $("slow-offer-here").click();
+      await settle();
+      await settle();
+      expect(host.calls.insertScene).toHaveLength(1);
+    } finally {
+      raster.restore();
+    }
+  });
+
+  it("inserts the picture made again for the slide of its own, when the first could not be made", async () => {
+    // "Insert as picture" is ticked; the first rasterise fails, the second (for the blank slide, at its full size) succeeds.
+    let loads = 0;
+    class FlakyImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_v: string) {
+        const ok = ++loads > 1;
+        Promise.resolve().then(() => (ok ? this.onload?.() : this.onerror?.()));
+      }
+    }
+    const raster = stubRaster();
+    vi.stubGlobal("Image", FlakyImage);
+    try {
+      tickPicture();
+      host.slideShapes = crowd();
+      $("insert").click();
+      await settle();
+      await settle();
+      expect(offerShowing(), "no question for the crowded slide").toBe(true);
+      expect(loads, "the first picture was not even tried").toBe(1);
+      $("slow-offer-own").click();
+      await settle();
+      await settle();
+      expect(loads, "no picture was made again for the slide of its own").toBe(2);
+      expect(host.calls.insertScene).toHaveLength(1);
+      expect(host.calls.insertScene[0].slideId).toBe("own-slide-1");
+      expect(host.calls.insertScene[0].pictureBase64, "the picture made for the slide of its own was dropped").toBe(
+        "RASTER",
+      );
+    } finally {
+      raster.restore();
+    }
+  });
+});
