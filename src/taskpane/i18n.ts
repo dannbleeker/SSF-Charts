@@ -180,6 +180,7 @@ export const EN = {
     "PowerPoint kept a second copy of the chart on the slide (1 shape) — delete the extra one by hand.",
   "PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.":
     "PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.",
+  "Try again.": "Try again.",
   "Nothing was changed: the chart on the slide is as it was.":
     "Nothing was changed: the chart on the slide is as it was.",
   "Stopped — nothing was changed: the chart on the slide is as it was.":

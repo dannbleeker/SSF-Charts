@@ -6,6 +6,8 @@ import { buildDeckBase64 } from "../render/pptx-deck";
 import { updateLeftOf, type UpdateAnswer, type UpdateLeft } from "../render/render-types";
 import {
   canInsertSlidesFromBase64,
+  chartsOnSlide,
+  frameOriginAt,
   insertSceneIntoSlide,
   isStopped,
   isStopRequested,
@@ -38,6 +40,17 @@ import { CHART_SETTINGS_GONE, markStopSaid, note } from "./status";
 const STOPPED_SWAP_NOTE =
   "Stopped before the original was removed — both slides are kept; delete the one you don't want.";
 
+/** The old chart is as it was and so is its target: the note says nothing was changed, what a failed draw may have left, and to try again. */
+function sayKept(swept: string[]): void {
+  note(
+    insertOutcomeSentence(
+      swept,
+      `${t("Nothing was changed: the chart on the slide is as it was.")} ${t("Try again.")}`,
+    ),
+    "err",
+  );
+}
+
 /**
  * The swap built the new slide and kept the original: both slides stay. Nothing here can safely pick one — deleting the
  * wrong slide loses the user's notes, transitions or a co-author's content — so name it and let them.
@@ -67,6 +80,32 @@ function sayOriginalKept(began: EditTarget, stopped: boolean): void {
  */
 
 /**
+ * Whether the slide may be REPLACED because an update stalled, decided from a fresh read of which chart is on it (`chartsOnSlide`).
+ *
+ * Live (2026-12-23, trace s1): the new chart's shapes never landed, the repair stalled, the old chart was still whole, and the pane
+ * replaced the slide anyway (speaker notes, transition and animation gone) with the chart at the default position. The slide is
+ * replaced only when the whole deck was read and holds neither the old chart (id and draw nonce) nor a whole new one, and only for a
+ * chart that is shapes: one drawn as a picture stays a picture (the swap builds native shapes), so it is never offered.
+ *
+ * Returns `"swap"` (offer it), `"no"` (do not, and go on down the ladder), `"kept"` when the old chart is as it was (no swap and no
+ * picture: the note says nothing was changed and to try again), or the whole new chart's target when the redraw landed after all (a
+ * success: only something after it threw).
+ */
+async function swapGate(
+  scene: Scene,
+  target: EditTarget,
+  opts: { tagData?: string; pictureBase64?: string },
+  destroyed: boolean,
+): Promise<"swap" | "no" | "kept" | EditTarget> {
+  if (!canInsertSlidesFromBase64() || !opts.tagData || opts.pictureBase64) return "no";
+  const seen = await chartsOnSlide(target, opts.tagData, estimateOfficeShapes(scene));
+  // The new chart IS whole on the slide: the redraw landed and something after it threw.
+  if (seen.fresh) return { ...seen.fresh, ...(seen.oldThere ? { oldNotRemoved: 1 } : {}) };
+  if (seen.oldThere && !destroyed) return "kept";
+  return seen.complete && !seen.oldThere && (await slideHoldsOnlyChart(target.slideId, target)) ? "swap" : "no";
+}
+
+/**
  * Update a chart in place without asking the live canvas to do the impossible.
  *
  * Redrawing a chart is the add-in's worst case on PowerPoint web: every shape
@@ -79,10 +118,12 @@ function sayOriginalKept(began: EditTarget, stopped: boolean): void {
  *     (This does NOT buy a bigger batch: 40 shapes a sync never answered on the
  *     real host, 5 of 5, and the same shapes in tens landed every time.)
  *  2. Swap the slide. Generate a one-slide .pptx and replace the slide with
- *     it — one host call, no drawing at all. Only offered when the slide holds
- *     NOTHING but the chart, because the replacement is a new slide and does
- *     not carry the old one's notes or transitions. The user is told when this
- *     happens, since their edit target moves with it.
+ *     it — one host call, no drawing at all. Only offered when a fresh read
+ *     (`swapGate`) shows the slide holds neither the old chart nor a whole new
+ *     one, because the replacement is a new slide and does not carry the old
+ *     one's notes or transitions: while the old chart is whole it is kept and
+ *     the user is told nothing was changed. The chart keeps its left and top.
+ *     The user is told when a swap happens, since their edit target moves.
  *  3. Draw it as a picture. Never stalls, keeps the config tag so the chart is
  *     still re-editable and can be exploded back to shapes — but it is a
  *     raster, and that is a real cost, so it is the floor and not the default.
@@ -108,6 +149,8 @@ async function updateChartResilient(
   stayed?: Partial<UpdateLeft>;
   /** What the sweep of the failed redraw could not clear: its own sentences, kept because `stall` is not thrown here. */
   remains?: string[];
+  /** The old chart is on the slide as it was (read fresh, id and nonce): nothing was changed, and the slide was not replaced. */
+  kept?: boolean;
   /** The host could not say whether the chart is still on the slide: it was left as it is, and `next` is null. */
   unconfirmed?: boolean;
   /** The shape is there and holds no chart settings: it was left as it is, `next` is null, and the chart may still be on the slide. */
@@ -152,15 +195,20 @@ async function updateChartResilient(
   // stall does, and leaving it there would make Stop destructive.
   if (isStopped(stall)) throw stall;
 
-  const swapOffered =
-    canInsertSlidesFromBase64() && !!opts.tagData && (await slideHoldsOnlyChart(target.slideId, target));
+  const gate = await swapGate(scene, target, opts, !!wreckage);
+  if (gate === "kept")
+    return { next: null, kept: true, ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}) };
+  if (gate !== "swap" && gate !== "no") return { next: gate };
+  const swapOffered = gate === "swap";
   // A Stop pressed while the gate waited is not a "no" to try the next rung: the picture below is the one thing Stop
   // says it does not want. The error keeps what the stall carried (its wreckage), so the note says what happened to the chart.
   if (isStopRequested()) throw asStopped(stall);
   if (swapOffered) {
     try {
       note("Rebuilding that slide…", "busy");
-      const built = await buildDeckBase64([{ scene, title: "Chart", configJson: opts.tagData }], await slideSize());
+      // At the frame the chart had (its left and top), not centred: the chart keeps its place, size and mode.
+      const at = frameOriginAt(target, { left: target.left, top: target.top });
+      const built = await buildDeckBase64([{ scene, title: "Chart", configJson: opts.tagData, at }], await slideSize());
       const swap = await replaceSlideWithDeck(target.slideId, built.base64, target);
       if (swap === "swapped") return { next: null, swapped: true };
       // The new slide landed; only the old one's removal failed. Falling
@@ -270,6 +318,7 @@ export async function updateChartOnSlide(
     swapped,
     duplicated,
     stopped,
+    kept,
     picture,
     recovered,
     stayed: stayedOver,
@@ -315,6 +364,7 @@ export async function updateChartOnSlide(
     sayOriginalKept(began, !!stopped);
     return;
   }
+  if (kept) return sayKept(swept);
   if (swapped) {
     // The chart is on a NEW slide, so the old target is dead. Say so rather
     // than leaving a stale target that makes every later push no-op.

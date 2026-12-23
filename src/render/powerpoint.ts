@@ -151,6 +151,9 @@ export {
 } from "./selection-read";
 export type { InsertSelection } from "./selection-read";
 export { scanIsComplete, scanGap, listChartsInDeck } from "./deck-scan";
+export { frameOriginAt } from "./frame-origin";
+export { chartsOnSlide, sameConfigText, shapesOfGroupedChart } from "./chart-on-slide";
+export type { ChartsOnSlide } from "./chart-on-slide";
 export type { DeckScan, SlideInventory } from "./deck-scan";
 export { DEMO_SHAPE_BUDGET, wantsAutoPicture, insertDemoDeck } from "./demo-deck";
 export type { DemoResult, DemoReport, DemoItem, DemoRunOptions } from "./demo-deck";

@@ -4,14 +4,13 @@ import type { ChartConfig } from "../core/types";
 import {
   anchorIsPicture,
   canInsertPicture,
+  chartsOnSlide,
   isTimeout,
-  listChartsInDeck,
   loadChartFromSelection,
   loadChartFromTarget,
   marksThisHostWillDrop,
   readChartShapes,
   readInsertSelection,
-  scanIsComplete,
   updateChartInSlide,
   wantsAutoPicture,
   withSlideDeselected,
@@ -112,8 +111,8 @@ async function chartOfThePane(target: EditTarget | null): Promise<{ configJson: 
 
 /**
  * An Explode that threw with nothing known about what it left: read the deck in a context of its own and decide from THAT, not from
- * the error. The rebuilt chart is the chart on the slide that holds the config Explode wrote and is not the picture (by id and draw
- * nonce); it is whole when its own shape count is the count it drew. Returns:
+ * the error (`chartsOnSlide`). The rebuilt chart is the chart on the slide that holds the config Explode wrote and is not the picture
+ * (by id and draw nonce); it is whole when its group holds every shape the redraw drew. Returns:
  *   - the rebuilt chart's target when it is whole: the redraw landed and only something after it threw, so this is a success (the
  *     picture, when it is still on the slide too, rides along as `oldNotRemoved` and the note says so);
  *   - `"said"` when a note was written: part of it landed, none of it did, or the picture is gone;
@@ -130,24 +129,12 @@ async function readAfterAThrow(
     error: err instanceof Error ? err.message : String(err),
     drew,
   });
-  let scan;
-  try {
-    scan = await listChartsInDeck();
-  } catch {
-    return null;
-  }
-  const onSlide = scan.charts.filter((c) => c.target.slideId === old.slideId);
-  const isOld = (c: { target: EditTarget }) => c.target.shapeId === old.shapeId && c.target.nonce === old.nonce;
-  const wrote = JSON.stringify(cfg);
-  const rebuilt = onSlide.filter((c) => !isOld(c) && sameConfigText(c.configJson, wrote));
-  const oldThere = onSlide.some(isOld);
+  const seen = await chartsOnSlide(old, JSON.stringify(cfg), drew);
+  if (seen.fresh) return { ...seen.fresh, ...(seen.oldThere ? { oldNotRemoved: 1 } : {}) };
   // Said once, in front: only an error that WAS the host not answering says so.
   const said = isTimeout(err) ? [t("PowerPoint stopped answering before Explode finished.")] : [];
-  if (rebuilt.length) {
-    const mine = rebuilt[rebuilt.length - 1].target;
-    const landed = await shapesOfChart(mine);
-    if (landed === undefined) return null;
-    if (landed >= drew) return { ...mine, ...(oldThere ? { oldNotRemoved: 1 } : {}) };
+  if (seen.partial) {
+    const { landed } = seen.partial;
     said.push(
       tn(
         landed,
@@ -155,7 +142,7 @@ async function readAfterAThrow(
         "Explode did not finish: only {found} of the rebuilt chart's {shapes} shapes are on the slide.",
         { found: landed, shapes: drew },
       ),
-      oldThere
+      seen.oldThere
         ? t("The picture is still on the slide under it.")
         : t("Press Undo (Ctrl+Z) to bring the picture back, then check the slide."),
     );
@@ -163,9 +150,9 @@ async function readAfterAThrow(
     return "said";
   }
   // Not finding the rebuilt chart is only a finding when the scan saw the whole deck.
-  if (!scanIsComplete(scan)) return null;
+  if (!seen.complete) return null;
   said.push(
-    oldThere
+    seen.oldThere
       ? t("Explode did not finish and nothing was changed: the picture is still on the slide. Try again.")
       : t(
           "Explode did not finish: the picture is no longer on the slide and the rebuilt chart is not there either. Press Undo (Ctrl+Z) to bring the picture back, then check the slide.",
@@ -173,25 +160,6 @@ async function readAfterAThrow(
   );
   note(said.join(" "), "err");
   return "said";
-}
-
-/** Whether a stored config is the one Explode wrote: the same text, or the same chart once both are parsed. */
-function sameConfigText(stored: string, wrote: string): boolean {
-  if (stored === wrote) return true;
-  try {
-    return JSON.stringify(JSON.parse(stored)) === JSON.stringify(JSON.parse(wrote));
-  } catch {
-    return false;
-  }
-}
-
-/**
- * How many shapes a chart holds on the slide, read live from its group's members; undefined for anything else (a loose chart's parts
- * list is a tag that says what was drawn, not what is there) and when the host would not say.
- */
-async function shapesOfChart(target: EditTarget): Promise<number | undefined> {
-  const reading = await readChartShapes(target.slideId, target.shapeId);
-  return reading?.isGroup === true && reading.members ? reading.members.length : undefined;
 }
 
 /** Say so and return true when this host would leave marks of the rebuilt chart out (the second door, in `runExplode`). */
