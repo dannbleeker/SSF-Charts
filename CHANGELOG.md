@@ -110,6 +110,7 @@ reproduced before it was touched and carries a test that fails without it;
 
 ### Fixed
 
+- **The ⋯ menu closes on Tab even when focus leaves the pane.** The menu is the last tab stop, so Tab from an item took focus out of the page and the focus-out that closed the menu named no target; the menu stayed open. A Tab (or Shift+Tab) inside it now closes it. The key is not cancelled and focus is not sent back to the button.
 - **The Enter that confirms an IME conversion no longer saves the template name.** A Japanese, Chinese or Korean conversion ends with an Enter that arrives as keyCode 229 (or `isComposing`); the name box took it for "Save" and closed. One helper, `isImeKey`, now decides this for the template box, the held-key guard, the more-actions menu's Escape, Ctrl+Z and the datasheet's own check.
 - **Elements cards stay inside themselves at a narrow pane.** At 175 CSS px (350 px at 200% zoom) the Harvey ball card's "Fill" label and slider and the Checkbox and Table cards' Insert buttons crossed the card's border by 2 to 18 px. The name row now wraps and a control line may shrink; from 300 px up nothing moves.
 - **A label-and-control row wraps at a narrow pane.** At 175 CSS px (350 px at 200% zoom) the Excel page's Chart type select was 79 px wide and cut "stacked", "clustered" and "waterfall" (the PowerPoint pane's Chart title box was 63 px). The row now wraps, so the control takes a line of its own at its full width; at normal widths nothing moves.

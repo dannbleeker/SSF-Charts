@@ -142,6 +142,11 @@ export function wireActionsMenu() {
     } else if (e.key === "End") {
       e.preventDefault();
       focusItem(items.length - 1, -1);
+    } else if (e.key === "Tab") {
+      // WAI-ARIA menu button: Tab closes the menu. The key is NOT cancelled and focus is NOT sent back to the button,
+      // so the browser takes it where it would have gone. This does not wait for a focusout with a target: from the
+      // last stop in the pane Tab leaves the page, and that focusout has none.
+      setOpen(false);
     }
   });
   document.addEventListener("click", (e) => {
