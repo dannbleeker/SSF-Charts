@@ -10,7 +10,7 @@ import { findBlankAddedSlides, newRunId, reconcileDeck, type ReconcileOutcome } 
 import { addSlides, blankLayoutTarget, lastAddsLost, resetAddsLost, slideCount } from "./deck-slides";
 import { supports } from "./host-support";
 import { DEMO_SLOT_TAG } from "./chart-tags";
-import { needsPreGroupRefresh, renderShapesChunked, SHAPES_PER_SYNC_OFFSCREEN } from "./render-shapes";
+import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { groupAndTagAll } from "./group-tag";
 import {
   deadlinesFired,
@@ -202,8 +202,8 @@ async function stampLastSlide(title: string, detail: string, ownedFrom = 0): Pro
  * - Weight. A chunk of four dense charts piled 400-500 shapes into one context;
  *   one chart per context keeps each run light, which the host tolerates better.
  *
- * Off-screen slides, so the extra round-trips are cheap next to reliability. The
- * per-slide sync ORDER still holds (shapes commit before grouping), so a host
+ * Each slide is drawn `SHAPES_PER_SYNC` shapes at a time, like every other path, so the
+ * round-trips are cheap next to reliability. The per-slide sync ORDER still holds (shapes commit before grouping), so a host
  * lacking grouping never rolls back the chart. Requires PowerPointApi 1.3.
  */
 /** One item's outcome from a demo-deck insert — the raw material for self-check. */
@@ -439,8 +439,6 @@ async function addAndRenderItem(
       // Set once the run has decided to stop drawing shapes — one picture per
       // slide instead of forty shapes. See `pictureFor` on insertDemoDeck.
       pictureBase64: item.pictureBase64,
-      // Off-screen — the host tolerates far larger batches than the live canvas.
-      shapesPerSync: SHAPES_PER_SYNC_OFFSCREEN,
     };
     const drawn = await renderShapesChunked(context, getSlide, item.scene, opts);
     created = drawn.length;
@@ -453,10 +451,7 @@ async function addAndRenderItem(
     // chart's proxies are still in their sync's window at group time, so the
     // reload sync adds no safety and just costs a round-trip. Multi-batch
     // charts are the ones the web host tripped on — every ungrouped chart in
-    // the real run had more shapes than its own batch could carry. "Its own",
-    // because this sentence used to say `>SHAPES_PER_SYNC` and mean the live
-    // canvas's ten while the draw below it used forty; see the note on
-    // `needsRefresh`.
+    // the real run had more shapes than its own batch could carry.
     // …or when the item is a single degraded picture. Its one proxy is created
     // in one sync and tagged in another, and the web host rejected exactly that
     // — `InvalidParam passed to GetItem(id)`, code 5010, 28 times in one run,
@@ -465,33 +460,12 @@ async function addAndRenderItem(
     // only consumer at the time; tagging crosses the same boundary.
     //
     // Asked with the batch size this draw ACTUALLY used, which is what
-    // `spansBatches` is for and what the other two callers already do. This one
-    // hand-rolled the comparison against `SHAPES_PER_SYNC` — the LIVE canvas's
-    // 10 — while drawing at `SHAPES_PER_SYNC_OFFSCREEN`'s 40. So every chart of
-    // 11 to 40 shapes drew in ONE batch, with every proxy still inside its own
-    // sync's window, and was then told to go and re-read the collection anyway.
+    // `spansBatches` is for and what the other two callers do. (Until 2026-12-23
+    // the demo deck drew at 40 while the comparison used the live canvas's 10, so a
+    // chart of 11 to 40 shapes drew in ONE batch and was told to re-read anyway.
+    // There is one batch size now, so the two cannot disagree.)
     //
-    // That is not a harmless extra round trip on this host. The web host does
-    // not list the shapes a run has just added, so the re-read comes back
-    // empty — and `chooseGroupMembers` reads an EMPTY answer to a refresh it
-    // asked for as "group nothing", where not asking would have grouped the
-    // perfectly good created proxies. The chart loses its group, and with it
-    // the shape id the settle needs to write the config tag through: round 8's
-    // finding is that the settle rescues the charts grouping survived for.
-    //
-    // NOT YET EXERCISED ON A REAL HOST, and nobody may credit it until it is.
-    // This branch only differs from the old hand-rolled comparison for a chart
-    // of 11 to 40 shapes drawn at `SHAPES_PER_SYNC_OFFSCREEN`, i.e. the deck
-    // path. Round 12 (`3223293`) was the first round on a build carrying the
-    // fix and every draw in it went down the LIVE path at `total:24` in batches
-    // of 10 — so `spansBatches` answered true throughout, exactly as the old
-    // code did, and the round says nothing about the change either way. The
-    // round did come back without the empty-re-read chain, and that is NOT
-    // evidence: this host produces that chain intermittently and the fix was
-    // never reached. What would settle it is a round that inserts a demo deck
-    // the shape-by-shape way, where charts of 11-40 shapes exist.
-    //
-    // SETTLED ON A REAL HOST NOW, and the answer was that the condition here was
+    // SETTLED ON A REAL HOST, and the answer was that the condition here was
     // still too narrow. Archive-wide, a chart that spanned batches grouped 353
     // times out of 452 and one that fitted in a single batch 49 out of 214; on
     // builds carrying the settled retry the multi arm is 10 of 10. The gate, not the

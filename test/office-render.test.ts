@@ -3910,11 +3910,10 @@ describe("EVERY insert path batches its shapes", () => {
     // "Working… 845s" having added nothing — and reported no progress, because
     // progress only fires when a chunk COMPLETES and the first never did.
     //
-    // Live-canvas paths stay at ≤10 (repaints choke past that). Off-screen
-    // append paths use a larger batch — the host tolerates far more when it
-    // isn't repainting — but still bounded; they must NOT hand over the whole
-    // scene, so a value at or under SHAPES_PER_SYNC_OFFSCREEN (40) is the
-    // invariant, not the old flat 10.
+    // EVERY path is at ≤10 (a bigger batch stops the host answering). Until 2026-12-23 the
+    // off-screen append paths (agenda, demo deck) were allowed 40 on the belief that a slide
+    // nobody sees is not painted; the real host never answered 40 on a slide that held a
+    // chart, so there is one number and the invariant is the flat 10 again.
     const scene = () => buildChart(config);
     expect(scene().nodes.length).toBeGreaterThan(10); // must span batches
 
@@ -3935,7 +3934,7 @@ describe("EVERY insert path batches its shapes", () => {
     ).toBeLessThanOrEqual(11); // +1: the pre-existing shape this test planted
 
     const s3 = makeSlide("s3");
-    expect(await maxPerSync(() => insertAgendaSlides([scene(), scene()]), [s3]), "agenda").toBeLessThanOrEqual(40);
+    expect(await maxPerSync(() => insertAgendaSlides([scene(), scene()]), [s3]), "agenda").toBeLessThanOrEqual(10);
 
     const s4 = makeSlide("s4");
     expect(
@@ -3951,15 +3950,15 @@ describe("EVERY insert path batches its shapes", () => {
         [s4],
       ),
       "demo deck",
-    ).toBeLessThanOrEqual(40);
+    ).toBeLessThanOrEqual(10);
   });
 
-  it("off-screen demo/agenda batches larger than the live canvas — cuts syncs per chart", async () => {
-    // The live canvas caps at 10 shapes per batch (repaint mid-render kills the
-    // host past that). Off-screen slides don't repaint, so demo/agenda push a
-    // larger batch — 40 — cutting ~4x round-trips per chart. This asserts the
-    // demo path ACTUALLY sends more than the live-canvas ceiling for a scene
-    // that could fit in one 40-batch.
+  it("off-screen demo/agenda batches are no larger than the live canvas's", async () => {
+    // This asserted the OPPOSITE until 2026-12-23: that the demo path sent MORE than ten a sync
+    // (40), cutting round-trips. A round-trip is ~5 ms against ~5 s for a batch of ten, so the
+    // cut saved nothing, and on the real host 40 shapes to one sync never answered. There is one
+    // batch size now (`SHAPES_PER_SYNC`); a scene that could fit in one 40-batch is drawn in
+    // three batches of at most ten, on every path.
     const scene = () => ({
       width: 100,
       height: 100,
@@ -3976,10 +3975,11 @@ describe("EVERY insert path batches its shapes", () => {
     // Live canvas: caps at 10.
     const live = await maxPerSync(() => insertSceneIntoSlide(scene(), { tagData: "{}" }), [makeSlide("s-live")]);
     expect(live, "live canvas ≤10").toBeLessThanOrEqual(10);
-    // Off-screen demo: uses ≥15 in some batch — proves the flat 10 cap is gone.
+    // Off-screen demo: the same cap, and it does draw the whole scene (25 shapes).
     installHost([makeSlide("s-off")]);
     const off = await maxPerSync(() => insertDemoDeck([{ scene: scene() }]), [makeSlide("s-off")]);
-    expect(off, "off-screen batches larger than live").toBeGreaterThan(10);
+    expect(off, "off-screen batches no larger than live").toBeLessThanOrEqual(10);
+    expect(off, "the demo drew nothing, so the cap proves nothing").toBeGreaterThan(5);
   });
 });
 

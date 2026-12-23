@@ -84,22 +84,31 @@ function wantsPicture(opts: InsertOptions, scene: Scene): boolean {
   return true;
 }
 
-/** Batch size to use once the target slide is off-screen — see
- *  `SHAPES_PER_SYNC_OFFSCREEN`, which this deliberately mirrors. */
-export const OFFSCREEN_BATCH = 40;
-
 /**
- * Shapes committed per sync when drawing onto the slide the user is LOOKING at.
+ * Shapes committed per sync, on EVERY slide: the one the user is looking at, an
+ * off-screen slide an update parked the view away from, a demo or agenda slide.
  *
- * PowerPoint on the web repaints the live canvas as shapes arrive, and past
- * roughly twenty in one batch it stops answering — the sync never settles and
- * nothing lands at all. Measured against the real host: ~10 shapes insert
- * instantly, the 18-shape table element works, a 30-shape butterfly never
- * commits in 90 seconds. The same shapes go onto NEW slides by the hundred
- * without trouble, because an off-screen slide is not painted.
+ * PowerPoint on the web stops answering when a batch is too big, and when it does
+ * the sync never settles and nothing lands. Measured on the real host
+ * (2026-12-23, a quiet machine, the default stacked chart of 40 shapes redrawn
+ * onto a slide the view had been moved away from):
  *
- * Ten is comfortably under the last known-good (18) and still coarse enough
- * that the round-trips (~0.1s each) disappear next to the drawing.
+ *     40 shapes in ONE sync          no answer within 45 s: 5 of 5 Updates, every Explode
+ *     the same 40 in batches of 10   landed every time (3.0, 5.5, 7.8, 10.1 s)
+ *
+ * An off-screen slide used to be given 40 (`SHAPES_PER_SYNC_OFFSCREEN` and
+ * `OFFSCREEN_BATCH`, both gone), on the belief that a slide nobody sees is not
+ * painted. That may hold for an empty new slide (the demo deck ran that way), but
+ * a redraw lands on a slide that carried the chart it replaces, and there 40 never
+ * answered. One number for every path is the rule the evidence supports. The saving the 40 was chosen for (fewer round-trips) was
+ * measured at nil: a sync costs about 5 ms and a batch of ten about 5 s. So there
+ * is one number. A caller may still pass `shapesPerSync` to go SMALLER (a test
+ * does); nothing in the product passes a larger one.
+ *
+ * Ten is under the last known-good (18) and coarse enough that the round-trips
+ * disappear next to the drawing. What does cost is what THIS RUN has already drawn
+ * on the target (`shapesDrawnOn`): over 2,917 batches of ten, 3886 ms with none
+ * there, 5490 ms at 1-20, 13995 ms at 21-50.
  */
 export const SHAPES_PER_SYNC = 10;
 
@@ -172,65 +181,6 @@ export function needsPreGroupRefresh(created: PowerPoint.Shape[], opts: InsertOp
   const willGroup = opts.group !== false && created.length > 1;
   return willGroup || spansBatches(created, opts) || hasPicture;
 }
-
-/**
- * Off-screen slides (appended by the demo deck or the agenda) don't repaint
- * mid-render, so the host swallows batches ~4-5x larger than the live canvas
- * tolerates. 40 keeps a comfortable safety margin against the observed ceiling.
- *
- * **THE SAVING THIS NUMBER WAS CHOSEN FOR DOES NOT EXIST**, and the value is
- * left alone anyway. Both halves need saying.
- *
- * It used to read: "a stacked chart at 10 shapes takes 4 syncs, at 40 it takes
- * 1; the extra round-trips (~0.1s each) dominate a 60-slide run's wall clock."
- * Measured across 2,913 batches in 169 archived rounds:
- *
- *     round-trip, empty payload         ~5ms   (the driver's readiness ping,
- *                                               `slides.getCount()` + a sync,
- *                                               printed on every round for months)
- *     batch of 10, off-screen slide    5330ms
- *     batch of 10, visible slide      12283ms
- *
- * A round-trip is a tenth of one percent of a batch, and ~0.1s was itself 20x
- * too high. Four syncs instead of one saves about 15ms on a chart that takes
- * five seconds to draw. Round-trips do not dominate a 60-slide run; they are
- * invisible in it.
- *
- * The cost is per-shape drawing on the host, so the same shapes cost the same
- * whether they cross in one sync or four. **Batching is not a latency lever on
- * this host** — which also means raising `SHAPES_PER_SYNC` would buy nothing,
- * and a batch that is too big does not get slower, it stops answering.
- *
- * So the value stays at 40: it is not earning what it was supposed to earn, but
- * it is inside the measured tolerance, it has run this way for the whole
- * archive, and moving a constant nearer a wedge ceiling to collect a saving now
- * known to be nil is the wrong direction. Lowering it is the defensible change,
- * and it wants its own rounds rather than a drive-by.
- *
- * The lever these batches point at is the one this file already documents on
- * `shapesDrawnOn`: cost grows with what THIS RUN has already drawn on the target.
- * Pooled over 2,917 batches, all of them ten shapes:
- *
- *     already drawn here      median batch
- *       0                        3886ms
- *       1-20                     5490ms
- *      21-50                    13995ms
- *      51-100                   18074ms
- *
- * A run slows itself 4.7x by piling onto one slide, which is why `shapesDrawnOn`
- * is exported for callers to avoid it.
- *
- * AN EARLIER VERSION OF THIS COMMENT SAID SOMETHING ELSE AND WAS WRONG: "533ms
- * per shape off-screen against 1228ms on the visible slide — draw off-screen,
- * then reveal". It split the batches on `onSlideKey === "(visible)"`, which is
- * not a statement about the screen at all: it is the sentinel `slideKeyFor`
- * returns when the slide's id has not been loaded yet. Checked afterwards,
- * sentinel-keyed batches draw onto EMPTIER targets (median `onSlide` 0 against
- * 10), and first batches cost 5802ms against 5591ms for later ones — so there is
- * no visibility effect and no setup effect in that gap either. The 2.3x was a
- * split on a label that never meant what the conclusion needed it to mean.
- */
-export const SHAPES_PER_SYNC_OFFSCREEN = 40;
 
 /**
  * Draw the whole scene as ONE picture: a rectangle the size of the chart frame,

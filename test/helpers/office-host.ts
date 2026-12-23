@@ -725,6 +725,21 @@ export const faults = {
    */
   hostCrashesInDraw: false as false | "stale" | "silent" | "kept",
   /**
+   * A SYNC THAT ADDS MORE SHAPES THAN THIS NEVER SETTLES, AND LANDS NOTHING (real PowerPoint for the web, 2026-12-23, a quiet machine:
+   * the default 40-shape stacked chart redrawn in ONE sync of 40 right after its delete got no answer within 45 s, 5 of 5 Updates
+   * and every Explode; the same 40 in batches of 10 landed every time). Persistent, not once: it is a property of the batch size.
+   * Pair it with a short `_setBatchTimeoutForTest`, as for every stall. With `rollsBackOnStall` the old chart is back afterwards.
+   */
+  neverSettlesBatchOver: null as number | null,
+  /**
+   * THE ROLLBACK (same measurements): after a sync never settled, the delete an EARLIER sync of the SAME context had answered is
+   * undone: the old chart is on the slide again, under its original ids, and every later read says so. The sync that deleted it had
+   * answered, so nothing the code was told said it would come back. Applies to `neverSettlesBatchOver`, `stallNextDrawBatch` and
+   * `stallSyncOn`, and a stalled sync's shapes then never land (the real host listed none of them: "readBack 0, added 0").
+   * Off by default: the older stall tests model a host that was merely slow.
+   */
+  rollsBackOnStall: false,
+  /**
    * Tag loads the host takes and never answers — the next N `load()`s on a tag
    * proxy leave it unreadable after their sync.
    *
@@ -3100,6 +3115,9 @@ let pictureLanded = false;
 let deletedAtArming: Set<FakeShape> | null = null;
 let hostIsDead = false;
 
+/** `faults.rollsBackOnStall`: the shapes already deleted when the current `PowerPoint.run` began (what its own syncs deleted is what a stall undoes). */
+let deletedAtContextStart: Set<FakeShape> = new Set();
+
 /** Whether a shape selection is standing — see `faults.stallDrawAfterSelect`. */
 let selectionStanding = false;
 
@@ -4066,9 +4084,30 @@ export function installHost(
         if (mode === "silent") hostIsDead = true;
         await new Promise(() => {});
       }
+      // See `faults.neverSettlesBatchOver` and `faults.rollsBackOnStall`.
+      const rollBackThisContext = () => {
+        if (!faults.rollsBackOnStall) return;
+        for (const sl of slides)
+          for (const sh of sl.created as FakeShape[]) {
+            if (!sh.deleted || deletedAtContextStart.has(sh)) continue;
+            sh.deleted = false;
+            for (const child of (sh.grouped ?? []) as { deleted: boolean }[]) child.deleted = false;
+          }
+        discard();
+      };
+      if (
+        faults.neverSettlesBatchOver !== null &&
+        slides.some((s) => s.pending.length > (faults.neverSettlesBatchOver as number))
+      ) {
+        trips.hungSyncs++;
+        rollBackThisContext();
+        discard();
+        await new Promise(() => {});
+      }
       const stallDraw = faults.stallNextDrawBatch && slides.some((s) => s.pending.length > 0);
       if (stallDraw) faults.stallNextDrawBatch = false;
       if (stallSyncOn.has(trips.syncs) || stallDraw) {
+        rollBackThisContext();
         // Sleep past withTimeout's deadline, then settle successfully. The
         // queued shapes commit at settle time — same as real Office.js where
         // a slow sync eventually reports success and the shapes are on the
@@ -4165,6 +4204,9 @@ export function installHost(
   faults.stallDrawAfterSelect = false;
   faults.stallNextDrawBatch = false;
   faults.hostCrashesInDraw = false;
+  faults.neverSettlesBatchOver = null;
+  faults.rollsBackOnStall = false;
+  deletedAtContextStart = new Set();
   hostIsDead = false;
   deletedAtArming = null;
   selectionStanding = false;
@@ -4236,6 +4278,7 @@ export function installHost(
       // add()ed past here is fresh, and its getItemAt handle is window-limited.
       contextBaseCount = slides.length;
       syncsInContext = 0;
+      deletedAtContextStart = new Set(slides.flatMap((sl) => sl.created.filter((sh: FakeShape) => sh.deleted)));
       /**
        * THE FINAL AUTO-SYNC, which this fake did not have and which is how the
        * real host returns a value at all.

@@ -1358,9 +1358,9 @@ shape is replaced, on the one slide guaranteed to be on screen — and the live
 canvas is where PowerPoint gives up first. If it stalls, the pane works down
 three fallbacks on its own, least disruptive first:
 
-1. **It looks away.** Another slide is selected so yours is off-screen, where the
-   host accepts four times as many shapes per round trip, and your selection is
-   put back afterwards. Nothing is lost. If the deck has no other slide to look
+1. **It looks away.** Another slide is selected so yours is off-screen, and
+   your selection is put back afterwards. Every redraw sends the shapes ten at a
+   time, on screen or not: a bigger batch made PowerPoint stop answering. Nothing is lost. If the deck has no other slide to look
    at — a one-slide deck, the commonest case when you are building your first
    chart — a blank slide is added at the end for the duration and removed again
    when the redraw finishes. You may see it appear briefly. On the rare host

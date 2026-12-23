@@ -942,7 +942,35 @@ This was seen through the pane's note and the later listings, not through a prob
 - **Grammar.** One shape left is said in the singular in every variant ("1 of its shapes is still on the slide", "at least 1 shape ...
   is"); the "shape(s)" placeholder is gone.
 
+## A redraw sends ten shapes a sync, on every slide (round 53, 2026-12-23)
+
+**Measured on PowerPoint for the web, 2026-12-23: one machine, one tenant, a quiet machine, the default stacked chart (40 shapes, with a CAGR
+arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-listing-2026-12-23.txt`.
+
+- **The default chart can never be updated in place, so every changed number is a delete and a redraw.** The changed line and arrowhead have no
+  writable geometry on this host, so the two scenes are "not node-compatible" and the old chart is deleted and the new one drawn.
+- **A redraw of 40 shapes in ONE sync never answered.** Sent right after the delete (`OFFSCREEN_BATCH` = 40, used because the view had been moved
+  off the slide): no answer in 45 s, 5 of 5 Updates, and every Explode ever tried. The same 40 shapes in batches of ten landed every time (3.0, 5.5,
+  7.8, 10.1 s a batch). The same was seen on `2e0b3377` (`old1.txt`), so it is old, not a regression of the day.
+- **One number now.** `OFFSCREEN_BATCH` and `SHAPES_PER_SYNC_OFFSCREEN` are gone; `SHAPES_PER_SYNC` (10) is the batch for Update, Explode, Same
+  scale, the demo deck and the agenda. The case for 40 was fewer round-trips, which measured at nothing (a sync about 5 ms, a batch of ten about 5 s). What
+  was NOT measured: 40 on an EMPTY new slide (the demo deck ran that way for months without a stall that was blamed on it), so "a bigger batch never
+  works off-screen" is not claimed. The claim is only that no slide the product redraws onto takes 40, and that ten does.
+- **After a timeout the old chart is back, though the sync that deleted it had answered.** The host rolled the uncommitted edit back: the deleting sync's
+  answer was not a commit. The fake host models it (`faults.rollsBackOnStall`, with `faults.neverSettlesBatchOver` for the oversized batch).
+  `faults.hostCrashesInDraw: "stale"` (round 48) models the same loss for one draw; the new fault is per context and persistent.
+- **With ten a sync the redraw lands, but a listing of the slide in the DELETING context is empty for 5.6 s (four tries)**, so grouping is given up
+  ("no member handle this host will accept"); 2 s later, in another context, the same slide lists all 40 of ours (`b10.txt`, `ex10.txt`: "after its tags,
+  the loose chart's slide lists ... oursListed 40"). The cold listing is a property of the context that deleted, not of the slide.
+
 ## A call straight after a view or selection move gets no answer (round 48)
+
+**Round 53 (2026-12-23): the stall this section was built for is explained by the batch size, so read what is still known.** The Update and Explode
+stalls (45 s, every try) were 40 shapes sent in one sync onto a slide that had just had its chart deleted; the same shapes in tens landed every time
+(section above), and those landing runs had the 1000 ms pause in place. What stays known, from the probe below: a plain READ issued straight after
+a view move got no answer in 6 of 7 tries with no pause, and in none of 23 with a pause of 750 ms or more. What is NOT known: whether the pause matters to the product
+once the batch is ten (no run of ten without the pause exists), and why 35 shapes drew in the probe at all (a slide that did not carry the chart). It costs
+about a second, so it stays; do not credit it with the stall it was built for.
 
 **OPEN, and read this first: the pause below did not cure the stall it was written for, and the stall has only been seen in a browser
 driven by Playwright.** Nobody has yet reported or reproduced it by hand in an ordinary browser. Later the same day, with the pause in the

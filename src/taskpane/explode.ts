@@ -5,7 +5,6 @@ import {
   canInsertPicture,
   loadChartFromSelection,
   marksThisHostWillDrop,
-  OFFSCREEN_BATCH,
   readChartShapes,
   updateChartInSlide,
   wantsAutoPicture,
@@ -180,16 +179,8 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // Same live-canvas wall as an ordinary update: exploding a picture draws
   // every shape onto the slide in view. Look away while it happens.
   const answer: UpdateAnswer = {};
-  const next = await withSlideDeselected([found.target.slideId], (deselected) =>
-    updateChartInSlide(
-      scene,
-      found.target,
-      {
-        tagData: JSON.stringify(cfg),
-        ...(deselected ? { shapesPerSync: OFFSCREEN_BATCH } : {}),
-      },
-      answer,
-    ),
+  const next = await withSlideDeselected([found.target.slideId], () =>
+    updateChartInSlide(scene, found.target, { tagData: JSON.stringify(cfg) }, answer),
   ).catch(async (err: unknown) => {
     // A THROW AFTER THE PICTURE'S DELETE leaves what the committed batches drew,
     // untagged, so nothing can find it again. The Update path sweeps that and

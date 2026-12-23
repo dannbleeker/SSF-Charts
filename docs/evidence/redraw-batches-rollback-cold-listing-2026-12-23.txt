@@ -1,0 +1,297 @@
+Step traces from real PowerPoint for the web, 2026-12-23, one machine, one tenant, a quiet machine, the default stacked chart (40 shapes, CAGR arrow).
+Each section is one run's step trace, as the pane writes it ("<seconds> <area> | <what> {json}"). The only edit is the file separators below.
+What they show (docs/WHAT-WE-KNOW.md, "A redraw sends ten shapes a sync" and the sections after it):
+  - q1.txt: two Updates on the published build (40 shapes in one sync after the delete). No answer in 45 s, both times. After the first timeout
+    the OLD chart is back on the slide although the sync that deleted it had answered; the note said only "Drawn as a picture".
+  - old1.txt: the same on 2e0b3377 (so it is old).
+  - u1.txt, v10.txt: Updates at 40 a sync that stalled the same way and fell back to a picture (the picture path then reads back the shape ids and gets
+    "InvalidParam passed to GetItem(id)"). u1.txt also shows a counting call of the deck-style probe giving up twice at 10 s.
+  - b10.txt: Update with 10 shapes per sync: lands (3.0, 5.5, 7.8, 10.1 s a batch). The listing of the slide in the deleting context stays empty for
+    5.6 s (four tries), so grouping is given up; 2 s later, in another context, the same slide lists all 40 of ours ("after its tags, the loose chart's slide lists").
+  - ex10.txt: Explode with 10 per sync; all 40 native shapes land and the picture is gone, and it still ends "Failed: InvalidParam passed to GetItem(id)"
+    (code 5010) from a read of shapes.getItem(...).fill.
+  - i1.txt: an insert onto its own slide whose draw failed and left the empty slide.
+Slide ids are the deck's own ("257#..."); no names, addresses or document URLs are in these traces (checked 2026-12-23).
+
+=================== q1.txt ===================
+0.2s pane | the pane is older than the site {"running":"b7bfa37d · 2026-12-23 04:45Z","live":"b7bfa37 · 2026-12-23 04:20Z"}
+30.2s pane | action started {"action":"insert"}
+31.3s host | slide size read {"width":960,"height":540,"source":"pageSetup","ms":361}
+32.0s draw | batch issued {"chart":"draw-1","upTo":10,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":3,"afterAnswering":"listing the slide's shapes before drawing","afterAnsweringMs":261}
+34.9s draw | batch issued {"chart":"draw-1","upTo":20,"total":40,"onSlide":10,"onSlideKey":"257#1442858970","prevBatchMs":2955}
+40.4s draw | batch issued {"chart":"draw-1","upTo":30,"total":40,"onSlide":20,"onSlideKey":"257#1442858970","prevBatchMs":5468}
+48.4s draw | batch issued {"chart":"draw-1","upTo":40,"total":40,"onSlide":30,"onSlideKey":"257#1442858970","prevBatchMs":7982}
+58.8s draw | last batch settled {"chart":"draw-1","batchNo":4,"total":40,"drew":10,"onSlideAfter":40,"onSlideKey":"257#1442858970","ms":10455}
+60.9s group | grouped the chart's shapes {"chart":"draw-1","charts":1,"partial":0,"by":"ids"}
+60.9s draw | parts list outcome {"chart":"draw-1","where":"no loose chart had siblings","charts":1,"slides":"257#1442858970","groupedSoNotLoose":1,"noTagTarget":0,"looseWithNoSiblings":0,"gotPartsList":0}
+62.1s group | config tags written, by target route {"chart":"draw-1","charts":1,"from":{"group":1}}
+62.6s pane | action finished {"action":"insert","ms":32408}
+83.4s pane | action started {"action":"selection-banner-load"}
+84.9s pane | action finished {"action":"selection-banner-load","ms":1530}
+87.7s pane | action started {"action":"insert"}
+90.0s host | waited for the view move to settle {"chart":"draw-2","waitedMs":1005.5,"settleMs":1000}
+90.0s update | parts lists at the update {"chart":"draw-2","charts":1,"withParts":0,"queuedGroup":1}
+90.4s draw | not updating in place — redrawing instead {"chart":"draw-2","why":"the two scenes are not node-compatible","host":{"first":{"name":"string:title","width":480,"height":16},"group":{"name":"string:PowerChart","width":480,"height":299},"answered":{"of":40,"names":40,"widths":40,"heights":40},"ids":"ascending","drawn":null,"live":[480,299],"ratio":null}}
+90.6s draw | deleted the chart being replaced {"chart":"draw-2","ms":152,"removed":1,"drawing":40,"slideId":"257#1442858970"}
+90.6s draw | batch issued {"chart":"draw-2","upTo":40,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":4,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":151}
+135.6s host | gave up waiting {"chart":"draw-2","what":"drawing shapes 1-40 of 40","afterMs":45000,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":151,"idleMs":4,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+135.6s error | redrawing the chart's shapes {"chart":"draw-2","error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+135.7s insert | sorted the shapes a failed draw may have added by what proves them the draw's {"chart":"draw-2","queued":40,"readBack":0,"added":0,"provenByBox":0,"unidentified":0}
+135.7s draw | chart update failed mid-batch {"chart":"draw-2","index":0,"error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+140.8s insert | not offering the slide swap: the chart being updated was destroyed, so the one left is another {"slideId":"257#1442858970"}
+140.8s insert | resolved the target slide to an index {"chart":"draw-3","slideId":"257#1442858970","index":1}
+142.1s draw | drew the chart as one picture {"chart":"draw-3","ms":1177,"nodes":40,"shapes":40}
+142.2s error | reading back an ungrouped chart's shape ids {"chart":"draw-3","error":"InvalidParam passed to GetItem(id) | at=reading back an ungrouped chart's shape ids | code=5010 | debugInfo={\"code\":\"5010\",\"message\":\"InvalidParam passed to GetItem(id)\",\"errorLocation\":\"ShapeCollection.getItem\",\"statement\":\"var shape = shapes.getItem(...);\",\"surroundingStatements\":[\"var root = context.root;\",\"var slides = root.slides;\",\"var slide = slides.getItem(...);\",\"var shapes = slide.shapes;\",\"// >>>>>\",\"var shape = shapes.getItem(...);\",\"// <<<<<\",\"shape.altTextDescription = ...;\",\"shape.altTextTitle = ...;\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+142.2s draw | parts list outcome {"chart":"draw-3","where":"the id read-back threw","charts":1,"slides":"257#1442858970","groupedSoNotLoose":0,"noTagTarget":0,"looseWithNoSiblings":1,"gotPartsList":0}
+143.1s group | config tags written, by target route {"chart":"draw-3","charts":1,"from":{"created":1}}
+143.7s pane | action finished {"action":"insert","ms":55961}
+161.6s pane | action started {"action":"selection-banner-load"}
+162.7s pane | action finished {"action":"selection-banner-load","ms":1161}
+165.6s pane | action started {"action":"insert"}
+167.8s host | waited for the view move to settle {"chart":"draw-4","waitedMs":1007.7000000476837,"settleMs":1000}
+167.8s update | parts lists at the update {"chart":"draw-4","charts":1,"withParts":0,"queuedGroup":1}
+168.3s draw | not updating in place — redrawing instead {"chart":"draw-4","why":"the two scenes are not node-compatible","host":{"first":{"name":"string:title","width":480,"height":16},"group":{"name":"string:PowerChart","width":480,"height":299},"answered":{"of":40,"names":40,"widths":40,"heights":40},"ids":"ascending","drawn":null,"live":[480,299],"ratio":null}}
+168.6s draw | deleted the chart being replaced {"chart":"draw-4","ms":248,"removed":1,"drawing":40,"slideId":"257#1442858970"}
+168.6s draw | batch issued {"chart":"draw-4","upTo":40,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":4,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":248}
+213.6s host | gave up waiting {"chart":"draw-4","what":"drawing shapes 1-40 of 40","afterMs":45000,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":248,"idleMs":4,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+213.6s error | redrawing the chart's shapes {"chart":"draw-4","error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+234.5s insert | sorted the shapes a failed draw may have added by what proves them the draw's {"chart":"draw-4","queued":40,"readBack":0,"added":0,"provenByBox":0,"unidentified":0}
+234.5s draw | chart update failed mid-batch {"chart":"draw-4","index":0,"error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+238.0s insert | resolved the target slide to an index {"chart":"draw-5","slideId":"257#1442858970","index":1}
+239.4s draw | drew the chart as one picture {"chart":"draw-5","ms":1244,"nodes":40,"shapes":40}
+239.4s error | reading back an ungrouped chart's shape ids {"chart":"draw-5","error":"InvalidParam passed to GetItem(id) | at=reading back an ungrouped chart's shape ids | code=5010 | debugInfo={\"code\":\"5010\",\"message\":\"InvalidParam passed to GetItem(id)\",\"errorLocation\":\"ShapeCollection.getItem\",\"statement\":\"var shape = shapes.getItem(...);\",\"surroundingStatements\":[\"var root = context.root;\",\"var slides = root.slides;\",\"var slide = slides.getItem(...);\",\"var shapes = slide.shapes;\",\"// >>>>>\",\"var shape = shapes.getItem(...);\",\"// <<<<<\",\"shape.altTextDescription = ...;\",\"shape.altTextTitle = ...;\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+239.4s draw | parts list outcome {"chart":"draw-5","where":"the id read-back threw","charts":1,"slides":"257#1442858970","groupedSoNotLoose":0,"noTagTarget":0,"looseWithNoSiblings":1,"gotPartsList":0}
+240.2s group | config tags written, by target route {"chart":"draw-5","charts":1,"from":{"created":1}}
+240.7s pane | action finished {"action":"insert","ms":75151}
+
+=================== old1.txt ===================
+0.3s pane | the pane is older than the site {"running":"2e0b3377 · 2026-12-23 05:03Z","live":"b7bfa37 · 2026-12-23 04:20Z"}
+29.1s pane | action started {"action":"insert"}
+30.0s host | slide size read {"width":960,"height":540,"source":"pageSetup","ms":258}
+31.5s host | gave up waiting {"what":"reading the slide size","afterMs":1500,"afterAnswering":"reading the slide size","afterAnsweringMs":258,"idleMs":1,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+31.8s draw | batch issued {"chart":"draw-1","upTo":10,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":4,"afterAnswering":"listing the slide's shapes before drawing","afterAnsweringMs":242}
+34.3s draw | batch issued {"chart":"draw-1","upTo":20,"total":40,"onSlide":10,"onSlideKey":"257#1442858970","prevBatchMs":2558}
+39.2s draw | batch issued {"chart":"draw-1","upTo":30,"total":40,"onSlide":20,"onSlideKey":"257#1442858970","prevBatchMs":4863}
+46.4s draw | batch issued {"chart":"draw-1","upTo":40,"total":40,"onSlide":30,"onSlideKey":"257#1442858970","prevBatchMs":7228}
+55.8s draw | last batch settled {"chart":"draw-1","batchNo":4,"total":40,"drew":10,"onSlideAfter":40,"onSlideKey":"257#1442858970","ms":9321}
+57.5s group | grouped the chart's shapes {"chart":"draw-1","charts":1,"partial":0,"by":"ids"}
+57.5s draw | parts list outcome {"chart":"draw-1","where":"no loose chart had siblings","charts":1,"slides":"257#1442858970","groupedSoNotLoose":1,"noTagTarget":0,"looseWithNoSiblings":0,"gotPartsList":0}
+58.7s group | config tags written, by target route {"chart":"draw-1","charts":1,"from":{"group":1}}
+59.3s pane | action finished {"action":"insert","ms":30244}
+81.0s pane | action started {"action":"selection-banner-load"}
+82.2s pane | action finished {"action":"selection-banner-load","ms":1199}
+85.2s pane | action started {"action":"insert"}
+86.5s update | parts lists at the update {"chart":"draw-2","charts":1,"withParts":0,"queuedGroup":1}
+87.0s draw | not updating in place — redrawing instead {"chart":"draw-2","why":"the two scenes are not node-compatible","host":{"first":{"name":"string:title","width":480,"height":16},"group":{"name":"string:PowerChart","width":480,"height":299},"answered":{"of":40,"names":40,"widths":40,"heights":40},"ids":"ascending","drawn":null,"live":[480,299],"ratio":null}}
+87.2s draw | deleted the chart being replaced {"chart":"draw-2","ms":175,"removed":1,"drawing":40,"slideId":"257#1442858970"}
+87.2s draw | batch issued {"chart":"draw-2","upTo":40,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":4,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":175}
+132.2s host | gave up waiting {"chart":"draw-2","what":"drawing shapes 1-40 of 40","afterMs":45000,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":175,"idleMs":4,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+132.2s error | redrawing the chart's shapes {"chart":"draw-2","error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+132.5s insert | sorted the shapes a failed draw may have added by what proves them the draw's {"chart":"draw-2","queued":40,"readBack":0,"added":0,"provenByBox":0,"unidentified":0}
+132.5s draw | chart update failed mid-batch {"chart":"draw-2","index":0,"error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+134.1s insert | not offering the slide swap: the chart being updated was destroyed, so the one left is another {"slideId":"257#1442858970"}
+134.2s insert | resolved the target slide to an index {"chart":"draw-3","slideId":"257#1442858970","index":1}
+135.2s draw | drew the chart as one picture {"chart":"draw-3","ms":975,"nodes":40,"shapes":40}
+135.3s error | reading back an ungrouped chart's shape ids {"chart":"draw-3","error":"InvalidParam passed to GetItem(id) | at=reading back an ungrouped chart's shape ids | code=5010 | debugInfo={\"code\":\"5010\",\"message\":\"InvalidParam passed to GetItem(id)\",\"errorLocation\":\"ShapeCollection.getItem\",\"statement\":\"var shape = shapes.getItem(...);\",\"surroundingStatements\":[\"var root = context.root;\",\"var slides = root.slides;\",\"var slide = slides.getItem(...);\",\"var shapes = slide.shapes;\",\"// >>>>>\",\"var shape = shapes.getItem(...);\",\"// <<<<<\",\"shape.altTextDescription = ...;\",\"shape.altTextTitle = ...;\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+135.3s draw | parts list outcome {"chart":"draw-3","where":"the id read-back threw","charts":1,"slides":"257#1442858970","groupedSoNotLoose":0,"noTagTarget":0,"looseWithNoSiblings":1,"gotPartsList":0}
+136.2s group | config tags written, by target route {"chart":"draw-3","charts":1,"from":{"created":1}}
+136.7s pane | action finished {"action":"insert","ms":51523}
+154.8s pane | action started {"action":"selection-banner-load"}
+156.9s pane | action finished {"action":"selection-banner-load","ms":2130}
+160.0s pane | action started {"action":"insert"}
+161.6s update | parts lists at the update {"chart":"draw-4","charts":1,"withParts":0,"queuedGroup":1}
+162.1s draw | not updating in place — redrawing instead {"chart":"draw-4","why":"the two scenes are not node-compatible","host":{"first":{"name":"string:title","width":480,"height":16},"group":{"name":"string:PowerChart","width":480,"height":299},"answered":{"of":40,"names":40,"widths":40,"heights":40},"ids":"ascending","drawn":null,"live":[480,299],"ratio":null}}
+162.4s draw | deleted the chart being replaced {"chart":"draw-4","ms":237,"removed":1,"drawing":40,"slideId":"257#1442858970"}
+162.4s draw | batch issued {"chart":"draw-4","upTo":40,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":2,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":237}
+207.4s host | gave up waiting {"chart":"draw-4","what":"drawing shapes 1-40 of 40","afterMs":45000,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":237,"idleMs":2,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+207.4s error | redrawing the chart's shapes {"chart":"draw-4","error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+219.4s insert | sorted the shapes a failed draw may have added by what proves them the draw's {"chart":"draw-4","queued":40,"readBack":0,"added":0,"provenByBox":0,"unidentified":0}
+219.4s draw | chart update failed mid-batch {"chart":"draw-4","index":0,"error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+222.8s insert | resolved the target slide to an index {"chart":"draw-5","slideId":"257#1442858970","index":1}
+224.1s draw | drew the chart as one picture {"chart":"draw-5","ms":1204,"nodes":40,"shapes":40}
+224.1s error | reading back an ungrouped chart's shape ids {"chart":"draw-5","error":"InvalidParam passed to GetItem(id) | at=reading back an ungrouped chart's shape ids | code=5010 | debugInfo={\"code\":\"5010\",\"message\":\"InvalidParam passed to GetItem(id)\",\"errorLocation\":\"ShapeCollection.getItem\",\"statement\":\"var shape = shapes.getItem(...);\",\"surroundingStatements\":[\"var root = context.root;\",\"var slides = root.slides;\",\"var slide = slides.getItem(...);\",\"var shapes = slide.shapes;\",\"// >>>>>\",\"var shape = shapes.getItem(...);\",\"// <<<<<\",\"shape.altTextDescription = ...;\",\"shape.altTextTitle = ...;\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+224.1s draw | parts list outcome {"chart":"draw-5","where":"the id read-back threw","charts":1,"slides":"257#1442858970","groupedSoNotLoose":0,"noTagTarget":0,"looseWithNoSiblings":1,"gotPartsList":0}
+224.7s group | config tags written, by target route {"chart":"draw-5","charts":1,"from":{"created":1}}
+225.2s pane | action finished {"action":"insert","ms":65132}
+
+=================== b10.txt ===================
+0.3s pane | the pane is older than the site {"running":"b7bfa37d · 2026-12-23 05:16Z","live":"b7bfa37 · 2026-12-23 04:20Z"}
+29.6s pane | action started {"action":"insert"}
+30.5s host | slide size read {"width":960,"height":540,"source":"pageSetup","ms":254}
+32.0s host | gave up waiting {"what":"reading the slide size","afterMs":1500,"afterAnswering":"reading the slide size","afterAnsweringMs":254,"idleMs":0,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+32.3s draw | batch issued {"chart":"draw-1","upTo":10,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":4,"afterAnswering":"listing the slide's shapes before drawing","afterAnsweringMs":349}
+35.4s draw | batch issued {"chart":"draw-1","upTo":20,"total":40,"onSlide":10,"onSlideKey":"257#1442858970","prevBatchMs":3026}
+40.8s draw | batch issued {"chart":"draw-1","upTo":30,"total":40,"onSlide":20,"onSlideKey":"257#1442858970","prevBatchMs":5467}
+48.8s draw | batch issued {"chart":"draw-1","upTo":40,"total":40,"onSlide":30,"onSlideKey":"257#1442858970","prevBatchMs":7995}
+59.2s draw | last batch settled {"chart":"draw-1","batchNo":4,"total":40,"drew":10,"onSlideAfter":40,"onSlideKey":"257#1442858970","ms":10395}
+61.2s group | grouped the chart's shapes {"chart":"draw-1","charts":1,"partial":0,"by":"ids"}
+61.2s draw | parts list outcome {"chart":"draw-1","where":"no loose chart had siblings","charts":1,"slides":"257#1442858970","groupedSoNotLoose":1,"noTagTarget":0,"looseWithNoSiblings":0,"gotPartsList":0}
+62.3s group | config tags written, by target route {"chart":"draw-1","charts":1,"from":{"group":1}}
+62.9s pane | action finished {"action":"insert","ms":33349}
+79.5s pane | action started {"action":"selection-banner-load"}
+80.8s pane | action finished {"action":"selection-banner-load","ms":1290}
+83.8s pane | action started {"action":"insert"}
+86.0s host | waited for the view move to settle {"chart":"draw-2","waitedMs":1007.8000000715256,"settleMs":1000}
+86.0s update | parts lists at the update {"chart":"draw-2","charts":1,"withParts":0,"queuedGroup":1}
+86.4s draw | not updating in place — redrawing instead {"chart":"draw-2","why":"the two scenes are not node-compatible","host":{"first":{"name":"string:title","width":480,"height":16},"group":{"name":"string:PowerChart","width":480,"height":299},"answered":{"of":40,"names":40,"widths":40,"heights":40},"ids":"ascending","drawn":null,"live":[480,299],"ratio":null}}
+86.5s draw | deleted the chart being replaced {"chart":"draw-2","ms":148,"removed":1,"drawing":40,"slideId":"257#1442858970"}
+86.5s draw | batch issued {"chart":"draw-2","upTo":10,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":2,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":148}
+89.6s draw | batch issued {"chart":"draw-2","upTo":20,"total":40,"onSlide":10,"onSlideKey":"257#1442858970","prevBatchMs":3017}
+95.0s draw | batch issued {"chart":"draw-2","upTo":30,"total":40,"onSlide":20,"onSlideKey":"257#1442858970","prevBatchMs":5453}
+102.8s draw | batch issued {"chart":"draw-2","upTo":40,"total":40,"onSlide":30,"onSlideKey":"257#1442858970","prevBatchMs":7773}
+112.9s draw | last batch settled {"chart":"draw-2","batchNo":4,"total":40,"drew":10,"onSlideAfter":40,"onSlideKey":"257#1442858970","ms":10119}
+112.9s group | the cold re-read fell short — asking again after the settle {"chart":"draw-2","kind":"empty","index":0,"drew":40,"listed":0,"attempt":0,"syncMs":17,"sinceFirstMs":17,"charts":1,"listedIds":[],"ourFirstId":"53","ourLastId":"102"}
+112.9s group | re-reading the slide's shapes again after a settle delay {"chart":"draw-2","attempt":1,"charts":1,"waitedMs":1500,"slides":"257#1442858970×1"}
+114.4s group | the cold re-read fell short — asking again after the settle {"chart":"draw-2","kind":"empty","index":0,"drew":40,"listed":0,"attempt":1,"syncMs":14,"sinceFirstMs":1537,"charts":1,"listedIds":[],"ourFirstId":"53","ourLastId":"102"}
+114.4s group | re-reading the slide's shapes again after a settle delay {"chart":"draw-2","attempt":2,"charts":1,"waitedMs":1500,"slides":"257#1442858970×1"}
+116.0s group | the cold re-read fell short — asking again after the settle {"chart":"draw-2","kind":"empty","index":0,"drew":40,"listed":0,"attempt":2,"syncMs":13,"sinceFirstMs":3051,"charts":1,"listedIds":[],"ourFirstId":"53","ourLastId":"102"}
+116.0s group | re-reading the slide's shapes again after a settle delay {"chart":"draw-2","attempt":3,"charts":1,"waitedMs":2500,"slides":"257#1442858970×1"}
+118.5s group | the re-read before grouping came back empty {"chart":"draw-2","index":0,"drew":40,"contextSyncs":8,"afterRetry":true,"syncMs":10,"sinceFirstMs":5575,"charts":1}
+118.5s group | not grouping: no member handle this host will accept {"chart":"draw-2","index":0,"refreshed":0,"slide":"257#1442858970"}
+118.5s error | reading back an ungrouped chart's shape ids {"chart":"draw-2","error":"InvalidParam passed to GetItem(id) | at=reading back an ungrouped chart's shape ids | code=5010 | debugInfo={\"code\":\"5010\",\"message\":\"InvalidParam passed to GetItem(id)\",\"errorLocation\":\"ShapeCollection.getItem\",\"statement\":\"var shape = shapes.getItem(...);\",\"surroundingStatements\":[\"var root = context.root;\",\"var slides = root.slides;\",\"var slide = slides.getItem(...);\",\"var shapes = slide.shapes;\",\"// >>>>>\",\"var shape = shapes.getItem(...);\",\"// <<<<<\",\"shape.altTextDescription = ...;\",\"shape.altTextTitle = ...;\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+118.5s draw | parts list outcome {"chart":"draw-2","where":"the id read-back threw","charts":1,"slides":"257#1442858970","groupedSoNotLoose":0,"noTagTarget":0,"looseWithNoSiblings":0,"gotPartsList":1}
+118.8s group | config tags written, by target route {"chart":"draw-2","charts":1,"from":{"created":1}}
+120.6s group | after its tags, the loose chart's slide lists {"chart":"draw-2","index":0,"drew":40,"listed":40,"oursListed":40,"oursKnown":40,"tagged":true,"syncMs":36,"sinceFirstMs":7708,"slide":"257#1442858970","listedIds":["53","54","55","56","57","58","59","60","61","62","63","64","65","66","67","68","69","70","71","72","73","74","75","76","77","78","79","80","81","82","83","84","95","96","97","98","99","100","101","102"],"ourFirstId":"53","ourLastId":"102"}
+124.7s update | shapes left on the slide after an in-place update {"chart":"draw-2","slideId":"257#1442858970","before":1,"after":40,"growth":39,"settled":true,"charts":1,"withParts":0,"atRisk":0,"removedCalls":1,"drewInner":40}
+125.1s pane | action finished {"action":"insert","ms":41321}
+
+=================== u1.txt ===================
+0.2s pane | the pane is older than the site {"running":"b7bfa37d · 2026-12-23 04:45Z","live":"b7bfa37 · 2026-12-23 04:20Z"}
+10.8s host | gave up waiting {"what":"counting the deck's style parts","afterMs":10000,"afterAnswering":"warming the custom XML surface","afterAnsweringMs":512,"idleMs":0,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+10.8s error | counting the deck's style parts {"error":"PowerPoint did not respond while counting the deck's style parts (10s) | at=counting the deck's style parts"}
+20.8s host | gave up waiting {"what":"counting the deck's style parts","afterMs":10000,"afterAnswering":"warming the custom XML surface","afterAnsweringMs":512,"idleMs":10005,"shape":"the host had already been quiet for 10005ms before this call went out"}
+20.8s error | counting the deck's style parts {"error":"PowerPoint did not respond while counting the deck's style parts (10s) | at=counting the deck's style parts"}
+20.8s deck-style | the namespace is unreachable too {"failedAt":"counting the deck's style parts","error":"PowerPoint did not respond while counting the deck's style parts (10s) | at=counting the deck's style parts","meaning":"the whole customXmlParts surface is not answering on this host, not one call in it"}
+45.7s pane | action started {"action":"selection-banner-load"}
+46.9s pane | action finished {"action":"selection-banner-load","ms":1257}
+50.2s pane | action started {"action":"insert"}
+52.1s host | waited for the view move to settle {"chart":"draw-1","waitedMs":1007.2000000476837,"settleMs":1000}
+52.1s update | parts lists at the update {"chart":"draw-1","charts":1,"withParts":0,"queuedGroup":1}
+52.4s draw | not updating in place — redrawing instead {"chart":"draw-1","why":"the two scenes are not node-compatible","host":{"first":{"name":"string:title","width":480,"height":16},"group":{"name":"string:PowerChart","width":480,"height":299},"answered":{"of":40,"names":40,"widths":40,"heights":40},"ids":"ascending","drawn":null,"live":[480,299],"ratio":null}}
+52.9s draw | deleted the chart being replaced {"chart":"draw-1","ms":449,"removed":1,"drawing":40,"slideId":"257#1442858970"}
+52.9s draw | batch issued {"chart":"draw-1","upTo":40,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":12,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":449}
+97.9s host | gave up waiting {"chart":"draw-1","what":"drawing shapes 1-40 of 40","afterMs":45000,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":449,"idleMs":12,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+97.9s error | redrawing the chart's shapes {"chart":"draw-1","error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+100.3s insert | sorted the shapes a failed draw may have added by what proves them the draw's {"chart":"draw-1","queued":40,"readBack":0,"added":0,"provenByBox":0,"unidentified":0}
+100.3s draw | chart update failed mid-batch {"chart":"draw-1","index":0,"error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+102.0s insert | not offering the slide swap: the chart being updated was destroyed, so the one left is another {"slideId":"257#1442858970"}
+102.1s insert | resolved the target slide to an index {"chart":"draw-2","slideId":"257#1442858970","index":1}
+103.3s draw | drew the chart as one picture {"chart":"draw-2","ms":1151,"nodes":40,"shapes":40}
+103.3s error | reading back an ungrouped chart's shape ids {"chart":"draw-2","error":"InvalidParam passed to GetItem(id) | at=reading back an ungrouped chart's shape ids | code=5010 | debugInfo={\"code\":\"5010\",\"message\":\"InvalidParam passed to GetItem(id)\",\"errorLocation\":\"ShapeCollection.getItem\",\"statement\":\"var shape = shapes.getItem(...);\",\"surroundingStatements\":[\"var root = context.root;\",\"var slides = root.slides;\",\"var slide = slides.getItem(...);\",\"var shapes = slide.shapes;\",\"// >>>>>\",\"var shape = shapes.getItem(...);\",\"// <<<<<\",\"shape.altTextDescription = ...;\",\"shape.altTextTitle = ...;\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+103.3s draw | parts list outcome {"chart":"draw-2","where":"the id read-back threw","charts":1,"slides":"257#1442858970","groupedSoNotLoose":0,"noTagTarget":0,"looseWithNoSiblings":1,"gotPartsList":0}
+104.4s group | config tags written, by target route {"chart":"draw-2","charts":1,"from":{"created":1}}
+104.9s pane | action finished {"action":"insert","ms":54738}
+
+=================== v10.txt ===================
+0.3s pane | the pane is older than the site {"running":"b7bfa37d · 2026-12-23 05:08Z","live":"b7bfa37 · 2026-12-23 04:20Z"}
+23.6s pane | action started {"action":"insert"}
+24.3s host | slide size read {"width":960,"height":540,"source":"pageSetup","ms":261}
+25.8s host | gave up waiting {"what":"reading the slide size","afterMs":1500,"afterAnswering":"reading the slide size","afterAnsweringMs":261,"idleMs":0,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+26.2s draw | batch issued {"chart":"draw-1","upTo":10,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":4,"afterAnswering":"listing the slide's shapes before drawing","afterAnsweringMs":357}
+29.1s draw | batch issued {"chart":"draw-1","upTo":20,"total":40,"onSlide":10,"onSlideKey":"257#1442858970","prevBatchMs":2898}
+34.1s draw | batch issued {"chart":"draw-1","upTo":30,"total":40,"onSlide":20,"onSlideKey":"257#1442858970","prevBatchMs":5029}
+41.4s draw | batch issued {"chart":"draw-1","upTo":40,"total":40,"onSlide":30,"onSlideKey":"257#1442858970","prevBatchMs":7282}
+51.0s draw | last batch settled {"chart":"draw-1","batchNo":4,"total":40,"drew":10,"onSlideAfter":40,"onSlideKey":"257#1442858970","ms":9573}
+53.0s group | grouped the chart's shapes {"chart":"draw-1","charts":1,"partial":0,"by":"ids"}
+53.0s draw | parts list outcome {"chart":"draw-1","where":"no loose chart had siblings","charts":1,"slides":"257#1442858970","groupedSoNotLoose":1,"noTagTarget":0,"looseWithNoSiblings":0,"gotPartsList":0}
+54.2s group | config tags written, by target route {"chart":"draw-1","charts":1,"from":{"group":1}}
+54.6s pane | action finished {"action":"insert","ms":31012}
+71.1s pane | action started {"action":"selection-banner-load"}
+72.3s pane | action finished {"action":"selection-banner-load","ms":1195}
+75.3s pane | action started {"action":"insert"}
+77.4s host | waited for the view move to settle {"chart":"draw-2","waitedMs":1015.1000000238419,"settleMs":1000}
+77.4s update | parts lists at the update {"chart":"draw-2","charts":1,"withParts":0,"queuedGroup":1}
+77.7s draw | not updating in place — redrawing instead {"chart":"draw-2","why":"the two scenes are not node-compatible","host":{"first":{"name":"string:title","width":480,"height":16},"group":{"name":"string:PowerChart","width":480,"height":299},"answered":{"of":40,"names":40,"widths":40,"heights":40},"ids":"ascending","drawn":null,"live":[480,299],"ratio":null}}
+77.9s draw | deleted the chart being replaced {"chart":"draw-2","ms":147,"removed":1,"drawing":40,"slideId":"257#1442858970"}
+77.9s draw | batch issued {"chart":"draw-2","upTo":40,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":4,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":147}
+122.9s host | gave up waiting {"chart":"draw-2","what":"drawing shapes 1-40 of 40","afterMs":45000,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":147,"idleMs":4,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+122.9s error | redrawing the chart's shapes {"chart":"draw-2","error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+123.6s insert | sorted the shapes a failed draw may have added by what proves them the draw's {"chart":"draw-2","queued":40,"readBack":0,"added":0,"provenByBox":0,"unidentified":0}
+123.6s draw | chart update failed mid-batch {"chart":"draw-2","index":0,"error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+125.1s insert | not offering the slide swap: the chart being updated was destroyed, so the one left is another {"slideId":"257#1442858970"}
+125.2s insert | resolved the target slide to an index {"chart":"draw-3","slideId":"257#1442858970","index":1}
+126.4s draw | drew the chart as one picture {"chart":"draw-3","ms":1064,"nodes":40,"shapes":40}
+126.4s error | reading back an ungrouped chart's shape ids {"chart":"draw-3","error":"InvalidParam passed to GetItem(id) | at=reading back an ungrouped chart's shape ids | code=5010 | debugInfo={\"code\":\"5010\",\"message\":\"InvalidParam passed to GetItem(id)\",\"errorLocation\":\"ShapeCollection.getItem\",\"statement\":\"var shape = shapes.getItem(...);\",\"surroundingStatements\":[\"var root = context.root;\",\"var slides = root.slides;\",\"var slide = slides.getItem(...);\",\"var shapes = slide.shapes;\",\"// >>>>>\",\"var shape = shapes.getItem(...);\",\"// <<<<<\",\"shape.altTextDescription = ...;\",\"shape.altTextTitle = ...;\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+126.4s draw | parts list outcome {"chart":"draw-3","where":"the id read-back threw","charts":1,"slides":"257#1442858970","groupedSoNotLoose":0,"noTagTarget":0,"looseWithNoSiblings":1,"gotPartsList":0}
+127.3s group | config tags written, by target route {"chart":"draw-3","charts":1,"from":{"created":1}}
+127.8s pane | action finished {"action":"insert","ms":52549}
+
+=================== ex10.txt ===================
+0.5s pane | the pane is older than the site {"running":"b7bfa37d · 2026-12-23 05:16Z","live":"b7bfa37 · 2026-12-23 04:20Z"}
+29.9s pane | action started {"action":"insert"}
+30.9s host | slide size read {"width":960,"height":540,"source":"pageSetup","ms":448}
+32.4s host | gave up waiting {"what":"reading the slide size","afterMs":1500,"afterAnswering":"reading the slide size","afterAnsweringMs":448,"idleMs":0,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+33.4s draw | drew the chart as one picture {"chart":"draw-1","ms":580,"nodes":40,"shapes":40}
+33.8s draw | parts list outcome {"chart":"draw-1","where":"read the ids back","charts":1,"slides":"257#1442858970","groupedSoNotLoose":0,"noTagTarget":0,"looseWithNoSiblings":1,"gotPartsList":0}
+34.1s group | config tags written, by target route {"chart":"draw-1","charts":1,"from":{"created":1}}
+34.4s pane | action finished {"action":"insert","ms":4521}
+43.3s pane | action started {"action":"selection-banner-load"}
+44.0s pane | action finished {"action":"selection-banner-load","ms":726}
+45.6s pane | action started {"action":"explode"}
+46.9s error | reading a chart's group and its members, as an update does {"error":"GeneralException | at=reading a chart's group and its members, as an update does | code=GeneralException | debugInfo={\"code\":\"GeneralException\",\"message\":\"GeneralException\",\"errorLocation\":\"Shape.group\",\"statement\":\"var group = itemOrNullObject1.group;\",\"surroundingStatements\":[\"...\",\"var slides = root.slides;\",\"var itemOrNullObject = slides.getItemOrNullObject(...);\",\"var shapes = itemOrNullObject.shapes;\",\"var itemOrNullObject1 = shapes.getItemOrNullObject(...);\",\"itemOrNullObject1.load([\\\"left\\\",\\\"top\\\",\\\"type\\\",\\\"name\\\",\\\"width\\\",\\\"height\\\"]);\",\"// >>>>>\",\"var group = itemOrNullObject1.group;\",\"// <<<<<\",\"var shapes1 = group.shapes;\",\"shapes1.load([\\\"id\\\",\\\"name\\\",\\\"width\\\",\\\"height\\\"]);\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+46.9s selftest | a chart's group could not be read the way an update reads it {"slideId":"257#1442858970","shapeId":"2","error":"GeneralException | at=reading a chart's group and its members, as an update does | code=GeneralException | debugInfo={\"code\":\"GeneralException\",\"message\":\"GeneralException\",\"errorLocation\":\"Shape.group\",\"statement\":\"var group = itemOrNullObject1.group;\",\"surroundingStatements\":[\"...\",\"var slides = root.slides;\",\"var itemOrNullObject = slides.getItemOrNullObject(...);\",\"var shapes = itemOrNullObject.shapes;\",\"var itemOrNullObject1 = shapes.getItemOrNullObject(...);\",\"itemOrNullObject1.load([\\\"left\\\",\\\"top\\\",\\\"type\\\",\\\"name\\\",\\\"width\\\",\\\"height\\\"]);\",\"// >>>>>\",\"var group = itemOrNullObject1.group;\",\"// <<<<<\",\"var shapes1 = group.shapes;\",\"shapes1.load([\\\"id\\\",\\\"name\\\",\\\"width\\\",\\\"height\\\"]);\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+49.3s host | waited for the view move to settle {"chart":"draw-2","waitedMs":998.5,"settleMs":1000}
+49.3s update | parts lists at the update {"chart":"draw-2","charts":1,"withParts":0,"queuedGroup":1}
+49.6s error | resolving the charts' shapes {"chart":"draw-2","error":"GeneralException | at=resolving the charts' shapes | code=GeneralException | debugInfo={\"code\":\"GeneralException\",\"message\":\"GeneralException\",\"errorLocation\":\"Shape.group\",\"statement\":\"var group = itemOrNullObject1.group;\",\"surroundingStatements\":[\"...\",\"itemOrNullObject2.load([\\\"value\\\"]);\",\"var itemOrNullObject3 = tags.getItemOrNullObject(...);\",\"itemOrNullObject3.load([\\\"value\\\"]);\",\"var itemOrNullObject4 = tags.getItemOrNullObject(...);\",\"itemOrNullObject4.load([\\\"key\\\",\\\"value\\\"]);\",\"// >>>>>\",\"var group = itemOrNullObject1.group;\",\"// <<<<<\",\"var shapes1 = group.shapes;\",\"shapes1.load([\\\"id\\\",\\\"name\\\",\\\"width\\\",\\\"height\\\"]);\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+49.6s update | a by-id lookup refused the whole resolve — re-reading the slides instead {"chart":"draw-2","charts":1,"error":"GeneralException | at=resolving the charts' shapes | code=GeneralException | debugInfo={\"code\":\"GeneralException\",\"message\":\"GeneralException\",\"errorLocation\":\"Shape.group\",\"statement\":\"var group = itemOrNullObject1.group;\",\"surroundingStatements\":[\"...\",\"itemOrNullObject2.load([\\\"value\\\"]);\",\"var itemOrNullObject3 = tags.getItemOrNullObject(...);\",\"itemOrNullObject3.load([\\\"value\\\"]);\",\"var itemOrNullObject4 = tags.getItemOrNullObject(...);\",\"itemOrNullObject4.load([\\\"key\\\",\\\"value\\\"]);\",\"// >>>>>\",\"var group = itemOrNullObject1.group;\",\"// <<<<<\",\"var shapes1 = group.shapes;\",\"shapes1.load([\\\"id\\\",\\\"name\\\",\\\"width\\\",\\\"height\\\"]);\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+49.6s update | a by-id lookup went unanswered — re-reading the slide instead {"chart":"draw-2","charts":1,"slides":1}
+50.1s update | re-read recovered shapes a by-id lookup had refused {"chart":"draw-2","asked":1,"recovered":1,"partsAsked":0,"partsListed":0}
+50.1s draw | not updating in place — redrawing instead {"chart":"draw-2","why":"the chart has no parts list and no readable group members, so its nodes cannot be mapped to shapes","collection":"queued","members":null,"nodes":40,"slideId":"257#1442858970","shapeId":"2"}
+50.2s draw | deleted the chart being replaced {"chart":"draw-2","ms":23,"removed":1,"drawing":40,"slideId":"257#1442858970"}
+50.2s draw | batch issued {"chart":"draw-2","upTo":10,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":5,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":23}
+52.9s draw | batch issued {"chart":"draw-2","upTo":20,"total":40,"onSlide":10,"onSlideKey":"257#1442858970","prevBatchMs":2690}
+57.8s draw | batch issued {"chart":"draw-2","upTo":30,"total":40,"onSlide":20,"onSlideKey":"257#1442858970","prevBatchMs":4901}
+65.0s draw | batch issued {"chart":"draw-2","upTo":40,"total":40,"onSlide":30,"onSlideKey":"257#1442858970","prevBatchMs":7205}
+74.3s draw | last batch settled {"chart":"draw-2","batchNo":4,"total":40,"drew":10,"onSlideAfter":40,"onSlideKey":"257#1442858970","ms":9376}
+74.4s group | the cold re-read fell short — asking again after the settle {"chart":"draw-2","kind":"empty","index":0,"drew":40,"listed":0,"attempt":0,"syncMs":21,"sinceFirstMs":21,"charts":1,"listedIds":[],"ourFirstId":"3","ourLastId":"42"}
+74.4s group | re-reading the slide's shapes again after a settle delay {"chart":"draw-2","attempt":1,"charts":1,"waitedMs":1500,"slides":"257#1442858970×1"}
+75.9s group | the cold re-read fell short — asking again after the settle {"chart":"draw-2","kind":"empty","index":0,"drew":40,"listed":0,"attempt":1,"syncMs":13,"sinceFirstMs":1544,"charts":1,"listedIds":[],"ourFirstId":"3","ourLastId":"42"}
+75.9s group | re-reading the slide's shapes again after a settle delay {"chart":"draw-2","attempt":2,"charts":1,"waitedMs":1500,"slides":"257#1442858970×1"}
+77.4s group | the cold re-read fell short — asking again after the settle {"chart":"draw-2","kind":"empty","index":0,"drew":40,"listed":0,"attempt":2,"syncMs":15,"sinceFirstMs":3064,"charts":1,"listedIds":[],"ourFirstId":"3","ourLastId":"42"}
+77.4s group | re-reading the slide's shapes again after a settle delay {"chart":"draw-2","attempt":3,"charts":1,"waitedMs":2500,"slides":"257#1442858970×1"}
+79.9s group | the re-read before grouping came back empty {"chart":"draw-2","index":0,"drew":40,"contextSyncs":9,"afterRetry":true,"syncMs":15,"sinceFirstMs":5587,"charts":1}
+79.9s group | not grouping: no member handle this host will accept {"chart":"draw-2","index":0,"refreshed":0,"slide":"257#1442858970"}
+80.0s error | reading back an ungrouped chart's shape ids {"chart":"draw-2","error":"InvalidParam passed to GetItem(id) | at=reading back an ungrouped chart's shape ids | code=5010 | debugInfo={\"code\":\"5010\",\"message\":\"InvalidParam passed to GetItem(id)\",\"errorLocation\":\"ShapeCollection.getItem\",\"statement\":\"var shape = shapes.getItem(...);\",\"surroundingStatements\":[\"var root = context.root;\",\"var slides = root.slides;\",\"var slide = slides.getItem(...);\",\"var shapes = slide.shapes;\",\"// >>>>>\",\"var shape = shapes.getItem(...);\",\"// <<<<<\",\"shape.altTextDescription = ...;\",\"shape.altTextTitle = ...;\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+80.0s draw | parts list outcome {"chart":"draw-2","where":"the id read-back threw","charts":1,"slides":"257#1442858970","groupedSoNotLoose":0,"noTagTarget":0,"looseWithNoSiblings":0,"gotPartsList":1}
+80.3s group | config tags written, by target route {"chart":"draw-2","charts":1,"from":{"created":1}}
+81.9s group | after its tags, the loose chart's slide lists {"chart":"draw-2","index":0,"drew":40,"listed":40,"oursListed":40,"oursKnown":40,"tagged":true,"syncMs":50,"sinceFirstMs":7571,"slide":"257#1442858970","listedIds":["3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26","27","28","29","30","31","32","33","34","35","36","37","38","39","40","41","42"],"ourFirstId":"3","ourLastId":"42"}
+82.5s pane | action failed {"action":"explode","ms":36848,"error":"InvalidParam passed to GetItem(id) | code=5010 | debugInfo={\"code\":\"5010\",\"message\":\"InvalidParam passed to GetItem(id)\",\"errorLocation\":\"ShapeCollection.getItem\",\"statement\":\"var shape = shapes.getItem(...);\",\"surroundingStatements\":[\"var root = context.root;\",\"var slides = root.slides;\",\"var slide = slides.getItem(...);\",\"var shapes = slide.shapes;\",\"// >>>>>\",\"var shape = shapes.getItem(...);\",\"// <<<<<\",\"var fill = shape.fill;\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}","stack":"RichApi.Error: InvalidParam passed to GetItem(id) |     at new n (https://appsforoffice.microsoft.com/lib/1/hosted/powerpoint-web-16.00.js:26:338843) |     at i.processRequestExecutorResponseMessage (https://appsforoffice.microsoft.com/lib/1/hosted/powerpoint-web-16.00.js:26:407811) |     at https://appsforoffice.microsoft.com/lib/1/hosted/powerpoint-web-16.00.js:26:405868 |     at async u0 (https://ssf-chart.struktureretsundfornuft.dk/assets/taskpane-Dbv7DM9-.js:3:68297) |     at async g1 (https://ssf-chart.struktureretsundfornuft.dk/assets/taskpane-Dbv7DM9-.js:3:55501)"}
+
+=================== i1.txt ===================
+0.2s pane | the pane is older than the site {"running":"b7bfa37d · 2026-12-23 04:45Z","live":"b7bfa37 · 2026-12-23 04:20Z"}
+10.8s host | gave up waiting {"what":"counting the deck's style parts","afterMs":10000,"afterAnswering":"warming the custom XML surface","afterAnsweringMs":512,"idleMs":0,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+10.8s error | counting the deck's style parts {"error":"PowerPoint did not respond while counting the deck's style parts (10s) | at=counting the deck's style parts"}
+20.8s host | gave up waiting {"what":"counting the deck's style parts","afterMs":10000,"afterAnswering":"warming the custom XML surface","afterAnsweringMs":512,"idleMs":10005,"shape":"the host had already been quiet for 10005ms before this call went out"}
+20.8s error | counting the deck's style parts {"error":"PowerPoint did not respond while counting the deck's style parts (10s) | at=counting the deck's style parts"}
+20.8s deck-style | the namespace is unreachable too {"failedAt":"counting the deck's style parts","error":"PowerPoint did not respond while counting the deck's style parts (10s) | at=counting the deck's style parts","meaning":"the whole customXmlParts surface is not answering on this host, not one call in it"}
+45.7s pane | action started {"action":"selection-banner-load"}
+46.9s pane | action finished {"action":"selection-banner-load","ms":1257}
+50.2s pane | action started {"action":"insert"}
+52.1s host | waited for the view move to settle {"chart":"draw-1","waitedMs":1007.2000000476837,"settleMs":1000}
+52.1s update | parts lists at the update {"chart":"draw-1","charts":1,"withParts":0,"queuedGroup":1}
+52.4s draw | not updating in place — redrawing instead {"chart":"draw-1","why":"the two scenes are not node-compatible","host":{"first":{"name":"string:title","width":480,"height":16},"group":{"name":"string:PowerChart","width":480,"height":299},"answered":{"of":40,"names":40,"widths":40,"heights":40},"ids":"ascending","drawn":null,"live":[480,299],"ratio":null}}
+52.9s draw | deleted the chart being replaced {"chart":"draw-1","ms":449,"removed":1,"drawing":40,"slideId":"257#1442858970"}
+52.9s draw | batch issued {"chart":"draw-1","upTo":40,"total":40,"onSlide":0,"onSlideKey":"257#1442858970","idleMs":12,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":449}
+97.9s host | gave up waiting {"chart":"draw-1","what":"drawing shapes 1-40 of 40","afterMs":45000,"afterAnswering":"deleting the chart being replaced","afterAnsweringMs":449,"idleMs":12,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+97.9s error | redrawing the chart's shapes {"chart":"draw-1","error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+100.3s insert | sorted the shapes a failed draw may have added by what proves them the draw's {"chart":"draw-1","queued":40,"readBack":0,"added":0,"provenByBox":0,"unidentified":0}
+100.3s draw | chart update failed mid-batch {"chart":"draw-1","index":0,"error":"PowerPoint did not respond while drawing shapes 1-40 of 40 (45s) | at=redrawing the chart's shapes"}
+102.0s insert | not offering the slide swap: the chart being updated was destroyed, so the one left is another {"slideId":"257#1442858970"}
+102.1s insert | resolved the target slide to an index {"chart":"draw-2","slideId":"257#1442858970","index":1}
+103.3s draw | drew the chart as one picture {"chart":"draw-2","ms":1151,"nodes":40,"shapes":40}
+103.3s error | reading back an ungrouped chart's shape ids {"chart":"draw-2","error":"InvalidParam passed to GetItem(id) | at=reading back an ungrouped chart's shape ids | code=5010 | debugInfo={\"code\":\"5010\",\"message\":\"InvalidParam passed to GetItem(id)\",\"errorLocation\":\"ShapeCollection.getItem\",\"statement\":\"var shape = shapes.getItem(...);\",\"surroundingStatements\":[\"var root = context.root;\",\"var slides = root.slides;\",\"var slide = slides.getItem(...);\",\"var shapes = slide.shapes;\",\"// >>>>>\",\"var shape = shapes.getItem(...);\",\"// <<<<<\",\"shape.altTextDescription = ...;\",\"shape.altTextTitle = ...;\"],\"fullStatements\":[\"Please enable config.extendedErrorLogging to see full statements.\"]}"}
+103.3s draw | parts list outcome {"chart":"draw-2","where":"the id read-back threw","charts":1,"slides":"257#1442858970","groupedSoNotLoose":0,"noTagTarget":0,"looseWithNoSiblings":1,"gotPartsList":0}
+104.4s group | config tags written, by target route {"chart":"draw-2","charts":1,"from":{"created":1}}
+104.9s pane | action finished {"action":"insert","ms":54738}
+155.3s pane | action started {"action":"insert-new"}
+156.8s host | slide size read {"width":960,"height":540,"source":"pageSetup","ms":606}
+180.3s host | the layout an added slide will be built from {"masters":2,"fromMaster":0,"layoutsOnThatMaster":11,"layoutId":"2147483667#3146388984","slideMasterId":"2147483660#2460954070","moreThanOneMaster":true,"deckMasterId":"2147483648","matchedTheDeck":false}
+180.6s host | slides added {"requested":1,"landed":1,"from":3}
+181.4s insert | resolved the target slide to an index {"chart":"draw-3","slideId":"4123571114#123571113","index":-1}
+181.4s insert | the slide named for this chart is not in the deck — drawing on the selected slide {"chart":"draw-3","slideId":"4123571114#123571113","deckSlides":4}
+181.8s draw | batch issued {"chart":"draw-3","upTo":10,"total":40,"onSlide":0,"onSlideKey":"4123571114#123571113","idleMs":1,"afterAnswering":"listing the slide's shapes before drawing","afterAnsweringMs":495}
+226.9s host | gave up waiting {"chart":"draw-3","what":"drawing shapes 1-10 of 40","afterMs":45000,"afterAnswering":"listing the slide's shapes before drawing","afterAnsweringMs":495,"idleMs":1,"shape":"issued immediately after the previous answer — an ordinary sequential gap, says little"}
+226.9s error | drawing the chart's shapes {"chart":"draw-3","error":"PowerPoint did not respond while drawing shapes 1-10 of 40 (45s) | at=drawing the chart's shapes"}
+226.9s insert | the draw failed — deciding whether it can be re-run {"chart":"draw-3","reading":"unreadable","recoverable":false}
+227.3s insert | sorted the shapes a failed draw may have added by what proves them the draw's {"chart":"draw-3","queued":10,"readBack":0,"added":0,"provenByBox":0,"unidentified":0}
+227.3s pane | action failed {"action":"insert-new","ms":71948,"error":"PowerPoint did not respond while drawing shapes 1-10 of 40 (45s) PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide. | at=drawing the chart's shapes","stack":"Error: PowerPoint did not respond while drawing shapes 1-10 of 40 (45s) |     at https://ssf-chart.struktureretsundfornuft.dk/assets/taskpane-2w1tzQ9M.js:2:15506"}

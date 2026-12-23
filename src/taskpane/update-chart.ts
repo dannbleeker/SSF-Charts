@@ -10,7 +10,6 @@ import {
   isStopped,
   isStopRequested,
   asStopped,
-  OFFSCREEN_BATCH,
   replaceSlideWithDeck,
   slideHoldsOnlyChart,
   slideSize,
@@ -68,8 +67,9 @@ function sayOriginalKept(began: EditTarget, stopped: boolean): void {
  * attempts, least destructive first:
  *
  *  1. Look away and redraw. Selecting another slide puts the target
- *     off-screen, where the host swallows 40 shapes a sync instead of choking
- *     at 10, and the selection is restored afterwards. Nothing is lost.
+ *     off-screen and the selection is restored afterwards. Nothing is lost.
+ *     (This does NOT buy a bigger batch: 40 shapes a sync never answered on the
+ *     real host, 5 of 5, and the same shapes in tens landed every time.)
  *  2. Swap the slide. Generate a one-slide .pptx and replace the slide with
  *     it — one host call, no drawing at all. Only offered when the slide holds
  *     NOTHING but the chart, because the replacement is a new slide and does
@@ -119,9 +119,7 @@ async function updateChartResilient(
    */
   let wreckage: UpdateWreckage | undefined;
   try {
-    const next = await withSlideDeselected([target.slideId], (deselected) =>
-      updateChartInSlide(scene, target, deselected ? { ...opts, shapesPerSync: OFFSCREEN_BATCH } : opts, answer),
-    );
+    const next = await withSlideDeselected([target.slideId], () => updateChartInSlide(scene, target, opts, answer));
     if (answer.settingsGone) return { next: null, settingsGone: true };
     return answer.unconfirmed ? { next: null, unconfirmed: true } : { next };
   } catch (err) {

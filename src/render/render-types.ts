@@ -45,11 +45,10 @@ export interface InsertOptions {
   /** Accessible title (Shape.altTextTitle); comes from the chart title. */
   altTitle?: string;
   /**
-   * Batch size for renderShapesChunked. Defaults to SHAPES_PER_SYNC (10),
-   * calibrated for the LIVE canvas — PowerPoint web repaints as shapes arrive
-   * and stops answering past roughly twenty in one batch. Off-screen slides
-   * (demo, agenda) don't repaint mid-render and swallow far larger batches,
-   * so the demo/agenda paths pass a larger value to cut ~4-7 syncs per chart.
+   * Batch size for renderShapesChunked. Defaults to SHAPES_PER_SYNC (10), the one
+   * size for every slide: PowerPoint web stops answering when a batch is too big,
+   * on an off-screen slide as well (40 never answered, 2026-12-23). No product
+   * path passes a different value; a test passes a smaller one to force batches.
    */
   shapesPerSync?: number;
   /**

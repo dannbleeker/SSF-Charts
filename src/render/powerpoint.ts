@@ -213,7 +213,7 @@ export {
 export type { SelectionWait, LadderRung } from "./selection";
 export { _lateSlideExportForTest, _resetSlideSizeCache, slideSize } from "./slide-size";
 export type { SlideSizeSource, SlideSize } from "./slide-size";
-export { OFFSCREEN_BATCH, SHAPES_PER_SYNC, needsPreGroupRefresh } from "./render-shapes";
+export { SHAPES_PER_SYNC, needsPreGroupRefresh } from "./render-shapes";
 export { shapeGeometryByName, slideShapeList, slideShapeNames, slideHoldsOnlyChart } from "./slide-shapes";
 export { chooseGroupMembers, positionalGuessNamesOurs } from "./group-members";
 export type { GroupMembers } from "./group-members";

@@ -23,7 +23,7 @@ import {
   getTargetSlide,
   slideIds,
 } from "./deck-slides";
-import { needsPreGroupRefresh, renderShapesChunked, SHAPES_PER_SYNC_OFFSCREEN } from "./render-shapes";
+import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { groupAndTagAll } from "./group-tag";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
@@ -849,9 +849,8 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<void
   await ppRun(async (context) => {
     const layout = await blankLayoutTarget(context);
     const thunks = await addAgendaSlides(context, scenes.length, layout, made);
-    // Batched like every other render: a slide's worth of shapes in one sync is
-    // what the host refuses. Off-screen slides tolerate more than the live
-    // canvas does, but "more" is not a number worth betting on twice.
+    // Batched like every other render, at the one `SHAPES_PER_SYNC`: a slide's
+    // worth of shapes in one sync is what the host refuses, off-screen or not.
     for (let i = 0; i < scenes.length; i++) {
       // `addSlides` hands back a thunk only for an add that LANDED, because PowerPoint on the web
       // drops `slides.add()` under load; a missing thunk is the host's refusal, said as such
@@ -866,8 +865,6 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<void
         top: 0,
         group: false,
         tagData: undefined,
-        // Same off-screen slide, same larger batch as the demo deck.
-        shapesPerSync: SHAPES_PER_SYNC_OFFSCREEN,
       });
     }
   });

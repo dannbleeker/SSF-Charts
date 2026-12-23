@@ -35,7 +35,7 @@ import {
   addScratchSlide,
   chooseGroupMembers,
   deckIdForSelectedSlide,
-  OFFSCREEN_BATCH,
+  SHAPES_PER_SYNC,
   nameMatchIsACandidate,
   afterSettle,
   targetWithNoTagResult,
@@ -2691,7 +2691,9 @@ describe("an off-screen chart that fitted in one batch IS sent to re-read the sl
   const midSizedScene = () => ({
     width: 480,
     height: 300,
-    nodes: Array.from({ length: 24 }, (_, i) => ({
+    // Eight rects: one batch at the one batch size (10). It was 24 while the demo deck drew 40 a sync; at 10 a
+    // 24-shape chart spans three batches, which is the OTHER case (`spansBatches`) and would test something else.
+    nodes: Array.from({ length: 8 }, (_, i) => ({
       kind: "rect" as const,
       x: i * 10,
       y: 10,
@@ -2725,11 +2727,10 @@ describe("an off-screen chart that fitted in one batch IS sent to re-read the sl
     try {
       await insertDemoDeck([{ scene: midSizedScene(), tagData: '{"kind":"stacked"}' }]);
       const drawn = slides[slides.length - 1];
-      expect(drawn.created.length, "nothing was drawn, so this proves nothing").toBeGreaterThan(10);
-      expect(
-        drawn.created.length,
-        "24 shapes must fit one off-screen batch, or this tests something else",
-      ).toBeLessThan(OFFSCREEN_BATCH);
+      expect(drawn.created.length, "nothing was drawn, so this proves nothing").toBeGreaterThan(5);
+      expect(drawn.created.length, "the chart must fit one batch, or this tests something else").toBeLessThanOrEqual(
+        SHAPES_PER_SYNC,
+      );
       // NO GROUP, and this test asserted the opposite until 2026-08-16. The
       // behaviour really did change and the reason is worth more than the old
       // assertion was.
