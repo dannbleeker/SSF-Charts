@@ -11,6 +11,7 @@ import { frameOrigin } from "./frame-origin";
 import { addNode, addPolygonEdges } from "./shape-draw";
 import {
   loadIdsOf,
+  noteRefusedBatch,
   notePictureCleanup,
   queueSlideShapeCount,
   queueSlideShapeIds,
@@ -592,11 +593,19 @@ export async function renderShapesChunked(
     const batchStarted = Date.now();
     // Budget per BATCH, not per chart: a stalled host must still be caught, but
     // the limit now measures a batch we know the host can swallow.
-    await withTimeout(
-      settleBatch(context.sync(), created.slice(before)),
-      BATCH_TIMEOUT_MS,
-      `drawing shapes ${upTo - (created.length - before) + 1}-${upTo} of ${total}`,
-    );
+    try {
+      await withTimeout(
+        settleBatch(context.sync(), created.slice(before)),
+        BATCH_TIMEOUT_MS,
+        `drawing shapes ${upTo - (created.length - before) + 1}-${upTo} of ${total}`,
+      );
+    } catch (err) {
+      // The deadline is ours, not the host's: the sync inside it has not answered, and may still land. Said here, where the timeout is
+      // raised, because `settleBatch` only sees what the sync itself says (2026-12-23: ten shapes landed after a given-up batch and none
+      // was proven the draw's).
+      noteRefusedBatch(created.slice(before), err);
+      throw err;
+    }
     prevBatchMs = Date.now() - batchStarted;
     // A slow or crowded slide: send fewer next time, so the next batch does not run into the host's own limit. Real PowerPoint for
     // the web, 2026-12-23: 27 s for ten shapes, then 45 s for the next. Never raised back within this draw.
