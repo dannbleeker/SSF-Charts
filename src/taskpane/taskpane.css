@@ -396,6 +396,8 @@ code {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* A click target of 24 px, not the 17 px of one line of text. */
+  min-height: 24px;
   font-size: 12px;
   color: var(--ink-2);
 }
@@ -720,8 +722,9 @@ textarea {
   color: var(--ink-2);
 }
 .series-colors input[type="color"] {
-  width: 22px;
-  height: 18px;
+  /* 24 x 24, the least a pointer can be asked to hit (WCAG 2.5.8); it was 22 x 18. */
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 3px;
@@ -752,6 +755,8 @@ textarea {
   align-items: center;
   gap: 5px;
   color: var(--ink-2);
+  /* the label is the click target of its tick box: 24 px high, not the 20 of a line of text */
+  min-height: 24px;
 }
 .element-row input[type="text"] {
   flex: 1;
@@ -1146,6 +1151,14 @@ textarea {
   gap: 8px;
   color: var(--ink-2);
   min-width: 0;
+  /* the label is the click target of its tick box: 24 px high, not the 20 of a line of text */
+  min-height: 24px;
+}
+/* The size boxes were 52 x 21; a number box is a click target too. */
+#chart-w,
+#chart-h {
+  box-sizing: border-box;
+  height: 24px;
 }
 /* Wide controls (arrows, scale, format, palette) are full-width rows. */
 .fgroup-body > label {
