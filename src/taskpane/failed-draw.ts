@@ -95,6 +95,41 @@ export function sayUntouchedRemains(err: unknown): void {
 }
 const saidRemains = new WeakSet<object>();
 
+/**
+ * Put a sentence in the message of the error that ends the action, IN FRONT of any technical part (` | code=…`, ` | at=…`) the message
+ * already carries: `errorLine` shows a person only the message and the sentences before the first technical part.
+ */
+export function sayBeforeDetails(err: unknown, sentence: string): void {
+  if (!err || typeof err !== "object") return;
+  const e = err as { message?: unknown };
+  try {
+    const message = String(e.message ?? "");
+    const at = message.indexOf(" | ");
+    e.message = at < 0 ? `${message} ${sentence}`.trim() : `${message.slice(0, at)} ${sentence}${message.slice(at)}`;
+  } catch {
+    /* a frozen error: the trace of the failure is what says so */
+  }
+}
+
+/**
+ * What the Insert says of the slide it added for a chart ("put it on a slide of its own") when the draw onto it failed, from what
+ * `takeBackAddedSlide` proved: taken out again, left empty, left holding shapes, or not known.
+ */
+export function ownSlideSentence(fate: "removed" | "empty" | "holds-shapes" | "unknown"): string {
+  if (fate === "removed") return t("The slide that was added for the chart was empty and has been removed.");
+  if (fate === "empty") return t("An empty slide was added for the chart and is still in the deck — delete it.");
+  if (fate === "holds-shapes")
+    return t("The slide that was added for the chart is still in the deck and holds some of its shapes — delete it.");
+  return t("A slide was added for the chart and PowerPoint would not say whether it is still there — check the deck.");
+}
+
+/** The Insert drew on the slide the user had selected because the slide added for the chart never showed up in the deck. */
+export function wentToTheSelectedSlideSentence(): string {
+  return t(
+    "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
+  );
+}
+
 /** Add `Nothing was changed` (and what may remain) to the message of a failure that ends the action, once. */
 export function sayUntouched(err: unknown): void {
   const u = untouchedOf(err);

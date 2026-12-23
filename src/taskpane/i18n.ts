@@ -181,6 +181,16 @@ export const EN = {
   "PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.":
     "PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.",
   "Try again.": "Try again.",
+  "The slide that was added for the chart was empty and has been removed.":
+    "The slide that was added for the chart was empty and has been removed.",
+  "An empty slide was added for the chart and is still in the deck — delete it.":
+    "An empty slide was added for the chart and is still in the deck — delete it.",
+  "The slide that was added for the chart is still in the deck and holds some of its shapes — delete it.":
+    "The slide that was added for the chart is still in the deck and holds some of its shapes — delete it.",
+  "A slide was added for the chart and PowerPoint would not say whether it is still there — check the deck.":
+    "A slide was added for the chart and PowerPoint would not say whether it is still there — check the deck.",
+  "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.":
+    "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
   "Nothing was changed: the chart on the slide is as it was.":
     "Nothing was changed: the chart on the slide is as it was.",
   "Stopped — nothing was changed: the chart on the slide is as it was.":

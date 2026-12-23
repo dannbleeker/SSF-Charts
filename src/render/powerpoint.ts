@@ -152,6 +152,8 @@ export {
 export type { InsertSelection } from "./selection-read";
 export { scanIsComplete, scanGap, listChartsInDeck } from "./deck-scan";
 export { frameOriginAt } from "./frame-origin";
+export { takeBackAddedSlide, takeChartWentToTheSelectedSlide, slideAppearsInDeck } from "./own-slide";
+export type { OwnSlideFate } from "./own-slide";
 export { chartsOnSlide, sameConfigText, shapesOfGroupedChart } from "./chart-on-slide";
 export type { ChartsOnSlide } from "./chart-on-slide";
 export type { DeckScan, SlideInventory } from "./deck-scan";

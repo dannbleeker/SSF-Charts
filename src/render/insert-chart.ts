@@ -9,7 +9,7 @@
 import type { Scene } from "../core/scene";
 import { trace, traceAbout } from "../core/trace";
 import { sceneFingerprint } from "../core/scene-diff";
-import { loadedItems, loadedValue } from "./office-proxy-read";
+import { loadedValue } from "./office-proxy-read";
 import type { EditTarget, InsertOptions, InsertPhase, SlideThunk } from "./render-types";
 import { drawKey, noteUnnamedInsert, noteUnnamedInsertLeft } from "./run-state";
 import { explainUnnamedInsert } from "./unnamed-insert";
@@ -28,6 +28,7 @@ import { groupAndTagAll } from "./group-tag";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
+import { listUntilHeld, noteChartWentToTheSelectedSlide } from "./own-slide";
 import { unwinding } from "./view-settle";
 import { afterSettle, deleteShapesById } from "./update-chart";
 import { assertDrawable } from "./scene-limit";
@@ -220,19 +221,17 @@ async function insertSceneIntoSlideInner(
     // bar for the same reason: an id nobody could read is not an absent one.)
     let notInTheDeck = false;
     if (opts.slideId) {
-      const all = context.presentation.slides;
-      all.load("items/id");
-      await context.sync();
-      const items = loadedItems(all);
-      const ids = items?.map((s) => loadedValue(() => s.id));
-      index = ids?.indexOf(opts.slideId) ?? -1;
-      notInTheDeck = !!ids && index < 0 && ids.every((id) => typeof id === "string" && !!id);
+      // A slide the add reported is waited for: the deck's listing lags the add (live 2026-12-23, trace i1).
+      const listed = await listUntilHeld(context, opts.slideId);
+      ({ index, notInTheDeck } = listed);
       trace("insert", "resolved the target slide to an index", { slideId: opts.slideId, index });
-      if (notInTheDeck)
+      if (notInTheDeck) {
         trace("insert", "the slide named for this chart is not in the deck — drawing on the selected slide", {
           slideId: opts.slideId,
-          deckSlides: ids!.length,
+          deckSlides: listed.slides,
         });
+        noteChartWentToTheSelectedSlide(opts.slideId);
+      }
     }
     /**
      * BOTH come from the index once it resolves, and the first draft got this

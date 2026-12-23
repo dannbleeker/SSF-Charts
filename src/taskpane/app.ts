@@ -3,6 +3,7 @@ import { insertOutcomeSentence, worthOwnSlide } from "../core/insert-cost";
 import { CHART_KINDS, sampleConfig } from "../core/samples";
 import { setTracing, trace } from "../core/trace";
 import type { ChartConfig, ChartKind } from "../core/types";
+import type { Scene } from "../core/scene";
 // The Testing panel is NOT imported here — it is loaded on demand, and that is
 // what keeps ~13,400 lines of harness out of every user's bundle. See the
 // `import("./harness-ui")` in `wireInsert`.
@@ -26,6 +27,8 @@ import {
   wantsAutoPicture,
   takeUnnamedInsertLeft,
   takeUnnamedUntaggedInsert,
+  takeBackAddedSlide,
+  takeChartWentToTheSelectedSlide,
 } from "../render/powerpoint";
 import type { UnnamedInsertVerdict } from "../render/powerpoint";
 import type { UpdateLeft } from "../render/render-types";
@@ -37,7 +40,10 @@ import {
   insertRestOf,
   looseAsCounted,
   looseSaid,
+  ownSlideSentence,
+  sayBeforeDetails,
   shapesLeftSentences,
+  wentToTheSelectedSlideSentence,
   strayScratchSentence,
   type LooseCount,
 } from "./failed-draw";
@@ -169,6 +175,29 @@ async function doInsert(asNew: boolean) {
 
 /** The clause an Insert adds to its finishing note when the pane's chart was edited while it waited on a question. */
 const CHART_AS_PRESSED = "The chart has the data from when you pressed Insert, not the edits made since.";
+
+/**
+ * The Insert's draw, and what it owes the slide it added for the chart (`ownSlideId`, "put it on a slide of its own"): a draw that fails
+ * takes that slide back out when it is proved ours and empty and the error says what became of it; a chart that went on the selected
+ * slide because the added one never showed up in the deck is said to have, in `setbacks`.
+ */
+async function insertAndAccountForOwnSlide(
+  scene: Scene,
+  opts: Parameters<typeof insertSceneIntoSlide>[1],
+  ownSlideId: string | undefined,
+  setbacks: string[],
+): ReturnType<typeof insertSceneIntoSlide> {
+  takeChartWentToTheSelectedSlide();
+  let inserted;
+  try {
+    inserted = await insertSceneIntoSlide(scene, opts, phaseNote);
+  } catch (err) {
+    if (ownSlideId) sayBeforeDetails(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
+    throw err;
+  }
+  if (ownSlideId && takeChartWentToTheSelectedSlide()) setbacks.push(wentToTheSelectedSlideSentence());
+  return inserted;
+}
 
 async function runInsert(asNew: boolean, updating = false) {
   // The pane's own config; the size a chart is drawn at is worked out per slide (`planInsert`) and never carried between them.
@@ -387,10 +416,11 @@ async function runInsert(asNew: boolean, updating = false) {
   // re-rendered here: a second rasterise of the same scene is 700ms spent to
   // produce the same bytes.
   const { png, warn } = pic;
-  const inserted = await insertSceneIntoSlide(
+  const inserted = await insertAndAccountForOwnSlide(
     scene,
     { tagData: JSON.stringify(cfg), ...place, pictureBase64: png, ...(ownSlideId ? { slideId: ownSlideId } : {}) },
-    phaseNote,
+    ownSlideId,
+    setbacks,
   );
   // Insert as new lets go of the chart it copied, so the next push cannot
   // overwrite it — but only while the pane still shows that chart. A new chart

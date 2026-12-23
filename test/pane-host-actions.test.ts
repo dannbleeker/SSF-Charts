@@ -630,6 +630,9 @@ vi.mock("../src/render/powerpoint", () => {
     slideHoldsOnlyChart: vi.fn(async () => host.slideHoldsOnlyChart),
     // The fresh read of which chart is on the slide: a whole deck that holds neither the old chart nor a new one, so the gate falls to `slideHoldsOnlyChart`.
     chartsOnSlide: vi.fn(async () => ({ oldThere: false, complete: true })),
+    // The slide added for a chart: never reported missing, and never deleted, on this host.
+    takeChartWentToTheSelectedSlide: () => undefined,
+    takeBackAddedSlide: vi.fn(async () => "unknown"),
     frameOriginAt: (_t: unknown, at: { left: number; top: number }) => at,
     // Three outcomes, not two: "duplicated" is the swap that inserted the new
     // slide but could not remove the old one.
