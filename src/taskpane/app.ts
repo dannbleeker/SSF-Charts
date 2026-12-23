@@ -440,8 +440,8 @@ async function runInsert(asNew: boolean, updating = false) {
    * and said, in one clause on the finishing note, only when the pane differs from `base` by then.
    */
   const stale = questioned && JSON.stringify(currentConfig()) !== JSON.stringify(base) ? t(CHART_AS_PRESSED) : "";
-  if (stale) note(`${said || t("Done.")} ${stale}`, setbacks.length || outcome?.status === "err" ? "err" : "ok");
-  else if (said) note(said, setbacks.length || outcome?.status === "err" ? "err" : "ok");
+  const last = stale ? [said || t("Done."), stale].join(" ") : said;
+  if (last) note(last, setbacks.length || outcome?.status === "err" ? "err" : "ok");
 }
 
 /**
