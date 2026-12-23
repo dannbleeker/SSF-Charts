@@ -10,6 +10,7 @@ import {
   loadChartFromTarget,
   marksThisHostWillDrop,
   readChartShapes,
+  slideOccupancy,
   readInsertSelection,
   updateChartInSlide,
   wantsAutoPicture,
@@ -151,13 +152,36 @@ async function readAfterAThrow(
   }
   // Not finding the rebuilt chart is only a finding when the scan saw the whole deck.
   if (!seen.complete) return null;
-  said.push(
-    seen.oldThere
-      ? t("Explode did not finish and nothing was changed: the picture is still on the slide. Try again.")
-      : t(
-          "Explode did not finish: the picture is no longer on the slide and the rebuilt chart is not there either. Press Undo (Ctrl+Z) to bring the picture back, then check the slide.",
-        ),
-  );
+  if (seen.oldThere) {
+    said.push(t("Explode did not finish and nothing was changed: the picture is still on the slide. Try again."));
+    note(said.join(" "), "err");
+    return "said";
+  }
+  // "Not found as a chart" is not "not on the slide": a chart whose shapes sit loose (no group, or the settings did not land) is on the
+  // slide and is no chart to the scan. So what the slide holds is counted and said, and "not there" only where it holds nothing.
+  let held: number | undefined;
+  try {
+    held = (await slideOccupancy([old.slideId])).get(old.slideId);
+  } catch {
+    held = undefined;
+  }
+  if (held) {
+    said.push(
+      tn(
+        held,
+        "Explode did not finish: the picture is no longer on the slide, and no whole rebuilt chart was found. The slide now holds 1 shape — look at it: it may be part of the rebuilt chart. Press Undo (Ctrl+Z) to bring the picture back if it is not.",
+        "Explode did not finish: the picture is no longer on the slide, and no whole rebuilt chart was found. The slide now holds {held} shapes — look at them: they may be the rebuilt chart, loose. Press Undo (Ctrl+Z) to bring the picture back if it is not.",
+        { held },
+      ),
+    );
+  } else {
+    said.push(
+      t(
+        "Explode did not finish: the picture is no longer on the slide and the rebuilt chart is not there either. Press Undo (Ctrl+Z) to bring the picture back, then check the slide.",
+      ),
+    );
+    if (held === 0) said.push(t("The slide now holds 0 shapes."));
+  }
   note(said.join(" "), "err");
   return "said";
 }

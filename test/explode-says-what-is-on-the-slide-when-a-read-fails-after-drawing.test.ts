@@ -66,6 +66,11 @@ describe("Explode whose redraw threw after drawing", () => {
   it("says how many shapes the slide holds, and shows no host text", async () => {
     const said = await explode(40);
     expect(said).toMatch(/slide now holds 40 shapes/);
+    // Shapes that sit loose are not a chart to the deck scan, but they are on the slide: "not there either" would be false.
+    expect(said, "the shapes are on the slide, so it cannot say the rebuilt chart is not there").not.toMatch(
+      /not there either/,
+    );
+    expect(said).toMatch(/Press Undo \(Ctrl\+Z\) to bring the picture back if it is not/);
     expect(said).not.toMatch(/debugInfo|5010|GetItem|statement/);
     expect(said, "it must not claim the chart was removed or exploded").not.toMatch(/removed|Exploded to native/);
   });

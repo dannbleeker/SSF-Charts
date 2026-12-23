@@ -347,6 +347,11 @@ export const EN = {
     "Explode did not finish and nothing was changed: the picture is still on the slide. Try again.",
   "Explode did not finish: the picture is no longer on the slide and the rebuilt chart is not there either. Press Undo (Ctrl+Z) to bring the picture back, then check the slide.":
     "Explode did not finish: the picture is no longer on the slide and the rebuilt chart is not there either. Press Undo (Ctrl+Z) to bring the picture back, then check the slide.",
+  "Explode did not finish: the picture is no longer on the slide, and no whole rebuilt chart was found. The slide now holds 1 shape — look at it: it may be part of the rebuilt chart. Press Undo (Ctrl+Z) to bring the picture back if it is not.":
+    "Explode did not finish: the picture is no longer on the slide, and no whole rebuilt chart was found. The slide now holds 1 shape — look at it: it may be part of the rebuilt chart. Press Undo (Ctrl+Z) to bring the picture back if it is not.",
+  "Explode did not finish: the picture is no longer on the slide, and no whole rebuilt chart was found. The slide now holds {held} shapes — look at them: they may be the rebuilt chart, loose. Press Undo (Ctrl+Z) to bring the picture back if it is not.":
+    "Explode did not finish: the picture is no longer on the slide, and no whole rebuilt chart was found. The slide now holds {held} shapes — look at them: they may be the rebuilt chart, loose. Press Undo (Ctrl+Z) to bring the picture back if it is not.",
+  "The slide now holds 0 shapes.": "The slide now holds 0 shapes.",
   "Explode did not finish: only 1 of the rebuilt chart's {shapes} shapes is on the slide.":
     "Explode did not finish: only 1 of the rebuilt chart's {shapes} shapes is on the slide.",
   "Explode did not finish: only {found} of the rebuilt chart's {shapes} shapes are on the slide.":
