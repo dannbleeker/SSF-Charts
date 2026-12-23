@@ -57,6 +57,7 @@
  * static `import … from "./harness-ui"` anywhere in `app.ts` pulls all of it
  * back, silently, and only the built bundle size would say so.
  */
+import { revokeDownloadUrlLater } from "./object-url";
 import {
   type ReconcileOutcome,
   type SlideInventory,
@@ -943,8 +944,7 @@ function downloadJson(name: string, payload: unknown): boolean {
   } finally {
     // Long enough for the download to have been picked up, and not tied to the
     // click that starts it.
-    const held = url;
-    if (held) setTimeout(() => URL.revokeObjectURL(held), 60_000);
+    if (url) revokeDownloadUrlLater(url);
   }
 }
 
