@@ -178,7 +178,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    settings back onto it. The chart is on the slide and looks right; it just
    cannot be re-opened from the pane. **The pane now says so** instead of
    reporting Done — insert it again if you need to keep editing it, or undo
-   (Ctrl+Z) to get back the version that was editable.
+   (Ctrl+Z) to get back the version that was editable. If PowerPoint would not
+   group the chart either, it is loose shapes on the slide, and the note says
+   how many: delete them before inserting it again, or select them all and
+   group them by hand.
 6. **Auto-update chart** pushes every pane edit to the slide live (debounced). On a chart past 100,000 cells (for example 256 series of 4,096 categories) a datasheet edit does not redraw the preview or push it: the pane says *Preview paused for a chart this large; Insert or Update draws it*; the note goes when the preview draws again, and Update writes the whole, current chart.
    Opening a chart is not an edit: **Edit selected chart**, the banner's **Edit
    it** and **Explode** read the chart off the slide and push nothing back until

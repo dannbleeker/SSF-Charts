@@ -293,6 +293,8 @@ export const EN = {
     "PowerPoint would not redraw that chart in place, so it was redrawn from scratch.",
   "Drawn as a picture — PowerPoint would not redraw the shapes.":
     "Drawn as a picture — PowerPoint would not redraw the shapes.",
+  "The chart is on the slide as {n} loose shapes, and PowerPoint would not save its settings onto them — the pane cannot re-open it. Delete them and insert it again, or select them and group them by hand.":
+    "The chart is on the slide as {n} loose shapes, and PowerPoint would not save its settings onto them — the pane cannot re-open it. Delete them and insert it again, or select them and group them by hand.",
   "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open this one. Insert it again if you need to keep editing it.":
     "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open this one. Insert it again if you need to keep editing it.",
   "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.":
@@ -330,6 +332,8 @@ export const EN = {
     "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).",
   "Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed).":
     "Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed).",
+  "The chart is on the slide, but PowerPoint did not confirm the list of its shapes was saved — an Update may draw the new chart and leave the old shapes where they are. Check the slide afterwards, or insert it again.":
+    "The chart is on the slide, but PowerPoint did not confirm the list of its shapes was saved — an Update may draw the new chart and leave the old shapes where they are. Check the slide afterwards, or insert it again.",
   "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.":
     "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.",
   "{n} chart(s) went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.":

@@ -3341,8 +3341,7 @@ removed above.
 **Round 52** (2026-12-23) drove the pane in a real browser for the first time and tracked every shape's origin in the campaign. Seven defects: a
 datasheet unreadable from eight columns, a typed decimal comma read as a gap, a held Enter pressing whatever took focus, the ⋯ menu left open, a
 long template name out of its card, an Insert ending on "Working…", and one huge chart hanging the skill's writer. The campaign found none, and closed
-round 51's four open lines as its own bookkeeping. Left open: an Insert that could not group a chart and could not save its settings says the chart
-cannot be reopened without saying it is loose shapes.
+round 51's four open lines as its own bookkeeping.
 
 ### The third bug hunt, 2026-10-25: the fixes reviewed. 84 found, 79 fixed, and what is left
 

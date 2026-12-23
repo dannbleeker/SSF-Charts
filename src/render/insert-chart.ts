@@ -404,7 +404,8 @@ async function insertSceneIntoSlideInner(
       // Null cannot say whether the chart on the slide carries its config, so the slide is asked and the
       // pane reads the answer. See `unnamed-insert.ts`.
       await explainUnnamedInsert({ target: t, slideId, tagged: tagged?.tagged, opts, before, drawn: created.length });
-      noteUnnamedInsertLeft(pictureLeftOf(drawn, before));
+      // The shapes no group held are on the slide whether or not an id came back: said with the picture's leftover, from the same place.
+      noteUnnamedInsertLeft({ ...pictureLeftOf(drawn, before), ...looseLeftOf(tagged) });
       return null;
     }
     if (!tagged?.tagged && opts.tagData) untagged.push({ key: t.id, slideId, tagData: opts.tagData, shapeId: t.id });
@@ -424,12 +425,17 @@ async function insertSceneIntoSlideInner(
       ...(tagged?.nonce ? { nonce: tagged.nonce } : {}),
       origin: { left: opts.left ?? 60, top: opts.top ?? 90, anchorLeft: t.left, anchorTop: t.top },
       ...(tagged?.tagged ? {} : { lost: "no-config" as const }),
-      ...(tagged?.loose ? { looseShapes: tagged.loose } : {}),
-      ...(tagged?.loose && tagged.looseUngrouped ? { looseUngrouped: true as const } : {}),
+      ...looseLeftOf(tagged),
       ...pictureLeftOf(drawn, before),
     };
   });
   return settleInsertedChart(inserted, untagged, unconfirmed);
+}
+
+/** The loose shapes a chart's grouping left (`looseShapes`, and `looseUngrouped` when no group held it), as the fields of `UpdateLeft`. */
+function looseLeftOf(tagged: { loose?: number; looseUngrouped?: boolean } | undefined): Partial<EditTarget> {
+  if (!tagged?.loose) return {};
+  return { looseShapes: tagged.loose, ...(tagged.looseUngrouped ? { looseUngrouped: true as const } : {}) };
 }
 
 /**
