@@ -548,14 +548,21 @@ describe("an update that throws after its delete", () => {
   it("keeps the target when the host refused before touching the chart", async () => {
     const raster = failingRaster();
     try {
-      await crowdedSlide();
+      const deck = await crowdedSlide();
       hold.updateAnswer = () => {
         throw new Error("the host refused the redraw");
       };
       typeTitle("A edited");
       $("insert").click();
       await idle("the failed update to settle");
-      expect(noteText()).toMatch(/^Failed:/);
+      // The redraw draws first and deletes last, so a refusal before the delete leaves the old chart whole: the note says so, and none of the host's words.
+      expect(noteText()).toBe("Nothing was changed: the chart on the slide is as it was. Try again.");
+      expect(
+        chartsOn(deck.slides[0])
+          .map((c) => c.cfg.title)
+          .sort(),
+        "both charts are on the slide as they were",
+      ).toEqual(["A", "Z"]);
       expect($("insert").textContent, "a failure that deleted nothing cost the pane its chart").toBe("Update chart");
     } finally {
       raster.restore();

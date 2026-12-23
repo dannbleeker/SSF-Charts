@@ -77,7 +77,16 @@ describe("a redraw writes the owner of the NEW anchor on the new parts", () => {
     installHost([slide], [], slide);
     const { anchor } = await drawLoose(slide, cfg);
     const found = (await listChartsInDeck()).charts.filter((c) => c.target.shapeId === anchor.id);
-    const next = { ...cfg, title: "A different title", kind: "clustered" } as ChartConfig;
+    // A category more: the shapes no longer line up one for one, so this is a redraw (a changed kind or title alone is written in place now).
+    const next = {
+      ...cfg,
+      title: "A different title",
+      data: {
+        ...cfg.data,
+        categories: [...cfg.data.categories, "One more"],
+        series: cfg.data.series.map((x) => ({ ...x, values: [...x.values, 5] })),
+      },
+    } as ChartConfig;
     faults.refuseGroups = 1000;
     await updateChartsInSlides([
       { scene: buildChart(next), target: found[0].target, opts: { tagData: JSON.stringify(next) } },
@@ -86,6 +95,8 @@ describe("a redraw writes the owner of the NEW anchor on the new parts", () => {
     const live = slide.created.filter((s) => !s.deleted);
     const now = live.find((s) => s.tagStore.get(CHART_TAG))!;
     expect(now.id).not.toBe(anchor.id);
+    expect(anchor.deleted, "the old anchor is deleted once the new chart is whole").toBe(true);
+    expect(live.filter((s) => s.tagStore.get(CHART_TAG))).toHaveLength(1);
     const parts = live.filter((s) => s !== now);
     expect(parts.length).toBeGreaterThan(1);
     expect(parts.filter((s) => ownerOf(s) !== ownerValueOf(now)).map((s) => `${s.name}=${ownerOf(s)}`)).toEqual([]);

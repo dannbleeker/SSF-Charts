@@ -71,6 +71,7 @@ async function update(copy: boolean, fail: boolean) {
     faults.refuseShapeAdds = true;
   }
   let err: unknown;
+  const before = live(slide);
   await updateChartOnSlide(next, target, { width: 480, height: 300 }).catch((e: unknown) => (err = e));
   faults.refuseShapeIdLoads = 0;
   faults.refuseGroups = 0;
@@ -78,6 +79,7 @@ async function update(copy: boolean, fail: boolean) {
   await sleep(50);
   return {
     slide,
+    before,
     ownShapes,
     err: err ? String((err as Error).message) : undefined,
     note: $("host-note").textContent ?? "",
@@ -87,13 +89,20 @@ async function update(copy: boolean, fail: boolean) {
 describe("an Update of a Ctrl+D copy of an ungrouped chart says its own shapes may stay", () => {
   it("a failed redraw says some of its shapes may still be on the slide", async () => {
     const r = await update(true, true);
-    expect(r.err, "precondition: the update failed").toBeTruthy();
-    expect(live(r.slide) - r.ownShapes, "precondition: the copy's own shapes stay on the slide").toBeGreaterThan(5);
     // CHANGED (draw first, delete after): the copy is no longer deleted before its redraw, so a failed redraw leaves it, its own shapes
-    // included, exactly where it was and says so ("Nothing was changed"); what may remain is the failed draw's own shapes, said with a number.
-    // ("Nothing was changed" itself is added by the pane's action guard, which this direct call does not go through.)
-    expect(r.err).not.toMatch(/was removed and not redrawn/);
-    expect(r.err).toMatch(/may remain on the slide/);
+    // included, exactly where it was and says so; what may remain is the failed draw's own shapes, said with a number. The failure does
+    // not throw: it ends in the note, with the old chart whole and the host's own words left out.
+    expect(r.err, "the update ends in a note, not a throw").toBeUndefined();
+    expect(r.note, "precondition: the update failed").toMatch(
+      /Nothing was changed: the chart on the slide is as it was\./,
+    );
+    expect(live(r.slide), "the original and the copy, every shape of both, and none of the refused draw").toBe(
+      2 * r.ownShapes,
+    );
+    expect(live(r.slide), "nothing of the old chart was deleted").toBeGreaterThanOrEqual(r.before);
+    expect(r.note).not.toMatch(/was removed and not redrawn/);
+    expect(r.note).toMatch(/^Up to \d+ shapes from the failed draw may remain on the slide/);
+    expect(r.note).not.toContain("InvalidParam");
   }, 60000);
 
   it("a redraw that landed says it too, because the copy's own shapes stay beside the new chart", async () => {
@@ -105,8 +114,9 @@ describe("an Update of a Ctrl+D copy of an ungrouped chart says its own shapes m
 
   it("CONTROL: the original, whose list is its own, says nothing of the kind, failed or landed", async () => {
     const failed = await update(false, true);
-    expect(failed.err, "precondition: the update failed").toBeTruthy();
-    expect(failed.err).not.toMatch(MAY_STAY);
+    expect(failed.note, "precondition: the update failed").toMatch(/Nothing was changed/);
+    expect(failed.note).not.toMatch(MAY_STAY);
+    expect(live(failed.slide), "nothing of the old chart was deleted").toBeGreaterThanOrEqual(failed.before);
     const landed = await update(false, false);
     expect(landed.note).not.toMatch(MAY_STAY);
   }, 60000);
