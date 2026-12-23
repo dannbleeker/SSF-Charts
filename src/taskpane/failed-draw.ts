@@ -76,6 +76,10 @@ export function untouchedSentences(err: unknown, stopped = false): string[] {
       ? t("Stopped — nothing was changed: the chart on the slide is as it was.")
       : t("Nothing was changed: the chart on the slide is as it was."),
   ];
+  if (u.stayed)
+    said.push(
+      t("The partly drawn chart remains on the slide ({n} of its shapes could not be removed).", { n: u.stayed }),
+    );
   if (u.mayRemain)
     said.push(
       u.mayRemain === 1
@@ -94,10 +98,9 @@ export function untouchedSentences(err: unknown, stopped = false): string[] {
  */
 export function sayUntouchedRemains(err: unknown): void {
   const u = untouchedOf(err);
-  if (!u || !u.mayRemain || saidRemains.has(err as object)) return;
+  if (!u || (!u.mayRemain && !u.stayed) || saidRemains.has(err as object)) return;
   saidRemains.add(err as object);
-  const [, remains] = untouchedSentences(err);
-  if (remains) sayRemains(err, remains);
+  for (const remains of untouchedSentences(err).slice(1)) sayRemains(err, remains);
 }
 const saidRemains = new WeakSet<object>();
 

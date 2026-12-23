@@ -19,8 +19,9 @@ export interface RedrawFailures {
   wreckage: UpdateWreckage[];
   /** Charts whose redraw failed with their old chart untouched, by title. */
   unchanged: string[];
-  /** The most shapes the failed draws of those charts may have left on their slides. */
+  /** The most shapes the failed draws of those charts may have left on their slides, and how many the host was proven to keep. */
   remaining: number;
+  stayed: number;
   /** Charts whose old shapes were deleted and whose redraw then failed. */
   destroyed: EditTarget[];
   /** The Stop that cut a redraw short, if one did: `guard` says what it cost. */
@@ -36,6 +37,7 @@ export function collectRedrawFailures(): RedrawFailures {
     wreckage: [],
     unchanged: [],
     remaining: 0,
+    stayed: 0,
     destroyed: [],
     stoppedRedraw: undefined,
     onFailed: (item, err) => {
@@ -57,6 +59,7 @@ export function collectRedrawFailures(): RedrawFailures {
       if (untouched) {
         f.unchanged.push(title);
         f.remaining += untouched.mayRemain;
+        f.stayed += untouched.stayed ?? 0;
       } else f.stalledWreck.push(w);
     },
   };
@@ -84,6 +87,10 @@ export function unchangedSentences(f: RedrawFailures): string[] {
         "{n} charts were not rescaled and are unchanged: {which}.",
         { n: f.unchanged.length, which: f.unchanged.join(", ") },
       ),
+    );
+  if (f.stayed)
+    out.push(
+      t("The partly drawn chart remains on the slide ({n} of its shapes could not be removed).", { n: f.stayed }),
     );
   if (f.remaining === 1)
     out.push(

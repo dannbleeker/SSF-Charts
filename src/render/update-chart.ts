@@ -1424,16 +1424,19 @@ async function abandonDraw(
   drawn: PowerPoint.Shape[],
 ): Promise<unknown> {
   let mayRemain: number;
+  let stayed = 0;
   try {
     const found = await identifyDrawDebris(slideId, before, drawn, isTimeout(err));
     const report = { unconfirmed: 0 };
     const swept = found.ids.length ? await sweepShapesById(slideId, found.ids, report) : 0;
-    mayRemain = found.ids.length - swept + found.unidentified;
+    // What the slide still lists after the delete is THERE; what no answer vouches for, and what could not be named, "may" be.
+    stayed = found.ids.length - swept - report.unconfirmed;
+    mayRemain = report.unconfirmed + found.unidentified;
   } catch (sweepErr) {
     trace("draw", "clearing a failed draw's shapes failed too", { error: errorText(sweepErr) });
     mayRemain = drawn.length;
   }
-  return markUntouched(err, { slideId, mayRemain });
+  return markUntouched(err, { slideId, mayRemain, ...(stayed > 0 ? { stayed } : {}) });
 }
 
 /**

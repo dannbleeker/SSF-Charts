@@ -501,8 +501,10 @@ const UNTOUCHED_KEY = "__powerchartUntouched";
 /** What a failure that left the old chart alone says of what the failed draw left. */
 export interface UntouchedInfo {
   slideId: string;
-  /** Shapes of the failed draw that may still be on the slide (not swept, or not confirmed swept). */
+  /** Shapes of the failed draw that may still be on the slide (not confirmed swept, or never named). */
   mayRemain: number;
+  /** Shapes of the failed draw the host was PROVEN to have kept (the slide still lists them after the delete): they are there, not "may". */
+  stayed?: number;
 }
 
 /** Mark `err` as a failure that changed nothing; returns the error to throw (a fresh one when `err` cannot carry the mark). */
