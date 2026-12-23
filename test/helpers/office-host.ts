@@ -1134,6 +1134,18 @@ export const faults = {
    */
   refuseBindings: null as null | "call" | "sync",
   /**
+   * How this host refuses a READ or a DELETE of a binding (`getItem`, `getShape`, `delete`, the listing), if it does: the shape
+   * `refuseBindings` has for `add`. `"call"` throws from the call, `"sync"` takes it and rejects the batch carrying it. Off by default.
+   */
+  refuseBindingReads: null as null | "call" | "sync",
+  /**
+   * The NEXT sync that carries a binding read or delete never answers, once (a silent host).
+   * Pair it with a short `_setBatchTimeoutForTest`, as every wedge here is.
+   */
+  bindingsSilent: false,
+  /** The NEXT sync that lists the bindings or deletes one never answers, once: what an Update's housekeeping asks, and a draw does not. */
+  housekeepingSilent: false,
+  /**
    * Appending a slide RENUMBERS an existing one, so a before/after id diff shows
    * two new ids for one added slide.
    *
@@ -1320,6 +1332,26 @@ const selectionLoads = makeItemLoads();
 let selectionWedged = false;
 /** A selection call joined the sync now being built, and it will never land. */
 let wedgeThisSync = false;
+/** A binding read or delete joined the sync now being built; see `faults.bindingsSilent`. */
+let bindingCallQueued = false;
+let housekeepingCallQueued = false;
+/**
+ * Where a binding goes when the shape it names is deleted and a COPY of it lives on another slide: measured on PowerPoint for the web,
+ * 2026-12-23, a copied slide's shapes keep the original's ids, and once the original is deleted the binding resolves to the twin
+ * (2 of 2). A test says which shape is whose twin. Without an entry a deleted shape's binding resolves to nothing (`getShape()` throws
+ * `GeneralException` at the sync, 1 of 1 after a reopen as well), and a stranger that took the id is never what it resolves to (1 of 1).
+ */
+const bindingTwins = new Map<FakeShape, FakeShape>();
+export function bindingFollows(original: FakeShape, twin: FakeShape): void {
+  bindingTwins.set(rawShape(original), rawShape(twin));
+}
+/** The binding store of the installed host: id to the shape it names. A test reads what the add-in left in the deck from here. */
+let bindingStore = new Map<string, FakeShape>();
+export const hostBindingIds = (): string[] => [...bindingStore.keys()];
+/** Put a binding in the deck the way another add-in, or this one in an older build, would have. */
+export function seedBinding(id: string, shape: FakeShape): void {
+  bindingStore.set(id, rawShape(shape));
+}
 /** When the last sync that carried a selection change was taken; 0 before any. See `faults.hangWithinMsOfSelectionChange`. */
 let lastSelectionChangeAt = 0;
 /** A selection change was queued and its sync has not been taken yet. */
@@ -3898,8 +3930,40 @@ export function installHost(
        */
       bindings: (() => {
         const store = new Map<string, FakeShape>();
-        /** A binding that names nothing — the shape it held is gone. */
-        const noShape = () => ({ load(_p?: string) {}, id: undefined as unknown as string });
+        bindingStore = store;
+        /** The shape a binding names NOW: its own, or its twin once it is gone; nothing for a deleted shape with no twin. */
+        const resolve = (id: string): FakeShape | undefined => {
+          const sh = store.get(id);
+          if (!sh) return undefined;
+          const raw = rawShape(sh);
+          if (!raw.deleted) return raw;
+          const twin = bindingTwins.get(raw);
+          return twin && !rawShape(twin).deleted ? twin : undefined;
+        };
+        const readRefusal = (housekeeping = false) => {
+          if (housekeeping) housekeepingCallQueued = true;
+          else bindingCallQueued = true;
+          if (faults.refuseBindingReads === "call")
+            throw new Error("UnexpectedError | errorLocation: BindingCollection.getItem");
+          if (faults.refuseBindingReads === "sync") pendingSyncFailures.push("UnexpectedError");
+        };
+        /** A binding that names nothing — the shape it held is gone: `getShape()` throws `GeneralException` at the sync. */
+        const noShape = () => {
+          pendingSyncFailures.push("GeneralException | errorLocation: Binding.getShape");
+          return { load(_p?: string) {}, id: undefined as unknown as string };
+        };
+        const handle = (id: string) => ({
+          id,
+          getShape: () => {
+            readRefusal();
+            const sh = resolve(id);
+            return sh ? freshHandle(sh) : noShape();
+          },
+          delete: () => {
+            readRefusal(true);
+            store.delete(id);
+          },
+        });
         return {
           add: (shape: FakeShape, _bindingType: string, id: string) => {
             if (faults.refuseBindings === "call")
@@ -3925,20 +3989,12 @@ export function installHost(
           //
           // Found on 2026-08-16, the first time `src/` used bindings at all —
           // the comment above says not to build on this until it did.
-          getItemOrNullObject: (id: string) => ({
-            getShape: () => {
-              const sh = store.get(id);
-              return sh ? freshHandle(sh) : noShape();
-            },
-          }),
-          getItem: (id: string) => ({
-            getShape: () => {
-              const sh = store.get(id);
-              return sh ? freshHandle(sh) : noShape();
-            },
-          }),
+          getItemOrNullObject: (id: string) => handle(id),
+          getItem: (id: string) => handle(id),
           getCount: () => ({ value: store.size }),
-          load() {},
+          load() {
+            readRefusal(true);
+          },
           get items() {
             return [...store.keys()].map((id) => ({ id }));
           },
@@ -4369,6 +4425,20 @@ export function installHost(
         wedgeThisSync = false;
         await new Promise(() => {});
       }
+      if (bindingCallQueued) {
+        bindingCallQueued = false;
+        if (faults.bindingsSilent) {
+          faults.bindingsSilent = false;
+          await new Promise(() => {});
+        }
+      }
+      if (housekeepingCallQueued) {
+        housekeepingCallQueued = false;
+        if (faults.housekeepingSilent) {
+          faults.housekeepingSilent = false;
+          await new Promise(() => {});
+        }
+      }
       // Verbatim from the 2026-08-07 run log, because the code that recovers
       // from this reads `errorLocation` nowhere and a future reader will.
       if (refuseThisSync) {
@@ -4658,6 +4728,12 @@ export function installHost(
   faults.slideExportNeverAnswers = false;
   selectionWedged = false;
   wedgeThisSync = false;
+  bindingCallQueued = false;
+  housekeepingCallQueued = false;
+  faults.housekeepingSilent = false;
+  bindingTwins.clear();
+  faults.refuseBindingReads = null;
+  faults.bindingsSilent = false;
   faults.constantSlideImage = false;
   faults.emptySlideImage = false;
   faults.slideImageGate = null;

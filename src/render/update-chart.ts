@@ -41,7 +41,8 @@ import type { SeenOnTheSlide, WriteStarted } from "./shape-evidence";
 import { chartShapesOf, keepResizedSize, tryInPlaceUpdate } from "./in-place";
 import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
-import { listIsNotThisAnchors } from "./list-fit";
+import { judgeList } from "./list-fit";
+import { tidyBindings, type AnchorRef, type BindingChores } from "./anchor-binding";
 import { ownAnchors } from "./anchor-proof";
 import { assertDrawable } from "./scene-limit";
 import {
@@ -789,6 +790,11 @@ interface ResolvedChart {
   listedIds: string[];
   /** The listed ids that provably belong to ANOTHER chart: never this chart's to delete, and never counted as left behind. */
   another: Set<string>;
+  /**
+   * The anchor was dragged away from its parts and its own binding says it is the original (`judgeList`): its parts are not where an
+   * in-place write would put them, so the chart is redrawn, never written in place.
+   */
+  partsApart?: true;
   /** Where the chart sits on the slide now. */
   at: { left: number; top: number };
 }
@@ -904,6 +910,87 @@ async function keepListedSlidesUnproven(
     nulled.map(({ it }) => it.target.slideId),
   );
   for (const { it, k } of nulled) if (!listed || listed.has(it.target.slideId)) unproven.add(k);
+}
+
+/**
+ * What each chart's parts list comes to once the other charts and the anchor have been asked: which listed parts are its own to rewrite or
+ * delete (`ownParts`), and whether its anchor alone was dragged away from them (`judgeList`).
+ */
+async function settleListedParts<
+  E extends {
+    it: UpdateItem;
+    k: number;
+    old: PowerPoint.Shape;
+    parts: PowerPoint.Shape[];
+    wasConfig: PowerPoint.Tag | undefined;
+  },
+>(
+  withOld: E[],
+  recovered: Map<E, { shape: PowerPoint.Shape; parts: (PowerPoint.Shape | undefined)[] }>,
+  v: {
+    foreign: Set<E>;
+    leave: Map<E, Set<string>>;
+    owned: Map<E, Set<string>>;
+    another: Map<E, Set<string>>;
+  },
+  items: UpdateItem[],
+) {
+  const { foreign, leave, owned, another } = v;
+  const settled = [];
+  for (const e of withOld) {
+    const again = recovered.get(e);
+    const base = foreign.has(e) ? { ...e, parts: [] as PowerPoint.Shape[] } : e;
+    const listedParts = again && !foreign.has(e) ? again.parts : ([] as (PowerPoint.Shape | undefined)[]);
+    // The tag is read from a deck the user may not have written: keep only the
+    // listed shapes that show they carry an engine-style name. See `part-evidence.ts`.
+    // A legacy chart's Ctrl+D copy names the original's shapes: when the listed parts say so, the whole list is another chart's.
+    const judged = await judgeList(e, base.parts, listedParts, {
+      foreign: foreign.has(e),
+      owned: owned.get(e),
+      leave: leave.get(e),
+      another: another.get(e),
+    });
+    const { notMine, draggedHome } = judged;
+    // The anchor alone was dragged and its own binding says it is the original: only the parts the scene vouches for are its to delete.
+    const apart = draggedHome ? new Set(draggedHome) : undefined;
+    const notVouched = apart ? (e.it.target.partIds ?? []).filter((_, k) => !apart.has(k)) : [];
+    const leaveE = notMine
+      ? new Set(e.it.target.partIds)
+      : apart
+        ? new Set([...(leave.get(e) ?? []), ...notVouched])
+        : leave.get(e);
+    const own = ownParts(base.parts, listedParts, e.it.target.partIds ?? [], { leave: leaveE, owned: owned.get(e) });
+    // What the ask named, before any short listing or verdict cut it: the ids an update that kept shapes is judged by.
+    const asked = {
+      listedIds: items[e.k].target.partIds ?? [],
+      another: (notMine ? leaveE : another.get(e)) ?? new Set<string>(),
+    };
+    const apartFrom = apart ? { partsApart: true as const } : {};
+    settled.push(
+      again
+        ? {
+            ...base,
+            ...asked,
+            ...apartFrom,
+            parts: own.parts,
+            old: again.shape,
+            reacquired: true,
+            listedParts: own.listed,
+            partIds: own.ids,
+          }
+        : {
+            ...base,
+            ...asked,
+            ...apartFrom,
+            parts: own.parts,
+            reacquired: false,
+            listedParts: own.listed,
+            partIds: own.ids,
+          },
+    );
+  }
+
+  return settled;
 }
 
 /**
@@ -1153,37 +1240,7 @@ async function resolveChartsToUpdate(
   // write to or delete — see `partsNamedByAnotherChart`. Asked of the ENTRIES
   // before they are re-wrapped below, because the set is keyed by them.
   const { foreign, leave, owned, another } = await partsNamedByAnotherChart(context, withOld);
-  const withOldSettled = withOld.map((e) => {
-    const again = recovered.get(e);
-    const base = foreign.has(e) ? { ...e, parts: [] as PowerPoint.Shape[] } : e;
-    const listedParts = again && !foreign.has(e) ? again.parts : ([] as (PowerPoint.Shape | undefined)[]);
-    // The tag is read from a deck the user may not have written: keep only the
-    // listed shapes that show they carry an engine-style name. See `part-evidence.ts`.
-    // A legacy chart's Ctrl+D copy names the original's shapes: when the listed parts say so, the whole list is another chart's.
-    const notMine = listIsNotThisAnchors(e, base.parts, listedParts, {
-      foreign: foreign.has(e),
-      owned: owned.get(e),
-      leave: leave.get(e),
-    });
-    const leaveE = notMine ? new Set(e.it.target.partIds) : leave.get(e);
-    const own = ownParts(base.parts, listedParts, e.it.target.partIds ?? [], { leave: leaveE, owned: owned.get(e) });
-    // What the ask named, before any short listing or verdict cut it: the ids an update that kept shapes is judged by.
-    const asked = {
-      listedIds: items[e.k].target.partIds ?? [],
-      another: (notMine ? leaveE : another.get(e)) ?? new Set<string>(),
-    };
-    return again
-      ? {
-          ...base,
-          ...asked,
-          parts: own.parts,
-          old: again.shape,
-          reacquired: true,
-          listedParts: own.listed,
-          partIds: own.ids,
-        }
-      : { ...base, ...asked, parts: own.parts, reacquired: false, listedParts: own.listed, partIds: own.ids };
-  });
+  const withOldSettled = await settleListedParts(withOld, recovered, { foreign, leave, owned, another }, items);
 
   // A GROUP REFUSED IN THIS BATCH CANNOT BE RE-ASKED IN THIS BATCH. It is
   // recovered by the NEXT one, and the reset at the top of this function is
@@ -1992,6 +2049,7 @@ export async function updateChartsInSlides(
   /** The charts (by place in what was asked) the host could not be asked about: see `UpdatedTargets.unconfirmed`. */
   const [unproven, noConfig] = [new Set<number>(), new Set<number>()];
   const lateWatch = new Map<number, { slideId: string; ids: string[] }>();
+  let chores: BindingChores = { bind: [], release: [] };
   const updated = await ppRun(async (context) => {
     for (const s of [unproven, noConfig, lateWatch]) s.clear();
     const alive = await resolveChartsToUpdate(context, items, unproven, noConfig);
@@ -2134,7 +2192,7 @@ export async function updateChartsInSlides(
       // been removed yet and the loop below does the whole job as it always
       // has. See `tryInPlaceUpdate` for every reason it says no.
       const seen: SeenOnTheSlide = {};
-      const landed = await tryInPlaceUpdate(context, entry, opts, seen);
+      const landed = entry.partsApart ? false : await tryInPlaceUpdate(context, entry, opts, seen);
       // THE CHART MAY BE HALF WRITTEN: an in-place write that started and did not finish is read back before anything else is done to
       // it, and finished or restored where the host answers. Whole at the new scene, it is a success and needs no redraw.
       const half = !landed && seen.writing ? await settleStoppedWrite(seen.writing, entry) : undefined;
@@ -2163,7 +2221,7 @@ export async function updateChartsInSlides(
 
     await zOrder.finish(context, placed, tagged);
 
-    return updatedTargetsFor(alive, tagged, {
+    const result = updatedTargetsFor(alive, tagged, {
       placed,
       wrecked,
       landedInPlace,
@@ -2178,7 +2236,14 @@ export async function updateChartsInSlides(
       unverified,
       pictureLeft,
     });
+    // Done after the run, in a context of its own (`tidyBindings`): best effort, and nothing it does can change what the update returns.
+    chores = {
+      bind: alive.filter((e, i) => landedInPlace.has(i) && !e.it.target.nonce).map((e) => anchorOf(e.it.target)),
+      release: alive.filter((_, i) => placed.has(i)).map((e) => anchorOf(e.it.target)),
+    };
+    return result;
   });
+  await tidyBindings(chores);
   // OUTSIDE THE RUN, so the count is settled: one taken inside would be the
   // context's own stale view of a slide it has just been adding to.
   if (watching && churn.size) {
@@ -2204,6 +2269,9 @@ export async function updateChartsInSlides(
   const answer = (ts: EditTarget[]) => withPerItemAnswer(recordNamed(ts), touchedAs, items.length, unproven, noConfig);
   return answer(await finishedTargets(updated, untagged, { untargeted, unconfirmed }, lateWatch));
 }
+
+/** What a chart's binding is looked up by. */
+const anchorOf = (t: EditTarget): AnchorRef => ({ slideId: t.slideId, shapeId: t.shapeId, nonce: t.nonce });
 
 /** The orphan instrument's before-reading: each item's slide's shape count, only while tracing. */
 async function countsWhenTracing(watching: boolean, items: { target: EditTarget }[]): Promise<Map<string, number>> {

@@ -31,6 +31,7 @@ import { applyAltText } from "./shape-draw";
 import { bareSync, boundedSync, isTimeout } from "./host-deadline";
 import { ungroupedFallback } from "./ungrouped-fallback";
 import { newDrawNonce, tagPartsWithTheirOwner } from "./owner-tags";
+import { drawBindingId } from "./anchor-binding";
 import { bindingShape, bindTagTarget, mintBindingId } from "./tag-binding";
 import { groupLate, type LateChart, type LateGrouped, type WriteGroupTags } from "./group-late";
 
@@ -718,8 +719,12 @@ async function groupChartShapes(
  * run hands back can name it. A chart with a parts list (ungrouped) has its parts tagged with the same nonce afterwards
  * (`tagPartsWithTheirOwner`), only once this sync landed.
  */
-function addDrawNonce(target: PowerPoint.Shape, i: number, pending: Map<number, string>): void {
-  const nonce = newDrawNonce();
+function addDrawNonce(
+  target: PowerPoint.Shape,
+  i: number,
+  pending: Map<number, string>,
+  nonce: string | undefined,
+): void {
   if (!nonce) return;
   target.tags.add(CHART_DRAW_TAG, nonce);
   pending.set(i, nonce);
@@ -758,14 +763,19 @@ export async function writeChartTags(
         // handle the settle can use later that is neither an id nor a
         // collection read — see `bindTagTarget`. It is best-effort: if it
         // fails the tag write below is unaffected.
-        bindingIds[i] = mintBindingId();
+        // The nonce first, so the binding's id can say which chart it is (`anchor-binding.ts`): the chart finds it again from its own
+        // slide and nonce after a reopen, and a redraw deletes it with the anchor it replaces. No sync is added.
+        const nonce = newDrawNonce();
+        const slide = slideKeyFor(it.opts, it.getSlide);
+        const derived = slide === VISIBLE_SLIDE_KEY ? undefined : drawBindingId(slide, nonce);
+        bindingIds[i] = derived ?? mintBindingId();
         if (!bindTagTarget(context, target!, bindingIds[i]!)) bindingIds[i] = undefined;
         target!.tags.add(CHART_TAG, it.opts.tagData!);
         configQueued = true;
         // The rest of an ungrouped chart travels with the tagged shape, so an
         // in-place update can delete all of it — see CHART_PARTS_TAG.
         if (partsJson[i]) target!.tags.add(CHART_PARTS_TAG, partsJson[i]!);
-        addDrawNonce(target!, i, pending);
+        addDrawNonce(target!, i, pending, nonce);
         // What this chart was drawn from, so its next update can tell a scene
         // it can diff from one it only thinks it can. See CHART_SCENE_TAG.
         if (it.opts.sceneTag) target!.tags.add(CHART_SCENE_TAG, it.opts.sceneTag);
