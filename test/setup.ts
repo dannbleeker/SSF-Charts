@@ -1,4 +1,5 @@
-import { beforeEach } from "vitest";
+import { afterAll, beforeEach } from "vitest";
+import { cancelPendingTimers, trackTimers } from "./helpers/pending-timers";
 import { settleTiming } from "../src/render/draw-first";
 import {
   _setReReadRetryDelayForTest,
@@ -7,6 +8,12 @@ import {
   _setViewSettleForTest,
   _resetViewSettleForTest,
 } from "../src/render/powerpoint";
+
+// Only where there is a page to take away: a preview redraw armed by the last test ran after jsdom was gone and failed a green run.
+if (typeof document !== "undefined") {
+  trackTimers();
+  afterAll(() => void cancelPendingTimers());
+}
 
 /**
  * A fake host has no lag to settle, so no suite should pay for one.
