@@ -3337,7 +3337,7 @@ No round was ever clean. What each fix does is in the CHANGELOG and `WHAT-WE-KNO
 
 **Round 54** (2026-12-23) measured shape bindings on the real host (`docs/evidence/bindings-2026-12-23.md`, owner's decision: build it, as an extra proof beside the
 nonce and owner tags) and closed "Left open" 2 to 4 as far as they go. A binding's id now says its slide and its nonce (a chart this build draws, taken in the draw's
-batch) or its shape id (a legacy chart, bound at its first in-place Update, in a run of its own after the update); the Update asks it only when a legacy chart's list sits one
+batch) or its shape id (a legacy chart, bound at its first in-place Update, at the end of that update's run, so no context is added); the Update asks it only when a legacy chart's list sits one
 shift from its anchor, in one short sync that costs no note when the host refuses, throws or is silent. When it says "this anchor is the one I was made for", the chart is redrawn
 (never written in place) and the parts the scene vouches for one for one (name, size, the one shift) are deleted, the rest stay and are said. A redraw deletes the replaced
 anchor's binding and a bounded sweep removes dead ones of ours; an id that is not ours is never touched. The honest part: for a chart with owner tags the binding adds nothing,

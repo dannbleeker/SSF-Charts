@@ -203,11 +203,7 @@ async function sweepDead(
  * the bindings of the anchors it replaced, and look for dead ones of ours when there are many. ONE sync carries the adds and the listing;
  * a second only when there is something of ours to delete. A host that refuses or never answers costs the budget of one sync and no note.
  */
-export async function tidyBindings(chores: BindingChores): Promise<void> {
-  if (chores.bind.length || chores.release.length) await inOwnContext((context) => tidyIn(context, chores));
-}
-
-async function tidyIn(context: PowerPoint.RequestContext, chores: BindingChores): Promise<void> {
+export async function tidyBindings(context: PowerPoint.RequestContext, chores: BindingChores): Promise<void> {
   const bindings = supports("1.8") ? bindingsOf(context) : undefined;
   if (!bindings?.add || !bindings.getItem) return;
   const bind = chores.bind

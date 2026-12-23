@@ -369,8 +369,8 @@ we did not write can carry any tag. The guards, in the order they act
   was handed out again after a reopen the binding did not resolve to the stranger, it still threw (1 of 1). Not tried: a copy into another deck, undo,
   co-authoring, PowerPoint for the desktop, a reopen that renumbers slides. So a binding names the shape itself, and the id the add-in mints says which chart and
   which slide: `powerchart-a.<slide>.n<draw nonce>` for a chart this build draws (taken in the draw's own batch, no sync added) and `powerchart-a.<slide>.s<shape id>` for a
-  chart with no nonce, bound at its first proven touch (an in-place Update that landed, in a run of its own after the update, one short sync, no note if the host
-  refuses or is silent). A binding proves an anchor only when it resolves AND the shape it names has the anchor's own id; absent, refused, silent and "names another
+  chart with no nonce, bound at its first proven touch (an in-place Update that landed, at the end of that update's own run, so no context is added; one short sync, no note if the host
+  refuses or is silent; the question "does the binding name this anchor" is asked only of a legacy chart that looks dragged, in a context of its own that is given up on after 5 s). A binding proves an anchor only when it resolves AND the shape it names has the anchor's own id; absent, refused, silent and "names another
   shape" prove nothing, and none of them is read as proof that the anchor is a copy. **What it adds:** for a legacy chart (no nonce, no owner tags) whose anchor alone
   was dragged away from its parts, geometry cannot tell it from a Ctrl+D copy (`list-fit.ts`); the binding can (a copy has its own shape id, a twin its own slide id).
   With it, the Update's redraw deletes the parts the scene vouches for one for one (name, size and the one shift: `provenByPlace`) and leaves the rest, and the

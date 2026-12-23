@@ -42,7 +42,7 @@ import { chartShapesOf, keepResizedSize, tryInPlaceUpdate } from "./in-place";
 import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
 import { judgeList } from "./list-fit";
-import { tidyBindings, type AnchorRef, type BindingChores } from "./anchor-binding";
+import { tidyBindings, type AnchorRef } from "./anchor-binding";
 import { ownAnchors } from "./anchor-proof";
 import { assertDrawable } from "./scene-limit";
 import {
@@ -2049,7 +2049,6 @@ export async function updateChartsInSlides(
   /** The charts (by place in what was asked) the host could not be asked about: see `UpdatedTargets.unconfirmed`. */
   const [unproven, noConfig] = [new Set<number>(), new Set<number>()];
   const lateWatch = new Map<number, { slideId: string; ids: string[] }>();
-  let chores: BindingChores = { bind: [], release: [] };
   const updated = await ppRun(async (context) => {
     for (const s of [unproven, noConfig, lateWatch]) s.clear();
     const alive = await resolveChartsToUpdate(context, items, unproven, noConfig);
@@ -2236,14 +2235,10 @@ export async function updateChartsInSlides(
       unverified,
       pictureLeft,
     });
-    // Done after the run, in a context of its own (`tidyBindings`): best effort, and nothing it does can change what the update returns.
-    chores = {
-      bind: alive.filter((e, i) => landedInPlace.has(i) && !e.it.target.nonce).map((e) => anchorOf(e.it.target)),
-      release: alive.filter((_, i) => placed.has(i)).map((e) => anchorOf(e.it.target)),
-    };
+    // LAST, in the run's own context (no context is added to an update), and best effort: nothing it does can change what the update returns.
+    await tidyBindings(context, bindingChores(alive, landedInPlace, placed));
     return result;
   });
-  await tidyBindings(chores);
   // OUTSIDE THE RUN, so the count is settled: one taken inside would be the
   // context's own stale view of a slide it has just been adding to.
   if (watching && churn.size) {
@@ -2272,6 +2267,14 @@ export async function updateChartsInSlides(
 
 /** What a chart's binding is looked up by. */
 const anchorOf = (t: EditTarget): AnchorRef => ({ slideId: t.slideId, shapeId: t.shapeId, nonce: t.nonce });
+
+/** Bind a legacy chart that was updated in place (its anchor stays); release the binding of an anchor a redraw replaced. */
+function bindingChores(alive: { it: { target: EditTarget } }[], inPlace: Set<number>, redrawn: Map<number, number>) {
+  return {
+    bind: alive.filter((e, i) => inPlace.has(i) && !e.it.target.nonce).map((e) => anchorOf(e.it.target)),
+    release: alive.filter((_, i) => redrawn.has(i)).map((e) => anchorOf(e.it.target)),
+  };
+}
 
 /** The orphan instrument's before-reading: each item's slide's shape count, only while tracing. */
 async function countsWhenTracing(watching: boolean, items: { target: EditTarget }[]): Promise<Map<string, number>> {
