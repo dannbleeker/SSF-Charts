@@ -184,7 +184,8 @@ function movedOut(
  * the labels that cannot be that size inside go outside first (`movedOut`), and
  * the rest are drawn no smaller than it. A pie whose labels are at `readable` or
  * more is planned exactly as it was. `held` are slices that stay inside whatever
- * the above says (outside was tried and had no room for them).
+ * the above says (outside was tried and had no room for them), and with `spare` the
+ * others are not taken outside because of them: they share the one size, which may then be under `readable`.
  */
 export function planInside(
   slices: (InsideSlice | null)[],
@@ -193,6 +194,7 @@ export function planInside(
   floor: number,
   readable: number = floor,
   held: ReadonlySet<number> = new Set(),
+  spare = false,
 ): InsidePlan {
   const whole = (s: InsideSlice, f: number) => place(s, s.label(null), f, rr);
   const stays = slices.map((s) => !!s && (whole(s, floor) !== null || !s.outsideHolds));
@@ -207,7 +209,7 @@ export function planInside(
     floor,
     stays.map((k, i) => k && !out[i]),
   );
-  if (plan.fs >= readable) return plan;
+  if (plan.fs >= readable || spare) return plan;
   // Labels that stay only because they have no room outside hold the one size under `readable`: every label drawn
   // under it that has the room goes out too.
   return settle(

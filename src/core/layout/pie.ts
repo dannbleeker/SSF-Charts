@@ -311,7 +311,7 @@ function insidePlanner(
   on: boolean,
   width: number,
   readableFs: number,
-): (readable: number, held: ReadonlySet<number>) => InsidePlan {
+): (readable: number, held: ReadonlySet<number>, spare?: boolean) => InsidePlan {
   const start = insideLabelFs(m, sliceText, f.r, style.fontSize, on);
   if (!on || m.doughnut || m.radius) return () => ({ fs: start, at: m.slices.map(() => null) });
   let a0 = startAngle(m);
@@ -334,7 +334,8 @@ function insidePlanner(
       outsideReadable: f.outerLabelsFit && textWidth(full, Math.min(f.outerFs, readableFs)) <= room - 4,
     };
   });
-  return (readable, held) => planInside(slices, f.r, start, MIN_LABEL_FS, Math.max(readable, MIN_LABEL_FS), held);
+  return (readable, held, spare) =>
+    planInside(slices, f.r, start, MIN_LABEL_FS, Math.max(readable, MIN_LABEL_FS), held, spare);
 }
 
 /**
@@ -906,7 +907,7 @@ const labelSizes = (nodes: SceneNode[], width: number) =>
  */
 function drawNoWorse(
   m: PieModel,
-  plan: (readable: number, held: ReadonlySet<number>) => InsidePlan,
+  plan: (readable: number, held: ReadonlySet<number>, spare?: boolean) => InsidePlan,
   draw: (p: InsidePlan) => SceneNode[],
   readable: number,
   width: number,
@@ -918,7 +919,8 @@ function drawNoWorse(
   const before = labelSizes(wasScene, width);
   const held = new Set<number>();
   const nameOf = (i: number) => (m.slices[i].c === "other" ? "label-other" : `label-${m.slices[i].c}`);
-  for (let pass = 0; pass < 2; pass++) {
+  let spare = false;
+  for (let pass = 0; pass < 3; pass++) {
     const scene = draw(now);
     const after = labelSizes(scene, width);
     const lost = ([k, b]: [string, Shown]) => {
@@ -930,8 +932,10 @@ function drawNoWorse(
     const moved = was.at.map((_, i) => i).filter((i) => was.at[i] && !now.at[i]);
     const own = moved.filter((i) => worse.has(nameOf(i)));
     // A label that was outside before and got smaller, or one that is not a moved one: the crowd is the trouble.
-    (own.length === worse.size ? own : moved).forEach((i) => held.add(i));
-    now = plan(readable, held);
+    // The second time round the labels held inside no longer take the others out with them (`spare`).
+    if (pass === 0) (own.length === worse.size ? own : moved).forEach((i) => held.add(i));
+    else spare = true;
+    now = plan(readable, held, spare);
     if (samePlan(was, now)) break;
   }
   return wasScene;
