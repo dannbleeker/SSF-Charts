@@ -617,16 +617,21 @@ details.acc > summary .acc-sub:not(:empty)::before {
 }
 
 /* ── fields & inputs ────────────────────────────────── */
+/* A FIELD WRAPS RATHER THAN SQUEEZE ITS CONTROL. At 175 CSS px (a 350 px pane at 200% zoom) the label took 65 px and the
+   Excel page's Chart type select was left 79 px: "stacked", "clustered" and "waterfall" were cut. The control now asks for
+   8rem and may not be narrower (or wider than the row), so when label and control do not fit together the control drops
+   to a line of its own at the full width. At normal widths the one growing item takes the same free space as before. */
 .field {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   margin-bottom: 9px;
 }
 .field input,
 .field select {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 8rem;
+  min-width: min(8rem, 100%);
   font: inherit;
   padding: 5px 7px;
   border: 1px solid var(--line);
