@@ -986,6 +986,10 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
   four tries are what is known to work). NOT verified on the real host: that grouping in the new context is accepted (`addGroup` of handles from a
   slide listed in that context). The fake host models the cold listing (`faults.listsEmptyInTheContextThatChangedTheSlide`).
 
+## An in-place write beats a redraw even when most shapes change (round 53, 2026-12-23)
+
+**Measured on PowerPoint for the web, 2026-12-23: one edit of the default stacked chart (40 shapes), drawn once and edited four times in a row (`lim.txt`; evidence in `docs/evidence/live-2026-12-23.md`).** In place, with the share limit lifted: 34 of 40 shapes changed, written in 7 syncs of at most six, 37.5 to 40 s each, 4 of 4 ended "Done." The redraw of the same edit measured 87 to 133 s and failed or swapped the slide 2 of 4 times. The reason the limit gave, that a redraw is the better-tested way to a clean chart, is overturned. The share limit (a constant of 0.8, and its function) is removed: any node-compatible change is written in place. What keeps the host up is `IN_PLACE_WRITES_PER_SYNC` (6), which stays. Not measured: a chart with more than 40 shapes, and 40 of 40 changed.
+
 ## The run's closing sync can be refused after all its work landed (round 53, 2026-12-23)
 
 Seen on PowerPoint for the web in an Explode (ex10, ex2), a picture Update (two of two) and a Same scale (ss2): every shape and tag was on the slide, and

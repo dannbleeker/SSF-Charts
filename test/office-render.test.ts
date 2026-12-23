@@ -92,7 +92,7 @@ import { describeOffenders, sourceDeclaring, sourceFiles, sweep } from "./helper
 import { syncsSoFar, resetSyncCount, slideCount } from "../src/render/powerpoint";
 import { onTrace, setTracing, traceAbout, traceLog } from "../src/core/trace";
 import { planReconcile } from "../src/core/reconcile";
-import { planSceneUpdate, worthUpdating } from "../src/core/scene-diff";
+import { planSceneUpdate } from "../src/core/scene-diff";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import { estimateOfficeShapes } from "../src/core/scene";
 import { sampleConfig, CHART_KINDS } from "../src/core/samples";
@@ -7414,9 +7414,41 @@ describe("an in-place update writes in chunks", () => {
     return trips.syncs - before;
   };
 
+  it("takes the fast path for a near-total rewrite", async () => {
+    // THE SHARE LIMIT IS GONE. A rewrite of more than 80% of the nodes used to
+    // be declined ("too much of the chart changed") and redrawn. Live on
+    // 2026-12-23, 34 of 40 shapes written in place took 37-40 s and finished 4
+    // of 4; the redraw took 87-133 s and failed or swapped the slide 2 of 4.
+    const next: ChartConfig = {
+      ...base,
+      data: {
+        categories: CATS.map((c) => c + "x"),
+        series: [{ name: "S2", values: [15, 25, 35, 45, 55, 65, 75, 85] }],
+      },
+      title: "Rewritten",
+      scale: { max: 105 },
+    };
+    const b = buildChart(base);
+    const plan = planSceneUpdate(b, buildChart(next));
+    expect(plan, "the edit is no longer node-compatible").not.toBeNull();
+    expect(plan!.changed.length / b.nodes.length, "the premise: nearly every node changes").toBeGreaterThan(0.8);
+
+    const slide = makeSlide("s1");
+    installHost([slide], [], slide, () => true);
+    await insertSceneIntoSlide(buildChart(base), { tagData: JSON.stringify(base), left: 60, top: 90 });
+    const target = (await listChartsInDeck()).charts[0].target;
+    const drawn = slide.created.length;
+    await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+    expect(slide.created.length, "the chart was redrawn: new shapes were created").toBe(drawn);
+    expect(
+      slide.created.some((s) => s.deleted),
+      "the chart was redrawn: shapes were deleted",
+    ).toBe(false);
+  });
+
   it("splits a write too big for one batch, and does not split a small one", async () => {
     // WHAT THE HOST REFUSES IS SIZE, NOT SHARE. Round 150 raised
-    // UPDATE_SHARE_LIMIT to 0.8 so eight charts would write eighteen shapes
+    // the share limit to 0.8 so eight charts would write eighteen shapes
     // apiece, and PowerPoint crashed on all seven attempts at 255-284s. At 0.6
     // the same scenario writes nine apiece, completes 13/13, and runs 31s
     // faster. The limit is a proxy for a cost the host measures in shapes per
@@ -7430,8 +7462,10 @@ describe("an in-place update writes in chunks", () => {
     const big = planSceneUpdate(b, buildChart(withValues([11, 21, 31, 41, 50, 60, 70, 80])));
     expect(small?.changed.length, "the small edit is no longer one node").toBe(1);
     expect(big?.changed.length, "the big edit no longer spans more than one chunk").toBe(8);
-    // Both must still be TAKEN, or the comparison is between two redraws.
-    expect(worthUpdating(small!, b.nodes.length) && worthUpdating(big!, b.nodes.length)).toBe(true);
+    // Both must still be planned, or the comparison is between two redraws.
+    // (CHANGED: this asked `worthUpdating`, which is gone with the share limit;
+    // a plan is now the whole of the decision.)
+    expect(small && big, "one of the two edits is no longer node-compatible").toBeTruthy();
 
     const oneChunk = await syncsToUpdate({ ...base, title: "Renamed" });
     const twoChunks = await syncsToUpdate(withValues([11, 21, 31, 41, 50, 60, 70, 80]));

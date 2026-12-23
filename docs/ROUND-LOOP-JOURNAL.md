@@ -3944,7 +3944,7 @@ Rounds now carry `driverRun { attempts, recovered }`.
 4. **`saved` was a fabricated number.** `nodes * 2 - changed` asserted a cost
    model nobody measured — and the host's own statement list refutes it, since
    writing ONE node emits about twenty statements. Taken literally it says the
-   in-place path always wins, which contradicts `UPDATE_SHARE_LIMIT` sitting
+   in-place path always wins, which contradicts the share limit (UPDATE_SHARE_LIMIT then) sitting
    beside it, itself documented as untuned. Dropped. `changed` of `of` is the
    measurement.
 
@@ -4082,7 +4082,7 @@ that move in the right direction each time.
 
 ### The constant that mattered was never the one being tuned
 
-`UPDATE_SHARE_LIMIT` spent this entire investigation being raised, crashed,
+The share limit (UPDATE_SHARE_LIMIT then, since removed) spent this entire investigation being raised, crashed,
 reverted, raised again — and it was a proxy the whole time. The thing holding
 the host up was `IN_PLACE_WRITES_PER_SYNC`, which did not exist until round 152.
 What survives in the share limit is a risk cap, not a cost model.

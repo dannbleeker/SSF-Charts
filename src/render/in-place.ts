@@ -4,13 +4,7 @@
 import type { Scene } from "../core/scene";
 import { clampDim } from "../core/chart";
 import type { ChartConfig } from "../core/types";
-import {
-  checkShapesAgainstScene,
-  liveScaleOfScene,
-  planSceneUpdate,
-  sceneFingerprint,
-  worthUpdating,
-} from "../core/scene-diff";
+import { checkShapesAgainstScene, liveScaleOfScene, planSceneUpdate, sceneFingerprint } from "../core/scene-diff";
 import { trace } from "../core/trace";
 import { isConfirmedMember, isLive, loadedValue, tagValue } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
@@ -57,7 +51,7 @@ import { canRotate } from "./host-support";
  * How many shapes an in-place update writes before it syncs.
  *
  * SIX, because nine is the largest write this host has been MEASURED to take.
- * Round 151 at `UPDATE_SHARE_LIMIT` 0.6 wrote nine shapes per chart, completed
+ * Round 151 at a share limit of 0.6 (since removed) wrote nine shapes per chart, completed
  * 13/13 and ran 31 seconds faster than its control; round 150 at 0.8 wrote
  * eighteen and crashed PowerPoint six times over.
  *
@@ -257,8 +251,8 @@ export async function tryInPlaceUpdate(
   //
   // The comment on the trace below is right that a computed "saving" must not be
   // printed as data. Elapsed time is not a computed saving — it is the
-  // measurement that comment is asking for, and it is what `UPDATE_SHARE_LIMIT`
-  // needs to stop being, in its own words, untuned.
+  // measurement that comment is asking for, and it is what the share limit (since removed)
+  // needed to stop being, in its own words, untuned.
   const startedAt = Date.now();
   // Say WHY, every time it declines.
   //
@@ -397,11 +391,15 @@ export async function tryInPlaceUpdate(
   seen.scale = liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined;
   const plan = planSceneUpdate(prev, it.scene, canRotate());
   if (!plan) return no("the two scenes are not node-compatible");
-  if (!worthUpdating(plan, it.scene.nodes.length))
-    return no("too much of the chart changed to be worth writing shape by shape", {
-      changed: plan.changed.length,
-      of: it.scene.nodes.length,
-    });
+  // NO SHARE LIMIT. Any node-compatible change is written in place, however
+  // many nodes it touches. This used to decline above 80% changed ("a redraw is
+  // the better-tested way"); measured on the real host on 2026-12-23 that is
+  // backwards: 34 of 40 shapes, written in seven syncs of at most six, took 37
+  // to 40 s and finished "Done." 4 of 4, while the redraw of the same edit took
+  // 87 to 133 s and failed or swapped the slide 2 of 4 times. What kept the host
+  // up was always the size of one sync (`IN_PLACE_WRITES_PER_SYNC`), not the
+  // share. Evidence: docs/evidence/live-2026-12-23.md (lim).
+  if (!it.scene.nodes.length) return no("the chart has no parts to write");
   // Only shapes the host CONFIRMED. `isLive` is the same test the delete path
   // uses before touching anything, and for the same reason: writing to a shape
   // the host would not answer for is how an update comes to edit something that
@@ -445,7 +443,7 @@ export async function tryInPlaceUpdate(
   try {
     // IN CHUNKS, because what this host refuses is size, not share.
     //
-    // `UPDATE_SHARE_LIMIT` is a proxy: it caps how much of a chart may change,
+    // The share limit (removed 2026-12-23) was a proxy: it capped how much of a chart may change,
     // to keep the write small. Round 150 showed what happens when the proxy is
     // loosened without the thing it stands for changing — eight charts writing
     // eighteen shapes apiece crashed PowerPoint on all seven attempts, at
@@ -540,7 +538,7 @@ export async function tryInPlaceUpdate(
   // properties, paragraphFormat, name, tags — so "1 call" was never true, and
   // nothing ever measured the first half either. Taken at face value the
   // formula says an in-place update is cheaper whenever `changed < 2 * total`,
-  // which is ALWAYS, and that contradicts `UPDATE_SHARE_LIMIT` sitting beside
+  // which is ALWAYS, and that contradicted the share limit that sat beside
   // it — itself documented as untuned. Two unmeasured numbers disagreeing.
   //
   // A benefit nobody measured should not be printed as data. `changed` of `of`

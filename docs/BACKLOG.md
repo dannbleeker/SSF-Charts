@@ -6067,7 +6067,7 @@ bound, and the obvious change is not obviously right:
   4-second wait for an unmeasured export is not known to be a saving.
 - 4000ms is `SELECTION_TIMEOUT_MS`, shared with the selection path. Lowering it
   here means either a separate constant or a change to a budget something else
-  depends on — see the 0.5→0.8 `UPDATE_SHARE_LIMIT` episode for what happens
+  depends on — see the 0.5→0.8 share-limit episode (the limit is removed since 2026-12-23) for what happens
   when a shared budget is raised on a good measurement of the wrong thing.
 - the cost is ~4s in a ~490s round, under one percent. It is worth knowing and
   it is not worth a blind change.
