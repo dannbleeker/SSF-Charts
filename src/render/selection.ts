@@ -585,7 +585,12 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
             now.load("items/id");
             await context.sync();
             const ids = now.items.map((s) => s.id);
-            if (ids.length !== 1 || ids[0] !== parkedOn) return;
+            // Untouched means: still on the slide we parked on, plus at most the slides they had selected before. The web host
+            // left slides 1 AND 2 selected after an Explode (2026-12-23): a view that held the parked slide beside the ones
+            // being restored was read as "the user moved", so nothing was put back and they stayed on slide 1.
+            const untouched =
+              ids.includes(parkedOn ?? "") && ids.every((id) => id === parkedOn || restore.includes(id));
+            if (!untouched) return;
             presentation.setSelectedSlides(restore);
             await syncViewMove(context);
           },

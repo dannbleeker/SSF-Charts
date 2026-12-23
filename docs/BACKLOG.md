@@ -3316,7 +3316,7 @@ No round was ever clean. What each fix does is in the CHANGELOG and `WHAT-WE-KNO
 **Left open:**
 
 1. **Explode stalls on PowerPoint for the web in an automated browser** (2026-12-22, every try, on the published build too), and the pause
-   after a view move did not cure it. Nobody has tried it by hand. If it works by hand, consider taking `view-settle.ts` out again: it costs up
+   after a view move did not cure it. **Round 53 (2026-12-23): the batch size explains the stall** (40 shapes in one sync; tens land, see "A redraw sends ten shapes a sync" in `WHAT-WE-KNOW.md`), so this is no longer an open stall, only the question of whether the pause is still worth a second. Explode's last read still failed with a 5010 after the redraw landed; the pane now says what the slide holds instead of the host's error, and WHICH read it was is not known. Nobody has tried it by hand. If it works by hand, consider taking `view-settle.ts` out again: it costs up
    to two seconds a redraw. See "A call straight after a view or selection move" in `WHAT-WE-KNOW.md`.
 2. **Edit and Explode on several selected charts** act on the first chart whose settings PowerPoint answered for, which can be a later
    one than the first selected. Refusing instead is a product decision.

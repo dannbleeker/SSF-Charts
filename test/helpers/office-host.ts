@@ -840,6 +840,12 @@ export const faults = {
    */
   slideSelectNeverAnswers: false,
   /**
+   * The FIRST `setSelectedSlides` after an install ADDS to the selection instead of replacing it, once: a view move that leaves the slide
+   * the user was on selected beside the one it moved to (real PowerPoint for the web, 2026-12-23: slides 1 AND 2 selected after an
+   * Explode). Later calls replace it as they always did.
+   */
+  firstSlideSelectKeepsTheOldSelection: false,
+  /**
    * A call issued within N ms after a selection change never answers.
    *
    * MEASURED on PowerPoint for the web, 2026-12-22 (docs/WHAT-WE-KNOW.md, "a call straight after a view move never answers"):
@@ -3222,6 +3228,9 @@ export function installHost(
   // getCount() in the SAME batch, exactly as PowerPoint web behaves. A getCount
   // result resolves at the next sync to the count from before that sync's adds.
   let selectedSlide = selectedSlideArg;
+  /** Slides still selected beside `selectedSlide` (`faults.firstSlideSelectKeepsTheOldSelection`). */
+  let alsoSelected: (typeof selectedSlideArg)[] = [];
+  let selectKeptOnce = false;
   let committedCount = slides.length;
   /** Slides deleted but still listed, and how many count reads each has left — see `faults.deletedSlidesLinger`. */
   const lingering = new Map<string, number>();
@@ -3824,7 +3833,7 @@ export function installHost(
         ...(faults.selectedSlidesLoadable
           ? {
               get items() {
-                return [selectedSlide];
+                return [...alsoSelected, selectedSlide];
               },
               load() {},
             }
@@ -3864,7 +3873,14 @@ export function installHost(
           return;
         }
         const found = slides.find((sl) => ids.includes(sl.id));
-        if (found) selectedSlide = found;
+        if (found) {
+          alsoSelected = [];
+          if (faults.firstSlideSelectKeepsTheOldSelection && !selectKeptOnce && found !== selectedSlide) {
+            alsoSelected = [selectedSlide];
+          }
+          selectKeptOnce = true;
+          selectedSlide = found;
+        }
       },
       /**
        * The whole-deck insert — and the path a real run actually takes.
@@ -4257,6 +4273,7 @@ export function installHost(
   faults.selectionIgnoresIds = false;
   faults.selectionWedgesHost = false;
   faults.slideSelectNeverAnswers = false;
+  faults.firstSlideSelectKeepsTheOldSelection = false;
   faults.hangWithinMsOfSelectionChange = null;
   faults.moveRaisesSelectionEvent = false;
   faults.selectedSlidesLoadable = false;

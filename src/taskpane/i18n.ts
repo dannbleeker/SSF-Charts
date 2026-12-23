@@ -308,6 +308,8 @@ export const EN = {
   "Building a slide for it…": "Building a slide for it…",
   "Rebuilding that slide…": "Rebuilding that slide…",
   "That chart is already native shapes.": "That chart is already native shapes.",
+  "PowerPoint stopped answering before Explode finished. The slide now holds {held} shapes; the rebuilt chart is {drew} of them if it all landed. Look at the slide: if the chart is there, click it and press Edit it to carry on. The original picture may still be under it.":
+    "PowerPoint stopped answering before Explode finished. The slide now holds {held} shapes; the rebuilt chart is {drew} of them if it all landed. Look at the slide: if the chart is there, click it and press Edit it to carry on. The original picture may still be under it.",
   "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.":
     "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.",
   "Nothing to explode — the chart has no values to draw.": "Nothing to explode — the chart has no values to draw.",

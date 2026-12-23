@@ -1,4 +1,5 @@
 import { estimateOfficeShapes } from "../core/scene";
+import { trace } from "../core/trace";
 import type { ChartConfig } from "../core/types";
 import {
   anchorIsPicture,
@@ -6,6 +7,7 @@ import {
   loadChartFromSelection,
   marksThisHostWillDrop,
   readChartShapes,
+  slideOccupancy,
   updateChartInSlide,
   wantsAutoPicture,
   withSlideDeselected,
@@ -83,6 +85,31 @@ async function refusedAsNative(target: EditTarget): Promise<boolean> {
       "err",
     );
   return native || unknown;
+}
+
+/**
+ * An Explode that threw with nothing known about what it left: read the slide in a context of its own and SAY what it holds, in place of the
+ * host's error. The technical text goes to the trace. Best effort: a slide that cannot be read says nothing and the error stands. Returns
+ * whether a note was written. It never claims the chart was exploded or removed, only the count the slide gave and the count the chart drew.
+ */
+async function saySlideAfterAThrow(slideId: string, drew: number, err: unknown): Promise<boolean> {
+  trace("pane", "explode stopped after the redraw started", {
+    error: err instanceof Error ? err.message : String(err),
+    drew,
+  });
+  let held: number | undefined;
+  try {
+    held = (await slideOccupancy([slideId])).get(slideId);
+  } catch {
+    held = undefined;
+  }
+  if (held === undefined) return false;
+  note(
+    "PowerPoint stopped answering before Explode finished. The slide now holds {held} shapes; the rebuilt chart is {drew} of them if it all landed. Look at the slide: if the chart is there, click it and press Edit it to carry on. The original picture may still be under it.",
+    "err",
+    { held, drew },
+  );
+  return true;
 }
 
 /** Say so and return true when this host would leave marks of the rebuilt chart out (the second door, in `runExplode`). */
@@ -179,6 +206,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // Same live-canvas wall as an ordinary update: exploding a picture draws
   // every shape onto the slide in view. Look away while it happens.
   const answer: UpdateAnswer = {};
+  let saidWhatIsThere = false;
   const next = await withSlideDeselected([found.target.slideId], () =>
     updateChartInSlide(scene, found.target, { tagData: JSON.stringify(cfg) }, answer),
   ).catch(async (err: unknown) => {
@@ -196,9 +224,17 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
       // A picture is one shape: no other shapes of the old chart stay (see `exploded`).
       sayChartRemoved(err, { ...w, leftBehind: undefined, leftBehindUnknown: undefined });
       dropTarget(found.target);
+      throw err;
+    }
+    // A throw that carries no wreckage: the redraw may have landed and a read after it failed (2026-12-23, PowerPoint for the web:
+    // all 40 shapes on the slide, and the note said "Failed: InvalidParam passed to GetItem(id)"). Say what the slide holds.
+    if (await saySlideAfterAThrow(found.target.slideId, shapes, err)) {
+      saidWhatIsThere = true;
+      return null;
     }
     throw err;
   });
+  if (saidWhatIsThere) return;
   if (!next) {
     sayNoChart(found.target, answer);
     return;
