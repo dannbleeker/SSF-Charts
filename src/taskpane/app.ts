@@ -57,6 +57,7 @@ import type { Placed } from "./slide-placement";
 import { doSameScale, sameScaleNote } from "./same-scale";
 import { appendToNote, note, noteUntilEdit, onStopRequested, whileUserDecides } from "./status";
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
+import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
 import { updateChartOnSlide } from "./update-chart";
 import { dropTarget } from "./edit-target";
@@ -72,6 +73,7 @@ export { sameScaleNote };
  * `wireInsert`'s, once Office is ready.
  */
 function wirePaneControls(): void {
+  guardHeldKeys();
   wireDatasheet();
   wireTitleInput();
   wireTabs();
