@@ -137,8 +137,11 @@ describe("a deck that is too big for one process says so", () => {
     expect(refusedAt(600, 534)).toBe(545); // 545 charts fit (299,750 with their slides); the 546th, at index 545, would not
   });
 
-  it("stops the writer with the message, no file and a plain exit, before it runs out of memory", () => {
-    // A small chart, then one of 4,096 categories x 40 series (about 328,000 shapes).
+  it("stops a chart of 4,096 categories x 40 series among others with its own message, before it runs out of memory", () => {
+    // A small chart, then one of 4,096 categories x 40 series (about 328,000 shapes), then a small one. This was refused as
+    // "this file asks for 3 charts ... chart 2 would add" by the DECK's line, with no file at all. The chart is over the line
+    // of ONE chart (`MAX_CHART_SHAPES`) on its own, so it is now refused by that, in its own words, and the two small charts
+    // are drawn (see test/render-pptx-one-chart-too-big.test.ts).
     const heavy = {
       kind: "area",
       data: {
@@ -153,11 +156,10 @@ describe("a deck that is too big for one process says so", () => {
     const out = join(dir, "heavy.pptx");
     const r = render(input, out);
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain("this file asks for 3 charts");
-    expect(r.stderr).toContain("charts 1 to 1");
-    expect(r.stderr).toContain("chart 2 would add");
+    expect(r.stderr).toContain("chart 2: this one chart is too big");
+    expect(r.stderr).toContain("chart 2 of 3");
     expect(r.stderr).not.toMatch(/heap out of memory|at .*\.mjs:\d+/);
-    expect(existsSync(out)).toBe(false);
+    expect(existsSync(out)).toBe(true);
   }, 150_000);
 });
 

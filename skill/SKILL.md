@@ -58,6 +58,13 @@ writes nothing: split it and render each part. A `"image"` chart counts as one
 shape but takes one to two seconds to rasterise (the rasteriser loads the system
 fonts for each), so a deck of 300 pictures takes several minutes.
 
+**How big one chart can be.** One chart draws at most 66,000 shapes as shapes, and the line is about time, not
+memory: a stacked chart of 4,096 categories x 16 series (65,553 shapes) takes about 90 seconds, x 17 takes 160, and
+bigger ones do not finish. A chart past it is refused on its own, naming it ("this one chart is too big to
+draw as shapes"), before it is built where it can be told from the config; the other charts in the file are still
+drawn and the run exits 1. Use fewer categories or fewer series, or `"render": "image"`, which draws the chart as one
+picture and takes up to about a million shapes (4,096 x 40 in six seconds).
+
 **Agenda slides** use the same JSON, with `kind: "agenda"`:
 
 ```json

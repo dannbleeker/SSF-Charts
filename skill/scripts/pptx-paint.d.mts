@@ -101,5 +101,9 @@ export function rasterWidth(scene: { width: number; height: number }): number;
 export const MAX_DECK_SHAPES: number;
 /** What a slide costs beside the shapes on it, in shapes. */
 export const SLIDE_SHAPES: number;
+/** The most one chart may draw as native shapes; past it the chart is refused with `chartRefusal`. A `render: "image"` chart is one shape and is not held to it. */
+export const MAX_CHART_SHAPES: number;
+/** The sentence for one chart (0-based `index` of `asked`) that would draw more than `MAX_CHART_SHAPES` shapes: it is this chart that is too big, and what helps. */
+export function chartRefusal(index: number, asked: number): string;
 /** Why the chart at 0-based `index` (adding `next` shapes and a slide to the `shapes` and `index` slides before it) cannot go into the deck; null when it can. */
 export function deckRefusal(asked: number, index: number, shapes: number, next: number): string | null;

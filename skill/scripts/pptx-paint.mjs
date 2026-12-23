@@ -702,9 +702,25 @@ export function rasterWidth(scene) {
  * the deck was written and read back as bytes they ran out of memory at 1 GB with a raw V8 dump. This is the line
  * between a deck that needs a few hundred megabytes (a showcase of 123 mixed charts is 5,600 shapes) and one that
  * would end the process, and it asks for a split rather than letting node print its heap dump. The first chart is
- * never refused: one big chart is the author's to size.
+ * never refused BY THIS LINE: a chart too big on its own is refused by `MAX_CHART_SHAPES`, which is lower.
  */
 export const MAX_DECK_SHAPES = 300_000;
+
+/**
+ * The most ONE chart may draw as native shapes: 66,000.
+ *
+ * A deck's line (`MAX_DECK_SHAPES`) is about memory; one chart's is about time, and it is lower. Measured by running this
+ * writer on one chart (4,096 categories, stacked, so one shape a cell): 8 series (32,777 shapes) took 29 s, 12 (49,165) 45 s,
+ * 16 (65,553) 90 s, 17 (69,649) 160 s, and 24 (98,329) and 32 (131,105) had not finished at 300 s. An area chart of 4,096 x 8
+ * (65,529 shapes) took 89 s, and the 4,096 x 40 one the documentation had called a chart that could be drawn (327,641 shapes)
+ * had not finished at 160 s. Below 20,000 shapes a shape costs about 0.4 ms and from there the cost per shape climbs, steeply
+ * past 65,000. The line is just above the largest chart measured to finish in about a minute and a half, so every chart that
+ * took that long still does; the next size measured took nearly twice as long, and the one after never finished.
+ * `render: "image"` draws a chart as one picture and is not held to it: 4,096 x 40 took 6 s, 4,096 x 192 (786,000 shapes) 20 s,
+ * and 4,096 x 256 (1,048,578) fails in the rasteriser, which has a limit of its own. The first chart of a file used to be let
+ * through the deck's line as "the author's to size", and one of 4,096 x 256 then ran until it was stopped.
+ */
+export const MAX_CHART_SHAPES = 66_000;
 
 /**
  * What a slide costs beside the shapes on it, in shapes: 16.
@@ -734,5 +750,19 @@ export function deckRefusal(asked, index, shapes, next) {
     `this file asks for ${n(asked)} charts, but one deck holds at most ${n(MAX_DECK_SHAPES)} shapes, and each slide counts as ` +
     `${SLIDE_SHAPES} more than the shapes on it: charts 1 to ${n(index)} come to ${n(held)} and chart ${n(index + 1)} would add ` +
     `${n(adds)}. Split the file into decks of about ${n(fit)} charts or fewer and render each one on its own`
+  );
+}
+
+/**
+ * The sentence for ONE chart that would draw more than `MAX_CHART_SHAPES`. It says it is this chart that is too big (a
+ * file of many charts reads it as the deck's fault otherwise), which one when the file holds more than one, and what
+ * helps. `index` is the chart's 0-based place; `asked` how many charts the file holds.
+ */
+export function chartRefusal(index, asked) {
+  const n = (v) => v.toLocaleString("en-US");
+  const which = asked > 1 ? ` (chart ${n(index + 1)} of ${n(asked)}; the other charts in the file are not the problem)` : "";
+  return (
+    `this one chart is too big to draw as shapes${which}: it would take more than ${n(MAX_CHART_SHAPES)} of them, and a chart of that size runs for many minutes ` +
+    `without finishing. Use fewer categories or fewer series, or add "render": "image" to draw it as one picture (that takes up to about a million shapes)`
   );
 }
