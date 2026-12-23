@@ -109,6 +109,10 @@ export interface UpdateLeft {
    * no member handle), not the leftovers of a subset group. Those shapes are on the chart's parts list (or the chart
    * is `partsUnlisted`), so a later Update deletes them with the list and must not read `looseShapes` as shapes
    * nothing deleted. OUTPUT ONLY; `unlistedLoose` is the one reader that honours it.
+   *
+   * The count leaves out the chart's ANCHOR, the shape that carries (or would carry) its settings. When the settings were
+   * refused too (`lost`), the anchor is one more loose shape: the notes count it from `lost` (`looseAsCounted`), and the
+   * target is not changed, so a target handed back in is never counted twice.
    */
   looseUngrouped?: true;
   /**

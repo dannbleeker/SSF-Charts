@@ -551,7 +551,11 @@ function queueAddGroup(
   }
 }
 
-/** How many of a chart's shapes sit loose beside its tag target when no group holds them (the anchor is not one). */
+/**
+ * How many of a chart's shapes sit loose beside its tag target when no group holds them (the anchor is not one).
+ * Whether the anchor is loose too depends on whether its settings were saved, which this does not know: the notes say it
+ * from the target's `lost` (`looseAsCounted`).
+ */
 function shapesBesideTheAnchor(it: Grouping): number {
   return Math.max(0, it.created.length - 1);
 }

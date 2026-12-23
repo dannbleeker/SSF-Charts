@@ -1,7 +1,7 @@
 import { appendTo } from "../core/agg";
 import { HOST_STALLED_HELP, isTimeout } from "../render/host-deadline";
 import { deleteShapesById, isStopped, type UpdateWreckage } from "../render/powerpoint";
-import { updateLeftOf, type UpdateLeft } from "../render/render-types";
+import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render-types";
 import { t } from "./i18n";
 
 /**
@@ -130,12 +130,68 @@ export async function sweepAllWreckage(wreckage: UpdateWreckage[]): Promise<stri
   return remainsSentences(unswept, unidentified, unconfirmed).join(" ");
 }
 
+/** What a note says about the shapes of a chart: the fields of `UpdateLeft`, and whether its config was saved (`EditTarget.lost`). */
+export type LeftOfAChart = Partial<UpdateLeft> & { lost?: EditTarget["lost"] };
+
+/** How many of a chart's shapes sit loose on the slide as the user would count them, and whether that is only a minimum. */
+export interface LooseCount {
+  n: number;
+  atLeast: boolean;
+}
+
+/**
+ * The loose shapes of one chart, counted as the user would count them on the slide.
+ *
+ * `looseShapes` is what the grouping left outside the anchor: a subset group's leftovers, or, for a chart no group
+ * holds at all, every shape but the anchor. Whether the anchor is itself loose depends on what the settings tag did,
+ * which only the target's `lost` knows. Saved (`lost` unset): the anchor is the chart, and it is not counted. Refused
+ * (`no-config`): the anchor is one more loose shape and the count has it. Unconfirmed (`unknown-shape`): it may or may
+ * not be, so the count is a minimum. A chart that was grouped has its group for an anchor, which is never loose.
+ */
+export function looseAsCounted(x: LeftOfAChart): LooseCount {
+  const n = x.looseShapes ?? 0;
+  if (!n || !x.looseUngrouped || !x.lost) return { n, atLeast: false };
+  return x.lost === "no-config" ? { n: n + 1, atLeast: false } : { n, atLeast: true };
+}
+
+/** "N shapes could not be grouped ...", worded for one and for several, and for a count that is a minimum. */
+function looseSentence({ n, atLeast }: LooseCount): string {
+  if (atLeast)
+    return n === 1
+      ? t(
+          "At least 1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.",
+        )
+      : t(
+          "At least {n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
+          { n },
+        );
+  return n === 1
+    ? t("1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.")
+    : t(
+        "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
+        {
+          n,
+        },
+      );
+}
+
+/** The sentence about a chart's loose shapes, or none when there are none. */
+export function looseSaid(x: LeftOfAChart): string[] {
+  const loose = looseAsCounted(x);
+  return loose.n ? [looseSentence(loose)] : [];
+}
+
 /**
  * What a run has to say about the shapes of the old chart that it did not take off the slide: an ungrouped chart
  * with no saved list of parts loses only its anchor, and Update never deletes a shape nobody listed, so the rest of
  * the old chart stays beside the new one.
  */
-export function shapesLeftSentences(next: Partial<UpdateLeft>, ofSeveralCharts = false): string[] {
+export function shapesLeftSentences(next: LeftOfAChart, ofSeveralCharts = false): string[] {
+  return shapesLeft(next, ofSeveralCharts, looseAsCounted(next));
+}
+
+/** `shapesLeftSentences` with the loose count already worked out (a deck-wide run counts each chart's own, then adds them). */
+function shapesLeft(next: Partial<UpdateLeft>, ofSeveralCharts: boolean, loose: LooseCount): string[] {
   const said: string[] = [];
   // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted.
   // Named by a listing that is not proven whole (`oldUnconfirmed` too): a minimum, and nothing is said of the rest but that it is unconfirmed.
@@ -218,15 +274,7 @@ export function shapesLeftSentences(next: Partial<UpdateLeft>, ofSeveralCharts =
       ),
     );
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
-  if (next.looseShapes)
-    said.push(
-      next.looseShapes === 1
-        ? t("1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.")
-        : t(
-            "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
-            { n: next.looseShapes },
-          ),
-    );
+  if (loose.n) said.push(looseSentence(loose));
   return said;
 }
 
@@ -240,7 +288,10 @@ function totalLeft(xs: Partial<UpdateLeft>[]): Partial<UpdateLeft> {
 }
 
 /** `shapesLeftSentences` for the targets of a deck-wide run, counted together. */
-export function shapesLeftIn(targets: Partial<UpdateLeft>[]): string {
+export function shapesLeftIn(targets: LeftOfAChart[]): string {
+  // Each chart's loose shapes are counted by what ITS settings tag did, before the targets are added up: a minimum anywhere is a minimum.
+  const looseOf = targets.map(looseAsCounted);
+  const loose = { n: looseOf.reduce((sum, c) => sum + c.n, 0), atLeast: looseOf.some((c) => c.atLeast) };
   // A chart that carries both a count and "could not be counted" says it once (see `shapesLeftSentences`), apart from the rest.
   const counted = (x: (typeof targets)[number]) => (x.leftBehind ?? 0) + (x.leftKept ?? 0) > 0;
   const onOneChart = targets.filter((x) => x.leftBehindUnknown && !x.oldUnconfirmed && counted(x));
@@ -251,7 +302,7 @@ export function shapesLeftIn(targets: Partial<UpdateLeft>[]): string {
     onOneChart.includes(x) ? { ...x, leftBehind: undefined, leftKept: undefined, leftBehindUnknown: undefined } : x,
   );
   // Summed over the charts, field by field, over EVERY field of `UpdateLeft`: a count adds up, a flag is true if any chart has it.
-  const rest = shapesLeftSentences(totalLeft(targets), true);
+  const rest = shapesLeft(totalLeft(targets), true, loose);
   return [...merged, ...rest].join(" ");
 }
 

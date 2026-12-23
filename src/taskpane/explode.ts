@@ -17,8 +17,8 @@ import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
 import { setSelectionBanner } from "./selection-banner";
-import { sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
-import { updateLeftOf, type UpdateAnswer, type UpdateLeft } from "../render/render-types";
+import { sayChartRemoved, shapesLeftSentences, sweepWreckage, type LeftOfAChart } from "./failed-draw";
+import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
 import { t } from "./i18n";
 import { adoptKeptSize, dropTarget, paneStillHolds, sameChart } from "./edit-target";
 import { state } from "./pane-state";
@@ -294,9 +294,10 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
 }
 
 /** What an Explode that drew says of what the redraw left, from the whole target (see `exploded`). */
-export function explodeSentences(next: Partial<UpdateLeft>): string[] {
+export function explodeSentences(next: LeftOfAChart): string[] {
   const { leftBehind: _noOtherShapes, leftBehindUnknown: _noneToCount, ...left } = updateLeftOf(next);
-  return shapesLeftSentences(left);
+  // `lost` rides along: whether the new anchor carries its settings decides whether it is one of the loose shapes counted.
+  return shapesLeftSentences(next.lost ? { ...left, lost: next.lost } : left);
 }
 
 /**
@@ -313,7 +314,7 @@ export function explodeSentences(next: Partial<UpdateLeft>): string[] {
  * one shape, so there is none to count or to fail to count. (Where the host would not say whether the anchor is a picture,
  * Explode does not run at all: `refusedAsNative`.) Whether the picture itself went is `oldNotRemoved` / `oldUnconfirmed`.
  */
-function exploded(text: string, next: Partial<UpdateLeft>, status: "ok" | "err" = "ok"): void {
+function exploded(text: string, next: LeftOfAChart, status: "ok" | "err" = "ok"): void {
   const said = explodeSentences(next);
   note(said.length ? [t(text), ...said].join(" ") : text, said.length ? "err" : status);
 }
