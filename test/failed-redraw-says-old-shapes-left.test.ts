@@ -6,9 +6,12 @@ import { faults, hostSlideSize, installHost, makeShape, makeSlide, type FakeShap
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
 /**
- * A redraw that fails after it deleted the chart must say which of the OLD chart's shapes stay on the slide, on every
- * way out: the picture fallback that replaced the chart (the pane's note), and the wreckage of a grouped chart that had
- * loose shapes the group never held.
+ * A redraw that deletes the old chart must say which of the OLD chart's shapes stay on the slide, on every way out: the chart an
+ * Update leaves when the delete took only its anchor, and the loose shapes a grouped chart had that its group never held.
+ *
+ * The new chart is drawn beside the old one and the old one is deleted last, so a redraw that FAILS deletes nothing: every old shape is
+ * still on the slide, no picture replaces it, and the note says nothing was changed (no count of "other shapes", which would be false).
+ * What stays is said by the redraw that finishes, once the delete has taken the anchor (or the group) and not the rest.
  */
 
 vi.mock("../src/taskpane/chart-picture", async (orig) => ({
@@ -52,7 +55,7 @@ describe("a failed redraw says which of the old chart's shapes stay", () => {
   });
 
   for (const times of [1, 3])
-    it(`the picture that replaces a stalled redraw is not said to have cleared the slide (stalls: ${times})`, async () => {
+    it(`a redraw whose draw is refused ${times} time(s) leaves every old shape and replaces nothing (stalls: ${times})`, async () => {
       const { slides, target, next } = await ungroupedChartWithoutAList();
       const old = new Set(slides[0].created.filter(live).map((s) => s.id));
       const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
@@ -60,11 +63,25 @@ describe("a failed redraw says which of the old chart's shapes stay", () => {
       await updateChartOnSlide(next, target, { width: 480, height: 300 }).catch(() => undefined);
       await sleep(50);
       const stillThere = slides[0].created.filter((s) => live(s) && old.has(s.id)).length;
-      expect(stillThere, "precondition: the old shapes are under the picture").toBeGreaterThan(10);
-      expect($("host-note").textContent ?? "").toMatch(/other 23 shapes/);
+      expect(stillThere, "every old shape is still on the slide").toBe(old.size);
+      expect(slides[0].created.filter(live).length, "and nothing, no picture, was put beside them").toBeLessThanOrEqual(
+        old.size + 10,
+      );
+      const said = $("host-note").textContent ?? "";
+      expect(said).toMatch(/Nothing was changed: the chart on the slide is as it was\./);
+      expect(said, "nothing was deleted, so no old shape is said to be left behind").not.toMatch(/other \d+ shapes/);
     }, 60000);
 
-  it("a grouped chart's loose shapes are on the wreckage of a redraw that failed after the delete", async () => {
+  it("an ungrouped chart with no list: the redraw that finishes says how many of the old chart's other shapes stay", async () => {
+    const { slides, target, next } = await ungroupedChartWithoutAList();
+    const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
+    await updateChartOnSlide(next, target, { width: 480, height: 300 });
+    await sleep(50);
+    expect($("host-note").textContent ?? "").toMatch(/other 23 shapes/);
+    expect(slides[0].created.filter(live).length, "they are still on the slide").toBeGreaterThan(23);
+  }, 60000);
+
+  it("a grouped chart's loose shapes stay on the slide when its group is deleted, and are said", async () => {
     const slide = makeSlide("s1");
     installHost([slide], [], slide);
     const R = await import("../src/render/powerpoint");
@@ -79,17 +96,21 @@ describe("a failed redraw says which of the old chart's shapes stay", () => {
     faults.readsMissing = 0;
     expect(first?.looseShapes, "precondition").toBe(3);
     const next = { ...sampleConfig("stacked"), title: "Q", width: 480, height: 300 };
+    // A redraw that fails touches none of it: the group and its three loose shapes are all still there, and nothing is wreckage.
+    const before = slide.created.filter((x) => !x.deleted).length;
     faults.refuseShapeAdds = true;
     let thrown: unknown;
     await R.updateChartInSlide(buildChart(next), first!, { tagData: JSON.stringify(next) }).catch(
       (e: unknown) => (thrown = e),
     );
     faults.refuseShapeAdds = false;
+    expect(R.wreckageOf(thrown), "nothing was deleted, so nothing is wreckage").toBeUndefined();
+    expect(slide.created.filter((x) => !x.deleted).length).toBe(before);
+    // The redraw that finishes deletes the group; its three loose shapes are not the group's, and stay, and are said.
+    const done = await R.updateChartInSlide(buildChart(next), first!, { tagData: JSON.stringify(next) });
     const loose = slide.created.filter((x) => !x.deleted && x.type !== "group").length;
-    expect(loose, "precondition: the loose shapes are still on the slide").toBeGreaterThanOrEqual(3);
-    expect(R.wreckageOf(thrown)?.leftBehind).toBe(3);
-    const { sayChartRemoved } = await import("../src/taskpane/failed-draw");
-    sayChartRemoved(thrown, R.wreckageOf(thrown));
-    expect((thrown as Error).message).toMatch(/other 3 shapes/);
+    expect(loose, "the old loose shapes are still on the slide").toBeGreaterThanOrEqual(3);
+    const { shapesLeftSentences } = await import("../src/taskpane/failed-draw");
+    expect(shapesLeftSentences(done!).join(" ")).toMatch(/other 3 shapes/);
   }, 60000);
 });

@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 /**
- * A failed pane Update of an UNGROUPED native chart that had no list of parts deletes only the chart's anchor, and
- * the redraw dies after it. "The chart was removed and not redrawn" is true of the anchor and false of the chart: every
- * other shape is still on the slide. The pane says how many stay, with the words an Update that redrew uses.
+ * A failed pane Update of an UNGROUPED native chart that had no list of parts. The chart used to lose its anchor first and the redraw
+ * died after it, so "the chart was removed" was true of the anchor and false of the chart, and the pane said how many shapes stay.
+ * The new chart is drawn BESIDE the old one now and the old one deleted last, so a redraw that dies deletes nothing: every shape of
+ * the chart is still on the slide, and the note says nothing was changed, with no count of shapes that "stay" (nothing left them).
+ * Two refused syncs can also land after the new chart is whole and grouped, or be survived: then the redraw FINISHES, the delete takes
+ * the anchor only, and the note says how many of the old chart's other shapes stay. Which of the two a pair of syncs gives is a property
+ * of how many syncs the redraw spends, so each case names what it has to end in.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
@@ -21,9 +25,12 @@ import { $, bootPane, selectionListener, sleep } from "./helpers/pane-boot";
 afterEach(() => vi.unstubAllGlobals());
 const live = (s: FakeShape) => !s.deleted;
 
-describe("a failed pane Update that deleted only an ungrouped chart's anchor", () => {
-  for (const second of [7, 5])
-    it(`failSync on the click's 4th and ${second}th syncs says how many shapes stay (the chart is still there)`, async () => {
+describe("a failed pane Update of an ungrouped chart that had no list of parts", () => {
+  for (const [second, ends] of [
+    [7, "failed"],
+    [5, "finished"],
+  ] as const)
+    it(`failSync on the click's 4th and ${second}th syncs: the redraw ${ends}, and the note says what the slide holds`, async () => {
       const slides = [makeSlide("s1")];
       const ctx: any = installHost(slides);
       faults.groupHidesChildren = true;
@@ -68,9 +75,17 @@ describe("a failed pane Update that deleted only an ungrouped chart's anchor", (
       await sleep(100);
       const note = $("host-note").textContent ?? "";
       const stillThere = slides[0].created.filter((s) => live(s) && oldIds.has(s.id)).length;
-      expect(stillThere, "precondition: most of the old chart is still on the slide").toBeGreaterThan(10);
-      expect(note, `${stillThere} of the old chart's shapes are still on the slide and the note must say so`).toMatch(
-        new RegExp(`other ${stillThere} shapes`),
-      );
+      if (ends === "failed") {
+        expect(stillThere, "every shape of the old chart is still on the slide").toBe(oldIds.size);
+        expect(note).toMatch(/Nothing was changed: the chart on the slide is as it was\./);
+        expect(note, "nothing was deleted, so no shape is said to stay").not.toMatch(/other \d+ shapes/);
+        expect($("insert").textContent, "the pane still holds the chart").toBe("Update chart");
+      } else {
+        expect(stillThere, "the delete took the anchor and nothing else").toBe(oldIds.size - 1);
+        expect(note, `${stillThere} of the old chart's shapes are still on the slide and the note must say so`).toMatch(
+          new RegExp(`other ${stillThere} shapes`),
+        );
+        expect(note).not.toMatch(/Nothing was changed/);
+      }
     }, 60000);
 });

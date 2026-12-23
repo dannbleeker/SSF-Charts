@@ -17,6 +17,11 @@ import { $, bootPane } from "./helpers/pane-boot";
  * `faults.hostCrashesInDraw` models it: the delete is acknowledged, the draw never answers, and the slide then shows the state from
  * before the delete ("stale") or nothing answers at all ("silent"). The redraw's failure path re-reads the slide after a timeout and
  * decides from THAT read; it does not promise Undo, and says what helps.
+ *
+ * A redraw now draws FIRST and deletes last, so there is no acknowledged delete before the draw for the host to lose: a draw that never
+ * answers leaves the old chart exactly where it was (on a crashed host too), and the note says nothing was changed, never that anything
+ * was removed or can be undone, and ends with what helps. The sentences for a delete that the host may have lost stay pinned below
+ * (they still word what a delete that came back or went unanswered says).
  */
 afterEach(async () => {
   (await import("../src/render/host-timing"))._setBatchTimeoutForTest(45_000);
@@ -24,6 +29,7 @@ afterEach(async () => {
   faults.hostCrashesInDraw = false;
   faults.refuseShapeDelete = false;
   faults.groupHidesChildren = false;
+  (await import("../src/render/host-timing"))._setReadbackTimeoutForTest(45_000);
 });
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -55,6 +61,8 @@ async function run(o: { picture: boolean; crash: false | "stale" | "silent" }) {
   const guard = createGuard(document.createElement("button"));
   const anchor = sl.created.find((s) => s.id === target.shapeId)!;
   (await import("../src/render/host-timing"))._setBatchTimeoutForTest(40);
+  // A page that answers nothing: every read of the deck gives up as fast as the draw did.
+  (await import("../src/render/host-timing"))._setReadbackTimeoutForTest(40);
   faults.hostCrashesInDraw = o.crash;
   if (o.picture) {
     const EX = await import("../src/taskpane/explode");
@@ -75,20 +83,21 @@ describe("a redraw whose draw never answered after its delete did", () => {
   for (const picture of [true, false]) {
     const what = picture ? "Explode of a picture chart" : "Update of a grouped chart";
 
-    it(`${what}: the slide shows the old chart again, so the note does not say it was removed or promise Undo`, async () => {
+    it(`${what}: the draw never answered, the old chart was never touched, so the note says nothing was changed and promises no Undo`, async () => {
       const { note, anchorStillThere } = await run({ picture, crash: "stale" });
-      expect(anchorStillThere, "the fake restored the acknowledged delete").toBe(true);
+      expect(anchorStillThere, "the old chart is on the slide").toBe(true);
       expect(note).not.toMatch(/was removed and not redrawn/);
       expect(note).not.toMatch(UNDO);
-      expect(note).toMatch(/still on the slide/);
+      expect(note).toMatch(/Nothing was changed: the chart on the slide is as it was\./);
       expect(note).toMatch(HELP);
     }, 60000);
 
-    it(`${what}: no later read answers either, so the old chart is not confirmed gone, and no Undo`, async () => {
-      const { note } = await run({ picture, crash: "silent" });
+    it(`${what}: no later read answers either, and the old chart (never deleted) is not called removed, with no Undo`, async () => {
+      const { note, anchorStillThere } = await run({ picture, crash: "silent" });
+      expect(anchorStillThere, "nothing deleted the old chart").toBe(true);
       expect(note).not.toMatch(/was removed and not redrawn/);
       expect(note).not.toMatch(UNDO);
-      expect(note).toMatch(/did not confirm the old chart was removed/);
+      expect(note).toMatch(/Nothing was changed: the chart on the slide is as it was\./);
       expect(note).toMatch(HELP);
     }, 60000);
 
@@ -100,9 +109,9 @@ describe("a redraw whose draw never answered after its delete did", () => {
   }
 });
 
-describe("the same stall when the re-read after it answers and is whole", () => {
-  it("a delete the host really kept is said removed, from the fresh read (not from the one before the silence)", async () => {
-    // Control: the draw is silent but the delete stands, and the fresh read is whole and does not name the old chart.
+describe("the same stall when the host keeps everything it acknowledged", () => {
+  it("a draw that never answers is no wreckage: the old chart is whole and the failure says so", async () => {
+    // Control: the draw is silent and every acknowledged change stands.
     const slides = [makeSlide("s1")];
     installHost(slides, [], slides[0]);
     hostSlideSize.cx = 12192000;
@@ -116,27 +125,28 @@ describe("the same stall when the re-read after it answers and is whole", () => 
       slideId: "s1",
       left: 20,
       top: 20,
-    })) as never;
+    })) as { shapeId: string };
+    const before = slides[0].created.filter((x) => !x.deleted);
     (await import("../src/render/host-timing"))._setBatchTimeoutForTest(40);
     faults.hostCrashesInDraw = "kept";
     const next = JSON.parse(JSON.stringify(cfg));
     next.title = "B";
     next.width = (cfg.width ?? 480) - 20;
-    const err = await R.updateChartInSlide(buildChart(next), t0, { tagData: JSON.stringify(next) }).then(
+    const err = await R.updateChartInSlide(buildChart(next), t0 as never, { tagData: JSON.stringify(next) }).then(
       () => undefined,
       (e: unknown) => e,
     );
-    const { wreckageOf } = await import("../src/render/run-state");
-    const w = wreckageOf(err);
-    expect(w, "the stalled draw left a wreckage").toBeDefined();
-    expect(w?.hostTimedOut).toBe(true);
-    expect(w?.oldUnconfirmed).toBeUndefined();
-    expect(w?.oldNotRemoved).toBeUndefined();
-    const { chartGoneSentences } = await import("../src/taskpane/failed-draw");
-    const said = chartGoneSentences(w, false).join(" ");
-    expect(said).toMatch(/The chart was removed and not redrawn\./);
+    const { wreckageOf, untouchedOf } = await import("../src/render/run-state");
+    expect(wreckageOf(err), "no wreckage: nothing of the old chart was deleted").toBeUndefined();
+    expect(untouchedOf(err), "the failure says the old chart was left alone").toBeDefined();
+    expect(
+      before.filter((x) => x.deleted),
+      "every shape of the old chart is still on the slide",
+    ).toEqual([]);
+    const { untouchedSentences } = await import("../src/taskpane/failed-draw");
+    const said = untouchedSentences(err).join(" ");
+    expect(said).toMatch(/^Nothing was changed: the chart on the slide is as it was\./);
     expect(said).not.toMatch(UNDO);
-    expect(said).toMatch(HELP);
   }, 60000);
 });
 
