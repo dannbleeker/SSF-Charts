@@ -611,6 +611,9 @@ async function sweepShapesById(slideId: string, ids: string[], report?: { unconf
         });
         if (report) report.unconfirmed += unknown;
       }
+      // An id the host would not resolve was neither seen on the slide nor deleted: the note says "may remain", never "could not be
+      // removed" (a delete nobody answered, then a rollback, left the slide empty under that sentence on 2026-12-23).
+      if (unresolved && report) report.unconfirmed += unresolved;
       gone -= stayed + unknown;
       /**
        * A COLLECTION-READ FALLBACK WAS BUILT HERE AND REMOVED. Do not add it
