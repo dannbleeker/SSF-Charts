@@ -4,10 +4,14 @@ import type { ChartConfig } from "../core/types";
 import {
   anchorIsPicture,
   canInsertPicture,
+  isTimeout,
+  listChartsInDeck,
   loadChartFromSelection,
+  loadChartFromTarget,
   marksThisHostWillDrop,
   readChartShapes,
-  slideOccupancy,
+  readInsertSelection,
+  scanIsComplete,
   updateChartInSlide,
   wantsAutoPicture,
   withSlideDeselected,
@@ -21,7 +25,7 @@ import { isWebHost } from "./chart-picture";
 import { setSelectionBanner } from "./selection-banner";
 import { sayChartRemoved, shapesLeftSentences, sweepWreckage, type LeftOfAChart } from "./failed-draw";
 import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
-import { t } from "./i18n";
+import { t, tn } from "./i18n";
 import { adoptKeptSize, dropTarget, paneStillHolds, sameChart } from "./edit-target";
 import { state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
@@ -89,28 +93,105 @@ async function refusedAsNative(target: EditTarget): Promise<boolean> {
 }
 
 /**
- * An Explode that threw with nothing known about what it left: read the slide in a context of its own and SAY what it holds, in place of the
- * host's error. The technical text goes to the trace. Best effort: a slide that cannot be read says nothing and the error stands. Returns
- * whether a note was written. It never claims the chart was exploded or removed, only the count the slide gave and the count the chart drew.
+ * The chart Explode works on when nothing usable is selected: the one the pane is editing. Right after an Update the pane holds the chart
+ * and nothing is selected, and "Select an inserted chart first" sent the person to do what the pane already knew. Only when the selection
+ * is proven EMPTY (a plain shape or a chart that is not this one selected is the person's choice, and stays the old message), and the
+ * chart is read by id and draw nonce (`loadChartFromTarget`), never by id alone: a freed id may belong to another chart now.
  */
-async function saySlideAfterAThrow(slideId: string, drew: number, err: unknown): Promise<boolean> {
+async function chartOfThePane(target: EditTarget | null): Promise<{ configJson: string; target: EditTarget } | null> {
+  if (!target) return null;
+  try {
+    if (!(await readInsertSelection()).empty) return null;
+    const found = await loadChartFromTarget(target);
+    trace("pane", "explode: nothing selected, read the chart the pane is editing", { found: !!found });
+    return found;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * An Explode that threw with nothing known about what it left: read the deck in a context of its own and decide from THAT, not from
+ * the error. The rebuilt chart is the chart on the slide that holds the config Explode wrote and is not the picture (by id and draw
+ * nonce); it is whole when its own shape count is the count it drew. Returns:
+ *   - the rebuilt chart's target when it is whole: the redraw landed and only something after it threw, so this is a success (the
+ *     picture, when it is still on the slide too, rides along as `oldNotRemoved` and the note says so);
+ *   - `"said"` when a note was written: part of it landed, none of it did, or the picture is gone;
+ *   - null when the slide cannot be read well enough to say, and the error stands.
+ * "PowerPoint stopped answering" is said only for an error that WAS the host not answering (`isTimeout`); a refusal is not that.
+ */
+async function readAfterAThrow(
+  old: EditTarget,
+  cfg: ChartConfig,
+  drew: number,
+  err: unknown,
+): Promise<EditTarget | "said" | null> {
   trace("pane", "explode stopped after the redraw started", {
     error: err instanceof Error ? err.message : String(err),
     drew,
   });
-  let held: number | undefined;
+  let scan;
   try {
-    held = (await slideOccupancy([slideId])).get(slideId);
+    scan = await listChartsInDeck();
   } catch {
-    held = undefined;
+    return null;
   }
-  if (held === undefined) return false;
-  note(
-    "PowerPoint stopped answering before Explode finished. The slide now holds {held} shapes; the rebuilt chart is {drew} of them if it all landed. Look at the slide: if the chart is there, click it and press Edit it to carry on. The original picture may still be under it.",
-    "err",
-    { held, drew },
+  const onSlide = scan.charts.filter((c) => c.target.slideId === old.slideId);
+  const isOld = (c: { target: EditTarget }) => c.target.shapeId === old.shapeId && c.target.nonce === old.nonce;
+  const wrote = JSON.stringify(cfg);
+  const rebuilt = onSlide.filter((c) => !isOld(c) && sameConfigText(c.configJson, wrote));
+  const oldThere = onSlide.some(isOld);
+  // Said once, in front: only an error that WAS the host not answering says so.
+  const said = isTimeout(err) ? [t("PowerPoint stopped answering before Explode finished.")] : [];
+  if (rebuilt.length) {
+    const mine = rebuilt[rebuilt.length - 1].target;
+    const landed = await shapesOfChart(mine);
+    if (landed === undefined) return null;
+    if (landed >= drew) return { ...mine, ...(oldThere ? { oldNotRemoved: 1 } : {}) };
+    said.push(
+      tn(
+        landed,
+        "Explode did not finish: only 1 of the rebuilt chart's {shapes} shapes is on the slide.",
+        "Explode did not finish: only {found} of the rebuilt chart's {shapes} shapes are on the slide.",
+        { found: landed, shapes: drew },
+      ),
+      oldThere
+        ? t("The picture is still on the slide under it.")
+        : t("Press Undo (Ctrl+Z) to bring the picture back, then check the slide."),
+    );
+    note(said.join(" "), "err");
+    return "said";
+  }
+  // Not finding the rebuilt chart is only a finding when the scan saw the whole deck.
+  if (!scanIsComplete(scan)) return null;
+  said.push(
+    oldThere
+      ? t("Explode did not finish and nothing was changed: the picture is still on the slide. Try again.")
+      : t(
+          "Explode did not finish: the picture is no longer on the slide and the rebuilt chart is not there either. Press Undo (Ctrl+Z) to bring the picture back, then check the slide.",
+        ),
   );
-  return true;
+  note(said.join(" "), "err");
+  return "said";
+}
+
+/** Whether a stored config is the one Explode wrote: the same text, or the same chart once both are parsed. */
+function sameConfigText(stored: string, wrote: string): boolean {
+  if (stored === wrote) return true;
+  try {
+    return JSON.stringify(JSON.parse(stored)) === JSON.stringify(JSON.parse(wrote));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * How many shapes a chart holds on the slide, read live from its group's members; undefined for anything else (a loose chart's parts
+ * list is a tag that says what was drawn, not what is there) and when the host would not say.
+ */
+async function shapesOfChart(target: EditTarget): Promise<number | undefined> {
+  const reading = await readChartShapes(target.slideId, target.shapeId);
+  return reading?.isGroup === true && reading.members ? reading.members.length : undefined;
 }
 
 /** Say so and return true when this host would leave marks of the rebuilt chart out (the second door, in `runExplode`). */
@@ -142,7 +223,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   const loadAtStart = lastLoad.seq;
   const sizeAtStart = { width: state.width, height: state.height };
   const targetAtStart = state.editTarget;
-  const found = await loadChartFromSelection();
+  const found = (await loadChartFromSelection()) ?? (await chartOfThePane(targetAtStart));
   // Whether the pane HELD this chart when Explode began, which is what makes "the
   // pane differs from how it was" mean "an edit was typed": a pane that picked the
   // chart up mid-run (Edit selected chart) differs from the chart it held before,
@@ -232,10 +313,12 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     if (untouchedOf(err)) throw err;
     // A throw that carries no wreckage: the redraw may have landed and a read after it failed (2026-12-23, PowerPoint for the web:
     // all 40 shapes on the slide, and the note said "Failed: InvalidParam passed to GetItem(id)"). Say what the slide holds.
-    if (await saySlideAfterAThrow(found.target.slideId, shapes, err)) {
+    const read = await readAfterAThrow(found.target, cfg, shapes, err);
+    if (read === "said") {
       saidWhatIsThere = true;
       return null;
     }
+    if (read) return read;
     throw err;
   });
   if (saidWhatIsThere) return;

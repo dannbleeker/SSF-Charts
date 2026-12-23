@@ -142,6 +142,7 @@ export { requestStop, resetStop, isStopRequested, isStopped, asStopped, untilSto
 export {
   deckIdForSelectedSlide,
   loadChartFromSelection,
+  loadChartFromTarget,
   readInsertSelection,
   getSelectionBounds,
   listChartsInSelection,

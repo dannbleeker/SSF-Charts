@@ -331,8 +331,18 @@ export const EN = {
   "Building a slide for it…": "Building a slide for it…",
   "Rebuilding that slide…": "Rebuilding that slide…",
   "That chart is already native shapes.": "That chart is already native shapes.",
-  "PowerPoint stopped answering before Explode finished. The slide now holds {held} shapes; the rebuilt chart is {drew} of them if it all landed. Look at the slide: if the chart is there, click it and press Edit it to carry on. The original picture may still be under it.":
-    "PowerPoint stopped answering before Explode finished. The slide now holds {held} shapes; the rebuilt chart is {drew} of them if it all landed. Look at the slide: if the chart is there, click it and press Edit it to carry on. The original picture may still be under it.",
+  "PowerPoint stopped answering before Explode finished.": "PowerPoint stopped answering before Explode finished.",
+  "Explode did not finish and nothing was changed: the picture is still on the slide. Try again.":
+    "Explode did not finish and nothing was changed: the picture is still on the slide. Try again.",
+  "Explode did not finish: the picture is no longer on the slide and the rebuilt chart is not there either. Press Undo (Ctrl+Z) to bring the picture back, then check the slide.":
+    "Explode did not finish: the picture is no longer on the slide and the rebuilt chart is not there either. Press Undo (Ctrl+Z) to bring the picture back, then check the slide.",
+  "Explode did not finish: only 1 of the rebuilt chart's {shapes} shapes is on the slide.":
+    "Explode did not finish: only 1 of the rebuilt chart's {shapes} shapes is on the slide.",
+  "Explode did not finish: only {found} of the rebuilt chart's {shapes} shapes are on the slide.":
+    "Explode did not finish: only {found} of the rebuilt chart's {shapes} shapes are on the slide.",
+  "The picture is still on the slide under it.": "The picture is still on the slide under it.",
+  "Press Undo (Ctrl+Z) to bring the picture back, then check the slide.":
+    "Press Undo (Ctrl+Z) to bring the picture back, then check the slide.",
   "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.":
     "PowerPoint would not say whether that chart is a picture, so nothing was changed. Try again; if it keeps happening, this PowerPoint can't tell, and the chart can be redrawn from the pane instead.",
   "Nothing to explode — the chart has no values to draw.": "Nothing to explode — the chart has no values to draw.",
