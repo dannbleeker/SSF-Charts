@@ -1702,13 +1702,13 @@ describe("the slow-insert offer", () => {
      * "After the insert, never before: phaseNote would have overwritten it."
      *
      * TWO THINGS GO WRONG, and the second is the worse one. The setback is
-     * non-busy, so it increments `settledNotes`; `guard` compares that counter
+     * non-busy, so it is a settled note; `guard` used to compare a counter of those
      * to decide whether to close with "Done."; and on this path no closing
      * branch applies — the chart is not lost, there is no `warn`, and nothing
      * moved or shrank. So "Done." is suppressed while the last text written was
      * `phaseNote("done")`, and the action ends showing "Working… done" in busy
      * blue with the progress bar still up. That is exactly the state
-     * `settledNotes` was introduced to prevent.
+     * the busy-note check in `guard` exists to prevent.
      */
     /**
      * STACKED, not tiled. `crowd(80)` lays shapes across the whole slide, so
@@ -2354,7 +2354,7 @@ describe("guard — busy lockout and error surfacing", () => {
  * THE AGENDA BUTTON'S OWN "Done." OVER NOTHING.
  *
  * `guard` closes an action that posted no end state of its own by printing
- * "Done." in green — the fallback `settledNotes` exists to make reliable. The
+ * "Done." in green — the fallback `noteIsBusy` exists to make reliable. The
  * agenda handler answered an empty chapters box with a bare `return`, so the
  * fallback fired and the pane reported success for zero slides: the exact
  * "cannot tell did-the-thing from did-nothing" verdict this file has spent the

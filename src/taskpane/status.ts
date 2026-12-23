@@ -66,21 +66,25 @@ export function showStop(on: boolean) {
 }
 
 /**
- * How many times the pane has SETTLED — posted a note that is not "busy".
+ * WHETHER THE NOTE NOW SHOWING IS A BUSY ONE: has the pane reached an end state, or is it still on a phase note.
  *
- * `guard()` prints "Done." only when the action it ran did not report an end
- * state of its own, and it used to detect that by comparing the note text
- * against the busy text it had posted. Any progress note broke the comparison,
- * and an insert always ends on one: `phaseNote("done")` writes "Working… done",
- * which is still busy. So the text no longer matched, "Done." was skipped, and
- * the pane was left showing a blue busy note above a progress bar that slid on
- * forever — the action had finished, and nothing said so.
+ * `guard()` prints "Done." when the action it ran left the pane on a busy note. It used to ask that by counting the
+ * settled notes posted since the action began, and that broke two ways. An insert always ends on a busy note
+ * (`phaseNote("done")` writes "Working… done"), which is why wording could not be compared. And the count was the
+ * PANE's, not the action's: while the slow-insert question was open a JSON Import posted "Imported", the Insert saw
+ * the count move, believed it had spoken for itself, and finished on "Working… done" in busy blue.
  *
- * Counting settlements asks the question that actually matters — "did this
- * action reach an end state?" — instead of inferring it from wording, which
- * also makes it immune to the language the note is rendered in.
+ * Whose note it was cannot be known: `note` has one slot and many writers, handlers and listeners among them that run
+ * in the middle of an action. What the slot holds when the action ends can be known. A busy note says nobody has
+ * closed this run out; a settled one is on screen for the person to read and must not be overwritten. Language
+ * independent, as the count was.
  */
-export let settledNotes = 0;
+let shownBusy = false;
+
+/** The note showing is a busy one, so nothing has said how the run ended. */
+export function noteIsBusy(): boolean {
+  return shownBusy;
+}
 
 /**
  * Whether the note now showing already says the action was stopped.
@@ -145,6 +149,7 @@ export function note(
   params?: Record<string, string | number>,
 ) {
   shownText = text;
+  shownBusy = status === "busy";
   clearOnEdit = false;
   stopSaid = false;
   /**
@@ -180,7 +185,6 @@ export function note(
   statusBar?.toggleAttribute("hidden", status !== "busy");
   if (status !== "busy") {
     setProgress(null);
-    settledNotes++;
   }
 }
 
@@ -192,6 +196,7 @@ export function note(
 export function appendToNote(sentence: string, status: "ok" | "err"): void {
   hostNote.textContent = `${hostNote.textContent ?? ""} ${sentence}`.trim();
   hostNote.className = `hint status-${status}`;
+  shownBusy = false;
   // No longer the English source text `dropNote` compares with, and no longer only about the input.
   shownText = hostNote.textContent;
   clearOnEdit = false;

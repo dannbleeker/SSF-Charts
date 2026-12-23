@@ -8,8 +8,8 @@ import {
   appendToNote,
   markStopSaid,
   note,
+  noteIsBusy,
   setProgress,
-  settledNotes,
   showStop,
   startElapsed,
   stopElapsed,
@@ -107,11 +107,6 @@ export function createGuard(insertBtn: HTMLButtonElement) {
       // busy from the instant the action begins, not from its first sync.
       hostWorkStarted();
       note("Working…", "busy");
-      // Mark AFTER the busy note: "Working…" is not a settlement, and the mark
-      // has to sit at the boundary of this action so only what `fn()` itself
-      // posts counts. See `settledNotes` — a phase note is busy by definition,
-      // so an insert that ends on one still needs "Done." to close it out.
-      const settledAt = settledNotes;
       setProgress("busy");
       // OWNS the stop flag, the elapsed timer and the Stop button — or does
       // not, because another action is already inside `guard`. See
@@ -145,15 +140,17 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           // on the same flag, and its sentence ("anything already drawn was kept") contradicted the first action's
           // ("the chart was removed and not redrawn").
           if (!stopSaid) {
-            if (settledNotes !== settledAt) appendToNote(stopNote(), "err");
+            if (!noteIsBusy()) appendToNote(stopNote(), "err");
             else note(stopNote(), "err");
             markStopSaid();
           }
-        } else if (settledNotes === settledAt && owns) {
-          // `owns`, because "Done." is a claim about the PANE and not about
-          // this handler: posted by a nested action it says the work is
-          // finished while an insert is still drawing. The outer action will
-          // post its own when it actually ends.
+        } else if (noteIsBusy() && actionsInFlight === 1) {
+          // Still on a busy note, so no one has closed the run out — see `noteIsBusy`. Not "did the pane settle
+          // since I began": a JSON Import settling while an Insert waited on its question made the Insert believe it
+          // had spoken, and it ended on "Working… done".
+          // The LAST action in, because "Done." is a claim about the PANE and not about this handler: posted while
+          // another action is still drawing, it says the work is finished. Whichever ends last posts it, whether or
+          // not it began first (the outer one need not end last).
           note("Done.", "ok");
         }
       } catch (err) {
