@@ -19,13 +19,7 @@ import { isConfirmedMember, isLive, loadedValue, tagValue } from "./office-proxy
 import { errorText } from "./office-error-text";
 import type { EditTarget, InsertOptions } from "./render-types";
 import { buildStoredScene } from "./scene-limit";
-import {
-  groupScaleIfMembersSilent,
-  hostEvidence,
-  liveBox,
-  type SeenOnTheSlide,
-  type WriteStarted,
-} from "./shape-evidence";
+import { groupScaleIfMembersSilent, hostEvidence, type SeenOnTheSlide, type WriteStarted } from "./shape-evidence";
 import { boundedSync } from "./host-deadline";
 import { syncsOf } from "./host-run";
 import { groupMembersInOrder } from "./group-members";
@@ -201,7 +195,7 @@ function halfWrittenPlan(
   prev: Scene,
   next: Scene,
   live: { name?: string; width?: number; height?: number }[],
-  at: { plan: SceneUpdatePlan; read: { off: ShapeMismatch | null }; group?: { width?: number; height?: number } },
+  at: { plan: SceneUpdatePlan; read: { off: ShapeMismatch | null } },
 ): SceneUpdatePlan | undefined {
   if (at.read.off?.what === "name") return undefined;
   // A write that touches no geometry never asked the sizes: ask them here, for this one question.
@@ -209,8 +203,15 @@ function halfWrittenPlan(
     ? at.read
     : checkShapesAgainstScene(prev, live, { sizes: true });
   if (sized.off?.what !== "size") return undefined;
-  if (!sizesOfAHalfWrite(prev, next, live, { group: at.group, changed: at.plan.changed })) return undefined;
-  return fullWritePlan(prev, next, canRotate()) ?? undefined;
+  const verdict = sizesOfAHalfWrite(prev, live);
+  if (!verdict.half) {
+    // Said, because "the chart was resized" is also what the redraw's own trace line says, and which test refused was not in it.
+    trace("draw", "not healing the chart in place: its sizes read as a resize, not a half write", { why: verdict.why });
+    return undefined;
+  }
+  const full = fullWritePlan(prev, next, canRotate());
+  if (!full) trace("draw", "not healing the chart in place: a node of it cannot be written in place", {});
+  return full ?? undefined;
 }
 
 /**
@@ -540,11 +541,7 @@ export async function tryInPlaceUpdate(
   const writesGeometry = plan.parts.some((p) => p.includes("box"));
   const read = checkShapesAgainstScene(prev, liveShapes, { sizes: writesGeometry });
   // A CHART AN EARLIER UPDATE LEFT HALF WRITTEN is not a chart somebody resized: it is rewritten whole, in place (`halfWrittenPlan`).
-  const healed = halfWrittenPlan(prev, it.scene, liveShapes, {
-    plan,
-    read,
-    group: anchor ? liveBox(old) : undefined,
-  });
+  const healed = halfWrittenPlan(prev, it.scene, liveShapes, { plan, read });
   if (healed) {
     plan = healed;
     trace(
@@ -590,7 +587,7 @@ export async function tryInPlaceUpdate(
     cornerMayMove,
   };
   seen.writing = writing;
-  let landed: EditTarget = it.target;
+  let landed: EditTarget;
   try {
     const wrote = await writeInPlace(context, writing, { old, shapes }, run);
     if (wrote === "unreadable")

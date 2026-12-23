@@ -410,15 +410,107 @@ describe("what is NOT a half written chart keeps today's behaviour", () => {
     expect(inPlace()).toBe(true);
   });
 
-  it("a hand-stretched single bar: still read as a change of size and redrawn, as before", async () => {
-    // WHAT THE CODE DOES FOR A HAND-EDITED BAR: one bar made taller by hand matches neither scene's size, so it is not a half write
-    // (a half write leaves every node at one scene's size or the other's). It is redrawn, whole, as it was before the half-write rule.
+  it("a hand-stretched single bar: no single factor fits it, so it is rewritten in place with the rest", async () => {
+    // CHANGED with the simpler rule (names and order match, sizes disagree, no one factor per axis fits the rects): one bar made taller
+    // by hand fits no factor either, so it is healed like a half write. It used to be redrawn. The redraw it replaces deleted that bar
+    // and drew every shape again, so nothing the person made is lost that the redraw kept; the chart ends whole at the new scene.
     const { slide, target } = await draw(from);
     live(slide).find((s) => s.name === "seg-0-1")!.height += 20;
     setTracing(true);
     const { error } = await update(target, to);
     expect(error).toBeUndefined();
-    expect(inPlace()).toBe(false);
+    expect(inPlace()).toBe(true);
     expect(sceneIs(slide, from, to)).toBe("b");
+  });
+});
+
+/**
+ * THE CHART THE LIVE RUN COULD NOT HEAL (trace h1, 45.2 s): B1, a stacked chart of 40 shapes with totals and a CAGR arrow, stored at
+ * scale max 145, its first column left at another scale (1.529 pt a unit instead of 1.276) by an earlier stopped update, the next
+ * scene at max 150. "The chart was resized since it was drawn" (seg-0-0 expected 43.38, found 51.98) and a redraw, which stalled.
+ * `test/fixtures/b1-live-host-boxes.json` is its config and the boxes the host reported for its 40 members after it was whole.
+ *
+ * Why the first rule refused it: it asked the group's box (a CAGR chart's group cannot be measured), then the members the update does
+ * not change (here a title and four labels, which carry no size to compare, and a baseline 0.5 pt tall, so the height axis had no
+ * reference), then demanded every disagreeing node sit at the NEXT scene's size (the first column sat at a third scale).
+ */
+describe("the B1 chart of the live run", () => {
+  type Boxes = {
+    config: ChartConfig;
+    group: number[];
+    members: [string, string, number, number, number, number, number][];
+  };
+  const boxes = async (): Promise<Boxes> =>
+    (await import("./fixtures/b1-live-host-boxes.json")).default as unknown as Boxes;
+  const stored = (b: Boxes): ChartConfig =>
+    ({ ...clone(b.config), scale: { max: 145, autoMax: 145 } as never }) as ChartConfig;
+
+  it("is a half write, and not a resize, by the sizes the host reported", async () => {
+    const b = await boxes();
+    const prev = buildChart(stored(b));
+    const scale = (b.config.data.series[0].values[0] as number) && 1.529;
+    const live = prev.nodes.map((n, i) => {
+      const m = b.members[i];
+      const first = /^seg-\d-0$/.test(String(n.name));
+      const values = b.config.data.series.map((s) => s.values[0] as number);
+      return {
+        name: n.name,
+        width: m[4],
+        height: first ? values[Number(String(n.name)[4])] * scale : n.kind === "rect" ? n.h : m[5],
+      };
+    });
+    const decide = (await import("../src/core/scene-diff")) as unknown as {
+      sizesOfAHalfWrite: (p: Scene, l: unknown[]) => { half: boolean };
+    };
+    expect(decide.sizesOfAHalfWrite(prev, live).half).toBe(true);
+  });
+
+  it("is rewritten in place by the next Update, whole, with the new scale", async () => {
+    const b = await boxes();
+    const old = stored(b);
+    const { slide, target } = await draw(old);
+    const group = liveGroups(slide)[0];
+    // The first column's bars stand at another scale, as the stopped update left them.
+    for (const m of (group.grouped as FakeShape[]).filter((k) => !k.deleted && /^seg-\d-0$/.test(String(k.name)))) {
+      const v = old.data.series[Number(String(m.name)[4])].values[0] as number;
+      const bottom = m.top + m.height;
+      m.height = v * 1.529;
+      m.top = bottom - m.height;
+    }
+    setTracing(true);
+    const { error } = await update(target, b.config);
+    expect(error).toBeUndefined();
+    expect(inPlace(), "the half written chart was declined and redrawn").toBe(true);
+    expect(group.deleted, "the chart was redrawn").toBe(false);
+    expect(sceneIs(slide, old, b.config)).toBe("b");
+    expect(tagIs(slide, old, b.config)).toBe("b");
+  });
+
+  it("control: a uniform resize of the same chart is still redrawn at the person's size", async () => {
+    const b = await boxes();
+    const old = stored(b);
+    const { slide, target } = await draw(old);
+    for (const k of (liveGroups(slide)[0].grouped as FakeShape[]).filter((m) => !m.deleted)) {
+      k.width *= 1.5;
+      k.height *= 1.5;
+    }
+    setTracing(true);
+    const { error } = await update(target, b.config);
+    expect(error).toBeUndefined();
+    expect(inPlace(), "a resize was taken for a half write").toBe(false);
+  });
+
+  it("control: a host that did not say how big its members are gets no healing", async () => {
+    const b = await boxes();
+    const prev = buildChart(stored(b));
+    const decide = (await import("../src/core/scene-diff")) as unknown as {
+      sizesOfAHalfWrite: (p: Scene, l: unknown[]) => { half: boolean };
+    };
+    expect(
+      decide.sizesOfAHalfWrite(
+        prev,
+        prev.nodes.map((n) => ({ name: n.name })),
+      ).half,
+    ).toBe(false);
   });
 });

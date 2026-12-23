@@ -565,73 +565,48 @@ export function liveScaleOfScene(prev: Scene, live: readonly LiveShape[]): LiveS
 }
 
 /**
- * Whether the sizes on the slide are what a HALF-WRITTEN chart looks like and not a person's resize.
+ * Whether the sizes on the slide are what a HALF-WRITTEN chart looks like and not a person's resize, with the reason either way.
  *
  * An in-place update that stopped part-way leaves some nodes at the new scene's size and the rest at the stored one's (live,
  * 2026-12-23: segment heights 52, 51, 60, 71.4 for values 34, 40, 47, 56, the first column at another scale than the other three).
- * The next update then reads "the chart was resized since it was drawn" and redraws it, which on that host stalls again, so the chart
- * never heals. A resize and a half-write differ in what they leave:
+ * The next update used to read "the chart was resized since it was drawn" and redraw it, which on that host stalls again, so the chart
+ * never healed. A resize scales EVERY member by one factor per axis (`liveScaleOfScene`); nothing a person does to a chart by hand
+ * but a resize does that. So the rule is the one test: the names and order already match (the caller checked), the sizes disagree
+ * with the stored scene, and NO single factor per axis fits the rects the host reported. That is not a resize, and the repair is the
+ * full rewrite, every node in place, which makes the chart one scene whatever it was before.
  *
- * - A resize scales EVERY member by one factor per axis (`liveScaleOfScene`), and the group's own box with them. A half-write leaves
- *   members that disagree with the stored scene by DIFFERENT amounts, so no one factor fits them.
- * - And it leaves the chart as big as it was. That is read three ways, the first that can answer deciding: the group's own box
- *   against the box the stored scene draws (`measureGroup`); else the members the update does NOT change (a write only ever touches
- *   `changed`, a resize touches them all), which must all still be at the stored size and must cover both axes; else, with neither
- *   to ask (a scene whose extent is unknown because the host turns a node, and every node changes), each member that disagrees must
- *   sit at exactly the NEW scene's size, which is positive evidence of a write that a hand-dragged bar does not have.
- *
- * Only the sizes: a half-written recolour or retitle leaves no size to read. What this cannot tell from a half-write is a single bar the
- * person stretched by hand inside a chart whose box and other members did not change; it is rewritten in place like a half-written one,
- * which loses no more than the redraw it replaces (that deleted and redrew every shape).
+ * The group's own box and the members the update does not change are NOT consulted. They were, and on the live chart (B1, with a CAGR
+ * arrow, whose group the engine cannot measure) the unchanged members held a baseline 0.5 pt tall and text boxes, which carry no size
+ * here, so the y axis had no reference and the first column at a third scale was not "the new scene's size" either: the chart was
+ * declined, and the redraw that followed is the one that stalls and throws the person's hand edits away. What this means for a
+ * hand-edited bar: one bar stretched by hand fits no single factor either, so it is rewritten in place with the rest (the redraw it
+ * replaces would have deleted it and drawn every shape again). A uniform resize still fits one factor and is redrawn at the kept size;
+ * a host whose members did not say how big they are (fewer than `MIN_SCALE_SAMPLES` rects read) has no evidence and is declined.
  */
 export function sizesOfAHalfWrite(
   prev: Scene,
-  next: Scene,
   live: readonly LiveShape[],
-  ask: { group?: LiveBox; changed: readonly number[] },
-): boolean {
+): { half: true } | { half: false; why: string } {
   const count = Math.min(prev.nodes.length, live.length);
-  const sizeOf = (i: number): { want: [number, number]; got: [number, number] } | null => {
+  let off = 0;
+  let rects = 0;
+  for (let i = 0; i < count; i++) {
     const want = unturnedSize(prev.nodes[i]);
     const { width, height } = live[i];
-    return want && Number.isFinite(width) && Number.isFinite(height)
-      ? { want, got: [width as number, height as number] }
-      : null;
-  };
-  const agrees = (s: { want: [number, number]; got: [number, number] }) =>
-    Math.abs(s.got[0] - s.want[0]) <= SIZE_TOLERANCE && Math.abs(s.got[1] - s.want[1]) <= SIZE_TOLERANCE;
-  const off: number[] = [];
-  for (let i = 0; i < count; i++) {
-    const s = sizeOf(i);
-    if (s && !agrees(s)) off.push(i);
+    if (!want || !Number.isFinite(width) || !Number.isFinite(height)) continue;
+    if (prev.nodes[i].kind === "rect") rects++;
+    if (
+      Math.abs((width as number) - want[0]) > SIZE_TOLERANCE ||
+      Math.abs((height as number) - want[1]) > SIZE_TOLERANCE
+    )
+      off++;
   }
-  if (!off.length) return false;
-  // One factor fits every member: that is a person, and the redraw keeps the size they made.
-  if (liveScaleOfScene(prev, live)) return false;
-  const box = ask.group ? measureGroup(prev, ask.group) : undefined;
-  if (ask.group && box?.drawn && box.ratio) {
-    const near = (live: number, want: number) =>
-      want < MIN_GROUP_SIDE || Math.abs(live - want) <= Math.max(GROUP_NOISE_POINTS, GROUP_NOISE_RATIO * want);
-    return near(ask.group.width as number, box.drawn.width) && near(ask.group.height as number, box.drawn.height);
-  }
-  const changed = new Set(ask.changed);
-  const refs = [...Array(count).keys()].filter((i) => !changed.has(i)).flatMap((i) => sizeOf(i) ?? []);
-  if (refs.length) {
-    // Both axes covered, or a stretch along the uncovered one would pass for a write.
-    const wide = refs.some((r) => r.want[0] > SIZE_TOLERANCE);
-    const tall = refs.some((r) => r.want[1] > SIZE_TOLERANCE);
-    if (wide && tall) return refs.every(agrees);
-  }
-  return off.every((i) => {
-    const asNext = next.nodes[i] ? unturnedSize(next.nodes[i]) : null;
-    const s = sizeOf(i);
-    return (
-      !!asNext &&
-      !!s &&
-      Math.abs(s.got[0] - asNext[0]) <= SIZE_TOLERANCE &&
-      Math.abs(s.got[1] - asNext[1]) <= SIZE_TOLERANCE
-    );
-  });
+  if (!off) return { half: false, why: "no member's size disagrees with the stored scene" };
+  if (rects < MIN_SCALE_SAMPLES)
+    return { half: false, why: "the host reported the size of too few rects to tell a write from a resize" };
+  if (liveScaleOfScene(prev, live))
+    return { half: false, why: "one factor per axis fits every rect, which is a resize" };
+  return { half: true };
 }
 
 /**
