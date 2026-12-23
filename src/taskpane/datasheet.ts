@@ -2239,6 +2239,37 @@ function restoreFocus(host: HTMLElement, cells: string[][], place: NonNullable<R
   host.querySelector<HTMLInputElement>(`input[data-row="${row}"][data-col="${col}"]`)?.focus();
 }
 
+/** From this many columns (the label column counted) a grid gets readable minimum widths and scrolls in its own box. */
+const WIDE_FROM = 7;
+
+/** Where the grid's own scroll box is scrolled to, so a rebuilt grid can be put back there. */
+function scrollOf(host: HTMLElement): { left: number; top: number } | null {
+  const box = host.querySelector<HTMLElement>(".sheet-scroll");
+  return box && { left: box.scrollLeft, top: box.scrollTop };
+}
+
+/**
+ * The grid, in a box of its own, in the host.
+ *
+ * A sheet of eight or more columns used to be squeezed into the pane's width, so a cell of 24 columns was 0 px wide
+ * and nothing in it could be read. From `WIDE_FROM` columns each has a readable minimum width (`--sheet-col`, and the
+ * row-label column `--sheet-first`; both in taskpane.css) and the grid scrolls sideways INSIDE this box, never the pane. The
+ * label column and the header row are `position: sticky` in it. The table says how many columns it has
+ * (`--cols`), because a fixed-layout table takes its minimum width from the CSS and not from its cells. The scroll
+ * the last grid had is put back (`at`), and the caller then focuses a cell, which scrolls it into view.
+ */
+function placeGrid(host: HTMLElement, table: HTMLTableElement, cols: number, at: { left: number; top: number } | null) {
+  table.style.setProperty("--cols", String(cols));
+  const box = document.createElement("div");
+  box.className = cols >= WIDE_FROM ? "sheet-scroll wide" : "sheet-scroll";
+  box.appendChild(table);
+  host.appendChild(box);
+  if (at) {
+    box.scrollLeft = at.left;
+    box.scrollTop = at.top;
+  }
+}
+
 /**
  * Editable datasheet grid: an HTML table of inputs with Excel-style TSV paste.
  * Calls onChange with the raw sheet on every edit.
@@ -2315,6 +2346,7 @@ export function mountDatasheet(
     // button lost their place in the pane. Measured: `activeElement` was BODY after
     // each of them. The way out is back to the same cell or button.
     const place = focusPlace(host);
+    const kept = scrollOf(host);
     const mounted = mountedPart(model.cells);
     shown = mounted.shown;
     if (cursor && (cursor.row >= shown.rows || cursor.col >= shown.cols)) cursor = null;
@@ -2348,7 +2380,7 @@ export function mountDatasheet(
       });
       table.appendChild(tr);
     });
-    host.appendChild(table);
+    placeGrid(host, table, shown.cols, kept);
 
     const controls = document.createElement("div");
     controls.className = "sheet-controls";

@@ -891,23 +891,75 @@ textarea {
 }
 
 /* ── datasheet ──────────────────────────────────────── */
-.datasheet {
-  border-collapse: collapse;
-  width: 100%;
-  table-layout: fixed;
+/*
+ * A WIDE GRID SCROLLS IN A BOX OF ITS OWN, never the pane. From seven columns on (`.wide`, set by `placeGrid`) every
+ * column has a readable minimum width: a sheet of eight or more columns used to be squeezed to 20 px a cell (0 px at
+ * 24 columns) and nothing in it could be read. 80 px holds a 6-character number and the longest Danish month name,
+ * set in the header's bold ("september"); the row-label column, 92 px, holds a series name. The label column and the
+ * header row stay put while the rest scrolls (`position: sticky`; the table is `separate` because collapsed borders
+ * do not travel with a sticky cell), and a wide sheet taller than the box scrolls in it too, which is what keeps the
+ * header row in view. `scroll-padding` keeps a cell that Tab, the arrows or a paste focus from landing UNDER the
+ * sticky edges. Up to six columns the grid is what it always was: equal columns across the pane.
+ */
+.sheet-scroll {
+  --sheet-first: 92px;
+  --sheet-col: 80px;
+  --sheet-head: 29px;
+  max-width: 100%;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
-  overflow: hidden;
+}
+.sheet-scroll.wide {
+  max-height: min(60vh, 26rem);
+  overflow: auto;
+  scroll-padding: var(--sheet-head) 0 0 var(--sheet-first);
+}
+.datasheet {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  table-layout: fixed;
   font-variant-numeric: tabular-nums;
+}
+.wide .datasheet {
+  min-width: calc(var(--sheet-first) + (var(--cols, 1) - 1) * var(--sheet-col));
+}
+.wide .datasheet tr:first-child td:first-child {
+  width: var(--sheet-first);
 }
 .datasheet td {
   padding: 0;
-  border: 1px solid var(--line-2);
+  border-right: 1px solid var(--line-2);
+  border-bottom: 1px solid var(--line-2);
+  background: var(--panel);
+}
+.datasheet td:last-child {
+  border-right: 0;
+}
+.datasheet tr:last-child td {
+  border-bottom: 0;
+}
+.datasheet td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.datasheet tr:first-child td {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--calm);
+}
+.datasheet tr:first-child td:first-child {
+  z-index: 3;
 }
 .datasheet input {
+  display: block;
   width: 100%;
   min-width: 0;
   padding: 5px 6px;
+  text-overflow: ellipsis;
   border: none;
   font: inherit;
   background: var(--panel);
