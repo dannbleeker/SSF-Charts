@@ -1366,7 +1366,9 @@ shapes** turns it back into shapes on a host that can take them. Ticking
 
 Updating a chart in place is the heaviest thing the add-in does on the web: every
 shape is replaced, on the one slide guaranteed to be on screen — and the live
-canvas is where PowerPoint gives up first. If it stalls, the pane works down
+canvas is where PowerPoint gives up first. A redraw draws the new chart beside the old one and deletes the old one only once the new one is whole, so a
+redraw that fails leaves the chart you had. (A change that fits the chart's shapes, such as new numbers or a new colour, is written onto the shapes that are
+there and is not a redraw; that is also the fast way, even when most shapes change.) If a redraw stalls, the pane works down
 three fallbacks on its own, least disruptive first:
 
 1. **It looks away.** Another slide is selected so yours is off-screen, and
@@ -1378,10 +1380,15 @@ three fallbacks on its own, least disruptive first:
    that refuses to remove it, the pane says so; it is the last slide and safe to
    delete.
 2. **It rebuilds the slide.** The chart is generated as a one-slide file and
-   swapped in — no drawing at all. Only when the slide holds *nothing but the
-   chart*, because the replacement is a new slide and does not carry the old
-   one's speaker notes or transitions. The pane tells you when this happens;
-   select the chart again to keep editing.
+   swapped in — no drawing at all. Only when the pane has read the slide again
+   and found on it neither your old chart nor a whole new one, because the
+   replacement is a new slide and does not carry the old one's speaker notes or
+   transitions. While your old chart is still whole nothing is replaced: the
+   note says *Nothing was changed: the chart on the slide is as it was. Try again.*
+   A redraw that landed whole before something later failed counts as done. A
+   rebuilt slide keeps the chart's left and top, and a chart that is a picture is
+   never rebuilt as shapes. The pane tells you when a rebuild happens; select the
+   chart again to keep editing.
 3. **It draws a picture.** Never stalls, and the chart stays re-editable from the
    pane (**Explode to native shapes** turns it back), but what is on the slide is
    a raster.
@@ -1402,6 +1409,8 @@ run for minutes on the web; Stop is the way out.
 An Insert onto a slide that already holds a crowded chart stops to ask whether to use a slide of its own, and waits for your answer in the box under the
 progress bar for as long as it takes: the strip reads *Waiting for your choice below.* and the silence count stays at zero until you answer. **Stop** closes that question, inserts nothing and says *Stopped*; the question's buttons then do nothing.
 
+If you choose a slide of its own, the pane adds the slide and waits for the deck to list it (every half second, for up to six seconds) before it draws on it. If the slide never shows up, the chart goes on the slide you had selected and the note says so: *The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.* If the draw onto the added slide fails, the pane takes that slide out again when it is the one it added and it is empty, and says *The slide that was added for the chart was empty and has been removed.*; when the slide could not be taken out it says *An empty slide was added for the chart and is still in the deck — delete it.*
+
 The chart goes where you are when you answer. If you move to another slide while the question is open, "here" means the slide you are looking at then: the place, the size and the note are worked out for that slide, a picture goes onto it, and a slide of its own is still added at the end of the deck. The question is not asked again for the slide you moved to, even if it is crowded too.
 
 The chart has the data from when you pressed Insert. If you change the chart in the pane while the question is open (type in the datasheet, import other JSON, pick another type), those edits are not in the chart that goes onto the slide: its data, settings and size are what the pane held when you pressed the button. When the pane's chart has changed by the time the insert finishes, the note ends with *The chart has the data from when you pressed Insert, not the edits made since.* Press Insert again for a chart with the edits.
@@ -1417,7 +1426,9 @@ operation:
   scale; the rest are untouched, so the deck is left on two scales — re-run it
   to finish the job. A chart a Stop catches mid-redraw is cleared exactly as a
   single-chart redraw is (below), and the pane says so.
-- **Redrawing one chart** stops between batches. Because an update replaces
+- **Redrawing one chart** stops between batches. The new chart is drawn beside the old one and the old one is deleted last, so a Stop during the
+  drawing leaves the old chart as it was: *Stopped — nothing was changed: the chart on the slide is as it was.* The rest of this entry is for the
+  runs that had already deleted the old chart. Because an update replaces
   every shape, a chart caught mid-redraw is left partly drawn — the pane clears
   what it had drawn so you are not left with debris under a half-chart, and
   **Ctrl+Z** restores the original. The pane says so — *Stopped — the chart was

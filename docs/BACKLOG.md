@@ -3320,16 +3320,13 @@ No round was ever clean. What each fix does is in the CHANGELOG and `WHAT-WE-KNO
 
 **Left open:**
 
-1. **Explode stalls on PowerPoint for the web in an automated browser** (2026-12-22, every try, on the published build too), and the pause
-   after a view move did not cure it. **Round 53 (2026-12-23): the batch size explains the stall** (40 shapes in one sync; tens land, see "A redraw sends ten shapes a sync" in `WHAT-WE-KNOW.md`), so this is no longer an open stall, only the question of whether the pause is still worth a second. Explode's last read still failed with a 5010 after the redraw landed; the pane now says what the slide holds instead of the host's error, and WHICH read it was is not known. Nobody has tried it by hand. If it works by hand, consider taking `view-settle.ts` out again: it costs up
-   to two seconds a redraw. See "A call straight after a view or selection move" in `WHAT-WE-KNOW.md`.
-2. **Edit and Explode on several selected charts** act on the first chart whose settings PowerPoint answered for, which can be a later
+1. **Edit and Explode on several selected charts** act on the first chart whose settings PowerPoint answered for, which can be a later
    one than the first selected. Refusing instead is a product decision.
-3. **A chart's anchor as a shape binding** (PowerPointApi 1.8). Bindings answered on the web and survived grouping (2026-12-22), and would
+2. **A chart's anchor as a shape binding** (PowerPointApi 1.8). Bindings answered on the web and survived grouping (2026-12-22), and would
    be a proven anchor where ids and tags are refused. Whether they survive a copy or a reopen was not asked.
-4. **Shape ids are handed out again after a deck is reopened** (measured 2026-12-22). The nonce covers a chart this build drew; a legacy
+3. **Shape ids are handed out again after a deck is reopened** (measured 2026-12-22). The nonce covers a chart this build drew; a legacy
    chart with neither nonce nor owner tags is covered only by what `list-fit.ts` can see.
-5. **An ungrouped legacy chart whose anchor alone was dragged** reads as a copy: it is redrawn and its old shapes stay, and the note says so.
+4. **An ungrouped legacy chart whose anchor alone was dragged** reads as a copy: it is redrawn and its old shapes stay, and the note says so.
 
 **Round 50** (2026-12-22) went through ordinary use instead of faults and found 13 defects, most of them in what a user sees: pie labels, the bubble size
 key, keyboard focus, a set maximum lost to Same Scale. The campaign found none in 200 fresh seeds. Not driven through the pane yet: agenda, the small
@@ -3348,15 +3345,30 @@ datasheet unreadable from eight columns, a typed decimal comma read as a gap, a 
 long template name out of its card, an Insert ending on "Working…", and one huge chart hanging the skill's writer. The campaign found none, and closed
 round 51's four open lines as its own bookkeeping.
 
-**Round 53** (2026-12-23) read the pane and the Excel page in a real browser again and fixed what it found. Three defects were gaps in notes: a chart whose
-settings tag was refused did not count its anchor among its loose shapes (a slide of 192 was reported as 190), an Insert said only the first of what
-had happened (loose shapes, unsaved settings, a rasterizer's warning), and the batch insert counted an uneditable, loose chart as "not editable"
-and never said its shapes were on the slides. Seven came from the browser: the Excel page's chart-type list showed internal ids (`stacked100`), its
-select and the Chart title box were cut at 350 px and 200% zoom, the Elements cards crossed their borders there, the Enter that confirms an IME
-conversion saved the template name, the ⋯ menu stayed open when Tab left the pane, the SVG and PNG downloads gave their object URL back in the
-click (Firefox and Safari may cancel), and seven lookbehinds stopped the whole pane on Safari 16.3 and older (one of them only in the built
-bundle, in a skill script the bundle takes in). Open: the Excel page offers ten of the pane's twenty-five kinds, which is the owner's decision; Vite's
-default target is Safari 16.4, so only a test (not the build) keeps a newer regex feature out.
+**Round 53** (2026-12-23) read the pane and the Excel page in a real browser again, then ran the add-in on PowerPoint for the web and fixed what it found.
+Three defects were gaps in notes: a chart whose settings tag was refused did not count its anchor among its loose shapes (a slide of 192 was reported as
+190), an Insert said only the first of what had happened (loose shapes, unsaved settings, a rasterizer's warning), and the batch insert counted an
+uneditable, loose chart as "not editable" and never said its shapes were on the slides; the first two are fixed (`Count a chart's anchor among its loose
+shapes when its settings were refused`, `Say loose shapes, unsaved settings and a rasterizer warning together in an Insert's note`) and the line that
+left them open is gone from round 52. Seven came from the browser: the Excel page's chart-type list showed internal ids (`stacked100`), its select and the
+Chart title box were cut at 350 px and 200% zoom, the Elements cards crossed their borders there, the Enter that confirms an IME conversion saved the
+template name, the ⋯ menu stayed open when Tab left the pane, the SVG and PNG downloads gave their object URL back in the click (Firefox and Safari may
+cancel), and seven lookbehinds stopped the whole pane on Safari 16.3 and older (one of them only in the built bundle, in a skill script the bundle takes in).
+
+**Found live, on PowerPoint for the web (traces in `docs/evidence/live-2026-12-23.md`), and fixed.** A redraw of the default chart sent its 40 shapes in
+one sync, which the host never answered (45 s, 5 of 5 Updates and every Explode); ten a sync lands every time, so every redraw now sends ten
+(`SHAPES_PER_SYNC`). The default chart could not be updated in place at all because its line and arrowhead were not on the list of kinds written in place;
+they are. The share limit that sent most edits to a redraw is gone: an in-place write of 34 of 40 shapes took 37.5 to 40 s and ended "Done." 4 of 4, a redraw
+of the same edit 87 to 133 s and failed or swapped the slide 2 of 4. A redraw now draws the new chart first and deletes the old one after, so a failed or
+stopped redraw leaves the chart as it was; a slide that lists a draw late is read again before the draw is judged missing; a chart the host would not group
+is grouped late, in a context of its own; a run's closing sync refused after its work landed keeps its result. A failed redraw no longer replaces a slide whose
+old chart is still whole (the swap took the speaker notes with it and put the chart in the middle), and a swap keeps the chart's left and top. "Put it on a slide
+of its own" waits up to six seconds for the added slide to be listed, and takes it out again, or says an empty slide was added, when the draw onto it fails.
+Notes say "1 chart" and "2 charts", never "chart(s)". **Explode's open item is closed:** it works on the real host with ten shapes per sync (trace p3, an Explode
+whole on the same build that did not stall), and when nothing is selected it works from the pane's own chart; its failure note is decided from a fresh read of
+the slide. Open: the Excel page offers ten of the pane's twenty-five kinds, which is the owner's decision; Vite's default target is Safari 16.4, so only a test
+(not the build) keeps a newer regex feature out; the slide swap after this round's change, the `rotation` and rotated-member writes of the in-place line and
+arrow, and how long the host's listing lags a slide the add reported have not been seen on the real host (see `WHAT-WE-KNOW.md`).
 
 ### The third bug hunt, 2026-10-25: the fixes reviewed. 84 found, 79 fixed, and what is left
 

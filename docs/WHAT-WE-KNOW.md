@@ -959,7 +959,7 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
   (4) that a line connector's `lineFormat.color`/`weight` write onto an existing shape takes. A write the host refuses is a redraw, not a broken chart.
 - **A redraw of 40 shapes in ONE sync never answered.** Sent right after the delete (`OFFSCREEN_BATCH` = 40, used because the view had been moved
   off the slide): no answer in 45 s, 5 of 5 Updates, and every Explode ever tried. The same 40 shapes in batches of ten landed every time (3.0, 5.5,
-  7.8, 10.1 s a batch). The same was seen on `2e0b3377` (`old1.txt`), so it is old, not a regression of the day.
+  7.8, 10.1 s a batch). The same was seen on `2e0b3377` (`old1` in `docs/evidence/live-2026-12-23.md`), so it is old, not a regression of the day.
 - **One number now.** `OFFSCREEN_BATCH` and `SHAPES_PER_SYNC_OFFSCREEN` are gone; `SHAPES_PER_SYNC` (10) is the batch for Update, Explode, Same
   scale, the demo deck and the agenda. The case for 40 was fewer round-trips, which measured at nothing (a sync about 5 ms, a batch of ten about 5 s). What
   was NOT measured: 40 on an EMPTY new slide (the demo deck ran that way for months without a stall that was blamed on it), so "a bigger batch never
@@ -975,7 +975,7 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
   tests that model a stall as "slow" (the stalled batch lands late) fail, because the rollback makes the stalled batch land nothing: they are
   about the stall, not the rollback, so the fault stays off by default.
 - **With ten a sync the redraw lands, but a listing of the slide in the DELETING context is empty for 5.6 s (four tries)**, so grouping is given up
-  ("no member handle this host will accept"); 2 s later, in another context, the same slide lists all 40 of ours (`b10.txt`, `ex10.txt`: "after its tags,
+  ("no member handle this host will accept"); 2 s later, in another context, the same slide lists all 40 of ours (`b10` in `docs/evidence/live-2026-12-23.md`: "after its tags,
   the loose chart's slide lists ... oursListed 40"). The cold listing is a property of the context that deleted, not of the slide.
 - **So the chart is now grouped late, in a context of its own** (`src/render/group-late.ts`, called from `groupAndTagAll` only for a chart whose re-read
   never came back whole). One new context lists the slide after the tags have landed; if it names every shape of the draw, the shapes are grouped by
@@ -995,7 +995,7 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
 Seen on PowerPoint for the web in an Explode (ex10, ex2), a picture Update (two of two) and a Same scale (ss2): every shape and tag was on the slide, and
 the run then rejected with `InvalidParam passed to GetItem(id)`, code 5010, the failing statements being `shapes.getItem(...)` with `.fill` or the alt
 text of a shape created earlier in the run. The ordinary grouped-chart Update never does it. What the failing runs share: the old chart was a picture, or
-"resolving the charts' shapes" had thrown `GeneralException` at `Shape.group` and the slide was re-read instead. **Proven live 2026-12-23 (710702df, trace p3):** after the fix an Explode, a picture Update and a Same scale all ended whole and the trace
+"resolving the charts' shapes" had thrown `GeneralException` at `Shape.group` and the slide was re-read instead. **Proven live 2026-12-23 (710702df, trace p3 in `docs/evidence/live-2026-12-23.md`):** after the fix an Explode, a picture Update and a Same scale all ended whole and the trace
 carried "the run's closing sync was refused after its callback had its result - keeping the result" (also in four of the picture-Update's runs). The working
 explanation: commands left queued on proxies whose object path a failed sync rewrote are sent by the closing sync that Office.js makes to carry the callback's result out. Which
 statement exactly was NOT found by reading the code (every read of `fill` resolves by `getItemOrNullObject`), so the fix is where the rejection
@@ -1008,6 +1008,18 @@ their own, so none is known to rely on it. Same scale, four charts on two slides
 Why delete-then-draw existed: no documented reason beyond comments that a per-chart delete bounds the damage of a stalled redraw and keeps the z-order plan simple; every reason that still holds is carried over (z-order remember/replacedChart/finish, the group made from created ids while the old chart is still there, the draw nonce telling new from old during the overlap). It lost charts on the real host (trace ss2, t1: a 27 s first batch, a 45 s batch, the draw abandoned after the delete; a cold listing said "10 shapes could not be removed" over a slide holding none). The redraw now draws first and deletes last; the in-place path is unchanged. Batches over 12 s halve the next one.
 
 **A fresh-context listing AND count can both agree on the OLD state right after an answered draw (trace d1, picture Update).** The slide then shows the draw a second or more later. So "short count, whole listing" is not proof of missing: the check reads again, with growing pauses (about 10 s in all), and believes "missing" only when every read says it. A repair redraw that follows a wrongly believed "missing" leaves two copies when the first one appears, so the update watches for the first attempt's ids at the very end and removes them, or says there is a second copy. The one case no read can see is a copy that lands after the watch's last read.
+
+## A failed redraw is judged from a fresh read of the slide (round 53, 2026-12-23)
+
+**Live (trace s1, `docs/evidence/live-2026-12-23.md`): a redraw's new shapes never landed (the host did not answer for 45 s), the repair stalled, the old chart was still whole (`oldChart: untouched`), and the pane still replaced the slide** (speaker notes, transition and animation gone), with the chart at the middle of the slide. The slide-swap gate asked only whether the slide held a lone chart, and the old chart still was one. **Now the swap gate (`swapGate` in `update-chart.ts`) asks which chart is on the slide** (`chartsOnSlide`: the deck scan in a context of its own, a chart known by shape id AND draw nonce, never by name) **before it considers a swap:**
+
+- a chart that is not the old one, holds the config the update wrote, and whose group holds every shape the draw made is the redraw landing whole: the update is done (the old chart, if the delete did not take, is said to stay);
+- the old chart still there (id and nonce) and no wreckage of it: **nothing is replaced and nothing is drawn as a picture**; the target stays, the sweep says what a failed draw may have left, and the note is "Nothing was changed: the chart on the slide is as it was. Try again.";
+- the swap is offered only when the whole deck was read and holds neither, and the slide then reads empty or as the lone chart that is the target; a chart that is a picture is never rebuilt as shapes; a swap builds the file at the chart's own left and top (`frameOriginAt`, `DeckItem.at`) and not centred.
+
+A deck scan that came back incomplete is "unknown", never "the old chart is gone". Not verified on the real host: the swap itself after this change (the offline host's `insertSlidesFromBase64` takes the file but the position is checked on the file, not on a slide PowerPoint placed). Explode takes the same read after a throw (`readAfterAThrow` in `explode.ts`), and falls back to the pane's own chart (`loadChartFromTarget`) when nothing is selected.
+
+**The slide added for "put it on a slide of its own" (trace i1) is not in the next listing.** `addSlideForChart` reported `landed: 1`, the deck's listing did not hold the new slide yet, and the draw went to the slide the user was looking at, timed out, and left the added slide empty in the deck. The listing is now asked again every half second for up to six seconds (`ADDED_SLIDE_WAIT_MS`, `listUntilHeld`) before the draw falls back; a chart that still goes elsewhere is said to have (`takeChartWentToTheSelectedSlide`); and a draw that fails on the added slide takes it out only when the deck lists it under the id `addSlideForChart` returned AND a fresh count reads exactly 0 (`takeBackAddedSlide`), and says what became of it. How long the host's listing lags the add is not known beyond this one trace.
 
 ## A call straight after a view or selection move gets no answer (round 48)
 
