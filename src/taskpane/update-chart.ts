@@ -25,6 +25,7 @@ import {
 import { chartPicture, rasterizeScene } from "./chart-picture";
 import {
   explainRefusedLookup,
+  refusedLookupSentence,
   remainsOf,
   sayChartRemoved,
   sayUntouchedRemains,
@@ -41,11 +42,12 @@ const STOPPED_SWAP_NOTE =
   "Stopped before the original was removed — both slides are kept; delete the one you don't want.";
 
 /** The old chart is as it was and so is its target: the note says nothing was changed, what a failed draw may have left, and to try again. */
-function sayKept(swept: string[]): void {
+function sayKept(swept: string[], refused?: string): void {
+  // A refused lookup says what the host would not do (and ends on "Try again."); the host's own words are not in the note.
   note(
     insertOutcomeSentence(
       swept,
-      `${t("Nothing was changed: the chart on the slide is as it was.")} ${t("Try again.")}`,
+      `${t("Nothing was changed: the chart on the slide is as it was.")} ${refused ?? t("Try again.")}`,
     ),
     "err",
   );
@@ -151,6 +153,8 @@ async function updateChartResilient(
   remains?: string[];
   /** The old chart is on the slide as it was (read fresh, id and nonce): nothing was changed, and the slide was not replaced. */
   kept?: boolean;
+  /** For `kept`: the sentence for a host that refused an id lookup, when that is what failed. */
+  refused?: string;
   /** The host could not say whether the chart is still on the slide: it was left as it is, and `next` is null. */
   unconfirmed?: boolean;
   /** The shape is there and holds no chart settings: it was left as it is, `next` is null, and the chart may still be on the slide. */
@@ -197,7 +201,12 @@ async function updateChartResilient(
 
   const gate = await swapGate(scene, target, opts, !!wreckage);
   if (gate === "kept")
-    return { next: null, kept: true, ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}) };
+    return {
+      next: null,
+      kept: true,
+      ...(refusedLookupSentence(stall) ? { refused: refusedLookupSentence(stall) } : {}),
+      ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}),
+    };
   if (gate !== "swap" && gate !== "no") return { next: gate };
   const swapOffered = gate === "swap";
   // A Stop pressed while the gate waited is not a "no" to try the next rung: the picture below is the one thing Stop
@@ -319,6 +328,7 @@ export async function updateChartOnSlide(
     duplicated,
     stopped,
     kept,
+    refused,
     picture,
     recovered,
     stayed: stayedOver,
@@ -364,7 +374,7 @@ export async function updateChartOnSlide(
     sayOriginalKept(began, !!stopped);
     return;
   }
-  if (kept) return sayKept(swept);
+  if (kept) return sayKept(swept, refused);
   if (swapped) {
     // The chart is on a NEW slide, so the old target is dead. Say so rather
     // than leaving a stale target that makes every later push no-op.

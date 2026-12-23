@@ -28,6 +28,12 @@ const REFUSED_LOOKUP =
 /** The host's refusal of a lookup of a shape by its id (`slide.shapes.getItem(id)`), as its message begins. */
 const ID_REFUSAL = /^\s*InvalidParam passed to GetItem/i;
 
+/** The sentence for a failure that was the host's refusal of an id lookup, or undefined for any other failure. */
+export function refusedLookupSentence(err: unknown): string | undefined {
+  const message = err && typeof err === "object" ? (err as { message?: unknown }).message : undefined;
+  return typeof message === "string" && ID_REFUSAL.test(message) ? t(REFUSED_LOOKUP) : undefined;
+}
+
 /**
  * A failed Update whose error is the host's raw refusal of an id lookup: a sentence a person can read goes BEFORE the host's
  * words, which stay after it for whoever reports the failure. The sentence is the one the other refused reads use ("PowerPoint
