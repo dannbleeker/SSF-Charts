@@ -1846,13 +1846,23 @@ export function categoriesOf(sheet: SheetModel): string[] {
   });
 }
 
-export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): ChartData {
+/**
+ * `sheetToData`, and what it can say about the cells it read as gaps. `textCells` counts the DATA cells of the series rows that
+ * hold text that is no number ("n/a", "tbd"): a gap in the chart, as documented, and the Excel page's note says how many. Not
+ * counted: a blank cell, a label (row 1, column A), a formula (`=...`, its own answer), the words the data accepts (a waterfall's
+ * "total", a percent, a date, a thousands-grouped number), or a cell past the length a data cell may have.
+ */
+export interface SheetReadReport {
+  textCells: number;
+}
+
+export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, report?: SheetReadReport): ChartData {
   const [head = [], ...rows] = sheet.cells;
   const nCats = Math.max(0, head.length - 1);
   const categories = categoriesOf(sheet);
   let sawDate = false;
   const formula = formulaReader(sheet.cells);
-  const parseRow = (r: string[], catIdxTotals?: Set<number>) =>
+  const parseRow = (r: string[], catIdxTotals?: Set<number>, tally?: SheetReadReport) =>
     Array.from({ length: nCats }, (_, i) => {
       const raw = (r[i + 1] ?? "").trim();
       if (raw === "") return null;
@@ -1871,7 +1881,12 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
       // — arrives percent-suffixed. Calendar dates (Gantt timelines) become days
       // since the epoch. Both live in rawCellValue, which formulas read too.
       const { n, date } = rawCellValue(raw);
-      if (!Number.isFinite(n)) return null;
+      if (!Number.isFinite(n)) {
+        // A text cell of the sheet that starts with "=" reaches here with the apostrophe the Excel bridge puts in front of it (`cellText`):
+        // the documented "text, not a formula" gap, which is not counted as a cell the user may not know about.
+        if (tally && !raw.startsWith("'=")) tally.textCells++;
+        return null;
+      }
       if (date) sawDate = true;
       return n;
     });
@@ -1918,7 +1933,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
       // column A is blank). The two grid buttons that add a row never relied on
       // it — "+ Row" and the paste-grown row both SEED the name cell, for the
       // separate reason that a fully blank row is the stack separator.
-      series.push({ name: seriesNameOfCell(name), values: parseRow(r, waterfallTotals), stack });
+      series.push({ name: seriesNameOfCell(name), values: parseRow(r, waterfallTotals, report), stack });
     }
   });
   if (!usedStacks) for (const s of series) delete s.stack;

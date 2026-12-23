@@ -72,6 +72,9 @@ async function ungroupedUpdate(state: State, failDraw = false) {
   try {
     back = (await R.updateChartInSlide(buildChart(next), found.target, {
       tagData: JSON.stringify(next),
+      // Ten a sync, as it was before a draw started small and grew: the failure below is armed at the push after the first ten shapes,
+      // and what is asserted is what the listing can prove about them, not how big a first batch is (`a-draw-starts-small-and-grows`).
+      shapesPerSync: 10,
     })) as never;
   } catch (e) {
     wreck = R.wreckageOf(e) as never;

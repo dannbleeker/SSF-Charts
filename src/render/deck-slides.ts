@@ -7,7 +7,8 @@ import { ppRun } from "./host-run";
 import { boundedSync, withTimeoutOrVerify } from "./host-deadline";
 import { COUNT_SETTLE_MS, READBACK_TIMEOUT_MS, readbackTimeoutMs } from "./host-timing";
 import type { SlideThunk } from "./render-types";
-import { DEMO_SLOT_TAG } from "./chart-tags";
+import { DEMO_SLOT_TAG, isFurniturePlaceholder, isPlaceholderShape } from "./chart-tags";
+import { errorText } from "./office-error-text";
 import { supports } from "./host-support";
 import { unwinding } from "./view-settle";
 import { pauseMs, settleTiming } from "./draw-first";
@@ -39,7 +40,8 @@ export async function masterCount(): Promise<number | undefined> {
 }
 
 /**
- * The blank layout to add a slide with, AND THE MASTER IT BELONGS TO.
+ * The blank layout to add a slide with, AND THE MASTER IT BELONGS TO — only ever from the DECK'S OWN master, the last slide's.
+ * `undefined` is a real answer: the add is then made with nothing, and the slide inherits (see below).
  *
  * A slide added with no layout inherits the previous slide's — which on a fresh
  * deck is the title slide, so an agenda lands on top of "Click to add title"
@@ -80,6 +82,28 @@ export async function masterCount(): Promise<number | undefined> {
  * whole corpus. PowerPoint discards the revision, resets undo history and rolls
  * the deck back, which is why the slide is listed twice and then gone, and why
  * `getItemAt(index)` lands past the end. See `docs/BACKLOG.md`.
+ *
+ * SENDING THE MASTER DOES NOT MAKE A FOREIGN LAYOUT LEGAL (measured on real PowerPoint for the web, 2026-12-23, and it
+ * corrects what an earlier round concluded here: "the pair resolves where the layout alone did not"). A deck of two masters,
+ * master 0 "Office Theme" (11 layouts, one Blank) used by slide 1 and master 1 "Office Theme" (1 layout, "DEFAULT", type
+ * Custom, no Blank) used by the LAST slide, answered:
+ *
+ *     master 0 + its own Blank layout ........ refused: "InvalidParam passed to Add(options): layoutId must belong to the
+ *                                              slide master used for the new slide"
+ *     that layout alone ...................... refused
+ *     that layout + the last slide's master .. refused
+ *     master 0 alone ......................... ok (gives "Title Slide")
+ *     master 1 + its layout, that layout alone, master 1 alone, the last slide's own layout + master, and add() with
+ *     nothing ................................ all ok, on master 1
+ *
+ * So the layout must belong to the master the new slide is built on, and that is the last slide's, whatever master is named.
+ * The agenda of that deck failed with exactly that text ("Failed: ... layoutId must belong to the slide master used for the
+ * new slide"), because the first master carrying a Blank layout was taken when the deck's own had none.
+ *
+ * So a Blank layout is taken from the deck's own master and from no other. When that master has none, the answer is
+ * `undefined`: the add is made with nothing, the slide inherits (the last slide's layout, on its master), and `addSlides` clears
+ * the empty placeholders that brings (see `clearInheritedPlaceholders`). A deck with no slides has no last slide: its default is the
+ * first master.
  */
 export async function blankLayoutTarget(
   context: PowerPoint.RequestContext,
@@ -88,62 +112,7 @@ export async function blankLayoutTarget(
     const masters = context.presentation.slideMasters;
     masters.load("items/id,items/layouts/items/id,items/layouts/items/type");
     await context.sync();
-    /**
-     * THE DECK'S OWN MASTER FIRST, so the chart's slide looks like its
-     * neighbours.
-     *
-     * Sending the master alongside the layout made the add legal. It did not
-     * make it RIGHT: the loop below takes the first master carrying a blank
-     * layout, and on a two-master deck that need not be the one the deck
-     * itself uses. A slide built from a foreign master carries that master's
-     * theme — different fonts, different colours — on a slide the user asked
-     * to have their chart on.
-     *
-     * THEY DO NOT DIFFER ON THE DECK THAT PROMPTED THIS, and I argued they
-     * must. The reasoning was that `slides.add` had been rejected for a layout
-     * "not available for the default Slide Master", so the default could not be
-     * the master the layout came from. Round 377 measured it and the deck's
-     * master IS the first one — the two ids merely render differently
-     * (`2147483660` against `2147483660#2460954070`), which is why the
-     * comparison below keys on the part before the `#`.
-     *
-     * So sending `slideMasterId` did not fix a WRONG master. It disambiguated
-     * a layout id that the host would not resolve against the default on its
-     * own. The fix is the same either way and is measured — slides persist,
-     * round 377 swept 17 of 17 on the deck that had never managed one — but
-     * the mechanism is "the pair resolves where the layout alone did not",
-     * not "we were naming another master".
-     *
-     * This preference still earns its keep: on a deck whose slides really do
-     * sit on a later master it takes the right one, and it costs one read.
-     *
-     * So: ask the last slide what master it uses and prefer a blank layout
-     * from THAT. It also happens to be what Office.js would have defaulted to
-     * with no `layoutId` at all, which is a good sign rather than a
-     * coincidence. Falls through to the old first-master choice when the
-     * deck's master has no blank layout, or when the host will not say.
-     *
-     * Costs one extra round trip on a path the user explicitly asked for.
-     */
-    let deckMasterId: string | undefined;
-    try {
-      const slides = context.presentation.slides;
-      slides.load("items/id");
-      await context.sync();
-      const items = loadedItems(slides);
-      // THE LOADED ITEM, not a fresh `getItemAt`. A by-index handle on this
-      // host is the windowed kind this file spends so much effort on, and it
-      // does not reliably carry `slideMaster`; the item the collection already
-      // handed back does.
-      const last = items?.length ? items[items.length - 1] : undefined;
-      if (last) {
-        last.slideMaster.load("id");
-        await context.sync();
-        deckMasterId = loadedValue(() => last.slideMaster.id);
-      }
-    } catch {
-      /* the host will not say which master the deck uses — fall back below */
-    }
+    const deck = await deckMasterOf(context);
     /**
      * COMPARED ON THE PART BEFORE THE `#`, because one master answers to two
      * names depending on who is asked — the same id-space split this file
@@ -157,45 +126,74 @@ export async function blankLayoutTarget(
      * the rejection proved the two differed. They never differed here.
      */
     const masterKey = (id: string | undefined) => String(id ?? "").split("#")[0];
-    const preferred = deckMasterId ? masters.items.find((m) => masterKey(m.id) === masterKey(deckMasterId)) : undefined;
-    const ordered = preferred ? [preferred, ...masters.items.filter((m) => m !== preferred)] : masters.items;
-    for (const master of ordered) {
-      const blank = master.layouts.items.find((l) => l.type === PowerPoint.SlideLayoutType.blank);
-      if (blank) {
-        /**
-         * WHICH MASTER THIS CAME FROM — the reading that named the defect.
-         *
-         * Added as a bare diagnostic because no round had ever recorded which
-         * layout an add used or how many masters were on offer. Its first
-         * appearance on a real host said `masters=2 fromMaster=0
-         * layoutsOnThatMaster=11`, against `1 master(s), 1 layout(s)` on the
-         * deck that has never had this problem — which is the whole finding.
-         */
-        trace("host", "the layout an added slide will be built from", {
-          masters: masters.items.length,
-          fromMaster: masters.items.indexOf(master),
-          layoutsOnThatMaster: master.layouts.items.length,
-          layoutId: blank.id,
-          slideMasterId: master.id,
-          moreThanOneMaster: masters.items.length > 1,
-          // The two readings that say whether the deck got its OWN master, and
-          // whether that was ever in doubt. `matchedTheDeck: false` on a
-          // two-master deck is a chart slide wearing a different theme from
-          // the slides around it.
-          deckMasterId: deckMasterId ?? "unreadable",
-          // Keyed on the part before the `#`. A raw `===` here reported a
-          // mismatch on round 377 against a deck that matched perfectly, on
-          // nothing but two renderings of one id.
-          matchedTheDeck: deckMasterId ? masterKey(master.id) === masterKey(deckMasterId) : "unreadable",
-        });
-        return { layoutId: blank.id, slideMasterId: master.id };
-      }
+    const items = masters.items;
+    // The deck's own master. A host that will not say which one the last slide uses is trusted only when there is one to choose.
+    const own = deck.empty
+      ? items[0]
+      : deck.id
+        ? items.find((m) => masterKey(m.id) === masterKey(deck.id))
+        : items.length === 1
+          ? items[0]
+          : undefined;
+    const blank = own?.layouts.items.find((l) => l.type === PowerPoint.SlideLayoutType.blank);
+    const where = {
+      masters: items.length,
+      fromMaster: own ? items.indexOf(own) : -1,
+      layoutsOnThatMaster: own?.layouts.items.length ?? 0,
+      moreThanOneMaster: items.length > 1,
+      deckMasterId: deck.empty ? "no slides" : (deck.id ?? "unreadable"),
+    };
+    if (own && blank) {
+      /**
+       * WHICH MASTER THIS CAME FROM — the reading that named the defect. Its first appearance on a real host said
+       * `masters=2 fromMaster=0 layoutsOnThatMaster=11`, against `1 master(s), 1 layout(s)` on the deck that has never had
+       * this problem — which is the whole finding. `matchedTheDeck` is true by construction now (the layout is only
+       * ever the deck's own master's); it stays so a trace line reads the same as it always did.
+       */
+      trace("host", "the layout an added slide will be built from", {
+        ...where,
+        layoutId: blank.id,
+        slideMasterId: own.id,
+        matchedTheDeck: deck.id ? true : "unreadable",
+      });
+      return { layoutId: blank.id, slideMasterId: own.id };
     }
-    trace("host", "no blank layout on any master — the add will inherit", { masters: masters.items.length });
+    // NO BLANK LAYOUT ON THE DECK'S OWN MASTER (or no way to tell which master that is): another master's Blank is refused by the
+    // host whatever is sent with it, so none is offered. `otherMasterHadBlank` says what the old rule would have picked.
+    trace("host", "no blank layout on the deck's own master — the add will inherit", {
+      ...where,
+      deckMasterKnown: !!own,
+      otherMasterHadBlank: items.some(
+        (m) => m !== own && m.layouts.items.some((l) => l.type === PowerPoint.SlideLayoutType.blank),
+      ),
+    });
   } catch {
     /* no master/layout access on this host — fall back to the inherited layout */
   }
   return undefined;
+}
+
+/**
+ * The master the deck's NEXT slide is built on by default: the last slide's. `empty` is a deck with no slides, which has no last slide
+ * and defaults to its first master; an `id` of `undefined` beside `empty: false` is a host that would not say.
+ */
+async function deckMasterOf(context: PowerPoint.RequestContext): Promise<{ id: string | undefined; empty: boolean }> {
+  try {
+    const slides = context.presentation.slides;
+    slides.load("items/id");
+    await context.sync();
+    const items = loadedItems(slides);
+    if (!items) return { id: undefined, empty: false };
+    // THE LOADED ITEM, not a fresh `getItemAt`. A by-index handle on this host is the windowed kind this file spends so much
+    // effort on, and it does not reliably carry `slideMaster`; the item the collection already handed back does.
+    const last = items[items.length - 1];
+    if (!last) return { id: undefined, empty: true };
+    last.slideMaster.load("id");
+    await context.sync();
+    return { id: loadedValue(() => last.slideMaster.id), empty: false };
+  } catch {
+    return { id: undefined, empty: false };
+  }
 }
 
 export async function countSlideShapesOnce(ids: string[]): Promise<Map<string, number>> {
@@ -356,8 +354,16 @@ export async function addSlides(
   const before = slides.getCount();
   await context.sync();
   const start = before.value;
-  for (let i = 0; i < count; i++) slides.add(layout ? { ...layout } : undefined);
-  await context.sync();
+  // The options the adds are made with: dropped for good once the host has refused them (see `addWithoutOptions`).
+  let options = layout;
+  try {
+    for (let i = 0; i < count; i++) slides.add(options ? { ...options } : undefined);
+    await context.sync();
+  } catch (err) {
+    if (!refusedItsOptions(err)) throw err;
+    options = undefined;
+    await addWithoutOptions(count, start, err, !!layout);
+  }
   // A caller whose later step threw can tell "the adds were refused" from "they landed".
   if (progress) progress.committed = true;
 
@@ -377,7 +383,7 @@ export async function addSlides(
     const toAdd = deficit;
     await ppRun(async (retryContext) => {
       const retrySlides = retryContext.presentation.slides;
-      for (let i = 0; i < toAdd; i++) retrySlides.add(layout ? { ...layout } : undefined);
+      for (let i = 0; i < toAdd; i++) retrySlides.add(options ? { ...options } : undefined);
       await retryContext.sync();
     });
     landed = await slideCount();
@@ -412,7 +418,77 @@ export async function addSlides(
       handingOut: actual,
     });
   }
+  // An add with nothing inherits the last slide's layout, placeholders and all: empty ones are cleared from the slides this add made.
+  if (!options && actual > 0) await clearInheritedPlaceholders(start, actual);
   return Array.from({ length: actual }, (_, i) => () => context.presentation.slides.getItemAt(start + i));
+}
+
+/**
+ * Whether the host refused `slides.add` for the OPTIONS it was sent: its own words are "InvalidParam passed to Add(options): layoutId
+ * must belong to the slide master used for the new slide" (code 5010, `SlideCollection.add`), or an InvalidArgument of the add. A refusal
+ * that names a shape or anything else is not this.
+ */
+function refusedItsOptions(err: unknown): boolean {
+  return /Add\(options\)|SlideCollection\.add|layoutId|slideMasterId|slide master|InvalidArgument/i.test(
+    errorText(err),
+  );
+}
+
+/**
+ * The adds a host refused for their options, made again with NOTHING: the slide then inherits the last slide's layout on the last
+ * slide's master, which the host takes on every deck measured (2026-12-23, see `blankLayoutTarget`).
+ *
+ * A REFUSED BATCH MAY HAVE ADDED SOME SLIDES, so what is added is what is MISSING from the deck, read in a context of its own: the
+ * refused batch's slides count. If the add with nothing is refused as well, or the deck cannot be counted, the error is in words, not the
+ * host's text (that is in the trace).
+ */
+async function addWithoutOptions(count: number, start: number, refused: unknown, hadOptions: boolean): Promise<void> {
+  const said =
+    "PowerPoint refused to add a slide to this deck, with a layout and without one. Check the deck for slides that were added, then try again.";
+  trace("host", "slides.add was refused for its options", { hadOptions, error: errorText(refused) });
+  if (!hadOptions) throw new Error(said);
+  try {
+    const landed = Math.max(0, (await slideCount()) - start);
+    const missing = count - landed;
+    trace("host", "adding again with no layout: the refused batch left some slides", { landed, missing });
+    if (missing <= 0) return;
+    await ppRun(async (retryContext) => {
+      for (let i = 0; i < missing; i++) retryContext.presentation.slides.add();
+      await retryContext.sync();
+    });
+  } catch (err) {
+    trace("host", "the add with no layout failed too", { error: errorText(err) });
+    throw Object.assign(new Error(said), { cause: err });
+  }
+}
+
+/**
+ * Remove the EMPTY placeholders an inherited layout brought onto the slides an add with no layout just made (a title, a body): an
+ * agenda or a chart is drawn over them and they would show under it, and a slide holding them does not read as blank. Only
+ * slides this add made, and never the date, footer and slide-number placeholders (addressing the date one on the web rejects the
+ * whole sync, `isFurniturePlaceholder`). Best effort and in a context of its own: a host that refuses leaves the placeholders, which
+ * is what an inherited layout always did.
+ */
+async function clearInheritedPlaceholders(start: number, n: number): Promise<void> {
+  try {
+    const removed = await ppRun(async (c) => {
+      const lists = Array.from({ length: n }, (_, i) => c.presentation.slides.getItemAt(start + i).shapes);
+      for (const shapes of lists) shapes.load("items/type,items/name");
+      await c.sync();
+      let gone = 0;
+      for (const shapes of lists)
+        for (const shape of loadedItems(shapes) ?? []) {
+          if (!isPlaceholderShape(shape) || isFurniturePlaceholder(shape)) continue;
+          shape.delete();
+          gone++;
+        }
+      if (gone) await c.sync();
+      return gone;
+    });
+    if (removed) trace("host", "cleared the placeholders an inherited layout brought", { slides: n, removed });
+  } catch (err) {
+    trace("host", "could not clear the placeholders an inherited layout brought", { error: errorText(err) });
+  }
 }
 
 /** The current slide count, read in its own settled sync (reliable on web). */
@@ -608,7 +684,19 @@ export async function addScratchSlide(
       ppRun(async (context) => {
         const layout = await blankLayoutTarget(context);
         context.presentation.slides.add(layout ? { ...layout } : undefined);
-        await context.sync();
+        try {
+          await context.sync();
+        } catch (err) {
+          // The options were refused (see `addWithoutOptions`): one more try with nothing, in a context of its own.
+          if (!layout || !refusedItsOptions(err)) throw err;
+          trace("host", "scratch slide: the add was refused for its options, adding with none", {
+            error: errorText(err),
+          });
+          await ppRun(async (retry) => {
+            retry.presentation.slides.add();
+            await retry.sync();
+          });
+        }
       }),
       budgetMs ?? readbackTimeoutMs(),
       "adding a scratch slide",

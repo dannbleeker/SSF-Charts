@@ -644,6 +644,21 @@ details.acc > summary .acc-sub:not(:empty)::before {
   color: var(--ink);
 }
 
+/* A CHECKBOX FIELD KEEPS ITS BOX BESIDE ITS TEXT. `.field input` asks every control for 8rem and no less, so the Excel page's
+   "Series run across the top row (transpose)" box was 8rem wide and its text was pushed to the line below it (a 350 px pane,
+   driven in Excel for the web, 2026-12-23). A field that holds a checkbox does not wrap: the box stays its own size and the
+   text wraps beside it. Only a `.field` carries this class; the pane's own checkboxes are not in one. */
+.field.field-check {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.field.field-check input[type="checkbox"] {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 0;
+  margin: 2px 0 0;
+}
+
 /* NO SELECT IS WIDER THAN ITS CONTAINER. A select is as wide as its longest option unless told otherwise, so a saved
    template with a long name made the picker 411 px wide in a 340 px card and the pane scrolled sideways. The text
    is cut with an ellipsis instead; the full name is in the open list. */

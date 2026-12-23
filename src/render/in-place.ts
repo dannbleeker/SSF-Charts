@@ -27,6 +27,7 @@ import { cornerAfterEdit, frameOrigin } from "./frame-origin";
 import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG, configTagValue } from "./chart-tags";
 import { applyAltText, applyNodeInPlace } from "./shape-draw";
 import { canRotate } from "./host-support";
+import { nextBatchSize, noteShapeMs, startBatchSize } from "./batch-pace";
 
 /**
  * The gap before rasterising a slide that was JUST rasterised.
@@ -215,7 +216,7 @@ function halfWrittenPlan(
 }
 
 /**
- * The writes of an in-place update: the changed shapes in chunks of `IN_PLACE_WRITES_PER_SYNC`, then the tags, then (when the corner
+ * The writes of an in-place update: the changed shapes in chunks of at most `IN_PLACE_WRITES_PER_SYNC` (the first a small one, then the size the last sync's time allows), then the tags, then (when the corner
  * may have moved) the origin tag. Throws what a failing sync throws; answers the target the chart now has, or "unreadable" when the
  * host would not say where the corner went (everything was written by then).
  *
@@ -244,12 +245,21 @@ async function writeInPlace(
     old.tags.add(CHART_SCENE_TAG, sceneFingerprint(it.scene));
     applyAltText(old, opts);
   };
-  for (let i = 0; i < plan.changed.length; i += IN_PLACE_WRITES_PER_SYNC) {
-    for (let k = i; k < Math.min(i + IN_PLACE_WRITES_PER_SYNC, plan.changed.length); k++)
+  // Small first, then what the last sync measured decides (`batch-pace.ts`), never over `IN_PLACE_WRITES_PER_SYNC`. A write is a
+  // fact of its slide: its own key, apart from the draws', whose shapes cost more to add than these cost to change.
+  const paceKey = it.target.slideId ? `write:${it.target.slideId}` : undefined;
+  let chunk = startBatchSize(paceKey, IN_PLACE_WRITES_PER_SYNC);
+  for (let i = 0; i < plan.changed.length;) {
+    const upTo = Math.min(i + chunk, plan.changed.length);
+    for (let k = i; k < upTo; k++)
       applyNodeInPlace(shapes[plan.changed[k]], it.scene.nodes[plan.changed[k]], dx, dy, opts, plan.parts[k]);
-    if (tagsRideLast && i + IN_PLACE_WRITES_PER_SYNC >= plan.changed.length) queueTags();
+    if (tagsRideLast && upTo >= plan.changed.length) queueTags();
     run.syncs++;
     await timedSync(context, "updating the shapes a chart actually changed", run.ms);
+    const ms = run.ms[run.ms.length - 1];
+    noteShapeMs(paceKey, upTo - i, ms);
+    chunk = nextBatchSize(chunk, upTo - i, ms, IN_PLACE_WRITES_PER_SYNC);
+    i = upTo;
   }
   // The tags LAST: after the shapes they describe, in their own sync, or queued behind the last chunk's writes. They are what makes
   // the chart re-editable, so committing them before those shapes would leave a chart whose config claims an edit its shapes have not

@@ -5,7 +5,7 @@
  * whenever the data changes — the feasible substitute for live data links.
  */
 import type { ChartConfig, ChartKind } from "../core/types";
-import { sheetToData, transposeSheet } from "../taskpane/datasheet";
+import { sheetToData, transposeSheet, type SheetReadReport } from "../taskpane/datasheet";
 import { guardHeldKeys } from "../taskpane/held-key";
 import { CHART_KINDS } from "../core/samples";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";
@@ -111,7 +111,13 @@ function headerlessSentence(selected: SelectedRange, transpose: boolean): string
     : ` The selection has no header row: its first row (${which}) was used as the category labels and its first column as the series names. If that row holds data, select the header row too.`;
 }
 
-function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, transpose: boolean): ChartConfig {
+function rangeToConfig(
+  selected: SelectedRange,
+  kind: ChartKind,
+  title: string,
+  transpose: boolean,
+  report?: SheetReadReport,
+): ChartConfig {
   const sel = withoutLeadingBlanks(selected);
   // Each cell's text is decided in `cellText` (dates, percents, labels); what
   // is left to settle here is the shape. A selection larger than its data
@@ -135,7 +141,7 @@ function rangeToConfig(selected: SelectedRange, kind: ChartKind, title: string, 
   // get a transposed chart — the transpose toggle swaps axes before parsing.
   const sheet = transpose ? transposeSheet({ cells }) : { cells };
   const totals = new Set<number>();
-  const data = sheetToData(sheet, kind === "waterfall" ? totals : undefined);
+  const data = sheetToData(sheet, kind === "waterfall" ? totals : undefined, report);
   // A single cell, a blank range, a header row on its own: a config with no categories or no
   // series is not a chart, and "Generated" over it sent an empty one to the clipboard.
   if (!data.categories.length || !data.series.length) {
@@ -347,6 +353,17 @@ function cutWindow(g: Grids, rowNeed: number, colNeed: number): Grids {
   };
 }
 
+/**
+ * What the note says about data cells that hold text and no number ("n/a", "tbd"): they are gaps in the chart, as the manual
+ * says, and a sheet with a few of them looked complete. Said only when there are some.
+ */
+function textCellsSentence(n: number): string {
+  if (!n) return "";
+  return n === 1
+    ? " 1 data cell holds text that is no number and was read as empty."
+    : ` ${n} data cells hold text that is no number and were read as empty.`;
+}
+
 /** What the note says about the rows and columns the selection did not bring in. */
 function leftOut(sel: SelectedRange): string {
   if (!sel.hiddenKnown)
@@ -404,14 +421,16 @@ async function generate() {
     await Excel.run(async (context) => {
       const transpose = ($("transpose") as HTMLInputElement | null)?.checked ?? false;
       const sel = await readSelection(context, transpose);
+      const report: SheetReadReport = { textCells: 0 };
       const cfg = rangeToConfig(
         sel,
         ($("kind") as HTMLSelectElement).value as ChartKind,
         ($("title") as HTMLInputElement).value,
         transpose,
+        report,
       );
       ($("output") as HTMLTextAreaElement).value = JSON.stringify(cfg, null, 2);
-      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${overLimits(cfg.data, sel.clip, sel.stopped)}${headerlessSentence(sel, transpose)} Paste into SSF Charts → Automation → Import.`;
+      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${textCellsSentence(report.textCells)}${overLimits(cfg.data, sel.clip, sel.stopped)}${headerlessSentence(sel, transpose)} Paste into SSF Charts → Automation → Import.`;
     });
   } catch (err) {
     note.textContent = failedNote(err);

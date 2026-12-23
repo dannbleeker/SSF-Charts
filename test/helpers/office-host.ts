@@ -1000,6 +1000,28 @@ export const faults = {
    */
   twoMasterDeck: false,
   /**
+   * The deck's OWN master (the last slide's) has no Blank layout: one custom layout, "DEFAULT", as measured on
+   * real PowerPoint for the web on 2026-12-23 (a deck whose second master was imported by a paste). On a
+   * `twoMasterDeck` the other master keeps its Blank, which is the layout the host then refuses.
+   */
+  deckMasterHasNoBlank: false,
+  /**
+   * `slides.add` refuses ANY `layoutId` or `slideMasterId` it is sent, with the host's own words for it; an add with nothing
+   * is taken. The host that will not take the options at all: the add-in must say what happened in words and try once
+   * more with nothing.
+   */
+  refusesSlideOptions: false,
+  /**
+   * A slide added with NO layout inherits the previous slide's, placeholders and all: it lands with an empty title and an
+   * empty body placeholder, as an add on a deck whose master has no Blank layout does.
+   */
+  inheritedPlaceholders: false,
+  /**
+   * How many adds of a REFUSED batch land anyway before the refusal (the host rolls back nothing it has already done). 0 is a
+   * batch that is refused whole.
+   */
+  refusedBatchLands: 0,
+  /**
    * The slide IS GONE and the delete still reports failure — round 370's 4:3
    * host, reproduced.
    *
@@ -2124,6 +2146,27 @@ export const addedWithMaster: (string | undefined)[] = [];
  * `slides.add` models above.
  */
 export const LAYOUTS_VALID_WITHOUT_A_MASTER = new Set(["m2-layout-blank"]);
+
+/** The host's own words when `slides.add` is refused for its options, as measured on 2026-12-23 (code 5010). */
+export const SLIDE_OPTIONS_REFUSED =
+  "InvalidParam passed to Add(options): layoutId must belong to the slide master used for the new slide | code=5010 | errorLocation=SlideCollection.add";
+
+/**
+ * Whether `slides.add` refuses these options, as measured on real PowerPoint for the web (2026-12-23): on a deck of two masters a
+ * `layoutId` of a master other than the LAST SLIDE'S is refused, with its own master named or without; the last slide's own layout
+ * is taken with or without its master; a master alone, and no options at all, are taken. `faults.refusesSlideOptions` refuses every
+ * option. Layouts of the second master (the deck's) are the `m2-` ones.
+ */
+function slideOptionsRefused(options?: { layoutId?: string; slideMasterId?: string }): boolean {
+  if (!options?.layoutId && !options?.slideMasterId) return false;
+  if (faults.refusesSlideOptions) return true;
+  if (!faults.twoMasterDeck || !options.layoutId) return false;
+  const named = options.slideMasterId && String(options.slideMasterId).split("#")[0] !== "master-2";
+  return !options.layoutId.startsWith("m2-") || !!named;
+}
+
+/** Adds of the current batch that have landed although the batch is refused (`faults.refusedBatchLands`). */
+let addsLandedInThisRefusedBatch = 0;
 
 /**
  * The queued-command failure a stalled getItemAt handle produces, surfaced at
@@ -3837,15 +3880,14 @@ export function installHost(
            * more than one master, because that is the only state in which the
            * real host can refuse.
            */
-          if (
-            faults.twoMasterDeck &&
-            options?.layoutId &&
-            !options.slideMasterId &&
-            !LAYOUTS_VALID_WITHOUT_A_MASTER.has(options.layoutId)
-          ) {
-            throw new Error(
-              "GeneralException | code=GeneralException | the layout is not available for the default slide master",
-            );
+          if (slideOptionsRefused(options)) {
+            // Queued commands fail at the sync that carries them, never at the call (see `pendingHostError`). A refused
+            // batch may have let some adds land before the refusal (`faults.refusedBatchLands`).
+            if (addsLandedInThisRefusedBatch < faults.refusedBatchLands) addsLandedInThisRefusedBatch++;
+            else {
+              pendingHostError = new Error(SLIDE_OPTIONS_REFUSED);
+              return;
+            }
           }
           if (faults.swallowAdds > 0) {
             faults.swallowAdds--; // the host dropped this add — no slide appears
@@ -3856,6 +3898,13 @@ export function installHost(
             const made = makeSlide(`slide-${slides.length + 1}`);
             addedSlideOrder.set(made.rawId, slideAddSeq++);
             addedSlideIds.add(made.rawId);
+            // A slide added with no layout inherits the last slide's: its empty title and body come with it.
+            if (faults.inheritedPlaceholders && !options?.layoutId) {
+              made.created.push(
+                makePlaceholder("Title", { left: 66, top: 29, width: 828, height: 105 }),
+                makePlaceholder("Body", { left: 66, top: 144, width: 828, height: 343 }),
+              );
+            }
             // Appending renumbers an EXISTING slide — see `faults.renumbersOnAdd`.
             // Done before the push so the new slide is untouched and stays last,
             // which is the whole basis on which `addScratchSlide` claims it.
@@ -4139,7 +4188,7 @@ export function installHost(
               { id: "layout-title", name: "Titeldias", type: "titleSlide" },
               { id: "layout-blank", name: "Tom", type: "blank" },
               { id: "layout-content", name: "Titel og indhold", type: "object" },
-            ],
+            ].filter((l) => !(faults.deckMasterHasNoBlank && !faults.twoMasterDeck && l.type === "blank")),
           },
         };
         /**
@@ -4150,7 +4199,17 @@ export function installHost(
          * master unless the add names its master too.
          */
         const items = faults.twoMasterDeck
-          ? [first, { id: "master-2", layouts: { items: [{ id: "m2-layout-blank", name: "Tom", type: "blank" }] } }]
+          ? [
+              first,
+              {
+                id: "master-2",
+                layouts: {
+                  items: faults.deckMasterHasNoBlank
+                    ? [{ id: "m2-layout-default", name: "DEFAULT", type: "custom" }]
+                    : [{ id: "m2-layout-blank", name: "Tom", type: "blank" }],
+                },
+              },
+            ]
           : [first];
         return { items, load() {} };
       },
@@ -4577,6 +4636,12 @@ export function installHost(
       if (pendingHostError) {
         const err = pendingHostError;
         pendingHostError = null;
+        // The adds of a refused batch that the host had already made stay made (`faults.refusedBatchLands`).
+        if (faults.refusedBatchLands > 0) {
+          land();
+          advanceCommitted();
+        }
+        addsLandedInThisRefusedBatch = 0;
         discard();
         throw err;
       }
@@ -4743,6 +4808,11 @@ export function installHost(
   faults.deletedSlidesLinger = 0;
   faults.slideVanishesInsteadOfDeleting = false;
   faults.twoMasterDeck = false;
+  faults.deckMasterHasNoBlank = false;
+  faults.refusesSlideOptions = false;
+  faults.inheritedPlaceholders = false;
+  faults.refusedBatchLands = 0;
+  addsLandedInThisRefusedBatch = 0;
   faults.deckInsertNeverAnswers = false;
   faults.selectionReadThrows = false;
   faults.tagsUndefinedOn = 0;

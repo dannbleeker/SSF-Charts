@@ -95,7 +95,11 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    space left if it will not go at full size. The pane says which it did.
    Elements (Harvey ball, checkbox, process flow, KPI tile, table) are placed
    the same way, so two inserts never land on exactly the same spot; they keep
-   their own size and are never poured into a placeholder. If PowerPoint will
+   their own size and are never poured into a placeholder. An element is never scaled
+   to fit: when nothing beside or below the starting point is free at full size, the
+   nearest free spot of its size anywhere on the slide is used, and when there is none
+   it goes on top of what is there and the note says so (*No free room on the slide,
+   so the table was placed over what is there. Drag it where you want it.*). If PowerPoint will
    not say what a placeholder holds, it counts as occupied, as before.
 
    Beside usually wins on a 16:9 deck and usually loses on 4:3, and the
@@ -122,6 +126,12 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    here, what it would take on a new slide, and lets you choose. Both figures
    are estimates from measured inserts, and neither is called instant: a big
    chart takes a while wherever it goes.
+
+   The chart is drawn a few shapes at a time: the first few, and then as many as
+   the slide is seen to take. On a busy slide you see the shapes arrive in
+   twos and threes, and the progress note counts them; on a quiet one it goes
+   up to ten at a time. Nothing to set: the point is that a busy slide does
+   not stop answering on the first step.
 
    You only see the offer when moving the chart would at least halve the wait.
    A chart that is slow because it is *large* is just as slow on an empty
@@ -1021,6 +1031,9 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   says how many slides were already added, so a retry does not double them. An agenda holds
   at most 16 chapters (the list is one slide tall, and at 16 rows its font is down to about 9pt);
   lines past the 16th are left out of the preview and the deck, and the note says how many.
+  A deck of several slide masters is fine: the slides are built on the master of the deck's last
+  slide, on its Blank layout when it has one and otherwise on the layout it already uses (an
+  added slide with no layout inherits it), with the empty placeholders that brings removed.
 
 ## Automation (JSON)
 
@@ -1489,6 +1502,10 @@ numbers Excel stores:
   (`1.234,5`, `12,5`) is read as the number it says, by the same rule a paste uses:
   the text cells of the data block must agree on the convention, and a real number in the
   selection takes no part in that vote.
+- **A data cell that holds text and no number** ("n/a", "tbd", "-") is a gap in the chart, and the note under the JSON says how many
+  there were: *1 data cell holds text that is no number and was read as empty.* / *3 data cells hold text that is no number and
+  were read as empty.* Not counted: blank cells, labels, percents, dates, and the marks a waterfall takes as a total (`e`, `Σ`);
+  nor a text cell that starts with `=` (above), which is a gap by design.
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate
   ExcelApi 1.2 cannot report them; the note says so and every row is kept.)

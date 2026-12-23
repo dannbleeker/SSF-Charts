@@ -54,8 +54,8 @@ function injectAt(
   return { shape: () => injected };
 }
 
-async function failingInsert() {
-  return insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), left: 20, top: 20 }).then(
+async function failingInsert(extra: { shapesPerSync?: number } = {}) {
+  return insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), left: 20, top: 20, ...extra }).then(
     () => undefined,
     (e: unknown) => e,
   );
@@ -112,7 +112,9 @@ describe("a failed draw's sweep needs evidence", () => {
       }
       return clones;
     });
-    const err = await failingInsert();
+    // Ten in the first sync, as it was before a draw started small (`batch-pace.ts`): the refused id read fails that first sync, and the
+    // claim needs more than five of the draw's parts in it to copy; three would be too few to mean anything.
+    const err = await failingInsert({ shapesPerSync: 10 });
     expect(err).toBeTruthy();
     expect(clones.length, "clones injected").toBeGreaterThan(5);
     expect(

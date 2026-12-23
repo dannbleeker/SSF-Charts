@@ -127,6 +127,8 @@ export const EN = {
   "Waiting for your choice below.": "Waiting for your choice below.",
   "Done.": "Done.",
   Stop: "Stop",
+  "No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.":
+    "No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.",
   "Placed beside the last chart — drag or resize it as you like.":
     "Placed beside the last chart — drag or resize it as you like.",
   "Placed beside the last chart and scaled to fit — drag or resize it as you like.":

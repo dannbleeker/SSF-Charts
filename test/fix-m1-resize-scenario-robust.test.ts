@@ -179,15 +179,16 @@ describe("the chart it draws", () => {
     expect(bars.length).toBeGreaterThanOrEqual(4);
   });
 
-  it("is drawn in one batch on the host, and redrawn in one", async () => {
+  it("is drawn in two syncs on the host (three shapes, then the rest), and redrawn in two", async () => {
     freshDeck();
     setTracing(true);
     const { result } = await drive();
     expect(result.ok, result.detail).toBe(true);
     const batches = ownBatches();
-    // Setup draw and the redraw after the edit: one batch each. The sample chart
-    // was three each, and the batches are what the live runs stalled on.
-    expect(batches.map((b) => `${b.data?.upTo}/${b.data?.total}`)).toEqual(["9/9", "9/9"]);
+    // Setup draw and the redraw after the edit. A draw starts at three shapes and grows (`batch-pace.ts`), so nine shapes are 3 then
+    // 9 where they were 9 in one sync; the redraw is on a slide the setup draw measured quick, and starts from that (at most six).
+    // The sample chart was three syncs each, and the syncs are what the live runs stalled on: two small ones are the cheaper trade.
+    expect(batches.map((b) => `${b.data?.upTo}/${b.data?.total}`)).toEqual(["3/9", "9/9", "6/9", "9/9"]);
   });
 
   it("still resizes, edits and PASSES with the members following, and says how many bars it read", async () => {
@@ -327,7 +328,7 @@ describe("a host that stops answering", () => {
     expect(result.detail).toMatch(/while the scenario drew the chart it needs, so nothing was asked/);
     expect(result.detail).toMatch(/never resized and no edit was made/);
     // The host's own sentence, which is also what files it as a stall.
-    expect(result.detail).toMatch(/PowerPoint did not respond while drawing shapes 1-9 of 9/);
+    expect(result.detail).toMatch(/PowerPoint did not respond while drawing shapes 1-3 of 9/);
     // And the evidence the runner adds to every stalled scenario, because it is
     // the runner that files this one.
     expect(result.detail, "the abandoned call came back and the report did not say so").toMatch(/DID come back/);
@@ -369,7 +370,7 @@ describe("a host that stops answering", () => {
     // The chart WAS resized and the edit WAS made: the words of the setup stall
     // would be false here.
     expect(result.detail).not.toMatch(/so nothing was asked|never resized/);
-    expect(result.detail).toMatch(/PowerPoint did not respond while drawing shapes 1-9 of 9/);
+    expect(result.detail).toMatch(/PowerPoint did not respond while drawing shapes 1-6 of 9/);
     expect(result.detail).toMatch(/DID come back/);
     expect(scenarioBlame(result)).toBe("not-run");
     expect(selfTestNeedsAttention(all)).toBe(true);
