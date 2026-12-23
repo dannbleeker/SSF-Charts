@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle } from "../types";
-import { textWidth, type LineNode, type TextNode, type WedgeNode } from "../scene";
+import { textWidth, type LineNode, type SceneNode, type TextNode, type WedgeNode } from "../scene";
 import { clampToFrame } from "./pie-labels";
 
 /** A point on the page. */
@@ -327,5 +327,27 @@ export function trimLeadersAtWedges(leaders: LineNode[], wedges: WedgeNode[]): v
     const keep = Math.max(0, t * len - 0.5) / (len || 1);
     ld.x2 = ld.x1 + (ld.x2 - ld.x1) * keep;
     ld.y2 = ld.y1 + (ld.y2 - ld.y1) * keep;
+  }
+}
+
+/** A leader shorter than this (points) is a speck of ink, not a line to follow: it is left out. */
+export const MIN_LEADER_PT = 2;
+
+/**
+ * Take out of `nodes` every leader whose whole length is under `MIN_LEADER_PT`. A label that stands right above its slice has a
+ * leader of almost no length (the frame clamp, a label put across its end, or a wedge stood over it each cut one down to a
+ * point), which PowerPoint draws as a dot beside the label. The label stays, and with no line it still sits at its slice.
+ *
+ * A leader may be drawn in two legs under one name (radial out, then across to the label); it is judged as a whole, so a short
+ * first leg of a long leader is not cut away from the rest.
+ */
+export function dropSpeckLeaders(nodes: SceneNode[]): void {
+  const isLeader = (n: SceneNode): n is LineNode => n.kind === "line" && /^leader-/.test(n.name ?? "");
+  const total = new Map<string, number>();
+  for (const n of nodes)
+    if (isLeader(n)) total.set(n.name!, (total.get(n.name!) ?? 0) + Math.hypot(n.x2 - n.x1, n.y2 - n.y1));
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const n = nodes[i];
+    if (isLeader(n) && total.get(n.name!)! < MIN_LEADER_PT) nodes.splice(i, 1);
   }
 }

@@ -27,7 +27,14 @@ import {
 import { MAX_SHIFT_BOXES, placeOutsideLabels, type LabelPlan } from "./pie-spread";
 import { planInside, type InsidePlace, type InsidePlan, type InsideSlice } from "./pie-inside";
 import { pairsOutOfOrder, slicesLabelledOverWedges } from "./pie-collide";
-import { leaderField, routeLeaders, trimLeadersAtLabels, trimLeadersAtWedges, type LeaderJob } from "./pie-leaders";
+import {
+  dropSpeckLeaders,
+  leaderField,
+  routeLeaders,
+  trimLeadersAtLabels,
+  trimLeadersAtWedges,
+  type LeaderJob,
+} from "./pie-leaders";
 import { maxOf, pushAll } from "../agg";
 
 /** One drawn slice: its value and the category it is (or "other", the collapsed breakout). */
@@ -660,6 +667,7 @@ function routeMovedLeaders(ctx: SliceCtx, nodes: SceneNode[]): void {
   }
   // No leader enters a wedge but its own (an exploded slice stands over its neighbour's leader).
   trimLeadersAtWedges(leadersNow(), wedges);
+  dropSpeckLeaders(nodes);
 }
 
 /**
