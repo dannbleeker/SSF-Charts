@@ -1,6 +1,7 @@
 /**
  * Reading what is selected on the slide: the selected chart, the insert point, and selected charts.
  */
+import { rememberConfig } from "./prior-config";
 import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { trace } from "../core/trace";
 import { errorText } from "./office-error-text";
@@ -170,6 +171,7 @@ export async function loadChartFromSelection(
           const configJson = configTagValue(config);
           const at = targetRef(carriers[i]);
           if (!configJson || !at) return true;
+          rememberConfig(slideId, at.id, configJson);
           found = {
             configJson,
             target: {
@@ -382,6 +384,7 @@ export async function listChartsInSelection(): Promise<{
           // resolves it by id and re-renders at that corner. Dropping it reports one chart fewer; keeping it would
           // report a chart that cannot be edited.
           if (!configJson || !at) return true;
+          rememberConfig(slideId, at.id, configJson);
           charts.push({
             configJson,
             target: {

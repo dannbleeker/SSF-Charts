@@ -334,6 +334,10 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
     trace("update", "the re-read of a refused slide would not answer either", { error: errorText(err) });
     return out;
   }
+  await loadRecoveredFills(
+    context,
+    [...out.values()].map((r) => r.shape),
+  );
   trace("update", "re-read recovered shapes a by-id lookup had refused", {
     asked: refused.length,
     recovered: out.size,
@@ -344,6 +348,22 @@ async function reReadRefusedShapes<E extends { it: { target: EditTarget }; old: 
     partsListed: [...out.values()].reduce((n, r) => n + r.parts.filter(Boolean).length, 0),
   });
   return out;
+}
+
+/**
+ * The fill type of the anchors a re-read recovered, in a sync of its own. A recovered anchor's fill was never read, and "the
+ * old chart's other shapes could not be counted" was said over a picture, which has none (the stored `render` flag cannot
+ * say it: see `unlistedOldShapes`). Apart from the re-read so that a host that refuses a fill read costs this answer only,
+ * never the recovery itself; a refusal leaves the fill unread, which is what it was.
+ */
+async function loadRecoveredFills(context: PowerPoint.RequestContext, shapes: PowerPoint.Shape[]): Promise<void> {
+  if (!shapes.length) return;
+  try {
+    for (const sh of shapes) sh.fill.load("type");
+    await boundedSync(context, "reading the fill of recovered anchors");
+  } catch (err) {
+    trace("update", "the recovered anchors' fill would not answer", { error: errorText(err) });
+  }
 }
 
 /**

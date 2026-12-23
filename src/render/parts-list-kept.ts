@@ -32,6 +32,7 @@
  * builds past `MAX_PART_IDS` is not believed: either way the answer is "unknown", which the pane says as
  * "the old chart's other shapes could not be counted, and some may still be on the slide — check the slide" with no number.
  */
+import { priorConfigOf } from "./prior-config";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { estimateOfficeShapes } from "../core/scene";
 import { trace } from "../core/trace";
@@ -178,7 +179,12 @@ export function unlistedOldShapes(chart: {
   if (chart.target.partIds?.length) return undefined;
   const kind = String(loadedValue(() => (chart.old as unknown as { type?: string }).type) ?? "").toLowerCase();
   if (NOT_AN_UNGROUPED_ANCHOR.has(kind)) return undefined;
-  const stored = loadedValue(() => chart.config?.value);
+  // A picture is ONE shape: whatever the config says or was never asked, there is nothing else of it to have been left.
+  const anchorFill = loadedValue(() => String((chart.old as unknown as { fill: { type: unknown } }).fill.type));
+  if (anchorFill?.toLowerCase() === PICTURE_FILL) return undefined;
+  const read = loadedValue(() => chart.config?.value);
+  // The config the scan or selection read when it made this target stands in for a tag the re-resolve never loaded.
+  const stored = typeof read === "string" ? read : priorConfigOf(chart.target);
   if (typeof stored !== "string") {
     // A config tag the host ANSWERED as absent is a chart with nothing to count. One it never answered (a by-id
     // resolve that was refused and re-read from the slide's collection, which lists a shape without its tags) is not:

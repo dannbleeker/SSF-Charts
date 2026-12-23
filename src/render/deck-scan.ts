@@ -1,6 +1,7 @@
 /**
  * Reading the deck back: which slides hold charts of ours, and what each one says.
  */
+import { rememberConfig } from "./prior-config";
 import { trace } from "../core/trace";
 import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
@@ -334,6 +335,7 @@ async function chartsOfLookups(
       l.configJson = configTagValue(config);
       const at = targetRef(l.shape);
       if (!l.configJson || !at) return true;
+      rememberConfig(l.slideId, at.id, l.configJson);
       charts.push({
         configJson: l.configJson,
         target: {
