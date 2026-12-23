@@ -527,7 +527,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   waterfall, Marimekko, butterfly, combo, radar (and radial bars), box plot,
   heatmap, cascade, funnel, violin and candlestick. Kinds whose names ARE the
   marks (pie, doughnut, scatter, bubble, Gantt, tile map, waffle, treemap,
-  sunburst) name them through **Label content**; the pane does not offer the box there. **Series
+  sunburst) name them through **Label content**; the pane does not offer the box there. A sunburst whose categories are grouped (`Group | Item`) prints names and no values, so its **Decimals**, **Suffix** and **Thousands separator** are greyed out with the reason while it is grouped; what you typed in them is kept and works again on flat categories or another kind. **Series
   labels** switches off the series names, headers and legends: the column
   kinds, line, area, Marimekko, butterfly (headers and split legend), combo,
   radar, waffle, a grouped box plot's group legend and a tile map's glyph

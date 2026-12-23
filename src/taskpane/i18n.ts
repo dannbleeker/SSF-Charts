@@ -255,6 +255,8 @@ export const EN = {
     "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.",
   "this deck's own style": "this deck's own style",
   "the default style": "the default style",
+  "Not used here: a sunburst with parent names (A | B) prints no values.":
+    "Not used here: a sunburst with parent names (A | B) prints no values.",
   "Undo delete": "Undo delete",
   "Deleted template “{name}”. Undo delete brings it back until your next action.":
     "Deleted template “{name}”. Undo delete brings it back until your next action.",

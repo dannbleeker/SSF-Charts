@@ -20,7 +20,7 @@ import {
   type HeldChart,
   type HistoryMove,
 } from "./history";
-import { renderOptions } from "./options-panel";
+import { renderOptions, syncDataGatedControls } from "./options-panel";
 import { renderPreview, renderPreviewForEdit, syncSeriesSwatches } from "./preview";
 import { state, type AppState } from "./pane-state";
 import { note } from "./status";
@@ -186,6 +186,7 @@ export function wireDatasheet(): void {
       if (fieldsMoved) renderOptions();
       fieldsMoved = false;
       renderPreviewForEdit();
+      syncDataGatedControls();
     },
     // seriesColors / seriesMeta are POSITIONAL, so a row or column the grid
     // splices in or out has to move them too — otherwise every series below the
