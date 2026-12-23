@@ -139,9 +139,11 @@ describe("when an in-place update must not be attempted", () => {
   });
 
   it("knows which kinds it can write to", () => {
-    expect(isUpdatableKind("rect")).toBe(true);
-    expect(isUpdatableKind("text")).toBe(true);
-    for (const k of ["wedge", "arrowhead", "polygon", "chevron", "symbol", "ellipse", "line"] as const)
+    // A line and an arrowhead joined on 2026-12-23: on the slide each is one shape with a
+    // box and a rotation, all writable (PowerPointApi 1.10). The rest stay a redraw.
+    for (const k of ["rect", "text", "line", "arrowhead"] as const)
+      expect(isUpdatableKind(k), `${k} is no longer writable in place`).toBe(true);
+    for (const k of ["wedge", "polygon", "chevron", "symbol", "ellipse"] as const)
       expect(isUpdatableKind(k), `${k} claims to be writable in place`).toBe(false);
   });
 });

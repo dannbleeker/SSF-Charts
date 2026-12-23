@@ -947,8 +947,16 @@ This was seen through the pane's note and the later listings, not through a prob
 **Measured on PowerPoint for the web, 2026-12-23: one machine, one tenant, a quiet machine, the default stacked chart (40 shapes, with a CAGR
 arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-listing-2026-12-23.txt`.
 
-- **The default chart can never be updated in place, so every changed number is a delete and a redraw.** The changed line and arrowhead have no
-  writable geometry on this host, so the two scenes are "not node-compatible" and the old chart is deleted and the new one drawn.
+- **The default chart can never be updated in place, so every changed number is a delete and a redraw.** The changed line and arrowhead were not on
+  the list of kinds `planSceneUpdate` writes to, so the two scenes were "not node-compatible" and the old chart was deleted and the new one drawn. (The
+  first reading of this said the host had "no writable geometry" for them; nothing measured that. A diagonal line is a rotated rectangle and an arrowhead a
+  rotated triangle, and `left`, `top`, `width`, `height` and `rotation` are writable from PowerPointApi 1.10.)
+- **Since 2026-12-23 a line and an arrowhead are written in place, and that has only been run on the offline host.** Not yet seen on PowerPoint for the
+  web: (1) that a `rotation` write onto an existing shape takes and reads back (the fake models it; `rotation-did-not-take` is the probe that asks the
+  host); (2) that the `left`/`top` of a rotated member INSIDE a group mean the same as those of an unrotated one (the box before the turn, in slide
+  coordinates), which is what a fresh draw's own rotation write assumes too and is the open `rotation-keeps-the-unrotated-box` question; (3) that a rotated
+  rectangle's `width`/`height` write lands as the unrotated side (so the size check skips turned shapes and compares only gridlines and bars);
+  (4) that a line connector's `lineFormat.color`/`weight` write onto an existing shape takes. A write the host refuses is a redraw, not a broken chart.
 - **A redraw of 40 shapes in ONE sync never answered.** Sent right after the delete (`OFFSCREEN_BATCH` = 40, used because the view had been moved
   off the slide): no answer in 45 s, 5 of 5 Updates, and every Explode ever tried. The same 40 shapes in batches of ten landed every time (3.0, 5.5,
   7.8, 10.1 s a batch). The same was seen on `2e0b3377` (`old1.txt`), so it is old, not a regression of the day.

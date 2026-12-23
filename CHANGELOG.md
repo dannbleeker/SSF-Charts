@@ -323,6 +323,15 @@ reproduced before it was touched and carries a test that fails without it;
 
 ### Faster
 
+- **The default chart updates in place.** A stacked chart with its CAGR arrow was never updated in place: one changed number moves `cagr-line` and
+  `cagr-head`, and neither kind was writable, so every edit deleted and redrew all 40 shapes (30 to 150 s on PowerPoint for the web). On the slide
+  both are plain shapes that are only turned: a diagonal line is a thin rectangle with a rotation, an arrowhead a rotated triangle. They are now
+  written (left, top, width, height, rotation, colour, weight) with the numbers a fresh draw would give, from ONE function that both the draw and the
+  update call (`segmentShape`, `arrowheadFrame` in `geometry.ts`). The edit is still a redraw whenever the shape would be of another type: an
+  axis-parallel line that turns diagonal or back, a dashed diagonal that flips direction, a dash added, removed or changed, an arrowhead that
+  appears or vanishes, a host without PowerPointApi 1.10. A chart someone resized is still redrawn: a gridline or axis that is not turned now
+  counts in the size check, so a chart with no bars (a line chart) notices it too. Not yet seen on a live host: see
+  `docs/WHAT-WE-KNOW.md`, "A redraw sends ten shapes a sync". Test: `test/inplace-line-arrowhead-geometry.test.ts`.
 - **Insert** skips dropping the selection when nothing is selected, saving most
   of a second, and a retitle or recolour saves one round trip to PowerPoint.
 - Typing in a datasheet with a **running total in formulas** is fast again: a

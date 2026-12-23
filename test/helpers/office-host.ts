@@ -1711,7 +1711,16 @@ export function makeShape(
     set width(v: number) {
       box.width = v;
     },
-    height: box.height,
+    // Linked to the box exactly as `width` is. It was a copy taken at creation, so a
+    // write to `height` on a shape changed nothing a later read could see, and an
+    // in-place update of a bar's or a line's height looked right while writing
+    // nothing. `box` is what `addGroup` frames a group on.
+    get height() {
+      return box.height;
+    },
+    set height(v: number) {
+      box.height = v;
+    },
     tagStore,
     get tags() {
       // See faults.tagsUndefinedOn — a host that hands back a shape with no
@@ -1948,10 +1957,52 @@ export function makeShape(
       untracked.shapes++;
     },
   };
+  shape.lineFormat = onlyWritable("ShapeLineFormat", shape.lineFormat, LINE_FORMAT_WRITABLE);
+  shape.fill = onlyWritable("ShapeFill", shape.fill, FILL_WRITABLE);
   return shape;
 }
 
 export type FakeShape = ReturnType<typeof makeShape>;
+
+/**
+ * What the real host will let a caller WRITE, per object. Anything outside these
+ * is a property with no setter in Office.js: assigning it is not an error in
+ * JavaScript, it silently makes a field no host reads, and an updater that did
+ * that would pass every test and change nothing on the slide. A write the real
+ * API has no setter for throws here instead, so that cannot hide.
+ *
+ * `Shape`: left, top, width, height, name, rotation (PowerPointApi 1.10), the
+ * alt-text pair and `visible`. `id`, `type`, `zOrderPosition` and the collections
+ * (`fill`, `lineFormat`, `textFrame`, `tags`, `group`) are read-only members.
+ */
+export const SHAPE_READ_ONLY = new Set([
+  "id",
+  "type",
+  "geo",
+  "zOrderPosition",
+  "fill",
+  "lineFormat",
+  "textFrame",
+  "tags",
+  "group",
+  "placeholderFormat",
+  "parentGroup",
+  "level",
+]);
+/** `ShapeLineFormat`'s writable members. */
+export const LINE_FORMAT_WRITABLE = new Set(["color", "dashStyle", "style", "transparency", "visible", "weight"]);
+/** `ShapeFill`'s writable members (`type` is read-only; the rest are methods). */
+export const FILL_WRITABLE = new Set(["foregroundColor", "transparency"]);
+
+function onlyWritable<T extends object>(what: string, target: T, writable: ReadonlySet<string>): T {
+  return new Proxy(target, {
+    set(t, prop, value) {
+      if (typeof prop === "string" && !writable.has(prop))
+        throw new Error(`${what}.${prop} has no setter on this host (writable: ${[...writable].join(", ")})`);
+      return Reflect.set(t, prop, value);
+    },
+  });
+}
 
 /** Layout ids passed to slides.add() since the last installHost(). */
 export const addedWithLayout: (string | undefined)[] = [];
@@ -2117,6 +2168,8 @@ function handleFor(shape: FakeShape, rec: LoadRecord, override?: { id: string },
         own = value as number;
         return true;
       }
+      if (typeof prop === "string" && SHAPE_READ_ONLY.has(prop))
+        throw new Error(`Shape.${prop} has no setter on this host`);
       if (
         faults.groupResizeScalesMembers &&
         target.type === "group" &&

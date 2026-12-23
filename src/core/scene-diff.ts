@@ -23,31 +23,34 @@
  * where the safety lives, and the host calls are just hands.
  */
 
-import type { Scene, SceneNode } from "./scene";
-import { arrowheadBox, dashKind } from "./geometry";
+import type { ArrowheadNode, LineNode, Scene, SceneNode } from "./scene";
+import { arrowheadBox, arrowheadFrame, dashKind, segmentShape } from "./geometry";
 import { minOf } from "./agg";
 
 /**
  * Node kinds whose every drawn property can be written back onto an existing
  * shape, exactly as `addNode` would have set it.
  *
- * `rect` and `text` only, and the list is short on purpose rather than by
- * accident. Both are `addGeometricShape`/`addTextBox` calls with a closed set
- * of property writes — geometry, fill, line, name; plus the string, font and
- * alignment for text — so an in-place applier can mirror them line for line and
- * be checked against the adder.
+ * `rect`, `text`, `line` and `arrowhead`, and the list is short on purpose rather
+ * than by accident. Each is ONE shape made by `addGeometricShape`, `addTextBox` or
+ * `addLine` with a closed set of property writes — left, top, width, height and
+ * rotation, fill, line, name; plus the string, font and alignment for text — so an
+ * in-place applier can mirror them line for line and be checked against the adder.
+ *
+ * A line and an arrowhead were not on it until 2026-12-23, and the reason they
+ * can be is that their "baked" geometry is only a box and a turn. A diagonal line
+ * is a thin rectangle with `.rotation`, an arrowhead a rotated triangle, and
+ * `left`, `top`, `width`, `height` and `rotation` are all writable
+ * (PowerPointApi 1.10). `segmentShape` and `arrowheadFrame` in `geometry.ts` give
+ * those five numbers to the adder and to the updater alike. What a property write
+ * cannot do is change WHICH shape it is: see `segmentChangeInPlace`.
  *
  * Everything else is geometry BAKED AT CREATION and unreachable afterwards.
- * A wedge is a fan of rotated triangles, an arrowhead is a triangle rotated
- * about a computed box, a polygon degrades to an outline: changing the numbers
- * that produced them means producing them again. Office.js has no freeform
- * paths to edit, so there is nothing to write to.
- *
- * These two cover the cases that matter — every `seg-*`, `label-*`, `title`,
- * `category-*`, `series-label-*` and `baseline` in a bar, column, line or area
- * chart is one or the other.
+ * A wedge is a fan of rotated triangles, a polygon degrades to an outline:
+ * changing the numbers that produced them means producing them again. Office.js
+ * has no freeform paths to edit, so there is nothing to write to.
  */
-const UPDATABLE = new Set<SceneNode["kind"]>(["rect", "text"]);
+const UPDATABLE = new Set<SceneNode["kind"]>(["rect", "text", "line", "arrowhead"]);
 
 /** Whether every changed property of this kind can be written to a live shape. */
 export function isUpdatableKind(kind: SceneNode["kind"]): boolean {
@@ -99,9 +102,10 @@ export function sceneFingerprint(scene: Scene): string {
  * stale values.
  *
  *     box    left, top, width, height   (and, for text, the frame constants
- *                                        that only matter when geometry moves)
- *     fill   the interior               (rect only)
- *     line   the outline                (rect only)
+ *                                        that only matter when geometry moves;
+ *                                        for a line or an arrowhead, rotation too)
+ *     fill   the interior               (rect, arrowhead)
+ *     line   the outline                (rect; for a line its colour and weight)
  *     text   the string itself
  *     font   size, colour, bold, family (text only)
  *     align  horizontal and vertical    (text only)
@@ -154,7 +158,7 @@ export interface SceneUpdatePlan {
  * round-tripped without altering the picture, and the right response is to
  * write the new config tag and touch no shapes at all.
  */
-export function planSceneUpdate(prev: Scene, next: Scene): SceneUpdatePlan | null {
+export function planSceneUpdate(prev: Scene, next: Scene, rotatable = true): SceneUpdatePlan | null {
   if (prev.width !== next.width || prev.height !== next.height) return null;
   if (prev.nodes.length !== next.nodes.length) return null;
   const changed: number[] = [];
@@ -171,6 +175,7 @@ export function planSceneUpdate(prev: Scene, next: Scene): SceneUpdatePlan | nul
     if (!isUpdatableKind(b.kind)) return null;
     // A changed node has to be nameable to be written to.
     if (!b.name) return null;
+    if (!canWriteOntoShape(a, b, rotatable)) return null;
     const groups = changedGroups(a, b);
     // A node that differs by JSON but names no group is a node whose change is
     // in a field the applier cannot write. Refusing the whole plan is the same
@@ -185,6 +190,88 @@ export function planSceneUpdate(prev: Scene, next: Scene): SceneUpdatePlan | nul
 }
 
 /**
+ * Whether the shape that drew `a` can be turned into the one that draws `b` by
+ * writing properties. True for every kind but a line and an arrowhead, whose
+ * answer depends on the shape the host made.
+ *
+ * THE RULE IS THAT THE HOST SHAPE MUST BE OF THE SAME TYPE BEFORE AND AFTER.
+ * `segmentChangeInPlace` and the arrowhead's need for rotation carry it; anything
+ * they do not vouch for is a redraw.
+ */
+function canWriteOntoShape(a: SceneNode, b: SceneNode, rotatable: boolean): boolean {
+  if (a.kind === "line" && b.kind === "line") return segmentChangeInPlace(a, b, rotatable);
+  // No rotation, no arrowhead was drawn at all (`addNode` returns nothing), so
+  // there is no shape here to write to and the one-for-one mapping is not this one.
+  if (b.kind === "arrowhead") return rotatable;
+  return true;
+}
+
+/**
+ * A line segment edit that leaves it the same KIND of host shape, with the same
+ * dash, on a host that rotates.
+ *
+ * `segmentShape` says which of three shapes a segment is drawn as: an `addLine`
+ * connector, a `lineInverse` preset or a rotated rectangle. A property write
+ * cannot turn one into another, and the edits that would are ordinary ones — a
+ * value line that reaches the baseline becomes axis-parallel, a CAGR line that
+ * flattens, a dashed diagonal that flips from rising to falling. All are a
+ * redraw. So is a dash that is added, removed or changes from dots to dashes: a
+ * rotated rectangle cannot carry one, and writing a solid style back onto a dashed
+ * connector is not something this module has ever seen a host accept.
+ *
+ * A host that cannot rotate answers no: `segmentShape` would put a diagonal on a
+ * connector there, and nothing here knows which kind was drawn.
+ */
+export function segmentChangeInPlace(a: LineNode, b: LineNode, rotatable: boolean): boolean {
+  if (!rotatable) return false;
+  const from = segmentShape(a.x1, a.y1, a.x2, a.y2, a.strokeWidth, a.dash, true);
+  const to = segmentShape(b.x1, b.y1, b.x2, b.y2, b.strokeWidth, b.dash, true);
+  return from.kind === to.kind && dashKind(a.dash) === dashKind(b.dash);
+}
+
+/** The groups that differ between two line segments of the same host shape kind. */
+function lineGroups(a: LineNode, b: LineNode): NodeChange[] {
+  const from = segmentShape(a.x1, a.y1, a.x2, a.y2, a.strokeWidth, a.dash, true);
+  const to = segmentShape(b.x1, b.y1, b.x2, b.y2, b.strokeWidth, b.dash, true);
+  const out: NodeChange[] = [];
+  if (
+    from.left !== to.left ||
+    from.top !== to.top ||
+    from.width !== to.width ||
+    from.height !== to.height ||
+    from.rotation !== to.rotation
+  )
+    out.push("box");
+  // A rotated rectangle's weight is its height and is already in the box; a
+  // connector's is a line property of its own.
+  const weight = (n: LineNode) => n.strokeWidth ?? 1;
+  if (a.stroke !== b.stroke || (to.kind !== "bar" && weight(a) !== weight(b))) out.push("line");
+  // A difference the host cannot see (a dash of other numbers but the same style,
+  // a weight under the half-point floor) still has to name a group, or the plan
+  // would be read as "nothing to write" for a node that differs. Rewriting the
+  // colour is idempotent.
+  if (!out.length) out.push("line");
+  return out;
+}
+
+/** The groups that differ between two arrowheads: where the triangle sits and turns, and its fill. */
+function arrowheadGroups(a: ArrowheadNode, b: ArrowheadNode): NodeChange[] {
+  const out: NodeChange[] = [];
+  const from = arrowheadFrame(a.x, a.y, a.size, a.angle);
+  const to = arrowheadFrame(b.x, b.y, b.size, b.angle);
+  if (
+    from.left !== to.left ||
+    from.top !== to.top ||
+    from.width !== to.width ||
+    from.height !== to.height ||
+    from.rotation !== to.rotation
+  )
+    out.push("box");
+  if (a.fill !== b.fill) out.push("fill");
+  return out;
+}
+
+/**
  * Which property groups differ between two versions of one node.
  *
  * Every field either belongs to a group or is compared by `planSceneUpdate`
@@ -194,6 +281,8 @@ export function planSceneUpdate(prev: Scene, next: Scene): SceneUpdatePlan | nul
  * `planSceneUpdate` turns into a redraw rather than a silent stale write.
  */
 function changedGroups(a: SceneNode, b: SceneNode): NodeChange[] {
+  if (a.kind === "line" && b.kind === "line") return lineGroups(a, b);
+  if (a.kind === "arrowhead" && b.kind === "arrowhead") return arrowheadGroups(a, b);
   const out: NodeChange[] = [];
   const box = (x: SceneNode, y: SceneNode) =>
     (x as { x: number }).x !== (y as { x: number }).x ||
@@ -260,6 +349,24 @@ const SIZE_TOLERANCE = 1;
 const MIN_RECT_SIDE = 0.2;
 
 /**
+ * The size an UNTURNED shape of this node is drawn at, or `null` for a node whose
+ * size is not compared: a text box (autosize), and anything the host turns, whose
+ * `width` and `height` may be the box before or after the turn
+ * (`rotation-keeps-the-unrotated-box` has never been answered).
+ *
+ * A rect, and a line drawn as an `addLine` connector or a `lineInverse` preset
+ * (gridlines, axes, baselines, a dashed segment). The lines are what lets a chart
+ * with no rect in it — a line chart — notice a hand resize before an edit writes a
+ * diagonal at the stored scale beside gridlines that were stretched.
+ */
+function unturnedSize(node: SceneNode): [number, number] | null {
+  if (node.kind === "rect") return [Math.max(MIN_RECT_SIDE, node.w), Math.max(MIN_RECT_SIDE, node.h)];
+  if (node.kind !== "line") return null;
+  const seg = segmentShape(node.x1, node.y1, node.x2, node.y2, node.strokeWidth, node.dash, true);
+  return seg.kind === "bar" ? null : [seg.width, seg.height];
+}
+
+/**
  * Do the shapes on the slide look like the scene the plan was diffed against?
  *
  * `planSceneUpdate` compares two scenes with each other, and
@@ -314,8 +421,9 @@ export function checkShapesAgainstScene(prev: Scene, live: readonly LiveShape[],
       }
       out.names++;
     }
-    if (opts.sizes && node.kind === "rect" && Number.isFinite(shape.width) && Number.isFinite(shape.height)) {
-      const want: [number, number] = [Math.max(MIN_RECT_SIDE, node.w), Math.max(MIN_RECT_SIDE, node.h)];
+    const side = opts.sizes ? unturnedSize(node) : null;
+    if (side && Number.isFinite(shape.width) && Number.isFinite(shape.height)) {
+      const want = side;
       const got: [number, number] = [shape.width as number, shape.height as number];
       if (Math.abs(got[0] - want[0]) > SIZE_TOLERANCE || Math.abs(got[1] - want[1]) > SIZE_TOLERANCE) {
         out.off = { what: "size", index: i, node: node.name, expected: want, found: got };

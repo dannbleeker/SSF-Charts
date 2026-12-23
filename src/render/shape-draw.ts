@@ -1,8 +1,16 @@
 /**
  * Adding one scene node to a slide as an Office shape, and updating one in place.
  */
-import { labelLines, type PolygonNode, type SceneNode, type TextNode, type WedgeNode } from "../core/scene";
-import { arrowheadBox, dashKind, polar, symbolPreset, wedgeFanSteps } from "../core/geometry";
+import {
+  labelLines,
+  type ArrowheadNode,
+  type LineNode,
+  type PolygonNode,
+  type SceneNode,
+  type TextNode,
+  type WedgeNode,
+} from "../core/scene";
+import { arrowheadFrame, dashKind, polar, segmentShape, symbolPreset, wedgeFanSteps } from "../core/geometry";
 import { wedgeFanFrame } from "./fan-geometry";
 import { alphaOf, toHex6 } from "../core/color";
 import type { NodeChange } from "../core/scene-diff";
@@ -108,14 +116,8 @@ function addSegment(
   y2: number,
   s: SegmentStyle,
 ): PowerPoint.Shape {
-  const w = Math.abs(x2 - x1);
-  const h = Math.abs(y2 - y1);
-  const box = {
-    left: Math.min(x1, x2),
-    top: Math.min(y1, y2),
-    width: Math.max(w, 0.5),
-    height: Math.max(h, 0.5),
-  };
+  const seg = segmentShape(x1, y1, x2, y2, s.strokeWidth, s.dash, canRotate());
+  const box = { left: seg.left, top: seg.top, width: seg.width, height: seg.height };
   // `dashKind` answers `none` for an array that specifies no dash, which is what
   // the preview has always drawn for one. Guarding on `s.dash` being TRUTHY put
   // a dotted line in the deck where the preview drew it solid — `[]` is truthy.
@@ -151,10 +153,9 @@ function addSegment(
    * up-right one — because that is what it has always done for dashed lines. The
    * host that could not rotate was simply never sent here.
    */
-  if (w < 0.5 || h < 0.5 || dashStyle !== "none" || !canRotate()) {
-    const downRight = (x2 - x1) * (y2 - y1) > 0;
+  if (seg.kind !== "bar") {
     const line =
-      w < 0.5 || h < 0.5 || downRight
+      seg.kind === "connector"
         ? shapes.addLine(PowerPoint.ConnectorType.straight, box)
         : shapes.addGeometricShape(PowerPoint.GeometricShapeType.lineInverse, box);
     strokeColor(line.lineFormat, s.stroke);
@@ -164,18 +165,11 @@ function addSegment(
     return line;
   }
 
-  const len = Math.hypot(x2 - x1, y2 - y1);
-  const weight = Math.max(0.5, s.strokeWidth ?? 1);
-  const rect = shapes.addGeometricShape(PowerPoint.GeometricShapeType.rectangle, {
-    left: (x1 + x2) / 2 - len / 2,
-    top: (y1 + y2) / 2 - weight / 2,
-    width: len,
-    height: weight,
-  });
+  const rect = shapes.addGeometricShape(PowerPoint.GeometricShapeType.rectangle, box);
   solidFill(rect.fill, s.stroke);
   rect.lineFormat.visible = false;
   // Gated, not wrapped — see canRotate. Without it the line renders horizontally.
-  if (canRotate()) rect.rotation = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
+  if (canRotate()) rect.rotation = seg.rotation as number;
   if (s.name) rect.name = s.name;
   return rect;
 }
@@ -289,10 +283,11 @@ function strokeColor(lf: PowerPoint.ShapeLineFormat, color: string, replacing = 
  * Write a changed node onto the shape that already draws it.
  *
  * The other half of `planSceneUpdate`: the planner decides which shapes a
- * change can be applied to, and this applies it. Only `rect` and `text` reach
- * here, because they are the only kinds whose whole drawn appearance is a
- * closed set of property writes — everything else has geometry baked at
- * creation with no freeform path to edit afterwards.
+ * change can be applied to, and this applies it. Only `rect`, `text`, `line` and
+ * `arrowhead` reach here, because they are the only kinds whose whole drawn
+ * appearance is a closed set of property writes (a line and an arrowhead are a
+ * box and a rotation, from the same functions the adders use) — everything else
+ * has geometry baked at creation with no freeform path to edit afterwards.
  *
  * MUST set every property `addNode` sets for the same kind, and that is not a
  * style note. A property the adder writes and this one does not is a chart that
@@ -375,6 +370,8 @@ export function applyNodeInPlace(
     if (n.name) shape.name = n.name;
     return;
   }
+  if (n.kind === "line") return applySegmentInPlace(shape, n, dx, dy, wants);
+  if (n.kind === "arrowhead") return applyArrowheadInPlace(shape, n, dx, dy, wants);
   if (n.kind !== "text") return;
   if (wants("box")) {
     shape.left = dx + n.x;
@@ -432,6 +429,61 @@ export function applyNodeInPlace(
   }
   // As on the rect branch: one statement, and it is how the next update finds
   // this shape.
+  if (n.name) shape.name = n.name;
+}
+
+/**
+ * Write a changed line segment onto the shape that draws it: the box
+ * `segmentShape` gives `addSegment`, and the rotation when it has one.
+ *
+ * The planner has already vouched that this segment is the same KIND of shape as
+ * before (`segmentChangeInPlace`), so the colour goes where `addSegment` put it:
+ * the fill of a rotated rectangle, the outline of a line. The weight likewise: a
+ * rectangle's is its height, in the box; a line's is `lineFormat.weight`. The dash
+ * is not written, because it cannot have changed.
+ */
+function applySegmentInPlace(
+  shape: PowerPoint.Shape,
+  n: LineNode,
+  dx: number,
+  dy: number,
+  wants: (g: NodeChange) => boolean,
+): void {
+  const seg = segmentShape(n.x1, n.y1, n.x2, n.y2, n.strokeWidth, n.dash, true);
+  if (wants("box")) {
+    shape.left = dx + seg.left;
+    shape.top = dy + seg.top;
+    shape.width = seg.width;
+    shape.height = seg.height;
+    if (seg.rotation !== undefined) shape.rotation = seg.rotation;
+  }
+  if (wants("line")) {
+    if (seg.kind === "bar") solidFill(shape.fill, n.stroke, true);
+    else {
+      strokeColor(shape.lineFormat, n.stroke, true);
+      shape.lineFormat.weight = n.strokeWidth ?? 1;
+    }
+  }
+  if (n.name) shape.name = n.name;
+}
+
+/** Write a changed arrowhead onto its triangle: the frame `addNode` draws it in, then its fill. */
+function applyArrowheadInPlace(
+  shape: PowerPoint.Shape,
+  n: ArrowheadNode,
+  dx: number,
+  dy: number,
+  wants: (g: NodeChange) => boolean,
+): void {
+  if (wants("box")) {
+    const frame = arrowheadFrame(n.x, n.y, n.size, n.angle);
+    shape.left = dx + frame.left;
+    shape.top = dy + frame.top;
+    shape.width = frame.width;
+    shape.height = frame.height;
+    shape.rotation = frame.rotation as number;
+  }
+  if (wants("fill")) solidFill(shape.fill, n.fill, true);
   if (n.name) shape.name = n.name;
 }
 
@@ -574,17 +626,17 @@ export function addNode(
         });
         return [];
       }
-      const box = arrowheadBox(n.x, n.y, n.size, n.angle);
+      const frame = arrowheadFrame(n.x, n.y, n.size, n.angle);
       const shape = shapes.addGeometricShape(PowerPoint.GeometricShapeType.triangle, {
-        left: dx + box.left,
-        top: dy + box.top,
-        width: box.size,
-        height: box.size,
+        left: dx + frame.left,
+        top: dy + frame.top,
+        width: frame.width,
+        height: frame.height,
       });
       solidFill(shape.fill, n.fill);
       shape.lineFormat.visible = false;
       // Geometric 'triangle' points up (= -90° in scene terms).
-      (shape as unknown as { rotation: number }).rotation = box.rotation;
+      (shape as unknown as { rotation: number }).rotation = frame.rotation as number;
       if (n.name) shape.name = n.name;
       return [shape];
     }

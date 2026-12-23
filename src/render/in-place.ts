@@ -23,6 +23,7 @@ import { groupMembersInOrder } from "./group-members";
 import { cornerAfterEdit, frameOrigin } from "./frame-origin";
 import { CHART_ORIGIN_TAG, CHART_SCENE_TAG, CHART_TAG, configTagValue } from "./chart-tags";
 import { applyAltText, applyNodeInPlace } from "./shape-draw";
+import { canRotate } from "./host-support";
 
 /**
  * The gap before rasterising a slide that was JUST rasterised.
@@ -394,7 +395,7 @@ export async function tryInPlaceUpdate(
   // when `anchor` came out of it.
   const byGroup = groupScaleIfMembersSilent(prev, anchor ? old : undefined, liveShapes);
   seen.scale = liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined;
-  const plan = planSceneUpdate(prev, it.scene);
+  const plan = planSceneUpdate(prev, it.scene, canRotate());
   if (!plan) return no("the two scenes are not node-compatible");
   if (!worthUpdating(plan, it.scene.nodes.length))
     return no("too much of the chart changed to be worth writing shape by shape", {
