@@ -184,6 +184,28 @@ export const faults = {
    */
   loseDrawBatches: [] as number[],
   /**
+   * A sync that carries PROPERTY WRITES (a left, a width, a fill, a text, a tag: what an in-place update sends) and NEVER ANSWERS, with
+   * the writes' fate chosen, counted `nth` (1-based) among the syncs that carry writes since the fault was armed. PowerPoint for the web,
+   * 2026-12-23 (trace f4): "34 of 40 shapes written in place, one sync never answered", and the chart afterwards read part new, part old.
+   *
+   * - `lands`: the host ran the sync and never said so (its writes are on the slide);
+   * - `dropped`: the host never ran it (its writes are gone); `earlier: k` also loses the writes of the k syncs before it, as a host
+   *   that rolls back what it had not committed does;
+   * - `late`: dropped now, and on the slide `after` syncs LATER (a write that lands after the read that said it had not).
+   *
+   * The fake applies a property write at the moment it is made (documented at `FakeShape`), so this works on what the shapes hold at the
+   * sync: the writes are the difference from the state the last answered sync left. Counted from the first sync after arming, which is
+   * the baseline.
+   */
+  writeFates: [] as {
+    nth: number;
+    fate: "lands" | "dropped" | "late";
+    after?: number;
+    earlier?: number;
+    /** The host answers nothing at all from this sync on (a page that crashed): every later sync, read or write, never settles. */
+    deadAfter?: boolean;
+  }[],
+  /**
    * Draw batches (1-based, as `loseDrawBatches`) the host answers, with ids, and shows on the slide only `syncs` syncs LATER: until then a
    * fresh listing AND count agree on the old state (PowerPoint for the web, 2026-12-23, trace d1: a picture answered, then listed and
    * counted as missing 0.1 s later, then there). The shapes then appear (at the top of the stack) unless something deleted them first.
@@ -1807,6 +1829,15 @@ export function makeShape(
     // stripping happened rather than just that setImage was reached.
     imageBase64: undefined as string | undefined,
     fill: {
+      // `ShapeFill.foregroundColor`: what `setSolidColor` last set (readable once `fill.load` has had its sync, as `type` is).
+      get foregroundColor(): string | undefined {
+        if (!fillTypeReadable) throw propertyNotLoaded("fill.foregroundColor");
+        return shape.fillColor ?? undefined;
+      },
+      set foregroundColor(c: string | undefined) {
+        shape.fillColor = c ?? null;
+        shape.fillType = "Solid";
+      },
       setSolidColor(c: string) {
         shape.fillColor = c;
         shape.fillType = "Solid";
@@ -1988,6 +2019,9 @@ export function makeShape(
       untracked.shapes++;
     },
   };
+  // `load` on the font and the outline: not enumerable, so a test that compares what was written to them sees only what was written.
+  for (const bag of [shape.textFrame.textRange.font, shape.lineFormat])
+    Object.defineProperty(bag, "load", { value: () => {}, enumerable: false, configurable: true });
   shape.lineFormat = onlyWritable("ShapeLineFormat", shape.lineFormat, LINE_FORMAT_WRITABLE);
   shape.fill = onlyWritable("ShapeFill", shape.fill, FILL_WRITABLE);
   return shape;
@@ -3236,6 +3270,108 @@ export const stallSyncOn = new Set<number>();
 const stallSyncDelayMs = 40;
 /** Draw batches the host has been handed since install: see `faults.loseDrawBatches`. */
 let drawBatchesSeen = 0;
+/** What `faults.writeFates` watches of a shape: everything an in-place write sets. */
+interface WriteState {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  name: string | undefined;
+  text: string | undefined;
+  fillColor: string | null;
+  fillCleared: boolean;
+  fillType: string | undefined;
+  rotation: number | undefined;
+  font: Record<string, unknown>;
+  line: Record<string, unknown>;
+  tags: Map<string, string>;
+}
+
+const stateOfShape = (sh: FakeShape): WriteState => ({
+  left: sh.left,
+  top: sh.top,
+  width: sh.box.width,
+  height: sh.box.height,
+  name: sh.name,
+  text: sh.text,
+  fillColor: sh.fillColor,
+  fillCleared: sh.fillCleared,
+  fillType: sh.fillType,
+  rotation: sh._rotation,
+  font: { ...sh.textFrame.textRange.font },
+  line: { ...sh.lineFormat },
+  tags: new Map(sh.tagStore),
+});
+
+/** Put `st` back on `sh`, bypassing the faults that make a write ignored: this is the host's own bookkeeping, not a write. */
+function restoreShape(sh: FakeShape, st: WriteState): void {
+  const raw = sh as unknown as { left: number; top: number };
+  const kept = { l: faults.ignoresLeftWrites, t: faults.ignoresTopWrites };
+  faults.ignoresLeftWrites = faults.ignoresTopWrites = false;
+  raw.left = st.left;
+  raw.top = st.top;
+  faults.ignoresLeftWrites = kept.l;
+  faults.ignoresTopWrites = kept.t;
+  sh.box.width = st.width;
+  sh.box.height = st.height;
+  sh.name = st.name;
+  sh.text = st.text;
+  sh.fillColor = st.fillColor;
+  sh.fillCleared = st.fillCleared;
+  sh.fillType = st.fillType;
+  sh._rotation = st.rotation;
+  for (const [bag, was] of [
+    [sh.textFrame.textRange.font, st.font],
+    [sh.lineFormat, st.line],
+  ] as [Record<string, unknown>, Record<string, unknown>][]) {
+    for (const k of Object.keys(bag)) delete bag[k];
+    Object.assign(bag, was);
+  }
+  sh.tagStore.clear();
+  for (const [k, v] of st.tags) sh.tagStore.set(k, v);
+}
+
+const sameState = (a: WriteState, b: WriteState): boolean =>
+  JSON.stringify([
+    a.left,
+    a.top,
+    a.width,
+    a.height,
+    a.name,
+    a.text,
+    a.fillColor,
+    a.fillCleared,
+    a.fillType,
+    a.rotation,
+    a.font,
+    a.line,
+    [...a.tags],
+  ]) ===
+  JSON.stringify([
+    b.left,
+    b.top,
+    b.width,
+    b.height,
+    b.name,
+    b.text,
+    b.fillColor,
+    b.fillCleared,
+    b.fillType,
+    b.rotation,
+    b.font,
+    b.line,
+    [...b.tags],
+  ]);
+
+/** The state of every shape as of the last sync `faults.writeFates` let through, and what each write sync changed (newest last). */
+let writeBaseline: Map<FakeShape, WriteState> | null = null;
+let writeSyncsSeen = 0;
+let writeHistory: { sh: FakeShape; before: WriteState }[][] = [];
+let lateWrites: { at: number; states: [FakeShape, WriteState][] }[] = [];
+
+/** How many syncs have carried property writes since `faults.writeFates` was armed (a clean run's count is what a test sweeps). */
+export const writeSyncCount = (): number => writeSyncsSeen;
+
 /** Shapes of a `lateDrawBatches` batch, hidden until the sync number `at`. */
 let latentDraws: { s: FakeSlide; shapes: FakeShape[]; at: number }[] = [];
 
@@ -4236,6 +4372,55 @@ export function installHost(
           },
         });
       }
+      if (faults.writeFates.length) {
+        const everyShape = new Set<FakeShape>();
+        const collect = (sh: FakeShape) => {
+          if (everyShape.has(sh)) return;
+          everyShape.add(sh);
+          for (const child of (sh.grouped ?? []) as FakeShape[]) collect(rawShape(child));
+        };
+        for (const sl of slides) for (const sh of sl.created as FakeShape[]) collect(sh);
+        // Writes whose lateness is over land now, whatever else this sync is.
+        for (const w of lateWrites.filter((l) => trips.syncs >= l.at)) {
+          for (const [sh, st] of w.states) if (!sh.deleted) restoreShape(sh, st);
+          for (const [sh] of w.states) writeBaseline?.set(sh, stateOfShape(sh));
+        }
+        lateWrites = lateWrites.filter((l) => trips.syncs < l.at);
+        if (!writeBaseline) writeBaseline = new Map([...everyShape].map((sh) => [sh, stateOfShape(sh)]));
+        const changed = [...everyShape].filter((sh) => {
+          const was = writeBaseline!.get(sh);
+          return was && !sameState(was, stateOfShape(sh));
+        });
+        for (const sh of everyShape) if (!writeBaseline.has(sh)) writeBaseline.set(sh, stateOfShape(sh));
+        if (changed.length) {
+          writeSyncsSeen++;
+          const fate = faults.writeFates.find((f) => f.nth === writeSyncsSeen);
+          writeHistory.push(changed.map((sh) => ({ sh, before: writeBaseline!.get(sh)! })));
+          if (!fate || fate.fate === "lands") {
+            for (const sh of changed) writeBaseline.set(sh, stateOfShape(sh));
+            if (fate) {
+              discard();
+              if (fate.deadAfter) hostIsDead = true;
+              await new Promise(() => {});
+            }
+          } else {
+            const late =
+              fate.fate === "late" ? changed.map((sh) => [sh, stateOfShape(sh)] as [FakeShape, WriteState]) : [];
+            // Back to what the last answered sync left, and (for `earlier`) before the writes of the syncs before this one.
+            for (const { sh, before } of writeHistory[writeHistory.length - 1]) restoreShape(sh, before);
+            const back = fate.earlier ?? 0;
+            for (let k = 1; k <= back; k++)
+              for (const { sh, before } of [...(writeHistory[writeHistory.length - 1 - k] ?? [])].reverse()) {
+                restoreShape(sh, before);
+                writeBaseline.set(sh, before);
+              }
+            if (fate.fate === "late") lateWrites.push({ at: trips.syncs + (fate.after ?? 2), states: late });
+            discard();
+            if (fate.deadAfter) hostIsDead = true;
+            await new Promise(() => {});
+          }
+        }
+      }
       if (faults.wedgeAfterSyncs !== null && trips.syncs > faults.wedgeAfterSyncs) await new Promise(() => {});
       // See `faults.stallNextDrawBatch`. Decided HERE and not at the top of the
       // sync, because what makes a sync a draw batch is that shapes are queued on
@@ -4371,6 +4556,11 @@ export function installHost(
   faults.swallowAdds = 0;
   faults.loseDrawBatches = [];
   faults.lateDrawBatches = [];
+  faults.writeFates = [];
+  writeBaseline = null;
+  writeSyncsSeen = 0;
+  writeHistory = [];
+  lateWrites = [];
   latentDraws = [];
   drawBatchesSeen = 0;
   failSyncsOn.clear();
