@@ -7,6 +7,7 @@
 import type { ChartConfig, ChartKind } from "../core/types";
 import { sheetToData, transposeSheet } from "../taskpane/datasheet";
 import { guardHeldKeys } from "../taskpane/held-key";
+import { CHART_KINDS } from "../core/samples";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";
 import { cellText, dropLeading, keepVisible, leadingBlank, readEuropeanText, trimBlankEdges } from "./cell-text";
 import { isDate1904, isDateFormat } from "./serial-dates";
@@ -398,8 +399,38 @@ async function generate() {
   }
 }
 
+/**
+ * The kinds this page offers, in the order it offers them. The ids are what Generate writes into the config;
+ * the words on screen are the pane's own labels from `CHART_KINDS` ("100%", not "stacked100"). Offering more
+ * kinds is a product decision, so the list stays explicit instead of being all of `CHART_KINDS`.
+ */
+const EXCEL_KINDS: readonly ChartKind[] = [
+  "stacked",
+  "clustered",
+  "stacked100",
+  "waterfall",
+  "mekko",
+  "line",
+  "area",
+  "combo",
+  "pie",
+  "gantt",
+];
+
+/** Fills an empty chart-type select; one that already has options is left as it is. */
+function fillKinds(select: HTMLSelectElement | null) {
+  if (!select || select.options.length) return;
+  for (const id of EXCEL_KINDS) {
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = CHART_KINDS.find((k) => k.kind === id)?.label ?? id;
+    select.append(option);
+  }
+}
+
 function wire() {
   guardHeldKeys();
+  fillKinds(document.getElementById("kind") as HTMLSelectElement | null);
   const inExcel = typeof Excel !== "undefined" && !!Office.context?.host;
   ($("generate") as HTMLButtonElement).disabled = !inExcel;
   if (!inExcel) {
