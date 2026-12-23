@@ -32,3 +32,16 @@ The **quickest** check without Script Lab: in SSF Charts, pick the **Bubble** ch
 and **Insert into slide** onto the current (visible) slide. If the bubbles render
 there but not on the demo deck's appended slides, it's the off-screen repaint bug,
 not the ellipse geometry.
+
+## `select-then-read.yaml`: does a read straight after a selection hang?
+
+For [office-js#7111](https://github.com/OfficeDev/office-js/issues/7111). Import it
+the same way, in a throwaway deck with **two slides**. Click **A**, reload the
+browser tab, then click **B**. The last `RESULT` line says whether the selection
+call itself hung, the read after it hung, or nothing did.
+
+## `new-slide-shape-list.yaml`: when does a new slide list what was drawn on it?
+
+For Draft D in [`OFFICE-JS-DRAFTS.md`](../OFFICE-JS-DRAFTS.md). Use a throwaway
+deck and run each button three times. Button 3 is the control. Every read prints
+the ids and names it got, so "the rectangle is missing" does not rest on a count.
