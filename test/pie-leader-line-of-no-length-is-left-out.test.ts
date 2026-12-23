@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
-import { dropSpeckLeaders, MIN_LEADER_PT } from "../src/core/layout/pie-leaders";
+import { dropSpeckLeaders, MIN_LEADER_PT as ENGINE_MIN } from "../src/core/layout/pie-leaders";
 import type { SceneNode } from "../src/core/scene";
 
 /**
@@ -13,6 +13,8 @@ import type { SceneNode } from "../src/core/scene";
  * None of the 150 shipped charts (examples/showcase.json, examples/charts.json, a sample per kind) had one, so none changes.
  */
 type Cfg = Parameters<typeof buildChart>[0];
+/** The threshold as the nit states it; the engine's own constant is checked against it below. */
+const MIN_LEADER_PT = 2;
 const pie = (kind: "pie" | "doughnut", width: number, height: number, values: number[]): Cfg => ({
   ...(sampleConfig(kind) as Cfg),
   width,
@@ -55,7 +57,8 @@ describe("pie leaders", () => {
     }
   });
 
-  it("CONTROL: a two-leg leader is judged whole, and one of exactly the threshold is kept", () => {
+  it("dropSpeckLeaders judges a two-leg leader whole, keeps one of exactly the threshold and takes the speck", () => {
+    expect(ENGINE_MIN).toBe(MIN_LEADER_PT);
     const line = (name: string, x2: number, y2 = 0) => ({
       kind: "line" as const,
       x1: 0,
