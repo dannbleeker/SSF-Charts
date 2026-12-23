@@ -978,6 +978,18 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
   four tries are what is known to work). NOT verified on the real host: that grouping in the new context is accepted (`addGroup` of handles from a
   slide listed in that context). The fake host models the cold listing (`faults.listsEmptyInTheContextThatChangedTheSlide`).
 
+## The run's closing sync can be refused after all its work landed (round 53, 2026-12-23)
+
+Seen on PowerPoint for the web in an Explode (ex10, ex2), a picture Update (two of two) and a Same scale (ss2): every shape and tag was on the slide, and
+the run then rejected with `InvalidParam passed to GetItem(id)`, code 5010, the failing statements being `shapes.getItem(...)` with `.fill` or the alt
+text of a shape created earlier in the run. The ordinary grouped-chart Update never does it. What the failing runs share: the old chart was a picture, or
+"resolving the charts' shapes" had thrown `GeneralException` at `Shape.group` and the slide was re-read instead. The working theory (the coordinator's, not proven here): commands left
+queued on proxies whose object path a failed sync rewrote are sent by the closing sync that Office.js makes to carry the callback's result out. Which
+statement exactly was NOT found by reading the code (every read of `fill` resolves by `getItemOrNullObject`), so the fix is where the rejection
+arrives: `ppRun` keeps the callback's result when that one refusal comes after the result, and traces "keeping the result". It does not make the
+sync succeed, so what the refused sync was carrying (a write left queued) is not known to have landed; the callers of `ppRun` end their callbacks on a sync of
+their own, so none is known to rely on it. Not verified live.
+
 ## A call straight after a view or selection move gets no answer (round 48)
 
 **Round 53 (2026-12-23): the stall this section was built for is explained by the batch size, so read what is still known.** The Update and Explode

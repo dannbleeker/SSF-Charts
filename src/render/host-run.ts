@@ -61,6 +61,8 @@ export function resetSyncCount(): void {
  * host will answer is never sent. With no move it is the same tick as before.
  */
 export function ppRun<T>(fn: (context: PowerPoint.RequestContext) => Promise<T>): Promise<T> {
+  /** The callback's own result, once it has one: what the run's CLOSING sync can no longer take away (see the catch below). */
+  let answered: { value: T } | undefined;
   return PowerPoint.run(async (context: PowerPoint.RequestContext) => {
     /**
      * IDEMPOTENT, because wrapping a wrapper counts twice.
@@ -139,10 +141,34 @@ export function ppRun<T>(fn: (context: PowerPoint.RequestContext) => Promise<T>)
     // moved the view (steps2.js: the move's run answered in 0.3-0.6 s with the closing sync in it).
     // A callback that throws is not followed by one: the run rejects instead.
     return fn(context).then((value) => {
+      answered = { value };
       owedClosingSync(context);
       return value;
     });
+  }).catch((err: unknown) => {
+    // A REJECTION OF THE CLOSING SYNC IS NOT A FAILURE OF THE CALLBACK. Office.js ends every run with one more sync that carries the
+    // callback's result out (and flushes whatever the callback left queued). On PowerPoint for the web (2026-12-23) that sync was
+    // rejected with `InvalidParam passed to GetItem(id)`, code 5010, in the runs whose work had all landed: an Explode ended with
+    // "Failed", a picture Update was taken for a stall and swapped the whole slide, with the chart already on it. The callback's
+    // result is kept, and only for that one refusal (a refused lookup by id: the commands it names did not run, and the callbacks of this
+    // renderer end on a sync of their own, so nothing they were owed rode on this one). Any other rejection, and any rejection of a
+    // callback that never produced a result, is thrown as it always was.
+    if (answered && isRefusedLookup(err)) {
+      trace("host", "the run's closing sync was refused after its callback had its result — keeping the result", {
+        error: errorText(err),
+      });
+      return answered.value;
+    }
+    throw err;
   });
+}
+
+/** Whether the host's own words are `InvalidParam passed to GetItem(id)` (message, or its debugInfo's), starting there. */
+function isRefusedLookup(err: unknown): boolean {
+  const words = (v: unknown) => typeof v === "string" && /^\s*InvalidParam passed to GetItem/i.test(v);
+  if (typeof err === "string") return words(err);
+  const e = err as { message?: unknown; debugInfo?: { message?: unknown } | null } | null;
+  return words(e?.message) || words(e?.debugInfo?.message);
 }
 
 /**

@@ -739,6 +739,15 @@ export const faults = {
    * Off by default: the older stall tests model a host that was merely slow.
    */
   rollsBackOnStall: false,
+  /**
+   * THE RUN'S CLOSING SYNC IS REFUSED, AFTER THE CALLBACK HAS ITS RESULT (real PowerPoint for the web, 2026-12-23: an Explode and a picture
+   * Update whose work had all landed ended "InvalidParam passed to GetItem(id)", code 5010, from a sync nothing of ours made). Every run
+   * that made at least one sync and whose callback resolved is rejected with that error instead of resolving. A callback that throws is
+   * a plain failure as ever; this fault never touches it.
+   */
+  closingSyncRefused: false as boolean | "writes",
+  // `"writes"` refuses only the closing sync of a run that changed the slide (added or deleted a shape): the runs that read it, which
+  // the ladder then asks, answer. `true` refuses every run that made a sync.
   /** With `rollsBackOnStall`: once a stall has rolled a delete back, `Shape.delete()` is taken and does nothing (`refuseShapeDelete` from then on). */
   ignoresDeletesAfterARollback: false,
   /**
@@ -4255,6 +4264,7 @@ export function installHost(
   faults.hostCrashesInDraw = false;
   faults.neverSettlesBatchOver = null;
   faults.rollsBackOnStall = false;
+  faults.closingSyncRefused = false;
   faults.ignoresDeletesAfterARollback = false;
   faults.listsEmptyInTheContextThatChangedTheSlide = false;
   deletedAtContextStart = new Set();
@@ -4379,6 +4389,21 @@ export function installHost(
        * passed against the bug.
        */
       const runBodyResult = await cb(context);
+      const changedTheSlide = () =>
+        slides.some(
+          (sl) =>
+            sl.created.length > (createdAtContextStart.get(sl.created as unknown[]) ?? 0) ||
+            sl.created.some((sh: FakeShape) => sh.deleted && !deletedAtContextStart.has(sh)),
+        );
+      if (faults.closingSyncRefused && syncsInContext > 0 && (faults.closingSyncRefused === true || changedTheSlide()))
+        throw Object.assign(new Error("InvalidParam passed to GetItem(id)"), {
+          code: "5010",
+          debugInfo: {
+            code: "5010",
+            message: "InvalidParam passed to GetItem(id)",
+            errorLocation: "ShapeCollection.getItem",
+          },
+        });
       inClosingAutoSync = true;
       try {
         return await context.sync(runBodyResult);
