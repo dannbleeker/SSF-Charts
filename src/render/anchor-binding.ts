@@ -145,7 +145,7 @@ async function askBinding(context: PowerPoint.RequestContext, ref: AnchorRef): P
       "update",
       proven ? "the chart's binding names this anchor" : "the chart's binding does not name this anchor",
       {
-        named: named === undefined ? "nothing" : "another shape",
+        named: proven ? "this anchor" : named === undefined ? "nothing" : "another shape",
       },
     );
     return proven;
