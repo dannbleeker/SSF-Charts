@@ -73,7 +73,7 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
   if (/y/.test(pattern) && read.getUTCFullYear() !== year) return false;
   if (/m/.test(pattern) && read.getUTCMonth() + 1 !== month) return false;
   // `d` and `dd` are the day of the month; `ddd` and `dddd` are weekday names.
-  if (/(?<!d)d{1,2}(?!d)/.test(pattern) && read.getUTCDate() !== dayOfMonth) return false;
+  if (/(?:^|[^d])d{1,2}(?!d)/.test(pattern) && read.getUTCDate() !== dayOfMonth) return false;
   return true;
 }
 

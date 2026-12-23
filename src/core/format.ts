@@ -546,8 +546,12 @@ const THREE_NUMBER_DATE = new RegExp(
   "i",
 );
 
-/** The same shape anywhere in a token that `THREE_NUMBER_DATE` did not take whole. */
-const EMBEDDED_NUMBER_DATE = /(?<!\d)\d{1,2}([./-]|\s) ?\d{1,2}\1 ?(?:\d{4}|\d{2})(?!\d)/;
+/**
+ * The same shape anywhere in a token that `THREE_NUMBER_DATE` did not take whole. "Not after a digit" is spelled
+ * `(?:^|\D)` and not a lookbehind, which Safari 16.3 and older cannot parse; it is only ever `test`ed, so consuming
+ * the one character in front changes no answer.
+ */
+const EMBEDDED_NUMBER_DATE = /(?:^|\D)\d{1,2}([./-]|\s) ?\d{1,2}\1 ?(?:\d{4}|\d{2})(?!\d)/;
 
 /**
  * Whether `locale` writes the day before the month (da-DK, de-DE, en-GB, nl-NL …),
@@ -819,8 +823,9 @@ export function parseDateToken(raw: string, locale?: string): number | null {
     // 1st that `Date.parse` returns for it, and was refused as a date; the
     // chart then fell back to even spacing. Caught by `line.test.ts`, which
     // is why the whole suite runs before anything is believed.
+    // The numbers of one or two digits that stand alone: every run of digits, the long ones left out.
     (/[A-Za-z]/.test(t)
-      ? ((m) => (m && m.length === 1 ? m[0] : undefined))(t.match(/(?<!\d)\d{1,2}(?!\d)/g))
+      ? ((m) => (m.length === 1 ? m[0] : undefined))((t.match(/\d+/g) ?? []).filter((run) => run.length <= 2))
       : undefined);
   if (asked != null && new Date(ms).getUTCDate() !== Number(asked)) return null;
   // Floor, not round: a token carrying a time of day at/after 12:00 would round UP

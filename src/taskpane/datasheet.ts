@@ -1914,16 +1914,20 @@ function transposeFormula(text: string): string {
   // The `$` markers belong to the ROW or COLUMN they were written on, and those swap,
   // so `$B2` (column fixed) becomes `2$B`'s transposed twin, `B$2`: the marker that
   // stood in front of the letters now stands in front of the digits, and back.
-  const absolute = new RegExp(`(?<![A-Za-z0-9$])(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])`, "g");
-  return text.replace(absolute, (m, colAbs: string, letters: string, rowAbs: string, digits: string) => {
-    // Left verbatim when the reference is outside the shared address space (see
-    // LAST_INDEX): the parser does not accept it either, so moving it would turn
-    // one unreadable reference into a different unreadable reference. Inside the
-    // space the swap is total — a transposed reference always parses, and
-    // transposing twice gives the text back.
-    const at = refCell(letters, digits);
-    return at ? `${rowAbs}${colLetters(at.row)}${colAbs}${at.col + 1}` : m;
-  });
+  // "Not after a letter, digit or $" is the first group, kept in the answer; a lookbehind is not parsed by Safari 16.3 and older.
+  const absolute = new RegExp(`(^|[^A-Za-z0-9$])(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])`, "g");
+  return text.replace(
+    absolute,
+    (m, before: string, colAbs: string, letters: string, rowAbs: string, digits: string) => {
+      // Left verbatim when the reference is outside the shared address space (see
+      // LAST_INDEX): the parser does not accept it either, so moving it would turn
+      // one unreadable reference into a different unreadable reference. Inside the
+      // space the swap is total — a transposed reference always parses, and
+      // transposing twice gives the text back.
+      const at = refCell(letters, digits);
+      return at ? `${before}${rowAbs}${colLetters(at.row)}${colAbs}${at.col + 1}` : m;
+    },
+  );
 }
 
 /**
@@ -1993,8 +1997,14 @@ function shiftRange(m: RegExpExecArray, edit: ShiftEdit): string {
 function shiftFormula(text: string, edit: ShiftEdit): string {
   const ref = "(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])";
   // `(?!\()` keeps a function name that ends in digits from being read as a cell.
-  const re = new RegExp(`(?<![A-Za-z0-9$])${ref}(?:\\:${ref})?(?!\\()`, "g");
-  return text.replace(re, (...args) => shiftRange(args as unknown as RegExpExecArray, edit));
+  // The character before the reference (none at the start) is the first group and goes back as it was: a lookbehind is not
+  // parsed by Safari 16.3 and older, and "not after a letter, digit or $" is the same test.
+  const re = new RegExp(`(^|[^A-Za-z0-9$])${ref}(?:\\:${ref})?(?!\\()`, "g");
+  return text.replace(
+    re,
+    (whole: string, before: string, ...rest: unknown[]) =>
+      before + shiftRange([whole.slice(before.length), ...rest] as unknown as RegExpExecArray, edit),
+  );
 }
 
 /**

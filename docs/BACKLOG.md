@@ -3343,6 +3343,16 @@ datasheet unreadable from eight columns, a typed decimal comma read as a gap, a 
 long template name out of its card, an Insert ending on "Working…", and one huge chart hanging the skill's writer. The campaign found none, and closed
 round 51's four open lines as its own bookkeeping.
 
+**Round 53** (2026-12-23) read the pane and the Excel page in a real browser again and fixed what it found. Three defects were gaps in notes: a chart whose
+settings tag was refused did not count its anchor among its loose shapes (a slide of 192 was reported as 190), an Insert said only the first of what
+had happened (loose shapes, unsaved settings, a rasterizer's warning), and the batch insert counted an uneditable, loose chart as "not editable"
+and never said its shapes were on the slides. Seven came from the browser: the Excel page's chart-type list showed internal ids (`stacked100`), its
+select and the Chart title box were cut at 350 px and 200% zoom, the Elements cards crossed their borders there, the Enter that confirms an IME
+conversion saved the template name, the ⋯ menu stayed open when Tab left the pane, the SVG and PNG downloads gave their object URL back in the
+click (Firefox and Safari may cancel), and seven lookbehinds stopped the whole pane on Safari 16.3 and older (one of them only in the built
+bundle, in a skill script the bundle takes in). Open: the Excel page offers ten of the pane's twenty-five kinds, which is the owner's decision; Vite's
+default target is Safari 16.4, so only a test (not the build) keeps a newer regex feature out.
+
 ### The third bug hunt, 2026-10-25: the fixes reviewed. 84 found, 79 fixed, and what is left
 
 A third read-only hunt ran over `8f05213`, the code AFTER the 123 fixes below and the

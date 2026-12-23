@@ -312,16 +312,16 @@ export const fillOf = (color, fillOpacity = 1) => {
  * a single one makes the slide unparseable. A U+000B (a Word line break) in a
  * chart label produced a .pptx that PowerPoint calls corrupt while this renderer
  * reported success. Unpaired surrogates go too; a well-formed pair (an emoji) is
- * a legal character and survives. Mirrors src/render/svg.ts — duplicated because
- * this module ships standalone inside the skill zip.
+ * a legal character and survives (a pair is matched first and handed back; no lookbehind, which Safari 16.3 and
+ * older cannot parse). Mirrors src/render/svg.ts — duplicated because this module ships standalone inside the skill zip.
  */
 /* eslint-disable no-control-regex -- matching control characters is the point */
 const XML_ILLEGAL =
-  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+  /([\uD800-\uDBFF][\uDC00-\uDFFF])|[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDFFF]/g;
 /* eslint-enable no-control-regex */
 
 /** Text safe to place in an OOXML slide. */
-export const xmlText = (s) => String(s ?? "").replace(XML_ILLEGAL, "");
+export const xmlText = (s) => String(s ?? "").replace(XML_ILLEGAL, (_, pair) => pair ?? "");
 
 /**
  * A label's LINES: its text split at every spelling of a line break.
