@@ -132,6 +132,13 @@ export const faults = {
   groupHidesChildren: false,
   failSyncOn: 0,
   /**
+   * REFUSE A SYNC BY WHAT IT CARRIES, not by its number (how many syncs a redraw spends before and between its draws is a property of the
+   * code under test, and a number that is off by one fails the WRONG sync and quietly tests nothing). Each entry names a kind of sync and
+   * which of that kind to refuse: `nth` counts from 0 the syncs that carry that kind since `failSyncsCarrying(...)` armed it. `"add"` is a sync
+   * that queued shapes (a draw batch), `"delete"` one that queued a shape delete, `"group"` one that queued an addGroup.
+   */
+  failSyncsCarrying: [] as { kind: "add" | "delete" | "group"; nth: number }[],
+  /**
    * Refuse to store a custom XML part — the deck-style write path.
    *
    * A host below PowerPointApi 1.7 is modelled by `supported()`, which is a
@@ -1460,6 +1467,14 @@ const pendingShapeLoads: (() => void)[] = [];
 const pendingEffects: (() => void)[] = [];
 /** Deletes queued since the last sync that ran: what `faults.stallNextDelete` looks for. */
 let deletesQueued = 0;
+/** Groups queued since the last sync that ran, and how many syncs of each kind have run: `faults.failSyncsCarrying`. */
+let groupsQueued = 0;
+const carriedSoFar = { add: 0, delete: 0, group: 0 };
+/** Arm `faults.failSyncsCarrying`, counting from NOW: the syncs a test spent setting the slide up are not among the `nth`. */
+export function failSyncsCarrying(list: { kind: "add" | "delete" | "group"; nth: number }[]): void {
+  carriedSoFar.add = carriedSoFar.delete = carriedSoFar.group = 0;
+  faults.failSyncsCarrying = list;
+}
 
 /**
  * The key of every tag load that ASKED FOR THE VALUE (a bare `load()` asks for everything), in order. A load of
@@ -2745,6 +2760,7 @@ export function makeSlide(id: string) {
           faults.refuseGroups--;
           throw new Error("host refused addGroup");
         }
+        groupsQueued++;
         // Model the web-host stale-proxy trap: a Shape proxy is valid within
         // the sync that queued it plus its immediately following commit sync,
         // and stale (getItem(id) rewrite, non-round-trippable id) beyond that.
@@ -4154,7 +4170,19 @@ export function installHost(
         // reason, it surfaced at the next unrelated sync, in a fresh context.
         pendingHostError = null;
       };
-      if (trips.syncs === faults.failSyncOn || failSyncsOn.has(trips.syncs)) {
+      const carrying: ("add" | "delete" | "group")[] = [];
+      if (slides.some((s) => s.pending.length > 0)) carrying.push("add");
+      if (deletesQueued > 0) carrying.push("delete");
+      if (groupsQueued > 0) carrying.push("group");
+      const refusedByKind = carrying.some((kind) =>
+        faults.failSyncsCarrying.some((f) => f.kind === kind && f.nth === carriedSoFar[kind]),
+      );
+      for (const kind of carrying) carriedSoFar[kind]++;
+      if (refusedByKind) {
+        deletesQueued = 0;
+        groupsQueued = 0;
+      }
+      if (refusedByKind || trips.syncs === faults.failSyncOn || failSyncsOn.has(trips.syncs)) {
         discard();
         throw new Error("host refused a queued command");
       }
@@ -4253,6 +4281,7 @@ export function installHost(
       const stallDelete = faults.stallNextDelete && deletesQueued > 0;
       if (stallDelete) faults.stallNextDelete = false;
       deletesQueued = 0;
+      groupsQueued = 0;
       if (stallSyncOn.has(trips.syncs) || stallDraw || stallDelete) {
         rollBackThisContext();
         // Sleep past withTimeout's deadline, then settle successfully. The
@@ -4336,6 +4365,9 @@ export function installHost(
   // that ran after. It only ever looked safe because each user reset it by
   // hand — a convention, one `return` away from being forgotten.
   faults.failSyncOn = 0;
+  faults.failSyncsCarrying = [];
+  groupsQueued = 0;
+  carriedSoFar.add = carriedSoFar.delete = carriedSoFar.group = 0;
   faults.swallowAdds = 0;
   faults.loseDrawBatches = [];
   faults.lateDrawBatches = [];
