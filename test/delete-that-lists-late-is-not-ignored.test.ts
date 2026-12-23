@@ -5,7 +5,6 @@ import { sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
 import {
   insertSceneIntoSlide,
-  isStopped,
   listChartsInDeck,
   requestStop,
   resetStop,
