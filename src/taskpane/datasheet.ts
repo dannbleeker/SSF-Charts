@@ -1,3 +1,4 @@
+import { isImeKey } from "./ime-key";
 import type { ChartData } from "../core/types";
 import { MAX_CATEGORIES, MAX_DATA_CELL_CHARS, MAX_SERIES } from "../core/chart";
 import { maxOf, minOf } from "../core/agg";
@@ -2370,7 +2371,7 @@ export function mountDatasheet(
     // browser reports that as `isComposing`, or as keyCode 229 where composition has
     // already ended by the time keydown fires. Moving the cell here took the person out
     // of the box mid-word and left the candidate window open over the wrong cell.
-    if (e.isComposing || e.keyCode === 229) return;
+    if (isImeKey(e)) return;
     const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
     const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
     const move = (r: number, c: number) => {

@@ -1,3 +1,4 @@
+import { isImeKey } from "./ime-key";
 import { DEFAULT_SIZE } from "../core/chart";
 import type { ChartConfig } from "../core/types";
 import { applyConfig } from "./apply-config";
@@ -147,6 +148,8 @@ function askTemplateName(suggested: string): Promise<string | null> {
     // The key is used up here: answering hands focus to "Save as template" while the key is still going down, and
     // a browser then gives the same Enter to the button that has focus now, which opened the row again.
     const onKey = (e: KeyboardEvent) => {
+      // The Enter that confirms an IME conversion is the input method's, not an answer to the question.
+      if (isImeKey(e)) return;
       if (e.key !== "Enter" && e.key !== "Escape") return;
       e.preventDefault();
       if (e.key === "Enter") onOk();

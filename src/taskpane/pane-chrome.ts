@@ -1,3 +1,4 @@
+import { isImeKey } from "./ime-key";
 import { clampDim } from "../core/chart";
 import { $ } from "./dom";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
@@ -161,7 +162,7 @@ export function wireActionsMenu() {
   menu.addEventListener("focusout", onFocusOut);
   btn.addEventListener("focusout", onFocusOut);
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !menu.hidden) setOpen(false, true);
+    if (e.key === "Escape" && !menu.hidden && !isImeKey(e)) setOpen(false, true);
   });
 }
 

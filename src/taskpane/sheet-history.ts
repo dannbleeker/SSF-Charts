@@ -1,3 +1,4 @@
+import { isImeKey } from "./ime-key";
 import type { SheetModel } from "./datasheet";
 import { mountDatasheet, seriesNamesOf } from "./datasheet";
 import { $ } from "./dom";
@@ -151,7 +152,7 @@ export function setSheet(next: SheetModel): void {
  */
 export function wireDatasheet(): void {
   document.addEventListener("keydown", (e) => {
-    if (!(e.ctrlKey || e.metaKey) || ownsTextUndo(e.target) || !chartTabActive()) return;
+    if (!(e.ctrlKey || e.metaKey) || isImeKey(e) || ownsTextUndo(e.target) || !chartTabActive()) return;
     // Lower-cased, because Caps Lock reports Ctrl+Z as "Z"; and Ctrl+Shift+Z is
     // the other standard redo, so Shift decides which way "z" goes.
     const key = e.key.toLowerCase();
