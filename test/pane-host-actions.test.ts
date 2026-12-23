@@ -399,6 +399,12 @@ vi.mock("../src/render/powerpoint", () => {
       err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartUntouched")
         ? (err as Record<string, unknown>).__powerchartUntouched
         : undefined,
+    // The renderer's other mark on a failure (the chart may no longer match its data): modelled like `untouchedOf`, and nothing in
+    // these tests sets it.
+    mayNotMatchOf: (err: unknown) =>
+      err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartMayNotMatch")
+        ? (err as Record<string, unknown>).__powerchartMayNotMatch
+        : undefined,
     deleteShapesById: vi.fn(async (slideId: string, ids: string[]) => {
       host.calls.swept.push({ slideId, ids });
       return ids.length;

@@ -582,10 +582,12 @@ async function sweepShapesById(slideId: string, ids: string[], report?: { unconf
     const second: SweepOnce = { unconfirmed: 0, stayed: 0, asked: [] };
     await sweepOnce(slideId, left, second);
   });
-  const stillThere = again.left?.length ?? 0;
-  // A Stop, or a host that answered no listing: not known to be there, so "may remain", never "could not be removed".
-  const unknown = again.stopped || !again.left ? first.stayed : 0;
-  const recovered = again.stopped || !again.left ? 0 : Math.max(0, first.stayed - stillThere);
+  const stillThere = again.stopped ? 0 : (again.left?.length ?? 0);
+  // A Stop, a host that answered no listing, or a listing that is not the whole slide (a short one names none of them too): what it
+  // does not name is not KNOWN to be gone, so "may remain", never "could not be removed" and never counted gone.
+  const proven = !again.stopped && !!again.left && !!again.facts?.whole;
+  const recovered = proven ? Math.max(0, first.stayed - stillThere) : 0;
+  const unknown = proven ? 0 : first.stayed - stillThere;
   if (report) report.unconfirmed += unknown;
   trace(
     "insert",

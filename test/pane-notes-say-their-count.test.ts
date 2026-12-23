@@ -151,7 +151,7 @@ describe("the batch note counts its charts, slides and shapes (nit 9)", () => {
 });
 
 describe("same scale says a chart it could not redraw once", () => {
-  const f = (stalled: string[], unchanged: string[]) => ({ stalled, unchanged, remaining: 0 }) as never;
+  const f = (stalled: string[], unchanged: string[]) => ({ stalled, unchanged, mismatched: [], remaining: 0 }) as never;
 
   it("does not name the unchanged charts again when the first sentence already named them all", () => {
     expect(unchangedSentences(f(["B1"], ["B1"]))).toEqual(["It was not rescaled and is unchanged."]);

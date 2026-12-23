@@ -86,7 +86,9 @@ describe("a Stop mid-redraw on a host that ignores delete()", () => {
       const { text, oldAnchor } = await stopMidRedraw(picture);
       expect(oldAnchor.deleted, "the old chart is on the slide whole").toBeFalsy();
       expect(text).toMatch(
-        /^Stopped — nothing was changed: the chart on the slide is as it was\. The partly drawn chart remains on the slide \(\d+ of its shapes could not be removed\)\./,
+        // CHANGED (patient delete reads, trace h2): the Stop ends the sweep's wait for a lagging listing, so the shapes the first read
+        // still listed are "not confirmed removed" (may remain), not "could not be removed". Same shapes, weaker claim.
+        /^Stopped — nothing was changed: the chart on the slide is as it was\. Up to \d+ shapes? from the failed draw may remain on the slide \(PowerPoint did not confirm (it was|they were) removed\)\./,
       );
       expect(text).not.toMatch(/was removed and not redrawn/);
       expect(text).not.toMatch(/Undo \(Ctrl\+Z\) restores it\./);

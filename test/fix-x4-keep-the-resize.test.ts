@@ -402,7 +402,9 @@ describe("x4: nothing changes for a chart nobody resized, or whose shapes cannot
     setTracing(true);
     const next = aValueEdit(cfg);
     const back = await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
-    expect(routeTaken()).toBe("redraw");
+    // CHANGED (healing rule of the live B1 chart): one bar dragged by hand fits no single factor per axis, so it is not a resize and is
+    // rewritten in place with the rest, whole at the new scene; it used to be redrawn. Still no size is kept (nothing was resized).
+    expect(routeTaken()).toBe("in place");
     expect("size" in back!).toBe(false);
     expect(keptTrace()).toEqual([]);
     expect(wrongShapes(slide, buildChart(next))).toEqual([]);

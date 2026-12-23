@@ -92,8 +92,8 @@ export async function freshSlideFacts(slideId: string): Promise<SlideFacts | und
  * THE SLIDE AFTER A DELETE, READ PATIENTLY. A listing taken right after a delete can still show the shapes: PowerPoint for the web
  * (2026-12-23, trace h2, 303.8 to 304.6 s) was asked for the delete of 40 shapes, listed all 40 0.3 s later ("the host ignored the delete
  * of wreckage"), and a read minutes after showed the slide holding only the old chart. So "still there" is only believed after fresh
- * reads on the same schedule as a draw (`settleTiming.pauses`) have all said it; the first read that no longer names them, and is a
- * whole listing, ends the wait. What is still listed at the end is asked for once more (`again`) and read once more. A Stop ends the wait
+ * reads on the same schedule as a draw (`settleTiming.pauses`) have all said it; the first read that no longer names them ends the wait.
+ * What is still listed at the end is asked for once more (`again`) and read once more. A Stop ends the wait
  * at once (`stopped`), and what was still listed then is not known to be there: the callers say it "may" remain.
  *
  * `left` is the ids of `ids` the last read still named, or undefined when no read answered with a listing.
@@ -111,7 +111,9 @@ export async function readUntilGone(
     reads++;
     left = facts?.ids ? ids.filter((id) => facts!.ids!.has(id)) : undefined;
   };
-  const gone = () => !!left && !left.length && !!facts?.whole;
+  // The first read whose listing came back and names none of them ends the wait; whether it is the WHOLE slide is the caller's to weigh
+  // (`facts.whole`): a short listing names none of them too.
+  const gone = () => !!left && !left.length;
   for (const ms of settleTiming.pauses) {
     if (
       ms &&

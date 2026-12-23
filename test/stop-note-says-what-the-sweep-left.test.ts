@@ -24,7 +24,11 @@ afterEach(() => {
 });
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-const REMAINS = /remains on the slide \(\d+ of its shapes could not be removed\)/;
+// CHANGED (patient delete reads, trace h2): the Stop is pressed BEFORE the sweep, so the sweep's wait for a lagging listing is ended by it
+// and what the first read still listed is "not confirmed removed", not "could not be removed". The shapes are the same and are counted
+// the same; the claim is weaker, because after a Stop nobody waited to see whether the host's listing was only late.
+const REMAINS =
+  /Up to \d+ shapes from the failed draw may remain on the slide \(PowerPoint did not confirm they were removed\)/;
 const UNTOUCHED = /^Stopped — nothing was changed: the chart on the slide is as it was\. /;
 
 /** Stop at the 30th new shape the host creates; from then on the host takes a delete and does nothing. */
@@ -86,7 +90,7 @@ describe("the Stop note after a Stop mid-draw", () => {
       ).toBe(before.size);
       expect(partial, "precondition: part of the redrawn chart is still on the slide").toBeGreaterThan(0);
       expect(text).toMatch(REMAINS);
-      expect(text).toContain(`(${partial} of its shapes could not be removed)`);
+      expect(text).toContain(`Up to ${partial} shapes from the failed draw may remain on the slide`);
     }, 60000);
 
   it("Explode says the half-drawn shapes remain", async () => {
