@@ -14,6 +14,8 @@ const TKEY = "ssf-charts-templates";
 const note = () => $("host-note").textContent ?? "";
 const saved = () => Object.keys(JSON.parse(window.localStorage.getItem(TKEY) ?? "{}"));
 const row = () => $("template-undo-row");
+/** Whether the Undo offer is showing: false where the row does not exist (the control tests hold on the code that had none). */
+const offered = () => document.getElementById("template-undo-row")?.hidden === false;
 const save = async (name: string) => {
   $("template-save").click();
   $<HTMLInputElement>("template-name").value = name;
@@ -101,7 +103,7 @@ describe("Undo after Delete template", () => {
     } finally {
       Storage.prototype.setItem = real;
     }
-    expect(row().hidden).toBe(true);
+    expect(offered(), "an offer is up after a refused delete").toBe(false);
     expect(saved()).toEqual(["Revenue"]);
   });
 
@@ -112,6 +114,6 @@ describe("Undo after Delete template", () => {
       $<HTMLSelectElement>("template-list").querySelector<HTMLOptionElement>("option[value^='builtin:']")!;
     $<HTMLSelectElement>("template-list").value = starter.value;
     $("template-delete").click();
-    expect(row().hidden).toBe(true);
+    expect(offered(), "an offer is up after a starter delete").toBe(false);
   });
 });

@@ -58,7 +58,7 @@ describe("+ Column", () => {
     expect([now.dataset.row, now.dataset.col], "focus moved to a header").toEqual(["1", "3"]);
   });
 
-  it("CONTROL: a host without scrollIntoView still focuses the header", () => {
+  it("a host without scrollIntoView still focuses the header (the focus half alone)", () => {
     const host = mount(12);
     cell(host, 1, 2).focus();
     click(host, "+ Column");

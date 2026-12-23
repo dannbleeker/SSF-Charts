@@ -345,6 +345,21 @@ reproduced before it was touched and carries a test that fails without it;
   the colour swatches (about 19ms per keystroke on 20 series of 1000 values).
 - A wide **combo chart** with totals builds up to 3.7 times faster.
 
+### Smaller things
+
+- A note says its own count: "1 chart went in", "Rewrote 1 cell", "1 loose shape", "Charts 1 and 2 went in", in place of "1 chart(s)" and "1 shapes"
+  (two catalogue keys per sentence, picked by `pluralKey` / `tn`). The notes of Same scale and of a failed redraw still carry "(s)".
+- The build line says "A newer version is available: reload" instead of "SITE HAS <id>"; the id is in its tooltip.
+- Import style with `{}` says it is the default style, not that it has no style field.
+- Escape clears the chart-type search. A clipboard with HTML and no text pastes its first table, or says nothing was pasted.
+- Delete template offers "Undo delete" until your next action. "+ Column" scrolls to the new column and focuses its header.
+- A sunburst with grouped categories greys out Decimals, Suffix and Thousands separator and says why; the values are kept.
+- The click targets of the "Paste straight from Excel" disclosure, the series colour pickers, the Size boxes and the tick-box labels are 24 x 24 px at least.
+- `,5` is read as 0.5, `–300` and `−300` as minus 300, and `DKK 1.234,50` like `kr. 1.234,50`, in a typed cell, a paste and an Excel selection.
+- A pie leader line under 2 pt is left out, and a bubble chart of all-positive data has no negative ticks.
+- The Excel companion no longer takes a header row of percentages (10%, 20%) for data.
+- Not changed: `render: "image"` still loads the system fonts for every chart (`docs/WHAT-WE-KNOW.md` records why it cannot be shared).
+
 ## 0.7.0 — 2026-12-15
 
 **Re-install the manifest to pick up its new wording.** Both prod manifests
