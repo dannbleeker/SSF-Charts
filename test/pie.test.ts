@@ -578,8 +578,9 @@ describe("a pie label drawn inside its slice", () => {
               true,
             );
       }
-      // At 120x90 no label lies inside its wedge any more: they hang outside, where the frame has room.
-      if (width >= 160) expect(checked, "no inside label was actually checked").toBeGreaterThan(0);
+      // At 120x90 and 160x120 no label lies inside its wedge any more: a label that would be under 8pt inside hangs
+      // outside, where the frame has room (test/pie-inside-label-size.test.ts).
+      if (width >= 200) expect(checked, "no inside label was actually checked").toBeGreaterThan(0);
     });
   }
 

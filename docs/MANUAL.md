@@ -937,6 +937,8 @@ gap between two rings — and below about 5pt it is not drawn at all. A label to
 small to read is not a small label, it is ink; the marks it named are still
 there, and the chart still says what it says.
 
+**A pie's inside labels are at least 8pt, or they go outside.** The names inside the slices of a pie are drawn at one size, and that size is never under 8pt (or under the chart's own label size, where that is smaller). A label that would have to be drawn smaller to fit its slice hangs outside it instead, with a leader line, where the ring leaves it room; where more than half of the labels that have a slice to go in do not fit at 8pt, they all go outside, so that the names are not split between the two places by whether each happens to fit. Only a label with no room outside goes back inside under 8pt, down to the 5pt floor, and then the old last resorts apply: the name is cut and the number kept, and a name that still does not fit is left out, the smallest share first. A pie whose inside labels were 8pt or more is drawn as it was; doughnuts, gauges and variable-radius pies are unchanged (their labels are all outside already), and no pie shows fewer names, or a smaller smallest label, than before.
+
 **A number is never drawn cut in half.** A category name can be clipped to its
 room with an ellipsis and still be recognisable; "100,0…" for 100,000 is not, it
 reads as a different number. So numbers get the room instead: the value axis's
@@ -1525,7 +1527,7 @@ numbers Excel stores:
   slide is 720pt wide); a size that is not a positive number falls back to the
   default.
 - **Font size** — a chart's own font size is clamped to **2 to 2,000pt**.
-- **Smallest text** — a label is never drawn smaller than 5pt. A label that
+- **Smallest text** — a label is never drawn smaller than 5pt (a label inside a pie's slice, never under 8pt where it can hang outside the pie instead: see "A pie's inside labels" above). A label that
   would have to shrink below that to fit is left out (a footnote is clipped
   with `…` instead). A chart whose own font size is set below 6pt is
   taken at its word and keeps its labels.
