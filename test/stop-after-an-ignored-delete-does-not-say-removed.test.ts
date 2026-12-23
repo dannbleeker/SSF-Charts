@@ -11,6 +11,10 @@ import { $, bootPane, sleep } from "./helpers/pane-boot";
  * (or a stall) after it used to print "the chart was removed and not redrawn. Undo restores it" over a slide that still
  * held the old chart. The slide's own listing, read behind the delete, says whether the shapes went; the failure carries
  * it and the pane words the note from it. Update, Explode and Same Scale all reach the one redraw and the one note.
+ *
+ * The delete now comes LAST, after the new chart is whole, so a Stop mid-redraw never follows a delete: the old chart is whole, the note
+ * says nothing was changed, and no sentence says "removed" or offers an Undo. What a host that ignores delete() does at the delete of
+ * the old chart is run in `failed-redraw-unverified-delete-is-not-removed`; the unit tests below pin the words of the wreckage notes.
  */
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -78,11 +82,11 @@ describe("a Stop mid-redraw on a host that ignores delete()", () => {
     ["Update of a grouped chart", false],
     ["Explode of a picture chart", true],
   ] as const)
-    it(`${what} says the old chart is still on the slide`, async () => {
+    it(`${what} says nothing was changed, and what of the half-drawn chart the host kept`, async () => {
       const { text, oldAnchor } = await stopMidRedraw(picture);
-      expect(oldAnchor.deleted, "precondition: the host ignored the delete").toBeFalsy();
+      expect(oldAnchor.deleted, "the old chart is on the slide whole").toBeFalsy();
       expect(text).toMatch(
-        /^Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide\./,
+        /^Stopped — nothing was changed: the chart on the slide is as it was\. The partly drawn chart remains on the slide \(\d+ of its shapes could not be removed\)\./,
       );
       expect(text).not.toMatch(/was removed and not redrawn/);
       expect(text).not.toMatch(/Undo \(Ctrl\+Z\) restores it\./);
