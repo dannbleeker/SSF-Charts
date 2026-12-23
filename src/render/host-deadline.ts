@@ -429,6 +429,15 @@ export function isTimeout(err: unknown): boolean {
 }
 
 /**
+ * `message` and `sentence` as two sentences: the stop the first lacks is added ("... while drawing shapes 1-10 of 23 (45s)" has none, and
+ * the note read "(45s) PowerPoint stopped answering."), and nothing is doubled when it has one.
+ */
+export function joinSentences(message: string, sentence: string): string {
+  const m = message.trimEnd();
+  return `${m}${m === "" || /[.!?:]$/.test(m) ? "" : "."} ${sentence}`.trim();
+}
+
+/**
  * What helps once PowerPoint stopped answering, said once at the end of the note of every action that failed on a timeout. The host
  * can lose changes it had already acknowledged and a crashed page does not come back by itself, so the slide has to be looked at
  * after a refresh.

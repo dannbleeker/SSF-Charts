@@ -1,5 +1,5 @@
 import { appendTo } from "../core/agg";
-import { HOST_STALLED_HELP, isTimeout } from "../render/host-deadline";
+import { HOST_STALLED_HELP, isTimeout, joinSentences } from "../render/host-deadline";
 import { deleteShapesById, isStopped, mayNotMatchOf, untouchedOf, type UpdateWreckage } from "../render/powerpoint";
 import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render-types";
 import { t, tn } from "./i18n";
@@ -16,7 +16,7 @@ export function addToError(err: unknown, sentence: string): void {
   if (!err || typeof err !== "object") return;
   const e = err as { message?: unknown };
   try {
-    e.message = `${String(e.message ?? "")} ${sentence}`.trim();
+    e.message = joinSentences(String(e.message ?? ""), sentence);
   } catch {
     /* a frozen error: the console line is all that says so */
   }

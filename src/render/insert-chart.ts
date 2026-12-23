@@ -33,7 +33,7 @@ import { unwinding } from "./view-settle";
 import { afterSettle, deleteShapesById } from "./update-chart";
 import { assertDrawable } from "./scene-limit";
 import { identifyDrawDebris, pictureLeftover, slideShapeIds } from "./draw-debris";
-import { HOST_STALLED_HELP, isTimeout } from "./host-deadline";
+import { HOST_STALLED_HELP, isTimeout, joinSentences } from "./host-deadline";
 import { listingWasWhole } from "./listing-whole";
 import { keepPartsListed } from "./parts-list-kept";
 import { pushAll } from "../core/agg";
@@ -905,7 +905,7 @@ function appendToError(err: unknown, sentence: string): void {
   if (!err || typeof err !== "object") return;
   const e = err as { message?: unknown };
   try {
-    e.message = `${String(e.message ?? "")} ${sentence}`;
+    e.message = joinSentences(String(e.message ?? ""), sentence);
   } catch {
     /* a frozen error: the trace is all that says so */
   }
@@ -917,6 +917,9 @@ function pictureLeftOf(drawn: PowerPoint.Shape[], before: Set<string> | undefine
   if (left === "unknown") return { pictureLeftUnknown: true };
   return left ? { pictureLeft: left } : {};
 }
+
+/** What a failed draw's note says when the sweep found nothing of it on the slide, in the words of its "may remain" sentences. */
+const NOTHING_LEFT = "No shape from the failed draw remains on the slide.";
 
 /**
  * Take the shapes a refused draw committed off the slide, and say so when some stay.
@@ -934,8 +937,13 @@ async function sweepFailedDraw(
 ): Promise<void> {
   // The ids the batches read back, and the slide's own listing against what it held before the
   // draw: a host that committed shapes and would not name them still leaves them findable.
-  const { ids, unidentified } = await identifyDrawDebris(slideId, before, drawn);
-  if (!ids.length && !unidentified) return;
+  const { ids, unidentified, fresh } = await identifyDrawDebris(slideId, before, drawn);
+  if (!ids.length && !unidentified) {
+    // The slide's listing, read after the failure and proven whole, holds nothing the draw added: said, because a note that ends
+    // "Failed: ..." without it leaves the user to look.
+    if (fresh?.whole) appendToError(err, NOTHING_LEFT);
+    return;
+  }
   const report = { unconfirmed: 0 };
   const swept = ids.length && slideId ? await deleteShapesById(slideId, ids, report) : 0;
   trace("insert", "swept the shapes a refused draw had committed", {
@@ -956,6 +964,7 @@ async function sweepFailedDraw(
         ? "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed)."
         : `Up to ${report.unconfirmed} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).`,
     );
+  if (swept === ids.length && !report.unconfirmed && !unidentified && fresh?.whole) appendToError(err, NOTHING_LEFT);
   if (unidentified)
     appendToError(
       err,
