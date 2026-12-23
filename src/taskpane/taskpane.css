@@ -214,16 +214,24 @@ body {
 }
 
 /* ── top-level mode tabs (segmented control) ─────────── */
+/*
+ * THE TABS WRAP RATHER THAN CUT. Four equal tabs fit on one row down to about 300 px; narrower, or with the pane
+ * zoomed, a label was cut with an ellipsis ("Automation" at 300 px, three of the four at 175 CSS px, which is a 350
+ * px pane at 200%). Each tab now keeps its whole word (`min-width: max-content`, never wider than the bar) and a row that cannot
+ * hold them all lets the last ones drop to a second row. They still share a row equally when they fit.
+ */
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 3px;
   padding: 6px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 .tabs .tab {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: max-content;
+  max-width: 100%;
   font: inherit;
   font-size: 12px;
   font-weight: 550;
@@ -730,8 +738,10 @@ textarea {
 .element-row[hidden] {
   display: none;
 }
+/* `flex-wrap`: at 175 CSS px (a 350 px pane at 200%) "Size [w] × [h] pt" was wider than the card, and its end was clipped. */
 .element-row label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   color: var(--ink-2);
@@ -832,16 +842,26 @@ textarea {
   gap: 10px;
   flex-wrap: wrap;
 }
+/* `nowrap`: a column that wraps sizes its one line from its widest item, so a flow preview wider than the card
+   stretched the whole card with it at 175 CSS px. */
 .el-body.el-col {
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 8px;
 }
 .el-ctl {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   color: var(--ink-2);
+}
+/* A range input is 129 px wide unless told otherwise: wider than a card at 175 CSS px. */
+.el-ctl input[type="range"] {
+  flex: 1 1 5rem;
+  min-width: 0;
+  max-width: 100%;
 }
 .el-ctl-row {
   display: flex;
@@ -865,6 +885,12 @@ textarea {
 .el-ctl-row label,
 .el-ctl {
   color: var(--ink-2);
+}
+.el-ctl-row label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
 }
 /* Brief highlight when the ribbon's "Insert element" deep-links to a card. */
 .el-flash {
@@ -1084,10 +1110,17 @@ textarea {
   flex-direction: column;
   gap: 9px;
 }
+/* `minmax(0, 1fr)`, not `1fr`: a 1fr column is never narrower than its longest word, so at 175 CSS px (a 350 px pane at 200%)
+   the two columns were wider than the card and the pane scrolled 22 px sideways. One column below 260 px. */
 .togs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px 12px;
+}
+@media (max-width: 260px) {
+  .togs {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .togs:empty {
   display: none;
@@ -1274,8 +1307,11 @@ input[type="checkbox"] {
   background: var(--panel);
   box-shadow: 0 -2px 8px rgba(20, 20, 18, 0.04);
 }
+/* `flex: 1 1 auto` and `min-width: 0`: at 175 CSS px (a 350 px pane at 200%) the button's own width pushed the ⋯ button
+   out of the pane and the pane scrolled sideways. It shrinks now, and its words wrap, instead. */
 .action-bar .primary {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   font: inherit;
   font-size: 13px;
   font-weight: 650;
