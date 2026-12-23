@@ -15,7 +15,7 @@ import {
   traceColdReRead,
   traceWholeOnRetry,
 } from "./group-reread";
-import { hostFriction, slideKeyFor } from "./run-state";
+import { hostFriction, slideKeyFor, VISIBLE_SLIDE_KEY } from "./run-state";
 import { syncsOf } from "./host-run";
 import { chooseGroupMembers, positionalGuessNamesOurs } from "./group-members";
 import { supports } from "./host-support";
@@ -32,6 +32,7 @@ import { bareSync, boundedSync, isTimeout } from "./host-deadline";
 import { ungroupedFallback } from "./ungrouped-fallback";
 import { newDrawNonce, tagPartsWithTheirOwner } from "./owner-tags";
 import { bindingShape, bindTagTarget, mintBindingId } from "./tag-binding";
+import { groupLate, type LateChart, type LateGrouped, type WriteGroupTags } from "./group-late";
 
 /** One chart's committed shapes, awaiting grouping and tagging. */
 export interface Grouping {
@@ -76,7 +77,7 @@ function countBy(xs: string[]): string {
  * in `items`. One object, so a phase can live in its own function without the
  * state becoming a dozen parameters.
  */
-interface GroupingRun {
+export interface GroupingRun {
   items: Grouping[];
   /** The shape each chart's tags are written through. */
   tagTargets: (PowerPoint.Shape | undefined)[];
@@ -724,7 +725,7 @@ function addDrawNonce(target: PowerPoint.Shape, i: number, pending: Map<number, 
   pending.set(i, nonce);
 }
 
-async function writeChartTags(
+export async function writeChartTags(
   context: PowerPoint.RequestContext,
   run: GroupingRun,
   taggable: { it: Grouping; i: number; target: PowerPoint.Shape | undefined }[],
@@ -1113,11 +1114,31 @@ export async function groupAndTagAll(
   // ONLY WHILE TRACING, which is every round and never a user. Its one possible
   // cost is a sync the host is slow to answer, on a chart that is already loose,
   // and a user gains nothing from the answer. A round reads it.
+  // GROUP LATE: a chart whose re-read never listed it and that is loose now, tagged, gets one more try in a context of its own.
+  const late = await groupLateWhereTheDrawingContextCouldNot(items, {
+    candidates: reReadFaulted ? [] : refresher,
+    tagTargets,
+    taggedOk,
+    nonces,
+    wholeMatch,
+    grouped,
+  });
+  for (const [i] of late) {
+    // Exactly an ordinary grouped chart from here: the group is the anchor, there is no parts list and no loose shape.
+    partsJson[i] = undefined;
+    grouped.add(i);
+    loose.delete(i);
+    bindingIds[i] = undefined;
+    targetFrom[i] = "late group";
+    const n = late.get(i)?.nonce;
+    if (n) nonces.set(i, n);
+    else nonces.delete(i);
+  }
   await lookAfterTheTags(context, reReadFaulted ? [] : refresher, { wholeMatch, grouped, taggedOk, startedAt });
   return items.map((_, i) => ({
     // Resolved to plain values HERE, inside the context that can still read
     // them. A caller handed the proxy would read it after this run is gone.
-    target: targetRef(tagTargets[i]),
+    target: late.get(i)?.target ?? targetRef(tagTargets[i]),
     partIds: partsJson[i] ? (JSON.parse(partsJson[i]!) as string[]) : undefined,
     grouped: grouped.has(i),
     // How many of the chart's shapes no group holds: those a subset group left outside it, or, for a chart whose
@@ -1133,6 +1154,59 @@ export async function groupAndTagAll(
     // ever set where the host took the binding; see `bindTagTarget`.
     bindingId: bindingIds[i],
   }));
+}
+
+/** The tag writer the late stage uses: the ordinary one, handed the group and a run of its own. */
+const writeGroupTags: WriteGroupTags = async (context, group, chart, getSlide) => {
+  const it: Grouping = { getSlide, created: [group], opts: chart.opts, refreshShapes: false };
+  const run: GroupingRun = {
+    items: [it],
+    tagTargets: [group],
+    bindingIds: [undefined],
+    targetFrom: ["group"],
+    grouped: new Set([0]),
+    freshMembers: new Map(),
+    wholeMatch: new Set(),
+    loose: new Map(),
+    unconfirmed: new Set(),
+  };
+  const taggedOk = new Set<number>();
+  const nonces = new Map<number, string>();
+  await writeChartTags(context, run, [{ it, i: 0, target: group }], [undefined], taggedOk, nonces);
+  return { tagged: taggedOk.has(0), nonce: nonces.get(0) };
+};
+
+/**
+ * The charts the late stage may group, and what it made of them. See `group-late.ts`.
+ *
+ * ONLY a chart whose re-read ran every ask and never came back whole (so it did not group), that is loose now, whose config landed
+ * and whose anchor holds a draw nonce, and whose shapes' ids are all known. A chart whose own `addGroup` was refused had a whole
+ * listing and is not here: asking again would only be refused again.
+ */
+async function groupLateWhereTheDrawingContextCouldNot(
+  items: Grouping[],
+  o: {
+    candidates: { it: Grouping; i: number }[];
+    tagTargets: (PowerPoint.Shape | undefined)[];
+    taggedOk: Set<number>;
+    nonces: Map<number, string>;
+    wholeMatch: Set<number>;
+    grouped: Set<number>;
+  },
+): Promise<Map<number, LateGrouped>> {
+  const charts: LateChart[] = [];
+  for (const { it, i } of o.candidates) {
+    if (o.wholeMatch.has(i) || o.grouped.has(i) || !o.taggedOk.has(i)) continue;
+    if (it.opts.group === false || it.created.length < 2 || !it.opts.tagData) continue;
+    const nonce = o.nonces.get(i);
+    const anchor = targetRef(o.tagTargets[i]);
+    const slideId = slideKeyFor(it.opts, it.getSlide);
+    const ids = it.created.map((sh) => loadedValue(() => sh.id));
+    if (!nonce || !anchor || slideId === VISIBLE_SLIDE_KEY) continue;
+    if (!ids.every((id): id is string => typeof id === "string" && !!id) || ids[0] !== anchor.id) continue;
+    charts.push({ index: i, slideId, anchorId: anchor.id, nonce, ids: ids as string[], opts: items[i].opts });
+  }
+  return groupLate(charts, writeGroupTags);
 }
 
 /** How long the look after the tags waits for its one sync. */

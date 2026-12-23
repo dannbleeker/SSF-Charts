@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const OWNER_TAG = "POWERCHART_OWNER";
 import {
   installHost,
   makeSlide,
@@ -1933,6 +1934,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // or the time it took, cleared the view. The look after the tags is what
       // can tell a round so.
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       const mark = traceMark();
       const target = await insert();
       const said = traceLog(mark).entries;
@@ -1958,7 +1960,10 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // Four reads go to the re-read. A fifth would be the look.
       faults.staleListingReads = 5 + BASELINE_LISTING;
       await insert();
-      expect(faults.staleListingReads, "an untraced run still listed the slide after its tags").toBe(1);
+      // Was 1: the look would have taken it. Now the late group (group-late.ts) lists once after the tags for its own
+      // sake, on any run, and finds the view still stale, so it takes the last one and the chart stays loose. A look
+      // as well would have left a negative count's worth unread, which the traced test above shows it does not here.
+      expect(faults.staleListingReads, "an untraced run listed the slide more than the late group's one time").toBe(0);
     });
 
     it("moves no friction counter when the look itself fails", async () => {
@@ -1972,6 +1977,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // rather than hard-coded, and the `could not be listed` line proves the
       // refusal hit the look and not some other sync.
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       let before = hostFrictionCounts();
       await insert();
       let after = hostFrictionCounts();
@@ -1982,6 +1988,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
 
       reinstall();
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       failSyncsOn.add(lookAt);
       const mark = traceMark();
       before = hostFrictionCounts();
@@ -2005,10 +2012,12 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // as host silence and name the call before it as the last one answered.
       // Slowed by 40ms here so the two readings come apart.
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       await insert();
       const lookAt = trips.syncs;
       reinstall();
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       stallSyncOn.add(lookAt);
       const mark = traceMark();
       try {
@@ -2026,10 +2035,12 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // so, and the look must too, or the next draw's `afterAnswering` names the
       // call before the look and its `idleMs` counts the look as host silence.
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       await insert();
       const lookAt = trips.syncs;
       reinstall();
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       failSyncsOn.add(lookAt);
       const mark = traceMark();
       try {

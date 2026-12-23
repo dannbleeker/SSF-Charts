@@ -161,6 +161,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    that cannot be written that way (a new category, a different chart type) is
    redrawn at the size in the pane's settings.
 
+   On PowerPoint for the web a chart that could not be grouped straight after it
+   was drawn is grouped a moment later, once its settings are on it; you will not
+   see a difference except that the note does not mention loose shapes.
+
    A chart PowerPoint would not group stays a loose set of shapes, and a copy of
    one made on the same slide (Ctrl+D) carries the original's list of shapes.
    The pane works out which of the two is the original — the one whose shapes sit

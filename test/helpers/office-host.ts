@@ -740,6 +740,14 @@ export const faults = {
    */
   rollsBackOnStall: false,
   /**
+   * THE COLD LISTING (real PowerPoint for the web, 2026-12-23): in the context that DELETED a shape (and then drew), a listing of the
+   * slide's shapes comes back EMPTY (four tries over 5.6 s in a row), though the redraw landed; a listing taken in another context
+   * after the tags landed names every shape. A listing here is empty while this context has deleted or drawn on the slide (the
+   * shapes it created count, so an Insert is cold too, as fresh slides always were); another context lists normally. By-id reads and
+   * tag writes are unaffected: only the listing is cold.
+   */
+  listsEmptyInTheContextThatChangedTheSlide: false,
+  /**
    * Tag loads the host takes and never answers — the next N `load()`s on a tag
    * proxy leave it unreadable after their sync.
    *
@@ -1713,6 +1721,12 @@ export function makeShape(
         }
         tagStore.set(k, v);
       },
+      // `TagCollection.delete(key)`, queued and landed by the sync that carries it.
+      delete: (k: string) => {
+        pendingEffects.push(() => {
+          tagStore.delete(k);
+        });
+      },
       getItemOrNullObject: (k: string) => {
         if (shape.refusesReAddressing) reAddressedARefuser = true;
         return makeTagProxy(tagStore, k, () => {
@@ -1837,6 +1851,12 @@ export function makeShape(
       // ONE object per group, as Office.js has: a read of `group.shapes` after a
       // load of it must meet the loads it was given.
       return {
+        // `ShapeGroup.ungroup()`: the group goes, its members stay where they are, queued like `delete()`.
+        ungroup: () => {
+          pendingEffects.push(() => {
+            shape.deleted = true;
+          });
+        },
         shapes: (memberCollection ??= {
           getCount: () => ({ value: live().length }),
           get items() {
@@ -2057,6 +2077,7 @@ function handleFor(shape: FakeShape, rec: LoadRecord, override?: { id: string },
             }
             target.tagStore.set(k, v);
           },
+          delete: target.tags.delete,
           getItemOrNullObject: target.tags.getItemOrNullObject,
         };
       }
@@ -2475,6 +2496,13 @@ export function makeSlide(id: string) {
           else return live.slice(0, Math.max(0, live.length - faults.readsMissingBy));
         }
         if (slideReadsEmptyNow()) return [];
+        if (
+          faults.listsEmptyInTheContextThatChangedTheSlide &&
+          lastShapeLoad.startsWith("items/id") &&
+          (created.some((sh: FakeShape) => sh.deleted && !deletedAtContextStart.has(sh)) ||
+            created.length > (createdAtContextStart.get(created) ?? 0))
+        )
+          return [];
         if (faults.hollowReads > 0 && lastShapeLoad.startsWith("items/id")) {
           faults.hollowReads--;
           return [];
@@ -3117,6 +3145,8 @@ let hostIsDead = false;
 
 /** `faults.rollsBackOnStall`: the shapes already deleted when the current `PowerPoint.run` began (what its own syncs deleted is what a stall undoes). */
 let deletedAtContextStart: Set<FakeShape> = new Set();
+/** `faults.listsEmptyInTheContextThatChangedTheSlide`: how many shapes each slide held when the current run began. */
+let createdAtContextStart = new Map<unknown[], number>();
 
 /** Whether a shape selection is standing — see `faults.stallDrawAfterSelect`. */
 let selectionStanding = false;
@@ -4206,6 +4236,7 @@ export function installHost(
   faults.hostCrashesInDraw = false;
   faults.neverSettlesBatchOver = null;
   faults.rollsBackOnStall = false;
+  faults.listsEmptyInTheContextThatChangedTheSlide = false;
   deletedAtContextStart = new Set();
   hostIsDead = false;
   deletedAtArming = null;
@@ -4279,6 +4310,7 @@ export function installHost(
       contextBaseCount = slides.length;
       syncsInContext = 0;
       deletedAtContextStart = new Set(slides.flatMap((sl) => sl.created.filter((sh: FakeShape) => sh.deleted)));
+      createdAtContextStart = new Map(slides.map((sl) => [sl.created as unknown[], sl.created.length]));
       /**
        * THE FINAL AUTO-SYNC, which this fake did not have and which is how the
        * real host returns a value at all.

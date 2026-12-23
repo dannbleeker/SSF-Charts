@@ -962,6 +962,14 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
 - **With ten a sync the redraw lands, but a listing of the slide in the DELETING context is empty for 5.6 s (four tries)**, so grouping is given up
   ("no member handle this host will accept"); 2 s later, in another context, the same slide lists all 40 of ours (`b10.txt`, `ex10.txt`: "after its tags,
   the loose chart's slide lists ... oursListed 40"). The cold listing is a property of the context that deleted, not of the slide.
+- **So the chart is now grouped late, in a context of its own** (`src/render/group-late.ts`, called from `groupAndTagAll` only for a chart whose re-read
+  never came back whole). One new context lists the slide after the tags have landed; if it names every shape of the draw, the shapes are grouped by
+  FRESH handles, and the config, parts, origin and draw nonce move onto the group so it is the anchor exactly as an ordinary grouped chart's. A shape is
+  taken as ours by id AND draw nonce (the anchor's `POWERCHART_DRAW`, each part's `POWERCHART_OWNER` = `<anchorId>:<nonce>`), never by name or by being
+  on the slide. Anything short of that leaves the chart loose and the note as it was. The wait before it is unchanged; the late stage adds about six
+  syncs, on the failure path only. NOT done: reading in a fresh context FIRST after a delete (nobody has measured that it lists at once, and the
+  four tries are what is known to work). NOT verified on the real host: that grouping in the new context is accepted (`addGroup` of handles from a
+  slide listed in that context). The fake host models the cold listing (`faults.listsEmptyInTheContextThatChangedTheSlide`).
 
 ## A call straight after a view or selection move gets no answer (round 48)
 
