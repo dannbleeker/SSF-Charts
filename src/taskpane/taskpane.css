@@ -807,13 +807,19 @@ textarea {
   background: var(--panel);
   padding: 9px 11px;
 }
+/* AN ELEMENTS CARD STAYS INSIDE ITSELF AT 175 CSS px (a 350 px pane at 200% zoom). Measured in Chromium: the Harvey ball's
+   "Fill" label stuck out 18 px and its slider 16 px, and the Checkbox and Table cards' Insert buttons 2-3 px. The name
+   row wraps (the button takes its own line when the name is long), and a control line may shrink below its content. */
 .el-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   margin-bottom: 8px;
 }
 .el-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 12px;
   font-weight: 650;
   color: var(--ink);
@@ -860,6 +866,8 @@ textarea {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
   color: var(--ink-2);
 }
 /* A range input is 129 px wide unless told otherwise: wider than a card at 175 CSS px. */
