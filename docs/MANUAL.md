@@ -52,8 +52,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    `1,234`), and so do a column of numbers (also with a unit or currency beside
    them: `3,5 kg`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
    lines of uneven length. A tab-separated paste is never reinterpreted.
-   A clipboard that holds HTML and no plain text (some web pages, Teams and Outlook) is read from its first table; one with
-   no table in it pastes nothing and says so (*Nothing was pasted — the clipboard holds no text and no table the sheet can read …*).
+   A clipboard that holds HTML and no plain text (some web pages, Teams and Outlook) pastes nothing
+   and says so (*Nothing was pasted — the clipboard holds no plain text the sheet can read …*).
 
    Numbers are read the way Excel shows them: `(1,234)` is minus 1,234, so is
    `1,234-` (the trailing minus ERP exports write), a currency sign (`$`, `€`,

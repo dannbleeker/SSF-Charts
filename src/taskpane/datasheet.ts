@@ -7,7 +7,6 @@ import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
 import { readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
 import { ISO_CURRENCY_PATTERN } from "./currency-codes";
 import { pluralKey } from "./i18n";
-import { tableTextFromHtml } from "./clipboard-html";
 import {
   blockNote,
   clipChartData,
@@ -890,24 +889,20 @@ export function fromEuropeanNumber(text: string): string {
   return text;
 }
 
-/** What the pane says when a paste carries HTML with no table in it and no plain text. */
-const NO_TABLE_NOTE =
-  "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.";
+/** What the pane says when a paste carries HTML and no plain text. */
+const NO_PLAIN_TEXT_NOTE =
+  "Nothing was pasted — the clipboard holds no plain text the sheet can read. Copy the cells again, or paste them as plain text.";
 
 /**
- * The text of a paste: the clipboard's plain text, or when it has none and carries HTML, the text of that HTML's first table. `null`
- * when the paste is answered here: HTML with no table in it, which pastes nothing and says so (it was silently nothing).
+ * The text of a paste: the clipboard's plain text. `null` when the paste is answered here: a clipboard that carries HTML and no plain
+ * text pastes nothing and says so (it was silently nothing).
  */
 function pastedText(e: ClipboardEvent, onNote: (message: string) => void): string | null {
   const text = e.clipboardData?.getData("text/plain") ?? "";
-  const html = text === "" ? (e.clipboardData?.getData("text/html") ?? "") : "";
-  if (!html) return text;
-  const fromTable = tableTextFromHtml(html);
-  if (fromTable === null) {
-    e.preventDefault();
-    onNote(NO_TABLE_NOTE);
-  }
-  return fromTable;
+  if (text !== "" || !e.clipboardData?.getData("text/html")) return text;
+  e.preventDefault();
+  onNote(NO_PLAIN_TEXT_NOTE);
+  return null;
 }
 
 /** What the pane says when it rewrites cells out of the European convention: after a paste, and after a typed cell. */

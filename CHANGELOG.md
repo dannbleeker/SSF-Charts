@@ -358,7 +358,7 @@ reproduced before it was touched and carries a test that fails without it;
   (two catalogue keys per sentence, picked by `pluralKey` / `tn`). The notes of Same scale and of a failed redraw still carry "(s)".
 - The build line says "A newer version is available: reload" instead of "SITE HAS <id>"; the id is in its tooltip.
 - Import style with `{}` says it is the default style, not that it has no style field.
-- Escape clears the chart-type search. A clipboard with HTML and no text pastes its first table, or says nothing was pasted.
+- Escape clears the chart-type search. A clipboard with HTML and no plain text says that nothing was pasted.
 - Delete template offers "Undo delete" until your next action. "+ Column" scrolls to the new column and focuses its header.
 - A sunburst with grouped categories greys out Decimals, Suffix and Thousands separator and says why; the values are kept.
 - The click targets of the "Paste straight from Excel" disclosure, the series colour pickers, the Size boxes and the tick-box labels are 24 x 24 px at least.

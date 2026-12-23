@@ -8,7 +8,9 @@ const IDS = ["stacked", "clustered", "stacked100", "waterfall", "mekko", "line",
 
 async function loadPage() {
   const html = readFileSync("src/excel/excel.html", "utf8");
-  document.body.innerHTML = /<body>([\s\S]*)<\/body>/.exec(html)![1].replace(/<script[\s\S]*?<\/script>/g, "");
+  const page = new DOMParser().parseFromString(html, "text/html");
+  for (const script of [...page.querySelectorAll("script")]) script.remove();
+  document.body.replaceChildren(...page.body.childNodes);
   vi.resetModules();
   await import("../src/excel/excel");
   return document.getElementById("kind") as HTMLSelectElement;
