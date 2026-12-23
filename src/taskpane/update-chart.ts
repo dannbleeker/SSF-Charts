@@ -44,11 +44,21 @@ const STOPPED_SWAP_NOTE =
   "Stopped before the original was removed — both slides are kept; delete the one you don't want.";
 
 /** The old chart is as it was and so is its target: the note says nothing was changed, what a failed draw may have left, and to try again. */
-function sayKept(swept: string[], refused?: string, stalled?: boolean): void {
+/**
+ * What follows "Nothing was changed" when the old chart is still there: a refused lookup says what the host would not do; a host that
+ * stopped answering is told what helps, last (it may have lost changes it had acknowledged, and a refresh mends the page).
+ */
+function keptTail(stall: unknown): { refused?: string } {
+  const refused = refusedLookupSentence(stall);
+  if (!refused && !isTimeout(stall)) return {};
+  return { refused: [refused ?? t("Try again."), isTimeout(stall) ? hostStalledHelp() : ""].filter(Boolean).join(" ") };
+}
+
+function sayKept(swept: string[], refused?: string): void {
   // A refused lookup says what the host would not do (and ends on "Try again."); the host's own words are not in the note. A host
   // that stopped answering is told what helps, last: it may have lost changes it had acknowledged, and a refresh mends the page.
   const said = `${t("Nothing was changed: the chart on the slide is as it was.")} ${refused ?? t("Try again.")}`;
-  note(insertOutcomeSentence(swept, stalled ? `${said} ${hostStalledHelp()}` : said), "err");
+  note(insertOutcomeSentence(swept, said), "err");
 }
 
 /**
@@ -154,7 +164,6 @@ async function updateChartResilient(
   /** For `kept`: the sentence for a host that refused an id lookup, when that is what failed. */
   refused?: string;
   /** For `kept`: PowerPoint stopped answering (a timeout), so the note ends with what helps. */
-  stalled?: boolean;
   /** The host could not say whether the chart is still on the slide: it was left as it is, and `next` is null. */
   unconfirmed?: boolean;
   /** The shape is there and holds no chart settings: it was left as it is, `next` is null, and the chart may still be on the slide. */
@@ -204,8 +213,7 @@ async function updateChartResilient(
     return {
       next: null,
       kept: true,
-      ...(refusedLookupSentence(stall) ? { refused: refusedLookupSentence(stall) } : {}),
-      ...(isTimeout(stall) ? { stalled: true } : {}),
+      ...keptTail(stall),
       ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}),
     };
   if (gate !== "swap" && gate !== "no") return { next: gate };
@@ -330,7 +338,6 @@ export async function updateChartOnSlide(
     stopped,
     kept,
     refused,
-    stalled,
     picture,
     recovered,
     stayed: stayedOver,
@@ -372,11 +379,8 @@ export async function updateChartOnSlide(
   const stayed = stayedOver ?? {};
   // What the failed redraw's sweep could not clear goes with it (`updateChartResilient` kept it off the discarded error).
   const swept = remains ?? [];
-  if (stopped || duplicated) {
-    sayOriginalKept(began, !!stopped);
-    return;
-  }
-  if (kept) return sayKept(swept, refused, stalled);
+  if (stopped || duplicated) return sayOriginalKept(began, !!stopped);
+  if (kept) return sayKept(swept, refused);
   if (swapped) {
     // The chart is on a NEW slide, so the old target is dead. Say so rather
     // than leaving a stale target that makes every later push no-op.
