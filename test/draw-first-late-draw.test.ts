@@ -138,3 +138,59 @@ describe("judgeDrawnWhole is never certain on a short count alone (units)", () =
     expect(judgeDrawnWhole(facts(["a", "b"]), facts(["a", "n1"]), ["n1"], "a").verdict).toBe("unknown");
   });
 });
+
+describe("a draw of which NOT ONE shape is listed yet is late, not lost", () => {
+  // Trace z1 (PowerPoint for the web, 2026-12-23): "missing 40, landed 0" on every one of the six reads, and the whole draw showed up after
+  // them; the chart was drawn a second time (100 s) and the late copy then removed. With none listed the reads go on.
+  const LAG = 10;
+  it("is read for until it shows, and drawn once", async () => {
+    const control = await redraw({ picture: true, lateBatches: [] });
+    const r = await redraw({ picture: true, lateBatches: [{ batch: 1, syncs: LAG }] });
+    expect(r.out, "the redraw returned no target").toBeTruthy();
+    expect(r.slide.created.length, "the chart was drawn twice").toBe(control.slide.created.length);
+    expect(r.units).toBe(r.before);
+    expect(r.out?.secondCopy).toBeUndefined();
+  });
+
+  it("MUTATION: with no extra reads the same lag is drawn again (the test bites)", async () => {
+    const { settleTiming } = await import("../src/render/draw-first");
+    settleTiming.none = [];
+    const control = await redraw({ picture: true, lateBatches: [] });
+    const r = await redraw({ picture: true, lateBatches: [{ batch: 1, syncs: LAG }] });
+    expect(r.slide.created.length, "without the extra reads the draw is repeated").toBeGreaterThan(
+      control.slide.created.length,
+    );
+  });
+
+  it("a Stop ends the wait at once", async () => {
+    const { settleTiming } = await import("../src/render/draw-first");
+    const { requestStop, resetStop } = await import("../src/render/run-stop");
+    settleTiming.none = [60_000];
+    const slide = makeSlide("s1");
+    installHost([slide], [], slide);
+    const R = await import("../src/render/powerpoint");
+    R._resetSlideSizeCache();
+    const cfg: any = JSON.parse(JSON.stringify(sampleConfig("clustered")));
+    cfg.title = "A";
+    await R.insertSceneIntoSlide(buildChart(cfg), {
+      tagData: JSON.stringify(cfg),
+      slideId: "s1",
+      left: 40,
+      top: 60,
+      pictureBase64: PNG,
+    });
+    const target = (await R.listChartsInDeck()).charts[0].target;
+    resetDrawBatchCount();
+    faults.loseDrawBatches = [1];
+    const t0 = Date.now();
+    const done = R.updateChartInSlide(buildChart({ ...cfg, title: "B" }), target, {
+      tagData: JSON.stringify({ ...cfg, title: "B" }),
+      pictureBase64: PNG,
+    }).catch((e: unknown) => e);
+    setTimeout(() => requestStop(), 150);
+    const err = await done;
+    resetStop();
+    expect(Date.now() - t0, "the 60 s wait was cut short").toBeLessThan(20_000);
+    expect(err, "a Stop ended the redraw").toBeInstanceOf(Error);
+  }, 30000);
+});

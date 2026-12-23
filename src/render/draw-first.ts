@@ -13,7 +13,7 @@ import { ppRun } from "./host-run";
 import { loadedValue } from "./office-proxy-read";
 import { queueSlideShapeCount, queueSlideShapeIds, readSlideShapeIds, shapeCountOf } from "./draw-debris";
 import type { SlideThunk } from "./render-types";
-import { throwIfStopped } from "./run-stop";
+import { throwIfStopped, untilStopped } from "./run-stop";
 
 /**
  * HOW LONG THE HOST GETS TO SHOW A DRAW. PowerPoint for the web (2026-12-23, trace d1) answered a picture and, 0.1 s later, listed AND
@@ -23,12 +23,15 @@ import { throwIfStopped } from "./run-stop";
  * Mutable only so the tests can shrink the waits.
  */
 // Held on `globalThis` so a test that reloads the modules still shrinks the waits of the copy it then loads.
-export const settleTiming: { pauses: number[]; late: number[] } = ((
+export const settleTiming: { pauses: number[]; late: number[]; none: number[] } = ((
   globalThis as Record<string, unknown>
 ).__ssfSettleTiming ??= {
   pauses: [0, 500, 1000, 2000, 3000, 4000],
   late: [1000, 2000, 3000],
-}) as { pauses: number[]; late: number[] };
+  // Not one drawn shape listed: the whole draw is late, not lost (trace z1: it showed after the six reads had given up, and the chart
+  // was drawn a second time). Reads go on every 4 s, about 40 s in all with the six above. A partial landing keeps `pauses` alone.
+  none: [4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000],
+}) as { pauses: number[]; late: number[]; none: number[] };
 
 export const pauseMs = (ms: number): Promise<void> =>
   ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve();
@@ -107,6 +110,27 @@ export async function readUntilNotMissing(
       break;
     }
     trace("draw", "the slide still looks short of the draw", { read: n + 1, missing: judged.missing });
+  }
+  // NONE of the draw is listed: keep reading, a Stop ending the wait at once. Any shape listed ends the extra wait (a partial landing is
+  // judged on the schedule above).
+  if (judged.verdict === "missing" && !judged.landedIds.length) {
+    for (const ms of settleTiming.none) {
+      throwIfStopped();
+      if (
+        await untilStopped(
+          pauseMs(ms).then(() => false),
+          true,
+        )
+      )
+        throwIfStopped();
+      after = await freshSlideFacts(slideId);
+      judged = judgeDrawnWhole(before, after, drawnIds, oldAnchorId);
+      if (judged.verdict !== "missing") {
+        trace("draw", "the whole draw showed up late", { afterMs: ms });
+        break;
+      }
+      if (judged.landedIds.length) break;
+    }
   }
   return { after, judged };
 }

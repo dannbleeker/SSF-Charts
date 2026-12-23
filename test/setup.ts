@@ -33,6 +33,7 @@ beforeEach(() => {
   // not in seconds: same number of reads, no waiting.
   settleTiming.pauses = [0, 1, 1, 1, 1, 1];
   settleTiming.late = [1, 1, 1];
+  settleTiming.none = [1, 1, 1, 1, 1, 1, 1, 1];
   _setReReadRetryDelayForTest(1);
   // The orphan reading owns a separate, longer settle (COUNT_SETTLE_MS, 4s,
   // sized from the archive). Same argument: the fake answers correctly the
