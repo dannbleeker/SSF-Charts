@@ -189,6 +189,44 @@ export function planSceneUpdate(prev: Scene, next: Scene, rotatable = true): Sce
   return { changed, parts };
 }
 
+/** Every property group a node of this kind has: what a rewrite of the WHOLE node writes. */
+function allGroups(n: SceneNode): NodeChange[] {
+  switch (n.kind) {
+    case "rect":
+      return ["box", "fill", "line"];
+    case "text":
+      return ["box", "text", "font", "align"];
+    case "line":
+      return ["box", "line"];
+    case "arrowhead":
+      return ["box", "fill"];
+    default:
+      return [];
+  }
+}
+
+/**
+ * The plan that rewrites EVERY writable node, for a chart a half-written update left at sizes neither scene draws.
+ *
+ * `planSceneUpdate` names the nodes that differ between the stored scene and the new one, and a chart that stopped part-way has
+ * nodes at the stopped write's values: a node the new edit leaves alone (the person reverted that value) would stay wrong, and a node
+ * written at the old edit's value is not the stored scene's. So nothing is skipped on a diff: every updatable node is written with
+ * every group it has. Null on every ground `planSceneUpdate` says no (the frame, the node count, a kind or a name that differs, a
+ * changed node that cannot be written), because a rewrite is only as safe as the mapping it writes through.
+ */
+export function fullWritePlan(prev: Scene, next: Scene, rotatable = true): SceneUpdatePlan | null {
+  if (!planSceneUpdate(prev, next, rotatable)) return null;
+  const changed: number[] = [];
+  const parts: NodeChange[][] = [];
+  next.nodes.forEach((b, i) => {
+    if (!isUpdatableKind(b.kind) || !b.name) return;
+    if (!canWriteOntoShape(prev.nodes[i], b, rotatable)) return;
+    changed.push(i);
+    parts.push(allGroups(b));
+  });
+  return changed.length ? { changed, parts } : null;
+}
+
 /**
  * Whether the shape that drew `a` can be turned into the one that draws `b` by
  * writing properties. True for every kind but a line and an arrowhead, whose
@@ -524,6 +562,76 @@ export function liveScaleOfScene(prev: Scene, live: readonly LiveShape[]): LiveS
   const y = axis(1);
   if (x === null || y === null || (x === 1 && y === 1)) return null;
   return { x, y, samples: want.length };
+}
+
+/**
+ * Whether the sizes on the slide are what a HALF-WRITTEN chart looks like and not a person's resize.
+ *
+ * An in-place update that stopped part-way leaves some nodes at the new scene's size and the rest at the stored one's (live,
+ * 2026-12-23: segment heights 52, 51, 60, 71.4 for values 34, 40, 47, 56, the first column at another scale than the other three).
+ * The next update then reads "the chart was resized since it was drawn" and redraws it, which on that host stalls again, so the chart
+ * never heals. A resize and a half-write differ in what they leave:
+ *
+ * - A resize scales EVERY member by one factor per axis (`liveScaleOfScene`), and the group's own box with them. A half-write leaves
+ *   members that disagree with the stored scene by DIFFERENT amounts, so no one factor fits them.
+ * - And it leaves the chart as big as it was. That is read three ways, the first that can answer deciding: the group's own box
+ *   against the box the stored scene draws (`measureGroup`); else the members the update does NOT change (a write only ever touches
+ *   `changed`, a resize touches them all), which must all still be at the stored size and must cover both axes; else, with neither
+ *   to ask (a scene whose extent is unknown because the host turns a node, and every node changes), each member that disagrees must
+ *   sit at exactly the NEW scene's size, which is positive evidence of a write that a hand-dragged bar does not have.
+ *
+ * Only the sizes: a half-written recolour or retitle leaves no size to read. What this cannot tell from a half-write is a single bar the
+ * person stretched by hand inside a chart whose box and other members did not change; it is rewritten in place like a half-written one,
+ * which loses no more than the redraw it replaces (that deleted and redrew every shape).
+ */
+export function sizesOfAHalfWrite(
+  prev: Scene,
+  next: Scene,
+  live: readonly LiveShape[],
+  ask: { group?: LiveBox; changed: readonly number[] },
+): boolean {
+  const count = Math.min(prev.nodes.length, live.length);
+  const sizeOf = (i: number): { want: [number, number]; got: [number, number] } | null => {
+    const want = unturnedSize(prev.nodes[i]);
+    const { width, height } = live[i];
+    return want && Number.isFinite(width) && Number.isFinite(height)
+      ? { want, got: [width as number, height as number] }
+      : null;
+  };
+  const agrees = (s: { want: [number, number]; got: [number, number] }) =>
+    Math.abs(s.got[0] - s.want[0]) <= SIZE_TOLERANCE && Math.abs(s.got[1] - s.want[1]) <= SIZE_TOLERANCE;
+  const off: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const s = sizeOf(i);
+    if (s && !agrees(s)) off.push(i);
+  }
+  if (!off.length) return false;
+  // One factor fits every member: that is a person, and the redraw keeps the size they made.
+  if (liveScaleOfScene(prev, live)) return false;
+  const box = ask.group ? measureGroup(prev, ask.group) : undefined;
+  if (ask.group && box?.drawn && box.ratio) {
+    const near = (live: number, want: number) =>
+      want < MIN_GROUP_SIDE || Math.abs(live - want) <= Math.max(GROUP_NOISE_POINTS, GROUP_NOISE_RATIO * want);
+    return near(ask.group.width as number, box.drawn.width) && near(ask.group.height as number, box.drawn.height);
+  }
+  const changed = new Set(ask.changed);
+  const refs = [...Array(count).keys()].filter((i) => !changed.has(i)).flatMap((i) => sizeOf(i) ?? []);
+  if (refs.length) {
+    // Both axes covered, or a stretch along the uncovered one would pass for a write.
+    const wide = refs.some((r) => r.want[0] > SIZE_TOLERANCE);
+    const tall = refs.some((r) => r.want[1] > SIZE_TOLERANCE);
+    if (wide && tall) return refs.every(agrees);
+  }
+  return off.every((i) => {
+    const asNext = next.nodes[i] ? unturnedSize(next.nodes[i]) : null;
+    const s = sizeOf(i);
+    return (
+      !!asNext &&
+      !!s &&
+      Math.abs(s.got[0] - asNext[0]) <= SIZE_TOLERANCE &&
+      Math.abs(s.got[1] - asNext[1]) <= SIZE_TOLERANCE
+    );
+  });
 }
 
 /**

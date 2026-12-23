@@ -1,6 +1,6 @@
 import { appendTo } from "../core/agg";
 import { HOST_STALLED_HELP, isTimeout } from "../render/host-deadline";
-import { deleteShapesById, isStopped, untouchedOf, type UpdateWreckage } from "../render/powerpoint";
+import { deleteShapesById, isStopped, mayNotMatchOf, untouchedOf, type UpdateWreckage } from "../render/powerpoint";
 import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render-types";
 import { t, tn } from "./i18n";
 
@@ -76,6 +76,12 @@ export function untouchedSentences(err: unknown, stopped = false): string[] {
       ? t("Stopped — nothing was changed: the chart on the slide is as it was.")
       : t("Nothing was changed: the chart on the slide is as it was."),
   ];
+  return [...said, ...failedDrawLeft(u)];
+}
+
+/** What a failed redraw left on the slide beside the chart: shapes it could not remove, and shapes it could not name. */
+function failedDrawLeft(u: { stayed?: number; mayRemain: number }): string[] {
+  const said: string[] = [];
   if (u.stayed)
     said.push(
       t("The partly drawn chart remains on the slide ({n} of its shapes could not be removed).", { n: u.stayed }),
@@ -93,14 +99,43 @@ export function untouchedSentences(err: unknown, stopped = false): string[] {
 }
 
 /**
+ * What a failure that left the chart POSSIBLY HALF WRITTEN says: the shapes may no longer match the data, and what to do about it.
+ * Said whenever an in-place write had started and a fresh read of the shapes did not prove them whole at either scene. Never "unchanged"
+ * and never "nothing was changed": the write may have run on the slide whatever it answered.
+ */
+export function mayNotMatchSentences(err: unknown, stopped = false): string[] {
+  const m = mayNotMatchOf(err);
+  if (!m) return [];
+  const mixed = m.state === "mixed";
+  const said = [
+    stopped
+      ? mixed
+        ? t(
+            "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press Update again (or Undo).",
+          )
+        : t(
+            "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press Update again (or Undo).",
+          )
+      : mixed
+        ? t(
+            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press Update again (or Undo).",
+          )
+        : t(
+            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press Update again (or Undo).",
+          ),
+  ];
+  return [...said, ...failedDrawLeft(m)];
+}
+
+/**
  * Record what a failed draw may have left on the slide as the sweep's "remains" sentences (once), so they ride out beside a later rung's
  * success, which discards the failure's own message. Called as soon as the failure is caught.
  */
 export function sayUntouchedRemains(err: unknown): void {
-  const u = untouchedOf(err);
-  if (!u || (!u.mayRemain && !u.stayed) || saidRemains.has(err as object)) return;
+  const u = untouchedOf(err) ?? mayNotMatchOf(err);
+  if (!u || (!u.mayRemain && !("stayed" in u && u.stayed)) || saidRemains.has(err as object)) return;
   saidRemains.add(err as object);
-  for (const remains of untouchedSentences(err).slice(1)) sayRemains(err, remains);
+  for (const remains of [...untouchedSentences(err), ...mayNotMatchSentences(err)].slice(1)) sayRemains(err, remains);
 }
 const saidRemains = new WeakSet<object>();
 
@@ -141,11 +176,12 @@ export function wentToTheSelectedSlideSentence(): string {
 
 /** Add `Nothing was changed` (and what may remain) to the message of a failure that ends the action, once. */
 export function sayUntouched(err: unknown): void {
-  const u = untouchedOf(err);
+  const u = untouchedOf(err) ?? mayNotMatchOf(err);
   if (!u || saidUntouched.has(err as object)) return;
   saidUntouched.add(err as object);
   sayUntouchedRemains(err);
-  const [changed] = untouchedSentences(err);
+  // Said either way, and never both: a chart that may be half written is not "as it was".
+  const [changed] = mayNotMatchOf(err) ? mayNotMatchSentences(err, isStopped(err)) : untouchedSentences(err);
   if (changed) addToError(err, changed);
 }
 const saidUntouched = new WeakSet<object>();

@@ -4,13 +4,28 @@
 import type { Scene } from "../core/scene";
 import { clampDim } from "../core/chart";
 import type { ChartConfig } from "../core/types";
-import { checkShapesAgainstScene, liveScaleOfScene, planSceneUpdate, sceneFingerprint } from "../core/scene-diff";
+import {
+  checkShapesAgainstScene,
+  fullWritePlan,
+  liveScaleOfScene,
+  planSceneUpdate,
+  sceneFingerprint,
+  sizesOfAHalfWrite,
+  type SceneUpdatePlan,
+  type ShapeMismatch,
+} from "../core/scene-diff";
 import { trace } from "../core/trace";
 import { isConfirmedMember, isLive, loadedValue, tagValue } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import type { EditTarget, InsertOptions } from "./render-types";
 import { buildStoredScene } from "./scene-limit";
-import { groupScaleIfMembersSilent, hostEvidence, type SeenOnTheSlide } from "./shape-evidence";
+import {
+  groupScaleIfMembersSilent,
+  hostEvidence,
+  liveBox,
+  type SeenOnTheSlide,
+  type WriteStarted,
+} from "./shape-evidence";
 import { boundedSync } from "./host-deadline";
 import { syncsOf } from "./host-run";
 import { groupMembersInOrder } from "./group-members";
@@ -148,11 +163,114 @@ export function keepResizedSize(
   }
 }
 
+/**
+ * A chart's shapes as an in-place update maps them, off what the resolve read: the tagged shape and `shapes[n]` drawing node `n`
+ * (the group's members in order for a grouped chart, whose first member is node 0 and whose group is the tagged shape). Undefined when
+ * the resolve left no way to map them. Used to read the same chart again in a fresh context (`half-write.ts`).
+ */
+export function chartShapesOf(entry: {
+  old: PowerPoint.Shape;
+  parts: PowerPoint.Shape[];
+  groupMembers: PowerPoint.ShapeScopedCollection | undefined;
+}): { old: PowerPoint.Shape; shapes: PowerPoint.Shape[] } | undefined {
+  let anchor: PowerPoint.Shape | undefined;
+  let parts = entry.parts;
+  if (!parts.length) {
+    const members = groupMembersInOrder(entry.groupMembers);
+    if (members.length) [anchor, ...parts] = members;
+  }
+  return parts.length ? { old: entry.old, shapes: [anchor ?? entry.old, ...parts] } : undefined;
+}
+
 /** A bounded sync, its milliseconds pushed onto `into`: the in-place update's `syncMs`. */
 async function timedSync(context: PowerPoint.RequestContext, what: string, into: number[]): Promise<void> {
   const at = Date.now();
   await boundedSync(context, what);
   into.push(Date.now() - at);
+}
+
+/**
+ * The plan that rewrites EVERY shape, when what the shapes read is what a half-written chart looks like and not a person's resize.
+ *
+ * An update that stopped part-way (a sync the host never answered) leaves some shapes at the new scene's size and the rest at the
+ * stored one's, and the next update used to read that as "the chart was resized since it was drawn", redraw it, and stall again: the
+ * chart never healed (live, 2026-12-23). `sizesOfAHalfWrite` tells the two apart; the repair is the full rewrite, every property of
+ * every node, which makes the chart one scene whatever it was before. Undefined for everything else, which is declined as before.
+ */
+function halfWrittenPlan(
+  prev: Scene,
+  next: Scene,
+  live: { name?: string; width?: number; height?: number }[],
+  at: { plan: SceneUpdatePlan; read: { off: ShapeMismatch | null }; group?: { width?: number; height?: number } },
+): SceneUpdatePlan | undefined {
+  if (at.read.off?.what === "name") return undefined;
+  // A write that touches no geometry never asked the sizes: ask them here, for this one question.
+  const sized = at.plan.parts.some((p) => p.includes("box"))
+    ? at.read
+    : checkShapesAgainstScene(prev, live, { sizes: true });
+  if (sized.off?.what !== "size") return undefined;
+  if (!sizesOfAHalfWrite(prev, next, live, { group: at.group, changed: at.plan.changed })) return undefined;
+  return fullWritePlan(prev, next, canRotate()) ?? undefined;
+}
+
+/**
+ * The writes of an in-place update: the changed shapes in chunks of `IN_PLACE_WRITES_PER_SYNC`, then the tags, then (when the corner
+ * may have moved) the origin tag. Throws what a failing sync throws; answers the target the chart now has, or "unreadable" when the
+ * host would not say where the corner went (everything was written by then).
+ *
+ * NOT ATOMIC, AND THE COMMENT THAT SAID IT WAS SAFE WAS WRONG. A chunk that throws leaves the chart half updated, and "the caller's
+ * next move is the redraw" is no repair: the redraw is a draw-first one that leaves the old chart alone when it fails, and a host that
+ * never answers the sync has often still run it. The chart is then neither scene. The caller marks `seen.writing` BEFORE the first
+ * write, and `half-write.ts` reads the shapes back to say which scene they are at.
+ *
+ * IN CHUNKS, because what this host refuses is size, not share (round 150 crashed PowerPoint six times writing eighteen shapes per
+ * chart; nine is measured safe, six is the chunk). THE TAGS RIDE THE LAST CHUNK when nothing is read back after them (the corner
+ * cannot have moved), one sync fewer per retitle or recolour; that leans on the host running a batch's commands in order.
+ */
+async function writeInPlace(
+  context: PowerPoint.RequestContext,
+  w: WriteStarted,
+  chart: { old: PowerPoint.Shape; shapes: PowerPoint.Shape[] },
+  run: { syncs: number; ms: number[] },
+): Promise<EditTarget | "unreadable"> {
+  const { it, plan, dx, dy, opts, cornerMayMove } = w;
+  const { old, shapes } = chart;
+  const tagData = it.opts?.tagData ?? "";
+  let landed: EditTarget = it.target;
+  const tagsRideLast = !cornerMayMove && plan.changed.length > 0;
+  const queueTags = () => {
+    old.tags.add(CHART_TAG, tagData);
+    old.tags.add(CHART_SCENE_TAG, sceneFingerprint(it.scene));
+    applyAltText(old, opts);
+  };
+  for (let i = 0; i < plan.changed.length; i += IN_PLACE_WRITES_PER_SYNC) {
+    for (let k = i; k < Math.min(i + IN_PLACE_WRITES_PER_SYNC, plan.changed.length); k++)
+      applyNodeInPlace(shapes[plan.changed[k]], it.scene.nodes[plan.changed[k]], dx, dy, opts, plan.parts[k]);
+    if (tagsRideLast && i + IN_PLACE_WRITES_PER_SYNC >= plan.changed.length) queueTags();
+    run.syncs++;
+    await timedSync(context, "updating the shapes a chart actually changed", run.ms);
+  }
+  // The tags LAST: after the shapes they describe, in their own sync, or queued behind the last chunk's writes. They are what makes
+  // the chart re-editable, so committing them before those shapes would leave a chart whose config claims an edit its shapes have not
+  // taken. The alt text is part of what the edit changed (`Scene.title` and `desc` are not nodes, so the differ cannot say so).
+  if (!tagsRideLast) queueTags();
+  // Read in THIS sync, which runs after every geometry write has committed, so the group's box is the one the edit left.
+  if (cornerMayMove) old.load("left,top");
+  if (!tagsRideLast) {
+    run.syncs++;
+    await timedSync(context, "writing the chart's tags after an in-place update", run.ms);
+  }
+  if (!cornerMayMove) return landed;
+  const moved = cornerAfterEdit(it.target, old, dx, dy);
+  if (moved === "unreadable") return "unreadable";
+  if (moved) {
+    // Only when the corner really moved: its own sync, after the config and fingerprint, for the reason they are after the shapes.
+    old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([dx, dy, moved.left, moved.top]));
+    run.syncs++;
+    await timedSync(context, "writing the chart's origin tag after an in-place update", run.ms);
+    landed = moved;
+  }
+  return landed;
 }
 
 export async function tryInPlaceUpdate(
@@ -212,7 +330,7 @@ export async function tryInPlaceUpdate(
   // What it cannot say is WHY, and there are two shapes: the first update
   // issues MORE SYNCS, or it issues the same number and they are SLOWER. One is
   // our batching, the other is the host. These two numbers separate them.
-  let syncsHere = 0;
+  const run = { syncs: 0, ms: [] as number[] };
   // EACH SYNC'S OWN DURATION, because the average cannot tell two different
   // worlds apart and they want opposite fixes.
   //
@@ -227,7 +345,7 @@ export async function tryInPlaceUpdate(
   // the fix is elsewhere. Proposing either from the mean would be the defect
   // this file keeps recording: a number asserted about a population it does
   // not describe.
-  const syncMs: number[] = [];
+  const syncMs: number[] = run.ms;
   // AND THE CONTEXT'S WEAR, which is a real number again as of this commit.
   //
   // It was removed one commit ago for reading 0 on every chart of a 37-second
@@ -389,8 +507,9 @@ export async function tryInPlaceUpdate(
   // when `anchor` came out of it.
   const byGroup = groupScaleIfMembersSilent(prev, anchor ? old : undefined, liveShapes);
   seen.scale = liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined;
-  const plan = planSceneUpdate(prev, it.scene, canRotate());
-  if (!plan) return no("the two scenes are not node-compatible");
+  const planned = planSceneUpdate(prev, it.scene, canRotate());
+  if (!planned) return no("the two scenes are not node-compatible");
+  let plan: SceneUpdatePlan = planned;
   // NO SHARE LIMIT. Any node-compatible change is written in place, however
   // many nodes it touches. This used to decline above 80% changed ("a redraw is
   // the better-tested way"); measured on the real host on 2026-12-23 that is
@@ -420,7 +539,23 @@ export async function tryInPlaceUpdate(
   // redrawing for it would throw the person's resize away for nothing.
   const writesGeometry = plan.parts.some((p) => p.includes("box"));
   const read = checkShapesAgainstScene(prev, liveShapes, { sizes: writesGeometry });
-  if (read.off)
+  // A CHART AN EARLIER UPDATE LEFT HALF WRITTEN is not a chart somebody resized: it is rewritten whole, in place (`halfWrittenPlan`).
+  const healed = halfWrittenPlan(prev, it.scene, liveShapes, {
+    plan,
+    read,
+    group: anchor ? liveBox(old) : undefined,
+  });
+  if (healed) {
+    plan = healed;
+    trace(
+      "draw",
+      "the chart's shapes are part-way between two scenes, as a stopped update leaves them — rewriting every shape",
+      {
+        nodes: plan.changed.length,
+        host: seen.host,
+      },
+    );
+  } else if (read.off)
     return no(
       read.off.what === "name"
         ? "a shape carries another node's name, so the group was reordered and its order no longer maps to the scene"
@@ -438,89 +573,37 @@ export async function tryInPlaceUpdate(
   // chart, which is the bounding box of its members, and node 0's otherwise.
   const cornerMayMove =
     !!it.target.origin &&
-    (anchor ? writesGeometry : plan.changed.some((n, k) => n === 0 && plan.parts[k].includes("box")));
+    (anchor
+      ? plan.parts.some((p) => p.includes("box"))
+      : plan.changed.some((n, k) => n === 0 && plan.parts[k].includes("box")));
+  // FROM HERE THE CHART MAY BE PART-WAY BETWEEN TWO SCENES, whatever this function then answers. Set before the first write is queued:
+  // a batch the host runs and never answers has still run. `half-write.ts` reads the shapes and says which scene they are at.
+  const writing: WriteStarted = {
+    it,
+    prev,
+    plan,
+    dx,
+    dy,
+    opts,
+    was: { config: tags.config, scene: tags.scene },
+    healing: !!healed,
+    cornerMayMove,
+  };
+  seen.writing = writing;
   let landed: EditTarget = it.target;
   try {
-    // IN CHUNKS, because what this host refuses is size, not share.
-    //
-    // The share limit (removed 2026-12-23) was a proxy: it capped how much of a chart may change,
-    // to keep the write small. Round 150 showed what happens when the proxy is
-    // loosened without the thing it stands for changing — eight charts writing
-    // eighteen shapes apiece crashed PowerPoint on all seven attempts, at
-    // 255-284s. Nine shapes apiece, at 0.6, is measured safe and 31s faster.
-    //
-    // This project solved the same problem once before by chunking rather than
-    // by a threshold: the demo deck renders one `PowerPoint.run` PER SLIDE
-    // because four dense charts piled 400-500 shapes into one context (#112).
-    // So bound the write directly, and let the share limit stop being the thing
-    // holding the host up.
-    //
-    // A PARTIAL WRITE IS SAFE HERE, and only because of where this sits. A
-    // chunk that throws leaves the chart half-updated and returns false, and
-    // the caller's next move is the redraw — which deletes every one of those
-    // shapes and draws the whole chart again. Nothing has been deleted at this
-    // point, which is the same reason the whole attempt is made before the
-    // delete rather than after it.
-    //
-    // THE TAGS RIDE THE LAST CHUNK when nothing is read back after them (the corner
-    // cannot have moved, so `cornerMayMove` is false): they are queued behind that
-    // chunk's writes in the same sync, one sync fewer per retitle or recolour. That
-    // leans on the host running a batch's commands IN ORDER, so a write that fails
-    // stops the tags queued after it and the redraw below starts clean. Unverified on
-    // a real host (no round has been run); the fake applies commands as they are
-    // queued and cannot show it.
-    const tagsRideLast = !cornerMayMove && plan.changed.length > 0;
-    const tagData = it.opts.tagData;
-    const queueTags = () => {
-      old.tags.add(CHART_TAG, tagData);
-      old.tags.add(CHART_SCENE_TAG, sceneFingerprint(it.scene));
-      applyAltText(old, opts);
-    };
-    for (let i = 0; i < plan.changed.length; i += IN_PLACE_WRITES_PER_SYNC) {
-      for (let k = i; k < Math.min(i + IN_PLACE_WRITES_PER_SYNC, plan.changed.length); k++)
-        applyNodeInPlace(shapes[plan.changed[k]], it.scene.nodes[plan.changed[k]], dx, dy, opts, plan.parts[k]);
-      if (tagsRideLast && i + IN_PLACE_WRITES_PER_SYNC >= plan.changed.length) queueTags();
-      syncsHere++;
-      await timedSync(context, "updating the shapes a chart actually changed", syncMs);
-    }
-    // The tags LAST: after the shapes they describe, in their own sync, or (see
-    // `tagsRideLast`) queued behind the last chunk's writes. They are what makes the
-    // chart re-editable, so committing them before those shapes would leave a chart
-    // whose config claims an edit its shapes have not taken.
-    // THE ALT TEXT IS PART OF WHAT THE EDIT CHANGED, and neither the differ nor
-    // the fingerprint can say so: `Scene.title` and `Scene.desc` are not nodes.
-    // A retitle or a renamed category is a correct in-place write that left the
-    // chart announcing its old title and old categories to a screen reader, while
-    // the redraw route rewrites both. Unconditional, as the redraw is, and queued
-    // after the tags. Gated and wrapped inside `applyAltText`, for the reason
-    // given there.
-    if (!tagsRideLast) queueTags();
-    // Read in THIS sync, which runs after every geometry write has committed, so
-    // the group's box is the one the edit left rather than the one before it.
-    if (cornerMayMove) old.load("left,top");
-    if (!tagsRideLast) {
-      syncsHere++;
-      await timedSync(context, "writing the chart's tags after an in-place update", syncMs);
-    }
-    if (cornerMayMove) {
-      const moved = cornerAfterEdit(it.target, old, dx, dy);
-      if (moved === "unreadable")
-        return no(
-          "the host would not say where the chart's corner is after the edit, so its origin tag cannot be kept true",
-        );
-      if (moved) {
-        // Only when the corner really moved (the tag is otherwise untouched: it is
-        // stable while nobody moves the chart, and a pure drag needs no rewrite
-        // because `frameOriginAt` already follows it). Its own sync, after the
-        // config and fingerprint, for the reason they are after the shapes.
-        old.tags.add(CHART_ORIGIN_TAG, JSON.stringify([dx, dy, moved.left, moved.top]));
-        syncsHere++;
-        await timedSync(context, "writing the chart's origin tag after an in-place update", syncMs);
-        landed = moved;
-      }
-    }
+    const wrote = await writeInPlace(context, writing, { old, shapes }, run);
+    if (wrote === "unreadable")
+      return no(
+        "the host would not say where the chart's corner is after the edit, so its origin tag cannot be kept true",
+      );
+    landed = wrote;
   } catch (err) {
+    writing.failure = err;
+    // The message is the one every trace reader and test looks for; what is new is the field: the write may have run on the slide
+    // whatever it answered, so the caller reads the shapes (`half-write.ts`) before it says anything of the old chart.
     trace("draw", "in-place update refused — redrawing instead", {
+      mayBeHalfWritten: true,
       changed: plan.changed.length,
       of: it.scene.nodes.length,
       error: errorText(err),
@@ -589,7 +672,7 @@ export async function tryInPlaceUpdate(
     // `contextSyncs` is deliberately gone rather than shipped reading 0: the
     // global counter cannot see this path at all, and a field that is always
     // zero is read as a measurement of zero.
-    syncs: syncsHere,
+    syncs: run.syncs,
     // How many syncs the shared context had already spent before this chart.
     // Counted locally as well, so a future blindness in the WeakMap shows up as
     // a DISAGREEMENT between the two rather than as a quiet zero.

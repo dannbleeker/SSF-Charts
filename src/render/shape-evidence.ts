@@ -2,7 +2,15 @@
  * What the host says about a live shape's box, kept as evidence rather than trusted.
  */
 import type { Scene } from "../core/scene";
-import { groupScaleOfScene, type LiveScale, type LiveShape, measureGroup, memberSizesRead } from "../core/scene-diff";
+import type { EditTarget, InsertOptions } from "./render-types";
+import {
+  groupScaleOfScene,
+  type SceneUpdatePlan,
+  type LiveScale,
+  type LiveShape,
+  measureGroup,
+  memberSizesRead,
+} from "../core/scene-diff";
 import { errorText } from "./office-error-text";
 import { loadedValue } from "./office-proxy-read";
 
@@ -21,6 +29,32 @@ export interface SeenOnTheSlide {
   scale?: LiveScale;
   /** What the host handed back for the shapes this decision rests on: see `hostEvidence`. */
   host?: HostEvidence;
+  /**
+   * Set the moment an in-place write is QUEUED, before the first sync that carries it, and never unset: from here the chart on the
+   * slide may be part-way between two scenes, whatever the update then says. A host that runs a batch and never answers has still
+   * run it, so "the write failed" is no evidence that nothing was written. See `half-write.ts`.
+   */
+  writing?: WriteStarted;
+}
+
+/** Everything the settle needs to tell what an in-place write that stopped part-way left behind. */
+export interface WriteStarted {
+  it: { scene: Scene; target: EditTarget; opts?: InsertOptions };
+  /** The scene the chart was drawn from before this write. */
+  prev: Scene;
+  /** The nodes written, with the groups of each. */
+  plan: SceneUpdatePlan;
+  dx: number;
+  dy: number;
+  opts: InsertOptions;
+  /** The config and scene tags as the chart held them before the write. */
+  was: { config?: string; scene?: string };
+  /** The chart was already not at its stored scene (a half-written one an earlier update left), so "old" is not a state to return to. */
+  healing: boolean;
+  /** The corner the origin tag is measured from may have moved. */
+  cornerMayMove: boolean;
+  /** What stopped the write: the error of the sync that failed, when it threw. */
+  failure?: unknown;
 }
 
 /**

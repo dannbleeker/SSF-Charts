@@ -528,3 +528,46 @@ export function untouchedOf(err: unknown): UntouchedInfo | undefined {
   const v = (err as Record<string, unknown>)[UNTOUCHED_KEY];
   return v && typeof v === "object" ? (v as UntouchedInfo) : undefined;
 }
+
+/**
+ * A failure after an in-place write STARTED, with the chart on the slide not proven to be either scene.
+ *
+ * The opposite of `markUntouched`, and the two never travel together on one error: "untouched" says the old chart is as it was, and
+ * once a write has started that is only said when a fresh read of the shapes proved it (`half-write.ts`). This one says the shapes may
+ * no longer match the chart's data: some are the old scene's, some the new one's, or the host would not say. The note names it and
+ * tells the person not to use the chart as it is. Read by every consumer of `untouchedOf` (update, Same scale, Stop, Explode).
+ */
+const MAY_NOT_MATCH_KEY = "__powerchartMayNotMatch";
+
+/** What a failure that left the chart possibly half written says about it. */
+export interface MayNotMatchInfo {
+  slideId: string;
+  /** Some shapes were read at the old scene and some at the new one (`"mixed"`), or the host would not say which (`"unreadable"`). */
+  state: "mixed" | "unreadable";
+  /** Shapes of a failed redraw that may still be on the slide beside the chart (see `UntouchedInfo.mayRemain`). */
+  mayRemain: number;
+}
+
+/** Mark `err` as a failure that may have left the chart half written; returns the error to throw (a fresh one when `err` cannot carry the mark). */
+export function markMayNotMatch(err: unknown, info: MayNotMatchInfo): unknown {
+  if (err && typeof err === "object") {
+    try {
+      delete (err as Record<string, unknown>)[UNTOUCHED_KEY];
+      (err as Record<string, unknown>)[MAY_NOT_MATCH_KEY] = info;
+      return err;
+    } catch {
+      /* frozen error: carry it on a fresh one */
+    }
+  }
+  const carrier = new Error(errorText(err)) as Error & Record<string, unknown>;
+  carrier[MAY_NOT_MATCH_KEY] = info;
+  return carrier;
+}
+
+/** What a failure said of the chart possibly not matching its data, if it did. */
+export function mayNotMatchOf(err: unknown): MayNotMatchInfo | undefined {
+  if (!err || typeof err !== "object" || !Object.prototype.hasOwnProperty.call(err, MAY_NOT_MATCH_KEY))
+    return undefined;
+  const v = (err as Record<string, unknown>)[MAY_NOT_MATCH_KEY];
+  return v && typeof v === "object" ? (v as MayNotMatchInfo) : undefined;
+}

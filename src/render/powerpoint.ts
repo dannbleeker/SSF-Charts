@@ -97,10 +97,11 @@ export {
   hostFrictionCounts,
   wreckageOf,
   untouchedOf,
+  mayNotMatchOf,
   takeUnnamedUntaggedInsert,
   takeUnnamedInsertLeft,
 } from "./run-state";
-export type { UpdateWreckage, UnnamedInsertVerdict } from "./run-state";
+export type { UpdateWreckage, UnnamedInsertVerdict, MayNotMatchInfo } from "./run-state";
 export {
   _setBatchTimeoutForTest,
   _setSelectionTimeoutForTest,

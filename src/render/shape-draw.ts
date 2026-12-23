@@ -199,9 +199,9 @@ function addSegment(
  * every fitted label, so nothing should arrive out of range. That is exactly
  * what was true of the other two sinks when each of them was found to need one.
  */
-const officeFontPt = (v: number): number => (Number.isFinite(v) ? Math.min(4000, Math.max(1, v)) : 12);
+export const officeFontPt = (v: number): number => (Number.isFinite(v) ? Math.min(4000, Math.max(1, v)) : 12);
 
-const officeHex = (color: string): string => {
+export const officeHex = (color: string): string => {
   // The THIRD colour sink, and the one that runs in a real PowerPoint. The
   // other two — `src/core/color.ts` and the skill's `pptx-paint.mjs` — each had
   // the same hole independently: a palette of NUMBERS threw
@@ -649,7 +649,7 @@ export function addNode(
  * (`labelLines`: CR LF, VT, FF, NEL, LS, PS) and the layout sized the box for
  * that count; the raw text let PowerPoint count the breaks its own way.
  */
-function hostText(text: unknown): string {
+export function hostText(text: unknown): string {
   // And without what XML 1.0 forbids (control characters, lone surrogates, U+FFFE/FFFF),
   // which the other sinks strip through the same `xmlText` and Office.js would write as is.
   return xmlText(labelLines(text).join("\n"));

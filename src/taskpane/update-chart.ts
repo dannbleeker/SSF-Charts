@@ -17,6 +17,7 @@ import {
   slideHoldsOnlyChart,
   slideSize,
   updateChartInSlide,
+  mayNotMatchOf,
   withSlideDeselected,
   wreckageOf,
   type EditTarget,
@@ -190,6 +191,10 @@ async function updateChartResilient(
     console.warn("SSF Charts: in-place redraw stalled — trying the slide swap", err);
     stall = err;
     sayUntouchedRemains(err);
+    // A chart an in-place write stopped on, and that a fresh read could not prove whole, may not match its data. None of the rungs below
+    // may run over it: the swap would keep or replace a slide on the strength of "the old chart is whole", and the picture would turn
+    // a possibly wrong chart into a picture of the new data. The note says so, and what to do (`mayNotMatchSentences`).
+    if (mayNotMatchOf(err)) throw err;
     wreckage = wreckageOf(err);
   }
 

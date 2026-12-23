@@ -19,8 +19,10 @@ import {
   forgetShapesDrawnOn,
   hostFrictionCounts,
   replacedShapeCount,
+  markMayNotMatch,
   markUntouched,
   slidesWithALostChart,
+  untouchedOf,
 } from "./run-state";
 import { boundedSync, isTimeout } from "./host-deadline";
 import { slideIdsListed } from "./slide-listed";
@@ -32,10 +34,11 @@ import { slideShapeCounts } from "./deck-slides";
 import { queueGroupMembers, queuePartReads } from "./group-members";
 import { type Frame, frameOriginAt, withTrueAnchor } from "./frame-origin";
 import { groupAndTagAll, type Grouping } from "./group-tag";
-import { isStopRequested } from "./run-stop";
+import { isStopRequested, throwIfStopped } from "./run-stop";
+import { settleHalfWrite, type Reread, type Settled } from "./half-write";
 import { unwinding } from "./view-settle";
-import type { SeenOnTheSlide } from "./shape-evidence";
-import { keepResizedSize, tryInPlaceUpdate } from "./in-place";
+import type { SeenOnTheSlide, WriteStarted } from "./shape-evidence";
+import { chartShapesOf, keepResizedSize, tryInPlaceUpdate } from "./in-place";
 import { drawnByEngine } from "./part-evidence";
 import { partsNamedByAnotherChart } from "./parts-named";
 import { listIsNotThisAnchors } from "./list-fit";
@@ -1312,6 +1315,32 @@ interface RedrawLedger {
   lateWatch: Map<number, { slideId: string; ids: string[] }>;
   /** Charts drawn and waiting for the old one to go: what the second half needs of the first. */
   drawnFirst: Map<number, DrawnFirst>;
+  /** Charts whose in-place write started and did not finish: what a failed redraw must read before it says anything of the old chart. */
+  halves: Map<number, HalfWrite>;
+}
+
+/**
+ * A chart an in-place write STARTED on and did not finish (`SeenOnTheSlide.writing`), with what the settle said of it before the
+ * redraw and, once a failed redraw has been swept, what a second read said (`final`). The redraw's failure can claim "the old chart
+ * is untouched" only when the LAST read proves it.
+ */
+interface HalfWrite {
+  w: WriteStarted;
+  reread: Reread;
+  settled: Settled;
+  final?: Settled;
+}
+
+/** Read the chart an in-place write stopped on, and bring it to one scene where the host answers (see `half-write.ts`). */
+async function settleStoppedWrite(
+  w: WriteStarted,
+  entry: { it: UpdateItem; old: PowerPoint.Shape },
+): Promise<HalfWrite> {
+  const reread: Reread = async (context) => {
+    const [fresh] = await resolveChartsToUpdate(context, [entry.it], new Set(), new Set());
+    return fresh ? chartShapesOf(fresh) : undefined;
+  };
+  return { w, reread, settled: await settleHalfWrite(w, reread, true) };
 }
 
 /** What the first half of a redraw leaves for the second. */
@@ -1352,6 +1381,7 @@ async function drawNewChart(
   chart: RedrawChart,
   ledger: RedrawLedger,
   onFailed: ((item: UpdateItem, err: unknown) => void) | undefined,
+  half?: HalfWrite,
 ): Promise<unknown> {
   const { it, opts, i } = chart;
   const { rendered, placed, zOrder } = ledger;
@@ -1366,6 +1396,8 @@ async function drawNewChart(
   };
   let before: SlideFacts | undefined;
   try {
+    // A Stop that came while an in-place write was stalled ends the update here: no redraw over a chart that may be half written.
+    if (half) throwIfStopped();
     // Where the chart sits in the slide's stack, read before anything changes (`z-order.ts`).
     await zOrder.remember(context, slideId, getSlide);
     before = await slideFactsHere(context, getSlide, "counting the slide before drawing the new chart");
@@ -1405,11 +1437,71 @@ async function drawNewChart(
     placed.set(i, rendered.length);
     rendered.push({ getSlide, created, opts });
   } catch (err) {
-    const failure = await abandonDraw(err, slideId, before?.ids, attempts.flat());
-    trace("draw", "chart update failed mid-batch", { index: i, error: errorText(err), oldChart: "untouched" });
+    const failure = await abandonDraw(err, slideId, before?.ids, attempts.flat(), half);
+    // A redraw that failed over a chart an in-place write had started on: the second read decided what the chart is.
+    if (half?.final?.verdict === "new") {
+      trace("draw", "the redraw failed, and the chart's shapes read as the new scene all the same", { index: i });
+      return undefined;
+    }
+    trace("draw", "chart update failed mid-batch", {
+      index: i,
+      error: errorText(err),
+      oldChart: half ? (half.final?.verdict ?? "unread") : "untouched",
+    });
     onFailed?.(it, failure);
     return failure;
   }
+  return undefined;
+}
+
+/** What the redraw route of one chart reads and fills, by index in `alive`. */
+interface RedrawRoute {
+  ledger: RedrawLedger;
+  onFailed: ((item: UpdateItem, err: unknown) => void) | undefined;
+  drawn: Map<number, ChartBox>;
+  redraws: Map<number, RedrawChart>;
+  keptSize: Map<number, { width: number; height: number }>;
+  movedInPlace: Map<number, EditTarget>;
+  landedInPlace: Set<number>;
+}
+
+/**
+ * The redraw route for one chart the in-place route did not land: at the size the person gave the chart if they resized it, drawn first and
+ * the old chart taken away after. Answers the failure, if there was one. A redraw that failed over a chart an in-place write had started
+ * on, and whose second read found that write whole, is a success: the chart is counted as landed in place and nothing is returned.
+ */
+async function redrawChart(
+  context: PowerPoint.RequestContext,
+  c: {
+    entry: ResolvedChart;
+    i: number;
+    frame: Frame;
+    opts: InsertOptions;
+    seen: SeenOnTheSlide;
+    half: HalfWrite | undefined;
+  },
+  run: RedrawRoute,
+): Promise<unknown> {
+  const { entry, i, frame, seen, half } = c;
+  let { opts } = c;
+  // `entry.it` too, because the return below reads each chart's config from `alive` and the settle pass writes THAT one back if the tag
+  // did not land.
+  const kept = keepResizedSize(entry.it, seen);
+  if (kept) {
+    entry.it = kept.it;
+    opts = redrawOptions(entry.it, frame);
+    run.keptSize.set(i, kept.size);
+  }
+  const { it } = entry;
+  run.drawn.set(i, drawnChartBox(frame, it.scene));
+  const redraw: RedrawChart = { ...entry, it, frame, opts, i };
+  run.redraws.set(i, redraw);
+  const failure = await drawNewChart(context, redraw, run.ledger, run.onFailed, half);
+  if (half?.final?.verdict !== "new") return failure;
+  // The redraw failed and the second read found the in-place write whole: a success, not drawn again.
+  for (const m of [run.drawn, run.redraws, run.keptSize, run.ledger.halves]) m.delete(i);
+  if (half.final.landed !== it.target) run.movedInPlace.set(i, half.final.landed);
+  run.landedInPlace.add(i);
   return undefined;
 }
 
@@ -1422,6 +1514,7 @@ async function abandonDraw(
   slideId: string,
   before: Set<string> | undefined,
   drawn: PowerPoint.Shape[],
+  half?: HalfWrite,
 ): Promise<unknown> {
   let mayRemain: number;
   let stayed = 0;
@@ -1436,7 +1529,20 @@ async function abandonDraw(
     trace("draw", "clearing a failed draw's shapes failed too", { error: errorText(sweepErr) });
     mayRemain = drawn.length;
   }
-  return markUntouched(err, { slideId, mayRemain, ...(stayed > 0 ? { stayed } : {}) });
+  const untouched = markUntouched(err, { slideId, mayRemain, ...(stayed > 0 ? { stayed } : {}) });
+  return half ? await judgeAfterFailedDraw(half, untouched, slideId) : untouched;
+}
+
+/**
+ * "The old chart is untouched" is true of a redraw that failed only when no write had started on it. When one had, the chart is read
+ * again, after the sweep, and what that read says is what the failure says: the old scene (untouched, proven), the new one (the
+ * update landed after all), or neither (the chart may not match its data, `markMayNotMatch`). Never throws.
+ */
+async function judgeAfterFailedDraw(half: HalfWrite, failure: unknown, slideId: string): Promise<unknown> {
+  const final = await settleHalfWrite(half.w, half.reread, false);
+  half.final = final;
+  if (final.verdict === "old" || final.verdict === "new") return failure;
+  return markMayNotMatch(failure, { slideId, state: final.verdict, mayRemain: untouchedOf(failure)?.mayRemain ?? 0 });
 }
 
 /**
@@ -1777,7 +1883,7 @@ async function groupThenRemoveOld(
     let failure: unknown = err;
     for (const [i, first] of ledger.drawnFirst) {
       const slideId = redraws.get(i)!.it.target.slideId;
-      failure = await abandonDraw(err, slideId, first.before?.ids, first.drawn);
+      failure = await abandonDraw(err, slideId, first.before?.ids, first.drawn, ledger.halves.get(i));
     }
     throw failure;
   }
@@ -1960,7 +2066,9 @@ export async function updateChartsInSlides(
       pictureLeft,
       lateWatch,
       drawnFirst: new Map(),
+      halves: new Map(),
     };
+    const route = { ledger, onFailed, drawn, redraws, keptSize, movedInPlace, landedInPlace };
     for (const [i, entry] of alive.entries()) {
       // Stop BEFORE this chart's delete, and break rather than throw. Every
       // chart past here is still whole — untouched old shapes, nothing queued —
@@ -1970,9 +2078,9 @@ export async function updateChartsInSlides(
       // chart that was never reached.
       if (isStopRequested()) break;
       const { at } = entry;
-      let { it } = entry;
+      const { it } = entry;
       const frame = frameOriginAt(it.target, at);
-      let opts = redrawOptions(it, frame);
+      const opts = redrawOptions(it, frame);
       // Re-acquired per batch, always. The comment here used to say "an
       // existing slide's proxy is stable across syncs — hold it. Only a
       // freshly-added slide needs a per-batch fresh proxy", and every word of
@@ -1996,27 +2104,20 @@ export async function updateChartsInSlides(
       // has. See `tryInPlaceUpdate` for every reason it says no.
       const seen: SeenOnTheSlide = {};
       const landed = await tryInPlaceUpdate(context, entry, opts, seen);
-      if (landed) {
+      // THE CHART MAY BE HALF WRITTEN: an in-place write that started and did not finish is read back before anything else is done to
+      // it, and finished or restored where the host answers. Whole at the new scene, it is a success and needs no redraw.
+      const half = !landed && seen.writing ? await settleStoppedWrite(seen.writing, entry) : undefined;
+      const done = landed || (half?.settled.verdict === "new" ? half.settled.landed : undefined);
+      if (done) {
         // Counted, NOT pushed into `rendered`. See `landedInPlace`: pushing it
         // would hand `groupAndTagAll` a chart whose shapes it never drew, and
         // shift every later chart's `placed` index onto another chart's ids.
-        if (landed !== it.target) movedInPlace.set(i, landed);
+        if (done !== it.target) movedInPlace.set(i, done);
         landedInPlace.add(i);
         continue;
       }
-      // The redraw, at the size the person gave the chart if they resized it.
-      // `entry.it` too, because the return below reads each chart's config from
-      // `alive` and the settle pass writes THAT one back if the tag did not land.
-      const kept = keepResizedSize(it, seen);
-      if (kept) {
-        entry.it = it = kept.it;
-        opts = redrawOptions(it, frame);
-        keptSize.set(i, kept.size);
-      }
-      drawn.set(i, drawnChartBox(frame, it.scene));
-      const redraw: RedrawChart = { ...entry, it, frame, opts, i };
-      redraws.set(i, redraw);
-      const failure = await drawNewChart(context, redraw, ledger, onFailed);
+      if (half) ledger.halves.set(i, half);
+      const failure = await redrawChart(context, { entry, i, frame, opts, seen, half }, route);
       if (firstFailure === undefined) firstFailure = failure;
     }
     // Nothing landed AT ALL — no redraw finished and no chart updated in place.

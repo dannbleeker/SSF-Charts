@@ -1,4 +1,11 @@
-import { isStopped, untouchedOf, wreckageOf, type EditTarget, type UpdateWreckage } from "../render/powerpoint";
+import {
+  isStopped,
+  mayNotMatchOf,
+  untouchedOf,
+  wreckageOf,
+  type EditTarget,
+  type UpdateWreckage,
+} from "../render/powerpoint";
 import { t, tn } from "./i18n";
 
 /**
@@ -19,6 +26,11 @@ export interface RedrawFailures {
   wreckage: UpdateWreckage[];
   /** Charts whose redraw failed with their old chart untouched, by title. */
   unchanged: string[];
+  /**
+   * Charts an in-place write started on and a fresh read could not prove whole, by title: their shapes may no longer match their data.
+   * Never in `unchanged`: said by themselves, with what to do (`mismatchedSentences`).
+   */
+  mismatched: string[];
   /** The most shapes the failed draws of those charts may have left on their slides, and how many the host was proven to keep. */
   remaining: number;
   stayed: number;
@@ -36,6 +48,7 @@ export function collectRedrawFailures(): RedrawFailures {
     stoppedWreck: [],
     wreckage: [],
     unchanged: [],
+    mismatched: [],
     remaining: 0,
     stayed: 0,
     destroyed: [],
@@ -43,12 +56,13 @@ export function collectRedrawFailures(): RedrawFailures {
     onFailed: (item, err) => {
       const w = wreckageOf(err);
       const untouched = untouchedOf(err);
+      const mismatch = mayNotMatchOf(err);
       if (w) f.destroyed.push(item.target);
       if (w?.strayIds.length || w?.unidentified) f.wreckage.push(w);
       // A chart the USER stopped is not a chart the host refused. Its debris is still swept, but naming it in "PowerPoint would not
       // redraw…" would blame the host for the user's own decision.
       if (isStopped(err)) {
-        if (w || untouched) {
+        if (w || untouched || mismatch) {
           f.stoppedRedraw ??= err;
           if (w) f.stoppedWreck.push(w);
         }
@@ -56,7 +70,10 @@ export function collectRedrawFailures(): RedrawFailures {
       }
       const title = item.scene.title || "an untitled chart";
       f.stalled.push(title);
-      if (untouched) {
+      if (mismatch) {
+        f.mismatched.push(title);
+        f.remaining += mismatch.mayRemain;
+      } else if (untouched) {
         f.unchanged.push(title);
         f.remaining += untouched.mayRemain;
         f.stayed += untouched.stayed ?? 0;
@@ -74,7 +91,7 @@ export function collectRedrawFailures(): RedrawFailures {
  * charts were NOT left as they were, because then the list is what tells the two kinds apart.
  */
 export function unchangedSentences(f: RedrawFailures): string[] {
-  const out: string[] = [];
+  const out: string[] = [...mismatchedSentences(f)];
   if (f.unchanged.length && f.unchanged.length >= f.stalled.length)
     out.push(
       tn(f.unchanged.length, "It was not rescaled and is unchanged.", "They were not rescaled and are unchanged."),
@@ -104,4 +121,20 @@ export function unchangedSentences(f: RedrawFailures): string[] {
       ),
     );
   return out;
+}
+
+/**
+ * The charts PowerPoint stopped part-way through rescaling: named, said plainly that they may no longer match their data, and what to
+ * do. Never "unchanged": an in-place write that did not finish may have run on the slide whatever the host answered.
+ */
+function mismatchedSentences(f: RedrawFailures): string[] {
+  if (!f.mismatched.length) return [];
+  return [
+    tn(
+      f.mismatched.length,
+      "1 chart may no longer match its data: {which}. PowerPoint stopped part-way through rescaling it. Don't use it as it is. Press Same scale again (or Undo).",
+      "{n} charts may no longer match their data: {which}. PowerPoint stopped part-way through rescaling them. Don't use them as they are. Press Same scale again (or Undo).",
+      { n: f.mismatched.length, which: f.mismatched.join(", ") },
+    ),
+  ];
 }
