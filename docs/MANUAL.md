@@ -65,7 +65,11 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    tells you how many cells it rewrote. Only data cells are converted: a category in
    row 1 or a series name in column A is a label and stays as pasted (`0,5` as a bin
    name stays `0,5`), and labels do not count towards deciding whether the block
-   is European. A cell that is not a number stays a
+   is European. The same reading applies to a decimal comma you TYPE into a data cell: when you
+   leave a cell holding `12,5`, `0,75` or `1.234,5` it becomes `12.5`, `0.75` or `1234.5` and the pane says
+   "Read as European numbers ... Rewrote 1 cell(s); edit any that are wrong", as it does after a paste; Ctrl+Z puts back what
+   you had before typing. `1,234` is still read as 1234, and a formula (`=SUM(1,5)`) or a label (row 1, column A) is never
+   rewritten. If you meant `1,2` as one thousand two hundred, the note is your cue to retype it. A cell that is not a number stays a
    gap, and is never taken for a date unless it is spelled like one (see
    *Dates* below). A line break inside a pasted cell (Alt+Enter in Excel) shows as `↵` in
    the grid and stays a line break in the label; delete the `↵` to remove it.
@@ -250,6 +254,10 @@ does nothing at all, and leaves the chart exactly as it was.
 
 - **Row 1** = category headers; **column A** = series names; the corner cell
   is fixed.
+- **A wide sheet scrolls inside its own box.** From six data columns on (seven with the label column), every column keeps a
+  readable width (about 80 px) and the grid scrolls sideways in a box of its own, so the pane itself never does. The row
+  labels (column A) and the category row stay in view while you scroll, and the cell you Tab, arrow or paste into scrolls into view.
+  Up to five data columns share the width as before.
 - **Navigation**: Enter/↓, ↑, and ←/→ at the text edges move between cells,
   Excel-style. **+ Row / + Column** insert at the cursor; **− Row / −
   Column** delete at the cursor; **⇄ Transpose** swaps rows and columns.

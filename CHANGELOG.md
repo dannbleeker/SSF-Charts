@@ -15,6 +15,13 @@ reproduced before it was touched and carries a test that fails without it;
 
 ### Changed
 
+- **A held Enter or Space no longer presses anything twice.** Auto-repeat of a key held on Insert answered the slow-insert question, added slides and pressed Stop; on the more-actions button it pressed its first item; on "Save as template" it saved. One capture-phase guard (`held-key.ts`, in the pane and the Excel page) cancels a REPEATED Enter or Space on a button, link, summary, menu item, tab, option, checkbox, radio or select and on a one-line box outside the datasheet. Typing, arrows, Backspace, Tab, a repeated Enter in the datasheet (it moves down) and in a text area keep repeating. The keyup of a press that began on another control (focus moved mid-press) is swallowed too, so a key held through a focus change presses nothing.
+- **The more-actions menu closes when Tab leaves it,** without taking the focus back.
+- **A wide datasheet scrolls sideways in a box of its own.** From seven columns (the label column counts) each column keeps about 80 px, with the first column and header row sticky and the focused cell scrolled into view. Measured on 1,000 rows x 30 columns: keystroke to paint about 385 ms before, 65 ms after.
+- **A long template name, a long series name and long text in a select no longer widen the pane** past their card.
+- **A decimal comma typed into a data cell is read like the same cell pasted:** `12,5`, `0,75`, `1.234,5` become the number with the paste's own note; `1,234`, formulas and labels are untouched. The chart reads the number at every key and the box is rewritten when the cell is left; one undo step with the typing.
+- **Accessible names:** tabs name their panels (`aria-controls`, `role="tabpanel"`, `aria-labelledby`); the decimals select, axis scale and break boxes, axis title, palette select and arrow/value-line checkboxes have names of their own ("Labels: decimals", "Axis scale minimum", "Axis break from value"); code chips in hint text are 7.62:1 (light) and 8.34:1 (dark) instead of 3.92:1.
+- **The narrow pane:** tab labels are never cut (the row wraps), the more-actions button stays inside the pane and nothing scrolls sideways down to 175 CSS px (a 350 px pane at 200% zoom).
 - **A timeout before anything was deleted now ends with what helps too.** An Update, Explode, Same Scale or Edit that gave up on PowerPoint before it
   deleted the old chart printed only "did not respond while ..."; the note now ends with "refresh the page, then check the slide", once, as one that
   timed out after the delete always did. The comment on `HOST_STALLED_HELP` named a test file that did not exist and is corrected.
