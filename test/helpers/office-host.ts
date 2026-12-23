@@ -197,6 +197,13 @@ export const faults = {
    * sync: the writes are the difference from the state the last answered sync left. Counted from the first sync after arming, which is
    * the baseline.
    */
+  /**
+   * A LISTING THAT LAGS A DELETE (real PowerPoint for the web, 2026-12-23, trace h2: 40 shapes deleted, listed all 40 again 0.3 s later,
+   * and gone on a read minutes after). After a shape's delete is applied, the next N reads of a slide's shape listing (and the counts
+   * taken with them) still show it. 0 is a host that lists what it deleted at once. A delete the host really ignores is
+   * `refuseShapeDelete`.
+   */
+  deleteListsLate: 0,
   writeFates: [] as {
     nth: number;
     fate: "lands" | "dropped" | "late";
@@ -2009,6 +2016,7 @@ export function makeShape(
       // Queued, and applied by the sync that carries it: see `pendingEffects`.
       pendingEffects.push(() => {
         shape.deleted = true;
+        if (faults.deleteListsLate > 0) lagging.set(shape, faults.deleteListsLate);
         // Deleting a group deletes what it contains — otherwise an in-place update
         // leaves every child on the slide and the fake shows orphans the host
         // would never have.
@@ -2909,7 +2917,7 @@ export function makeSlide(id: string) {
         const counted = created.filter((s) => !s.deleted);
         const result = { value: topLevel(counted).length + lag };
         pendingEffects.push(() => {
-          result.value = topLevel(counted.filter((s) => !s.deleted)).length + lag;
+          result.value = topLevel(created.filter((s) => !s.deleted || lagging.has(s))).length + lag;
         });
         return result;
       },
@@ -2955,7 +2963,8 @@ export function makeSlide(id: string) {
       if (p === undefined || !p.trim().startsWith("items")) return;
       snapshot = null;
       pendingEffects.push(() => {
-        snapshot = created.filter((s) => !s.deleted);
+        snapshot = created.filter((s) => !s.deleted || lagging.has(s));
+        ageLagging();
       });
     };
     // A test that replaces a member (`slide.shapes.addGroup = ...`) replaces it on the one collection, whichever view it went through.
@@ -2970,7 +2979,8 @@ export function makeSlide(id: string) {
             if (p === undefined || !p.trim().startsWith("items")) return;
             snapshot = null;
             pendingEffects.push(() => {
-              snapshot = created.filter((s) => !s.deleted);
+              snapshot = created.filter((s) => !s.deleted || lagging.has(s));
+              ageLagging();
             });
           };
         if (prop !== "items") return Reflect.get(target, prop);
@@ -3270,6 +3280,16 @@ export const stallSyncOn = new Set<number>();
 const stallSyncDelayMs = 40;
 /** Draw batches the host has been handed since install: see `faults.loseDrawBatches`. */
 let drawBatchesSeen = 0;
+/** Shapes whose delete `faults.deleteListsLate` shows for a few more listing reads, and how many. */
+const lagging = new Map<object, number>();
+/** One listing read has happened: every lagging shape ages by it. */
+const ageLagging = (): void => {
+  for (const [shape, left] of lagging) {
+    if (left > 1) lagging.set(shape, left - 1);
+    else lagging.delete(shape);
+  }
+};
+
 /** What `faults.writeFates` watches of a shape: everything an in-place write sets. */
 interface WriteState {
   left: number;
@@ -4557,6 +4577,8 @@ export function installHost(
   faults.loseDrawBatches = [];
   faults.lateDrawBatches = [];
   faults.writeFates = [];
+  faults.deleteListsLate = 0;
+  lagging.clear();
   writeBaseline = null;
   writeSyncsSeen = 0;
   writeHistory = [];

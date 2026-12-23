@@ -65,6 +65,7 @@ import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import {
   freshSlideFacts,
   pauseMs,
+  readUntilGone,
   readUntilNotMissing,
   settleTiming,
   slideFactsHere,
@@ -572,6 +573,39 @@ export function deleteShapesById(
 }
 
 async function sweepShapesById(slideId: string, ids: string[], report?: { unconfirmed: number }): Promise<number> {
+  const first: SweepOnce = { unconfirmed: 0, stayed: 0, asked: [] };
+  const gone = await sweepOnce(slideId, ids, first);
+  if (report) report.unconfirmed += first.unconfirmed;
+  if (!first.stayed) return gone;
+  // ONE EARLY READ SAID "STAYED", AND THE HOST LISTS A DELETE LATE (trace h2): read again, patiently, before the note says so.
+  const again = await readUntilGone(slideId, first.asked, async (left) => {
+    const second: SweepOnce = { unconfirmed: 0, stayed: 0, asked: [] };
+    await sweepOnce(slideId, left, second);
+  });
+  const stillThere = again.left?.length ?? 0;
+  // A Stop, or a host that answered no listing: not known to be there, so "may remain", never "could not be removed".
+  const unknown = again.stopped || !again.left ? first.stayed : 0;
+  const recovered = again.stopped || !again.left ? 0 : Math.max(0, first.stayed - stillThere);
+  if (report) report.unconfirmed += unknown;
+  trace(
+    "insert",
+    stillThere && !again.stopped
+      ? "the host ignored the delete of wreckage"
+      : "the delete of wreckage showed up late or not at all",
+    { slideId, asked: first.asked.length, stayed: stillThere, recovered, reads: again.reads, stopped: again.stopped },
+  );
+  if (recovered) forgetShapesDrawnOn(slideId, recovered);
+  return gone + recovered;
+}
+
+/** What one pass of the sweep found: the ids it asked to delete, how many a listing still named after it, and how many nobody vouches for. */
+interface SweepOnce {
+  unconfirmed: number;
+  stayed: number;
+  asked: string[];
+}
+
+async function sweepOnce(slideId: string, ids: string[], report: SweepOnce): Promise<number> {
   if (!ids.length) return 0;
   // BEFORE the attempt, not after it. These ids are wreckage from a redraw that
   // stalled, so they are no longer ids this host will vouch for whether or not
@@ -627,8 +661,8 @@ async function sweepShapesById(slideId: string, ids: string[], report?: { unconf
         { before: shapeCountOf(countBefore), after: shapeCountOf(countAfter) },
         idsBefore,
       );
-      if (stayed)
-        trace("insert", "the host ignored the delete of wreckage", { slideId, asked: queuedIds.length, stayed });
+      report.stayed = stayed;
+      report.asked = queuedIds;
       // Of the rest, nothing is known when no listing proven whole (or count) answered: not counted gone, and said as unconfirmed.
       const unknown = unproven ? queuedIds.length - stayed : 0;
       if (unknown) {
@@ -637,11 +671,11 @@ async function sweepShapesById(slideId: string, ids: string[], report?: { unconf
           asked: queuedIds.length,
           stayed,
         });
-        if (report) report.unconfirmed += unknown;
+        report.unconfirmed += unknown;
       }
       // An id the host would not resolve was neither seen on the slide nor deleted: the note says "may remain", never "could not be
       // removed" (a delete nobody answered, then a rollback, left the slide empty under that sentence on 2026-12-23).
-      if (unresolved && report) report.unconfirmed += unresolved;
+      if (unresolved) report.unconfirmed += unresolved;
       gone -= stayed + unknown;
       /**
        * A COLLECTION-READ FALLBACK WAS BUILT HERE AND REMOVED. Do not add it
@@ -714,7 +748,7 @@ async function sweepShapesById(slideId: string, ids: string[], report?: { unconf
     });
   } catch {
     // The sweep itself threw (a refused or a timed-out sync): a delete it queued may have landed, so none is confirmed either way.
-    if (report) report.unconfirmed += ids.length;
+    report.unconfirmed += ids.length;
     return 0;
   }
 }
@@ -1590,16 +1624,11 @@ async function removeOldChart(
   if (watching) noteChurn(churn, it, old, 1 + sibling.length);
   // CHECKED GONE FROM A FRESH CONTEXT: a listing taken in the deleting context is cold (empty for seconds on the web host), and said
   // "10 of its shapes could not be removed" over a slide that held none. A shape still named by a listing is there; "gone" needs a whole one.
-  let now = await freshSlideFacts(slideId);
-  let stayed = now?.ids ? deletedIds.filter((id) => now!.ids!.has(id)) : undefined;
-  if (stayed?.length) {
-    trace("draw", "the old chart's shapes are still listed after the delete — deleting them once more", {
-      n: stayed.length,
-    });
-    await sweepShapesById(slideId, stayed);
-    now = await freshSlideFacts(slideId);
-    stayed = now?.ids ? deletedIds.filter((id) => now!.ids!.has(id)) : undefined;
-  }
+  // PATIENT, on the draw's own schedule: one early read that still lists a delete is not "the host ignored it" (trace h2). A Stop ends the
+  // wait and leaves the old chart "unverified" (it may remain), never "could not be removed".
+  const read = await readUntilGone(slideId, deletedIds, (left) => sweepShapesById(slideId, left));
+  const now = read.facts;
+  const stayed = read.stopped ? undefined : read.left;
   // A listing that does not show the NEW chart, which is on the slide, cannot be the whole slide (a hollow or empty answer agrees with
   // its own empty count): it proves nothing about the old one.
   const believed = !!now?.whole && (!newIds.length || newIds.some((id) => now!.ids!.has(id)));

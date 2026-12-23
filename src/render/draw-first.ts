@@ -89,6 +89,53 @@ export async function freshSlideFacts(slideId: string): Promise<SlideFacts | und
 }
 
 /**
+ * THE SLIDE AFTER A DELETE, READ PATIENTLY. A listing taken right after a delete can still show the shapes: PowerPoint for the web
+ * (2026-12-23, trace h2, 303.8 to 304.6 s) was asked for the delete of 40 shapes, listed all 40 0.3 s later ("the host ignored the delete
+ * of wreckage"), and a read minutes after showed the slide holding only the old chart. So "still there" is only believed after fresh
+ * reads on the same schedule as a draw (`settleTiming.pauses`) have all said it; the first read that no longer names them, and is a
+ * whole listing, ends the wait. What is still listed at the end is asked for once more (`again`) and read once more. A Stop ends the wait
+ * at once (`stopped`), and what was still listed then is not known to be there: the callers say it "may" remain.
+ *
+ * `left` is the ids of `ids` the last read still named, or undefined when no read answered with a listing.
+ */
+export async function readUntilGone(
+  slideId: string,
+  ids: readonly string[],
+  again?: (left: string[]) => Promise<unknown>,
+): Promise<{ facts: SlideFacts | undefined; left: string[] | undefined; stopped: boolean; reads: number }> {
+  let facts: SlideFacts | undefined;
+  let left: string[] | undefined;
+  let reads = 0;
+  const read = async () => {
+    facts = await freshSlideFacts(slideId);
+    reads++;
+    left = facts?.ids ? ids.filter((id) => facts!.ids!.has(id)) : undefined;
+  };
+  const gone = () => !!left && !left.length && !!facts?.whole;
+  for (const ms of settleTiming.pauses) {
+    if (
+      ms &&
+      (await untilStopped(
+        pauseMs(ms).then(() => false),
+        true,
+      ))
+    )
+      return { facts, left, stopped: true, reads };
+    await read();
+    if (gone()) return { facts, left, stopped: false, reads };
+  }
+  if (left?.length && again) {
+    trace("draw", "the shapes are still listed after the patient reads — deleting them once more", {
+      n: left.length,
+      reads,
+    });
+    await again(left);
+    await read();
+  }
+  return { facts, left, stopped: false, reads };
+}
+
+/**
  * `judgeDrawnWhole` over fresh reads, patient: the first read that does not say "missing" is the answer; "missing" is only the answer
  * when every read, seconds apart, said it. Returns the last read with the verdict.
  */

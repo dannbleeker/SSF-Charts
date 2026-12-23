@@ -10,6 +10,8 @@ import type { SlideThunk } from "./render-types";
 import { DEMO_SLOT_TAG } from "./chart-tags";
 import { supports } from "./host-support";
 import { unwinding } from "./view-settle";
+import { pauseMs, settleTiming } from "./draw-first";
+import { untilStopped } from "./run-stop";
 
 /**
  * How many slide masters the deck holds, or `undefined` if the host will not
@@ -954,7 +956,7 @@ async function deleteSlideByIdNow(slideId: string): Promise<boolean> {
     // acknowledged and absent. The self-test's visibility scenario is the one
     // that made it visible: it borrows a slide and gives it back, and it could
     // not tell a returned slide from a leaked one.
-    if (deleted && (await slideIsGone(slideId))) return true;
+    if (deleted && (await slideIsGonePatiently(slideId))) return true;
   } catch {
     /* fall through — a context that failed has not proved the slide is still there */
   }
@@ -974,6 +976,26 @@ async function deleteSlideByIdNow(slideId: string): Promise<boolean> {
  * Both roads end at false when nobody will answer. A caller told "done" stops
  * looking, and every caller of this is cleaning something up.
  */
+/**
+ * `slideIsGone`, asked again on the draw's own schedule before it says no: a deck listing right after a delete can still hold the slide
+ * (trace h2: a slide's shapes were listed 0.3 s after a delete that had worked). The first read that says gone ends the wait; a Stop ends
+ * it at once and says not-confirmed, which the callers word as "may still be there".
+ */
+async function slideIsGonePatiently(slideId: string): Promise<boolean> {
+  for (const ms of settleTiming.pauses) {
+    if (
+      ms &&
+      (await untilStopped(
+        pauseMs(ms).then(() => false),
+        true,
+      ))
+    )
+      return false;
+    if (await slideIsGone(slideId)) return true;
+  }
+  return false;
+}
+
 async function slideIsGone(slideId: string): Promise<boolean> {
   const ids = await slideIds().catch(() => undefined);
   if (ids) return !ids.includes(slideId);
