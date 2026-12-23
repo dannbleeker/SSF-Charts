@@ -59,9 +59,9 @@ export const DEFAULT_SIZE = { width: 480, height: 300 };
  *
  * Kept as a list rather than derived, because there is no way to ask a layout
  * whether it consulted the flag. `test/layouts.test.ts` builds every kind both
- * ways and fails if the list and the layouts disagree, in either direction.
+ * ways and fails if what `normalizeConfig` keeps of the flag and the layouts disagree, in either direction.
  */
-export const ROTATABLE_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>([
+const ROTATABLE_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>([
   "stacked",
   "clustered",
   "stacked100",
@@ -152,7 +152,7 @@ function clampFontSize(v: unknown): number {
  * character, and a megabyte title took 5 to 12 seconds to lay out. Text past the
  * cap is cut and ends in an ellipsis. Documented in MANUAL.md ("Limits").
  */
-export const MAX_TEXT_CHARS = 2000;
+const MAX_TEXT_CHARS = 2000;
 
 /** `text` cut to `MAX_TEXT_CHARS` with an ellipsis, never through a surrogate pair; anything else is returned as it came. */
 export function capText(text: string): string;

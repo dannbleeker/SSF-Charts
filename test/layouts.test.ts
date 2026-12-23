@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SIZE, ROTATABLE_KINDS, buildChart } from "../src/core/chart";
+import { DEFAULT_SIZE, buildChart, normalizeConfig } from "../src/core/chart";
 import { layoutColumns } from "../src/core/layout/column";
 import { layoutWaterfall } from "../src/core/layout/waterfall";
 import { layoutMekko } from "../src/core/layout/mekko";
@@ -242,14 +242,16 @@ describe("the rotation flag only acts where the chart actually rotates", () => {
       ]),
     );
 
-  it("ROTATABLE_KINDS is exactly the set whose layout turns", () => {
-    // Both directions: a kind listed here that does not turn would keep the
-    // decoration bug alive, and one that turns but is missing would have its
-    // decorations drawn against the wrong axis.
+  it("the kinds whose layout turns are exactly the kinds that keep the horizontal flag", () => {
+    // Both directions: a kind that keeps the flag but does not turn would keep the
+    // decoration bug alive, and one that turns but loses it would have its
+    // decorations drawn against the wrong axis. The set itself is private to chart.ts
+    // (nit 19): it is read here through what `normalizeConfig` makes of the flag.
     for (const { kind } of CHART_KINDS) {
       const flat = sampleConfig(kind);
       const turned = { ...sampleConfig(kind), horizontal: true };
-      expect(geometry(turned) !== geometry(flat), `${kind} rotates`).toBe(ROTATABLE_KINDS.has(kind));
+      const keepsFlag = !!normalizeConfig(turned).horizontal;
+      expect(geometry(turned) !== geometry(flat), `${kind} rotates`).toBe(keepsFlag);
     }
   });
 

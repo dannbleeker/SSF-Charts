@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { beforeAll, describe, expect, it } from "vitest";
 import { generate, installExcel, key, sheet } from "./helpers/excel-fake-sheet";
-import { MAX_TEXT_CHARS } from "../src/core/chart";
 
 /**
  * A label read from Excel is held to what the engine keeps of one. `=REPT("x",32767)` is a legal cell
@@ -9,6 +8,8 @@ import { MAX_TEXT_CHARS } from "../src/core/chart";
  * 2000 each. Categories, series names and the title are cut at the Excel boundary, never through a
  * surrogate pair.
  */
+/** What the engine keeps of a label (private to chart.ts, nit 19): the cap is read here as the length it leaves. */
+const MAX_TEXT_CHARS = 2000;
 beforeAll(installExcel);
 
 describe("labels leave the Excel pane no longer than the engine keeps them", () => {
