@@ -1400,6 +1400,8 @@ partly drawn chart remains on the slide (n of its shapes could not be removed)*.
 has no ladder (it was asked for shapes): one refused redraw ends it the same way, with the same two sentences.
 A **Same scale** run in which a redraw fails says what became of that chart: that it is now empty and undo restores it when the old shapes were removed, that it is unchanged and still on the slide when PowerPoint ignored the delete, or how many of its old shapes stay when PowerPoint took only part of them.
 
+When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
+
 ### Stopping a long operation
 
 While the pane is working, a **Stop** button appears next to the progress bar.

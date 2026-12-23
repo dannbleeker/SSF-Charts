@@ -3370,6 +3370,8 @@ the slide. Open: the Excel page offers ten of the pane's twenty-five kinds, whic
 (not the build) keeps a newer regex feature out; the slide swap after this round's change, the `rotation` and rotated-member writes of the in-place line and
 arrow, and how long the host's listing lags a slide the add reported have not been seen on the real host (see `WHAT-WE-KNOW.md`).
 
+**A merge-blocking defect found live afterwards (trace h1) and fixed:** an in-place update that stopped halfway left a chart whose bars did not match its data, and the note said "unchanged". An update that has started writing is no longer untouched: it is read back (box, text, fill, rotation, font) against both scenes, finished or written back when that can be done, and otherwise said plainly (may no longer match its data, Press Update again or Undo, Same scale names the chart). The next Update or Same scale repairs such a chart in place instead of reading it as a resize. Ten shapes of a stalled draw that landed late were never proven the draw's, because a batch given up on was not counted; it is now. The fake host fails the same way (`faults.writeFates`: a sync that applies, drops or lands late its writes and never answers). Open: the read-back and the sweep are not seen on the real host; a half-written recolour is not detected by size; a Stop during a stalled in-place sync waits for its timeout.
+
 ### The third bug hunt, 2026-10-25: the fixes reviewed. 84 found, 79 fixed, and what is left
 
 A third read-only hunt ran over `8f05213`, the code AFTER the 123 fixes below and the
