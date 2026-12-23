@@ -409,6 +409,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
     renderPreview();
   };
   [diffCb, dFrom, dTo, dSeries].forEach((el) => el.addEventListener(el === diffCb ? "change" : "input", emitDiff));
+  diffCb.setAttribute("aria-label", "Difference arrow");
   dFrom.setAttribute("aria-label", "Difference arrow from category");
   dTo.setAttribute("aria-label", "Difference arrow to category");
   dSeries.setAttribute("aria-label", "Difference arrow series");
@@ -447,6 +448,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   };
   vlMean.addEventListener("change", emitVl);
   vlValues.addEventListener("input", emitVl);
+  vlMean.setAttribute("aria-label", "Value line: mean");
   vlValues.setAttribute("aria-label", "Value line at fixed values");
   vl.append(vlMean, "Value line: mean Ø", " + values ", vlValues);
   if (offersControl(state.kind, "valueLines")) G.analysis.body.appendChild(vl);
@@ -490,14 +492,16 @@ function addScaleAndLayout(G: Groups): void {
 
   // Manual axis scale (think-cell's axis-handle dragging).
   if (offersControl(state.kind, "scale")) {
-    const [sc, , scMax] = numberPair(["Axis scale min ", " max "], "auto", ["scaleMin", "scaleMax"]);
+    const [sc, scMin, scMax] = numberPair(["Axis scale min ", " max "], "auto", ["scaleMin", "scaleMax"]);
+    scMin.setAttribute("aria-label", "Axis scale minimum");
     scMax.setAttribute("aria-label", "Axis scale maximum");
     G.axes.body.appendChild(sc);
   }
 
   // Axis break (compresses the given value range).
   if (offersControl(state.kind, "axisBreak")) {
-    const [ab, , abTo] = numberPair(["Axis break from ", " to "], "none", ["breakFrom", "breakTo"]);
+    const [ab, abFrom, abTo] = numberPair(["Axis break from ", " to "], "none", ["breakFrom", "breakTo"]);
+    abFrom.setAttribute("aria-label", "Axis break from value");
     abTo.setAttribute("aria-label", "Axis break to value");
     G.axes.body.appendChild(ab);
   }
@@ -545,6 +549,7 @@ function addAxisTitle(G: Groups): void {
     renderPreview();
   });
   axLog.setAttribute("aria-label", "Logarithmic scale");
+  axTitle.setAttribute("aria-label", "Axis title");
   ax.append("Axis title ", axTitle);
   if (offersControl(state.kind, "logScale")) ax.append(" ", axLog, " log scale");
   G.axes.body.appendChild(ax);
@@ -648,6 +653,8 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
     respellNumberBoxes(was);
     renderPreview();
   });
+  // Each control its own name: a label round three controls named the first "Labels: decimals suffix locale en-US".
+  nfDec.setAttribute("aria-label", "Labels: decimals");
   nfSuffix.setAttribute("aria-label", "Label suffix");
   nfLoc.setAttribute("aria-label", "Label locale");
   // The waffle prints a share, not a number: only the locale of its "%" is read.
@@ -730,6 +737,7 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
     themeBtn.textContent = t("Use deck theme");
     renderPreview();
   });
+  palSel.setAttribute("aria-label", "Palette");
   pal.append("Palette ", palSel, " ", themeBtn);
   if (offersControl(state.kind, "palette")) G.colours.body.appendChild(pal);
 
@@ -841,6 +849,7 @@ function pairControl(
   cb.addEventListener("change", emit);
   from.addEventListener("input", emit);
   to.addEventListener("input", emit);
+  cb.setAttribute("aria-label", label);
   from.setAttribute("aria-label", "From category");
   to.setAttribute("aria-label", "To category");
   wrap.append(cb, label, " from ", from, " to ", to);

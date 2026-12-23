@@ -366,8 +366,11 @@ hr.rule {
   opacity: 0.4;
   margin: 8px 0;
 }
+/* `--ink-2`, not the muted grey of the hint text round it: that grey on this chip was 3.92:1 in the light theme, under
+   WCAG 1.4.3's 4.5:1 for a line this small. `--ink-2` is re-lifted by the dark theme with the other inks. */
 code {
   background: var(--line-2);
+  color: var(--ink-2);
   padding: 0 4px;
   border-radius: 3px;
   font-size: 11.5px;

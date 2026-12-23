@@ -26,10 +26,14 @@
     <!-- Top-level mode switch: charts are the main flow; Elements / Agenda /
          Automation are separate tools that get their own tab. -->
     <nav class="tabs" id="tabs" role="tablist">
-      <button class="tab active" data-tab="chart" role="tab">Chart</button>
-      <button class="tab" data-tab="elements" role="tab">Elements</button>
-      <button class="tab" data-tab="agenda" role="tab">Agenda</button>
-      <button class="tab" data-tab="automation" role="tab">Automation</button>
+      <button class="tab active" id="tab-chart" data-tab="chart" role="tab" aria-controls="panel-chart">Chart</button>
+      <button class="tab" id="tab-elements" data-tab="elements" role="tab" aria-controls="panel-elements">
+        Elements
+      </button>
+      <button class="tab" id="tab-agenda" data-tab="agenda" role="tab" aria-controls="panel-agenda">Agenda</button>
+      <button class="tab" id="tab-automation" data-tab="automation" role="tab" aria-controls="panel-automation">
+        Automation
+      </button>
     </nav>
 
     <!-- Pane-wide status. NOT in the action bar: that bar belongs to the Chart
@@ -63,7 +67,7 @@
       </div>
 
       <!-- ── CHART ──────────────────────────────────────────────── -->
-      <div class="tab-panel active" data-panel="chart">
+      <div class="tab-panel active" id="panel-chart" data-panel="chart" role="tabpanel" aria-labelledby="tab-chart">
         <details class="section acc" id="type-acc" open>
           <summary><span class="acc-title">1 · Chart type</span><span class="acc-sub" id="type-sub"></span></summary>
           <div class="acc-body">
@@ -177,7 +181,7 @@
       </div>
 
       <!-- ── ELEMENTS ───────────────────────────────────────────── -->
-      <div class="tab-panel" data-panel="elements">
+      <div class="tab-panel" id="panel-elements" data-panel="elements" role="tabpanel" aria-labelledby="tab-elements">
         <section class="section">
           <h2>Elements</h2>
           <div class="el-grid">
@@ -262,7 +266,7 @@
       </div>
 
       <!-- ── AGENDA ─────────────────────────────────────────────── -->
-      <div class="tab-panel" data-panel="agenda">
+      <div class="tab-panel" id="panel-agenda" data-panel="agenda" role="tabpanel" aria-labelledby="tab-agenda">
         <section class="section">
           <h2>Agenda</h2>
           <p class="hint">
@@ -283,7 +287,13 @@
       </div>
 
       <!-- ── AUTOMATION ─────────────────────────────────────────── -->
-      <div class="tab-panel" data-panel="automation">
+      <div
+        class="tab-panel"
+        id="panel-automation"
+        data-panel="automation"
+        role="tabpanel"
+        aria-labelledby="tab-automation"
+      >
         <!-- `id` so `TESTING_UI_NEEDS_OPT_IN` in app.ts can take this whole block
              out of a published add-in without touching anything inside it. HIDDEN
              rather than removed, deliberately: app.ts queries controls in here at
