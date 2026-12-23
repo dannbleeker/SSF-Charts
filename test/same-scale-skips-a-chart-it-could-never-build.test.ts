@@ -18,7 +18,10 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
   return {
     ...real,
     updateChartsInSlides: async (items: unknown[]) => {
-      host.redraws.push(items);
+      // CHANGED: Same scale hands the renderer ONE CHART PER CALL (each in a context of its own), so the calls are gathered into the one list
+      // this test reads: what it asserts is which charts were handed over, not how many calls it took.
+      if (host.redraws.length) host.redraws[0].push(...items);
+      else host.redraws.push([...items]);
       throw new Error("stop here");
     },
     listChartsInDeck: async () => host.scan,
@@ -69,7 +72,7 @@ describe("an unbuildable chart in the budget", () => {
     installHost([makeSlide("s1")]);
     await bootPane();
     $("same-scale").click();
-    for (let i = 0; i < 600 && !host.redraws.length; i++) await sleep(10);
+    for (let i = 0; i < 600 && (host.redraws[0]?.length ?? 0) < 2; i++) await sleep(10);
     expect($("host-note").textContent).not.toMatch(/Too many chart shapes/);
     expect(host.redraws, "the ordinary charts were redrawn").toHaveLength(1);
     expect(host.redraws[0]).toHaveLength(2);

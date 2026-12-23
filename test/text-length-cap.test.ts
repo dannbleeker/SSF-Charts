@@ -1,15 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TEXT_CHARS, buildChart, normalizeConfig } from "../src/core/chart";
+import { buildChart, normalizeConfig } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import type { TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
+
+/** The cap, as the engine documents it (private to chart.ts: it is read here through what normalizeConfig does). */
+const MAX_TEXT_CHARS = 2000;
 
 const base = () =>
   ({ ...JSON.parse(JSON.stringify(sampleConfig("clustered"))), width: 480, height: 300 }) as ChartConfig;
 
 describe("text fields are capped", () => {
-  it("documents the cap as 2,000 characters", () => {
-    expect(MAX_TEXT_CHARS).toBe(2000);
+  it("cuts at 2,000 characters: one more is too many, 2,000 is not", () => {
+    const cfg = base();
+    cfg.title = "z".repeat(MAX_TEXT_CHARS + 1);
+    const cut = normalizeConfig(cfg).title!;
+    expect(cut).toHaveLength(MAX_TEXT_CHARS);
+    expect(cut.endsWith("…")).toBe(true);
+    cfg.title = "z".repeat(MAX_TEXT_CHARS);
+    expect(normalizeConfig(cfg).title).toBe(cfg.title);
   });
 
   it("truncates every authored text field with an ellipsis", () => {

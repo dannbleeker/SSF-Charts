@@ -73,7 +73,10 @@ describe("the picture fallback of an Update after an unverified delete", () => {
   it("control: a whole listing and a delete taken says what it always said", async () => {
     const r = await run({ ignored: false, emptyListing: false });
     expect(r.text).not.toMatch(/did not confirm/);
-    expect(r.text).toMatch(/redrawn from scratch/);
+    // CHANGED: "redrawn from scratch" said the chart had been destroyed and rebuilt; the chart is no longer destroyed first, so the
+    // note says what happened: it was drawn as a picture.
+    expect(r.text).not.toMatch(/redrawn from scratch/);
+    expect(r.text).toMatch(/Drawn as a picture/);
   }, 60000);
 
   it("control: a whole listing and an ignored delete still says it could not be removed", async () => {

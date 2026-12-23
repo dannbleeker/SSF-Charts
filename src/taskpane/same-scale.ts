@@ -12,16 +12,16 @@ import {
   scanGap,
   scanIsComplete,
   updateChartsInSlides,
-  wreckageOf,
   type DeckScan,
   type EditTarget,
+  type InsertOptions,
   type UpdatedTargets,
-  type UpdateWreckage,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
+import { collectRedrawFailures, unchangedSentences } from "./same-scale-failures";
 import { addToError, failedChartsSentences, sayRemains, shapesLeftIn, sweepAllWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, sameChart } from "./edit-target";
-import { t } from "./i18n";
+import { t, tn } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
 import { state } from "./pane-state";
 import { drawPreview } from "./preview";
@@ -417,11 +417,59 @@ export const doSameScale = (scope: "deck" | "selection" = "deck") => inWriteTurn
 function unconfirmedSentence(applied: { lost?: string }[], paneOwnSaid: boolean): string {
   const n = applied.filter((x) => x.lost === "unknown-shape").length - (paneOwnSaid ? 1 : 0);
   return n > 0
-    ? t(
-        "{n} chart(s) were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.",
+    ? tn(
+        n,
+        "1 chart was rescaled, but PowerPoint would not confirm its settings were kept. Click it and press Edit it to check.",
+        "{n} charts were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.",
         { n },
       )
     : "";
+}
+
+/**
+ * Same scale, ONE CHART AT A TIME: each chart is drawn, proven whole, grouped and tagged, and its old chart removed in a request context
+ * of its own, so a failure, a stall or a stale proxy of one chart cannot touch the next, and a Stop is taken between charts. A chart whose
+ * redraw fails stays as it was (the new chart is drawn first, see `draw-first.ts`) and the rest go on; every chart failing is thrown as
+ * before. Answers what one `updateChartsInSlides` call over all of them would: the targets, in order, and one answer per chart asked.
+ */
+async function updateOneByOne(
+  items: { scene: Scene; target: EditTarget; opts?: InsertOptions }[],
+  onFailed: (item: { scene: Scene; target: EditTarget; opts?: InsertOptions }, err: unknown) => void,
+): Promise<UpdatedTargets> {
+  const targets: EditTarget[] = [];
+  const perItem: (EditTarget | null)[] = [];
+  const unconfirmed: number[] = [];
+  const settingsGone: number[] = [];
+  let firstFailure: unknown;
+  let landed = 0;
+  let stopped = false;
+  for (const [k, item] of items.entries()) {
+    if (stopped || isStopRequested()) {
+      // Never reached: as it was.
+      stopped = true;
+      targets.push(item.target);
+      perItem.push(null);
+      continue;
+    }
+    try {
+      const one = await updateChartsInSlides([item], onFailed);
+      pushAll(targets, one);
+      perItem.push(one.perItem?.[0] ?? null);
+      if (one.unconfirmed?.length) unconfirmed.push(k);
+      if (one.settingsGone?.length) settingsGone.push(k);
+      landed++;
+    } catch (err) {
+      firstFailure ??= err;
+      targets.push(item.target);
+      perItem.push(null);
+      if (isStopped(err)) stopped = true;
+    }
+  }
+  if (!landed && firstFailure !== undefined) throw firstFailure;
+  Object.defineProperty(targets, "perItem", { value: perItem });
+  Object.defineProperty(targets, "unconfirmed", { value: unconfirmed });
+  Object.defineProperty(targets, "settingsGone", { value: settingsGone });
+  return targets as UpdatedTargets;
 }
 
 async function runSameScale(scope: "deck" | "selection") {
@@ -450,63 +498,23 @@ async function runSameScale(scope: "deck" | "selection") {
   // context for the whole deck is the property doSameScale exists to protect,
   // and awaiting a canvas inside it would be both slower and unsafe.
   const pictures = await Promise.all(rescaled.map((c) => chartPicture(c.cfg, c.scene)));
-  // A chart whose redraw stalls has already had its old shapes deleted, so it
-  // is left blank and the user has to be told which. Silence here meant a
-  // deck-wide operation could quietly empty charts the user never looked at.
-  const stalled: string[] = [];
-  /** The wreckage of each stalled redraw, in step with `stalled`: what its delete took is what the note says of it. */
-  const stalledWreck: (UpdateWreckage | undefined)[] = [];
-  /**
-   * The wreckage of the redraws the USER stopped, which `stalledWreck` leaves out (it is the host's refusals). Both notes
-   * that count what each delete took — the throw below and the partial one — count these charts too: a Stopped chart whose
-   * delete had landed is as empty as a stalled one.
-   */
-  const stoppedWreck: UpdateWreckage[] = [];
-  /**
-   * What each stalled redraw destroyed before it gave up.
-   *
-   * Same Scale deletes a chart's old shapes and redraws them, per chart. A
-   * redraw that stalls part-way leaves whatever it committed on the slide —
-   * a few axis lines, half a series — and the single-chart path has swept
-   * that since `updateChartResilient` learned to. This path never did: it
-   * told the user the charts were "now empty" and left the debris sitting on
-   * them, so the one operation that touches every chart in the deck was also
-   * the one that left the most behind.
-   */
-  const wreckage: UpdateWreckage[] = [];
-  /** Charts whose old shapes this batch deleted and whose redraw then failed. */
-  const destroyed: EditTarget[] = [];
-  /** The Stop that cut a redraw short, if one did — `guard` says what it cost. */
-  let stoppedRedraw: unknown;
+  // A chart whose redraw fails before its old chart is touched stays as it was and is named; one whose old shapes were already
+  // deleted is left blank and the user has to be told which. Silence here meant a deck-wide operation could quietly empty charts
+  // the user never looked at.
+  const fails = collectRedrawFailures();
+  const { stalled, stalledWreck, stoppedWreck, wreckage, destroyed } = fails;
   let applied: UpdatedTargets;
   /** What the sweep below could not clear, in words: said on the note or on the error that ends the run. */
   let debris: string;
   let thrown: unknown;
   try {
-    applied = await updateChartsInSlides(
+    applied = await updateOneByOne(
       rescaled.map((c, i) => ({
         scene: c.scene,
         target: c.target,
         opts: { tagData: JSON.stringify(c.cfg), pictureBase64: pictures[i].png },
       })),
-      (item, err) => {
-        const w = wreckageOf(err);
-        if (w) destroyed.push(item.target);
-        if (w?.strayIds.length || w?.unidentified) wreckage.push(w);
-        // A chart the USER stopped is not a chart the host refused. Its debris is
-        // still swept below — stopping mid-batch leaves the same partial chart a
-        // stall does — but naming it in "PowerPoint would not redraw…" would
-        // blame the host for the user's own decision.
-        if (isStopped(err)) {
-          if (w) {
-            stoppedRedraw ??= err;
-            stoppedWreck.push(w);
-          }
-          return;
-        }
-        stalled.push(item.scene.title || "an untitled chart");
-        stalledWreck.push(w);
-      },
+      fails.onFailed,
     );
   } catch (err) {
     // The batch THROWS when every chart it tried failed, which skips the "They are now empty" note of the
@@ -562,11 +570,14 @@ async function runSameScale(scope: "deck" | "selection") {
   if (stalled.length) {
     note(
       [
-        t("Same scale: PowerPoint would not redraw {n} chart(s) — {which}.", {
-          n: stalled.length,
-          which: stalled.join(", "),
-        }),
+        tn(
+          stalled.length,
+          "Same scale: PowerPoint would not redraw 1 chart — {which}.",
+          "Same scale: PowerPoint would not redraw {n} charts — {which}.",
+          { n: stalled.length, which: stalled.join(", ") },
+        ),
         ...failedChartsSentences([...stalledWreck, ...stoppedWreck]),
+        ...unchangedSentences(fails),
         missed > 0 ? t("{missed} more were never reached — the deck is not on one scale.", { missed }) : "",
         skipped,
         leftOver,
@@ -584,9 +595,9 @@ async function runSameScale(scope: "deck" | "selection") {
   // chart with it, which "anything already drawn was kept" does not say, so the
   // stop itself goes up and `guard` words it from what it carries.
   if (isStopRequested()) {
-    if (stoppedRedraw) {
-      sayRemains(stoppedRedraw, leftOver);
-      throw stoppedRedraw;
+    if (fails.stoppedRedraw) {
+      sayRemains(fails.stoppedRedraw, leftOver);
+      throw fails.stoppedRedraw;
     }
     // The old shapes of a chart it replaced are still on the slide whether or not the Stop landed mid-redraw:
     // say so, and `guard` adds the Stop sentence after it.
@@ -646,14 +657,18 @@ async function runSameScale(scope: "deck" | "selection") {
     base: t("Same scale applied to {n} charts (max {max}).", { n: applied.length, max }),
     held,
     rescued: rescued
-      ? t(
-          '{n} chart(s) were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
-          {
-            n: rescued,
-          },
+      ? tn(
+          rescued,
+          '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back.',
+          '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
+          { n: rescued },
         )
       : "",
-    degraded: degraded ? t("{n} image chart(s) fell back to native shapes.", { n: degraded }) : "",
+    degraded: degraded
+      ? tn(degraded, "1 image chart fell back to native shapes.", "{n} image charts fell back to native shapes.", {
+          n: degraded,
+        })
+      : "",
     // Work the user asked for that did not happen: the deck is not entirely on
     // one scale, and a retry will not change that. And charts that WERE
     // rescaled and came back without their config: counted in `applied`, and
@@ -663,8 +678,10 @@ async function runSameScale(scope: "deck" | "selection") {
       leftOver,
       paneLostTrack,
       uneditable
-        ? t(
-            "{n} chart(s) were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
+        ? tn(
+            uneditable,
+            "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores it.",
+            "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
             { n: uneditable },
           )
         : "",

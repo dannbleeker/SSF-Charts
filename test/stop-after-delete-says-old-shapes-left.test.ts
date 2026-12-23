@@ -5,7 +5,11 @@ import { sampleConfig } from "../src/core/samples";
 import { faults, hostSlideSize, installHost, makeShape, makeSlide } from "./helpers/office-host";
 import { bootPane } from "./helpers/pane-boot";
 
-/** A Stop after the delete says the chart was removed; when the delete took only its anchor, it says what stays. */
+/**
+ * The old chart is deleted LAST now, after the new one is whole, so a Stop never comes after the delete: it comes during the draw, and
+ * the note says nothing was changed (every shape of the old chart still on the slide). What a delete that takes only the anchor of an
+ * ungrouped chart with no list leaves behind is said by the redraw that finishes: how many of the old chart's other shapes stay.
+ */
 
 async function ungroupedChartWithoutAList() {
   const slides = [makeSlide("s1")];
@@ -33,9 +37,10 @@ async function ungroupedChartWithoutAList() {
 describe("the Stop note after the delete", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("says how many of the old chart's other shapes stay", async () => {
+  it("a Stop during the draw leaves the whole old chart, and says nothing was changed", async () => {
     const { slides, target, next, R } = await ungroupedChartWithoutAList();
     const { stopNote } = await import("../src/taskpane/write-turn");
+    const old = slides[0].created.filter((x) => !x.deleted);
     const realPush = slides[0].created.push.bind(slides[0].created);
     let n = 0;
     (slides[0].created as unknown as { push: (...a: unknown[]) => number }).push = (...a) => {
@@ -51,10 +56,21 @@ describe("the Stop note after the delete", () => {
       R.resetStop();
     }
     expect(R.isStopped(thrown)).toBe(true);
-    expect(R.wreckageOf(thrown)?.leftBehind, "precondition").toBe(23);
-    const said = stopNote(thrown);
-    expect(said).toMatch(/^Stopped — the chart was removed and not redrawn\. Undo \(Ctrl\+Z\) restores it\./);
-    expect(said).toMatch(/other 23 shapes/);
+    expect(R.wreckageOf(thrown), "nothing was deleted, so there is no wreckage of a deleted chart").toBeUndefined();
+    expect(
+      old.filter((x) => x.deleted),
+      "every shape of the old chart is still on the slide",
+    ).toEqual([]);
+    expect(stopNote(thrown)).toMatch(/^Stopped — nothing was changed: the chart on the slide is as it was\./);
+    expect(stopNote(thrown)).not.toMatch(/Undo|removed/);
+  }, 60000);
+
+  it("a redraw that finishes says how many of the old chart's other shapes stay", async () => {
+    const { target, next, R } = await ungroupedChartWithoutAList();
+    const { shapesLeftSentences } = await import("../src/taskpane/failed-draw");
+    const done = await R.updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+    expect(done?.leftBehind, "the delete took the anchor only: its other shapes stay").toBe(23);
+    expect(shapesLeftSentences(done!).join(" ")).toMatch(/other 23 shapes/);
   }, 60000);
 
   it("is unchanged when the delete took the whole chart", async () => {

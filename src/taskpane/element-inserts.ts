@@ -6,6 +6,7 @@ import { phaseNote, type Guard } from "./action-guard";
 import { agendaChapters, agendaDroppedCount } from "./agenda-ui";
 import { pictureForUndrawableMarks } from "./chart-picture";
 import { $ } from "./dom";
+import { pluralKey } from "./i18n";
 import { checkScene, flowScene, harveyScene, kpiScene } from "./elements-ui";
 import { tableCells } from "./pane-state";
 import { placeOnCurrentSlide } from "./slide-placement";
@@ -136,7 +137,11 @@ export function wireAgendaInsert(guard: Guard): void {
       // inserted, and a green "Done." over a shorter agenda than was typed would hide that.
       if (dropped) {
         note(
-          "Inserted the first {max} chapters — {n} more line(s) were left out, as an agenda holds at most {max}.",
+          pluralKey(
+            dropped,
+            "Inserted the first {max} chapters — 1 more line was left out, as an agenda holds at most {max}.",
+            "Inserted the first {max} chapters — {n} more lines were left out, as an agenda holds at most {max}.",
+          ),
           "err",
           { max: AGENDA_MAX_CHAPTERS, n: dropped },
         );

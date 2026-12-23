@@ -297,20 +297,10 @@ describe("the number reader takes the groupings and currencies Excel prints in m
     expect(read("12 R$")).toBe(12);
   });
 
-  it("does not make a word, a bare code or an incoherent dressing into a number", () => {
-    for (const t of [
-      "USD 5",
-      "abc 5",
-      "R 5",
-      "R$$ 5",
-      "US$ 5%",
-      "R$ 5 US$",
-      "1'23",
-      "1,2,3",
-      "12'3456",
-      "(a)",
-      "2024-05x",
-    ]) {
+  it("does not make a word, a bare letter or an incoherent dressing into a number", () => {
+    // "USD 5" was in this list while an ISO code was held to be a word. A real ISO 4217 code in capitals is a currency sign now
+    // (nit 12, test/number-reading-minus-comma-currency.test.ts, which keeps "abc 5", "dkk 5" and "R 5" as words); the rest stands.
+    for (const t of ["abc 5", "R 5", "R$$ 5", "US$ 5%", "R$ 5 US$", "1'23", "1,2,3", "12'3456", "(a)", "2024-05x"]) {
       expect(read(t), t).toBeNull();
     }
   });
@@ -916,8 +906,9 @@ describe("a style file with a null palette is refused, not persisted (r3-49)", (
     await bootPane();
     // A file with no style field at all is refused (it would store an empty style over the real one);
     // see style-import-with-no-style-field-is-refused.
+    // `{}` is the default style, said as "Nothing to import" now (nit 3), still refused.
     importStyle("{}");
-    expect(note()).toMatch(/Style import failed/);
+    expect(note()).toMatch(/Nothing to import/);
     importStyle('{"palette": ["#112233"], "fontSize": 12}');
     expect(note()).toMatch(/Style imported/);
     expect(window.localStorage.getItem("ssf-charts-style")).toContain("#112233");

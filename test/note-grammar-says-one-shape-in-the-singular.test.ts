@@ -51,7 +51,7 @@ describe("one old shape left is said in the singular, in every variant", () => {
     expect(part).toMatch(/1 of its shapes is still on the slide — delete it by hand/);
     expect(part).not.toMatch(/1 of its shapes are/);
     const atLeast = failedChartsSentences([w({ oldNotRemoved: 1, oldUnconfirmed: true })]).join(" ");
-    expect(atLeast).toMatch(/at least 1 shape of their old charts is still on the slide/);
+    expect(atLeast).toMatch(/1 chart was not redrawn: at least 1 shape of its old chart is still on the slide/);
     expect(atLeast).not.toMatch(/shape\(s\)/);
     expect(
       failedChartsSentences([

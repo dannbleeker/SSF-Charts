@@ -1,5 +1,5 @@
-import { wreckageOf } from "../render/powerpoint";
-import { chartGoneSentences, remainsOf } from "./failed-draw";
+import { mayNotMatchOf, untouchedOf, wreckageOf } from "../render/powerpoint";
+import { chartGoneSentences, mayNotMatchSentences, remainsOf, untouchedSentences } from "./failed-draw";
 import { t } from "./i18n";
 
 /**
@@ -94,6 +94,8 @@ export async function inWriteTurn<T>(write: () => Promise<T>): Promise<T> {
  */
 export function stopNote(err?: unknown): string {
   const w = err !== undefined ? wreckageOf(err) : undefined;
+  if (err !== undefined && mayNotMatchOf(err)) return mayNotMatchSentences(err, true).join(" ");
+  if (err !== undefined && untouchedOf(err)) return untouchedSentences(err, true).join(" ");
   if (!w) return t("Stopped — anything already drawn was kept.");
   // An ungrouped chart with no list of parts lost only its anchor, and a grouped one's loose shapes were never in the
   // group: the rest of the old chart is still on the slide, and "removed" alone would say otherwise.

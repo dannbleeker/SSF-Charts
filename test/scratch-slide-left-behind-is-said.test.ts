@@ -77,7 +77,11 @@ async function act(o: { slides: number; picture: boolean; refuse: boolean; failD
     next.width = (cfg.width ?? 480) - 20;
     await guard(() => UP.updateChartOnSlide(next, target as never, { width: next.width, height: 300 }))();
   }
-  return { note: $("host-note").textContent ?? "", cls: $("host-note").className, deck: slides.length };
+  // The charts on the slide, by the title in their settings: the old one is "A", the redraw's would be "B".
+  const charts = (sl.created as { deleted?: boolean; tagStore?: Map<string, string> }[])
+    .filter((x) => !x.deleted && x.tagStore?.get("POWERCHART_CONFIG"))
+    .map((x) => (JSON.parse(x.tagStore!.get("POWERCHART_CONFIG")!) as { title: string }).title);
+  return { note: $("host-note").textContent ?? "", cls: $("host-note").className, deck: slides.length, charts };
 }
 
 describe("a one-slide deck whose scratch slide would not go", () => {
@@ -91,9 +95,13 @@ describe("a one-slide deck whose scratch slide would not go", () => {
     }, 60000);
 
     it(`${what}: a failed redraw says its own error AND the blank slide`, async () => {
-      const { note } = await act({ slides: 1, picture, refuse: true, failDraw: true });
-      expect(note).toMatch(/^Failed: /);
+      const { note, charts } = await act({ slides: 1, picture, refuse: true, failDraw: true });
+      // The new chart is drawn beside the old one, so a draw that fails leaves the old chart whole, and the note says so. An Update
+      // that ends with the old chart as it was says only that; an Explode adds the failure's own message in front of it.
+      if (picture) expect(note).toMatch(/^Failed: /);
+      expect(note).toMatch(/Nothing was changed: the chart on the slide is as it was\./);
       expect(note).toMatch(STRAY);
+      expect(charts, "the old chart is the only chart on the slide").toEqual(["A"]);
     }, 60000);
 
     it(`${what}, control: a host that takes the delete says nothing about a blank slide`, async () => {

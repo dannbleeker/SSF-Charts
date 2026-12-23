@@ -1,8 +1,8 @@
 import { appendTo } from "../core/agg";
 import { HOST_STALLED_HELP, isTimeout } from "../render/host-deadline";
-import { deleteShapesById, isStopped, type UpdateWreckage } from "../render/powerpoint";
-import { updateLeftOf, type UpdateLeft } from "../render/render-types";
-import { t } from "./i18n";
+import { deleteShapesById, isStopped, mayNotMatchOf, untouchedOf, type UpdateWreckage } from "../render/powerpoint";
+import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render-types";
+import { t, tn } from "./i18n";
 
 /**
  * What the pane says about a redraw that failed AFTER it had deleted the chart.
@@ -27,6 +27,12 @@ const REFUSED_LOOKUP =
 
 /** The host's refusal of a lookup of a shape by its id (`slide.shapes.getItem(id)`), as its message begins. */
 const ID_REFUSAL = /^\s*InvalidParam passed to GetItem/i;
+
+/** The sentence for a failure that was the host's refusal of an id lookup, or undefined for any other failure. */
+export function refusedLookupSentence(err: unknown): string | undefined {
+  const message = err && typeof err === "object" ? (err as { message?: unknown }).message : undefined;
+  return typeof message === "string" && ID_REFUSAL.test(message) ? t(REFUSED_LOOKUP) : undefined;
+}
 
 /**
  * A failed Update whose error is the host's raw refusal of an id lookup: a sentence a person can read goes BEFORE the host's
@@ -56,6 +62,129 @@ export function sayRemains(err: unknown, sentence: string): void {
   if (err && typeof err === "object") appendTo(remainsOnError, err, sentence);
   addToError(err, sentence);
 }
+
+/**
+ * What a failure that left the old chart ALONE says: nothing was changed, and how many shapes of the failed draw may still be on the
+ * slide. The new chart is drawn beside the old one and the old one goes only once the new one is whole, so a stall, a lost batch, a
+ * refused group or a Stop costs the user nothing but the wait.
+ */
+export function untouchedSentences(err: unknown, stopped = false): string[] {
+  const u = untouchedOf(err);
+  if (!u) return [];
+  const said = [
+    stopped
+      ? t("Stopped — nothing was changed: the chart on the slide is as it was.")
+      : t("Nothing was changed: the chart on the slide is as it was."),
+  ];
+  return [...said, ...failedDrawLeft(u)];
+}
+
+/** What a failed redraw left on the slide beside the chart: shapes it could not remove, and shapes it could not name. */
+function failedDrawLeft(u: { stayed?: number; mayRemain: number }): string[] {
+  const said: string[] = [];
+  if (u.stayed)
+    said.push(
+      t("The partly drawn chart remains on the slide ({n} of its shapes could not be removed).", { n: u.stayed }),
+    );
+  if (u.mayRemain)
+    said.push(
+      u.mayRemain === 1
+        ? t("Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).")
+        : t(
+            "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).",
+            { n: u.mayRemain },
+          ),
+    );
+  return said;
+}
+
+/**
+ * What a failure that left the chart POSSIBLY HALF WRITTEN says: the shapes may no longer match the data, and what to do about it.
+ * Said whenever an in-place write had started and a fresh read of the shapes did not prove them whole at either scene. Never "unchanged"
+ * and never "nothing was changed": the write may have run on the slide whatever it answered.
+ */
+export function mayNotMatchSentences(err: unknown, stopped = false): string[] {
+  const m = mayNotMatchOf(err);
+  if (!m) return [];
+  const mixed = m.state === "mixed";
+  const said = [
+    stopped
+      ? mixed
+        ? t(
+            "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press Update again (or Undo).",
+          )
+        : t(
+            "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press Update again (or Undo).",
+          )
+      : mixed
+        ? t(
+            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press Update again (or Undo).",
+          )
+        : t(
+            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press Update again (or Undo).",
+          ),
+  ];
+  return [...said, ...failedDrawLeft(m)];
+}
+
+/**
+ * Record what a failed draw may have left on the slide as the sweep's "remains" sentences (once), so they ride out beside a later rung's
+ * success, which discards the failure's own message. Called as soon as the failure is caught.
+ */
+export function sayUntouchedRemains(err: unknown): void {
+  const u = untouchedOf(err) ?? mayNotMatchOf(err);
+  if (!u || (!u.mayRemain && !("stayed" in u && u.stayed)) || saidRemains.has(err as object)) return;
+  saidRemains.add(err as object);
+  for (const remains of [...untouchedSentences(err), ...mayNotMatchSentences(err)].slice(1)) sayRemains(err, remains);
+}
+const saidRemains = new WeakSet<object>();
+
+/**
+ * Put a sentence in the message of the error that ends the action, IN FRONT of any technical part (` | code=…`, ` | at=…`) the message
+ * already carries: `errorLine` shows a person only the message and the sentences before the first technical part.
+ */
+export function sayBeforeDetails(err: unknown, sentence: string): void {
+  if (!err || typeof err !== "object") return;
+  const e = err as { message?: unknown };
+  try {
+    const message = String(e.message ?? "");
+    const at = message.indexOf(" | ");
+    e.message = at < 0 ? `${message} ${sentence}`.trim() : `${message.slice(0, at)} ${sentence}${message.slice(at)}`;
+  } catch {
+    /* a frozen error: the trace of the failure is what says so */
+  }
+}
+
+/**
+ * What the Insert says of the slide it added for a chart ("put it on a slide of its own") when the draw onto it failed, from what
+ * `takeBackAddedSlide` proved: taken out again, left empty, left holding shapes, or not known.
+ */
+export function ownSlideSentence(fate: "removed" | "empty" | "holds-shapes" | "unknown"): string {
+  if (fate === "removed") return t("The slide that was added for the chart was empty and has been removed.");
+  if (fate === "empty") return t("An empty slide was added for the chart and is still in the deck — delete it.");
+  if (fate === "holds-shapes")
+    return t("The slide that was added for the chart is still in the deck and holds some of its shapes — delete it.");
+  return t("A slide was added for the chart and PowerPoint would not say whether it is still there — check the deck.");
+}
+
+/** The Insert drew on the slide the user had selected because the slide added for the chart never showed up in the deck. */
+export function wentToTheSelectedSlideSentence(): string {
+  return t(
+    "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
+  );
+}
+
+/** Add `Nothing was changed` (and what may remain) to the message of a failure that ends the action, once. */
+export function sayUntouched(err: unknown): void {
+  const u = untouchedOf(err) ?? mayNotMatchOf(err);
+  if (!u || saidUntouched.has(err as object)) return;
+  saidUntouched.add(err as object);
+  sayUntouchedRemains(err);
+  // Said either way, and never both: a chart that may be half written is not "as it was".
+  const [changed] = mayNotMatchOf(err) ? mayNotMatchSentences(err, isStopped(err)) : untouchedSentences(err);
+  if (changed) addToError(err, changed);
+}
+const saidUntouched = new WeakSet<object>();
 
 /** What the sweep said still stays on the slide after the run that threw `err`, for a note that is not its message. */
 export function remainsOf(err: unknown): string[] {
@@ -130,12 +259,68 @@ export async function sweepAllWreckage(wreckage: UpdateWreckage[]): Promise<stri
   return remainsSentences(unswept, unidentified, unconfirmed).join(" ");
 }
 
+/** What a note says about the shapes of a chart: the fields of `UpdateLeft`, and whether its config was saved (`EditTarget.lost`). */
+export type LeftOfAChart = Partial<UpdateLeft> & { lost?: EditTarget["lost"] };
+
+/** How many of a chart's shapes sit loose on the slide as the user would count them, and whether that is only a minimum. */
+export interface LooseCount {
+  n: number;
+  atLeast: boolean;
+}
+
+/**
+ * The loose shapes of one chart, counted as the user would count them on the slide.
+ *
+ * `looseShapes` is what the grouping left outside the anchor: a subset group's leftovers, or, for a chart no group
+ * holds at all, every shape but the anchor. Whether the anchor is itself loose depends on what the settings tag did,
+ * which only the target's `lost` knows. Saved (`lost` unset): the anchor is the chart, and it is not counted. Refused
+ * (`no-config`): the anchor is one more loose shape and the count has it. Unconfirmed (`unknown-shape`): it may or may
+ * not be, so the count is a minimum. A chart that was grouped has its group for an anchor, which is never loose.
+ */
+export function looseAsCounted(x: LeftOfAChart): LooseCount {
+  const n = x.looseShapes ?? 0;
+  if (!n || !x.looseUngrouped || !x.lost) return { n, atLeast: false };
+  return x.lost === "no-config" ? { n: n + 1, atLeast: false } : { n, atLeast: true };
+}
+
+/** "N shapes could not be grouped ...", worded for one and for several, and for a count that is a minimum. */
+function looseSentence({ n, atLeast }: LooseCount): string {
+  if (atLeast)
+    return n === 1
+      ? t(
+          "At least 1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.",
+        )
+      : t(
+          "At least {n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
+          { n },
+        );
+  return n === 1
+    ? t("1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.")
+    : t(
+        "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
+        {
+          n,
+        },
+      );
+}
+
+/** The sentence about a chart's loose shapes, or none when there are none. */
+export function looseSaid(x: LeftOfAChart): string[] {
+  const loose = looseAsCounted(x);
+  return loose.n ? [looseSentence(loose)] : [];
+}
+
 /**
  * What a run has to say about the shapes of the old chart that it did not take off the slide: an ungrouped chart
  * with no saved list of parts loses only its anchor, and Update never deletes a shape nobody listed, so the rest of
  * the old chart stays beside the new one.
  */
-export function shapesLeftSentences(next: Partial<UpdateLeft>, ofSeveralCharts = false): string[] {
+export function shapesLeftSentences(next: LeftOfAChart, ofSeveralCharts = false): string[] {
+  return shapesLeft(next, ofSeveralCharts, looseAsCounted(next));
+}
+
+/** `shapesLeftSentences` with the loose count already worked out (a deck-wide run counts each chart's own, then adds them). */
+function shapesLeft(next: Partial<UpdateLeft>, ofSeveralCharts: boolean, loose: LooseCount): string[] {
   const said: string[] = [];
   // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted.
   // Named by a listing that is not proven whole (`oldUnconfirmed` too): a minimum, and nothing is said of the rest but that it is unconfirmed.
@@ -201,6 +386,15 @@ export function shapesLeftSentences(next: Partial<UpdateLeft>, ofSeveralCharts =
         "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
       ),
     );
+  // A first draw PowerPoint showed late stays beside the chart that was drawn again: two copies, said and never "Done.".
+  if (next.secondCopy)
+    said.push(
+      next.secondCopy === 1
+        ? t("PowerPoint kept a second copy of the chart on the slide (1 shape) — delete the extra one by hand.")
+        : t("PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.", {
+            n: next.secondCopy,
+          }),
+    );
   // The picture PowerPoint refused left its rectangle behind (or no listing could say it did not).
   if (next.pictureLeft)
     said.push(
@@ -218,15 +412,7 @@ export function shapesLeftSentences(next: Partial<UpdateLeft>, ofSeveralCharts =
       ),
     );
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
-  if (next.looseShapes)
-    said.push(
-      next.looseShapes === 1
-        ? t("1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.")
-        : t(
-            "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
-            { n: next.looseShapes },
-          ),
-    );
+  if (loose.n) said.push(looseSentence(loose));
   return said;
 }
 
@@ -240,7 +426,10 @@ function totalLeft(xs: Partial<UpdateLeft>[]): Partial<UpdateLeft> {
 }
 
 /** `shapesLeftSentences` for the targets of a deck-wide run, counted together. */
-export function shapesLeftIn(targets: Partial<UpdateLeft>[]): string {
+export function shapesLeftIn(targets: LeftOfAChart[]): string {
+  // Each chart's loose shapes are counted by what ITS settings tag did, before the targets are added up: a minimum anywhere is a minimum.
+  const looseOf = targets.map(looseAsCounted);
+  const loose = { n: looseOf.reduce((sum, c) => sum + c.n, 0), atLeast: looseOf.some((c) => c.atLeast) };
   // A chart that carries both a count and "could not be counted" says it once (see `shapesLeftSentences`), apart from the rest.
   const counted = (x: (typeof targets)[number]) => (x.leftBehind ?? 0) + (x.leftKept ?? 0) > 0;
   const onOneChart = targets.filter((x) => x.leftBehindUnknown && !x.oldUnconfirmed && counted(x));
@@ -251,7 +440,7 @@ export function shapesLeftIn(targets: Partial<UpdateLeft>[]): string {
     onOneChart.includes(x) ? { ...x, leftBehind: undefined, leftKept: undefined, leftBehindUnknown: undefined } : x,
   );
   // Summed over the charts, field by field, over EVERY field of `UpdateLeft`: a count adds up, a flag is true if any chart has it.
-  const rest = shapesLeftSentences(totalLeft(targets), true);
+  const rest = shapesLeft(totalLeft(targets), true, loose);
   return [...merged, ...rest].join(" ");
 }
 
@@ -423,7 +612,15 @@ export function failedChartsSentences(all: (UpdateWreckage | undefined)[]): stri
   const unsure = failed.filter((w) => w?.oldUnconfirmed && !w.oldNoneRemoved && !w.oldNotRemoved).length;
   const empty = failed.length - kept - part.length - atLeast.length - unsure;
   const said: string[] = [];
-  if (empty) said.push(t("{n} chart(s) are now empty; undo (Ctrl+Z) restores them.", { n: empty }));
+  if (empty)
+    said.push(
+      tn(
+        empty,
+        "1 chart is now empty; undo (Ctrl+Z) restores it.",
+        "{n} charts are now empty; undo (Ctrl+Z) restores them.",
+        { n: empty },
+      ),
+    );
   // "Empty" is true of the anchor and false of the rest: an ungrouped chart with no list of parts lost only its anchor, and the
   // other shapes of the old chart stay (`leftBehind`, or `leftBehindUnknown`). Said for the charts counted as empty only; a chart
   // the host did not (fully) delete already says its old shapes are still on the slide.
@@ -432,15 +629,19 @@ export function failedChartsSentences(all: (UpdateWreckage | undefined)[]): stri
   if (left) said.push(left);
   if (unsure)
     said.push(
-      t(
-        "{n} chart(s) were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.",
+      tn(
+        unsure,
+        "1 chart was not redrawn, and PowerPoint did not confirm its old chart was removed, so it may still be on the slide — check the slide. Where it was removed, Undo (Ctrl+Z) restores it.",
+        "{n} charts were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.",
         { n: unsure },
       ),
     );
   if (kept)
     said.push(
-      t(
-        "{n} chart(s) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+      tn(
+        kept,
+        "1 chart was not redrawn and is unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+        "{n} charts were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
         { n: kept },
       ),
     );
@@ -448,12 +649,16 @@ export function failedChartsSentences(all: (UpdateWreckage | undefined)[]): stri
     const shapes = atLeast.reduce((sum, w) => sum + (w?.oldNotRemoved ?? 0), 0);
     said.push(
       shapes === 1
-        ? t(
-            "{n} chart(s) were not redrawn: at least 1 shape of their old charts is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
+        ? tn(
+            atLeast.length,
+            "1 chart was not redrawn: at least 1 shape of its old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
+            "{n} charts were not redrawn: at least 1 shape of their old charts is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
             { n: atLeast.length },
           )
-        : t(
-            "{n} chart(s) were not redrawn: at least {shapes} shapes of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
+        : tn(
+            atLeast.length,
+            "1 chart was not redrawn: at least {shapes} shapes of its old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
+            "{n} charts were not redrawn: at least {shapes} shapes of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
             { n: atLeast.length, shapes },
           ),
     );
@@ -462,12 +667,16 @@ export function failedChartsSentences(all: (UpdateWreckage | undefined)[]): stri
     const shapes = part.reduce((sum, w) => sum + (w?.oldNotRemoved ?? 0), 0);
     said.push(
       shapes === 1
-        ? t(
-            "{n} chart(s) were not redrawn and PowerPoint removed only part of each old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
+        ? tn(
+            part.length,
+            "1 chart was not redrawn and PowerPoint removed only part of its old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
+            "{n} charts were not redrawn and PowerPoint removed only part of each old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
             { n: part.length },
           )
-        : t(
-            "{n} chart(s) were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+        : tn(
+            part.length,
+            "1 chart was not redrawn and PowerPoint removed only part of its old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+            "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
             { n: part.length, shapes },
           ),
     );
@@ -486,20 +695,29 @@ function timedOutChartsSentences(stalled: UpdateWreckage[]): string[] {
   const gone = stalled.filter((w) => !w.oldNoneRemoved && !w.oldNotRemoved && !w.oldUnconfirmed);
   const kept = stalled.filter((w) => w.oldNoneRemoved);
   const unsure = stalled.length - gone.length - kept.length;
-  if (gone.length) said.push(t("{n} chart(s) were removed and not redrawn.", { n: gone.length }));
+  if (gone.length)
+    said.push(
+      tn(gone.length, "1 chart was removed and not redrawn.", "{n} charts were removed and not redrawn.", {
+        n: gone.length,
+      }),
+    );
   const left = shapesLeftIn(gone);
   if (left) said.push(left);
   if (kept.length)
     said.push(
-      t(
-        "{n} chart(s) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+      tn(
+        kept.length,
+        "1 chart was not redrawn and is unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+        "{n} charts were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
         { n: kept.length },
       ),
     );
   if (unsure)
     said.push(
-      t(
-        "{n} chart(s) were not redrawn, and some or all of each old chart may still be on the slide — check the slides.",
+      tn(
+        unsure,
+        "1 chart was not redrawn, and some or all of its old chart may still be on the slide — check the slides.",
+        "{n} charts were not redrawn, and some or all of each old chart may still be on the slide — check the slides.",
         { n: unsure },
       ),
     );

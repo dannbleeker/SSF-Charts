@@ -39,7 +39,10 @@ type EditTargetLike = { slideId: string; shapeId: string; left: number; top: num
 const hold = vi.hoisted(() => ({
   /** When set, replaces the renderer's answer to `updateChartsInSlides` (given the real one). */
   batchAnswer: undefined as
-    undefined | ((items: { target: unknown }[], real: (items: unknown[]) => Promise<unknown>) => unknown),
+    | undefined
+    | ((items: { target: unknown }[], real: (items: unknown[]) => Promise<unknown>, offset: number) => unknown),
+  /** How many charts the pane has asked about so far in this action (Same scale now asks one chart per call). */
+  seen: 0,
   /** Every `insertSceneIntoSlide` call the pane made after a test's own set-up. */
   inserts: [] as { tagData?: string; slideId?: string }[],
 }));
@@ -54,7 +57,9 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
     ) => {
       const realBatch = (its: unknown[]) =>
         (real.updateChartsInSlides as (...a: unknown[]) => Promise<unknown>)(its, onFailed);
-      if (hold.batchAnswer) return hold.batchAnswer(items, realBatch);
+      const offset = hold.seen;
+      hold.seen += items.length;
+      if (hold.batchAnswer) return hold.batchAnswer(items, realBatch, offset);
       return realBatch(items);
     },
     insertSceneIntoSlide: async (
@@ -184,6 +189,7 @@ async function loadSelected(title: string): Promise<void> {
 
 beforeEach(() => {
   hold.batchAnswer = undefined;
+  hold.seen = 0;
   hold.inserts.length = 0;
   resetStop();
   try {
@@ -207,10 +213,10 @@ afterEach(() => {
  */
 const hostDeclines =
   (...which: number[]) =>
-  (items: { target: unknown }[], real: (items: unknown[]) => Promise<unknown>) =>
+  (items: { target: unknown }[], real: (items: unknown[]) => Promise<unknown>, offset = 0) =>
     real(
       items.map((it, i) =>
-        which.includes(i) ? { ...it, target: { ...(it.target as object), shapeId: "no-such-shape" } } : it,
+        which.includes(offset + i) ? { ...it, target: { ...(it.target as object), shapeId: "no-such-shape" } } : it,
       ),
     );
 
@@ -277,25 +283,38 @@ describe("updateChartsInSlides answers for every chart it was asked about, in th
   });
 
   it("gives a chart a Stop took the redraw of no target, while the list still carries the one it kept", async () => {
-    const { items } = loose(3);
-    const batches = Math.ceil(buildChart(stacked(0)).nodes.length / 10);
-    // 2 resolve syncs, 1 read of the slide's z-order before its first delete (`z-order.ts`), then
-    // per chart 1 delete + `batches` renders: this is the first render batch of chart 2, so
-    // chart 2 is deleted and never drawn.
-    failSyncsOn.add(2 + 1 + (1 + batches) + 1 + 1);
-    // The Stop the person presses when they see the stall — before chart 3.
-    const next = await updateChartsInSlides(items, () => requestStop());
-    // Chart 1 redrew; chart 2's old shapes are gone and its target is spent, not
-    // "not reached"; chart 3 was never touched.
-    expect(next.perItem[0]?.shapeId).not.toBe(items[0].target.shapeId);
-    expect(next.perItem[0]?.lost).toBeUndefined();
-    expect(next.perItem[1]?.lost, "a chart whose delete committed and whose redraw failed is spent").toBe(
-      "unknown-shape",
-    );
-    expect(next.perItem[2], "a chart the Stop never reached was reported as touched").toBeNull();
-    // The list is unchanged in meaning: the untouched chart still comes back with its old target.
-    expect(next).toHaveLength(3);
-    expect(next[2].shapeId).toBe(items[2].target.shapeId);
+    // CHANGED (draw first, delete after): the sync that failed used to be a fixed count (a delete, then the draw) that cut chart 2 after
+    // its old shapes were gone. Charts are now drawn BESIDE the old ones, so a failure in chart 2's draw leaves chart 2 as it was: its
+    // target is neither "spent" (`lost`) nor reached, and the sync number is no longer pinned: every sync from the first draw on is tried
+    // and each one that stops chart 2's draw must give the same answer.
+    let cut = 0;
+    for (let k = 3; k <= 40; k++) {
+      failSyncsOn.clear();
+      const { slide, items } = loose(3);
+      failSyncsOn.add(k);
+      let failedAt = -1;
+      // The Stop the person presses when they see the stall: before chart 3.
+      // (A sync that cuts the resolve before any chart is drawn throws; it is not the case under test.)
+      const next = await updateChartsInSlides(items, (item) => {
+        failedAt = items.findIndex((it) => it.target.shapeId === (item as { target: EditTarget }).target.shapeId);
+        requestStop();
+      }).catch(() => undefined);
+      resetStop();
+      if (!next) continue;
+      if (failedAt !== 1) continue;
+      cut++;
+      expect(
+        next.perItem[1],
+        `sync ${k}: a chart whose redraw failed before its old shape was touched was reported as reached`,
+      ).toBeNull();
+      expect(next[1].shapeId, `sync ${k}: the list lost the kept chart's target`).toBe(items[1].target.shapeId);
+      expect(next.perItem[2], `sync ${k}: a chart the Stop never reached was reported as touched`).toBeNull();
+      expect(next).toHaveLength(3);
+      expect(next[2].shapeId).toBe(items[2].target.shapeId);
+      const old = slide.created.find((s) => s.id === items[1].target.shapeId)!;
+      expect(old.deleted, `sync ${k}: chart 2's old shape was deleted by a draw that failed`).toBe(false);
+    }
+    expect(cut, "set-up: no sync cut chart 2's draw").toBeGreaterThan(0);
   });
 
   it("counts a chart that was written in place as reached even though its target did not change", async () => {
@@ -483,13 +502,18 @@ describe("the pane follows its own chart through a Same Scale that reached only 
 
   it("counts the charts it reached the way the per-chart answer does", async () => {
     await twoOnASlide();
-    let answered: UpdatedTargets | undefined;
-    hold.batchAnswer = async (items, real) => {
-      answered = (await hostDeclines(0, 1)(items, real)) as UpdatedTargets;
-      return answered;
+    // CHANGED: Same scale asks one chart per call, so the answers are gathered over the calls.
+    const answers: UpdatedTargets[] = [];
+    hold.batchAnswer = async (items, real, offset) => {
+      const a = (await hostDeclines(0, 1)(items, real, offset)) as UpdatedTargets;
+      answers.push(a);
+      return a;
     };
     await sameScale();
-    expect(answered?.perItem.filter(Boolean), "the answer reached a different number of charts").toHaveLength(1);
+    expect(
+      answers.flatMap((a) => a.perItem.filter(Boolean)),
+      "the answer reached a different number of charts",
+    ).toHaveLength(1);
     expect(noteText()).toMatch(/Same scale reached 1 of 3 charts — PowerPoint would not answer for the other 2\./);
     expect($("host-note").className).toContain("status-err");
   });

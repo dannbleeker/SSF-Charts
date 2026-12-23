@@ -63,7 +63,7 @@ import {
   deleteSlideById,
   clearShapeSelection,
   MAX_ADD_RETRY_ROUNDS,
-  wreckageOf,
+  untouchedOf,
   requestStop,
   resetStop,
   slideShots,
@@ -92,7 +92,7 @@ import { describeOffenders, sourceDeclaring, sourceFiles, sweep } from "./helper
 import { syncsSoFar, resetSyncCount, slideCount } from "../src/render/powerpoint";
 import { onTrace, setTracing, traceAbout, traceLog } from "../src/core/trace";
 import { planReconcile } from "../src/core/reconcile";
-import { planSceneUpdate, worthUpdating } from "../src/core/scene-diff";
+import { planSceneUpdate } from "../src/core/scene-diff";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import { estimateOfficeShapes } from "../src/core/scene";
 import { sampleConfig, CHART_KINDS } from "../src/core/samples";
@@ -110,6 +110,7 @@ import {
   addedWithMaster,
   blankReadbackAt,
   failSyncsOn,
+  failSyncsCarrying,
   faults,
   hostShape,
   hostSlideSize,
@@ -2029,15 +2030,16 @@ describe("updateChartInSlide", () => {
       _setReReadRetryDelayForTest(1);
       setTracing(true);
       try {
-        // Four counts happen for one slide: the before-reading, the one the
-        // redraw queues in the sync of its delete (it proves the verifying
-        // listing whole: it is not one of the instrument's readings), then the
-        // after-reading twice. Lagging the first THREE leaves the instrument's
-        // two after-reads disagreeing, which is the round-084 shape — the
-        // earlier one answering as though the group were still loose shapes.
-        // (It was two before the redraw counted in its delete's sync; the
-        // reading under test is unchanged.)
-        faults.shapeCountLag = 3;
+        // Six counts happen for one slide: the before-reading, the ones the
+        // redraw takes while it draws the new chart first and proves it whole
+        // (three of them: they prove its own listing whole and are not the
+        // instrument's readings), the one queued in the sync of its delete, then
+        // the after-reading twice. Lagging the first FIVE leaves the
+        // instrument's two after-reads disagreeing, which is the round-084 shape
+        // — the earlier one answering as though the group were still loose
+        // shapes. (It was three before the redraw drew first; the reading under
+        // test is unchanged.)
+        faults.shapeCountLag = 5;
         faults.shapeCountLagBy = 23;
         await updateChartsInSlides([{ scene, target: found[0].target, opts: { tagData: "cfg" } }]);
         // KEPT AND FLAGGED, not dropped. This test used to assert the reading
@@ -2741,17 +2743,17 @@ describe("Office round-trips do not scale with the chart count", () => {
       };
     });
 
-  it("re-renders N charts in ONE context, whatever N is", async () => {
-    // The defect this guards: doSameScale awaited the single-chart update in a
-    // loop, so each chart opened its own PowerPoint.run — 20 contexts across a
-    // 20-chart deck. That is the property worth pinning. The SYNC count is no
-    // longer flat and must not be: shapes commit in batches, because a live
-    // canvas will not take a whole chart at once (SHAPES_PER_SYNC).
+  it("re-renders N charts in a FIXED number of contexts per chart, whatever the chart holds", async () => {
+    // A redraw draws the new chart first, proves it whole, and only then deletes the old one, each in a context of its own (a context
+    // that deleted and then listed is a cold listing on the web host), so the contexts are one to resolve the charts plus two per chart
+    // (draw, delete): 1 + 2N. The defect the old test guarded is unchanged: doSameScale awaited the single-chart update in a loop and
+    // every chart opened its own PowerPoint.run for EACH of its steps. What is pinned here is that the count follows the charts and
+    // nothing else: not the shapes (the SYNC count follows those: shapes commit in batches, SHAPES_PER_SYNC), not the batch.
     for (const n of [1, 2, 10, 20]) {
       const slide = makeSlide("s1");
       installHost([slide]);
       await updateChartsInSlides(targetsOn(slide, n));
-      expect(trips.contexts, `${n} charts`).toBe(1);
+      expect(trips.contexts, `${n} charts`).toBe(1 + 2 * n);
     }
   });
 
@@ -2791,10 +2793,11 @@ describe("Office round-trips do not scale with the chart count", () => {
     }
   });
 
-  it("keeps the single-chart paths to ONE context each", async () => {
+  it("keeps the single-chart paths to a fixed number of contexts each", async () => {
     // updateChartInSlide is now updateChartsInSlides([one]); the Insert button
-    // opens its own. Neither may open more than one, however many shapes the
-    // chart has.
+    // opens its own. An Insert opens ONE however many shapes the chart has; an
+    // Update opens three, whatever it draws: resolve, draw the new chart, delete
+    // the old one (see "re-renders N charts" above).
     const slide = makeSlide("s1");
     installHost([slide]);
     await insertSceneIntoSlide(buildChart(config), { tagData: "{}" });
@@ -2805,7 +2808,7 @@ describe("Office round-trips do not scale with the chart count", () => {
     const s = hostShape(slide2.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
     s.tags.add(CHART_TAG, "{}");
     await updateChartInSlide(buildChart(config), { slideId: "s2", shapeId: s.id, left: 0, top: 0 }, { tagData: "{}" });
-    expect(trips.contexts).toBe(1);
+    expect(trips.contexts).toBe(3);
   });
 
   it("does nothing, and opens no context, for an empty batch", async () => {
@@ -2827,21 +2830,10 @@ describe("Office round-trips do not scale with the chart count", () => {
     // from addGroup instead never overwrites them and proves nothing.
     const slide = makeSlide("s1");
     installHost([slide]);
-    // The group sync is no longer a fixed number: the shapes commit in batches
-    // first, so its index depends on the chart's size. Find it rather than
-    // hardcode it — a wrong number here silently tests nothing.
-    const batches = Math.ceil(buildChart(cfgFor(0)).nodes.length / 10);
-    // 1 resolve slides, 1 resolve old shapes, then PER CHART one delete sync
-    // plus its render batches, then GROUP. The delete is per chart because a
-    // shared one commits every chart's removal before any redraw runs — see
-    // updateChartsInSlides.
-    // ...plus the PRE-GROUPING RE-READ, which is new since 2026-08-16: every
-    // groupable chart asks for one now, not just those that span batches
-    // (`needsPreGroupRefresh`), and all of them refresh in a single shared sync.
-    // Missing it here does not fail loudly — it fails the WRONG sync and the
-    // test quietly stops exercising the refused group, which is the trap the
-    // comment above is about.
-    faults.failSyncOn = 2 + 3 /* charts */ * (1 + batches) + 1 /* the re-read */ + 1; /* the group */
+    // The sync that carries the grouping is named by what it carries, not by its number: a redraw draws every new chart first and
+    // groups them in one shared sync, and how many syncs come before that is a property of the code under test. A wrong number here
+    // fails the WRONG sync and the test quietly stops exercising the refused group, which is the trap the comment above is about.
+    failSyncsCarrying([{ kind: "group", nth: 0 }]);
     try {
       const items = targetsOn(slide, 3);
       // One refreshed target per chart — the caller needs them to stay live.
@@ -2851,7 +2843,7 @@ describe("Office round-trips do not scale with the chart count", () => {
       expect(tagged.map((s) => s.tagStore.get(CHART_TAG))).toEqual(['{"i":0}', '{"i":1}', '{"i":2}']);
       expect(tagged.every((s) => s.type !== "group")).toBe(true);
     } finally {
-      faults.failSyncOn = 0;
+      faults.failSyncsCarrying = [];
     }
   });
 
@@ -2860,33 +2852,39 @@ describe("Office round-trips do not scale with the chart count", () => {
     // and only then were the charts redrawn one at a time. Those deletes are
     // committed, so a single stalled redraw rejected the whole PowerPoint.run
     // and left every chart AFTER it blank — old shapes gone, new ones never
-    // queued. Same Scale runs across the whole deck and necessarily includes
-    // the chart on the visible slide, which is the one condition documented
-    // here as reliably stalling a redraw. So one slow chart emptied the deck.
+    // queued. A redraw now draws every new chart BESIDE its old one and deletes the old one only once the new one is whole, so a
+    // stalled chart costs nothing but itself: it keeps its old chart, and the others still redraw.
     const slide = makeSlide("s1");
-    installHost([slide]);
+    const ctx = installHost([slide]);
     const batches = Math.ceil(buildChart(cfgFor(0)).nodes.length / 10);
-    // 2 resolve syncs, one more for the in-place check a chart that carries its config tag gets (a bare rectangle
-    // skipped it), then per chart 1 delete + `batches` renders. Fail the
-    // FIRST render batch of chart 2 (0-based index 1).
-    faults.failSyncOn = 2 + 1 + (1 + batches) + 1 + 1;
+    // Each chart draws `batches` render syncs, one chart after the other. Fail the FIRST render batch of chart 2 (the `batches`-th
+    // sync that carries shapes, counting from 0), named by what it carries and not by its number.
+    // Armed AFTER the charts exist and are committed: setting them up is itself a sync that carries shapes, and the first sync of the
+    // update would otherwise be the one that commits them.
+    const items = targetsOn(slide, 3);
+    await ctx.sync();
+    failSyncsCarrying([{ kind: "add", nth: batches }]);
     const failed: string[] = [];
     try {
-      const items = targetsOn(slide, 3);
       const next = await updateChartsInSlides(items, (it) => failed.push(it.opts!.tagData!));
       // Chart 2 is reported, once, by name.
       expect(failed).toEqual(['{"i":1}']);
-      // Charts 1 and 3 are re-editable — they redrew and carry their OWN tags.
+      // Charts 1 and 3 are re-editable — they redrew and carry their OWN tags — and chart 2 is the chart it was: its old anchor, with its
+      // own tag, is still on the slide (one anchor for each chart, none twice).
       const tagged = slide.created.filter((s) => !s.deleted && s.tagStore.has(CHART_TAG));
-      expect(tagged.map((s) => s.tagStore.get(CHART_TAG))).toEqual(['{"i":0}', '{"i":2}']);
+      expect(tagged.map((s) => s.tagStore.get(CHART_TAG)).sort()).toEqual(['{"i":0}', '{"i":1}', '{"i":2}']);
+      expect(tagged.some((s) => s.id === items[1].target.shapeId)).toBe(true);
+      expect(tagged.some((s) => s.id === items[0].target.shapeId || s.id === items[2].target.shapeId)).toBe(false);
       // And the caller's targets are not shifted onto each other: chart 3 must
       // NOT be handed chart 1's new shape id. Indexing `tagged` by position
       // would do exactly that once a chart drops out of the batch.
       expect(next).toHaveLength(3);
       expect(new Set(next.map((t) => t.shapeId)).size).toBe(3);
       expect(next[1].shapeId).toBe(items[1].target.shapeId); // unchanged: it failed
+      // Chart 2 was never touched: its old shape is on the slide, and nothing of the failed draw stays.
+      expect(slide.created.find((s) => s.id === items[1].target.shapeId)!.deleted).toBeFalsy();
     } finally {
-      faults.failSyncOn = 0;
+      faults.failSyncsCarrying = [];
     }
   });
 
@@ -2903,44 +2901,52 @@ describe("Office round-trips do not scale with the chart count", () => {
     // annotated at all — and a deck-wide update is exactly the caller that
     // gets more than one. Hence two stalls here: one would pass either way.
     const slide = makeSlide("s1");
-    installHost([slide]);
+    const ctx = installHost([slide]);
     const batches = Math.ceil(buildChart(cfgFor(0)).nodes.length / 10);
-    // Sync map: 2 resolves, 1 read of the slide's z-order before the first delete (`z-order.ts`),
-    // then per chart 1 delete + up to `batches` renders.
-    // Chart 1's first render is sync 6+batches. It stalls, and the read of the slide that finds what
-    // its failed draw left (`draw-debris.ts`: the ids were never read back) is sync 7+batches. Chart 2
-    // then deletes on 8+batches and its first render is 9+batches.
-    failSyncsOn.add(6 + batches);
-    failSyncsOn.add(9 + batches);
-    const seen: { tag: string; wreckage: ReturnType<typeof wreckageOf> }[] = [];
+    // Chart 1 draws `batches` render syncs; the first render of chart 2 is the `batches`-th sync that carries shapes (counting from
+    // 0) and the first of chart 3 the next one, named by what they carry and not by their number.
+    // Armed AFTER the charts exist and are committed: setting them up is itself a sync that carries shapes, and the first sync of the
+    // update would otherwise be the one that commits them.
+    const items = targetsOn(slide, 3);
+    await ctx.sync();
+    failSyncsCarrying([
+      { kind: "add", nth: batches },
+      { kind: "add", nth: batches + 1 },
+    ]);
+    const seen: { tag: string; untouched: ReturnType<typeof untouchedOf> }[] = [];
     try {
-      const items = targetsOn(slide, 3);
-      await updateChartsInSlides(items, (it, err) => seen.push({ tag: it.opts!.tagData!, wreckage: wreckageOf(err) }));
-      // Charts 2 and 3 stalled; chart 1 is untouched and still redrew.
+      await updateChartsInSlides(items, (it, err) =>
+        seen.push({ tag: it.opts!.tagData!, untouched: untouchedOf(err) }),
+      );
+      // Charts 2 and 3 stalled; chart 1 still redrew.
       expect(seen.map((s) => s.tag)).toEqual(['{"i":1}', '{"i":2}']);
-      // BOTH carry their wreckage. Pre-fix the second was undefined, so Same
-      // Scale swept the first chart's debris and left the rest on the deck.
+      // BOTH carry their mark. Pre-fix the second was undefined, so Same Scale
+      // swept the first chart's debris and left the rest on the deck. A failed
+      // redraw now leaves its old chart ALONE, so what each carries is the mark
+      // that says so, with the slide it is on.
       for (const s of seen) {
-        expect(s.wreckage, `wreckage for ${s.tag}`).toBeDefined();
-        expect(s.wreckage!.slideId).toBe("s1");
-        expect(Array.isArray(s.wreckage!.strayIds)).toBe(true);
+        expect(s.untouched, `mark for ${s.tag}`).toBeDefined();
+        expect(s.untouched!.slideId).toBe("s1");
       }
+      // And the old charts of 2 and 3 are on the slide, whole.
+      for (const k of [1, 2])
+        expect(slide.created.find((x) => x.id === items[k].target.shapeId)!.deleted, `old chart ${k}`).toBeFalsy();
     } finally {
-      failSyncsOn.clear();
+      faults.failSyncsCarrying = [];
     }
   });
 
   it("still throws when the ONE chart it was given fails", async () => {
     // updateChartResilient catches this throw to reach its slide-swap and
     // picture fallbacks. Swallowing a total failure would strand it on layer 1
-    // with a chart whose old shapes are already deleted.
+    // having told the caller the chart was redrawn.
     const slide = makeSlide("s1");
     installHost([slide]);
-    faults.failSyncOn = 4; // 2 resolves, 1 delete, then the first render batch
+    failSyncsCarrying([{ kind: "add", nth: 0 }]); // the first render batch
     try {
       await expect(updateChartsInSlides(targetsOn(slide, 1))).rejects.toThrow();
     } finally {
-      faults.failSyncOn = 0;
+      faults.failSyncsCarrying = [];
     }
   });
 
@@ -3910,11 +3916,10 @@ describe("EVERY insert path batches its shapes", () => {
     // "Working… 845s" having added nothing — and reported no progress, because
     // progress only fires when a chunk COMPLETES and the first never did.
     //
-    // Live-canvas paths stay at ≤10 (repaints choke past that). Off-screen
-    // append paths use a larger batch — the host tolerates far more when it
-    // isn't repainting — but still bounded; they must NOT hand over the whole
-    // scene, so a value at or under SHAPES_PER_SYNC_OFFSCREEN (40) is the
-    // invariant, not the old flat 10.
+    // EVERY path is at ≤10 (a bigger batch stops the host answering). Until 2026-12-23 the
+    // off-screen append paths (agenda, demo deck) were allowed 40 on the belief that a slide
+    // nobody sees is not painted; the real host never answered 40 on a slide that held a
+    // chart, so there is one number and the invariant is the flat 10 again.
     const scene = () => buildChart(config);
     expect(scene().nodes.length).toBeGreaterThan(10); // must span batches
 
@@ -3935,7 +3940,7 @@ describe("EVERY insert path batches its shapes", () => {
     ).toBeLessThanOrEqual(11); // +1: the pre-existing shape this test planted
 
     const s3 = makeSlide("s3");
-    expect(await maxPerSync(() => insertAgendaSlides([scene(), scene()]), [s3]), "agenda").toBeLessThanOrEqual(40);
+    expect(await maxPerSync(() => insertAgendaSlides([scene(), scene()]), [s3]), "agenda").toBeLessThanOrEqual(10);
 
     const s4 = makeSlide("s4");
     expect(
@@ -3951,15 +3956,15 @@ describe("EVERY insert path batches its shapes", () => {
         [s4],
       ),
       "demo deck",
-    ).toBeLessThanOrEqual(40);
+    ).toBeLessThanOrEqual(10);
   });
 
-  it("off-screen demo/agenda batches larger than the live canvas — cuts syncs per chart", async () => {
-    // The live canvas caps at 10 shapes per batch (repaint mid-render kills the
-    // host past that). Off-screen slides don't repaint, so demo/agenda push a
-    // larger batch — 40 — cutting ~4x round-trips per chart. This asserts the
-    // demo path ACTUALLY sends more than the live-canvas ceiling for a scene
-    // that could fit in one 40-batch.
+  it("off-screen demo/agenda batches are no larger than the live canvas's", async () => {
+    // This asserted the OPPOSITE until 2026-12-23: that the demo path sent MORE than ten a sync
+    // (40), cutting round-trips. A round-trip is ~5 ms against ~5 s for a batch of ten, so the
+    // cut saved nothing, and on the real host 40 shapes to one sync never answered. There is one
+    // batch size now (`SHAPES_PER_SYNC`); a scene that could fit in one 40-batch is drawn in
+    // three batches of at most ten, on every path.
     const scene = () => ({
       width: 100,
       height: 100,
@@ -3976,10 +3981,11 @@ describe("EVERY insert path batches its shapes", () => {
     // Live canvas: caps at 10.
     const live = await maxPerSync(() => insertSceneIntoSlide(scene(), { tagData: "{}" }), [makeSlide("s-live")]);
     expect(live, "live canvas ≤10").toBeLessThanOrEqual(10);
-    // Off-screen demo: uses ≥15 in some batch — proves the flat 10 cap is gone.
+    // Off-screen demo: the same cap, and it does draw the whole scene (25 shapes).
     installHost([makeSlide("s-off")]);
     const off = await maxPerSync(() => insertDemoDeck([{ scene: scene() }]), [makeSlide("s-off")]);
-    expect(off, "off-screen batches larger than live").toBeGreaterThan(10);
+    expect(off, "off-screen batches no larger than live").toBeLessThanOrEqual(10);
+    expect(off, "the demo drew nothing, so the cap proves nothing").toBeGreaterThan(5);
   });
 });
 
@@ -7414,9 +7420,41 @@ describe("an in-place update writes in chunks", () => {
     return trips.syncs - before;
   };
 
+  it("takes the fast path for a near-total rewrite", async () => {
+    // THE SHARE LIMIT IS GONE. A rewrite of more than 80% of the nodes used to
+    // be declined ("too much of the chart changed") and redrawn. Live on
+    // 2026-12-23, 34 of 40 shapes written in place took 37-40 s and finished 4
+    // of 4; the redraw took 87-133 s and failed or swapped the slide 2 of 4.
+    const next: ChartConfig = {
+      ...base,
+      data: {
+        categories: CATS.map((c) => c + "x"),
+        series: [{ name: "S2", values: [15, 25, 35, 45, 55, 65, 75, 85] }],
+      },
+      title: "Rewritten",
+      scale: { max: 105 },
+    };
+    const b = buildChart(base);
+    const plan = planSceneUpdate(b, buildChart(next));
+    expect(plan, "the edit is no longer node-compatible").not.toBeNull();
+    expect(plan!.changed.length / b.nodes.length, "the premise: nearly every node changes").toBeGreaterThan(0.8);
+
+    const slide = makeSlide("s1");
+    installHost([slide], [], slide, () => true);
+    await insertSceneIntoSlide(buildChart(base), { tagData: JSON.stringify(base), left: 60, top: 90 });
+    const target = (await listChartsInDeck()).charts[0].target;
+    const drawn = slide.created.length;
+    await updateChartInSlide(buildChart(next), target, { tagData: JSON.stringify(next) });
+    expect(slide.created.length, "the chart was redrawn: new shapes were created").toBe(drawn);
+    expect(
+      slide.created.some((s) => s.deleted),
+      "the chart was redrawn: shapes were deleted",
+    ).toBe(false);
+  });
+
   it("splits a write too big for one batch, and does not split a small one", async () => {
     // WHAT THE HOST REFUSES IS SIZE, NOT SHARE. Round 150 raised
-    // UPDATE_SHARE_LIMIT to 0.8 so eight charts would write eighteen shapes
+    // the share limit to 0.8 so eight charts would write eighteen shapes
     // apiece, and PowerPoint crashed on all seven attempts at 255-284s. At 0.6
     // the same scenario writes nine apiece, completes 13/13, and runs 31s
     // faster. The limit is a proxy for a cost the host measures in shapes per
@@ -7430,8 +7468,10 @@ describe("an in-place update writes in chunks", () => {
     const big = planSceneUpdate(b, buildChart(withValues([11, 21, 31, 41, 50, 60, 70, 80])));
     expect(small?.changed.length, "the small edit is no longer one node").toBe(1);
     expect(big?.changed.length, "the big edit no longer spans more than one chunk").toBe(8);
-    // Both must still be TAKEN, or the comparison is between two redraws.
-    expect(worthUpdating(small!, b.nodes.length) && worthUpdating(big!, b.nodes.length)).toBe(true);
+    // Both must still be planned, or the comparison is between two redraws.
+    // (CHANGED: this asked `worthUpdating`, which is gone with the share limit;
+    // a plan is now the whole of the decision.)
+    expect(small && big, "one of the two edits is no longer node-compatible").toBeTruthy();
 
     const oneChunk = await syncsToUpdate({ ...base, title: "Renamed" });
     const twoChunks = await syncsToUpdate(withValues([11, 21, 31, 41, 50, 60, 70, 80]));

@@ -5,6 +5,9 @@ import { trace } from "../core/trace";
 // otherwise indistinguishable from a fixed one.
 declare const __BUILD_STAMP__: string;
 
+/** What the header says when the site has moved on. Plain words, no build ids: the ids are in the tooltip and the trace. */
+export const STALE_TEXT = "A newer version is available: reload";
+
 /**
  * Say so when this pane is older than the site it came from.
  *
@@ -41,9 +44,9 @@ async function warnIfStale(stampEl: HTMLElement | null): Promise<void> {
     if (!res.ok) return;
     const live = (await res.json())?.build;
     if (typeof live !== "string" || !live || live === running) return;
-    stampEl.textContent = `${running} — SITE HAS ${live}`;
+    stampEl.textContent = `${running} — ${STALE_TEXT}`;
     stampEl.classList.add("stale");
-    stampEl.title = "This pane is older than the deployed site. Hard-reload the whole PowerPoint tab (Ctrl+F5).";
+    stampEl.title = `This pane is older than the deployed site (${live}). Hard-reload the whole PowerPoint tab (Ctrl+F5).`;
     trace("pane", "the pane is older than the site", { running, live });
   } catch {
     /* offline, blocked, or no such file — say nothing rather than something wrong */

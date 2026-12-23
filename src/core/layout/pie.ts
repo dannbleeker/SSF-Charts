@@ -1,5 +1,14 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { contrastInk, polar, textWidth, type LineNode, type SceneNode, type TextNode, type WedgeNode } from "../scene";
+import {
+  clipTextToFrame,
+  contrastInk,
+  polar,
+  textWidth,
+  type LineNode,
+  type SceneNode,
+  type TextNode,
+  type WedgeNode,
+} from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { MIN_LABEL_FS, footnoteH, titleHeight, titleNode } from "./frame";
@@ -18,7 +27,14 @@ import {
 import { MAX_SHIFT_BOXES, placeOutsideLabels, type LabelPlan } from "./pie-spread";
 import { planInside, type InsidePlace, type InsidePlan, type InsideSlice } from "./pie-inside";
 import { pairsOutOfOrder, slicesLabelledOverWedges } from "./pie-collide";
-import { leaderField, routeLeaders, trimLeadersAtLabels, trimLeadersAtWedges, type LeaderJob } from "./pie-leaders";
+import {
+  dropSpeckLeaders,
+  leaderField,
+  routeLeaders,
+  trimLeadersAtLabels,
+  trimLeadersAtWedges,
+  type LeaderJob,
+} from "./pie-leaders";
 import { maxOf, pushAll } from "../agg";
 
 /** One drawn slice: its value and the category it is (or "other", the collapsed breakout). */
@@ -285,12 +301,15 @@ function outsideLabelBudget(m: PieModel, f: PieFrame, ctx: SliceCtx): LabelPlan 
   return placeOutsideLabels(anchors, f.outerFs, 1.25, f.cy - radius, f.cy + radius, outside, fits, cap, ctx.shiftBoxes);
 }
 
+/** An inside label is drawn at least this big (or at the chart's own label size, if that is smaller), else it goes outside. */
+const READABLE_FS = 8;
+
 /**
  * Which labels go inside their wedge, at what size and where (`planInside`), and which hang outside: only a slice of a
  * plain pie that is at least 30 degrees wide is a candidate, and one whose label cannot be made to lie inside it goes
  * outside while the whole label fits there.
  */
-function planInsideLabels(
+function insidePlanner(
   m: PieModel,
   f: PieFrame,
   sliceText: SliceText,
@@ -298,9 +317,10 @@ function planInsideLabels(
   style: ChartStyle,
   on: boolean,
   width: number,
-): InsidePlan {
-  const none: InsidePlan = { fs: style.fontSize, at: m.slices.map(() => null) };
-  if (!on || m.doughnut || m.radius) return { ...none, fs: insideLabelFs(m, sliceText, f.r, style.fontSize, on) };
+  readableFs: number,
+): (readable: number, held: ReadonlySet<number>, spare?: boolean) => InsidePlan {
+  const start = insideLabelFs(m, sliceText, f.r, style.fontSize, on);
+  if (!on || m.doughnut || m.radius) return () => ({ fs: start, at: m.slices.map(() => null) });
   let a0 = startAngle(m);
   const slices = m.slices.map(({ v, c }): InsideSlice | null => {
     const span = (v / m.denom) * 360;
@@ -318,9 +338,11 @@ function planInsideLabels(
       nameLen: name.length,
       label: (keep) => (keep === null ? full : sliceText(v, c, `${name.slice(0, keep).trimEnd()}…`)),
       outsideHolds: f.outerLabelsFit && textWidth(full, f.outerFs) <= room - 4,
+      outsideReadable: f.outerLabelsFit && textWidth(full, Math.min(f.outerFs, readableFs)) <= room - 4,
     };
   });
-  return planInside(slices, f.r, insideLabelFs(m, sliceText, f.r, style.fontSize, on), MIN_LABEL_FS);
+  return (readable, held, spare) =>
+    planInside(slices, f.r, start, MIN_LABEL_FS, Math.max(readable, MIN_LABEL_FS), held, spare);
 }
 
 /**
@@ -645,6 +667,7 @@ function routeMovedLeaders(ctx: SliceCtx, nodes: SceneNode[]): void {
   }
   // No leader enters a wedge but its own (an exploded slice stands over its neighbour's leader).
   trimLeadersAtWedges(leadersNow(), wedges);
+  dropSpeckLeaders(nodes);
 }
 
 /**
@@ -869,6 +892,63 @@ function drawSlicesClearOfExploded(ctx: SliceCtx, doughnut: boolean): SceneNode[
   return scene.filter((n) => !gone.has(n.name ?? ""));
 }
 
+/** Whether two inside plans put the same labels in the same places at the same size. */
+const samePlan = (a: InsidePlan, b: InsidePlan) =>
+  a.fs === b.fs && a.at.every((x, i) => (x === null) === (b.at[i] === null) && (!x || x.text === b.at[i]!.text));
+
+/** How a label is drawn: its size, and whether its name is cut. */
+type Shown = { f: number; cut: boolean };
+
+/** The labels of a drawn pie, by the slice they name: their size, and whether the name is cut (a label not drawn is not in it). */
+const labelSizes = (nodes: SceneNode[], width: number) =>
+  new Map<string, Shown>(
+    clipTextToFrame(nodes, width)
+      .filter((n): n is TextNode => n.kind === "text" && /^label-/.test(n.name ?? ""))
+      .map((n) => [n.name!, { f: n.fontSize, cut: n.text.includes("…") }] as [string, Shown]),
+  );
+
+/**
+ * The pie drawn with its inside labels no smaller than `readable` (`planInside`), and never with a name fewer or a label
+ * smaller than the pie drew before that rule (`plan(MIN_LABEL_FS)` is that): a label that went outside and
+ * was not drawn there, or drawn smaller than it was, goes back inside, below `readable` as it always could, since
+ * there is no room for it outside. Where putting them back does not answer it, the pie is drawn as it was.
+ */
+function drawNoWorse(
+  m: PieModel,
+  plan: (readable: number, held: ReadonlySet<number>, spare?: boolean) => InsidePlan,
+  draw: (p: InsidePlan) => SceneNode[],
+  readable: number,
+  width: number,
+): SceneNode[] {
+  const was = plan(MIN_LABEL_FS, new Set());
+  let now = plan(readable, new Set());
+  if (samePlan(was, now)) return draw(was);
+  const wasScene = draw(was);
+  const before = labelSizes(wasScene, width);
+  const held = new Set<number>();
+  const nameOf = (i: number) => (m.slices[i].c === "other" ? "label-other" : `label-${m.slices[i].c}`);
+  let spare = false;
+  for (let pass = 0; pass < 3; pass++) {
+    const scene = draw(now);
+    const after = labelSizes(scene, width);
+    const lost = ([k, b]: [string, Shown]) => {
+      const a = after.get(k);
+      return !a || a.f < Math.min(b.f, readable) - 1e-9 || (a.cut && !b.cut);
+    };
+    const worse = new Set([...before].filter(lost).map(([k]) => k));
+    if (!worse.size) return scene;
+    const moved = was.at.map((_, i) => i).filter((i) => was.at[i] && !now.at[i]);
+    const own = moved.filter((i) => worse.has(nameOf(i)));
+    // A label that was outside before and got smaller, or one that is not a moved one: the crowd is the trouble.
+    // The second time round the labels held inside no longer take the others out with them (`spare`).
+    if (pass === 0) (own.length === worse.size ? own : moved).forEach((i) => held.add(i));
+    else spare = true;
+    now = plan(readable, held, spare);
+    if (samePlan(was, now)) break;
+  }
+  return wasScene;
+}
+
 /**
  * Pie / doughnut chart from the first series; one slice per category,
  * colored by category. Slices start at 12 o'clock, clockwise, largest-first
@@ -892,30 +972,34 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
   const model = pieModel(cfg, values, total, fmt, doughnut);
   const frame = pieFrame(cfg, style, decor, model);
   const { cx, cy, r } = frame;
-  const nodes: SceneNode[] = [];
   const titleN = titleNode(cfg, style);
-  if (titleN) nodes.push(titleN);
 
   const labelText = sliceLabeller(cfg, decor, fmt, model.denom);
   const nameOf = (c: number | "other") =>
     c === "other" ? (cfg.labels?.other ?? "Other") : data.categories[c as number];
   const sliceText: SliceText = (v, c, name) => labelText(v, name ?? nameOf(c));
-  const ctx: SliceCtx = {
-    cfg,
-    style,
-    decor,
-    model,
-    frame,
-    sliceText,
-    insidePlan: planInsideLabels(model, frame, sliceText, nameOf, style, !!decor.segmentLabels, cfg.width),
-    nodes,
-    ringLabels: [],
-    leaderJobs: [],
-    shiftBoxes: MAX_SHIFT_BOXES,
-    routeDrops: 0,
-    hungOut: new Set(),
-  };
-  const drawn = drawSlicesClearOfExploded(ctx, doughnut);
+  const readableFs = Math.min(READABLE_FS, style.fontSize);
+  const plan = insidePlanner(model, frame, sliceText, nameOf, style, !!decor.segmentLabels, cfg.width, readableFs);
+  const draw = (insidePlan: InsidePlan): SceneNode[] =>
+    drawSlicesClearOfExploded(
+      {
+        cfg,
+        style,
+        decor,
+        model,
+        frame,
+        sliceText,
+        insidePlan,
+        nodes: titleN ? [titleN] : [],
+        ringLabels: [],
+        leaderJobs: [],
+        shiftBoxes: MAX_SHIFT_BOXES,
+        routeDrops: 0,
+        hungOut: new Set(),
+      },
+      doughnut,
+    );
+  const drawn = drawNoWorse(model, plan, draw, readableFs, cfg.width);
   return {
     nodes: drawn,
     anchors: {

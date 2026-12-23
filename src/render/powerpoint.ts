@@ -96,10 +96,12 @@ export {
   shapesDrawnOn,
   hostFrictionCounts,
   wreckageOf,
+  untouchedOf,
+  mayNotMatchOf,
   takeUnnamedUntaggedInsert,
   takeUnnamedInsertLeft,
 } from "./run-state";
-export type { UpdateWreckage, UnnamedInsertVerdict } from "./run-state";
+export type { UpdateWreckage, UnnamedInsertVerdict, MayNotMatchInfo } from "./run-state";
 export {
   _setBatchTimeoutForTest,
   _setSelectionTimeoutForTest,
@@ -141,6 +143,7 @@ export { requestStop, resetStop, isStopRequested, isStopped, asStopped, untilSto
 export {
   deckIdForSelectedSlide,
   loadChartFromSelection,
+  loadChartFromTarget,
   readInsertSelection,
   getSelectionBounds,
   listChartsInSelection,
@@ -149,12 +152,18 @@ export {
 } from "./selection-read";
 export type { InsertSelection } from "./selection-read";
 export { scanIsComplete, scanGap, listChartsInDeck } from "./deck-scan";
+export { frameOriginAt } from "./frame-origin";
+export { takeBackAddedSlide, takeChartWentToTheSelectedSlide, slideAppearsInDeck } from "./own-slide";
+export type { OwnSlideFate } from "./own-slide";
+export { chartsOnSlide, sameConfigText, shapesOfGroupedChart } from "./chart-on-slide";
+export type { ChartsOnSlide } from "./chart-on-slide";
 export type { DeckScan, SlideInventory } from "./deck-scan";
 export { DEMO_SHAPE_BUDGET, wantsAutoPicture, insertDemoDeck } from "./demo-deck";
 export type { DemoResult, DemoReport, DemoItem, DemoRunOptions } from "./demo-deck";
 export { mintBindingId } from "./tag-binding";
 export { moveShapeBy, resizeShapeBy, readChartShapes } from "./chart-shapes";
 export { anchorIsPicture } from "./parts-list-kept";
+export { removeOldChartIfBack } from "./old-chart-back";
 export type { ChartReading } from "./chart-shapes";
 export { nameMatchIsACandidate } from "./settle";
 export {
@@ -213,7 +222,7 @@ export {
 export type { SelectionWait, LadderRung } from "./selection";
 export { _lateSlideExportForTest, _resetSlideSizeCache, slideSize } from "./slide-size";
 export type { SlideSizeSource, SlideSize } from "./slide-size";
-export { OFFSCREEN_BATCH, SHAPES_PER_SYNC, needsPreGroupRefresh } from "./render-shapes";
+export { SHAPES_PER_SYNC, needsPreGroupRefresh } from "./render-shapes";
 export { shapeGeometryByName, slideShapeList, slideShapeNames, slideHoldsOnlyChart } from "./slide-shapes";
 export { chooseGroupMembers, positionalGuessNamesOurs } from "./group-members";
 export type { GroupMembers } from "./group-members";

@@ -23,7 +23,11 @@ import { MIN_LABEL_FS } from "../src/core/layout/frame";
  *  - no outside label's ink lies on ANY wedge as drawn, its own included, in every pie and doughnut: an exploded
  *    slice stands out past the radius its neighbours' labels hung from, and in a variable-radius pie a small slice's name used to hang from its own, smaller,
  *    edge and print over the larger slice beside it (63 of 200 pies of 3 to 7 slices),
- *  - and an uncrowded pie has none of it: every leader radial.
+ *  - and an uncrowded pie has none of it: every leader radial,
+ *  - and a label is inside its wedge at 8pt or more (or at the chart's own size, if that is smaller): where it would be
+ *    drawn smaller it hangs outside with a leader, and only a label whose whole text has no room beside the ring stays
+ *    inside under 8pt (`insideSizeViolations`), down to the floor; asked of a pie of up to 6 slices on a frame of 480pt or more,
+ *    where the room to stack the labels is not in doubt.
  */
 const NAMES = ["Nord", "Syd", "Øst", "Vest", "Udland", "Ukendt", "Andet", "Mere", "Sidste", "Ti"];
 const LONG = [
@@ -170,6 +174,31 @@ function wedgeViolations(nodes: SceneNode[], labels: TextNode[], leaders: LineNo
   return out;
 }
 
+/** The chart's own label size, which an inside label never needs to be larger than. */
+const CHART_FS = 10;
+/** The size an inside label is drawn at least, or the chart's own where smaller (the owner's rule of 2026-12-23). */
+const READABLE_INSIDE = 8;
+
+/**
+ * An inside label under 8pt is allowed only where the whole of its text has no room outside the ring at its slice's height:
+ * the room beside the ring, as the layout reckons it, is what a label that went outside would have had.
+ */
+function insideSizeViolations(cfg: ChartConfig, nodes: SceneNode[], labels: TextNode[]): string[] {
+  const out: string[] = [];
+  const wedges = nodes.filter((n): n is WedgeNode => n.kind === "wedge");
+  for (const l of labels) {
+    if (l.align !== "center" || l.fontSize >= Math.min(READABLE_INSIDE, CHART_FS) - 1e-9 || l.text.includes("…"))
+      continue;
+    const w = wedges.find((x) => x.name === l.name!.replace("label-", "slice-"))!;
+    const mid = ((w.startAngle + w.endAngle) / 2) * (Math.PI / 180);
+    const px = w.cx + Math.sin(mid) * (w.r + 8);
+    const room = Math.sin(mid) >= 0 ? cfg.width - px : px;
+    if (textWidth(l.text, CHART_FS) <= room - 4 - 0.5)
+      out.push(`${l.name} "${l.text}" is inside at ${l.fontSize.toFixed(1)}pt, and the whole of it fits outside`);
+  }
+  return out;
+}
+
 /** Every way one scene breaks the rules above. */
 function violations(cfg: ChartConfig): string[] {
   const nodes = buildChart(cfg).nodes;
@@ -178,6 +207,10 @@ function violations(cfg: ChartConfig): string[] {
   const wedge = (name: string) =>
     nodes.find((n) => n.kind === "wedge" && n.name === name) as { cx: number; cy: number };
   const out: string[] = wedgeViolations(nodes, labels, leaders);
+  // Asked where the ring leaves the labels room to stack: up to 6 slices on a frame of 480pt or more. A crowd on a small
+  // frame can have no room for one more label on its side, and the label then stays inside (see `drawNoWorse`).
+  if (cfg.kind === "pie" && !cfg.pie?.variableRadius && cfg.width >= 480 && cfg.data.categories.length <= 6)
+    out.push(...insideSizeViolations(cfg, nodes, labels));
   // A label is MOVED when its leader is not a radial line out of its wedge's centre. A leader that
   // lies on the frame's edge is held there by the clamp, not moved, and is left out.
   const moved = new Set<string>();

@@ -32,7 +32,7 @@ const CONFIG = JSON.stringify({
   data: { categories: ["A", "B"], series: [{ name: "S", values: [1, 2] }] },
 });
 const NOT_ANSWERED =
-  /^Could not read the selected chart's settings: PowerPoint did not answer for \d+ selected shape\(s\)\. Try again\.$/;
+  /^Could not read the selected chart's settings: PowerPoint did not answer for \d+ selected shapes?\. Try again\.$/;
 
 /** `n` selected shapes: charts, except those listed in `plain`, which carry no settings at all. */
 function selection(n: number, plain: number[] = []): FakeShape[] {
@@ -109,7 +109,7 @@ describe("what the pane says", () => {
     faults.unansweredTagLoads = 1;
     const { doLoadSelection } = await import("../src/taskpane/selection-load");
     const note = await paneNote(() => doLoadSelection());
-    expect(note).toMatch(/PowerPoint did not answer for 1 selected shape\(s\)\. Try again\./);
+    expect(note).toMatch(/PowerPoint did not answer for 1 selected shape\. Try again\./);
     expect(note).not.toMatch(/not an SSF chart/);
   });
 
@@ -126,7 +126,7 @@ describe("what the pane says", () => {
     faults.unansweredTagLoads = 1;
     const { doExplode } = await import("../src/taskpane/explode");
     const note = await paneNote(() => doExplode());
-    expect(note).toMatch(/PowerPoint did not answer for 1 selected shape\(s\)\. Try again\./);
+    expect(note).toMatch(/PowerPoint did not answer for 1 selected shape\. Try again\./);
     expect(note).not.toMatch(/Select an inserted chart first/);
   });
 
@@ -136,7 +136,7 @@ describe("what the pane says", () => {
     faults.unansweredTagLoads = 1;
     const { doSameScale } = await import("../src/taskpane/same-scale");
     const note = await paneNote(() => doSameScale("selection"));
-    expect(note).toMatch(/PowerPoint did not answer for 1 selected shape\(s\)\. Try again\./);
+    expect(note).toMatch(/PowerPoint did not answer for 1 selected shape\. Try again\./);
     for (const s of shapes) expect(s.tagStore.get(CHART_TAG), "settings untouched").toBe(CONFIG);
   });
 

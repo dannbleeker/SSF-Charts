@@ -25,9 +25,11 @@ const ARM: Record<State, () => void> = {
   "named+whole": () => (F.refuseShapeDelete = true),
   "named+unproven": () => {
     F.refuseShapeDelete = true;
-    // Hides the last three: the chart's own ids are among them (the listing names fewer of the deleted ids than there are).
+    // Hides the FIRST three: the old chart's own ids are among them (the listing names fewer of the deleted ids than there are; a
+    // redraw draws the new chart after the old one, so the last shapes of the slide are the new chart's, which prove nothing of the old).
     // The Update's own reads are honest (its resolve names every id it deletes); the listing behind its delete is short by three.
     F.readsMissingAfter = 3;
+    F.readsMissingFromStart = true;
   },
   "none+whole": () => {},
   "none+unproven": () => (F.faultShapeGetCount = true),
@@ -53,24 +55,29 @@ async function ungroupedUpdate(state: State, failDraw = false) {
   next.title = "A2";
   next.width = 400;
   ARM[state]();
+  // On the failure path the shapes whose removal is asked are the failed draw's, the LAST ones on the slide: hide the last, not the first.
+  if (failDraw) F.readsMissingFromStart = false;
   if (failDraw) {
     let pushes = 0;
     const real = (slides[0].created.push as (...a: unknown[]) => number).bind(slides[0].created);
     (slides[0].created as unknown as { push: (...a: unknown[]) => number }).push = (...a) => {
-      if (++pushes >= 3) throw new Error("GeneralException: the host refused a queued command");
+      // The first batch of the new chart lands (its ids are known and the sweep names them); the second is refused.
+      if (++pushes >= 13) throw new Error("GeneralException: the host refused a queued command");
       return real(...a);
     };
   }
   let back = null as Record<string, unknown> | null;
   let wreck = undefined as Record<string, unknown> | undefined;
+  let failure: unknown;
   try {
     back = (await R.updateChartInSlide(buildChart(next), found.target, {
       tagData: JSON.stringify(next),
     })) as never;
   } catch (e) {
     wreck = R.wreckageOf(e) as never;
+    failure = e;
   }
-  return { R, back, wreck };
+  return { R, back, wreck, failure };
 }
 
 describe("the Update that redrew (success path)", () => {
@@ -121,39 +128,40 @@ describe("the Update that redrew (success path)", () => {
   }, 60000);
 });
 
-describe("the redraw that failed after its delete (failure path)", () => {
+describe("the redraw that failed after part of the new chart was drawn (failure path)", () => {
+  // A redraw draws FIRST and deletes the old chart last, so a failed one never deletes the old chart: what a delete is asked to remove,
+  // and what the listing behind it can prove, is the failed draw's own shapes. The old chart is whole in all four states.
   for (const state of ["named+whole", "named+unproven", "none+whole", "none+unproven"] as State[])
     it(
       state,
       async () => {
-        const { wreck } = await ungroupedUpdate(state, true);
-        expect(wreck, "precondition: the draw failed after the delete").toBeTruthy();
+        const { wreck, failure, R } = await ungroupedUpdate(state, true);
+        expect(wreck, "no wreckage: the old chart was never deleted").toBeUndefined();
+        const left = R.untouchedOf(failure);
+        expect(left, "precondition: the draw failed before the delete").toBeTruthy();
         const FD = await import("../src/taskpane/failed-draw");
-        const lead = FD.chartGoneSentence(wreck as never, false);
+        const said = FD.untouchedSentences(failure).join(" ");
+        expect(said).toMatch(/^Nothing was changed: the chart on the slide is as it was\./);
+        expect(said).not.toMatch(/Undo/);
         switch (state) {
           case "named+whole":
-            expect(wreck?.oldNotRemoved).toBeGreaterThan(0);
-            expect(wreck?.oldUnconfirmed).toBeUndefined();
-            expect(lead).toMatch(/still on the slide/);
+            expect(left?.stayed, "the host kept the shapes it names").toBe(10);
+            expect(said).toMatch(
+              /The partly drawn chart remains on the slide \(10 of its shapes could not be removed\)\./,
+            );
             break;
           case "named+unproven":
-            expect(wreck?.oldNotRemoved).toBeGreaterThan(0);
-            expect(wreck?.oldUnconfirmed).toBe(true);
-            expect(lead).toMatch(
-              /At least \d+ shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest/,
-            );
-            expect(lead).not.toMatch(/removed only part|restores the part that was removed/);
-            expect(lead).toMatch(/If any of it was removed, Undo/);
+            expect(left?.stayed, "what the listing names stayed").toBeGreaterThan(0);
+            expect(left?.mayRemain, "of the rest nothing is known").toBeGreaterThan(2);
+            expect(said).toMatch(/could not be removed\)/);
             break;
           case "none+whole":
-            expect(wreck?.oldNotRemoved).toBeUndefined();
-            expect(wreck?.oldUnconfirmed).toBeUndefined();
-            expect(lead).toMatch(/The chart was removed and not redrawn\. Undo/);
+            expect(left?.stayed, "all gone").toBeUndefined();
+            expect(left?.mayRemain, "only the shapes that never landed").toBe(2);
             break;
           case "none+unproven":
-            expect(wreck?.oldNotRemoved).toBeUndefined();
-            expect(wreck?.oldUnconfirmed).toBe(true);
-            expect(lead).toMatch(/did not confirm the old chart was removed/);
+            expect(left?.stayed).toBeUndefined();
+            expect(left?.mayRemain, "nothing proves the draw's shapes went").toBeGreaterThan(2);
         }
       },
       60000,
@@ -168,13 +176,13 @@ describe("the redraw that failed after its delete (failure path)", () => {
       w({ oldUnconfirmed: true }),
     ]);
     expect(said.join("\n")).toMatch(
-      /1 chart\(s\) were not redrawn: at least 2 shapes of their old charts are still on the slide/,
+      /1 chart was not redrawn: at least 2 shapes of its old chart are still on the slide/,
     );
     expect(said.join("\n")).toMatch(
-      /1 chart\(s\) were not redrawn and PowerPoint removed only part of each old chart: 3 of its shapes/,
+      /1 chart was not redrawn and PowerPoint removed only part of its old chart: 3 of its shapes/,
     );
     expect(said.join("\n")).toMatch(
-      /1 chart\(s\) were not redrawn, and PowerPoint did not confirm each old chart was removed/,
+      /1 chart was not redrawn, and PowerPoint did not confirm its old chart was removed/,
     );
     expect(said.join("\n")).not.toMatch(/are now empty/);
   }, 60000);

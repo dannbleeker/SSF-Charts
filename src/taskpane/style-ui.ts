@@ -89,6 +89,89 @@ function removeImportedStyle(): void {
     );
 }
 
+/**
+ * The Import style button: read the JSON box as a style file, keep what the charts can use of it and say so, or refuse it and say why.
+ * Refused before anything is stored; `{}` (what Export writes for the default style) has its own sentence and is no failure.
+ */
+function importStyleFromBox(): void {
+  try {
+    const parsed = JSON.parse(($("json-io") as HTMLTextAreaElement).value);
+    // A style is one object. A list passed every check below (it has no `kind`),
+    // was stored, and was spread into every chart from then on as style
+    // {"0": {…the whole batch…}}: the box also takes Insert batch's list.
+    if (Array.isArray(parsed)) throw new Error("that is a list of charts — use Insert batch instead");
+    if (!parsed || typeof parsed !== "object") throw new Error('a style is an object, like {"palette": ["#1c5cab"]}');
+    if (parsed.kind) throw new Error("that is a chart config — use Import instead");
+    // `{}` is what Export writes for the default style, so it is a style, not a mistake: said as what it is, and not as a failure.
+    if (Object.keys(parsed).length === 0) {
+      note(
+        "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, fontFamily, text or background to change it.",
+        "err",
+      );
+      return;
+    }
+    // Refused BEFORE it is kept or stored. `"palette": null` is what a serialiser
+    // writes for a palette it does not have, and it is not "no palette": it
+    // overwrites the default one in every config this style is merged into, and
+    // every chart then died on `null.length` — "Could not render" on every
+    // preview, written to storage and so still there after a reload, behind a
+    // green "Style imported". Leaving the key out is the way to say none.
+    if (parsed.palette === null) throw new Error('"palette" is null — list its colours, or leave "palette" out');
+    // And a palette that is not a list is no palette to the charts (see the
+    // engine's `dropPaletteThatIsNoList`), so "Style imported" would be untrue.
+    // `"Blues"`, the dropdown's own name for one, is the likely slip.
+    if (parsed.palette !== undefined && !Array.isArray(parsed.palette))
+      throw new Error('"palette" is a list of colours, like ["#1c5cab", "#7fb2e5"]');
+    // EACH FIELD ON ITS OWN. A palette of numbers, a colour that is not one and a font size
+    // of "big" or 1e9 used to be stored under "Style imported" and then reached every
+    // chart as something it could not read. The unusable ones are left out and named;
+    // a style with nothing usable in it is refused like any other bad file.
+    const { style: usable, dropped, rejected, trimmed } = checkStyleFields(parsed);
+    const named = (keys: string[]) =>
+      keys.join(", ") + (rejected.length > 0 ? " (not a colour: " + rejected.slice(0, 5).join(", ") + ")" : "");
+    if (dropped.length > 0 && Object.keys(usable).length === 0)
+      throw new Error(
+        named(dropped) +
+          " could not be used — a palette is a list of colours, a font size a number of points (1 to 400)",
+      );
+    // Nothing dropped and nothing kept: the file had no style field at all (`{}`, or only keys that are not one of
+    // the ten), and "Style imported" over it replaced the stored style with an empty one.
+    if (Object.keys(usable).length === 0)
+      throw new Error(
+        "it has no style field in it — a style has palette, fontSize, fontFamily, text, background and so on",
+      );
+    // STORED FIRST, KEPT AFTER. Kept first, a browser that refused the write
+    // (site data blocked in the Office frame, or storage full) was told in red
+    // that the import failed, while every chart made for the rest of the session
+    // carried the style and none after a reload did.
+    localStorage.setItem(STYLE_KEY, JSON.stringify(usable));
+    styleSources.file = usable;
+    // An import is an explicit act by the person at the pane, so it wins over
+    // the deck's style for this session — otherwise the deck would silently
+    // undo what they just did, on the very chart they are looking at. "Use deck
+    // style" is the way back, which is why the flip needs no confirmation.
+    styleSources.prefer = "mine";
+    syncRemoveButton();
+    renderPreview();
+    if (dropped.length > 0)
+      note("Style imported without {keys}, which could not be used — applied to every chart from this pane.", "ok", {
+        keys: named(dropped),
+      });
+    else if (trimmed > 0)
+      note(
+        "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.",
+        "ok",
+        {
+          n: String(trimmed),
+          max: String(MAX_PALETTE),
+        },
+      );
+    else note("Style imported — applied to every chart from this pane.", "ok");
+  } catch (err) {
+    note("Style import failed: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
+  }
+}
+
 /** Wire the style buttons, and disable the deck ones off PowerPoint. Called once, at boot. */
 export function wireStyleButtons(): void {
   $("style-export").addEventListener("click", () => {
@@ -105,76 +188,7 @@ export function wireStyleButtons(): void {
 
   wireRemoveButton();
 
-  $("style-import").addEventListener("click", () => {
-    try {
-      const parsed = JSON.parse(($("json-io") as HTMLTextAreaElement).value);
-      // A style is one object. A list passed every check below (it has no `kind`),
-      // was stored, and was spread into every chart from then on as style
-      // {"0": {…the whole batch…}}: the box also takes Insert batch's list.
-      if (Array.isArray(parsed)) throw new Error("that is a list of charts — use Insert batch instead");
-      if (!parsed || typeof parsed !== "object") throw new Error('a style is an object, like {"palette": ["#1c5cab"]}');
-      if (parsed.kind) throw new Error("that is a chart config — use Import instead");
-      // Refused BEFORE it is kept or stored. `"palette": null` is what a serialiser
-      // writes for a palette it does not have, and it is not "no palette": it
-      // overwrites the default one in every config this style is merged into, and
-      // every chart then died on `null.length` — "Could not render" on every
-      // preview, written to storage and so still there after a reload, behind a
-      // green "Style imported". Leaving the key out is the way to say none.
-      if (parsed.palette === null) throw new Error('"palette" is null — list its colours, or leave "palette" out');
-      // And a palette that is not a list is no palette to the charts (see the
-      // engine's `dropPaletteThatIsNoList`), so "Style imported" would be untrue.
-      // `"Blues"`, the dropdown's own name for one, is the likely slip.
-      if (parsed.palette !== undefined && !Array.isArray(parsed.palette))
-        throw new Error('"palette" is a list of colours, like ["#1c5cab", "#7fb2e5"]');
-      // EACH FIELD ON ITS OWN. A palette of numbers, a colour that is not one and a font size
-      // of "big" or 1e9 used to be stored under "Style imported" and then reached every
-      // chart as something it could not read. The unusable ones are left out and named;
-      // a style with nothing usable in it is refused like any other bad file.
-      const { style: usable, dropped, rejected, trimmed } = checkStyleFields(parsed);
-      const named = (keys: string[]) =>
-        keys.join(", ") + (rejected.length > 0 ? " (not a colour: " + rejected.slice(0, 5).join(", ") + ")" : "");
-      if (dropped.length > 0 && Object.keys(usable).length === 0)
-        throw new Error(
-          named(dropped) +
-            " could not be used — a palette is a list of colours, a font size a number of points (1 to 400)",
-        );
-      // Nothing dropped and nothing kept: the file had no style field at all (`{}`, or only keys that are not one of
-      // the ten), and "Style imported" over it replaced the stored style with an empty one.
-      if (Object.keys(usable).length === 0)
-        throw new Error(
-          "it has no style field in it — a style has palette, fontSize, fontFamily, text, background and so on",
-        );
-      // STORED FIRST, KEPT AFTER. Kept first, a browser that refused the write
-      // (site data blocked in the Office frame, or storage full) was told in red
-      // that the import failed, while every chart made for the rest of the session
-      // carried the style and none after a reload did.
-      localStorage.setItem(STYLE_KEY, JSON.stringify(usable));
-      styleSources.file = usable;
-      // An import is an explicit act by the person at the pane, so it wins over
-      // the deck's style for this session — otherwise the deck would silently
-      // undo what they just did, on the very chart they are looking at. "Use deck
-      // style" is the way back, which is why the flip needs no confirmation.
-      styleSources.prefer = "mine";
-      syncRemoveButton();
-      renderPreview();
-      if (dropped.length > 0)
-        note("Style imported without {keys}, which could not be used — applied to every chart from this pane.", "ok", {
-          keys: named(dropped),
-        });
-      else if (trimmed > 0)
-        note(
-          "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.",
-          "ok",
-          {
-            n: String(trimmed),
-            max: String(MAX_PALETTE),
-          },
-        );
-      else note("Style imported — applied to every chart from this pane.", "ok");
-    } catch (err) {
-      note("Style import failed: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
-    }
-  });
+  $("style-import").addEventListener("click", importStyleFromBox);
 
   /**
    * Put the style in force into the DECK, where it travels with the file.

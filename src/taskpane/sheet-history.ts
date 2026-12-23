@@ -1,3 +1,4 @@
+import { isImeKey } from "./ime-key";
 import type { SheetModel } from "./datasheet";
 import { mountDatasheet, seriesNamesOf } from "./datasheet";
 import { $ } from "./dom";
@@ -19,7 +20,7 @@ import {
   type HeldChart,
   type HistoryMove,
 } from "./history";
-import { renderOptions } from "./options-panel";
+import { renderOptions, syncDataGatedControls } from "./options-panel";
 import { renderPreview, renderPreviewForEdit, syncSeriesSwatches } from "./preview";
 import { state, type AppState } from "./pane-state";
 import { note } from "./status";
@@ -151,7 +152,7 @@ export function setSheet(next: SheetModel): void {
  */
 export function wireDatasheet(): void {
   document.addEventListener("keydown", (e) => {
-    if (!(e.ctrlKey || e.metaKey) || ownsTextUndo(e.target) || !chartTabActive()) return;
+    if (!(e.ctrlKey || e.metaKey) || isImeKey(e) || ownsTextUndo(e.target) || !chartTabActive()) return;
     // Lower-cased, because Caps Lock reports Ctrl+Z as "Z"; and Ctrl+Shift+Z is
     // the other standard redo, so Shift decides which way "z" goes.
     const key = e.key.toLowerCase();
@@ -185,6 +186,7 @@ export function wireDatasheet(): void {
       if (fieldsMoved) renderOptions();
       fieldsMoved = false;
       renderPreviewForEdit();
+      syncDataGatedControls();
     },
     // seriesColors / seriesMeta are POSITIONAL, so a row or column the grid
     // splices in or out has to move them too — otherwise every series below the

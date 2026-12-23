@@ -1,15 +1,22 @@
 import { estimateOfficeShapes } from "../core/scene";
+import { trace } from "../core/trace";
 import type { ChartConfig } from "../core/types";
 import {
   anchorIsPicture,
   canInsertPicture,
+  chartsOnSlide,
+  isTimeout,
   loadChartFromSelection,
+  loadChartFromTarget,
   marksThisHostWillDrop,
-  OFFSCREEN_BATCH,
   readChartShapes,
+  slideOccupancy,
+  readInsertSelection,
   updateChartInSlide,
   wantsAutoPicture,
   withSlideDeselected,
+  untouchedOf,
+  mayNotMatchOf,
   wreckageOf,
   type EditTarget,
 } from "../render/powerpoint";
@@ -17,9 +24,9 @@ import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
 import { setSelectionBanner } from "./selection-banner";
-import { sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
-import { updateLeftOf, type UpdateAnswer, type UpdateLeft } from "../render/render-types";
-import { t } from "./i18n";
+import { sayChartRemoved, shapesLeftSentences, sweepWreckage, type LeftOfAChart } from "./failed-draw";
+import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
+import { t, tn } from "./i18n";
 import { adoptKeptSize, dropTarget, paneStillHolds, sameChart } from "./edit-target";
 import { state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
@@ -86,6 +93,100 @@ async function refusedAsNative(target: EditTarget): Promise<boolean> {
   return native || unknown;
 }
 
+/**
+ * The chart Explode works on when nothing usable is selected: the one the pane is editing. Right after an Update the pane holds the chart
+ * and nothing is selected, and "Select an inserted chart first" sent the person to do what the pane already knew. Only when the selection
+ * is proven EMPTY (a plain shape or a chart that is not this one selected is the person's choice, and stays the old message), and the
+ * chart is read by id and draw nonce (`loadChartFromTarget`), never by id alone: a freed id may belong to another chart now.
+ */
+async function chartOfThePane(target: EditTarget | null): Promise<{ configJson: string; target: EditTarget } | null> {
+  if (!target) return null;
+  try {
+    if (!(await readInsertSelection()).empty) return null;
+    const found = await loadChartFromTarget(target);
+    trace("pane", "explode: nothing selected, read the chart the pane is editing", { found: !!found });
+    return found;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * An Explode that threw with nothing known about what it left: read the deck in a context of its own and decide from THAT, not from
+ * the error (`chartsOnSlide`). The rebuilt chart is the chart on the slide that holds the config Explode wrote and is not the picture
+ * (by id and draw nonce); it is whole when its group holds every shape the redraw drew. Returns:
+ *   - the rebuilt chart's target when it is whole: the redraw landed and only something after it threw, so this is a success (the
+ *     picture, when it is still on the slide too, rides along as `oldNotRemoved` and the note says so);
+ *   - `"said"` when a note was written: part of it landed, none of it did, or the picture is gone;
+ *   - null when the slide cannot be read well enough to say, and the error stands.
+ * "PowerPoint stopped answering" is said only for an error that WAS the host not answering (`isTimeout`); a refusal is not that.
+ */
+async function readAfterAThrow(
+  old: EditTarget,
+  cfg: ChartConfig,
+  drew: number,
+  err: unknown,
+): Promise<EditTarget | "said" | null> {
+  trace("pane", "explode stopped after the redraw started", {
+    error: err instanceof Error ? err.message : String(err),
+    drew,
+  });
+  const seen = await chartsOnSlide(old, JSON.stringify(cfg), drew);
+  if (seen.fresh) return { ...seen.fresh, ...(seen.oldThere ? { oldNotRemoved: 1 } : {}) };
+  // Said once, in front: only an error that WAS the host not answering says so.
+  const said = isTimeout(err) ? [t("PowerPoint stopped answering before Explode finished.")] : [];
+  if (seen.partial) {
+    const { landed } = seen.partial;
+    said.push(
+      tn(
+        landed,
+        "Explode did not finish: only 1 of the rebuilt chart's {shapes} shapes is on the slide.",
+        "Explode did not finish: only {found} of the rebuilt chart's {shapes} shapes are on the slide.",
+        { found: landed, shapes: drew },
+      ),
+      seen.oldThere
+        ? t("The picture is still on the slide under it.")
+        : t("Press Undo (Ctrl+Z) to bring the picture back, then check the slide."),
+    );
+    note(said.join(" "), "err");
+    return "said";
+  }
+  // Not finding the rebuilt chart is only a finding when the scan saw the whole deck.
+  if (!seen.complete) return null;
+  if (seen.oldThere) {
+    said.push(t("Explode did not finish and nothing was changed: the picture is still on the slide. Try again."));
+    note(said.join(" "), "err");
+    return "said";
+  }
+  // "Not found as a chart" is not "not on the slide": a chart whose shapes sit loose (no group, or the settings did not land) is on the
+  // slide and is no chart to the scan. So what the slide holds is counted and said, and "not there" only where it holds nothing.
+  let held: number | undefined;
+  try {
+    held = (await slideOccupancy([old.slideId])).get(old.slideId);
+  } catch {
+    held = undefined;
+  }
+  if (held) {
+    said.push(
+      tn(
+        held,
+        "Explode did not finish: the picture is no longer on the slide, and no whole rebuilt chart was found. The slide now holds 1 shape — look at it: it may be part of the rebuilt chart. Press Undo (Ctrl+Z) to bring the picture back if it is not.",
+        "Explode did not finish: the picture is no longer on the slide, and no whole rebuilt chart was found. The slide now holds {held} shapes — look at them: they may be the rebuilt chart, loose. Press Undo (Ctrl+Z) to bring the picture back if it is not.",
+        { held },
+      ),
+    );
+  } else {
+    said.push(
+      t(
+        "Explode did not finish: the picture is no longer on the slide and the rebuilt chart is not there either. Press Undo (Ctrl+Z) to bring the picture back, then check the slide.",
+      ),
+    );
+    if (held === 0) said.push(t("The slide now holds 0 shapes."));
+  }
+  note(said.join(" "), "err");
+  return "said";
+}
+
 /** Say so and return true when this host would leave marks of the rebuilt chart out (the second door, in `runExplode`). */
 function refusedAsUndrawable(scene: Parameters<typeof marksThisHostWillDrop>[0]): boolean {
   const dropped = marksThisHostWillDrop(scene);
@@ -115,7 +216,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   const loadAtStart = lastLoad.seq;
   const sizeAtStart = { width: state.width, height: state.height };
   const targetAtStart = state.editTarget;
-  const found = await loadChartFromSelection();
+  const found = (await loadChartFromSelection()) ?? (await chartOfThePane(targetAtStart));
   // Whether the pane HELD this chart when Explode began, which is what makes "the
   // pane differs from how it was" mean "an edit was typed": a pane that picked the
   // chart up mid-run (Edit selected chart) differs from the chart it held before,
@@ -180,16 +281,9 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // Same live-canvas wall as an ordinary update: exploding a picture draws
   // every shape onto the slide in view. Look away while it happens.
   const answer: UpdateAnswer = {};
-  const next = await withSlideDeselected([found.target.slideId], (deselected) =>
-    updateChartInSlide(
-      scene,
-      found.target,
-      {
-        tagData: JSON.stringify(cfg),
-        ...(deselected ? { shapesPerSync: OFFSCREEN_BATCH } : {}),
-      },
-      answer,
-    ),
+  let saidWhatIsThere = false;
+  const next = await withSlideDeselected([found.target.slideId], () =>
+    updateChartInSlide(scene, found.target, { tagData: JSON.stringify(cfg) }, answer),
   ).catch(async (err: unknown) => {
     // A THROW AFTER THE PICTURE'S DELETE leaves what the committed batches drew,
     // untagged, so nothing can find it again. The Update path sweeps that and
@@ -205,9 +299,24 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
       // A picture is one shape: no other shapes of the old chart stay (see `exploded`).
       sayChartRemoved(err, { ...w, leftBehind: undefined, leftBehindUnknown: undefined });
       dropTarget(found.target);
+      throw err;
     }
+    // A redraw that failed BEFORE the picture was touched (the shapes are drawn beside it first): the picture is still there and the
+    // pane keeps it as its chart. The action guard says "Nothing was changed" and what may remain of the failed draw.
+    // A picture is never written in place, so a chart that may be half written cannot reach here; if one ever does it ends the action
+    // as it is, with its own sentence, and is not covered over by a picture ladder.
+    if (untouchedOf(err) || mayNotMatchOf(err)) throw err;
+    // A throw that carries no wreckage: the redraw may have landed and a read after it failed (2026-12-23, PowerPoint for the web:
+    // all 40 shapes on the slide, and the note said "Failed: InvalidParam passed to GetItem(id)"). Say what the slide holds.
+    const read = await readAfterAThrow(found.target, cfg, shapes, err);
+    if (read === "said") {
+      saidWhatIsThere = true;
+      return null;
+    }
+    if (read) return read;
     throw err;
   });
+  if (saidWhatIsThere) return;
   if (!next) {
     sayNoChart(found.target, answer);
     return;
@@ -294,9 +403,10 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
 }
 
 /** What an Explode that drew says of what the redraw left, from the whole target (see `exploded`). */
-export function explodeSentences(next: Partial<UpdateLeft>): string[] {
+export function explodeSentences(next: LeftOfAChart): string[] {
   const { leftBehind: _noOtherShapes, leftBehindUnknown: _noneToCount, ...left } = updateLeftOf(next);
-  return shapesLeftSentences(left);
+  // `lost` rides along: whether the new anchor carries its settings decides whether it is one of the loose shapes counted.
+  return shapesLeftSentences(next.lost ? { ...left, lost: next.lost } : left);
 }
 
 /**
@@ -313,7 +423,7 @@ export function explodeSentences(next: Partial<UpdateLeft>): string[] {
  * one shape, so there is none to count or to fail to count. (Where the host would not say whether the anchor is a picture,
  * Explode does not run at all: `refusedAsNative`.) Whether the picture itself went is `oldNotRemoved` / `oldUnconfirmed`.
  */
-function exploded(text: string, next: Partial<UpdateLeft>, status: "ok" | "err" = "ok"): void {
+function exploded(text: string, next: LeftOfAChart, status: "ok" | "err" = "ok"): void {
   const said = explodeSentences(next);
   note(said.length ? [t(text), ...said].join(" ") : text, said.length ? "err" : status);
 }

@@ -10,16 +10,37 @@ import { describe, expect, it } from "vitest";
 import { installHost, makeSlide, trips } from "./helpers/office-host";
 import { insertAgendaSlides } from "../src/render/powerpoint";
 import { buildAgendaScene } from "../src/core/agenda";
+import { SHAPES_PER_SYNC } from "../src/render/powerpoint";
+
+function agendaScenes(n: number) {
+  const chapters = Array.from({ length: n }, (_, i) => `Chapter ${i}`);
+  return chapters.map((_, i) => buildAgendaScene(chapters, { highlight: i }));
+}
+
+/** The syncs the drawing of every slide takes at a given batch size: what the batch size, not the add, decides. */
+function drawSyncs(n: number, batch: number): number {
+  return agendaScenes(n).reduce((sum, s) => sum + Math.ceil(s.nodes.length / batch), 0);
+}
 
 async function syncsFor(n: number): Promise<number> {
   const slides = [makeSlide("s1")];
   installHost(slides, []);
-  const chapters = Array.from({ length: n }, (_, i) => `Chapter ${i}`);
-  const scenes = chapters.map((_, i) => buildAgendaScene(chapters, { highlight: i }));
+  const scenes = agendaScenes(n);
   const before = trips.syncs;
   await insertAgendaSlides(scenes);
   expect(slides.length).toBe(1 + n);
   return trips.syncs - before;
+}
+
+/**
+ * The bound this file has always held the add to, with the DRAW syncs counted at the batch size they are made at.
+ * The bounds below were set when an agenda slide was drawn 40 shapes a sync; since 2026-12-23 every slide takes
+ * `SHAPES_PER_SYNC` (the real host never answered 40 on a slide that was not empty), so the drawing costs more
+ * syncs and the add's own share is what is still held to the old number. Nothing is raised: the old bound minus
+ * the draw syncs it contained at 40, plus the draw syncs at 10.
+ */
+function bound(oldBound: number, n: number): number {
+  return oldBound - drawSyncs(n, 40) + drawSyncs(n, SHAPES_PER_SYNC);
 }
 
 describe("agenda insert sync cost", () => {
@@ -28,9 +49,9 @@ describe("agenda insert sync cost", () => {
     for (const n of [1, 4, 25, 40]) counts.set(n, await syncsFor(n));
     const line = [...counts].map(([n, c]) => `${n} chapters: ${c} syncs`).join("; ");
     // Measured with the fix: 11, 14, 60, 130 (the draw of each slide is the rest; before the batched add: 4 -> 31, 40 -> 363).
-    expect(counts.get(1)!, line).toBeLessThanOrEqual(12);
-    expect(counts.get(4)!, line).toBeLessThanOrEqual(16);
-    expect(counts.get(25)!, line).toBeLessThanOrEqual(66);
-    expect(counts.get(40)!, line).toBeLessThanOrEqual(140);
+    expect(counts.get(1)!, line).toBeLessThanOrEqual(bound(12, 1));
+    expect(counts.get(4)!, line).toBeLessThanOrEqual(bound(16, 4));
+    expect(counts.get(25)!, line).toBeLessThanOrEqual(bound(66, 25));
+    expect(counts.get(40)!, line).toBeLessThanOrEqual(bound(140, 40));
   }, 120000);
 });

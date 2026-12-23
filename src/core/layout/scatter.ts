@@ -117,6 +117,25 @@ export function scatterDomain(cfg: ChartConfig, axis: "x" | "y", pad = 0): [numb
   return [lo - pad, hi + pad];
 }
 
+/**
+ * The ticks of one axis, and the value range the plot maps between its two ends.
+ *
+ * Normally the range IS the first and last tick. A bubble's padding (`pad`) can widen it past zero for data that never goes
+ * there: a bubble chart of 0 to 100 was padded to -15 to 115 and its ticks came out -50 to 150, a negative axis and an odd
+ * range for numbers that are all positive. So where the data stays on one side of zero and only the padding crosses it, the
+ * ticks stop at zero (nice ticks of 0 to the padded end), and the plot range still runs the padding's width past it: the
+ * centre of a bubble on the edge value stands exactly on its value (see `bubbleClearFrame`), with room for the bubble, and
+ * the axis labels no negative number. Without padding, or with data that crosses zero, nothing differs.
+ */
+function axisRange(cfg: ChartConfig, axis: "x" | "y", pad: number): { ticks: number[]; lo: number; hi: number } {
+  const [dataLo, dataHi] = scatterDomain(cfg, axis);
+  const [lo, hi] = scatterDomain(cfg, axis, pad);
+  const positive = pad > 0 && dataLo >= 0 && lo < 0;
+  const negative = pad > 0 && dataHi <= 0 && hi > 0;
+  const ticks = niceTicks(positive ? 0 : lo, negative ? 0 : hi, 5, tickStepFloor(cfg.numberFormat));
+  return { ticks, lo: positive ? lo : ticks[0], hi: negative ? hi : ticks[ticks.length - 1] };
+}
+
 /** Width of the continuous-color gradient bar; the group legend clears it. */
 const COLOR_BAR_W = 90;
 
@@ -903,8 +922,10 @@ function scatterFrame(
   // Asked HERE, before the plot, because the y axis's gutter is sized from the
   // labels these ticks print: `scatterDomain` reads the config alone, so the ticks
   // are known before any plot is.
-  const xTicks = niceTicks(...scatterDomain(cfg, "x", pad.x), 5, tickStepFloor(cfg.numberFormat));
-  const yTicks = niceTicks(...scatterDomain(cfg, "y", pad.y), 5, tickStepFloor(cfg.numberFormat));
+  const xRange = axisRange(cfg, "x", pad.x);
+  const yRange = axisRange(cfg, "y", pad.y);
+  const xTicks = xRange.ticks;
+  const yTicks = yRange.ticks;
   const xFmt = resolveAxisFormat(xTicks, cfg.numberFormat);
   const yFmt = resolveAxisFormat(yTicks, cfg.numberFormat);
   const axisW = yAxisColumn(yTicks, yFmt, fs, cfg.width);
@@ -986,10 +1007,8 @@ function scatterFrame(
   });
 
   // The ticks and their formats are asked above, where the y gutter needs them.
-  const x0 = xTicks[0];
-  const x1 = xTicks[xTicks.length - 1];
-  const y0 = yTicks[0];
-  const y1 = yTicks[yTicks.length - 1];
+  const { lo: x0, hi: x1 } = xRange;
+  const { lo: y0, hi: y1 } = yRange;
   const toX = (v: number) => plot.x + ((v - x0) / (x1 - x0 || 1)) * plot.w;
   const toY = (v: number) => plot.y + plot.h - ((v - y0) / (y1 - y0 || 1)) * plot.h;
   return {

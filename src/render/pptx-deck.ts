@@ -52,6 +52,11 @@ export interface DeckItem {
    * when the chart names none.
    */
   background?: string;
+  /**
+   * Where the chart's frame goes on the slide, in points. Omitted, the chart is centred. A swap that REPLACES a slide passes the frame
+   * the chart had, so the chart stays where it was instead of landing in the middle.
+   */
+  at?: { left: number; top: number };
 }
 
 /**
@@ -123,8 +128,8 @@ export async function buildDeckBase64(
     slide.background = { color: hexOr(item.background ?? backgroundOf(item.configJson), "#ffffff") };
     // Centre the scene on the slide — the same arithmetic the skill renderer
     // uses, so a chart lands in the same place whichever path produced it.
-    const dx = (size.w - item.scene.width * IN) / 2;
-    const dy = (size.h - item.scene.height * IN) / 2;
+    const dx = item.at ? item.at.left * IN : (size.w - item.scene.width * IN) / 2;
+    const dy = item.at ? item.at.top * IN : (size.h - item.scene.height * IN) / 2;
     for (const node of item.scene.nodes) addNode(slide, node, dx, dy);
     dressing.push({
       configJson: item.configJson,

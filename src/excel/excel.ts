@@ -7,8 +7,17 @@
 import type { ChartConfig, ChartKind } from "../core/types";
 import { sheetToData, transposeSheet } from "../taskpane/datasheet";
 import { guardHeldKeys } from "../taskpane/held-key";
+import { CHART_KINDS } from "../core/samples";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";
-import { cellText, dropLeading, keepVisible, leadingBlank, readEuropeanText, trimBlankEdges } from "./cell-text";
+import {
+  cellText,
+  dropLeading,
+  isPercentFormat,
+  keepVisible,
+  leadingBlank,
+  readEuropeanText,
+  trimBlankEdges,
+} from "./cell-text";
 import { isDate1904, isDateFormat } from "./serial-dates";
 import { BLANK, leadEdge, readSized, readUnsized, type Grids, type Reading } from "./selection-window";
 
@@ -65,6 +74,17 @@ function isPlausibleHeaderNumber(v: number, format: unknown): boolean {
 }
 
 /**
+ * A row of plain numbers shown as percent (10%, 20%, 30%) is a header more often than it is data: the steps of a sensitivity
+ * table, a discount rate across the top. It is data when the percents are shares of one whole (they add up to 100%), which is
+ * how a share table is laid out, so that row still gets the sentence. Not every cell percent-formatted: not this rule's business.
+ */
+function percentStepsLookLikeHeaders(filled: { v: unknown; format: unknown }[]): boolean {
+  if (!filled.every((c) => typeof c.v === "number" && isPercentFormat(c.format))) return false;
+  const sum = filled.reduce((s, c) => s + (c.v as number), 0);
+  return filled.length < 2 || Math.abs(sum - 1) > 0.01;
+}
+
+/**
  * SAY SO WHEN THE SELECTION HAS NO HEADER ROW. The first row becomes the category labels and the first column the
  * series names whatever they hold (the manual says so), so a selection of data rows (Nord 1 2 / Syd 3 4) charts with
  * its first row eaten as labels and nothing said. It is said when every cell of the label row past its corner is a
@@ -80,7 +100,7 @@ function headerlessSentence(selected: SelectedRange, transpose: boolean): string
   const quantities =
     filled.length > 0 &&
     filled.every((c) => typeof c.v === "number" && Number.isFinite(c.v) && !isPlausibleHeaderNumber(c.v, c.format));
-  if (!quantities) return "";
+  if (!quantities || percentStepsLookLikeHeaders(filled)) return "";
   const shown = lead
     .slice(0, 6)
     .map((v, i) => cellText(v, leadFormat?.[i], undefined, { label: true, date1904: sel.date1904 }))
@@ -398,8 +418,38 @@ async function generate() {
   }
 }
 
+/**
+ * The kinds this page offers, in the order it offers them. The ids are what Generate writes into the config;
+ * the words on screen are the pane's own labels from `CHART_KINDS` ("100%", not "stacked100"). Offering more
+ * kinds is a product decision, so the list stays explicit instead of being all of `CHART_KINDS`.
+ */
+const EXCEL_KINDS: readonly ChartKind[] = [
+  "stacked",
+  "clustered",
+  "stacked100",
+  "waterfall",
+  "mekko",
+  "line",
+  "area",
+  "combo",
+  "pie",
+  "gantt",
+];
+
+/** Fills an empty chart-type select; one that already has options is left as it is. */
+function fillKinds(select: HTMLSelectElement | null) {
+  if (!select || select.options.length) return;
+  for (const id of EXCEL_KINDS) {
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = CHART_KINDS.find((k) => k.kind === id)?.label ?? id;
+    select.append(option);
+  }
+}
+
 function wire() {
   guardHeldKeys();
+  fillKinds(document.getElementById("kind") as HTMLSelectElement | null);
   const inExcel = typeof Excel !== "undefined" && !!Office.context?.host;
   ($("generate") as HTMLButtonElement).disabled = !inExcel;
   if (!inExcel) {

@@ -156,3 +156,9 @@ differenced. Lines already in `empty-read-6-trials.jsonl` predate both fields.
 **The claim in DRAFT D stands on the screenshot until a re-run replaces it with
 id sets** — which is a weaker footing than the prose implied, and is why this is
 written down rather than quietly fixed.
+
+## `live-2026-12-23.md`
+
+The trace lines behind round 53's claims about PowerPoint for the web (a 40-shape sync that never answers, ten shapes a sync, late grouping, an
+in-place write without the share limit, a failed redraw that replaced a slide, a slide added for a chart that is not listed yet), one section per
+trace, with the slide ids, document names and build stamps taken out. The header says how it was cut.

@@ -69,20 +69,24 @@ describe("Same Scale when a redraw fails after the host ignored the delete", () 
     faults.refuseShapeDelete = true;
     failDrawing(sl.created, 1, 1);
     const text = await runSameScale();
-    expect(text).toMatch(/PowerPoint would not redraw 1 chart\(s\)/);
-    expect(text, "the old chart is still there").toMatch(
-      /1 chart\(s\) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide/,
-    );
+    expect(text).toMatch(/PowerPoint would not redraw 1 chart — C0\./);
+    // CHANGED (draw first, delete after): the new chart is drawn BEFORE the old shapes are deleted, so a refused draw never reaches the
+    // delete; the chart is unchanged whether or not the host takes deletes, and the note names it.
+    expect(text, "the old chart is still there").toMatch(/It was not rescaled and is unchanged\./);
+    // SAID ONCE: the chart is named in the first sentence and is not named again.
+    expect(text.split("C0").length - 1, "the same chart was named twice").toBe(1);
     expect(text).not.toMatch(/are now empty/);
   }, 60000);
 
-  it("still says empty when the host took the delete", async () => {
+  it("says the same when the host takes deletes: nothing was deleted, so nothing is empty", async () => {
     const sl = await threeCharts();
     failDrawing(sl.created, 1, 1);
     const text = await runSameScale();
-    expect(text).toMatch(/PowerPoint would not redraw 1 chart\(s\)/);
-    expect(text).toMatch(/1 chart\(s\) are now empty; undo \(Ctrl\+Z\) restores them/);
-    expect(text).not.toMatch(/unchanged/);
+    expect(text).toMatch(/PowerPoint would not redraw 1 chart — C0\./);
+    // CHANGED: this used to say "are now empty; undo restores them" because the old shapes had been deleted before the draw failed.
+    expect(text).toMatch(/It was not rescaled and is unchanged\./);
+    expect(text.split("C0").length - 1, "the same chart was named twice").toBe(1);
+    expect(text).not.toMatch(/are now empty/);
   }, 60000);
 });
 
@@ -99,9 +103,9 @@ describe("failedChartsSentences", () => {
       undefined,
     ]);
     expect(said).toEqual([
-      "2 chart(s) are now empty; undo (Ctrl+Z) restores them.",
-      "2 chart(s) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
-      "2 chart(s) were not redrawn and PowerPoint removed only part of each old chart: 4 of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+      "2 charts are now empty; undo (Ctrl+Z) restores them.",
+      "2 charts were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+      "2 charts were not redrawn and PowerPoint removed only part of each old chart: 4 of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
     ]);
   });
 });

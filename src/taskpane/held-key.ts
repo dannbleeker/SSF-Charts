@@ -22,6 +22,8 @@
  * that began and ended on the same control is untouched.
  */
 
+import { isImeKey } from "./ime-key";
+
 /** The two keys that press a control; `e.key` spells Space as a space (older engines "Spacebar"). */
 function pressKey(e: KeyboardEvent): "Enter" | " " | null {
   return e.key === "Enter" ? "Enter" : e.key === " " || e.key === "Spacebar" ? " " : null;
@@ -57,6 +59,8 @@ export function guardHeldKeys(doc: Document = document): void {
   doc.addEventListener(
     "keydown",
     (e) => {
+      // A key that belongs to an input method is neither a press nor a repeat of one.
+      if (isImeKey(e)) return;
       const key = pressKey(e);
       if (!key) return;
       if (!e.repeat) {

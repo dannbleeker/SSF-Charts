@@ -64,45 +64,66 @@ async function run(stall: () => void) {
   );
   // The old chart stays only if the slide it sits on does: a slide swap replaces the whole slide, so an anchor the host never
   // deleted is gone with it (the swap gate reads the slide's count, which now counts top-level shapes as a host does).
-  return { text, oldStays: !oldAnchor.deleted && slides.includes(sl), loose: loose.length };
+  return {
+    text,
+    oldStays: !oldAnchor.deleted && slides.includes(sl),
+    swapped: !slides.includes(sl),
+    loose: loose.length,
+  };
 }
 
-const SAYS = /could not be removed|remains? on the slide|still on the slide|delete (it|them) by hand/;
+const SAYS =
+  /could not be removed|remains? on the slide|still on the slide|may still be on the slide|delete (it|them) by hand/;
 
 describe("the picture fallback of an Update on a host that ignores deletes", () => {
   it("says the old chart is still there, and does not claim a redraw from scratch (a refused first draw)", async () => {
     const r = await run(() => (faults.refuseShapeAddsTimes = 1));
-    expect(r.oldStays, "precondition: the old chart is still on the slide").toBe(true);
-    expect(r.text).toMatch(SAYS);
+    // CHANGED (draw first, delete after; then no swap over an untouched chart): a refused first draw no longer destroys the chart, and a
+    // slide whose old chart is still whole is NOT replaced any more (the swap carried the notes and transition away, live 2026-12-23).
+    // The old chart stays, and the note says nothing was changed and to try again.
+    expect(r.oldStays, "precondition: the old chart is on the slide").toBe(true);
+    expect(r.swapped, "the slide was replaced over a whole chart").toBe(false);
+    expect(r.text).toMatch(/Nothing was changed: the chart on the slide is as it was\. Try again\./);
+    expect(r.text).not.toMatch(/Rebuilt that slide/);
+    expect(r.text).not.toMatch(/could not be removed/);
     expect(r.text).not.toMatch(/redrawn from scratch/);
   }, 60000);
 
   it("speaks at every point the redraw can stall at, wherever the old chart or half-drawn shapes stay", async () => {
     let fellBack = 0;
+    let kept = 0;
     let ungrouped = 0;
     const silent: string[] = [];
     for (let at = 4; at <= 22; at++) {
       const r = await run(() => failSyncsOn.add(trips.syncs + at));
       faults.refuseShapeDelete = false;
       const picture = /Drawn as a picture/.test(r.text);
-      if (picture && r.loose) fellBack++;
-      const owes = r.oldStays ? SAYS : null; // the old chart is still there
-      const owesRemains = picture && r.loose ? /partly drawn chart remains on the slide/ : null; // half-drawn shapes too
+      // CHANGED (no swap, no picture over an untouched chart): where the old chart is whole after the failure the pane says nothing was
+      // changed and to try again, which is what it owes the user for the old chart; the half-drawn shapes are still said (below).
+      const keptOld = /Nothing was changed: the chart on the slide is as it was\. Try again\./.test(r.text);
+      if ((picture || keptOld) && r.loose) fellBack++;
+      if (keptOld) kept++;
+      const owes = r.oldStays ? (keptOld ? /Nothing was changed: the chart on the slide is as it was/ : SAYS) : null; // the old chart is still there
+      // CHANGED (draw first, delete after): the half-drawn shapes are the FAILED DRAW's, counted ("Up to N shapes from the failed draw may
+      // remain on the slide"), not a "partly drawn chart" the deleted old chart left behind.
+      const owesRemains =
+        (picture || keptOld) && r.loose ? /(partly drawn chart remains|may remain) on the slide/ : null; // half-drawn shapes too
       // The redraw finished and the grouping stage failed: the new chart's own shapes sit loose, and each is said once.
       const said = Number(/(\d+) shapes could not be grouped with the chart/.exec(r.text)?.[1] ?? 0);
-      if (!picture && r.loose) ungrouped++;
+      if (!picture && !keptOld && r.loose) ungrouped++;
       if (
         (owes && !owes.test(r.text)) ||
         (owesRemains && !owesRemains.test(r.text)) ||
-        (!picture && said !== r.loose) ||
+        (!picture && !keptOld && said !== r.loose) ||
         /redrawn from scratch/.test(r.text)
       )
         silent.push(`failSync+${at}: ${r.loose} loose, "${r.text}"`);
     }
     expect(
       fellBack,
-      "precondition: some stall point falls back to a picture with half-drawn shapes left",
+      "precondition: some stall point keeps the old chart, or falls back to a picture, with half-drawn shapes left",
     ).toBeGreaterThan(0);
+    expect(kept, "precondition: some stall point leaves the old chart untouched").toBeGreaterThan(0);
     expect(ungrouped, "precondition: some stall point fails the grouping after a finished draw").toBeGreaterThan(0);
     expect(silent).toEqual([]);
   }, 300000);

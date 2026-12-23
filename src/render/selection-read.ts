@@ -1,7 +1,8 @@
 /**
  * Reading what is selected on the slide: the selected chart, the insert point, and selected charts.
  */
-import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
+import { rememberConfig } from "./prior-config";
+import { isLive, loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { trace } from "../core/trace";
 import { errorText } from "./office-error-text";
 import type { Rect } from "../core/placement";
@@ -15,6 +16,7 @@ import {
   configPresent,
   configTagValue,
   DECK_SCAN_CONFIG_BUDGET,
+  drawNonceOf,
   isPlaceholderShape,
   nonceField,
   originOf,
@@ -55,14 +57,14 @@ function unansweredKeys(keys: PowerPoint.Tag[]): number {
 
 /** The sentence for a selection read that found no chart and was not answered for `n` shapes (or, for a list, any). */
 function didNotAnswer(n: number): string {
-  return `Could not read the selected chart's settings: PowerPoint did not answer for ${n} selected shape(s). Try again.`;
+  return `Could not read the selected chart's settings: PowerPoint did not answer for ${n} selected ${n === 1 ? "shape" : "shapes"}. Try again.`;
 }
 
 /** What the selected-chart read says when the selection holds more tag text than one read takes. */
 function tooLargeToRead(shapes: number): string {
   return (
     `The selected chart is too large to read: its settings and tags would pass ${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB ` +
-    `(${shapes} selected shape(s) carry chart settings). Select the chart alone, or fix the shape's tags, and try again.`
+    `(${shapes} selected ${shapes === 1 ? "shape carries" : "shapes carry"} chart settings). Select the chart alone, or fix the shape's tags, and try again.`
   );
 }
 
@@ -170,6 +172,7 @@ export async function loadChartFromSelection(
           const configJson = configTagValue(config);
           const at = targetRef(carriers[i]);
           if (!configJson || !at) return true;
+          rememberConfig(slideId, at.id, configJson);
           found = {
             configJson,
             target: {
@@ -193,6 +196,62 @@ export async function loadChartFromSelection(
       if (!found && notRead > 0) throw new Error(tooLargeToRead(carriers.length));
       // A shape the host would not answer for may be the chart: no chart found among the others is "did not hear".
       if (!found && unanswered > 0) throw new Error(didNotAnswer(unanswered));
+      return found;
+    },
+    budgetMs,
+  );
+}
+
+/**
+ * The chart whose anchor is `target`, read by id AND draw nonce, with nothing selected: the config tag of that one shape.
+ *
+ * For an action that works on the chart the pane is editing when the selection holds nothing (right after an Update nothing is
+ * selected, though the pane holds the chart). An id alone is not the chart: a shape can take a freed id, so the shape must hold the
+ * target's draw nonce (a target without one needs a shape holding no draw tag at all, the same proof `ownAnchors` asks). Null when
+ * the shape is gone, is another chart, carries no config, or the host would not answer.
+ */
+export async function loadChartFromTarget(
+  target: EditTarget,
+  budgetMs: number = SELECTION_TIMEOUT_MS,
+): Promise<{ configJson: string; target: EditTarget } | null> {
+  return boundedRun(
+    "reading the pane's chart by its id",
+    async (context) => {
+      const shape = context.presentation.slides
+        .getItemOrNullObject(target.slideId)
+        .shapes.getItemOrNullObject(target.shapeId);
+      shape.load("id,left,top,type");
+      await context.sync();
+      if (!isLive(shape)) return null;
+      let found = null as { configJson: string; target: EditTarget } | null;
+      await readChartTagValues(
+        [shape],
+        () => context.sync(),
+        (_i, { config, parts, origin, draw }) => {
+          const configJson = configTagValue(config);
+          const at = targetRef(shape);
+          if (!configJson || !at) return true;
+          const held = drawNonceOf(draw);
+          if (target.nonce === undefined ? held !== null : held !== target.nonce) return true;
+          rememberConfig(target.slideId, at.id, configJson);
+          found = {
+            configJson,
+            target: {
+              slideId: target.slideId,
+              shapeId: at.id,
+              left: at.left,
+              top: at.top,
+              partIds: partIdsOf(parts, at.id),
+              origin: originOf(origin),
+              ...nonceField(draw),
+            },
+          };
+          return false;
+        },
+        1,
+        undefined,
+        { left: DECK_SCAN_CONFIG_BUDGET },
+      );
       return found;
     },
     budgetMs,
@@ -382,6 +441,7 @@ export async function listChartsInSelection(): Promise<{
           // resolves it by id and re-renders at that corner. Dropping it reports one chart fewer; keeping it would
           // report a chart that cannot be edited.
           if (!configJson || !at) return true;
+          rememberConfig(slideId, at.id, configJson);
           charts.push({
             configJson,
             target: {

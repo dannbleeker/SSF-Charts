@@ -1,9 +1,12 @@
+import { isImeKey } from "./ime-key";
 import type { ChartData } from "../core/types";
 import { MAX_CATEGORIES, MAX_DATA_CELL_CHARS, MAX_SERIES } from "../core/chart";
 import { maxOf, minOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
 import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
 import { readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
+import { ISO_CURRENCY_PATTERN } from "./currency-codes";
+import { pluralKey } from "./i18n";
 import {
   blockNote,
   clipChartData,
@@ -166,13 +169,15 @@ const LAKH_GROUPED = /^[+-]?[1-9]\d?(,\d{2})+,\d{3}(\.\d+)?$/;
 const EU_GROUPED = /^[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/;
 
 /** "987,5" — a plain comma decimal, no grouping. */
-const EU_DECIMAL = /^[+-]?\d+,\d+$/;
+const EU_DECIMAL = /^[+-]?\d*,\d+$/;
 
 /**
  * ONE CURRENCY SIGN, as Excel prints it: any Unicode currency symbol, or the
  * Nordic "kr" / "kr." that Danish, Swedish and Norwegian Excel put on a currency
- * format. A three-letter ISO code ("USD 1,234") is deliberately not here — it
- * is a word, and a rule that reads "ABC 5" as 5 reads text as data.
+ * format, or an ISO 4217 code in capitals ("DKK 1.234,50", "1,234 USD"), which is what an ERP
+ * export prints. The ISO list is CLOSED (`currency-codes.ts`): a rule that reads any three
+ * letters as a currency reads "ABC 5" as 5 and text as data, so "abc 5", "Total 5" and
+ * "TOP 10" stay words and only a real code is a sign. (It was left out altogether until nit 12.)
  *
  * A SYMBOL MAY CARRY UP TO THREE LETTERS IN FRONT OF IT, which is how Excel
  * prints every dollar that is not THE dollar: "R$ 1.234,50" (pt-BR), "US$ 5",
@@ -183,8 +188,13 @@ const EU_DECIMAL = /^[+-]?\d+,\d+$/;
  * ("1.234") be read 1000x too small with no note, where "€ 1.234,50" beside the
  * same integers converted the whole block.
  */
-const CURRENCY = String.raw`(?:[a-z]{0,3}\p{Sc}|kr\.?)`;
-const CURRENCY_ALL = new RegExp(CURRENCY, "giu");
+// No `i` flag on these patterns: the ISO codes are capitals only, so the letters of "R$" and "kr" are spelled both ways here.
+const CURRENCY = String.raw`(?:[a-zA-Z]{0,3}\p{Sc}|[kK][rR]\.?|${ISO_CURRENCY_PATTERN})`;
+const CURRENCY_ALL = new RegExp(CURRENCY, "gu");
+/** The minus signs a cell may open with: the true minus, the figure dash, the en dash, and the small and full-width hyphen-minus. */
+const MINUS_SIGNS = String.raw`\u{2212}\u{2012}\u{2013}\u{fe63}\u{ff0d}`;
+const LEADING_MINUS = new RegExp(`[${MINUS_SIGNS}-]`, "gu");
+const LEADING_SIGN = new RegExp(`[${MINUS_SIGNS}+-]`, "gu");
 /**
  * What a thousands group may be separated by: a plain, no-break, narrow no-break
  * (fr-FR) or thin space, or the APOSTROPHE de-CH, fr-CH and it-CH print
@@ -247,10 +257,10 @@ const GROUP_GAP_ALL = new RegExp(GROUP_GAP, "gu");
  * any other text. BACKLOG.md had called this sibling unreachable; a cell is free text.
  */
 const DRESSED_NUMBER = new RegExp(
-  String.raw`^([\s(+\u{2212}-]*(?:${CURRENCY}[\s(+\u{2212}-]*)?)` +
-    String.raw`([1-9]\d{0,2}(?:${GROUP_GAP}\d{3})+(?:[.,]\d+)?|\d[\d.,]*|\.\d+)` +
+  String.raw`^([\s(+${MINUS_SIGNS}-]*(?:${CURRENCY}[\s(+${MINUS_SIGNS}-]*)?)` +
+    String.raw`([1-9]\d{0,2}(?:${GROUP_GAP}\d{3})+(?:[.,]\d+)?|\d[\d.,]*|[.,]\d+)` +
     String.raw`([\u{2212}-]?[\s)%]*(?:${CURRENCY}[\s)%]*)?)$`,
-  "iu",
+  "u",
 );
 
 interface ReadNumber {
@@ -323,13 +333,13 @@ function readNumberText(text: string): ReadNumber | null {
   const [, pre, spaced, post] = m;
   const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
   const trailing = count(post, /[-\u{2212}]/gu);
-  const signs = count(pre, /[-+\u{2212}]/gu) + trailing;
+  const signs = count(pre, LEADING_SIGN) + trailing;
   const open = count(pre, /\(/g);
   const percents = count(post, /%/g);
   const currencies = count(pre + post, CURRENCY_ALL);
   if (signs > 1 || open > 1 || open !== count(post, /\)/g) || (open && signs)) return null;
   if (currencies > 1 || percents > 1 || (percents && currencies)) return null;
-  const negative = open > 0 || count(pre, /[-\u{2212}]/gu) + trailing > 0;
+  const negative = open > 0 || count(pre, LEADING_MINUS) + trailing > 0;
   return { sign: negative ? -1 : 1, core: spaced.replace(GROUP_GAP_ALL, ""), pre, post };
 }
 
@@ -871,13 +881,40 @@ export function fromEuropeanNumber(text: string): string {
   const d = readNumberText(text);
   if (!d) return text;
   if (EU_GROUPED.test(d.core)) return d.pre + d.core.replace(/\./g, "").replace(",", ".") + d.post;
-  if (EU_DECIMAL.test(d.core)) return d.pre + d.core.replace(",", ".") + d.post;
+  if (EU_DECIMAL.test(d.core)) {
+    // ",5" has no digit before the comma: it becomes 0.5, which every reader of this sheet takes the same way.
+    const point = d.core.replace(",", ".");
+    return d.pre + (point.startsWith(".") ? `0${point}` : point) + d.post;
+  }
   return text;
 }
 
+/** What the pane says when a paste carries HTML and no plain text. */
+const NO_PLAIN_TEXT_NOTE =
+  "Nothing was pasted — the clipboard holds no plain text the sheet can read. Copy the cells again, or paste them as plain text.";
+
+/**
+ * The text of a paste: the clipboard's plain text. `null` when the paste is answered here: a clipboard that carries HTML and no plain
+ * text pastes nothing and says so (it was silently nothing).
+ */
+function pastedText(e: ClipboardEvent, onNote: (message: string) => void): string | null {
+  const text = e.clipboardData?.getData("text/plain") ?? "";
+  if (text !== "" || !e.clipboardData?.getData("text/html")) return text;
+  e.preventDefault();
+  onNote(NO_PLAIN_TEXT_NOTE);
+  return null;
+}
+
 /** What the pane says when it rewrites cells out of the European convention: after a paste, and after a typed cell. */
-const EUROPEAN_NOTE =
-  "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cell(s); edit any that are wrong.";
+const EUROPEAN_NOTE_ONE =
+  "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote 1 cell; edit it if it is wrong.";
+const EUROPEAN_NOTE_MANY =
+  "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cells; edit any that are wrong.";
+/** The note for `n` rewritten cells, as the `[message, params]` an `onNote` takes. */
+const europeanNote = (n: number): [string, { n: number }] => [
+  pluralKey(n, EUROPEAN_NOTE_ONE, EUROPEAN_NOTE_MANY),
+  { n },
+];
 
 /**
  * A DECIMAL COMMA TYPED INTO A CELL, read as the same text pasted as that one cell would be.
@@ -921,7 +958,7 @@ function wireTypedDecimal(
     cells()[ri][ci] = out;
     input.value = showBreaks(out);
     changed();
-    said(EUROPEAN_NOTE, { n: 1 });
+    said(...europeanNote(1));
   });
 }
 
@@ -1913,16 +1950,20 @@ function transposeFormula(text: string): string {
   // The `$` markers belong to the ROW or COLUMN they were written on, and those swap,
   // so `$B2` (column fixed) becomes `2$B`'s transposed twin, `B$2`: the marker that
   // stood in front of the letters now stands in front of the digits, and back.
-  const absolute = new RegExp(`(?<![A-Za-z0-9$])(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])`, "g");
-  return text.replace(absolute, (m, colAbs: string, letters: string, rowAbs: string, digits: string) => {
-    // Left verbatim when the reference is outside the shared address space (see
-    // LAST_INDEX): the parser does not accept it either, so moving it would turn
-    // one unreadable reference into a different unreadable reference. Inside the
-    // space the swap is total — a transposed reference always parses, and
-    // transposing twice gives the text back.
-    const at = refCell(letters, digits);
-    return at ? `${rowAbs}${colLetters(at.row)}${colAbs}${at.col + 1}` : m;
-  });
+  // "Not after a letter, digit or $" is the first group, kept in the answer; a lookbehind is not parsed by Safari 16.3 and older.
+  const absolute = new RegExp(`(^|[^A-Za-z0-9$])(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])`, "g");
+  return text.replace(
+    absolute,
+    (m, before: string, colAbs: string, letters: string, rowAbs: string, digits: string) => {
+      // Left verbatim when the reference is outside the shared address space (see
+      // LAST_INDEX): the parser does not accept it either, so moving it would turn
+      // one unreadable reference into a different unreadable reference. Inside the
+      // space the swap is total — a transposed reference always parses, and
+      // transposing twice gives the text back.
+      const at = refCell(letters, digits);
+      return at ? `${before}${rowAbs}${colLetters(at.row)}${colAbs}${at.col + 1}` : m;
+    },
+  );
 }
 
 /**
@@ -1992,8 +2033,14 @@ function shiftRange(m: RegExpExecArray, edit: ShiftEdit): string {
 function shiftFormula(text: string, edit: ShiftEdit): string {
   const ref = "(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])";
   // `(?!\()` keeps a function name that ends in digits from being read as a cell.
-  const re = new RegExp(`(?<![A-Za-z0-9$])${ref}(?:\\:${ref})?(?!\\()`, "g");
-  return text.replace(re, (...args) => shiftRange(args as unknown as RegExpExecArray, edit));
+  // The character before the reference (none at the start) is the first group and goes back as it was: a lookbehind is not
+  // parsed by Safari 16.3 and older, and "not after a letter, digit or $" is the same test.
+  const re = new RegExp(`(^|[^A-Za-z0-9$])${ref}(?:\\:${ref})?(?!\\()`, "g");
+  return text.replace(
+    re,
+    (whole: string, before: string, ...rest: unknown[]) =>
+      before + shiftRange([whole.slice(before.length), ...rest] as unknown as RegExpExecArray, edit),
+  );
 }
 
 /**
@@ -2289,6 +2336,24 @@ function restoreFocus(host: HTMLElement, cells: string[][], place: NonNullable<R
   host.querySelector<HTMLInputElement>(`input[data-row="${row}"][data-col="${col}"]`)?.focus();
 }
 
+/** A blank column at `at`: the cells, the formulas that point past it, and the owner's per-category lists. */
+function insertColumn(cells: string[][], at: number, onStructure: (change: SheetStructureChange) => void): void {
+  cells.forEach((r) => r.splice(at, 0, ""));
+  shiftFormulas(cells, { axis: "col", op: "insert", at });
+  onStructure({ kind: "category-insert", index: at - 1 });
+}
+
+/**
+ * Put focus on the header of column `col` and bring it into view. A column added to a wide sheet is added at the cursor, which
+ * may be anywhere in a grid that scrolls in a box of its own: it used to appear past the edge of that box and nothing said so.
+ * The header is where the person names it, so that is where focus goes.
+ */
+function focusColumnHeader(host: HTMLElement, col: number): void {
+  const header = host.querySelector<HTMLInputElement>(`input[data-row="0"][data-col="${col}"]`);
+  header?.focus();
+  header?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+}
+
 /** From this many columns (the label column counted) a grid gets readable minimum widths and scrolls in its own box. */
 const WIDE_FROM = 6;
 
@@ -2370,7 +2435,7 @@ export function mountDatasheet(
     // browser reports that as `isComposing`, or as keyCode 229 where composition has
     // already ended by the time keydown fires. Moving the cell here took the person out
     // of the box mid-word and left the candidate window open over the wrong cell.
-    if (e.isComposing || e.keyCode === 229) return;
+    if (isImeKey(e)) return;
     const atStart = input.selectionStart === 0 && input.selectionEnd === 0;
     const atEnd = input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
     const move = (r: number, c: number) => {
@@ -2458,11 +2523,10 @@ export function mountDatasheet(
         const full = growNote(model.cells, "col");
         if (full) return onNote(...full);
         const at = Math.min((cursor?.col ?? model.cells[0].length - 1) + 1, model.cells[0].length);
-        model.cells.forEach((r) => r.splice(at, 0, ""));
-        shiftFormulas(model.cells, { axis: "col", op: "insert", at });
-        onStructure({ kind: "category-insert", index: at - 1 });
+        insertColumn(model.cells, at, onStructure);
         render();
         onChange(model);
+        focusColumnHeader(host, at);
       }),
       button("− Row", () => {
         if (cursor && removeRow(model.cells, cursor.row, onStructure)) {
@@ -2491,7 +2555,8 @@ export function mountDatasheet(
   }
 
   function handlePaste(e: ClipboardEvent, ri: number, ci: number) {
-    const text = e.clipboardData?.getData("text/plain") ?? "";
+    const text = pastedText(e, onNote);
+    if (text === null) return;
     // Quoted TSV, and exactly one trailing terminator — see `parseClipboardGrid`.
     // Interior blanks are kept, because in a single-column copy a blank cell IS
     // an empty line and dropping it pulls every later value onto the wrong
@@ -2518,7 +2583,7 @@ export function mountDatasheet(
     // inferred, and rewrote their cells to match — that is a judgement about
     // their data and it has to be visible. The count is what makes it checkable:
     // it names how many cells moved, and they are all on screen.
-    if (converted) onNote(EUROPEAN_NOTE, { n: converted });
+    if (converted) onNote(...europeanNote(converted));
   }
 
   function button(label: string, onClick: () => void): HTMLButtonElement {

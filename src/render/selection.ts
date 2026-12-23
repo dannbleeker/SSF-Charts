@@ -413,16 +413,17 @@ export async function dropShapeSelection(budgetMs?: number): Promise<boolean> {
 /**
  * Run `fn` with the given slides NOT selected, then put the selection back.
  *
- * The live canvas is the bottleneck, not PowerPoint. This renderer already
- * knows it: `SHAPES_PER_SYNC` is 10 for the slide the user is looking at and
- * 40 for one they are not, because the web client repaints as shapes arrive
- * and stops answering somewhere past twenty. Updating a chart in place is
- * therefore the worst case in the whole add-in — a redraw of every shape,
- * onto the one slide guaranteed to be on screen. A real run died on the FIRST
- * batch: "did not respond while drawing shapes 1-10 of 39".
+ * The live canvas is the bottleneck, not PowerPoint: the web client repaints as
+ * shapes arrive and stops answering somewhere past twenty. Updating a chart in
+ * place is therefore the worst case in the whole add-in — a redraw of every
+ * shape, onto the one slide guaranteed to be on screen. A real run died on the
+ * FIRST batch: "did not respond while drawing shapes 1-10 of 39".
  *
- * Looking away is free. Select any other slide, redraw off-screen at the
- * bigger batch size, select back.
+ * Looking away is free. Select any other slide, redraw there, select back. It
+ * does NOT buy a bigger batch: until 2026-12-23 this redraw was handed 40 shapes
+ * a sync on the strength of the slide being off-screen, and on the real host that
+ * never answered (5 of 5 Updates, every Explode). Every slide takes
+ * `SHAPES_PER_SYNC`.
  *
  * A one-slide deck has nowhere to look, so this MAKES somewhere: a blank slide
  * appended for the duration and deleted in the `finally`. That case is not the
@@ -439,7 +440,7 @@ export async function dropShapeSelection(budgetMs?: number): Promise<boolean> {
  * one of those falls back to running `fn` on the live canvas exactly as before,
  * having first put back anything it managed to add. `deselected` tells the
  * caller which happened, so it knows whether the wait budget it just used was
- * the off-screen one.
+ * the off-screen one. (No caller needs it today; the batch size is not its business.)
  *
  * `fn` runs ONCE. Those fallbacks are for the SETUP failing; a redraw that dies
  * is the caller's to recover from — with the error it threw — and is never run
@@ -584,7 +585,12 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
             now.load("items/id");
             await context.sync();
             const ids = now.items.map((s) => s.id);
-            if (ids.length !== 1 || ids[0] !== parkedOn) return;
+            // Untouched means: still on the slide we parked on, plus at most the slides they had selected before. The web host
+            // left slides 1 AND 2 selected after an Explode (2026-12-23): a view that held the parked slide beside the ones
+            // being restored was read as "the user moved", so nothing was put back and they stayed on slide 1.
+            const untouched =
+              ids.includes(parkedOn ?? "") && ids.every((id) => id === parkedOn || restore.includes(id));
+            if (!untouched) return;
             presentation.setSelectedSlides(restore);
             await syncViewMove(context);
           },

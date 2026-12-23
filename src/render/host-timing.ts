@@ -72,7 +72,7 @@ export function _setSelectionTimeoutForTest(ms: number): void {
  * calls and five of them are real selection and view work — the selection's
  * bounds, what is on the slide, which slide is showing, looking away, putting
  * the view back. Nothing here has measured any of those, and lowering a shared
- * budget on a good measurement of one of its users is the `UPDATE_SHARE_LIMIT`
+ * budget on a good measurement of one of its users is the share-limit
  * mistake this repo already records.
  *
  * 1,500 rather than 1,000: three times the worst successful read yet seen, on

@@ -3,6 +3,7 @@ import { insertOutcomeSentence, worthOwnSlide } from "../core/insert-cost";
 import { CHART_KINDS, sampleConfig } from "../core/samples";
 import { setTracing, trace } from "../core/trace";
 import type { ChartConfig, ChartKind } from "../core/types";
+import type { Scene } from "../core/scene";
 // The Testing panel is NOT imported here — it is loaded on demand, and that is
 // what keeps ~13,400 lines of harness out of every user's bundle. See the
 // `import("./harness-ui")` in `wireInsert`.
@@ -26,14 +27,26 @@ import {
   wantsAutoPicture,
   takeUnnamedInsertLeft,
   takeUnnamedUntaggedInsert,
+  takeBackAddedSlide,
+  takeChartWentToTheSelectedSlide,
 } from "../render/powerpoint";
 import type { UnnamedInsertVerdict } from "../render/powerpoint";
 import type { UpdateLeft } from "../render/render-types";
 import { createGuard, keepDisabled, phaseNote } from "./action-guard";
-import { applyTypeFilter, renderGallery, applyConfig } from "./apply-config";
+import { renderGallery, applyConfig, wireTypeSearch } from "./apply-config";
 import { setAutoUpdatePush, wireAutoUpdateToggle } from "./auto-update";
 import { batchClauses, insertChartBatch } from "./batch-insert";
-import { insertRestOf, shapesLeftSentences, strayScratchSentence } from "./failed-draw";
+import {
+  insertRestOf,
+  looseAsCounted,
+  looseSaid,
+  ownSlideSentence,
+  sayBeforeDetails,
+  shapesLeftSentences,
+  wentToTheSelectedSlideSentence,
+  strayScratchSentence,
+  type LooseCount,
+} from "./failed-draw";
 import { takeStrayScratchSlides } from "../render/scratch-leftover";
 import { wireBuildStamp } from "./build-stamp";
 import { boundedRaster, chartPicture, isWebHost, wirePicturePreference } from "./chart-picture";
@@ -43,7 +56,7 @@ import { wireElementPreviews } from "./elements-ui";
 import { wireAgendaPreview } from "./agenda-ui";
 import { doExplode } from "./explode";
 import { CONFIG_HASH, refusedShape, wireExportIo } from "./export-io";
-import { errorLine, localizePane, t } from "./i18n";
+import { errorLine, localizePane, t, tn } from "./i18n";
 import { updateGroupCounts, renderOptions } from "./options-panel";
 import { wireActionsMenu, wireSizeInputs, wireTabs, wireTitleInput } from "./pane-chrome";
 import { currentConfig, state, styleSources } from "./pane-state";
@@ -78,7 +91,7 @@ function wirePaneControls(): void {
   wireTitleInput();
   wireTabs();
   wireActionsMenu();
-  document.getElementById("type-search-input")?.addEventListener("input", applyTypeFilter);
+  wireTypeSearch();
   optionsHost.addEventListener("change", updateGroupCounts);
   /**
    * THE REMEMBERED PICTURE PREFERENCE, SHOWN.
@@ -162,6 +175,29 @@ async function doInsert(asNew: boolean) {
 
 /** The clause an Insert adds to its finishing note when the pane's chart was edited while it waited on a question. */
 const CHART_AS_PRESSED = "The chart has the data from when you pressed Insert, not the edits made since.";
+
+/**
+ * The Insert's draw, and what it owes the slide it added for the chart (`ownSlideId`, "put it on a slide of its own"): a draw that fails
+ * takes that slide back out when it is proved ours and empty and the error says what became of it; a chart that went on the selected
+ * slide because the added one never showed up in the deck is said to have, in `setbacks`.
+ */
+async function insertAndAccountForOwnSlide(
+  scene: Scene,
+  opts: Parameters<typeof insertSceneIntoSlide>[1],
+  ownSlideId: string | undefined,
+  setbacks: string[],
+): ReturnType<typeof insertSceneIntoSlide> {
+  takeChartWentToTheSelectedSlide();
+  let inserted;
+  try {
+    inserted = await insertSceneIntoSlide(scene, opts, phaseNote);
+  } catch (err) {
+    if (ownSlideId) sayBeforeDetails(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
+    throw err;
+  }
+  if (ownSlideId && takeChartWentToTheSelectedSlide()) setbacks.push(wentToTheSelectedSlideSentence());
+  return inserted;
+}
 
 async function runInsert(asNew: boolean, updating = false) {
   // The pane's own config; the size a chart is drawn at is worked out per slide (`planInsert`) and never carried between them.
@@ -380,10 +416,11 @@ async function runInsert(asNew: boolean, updating = false) {
   // re-rendered here: a second rasterise of the same scene is 700ms spent to
   // produce the same bytes.
   const { png, warn } = pic;
-  const inserted = await insertSceneIntoSlide(
+  const inserted = await insertAndAccountForOwnSlide(
     scene,
     { tagData: JSON.stringify(cfg), ...place, pictureBase64: png, ...(ownSlideId ? { slideId: ownSlideId } : {}) },
-    phaseNote,
+    ownSlideId,
+    setbacks,
   );
   // Insert as new lets go of the chart it copied, so the next push cannot
   // overwrite it — but only while the pane still shows that chart. A new chart
@@ -457,18 +494,87 @@ function insertOutcome(
   drewNothing: boolean,
   unnamedLeft: Partial<UpdateLeft>,
 ): { text: string; status: "ok" | "err" } | undefined {
-  const own = ownInsertOutcome(inserted, warn, at, unnamed, drewNothing);
+  const own = ownInsertOutcome(inserted, warn, at, unnamed, drewNothing, inserted ?? unnamedLeft);
   const more = drewNothing ? [] : shapesLeftSentences(insertRestOf(inserted ?? unnamedLeft));
   if (!more.length) return own;
   return { text: [own ? t(own.text) : "", ...more].filter(Boolean).join(" "), status: "err" };
 }
 
 /**
+ * The first fact an Insert has to tell about a chart that is on the slide: its settings were not saved or not confirmed, or the
+ * list of its shapes was not. `undefined` when none of those happened. `saysLoose` is set when the sentence already tells how many
+ * shapes sit loose, so the caller does not say it twice.
+ *
+ * A chart whose shapes no group holds AND whose settings were refused is not a chart on the slide but N loose shapes, and "insert it
+ * again" would give the user a second set: it says so, and says to delete them first or group them by hand.
+ */
+function insertHeadline(
+  inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>,
+  lost: "no-config" | "unknown-shape" | undefined,
+  loose: LooseCount,
+  ungrouped: boolean,
+): { text: string; saysLoose: boolean } | undefined {
+  if (lost === "no-config") {
+    // Every shape of the chart is loose, the anchor too, and the chart cannot be re-opened.
+    if (loose.n && ungrouped)
+      return {
+        text: tn(
+          loose.n,
+          "The chart is on the slide as 1 loose shape, and PowerPoint would not save its settings onto it — the pane cannot re-open it. Delete it and insert the chart again.",
+          "The chart is on the slide as {n} loose shapes, and PowerPoint would not save its settings onto them — the pane cannot re-open it. Delete them and insert it again, or select them and group them by hand.",
+          { n: loose.n },
+        ),
+        saysLoose: true,
+      };
+    // No id was read back, and no config either: on the slide and not an SSF chart, which a target
+    // would have said by `lost`. A chart that is tagged and merely unnamed has nothing to report.
+    return {
+      text: t(
+        "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open " +
+          "this one. Insert it again if you need to keep editing it.",
+      ),
+      saysLoose: false,
+    };
+  }
+  // No id, and the slide would not say whether the config landed: not "Done.", and not a claim it is lost.
+  // The same words for a chart whose id was read and whose settle could not see or confirm the config (`lost: "unknown-shape"`).
+  if (lost === "unknown-shape")
+    return {
+      text: t(
+        "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.",
+      ),
+      saysLoose: false,
+    };
+  if (inserted?.partsUnlisted)
+    return {
+      text: t(
+        "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the " +
+          "new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.",
+      ),
+      saysLoose: false,
+    };
+  if (inserted?.partsUnlistedUnknown)
+    return {
+      text: t(
+        "The chart is on the slide, but PowerPoint did not confirm the list of its shapes was saved — an Update may " +
+          "draw the new chart and leave the old shapes where they are. Check the slide afterwards, or insert it again.",
+      ),
+      saysLoose: false,
+    };
+  return undefined;
+}
+
+/**
  * What the pane says about the chart an Insert just drew, apart from any setback.
  *
- * Same conditions and the same texts as when this was inline in `runInsert`: a chart the host would
- * not tag, one whose list of shapes it would not save, a rasterizer warning, then where the chart
- * went. `undefined` is an ordinary insert.
+ * A chart the host would not tag, one whose list of shapes it would not save, shapes no group holds, a rasterizer warning, then
+ * where the chart went. `undefined` is an ordinary insert.
+ *
+ * THE FIRST THREE ARE TOLD TOGETHER, NOT THE FIRST THAT MATCHES. This returned the first sentence that matched, so a chart that
+ * was both unsaved and loose said only that the pane could not re-open it, and its own advice ("insert it again") gave the user
+ * a second copy beside the loose shapes of the first; and a rasterizer's "X will be missing" went unsaid beside any of them.
+ * Each is a fact the user acts on, so each is said, in the order they matter, in one note. The placement is not: it is good
+ * news, and only said when there is nothing else.
  */
 function ownInsertOutcome(
   inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>,
@@ -476,48 +582,16 @@ function ownInsertOutcome(
   at: Placed,
   unnamed: UnnamedInsertVerdict,
   drewNothing: boolean,
+  left: Partial<UpdateLeft>,
 ): { text: string; status: "ok" | "err" } | undefined {
   // First: a chart with no marks has no shape to carry a config, and blaming PowerPoint for that is wrong.
   if (drewNothing) return { text: "Nothing was drawn — the chart has no values to draw.", status: "err" };
-  // No id was read back, and no config either: on the slide and not an SSF chart, which a target
-  // would have said by `lost`. A chart that is tagged and merely unnamed has nothing to report.
-  if (inserted?.lost === "no-config" || unnamed === "untagged")
-    return {
-      text:
-        "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open " +
-        "this one. Insert it again if you need to keep editing it.",
-      status: "err",
-    };
-  // No id, and the slide would not say whether the config landed: not "Done.", and not a claim it is lost.
-  // The same words for a chart whose id was read and whose settle could not see or confirm the config (`lost: "unknown-shape"`).
-  if (unnamed === "unknown" || inserted?.lost === "unknown-shape")
-    return {
-      text: "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.",
-      status: "err",
-    };
-  if (inserted?.partsUnlisted)
-    return {
-      text:
-        "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the " +
-        "new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.",
-      status: "err",
-    };
-  if (inserted?.partsUnlistedUnknown)
-    return {
-      text:
-        "The chart is on the slide, but PowerPoint did not confirm the list of its shapes was saved — an Update may " +
-        "draw the new chart and leave the old shapes where they are. Check the slide afterwards, or insert it again.",
-      status: "err",
-    };
-  if (inserted?.looseShapes)
-    return {
-      text:
-        inserted.looseShapes === 1
-          ? "1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart."
-          : `${inserted.looseShapes} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.`,
-      status: "err",
-    };
-  if (warn) return { text: warn, status: "err" };
+  const lost =
+    inserted?.lost ?? (unnamed === "untagged" ? "no-config" : unnamed === "unknown" ? "unknown-shape" : undefined);
+  const counted = { ...left, ...(lost ? { lost } : {}) };
+  const head = insertHeadline(inserted, lost, looseAsCounted(counted), !!left.looseUngrouped);
+  const facts = [head?.text, ...(head?.saysLoose ? [] : looseSaid(counted)), warn].filter(Boolean);
+  if (facts.length) return { text: facts.join(" "), status: "err" };
   // Say where it went as well as whether it was scaled. A chart that appears
   // BESIDE the last one rather than under it is the one placement outcome a
   // user has no reason to expect, and silence about it reads as the add-in
@@ -639,12 +713,23 @@ async function wireInsert() {
         const said = sameScaleNote({
           ...batchClauses(ran, configs.length),
           rescued: ran.rescued
-            ? t(
-                '{n} chart(s) were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
+            ? tn(
+                ran.rescued,
+                '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back.',
+                '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
                 { n: ran.rescued },
               )
             : "",
-          degraded: ran.degraded ? t("{n} image chart(s) fell back to native shapes.", { n: ran.degraded }) : "",
+          degraded: ran.degraded
+            ? tn(
+                ran.degraded,
+                "1 image chart fell back to native shapes.",
+                "{n} image charts fell back to native shapes.",
+                {
+                  n: ran.degraded,
+                },
+              )
+            : "",
         });
         note(said.text, said.status);
       }),

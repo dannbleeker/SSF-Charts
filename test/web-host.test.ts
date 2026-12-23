@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const OWNER_TAG = "POWERCHART_OWNER";
 import {
   installHost,
   makeSlide,
@@ -35,7 +36,7 @@ import {
   addScratchSlide,
   chooseGroupMembers,
   deckIdForSelectedSlide,
-  OFFSCREEN_BATCH,
+  SHAPES_PER_SYNC,
   nameMatchIsACandidate,
   afterSettle,
   targetWithNoTagResult,
@@ -837,7 +838,7 @@ describe("the everyday paths under a host that answers nothing it was not asked 
       return await read();
     } catch (err) {
       if (
-        /^Could not read the selected chart's settings: PowerPoint did not answer for \d+ selected shape\(s\)\. Try again\.$/.test(
+        /^Could not read the selected chart's settings: PowerPoint did not answer for \d+ selected shapes?\. Try again\.$/.test(
           String((err as Error).message),
         )
       )
@@ -1933,6 +1934,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // or the time it took, cleared the view. The look after the tags is what
       // can tell a round so.
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       const mark = traceMark();
       const target = await insert();
       const said = traceLog(mark).entries;
@@ -1958,7 +1960,10 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // Four reads go to the re-read. A fifth would be the look.
       faults.staleListingReads = 5 + BASELINE_LISTING;
       await insert();
-      expect(faults.staleListingReads, "an untraced run still listed the slide after its tags").toBe(1);
+      // Was 1: the look would have taken it. Now the late group (group-late.ts) lists once after the tags for its own
+      // sake, on any run, and finds the view still stale, so it takes the last one and the chart stays loose. A look
+      // as well would have left a negative count's worth unread, which the traced test above shows it does not here.
+      expect(faults.staleListingReads, "an untraced run listed the slide more than the late group's one time").toBe(0);
     });
 
     it("moves no friction counter when the look itself fails", async () => {
@@ -1972,6 +1977,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // rather than hard-coded, and the `could not be listed` line proves the
       // refusal hit the look and not some other sync.
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       let before = hostFrictionCounts();
       await insert();
       let after = hostFrictionCounts();
@@ -1982,6 +1988,7 @@ describe("what a group that SUCCEEDS leaves behind", () => {
 
       reinstall();
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       failSyncsOn.add(lookAt);
       const mark = traceMark();
       before = hostFrictionCounts();
@@ -2005,10 +2012,12 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // as host silence and name the call before it as the last one answered.
       // Slowed by 40ms here so the two readings come apart.
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       await insert();
       const lookAt = trips.syncs;
       reinstall();
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       stallSyncOn.add(lookAt);
       const mark = traceMark();
       try {
@@ -2026,10 +2035,12 @@ describe("what a group that SUCCEEDS leaves behind", () => {
       // so, and the look must too, or the next draw's `afterAnswering` names the
       // call before the look and its `idleMs` counts the look as host silence.
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       await insert();
       const lookAt = trips.syncs;
       reinstall();
       faults.staleListingReads = 4 + BASELINE_LISTING;
+      faults.refuseTagNames = [OWNER_TAG]; // the late group (group-late.ts) needs the owner tag to prove a shape ours; without it the chart stays loose, as these tests of the look assume
       failSyncsOn.add(lookAt);
       const mark = traceMark();
       try {
@@ -2691,7 +2702,9 @@ describe("an off-screen chart that fitted in one batch IS sent to re-read the sl
   const midSizedScene = () => ({
     width: 480,
     height: 300,
-    nodes: Array.from({ length: 24 }, (_, i) => ({
+    // Eight rects: one batch at the one batch size (10). It was 24 while the demo deck drew 40 a sync; at 10 a
+    // 24-shape chart spans three batches, which is the OTHER case (`spansBatches`) and would test something else.
+    nodes: Array.from({ length: 8 }, (_, i) => ({
       kind: "rect" as const,
       x: i * 10,
       y: 10,
@@ -2725,11 +2738,10 @@ describe("an off-screen chart that fitted in one batch IS sent to re-read the sl
     try {
       await insertDemoDeck([{ scene: midSizedScene(), tagData: '{"kind":"stacked"}' }]);
       const drawn = slides[slides.length - 1];
-      expect(drawn.created.length, "nothing was drawn, so this proves nothing").toBeGreaterThan(10);
-      expect(
-        drawn.created.length,
-        "24 shapes must fit one off-screen batch, or this tests something else",
-      ).toBeLessThan(OFFSCREEN_BATCH);
+      expect(drawn.created.length, "nothing was drawn, so this proves nothing").toBeGreaterThan(5);
+      expect(drawn.created.length, "the chart must fit one batch, or this tests something else").toBeLessThanOrEqual(
+        SHAPES_PER_SYNC,
+      );
       // NO GROUP, and this test asserted the opposite until 2026-08-16. The
       // behaviour really did change and the reason is worth more than the old
       // assertion was.

@@ -12,7 +12,7 @@ import { planReconcile } from "../src/core/reconcile";
 import { CHART_TAG, DEMO_SLOT_TAG } from "../src/render/chart-tags";
 import { applyReconcilePlan, readAddedSlides } from "../src/render/deck-reconcile";
 import { retagSlideChart } from "../src/render/settle";
-import { faults, installHost, makeSlide, type FakeSlide } from "./helpers/office-host";
+import { faults, installHost, makeSlide, rawShape, type FakeSlide } from "./helpers/office-host";
 import { proofOfSlide } from "./helpers/slide-proof";
 
 /** The slide the helper below built: the retag is handed the proof of THAT slide, read back as it stands. */
@@ -47,7 +47,9 @@ describe("retag of a lone shape the empty-data chart leaves", () => {
 
   it("accepts a text box the host calls TextBox", async () => {
     const { sh } = lone("text");
-    (sh as unknown as { type: string }).type = "TextBox";
+    // The fixture sets what the host REPORTS, on the shape behind the handle: through the handle it is a write to
+    // a read-only member, which the offline host now refuses as the real one would.
+    rawShape(sh).type = "TextBox";
     expect(await retag("CFG")).toBe(true);
     expect(sh.tagStore.get(CHART_TAG)).toBe("CFG");
   });
@@ -79,7 +81,7 @@ describe("retag of a lone shape the empty-data chart leaves", () => {
   for (const type of ["table", "line", "Placeholder", "chart", "smartArt", "freeform", "media", "unsupported"])
     it(`refuses an unfilled ${type}`, async () => {
       const { sh } = lone("text");
-      (sh as unknown as { type: string }).type = type;
+      rawShape(sh).type = type;
       sh.fillType = "NoFill";
       expect(await retag("CFG")).toBe(false);
       expect(sh.tagStore.has(CHART_TAG)).toBe(false);

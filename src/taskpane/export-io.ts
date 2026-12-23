@@ -8,6 +8,7 @@ import { applyConfig } from "./apply-config";
 import { $ } from "./dom";
 import { currentConfig } from "./pane-state";
 import { canvasColor } from "./preview";
+import { revokeDownloadUrlLater } from "./object-url";
 import { rasterSize } from "./raster-size";
 import { shapeRefusal } from "./config-check";
 import { note, noteUntilEdit } from "./status";
@@ -70,7 +71,7 @@ export function wireExportIo(): void {
     a.href = URL.createObjectURL(blob);
     a.download = "ssf-charts.svg";
     a.click();
-    URL.revokeObjectURL(a.href);
+    revokeDownloadUrlLater(a.href);
   });
 
   /**
@@ -107,7 +108,7 @@ export function wireExportIo(): void {
           a.href = URL.createObjectURL(png);
           a.download = "ssf-charts.png";
           a.click();
-          URL.revokeObjectURL(a.href);
+          revokeDownloadUrlLater(a.href);
         }, "image/png");
       } catch (err) {
         note("Couldn't render PNG: {error}", "err", { error: err instanceof Error ? err.message : String(err) });

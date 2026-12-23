@@ -114,10 +114,18 @@ describe("a label that moves to make room stays honest", () => {
     expect(wedges.length).toBe(15);
   });
 
-  it("is joined to its wedge by a leader that ends at the label", () => {
+  it("has no leader where it would be a speck: the label right above its slice (nit 14)", () => {
+    // "e 2%" stands 0.4 pt from the end of its radial leader; that line is under 2 pt, so it is left out, and the label stays.
     const s = buildChart(pie([45, 30, 20, 3, 2]));
-    const label = textsOf(s.nodes, /^label-4$/)[0];
-    const leader = s.nodes.find((n) => n.kind === "line" && n.name === "leader-4") as LineNode;
+    expect(textsOf(s.nodes, /^label-4$/)).toHaveLength(1);
+    expect(s.nodes.find((n) => n.kind === "line" && n.name === "leader-4")).toBeUndefined();
+  });
+
+  it("is joined to its wedge by a leader that ends at the label", () => {
+    // Was asserted on "e 2%" (slice 4), whose leader is that speck; "d 3%" (slice 3) has a real one and keeps it.
+    const s = buildChart(pie([45, 30, 20, 3, 2]));
+    const label = textsOf(s.nodes, /^label-3$/)[0];
+    const leader = s.nodes.find((n) => n.kind === "line" && n.name === "leader-3") as LineNode;
     expect(leader, "the moved label has no leader").toBeDefined();
     // Where the leader stops is the label's near end or, for a label above or below its wedge, its bottom or
     // top edge: within a few points of the ink, and never inside it.

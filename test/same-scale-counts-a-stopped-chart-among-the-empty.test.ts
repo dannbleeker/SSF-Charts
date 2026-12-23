@@ -88,6 +88,6 @@ describe("Same Scale: chart 1 stalls, chart 2 is stopped mid-redraw, the batch t
     for (let i = 0; i < 300 && !/Failed/.test($("host-note").textContent ?? ""); i++) await sleep(10);
     await sleep(50);
     const text = $("host-note").textContent ?? "";
-    expect(text).toMatch(/2 chart\(s\) are now empty/);
+    expect(text).toMatch(/2 charts are now empty/);
   }, 60000);
 });

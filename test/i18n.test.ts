@@ -18,7 +18,7 @@ describe("t — runtime string resolution", () => {
   });
 
   it("fills {placeholder} templates from params", () => {
-    expect(t("Inserted {n} of {total} chart(s).", { n: 3, total: 4 })).toBe("Inserted 3 of 4 chart(s).");
+    expect(t("Inserted {n} of {total} charts.", { n: 3, total: 4 })).toBe("Inserted 3 of 4 charts.");
     expect(t("Same scale applied to {n} charts (max {max}).", { n: 4, max: 90 })).toBe(
       "Same scale applied to 4 charts (max 90).",
     );

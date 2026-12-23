@@ -59,6 +59,12 @@ describe("an Update whose draw timed out right after the add-in moved the view",
       trips.slideSelects - parkedBefore,
       "the add-in never moved the view, so this is not the case it names",
     ).toBeGreaterThanOrEqual(1);
+    // The new chart is drawn beside the old one, so the draw that never answered cost nothing: the old chart is whole on the slide.
+    expect(note).toMatch(/^Nothing was changed: the chart on the slide is as it was\./);
+    expect(
+      slides[0].created.find((x) => x.id === target.shapeId)?.deleted,
+      "the old chart is still on the slide",
+    ).toBeFalsy();
     expect(note).toMatch(HELP);
     expect(note).not.toMatch(UNDO);
     // The note's own words end with the help; what follows is the diagnostic suffix ("| at=...") every failure note carries.

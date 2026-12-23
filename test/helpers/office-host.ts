@@ -132,6 +132,13 @@ export const faults = {
   groupHidesChildren: false,
   failSyncOn: 0,
   /**
+   * REFUSE A SYNC BY WHAT IT CARRIES, not by its number (how many syncs a redraw spends before and between its draws is a property of the
+   * code under test, and a number that is off by one fails the WRONG sync and quietly tests nothing). Each entry names a kind of sync and
+   * which of that kind to refuse: `nth` counts from 0 the syncs that carry that kind since `failSyncsCarrying(...)` armed it. `"add"` is a sync
+   * that queued shapes (a draw batch), `"delete"` one that queued a shape delete, `"group"` one that queued an addGroup.
+   */
+  failSyncsCarrying: [] as { kind: "add" | "delete" | "group"; nth: number }[],
+  /**
    * Refuse to store a custom XML part — the deck-style write path.
    *
    * A host below PowerPointApi 1.7 is modelled by `supported()`, which is a
@@ -170,6 +177,47 @@ export const faults = {
    */
   duplicateCustomXmlPart: false,
   swallowAdds: 0,
+  /**
+   * Draw batches (1-based, counted from the host's install: a sync that carries queued shapes is a batch) the host ANSWERS and never
+   * lands: the sync resolves, ids load, and the shapes are not on the slide. PowerPoint for the web, 2026-12-23 (trace ss2): the first
+   * batch of a chart drawn right after a delete in the same context, "drew 40, matched 30".
+   */
+  loseDrawBatches: [] as number[],
+  /**
+   * A sync that carries PROPERTY WRITES (a left, a width, a fill, a text, a tag: what an in-place update sends) and NEVER ANSWERS, with
+   * the writes' fate chosen, counted `nth` (1-based) among the syncs that carry writes since the fault was armed. PowerPoint for the web,
+   * 2026-12-23 (trace f4): "34 of 40 shapes written in place, one sync never answered", and the chart afterwards read part new, part old.
+   *
+   * - `lands`: the host ran the sync and never said so (its writes are on the slide);
+   * - `dropped`: the host never ran it (its writes are gone); `earlier: k` also loses the writes of the k syncs before it, as a host
+   *   that rolls back what it had not committed does;
+   * - `late`: dropped now, and on the slide `after` syncs LATER (a write that lands after the read that said it had not).
+   *
+   * The fake applies a property write at the moment it is made (documented at `FakeShape`), so this works on what the shapes hold at the
+   * sync: the writes are the difference from the state the last answered sync left. Counted from the first sync after arming, which is
+   * the baseline.
+   */
+  /**
+   * A LISTING THAT LAGS A DELETE (real PowerPoint for the web, 2026-12-23, trace h2: 40 shapes deleted, listed all 40 again 0.3 s later,
+   * and gone on a read minutes after). After a shape's delete is applied, the next N reads of a slide's shape listing (and the counts
+   * taken with them) still show it. 0 is a host that lists what it deleted at once. A delete the host really ignores is
+   * `refuseShapeDelete`.
+   */
+  deleteListsLate: 0,
+  writeFates: [] as {
+    nth: number;
+    fate: "lands" | "dropped" | "late";
+    after?: number;
+    earlier?: number;
+    /** The host answers nothing at all from this sync on (a page that crashed): every later sync, read or write, never settles. */
+    deadAfter?: boolean;
+  }[],
+  /**
+   * Draw batches (1-based, as `loseDrawBatches`) the host answers, with ids, and shows on the slide only `syncs` syncs LATER: until then a
+   * fresh listing AND count agree on the old state (PowerPoint for the web, 2026-12-23, trace d1: a picture answered, then listed and
+   * counted as missing 0.1 s later, then there). The shapes then appear (at the top of the stack) unless something deleted them first.
+   */
+  lateDrawBatches: [] as { batch: number; syncs: number }[],
   /**
    * Report the deck SHORT by this many slides, for the next
    * `slideCountShortReads` resolutions of `getCount`.
@@ -368,6 +416,11 @@ export const faults = {
    */
   readsMissingAfter: null as number | null,
   readsMissingBy: 3,
+  /**
+   * With `readsMissingAfter`: hide the FIRST `readsMissingBy` shapes of the listing rather than the last. A redraw draws the new chart
+   * AFTER the old one, so the last shapes of a slide are the new chart's; hiding the first is what blinds the listing to the OLD chart.
+   */
+  readsMissingFromStart: false,
   /**
    * Leave this many shapes OUT of every `items/id` read, rather than all of them.
    *
@@ -712,6 +765,14 @@ export const faults = {
    */
   stallNextDrawBatch: false,
   /**
+   * The next sync that carries a shape DELETE stalls, once: it settles late, as a `stallSyncOn` sync does, so a short
+   * `_setBatchTimeoutForTest` gives up on it. A redraw draws first and deletes the old chart last, in a sync of its own, so this is
+   * the stall that costs the old chart its delete (name it by what the sync carries, not by its number: how many syncs a redraw
+   * spends before it deletes is a property of the code under test). With `rollsBackOnStall` the delete is undone, and the old chart
+   * is still on the slide under the new one.
+   */
+  stallNextDelete: false,
+  /**
    * THE HOST THAT CRASHES IN A DRAW AND FORGETS WHAT IT ACKNOWLEDGED (real PowerPoint for the web, 2026-12-22, twice in two tries:
    * "Sorry, we ran into a problem"). The syncs before the next draw batch answer as usual, deletes included; the draw batch never
    * answers, its shapes never land, and every delete acknowledged since the fault was armed is undone: the slide shows the state
@@ -724,6 +785,40 @@ export const faults = {
    * Pair it with a short `_setBatchTimeoutForTest`, as for every stall, so the draw gives up and the test does not wait 45 s.
    */
   hostCrashesInDraw: false as false | "stale" | "silent" | "kept",
+  /**
+   * A SYNC THAT ADDS MORE SHAPES THAN THIS NEVER SETTLES, AND LANDS NOTHING (real PowerPoint for the web, 2026-12-23, a quiet machine:
+   * the default 40-shape stacked chart redrawn in ONE sync of 40 right after its delete got no answer within 45 s, 5 of 5 Updates
+   * and every Explode; the same 40 in batches of 10 landed every time). Persistent, not once: it is a property of the batch size.
+   * Pair it with a short `_setBatchTimeoutForTest`, as for every stall. With `rollsBackOnStall` the old chart is back afterwards.
+   */
+  neverSettlesBatchOver: null as number | null,
+  /**
+   * THE ROLLBACK (same measurements): after a sync never settled, the delete an EARLIER sync of the SAME context had answered is
+   * undone: the old chart is on the slide again, under its original ids, and every later read says so. The sync that deleted it had
+   * answered, so nothing the code was told said it would come back. Applies to `neverSettlesBatchOver`, `stallNextDrawBatch` and
+   * `stallSyncOn`, and a stalled sync's shapes then never land (the real host listed none of them: "readBack 0, added 0").
+   * Off by default: the older stall tests model a host that was merely slow.
+   */
+  rollsBackOnStall: false,
+  /**
+   * THE RUN'S CLOSING SYNC IS REFUSED, AFTER THE CALLBACK HAS ITS RESULT (real PowerPoint for the web, 2026-12-23: an Explode and a picture
+   * Update whose work had all landed ended "InvalidParam passed to GetItem(id)", code 5010, from a sync nothing of ours made). Every run
+   * that made at least one sync and whose callback resolved is rejected with that error instead of resolving. A callback that throws is
+   * a plain failure as ever; this fault never touches it.
+   */
+  closingSyncRefused: false as boolean | "writes",
+  // `"writes"` refuses only the closing sync of a run that changed the slide (added or deleted a shape): the runs that read it, which
+  // the ladder then asks, answer. `true` refuses every run that made a sync.
+  /** With `rollsBackOnStall`: once a stall has rolled a delete back, `Shape.delete()` is taken and does nothing (`refuseShapeDelete` from then on). */
+  ignoresDeletesAfterARollback: false,
+  /**
+   * THE COLD LISTING (real PowerPoint for the web, 2026-12-23): in the context that DELETED a shape (and then drew), a listing of the
+   * slide's shapes comes back EMPTY (four tries over 5.6 s in a row), though the redraw landed; a listing taken in another context
+   * after the tags landed names every shape. A listing here is empty while this context has deleted or drawn on the slide (the
+   * shapes it created count, so an Insert is cold too, as fresh slides always were); another context lists normally. By-id reads and
+   * tag writes are unaffected: only the listing is cold.
+   */
+  listsEmptyInTheContextThatChangedTheSlide: false,
   /**
    * Tag loads the host takes and never answers — the next N `load()`s on a tag
    * proxy leave it unreadable after their sync.
@@ -816,6 +911,12 @@ export const faults = {
    * everything: only the sync carrying the slide move hangs.
    */
   slideSelectNeverAnswers: false,
+  /**
+   * The FIRST `setSelectedSlides` after an install ADDS to the selection instead of replacing it, once: a view move that leaves the slide
+   * the user was on selected beside the one it moved to (real PowerPoint for the web, 2026-12-23: slides 1 AND 2 selected after an
+   * Explode). Later calls replace it as they always did.
+   */
+  firstSlideSelectKeepsTheOldSelection: false,
   /**
    * A call issued within N ms after a selection change never answers.
    *
@@ -1393,6 +1494,16 @@ const pendingShapeLoads: (() => void)[] = [];
  * Flushed by a successful sync, dropped by a refused one, like `pendingTagLoads`.
  */
 const pendingEffects: (() => void)[] = [];
+/** Deletes queued since the last sync that ran: what `faults.stallNextDelete` looks for. */
+let deletesQueued = 0;
+/** Groups queued since the last sync that ran, and how many syncs of each kind have run: `faults.failSyncsCarrying`. */
+let groupsQueued = 0;
+const carriedSoFar = { add: 0, delete: 0, group: 0 };
+/** Arm `faults.failSyncsCarrying`, counting from NOW: the syncs a test spent setting the slide up are not among the `nth`. */
+export function failSyncsCarrying(list: { kind: "add" | "delete" | "group"; nth: number }[]): void {
+  carriedSoFar.add = carriedSoFar.delete = carriedSoFar.group = 0;
+  faults.failSyncsCarrying = list;
+}
 
 /**
  * The key of every tag load that ASKED FOR THE VALUE (a bare `load()` asks for everything), in order. A load of
@@ -1659,7 +1770,16 @@ export function makeShape(
     set width(v: number) {
       box.width = v;
     },
-    height: box.height,
+    // Linked to the box exactly as `width` is. It was a copy taken at creation, so a
+    // write to `height` on a shape changed nothing a later read could see, and an
+    // in-place update of a bar's or a line's height looked right while writing
+    // nothing. `box` is what `addGroup` frames a group on.
+    get height() {
+      return box.height;
+    },
+    set height(v: number) {
+      box.height = v;
+    },
     tagStore,
     get tags() {
       // See faults.tagsUndefinedOn — a host that hands back a shape with no
@@ -1698,6 +1818,12 @@ export function makeShape(
         }
         tagStore.set(k, v);
       },
+      // `TagCollection.delete(key)`, queued and landed by the sync that carries it.
+      delete: (k: string) => {
+        pendingEffects.push(() => {
+          tagStore.delete(k);
+        });
+      },
       getItemOrNullObject: (k: string) => {
         if (shape.refusesReAddressing) reAddressedARefuser = true;
         return makeTagProxy(tagStore, k, () => {
@@ -1710,6 +1836,15 @@ export function makeShape(
     // stripping happened rather than just that setImage was reached.
     imageBase64: undefined as string | undefined,
     fill: {
+      // `ShapeFill.foregroundColor`: what `setSolidColor` last set (readable once `fill.load` has had its sync, as `type` is).
+      get foregroundColor(): string | undefined {
+        if (!fillTypeReadable) throw propertyNotLoaded("fill.foregroundColor");
+        return shape.fillColor ?? undefined;
+      },
+      set foregroundColor(c: string | undefined) {
+        shape.fillColor = c ?? null;
+        shape.fillType = "Solid";
+      },
       setSolidColor(c: string) {
         shape.fillColor = c;
         shape.fillType = "Solid";
@@ -1822,6 +1957,12 @@ export function makeShape(
       // ONE object per group, as Office.js has: a read of `group.shapes` after a
       // load of it must meet the loads it was given.
       return {
+        // `ShapeGroup.ungroup()`: the group goes, its members stay where they are, queued like `delete()`.
+        ungroup: () => {
+          pendingEffects.push(() => {
+            shape.deleted = true;
+          });
+        },
         shapes: (memberCollection ??= {
           getCount: () => ({ value: live().length }),
           get items() {
@@ -1871,9 +2012,11 @@ export function makeShape(
     },
     delete() {
       if (faults.refuseShapeDelete) return;
+      deletesQueued++;
       // Queued, and applied by the sync that carries it: see `pendingEffects`.
       pendingEffects.push(() => {
         shape.deleted = true;
+        if (faults.deleteListsLate > 0) lagging.set(shape, faults.deleteListsLate);
         // Deleting a group deletes what it contains — otherwise an in-place update
         // leaves every child on the slide and the fake shows orphans the host
         // would never have.
@@ -1884,10 +2027,55 @@ export function makeShape(
       untracked.shapes++;
     },
   };
+  // `load` on the font and the outline: not enumerable, so a test that compares what was written to them sees only what was written.
+  for (const bag of [shape.textFrame.textRange.font, shape.lineFormat])
+    Object.defineProperty(bag, "load", { value: () => {}, enumerable: false, configurable: true });
+  shape.lineFormat = onlyWritable("ShapeLineFormat", shape.lineFormat, LINE_FORMAT_WRITABLE);
+  shape.fill = onlyWritable("ShapeFill", shape.fill, FILL_WRITABLE);
   return shape;
 }
 
 export type FakeShape = ReturnType<typeof makeShape>;
+
+/**
+ * What the real host will let a caller WRITE, per object. Anything outside these
+ * is a property with no setter in Office.js: assigning it is not an error in
+ * JavaScript, it silently makes a field no host reads, and an updater that did
+ * that would pass every test and change nothing on the slide. A write the real
+ * API has no setter for throws here instead, so that cannot hide.
+ *
+ * `Shape`: left, top, width, height, name, rotation (PowerPointApi 1.10), the
+ * alt-text pair and `visible`. `id`, `type`, `zOrderPosition` and the collections
+ * (`fill`, `lineFormat`, `textFrame`, `tags`, `group`) are read-only members.
+ */
+export const SHAPE_READ_ONLY = new Set([
+  "id",
+  "type",
+  "geo",
+  "zOrderPosition",
+  "fill",
+  "lineFormat",
+  "textFrame",
+  "tags",
+  "group",
+  "placeholderFormat",
+  "parentGroup",
+  "level",
+]);
+/** `ShapeLineFormat`'s writable members. */
+export const LINE_FORMAT_WRITABLE = new Set(["color", "dashStyle", "style", "transparency", "visible", "weight"]);
+/** `ShapeFill`'s writable members (`type` is read-only; the rest are methods). */
+export const FILL_WRITABLE = new Set(["foregroundColor", "transparency"]);
+
+function onlyWritable<T extends object>(what: string, target: T, writable: ReadonlySet<string>): T {
+  return new Proxy(target, {
+    set(t, prop, value) {
+      if (typeof prop === "string" && !writable.has(prop))
+        throw new Error(`${what}.${prop} has no setter on this host (writable: ${[...writable].join(", ")})`);
+      return Reflect.set(t, prop, value);
+    },
+  });
+}
 
 /** Layout ids passed to slides.add() since the last installHost(). */
 export const addedWithLayout: (string | undefined)[] = [];
@@ -2042,6 +2230,7 @@ function handleFor(shape: FakeShape, rec: LoadRecord, override?: { id: string },
             }
             target.tagStore.set(k, v);
           },
+          delete: target.tags.delete,
           getItemOrNullObject: target.tags.getItemOrNullObject,
         };
       }
@@ -2052,6 +2241,8 @@ function handleFor(shape: FakeShape, rec: LoadRecord, override?: { id: string },
         own = value as number;
         return true;
       }
+      if (typeof prop === "string" && SHAPE_READ_ONLY.has(prop))
+        throw new Error(`Shape.${prop} has no setter on this host`);
       if (
         faults.groupResizeScalesMembers &&
         target.type === "group" &&
@@ -2457,9 +2648,17 @@ export function makeSlide(id: string) {
         }
         if (faults.readsMissingAfter !== null && lastShapeLoad.startsWith("items/id")) {
           if (faults.readsMissingAfter > 0) faults.readsMissingAfter--;
+          else if (faults.readsMissingFromStart) return live.slice(Math.min(live.length, faults.readsMissingBy));
           else return live.slice(0, Math.max(0, live.length - faults.readsMissingBy));
         }
         if (slideReadsEmptyNow()) return [];
+        if (
+          faults.listsEmptyInTheContextThatChangedTheSlide &&
+          lastShapeLoad.startsWith("items/id") &&
+          (created.some((sh: FakeShape) => sh.deleted && !deletedAtContextStart.has(sh)) ||
+            created.length > (createdAtContextStart.get(created) ?? 0))
+        )
+          return [];
         if (faults.hollowReads > 0 && lastShapeLoad.startsWith("items/id")) {
           faults.hollowReads--;
           return [];
@@ -2603,6 +2802,7 @@ export function makeSlide(id: string) {
           faults.refuseGroups--;
           throw new Error("host refused addGroup");
         }
+        groupsQueued++;
         // Model the web-host stale-proxy trap: a Shape proxy is valid within
         // the sync that queued it plus its immediately following commit sync,
         // and stale (getItem(id) rewrite, non-round-trippable id) beyond that.
@@ -2717,7 +2917,7 @@ export function makeSlide(id: string) {
         const counted = created.filter((s) => !s.deleted);
         const result = { value: topLevel(counted).length + lag };
         pendingEffects.push(() => {
-          result.value = topLevel(counted.filter((s) => !s.deleted)).length + lag;
+          result.value = topLevel(created.filter((s) => !s.deleted || lagging.has(s))).length + lag;
         });
         return result;
       },
@@ -2763,7 +2963,8 @@ export function makeSlide(id: string) {
       if (p === undefined || !p.trim().startsWith("items")) return;
       snapshot = null;
       pendingEffects.push(() => {
-        snapshot = created.filter((s) => !s.deleted);
+        snapshot = created.filter((s) => !s.deleted || lagging.has(s));
+        ageLagging();
       });
     };
     // A test that replaces a member (`slide.shapes.addGroup = ...`) replaces it on the one collection, whichever view it went through.
@@ -2778,7 +2979,8 @@ export function makeSlide(id: string) {
             if (p === undefined || !p.trim().startsWith("items")) return;
             snapshot = null;
             pendingEffects.push(() => {
-              snapshot = created.filter((s) => !s.deleted);
+              snapshot = created.filter((s) => !s.deleted || lagging.has(s));
+              ageLagging();
             });
           };
         if (prop !== "items") return Reflect.get(target, prop);
@@ -3076,6 +3278,122 @@ export const blankReadbackAt = new Set<number>();
  * `lastLateSync = "…SUCCEEDED after Ns"` — the signal PR 1 gates on. */
 export const stallSyncOn = new Set<number>();
 const stallSyncDelayMs = 40;
+/** Draw batches the host has been handed since install: see `faults.loseDrawBatches`. */
+let drawBatchesSeen = 0;
+/** Shapes whose delete `faults.deleteListsLate` shows for a few more listing reads, and how many. */
+const lagging = new Map<object, number>();
+/** One listing read has happened: every lagging shape ages by it. */
+const ageLagging = (): void => {
+  for (const [shape, left] of lagging) {
+    if (left > 1) lagging.set(shape, left - 1);
+    else lagging.delete(shape);
+  }
+};
+
+/** What `faults.writeFates` watches of a shape: everything an in-place write sets. */
+interface WriteState {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  name: string | undefined;
+  text: string | undefined;
+  fillColor: string | null;
+  fillCleared: boolean;
+  fillType: string | undefined;
+  rotation: number | undefined;
+  font: Record<string, unknown>;
+  line: Record<string, unknown>;
+  tags: Map<string, string>;
+}
+
+const stateOfShape = (sh: FakeShape): WriteState => ({
+  left: sh.left,
+  top: sh.top,
+  width: sh.box.width,
+  height: sh.box.height,
+  name: sh.name,
+  text: sh.text,
+  fillColor: sh.fillColor,
+  fillCleared: sh.fillCleared,
+  fillType: sh.fillType,
+  rotation: sh._rotation,
+  font: { ...sh.textFrame.textRange.font },
+  line: { ...sh.lineFormat },
+  tags: new Map(sh.tagStore),
+});
+
+/** Put `st` back on `sh`, bypassing the faults that make a write ignored: this is the host's own bookkeeping, not a write. */
+function restoreShape(sh: FakeShape, st: WriteState): void {
+  const raw = sh as unknown as { left: number; top: number };
+  const kept = { l: faults.ignoresLeftWrites, t: faults.ignoresTopWrites };
+  faults.ignoresLeftWrites = faults.ignoresTopWrites = false;
+  raw.left = st.left;
+  raw.top = st.top;
+  faults.ignoresLeftWrites = kept.l;
+  faults.ignoresTopWrites = kept.t;
+  sh.box.width = st.width;
+  sh.box.height = st.height;
+  sh.name = st.name;
+  sh.text = st.text;
+  sh.fillColor = st.fillColor;
+  sh.fillCleared = st.fillCleared;
+  sh.fillType = st.fillType;
+  sh._rotation = st.rotation;
+  for (const [bag, was] of [
+    [sh.textFrame.textRange.font, st.font],
+    [sh.lineFormat, st.line],
+  ] as [Record<string, unknown>, Record<string, unknown>][]) {
+    for (const k of Object.keys(bag)) delete bag[k];
+    Object.assign(bag, was);
+  }
+  sh.tagStore.clear();
+  for (const [k, v] of st.tags) sh.tagStore.set(k, v);
+}
+
+const sameState = (a: WriteState, b: WriteState): boolean =>
+  JSON.stringify([
+    a.left,
+    a.top,
+    a.width,
+    a.height,
+    a.name,
+    a.text,
+    a.fillColor,
+    a.fillCleared,
+    a.fillType,
+    a.rotation,
+    a.font,
+    a.line,
+    [...a.tags],
+  ]) ===
+  JSON.stringify([
+    b.left,
+    b.top,
+    b.width,
+    b.height,
+    b.name,
+    b.text,
+    b.fillColor,
+    b.fillCleared,
+    b.fillType,
+    b.rotation,
+    b.font,
+    b.line,
+    [...b.tags],
+  ]);
+
+/** The state of every shape as of the last sync `faults.writeFates` let through, and what each write sync changed (newest last). */
+let writeBaseline: Map<FakeShape, WriteState> | null = null;
+let writeSyncsSeen = 0;
+let writeHistory: { sh: FakeShape; before: WriteState }[][] = [];
+let lateWrites: { at: number; states: [FakeShape, WriteState][] }[] = [];
+
+/** How many syncs have carried property writes since `faults.writeFates` was armed (a clean run's count is what a test sweeps). */
+export const writeSyncCount = (): number => writeSyncsSeen;
+
+/** Shapes of a `lateDrawBatches` batch, hidden until the sync number `at`. */
+let latentDraws: { s: FakeSlide; shapes: FakeShape[]; at: number }[] = [];
 
 /** When true, addGroup silently drops the group if any member proxy is more
  * than one sync stale — the exact web-host behavior that made multi-batch
@@ -3099,6 +3417,11 @@ let pictureLanded = false;
 /** `faults.hostCrashesInDraw`: the shapes already deleted when it was armed, and whether the page has died. */
 let deletedAtArming: Set<FakeShape> | null = null;
 let hostIsDead = false;
+
+/** `faults.rollsBackOnStall`: the shapes already deleted when the current `PowerPoint.run` began (what its own syncs deleted is what a stall undoes). */
+let deletedAtContextStart: Set<FakeShape> = new Set();
+/** `faults.listsEmptyInTheContextThatChangedTheSlide`: how many shapes each slide held when the current run began. */
+let createdAtContextStart = new Map<unknown[], number>();
 
 /** Whether a shape selection is standing — see `faults.stallDrawAfterSelect`. */
 let selectionStanding = false;
@@ -3174,6 +3497,9 @@ export function installHost(
   // getCount() in the SAME batch, exactly as PowerPoint web behaves. A getCount
   // result resolves at the next sync to the count from before that sync's adds.
   let selectedSlide = selectedSlideArg;
+  /** Slides still selected beside `selectedSlide` (`faults.firstSlideSelectKeepsTheOldSelection`). */
+  let alsoSelected: (typeof selectedSlideArg)[] = [];
+  let selectKeptOnce = false;
   let committedCount = slides.length;
   /** Slides deleted but still listed, and how many count reads each has left — see `faults.deletedSlidesLinger`. */
   const lingering = new Map<string, number>();
@@ -3776,7 +4102,7 @@ export function installHost(
         ...(faults.selectedSlidesLoadable
           ? {
               get items() {
-                return [selectedSlide];
+                return [...alsoSelected, selectedSlide];
               },
               load() {},
             }
@@ -3816,7 +4142,14 @@ export function installHost(
           return;
         }
         const found = slides.find((sl) => ids.includes(sl.id));
-        if (found) selectedSlide = found;
+        if (found) {
+          alsoSelected = [];
+          if (faults.firstSlideSelectKeepsTheOldSelection && !selectKeptOnce && found !== selectedSlide) {
+            alsoSelected = [selectedSlide];
+          }
+          selectKeptOnce = true;
+          selectedSlide = found;
+        }
       },
       /**
        * The whole-deck insert — and the path a real run actually takes.
@@ -3993,7 +4326,19 @@ export function installHost(
         // reason, it surfaced at the next unrelated sync, in a fresh context.
         pendingHostError = null;
       };
-      if (trips.syncs === faults.failSyncOn || failSyncsOn.has(trips.syncs)) {
+      const carrying: ("add" | "delete" | "group")[] = [];
+      if (slides.some((s) => s.pending.length > 0)) carrying.push("add");
+      if (deletesQueued > 0) carrying.push("delete");
+      if (groupsQueued > 0) carrying.push("group");
+      const refusedByKind = carrying.some((kind) =>
+        faults.failSyncsCarrying.some((f) => f.kind === kind && f.nth === carriedSoFar[kind]),
+      );
+      for (const kind of carrying) carriedSoFar[kind]++;
+      if (refusedByKind) {
+        deletesQueued = 0;
+        groupsQueued = 0;
+      }
+      if (refusedByKind || trips.syncs === faults.failSyncOn || failSyncsOn.has(trips.syncs)) {
         discard();
         throw new Error("host refused a queued command");
       }
@@ -4047,6 +4392,55 @@ export function installHost(
           },
         });
       }
+      if (faults.writeFates.length) {
+        const everyShape = new Set<FakeShape>();
+        const collect = (sh: FakeShape) => {
+          if (everyShape.has(sh)) return;
+          everyShape.add(sh);
+          for (const child of (sh.grouped ?? []) as FakeShape[]) collect(rawShape(child));
+        };
+        for (const sl of slides) for (const sh of sl.created as FakeShape[]) collect(sh);
+        // Writes whose lateness is over land now, whatever else this sync is.
+        for (const w of lateWrites.filter((l) => trips.syncs >= l.at)) {
+          for (const [sh, st] of w.states) if (!sh.deleted) restoreShape(sh, st);
+          for (const [sh] of w.states) writeBaseline?.set(sh, stateOfShape(sh));
+        }
+        lateWrites = lateWrites.filter((l) => trips.syncs < l.at);
+        if (!writeBaseline) writeBaseline = new Map([...everyShape].map((sh) => [sh, stateOfShape(sh)]));
+        const changed = [...everyShape].filter((sh) => {
+          const was = writeBaseline!.get(sh);
+          return was && !sameState(was, stateOfShape(sh));
+        });
+        for (const sh of everyShape) if (!writeBaseline.has(sh)) writeBaseline.set(sh, stateOfShape(sh));
+        if (changed.length) {
+          writeSyncsSeen++;
+          const fate = faults.writeFates.find((f) => f.nth === writeSyncsSeen);
+          writeHistory.push(changed.map((sh) => ({ sh, before: writeBaseline!.get(sh)! })));
+          if (!fate || fate.fate === "lands") {
+            for (const sh of changed) writeBaseline.set(sh, stateOfShape(sh));
+            if (fate) {
+              discard();
+              if (fate.deadAfter) hostIsDead = true;
+              await new Promise(() => {});
+            }
+          } else {
+            const late =
+              fate.fate === "late" ? changed.map((sh) => [sh, stateOfShape(sh)] as [FakeShape, WriteState]) : [];
+            // Back to what the last answered sync left, and (for `earlier`) before the writes of the syncs before this one.
+            for (const { sh, before } of writeHistory[writeHistory.length - 1]) restoreShape(sh, before);
+            const back = fate.earlier ?? 0;
+            for (let k = 1; k <= back; k++)
+              for (const { sh, before } of [...(writeHistory[writeHistory.length - 1 - k] ?? [])].reverse()) {
+                restoreShape(sh, before);
+                writeBaseline.set(sh, before);
+              }
+            if (fate.fate === "late") lateWrites.push({ at: trips.syncs + (fate.after ?? 2), states: late });
+            discard();
+            if (fate.deadAfter) hostIsDead = true;
+            await new Promise(() => {});
+          }
+        }
+      }
       if (faults.wedgeAfterSyncs !== null && trips.syncs > faults.wedgeAfterSyncs) await new Promise(() => {});
       // See `faults.stallNextDrawBatch`. Decided HERE and not at the top of the
       // sync, because what makes a sync a draw batch is that shapes are queued on
@@ -4066,9 +4460,35 @@ export function installHost(
         if (mode === "silent") hostIsDead = true;
         await new Promise(() => {});
       }
+      // See `faults.neverSettlesBatchOver` and `faults.rollsBackOnStall`.
+      const rollBackThisContext = () => {
+        if (!faults.rollsBackOnStall) return;
+        if (faults.ignoresDeletesAfterARollback) faults.refuseShapeDelete = true;
+        for (const sl of slides)
+          for (const sh of sl.created as FakeShape[]) {
+            if (!sh.deleted || deletedAtContextStart.has(sh)) continue;
+            sh.deleted = false;
+            for (const child of (sh.grouped ?? []) as { deleted: boolean }[]) child.deleted = false;
+          }
+        discard();
+      };
+      if (
+        faults.neverSettlesBatchOver !== null &&
+        slides.some((s) => s.pending.length > (faults.neverSettlesBatchOver as number))
+      ) {
+        trips.hungSyncs++;
+        rollBackThisContext();
+        discard();
+        await new Promise(() => {});
+      }
       const stallDraw = faults.stallNextDrawBatch && slides.some((s) => s.pending.length > 0);
       if (stallDraw) faults.stallNextDrawBatch = false;
-      if (stallSyncOn.has(trips.syncs) || stallDraw) {
+      const stallDelete = faults.stallNextDelete && deletesQueued > 0;
+      if (stallDelete) faults.stallNextDelete = false;
+      deletesQueued = 0;
+      groupsQueued = 0;
+      if (stallSyncOn.has(trips.syncs) || stallDraw || stallDelete) {
+        rollBackThisContext();
         // Sleep past withTimeout's deadline, then settle successfully. The
         // queued shapes commit at settle time — same as real Office.js where
         // a slow sync eventually reports success and the shapes are on the
@@ -4097,7 +4517,29 @@ export function installHost(
       pendingCounts.length = 0;
       land();
       advanceCommitted();
+      // Shapes whose lateness is over show up now (the sync this one is), unless they were deleted while hidden.
+      latentDraws = latentDraws.filter((l) => {
+        if (trips.syncs < l.at) return true;
+        for (const sh of l.shapes) if (!sh.deleted && !l.s.created.includes(sh)) l.s.created.push(sh);
+        return false;
+      });
+      const lostNow: { s: FakeSlide; shapes: FakeShape[] }[] = [];
+      if (slides.some((sl) => sl.pending.length > 0)) {
+        drawBatchesSeen++;
+        const late = faults.lateDrawBatches.find((b) => b.batch === drawBatchesSeen);
+        if (faults.loseDrawBatches.includes(drawBatchesSeen) || late)
+          for (const sl of slides) {
+            const shapes = [...(sl.pending as FakeShape[])];
+            lostNow.push({ s: sl, shapes });
+            if (late) latentDraws.push({ s: sl, shapes, at: trips.syncs + late.syncs });
+          }
+      }
       commit();
+      for (const { s: sl, shapes } of lostNow)
+        for (const sh of shapes) {
+          const k = sl.created.indexOf(sh);
+          if (k >= 0) sl.created.splice(k, 1);
+        }
       return passThroughValue;
     },
   };
@@ -4116,6 +4558,7 @@ export function installHost(
   pendingTagLoads.length = 0;
   pendingShapeLoads.length = 0;
   pendingEffects.length = 0;
+  deletesQueued = 0;
   pendingExports.length = 0;
   // Back to 16:9 unless a test says otherwise — a leaked 4:3 would silently
   // change placement for every test after it.
@@ -4127,7 +4570,21 @@ export function installHost(
   // that ran after. It only ever looked safe because each user reset it by
   // hand — a convention, one `return` away from being forgotten.
   faults.failSyncOn = 0;
+  faults.failSyncsCarrying = [];
+  groupsQueued = 0;
+  carriedSoFar.add = carriedSoFar.delete = carriedSoFar.group = 0;
   faults.swallowAdds = 0;
+  faults.loseDrawBatches = [];
+  faults.lateDrawBatches = [];
+  faults.writeFates = [];
+  faults.deleteListsLate = 0;
+  lagging.clear();
+  writeBaseline = null;
+  writeSyncsSeen = 0;
+  writeHistory = [];
+  lateWrites = [];
+  latentDraws = [];
+  drawBatchesSeen = 0;
   failSyncsOn.clear();
   stallSyncOn.clear();
   faults.strictGroup = false;
@@ -4155,6 +4612,7 @@ export function installHost(
   faults.hollowReads = 0;
   faults.hollowReadsAfter = null;
   faults.readsMissingAfter = null;
+  faults.readsMissingFromStart = false;
   faults.readsMissingBy = 3;
   faults.readsMissing = 0;
   faults.staleListingReads = 0;
@@ -4164,7 +4622,14 @@ export function installHost(
   faults.slideIdNeverReadable = false;
   faults.stallDrawAfterSelect = false;
   faults.stallNextDrawBatch = false;
+  faults.stallNextDelete = false;
   faults.hostCrashesInDraw = false;
+  faults.neverSettlesBatchOver = null;
+  faults.rollsBackOnStall = false;
+  faults.closingSyncRefused = false;
+  faults.ignoresDeletesAfterARollback = false;
+  faults.listsEmptyInTheContextThatChangedTheSlide = false;
+  deletedAtContextStart = new Set();
   hostIsDead = false;
   deletedAtArming = null;
   selectionStanding = false;
@@ -4184,6 +4649,7 @@ export function installHost(
   faults.selectionIgnoresIds = false;
   faults.selectionWedgesHost = false;
   faults.slideSelectNeverAnswers = false;
+  faults.firstSlideSelectKeepsTheOldSelection = false;
   faults.hangWithinMsOfSelectionChange = null;
   faults.moveRaisesSelectionEvent = false;
   faults.selectedSlidesLoadable = false;
@@ -4236,6 +4702,8 @@ export function installHost(
       // add()ed past here is fresh, and its getItemAt handle is window-limited.
       contextBaseCount = slides.length;
       syncsInContext = 0;
+      deletedAtContextStart = new Set(slides.flatMap((sl) => sl.created.filter((sh: FakeShape) => sh.deleted)));
+      createdAtContextStart = new Map(slides.map((sl) => [sl.created as unknown[], sl.created.length]));
       /**
        * THE FINAL AUTO-SYNC, which this fake did not have and which is how the
        * real host returns a value at all.
@@ -4283,6 +4751,21 @@ export function installHost(
        * passed against the bug.
        */
       const runBodyResult = await cb(context);
+      const changedTheSlide = () =>
+        slides.some(
+          (sl) =>
+            sl.created.length > (createdAtContextStart.get(sl.created as unknown[]) ?? 0) ||
+            sl.created.some((sh: FakeShape) => sh.deleted && !deletedAtContextStart.has(sh)),
+        );
+      if (faults.closingSyncRefused && syncsInContext > 0 && (faults.closingSyncRefused === true || changedTheSlide()))
+        throw Object.assign(new Error("InvalidParam passed to GetItem(id)"), {
+          code: "5010",
+          debugInfo: {
+            code: "5010",
+            message: "InvalidParam passed to GetItem(id)",
+            errorLocation: "ShapeCollection.getItem",
+          },
+        });
       inClosingAutoSync = true;
       try {
         return await context.sync(runBodyResult);
@@ -4388,3 +4871,9 @@ export const selectionHandlerCount = (): number => selectionHandlers.length;
 
 /** A test's view of a shape it seeded through a collection: the shape, not the proxy production would hold. */
 export const hostShape = rawShape;
+
+/** Start counting draw batches from here, so `faults.loseDrawBatches` / `lateDrawBatches` numbers are relative to the action under test. */
+export function resetDrawBatchCount(): void {
+  drawBatchesSeen = 0;
+  latentDraws = [];
+}

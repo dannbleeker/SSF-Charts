@@ -14,7 +14,7 @@ import { LINE_PITCH, labelLines, type Scene, type SceneNode } from "../core/scen
  */
 /* eslint-disable no-control-regex -- matching control characters is the point */
 const XML_ILLEGAL =
-  /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+  /([\uD800-\uDBFF][\uDC00-\uDFFF])|[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|[\uD800-\uDFFF]/g;
 /* eslint-enable no-control-regex */
 
 /**
@@ -32,7 +32,7 @@ const XML_ILLEGAL =
  * visible nonsense on the slide — and visible nonsense beats a chart that did
  * not draw, because the author can see it and fix it.
  */
-export const xmlText = (s: string) => String(s ?? "").replace(XML_ILLEGAL, "");
+export const xmlText = (s: string) => String(s ?? "").replace(XML_ILLEGAL, (_, pair?: string) => pair ?? "");
 
 const esc = (s: string) =>
   xmlText(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");

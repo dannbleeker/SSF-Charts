@@ -8,6 +8,7 @@ import { localizeTree, t } from "./i18n";
 import { spellNumber } from "./datasheet";
 import { numberPair, respellNumberBoxes } from "./number-boxes";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
+import { sheetData } from "./sheet-data-memo";
 import { state, styleSources, valueLinesOf, type AppState } from "./pane-state";
 import { renderPreview, syncSeriesSwatches } from "./preview";
 import { layOutValueLines, valueListHint, valueSeparator } from "./value-lines";
@@ -258,6 +259,35 @@ export const CONTROL_KINDS: Record<PaneControl, readonly string[]> = {
   palette: allExcept("candlestick"),
 };
 
+/**
+ * WHY THE NUMBER-FORMAT CONTROLS WOULD CHANGE NOTHING, or undefined when they would.
+ *
+ * Some controls are offered for a kind because they work on one SHAPE of its data and not on another (see the kind x control
+ * table in test/options-panel-no-dead-controls.test.ts). A sunburst whose categories name a parent ("EMEA | Nordics") draws
+ * a ring of names and no values, so its decimals, suffix and thousands separator do nothing; a flat one prints values and they
+ * work. They are disabled with this reason instead of left looking live: the value is kept in the state, so a flat chart
+ * after it, or the same chart under another kind, still has what was typed.
+ */
+export function numberFormatDeadReason(kind: string, categories: () => readonly string[]): string | undefined {
+  if (kind === "sunburst" && categories().some((c) => c.includes("|")))
+    return "Not used here: a sunburst with parent names (A | B) prints no values.";
+  return undefined;
+}
+
+/** Disable or re-enable the number-format controls for the data now in the sheet, and say why. Called when the panel is built and when the sheet changes. */
+export function syncDataGatedControls(): void {
+  const reason = numberFormatDeadReason(state.kind, () => sheetData(state.sheet, false).data.categories);
+  for (const el of optionsHost.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-nf-control]")) {
+    el.disabled = !!reason;
+    el.title = reason ? t(reason) : "";
+  }
+  const hint = optionsHost.querySelector<HTMLElement>(".dead-reason");
+  if (hint) {
+    hint.textContent = reason ? t(reason) : "";
+    hint.hidden = !reason;
+  }
+}
+
 /** Whether the panel offers `control` for `kind`. A kind this table does not know gets every control. */
 export function offersControl(kind: string, control: PaneControl): boolean {
   return !EVERY_KIND.includes(kind) || CONTROL_KINDS[control].includes(kind);
@@ -364,6 +394,7 @@ function addToggles(G: Groups, d: Decor): void {
     state.grouping = grpCb.checked;
     renderPreview();
   });
+  grpCb.dataset.nfControl = "grouping";
   grp.append(grpCb, "Thousands separator");
   if (offersControl(state.kind, "grouping")) G.labels.togs.appendChild(grp);
 }
@@ -654,6 +685,8 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
     renderPreview();
   });
   // Each control its own name: a label round three controls named the first "Labels: decimals suffix locale en-US".
+  nfDec.dataset.nfControl = "decimals";
+  nfSuffix.dataset.nfControl = "suffix";
   nfDec.setAttribute("aria-label", "Labels: decimals");
   nfSuffix.setAttribute("aria-label", "Label suffix");
   nfLoc.setAttribute("aria-label", "Label locale");
@@ -663,6 +696,11 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   if (offersControl(state.kind, "suffix")) nf.append(" suffix ", nfSuffix);
   nf.append(" locale ", nfLoc);
   G.labels.body.appendChild(nf);
+  // Why a number-format control is greyed out, when it is: written by `syncDataGatedControls`, which runs as the sheet changes.
+  const dead = document.createElement("p");
+  dead.className = "hint dead-reason";
+  dead.hidden = true;
+  G.labels.body.appendChild(dead);
 
   addLabelContent(G, d);
 
@@ -814,6 +852,7 @@ export function renderOptions() {
     if (was !== undefined) g.details.open = was;
     optionsHost.appendChild(g.details);
   }
+  syncDataGatedControls();
   localizeTree(optionsHost);
   updateGroupCounts();
   syncSeriesSwatches();

@@ -96,7 +96,7 @@ describe("Same scale", () => {
     await sleep(50);
     expect(noteText()).toMatch(/Failed/);
     expect(noteText(), "the note must say what the run did to the charts").toMatch(
-      /3 chart\(s\) are now empty; undo \(Ctrl\+Z\) restores them/,
+      /3 charts are now empty; undo \(Ctrl\+Z\) restores them/,
     );
   });
 });

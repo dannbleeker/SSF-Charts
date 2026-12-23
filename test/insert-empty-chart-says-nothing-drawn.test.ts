@@ -42,7 +42,7 @@ describe("an insert that draws nothing", () => {
     ($("json-io") as HTMLTextAreaElement).value = JSON.stringify([EMPTY_PIE]);
     $("json-insert-batch").click();
     await settle();
-    expect($("host-note").textContent).toContain("Nothing was drawn for 1 chart(s) — they have no values to draw.");
+    expect($("host-note").textContent).toContain("Nothing was drawn for 1 chart — it has no values to draw.");
     expect($("host-note").textContent).not.toMatch(/would not save/);
   }, 60000);
 

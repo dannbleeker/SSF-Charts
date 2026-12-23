@@ -10,6 +10,7 @@ import {
   listChartsInDeck,
   updateChartInSlide,
   updateChartsInSlides,
+  untouchedOf,
   wreckageOf,
   type EditTarget,
 } from "../src/render/powerpoint";
@@ -336,17 +337,20 @@ describe("a legacy tag on a chart whose ink starts inside the frame", () => {
 
 describe("a legacy chart whose redraw stalls", () => {
   /**
-   * The slide swap and the picture fallback put the chart back wherever the
-   * wreckage says its frame was (`UpdateWreckage.at`), so a frame read off a
-   * legacy tag as an ink offset too far would carry the displacement into the
-   * recovery as well, and write it into the recovered chart's own tag.
+   * CHANGED (draw first, delete after): the redraw used to delete the chart first and name the frame it had been drawn at
+   * (`UpdateWreckage.at`) for the slide swap and the picture fallback to use, which is why this test read that frame off a legacy tag.
+   * The new chart is now drawn beside the old one and the old one goes last, so a stalled redraw deletes nothing and there is no
+   * wreckage to carry a frame: the chart is simply where it was, dragged or not, and the error says it is untouched. The legacy tag is
+   * still read (the draw's position comes from it), which the redraw tests above pin.
    */
-  it("names the frame it was drawn at, plus the drag, for the recovery to use", async () => {
+  it("leaves the chart where it was, at the frame it was drawn at plus the drag, and says it is untouched", async () => {
     for (const drag of [undefined, [30, 20]] as const) {
       const cfg = untitled();
-      const { group } = await drawLegacy(cfg);
+      const { slide, group } = await drawLegacy(cfg);
       if (drag) userDrags(group, drag[0], drag[1]);
       const target = await targetOf();
+      const placed = [group.left, group.top];
+      const heldBefore = slide.created.filter((x) => !x.deleted).length;
       faults.refuseShapeAdds = true;
       let stall: unknown;
       const next = aRowMore(cfg);
@@ -357,10 +361,14 @@ describe("a legacy chart whose redraw stalls", () => {
       } finally {
         faults.refuseShapeAdds = false;
       }
-      const wreckage = wreckageOf(stall);
-      expect(wreckage, "the redraw did not fail after its delete committed").toBeTruthy();
-      expect(wreckage!.at.left).toBeCloseTo(FRAME.left + (drag?.[0] ?? 0), 6);
-      expect(wreckage!.at.top).toBeCloseTo(FRAME.top + (drag?.[1] ?? 0), 6);
+      expect(stall, "the redraw did not fail").toBeTruthy();
+      expect(wreckageOf(stall), "a redraw that deleted nothing carried wreckage").toBeUndefined();
+      expect(untouchedOf(stall), "the failure does not say the chart is untouched").toBeTruthy();
+      expect(group.deleted).toBe(false);
+      expect([group.left, group.top]).toEqual(placed);
+      expect(slide.created.filter((x) => !x.deleted).length, "the failed redraw left shapes on the slide").toBe(
+        heldBefore,
+      );
       vi.unstubAllGlobals();
     }
   });

@@ -942,7 +942,110 @@ This was seen through the pane's note and the later listings, not through a prob
 - **Grammar.** One shape left is said in the singular in every variant ("1 of its shapes is still on the slide", "at least 1 shape ...
   is"); the "shape(s)" placeholder is gone.
 
+## A redraw sends ten shapes a sync, on every slide (round 53, 2026-12-23)
+
+**Measured on PowerPoint for the web, 2026-12-23: one machine, one tenant, a quiet machine, the default stacked chart (40 shapes, with a CAGR
+arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-listing-2026-12-23.txt`.
+
+- **The default chart can never be updated in place, so every changed number is a delete and a redraw.** The changed line and arrowhead were not on
+  the list of kinds `planSceneUpdate` writes to, so the two scenes were "not node-compatible" and the old chart was deleted and the new one drawn. (The
+  first reading of this said the host had "no writable geometry" for them; nothing measured that. A diagonal line is a rotated rectangle and an arrowhead a
+  rotated triangle, and `left`, `top`, `width`, `height` and `rotation` are writable from PowerPointApi 1.10.)
+- **Since 2026-12-23 a line and an arrowhead are written in place, and that has only been run on the offline host.** Not yet seen on PowerPoint for the
+  web: (1) that a `rotation` write onto an existing shape takes and reads back (the fake models it; `rotation-did-not-take` is the probe that asks the
+  host); (2) that the `left`/`top` of a rotated member INSIDE a group mean the same as those of an unrotated one (the box before the turn, in slide
+  coordinates), which is what a fresh draw's own rotation write assumes too and is the open `rotation-keeps-the-unrotated-box` question; (3) that a rotated
+  rectangle's `width`/`height` write lands as the unrotated side (so the size check skips turned shapes and compares only gridlines and bars);
+  (4) that a line connector's `lineFormat.color`/`weight` write onto an existing shape takes. A write the host refuses is a redraw, not a broken chart.
+- **A redraw of 40 shapes in ONE sync never answered.** Sent right after the delete (`OFFSCREEN_BATCH` = 40, used because the view had been moved
+  off the slide): no answer in 45 s, 5 of 5 Updates, and every Explode ever tried. The same 40 shapes in batches of ten landed every time (3.0, 5.5,
+  7.8, 10.1 s a batch). The same was seen on `2e0b3377` (`old1` in `docs/evidence/live-2026-12-23.md`), so it is old, not a regression of the day.
+- **One number now.** `OFFSCREEN_BATCH` and `SHAPES_PER_SYNC_OFFSCREEN` are gone; `SHAPES_PER_SYNC` (10) is the batch for Update, Explode, Same
+  scale, the demo deck and the agenda. The case for 40 was fewer round-trips, which measured at nothing (a sync about 5 ms, a batch of ten about 5 s). What
+  was NOT measured: 40 on an EMPTY new slide (the demo deck ran that way for months without a stall that was blamed on it), so "a bigger batch never
+  works off-screen" is not claimed. The claim is only that no slide the product redraws onto takes 40, and that ten does.
+- **After a timeout the old chart is back, though the sync that deleted it had answered.** The host rolled the uncommitted edit back: the deleting sync's
+  answer was not a commit. The fake host models it (`faults.rollsBackOnStall`, with `faults.neverSettlesBatchOver` for the oversized batch).
+  `faults.hostCrashesInDraw: "stale"` (round 48) models the same loss for one draw; the new fault is per context and persistent.
+  **What the code now does about it** (`src/render/old-chart-back.ts`): when a redraw's draw timed out after an answered delete and a fallback
+  (the picture) then drew, the slide is asked in a fresh context whether a shape with the OLD anchor's id AND draw nonce is there. If so it is
+  deleted, with the parts that hold the old owner tag, and a sync of its own confirms it is gone; only that answer drops the "old chart may
+  still be there" sentences. A chart that cannot be proven (no nonce) or a host that does not answer says the old chart may be under the new
+  one. Not done: the same check after a slide swap (the swap replaces the slide) and for Same scale. Run under a rollback host, three existing
+  tests that model a stall as "slow" (the stalled batch lands late) fail, because the rollback makes the stalled batch land nothing: they are
+  about the stall, not the rollback, so the fault stays off by default.
+- **With ten a sync the redraw lands, but a listing of the slide in the DELETING context is empty for 5.6 s (four tries)**, so grouping is given up
+  ("no member handle this host will accept"); 2 s later, in another context, the same slide lists all 40 of ours (`b10` in `docs/evidence/live-2026-12-23.md`: "after its tags,
+  the loose chart's slide lists ... oursListed 40"). The cold listing is a property of the context that deleted, not of the slide.
+- **So the chart is now grouped late, in a context of its own** (`src/render/group-late.ts`, called from `groupAndTagAll` only for a chart whose re-read
+  never came back whole). One new context lists the slide after the tags have landed; if it names every shape of the draw, the shapes are grouped by
+  FRESH handles, and the config, parts, origin and draw nonce move onto the group so it is the anchor exactly as an ordinary grouped chart's. A shape is
+  taken as ours by id AND draw nonce (the anchor's `POWERCHART_DRAW`, each part's `POWERCHART_OWNER` = `<anchorId>:<nonce>`), never by name or by being
+  on the slide. Anything short of that leaves the chart loose and the note as it was. The wait before it is unchanged; the late stage adds about six
+  syncs, on the failure path only. NOT done: reading in a fresh context FIRST after a delete (nobody has measured that it lists at once, and the
+  four tries are what is known to work). NOT verified on the real host: that grouping in the new context is accepted (`addGroup` of handles from a
+  slide listed in that context). The fake host models the cold listing (`faults.listsEmptyInTheContextThatChangedTheSlide`).
+
+## An in-place write beats a redraw even when most shapes change (round 53, 2026-12-23)
+
+**Measured on PowerPoint for the web, 2026-12-23: one edit of the default stacked chart (40 shapes), drawn once and edited four times in a row (`lim.txt`; evidence in `docs/evidence/live-2026-12-23.md`).** In place, with the share limit lifted: 34 of 40 shapes changed, written in 7 syncs of at most six, 37.5 to 40 s each, 4 of 4 ended "Done." The redraw of the same edit measured 87 to 133 s and failed or swapped the slide 2 of 4 times. The reason the limit gave, that a redraw is the better-tested way to a clean chart, is overturned. The share limit (a constant of 0.8, and its function) is removed: any node-compatible change is written in place. What keeps the host up is `IN_PLACE_WRITES_PER_SYNC` (6), which stays. Not measured: a chart with more than 40 shapes, and 40 of 40 changed.
+
+## The run's closing sync can be refused after all its work landed (round 53, 2026-12-23)
+
+Seen on PowerPoint for the web in an Explode (ex10, ex2), a picture Update (two of two) and a Same scale (ss2): every shape and tag was on the slide, and
+the run then rejected with `InvalidParam passed to GetItem(id)`, code 5010, the failing statements being `shapes.getItem(...)` with `.fill` or the alt
+text of a shape created earlier in the run. The ordinary grouped-chart Update never does it. What the failing runs share: the old chart was a picture, or
+"resolving the charts' shapes" had thrown `GeneralException` at `Shape.group` and the slide was re-read instead. **Proven live 2026-12-23 (710702df, trace p3 in `docs/evidence/live-2026-12-23.md`):** after the fix an Explode, a picture Update and a Same scale all ended whole and the trace
+carried "the run's closing sync was refused after its callback had its result - keeping the result" (also in four of the picture-Update's runs). The working
+explanation: commands left queued on proxies whose object path a failed sync rewrote are sent by the closing sync that Office.js makes to carry the callback's result out. Which
+statement exactly was NOT found by reading the code (every read of `fill` resolves by `getItemOrNullObject`), so the fix is where the rejection
+arrives: `ppRun` keeps the callback's result when that one refusal comes after the result, and traces "keeping the result". It does not make the
+sync succeed, so what the refused sync was carrying (a write left queued) is not known to have landed; the callers of `ppRun` end their callbacks on a sync of
+their own, so none is known to rely on it. Same scale, four charts on two slides, came back whole (matched 40) on the same build, so its lost first batch (ss2) is intermittent.
+
+## Draw first, delete after; and a draw can be listed late (round 53, 2026-12-23)
+
+Why delete-then-draw existed: no documented reason beyond comments that a per-chart delete bounds the damage of a stalled redraw and keeps the z-order plan simple; every reason that still holds is carried over (z-order remember/replacedChart/finish, the group made from created ids while the old chart is still there, the draw nonce telling new from old during the overlap). It lost charts on the real host (trace ss2, t1: a 27 s first batch, a 45 s batch, the draw abandoned after the delete; a cold listing said "10 shapes could not be removed" over a slide holding none). The redraw now draws first and deletes last; the in-place path is unchanged. Batches over 12 s halve the next one.
+
+**A fresh-context listing AND count can both agree on the OLD state right after an answered draw (trace d1, picture Update).** The slide then shows the draw a second or more later. So "short count, whole listing" is not proof of missing: the check reads again, with growing pauses (about 10 s in all), and believes "missing" only when every read says it. A repair redraw that follows a wrongly believed "missing" leaves two copies when the first one appears, so the update watches for the first attempt's ids at the very end and removes them, or says there is a second copy. The one case no read can see is a copy that lands after the watch's last read. When not one of the drawn shapes is listed ("missing 40, landed 0") the whole draw is late, not lost (trace z1: it showed after the six reads and the chart was drawn a second time), so the reads go on every 4 s, about 40 s in all, a Stop ends the wait at once, and a partial landing keeps the six reads.
+
+## A failed redraw is judged from a fresh read of the slide (round 53, 2026-12-23)
+
+**Live (trace s1, `docs/evidence/live-2026-12-23.md`): a redraw's new shapes never landed (the host did not answer for 45 s), the repair stalled, the old chart was still whole (`oldChart: untouched`), and the pane still replaced the slide** (speaker notes, transition and animation gone), with the chart at the middle of the slide. The slide-swap gate asked only whether the slide held a lone chart, and the old chart still was one. **Now the swap gate (`swapGate` in `update-chart.ts`) asks which chart is on the slide** (`chartsOnSlide`: the deck scan in a context of its own, a chart known by shape id AND draw nonce, never by name) **before it considers a swap:**
+
+- a chart that is not the old one, holds the config the update wrote, and whose group holds every shape the draw made is the redraw landing whole: the update is done (the old chart, if the delete did not take, is said to stay);
+- the old chart still there (id and nonce) and no wreckage of it: **nothing is replaced and nothing is drawn as a picture**; the target stays, the sweep says what a failed draw may have left, and the note is "Nothing was changed: the chart on the slide is as it was. Try again.";
+- the swap is offered only when the whole deck was read and holds neither, and the slide then reads empty or as the lone chart that is the target; a chart that is a picture is never rebuilt as shapes; a swap builds the file at the chart's own left and top (`frameOriginAt`, `DeckItem.at`) and not centred.
+
+A deck scan that came back incomplete is "unknown", never "the old chart is gone". Not verified on the real host: the swap itself after this change (the offline host's `insertSlidesFromBase64` takes the file but the position is checked on the file, not on a slide PowerPoint placed). Explode takes the same read after a throw (`readAfterAThrow` in `explode.ts`), and falls back to the pane's own chart (`loadChartFromTarget`) when nothing is selected.
+
+**The slide added for "put it on a slide of its own" (trace i1) is not in the next listing.** `addSlideForChart` reported `landed: 1`, the deck's listing did not hold the new slide yet, and the draw went to the slide the user was looking at, timed out, and left the added slide empty in the deck. The listing is now asked again every half second for up to six seconds (`ADDED_SLIDE_WAIT_MS`, `listUntilHeld`) before the draw falls back; a chart that still goes elsewhere is said to have (`takeChartWentToTheSelectedSlide`); and a draw that fails on the added slide takes it out only when the deck lists it under the id `addSlideForChart` returned AND a fresh count reads exactly 0 (`takeBackAddedSlide`), and says what became of it. How long the host's listing lags the add is not known beyond this one trace.
+
+## An in-place write that stopped halfway is read back before anything is said of the chart (round 53, 2026-12-23)
+
+**Live (trace h1, `docs/evidence/live-2026-12-23.md`): 34 of a chart's 40 shapes were written in place, one sync never answered, the fallback redraw stalled too, and the note said the chart was "unchanged".** It stood at two scales. An update that has written something is no longer `untouched`: `tryInPlaceUpdate` records the write before its first sync (`seen.writing`), and from then on every path that would have said "untouched" or "nothing was changed" asks `settleHalfWrite` (`half-write.ts`) first. Consumers: Update, the picture Update, Same scale, Explode and Insert-as-update (all go through `updateChartsInSlides`).
+
+- **The read.** In a fresh context, every node's box, rotation, fill, line colour, text and font size, colour and weight are read and compared with BOTH scenes (`judgeNode`, `half-write-attrs.ts`). A node is new, old, both (the two scenes agree on it), mixed, or unread; an attribute that reads a value that is neither scene's makes the node unread. The font name is not evidence (the host rounds it).
+- **The verdict.** All new: the update is finished (counted as done). All old: untouched, proven by the read. Mixed: carry on to the new scene in syncs of three nodes, and if that cannot be done, write the old scene back; the last read decides, and a second read shortly after must agree. The wait is bounded (three batch timeouts in all; two silences in a row end it) and a Stop ends it at once, after one read, with no write. When the fallback redraw fails as well, the same read decides what the note may say.
+- **When it cannot be proven.** The note says so (`may no longer match its data`, the chart named in Same scale, Press Update again or Undo) and the chart is never listed as unchanged. The state is carried on the error (`markMayNotMatch`, `mayNotMatchOf`), as `untouchedOf` carries "untouched".
+- **Healing.** Names and order match, the sizes disagree with the stored scene, and **no single factor per axis fits the rects the host reported** (`liveScaleOfScene` answers null with at least two rects read): that is not a person's resize, and the next Update or Same scale rewrites every node in place (`sizesOfAHalfWrite`, `fullWritePlan`). The group's own box and the unchanged members do NOT veto it. A first version asked them and failed on the real chart (trace h1, 45.2 s, B1 with a CAGR arrow): the engine cannot measure the group of a chart with an arrow (`drawn: null`); the unchanged members were a title and four labels, which carry no size in the comparison, and a baseline 0.5 pt tall, so the height axis had no reference; and the fallback demanded every disagreeing node sit at the NEW scene's size, while the first column sat at a third scale (1.529 pt a unit; the other columns at the stored 1.276, the next scene 1.233). The refusal now says why in the trace (`not healing the chart in place: ...`). A uniform resize fits one factor and is redrawn at the kept size; a renamed or reordered member and a host that reported no member sizes are declined as before. **What the code does for a hand-edited bar:** a single bar made taller by hand fits no one factor either, so it is rewritten in place with the rest of the chart (it used to be redrawn; the redraw deleted that bar and drew every shape again, so nothing the person made is lost that the redraw kept). Test, built from the real config and the 40 boxes the host reported: `test/fixtures/b1-live-host-boxes.json`.
+- **Not detected by size.** A half-written recolour or retitle leaves every size as it was. It is found by the read at the failure, and healed only if the next update rewrites those nodes.
+- **Stop.** The chunk loop of the in-place write has no stop check (unchanged), so a Stop pressed during a stalled sync still waits for that sync's timeout.
+
+**Leftovers of a stalled draw (trace h1).** A batch whose sync was given up on can land afterwards. `render-shapes.ts` now says so where the deadline is raised (`noteRefusedBatch`), and the sweep counts such a batch's boxes (the kind of shape its adder makes must fit the listed type) as proof, with the old rules unchanged: a shape in the listing from before the draw is never proven, a box matches one new shape at most once, and a shape that is not an exact match is kept. The cause is read from the code; the trace could not show it, and now can.
+
+**A delete the host lists late is not a delete it ignored (trace h2, 303.8 to 304.6 s, chart G1).** A draw stalled at shapes 36-40 of 40, the sweep proved all 40 and deleted them, and 0.3 s later "the host ignored the delete of wreckage, asked 40, stayed 40" made the note say 40 shapes could not be removed. A read minutes later showed only the old chart: the listing lagged. Now `readUntilGone` (`draw-first.ts`) re-reads in fresh contexts on the draw's own schedule (0, 0.5, 1, 2, 3, 4 s), ends at the first whole listing without the shapes, and if some are still listed at the end asks for the delete once more and reads again. A Stop ends the wait at once and the shapes are then "unconfirmed" (the note says they may remain), never "could not be removed". It is used by the sweep of a failed draw's shapes (`sweepShapesById`: the redraw, Same scale, Explode, picture Update), by the delete of the old chart (`removeOldChart`) and by the delete of a slide added for a chart (`deleteSlideById`). A delete the host really ignores is still said, after the patient reads. The fake host lags a delete with `faults.deleteListsLate`. How long the real listing lags is not known beyond this trace (under 5 minutes).
+
+**Not verified on the real host:** the read-back and the healing, the leftovers sweep after a timed-out batch, the patient delete reads, and how long a late write takes to land.
+
 ## A call straight after a view or selection move gets no answer (round 48)
+
+**Round 53 (2026-12-23): the stall this section was built for is explained by the batch size, so read what is still known.** The Update and Explode
+stalls (45 s, every try) were 40 shapes sent in one sync onto a slide that had just had its chart deleted; the same shapes in tens landed every time
+(section above), and those landing runs had the 1000 ms pause in place. What stays known, from the probe below: a plain READ issued straight after
+a view move got no answer in 6 of 7 tries with no pause, and in none of 23 with a pause of 750 ms or more. What is NOT known: whether the pause matters to the product
+once the batch is ten (no run of ten without the pause exists), and why 35 shapes drew in the probe at all (a slide that did not carry the chart). It costs
+about a second, so it stays; do not credit it with the stall it was built for.
 
 **OPEN, and read this first: the pause below did not cure the stall it was written for, and the stall has only been seen in a browser
 driven by Playwright.** Nobody has yet reported or reproduced it by hand in an ordinary browser. Later the same day, with the pause in the

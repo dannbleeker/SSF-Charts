@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
-import {
-  isUpdatableKind,
-  planSceneUpdate,
-  sceneFingerprint,
-  UPDATE_SHARE_LIMIT,
-  worthUpdating,
-} from "../src/core/scene-diff";
+import { isUpdatableKind, planSceneUpdate, sceneFingerprint } from "../src/core/scene-diff";
 import type { RectNode, Scene, SceneNode, TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 
@@ -139,9 +133,11 @@ describe("when an in-place update must not be attempted", () => {
   });
 
   it("knows which kinds it can write to", () => {
-    expect(isUpdatableKind("rect")).toBe(true);
-    expect(isUpdatableKind("text")).toBe(true);
-    for (const k of ["wedge", "arrowhead", "polygon", "chevron", "symbol", "ellipse", "line"] as const)
+    // A line and an arrowhead joined on 2026-12-23: on the slide each is one shape with a
+    // box and a rotation, all writable (PowerPointApi 1.10). The rest stay a redraw.
+    for (const k of ["rect", "text", "line", "arrowhead"] as const)
+      expect(isUpdatableKind(k), `${k} is no longer writable in place`).toBe(true);
+    for (const k of ["wedge", "polygon", "chevron", "symbol", "ellipse"] as const)
       expect(isUpdatableKind(k), `${k} claims to be writable in place`).toBe(false);
   });
 });
@@ -168,75 +164,53 @@ describe("the fingerprint that decides whether the old scene is the drawn one", 
   });
 });
 
-describe("whether a plan is worth taking", () => {
-  it("takes a small change and declines a wholesale one", () => {
-    // The old comment here read "a redraw is one delete plus one add per node,
-    // so an update touching more than half is already doing more host calls per
-    // shape saved". That counted an in-place write as ONE call per node; it is
-    // about twenty, and the real cost is shapes per BATCH — which is bounded
-    // directly now. See `UPDATE_SHARE_LIMIT`.
-    expect(worthUpdating({ changed: [0] }, 24)).toBe(true);
-    expect(worthUpdating({ changed: [] }, 24)).toBe(true);
-    expect(worthUpdating({ changed: Array.from({ length: 22 }, (_, i) => i) }, 24)).toBe(false);
-    expect(worthUpdating({ changed: Array.from({ length: 12 }, (_, i) => i) }, 24)).toBe(true);
-    expect(UPDATE_SHARE_LIMIT).toBeGreaterThan(0);
+describe("every node-compatible change is a plan", () => {
+  // THERE IS NO SHARE LIMIT ANY MORE. `worthUpdating` declined a plan that
+  // changed more than 80% of the nodes, on the reasoning that a redraw is the
+  // better-tested way to a clean chart. Measured on the real host on
+  // 2026-12-23 (docs/evidence/live-2026-12-23.md, lim): 34 of 40 shapes written
+  // in place took 37 to 40 s and finished 4 of 4, where the redraw of the same
+  // edit took 87 to 133 s and failed or swapped the slide 2 of 4 times. What
+  // protects the host is the size of one sync (`IN_PLACE_WRITES_PER_SYNC`).
+  const upTo = (cfg: ChartConfig, next: ChartConfig) => {
+    const a = buildChart(cfg);
+    const b = buildChart(next);
+    return { plan: planSceneUpdate(a, b), total: b.nodes.length };
+  };
+  const cfg = { ...sampleConfig("clustered"), ...DEFAULT_SIZE } as ChartConfig;
+
+  it("returns the small edits and the wholesale ones alike", () => {
+    const small = upTo(cfg, { ...cfg, title: "Another" });
+    expect(small.plan?.changed.length, "a retitle is one node").toBe(1);
+    const big = upTo(cfg, { ...cfg, scale: { max: 105 } });
+    expect(big.plan, "a full rescale was declined").not.toBeNull();
+    expect(big.plan!.changed.length / big.total, "the premise: most of the chart moves").toBeGreaterThan(0.5);
   });
 
-  it("admits both edits the battery makes, now that the batch is bounded", () => {
-    // BOTH EDGES, because the whole point of this number is which side of it
-    // two real edits fall on. `same scale across the deck` makes exactly these:
-    // 18-of-24 six times a round and 9-of-16 twice.
-    //
-    // The history is the argument. 0.8 admitted both with an UNBOUNDED batch
-    // and PowerPoint died on all seven attempts of round 150, at
-    // 255/284/282/278/257/282s. 0.6 admitted the smaller one only and was safe.
-    // `IN_PLACE_WRITES_PER_SYNC` now caps a write at six shapes per sync, and
-    // round 152 measured that cap as free — 0.07% on a 164-second scenario —
-    // so 0.8 is back to ask whether the crash was ever about the share.
-    const upTo = (n: number) => ({ changed: Array.from({ length: n }, (_, i) => i) });
-    expect(worthUpdating(upTo(9), 16), "9-of-16 declined").toBe(true);
-    expect(worthUpdating(upTo(18), 24), "18-of-24 declined — the round cannot test the bounded batch").toBe(true);
+  it("returns a near-total rewrite", () => {
+    // CHANGED EXPECTATION. This was `worthUpdating(upTo(22), 24)` expecting
+    // false ("a near-total rewrite took the fast path"). It now expects the
+    // opposite on purpose: the limit is gone, so a rewrite of nearly every node
+    // is a plan like any other. The in-place decision itself is pinned in
+    // test/office-render.test.ts ("takes the fast path for a near-total rewrite").
+    const next = {
+      ...cfg,
+      scale: { max: 105 },
+      data: {
+        categories: cfg.data.categories.map((c) => c + "x"),
+        series: cfg.data.series.map((s) => ({ ...s, name: s.name + "2", values: s.values.map((v) => (v ?? 0) + 1) })),
+      },
+    } as ChartConfig;
+    const { plan, total } = upTo(cfg, next);
+    expect(plan, "a near-total rewrite was declined").not.toBeNull();
+    expect(plan!.changed.length / total, "the premise: nearly every node changes").toBeGreaterThan(0.8);
   });
 
-  it("still declines a near-total rewrite", () => {
-    // A cap survives, and it is no longer about arithmetic. Where nearly every
-    // node changes there is little left to save, and a redraw remains the
-    // better-tested way to get a clean chart.
-    const upTo = (n: number) => ({ changed: Array.from({ length: n }, (_, i) => i) });
-    expect(worthUpdating(upTo(22), 24), "a near-total rewrite took the fast path").toBe(false);
-    expect(worthUpdating(upTo(24), 24), "a total rewrite took the fast path").toBe(false);
-  });
-
-  it("declines rather than dividing by zero on an empty chart", () => {
-    expect(worthUpdating({ changed: [] }, 0)).toBe(false);
-  });
-
-  it("puts the measured edits on the right side of the line", () => {
-    const cfg = { ...sampleConfig("clustered"), ...DEFAULT_SIZE } as ChartConfig;
-    const base = buildChart(cfg);
-    const take = (next: Scene) => {
-      const p = planSceneUpdate(base, next);
-      return p ? worthUpdating(p, next.nodes.length) : false;
-    };
-    expect(take(buildChart({ ...cfg, title: "Another" })), "a retitle was not worth updating").toBe(true);
-    // A rescale moves 18 of 24 — over the line, and the redraw is the honest
-    // answer there. Recorded so a future layout change that alters the share
-    // shows up as a decision rather than as a silent switch of path.
-    //
-    // THAT DECISION WAS MADE ONCE AND REVERSED BY THE HOST. `6359d83` raised
-    // the limit to 0.8 so this very edit would take the fast path — `max: 105`
-    // is what `same scale across the deck` does, eight times a round. Round 150
-    // then crashed PowerPoint on all seven attempts, at 255/284/282/278/257/282
-    // seconds, and that scenario starts at 280s. See `UPDATE_SHARE_LIMIT`.
-    //
-    // AND REVERSED AGAIN, deliberately, once the real cost was bounded. Round
-    // 150 crashed with an UNBOUNDED batch: eight charts writing eighteen shapes
-    // apiece into one sync each. `IN_PLACE_WRITES_PER_SYNC` caps that at six,
-    // and round 152 measured the cap as free (0.07% on a 164-second scenario).
-    //
-    // So this edit takes the fast path again, and the round says whether the
-    // crash was per-SYNC size (fixed) or per-CONTEXT accumulation (not).
-    expect(take(buildChart({ ...cfg, scale: { max: 105 } })), "a full rescale was still declined").toBe(true);
+  it("still declines two scenes that are not node-compatible", () => {
+    // The control: the plan is a judgement about SAFETY and that stays.
+    const a = scene([rect("seg-0-0")]);
+    const b = scene([rect("seg-0-0"), rect("seg-0-1")]);
+    expect(planSceneUpdate(a, b)).toBeNull();
   });
 });
 

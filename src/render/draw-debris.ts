@@ -25,7 +25,7 @@
 import { trace } from "../core/trace";
 import { noteListingWhole } from "./listing-whole";
 import { isEngineName } from "./part-evidence";
-import { boundedSync } from "./host-deadline";
+import { boundedSync, isTimeout } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { loadedItems, loadedValue } from "./office-proxy-read";
 import type { SlideThunk } from "./render-types";
@@ -66,6 +66,18 @@ const queuedBoxes = new WeakMap<object, Box>();
  */
 const resolvedShapes = new WeakSet<object>();
 
+/**
+ * The shapes of batches whose sync NEVER ANSWERED (a timeout). Not "committed" and not "refused": the host may have run the batch, and
+ * a batch it did run is on the slide whatever it never said (live, 2026-12-23: a first batch of ten stalled, the ten landed, and the
+ * sweep, which counted no box of an unanswered batch, found 10 new shapes, proved 0 and left them). Their boxes are evidence of a
+ * weaker kind than a resolved batch's, and are used only by `proveByBox` with a check a resolved batch's need not pass: the listed
+ * type must be what the adder makes. They never enter the accounting of what was `committed`: nothing says these were.
+ */
+const unansweredShapes = new WeakSet<object>();
+
+/** What each queued shape was added with (`addTextBox` ...), for the type check an unanswered batch's boxes must pass. */
+const queuedAdder = new WeakMap<object, string>();
+
 /** Note that the sync carrying these queued shapes resolved: their boxes may now prove the draw's own shapes. */
 function markBatchResolved(batch: PowerPoint.Shape[]): void {
   for (const shape of batch) resolvedShapes.add(shape);
@@ -77,8 +89,9 @@ function markBatchResolved(batch: PowerPoint.Shape[]): void {
  * Any other refusal (a rejected command) and a sync that never answers say nothing was created, and a
  * shape on the slide at that batch's box is a co-author's: no proof.
  */
-function noteRefusedBatch(batch: PowerPoint.Shape[], err: unknown): void {
+export function noteRefusedBatch(batch: PowerPoint.Shape[], err: unknown): void {
   if (isUnnameableRefusal(err)) markBatchResolved(batch);
+  else if (isTimeout(err)) for (const shape of batch) unansweredShapes.add(shape);
 }
 
 /**
@@ -142,6 +155,7 @@ export function recordQueuedBoxes(shapes: PowerPoint.ShapeCollection): PowerPoin
           [box.left, box.top, box.width, box.height].every(Number.isFinite)
         )
           queuedBoxes.set(shape, box as Box);
+        if (shape && typeof shape === "object") queuedAdder.set(shape, prop);
         return shape;
       };
     },
@@ -439,24 +453,42 @@ const near = (a: number | undefined, b: number): boolean => typeof a === "number
 const at = (l: ListedShape, b: Box): boolean =>
   near(l.left, b.left) && near(l.top, b.top) && near(l.width, b.width) && near(l.height, b.height);
 
+/** A queued box, and for a box of an unanswered batch the kind of shape its adder makes (a resolved batch's carries none). */
+interface QueuedBox extends Box {
+  expect?: "geometric" | "text" | "line";
+}
+
+const EXPECTED_TYPE: Record<string, QueuedBox["expect"]> = {
+  addGeometricShape: "geometric",
+  addTextBox: "text",
+  addLine: "line",
+};
+
+/**
+ * A box of an unanswered batch proves a listed shape only when the shape is the KIND the adder makes. A listed type the host did not
+ * give is no evidence against it; one that is another kind (a picture, a table, a group) is somebody else's shape at that box.
+ */
+const typeFits = (l: ListedShape, b: QueuedBox): boolean =>
+  !b.expect || !l.type || String(l.type).toLowerCase().includes(b.expect);
+
 /**
  * Of the slide's new shapes, the ones this draw provably made: an engine part name and the box of a
  * queued shape. AMBIGUITY PROVES NOTHING: when more new shapes lie at a box than the draw queued
  * there (a co-author's copy of a part, dropped on it), none of them is taken, because nothing says
  * which is which. A placeholder is never a part. Returns the proven ids and how many new shapes had no proof.
  */
-function proveByBox(added: ListedShape[], queued: Box[]): { proven: string[]; unproven: number } {
-  const byCell = new Map<number, Box[]>();
+function proveByBox(added: ListedShape[], queued: QueuedBox[]): { proven: string[]; unproven: number } {
+  const byCell = new Map<number, QueuedBox[]>();
   for (const b of queued) {
     const cell = Math.floor(b.left);
     const cellBoxes = byCell.get(cell) ?? [];
     cellBoxes.push(b);
     byCell.set(cell, cellBoxes);
   }
-  const boxesAt = (l: ListedShape): Box[] => {
+  const boxesAt = (l: ListedShape): QueuedBox[] => {
     if (typeof l.left !== "number") return [];
     const cell = Math.floor(l.left);
-    return [cell - 1, cell, cell + 1].flatMap((c) => byCell.get(c) ?? []).filter((b) => at(l, b));
+    return [cell - 1, cell, cell + 1].flatMap((c) => byCell.get(c) ?? []).filter((b) => at(l, b) && typeFits(l, b));
   };
   const candidates = added
     .filter(
@@ -479,6 +511,24 @@ function proveByBox(added: ListedShape[], queued: Box[]): { proven: string[]; un
     })
     .map(({ l }) => l.id);
   return { proven, unproven: added.length - proven.length };
+}
+
+/** The smallest gap, in points, between a new engine-named shape's box and any eligible queued box: a diagnosis, never a decision. */
+function nearestBox(added: ListedShape[], queued: Box[]): number | undefined {
+  let best: number | undefined;
+  for (const l of added) {
+    if (typeof l.name !== "string" || !isEngineName(l.name)) continue;
+    for (const b of queued) {
+      const gap = Math.max(
+        Math.abs((l.left ?? Infinity) - b.left),
+        Math.abs((l.top ?? Infinity) - b.top),
+        Math.abs((l.width ?? Infinity) - b.width),
+        Math.abs((l.height ?? Infinity) - b.height),
+      );
+      if (Number.isFinite(gap) && (best === undefined || gap < best)) best = Math.round(gap * 1000) / 1000;
+    }
+  }
+  return best;
 }
 
 /**
@@ -513,20 +563,34 @@ export async function identifyDrawDebris(
   const read = slideId && before ? await shapesAddedSince(slideId, before) : undefined;
   const added = read?.added;
   if (added) {
-    const queued = drawn
-      .filter((s) => resolvedShapes.has(s) && !named.has(loadedValue(() => s.id) as string))
+    const unnamed = drawn.filter((s) => !named.has(loadedValue(() => s.id) as string));
+    const queued: QueuedBox[] = unnamed
+      .filter((s) => resolvedShapes.has(s))
       .map((s) => queuedBoxes.get(s))
       .filter((b): b is Box => !!b);
-    const { proven, unproven } = proveByBox(
-      added.filter((l) => !named.has(l.id)),
-      queued,
-    );
+    // The boxes of batches the host never answered: the shapes may be there. Each box still proves at most one shape.
+    const unanswered: QueuedBox[] = unnamed
+      .filter((s) => !resolvedShapes.has(s) && unansweredShapes.has(s))
+      .flatMap((s) => {
+        const box = queuedBoxes.get(s);
+        const expect = EXPECTED_TYPE[queuedAdder.get(s) ?? ""];
+        return box && expect ? [{ ...box, expect }] : [];
+      });
+    const candidates = added.filter((l) => !named.has(l.id));
+    const { proven, unproven } = proveByBox(candidates, [...queued, ...unanswered]);
     trace("insert", "sorted the shapes a failed draw may have added by what proves them the draw's", {
       queued: drawn.length,
       readBack: readable.length,
       added: added.length,
       provenByBox: proven.length,
       unidentified: unproven,
+      // WHY a new shape was not proven, which "provenByBox 0, unidentified 10" could not say: how many boxes were eligible to prove
+      // anything (a resolved batch's, and an unanswered one's with the kind its adder makes), how many of the new shapes carry an engine
+      // part name, and how far the nearest eligible box lay from the nearest such shape (0 is a match; absent is no box at all).
+      boxesResolved: queued.length,
+      boxesUnanswered: unanswered.length,
+      engineNamed: candidates.filter((l) => typeof l.name === "string" && isEngineName(l.name)).length,
+      nearestBox: nearestBox(candidates, [...queued, ...unanswered]),
     });
     // A LISTING THAT SHOWS LESS THAN THE DRAW COMMITTED CANNOT CLEAR THE REST. A shape of a batch whose sync
     // resolved (or was refused with the one answer that says it committed) and whose id never came back is on the

@@ -19,7 +19,8 @@ const stored = () => JSON.parse(localStorage.getItem("ssf-charts-style") ?? "nul
 const note = () => $("host-note").textContent ?? "";
 
 describe("style import with no style field in the file", () => {
-  it.each([["{}"], ['{"colours":["#1c5cab"]}'], ['{"junk":1,"other":"x"}']])(
+  // `{}` is left out of this list on purpose (nit 3): it is the default style Export writes, and has its own sentence below.
+  it.each([['{"colours":["#1c5cab"]}'], ['{"junk":1,"other":"x"}']])(
     "%s is refused and says there is no style field, and stores nothing",
     async (text) => {
       installHost([makeSlide("s1")]);
@@ -31,6 +32,16 @@ describe("style import with no style field in the file", () => {
       expect(stored()).toBeNull();
     },
   );
+
+  it("{} is the default style: refused as an error-coloured note that says so, not as a failed import, and stores nothing", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importStyle("{}");
+    expect(note()).toMatch(/^Nothing to import — \{\} is the default style/);
+    expect(note()).not.toMatch(/failed|no style field/);
+    expect($("host-note").className).toMatch(/status-err/);
+    expect(stored()).toBeNull();
+  });
 
   it("still imports a file that has one usable field next to unknown keys", async () => {
     installHost([makeSlide("s1")]);

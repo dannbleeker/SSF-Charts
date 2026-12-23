@@ -548,14 +548,21 @@ describe("an update that throws after its delete", () => {
   it("keeps the target when the host refused before touching the chart", async () => {
     const raster = failingRaster();
     try {
-      await crowdedSlide();
+      const deck = await crowdedSlide();
       hold.updateAnswer = () => {
         throw new Error("the host refused the redraw");
       };
       typeTitle("A edited");
       $("insert").click();
       await idle("the failed update to settle");
-      expect(noteText()).toMatch(/^Failed:/);
+      // The redraw draws first and deletes last, so a refusal before the delete leaves the old chart whole: the note says so, and none of the host's words.
+      expect(noteText()).toBe("Nothing was changed: the chart on the slide is as it was. Try again.");
+      expect(
+        chartsOn(deck.slides[0])
+          .map((c) => c.cfg.title)
+          .sort(),
+        "both charts are on the slide as they were",
+      ).toEqual(["A", "Z"]);
       expect($("insert").textContent, "a failure that deleted nothing cost the pane its chart").toBe("Update chart");
     } finally {
       raster.restore();
@@ -754,7 +761,9 @@ describe("r2-17 — never two writes to one chart at once", () => {
 
     hold.updateGate = null;
     slow.open();
-    await until("Same Scale to run once the write was done", () => hold.batches.length === 1, 4000);
+    // CHANGED: Same Scale now redraws one chart at a time, in a request context of its own, so two charts are two calls (it was one call
+    // for the deck). What the test is about is unchanged: nothing ran until the write was done, and then it ran.
+    await until("Same Scale to run once the write was done", () => hold.batches.length === 2, 4000);
     await idle("Same Scale to finish");
   });
 });
@@ -952,7 +961,10 @@ describe("KILLED-stop — Stop during an Update", () => {
    * Press Update on a chart the in-place path refuses (a size change), and press
    * Stop at the named moment of the redraw that follows.
    */
-  async function stoppedRedraw(when: "after-first-batch" | "after-delete-before-draw") {
+  // CHANGED (draw first, delete after): the new chart is drawn BESIDE the old one and the old one goes last, so a Stop during the redraw
+  // finds the old chart whole. "after-delete-before-draw" is a moment that no longer exists (nothing is deleted before the draw) and is
+  // gone; the Stop is pressed once the first new shapes are on the slide beside the old chart.
+  async function stoppedRedraw(when: "after-first-batch") {
     const deck = await deckWith([{ slide: "s1", cfg: clustered("A") }], ["s1"]);
     const [s1] = deck.slides;
     const group = deck.ids[0];
@@ -967,12 +979,13 @@ describe("KILLED-stop — Stop during an Update", () => {
     const ctx = deck.ctx as unknown as { sync: (...a: unknown[]) => Promise<unknown> };
     const origSync = ctx.sync.bind(ctx);
     const oldGroup = s1.created.find((s) => s.id === group)!;
+    const baseline = liveShapes(s1).length;
     let pressedWith: number | null = null;
     ctx.sync = async (...args: unknown[]) => {
       const r = await origSync(...args);
-      if (pressedWith === null && oldGroup.deleted) {
+      if (pressedWith === null && !oldGroup.deleted) {
         const live = liveShapes(s1).length;
-        if (when === "after-first-batch" ? live > 0 : live === 0) {
+        if (when === "after-first-batch" && live > baseline) {
           pressedWith = live;
           ($("status-stop") as HTMLButtonElement).click();
         }
@@ -983,22 +996,21 @@ describe("KILLED-stop — Stop during an Update", () => {
     await idle("the stopped update to settle");
     ctx.sync = origSync;
     expect(pressedWith, "set-up: Stop was never pressed mid-redraw").not.toBeNull();
-    return { s1, oldGroup };
+    return { s1, oldGroup, baseline };
   }
 
-  for (const when of ["after-first-batch", "after-delete-before-draw"] as const) {
-    it(`says the chart was removed, and lets go of its dead target (${when})`, async () => {
-      const { s1, oldGroup } = await stoppedRedraw(when);
-      // The behaviour the manual documents and this change leaves alone: a
-      // stopped redraw clears what it had drawn, and the original is gone.
-      expect(oldGroup.deleted, "set-up: the original chart should have been replaced").toBe(true);
-      expect(liveShapes(s1).length, "the stopped redraw left debris on the slide").toBe(0);
+  for (const when of ["after-first-batch"] as const) {
+    it(`says nothing was changed, and keeps the chart and its target (${when})`, async () => {
+      const { s1, oldGroup, baseline } = await stoppedRedraw(when);
+      // CHANGED from "says the chart was removed, and lets go of its dead target": a stopped redraw clears what it had drawn, and the
+      // ORIGINAL IS STILL THERE, so nothing is said to be removed, there is no Undo to point at, and the pane keeps the chart as its target.
+      expect(oldGroup.deleted, "the stop cost the user the original chart").toBe(false);
+      expect(liveShapes(s1).length, "the stopped redraw left debris on the slide").toBe(baseline);
 
-      expect(noteText(), "told the user the chart was kept").not.toMatch(/was kept/);
-      expect(noteText()).toMatch(/removed/i);
-      expect(noteText(), "did not say how to get it back").toMatch(/Ctrl\+Z/);
+      expect(noteText()).toMatch(/nothing was changed/i);
+      expect(noteText(), "said a chart was removed when none was").not.toMatch(/removed/i);
       expect($("host-note").className).toContain("status-err");
-      expect($("insert").textContent, "the pane still points an Update at a deleted shape").toBe("Insert into slide");
+      expect($("insert").textContent, "the pane lost the chart it still holds").toBe("Update chart");
     });
   }
 
@@ -1047,15 +1059,18 @@ describe("KILLED-stop — Stop during Same Scale", () => {
    * Press Stop once `oldShapeId` has been deleted from `slide` and the redraw has
    * put its first batch back — the same moment the Update tests above press it.
    */
+  // CHANGED (draw first, delete after): Stop is pressed once the first NEW shapes are on the slide beside the old chart, which is still
+  // there (the old chart goes last), instead of once the old one had been deleted.
   function stopMidRedraw(deck: Deck, slide: string, oldShapeId: string): { pressed: () => number | null } {
     const on = deck.slides.find((s) => s.id === slide)!;
     const old = on.created.find((s) => s.id === oldShapeId)!;
+    const baseline = liveShapes(on).length;
     const ctx = deck.ctx as unknown as { sync: (...a: unknown[]) => Promise<unknown> };
     const origSync = ctx.sync.bind(ctx);
     let pressedWith: number | null = null;
     ctx.sync = async (...args: unknown[]) => {
       const r = await origSync(...args);
-      if (pressedWith === null && old.deleted && liveShapes(on).length > 0) {
+      if (pressedWith === null && !old.deleted && liveShapes(on).length > baseline) {
         pressedWith = liveShapes(on).length;
         ($("status-stop") as HTMLButtonElement).click();
       }
@@ -1080,23 +1095,23 @@ describe("KILLED-stop — Stop during Same Scale", () => {
     userSelects(deck, "s1", aId);
     await loadSelected("A");
 
+    const stoppedBaseline = { s1: liveShapes(s1).length };
     const stop = stopMidRedraw(deck, "s1", aId);
     $("same-scale").click();
     await idle("the stopped Same Scale to settle");
 
     expect(stop.pressed(), "set-up: Stop was never pressed mid-redraw").not.toBeNull();
-    expect(liveShapes(s1).length, "the stopped redraw left a half-drawn chart on the slide").toBe(0);
-    expect(noteText()).toMatch(/removed/i);
-    expect(noteText()).toMatch(/Ctrl\+Z/);
-    expect($("insert").textContent, "the pane still points an Update at the shape Same Scale deleted").toBe(
-      "Insert into slide",
-    );
+    // CHANGED: the stopped chart is still on the slide, whole; nothing is said to be removed and the pane keeps it as its target.
+    expect(liveShapes(s1).length, "the stopped redraw left a half-drawn chart on the slide").toBe(stoppedBaseline.s1);
+    expect(noteText()).toMatch(/nothing was changed/i);
+    expect(noteText()).not.toMatch(/removed/i);
+    expect($("insert").textContent, "the pane lost the chart Same Scale did not touch").toBe("Update chart");
     // The chart Same Scale never reached is as it was.
     expect(chartsOn(s2).map((c) => c.id)).toEqual([bId]);
     expect(chartsOn(s2)[0].cfg.scale).toBeUndefined();
   });
 
-  it("says a chart was removed when the Stop cut one redraw short after others had landed", async () => {
+  it("says nothing was changed when the Stop cut one redraw short after others had landed", async () => {
     // X lands in place; Y's redraw is the one the Stop catches. The batch does
     // not throw — X landed — so this used to end on "anything already drawn was
     // kept" over a chart that had been swept.
@@ -1113,17 +1128,17 @@ describe("KILLED-stop — Stop during Same Scale", () => {
     userSelects(deck, "s2", yId);
     await loadSelected("Y");
 
+    const yBaseline = liveShapes(s2).length;
     const stop = stopMidRedraw(deck, "s2", yId);
     $("same-scale").click();
     await idle("the stopped Same Scale to settle");
 
     expect(stop.pressed(), "set-up: Stop was never pressed mid-redraw").not.toBeNull();
-    expect(liveShapes(s2).length, "the stopped redraw left a half-drawn chart on the slide").toBe(0);
-    expect(noteText(), "told the user nothing was lost").not.toMatch(/was kept/);
-    expect(noteText()).toMatch(/removed/i);
-    expect($("insert").textContent, "the pane still points an Update at the shape Same Scale deleted").toBe(
-      "Insert into slide",
-    );
+    // CHANGED: Y's old chart is still there whole and the note says nothing was changed (it was "removed ... Undo").
+    expect(liveShapes(s2).length, "the stopped redraw left a half-drawn chart on the slide").toBe(yBaseline);
+    expect(noteText()).toMatch(/nothing was changed/i);
+    expect(noteText()).not.toMatch(/removed/i);
+    expect($("insert").textContent, "the pane lost the chart Same Scale did not touch").toBe("Update chart");
     // The chart that had already landed keeps the shared scale, as documented.
     expect(chartsOn(s1)[0].cfg.scale).toEqual({ max: 30, autoMax: 30 });
   });

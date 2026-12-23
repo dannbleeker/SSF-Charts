@@ -45,11 +45,10 @@ export interface InsertOptions {
   /** Accessible title (Shape.altTextTitle); comes from the chart title. */
   altTitle?: string;
   /**
-   * Batch size for renderShapesChunked. Defaults to SHAPES_PER_SYNC (10),
-   * calibrated for the LIVE canvas — PowerPoint web repaints as shapes arrive
-   * and stops answering past roughly twenty in one batch. Off-screen slides
-   * (demo, agenda) don't repaint mid-render and swallow far larger batches,
-   * so the demo/agenda paths pass a larger value to cut ~4-7 syncs per chart.
+   * Batch size for renderShapesChunked. Defaults to SHAPES_PER_SYNC (10), the one
+   * size for every slide: PowerPoint web stops answering when a batch is too big,
+   * on an off-screen slide as well (40 never answered, 2026-12-23). No product
+   * path passes a different value; a test passes a smaller one to force batches.
    */
   shapesPerSync?: number;
   /**
@@ -109,6 +108,10 @@ export interface UpdateLeft {
    * no member handle), not the leftovers of a subset group. Those shapes are on the chart's parts list (or the chart
    * is `partsUnlisted`), so a later Update deletes them with the list and must not read `looseShapes` as shapes
    * nothing deleted. OUTPUT ONLY; `unlistedLoose` is the one reader that honours it.
+   *
+   * The count leaves out the chart's ANCHOR, the shape that carries (or would carry) its settings. When the settings were
+   * refused too (`lost`), the anchor is one more loose shape: the notes count it from `lost` (`looseAsCounted`), and the
+   * target is not changed, so a target handed back in is never counted twice.
    */
   looseUngrouped?: true;
   /**
@@ -148,6 +151,11 @@ export interface UpdateLeft {
    * beside the chart. Absent when none stayed. OUTPUT ONLY, like `size`.
    */
   pictureLeft?: number;
+  /**
+   * How many shapes of a SECOND COPY of the new chart stay on the slide: the first draw was answered, listed as missing, drawn again, and
+   * then showed up late beside the repair. Removed when it can be; this counts what could not be. OUTPUT ONLY, like `size`.
+   */
+  secondCopy?: number;
   /** `pictureLeft` when no listing proven whole could say: the refused picture's rectangle may still be on the slide. OUTPUT ONLY. */
   pictureLeftUnknown?: true;
 }
@@ -167,6 +175,7 @@ export const UPDATE_LEFT_KEYS: Record<keyof UpdateLeft, "answer" | "kept"> = {
   oldUnconfirmed: "answer",
   oldNotRemoved: "answer",
   pictureLeft: "answer",
+  secondCopy: "answer",
   pictureLeftUnknown: "answer",
 };
 const leftKeys = Object.keys(UPDATE_LEFT_KEYS) as (keyof UpdateLeft)[];

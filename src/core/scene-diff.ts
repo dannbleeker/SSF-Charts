@@ -23,31 +23,34 @@
  * where the safety lives, and the host calls are just hands.
  */
 
-import type { Scene, SceneNode } from "./scene";
-import { arrowheadBox, dashKind } from "./geometry";
+import type { ArrowheadNode, LineNode, Scene, SceneNode } from "./scene";
+import { arrowheadBox, arrowheadFrame, dashKind, segmentShape } from "./geometry";
 import { minOf } from "./agg";
 
 /**
  * Node kinds whose every drawn property can be written back onto an existing
  * shape, exactly as `addNode` would have set it.
  *
- * `rect` and `text` only, and the list is short on purpose rather than by
- * accident. Both are `addGeometricShape`/`addTextBox` calls with a closed set
- * of property writes — geometry, fill, line, name; plus the string, font and
- * alignment for text — so an in-place applier can mirror them line for line and
- * be checked against the adder.
+ * `rect`, `text`, `line` and `arrowhead`, and the list is short on purpose rather
+ * than by accident. Each is ONE shape made by `addGeometricShape`, `addTextBox` or
+ * `addLine` with a closed set of property writes — left, top, width, height and
+ * rotation, fill, line, name; plus the string, font and alignment for text — so an
+ * in-place applier can mirror them line for line and be checked against the adder.
+ *
+ * A line and an arrowhead were not on it until 2026-12-23, and the reason they
+ * can be is that their "baked" geometry is only a box and a turn. A diagonal line
+ * is a thin rectangle with `.rotation`, an arrowhead a rotated triangle, and
+ * `left`, `top`, `width`, `height` and `rotation` are all writable
+ * (PowerPointApi 1.10). `segmentShape` and `arrowheadFrame` in `geometry.ts` give
+ * those five numbers to the adder and to the updater alike. What a property write
+ * cannot do is change WHICH shape it is: see `segmentChangeInPlace`.
  *
  * Everything else is geometry BAKED AT CREATION and unreachable afterwards.
- * A wedge is a fan of rotated triangles, an arrowhead is a triangle rotated
- * about a computed box, a polygon degrades to an outline: changing the numbers
- * that produced them means producing them again. Office.js has no freeform
- * paths to edit, so there is nothing to write to.
- *
- * These two cover the cases that matter — every `seg-*`, `label-*`, `title`,
- * `category-*`, `series-label-*` and `baseline` in a bar, column, line or area
- * chart is one or the other.
+ * A wedge is a fan of rotated triangles, a polygon degrades to an outline:
+ * changing the numbers that produced them means producing them again. Office.js
+ * has no freeform paths to edit, so there is nothing to write to.
  */
-const UPDATABLE = new Set<SceneNode["kind"]>(["rect", "text"]);
+const UPDATABLE = new Set<SceneNode["kind"]>(["rect", "text", "line", "arrowhead"]);
 
 /** Whether every changed property of this kind can be written to a live shape. */
 export function isUpdatableKind(kind: SceneNode["kind"]): boolean {
@@ -99,9 +102,10 @@ export function sceneFingerprint(scene: Scene): string {
  * stale values.
  *
  *     box    left, top, width, height   (and, for text, the frame constants
- *                                        that only matter when geometry moves)
- *     fill   the interior               (rect only)
- *     line   the outline                (rect only)
+ *                                        that only matter when geometry moves;
+ *                                        for a line or an arrowhead, rotation too)
+ *     fill   the interior               (rect, arrowhead)
+ *     line   the outline                (rect; for a line its colour and weight)
  *     text   the string itself
  *     font   size, colour, bold, family (text only)
  *     align  horizontal and vertical    (text only)
@@ -154,7 +158,7 @@ export interface SceneUpdatePlan {
  * round-tripped without altering the picture, and the right response is to
  * write the new config tag and touch no shapes at all.
  */
-export function planSceneUpdate(prev: Scene, next: Scene): SceneUpdatePlan | null {
+export function planSceneUpdate(prev: Scene, next: Scene, rotatable = true): SceneUpdatePlan | null {
   if (prev.width !== next.width || prev.height !== next.height) return null;
   if (prev.nodes.length !== next.nodes.length) return null;
   const changed: number[] = [];
@@ -171,6 +175,7 @@ export function planSceneUpdate(prev: Scene, next: Scene): SceneUpdatePlan | nul
     if (!isUpdatableKind(b.kind)) return null;
     // A changed node has to be nameable to be written to.
     if (!b.name) return null;
+    if (!canWriteOntoShape(a, b, rotatable)) return null;
     const groups = changedGroups(a, b);
     // A node that differs by JSON but names no group is a node whose change is
     // in a field the applier cannot write. Refusing the whole plan is the same
@@ -184,6 +189,126 @@ export function planSceneUpdate(prev: Scene, next: Scene): SceneUpdatePlan | nul
   return { changed, parts };
 }
 
+/** Every property group a node of this kind has: what a rewrite of the WHOLE node writes. */
+function allGroups(n: SceneNode): NodeChange[] {
+  switch (n.kind) {
+    case "rect":
+      return ["box", "fill", "line"];
+    case "text":
+      return ["box", "text", "font", "align"];
+    case "line":
+      return ["box", "line"];
+    case "arrowhead":
+      return ["box", "fill"];
+    default:
+      return [];
+  }
+}
+
+/**
+ * The plan that rewrites EVERY writable node, for a chart a half-written update left at sizes neither scene draws.
+ *
+ * `planSceneUpdate` names the nodes that differ between the stored scene and the new one, and a chart that stopped part-way has
+ * nodes at the stopped write's values: a node the new edit leaves alone (the person reverted that value) would stay wrong, and a node
+ * written at the old edit's value is not the stored scene's. So nothing is skipped on a diff: every updatable node is written with
+ * every group it has. Null on every ground `planSceneUpdate` says no (the frame, the node count, a kind or a name that differs, a
+ * changed node that cannot be written), because a rewrite is only as safe as the mapping it writes through.
+ */
+export function fullWritePlan(prev: Scene, next: Scene, rotatable = true): SceneUpdatePlan | null {
+  if (!planSceneUpdate(prev, next, rotatable)) return null;
+  const changed: number[] = [];
+  const parts: NodeChange[][] = [];
+  next.nodes.forEach((b, i) => {
+    if (!isUpdatableKind(b.kind) || !b.name) return;
+    if (!canWriteOntoShape(prev.nodes[i], b, rotatable)) return;
+    changed.push(i);
+    parts.push(allGroups(b));
+  });
+  return changed.length ? { changed, parts } : null;
+}
+
+/**
+ * Whether the shape that drew `a` can be turned into the one that draws `b` by
+ * writing properties. True for every kind but a line and an arrowhead, whose
+ * answer depends on the shape the host made.
+ *
+ * THE RULE IS THAT THE HOST SHAPE MUST BE OF THE SAME TYPE BEFORE AND AFTER.
+ * `segmentChangeInPlace` and the arrowhead's need for rotation carry it; anything
+ * they do not vouch for is a redraw.
+ */
+function canWriteOntoShape(a: SceneNode, b: SceneNode, rotatable: boolean): boolean {
+  if (a.kind === "line" && b.kind === "line") return segmentChangeInPlace(a, b, rotatable);
+  // No rotation, no arrowhead was drawn at all (`addNode` returns nothing), so
+  // there is no shape here to write to and the one-for-one mapping is not this one.
+  if (b.kind === "arrowhead") return rotatable;
+  return true;
+}
+
+/**
+ * A line segment edit that leaves it the same KIND of host shape, with the same
+ * dash, on a host that rotates.
+ *
+ * `segmentShape` says which of three shapes a segment is drawn as: an `addLine`
+ * connector, a `lineInverse` preset or a rotated rectangle. A property write
+ * cannot turn one into another, and the edits that would are ordinary ones — a
+ * value line that reaches the baseline becomes axis-parallel, a CAGR line that
+ * flattens, a dashed diagonal that flips from rising to falling. All are a
+ * redraw. So is a dash that is added, removed or changes from dots to dashes: a
+ * rotated rectangle cannot carry one, and writing a solid style back onto a dashed
+ * connector is not something this module has ever seen a host accept.
+ *
+ * A host that cannot rotate answers no: `segmentShape` would put a diagonal on a
+ * connector there, and nothing here knows which kind was drawn.
+ */
+export function segmentChangeInPlace(a: LineNode, b: LineNode, rotatable: boolean): boolean {
+  if (!rotatable) return false;
+  const from = segmentShape(a.x1, a.y1, a.x2, a.y2, a.strokeWidth, a.dash, true);
+  const to = segmentShape(b.x1, b.y1, b.x2, b.y2, b.strokeWidth, b.dash, true);
+  return from.kind === to.kind && dashKind(a.dash) === dashKind(b.dash);
+}
+
+/** The groups that differ between two line segments of the same host shape kind. */
+function lineGroups(a: LineNode, b: LineNode): NodeChange[] {
+  const from = segmentShape(a.x1, a.y1, a.x2, a.y2, a.strokeWidth, a.dash, true);
+  const to = segmentShape(b.x1, b.y1, b.x2, b.y2, b.strokeWidth, b.dash, true);
+  const out: NodeChange[] = [];
+  if (
+    from.left !== to.left ||
+    from.top !== to.top ||
+    from.width !== to.width ||
+    from.height !== to.height ||
+    from.rotation !== to.rotation
+  )
+    out.push("box");
+  // A rotated rectangle's weight is its height and is already in the box; a
+  // connector's is a line property of its own.
+  const weight = (n: LineNode) => n.strokeWidth ?? 1;
+  if (a.stroke !== b.stroke || (to.kind !== "bar" && weight(a) !== weight(b))) out.push("line");
+  // A difference the host cannot see (a dash of other numbers but the same style,
+  // a weight under the half-point floor) still has to name a group, or the plan
+  // would be read as "nothing to write" for a node that differs. Rewriting the
+  // colour is idempotent.
+  if (!out.length) out.push("line");
+  return out;
+}
+
+/** The groups that differ between two arrowheads: where the triangle sits and turns, and its fill. */
+function arrowheadGroups(a: ArrowheadNode, b: ArrowheadNode): NodeChange[] {
+  const out: NodeChange[] = [];
+  const from = arrowheadFrame(a.x, a.y, a.size, a.angle);
+  const to = arrowheadFrame(b.x, b.y, b.size, b.angle);
+  if (
+    from.left !== to.left ||
+    from.top !== to.top ||
+    from.width !== to.width ||
+    from.height !== to.height ||
+    from.rotation !== to.rotation
+  )
+    out.push("box");
+  if (a.fill !== b.fill) out.push("fill");
+  return out;
+}
+
 /**
  * Which property groups differ between two versions of one node.
  *
@@ -194,6 +319,8 @@ export function planSceneUpdate(prev: Scene, next: Scene): SceneUpdatePlan | nul
  * `planSceneUpdate` turns into a redraw rather than a silent stale write.
  */
 function changedGroups(a: SceneNode, b: SceneNode): NodeChange[] {
+  if (a.kind === "line" && b.kind === "line") return lineGroups(a, b);
+  if (a.kind === "arrowhead" && b.kind === "arrowhead") return arrowheadGroups(a, b);
   const out: NodeChange[] = [];
   const box = (x: SceneNode, y: SceneNode) =>
     (x as { x: number }).x !== (y as { x: number }).x ||
@@ -260,6 +387,24 @@ const SIZE_TOLERANCE = 1;
 const MIN_RECT_SIDE = 0.2;
 
 /**
+ * The size an UNTURNED shape of this node is drawn at, or `null` for a node whose
+ * size is not compared: a text box (autosize), and anything the host turns, whose
+ * `width` and `height` may be the box before or after the turn
+ * (`rotation-keeps-the-unrotated-box` has never been answered).
+ *
+ * A rect, and a line drawn as an `addLine` connector or a `lineInverse` preset
+ * (gridlines, axes, baselines, a dashed segment). The lines are what lets a chart
+ * with no rect in it — a line chart — notice a hand resize before an edit writes a
+ * diagonal at the stored scale beside gridlines that were stretched.
+ */
+function unturnedSize(node: SceneNode): [number, number] | null {
+  if (node.kind === "rect") return [Math.max(MIN_RECT_SIDE, node.w), Math.max(MIN_RECT_SIDE, node.h)];
+  if (node.kind !== "line") return null;
+  const seg = segmentShape(node.x1, node.y1, node.x2, node.y2, node.strokeWidth, node.dash, true);
+  return seg.kind === "bar" ? null : [seg.width, seg.height];
+}
+
+/**
  * Do the shapes on the slide look like the scene the plan was diffed against?
  *
  * `planSceneUpdate` compares two scenes with each other, and
@@ -314,8 +459,9 @@ export function checkShapesAgainstScene(prev: Scene, live: readonly LiveShape[],
       }
       out.names++;
     }
-    if (opts.sizes && node.kind === "rect" && Number.isFinite(shape.width) && Number.isFinite(shape.height)) {
-      const want: [number, number] = [Math.max(MIN_RECT_SIDE, node.w), Math.max(MIN_RECT_SIDE, node.h)];
+    const side = opts.sizes ? unturnedSize(node) : null;
+    if (side && Number.isFinite(shape.width) && Number.isFinite(shape.height)) {
+      const want = side;
       const got: [number, number] = [shape.width as number, shape.height as number];
       if (Math.abs(got[0] - want[0]) > SIZE_TOLERANCE || Math.abs(got[1] - want[1]) > SIZE_TOLERANCE) {
         out.off = { what: "size", index: i, node: node.name, expected: want, found: got };
@@ -416,6 +562,51 @@ export function liveScaleOfScene(prev: Scene, live: readonly LiveShape[]): LiveS
   const y = axis(1);
   if (x === null || y === null || (x === 1 && y === 1)) return null;
   return { x, y, samples: want.length };
+}
+
+/**
+ * Whether the sizes on the slide are what a HALF-WRITTEN chart looks like and not a person's resize, with the reason either way.
+ *
+ * An in-place update that stopped part-way leaves some nodes at the new scene's size and the rest at the stored one's (live,
+ * 2026-12-23: segment heights 52, 51, 60, 71.4 for values 34, 40, 47, 56, the first column at another scale than the other three).
+ * The next update used to read "the chart was resized since it was drawn" and redraw it, which on that host stalls again, so the chart
+ * never healed. A resize scales EVERY member by one factor per axis (`liveScaleOfScene`); nothing a person does to a chart by hand
+ * but a resize does that. So the rule is the one test: the names and order already match (the caller checked), the sizes disagree
+ * with the stored scene, and NO single factor per axis fits the rects the host reported. That is not a resize, and the repair is the
+ * full rewrite, every node in place, which makes the chart one scene whatever it was before.
+ *
+ * The group's own box and the members the update does not change are NOT consulted. They were, and on the live chart (B1, with a CAGR
+ * arrow, whose group the engine cannot measure) the unchanged members held a baseline 0.5 pt tall and text boxes, which carry no size
+ * here, so the y axis had no reference and the first column at a third scale was not "the new scene's size" either: the chart was
+ * declined, and the redraw that followed is the one that stalls and throws the person's hand edits away. What this means for a
+ * hand-edited bar: one bar stretched by hand fits no single factor either, so it is rewritten in place with the rest (the redraw it
+ * replaces would have deleted it and drawn every shape again). A uniform resize still fits one factor and is redrawn at the kept size;
+ * a host whose members did not say how big they are (fewer than `MIN_SCALE_SAMPLES` rects read) has no evidence and is declined.
+ */
+export function sizesOfAHalfWrite(
+  prev: Scene,
+  live: readonly LiveShape[],
+): { half: true } | { half: false; why: string } {
+  const count = Math.min(prev.nodes.length, live.length);
+  let off = 0;
+  let rects = 0;
+  for (let i = 0; i < count; i++) {
+    const want = unturnedSize(prev.nodes[i]);
+    const { width, height } = live[i];
+    if (!want || !Number.isFinite(width) || !Number.isFinite(height)) continue;
+    if (prev.nodes[i].kind === "rect") rects++;
+    if (
+      Math.abs((width as number) - want[0]) > SIZE_TOLERANCE ||
+      Math.abs((height as number) - want[1]) > SIZE_TOLERANCE
+    )
+      off++;
+  }
+  if (!off) return { half: false, why: "no member's size disagrees with the stored scene" };
+  if (rects < MIN_SCALE_SAMPLES)
+    return { half: false, why: "the host reported the size of too few rects to tell a write from a resize" };
+  if (liveScaleOfScene(prev, live))
+    return { half: false, why: "one factor per axis fits every rect, which is a resize" };
+  return { half: true };
 }
 
 /**
@@ -712,115 +903,4 @@ export function groupScaleOfScene(prev: Scene, group: LiveBox): LiveScale | null
   const y = axis(group.height as number, drawn.height);
   if (x === null || y === null || (x === 1 && y === 1)) return null;
   return { x, y, samples: 0, via: "group" };
-}
-
-/**
- * Whether a plan is worth taking, given what the redraw would have cost.
- *
- * Kept separate from `planSceneUpdate` because it is a judgement about COST,
- * where the plan is a judgement about SAFETY.
- *
- * THE ORIGINAL ARITHMETIC WAS WRONG, AND 0.5 IS STILL THE RIGHT NUMBER. Both
- * halves of that are measured, and they are measured separately.
- *
- * The old reasoning read: "a redraw is one delete plus one add per node, so an
- * update touching more than half is already doing more host calls per shape
- * saved." That counts an in-place write as ONE call per node. It is about
- * twenty, as the host's own statement list showed in round 145.
- *
- * AND THE FAST PATH IS MUCH FASTER, at a small share. Rounds 143-145 redrew;
- * 146-149 took the fast path, same scenarios, same deck, same host:
- *
- *     edit a chart on the visible slide   21218 22471 25352  ->   5176  5445  6108  5409
- *     edit the chart the user selected    27459 30275 29341  ->   9494  9207  9130  9294
- *     an update follows a moved chart     27364 31637 28914  ->   8886 10491  9120  9109
- *
- * Three to four times faster, three scenarios, no overlap. Every one of those
- * samples is `changed 1 of 24` — a 4% share.
- *
- * SO 0.8 WAS TRIED, AND IT CRASHED POWERPOINT — SIX TIMES OUT OF SIX. Round 150
- * (`6359d83`) raised the limit to admit the 18-of-24 and 9-of-16 edits that
- * `same scale across the deck` makes. Every one of its seven attempts died:
- *
- *     crashed at  255s  284s  282s  278s  257s  282s
- *
- * A 29-second window, six for six, on the first round after the change — and
- * `same scale across the deck` starts at 280s (round 149) and 302s (round 147).
- * The crash sits exactly where the one scenario the limit governs begins. No
- * round before it had crashed more than once, and none had failed to archive.
- *
- * The likely mechanism is the one this project already documents elsewhere: the
- * web host's per-slide budget, and proxy-memory exhaustion on a large batch.
- * Eight charts writing eighteen shapes apiece in place is a far bigger batch
- * than eight redraws, because a redraw spreads its work across deletes and adds
- * that the host paces itself.
- *
- * **So the cost model is refuted and a limit still stands.** The fast path wins
- * at 4% and kills the host at 75%; the crossover is somewhere between.
- *
- * 0.6 IS THAT NEXT STEP, and it is deliberately a small one. It admits the
- * 9-of-16 edits and still declines the 18-of-24 ones, so where 0.8 handed the
- * host eight charts writing eighteen shapes apiece — 144 extra shape-writes in
- * a round — this hands it two charts writing nine, which is 18. If the crash
- * was batch size, that is an eighth of the dose that caused it.
- *
- * Round 150 at 0.5 is the control and the host is healthy: 13/13 scenarios,
- * `same scale across the deck` at 195928 ms against a 196-237s band.
- *
- * ROUND 151 MEASURED IT AND 0.6 IS THE CEILING. It completed, 13/13, with
- * declines 8 to 6 and successes 3 to 5, and that scenario ran 164518 ms — 31
- * seconds below the MINIMUM of its five prior observations, on the same eight
- * charts and the same thirteen attempts.
- *
- * There is no rung above it. This battery produces exactly two shares, 9-of-16
- * and 18-of-24, so 0.7 would admit nothing new; and any limit that admits
- * 18-of-24 also admits 9-of-16, which is precisely the dose 0.8 died on six
- * times. 0.75 is not untested — it is tested, and it kills the host.
- *
- *     0.5    0 extra shape-writes    safe
- *     0.6    18 extra                safe, and 31s faster
- *     0.75+  162 extra               fatal, six times over
- *
- * THE SHARE IS A PROXY FOR THE WRONG THING. What the host refuses is shapes per
- * BATCH, and this update used to write every changed shape of every chart into
- * one batch and sync once. The demo deck hit the same wall and was fixed by
- * chunking — one `PowerPoint.run` per slide (#112) — not by a threshold.
- *
- * SO THE BATCH IS BOUNDED NOW, and this is 0.8 again on purpose.
- * `IN_PLACE_WRITES_PER_SYNC` caps a write at six shapes per sync, and round 152
- * measured that cap as free: 164626 ms against 164518 ms unchunked, 0.07% on a
- * 164-second scenario, with successes and declines unmoved.
- *
- * 0.8 is the value that crashed PowerPoint six times at 255-284s, and it is
- * deliberately the value used again, because it is the only one that
- * discriminates between the two explanations that round left standing:
- *
- * ROUND 153 ANSWERED IT: THE CRASH WAS PER-SYNC SIZE. It completed, 13/13, at
- * the same 0.8 that died six times unbounded.
- *
- *     150  0.5  unchunked   ok  3 | declined 10 | same scale 195928 ms
- *     151  0.6  unchunked   ok  5 | declined  8 | same scale 164518 ms
- *     152  0.6  CHUNKED     ok  5 | declined  8 | same scale 164626 ms
- *     153  0.8  CHUNKED     ok 11 | declined  2 | same scale 157403 ms
- *
- * `too much of the chart changed` went from six a round to NONE. The two
- * declines left are the correct ones: a picture, which is not in the scene, and
- * a chart with no parts list and no readable group members. Eleven of thirteen
- * is every attempt this battery can produce.
- *
- * SO THIS CONSTANT IS NO LONGER WHAT HOLDS THE HOST UP — `IN_PLACE_WRITES_PER_SYNC`
- * is. What survives here is a risk cap, not a cost model: where nearly every
- * node changes there is little left to save, and a redraw is the better-tested
- * way to a clean chart. Move it only on a round, and never without the batch
- * bound moving with it.
- */
-export const UPDATE_SHARE_LIMIT = 0.8;
-
-// `Pick`, not the whole plan: this is a judgement about how MANY nodes changed
-// and it has never read anything else. Taking the full type made every caller
-// that only has a count — the tests, and any future cost model — construct a
-// `parts` it does not look at.
-export function worthUpdating(plan: Pick<SceneUpdatePlan, "changed">, total: number): boolean {
-  if (!total) return false;
-  return plan.changed.length / total <= UPDATE_SHARE_LIMIT;
 }

@@ -6,22 +6,35 @@ import { buildDeckBase64 } from "../render/pptx-deck";
 import { updateLeftOf, type UpdateAnswer, type UpdateLeft } from "../render/render-types";
 import {
   canInsertSlidesFromBase64,
+  chartsOnSlide,
+  frameOriginAt,
   insertSceneIntoSlide,
   isStopped,
   isStopRequested,
   asStopped,
-  OFFSCREEN_BATCH,
+  removeOldChartIfBack,
   replaceSlideWithDeck,
   slideHoldsOnlyChart,
   slideSize,
   updateChartInSlide,
+  mayNotMatchOf,
   withSlideDeselected,
   wreckageOf,
   type EditTarget,
   type UpdateWreckage,
 } from "../render/powerpoint";
+import { isTimeout } from "../render/host-deadline";
 import { chartPicture, rasterizeScene } from "./chart-picture";
-import { explainRefusedLookup, remainsOf, sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
+import {
+  explainRefusedLookup,
+  hostStalledHelp,
+  refusedLookupSentence,
+  remainsOf,
+  sayChartRemoved,
+  sayUntouchedRemains,
+  shapesLeftSentences,
+  sweepWreckage,
+} from "./failed-draw";
 import { adoptKeptSize, dropTarget, paneStillHolds } from "./edit-target";
 import { t } from "./i18n";
 import { state } from "./pane-state";
@@ -30,6 +43,24 @@ import { CHART_SETTINGS_GONE, markStopSaid, note } from "./status";
 /** The slide swap kept the original because the user pressed Stop (see `SwapOutcome`). */
 const STOPPED_SWAP_NOTE =
   "Stopped before the original was removed — both slides are kept; delete the one you don't want.";
+
+/** The old chart is as it was and so is its target: the note says nothing was changed, what a failed draw may have left, and to try again. */
+/**
+ * What follows "Nothing was changed" when the old chart is still there: a refused lookup says what the host would not do; a host that
+ * stopped answering is told what helps, last (it may have lost changes it had acknowledged, and a refresh mends the page).
+ */
+function keptTail(stall: unknown): { refused?: string } {
+  const refused = refusedLookupSentence(stall);
+  if (!refused && !isTimeout(stall)) return {};
+  return { refused: [refused ?? t("Try again."), isTimeout(stall) ? hostStalledHelp() : ""].filter(Boolean).join(" ") };
+}
+
+function sayKept(swept: string[], refused?: string): void {
+  // A refused lookup says what the host would not do (and ends on "Try again."); the host's own words are not in the note. A host
+  // that stopped answering is told what helps, last: it may have lost changes it had acknowledged, and a refresh mends the page.
+  const said = `${t("Nothing was changed: the chart on the slide is as it was.")} ${refused ?? t("Try again.")}`;
+  note(insertOutcomeSentence(swept, said), "err");
+}
 
 /**
  * The swap built the new slide and kept the original: both slides stay. Nothing here can safely pick one — deleting the
@@ -60,6 +91,32 @@ function sayOriginalKept(began: EditTarget, stopped: boolean): void {
  */
 
 /**
+ * Whether the slide may be REPLACED because an update stalled, decided from a fresh read of which chart is on it (`chartsOnSlide`).
+ *
+ * Live (2026-12-23, trace s1): the new chart's shapes never landed, the repair stalled, the old chart was still whole, and the pane
+ * replaced the slide anyway (speaker notes, transition and animation gone) with the chart at the default position. The slide is
+ * replaced only when the whole deck was read and holds neither the old chart (id and draw nonce) nor a whole new one, and only for a
+ * chart that is shapes: one drawn as a picture stays a picture (the swap builds native shapes), so it is never offered.
+ *
+ * Returns `"swap"` (offer it), `"no"` (do not, and go on down the ladder), `"kept"` when the old chart is as it was (no swap and no
+ * picture: the note says nothing was changed and to try again), or the whole new chart's target when the redraw landed after all (a
+ * success: only something after it threw).
+ */
+async function swapGate(
+  scene: Scene,
+  target: EditTarget,
+  opts: { tagData?: string; pictureBase64?: string },
+  destroyed: boolean,
+): Promise<"swap" | "no" | "kept" | EditTarget> {
+  if (!canInsertSlidesFromBase64() || !opts.tagData || opts.pictureBase64) return "no";
+  const seen = await chartsOnSlide(target, opts.tagData, estimateOfficeShapes(scene));
+  // The new chart IS whole on the slide: the redraw landed and something after it threw.
+  if (seen.fresh) return { ...seen.fresh, ...(seen.oldThere ? { oldNotRemoved: 1 } : {}) };
+  if (seen.oldThere && !destroyed) return "kept";
+  return seen.complete && !seen.oldThere && (await slideHoldsOnlyChart(target.slideId, target)) ? "swap" : "no";
+}
+
+/**
  * Update a chart in place without asking the live canvas to do the impossible.
  *
  * Redrawing a chart is the add-in's worst case on PowerPoint web: every shape
@@ -68,13 +125,16 @@ function sayOriginalKept(began: EditTarget, stopped: boolean): void {
  * attempts, least destructive first:
  *
  *  1. Look away and redraw. Selecting another slide puts the target
- *     off-screen, where the host swallows 40 shapes a sync instead of choking
- *     at 10, and the selection is restored afterwards. Nothing is lost.
+ *     off-screen and the selection is restored afterwards. Nothing is lost.
+ *     (This does NOT buy a bigger batch: 40 shapes a sync never answered on the
+ *     real host, 5 of 5, and the same shapes in tens landed every time.)
  *  2. Swap the slide. Generate a one-slide .pptx and replace the slide with
- *     it — one host call, no drawing at all. Only offered when the slide holds
- *     NOTHING but the chart, because the replacement is a new slide and does
- *     not carry the old one's notes or transitions. The user is told when this
- *     happens, since their edit target moves with it.
+ *     it — one host call, no drawing at all. Only offered when a fresh read
+ *     (`swapGate`) shows the slide holds neither the old chart nor a whole new
+ *     one, because the replacement is a new slide and does not carry the old
+ *     one's notes or transitions: while the old chart is whole it is kept and
+ *     the user is told nothing was changed. The chart keeps its left and top.
+ *     The user is told when a swap happens, since their edit target moves.
  *  3. Draw it as a picture. Never stalls, keeps the config tag so the chart is
  *     still re-editable and can be exploded back to shapes — but it is a
  *     raster, and that is a real cost, so it is the floor and not the default.
@@ -100,6 +160,11 @@ async function updateChartResilient(
   stayed?: Partial<UpdateLeft>;
   /** What the sweep of the failed redraw could not clear: its own sentences, kept because `stall` is not thrown here. */
   remains?: string[];
+  /** The old chart is on the slide as it was (read fresh, id and nonce): nothing was changed, and the slide was not replaced. */
+  kept?: boolean;
+  /** For `kept`: the sentence for a host that refused an id lookup, when that is what failed. */
+  refused?: string;
+  /** For `kept`: PowerPoint stopped answering (a timeout), so the note ends with what helps. */
   /** The host could not say whether the chart is still on the slide: it was left as it is, and `next` is null. */
   unconfirmed?: boolean;
   /** The shape is there and holds no chart settings: it was left as it is, `next` is null, and the chart may still be on the slide. */
@@ -119,14 +184,17 @@ async function updateChartResilient(
    */
   let wreckage: UpdateWreckage | undefined;
   try {
-    const next = await withSlideDeselected([target.slideId], (deselected) =>
-      updateChartInSlide(scene, target, deselected ? { ...opts, shapesPerSync: OFFSCREEN_BATCH } : opts, answer),
-    );
+    const next = await withSlideDeselected([target.slideId], () => updateChartInSlide(scene, target, opts, answer));
     if (answer.settingsGone) return { next: null, settingsGone: true };
     return answer.unconfirmed ? { next: null, unconfirmed: true } : { next };
   } catch (err) {
     console.warn("SSF Charts: in-place redraw stalled — trying the slide swap", err);
     stall = err;
+    sayUntouchedRemains(err);
+    // A chart an in-place write stopped on, and that a fresh read could not prove whole, may not match its data. None of the rungs below
+    // may run over it: the swap would keep or replace a slide on the strength of "the old chart is whole", and the picture would turn
+    // a possibly wrong chart into a picture of the new data. The note says so, and what to do (`mayNotMatchSentences`).
+    if (mayNotMatchOf(err)) throw err;
     wreckage = wreckageOf(err);
   }
 
@@ -145,15 +213,25 @@ async function updateChartResilient(
   // stall does, and leaving it there would make Stop destructive.
   if (isStopped(stall)) throw stall;
 
-  const swapOffered =
-    canInsertSlidesFromBase64() && !!opts.tagData && (await slideHoldsOnlyChart(target.slideId, target));
+  const gate = await swapGate(scene, target, opts, !!wreckage);
+  if (gate === "kept")
+    return {
+      next: null,
+      kept: true,
+      ...keptTail(stall),
+      ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}),
+    };
+  if (gate !== "swap" && gate !== "no") return { next: gate };
+  const swapOffered = gate === "swap";
   // A Stop pressed while the gate waited is not a "no" to try the next rung: the picture below is the one thing Stop
   // says it does not want. The error keeps what the stall carried (its wreckage), so the note says what happened to the chart.
   if (isStopRequested()) throw asStopped(stall);
   if (swapOffered) {
     try {
       note("Rebuilding that slide…", "busy");
-      const built = await buildDeckBase64([{ scene, title: "Chart", configJson: opts.tagData }], await slideSize());
+      // At the frame the chart had (its left and top), not centred: the chart keeps its place, size and mode.
+      const at = frameOriginAt(target, { left: target.left, top: target.top });
+      const built = await buildDeckBase64([{ scene, title: "Chart", configJson: opts.tagData, at }], await slideSize());
       const swap = await replaceSlideWithDeck(target.slideId, built.base64, target);
       if (swap === "swapped") return { next: null, swapped: true };
       // The new slide landed; only the old one's removal failed. Falling
@@ -194,12 +272,13 @@ async function updateChartResilient(
       : await updateChartInSlide(scene, target, { ...opts, pictureBase64: png }, answer);
     if (answer.settingsGone) return { next: null, settingsGone: true };
     if (answer.unconfirmed) return { next: null, unconfirmed: true };
+    const stayed = wreckage ? await afterTheOldChartMayHaveComeBack(target, wreckage) : undefined;
     return {
       next,
       picture: true,
       recovered: !!wreckage,
       // The picture lands and the failure that led to it is discarded, so what it left on the slide has to ride out here.
-      ...(wreckage ? { stayed: updateLeftOf(wreckage) } : {}),
+      ...(stayed ? { stayed } : {}),
       ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}),
     };
   } catch (err) {
@@ -209,6 +288,25 @@ async function updateChartResilient(
     if (wreckage) sayChartRemoved(stall, wreckage);
     throw stall;
   }
+}
+
+/**
+ * What the failed redraw left of the OLD chart, after asking whether the host undid its delete. A redraw whose draw timed out after an
+ * answered delete can find the old chart on the slide again (the host rolls the uncommitted edit back), and "removed" read off the answer
+ * to the delete was then false. The slide is asked in a fresh context (`removeOldChartIfBack`): back and taken out again is said
+ * nothing of (the slide is as it should be); back and not confirmed gone, or not provable, is "may still be under the new one".
+ */
+async function afterTheOldChartMayHaveComeBack(target: EditTarget, w: UpdateWreckage): Promise<Partial<UpdateLeft>> {
+  const left = updateLeftOf(w);
+  if (!w.hostTimedOut) return left;
+  const back = await removeOldChartIfBack(target);
+  // Back and taken out again, confirmed in a sync of its own: whatever was said of it staying (counted off a listing taken after the
+  // silence, or not confirmed) is no longer true.
+  if (back === "removed") {
+    const { oldNotRemoved: _n, oldUnconfirmed: _u, ...rest } = left;
+    return rest;
+  }
+  return back === "still" || back === "unknown" ? { ...left, oldUnconfirmed: true } : left;
 }
 
 /**
@@ -243,6 +341,8 @@ export async function updateChartOnSlide(
     swapped,
     duplicated,
     stopped,
+    kept,
+    refused,
     picture,
     recovered,
     stayed: stayedOver,
@@ -284,10 +384,8 @@ export async function updateChartOnSlide(
   const stayed = stayedOver ?? {};
   // What the failed redraw's sweep could not clear goes with it (`updateChartResilient` kept it off the discarded error).
   const swept = remains ?? [];
-  if (stopped || duplicated) {
-    sayOriginalKept(began, !!stopped);
-    return;
-  }
+  if (stopped || duplicated) return sayOriginalKept(began, !!stopped);
+  if (kept) return sayKept(swept, refused);
   if (swapped) {
     // The chart is on a NEW slide, so the old target is dead. Say so rather
     // than leaving a stale target that makes every later push no-op.

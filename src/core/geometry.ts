@@ -80,6 +80,80 @@ export function arrowheadBox(
 }
 
 /**
+ * The frame a turned shape is written with: the five numbers `addGeometricShape`
+ * and an in-place update both take. Add the frame origin to `left` and `top`.
+ */
+export interface ShapeFrame {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** Degrees; absent for a shape that is not turned. */
+  rotation?: number;
+}
+
+/** The arrowhead's frame: `arrowheadBox` with the triangle's side as both extents. */
+export function arrowheadFrame(x: number, y: number, size: number, angle: number): ShapeFrame {
+  const box = arrowheadBox(x, y, size, angle);
+  return { left: box.left, top: box.top, width: box.size, height: box.size, rotation: box.rotation };
+}
+
+/**
+ * Which host shape a line segment becomes, and where it sits.
+ *
+ * - `connector`: `addLine`, for a segment with a side under half a point and for
+ *   a dashed segment that runs down and to the right (or any, on a host that
+ *   cannot rotate). Its box is the segment's bounding box.
+ * - `inverse`: the `lineInverse` preset, for a dashed segment that runs up and to
+ *   the right.
+ * - `bar`: a thin rectangle of the segment's length and weight, turned about its
+ *   midpoint. The only class with a rotation, and the only one whose stroke width
+ *   is part of its box.
+ *
+ * ONE FUNCTION FOR DRAWING AND FOR UPDATING. `addSegment` creates the shape from
+ * this and `applyNodeInPlace` writes it onto an existing one, so a segment
+ * updated in place cannot land anywhere a fresh draw would not. Two segments with
+ * a different `kind` are two different host shapes and no property write turns one
+ * into the other: the planner refuses that edit and the chart is drawn again.
+ */
+export interface SegmentShape extends ShapeFrame {
+  kind: "connector" | "inverse" | "bar";
+}
+
+export function segmentShape(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  strokeWidth: number | undefined,
+  dash: unknown,
+  rotatable: boolean,
+): SegmentShape {
+  const w = Math.abs(x2 - x1);
+  const h = Math.abs(y2 - y1);
+  if (w < 0.5 || h < 0.5 || dashKind(dash) !== "none" || !rotatable) {
+    const downRight = (x2 - x1) * (y2 - y1) > 0;
+    return {
+      kind: w < 0.5 || h < 0.5 || downRight ? "connector" : "inverse",
+      left: Math.min(x1, x2),
+      top: Math.min(y1, y2),
+      width: Math.max(w, 0.5),
+      height: Math.max(h, 0.5),
+    };
+  }
+  const len = Math.hypot(x2 - x1, y2 - y1);
+  const weight = Math.max(0.5, strokeWidth ?? 1);
+  return {
+    kind: "bar",
+    left: (x1 + x2) / 2 - len / 2,
+    top: (y1 + y2) / 2 - weight / 2,
+    width: len,
+    height: weight,
+    rotation: (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI,
+  };
+}
+
+/**
  * Classify a stroke-dash array into the nearest native line style the PowerPoint
  * renderers can name. The SVG renderer honours the exact `stroke-dasharray`, but
  * Office.js (`ShapeLineDashStyle`) and PptxgenJS (`dashType`) expose enums, not

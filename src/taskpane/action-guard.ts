@@ -17,7 +17,7 @@ import {
 } from "./status";
 import { stopNote } from "./write-turn";
 import { takeStrayScratchSlides } from "../render/scratch-leftover";
-import { addStalledHelpOnce, strayScratchSentence } from "./failed-draw";
+import { addStalledHelpOnce, sayUntouched, strayScratchSentence } from "./failed-draw";
 
 /**
  * `guard`: the wrapper every PowerPoint-touching button goes through. It posts
@@ -204,6 +204,7 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           // Whatever failed on PowerPoint not answering ends with what helps, once: an Update, Explode, Same Scale or Edit that timed
           // out before it deleted anything has no wreckage sentence to say it.
           addStalledHelpOnce(err);
+          sayUntouched(err);
           note("Failed: {error}", "err", { error: errorLine(err) });
         }
       } finally {

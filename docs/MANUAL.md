@@ -42,8 +42,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 
 1. **Pick a chart type** from the gallery — the types are grouped by family
    (columns & bars, line & area, parts of a whole, distribution, correlation,
-   matrix & spatial), with a search box to filter by name; thumbnails are live
-   previews.
+   matrix & spatial), with a search box to filter by name (Escape in the box clears it and shows every type again);
+   thumbnails are live previews.
 2. **Type or paste your data** into the datasheet — row 1 is categories,
    column A is series names. Pasting a range from Excel (Ctrl+V) works.
    Text with no tabs that is really CSV — lines that all split into the same
@@ -52,11 +52,14 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    `1,234`), and so do a column of numbers (also with a unit or currency beside
    them: `3,5 kg`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
    lines of uneven length. A tab-separated paste is never reinterpreted.
+   A clipboard that holds HTML and no plain text (some web pages, Teams and Outlook) pastes nothing
+   and says so (*Nothing was pasted — the clipboard holds no plain text the sheet can read …*).
 
    Numbers are read the way Excel shows them: `(1,234)` is minus 1,234, so is
    `1,234-` (the trailing minus ERP exports write), a currency sign (`$`, `€`,
-   `£`, `kr.`, or one with letters in front such as `R$` and `US$`) on either
-   side of the number is ignored, `−20` with a true minus sign is minus 20, and a
+   `£`, `kr.`, one with letters in front such as `R$` and `US$`, or an ISO code in capitals such
+   as `DKK 1.234,50` and `1,234 USD`) on either
+   side of the number is ignored, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, and a
    space, no-break space or apostrophe can group thousands (`1 234`,
    `1'234.50`). Indian grouping (`12,34,567.89`) and native digits of any
    script (Arabic-Indic `٢٥` and `٣٫٥`, Bengali `১২`, Devanagari `१२`, Burmese `၁၂`, and
@@ -65,9 +68,9 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    tells you how many cells it rewrote. Only data cells are converted: a category in
    row 1 or a series name in column A is a label and stays as pasted (`0,5` as a bin
    name stays `0,5`), and labels do not count towards deciding whether the block
-   is European. The same reading applies to a decimal comma you TYPE into a data cell: when you
+   is European. A decimal comma with no digit before it (`,5`) is 0.5, in a paste, a typed cell and an Excel selection alike. The same reading applies to a decimal comma you TYPE into a data cell: when you
    leave a cell holding `12,5`, `0,75` or `1.234,5` it becomes `12.5`, `0.75` or `1234.5` and the pane says
-   "Read as European numbers ... Rewrote 1 cell(s); edit any that are wrong", as it does after a paste; Ctrl+Z puts back what
+   "Read as European numbers ... Rewrote 1 cell; edit it if it is wrong" (a count of two or more says "cells"), as it does after a paste; Ctrl+Z puts back what
    you had before typing. `1,234` is still read as 1234, and a formula (`=SUM(1,5)`) or a label (row 1, column A) is never
    rewritten. If you meant `1,2` as one thousand two hundred, the note is your cue to retype it. A cell that is not a number stays a
    gap, and is never taken for a date unless it is spelled like one (see
@@ -161,6 +164,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    that cannot be written that way (a new category, a different chart type) is
    redrawn at the size in the pane's settings.
 
+   On PowerPoint for the web a chart that could not be grouped straight after it
+   was drawn is grouped a moment later, once its settings are on it; you will not
+   see a difference except that the note does not mention loose shapes.
+
    A chart PowerPoint would not group stays a loose set of shapes, and a copy of
    one made on the same slide (Ctrl+D) carries the original's list of shapes.
    The pane works out which of the two is the original — the one whose shapes sit
@@ -178,7 +185,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    settings back onto it. The chart is on the slide and looks right; it just
    cannot be re-opened from the pane. **The pane now says so** instead of
    reporting Done — insert it again if you need to keep editing it, or undo
-   (Ctrl+Z) to get back the version that was editable.
+   (Ctrl+Z) to get back the version that was editable. If PowerPoint would not
+   group the chart either, it is loose shapes on the slide, and the note says
+   how many: delete them before inserting it again, or select them all and
+   group them by hand.
 6. **Auto-update chart** pushes every pane edit to the slide live (debounced). On a chart past 100,000 cells (for example 256 series of 4,096 categories) a datasheet edit does not redraw the preview or push it: the pane says *Preview paused for a chart this large; Insert or Update draws it*; the note goes when the preview draws again, and Update writes the whole, current chart.
    Opening a chart is not an edit: **Edit selected chart**, the banner's **Edit
    it** and **Explode** read the chart off the slide and push nothing back until
@@ -518,7 +528,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   waterfall, Marimekko, butterfly, combo, radar (and radial bars), box plot,
   heatmap, cascade, funnel, violin and candlestick. Kinds whose names ARE the
   marks (pie, doughnut, scatter, bubble, Gantt, tile map, waffle, treemap,
-  sunburst) name them through **Label content**; the pane does not offer the box there. **Series
+  sunburst) name them through **Label content**; the pane does not offer the box there. A sunburst whose categories are grouped (`Group | Item`) prints names and no values, so its **Decimals**, **Suffix** and **Thousands separator** are greyed out with the reason while it is grouped; what you typed in them is kept and works again on flat categories or another kind. **Series
   labels** switches off the series names, headers and legends: the column
   kinds, line, area, Marimekko, butterfly (headers and split legend), combo,
   radar, waffle, a grouped box plot's group legend and a tile map's glyph
@@ -839,7 +849,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   (see below). A style whose `"palette"` is null or not a list of colours is
   refused with a message and not stored; leave the key out to say "no palette".
   A file with no usable style field in it (an empty object, or only keys that are not one of the ten style fields) is
-  refused and says so, instead of reporting "Style imported" over nothing.
+  refused and says so, instead of reporting "Style imported" over nothing. The empty object `{}` is what Export writes for
+  the default style, so it gets its own sentence: *Nothing to import — {} is the default style, which every chart already uses …*.
   A colour the charts cannot read (`oklch()`, `lab()`, `hwb()`, `color()`, `currentcolor`,
   `none`) is refused and named in the message. An imported palette keeps its
   first 64 colours; the note says when it was cut. A style stored in the
@@ -888,7 +899,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   under *My templates*; saving under a name already in use replaces that template and
   says so (*Replaced template “…”*); **Delete** removes a saved one (starters stay) and says which one it removed
   (*Deleted template “…”*); pressed with none of your own selected, it says why nothing happened
-  instead of staying silent.
+  instead of staying silent. **Delete** acts at once, and the note offers **Undo delete**, a button under the picker that
+  puts the template back (selected, *Restored template “…”*) until your next action: any other click, pick or edit takes the offer away.
   Applying a starter puts the dropdown back on its placeholder, so the same starter can be applied
   again after you have changed the chart; a saved template stays selected until you pick a chart
   type, because **Delete** acts on the selection.
@@ -929,6 +941,8 @@ the mark it sits on — the column's slot, the row's pitch, the wedge's chord, t
 gap between two rings — and below about 5pt it is not drawn at all. A label too
 small to read is not a small label, it is ink; the marks it named are still
 there, and the chart still says what it says.
+
+**A pie's inside labels are at least 8pt, or they go outside.** The names inside the slices of a pie are drawn at one size, and that size is never under 8pt (or under the chart's own label size, where that is smaller). A label that would have to be drawn smaller to fit its slice hangs outside it instead, with a leader line, where the ring leaves it room; where more than half of the labels that have a slice to go in do not fit at 8pt, they all go outside, so that the names are not split between the two places by whether each happens to fit. Only a label with no room outside goes back inside under 8pt, down to the 5pt floor, and then the old last resorts apply: the name is cut and the number kept, and a name that still does not fit is left out, the smallest share first. A pie whose inside labels were 8pt or more is drawn as it was; doughnuts, gauges and variable-radius pies are unchanged (their labels are all outside already), and no pie shows fewer names, or a smaller smallest label, than before.
 
 **A number is never drawn cut in half.** A category name can be clipped to its
 room with an ellipsis and still be recognisable; "100,0…" for 100,000 is not, it
@@ -1352,22 +1366,29 @@ shapes** turns it back into shapes on a host that can take them. Ticking
 
 Updating a chart in place is the heaviest thing the add-in does on the web: every
 shape is replaced, on the one slide guaranteed to be on screen — and the live
-canvas is where PowerPoint gives up first. If it stalls, the pane works down
+canvas is where PowerPoint gives up first. A redraw draws the new chart beside the old one and deletes the old one only once the new one is whole, so a
+redraw that fails leaves the chart you had. (A change that fits the chart's shapes, such as new numbers or a new colour, is written onto the shapes that are
+there and is not a redraw; that is also the fast way, even when most shapes change.) If a redraw stalls, the pane works down
 three fallbacks on its own, least disruptive first:
 
-1. **It looks away.** Another slide is selected so yours is off-screen, where the
-   host accepts four times as many shapes per round trip, and your selection is
-   put back afterwards. Nothing is lost. If the deck has no other slide to look
+1. **It looks away.** Another slide is selected so yours is off-screen, and
+   your selection is put back afterwards. Every redraw sends the shapes ten at a
+   time, on screen or not: a bigger batch made PowerPoint stop answering. Nothing is lost. If the deck has no other slide to look
    at — a one-slide deck, the commonest case when you are building your first
    chart — a blank slide is added at the end for the duration and removed again
    when the redraw finishes. You may see it appear briefly. On the rare host
    that refuses to remove it, the pane says so; it is the last slide and safe to
    delete.
 2. **It rebuilds the slide.** The chart is generated as a one-slide file and
-   swapped in — no drawing at all. Only when the slide holds *nothing but the
-   chart*, because the replacement is a new slide and does not carry the old
-   one's speaker notes or transitions. The pane tells you when this happens;
-   select the chart again to keep editing.
+   swapped in — no drawing at all. Only when the pane has read the slide again
+   and found on it neither your old chart nor a whole new one, because the
+   replacement is a new slide and does not carry the old one's speaker notes or
+   transitions. While your old chart is still whole nothing is replaced: the
+   note says *Nothing was changed: the chart on the slide is as it was. Try again.*
+   A redraw that landed whole before something later failed counts as done. A
+   rebuilt slide keeps the chart's left and top, and a chart that is a picture is
+   never rebuilt as shapes. The pane tells you when a rebuild happens; select the
+   chart again to keep editing.
 3. **It draws a picture.** Never stalls, and the chart stays re-editable from the
    pane (**Explode to native shapes** turns it back), but what is on the slide is
    a raster.
@@ -1379,6 +1400,8 @@ partly drawn chart remains on the slide (n of its shapes could not be removed)*.
 has no ladder (it was asked for shapes): one refused redraw ends it the same way, with the same two sentences.
 A **Same scale** run in which a redraw fails says what became of that chart: that it is now empty and undo restores it when the old shapes were removed, that it is unchanged and still on the slide when PowerPoint ignored the delete, or how many of its old shapes stay when PowerPoint took only part of them.
 
+When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
+
 ### Stopping a long operation
 
 While the pane is working, a **Stop** button appears next to the progress bar.
@@ -1387,6 +1410,8 @@ run for minutes on the web; Stop is the way out.
 
 An Insert onto a slide that already holds a crowded chart stops to ask whether to use a slide of its own, and waits for your answer in the box under the
 progress bar for as long as it takes: the strip reads *Waiting for your choice below.* and the silence count stays at zero until you answer. **Stop** closes that question, inserts nothing and says *Stopped*; the question's buttons then do nothing.
+
+If you choose a slide of its own, the pane adds the slide and waits for the deck to list it (every half second, for up to six seconds) before it draws on it. If the slide never shows up, the chart goes on the slide you had selected and the note says so: *The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.* If the draw onto the added slide fails, the pane takes that slide out again when it is the one it added and it is empty, and says *The slide that was added for the chart was empty and has been removed.*; when the slide could not be taken out it says *An empty slide was added for the chart and is still in the deck — delete it.*
 
 The chart goes where you are when you answer. If you move to another slide while the question is open, "here" means the slide you are looking at then: the place, the size and the note are worked out for that slide, a picture goes onto it, and a slide of its own is still added at the end of the deck. The question is not asked again for the slide you moved to, even if it is crowded too.
 
@@ -1403,7 +1428,9 @@ operation:
   scale; the rest are untouched, so the deck is left on two scales — re-run it
   to finish the job. A chart a Stop catches mid-redraw is cleared exactly as a
   single-chart redraw is (below), and the pane says so.
-- **Redrawing one chart** stops between batches. Because an update replaces
+- **Redrawing one chart** stops between batches. The new chart is drawn beside the old one and the old one is deleted last, so a Stop during the
+  drawing leaves the old chart as it was: *Stopped — nothing was changed: the chart on the slide is as it was.* The rest of this entry is for the
+  runs that had already deleted the old chart. Because an update replaces
   every shape, a chart caught mid-redraw is left partly drawn — the pane clears
   what it had drawn so you are not left with debris under a half-chart, and
   **Ctrl+Z** restores the original. The pane says so — *Stopped — the chart was
@@ -1470,7 +1497,8 @@ numbers Excel stores:
   past the corner is a number a header would not hold, the note says so and names the row that was used
   (*The selection has no header row: its first row (Nord, 1, 2) was used as the category labels …*). Years
   such as 2023 and dates are headers and get no such word, nor does any selection whose first row holds text.
-  Transposed, the same is said of the first column.
+  Transposed, the same is said of the first column. A first row of plain numbers shown as percent (10%, 20%, 30%: the steps
+  of a sensitivity table) is read as a header too and gets no such word, unless the percents add up to 100%, which is a row of shares.
 - **Several separate ranges selected** (Ctrl-click) cannot be read together: Excel refuses to hand them over as one range. The note
   says that Generate needs one block of cells and how to get one — hide the columns or rows between them, or copy the ranges side by
   side into one block and select that — and gives Excel's own message in brackets. Any other failure shows Excel's message alone.
@@ -1518,7 +1546,7 @@ numbers Excel stores:
   slide is 720pt wide); a size that is not a positive number falls back to the
   default.
 - **Font size** — a chart's own font size is clamped to **2 to 2,000pt**.
-- **Smallest text** — a label is never drawn smaller than 5pt. A label that
+- **Smallest text** — a label is never drawn smaller than 5pt (a label inside a pie's slice, never under 8pt where it can hang outside the pie instead: see "A pie's inside labels" above). A label that
   would have to shrink below that to fit is left out (a footnote is clipped
   with `…` instead). A chart whose own font size is set below 6pt is
   taken at its word and keeps its labels.

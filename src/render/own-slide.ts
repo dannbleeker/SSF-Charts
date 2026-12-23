@@ -1,0 +1,97 @@
+/**
+ * THE SLIDE ADDED FOR A CHART, waited for, and taken back out when the draw onto it fails.
+ *
+ * Real PowerPoint for the web, 2026-12-23 (docs/evidence/live-2026-12-23.md, section i1): "put it on a slide of its own" added the slide
+ * (`landed: 1`), the next listing of the deck did not hold it yet, and the pane drew on the slide the user was looking at instead, which is
+ * another slide than the one they chose. The draw then timed out and the added slide stayed in the deck, empty, and nothing said so.
+ *
+ * Three rules, all of them about the slide this action added (its id came out of `addSlideForChart` a moment ago):
+ *   - a slide the listing does not hold yet is waited for (re-listed every half second for up to six), because the listing lags the add;
+ *   - a chart that still goes on another slide is SAID to have gone there, with the added slide's state, in the note of the Insert;
+ *   - a draw that fails on the added slide takes that slide back out when it is proved ours (by id, in the listing) and EMPTY (a fresh
+ *     count of exactly 0); otherwise the note says an empty slide was added, or that the added slide holds shapes, and which.
+ * Nothing here deletes a slide it has not proved: a slide that will not list, count or delete is left and named.
+ */
+import { trace } from "../core/trace";
+import { loadedItems, loadedValue } from "./office-proxy-read";
+import { countSlideShapesOnce, deleteSlideById, slideIds } from "./deck-slides";
+import { isStopRequested } from "./run-stop";
+
+/** How long a slide the add reported is waited for before the draw goes elsewhere, and how often the deck is asked. */
+export const ADDED_SLIDE_WAIT_MS = 6000;
+const LIST_EVERY_MS = 500;
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** True when the deck lists the slide, waiting up to `waitMs` for it; false when it never did, or a Stop ended the wait. */
+export async function slideAppearsInDeck(slideId: string, waitMs = ADDED_SLIDE_WAIT_MS): Promise<boolean> {
+  const until = Date.now() + waitMs;
+  for (;;) {
+    const ids = await slideIds().catch(() => undefined);
+    if (ids?.includes(slideId)) return true;
+    if (isStopRequested() || Date.now() + LIST_EVERY_MS > until) return false;
+    await pause(LIST_EVERY_MS);
+  }
+}
+
+/**
+ * The deck's listing, asked IN THE CALLER'S OWN CONTEXT (a draw's), until it holds `slideId`, for up to `waitMs`. The index is where it sits,
+ * -1 when it does not, and `notInTheDeck` is true only when the deck ANSWERED, every id in the answer was readable, and the id is not among
+ * them (an unanswered or unreadable listing is not an absent slide).
+ */
+export async function listUntilHeld(
+  context: PowerPoint.RequestContext,
+  slideId: string,
+  waitMs = ADDED_SLIDE_WAIT_MS,
+): Promise<{ index: number; notInTheDeck: boolean; slides: number }> {
+  const until = Date.now() + waitMs;
+  const all = context.presentation.slides;
+  for (;;) {
+    all.load("items/id");
+    await context.sync();
+    const ids = loadedItems(all)?.map((s) => loadedValue(() => s.id));
+    const index = ids?.indexOf(slideId) ?? -1;
+    const notInTheDeck = !!ids && index < 0 && ids.every((id) => typeof id === "string" && !!id);
+    if (!notInTheDeck || isStopRequested() || Date.now() + LIST_EVERY_MS > until)
+      return { index, notInTheDeck, slides: ids?.length ?? 0 };
+    await pause(LIST_EVERY_MS);
+  }
+}
+
+/** What became of the slide added for a chart that went elsewhere, or whose draw failed. */
+export type OwnSlideFate = "removed" | "empty" | "holds-shapes" | "unknown";
+
+/**
+ * Take the added slide back out when it is proved ours and empty. `removed`: it was in the deck, held no shape (a fresh count of 0), and
+ * its delete was confirmed. `empty`: proved empty and still there (the delete was not confirmed). `holds-shapes`: it holds something,
+ * and is left. `unknown`: the deck, or the count, would not say; nothing was deleted.
+ */
+export async function takeBackAddedSlide(slideId: string): Promise<OwnSlideFate> {
+  try {
+    const ids = await slideIds().catch(() => undefined);
+    if (!ids || !ids.includes(slideId)) return "unknown";
+    const n = (await countSlideShapesOnce([slideId])).get(slideId);
+    if (n === undefined) return "unknown";
+    if (n !== 0) return "holds-shapes";
+    return (await deleteSlideById(slideId)) ? "removed" : "empty";
+  } catch {
+    trace("insert", "taking back the slide added for a chart failed", { slideId });
+    return "unknown";
+  }
+}
+
+/**
+ * The slide the user chose was not in the deck, so the chart was drawn on the selected slide. Module state, taken once by the pane,
+ * which says so beside the Insert's own outcome (one pane, one host, one operation at a time).
+ */
+let wentElsewhere: string | undefined;
+
+export function noteChartWentToTheSelectedSlide(chosenSlideId: string): void {
+  wentElsewhere = chosenSlideId;
+}
+
+export function takeChartWentToTheSelectedSlide(): string | undefined {
+  const taken = wentElsewhere;
+  wentElsewhere = undefined;
+  return taken;
+}

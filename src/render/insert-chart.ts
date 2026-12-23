@@ -9,7 +9,7 @@
 import type { Scene } from "../core/scene";
 import { trace, traceAbout } from "../core/trace";
 import { sceneFingerprint } from "../core/scene-diff";
-import { loadedItems, loadedValue } from "./office-proxy-read";
+import { loadedValue } from "./office-proxy-read";
 import type { EditTarget, InsertOptions, InsertPhase, SlideThunk } from "./render-types";
 import { drawKey, noteUnnamedInsert, noteUnnamedInsertLeft } from "./run-state";
 import { explainUnnamedInsert } from "./unnamed-insert";
@@ -23,11 +23,12 @@ import {
   getTargetSlide,
   slideIds,
 } from "./deck-slides";
-import { needsPreGroupRefresh, renderShapesChunked, SHAPES_PER_SYNC_OFFSCREEN } from "./render-shapes";
+import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { groupAndTagAll } from "./group-tag";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
+import { listUntilHeld, noteChartWentToTheSelectedSlide } from "./own-slide";
 import { unwinding } from "./view-settle";
 import { afterSettle, deleteShapesById } from "./update-chart";
 import { assertDrawable } from "./scene-limit";
@@ -220,19 +221,17 @@ async function insertSceneIntoSlideInner(
     // bar for the same reason: an id nobody could read is not an absent one.)
     let notInTheDeck = false;
     if (opts.slideId) {
-      const all = context.presentation.slides;
-      all.load("items/id");
-      await context.sync();
-      const items = loadedItems(all);
-      const ids = items?.map((s) => loadedValue(() => s.id));
-      index = ids?.indexOf(opts.slideId) ?? -1;
-      notInTheDeck = !!ids && index < 0 && ids.every((id) => typeof id === "string" && !!id);
+      // A slide the add reported is waited for: the deck's listing lags the add (live 2026-12-23, trace i1).
+      const listed = await listUntilHeld(context, opts.slideId);
+      ({ index, notInTheDeck } = listed);
       trace("insert", "resolved the target slide to an index", { slideId: opts.slideId, index });
-      if (notInTheDeck)
+      if (notInTheDeck) {
         trace("insert", "the slide named for this chart is not in the deck — drawing on the selected slide", {
           slideId: opts.slideId,
-          deckSlides: ids!.length,
+          deckSlides: listed.slides,
         });
+        noteChartWentToTheSelectedSlide(opts.slideId);
+      }
     }
     /**
      * BOTH come from the index once it resolves, and the first draft got this
@@ -404,7 +403,8 @@ async function insertSceneIntoSlideInner(
       // Null cannot say whether the chart on the slide carries its config, so the slide is asked and the
       // pane reads the answer. See `unnamed-insert.ts`.
       await explainUnnamedInsert({ target: t, slideId, tagged: tagged?.tagged, opts, before, drawn: created.length });
-      noteUnnamedInsertLeft(pictureLeftOf(drawn, before));
+      // The shapes no group held are on the slide whether or not an id came back: said with the picture's leftover, from the same place.
+      noteUnnamedInsertLeft({ ...pictureLeftOf(drawn, before), ...looseLeftOf(tagged) });
       return null;
     }
     if (!tagged?.tagged && opts.tagData) untagged.push({ key: t.id, slideId, tagData: opts.tagData, shapeId: t.id });
@@ -424,12 +424,17 @@ async function insertSceneIntoSlideInner(
       ...(tagged?.nonce ? { nonce: tagged.nonce } : {}),
       origin: { left: opts.left ?? 60, top: opts.top ?? 90, anchorLeft: t.left, anchorTop: t.top },
       ...(tagged?.tagged ? {} : { lost: "no-config" as const }),
-      ...(tagged?.loose ? { looseShapes: tagged.loose } : {}),
-      ...(tagged?.loose && tagged.looseUngrouped ? { looseUngrouped: true as const } : {}),
+      ...looseLeftOf(tagged),
       ...pictureLeftOf(drawn, before),
     };
   });
   return settleInsertedChart(inserted, untagged, unconfirmed);
+}
+
+/** The loose shapes a chart's grouping left (`looseShapes`, and `looseUngrouped` when no group held it), as the fields of `UpdateLeft`. */
+function looseLeftOf(tagged: { loose?: number; looseUngrouped?: boolean } | undefined): Partial<EditTarget> {
+  if (!tagged?.loose) return {};
+  return { looseShapes: tagged.loose, ...(tagged.looseUngrouped ? { looseUngrouped: true as const } : {}) };
 }
 
 /**
@@ -843,9 +848,8 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<void
   await ppRun(async (context) => {
     const layout = await blankLayoutTarget(context);
     const thunks = await addAgendaSlides(context, scenes.length, layout, made);
-    // Batched like every other render: a slide's worth of shapes in one sync is
-    // what the host refuses. Off-screen slides tolerate more than the live
-    // canvas does, but "more" is not a number worth betting on twice.
+    // Batched like every other render, at the one `SHAPES_PER_SYNC`: a slide's
+    // worth of shapes in one sync is what the host refuses, off-screen or not.
     for (let i = 0; i < scenes.length; i++) {
       // `addSlides` hands back a thunk only for an add that LANDED, because PowerPoint on the web
       // drops `slides.add()` under load; a missing thunk is the host's refusal, said as such
@@ -860,8 +864,6 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<void
         top: 0,
         group: false,
         tagData: undefined,
-        // Same off-screen slide, same larger batch as the demo deck.
-        shapesPerSync: SHAPES_PER_SYNC_OFFSCREEN,
       });
     }
   });
