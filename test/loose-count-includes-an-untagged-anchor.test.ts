@@ -69,9 +69,12 @@ describe("Same Scale over charts the host would neither group nor tag", () => {
   }, 60000);
 
   it("counts the anchors out when the settings landed: the anchor is the chart (control)", async () => {
-    const { note, made } = await sameScale({ groups: true, writes: 3 });
+    // Same scale redraws chart by chart and only a chart whose own scale differs from the shared one: "Two" holds the maximum, so its axis
+    // already is the shared one and it is left as it is; only "One" is drawn anew. Its anchor is the one anchor among the new shapes, and
+    // it holds the settings when no write is refused (the old order drew both and refused the first three writes, which then hit other tags).
+    const { note, made } = await sameScale({ groups: true, writes: 0 });
     const anchors = made.filter(tagged).length;
-    expect(anchors, "precondition: both anchors hold settings").toBe(2);
+    expect(anchors, "precondition: the one redrawn chart's anchor holds its settings").toBe(1);
     expect(said(note), note).toBe(made.length - anchors);
   }, 60000);
 
