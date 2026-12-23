@@ -624,6 +624,14 @@ details.acc > summary .acc-sub:not(:empty)::before {
   color: var(--ink);
 }
 
+/* NO SELECT IS WIDER THAN ITS CONTAINER. A select is as wide as its longest option unless told otherwise, so a saved
+   template with a long name made the picker 411 px wide in a 340 px card and the pane scrolled sideways. The text
+   is cut with an ellipsis instead; the full name is in the open list. */
+select {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
 input[type="text"],
 input[type="number"],
 select,
@@ -682,10 +690,14 @@ textarea {
   flex-wrap: wrap;
   gap: 6px 12px;
 }
+/* `overflow-wrap: anywhere` makes a long series name one the caption may break (it is a flex item, whose smallest size is
+   otherwise its longest word), and `max-width: 100%` keeps the swatch row inside the card. */
 .series-colors label {
   display: flex;
   align-items: center;
   gap: 5px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: 12px;
   color: var(--ink-2);
 }
