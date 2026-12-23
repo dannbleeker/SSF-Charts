@@ -657,12 +657,17 @@ export function t(key: string, params?: Record<string, string | number>): string
 /**
  * `errorText` for a message the person reads: the same line, with the one sentence
  * the render layer can only write in English (`NO_ERROR_DETAIL`) put through the
- * catalogue. Only that exact part is translated; a host's own words and the
- * `code=` / `at=` bits are not catalogue keys and pass through as they are.
+ * catalogue. Only that exact part is translated; a host's own words pass through, and its `at=`, `code=` and `debugInfo=` parts are left out (see below).
  */
 export function errorLine(err: unknown): string {
-  return errorText(err)
-    .split(" | ")
-    .map((part) => (part === NO_ERROR_DETAIL || part === SCENE_TOO_LARGE ? t(part) : part))
-    .join(" | ");
+  return (
+    errorText(err)
+      .split(" | ")
+      // THE TECHNICAL PARTS STAY OUT OF A NOTE. `errorText` prints the host's `at=`, `code=` and `debugInfo=` (its statements, which can
+      // carry the chart's own text) for the trace and the round log, which read them. A person is shown the message and the sentences
+      // the pane added after it; the technical text is in the trace of the same failure ("action failed").
+      .filter((part) => !/^(at|code|debugInfo|stack)=/.test(part))
+      .map((part) => (part === NO_ERROR_DETAIL || part === SCENE_TOO_LARGE ? t(part) : part))
+      .join(" | ")
+  );
 }

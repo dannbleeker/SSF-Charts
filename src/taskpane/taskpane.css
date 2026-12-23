@@ -350,6 +350,8 @@ body {
   font-size: 11px;
   margin: 0 0 8px;
   line-height: 1.45;
+  /* A long unbroken word (a host's error id, a file name) wraps inside the pane instead of widening it. */
+  overflow-wrap: anywhere;
 }
 /* Where a paragraph of design rationale used to sit. A hairline in the muted
    colour separates the live step list from the buttons under it without
