@@ -145,7 +145,6 @@ const TOLERATED_ABSENT: Record<string, string[]> = {
     "awaitSelectedChart",
     "canWatchSelection",
     "slideImageBase64",
-    "slideOccupancy",
     "showSlide",
     "settledSlideCount",
     // The wait `two slides claiming one slot` takes before re-reading a count and a

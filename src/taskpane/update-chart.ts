@@ -10,6 +10,7 @@ import {
   isStopped,
   isStopRequested,
   asStopped,
+  removeOldChartIfBack,
   replaceSlideWithDeck,
   slideHoldsOnlyChart,
   slideSize,
@@ -192,12 +193,13 @@ async function updateChartResilient(
       : await updateChartInSlide(scene, target, { ...opts, pictureBase64: png }, answer);
     if (answer.settingsGone) return { next: null, settingsGone: true };
     if (answer.unconfirmed) return { next: null, unconfirmed: true };
+    const stayed = wreckage ? await afterTheOldChartMayHaveComeBack(target, wreckage) : undefined;
     return {
       next,
       picture: true,
       recovered: !!wreckage,
       // The picture lands and the failure that led to it is discarded, so what it left on the slide has to ride out here.
-      ...(wreckage ? { stayed: updateLeftOf(wreckage) } : {}),
+      ...(stayed ? { stayed } : {}),
       ...(remainsOf(stall).length ? { remains: remainsOf(stall) } : {}),
     };
   } catch (err) {
@@ -207,6 +209,25 @@ async function updateChartResilient(
     if (wreckage) sayChartRemoved(stall, wreckage);
     throw stall;
   }
+}
+
+/**
+ * What the failed redraw left of the OLD chart, after asking whether the host undid its delete. A redraw whose draw timed out after an
+ * answered delete can find the old chart on the slide again (the host rolls the uncommitted edit back), and "removed" read off the answer
+ * to the delete was then false. The slide is asked in a fresh context (`removeOldChartIfBack`): back and taken out again is said
+ * nothing of (the slide is as it should be); back and not confirmed gone, or not provable, is "may still be under the new one".
+ */
+async function afterTheOldChartMayHaveComeBack(target: EditTarget, w: UpdateWreckage): Promise<Partial<UpdateLeft>> {
+  const left = updateLeftOf(w);
+  if (!w.hostTimedOut) return left;
+  const back = await removeOldChartIfBack(target);
+  // Back and taken out again, confirmed in a sync of its own: whatever was said of it staying (counted off a listing taken after the
+  // silence, or not confirmed) is no longer true.
+  if (back === "removed") {
+    const { oldNotRemoved: _n, oldUnconfirmed: _u, ...rest } = left;
+    return rest;
+  }
+  return back === "still" || back === "unknown" ? { ...left, oldUnconfirmed: true } : left;
 }
 
 /**

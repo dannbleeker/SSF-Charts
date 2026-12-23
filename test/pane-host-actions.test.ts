@@ -514,6 +514,7 @@ vi.mock("../src/render/powerpoint", () => {
     readChartShapes: vi.fn(async () => null),
     // ... and whether an ungrouped chart's anchor is a picture; the double says it is, as the chart it loads is one.
     anchorIsPicture: vi.fn(async () => true),
+    removeOldChartIfBack: vi.fn(async () => "gone"),
     slideOccupancy: vi.fn(async () => new Map<string, number>()),
     loadChartFromSelection: vi.fn(async (budgetMs?: number) => {
       host.selectionBudgets.push(budgetMs);

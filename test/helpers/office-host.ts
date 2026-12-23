@@ -739,6 +739,8 @@ export const faults = {
    * Off by default: the older stall tests model a host that was merely slow.
    */
   rollsBackOnStall: false,
+  /** With `rollsBackOnStall`: once a stall has rolled a delete back, `Shape.delete()` is taken and does nothing (`refuseShapeDelete` from then on). */
+  ignoresDeletesAfterARollback: false,
   /**
    * THE COLD LISTING (real PowerPoint for the web, 2026-12-23): in the context that DELETED a shape (and then drew), a listing of the
    * slide's shapes comes back EMPTY (four tries over 5.6 s in a row), though the redraw landed; a listing taken in another context
@@ -4133,6 +4135,7 @@ export function installHost(
       // See `faults.neverSettlesBatchOver` and `faults.rollsBackOnStall`.
       const rollBackThisContext = () => {
         if (!faults.rollsBackOnStall) return;
+        if (faults.ignoresDeletesAfterARollback) faults.refuseShapeDelete = true;
         for (const sl of slides)
           for (const sh of sl.created as FakeShape[]) {
             if (!sh.deleted || deletedAtContextStart.has(sh)) continue;
@@ -4252,6 +4255,7 @@ export function installHost(
   faults.hostCrashesInDraw = false;
   faults.neverSettlesBatchOver = null;
   faults.rollsBackOnStall = false;
+  faults.ignoresDeletesAfterARollback = false;
   faults.listsEmptyInTheContextThatChangedTheSlide = false;
   deletedAtContextStart = new Set();
   hostIsDead = false;

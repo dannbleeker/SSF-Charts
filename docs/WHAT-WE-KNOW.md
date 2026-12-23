@@ -959,6 +959,13 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
 - **After a timeout the old chart is back, though the sync that deleted it had answered.** The host rolled the uncommitted edit back: the deleting sync's
   answer was not a commit. The fake host models it (`faults.rollsBackOnStall`, with `faults.neverSettlesBatchOver` for the oversized batch).
   `faults.hostCrashesInDraw: "stale"` (round 48) models the same loss for one draw; the new fault is per context and persistent.
+  **What the code now does about it** (`src/render/old-chart-back.ts`): when a redraw's draw timed out after an answered delete and a fallback
+  (the picture) then drew, the slide is asked in a fresh context whether a shape with the OLD anchor's id AND draw nonce is there. If so it is
+  deleted, with the parts that hold the old owner tag, and a sync of its own confirms it is gone; only that answer drops the "old chart may
+  still be there" sentences. A chart that cannot be proven (no nonce) or a host that does not answer says the old chart may be under the new
+  one. Not done: the same check after a slide swap (the swap replaces the slide) and for Same scale. Run under a rollback host, three existing
+  tests that model a stall as "slow" (the stalled batch lands late) fail, because the rollback makes the stalled batch land nothing: they are
+  about the stall, not the rollback, so the fault stays off by default.
 - **With ten a sync the redraw lands, but a listing of the slide in the DELETING context is empty for 5.6 s (four tries)**, so grouping is given up
   ("no member handle this host will accept"); 2 s later, in another context, the same slide lists all 40 of ours (`b10.txt`, `ex10.txt`: "after its tags,
   the loose chart's slide lists ... oursListed 40"). The cold listing is a property of the context that deleted, not of the slide.
