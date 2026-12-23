@@ -269,6 +269,10 @@ async function renderPictureShape(
   }
 }
 
+/** A batch that took longer than this halves the next one (never under `MIN_BATCH`). */
+export const SLOW_BATCH_MS = 12_000;
+const MIN_BATCH = 2;
+
 /**
  * Render a scene onto a slide, committing in small batches.
  *
@@ -331,7 +335,9 @@ export async function renderShapesChunked(
     // Refused: fall through and draw the nodes instead, in this same context.
   }
   const { dx: left, dy: top } = frameOrigin(opts);
-  const batchSize = opts.shapesPerSync ?? SHAPES_PER_SYNC;
+  const firstBatchSize = opts.shapesPerSync ?? SHAPES_PER_SYNC;
+  /** Halved after a slow batch (see `SLOW_BATCH_MS`), never raised again within this draw. */
+  let batchSize = firstBatchSize;
   // The sink IS the accumulator when one was passed, so a throw leaves the
   // caller holding exactly what got drawn — no copying, nothing to keep in step.
   const created: PowerPoint.Shape[] = sink ?? [];
@@ -344,9 +350,9 @@ export async function renderShapesChunked(
   // an independent shape, so there is nothing to keep together.
   const steps: ((shapes: PowerPoint.ShapeCollection) => PowerPoint.Shape[])[] = [];
   for (const n of scene.nodes) {
-    if (n.kind === "polygon" && n.points.length > batchSize) {
-      for (let from = 0; from < n.points.length; from += batchSize) {
-        steps.push((sh) => addPolygonEdges(sh, n, left, top, from, batchSize));
+    if (n.kind === "polygon" && n.points.length > firstBatchSize) {
+      for (let from = 0; from < n.points.length; from += firstBatchSize) {
+        steps.push((sh) => addPolygonEdges(sh, n, left, top, from, firstBatchSize));
       }
     } else {
       steps.push((sh) => addNode(sh, n, left, top, opts));
@@ -572,6 +578,13 @@ export async function renderShapesChunked(
       `drawing shapes ${upTo - (created.length - before) + 1}-${upTo} of ${total}`,
     );
     prevBatchMs = Date.now() - batchStarted;
+    // A slow or crowded slide: send fewer next time, so the next batch does not run into the host's own limit. Real PowerPoint for
+    // the web, 2026-12-23: 27 s for ten shapes, then 45 s for the next. Never raised back within this draw.
+    if (prevBatchMs > SLOW_BATCH_MS && batchSize > MIN_BATCH) {
+      const next = Math.max(MIN_BATCH, Math.floor(batchSize / 2));
+      trace("draw", "a batch was slow — sending fewer shapes a sync", { ms: prevBatchMs, from: batchSize, to: next });
+      batchSize = next;
+    }
     shapesDrawnOnSlide.set(slideKey, (shapesDrawnOnSlide.get(slideKey) ?? 0) + (created.length - before));
     bankedHere += created.length - before;
     bankedUnder = slideKey;
