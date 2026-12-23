@@ -381,6 +381,11 @@ export const faults = {
   readsMissingAfter: null as number | null,
   readsMissingBy: 3,
   /**
+   * With `readsMissingAfter`: hide the FIRST `readsMissingBy` shapes of the listing rather than the last. A redraw draws the new chart
+   * AFTER the old one, so the last shapes of a slide are the new chart's; hiding the first is what blinds the listing to the OLD chart.
+   */
+  readsMissingFromStart: false,
+  /**
    * Leave this many shapes OUT of every `items/id` read, rather than all of them.
    *
    * `hollowReads`' own comment describes a host that "asked about 19 shapes and
@@ -2586,6 +2591,7 @@ export function makeSlide(id: string) {
         }
         if (faults.readsMissingAfter !== null && lastShapeLoad.startsWith("items/id")) {
           if (faults.readsMissingAfter > 0) faults.readsMissingAfter--;
+          else if (faults.readsMissingFromStart) return live.slice(Math.min(live.length, faults.readsMissingBy));
           else return live.slice(0, Math.max(0, live.length - faults.readsMissingBy));
         }
         if (slideReadsEmptyNow()) return [];
@@ -4362,6 +4368,7 @@ export function installHost(
   faults.hollowReads = 0;
   faults.hollowReadsAfter = null;
   faults.readsMissingAfter = null;
+  faults.readsMissingFromStart = false;
   faults.readsMissingBy = 3;
   faults.readsMissing = 0;
   faults.staleListingReads = 0;
