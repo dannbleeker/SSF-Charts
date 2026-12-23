@@ -6,6 +6,7 @@
  */
 import type { ChartConfig, ChartKind } from "../core/types";
 import { sheetToData, transposeSheet } from "../taskpane/datasheet";
+import { guardHeldKeys } from "../taskpane/held-key";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";
 import { cellText, dropLeading, keepVisible, leadingBlank, readEuropeanText, trimBlankEdges } from "./cell-text";
 import { isDate1904, isDateFormat } from "./serial-dates";
@@ -398,6 +399,7 @@ async function generate() {
 }
 
 function wire() {
+  guardHeldKeys();
   const inExcel = typeof Excel !== "undefined" && !!Office.context?.host;
   ($("generate") as HTMLButtonElement).disabled = !inExcel;
   if (!inExcel) {

@@ -112,8 +112,8 @@ export function wireAgendaInsert(guard: Guard): void {
        * A SILENT RETURN IS "Done." IN GREEN OVER AN INSERT THAT NEVER HAPPENED.
        *
        * `guard` closes out an action that posted no end state of its own by
-       * printing "Done." in green — see `settledNotes`, which counts
-       * settlements precisely so that fallback is reliable. That makes a bare
+       * printing "Done." in green — it asks `noteIsBusy` whether the run was
+       * closed out, so that fallback is reliable. That makes a bare
        * `return` here the one thing this pane must not do: press Insert with
        * the chapters box empty — or holding nothing but blank lines, which
        * `agendaChapters` filters away — and the pane reported success for zero

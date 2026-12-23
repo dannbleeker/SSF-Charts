@@ -13,7 +13,7 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 // Pure paint + node mapping (split out so it is unit-testable and measurable —
 // this CLI runs as a subprocess and can't be). Shipped alongside by build-skill.
-import { IN, deckRefusal, hexOr, makeAddNode, rasterWidth, xmlText } from "./pptx-paint.mjs";
+import { IN, MAX_CHART_SHAPES, chartRefusal, deckRefusal, hexOr, makeAddNode, rasterWidth, xmlText } from "./pptx-paint.mjs";
 
 // pptxgenjs is loaded here, dynamically, and not with a static `import`, for one
 // reason: a skill folder nobody has run `npm install` in is the FIRST thing a new
@@ -72,6 +72,9 @@ const {
   dashKind,
   sceneToSvg,
   injectGroupsAndTagsToBytes,
+  NodeBudgetExceeded,
+  withNodeBudget,
+  PREBUILD_ESTIMATE,
 } = engine;
 
 // A stale packaged lib (the skill ships no build step) can be missing an export,
@@ -85,6 +88,8 @@ for (const [name, fn] of Object.entries({
   dashKind,
   sceneToSvg,
   injectGroupsAndTagsToBytes,
+  withNodeBudget,
+  PREBUILD_ESTIMATE,
 })) {
   if (typeof fn !== "function") {
     console.error(`SSF Charts engine is missing export "${name}" — rebuild the lib (npm run build:lib)`);
@@ -201,8 +206,29 @@ const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrow
  */
 const isAgenda = (cfg) => !!cfg && cfg.kind === "agenda";
 
+/**
+ * Build a chart's scene, refusing one that would draw more than `MAX_CHART_SHAPES` shapes without building it where
+ * the config alone says so: the engine's estimate for the kind (`PREBUILD_ESTIMATE`, which never runs over what is drawn)
+ * past the line, and a build that passes the line on the way is stopped there. A picture is one shape however many the
+ * scene holds, so `render: "image"` is not asked. `index` is the chart's place in the file, for the sentence.
+ */
+function boundedChart(config, index) {
+  if (config.render === "image") return buildChart(config);
+  const tooBig = () => new Error(chartRefusal(index, configs.length));
+  if (PREBUILD_ESTIMATE(config) > MAX_CHART_SHAPES) throw tooBig();
+  let scene;
+  try {
+    scene = withNodeBudget(MAX_CHART_SHAPES, () => buildChart(config));
+  } catch (err) {
+    throw err instanceof NodeBudgetExceeded ? tooBig() : err;
+  }
+  // A layout the budget does not watch still ends here.
+  if (scene.nodes.length > MAX_CHART_SHAPES) throw tooBig();
+  return scene;
+}
+
 /** Build the scene for one config: an agenda slide, or a chart. */
-function sceneFor(cfg) {
+function sceneFor(cfg, index) {
   if (isAgenda(cfg)) {
     // { kind:"agenda", chapters:[…], highlight?, title? } → a chapter-list slide
     // (highlight the current chapter, or -1 for an overview). Full-slide size.
@@ -213,7 +239,7 @@ function sceneFor(cfg) {
       height: cfg.height,
     });
   }
-  return buildChart({ ...DEFAULT_SIZE, ...cfg });
+  return boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
 }
 
 /**
@@ -262,7 +288,7 @@ for (let i = 0; i < configs.length; i++) {
   // second one.
   let slide = null;
   try {
-    const scene = sceneFor(cfg);
+    const scene = sceneFor(cfg, i);
     const agenda = isAgenda(cfg);
     // A picture is one shape however dense the chart; every other chart is the shapes it draws.
     const drawn = cfg?.render === "image" && !agenda ? 1 : scene.nodes.length;

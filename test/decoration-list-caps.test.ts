@@ -73,40 +73,41 @@ describe("a hand-written decoration list is capped and priced", () => {
     // A 200,000-entry list prices as the capped one, not as 200,000 entries.
     expect(estimateNodeCount(lists("clustered", N).callouts)).toBe(estimateNodeCount(cfg));
   });
-  it("is an upper bound on what is drawn, for every kind with every list at the cap", () => {
-    for (const { kind } of CHART_KINDS) {
-      for (const horizontal of [false, true]) {
-        const base = sampleConfig(kind);
-        const cfg = {
-          ...base,
-          horizontal,
-          decorations: {
-            ...base.decorations,
-            callouts: Array.from({ length: MAX_DECORATION_ITEMS }, (_, i) => ({
-              text: "c" + i,
-              category: i % 3,
-              series: 0,
-            })),
-            bands: Array.from({ length: MAX_DECORATION_ITEMS }, (_, i) => ({
-              axis: i % 2 ? "x" : "y",
-              from: 0,
-              to: 1,
-              label: "b",
-            })),
-            valueLines: Array.from({ length: MAX_DECORATION_ITEMS }, (_, i) => ({ mode: "value", value: i })),
-          },
-        } as unknown as ChartConfig;
-        let scene;
-        try {
-          scene = buildChart(cfg);
-        } catch {
-          continue;
-        }
-        const drawn = Math.max(scene.nodes.length, estimateOfficeShapes(scene));
-        expect(estimateNodeCount(cfg), `${kind} h=${horizontal}`).toBeGreaterThanOrEqual(drawn);
+  // A test per kind, each with its own time: all fifty charts in one test ran out of its two minutes on a slow CI runner.
+  it.each(CHART_KINDS.flatMap(({ kind }) => [false, true].map((horizontal) => ({ kind, horizontal }))))(
+    "is an upper bound on what is drawn with every list at the cap: $kind, horizontal $horizontal",
+    ({ kind, horizontal }) => {
+      const base = sampleConfig(kind);
+      const cfg = {
+        ...base,
+        horizontal,
+        decorations: {
+          ...base.decorations,
+          callouts: Array.from({ length: MAX_DECORATION_ITEMS }, (_, i) => ({
+            text: "c" + i,
+            category: i % 3,
+            series: 0,
+          })),
+          bands: Array.from({ length: MAX_DECORATION_ITEMS }, (_, i) => ({
+            axis: i % 2 ? "x" : "y",
+            from: 0,
+            to: 1,
+            label: "b",
+          })),
+          valueLines: Array.from({ length: MAX_DECORATION_ITEMS }, (_, i) => ({ mode: "value", value: i })),
+        },
+      } as unknown as ChartConfig;
+      let scene;
+      try {
+        scene = buildChart(cfg);
+      } catch {
+        return;
       }
-    }
-  }, 120000);
+      const drawn = Math.max(scene.nodes.length, estimateOfficeShapes(scene));
+      expect(estimateNodeCount(cfg), `${kind} h=${horizontal}`).toBeGreaterThanOrEqual(drawn);
+    },
+    60000,
+  );
   it("refusal is still SceneTooLargeError for an oversized grid", () => {
     const c = sampleConfig("line");
     const cats = Array.from({ length: 4096 }, (_, i) => "c" + i);

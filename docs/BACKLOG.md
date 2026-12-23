@@ -3336,9 +3336,13 @@ last chart and scaled to fit"; an outside pie label was printed over a neighbour
 about a tenth of exploded ones; the skill's deck bound counted shapes only, so 20,000 tiny charts or 60,000 empty ones still ended in a heap
 dump (a slide now counts as 16 shapes); and several separate ranges selected in the Excel companion gave "Failed: The current selection is invalid
 for this operation" with nothing to act on. The campaign settled round 50's open item: seed 680483 was the harness's own count, so that item is
-removed above. **Still open:** four campaign findings (seeds 710014, 710015, 710038 and 710049), which lean to the harness and not the product, and
-several harness excuses that were shown to hide faults planted in faulted Same Scale runs, so a campaign verdict that rests on one is not yet
-evidence.
+removed above.
+
+**Round 52** (2026-12-23) drove the pane in a real browser for the first time and tracked every shape's origin in the campaign. Seven defects: a
+datasheet unreadable from eight columns, a typed decimal comma read as a gap, a held Enter pressing whatever took focus, the ⋯ menu left open, a
+long template name out of its card, an Insert ending on "Working…", and one huge chart hanging the skill's writer. The campaign found none, and closed
+round 51's four open lines as its own bookkeeping. Left open: when grouping and tag writes are both refused, Same scale's count of loose shapes
+leaves out each chart's anchor, and an Insert says the chart cannot be reopened without saying it is loose shapes.
 
 ### The third bug hunt, 2026-10-25: the fixes reviewed. 84 found, 79 fixed, and what is left
 

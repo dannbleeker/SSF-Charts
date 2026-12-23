@@ -146,6 +146,20 @@ export function wireActionsMenu() {
   document.addEventListener("click", (e) => {
     if (!menu.hidden && e.target !== btn && !menu.contains(e.target as Node)) setOpen(false);
   });
+  /**
+   * FOCUS LEAVING THE MENU CLOSES IT (WAI-ARIA menu button: Tab closes). The items are `tabindex=-1`, so Tab from the
+   * one that holds focus walks on to the next control in the page and the menu stayed open over it. Closed only
+   * when focus goes to ANOTHER control (`relatedTarget` outside the menu and its button): moving between the items
+   * and the button keeps it open, and focus falling to nothing (an item the pane just disabled, the window losing
+   * focus) is no move at all. Focus is NOT sent back to the button: the person chose where it went.
+   */
+  const onFocusOut = (e: FocusEvent) => {
+    const to = e.relatedTarget;
+    if (menu.hidden || !(to instanceof Node) || menu.contains(to) || to === btn) return;
+    setOpen(false);
+  };
+  menu.addEventListener("focusout", onFocusOut);
+  btn.addEventListener("focusout", onFocusOut);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !menu.hidden) setOpen(false, true);
   });

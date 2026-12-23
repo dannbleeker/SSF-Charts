@@ -88,6 +88,21 @@ describe("ordinary sheets evaluate in full", () => {
   }, 120000);
 });
 
+/**
+ * The limits below are in units of the SAME work on the same machine, not in milliseconds: a slow CI runner under
+ * coverage missed a 2,500 ms limit by 37 ms with nothing wrong, and the failed run kept a merged version from being
+ * published. The best of three, because a pause can only make the unit larger.
+ */
+const costOf = (work: () => unknown): number => {
+  let best = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const t0 = performance.now();
+    work();
+    best = Math.min(best, performance.now() - t0);
+  }
+  return best;
+};
+
 describe("hostile sheets stay bounded", () => {
   it("a fan-out of deep cells does not re-walk a heavy shared subtree with a fresh budget each", () => {
     const ROWS = 1500;
@@ -97,23 +112,27 @@ describe("hostile sheets stay bounded", () => {
     for (let r = 0; r < 45; r++) cells[r][2] = `=SUM(E${r + 1}:AN${r + 160})`;
     const deep = "=SUM(C1:C45)+" + "(".repeat(40) + "B480" + ")".repeat(40);
     for (let r = 700; r < ROWS; r++) cells[r][3] = deep;
+    // One such cell read on a fresh reader. 300 of them cost 11 to 19 times that, and 300 times it when each walks alone.
+    const one = costOf(() => formulaReader(cells)(deep.slice(1)));
     const read = formulaReader(cells);
-    const t0 = Date.now();
+    const t0 = performance.now();
     read("B480");
     for (let r = 700; r < 1000; r++) read(deep.slice(1));
-    expect(Date.now() - t0).toBeLessThan(4000);
+    expect((performance.now() - t0) / one).toBeLessThan(80);
   }, 120000);
 
   it("many distinct whole-sheet ranges cost a bounded time", () => {
     const cells: string[][] = Array.from({ length: 400 }, (_, r) =>
       Array.from({ length: 40 }, (_, c) => String(r + c)),
     );
+    // One sum of the whole sheet. The 9,000 ranges asked here cost 310 to 490 of them, and thousands with no limit.
+    const one = costOf(() => formulaReader(cells)("SUM(A1:AN400)"));
     const rd = formulaReader(cells);
-    const t0 = Date.now();
+    const t0 = performance.now();
     for (let i = 0; i < 3000; i++) {
       const f = `SUM(A1:AN${400 - (i % 300)})+SUM(B1:AN${400 - (i % 299)})+SUM(C${1 + (i % 200)}:AN400)`;
       rd(f);
     }
-    expect(Date.now() - t0).toBeLessThan(2500);
+    expect((performance.now() - t0) / one).toBeLessThan(1500);
   }, 60000);
 });

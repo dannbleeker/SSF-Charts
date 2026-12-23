@@ -875,6 +875,56 @@ export function fromEuropeanNumber(text: string): string {
   return text;
 }
 
+/** What the pane says when it rewrites cells out of the European convention: after a paste, and after a typed cell. */
+const EUROPEAN_NOTE =
+  "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cell(s); edit any that are wrong.";
+
+/**
+ * A DECIMAL COMMA TYPED INTO A CELL, read as the same text pasted as that one cell would be.
+ *
+ * "12,5" pasted became 12.5 with a note, and the same characters typed key by key became a gap: `numericValue` refuses a
+ * comma it cannot place, which is right for an unknown cell and wrong for one that can only be a decimal comma. So a typed
+ * data cell gets the paste's own question (`looksEuropean` of that one cell, which says yes to 12,5 / 0,75 / 1.234,5 and
+ * no to 1,234 (a US grouping, today's reading), to "1.234" and to text) and the paste's own rewrite (`fromEuropeanNumber`).
+ * Returns the rewritten text, or null when the cell is to be left as typed.
+ *
+ * THE SHEET READS IT AT EVERY KEY, THE BOX CHANGES WHEN THE CELL IS LEFT. Rewriting the box key by key would turn the
+ * "1,2" on the way to "1,234" into 1.2 for good; the sheet's copy of the text is re-read from what is in the box each
+ * time instead, so it ends as "1,234" there, and the box itself is rewritten (and the note said) only when the person
+ * leaves the cell (`wireTypedDecimal`). A formula ("=SUM(1,5)", arguments told apart by commas) is never a number, and a label (row 0, column 0) is a
+ * word whatever it looks like, as it is in a paste.
+ */
+export function typedDecimal(text: string, ri: number, ci: number): string | null {
+  if (ri === 0 || ci === 0 || !text.includes(",") || text.trimStart().startsWith("=")) return null;
+  if (!looksEuropean([[text]])) return null;
+  const out = fromEuropeanNumber(text);
+  return out === text ? null : out;
+}
+
+/** What the sheet keeps of a cell's typed text: its decimal-comma reading where there is one, else the text as it is. */
+function keptText(text: string, ri: number, ci: number): string {
+  return typedDecimal(text, ri, ci) ?? text;
+}
+
+/** Wire the leaving of a data cell to `typedDecimal`: the cell shows the number as read, and the pane says so. */
+function wireTypedDecimal(
+  input: HTMLInputElement,
+  ri: number,
+  ci: number,
+  cells: () => string[][],
+  changed: () => void,
+  said: (message: string, params: { n: number }) => void,
+): void {
+  input.addEventListener("change", () => {
+    const out = typedDecimal(readBreaks(input.value), ri, ci);
+    if (out === null) return;
+    cells()[ri][ci] = out;
+    input.value = showBreaks(out);
+    changed();
+    said(EUROPEAN_NOTE, { n: 1 });
+  });
+}
+
 /**
  * The number a raw cell holds, and whether it got there as a calendar date.
  *
@@ -2239,6 +2289,37 @@ function restoreFocus(host: HTMLElement, cells: string[][], place: NonNullable<R
   host.querySelector<HTMLInputElement>(`input[data-row="${row}"][data-col="${col}"]`)?.focus();
 }
 
+/** From this many columns (the label column counted) a grid gets readable minimum widths and scrolls in its own box. */
+const WIDE_FROM = 6;
+
+/** Where the grid's own scroll box is scrolled to, so a rebuilt grid can be put back there. */
+function scrollOf(host: HTMLElement): { left: number; top: number } | null {
+  const box = host.querySelector<HTMLElement>(".sheet-scroll");
+  return box && { left: box.scrollLeft, top: box.scrollTop };
+}
+
+/**
+ * The grid, in a box of its own, in the host.
+ *
+ * A sheet of eight or more columns used to be squeezed into the pane's width, so a cell of 24 columns was 0 px wide
+ * and nothing in it could be read. From `WIDE_FROM` columns each has a readable minimum width (`--sheet-col`, and the
+ * row-label column `--sheet-first`; both in taskpane.css) and the grid scrolls sideways INSIDE this box, never the pane. The
+ * label column and the header row are `position: sticky` in it. The table says how many columns it has
+ * (`--cols`), because a fixed-layout table takes its minimum width from the CSS and not from its cells. The scroll
+ * the last grid had is put back (`at`), and the caller then focuses a cell, which scrolls it into view.
+ */
+function placeGrid(host: HTMLElement, table: HTMLTableElement, cols: number, at: { left: number; top: number } | null) {
+  table.style.setProperty("--cols", String(cols));
+  const box = document.createElement("div");
+  box.className = cols >= WIDE_FROM ? "sheet-scroll wide" : "sheet-scroll";
+  box.appendChild(table);
+  host.appendChild(box);
+  if (at) {
+    box.scrollLeft = at.left;
+    box.scrollTop = at.top;
+  }
+}
+
 /**
  * Editable datasheet grid: an HTML table of inputs with Excel-style TSV paste.
  * Calls onChange with the raw sheet on every edit.
@@ -2315,6 +2396,7 @@ export function mountDatasheet(
     // button lost their place in the pane. Measured: `activeElement` was BODY after
     // each of them. The way out is back to the same cell or button.
     const place = focusPlace(host);
+    const kept = scrollOf(host);
     const mounted = mountedPart(model.cells);
     shown = mounted.shown;
     if (cursor && (cursor.row >= shown.rows || cursor.col >= shown.cols)) cursor = null;
@@ -2334,10 +2416,18 @@ export function mountDatasheet(
         if (ri === 0 && ci === 0) input.disabled = true;
         input.setAttribute("aria-label", cellName(model.cells, ri, ci));
         input.addEventListener("input", () => {
-          editCell(model.cells, ri, ci, readBreaks(input.value), onStructure);
+          editCell(model.cells, ri, ci, keptText(readBreaks(input.value), ri, ci), onStructure);
           if (ri === 0 || ci === 0) relabelUnder(host, model.cells, ri, ci);
           onChange(model, { row: ri, col: ci });
         });
+        wireTypedDecimal(
+          input,
+          ri,
+          ci,
+          () => model.cells,
+          () => onChange(model, { row: ri, col: ci }),
+          onNote,
+        );
         input.addEventListener("focus", () => {
           cursor = { row: ri, col: ci };
         });
@@ -2348,7 +2438,7 @@ export function mountDatasheet(
       });
       table.appendChild(tr);
     });
-    host.appendChild(table);
+    placeGrid(host, table, shown.cols, kept);
 
     const controls = document.createElement("div");
     controls.className = "sheet-controls";
@@ -2428,13 +2518,7 @@ export function mountDatasheet(
     // inferred, and rewrote their cells to match — that is a judgement about
     // their data and it has to be visible. The count is what makes it checkable:
     // it names how many cells moved, and they are all on screen.
-    if (converted)
-      onNote(
-        "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cell(s); edit any that are wrong.",
-        {
-          n: converted,
-        },
-      );
+    if (converted) onNote(EUROPEAN_NOTE, { n: converted });
   }
 
   function button(label: string, onClick: () => void): HTMLButtonElement {

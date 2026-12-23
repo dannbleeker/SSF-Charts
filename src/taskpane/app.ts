@@ -57,6 +57,7 @@ import type { Placed } from "./slide-placement";
 import { doSameScale, sameScaleNote } from "./same-scale";
 import { appendToNote, note, noteUntilEdit, onStopRequested, whileUserDecides } from "./status";
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
+import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
 import { updateChartOnSlide } from "./update-chart";
 import { dropTarget } from "./edit-target";
@@ -72,6 +73,7 @@ export { sameScaleNote };
  * `wireInsert`'s, once Office is ready.
  */
 function wirePaneControls(): void {
+  guardHeldKeys();
   wireDatasheet();
   wireTitleInput();
   wireTabs();
@@ -157,6 +159,9 @@ async function doInsert(asNew: boolean) {
     hostWorkFinished();
   }
 }
+
+/** The clause an Insert adds to its finishing note when the pane's chart was edited while it waited on a question. */
+const CHART_AS_PRESSED = "The chart has the data from when you pressed Insert, not the edits made since.";
 
 async function runInsert(asNew: boolean, updating = false) {
   // The pane's own config; the size a chart is drawn at is worked out per slide (`planInsert`) and never carried between them.
@@ -260,7 +265,10 @@ async function runInsert(asNew: boolean, updating = false) {
    * which `answered` has already closed by then.
    */
   let answered = false;
+  // Whether the pane put a question to the user at all: the chart can only have been edited under an open question's feet then.
+  let questioned = false;
   const asked = async <T>(shown: string | null, offer: Promise<T>): Promise<T> => {
+    questioned = true;
     const answer = await askUser(offer);
     const moved = await replanIfMoved(shown, base);
     if (moved) {
@@ -423,7 +431,17 @@ async function runInsert(asNew: boolean, updating = false) {
    * suppressed "Done.", and left the phase note as the last thing written.
    */
   const said = insertOutcomeSentence(setbacks, outcome ? t(outcome.text) : "");
-  if (said) note(said, setbacks.length || outcome?.status === "err" ? "err" : "ok");
+  /**
+   * THE CHART HAS THE DATA FROM WHEN INSERT WAS PRESSED, and the note says so when the pane has moved on.
+   *
+   * `base` was read before the first await and every plan, scene and picture is made from it, so edits made while a
+   * question was open are not in the chart: what lands is what the person asked for when they pressed the button.
+   * That is kept (the alternative is a chart that is neither what was pressed nor what is on screen when it lands),
+   * and said, in one clause on the finishing note, only when the pane differs from `base` by then.
+   */
+  const stale = questioned && JSON.stringify(currentConfig()) !== JSON.stringify(base) ? t(CHART_AS_PRESSED) : "";
+  const last = stale ? [said || t("Done."), stale].join(" ") : said;
+  if (last) note(last, setbacks.length || outcome?.status === "err" ? "err" : "ok");
 }
 
 /**

@@ -214,16 +214,24 @@ body {
 }
 
 /* ── top-level mode tabs (segmented control) ─────────── */
+/*
+ * THE TABS WRAP RATHER THAN CUT. Four equal tabs fit on one row down to about 300 px; narrower, or with the pane
+ * zoomed, a label was cut with an ellipsis ("Automation" at 300 px, three of the four at 175 CSS px, which is a 350
+ * px pane at 200%). Each tab now keeps its whole word (`min-width: max-content`, never wider than the bar) and a row that cannot
+ * hold them all lets the last ones drop to a second row. They still share a row equally when they fit.
+ */
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 3px;
   padding: 6px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
 }
 .tabs .tab {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: max-content;
+  max-width: 100%;
   font: inherit;
   font-size: 12px;
   font-weight: 550;
@@ -366,8 +374,11 @@ hr.rule {
   opacity: 0.4;
   margin: 8px 0;
 }
+/* `--ink-2`, not the muted grey of the hint text round it: that grey on this chip was 3.92:1 in the light theme, under
+   WCAG 1.4.3's 4.5:1 for a line this small. `--ink-2` is re-lifted by the dark theme with the other inks. */
 code {
   background: var(--line-2);
+  color: var(--ink-2);
   padding: 0 4px;
   border-radius: 3px;
   font-size: 11.5px;
@@ -624,6 +635,14 @@ details.acc > summary .acc-sub:not(:empty)::before {
   color: var(--ink);
 }
 
+/* NO SELECT IS WIDER THAN ITS CONTAINER. A select is as wide as its longest option unless told otherwise, so a saved
+   template with a long name made the picker 411 px wide in a 340 px card and the pane scrolled sideways. The text
+   is cut with an ellipsis instead; the full name is in the open list. */
+select {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
 input[type="text"],
 input[type="number"],
 select,
@@ -682,10 +701,14 @@ textarea {
   flex-wrap: wrap;
   gap: 6px 12px;
 }
+/* `overflow-wrap: anywhere` makes a long series name one the caption may break (it is a flex item, whose smallest size is
+   otherwise its longest word), and `max-width: 100%` keeps the swatch row inside the card. */
 .series-colors label {
   display: flex;
   align-items: center;
   gap: 5px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-size: 12px;
   color: var(--ink-2);
 }
@@ -715,8 +738,10 @@ textarea {
 .element-row[hidden] {
   display: none;
 }
+/* `flex-wrap`: at 175 CSS px (a 350 px pane at 200%) "Size [w] × [h] pt" was wider than the card, and its end was clipped. */
 .element-row label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   color: var(--ink-2);
@@ -817,16 +842,26 @@ textarea {
   gap: 10px;
   flex-wrap: wrap;
 }
+/* `nowrap`: a column that wraps sizes its one line from its widest item, so a flow preview wider than the card
+   stretched the whole card with it at 175 CSS px. */
 .el-body.el-col {
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 8px;
 }
 .el-ctl {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   color: var(--ink-2);
+}
+/* A range input is 129 px wide unless told otherwise: wider than a card at 175 CSS px. */
+.el-ctl input[type="range"] {
+  flex: 1 1 5rem;
+  min-width: 0;
+  max-width: 100%;
 }
 .el-ctl-row {
   display: flex;
@@ -850,6 +885,12 @@ textarea {
 .el-ctl-row label,
 .el-ctl {
   color: var(--ink-2);
+}
+.el-ctl-row label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
 }
 /* Brief highlight when the ribbon's "Insert element" deep-links to a card. */
 .el-flash {
@@ -891,23 +932,75 @@ textarea {
 }
 
 /* ── datasheet ──────────────────────────────────────── */
-.datasheet {
-  border-collapse: collapse;
-  width: 100%;
-  table-layout: fixed;
+/*
+ * A WIDE GRID SCROLLS IN A BOX OF ITS OWN, never the pane. From six columns on (`.wide`, set by `placeGrid`) every
+ * column has a readable minimum width: a sheet of eight or more columns used to be squeezed to 20 px a cell (0 px at
+ * 24 columns) and nothing in it could be read. 80 px holds a 6-character number and the longest Danish month name,
+ * set in the header's bold ("september"); the row-label column, 92 px, holds a series name. The label column and the
+ * header row stay put while the rest scrolls (`position: sticky`; the table is `separate` because collapsed borders
+ * do not travel with a sticky cell), and a wide sheet taller than the box scrolls in it too, which is what keeps the
+ * header row in view. `scroll-padding` keeps a cell that Tab, the arrows or a paste focus from landing UNDER the
+ * sticky edges. Up to five columns the grid is what it always was: equal columns across the pane.
+ */
+.sheet-scroll {
+  --sheet-first: 92px;
+  --sheet-col: 80px;
+  --sheet-head: 29px;
+  max-width: 100%;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
-  overflow: hidden;
+}
+.sheet-scroll.wide {
+  max-height: min(60vh, 26rem);
+  overflow: auto;
+  scroll-padding: var(--sheet-head) 0 0 var(--sheet-first);
+}
+.datasheet {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  table-layout: fixed;
   font-variant-numeric: tabular-nums;
+}
+.wide .datasheet {
+  min-width: calc(var(--sheet-first) + (var(--cols, 1) - 1) * var(--sheet-col));
+}
+.wide .datasheet tr:first-child td:first-child {
+  width: var(--sheet-first);
 }
 .datasheet td {
   padding: 0;
-  border: 1px solid var(--line-2);
+  border-right: 1px solid var(--line-2);
+  border-bottom: 1px solid var(--line-2);
+  background: var(--panel);
+}
+.datasheet td:last-child {
+  border-right: 0;
+}
+.datasheet tr:last-child td {
+  border-bottom: 0;
+}
+.datasheet td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.datasheet tr:first-child td {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--calm);
+}
+.datasheet tr:first-child td:first-child {
+  z-index: 3;
 }
 .datasheet input {
+  display: block;
   width: 100%;
   min-width: 0;
   padding: 5px 6px;
+  text-overflow: ellipsis;
   border: none;
   font: inherit;
   background: var(--panel);
@@ -1017,10 +1110,17 @@ textarea {
   flex-direction: column;
   gap: 9px;
 }
+/* `minmax(0, 1fr)`, not `1fr`: a 1fr column is never narrower than its longest word, so at 175 CSS px (a 350 px pane at 200%)
+   the two columns were wider than the card and the pane scrolled 22 px sideways. One column below 260 px. */
 .togs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px 12px;
+}
+@media (max-width: 260px) {
+  .togs {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .togs:empty {
   display: none;
@@ -1207,8 +1307,11 @@ input[type="checkbox"] {
   background: var(--panel);
   box-shadow: 0 -2px 8px rgba(20, 20, 18, 0.04);
 }
+/* `flex: 1 1 auto` and `min-width: 0`: at 175 CSS px (a 350 px pane at 200%) the button's own width pushed the ⋯ button
+   out of the pane and the pane scrolled sideways. It shrinks now, and its words wrap, instead. */
 .action-bar .primary {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   font: inherit;
   font-size: 13px;
   font-weight: 650;
