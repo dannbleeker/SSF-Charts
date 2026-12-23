@@ -3322,15 +3322,52 @@ No round was ever clean. What each fix does is in the CHANGELOG and `WHAT-WE-KNO
 
 1. **Edit and Explode on several selected charts** act on the first chart whose settings PowerPoint answered for, which can be a later
    one than the first selected. Refusing instead is a product decision.
-2. **A chart's anchor as a shape binding** (PowerPointApi 1.8). Bindings answered on the web and survived grouping (2026-12-22), and would
-   be a proven anchor where ids and tags are refused. Whether they survive a copy or a reopen was not asked.
+2. **A chart's anchor as a shape binding** (PowerPointApi 1.8). *Closed in round 54 as far as it adds anything* (`anchor-binding.ts`): measured on the web
+   2026-12-23 that a binding survives a reopen (3 of 3) and a Ctrl+D copy, names the twin on a copied slide once the original is gone (2 of 2) and never
+   names a stranger on a reused id (1 of 1); the id now says the slide and the nonce or shape id, and it is an extra proof beside the nonce and owner tags.
+   Remains: not tried with a copy into another deck, undo, co-authoring or the desktop; the in-place bind, the release of a replaced anchor's binding and
+   the sweep of dead ones are tested on the fake host only.
 3. **Shape ids are handed out again after a deck is reopened** (measured 2026-12-22). The nonce covers a chart this build drew; a legacy
-   chart with neither nonce nor owner tags is covered only by what `list-fit.ts` can see.
-4. **An ungrouped legacy chart whose anchor alone was dragged** reads as a copy: it is redrawn and its old shapes stay, and the note says so.
+   chart with neither nonce nor owner tags is covered only by what `list-fit.ts` can see, and, once it has been touched, by its binding, which a stranger
+   on the freed id cannot answer to (the binding threw, 1 of 1). Remains: a listed PART is not bound, so a stranger on a reused part id carrying the exact
+   engine name of that list position is still honoured for a chart with no owner tags, and a part that is not a box (a wedge, a line) has no size to compare.
+4. **An ungrouped legacy chart whose anchor alone was dragged.** *Closed where the binding proves it:* a legacy chart touched in place once (so bound) and then
+   dragged by its anchor alone is redrawn at the anchor and the old shapes the scene vouches for one for one go with it. Remains: a chart never bound (no
+   earlier in-place touch, a host that refused, a deck copied to another file) is still read as a copy, redrawn, and its old shapes stay with the note.
+
+**Round 54** (2026-12-23) measured shape bindings on the real host (`docs/evidence/bindings-2026-12-23.md`, owner's decision: build it, as an extra proof beside the
+nonce and owner tags) and closed "Left open" 2 to 4 as far as they go. A binding's id now says its slide and its nonce (a chart this build draws, taken in the draw's
+batch) or its shape id (a legacy chart, bound at its first in-place Update, at the end of that update's run, so no context is added); the Update asks it only when a legacy chart's list sits one
+shift from its anchor, in one short sync that costs no note when the host refuses, throws or is silent. When it says "this anchor is the one I was made for", the chart is redrawn
+(never written in place) and the parts the scene vouches for one for one (name, size, the one shift) are deleted, the rest stay and are said. A redraw deletes the replaced
+anchor's binding and a bounded sweep removes dead ones of ours; an id that is not ours is never touched. The honest part: for a chart with owner tags the binding adds nothing,
+and it protects no part. **Round 53's "loose-shape count and Insert note" is closed** (verified in the code, not just the notes): `loose-count-includes-an-untagged-anchor.test.ts`
+(a chart whose settings were refused counts its anchor), `insert-says-loose-shapes-beside-lost-settings.test.ts` and `insert-batch-says-loose-shapes-beside-lost-settings.test.ts`
+(one Insert note says loose shapes, unsaved settings and a rasterizer warning together; the batch counts an uneditable loose chart once), commits `8029c125`, `02a67769`, `78d55ac7`.
+Tests: `test/anchor-binding-proves-a-dragged-anchor-the-original.test.ts`, `test/anchor-binding-housekeeping.test.ts`. Run once on the real
+host: a legacy ungrouped chart was bound at its Update, its anchor alone was dragged, and the next Update redrew it there and removed all 40 old shapes, leaving one
+binding. **Not seen there:** the sweep of dead bindings, and the Update of a Ctrl+D copy.
+
+Round 54 also drove the agenda, the small elements and the Excel companion on the real hosts:
+
+- **The agenda failed in a deck with two slide masters** ("layoutId must belong to the slide master used for the new slide"): the Blank layout came from another master than
+  the last slide's. It now comes only from that one, and without one the slide inherits. Three slides went in, in the deck that had failed.
+- **An element could be placed where it only fitted shrunk**, which elements cannot be, or on top of a chart with only "Done." said. It now looks for a free spot of its full size,
+  and says so when there is none.
+- **The first sync of ten shapes went unanswered on a crowded slide**, so the insert failed. A draw starts with three shapes and follows the measured time per shape: three tables in a
+  row went in on a slide growing from 53 to 122 shapes.
+- **Excel for the web passed** with percent, euro and kr. cells, date headers, a hidden row, a hidden column and a real filter. Text cells read as empty are now counted in the note.
+- **HTML-only pastes** (a table on the clipboard with no plain text) are read from their first table. CodeQL flags the parse; the owner ruled it a false positive on 2026-12-23.
+- **Issue #723:** 16 of the 29 surviving mutants in `scripts/round-pools.mjs` are killed by new tests in `test/triage.test.ts`, and 13 are recorded in `KNOWN_SURVIVORS` as
+  equivalent, with the proof. By hand-applied mutation the kill rate goes from 77.2% to 89.8%; the weekly run has not confirmed it. What the file computes is unchanged.
+- **A green run on main failed** on a preview timer that ran after its test's page was gone. `test/setup.ts` cancels such timers.
+
+**Left open after round 54:** a half-written recolour or retitle whose edit is then reverted in the pane leaves nothing to tell it by; a legacy chart never touched by this build has no
+binding, so a part id handed out again after a reopen is protected only by `list-fit.ts`; Excel cells shown in thousands are read raw; the Excel page offers 10 of the 25 chart kinds.
 
 **Round 50** (2026-12-22) went through ordinary use instead of faults and found 13 defects, most of them in what a user sees: pie labels, the bubble size
-key, keyboard focus, a set maximum lost to Same Scale. The campaign found none in 200 fresh seeds. Not driven through the pane yet: agenda, the small
-elements, and percent, currency, hidden and filtered cells through the Excel companion.
+key, keyboard focus, a set maximum lost to Same Scale. The campaign found none in 200 fresh seeds. What it left undriven (agenda, the
+small elements, and percent, currency, hidden and filtered cells through the Excel companion) was driven on the real hosts in round 54.
 
 **Round 51** (2026-12-22) found five defects in ordinary use and fixed them: an answer to the slow-insert question went to the slide the chart was
 asked on and not the one the user was on when they answered, and "a slide of its own" kept the crowded slide's size and the note "Placed beside the
@@ -3371,7 +3408,7 @@ the slide. Open: the Excel page offers ten of the pane's twenty-five kinds, whic
 arrow, and how long the host's listing lags a slide the add reported have not been seen on the real host (see `WHAT-WE-KNOW.md`).
 
 **A merge-blocking defect found live afterwards (trace h1) and fixed:** an in-place update that stopped halfway left a chart whose bars did not match its data, and the note said "unchanged". An update that has started writing is no longer untouched: it is read back (box, text, fill, rotation, font) against both scenes, finished or written back when that can be done, and otherwise said plainly (may no longer match its data, Press Update again or Undo, Same scale names the chart). The next Update or Same scale repairs such a chart in place instead of reading it as a resize. Ten shapes of a stalled draw that landed late were never proven the draw's, because a batch given up on was not counted; it is now. The fake host fails the same way (`faults.writeFates`: a sync that applies, drops or lands late its writes and never answers). **Two live findings on the first build of that fix, both fixed (traces h1 and h2).** The healing rule asked the group's box and the unchanged members and so missed the real chart (a CAGR arrow means the group cannot be measured); it is now one test: names and order match, sizes disagree, no single factor per axis fits the rects, and the refusal is traced with its reason; a single hand-stretched bar is therefore rewritten in place (it used to be redrawn). And the sweep of a failed draw called 40 shapes "could not be removed" from one read taken 0.3 s after a delete that had worked; the sweep, the old chart's delete and an added slide's delete now re-read on the draw's schedule (0, 0.5, 1, 2, 3, 4 s), delete once more if shapes are still listed, and a Stop leaves them "may remain".
-Open: the read-back, the healing of the real chart and the patient reads are not seen on the real host. **Known gap:** a half-written recolour or retitle followed by REVERTING that edit in the pane leaves nothing to tell it by: every size equals the stored scene's, the next update writes only the nodes the revert changes, and the shapes that kept the half-written colour or text stay. A Stop during a stalled in-place sync waits for its timeout.
+Seen on the real host: the healing of a chart damaged the same way on purpose (rewritten in place, all four columns at one scale). Open: the read-back after a write that stalls is not seen there. **Known gap:** a half-written recolour or retitle followed by REVERTING that edit in the pane leaves nothing to tell it by: every size equals the stored scene's, the next update writes only the nodes the revert changes, and the shapes that kept the half-written colour or text stay. A Stop during a stalled in-place sync waits for its timeout.
 
 ### The third bug hunt, 2026-10-25: the fixes reviewed. 84 found, 79 fixed, and what is left
 

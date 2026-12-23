@@ -1000,6 +1000,28 @@ export const faults = {
    */
   twoMasterDeck: false,
   /**
+   * The deck's OWN master (the last slide's) has no Blank layout: one custom layout, "DEFAULT", as measured on
+   * real PowerPoint for the web on 2026-12-23 (a deck whose second master was imported by a paste). On a
+   * `twoMasterDeck` the other master keeps its Blank, which is the layout the host then refuses.
+   */
+  deckMasterHasNoBlank: false,
+  /**
+   * `slides.add` refuses ANY `layoutId` or `slideMasterId` it is sent, with the host's own words for it; an add with nothing
+   * is taken. The host that will not take the options at all: the add-in must say what happened in words and try once
+   * more with nothing.
+   */
+  refusesSlideOptions: false,
+  /**
+   * A slide added with NO layout inherits the previous slide's, placeholders and all: it lands with an empty title and an
+   * empty body placeholder, as an add on a deck whose master has no Blank layout does.
+   */
+  inheritedPlaceholders: false,
+  /**
+   * How many adds of a REFUSED batch land anyway before the refusal (the host rolls back nothing it has already done). 0 is a
+   * batch that is refused whole.
+   */
+  refusedBatchLands: 0,
+  /**
    * The slide IS GONE and the delete still reports failure — round 370's 4:3
    * host, reproduced.
    *
@@ -1133,6 +1155,18 @@ export const faults = {
    * is; closing that is what the probe is for.
    */
   refuseBindings: null as null | "call" | "sync",
+  /**
+   * How this host refuses a READ or a DELETE of a binding (`getItem`, `getShape`, `delete`, the listing), if it does: the shape
+   * `refuseBindings` has for `add`. `"call"` throws from the call, `"sync"` takes it and rejects the batch carrying it. Off by default.
+   */
+  refuseBindingReads: null as null | "call" | "sync",
+  /**
+   * The NEXT sync that carries a binding read or delete never answers, once (a silent host).
+   * Pair it with a short `_setBatchTimeoutForTest`, as every wedge here is.
+   */
+  bindingsSilent: false,
+  /** The NEXT sync that lists the bindings or deletes one never answers, once: what an Update's housekeeping asks, and a draw does not. */
+  housekeepingSilent: false,
   /**
    * Appending a slide RENUMBERS an existing one, so a before/after id diff shows
    * two new ids for one added slide.
@@ -1320,6 +1354,26 @@ const selectionLoads = makeItemLoads();
 let selectionWedged = false;
 /** A selection call joined the sync now being built, and it will never land. */
 let wedgeThisSync = false;
+/** A binding read or delete joined the sync now being built; see `faults.bindingsSilent`. */
+let bindingCallQueued = false;
+let housekeepingCallQueued = false;
+/**
+ * Where a binding goes when the shape it names is deleted and a COPY of it lives on another slide: measured on PowerPoint for the web,
+ * 2026-12-23, a copied slide's shapes keep the original's ids, and once the original is deleted the binding resolves to the twin
+ * (2 of 2). A test says which shape is whose twin. Without an entry a deleted shape's binding resolves to nothing (`getShape()` throws
+ * `GeneralException` at the sync, 1 of 1 after a reopen as well), and a stranger that took the id is never what it resolves to (1 of 1).
+ */
+const bindingTwins = new Map<FakeShape, FakeShape>();
+export function bindingFollows(original: FakeShape, twin: FakeShape): void {
+  bindingTwins.set(rawShape(original), rawShape(twin));
+}
+/** The binding store of the installed host: id to the shape it names. A test reads what the add-in left in the deck from here. */
+let bindingStore = new Map<string, FakeShape>();
+export const hostBindingIds = (): string[] => [...bindingStore.keys()];
+/** Put a binding in the deck the way another add-in, or this one in an older build, would have. */
+export function seedBinding(id: string, shape: FakeShape): void {
+  bindingStore.set(id, rawShape(shape));
+}
 /** When the last sync that carried a selection change was taken; 0 before any. See `faults.hangWithinMsOfSelectionChange`. */
 let lastSelectionChangeAt = 0;
 /** A selection change was queued and its sync has not been taken yet. */
@@ -2092,6 +2146,27 @@ export const addedWithMaster: (string | undefined)[] = [];
  * `slides.add` models above.
  */
 export const LAYOUTS_VALID_WITHOUT_A_MASTER = new Set(["m2-layout-blank"]);
+
+/** The host's own words when `slides.add` is refused for its options, as measured on 2026-12-23 (code 5010). */
+export const SLIDE_OPTIONS_REFUSED =
+  "InvalidParam passed to Add(options): layoutId must belong to the slide master used for the new slide | code=5010 | errorLocation=SlideCollection.add";
+
+/**
+ * Whether `slides.add` refuses these options, as measured on real PowerPoint for the web (2026-12-23): on a deck of two masters a
+ * `layoutId` of a master other than the LAST SLIDE'S is refused, with its own master named or without; the last slide's own layout
+ * is taken with or without its master; a master alone, and no options at all, are taken. `faults.refusesSlideOptions` refuses every
+ * option. Layouts of the second master (the deck's) are the `m2-` ones.
+ */
+function slideOptionsRefused(options?: { layoutId?: string; slideMasterId?: string }): boolean {
+  if (!options?.layoutId && !options?.slideMasterId) return false;
+  if (faults.refusesSlideOptions) return true;
+  if (!faults.twoMasterDeck || !options.layoutId) return false;
+  const named = options.slideMasterId && String(options.slideMasterId).split("#")[0] !== "master-2";
+  return !options.layoutId.startsWith("m2-") || !!named;
+}
+
+/** Adds of the current batch that have landed although the batch is refused (`faults.refusedBatchLands`). */
+let addsLandedInThisRefusedBatch = 0;
 
 /**
  * The queued-command failure a stalled getItemAt handle produces, surfaced at
@@ -3805,15 +3880,14 @@ export function installHost(
            * more than one master, because that is the only state in which the
            * real host can refuse.
            */
-          if (
-            faults.twoMasterDeck &&
-            options?.layoutId &&
-            !options.slideMasterId &&
-            !LAYOUTS_VALID_WITHOUT_A_MASTER.has(options.layoutId)
-          ) {
-            throw new Error(
-              "GeneralException | code=GeneralException | the layout is not available for the default slide master",
-            );
+          if (slideOptionsRefused(options)) {
+            // Queued commands fail at the sync that carries them, never at the call (see `pendingHostError`). A refused
+            // batch may have let some adds land before the refusal (`faults.refusedBatchLands`).
+            if (addsLandedInThisRefusedBatch < faults.refusedBatchLands) addsLandedInThisRefusedBatch++;
+            else {
+              pendingHostError = new Error(SLIDE_OPTIONS_REFUSED);
+              return;
+            }
           }
           if (faults.swallowAdds > 0) {
             faults.swallowAdds--; // the host dropped this add — no slide appears
@@ -3824,6 +3898,13 @@ export function installHost(
             const made = makeSlide(`slide-${slides.length + 1}`);
             addedSlideOrder.set(made.rawId, slideAddSeq++);
             addedSlideIds.add(made.rawId);
+            // A slide added with no layout inherits the last slide's: its empty title and body come with it.
+            if (faults.inheritedPlaceholders && !options?.layoutId) {
+              made.created.push(
+                makePlaceholder("Title", { left: 66, top: 29, width: 828, height: 105 }),
+                makePlaceholder("Body", { left: 66, top: 144, width: 828, height: 343 }),
+              );
+            }
             // Appending renumbers an EXISTING slide — see `faults.renumbersOnAdd`.
             // Done before the push so the new slide is untouched and stays last,
             // which is the whole basis on which `addScratchSlide` claims it.
@@ -3898,8 +3979,40 @@ export function installHost(
        */
       bindings: (() => {
         const store = new Map<string, FakeShape>();
-        /** A binding that names nothing — the shape it held is gone. */
-        const noShape = () => ({ load(_p?: string) {}, id: undefined as unknown as string });
+        bindingStore = store;
+        /** The shape a binding names NOW: its own, or its twin once it is gone; nothing for a deleted shape with no twin. */
+        const resolve = (id: string): FakeShape | undefined => {
+          const sh = store.get(id);
+          if (!sh) return undefined;
+          const raw = rawShape(sh);
+          if (!raw.deleted) return raw;
+          const twin = bindingTwins.get(raw);
+          return twin && !rawShape(twin).deleted ? twin : undefined;
+        };
+        const readRefusal = (housekeeping = false) => {
+          if (housekeeping) housekeepingCallQueued = true;
+          else bindingCallQueued = true;
+          if (faults.refuseBindingReads === "call")
+            throw new Error("UnexpectedError | errorLocation: BindingCollection.getItem");
+          if (faults.refuseBindingReads === "sync") pendingSyncFailures.push("UnexpectedError");
+        };
+        /** A binding that names nothing — the shape it held is gone: `getShape()` throws `GeneralException` at the sync. */
+        const noShape = () => {
+          pendingSyncFailures.push("GeneralException | errorLocation: Binding.getShape");
+          return { load(_p?: string) {}, id: undefined as unknown as string };
+        };
+        const handle = (id: string) => ({
+          id,
+          getShape: () => {
+            readRefusal();
+            const sh = resolve(id);
+            return sh ? freshHandle(sh) : noShape();
+          },
+          delete: () => {
+            readRefusal(true);
+            store.delete(id);
+          },
+        });
         return {
           add: (shape: FakeShape, _bindingType: string, id: string) => {
             if (faults.refuseBindings === "call")
@@ -3925,20 +4038,12 @@ export function installHost(
           //
           // Found on 2026-08-16, the first time `src/` used bindings at all —
           // the comment above says not to build on this until it did.
-          getItemOrNullObject: (id: string) => ({
-            getShape: () => {
-              const sh = store.get(id);
-              return sh ? freshHandle(sh) : noShape();
-            },
-          }),
-          getItem: (id: string) => ({
-            getShape: () => {
-              const sh = store.get(id);
-              return sh ? freshHandle(sh) : noShape();
-            },
-          }),
+          getItemOrNullObject: (id: string) => handle(id),
+          getItem: (id: string) => handle(id),
           getCount: () => ({ value: store.size }),
-          load() {},
+          load() {
+            readRefusal(true);
+          },
           get items() {
             return [...store.keys()].map((id) => ({ id }));
           },
@@ -4083,7 +4188,7 @@ export function installHost(
               { id: "layout-title", name: "Titeldias", type: "titleSlide" },
               { id: "layout-blank", name: "Tom", type: "blank" },
               { id: "layout-content", name: "Titel og indhold", type: "object" },
-            ],
+            ].filter((l) => !(faults.deckMasterHasNoBlank && !faults.twoMasterDeck && l.type === "blank")),
           },
         };
         /**
@@ -4094,7 +4199,17 @@ export function installHost(
          * master unless the add names its master too.
          */
         const items = faults.twoMasterDeck
-          ? [first, { id: "master-2", layouts: { items: [{ id: "m2-layout-blank", name: "Tom", type: "blank" }] } }]
+          ? [
+              first,
+              {
+                id: "master-2",
+                layouts: {
+                  items: faults.deckMasterHasNoBlank
+                    ? [{ id: "m2-layout-default", name: "DEFAULT", type: "custom" }]
+                    : [{ id: "m2-layout-blank", name: "Tom", type: "blank" }],
+                },
+              },
+            ]
           : [first];
         return { items, load() {} };
       },
@@ -4369,6 +4484,20 @@ export function installHost(
         wedgeThisSync = false;
         await new Promise(() => {});
       }
+      if (bindingCallQueued) {
+        bindingCallQueued = false;
+        if (faults.bindingsSilent) {
+          faults.bindingsSilent = false;
+          await new Promise(() => {});
+        }
+      }
+      if (housekeepingCallQueued) {
+        housekeepingCallQueued = false;
+        if (faults.housekeepingSilent) {
+          faults.housekeepingSilent = false;
+          await new Promise(() => {});
+        }
+      }
       // Verbatim from the 2026-08-07 run log, because the code that recovers
       // from this reads `errorLocation` nowhere and a future reader will.
       if (refuseThisSync) {
@@ -4507,6 +4636,12 @@ export function installHost(
       if (pendingHostError) {
         const err = pendingHostError;
         pendingHostError = null;
+        // The adds of a refused batch that the host had already made stay made (`faults.refusedBatchLands`).
+        if (faults.refusedBatchLands > 0) {
+          land();
+          advanceCommitted();
+        }
+        addsLandedInThisRefusedBatch = 0;
         discard();
         throw err;
       }
@@ -4658,6 +4793,12 @@ export function installHost(
   faults.slideExportNeverAnswers = false;
   selectionWedged = false;
   wedgeThisSync = false;
+  bindingCallQueued = false;
+  housekeepingCallQueued = false;
+  faults.housekeepingSilent = false;
+  bindingTwins.clear();
+  faults.refuseBindingReads = null;
+  faults.bindingsSilent = false;
   faults.constantSlideImage = false;
   faults.emptySlideImage = false;
   faults.slideImageGate = null;
@@ -4667,6 +4808,11 @@ export function installHost(
   faults.deletedSlidesLinger = 0;
   faults.slideVanishesInsteadOfDeleting = false;
   faults.twoMasterDeck = false;
+  faults.deckMasterHasNoBlank = false;
+  faults.refusesSlideOptions = false;
+  faults.inheritedPlaceholders = false;
+  faults.refusedBatchLands = 0;
+  addsLandedInThisRefusedBatch = 0;
   faults.deckInsertNeverAnswers = false;
   faults.selectionReadThrows = false;
   faults.tagsUndefinedOn = 0;

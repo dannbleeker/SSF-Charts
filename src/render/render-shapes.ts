@@ -23,6 +23,7 @@ import { throwIfStopped } from "./run-stop";
 import { forgetShapesDrawnOn, shapesDrawnOnSlide, slideKeyFor } from "./run-state";
 import { idleSinceLastAnswer, lastAnsweredCall, lastAnsweredMs, withTimeout } from "./host-deadline";
 import { BATCH_TIMEOUT_MS } from "./host-timing";
+import { MIN_BATCH, nextBatchSize, noteShapeMs, startBatchSize } from "./batch-pace";
 import { assertDrawable } from "./scene-limit";
 import { pushAll } from "../core/agg";
 
@@ -106,8 +107,9 @@ function wantsPicture(opts: InsertOptions, scene: Scene): boolean {
  * is one number. A caller may still pass `shapesPerSync` to go SMALLER (a test
  * does); nothing in the product passes a larger one.
  *
- * Ten is under the last known-good (18) and coarse enough that the round-trips
- * disappear next to the drawing. What does cost is what THIS RUN has already drawn
+ * Ten is the CEILING, not the start: a draw begins at three shapes and the size follows the time per shape the last sync measured (`batch-pace.ts`),
+ * because on a slide of 60 to 120 shapes the first batch of ten never answered. Ten is under the last known-good (18) and coarse enough that the
+ * round-trips disappear next to the drawing. What does cost is what THIS RUN has already drawn
  * on the target (`shapesDrawnOn`): over 2,917 batches of ten, 3886 ms with none
  * there, 5490 ms at 1-20, 13995 ms at 21-50.
  */
@@ -270,18 +272,6 @@ async function renderPictureShape(
   }
 }
 
-/** A batch that took longer than this halves the next one (never under `MIN_BATCH`). */
-export const SLOW_BATCH_MS = 12_000;
-const MIN_BATCH = 2;
-
-/** The size of the next batch: half after a slow one (never under `MIN_BATCH`), unchanged otherwise. */
-function batchSizeAfter(size: number, ms: number): number {
-  if (ms <= SLOW_BATCH_MS || size <= MIN_BATCH) return size;
-  const next = Math.max(MIN_BATCH, Math.floor(size / 2));
-  trace("draw", "a batch was slow — sending fewer shapes a sync", { ms, from: size, to: next });
-  return next;
-}
-
 /** One queued add per node, a big polygon split into one step per `perStep` edges (each edge is an independent shape). */
 function drawSteps(
   scene: Scene,
@@ -365,9 +355,10 @@ export async function renderShapesChunked(
     // Refused: fall through and draw the nodes instead, in this same context.
   }
   const { dx: left, dy: top } = frameOrigin(opts);
-  const firstBatchSize = opts.shapesPerSync ?? SHAPES_PER_SYNC;
-  /** Halved after a slow batch (see `SLOW_BATCH_MS`), never raised again within this draw. */
-  let batchSize = firstBatchSize;
+  /** The most a sync may carry: ten, or what a caller asked for to go smaller (a caller's own size is also where it starts). */
+  const ceiling = opts.shapesPerSync ?? SHAPES_PER_SYNC;
+  /** Small first, then the time per shape the last batch measured decides (`batch-pace.ts`); a slide this run has timed starts from that. */
+  let batchSize = opts.shapesPerSync ?? startBatchSize(slideKeyFor(opts, getSlide), ceiling);
   // The sink IS the accumulator when one was passed, so a throw leaves the
   // caller holding exactly what got drawn — no copying, nothing to keep in step.
   const created: PowerPoint.Shape[] = sink ?? [];
@@ -378,7 +369,8 @@ export async function renderShapesChunked(
   // the all-rect `stacked` config, where nodes and shapes happen to be 1:1, so
   // none of them saw it.) Big polygons are split across batches too; each edge is
   // an independent shape, so there is nothing to keep together.
-  const steps = drawSteps(scene, left, top, opts, firstBatchSize);
+  // A big polygon is cut into steps of the smallest batch, so a batch shrunk to two is not handed ten edges at once.
+  const steps = drawSteps(scene, left, top, opts, opts.shapesPerSync ?? MIN_BATCH);
 
   const total = estimateOfficeShapes(scene);
   let sent = 0;
@@ -609,7 +601,8 @@ export async function renderShapesChunked(
     prevBatchMs = Date.now() - batchStarted;
     // A slow or crowded slide: send fewer next time, so the next batch does not run into the host's own limit. Real PowerPoint for
     // the web, 2026-12-23: 27 s for ten shapes, then 45 s for the next. Never raised back within this draw.
-    batchSize = batchSizeAfter(batchSize, prevBatchMs);
+    batchSize = nextBatchSize(batchSize, created.length - before, prevBatchMs, ceiling);
+    noteShapeMs(slideKey, created.length - before, prevBatchMs);
     shapesDrawnOnSlide.set(slideKey, (shapesDrawnOnSlide.get(slideKey) ?? 0) + (created.length - before));
     bankedHere += created.length - before;
     bankedUnder = slideKey;

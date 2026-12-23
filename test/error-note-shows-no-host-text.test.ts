@@ -80,7 +80,7 @@ describe("a failed action's note", () => {
       // What the pane adds after the host's message: the old chart is as it was, or nothing at all.
       if (how === "untouched")
         expect(said).toBe(
-          "Failed: InvalidParam passed to GetItem(id) Nothing was changed: the chart on the slide is as it was.",
+          "Failed: InvalidParam passed to GetItem(id). Nothing was changed: the chart on the slide is as it was.",
         );
       else expect(said).toBe("Failed: InvalidParam passed to GetItem(id)");
     });

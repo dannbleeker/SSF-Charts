@@ -1,5 +1,7 @@
-import { beforeEach } from "vitest";
+import { afterAll, beforeEach } from "vitest";
+import { cancelPendingTimers, trackTimers } from "./helpers/pending-timers";
 import { settleTiming } from "../src/render/draw-first";
+import { slideDrawRate } from "../src/render/run-state";
 import {
   _setReReadRetryDelayForTest,
   _setCountSettleDelayForTest,
@@ -7,6 +9,12 @@ import {
   _setViewSettleForTest,
   _resetViewSettleForTest,
 } from "../src/render/powerpoint";
+
+// Only where there is a page to take away: a preview redraw armed by the last test ran after jsdom was gone and failed a green run.
+if (typeof document !== "undefined") {
+  trackTimers();
+  afterAll(() => void cancelPendingTimers());
+}
 
 /**
  * A fake host has no lag to settle, so no suite should pay for one.
@@ -29,6 +37,8 @@ import {
  * host that was measured lagging 1.3s.
  */
 beforeEach(() => {
+  // How fast a slide was seen to draw is kept for the run; a test starts a run, so it starts without a neighbour's measurement.
+  slideDrawRate.clear();
   // The patient reads of a draw the host may show late (about 10 s on a real host) are counted in reads and in the fake's syncs,
   // not in seconds: same number of reads, no waiting.
   settleTiming.pauses = [0, 1, 1, 1, 1, 1];

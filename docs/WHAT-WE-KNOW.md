@@ -239,6 +239,18 @@ listings) names nothing: nothing is drawn, nothing is deleted, and the error say
 apart. The thunks are positions, so each is also shown to resolve to one of the new ids before a draw. A deck listing
 that fails is asked once more. An add whose sync was refused may have landed anyway: exactly as many new slides as were asked for, each read back as blank, are taken for the add's and taken back with the rest; any other number is named in the error and left (residual: a co-author's blank slide appended while a one-slide add was refused). Cost (fake host): 1, 4 and 16 chapters (the most the pane takes) = 11, 14 and 26 syncs (the draw of each slide is nearly all of it); one add per chapter had made 10 and 31 for the first two. The function itself is not capped, so 25 and 40 chapters cost 60 and 130 (against 203 and 363), but no pane reaches them.
 
+## A layout must belong to the last slide's master, whatever master is sent with it (2026-12-23)
+
+Real PowerPoint for the web, a deck of two masters: master 0 "Office Theme" (11 layouts, one Blank) used by slide 1, master 1 "Office Theme" (1 layout, "DEFAULT",
+type Custom, no Blank) used by the last slide. `slides.add` with master 0 plus its own Blank layout, with that layout alone, and with that layout plus the last slide's
+master were all refused ("InvalidParam passed to Add(options): layoutId must belong to the slide master used for the new slide"); master 0 alone was taken (it gave "Title
+Slide"); master 1 plus its layout, that layout alone, master 1 alone, the last slide's own layout plus its master, and `add()` with nothing were all taken, on master 1. So a
+layout of any master but the last slide's is refused even with its own master named, which corrects the earlier reading in `blankLayoutTarget` ("the pair resolves where the layout alone did not"):
+the add-in now takes a Blank layout only from the last slide's master (the first master's when the deck has no slides), adds with nothing when that master has none, and adds with
+nothing once more when the host refuses the options for any reason (counting what the refused batch already added, so nothing is added twice). The slide an add with nothing makes inherits the
+last slide's layout, so its empty placeholders are cleared (not the date, footer and slide-number ones, which the web cannot be asked about). The agenda that failed on that deck ran with
+`masters 2, fromMaster 0, matchedTheDeck false`. **Not measured:** what the inherited layout of such a deck holds (placeholders or not), and whether a refused batch of several adds keeps the first ones; both are handled either way.
+
 ## The parts tag is forgeable, and what holds anyway
 
 Update deletes the shapes listed in a chart's `POWERCHART_PARTS` tag, and a deck
@@ -362,6 +374,27 @@ we did not write can carry any tag. The guards, in the order they act
   reads no id back and the pre-grouping re-read falls to "the last N shapes of the slide", that
   guess may still be grouped but is never written into the parts tag (so never owner-tagged or
   deleted): on a slide where one batch drew two charts it names the second chart's shapes for both.
+- **A chart's anchor as a shape binding is an extra proof, never a replacement (round 54, `anchor-binding.ts`).** Measured on PowerPoint for the web, 2026-12-23
+  (`docs/evidence/bindings-2026-12-23.md`): a binding survives a reopen (3 of 3 shapes, 3 of 3 chart bindings); a Ctrl+D copy on the same slide gets a new shape
+  id and the binding stays on the original; a copied slide keeps the original's shape ids and the binding stays on the original while it exists; once the original
+  is deleted it resolves to the twin on the other slide (2 of 2); a deleted shape's binding throws `GeneralException`, also after a reopen; and when the freed id
+  was handed out again after a reopen the binding did not resolve to the stranger, it still threw (1 of 1). Not tried: a copy into another deck, undo,
+  co-authoring, PowerPoint for the desktop, a reopen that renumbers slides. So a binding names the shape itself, and the id the add-in mints says which chart and
+  which slide: `powerchart-a.<slide>.n<draw nonce>` for a chart this build draws (taken in the draw's own batch, no sync added) and `powerchart-a.<slide>.s<shape id>` for a
+  chart with no nonce, bound at its first proven touch (an in-place Update that landed, at the end of that update's own run, so no context is added; one short sync, no note if the host
+  refuses or is silent; the question "does the binding name this anchor" is asked only of a legacy chart that looks dragged, in a context of its own that is given up on after 5 s). A binding proves an anchor only when it resolves AND the shape it names has the anchor's own id; absent, refused, silent and "names another
+  shape" prove nothing, and none of them is read as proof that the anchor is a copy. **What it adds:** for a legacy chart (no nonce, no owner tags) whose anchor alone
+  was dragged away from its parts, geometry cannot tell it from a Ctrl+D copy (`list-fit.ts`); the binding can (a copy has its own shape id, a twin its own slide id).
+  With it, the Update's redraw deletes the parts the scene vouches for one for one (name, size and the one shift: `provenByPlace`) and leaves the rest, and the
+  chart is redrawn, never written in place. **What it does not add:** nothing for a chart with owner tags (the nonce and owners decide, as before); nothing for a
+  chart never bound (no earlier touch, a host that refused, a deck copied to another file, where slide ids differ): judged as before, the old shapes stay and the note says so;
+  no protection of PARTS (they are not bound: a chart of 100 shapes would add 100 bindings). A listed part id that now names a stranger after a reopen is protected by the
+  owner tag and nonce (a chart this build drew), and for a legacy chart by the name grammar and, for the dragged anchor, by the name, size and shift every deleted part must
+  have. Unprotected, as before: a stranger on a reused id that carries the exact engine name of that list position, and for a part that is not a box (a wedge, a line) no size
+  to compare. **No pile-up:** a redraw deletes the replaced anchor's binding (listed first, so nothing absent is asked for), and a run that finds more than
+  `PILE_LIMIT` (48) bindings of ours asks, `SWEEP_PER_RUN` (2) at a time, whether an old one's shape is still there and deletes it only after two failed reads while the
+  host answered another. Bindings of the older scheme (`powerchart-<n>-<ms>`) cannot be derived from a chart and are only ever swept that way; an id that does not start
+  with `powerchart-` is never read or deleted. Not seen on the real host: the in-place bind, the release and the sweep, how long they take.
 - **An update touches the shape under a remembered id only when it still carries the chart's config tag AND the draw
   nonce the target remembers.** A target is a snapshot (slide id, shape id, and the anchor's `POWERCHART_DRAW` nonce, `EditTarget.nonce`):
   the chart can be deleted and PowerPoint can hand its id to another shape before the update lands, and the redraw's
@@ -986,6 +1019,30 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
   four tries are what is known to work). NOT verified on the real host: that grouping in the new context is accepted (`addGroup` of handles from a
   slide listed in that context). The fake host models the cold listing (`faults.listsEmptyInTheContextThatChangedTheSlide`).
 
+## A draw starts small and grows (round 54, 2026-12-23)
+
+**Measured on PowerPoint for the web, 2026-12-23, one machine and tenant (traces f4, g1, el, tb, k1, z1 in `docs/evidence/live-2026-12-23.md` and the round-53 scratch).**
+
+- **Ten shapes a sync is not safe on a crowded slide, whatever the rule after it.** On a slide of about 60 to 120 shapes (members of groups counted) ten shapes took 15 to 30 s, and the FIRST batch of ten never answered within 45 s
+  several times (a table of 23 shapes on a slide of about 100, twice; chart B1, twice; a redraw): the draw failed at "drawing shapes 1-10" and the halving after a
+  slow batch never ran. The same table went through in 94 s at 10, 5, 2, 2, 2, 2. A shape costs about 0.3 s on an empty slide and 2 to 4.5 s on a crowded one, and
+  the cost grows with what is on the slide: 3.0, 5.5, 8.0, 10.4 s for four batches of ten, about 0.18 s plus 0.0245 s per shape already there.
+- **So the first sync is three shapes, and the size follows the time per shape the last sync measured** (`src/render/batch-pace.ts`): as many as fit in 10 s with a
+  margin of 1.3 for the cost rising as they land, at most three times the batch before, never under 2, never over ten (six for an in-place write). A slow host shrinks
+  the next sync at once (a 15 s batch of three is 5 s a shape: two), a quick one grows it (3, 9, 10). A draw onto a slide this run measured in the last five minutes
+  starts from that measurement: believed at once when slow, and a fast one only up to six, because the person may have filled the slide since. The slide's own shape
+  count is not used: a listing shows a group as one shape.
+- **What it costs on a quick slide**, from the traces' four batches of ten for 40 shapes (3.0, 5.5, 8.0, 10.4 s on an empty slide): the same 27 s in total and 5 syncs
+  instead of 4 (3, 9, 10, 10, 8 on the model of those four numbers), one more sync of about 5 ms. A chart of 24 shapes or of 10 takes one more sync as well. On a crowded
+  slide the total time is the shapes times their cost either way (the table's 94 s), and what changes is that no sync is the one that never answers: three shapes at
+  4.5 s is 14 s, a third of the limit.
+- **What is not known.** Whether three is small enough where a shape costs more than 15 s (nothing measured that; the host then answers nothing anyway and the draw
+  ends at the limit with the same note, now at "drawing shapes 1-3"). The model above is fitted to four batches on an empty slide; the crowded-slide rates are single
+  readings (2.1 to 4.5 s a shape, spread 2x on the same slide).
+- **An in-place write follows the same rule with a ceiling of six** (k1: six writes took 6 to 8 s on the slide of 40, 12 to 15 s on a crowded one and 19 to 22 s at
+  124 to 262 s, so 3 to 6 are written at a time there). Its half-write handling reads the shapes back and does not depend on the chunk, and the tags still ride the
+  last chunk.
+
 ## An in-place write beats a redraw even when most shapes change (round 53, 2026-12-23)
 
 **Measured on PowerPoint for the web, 2026-12-23: one edit of the default stacked chart (40 shapes), drawn once and edited four times in a row (`lim.txt`; evidence in `docs/evidence/live-2026-12-23.md`).** In place, with the share limit lifted: 34 of 40 shapes changed, written in 7 syncs of at most six, 37.5 to 40 s each, 4 of 4 ended "Done." The redraw of the same edit measured 87 to 133 s and failed or swapped the slide 2 of 4 times. The reason the limit gave, that a redraw is the better-tested way to a clean chart, is overturned. The share limit (a constant of 0.8, and its function) is removed: any node-compatible change is written in place. What keeps the host up is `IN_PLACE_WRITES_PER_SYNC` (6), which stays. Not measured: a chart with more than 40 shapes, and 40 of 40 changed.
@@ -1168,6 +1225,13 @@ Findings that came from text a deck, a link, a file or the clipboard can carry, 
 - **A deck past 300,000 shapes, with each slide counted as 16 more, is refused with a message, before anything is written.** `deckRefusal` (`pptx-paint.mjs`) adds up the shapes of the charts drawn as native shapes (a `render: "image"` chart is one) and `SLIDE_SHAPES` (16) for every slide, and at the chart that would take the deck past `MAX_DECK_SHAPES` the writer prints how many charts the file asked for, where it stopped, and "Split the file", and exits 1 with no file. The deck's line never refuses a chart for being big on its own (one chart has a line of its own, next paragraph). The line is 545 charts of 40 x 12 (561 when only the shapes were counted); the showcase (123 charts) is 5,577 shapes, and 100 or 300 charts of 40 x 12 (53,400 and 160,200 shapes) go through, as do 8,000 charts of three bars. **Memory follows the shapes AND the slides, and this entry said "memory follows the shapes" until 2026-12-22.** A shape count alone let through 20,000 charts of three bars (220,000 shapes) and 60,000 charts with nothing to draw (no shapes), and both ended in a raw V8 heap dump under a 1 GB heap. What a slide costs was measured on the writer as the smallest `--max-old-space-size` that finishes, in steps of 32 MB: one empty slide 32 MB, 12,000 of them 416 MB, so about 32 KB each; 4,000 charts of three bars (11 shapes each) 256 MB and 8,000 of them 480 MB; 1,000 charts of 40 categories 224 MB. A shape is about 2 KB, so a slide is about 16 shapes, and the line is the same 600 MB of heap however a deck reaches it. At the line (11,111 charts of three bars, 299,997 weighed) the writer finished in 107 s under a 1 GB heap; 8,000 took 62 s. A shape is about 2 KB of heap and 6 KB of process memory at the peak, and a chart can be 534 shapes or 328,000 as BUILT (4,096 categories x 40 series, an area chart: the scene takes 0.9 s), but that second chart was never WRITTEN: this entry called it a chart that could be drawn until 2026-12-23, and the writer had not finished it at 160 s. Test: `test/render-pptx-deck-memory-and-bound.test.ts` (it runs 30 charts under an 80 MB heap, which the base64 writer needs about 130 MB for). **ONE chart has a line of its own, 66,000 shapes (`MAX_CHART_SHAPES`), and it is about TIME.** The deck's first chart used to be exempt ("one big chart is the author's to size"), and one of 4,096 x 256 (1,048,578 shapes) ran until it was stopped. Measured by running the writer on one stacked chart of 4,096 categories (a shape a cell), on one machine at 8, 12 and 16 series: 32,777 shapes 29 s, 49,165 45 s, 65,553 90 s; 17 series (69,649) 160 s; 24 (98,329) and 32 (131,105) not finished at 300 s (those two ran while a test run shared the machine). An area chart of 4,096 x 8 (65,529) 89 s; 4,096 x 40 (327,641) not finished at 160 s. Below about 20,000 shapes it is 0.4 ms a shape (8,201 shapes 3.7 s, 16,393 6.7 s) and the cost per shape climbs from there. The line is just above the largest chart measured to finish in about a minute and a half. A chart past it is refused ON ITS OWN, as chart N (of M) with "this one chart is too big to draw as shapes", before it is built where `PREBUILD_ESTIMATE` (the estimate divided by the kind's slack, which never runs over what is drawn) says so, and at the line where the build is stopped on the way (`withNodeBudget`); the other charts of the file are drawn, the refused one is an error slide, and the run exits 1. `render: "image"` is not held to it: 4,096 x 40 took 6 s, 4,096 x 128 (524,000 shapes) 17 s, 4,096 x 192 (786,000) 20 s, and 4,096 x 256 (1,048,578) fails in the rasteriser (resvg's own nodes limit), which is why the message says "up to about a million". Test: `test/render-pptx-one-chart-too-big.test.ts`.
 - **`render: "image"` costs 1.1 to 2.4 s a chart, and nearly all of it is the rasteriser loading the system fonts.** 20 picture charts took 41.7 s. For one chart: `new Resvg(svg)` 1.1 to 1.6 s, `render()` 50 to 75 ms, `asPng()` 15 to 30 ms; with `font: { loadSystemFonts: false }` the constructor is 2 ms, but the text is not drawn (the PNG is 106 KB against 123 KB), so that is not an option. resvg-js builds its font database per instance and has no way to share one, so 300 picture charts are 6 to 12 minutes whatever is done here, and memory is not the problem (a picture slide holds 160 KB of base64). Left as it is; `skill/SKILL.md` now says what it costs. Not tried: loading only the fonts the scene names, which depends on the machine's font files and could change what is drawn.
 - **Recorded, not changed: a grid label that starts with `=`, `+`, `-` or `@`, copied out of the grid into Excel, is read there as a formula.** A label comes from the sheet, a pasted block, a share link, an imported config or a deck's tag, so a link can carry `=HYPERLINK("http://example.com","click")` as a category name; copied from the pane's grid and pasted into Excel, is taken by Excel for a formula, as any pasted text that starts with those characters is (the known spreadsheet-injection behaviour; the round-50 probe saw the clipboard text, `"=HYPERLINK(""http://x"",""y"")"`, and did not run it against Excel). The grid's copy writes a label as typed, wrapped in quotes only when it holds a quote, a break or a tab, and the quotes do not stop it. **Why it is left:** the labels that start with those four characters are ordinary ones: `-5%`, `+3 pts`, `- Other`, `@ risk`, a signed delta in a waterfall's category strip. Prefixing every one with an apostrophe on copy (the way the Excel companion prefixes `'` on text it reads that starts with `=`) would put an apostrophe in front of text headed for Word, a slide or another chart, where nothing strips it; and a pane that guesses which of those is an attack is guessing about the user's own data. What limits it: the user has to copy labels out of the grid and paste them into Excel; whether Excel then asks before the formula acts depends on the formula and on Excel's settings, and was not tested here. If it is ever done, the place is `wireBreakCopy`'s `asCell` branch (`taskpane/line-breaks.ts`), for a whole-cell copy of a label (row 0 and column 0), not data cells, which are numbers.
+
+## What passed in Excel for the web (2026-12-23)
+
+The Excel companion, driven once in Excel for the web (2026-12-23), read percent, euro and "kr." currency cells, date headers, a hidden row, a hidden
+column and a real AutoFilter as documented; two small faults were found and fixed, the transpose checkbox standing apart from its text
+(`.field input` asked a checkbox for 8rem) and text cells ("n/a", "tbd") becoming gaps without a word (the note now counts them).
+Nothing else was driven there; the Round 50 security items were not.
 
 ## Open
 

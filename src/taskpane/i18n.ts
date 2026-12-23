@@ -127,6 +127,8 @@ export const EN = {
   "Waiting for your choice below.": "Waiting for your choice below.",
   "Done.": "Done.",
   Stop: "Stop",
+  "No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.":
+    "No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.",
   "Placed beside the last chart — drag or resize it as you like.":
     "Placed beside the last chart — drag or resize it as you like.",
   "Placed beside the last chart and scaled to fit — drag or resize it as you like.":
@@ -289,8 +291,8 @@ export const EN = {
   "Restored template “{name}”.": "Restored template “{name}”.",
   "Couldn't restore that template — this browser is not letting the pane store data ({error}).":
     "Couldn't restore that template — this browser is not letting the pane store data ({error}).",
-  "Nothing was pasted — the clipboard holds no plain text the sheet can read. Copy the cells again, or paste them as plain text.":
-    "Nothing was pasted — the clipboard holds no plain text the sheet can read. Copy the cells again, or paste them as plain text.",
+  "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.":
+    "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.",
   "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, fontFamily, text or background to change it.":
     "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, fontFamily, text or background to change it.",
   "Same scale applied to {n} charts (max {max}).": "Same scale applied to {n} charts (max {max}).",

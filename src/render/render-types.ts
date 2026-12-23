@@ -45,8 +45,9 @@ export interface InsertOptions {
   /** Accessible title (Shape.altTextTitle); comes from the chart title. */
   altTitle?: string;
   /**
-   * Batch size for renderShapesChunked. Defaults to SHAPES_PER_SYNC (10), the one
-   * size for every slide: PowerPoint web stops answering when a batch is too big,
+   * Batch size for renderShapesChunked: the CEILING, and when given also the fixed start (no ramp from three).
+   * Defaults to SHAPES_PER_SYNC (10), the one ceiling for every slide, with the first sync small and the size
+   * following the measured time per shape (`batch-pace.ts`): PowerPoint web stops answering when a batch is too big,
    * on an off-screen slide as well (40 never answered, 2026-12-23). No product
    * path passes a different value; a test passes a smaller one to force batches.
    */

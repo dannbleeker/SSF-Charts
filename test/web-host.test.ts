@@ -49,6 +49,7 @@ import {
   MAX_ADD_RETRY_ROUNDS,
 } from "../src/render/powerpoint";
 import { lastAnsweredCall } from "../src/render/host-deadline";
+import { slideDrawRate } from "../src/render/run-state";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import { buildAgendaScene } from "../src/core/agenda";
 import { sampleConfig } from "../src/core/samples";
@@ -1826,6 +1827,9 @@ describe("what a group that SUCCEEDS leaves behind", () => {
         slide.created.push(makeShape("geometric", "rectangle", { left: k * 20, top: 0, width: 10, height: 10 }));
       installHost([slide]);
       faults.staleListingKeeps = OLD;
+      // A fresh host is a fresh run: the first insert measured this slide, and a second draw would start from that, at another size,
+      // so a sync number read off the first run would name another sync in this one.
+      slideDrawRate.clear();
     };
     const asks = (said: { message: string; data?: Record<string, unknown> }[]) =>
       said

@@ -62,8 +62,9 @@ export function mintBindingId(): string {
  * an id nor a collection read reaches our own shapes.
  *
  * `BindingCollection.add` takes the LIVE Shape proxy inside the batch that made
- * it, so it needs neither. The document persists the binding, and PowerPoint
- * removes it when the shape is deleted, so there is nothing to clean up.
+ * it, so it needs neither. The document persists the binding (it survived a reopen,
+ * 3 of 3, 2026-12-23), and a deleted shape leaves it behind with a `getShape()` that throws: the id is derived from the slide and the
+ * nonce where there is one, so a redraw deletes it and a sweep removes the dead ones (`anchor-binding.ts`).
  *
  * **1.8, and that gate is free.** `addGroup` is already 1.8 and already behind
  * `supports("1.8")`, so any chart reaching this path is on a 1.8 host by

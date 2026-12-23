@@ -7,6 +7,7 @@ import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
 import { readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
 import { ISO_CURRENCY_PATTERN } from "./currency-codes";
 import { pluralKey } from "./i18n";
+import { tableTextFromHtml } from "./clipboard-html";
 import {
   blockNote,
   clipChartData,
@@ -889,20 +890,24 @@ export function fromEuropeanNumber(text: string): string {
   return text;
 }
 
-/** What the pane says when a paste carries HTML and no plain text. */
-const NO_PLAIN_TEXT_NOTE =
-  "Nothing was pasted — the clipboard holds no plain text the sheet can read. Copy the cells again, or paste them as plain text.";
+/** What the pane says when a paste carries HTML with no table in it and no plain text. */
+const NO_TABLE_NOTE =
+  "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.";
 
 /**
- * The text of a paste: the clipboard's plain text. `null` when the paste is answered here: a clipboard that carries HTML and no plain
- * text pastes nothing and says so (it was silently nothing).
+ * The text of a paste: the clipboard's plain text, or when it has none and carries HTML, the text of that HTML's first table. `null`
+ * when the paste is answered here: HTML with no table in it, which pastes nothing and says so (it was silently nothing).
  */
 function pastedText(e: ClipboardEvent, onNote: (message: string) => void): string | null {
   const text = e.clipboardData?.getData("text/plain") ?? "";
-  if (text !== "" || !e.clipboardData?.getData("text/html")) return text;
-  e.preventDefault();
-  onNote(NO_PLAIN_TEXT_NOTE);
-  return null;
+  const html = text === "" ? (e.clipboardData?.getData("text/html") ?? "") : "";
+  if (!html) return text;
+  const fromTable = tableTextFromHtml(html);
+  if (fromTable === null) {
+    e.preventDefault();
+    onNote(NO_TABLE_NOTE);
+  }
+  return fromTable;
 }
 
 /** What the pane says when it rewrites cells out of the European convention: after a paste, and after a typed cell. */
@@ -1841,13 +1846,23 @@ export function categoriesOf(sheet: SheetModel): string[] {
   });
 }
 
-export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): ChartData {
+/**
+ * `sheetToData`, and what it can say about the cells it read as gaps. `textCells` counts the DATA cells of the series rows that
+ * hold text that is no number ("n/a", "tbd"): a gap in the chart, as documented, and the Excel page's note says how many. Not
+ * counted: a blank cell, a label (row 1, column A), a formula (`=...`, its own answer), the words the data accepts (a waterfall's
+ * "total", a percent, a date, a thousands-grouped number), or a cell past the length a data cell may have.
+ */
+export interface SheetReadReport {
+  textCells: number;
+}
+
+export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, report?: SheetReadReport): ChartData {
   const [head = [], ...rows] = sheet.cells;
   const nCats = Math.max(0, head.length - 1);
   const categories = categoriesOf(sheet);
   let sawDate = false;
   const formula = formulaReader(sheet.cells);
-  const parseRow = (r: string[], catIdxTotals?: Set<number>) =>
+  const parseRow = (r: string[], catIdxTotals?: Set<number>, tally?: SheetReadReport) =>
     Array.from({ length: nCats }, (_, i) => {
       const raw = (r[i + 1] ?? "").trim();
       if (raw === "") return null;
@@ -1866,7 +1881,12 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
       // — arrives percent-suffixed. Calendar dates (Gantt timelines) become days
       // since the epoch. Both live in rawCellValue, which formulas read too.
       const { n, date } = rawCellValue(raw);
-      if (!Number.isFinite(n)) return null;
+      if (!Number.isFinite(n)) {
+        // A text cell of the sheet that starts with "=" reaches here with the apostrophe the Excel bridge puts in front of it (`cellText`):
+        // the documented "text, not a formula" gap, which is not counted as a cell the user may not know about.
+        if (tally && !raw.startsWith("'=")) tally.textCells++;
+        return null;
+      }
       if (date) sawDate = true;
       return n;
     });
@@ -1913,7 +1933,7 @@ export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>): C
       // column A is blank). The two grid buttons that add a row never relied on
       // it — "+ Row" and the paste-grown row both SEED the name cell, for the
       // separate reason that a fully blank row is the stack separator.
-      series.push({ name: seriesNameOfCell(name), values: parseRow(r, waterfallTotals), stack });
+      series.push({ name: seriesNameOfCell(name), values: parseRow(r, waterfallTotals, report), stack });
     }
   });
   if (!usedStacks) for (const s of series) delete s.stack;

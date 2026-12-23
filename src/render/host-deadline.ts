@@ -3,7 +3,7 @@
  */
 import { trace } from "../core/trace";
 import { errorText } from "./office-error-text";
-import { resetHostFriction, shapesDrawnOnSlide, slidesWithALostChart } from "./run-state";
+import { resetHostFriction, shapesDrawnOnSlide, slideDrawRate, slidesWithALostChart } from "./run-state";
 import { BATCH_TIMEOUT_MS, READBACK_TIMEOUT_MS } from "./host-timing";
 import { ppRun, step, syncsOf, syncsPerContext } from "./host-run";
 import { creditedTimer, waitCredit } from "./view-settle";
@@ -228,6 +228,7 @@ export function _resetStallContextForTest(): void {
   lastAnsweredMs = 0;
   lastStall = null;
   shapesDrawnOnSlide.clear();
+  slideDrawRate.clear();
   slidesWithALostChart.clear();
   resetHostFriction();
 }
@@ -426,6 +427,15 @@ export function boundedRun<T>(
  */
 export function isTimeout(err: unknown): boolean {
   return err instanceof Error && /did not respond while/.test(err.message);
+}
+
+/**
+ * `message` and `sentence` as two sentences: the stop the first lacks is added ("... while drawing shapes 1-10 of 23 (45s)" has none, and
+ * the note read "(45s) PowerPoint stopped answering."), and nothing is doubled when it has one.
+ */
+export function joinSentences(message: string, sentence: string): string {
+  const m = message.trimEnd();
+  return `${m}${m === "" || /[.!?:]$/.test(m) ? "" : "."} ${sentence}`.trim();
 }
 
 /**

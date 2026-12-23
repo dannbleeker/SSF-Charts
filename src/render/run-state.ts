@@ -571,3 +571,12 @@ export function mayNotMatchOf(err: unknown): MayNotMatchInfo | undefined {
   const v = (err as Record<string, unknown>)[MAY_NOT_MATCH_KEY];
   return v && typeof v === "object" ? (v as MayNotMatchInfo) : undefined;
 }
+
+/**
+ * How long one shape took on a slide, as last measured by a batch of this run: milliseconds per shape, and when.
+ *
+ * Read by `startBatchSize` so a draw (or an in-place write) onto a slide this run has already drawn on starts from what that slide
+ * was seen to cost instead of from the small first batch. Per slide id, never under the "(visible)" sentinel (that is any slide), and
+ * dropped after `RATE_TTL_MS` (a co-author, or the person, may have changed the slide since). Cleared with the rest of the run.
+ */
+export const slideDrawRate = new Map<string, { perShapeMs: number; at: number }>();

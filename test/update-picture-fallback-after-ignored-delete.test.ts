@@ -8,7 +8,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
-import { faults, failSyncsOn, hostSlideSize, installHost, makeSlide, trips } from "./helpers/office-host";
+import {
+  faults,
+  failSyncsCarrying,
+  failSyncsOn,
+  hostSlideSize,
+  installHost,
+  makeSlide,
+  trips,
+} from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -21,6 +29,7 @@ afterEach(() => {
   vi.resetModules();
   faults.refuseShapeDelete = false;
   faults.refuseShapeAddsTimes = 0;
+  faults.failSyncsCarrying = [];
   failSyncsOn.clear();
 });
 
@@ -77,7 +86,9 @@ const SAYS =
 
 describe("the picture fallback of an Update on a host that ignores deletes", () => {
   it("says the old chart is still there, and does not claim a redraw from scratch (a refused first draw)", async () => {
-    const r = await run(() => (faults.refuseShapeAddsTimes = 1));
+    // The first sync that carries shapes is refused, whatever its size: the first add the host refuses (`refuseShapeAddsTimes`) is now in
+    // the SECOND sync (the first three to six shapes are text boxes, which land), which is a partly drawn chart and a different note.
+    const r = await run(() => failSyncsCarrying([{ kind: "add", nth: 0 }]));
     // CHANGED (draw first, delete after; then no swap over an untouched chart): a refused first draw no longer destroys the chart, and a
     // slide whose old chart is still whole is NOT replaced any more (the swap carried the notes and transition away, live 2026-12-23).
     // The old chart stays, and the note says nothing was changed and to try again.

@@ -24,7 +24,7 @@ describe("failed-draw sentences", () => {
     const stub = new Error("host refused");
     await sweepWreckage(stub, { slideId: "s1", at: { left: 0, top: 0 }, strayIds: [], unidentified: 1 });
     expect(stub.message).toBe(
-      "host refused Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed).",
+      "host refused. Up to 1 shape from the failed draw remains on the slide (it could not be identified, so it was not removed).",
     );
   });
 
