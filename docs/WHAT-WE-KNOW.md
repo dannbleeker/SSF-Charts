@@ -991,6 +991,12 @@ arrives: `ppRun` keeps the callback's result when that one refusal comes after t
 sync succeed, so what the refused sync was carrying (a write left queued) is not known to have landed; the callers of `ppRun` end their callbacks on a sync of
 their own, so none is known to rely on it. Same scale, four charts on two slides, came back whole (matched 40) on the same build, so its lost first batch (ss2) is intermittent.
 
+## Draw first, delete after; and a draw can be listed late (round 53, 2026-12-23)
+
+Why delete-then-draw existed: no documented reason beyond comments that a per-chart delete bounds the damage of a stalled redraw and keeps the z-order plan simple; every reason that still holds is carried over (z-order remember/replacedChart/finish, the group made from created ids while the old chart is still there, the draw nonce telling new from old during the overlap). It lost charts on the real host (trace ss2, t1: a 27 s first batch, a 45 s batch, the draw abandoned after the delete; a cold listing said "10 shapes could not be removed" over a slide holding none). The redraw now draws first and deletes last; the in-place path is unchanged. Batches over 12 s halve the next one.
+
+**A fresh-context listing AND count can both agree on the OLD state right after an answered draw (trace d1, picture Update).** The slide then shows the draw a second or more later. So "short count, whole listing" is not proof of missing: the check reads again, with growing pauses (about 10 s in all), and believes "missing" only when every read says it. A repair redraw that follows a wrongly believed "missing" leaves two copies when the first one appears, so the update watches for the first attempt's ids at the very end and removes them, or says there is a second copy. The one case no read can see is a copy that lands after the watch's last read.
+
 ## A call straight after a view or selection move gets no answer (round 48)
 
 **Round 53 (2026-12-23): the stall this section was built for is explained by the batch size, so read what is still known.** The Update and Explode

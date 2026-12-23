@@ -64,16 +64,27 @@ async function run(stall: () => void) {
   );
   // The old chart stays only if the slide it sits on does: a slide swap replaces the whole slide, so an anchor the host never
   // deleted is gone with it (the swap gate reads the slide's count, which now counts top-level shapes as a host does).
-  return { text, oldStays: !oldAnchor.deleted && slides.includes(sl), loose: loose.length };
+  return {
+    text,
+    oldStays: !oldAnchor.deleted && slides.includes(sl),
+    swapped: !slides.includes(sl),
+    loose: loose.length,
+  };
 }
 
-const SAYS = /could not be removed|remains? on the slide|still on the slide|delete (it|them) by hand/;
+const SAYS =
+  /could not be removed|remains? on the slide|still on the slide|may still be on the slide|delete (it|them) by hand/;
 
 describe("the picture fallback of an Update on a host that ignores deletes", () => {
   it("says the old chart is still there, and does not claim a redraw from scratch (a refused first draw)", async () => {
     const r = await run(() => (faults.refuseShapeAddsTimes = 1));
-    expect(r.oldStays, "precondition: the old chart is still on the slide").toBe(true);
-    expect(r.text).toMatch(SAYS);
+    // CHANGED (draw first, delete after): a refused first draw no longer destroys the chart, so the ladder goes on to the slide swap,
+    // which succeeds here and carries the whole old slide away (the ignored shape delete does not matter to it). The note says the slide
+    // was rebuilt, never "could not be removed" for a chart that went with its slide, and never "redrawn from scratch".
+    expect(r.swapped || r.oldStays, "precondition: the old chart is on the slide, or went with its slide").toBe(true);
+    if (r.oldStays) expect(r.text).toMatch(SAYS);
+    else expect(r.text).toMatch(/Rebuilt that slide/);
+    expect(r.text).not.toMatch(/could not be removed/);
     expect(r.text).not.toMatch(/redrawn from scratch/);
   }, 60000);
 
@@ -87,7 +98,9 @@ describe("the picture fallback of an Update on a host that ignores deletes", () 
       const picture = /Drawn as a picture/.test(r.text);
       if (picture && r.loose) fellBack++;
       const owes = r.oldStays ? SAYS : null; // the old chart is still there
-      const owesRemains = picture && r.loose ? /partly drawn chart remains on the slide/ : null; // half-drawn shapes too
+      // CHANGED (draw first, delete after): the half-drawn shapes are the FAILED DRAW's, counted ("Up to N shapes from the failed draw may
+      // remain on the slide"), not a "partly drawn chart" the deleted old chart left behind.
+      const owesRemains = picture && r.loose ? /(partly drawn chart remains|may remain) on the slide/ : null; // half-drawn shapes too
       // The redraw finished and the grouping stage failed: the new chart's own shapes sit loose, and each is said once.
       const said = Number(/(\d+) shapes could not be grouped with the chart/.exec(r.text)?.[1] ?? 0);
       if (!picture && r.loose) ungrouped++;

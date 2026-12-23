@@ -19,8 +19,8 @@ import {
   forgetShapesDrawnOn,
   hostFrictionCounts,
   replacedShapeCount,
+  markUntouched,
   slidesWithALostChart,
-  wreck,
 } from "./run-state";
 import { boundedSync, isTimeout } from "./host-deadline";
 import { slideIdsListed } from "./slide-listed";
@@ -50,18 +50,23 @@ import {
   unlistedOldShapes,
 } from "./parts-list-kept";
 import {
-  countListedIds,
-  listingIsProvenWhole,
   identifyDrawDebris,
   pictureLeftover,
   idsStillOnSlide,
-  listedAmong,
   queueSlideShapeCount,
   queueSlideShapeIds,
   readSlideShapeIds,
   shapeCountOf,
 } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
+import {
+  freshSlideFacts,
+  pauseMs,
+  readUntilNotMissing,
+  settleTiming,
+  slideFactsHere,
+  type SlideFacts,
+} from "./draw-first";
 import { type ChartBox, drawnChartBox, settleUntaggedCharts } from "./settle";
 import { ZOrderPlan } from "./z-order";
 
@@ -1270,237 +1275,138 @@ function noteChurn(churn: Map<string, SlideChurn>, it: UpdateItem, old: PowerPoi
   churn.set(it.target.slideId, c);
 }
 
-/**
- * What a redraw that failed after its delete left of the OLD chart: how many other shapes stay on the slide, or
- * "unknown". An ungrouped chart with no list of parts lost only its anchor (the estimate of `unlistedOldShapes`); one
- * with a list lost the parts the delete could prove its own, and the listed rest stays (the count of
- * `shapesKeptOnTheSlide`, from what the list named when the chart was resolved: an upper bound, no listing is asked
- * on a failure path); either way plus the old SUBSET group's own loose shapes (`looseShapes` on the target, `unlistedLoose`), which the
- * delete of the group never took. An ungrouped chart's `looseShapes` is on its list already and adds nothing.
- */
-function oldShapesThatStay(
-  chart: {
-    it: UpdateItem;
-    old: PowerPoint.Shape;
-    listedIds: string[];
-    another: Set<string>;
-    wasConfig: PowerPoint.Tag | undefined;
-  },
-  deletedIds: string[],
-): number | typeof LEFT_BEHIND_UNKNOWN | undefined {
-  const unlisted = unlistedOldShapes({ target: chart.it.target, old: chart.old, config: chart.wasConfig });
-  // A count that cannot be believed stays "unknown": the loose shapes are a known part of it, not a reason to give one.
-  if (unlisted === LEFT_BEHIND_UNKNOWN) return unlisted;
-  // A list that is another chart's (a Ctrl+D copy's) names none of this chart's shapes: whatever else it had is on no list.
-  if (listIsAnothers(chart.it.target.partIds, chart.another)) return LEFT_BEHIND_UNKNOWN;
-  // The old subset group's loose shapes (the ones it could not take) are on no list and no delete took them: they stay too.
-  const loose = unlistedLoose(chart.it.target);
-  const base =
-    unlisted ?? shapesKeptOnTheSlide(undefined, { fallback: chart.listedIds, deletedIds, another: chart.another });
-  return base + loose || undefined;
+/** What `redrawChart`'s two halves are given for one chart. */
+interface RedrawChart {
+  it: UpdateItem;
+  old: PowerPoint.Shape;
+  parts: PowerPoint.Shape[];
+  listedParts: (PowerPoint.Shape | undefined)[];
+  partIds: string[];
+  listedIds: string[];
+  another: Set<string>;
+  /** The config tag read when the chart was resolved: how many other shapes an unlisted chart had comes from it. */
+  wasConfig: PowerPoint.Tag | undefined;
+  frame: Frame;
+  opts: InsertOptions;
+  /** Index in `alive`. */
+  i: number;
+}
+
+/** What a redraw's bookkeeping holds, shared by both halves. */
+interface RedrawLedger {
+  rendered: Grouping[];
+  placed: Map<number, number>;
+  wrecked: Set<number>;
+  watching: boolean;
+  churn: Map<string, SlideChurn>;
+  zOrder: ZOrderPlan;
+  /** Chart index to how many of its deleted shapes were still on the slide after the redraw. */
+  notRemoved: Map<number, number>;
+  /** Chart index to how many of the shapes its list named were left on the slide, listed and not its to delete. */
+  keptOld: Map<number, number>;
+  /** Charts whose delete the slide's listing behind it could not vouch for: the old chart may still be there. */
+  unverified: Set<number>;
+  /** Chart index to what its refused picture's rectangle left on the slide: a count, or "unknown" (`pictureLeftover`). */
+  pictureLeft: Map<number, number | "unknown">;
+  /** Chart index to the ids of a first attempt its repair replaced, which the host may still show late: watched at the very end. */
+  lateWatch: Map<number, { slideId: string; ids: string[] }>;
+  /** Charts drawn and waiting for the old one to go: what the second half needs of the first. */
+  drawnFirst: Map<number, DrawnFirst>;
+}
+
+/** What the first half of a redraw leaves for the second. */
+interface DrawnFirst {
+  drawn: PowerPoint.Shape[];
+  /** The shapes of a first attempt the repair replaced: if the host shows them late, they are a second copy. */
+  superseded: PowerPoint.Shape[];
+  before: SlideFacts | undefined;
+  after: SlideFacts | undefined;
+  getSlide: SlideThunk;
+}
+
+const idOf = (s: PowerPoint.Shape): string | undefined => {
+  const id = loadedValue(() => s.id);
+  return typeof id === "string" && id ? id : undefined;
+};
+
+/** The draw was not whole on the slide, twice: the old chart is untouched and the new one's shapes are cleared. */
+class DrawNotWhole extends Error {
+  constructor(missing: number) {
+    super(`PowerPoint did not keep ${missing} of the chart's shapes`);
+  }
 }
 
 /**
- * Delete one chart's old shapes and draw it again, booking the outcome in
- * `ledger`. Never throws for a failed redraw: the failure is wrecked, handed
- * to `onFailed`, and returned so the batch can carry on with the next chart.
- * Returns undefined when the chart was redrawn.
+ * HALF ONE OF A REDRAW: draw the new chart BESIDE the old one, and prove it whole.
+ *
+ * DRAW FIRST, DELETE AFTER (see `draw-first.ts`). The new chart is drawn at its place while the old one is still on the slide, then
+ * a fresh context counts the slide: it must hold what it held plus what was drawn (`judgeDrawnWhole`). A batch the host answered and
+ * never landed (PowerPoint for the web, 2026-12-23: "drew 40, matched 30") is missing for certain, and costs one repair: what landed
+ * is removed and the chart drawn again once, in the same way. Whole, the chart goes on to be grouped and tagged and the old one is
+ * removed by `removeOldChart`. Anything failing here (a stall, a Stop, a chart that is not whole twice) clears what was drawn and
+ * leaves the OLD CHART UNTOUCHED: the failure is marked so, handed to `onFailed`, and returned so the batch can go on.
+ * Returns undefined when the chart was drawn.
  */
-async function redrawChart(
+async function drawNewChart(
   context: PowerPoint.RequestContext,
-  chart: {
-    it: UpdateItem;
-    old: PowerPoint.Shape;
-    parts: PowerPoint.Shape[];
-    listedParts: (PowerPoint.Shape | undefined)[];
-    partIds: string[];
-    listedIds: string[];
-    another: Set<string>;
-    /** The config tag read when the chart was resolved: how many other shapes an unlisted chart had comes from it. */
-    wasConfig: PowerPoint.Tag | undefined;
-    frame: Frame;
-    opts: InsertOptions;
-    /** Index in `alive`. */
-    i: number;
-  },
-  ledger: {
-    rendered: Grouping[];
-    placed: Map<number, number>;
-    wrecked: Set<number>;
-    watching: boolean;
-    churn: Map<string, SlideChurn>;
-    zOrder: ZOrderPlan;
-    /** Chart index to how many of its deleted shapes were still on the slide after the redraw. */
-    notRemoved: Map<number, number>;
-    /** Chart index to how many of the shapes its list named were left on the slide, listed and not its to delete. */
-    keptOld: Map<number, number>;
-    /** Charts whose delete the slide's listing behind it could not vouch for (`listingIsShort`): the old chart may still be there. */
-    unverified: Set<number>;
-    /** Chart index to what its refused picture's rectangle left on the slide: a count, or "unknown" (`pictureLeftover`). */
-    pictureLeft: Map<number, number | "unknown">;
-  },
+  chart: RedrawChart,
+  ledger: RedrawLedger,
   onFailed: ((item: UpdateItem, err: unknown) => void) | undefined,
 ): Promise<unknown> {
-  const { it, old, parts, listedParts, partIds, listedIds, another, frame, opts, i } = chart;
-  const { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld, unverified, pictureLeft } = ledger;
-  const getSlide: SlideThunk = () => context.presentation.slides.getItemOrNullObject(it.target.slideId);
-  // Everything the redraw manages to commit, whether or not it finishes.
-  // On the failure path this is the litter to clear; see the catch.
-  const drawn: PowerPoint.Shape[] = [];
-  let before: Set<string> | undefined;
-  let deleted = false;
-  // The slide's listing queued behind the delete (below), kept out here for the catch: a Stop or a stall that comes
-  // after the delete reads it to tell whether the host took the delete at all.
-  let verify: PowerPoint.ShapeCollection | undefined;
-  /** The slide's shape count, queued in the same sync as `verify`: what proves the listing whole. */
-  let verifyCount: { value: number } | undefined;
-  // The ids this redraw's delete took, once it committed: what a failure after it has not taken off the slide is the rest.
-  let deletedNow: string[] = [];
-  // WHAT A REDRAW'S DELETE COSTS, which nothing has ever recorded.
-  //
-  // A redraw is delete-then-draw and only the draw half is timed (`batch
-  // issued`). That gap is why the picture question below cannot be answered:
-  // collapsing a chart to a picture must remove its shapes whatever path it
-  // takes, so a "picture fast path" could at best save one create and one
-  // delete out of ~25 operations — and whether that is 8% or 80% of the cost
-  // turns entirely on what a delete costs against a draw. Nobody knows.
-  // Where the chart sits in the slide's stack, read before anything is deleted (`z-order.ts`).
-  await zOrder.remember(context, it.target.slideId, getSlide);
-  const delStartedAt = Date.now();
+  const { it, opts, i } = chart;
+  const { rendered, placed, zOrder } = ledger;
+  const slideId = it.target.slideId;
+  const getSlide: SlideThunk = () => context.presentation.slides.getItemOrNullObject(slideId);
+  /** Every shape this draw (and its one repair) queued, by attempt, for the sweep if it fails. */
+  const attempts: PowerPoint.Shape[][] = [];
+  const newAttempt = (): PowerPoint.Shape[] => {
+    const a: PowerPoint.Shape[] = [];
+    attempts.push(a);
+    return a;
+  };
+  let before: SlideFacts | undefined;
   try {
-    // Rides the delete's own sync, so a redraw costs no round-trip more. See `draw-debris.ts`.
-    const listing = queueSlideShapeIds(getSlide);
-    old.delete();
-    // Only the siblings the host CONFIRMED are there. One it would not
-    // answer for is left alone: deleting a shape we cannot see risks
-    // taking something that is not ours, and the redraw covering a stray
-    // is a visible, fixable outcome where a wrong delete is neither.
-    //
-    // CONFIRMED includes a part the slide's own collection listed, for a
-    // chart whose by-id lookups died in a refused sync. Counting only the
-    // lookups left the whole of such a chart under every redraw bar its
-    // anchor, and the new parts tag names only the new shapes — so the
-    // strays were permanent and grew with each refused edit.
-    const sibling = confirmedParts(parts, listedParts);
-    for (const p of sibling) p.delete();
-    // WHAT THIS UPDATE DELETED, by id: the anchor and the parts it judged its own and removed.
-    // The redrawn chart's place in the stack comes from these and from nothing else: the raw
-    // list is deck content, and a forged one naming a user's bottom shape (which the owner
-    // check leaves alive) would otherwise slot the chart under every shape the user owns.
-    // Each id once. The list is deck content, and one repeating an id the chart owns would inflate the number of shapes
-    // the delete was asked for, so a host that ignored it read as having taken part ("partial") rather than none.
-    const deletedIds = [...new Set([it.target.shapeId, ...confirmedAt(parts, listedParts).map((k) => partIds[k])])];
-    const removed = 1 + sibling.length;
-    // Asked behind the deletes and so answered by THEIR sync (no sync added): which of the shapes just deleted are still
-    // there? `delete()` on a host that ignores it does not throw, and a Stop or a stall can come before the first batch
-    // lands, so the failure path below has to be able to read this without waiting for one.
-    verify = queueSlideShapeIds(getSlide);
-    verifyCount = queueSlideShapeCount(getSlide);
-    await boundedSync(context, "deleting the chart being replaced");
-    // Paired with `batch issued`'s timings, this is the whole cost of a
-    // redraw. `removed` is what the host CONFIRMED and took, not what the
-    // chart holds — a chart with no parts list removes exactly one shape
-    // however many it has, and reading the ms without it would average a
-    // one-shape delete together with a twenty-four-shape one.
-    trace("draw", "deleted the chart being replaced", {
-      ms: Date.now() - delStartedAt,
-      removed,
-      drawing: estimateOfficeShapes(it.scene),
-      slideId: it.target.slideId,
-    });
-    // Committed gone, so the slide's count owes them back.
-    forgetShapesDrawnOn(it.target.slideId, replacedShapeCount(removed, estimateOfficeShapes(it.scene)));
-    // The chart this redraw just replaced. THE path that made the probe's id
-    // stale: a round tags a chart, redraws it minutes later, and the probe
-    // then asks the host about a shape that no longer exists.
-    forgetNamedShape([it.target.shapeId]);
-    // RECORDED HERE because this is the only place that knows `removed` —
-    // the number the host actually confirmed and took, which is the whole
-    // point. A chart with no parts list removes exactly one shape however
-    // many it has, and that gap is what the reading is looking for.
-    if (watching) noteChurn(churn, it, old, removed);
-    // From here the old chart is committed GONE. Anything that throws below
-    // leaves a hole, and the caller has to be told which chart it is.
-    deleted = true;
-    deletedNow = deletedIds;
-    wrecked.add(i);
-    // What the slide held at the delete's sync, read off the listing queued with it: a draw that
-    // fails can be told from the slide's own listing even when the host will not read its ids back.
-    before = readSlideShapeIds(listing);
-    const created = await step("redrawing the chart's shapes", () =>
+    // Where the chart sits in the slide's stack, read before anything changes (`z-order.ts`).
+    await zOrder.remember(context, slideId, getSlide);
+    before = await slideFactsHere(context, getSlide, "counting the slide before drawing the new chart");
+    const drewAt = Date.now();
+    let drawn = newAttempt();
+    let created = await step("redrawing the chart's shapes", () =>
       renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
     );
-    // A listing that cannot be the whole slide proves nothing was removed, and counting it "none left" is the false all-clear.
-    const whole = listingIsProvenWhole(
-      verify,
-      verifyCount,
-      zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId),
-    );
-    // AN ID THE LISTING NAMES IS STILL THERE, whether or not the listing is the whole slide: a positive, counted. Only "gone" needs a
-    // listing that answered and is proven whole. Named some but not all, on a listing not proven whole, the number is a minimum.
-    const left = countListedIds(verify, deletedIds);
-    // "It is gone" is concluded only from a listing that ANSWERED and is not proven short. One that never answered (the load was
-    // refused, or its items never came back) reads "none of ours listed" no more than a short one does: not confirmed, and said.
-    // (A delete is always queued here, and the listing is the baseline API of every host the add-in runs on, so an Update on an
-    // old host has no listing to distrust: this is only ever a host that refused the read.)
-    if (left === undefined || (!whole && left < deletedIds.length)) unverified.add(i);
-    // What the host's refused picture left (only a draw that tried one has anything to say), judged against the slide as the
-    // delete left it: only a listing proven whole can be that baseline.
-    const stray = pictureLeftover(drawn, whole ? readSlideShapeIds(verify) : undefined);
-    if (stray) pictureLeft.set(i, stray);
-    if (left) notRemoved.set(i, left);
-    const kept = shapesKeptOnTheSlide(whole ? listedAmong(verify, listedIds) : undefined, {
-      fallback: it.target.partIds ?? [],
-      deletedIds,
-      another,
+    let { after, judged } = await readUntilNotMissing(slideId, before, drawn.map(idOf), it.target.shapeId);
+    let superseded: PowerPoint.Shape[] = [];
+    if (judged.verdict === "missing") {
+      trace("draw", "the slide does not hold everything the draw added — clearing it and drawing once more", {
+        chart: i,
+        drew: drawn.length,
+        missing: judged.missing,
+        landed: judged.landedIds.length,
+      });
+      if (judged.landedIds.length) await sweepShapesById(slideId, judged.landedIds);
+      before = await freshSlideFacts(slideId);
+      // The first attempt may still land, late: remember what it was (see `clearLateCopies`).
+      superseded = drawn;
+      drawn = newAttempt();
+      created = await step("redrawing the chart's shapes once more", () =>
+        renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
+      );
+      ({ after, judged } = await readUntilNotMissing(slideId, before, drawn.map(idOf), it.target.shapeId));
+      if (judged.verdict === "missing") throw new DrawNotWhole(judged.missing);
+    }
+    trace("draw", "drew the new chart beside the old one", {
+      chart: i,
+      ms: Date.now() - drewAt,
+      shapes: drawn.length,
+      whole: judged.verdict,
+      drawing: estimateOfficeShapes(it.scene),
     });
-    if (kept) keptOld.set(i, kept);
-    // Only once it landed, or `placed` would point at a chart that isn't
-    // in `rendered` and every target after it would come back mismatched.
+    ledger.drawnFirst.set(i, { drawn, superseded, before, after, getSlide });
     placed.set(i, rendered.length);
     rendered.push({ getSlide, created, opts });
-    zOrder.replacedChart(i, it.target.slideId, deletedIds);
   } catch (err) {
-    // This chart's old shapes are committed gone and its redraw did not
-    // finish, so it is blank and nothing here can undo that. The charts
-    // after it can still be saved, which is the whole point of the loop.
-    //
-    // Wreck EVERY failure, and hand the wrecked error to `onFailed` — not
-    // the raw one. Both used to be true only of the first: `wreck` ran
-    // inside the `firstFailure === undefined` test, so failures 2..n were
-    // never annotated at all, and `onFailed` was passed `err` regardless.
-    // A caller doing a deck-wide update is exactly the caller that gets
-    // more than one failure, and `wreckageOf` on what it received returned
-    // undefined every time — so it could not sweep, and left a half-drawn
-    // chart on each stalled slide while reporting them empty. The
-    // single-chart path never noticed because it only ever has failure #1.
-    // A silence is read again (see `judgeOldChartAfterFailure`), against the same anchor check as the listing behind the delete.
-    const anchorSeen = zOrder.anchorSeenBefore(it.target.slideId, it.target.shapeId);
-    const found = deleted
-      ? await identifyDrawDebris(it.target.slideId, before, drawn, isTimeout(err) && anchorSeen !== false)
-      : undefined;
-    const { still, unconfirmed, timedOut } = judgeOldChartAfterFailure(err, deleted, deletedNow, found, {
-      verify,
-      verifyCount,
-      anchorSeen,
-    });
-    const stays = deleted
-      ? (oldShapesThatStay(chart, deletedNow) ?? (unconfirmed ? LEFT_BEHIND_UNKNOWN : undefined))
-      : undefined;
-    // Not read at all (short, or the listing never answered) is NOT "none left": whether the delete took is unknown.
-    const failure = wreck(
-      err,
-      deleted,
-      it.target,
-      frame,
-      drawn,
-      found,
-      stays,
-      { still: still ?? 0, of: deletedNow.length },
-      unconfirmed,
-      timedOut,
-    );
-    trace("draw", "chart update failed mid-batch", { index: i, error: errorText(err) });
+    const failure = await abandonDraw(err, slideId, before?.ids, attempts.flat());
+    trace("draw", "chart update failed mid-batch", { index: i, error: errorText(err), oldChart: "untouched" });
     onFailed?.(it, failure);
     return failure;
   }
@@ -1508,40 +1414,144 @@ async function redrawChart(
 }
 
 /**
- * What a redraw that failed AFTER its delete can say of the old chart's shapes: how many the slide still holds (`still`, or
- * `undefined` when nothing answered) and whether that is not confirmed (`unconfirmed`: the listing cannot vouch that the rest went).
- *
- * Read off the listing queued behind the delete (`verify`), the one the delete's own sync answered. EXCEPT when the failure was the
- * host not answering (`isTimeout`, `timedOut`): a host that stops answering can lose changes it had already acknowledged (real
- * PowerPoint for the web, 2026-12-22: the delete's sync answered and the listing behind it was whole and did not name the chart; the draw
- * then got no answer, PowerPoint crashed, and the saved file still had the chart under its original id). What was read before the
- * silence is stale after it, so the slide read AFTER the failure (`found.fresh`, whose count rides its own sync) decides instead: it
- * names the old ids that are still there, proves their absence only when it is whole, and one that did not answer proves nothing.
+ * A draw that failed or was stopped, with the old chart still whole: clear what it put on the slide (by id, and by the evidence
+ * `identifyDrawDebris` weighs) and mark the failure "nothing was changed", with how many shapes may remain. Never throws.
  */
-function judgeOldChartAfterFailure(
+async function abandonDraw(
   err: unknown,
-  deleted: boolean,
-  deletedNow: string[],
-  found: { fresh?: { ids: Set<string>; whole: boolean } } | undefined,
-  behindDelete: {
-    verify: PowerPoint.ShapeCollection | undefined;
-    verifyCount: { value: number } | undefined;
-    anchorSeen: boolean | undefined;
-  },
-): { still: number | undefined; unconfirmed: boolean; timedOut: boolean } {
-  const timedOut = deleted && isTimeout(err);
-  const { verify, verifyCount, anchorSeen } = behindDelete;
-  const fresh = found?.fresh;
-  const whole =
-    deleted &&
-    (timedOut ? !!fresh?.whole && anchorSeen !== false : listingIsProvenWhole(verify, verifyCount, anchorSeen));
-  const still = !deleted
-    ? undefined
-    : timedOut
-      ? fresh && deletedNow.filter((id) => fresh.ids.has(id)).length
-      : countListedIds(verify, deletedNow);
-  // Named ids stayed whether or not the listing is whole; the rest is unconfirmed unless the whole listing says they went.
-  return { still, unconfirmed: deleted && (still === undefined || (!whole && still < deletedNow.length)), timedOut };
+  slideId: string,
+  before: Set<string> | undefined,
+  drawn: PowerPoint.Shape[],
+): Promise<unknown> {
+  let mayRemain: number;
+  try {
+    const found = await identifyDrawDebris(slideId, before, drawn, isTimeout(err));
+    const report = { unconfirmed: 0 };
+    const swept = found.ids.length ? await sweepShapesById(slideId, found.ids, report) : 0;
+    mayRemain = found.ids.length - swept + found.unidentified;
+  } catch (sweepErr) {
+    trace("draw", "clearing a failed draw's shapes failed too", { error: errorText(sweepErr) });
+    mayRemain = drawn.length;
+  }
+  return markUntouched(err, { slideId, mayRemain });
+}
+
+/**
+ * HALF TWO OF A REDRAW: the new chart is whole, grouped and tagged, so take the old one away, and check it is gone from a context of
+ * its own. The delete is the last thing done to the slide: a host that does not answer it (or answers and rolls it back) leaves both
+ * charts on the slide, and the note says which is the old one (`oldUnconfirmed`). Never throws.
+ */
+async function removeOldChart(
+  context: PowerPoint.RequestContext,
+  chart: RedrawChart,
+  ledger: RedrawLedger,
+  first: DrawnFirst,
+  /** The new chart as the slide lists it now (its group, or its loose shapes): a listing that shows none of it is not the slide. */
+  newIds: string[],
+): Promise<void> {
+  const { it, old, parts, listedParts, partIds, listedIds, another, i } = chart;
+  const { watching, churn, zOrder, notRemoved, keptOld, unverified, pictureLeft, wrecked } = ledger;
+  const slideId = it.target.slideId;
+  const delStartedAt = Date.now();
+  wrecked.add(i);
+  const sibling = confirmedParts(parts, listedParts);
+  // WHAT THIS UPDATE DELETES, by id: the anchor and the parts it judged its own. The new chart's place in the stack comes from these and
+  // from nothing else (the raw list is deck content). Each id once.
+  const deletedIds = [...new Set([it.target.shapeId, ...confirmedAt(parts, listedParts).map((k) => partIds[k])])];
+  try {
+    old.delete();
+    for (const p of sibling) p.delete();
+    await boundedSync(context, "deleting the chart being replaced");
+  } catch (err) {
+    unverified.add(i);
+    trace("draw", "the delete of the old chart was not answered — both charts may be on the slide", {
+      chart: i,
+      error: errorText(err),
+    });
+    return;
+  }
+  trace("draw", "deleted the chart being replaced", {
+    ms: Date.now() - delStartedAt,
+    removed: 1 + sibling.length,
+    drawing: estimateOfficeShapes(it.scene),
+    slideId,
+  });
+  forgetShapesDrawnOn(slideId, replacedShapeCount(1 + sibling.length, estimateOfficeShapes(it.scene)));
+  forgetNamedShape([it.target.shapeId]);
+  if (watching) noteChurn(churn, it, old, 1 + sibling.length);
+  // CHECKED GONE FROM A FRESH CONTEXT: a listing taken in the deleting context is cold (empty for seconds on the web host), and said
+  // "10 of its shapes could not be removed" over a slide that held none. A shape still named by a listing is there; "gone" needs a whole one.
+  let now = await freshSlideFacts(slideId);
+  let stayed = now?.ids ? deletedIds.filter((id) => now!.ids!.has(id)) : undefined;
+  if (stayed?.length) {
+    trace("draw", "the old chart's shapes are still listed after the delete — deleting them once more", {
+      n: stayed.length,
+    });
+    await sweepShapesById(slideId, stayed);
+    now = await freshSlideFacts(slideId);
+    stayed = now?.ids ? deletedIds.filter((id) => now!.ids!.has(id)) : undefined;
+  }
+  // A listing that does not show the NEW chart, which is on the slide, cannot be the whole slide (a hollow or empty answer agrees with
+  // its own empty count): it proves nothing about the old one.
+  const believed = !!now?.whole && (!newIds.length || newIds.some((id) => now!.ids!.has(id)));
+  if (stayed === undefined || (!believed && stayed.length < deletedIds.length)) unverified.add(i);
+  if (stayed?.length) notRemoved.set(i, stayed.length);
+  const stray = pictureLeftover(first.drawn, first.before?.whole ? first.before.ids : undefined);
+  if (stray) pictureLeft.set(i, stray);
+  const among = believed && now?.ids ? listedIds.filter((id) => now!.ids!.has(id)) : undefined;
+  const kept = shapesKeptOnTheSlide(among, { fallback: it.target.partIds ?? [], deletedIds, another });
+  if (kept) keptOld.set(i, kept);
+  zOrder.replacedChart(i, slideId, deletedIds);
+  // A first attempt the host shows late would be a second copy of the chart: watched by the ids it was answered with, at the very end of
+  // the update (`clearLateCopies`), after every other sync that could carry it onto the slide.
+  const ids = first.superseded.flatMap((sh) => idOf(sh) ?? []);
+  if (ids.length) ledger.lateWatch.set(i, { slideId, ids });
+}
+
+/**
+ * Remove the shapes of a first attempt that landed AFTER its repair drew the chart again, and say how many could not be removed. The
+ * host may show them seconds late (`settleTiming.late`), so the slide is read, patiently, for them, and each one listed is deleted. Then
+ * the slide is read until a read finds none (a copy can show up on the very read that checks): what is still listed after the last
+ * delete is a second copy that stays. 0 when there was no late copy or it went. Never throws.
+ */
+async function clearLateCopies(slideId: string, ids: string[]): Promise<number> {
+  let stuck = 0;
+  const present = async (): Promise<string[] | undefined> => {
+    const facts = await freshSlideFacts(slideId);
+    return facts?.ids ? ids.filter((id) => facts.ids!.has(id)) : undefined;
+  };
+  try {
+    for (const ms of [...settleTiming.late, ...settleTiming.late.slice(0, 1), ...settleTiming.late.slice(0, 1)]) {
+      await pauseMs(ms);
+      const found = await present();
+      if (!found?.length) continue;
+      await sweepShapesById(slideId, found);
+      trace("draw", "a late copy of the first draw appeared — removed it", { shapes: found.length });
+    }
+    // Checked, and removed again if it came in on the check itself.
+    for (let round = 0; round < 3; round++) {
+      const found = await present();
+      stuck = found?.length ?? 0;
+      if (!stuck) break;
+      await sweepShapesById(slideId, found!);
+    }
+    if (stuck) stuck = (await present())?.length ?? stuck;
+  } catch (err) {
+    trace("draw", "watching for a late copy failed", { error: errorText(err) });
+  }
+  if (stuck) trace("draw", "a second copy of the chart stays on the slide", { shapes: stuck });
+  return stuck;
+}
+
+/** The very end of an update: for every chart whose repair replaced a first attempt, look for it, remove it, and say what stays. */
+async function watchForLateCopies(
+  targets: EditTarget[],
+  watch: Map<number, { slideId: string; ids: string[] }>,
+): Promise<void> {
+  for (const [i, w] of watch) {
+    const stuck = await clearLateCopies(w.slideId, w.ids);
+    if (stuck && targets[i]) targets[i] = { ...targets[i], secondCopy: stuck };
+  }
 }
 
 /**
@@ -1739,6 +1749,47 @@ function updatedTargetsFor(
 }
 
 /**
+ * Steps 4-6 of an update, once every chart is drawn BESIDE its old one: group and tag the new charts (one sync each, however many),
+ * and only then take the old ones away. A refusal while grouping clears the new shapes and leaves every old chart as it was.
+ */
+async function groupThenRemoveOld(
+  context: PowerPoint.RequestContext,
+  ledger: RedrawLedger,
+  redraws: Map<number, RedrawChart>,
+): Promise<Awaited<ReturnType<typeof groupAndTagAll>>> {
+  const { rendered } = ledger;
+  // 4-5. Group, then tag — one sync each, however many charts. The OLD charts are all still on the slide: a refusal here
+  //    clears the new shapes and leaves them as they were.
+  let tagged: Awaited<ReturnType<typeof groupAndTagAll>>;
+  try {
+    tagged = await step("grouping and tagging the redrawn charts", () =>
+      groupAndTagAll(
+        context,
+        // An update redraws every shape, so the same multi-batch staleness that
+        // costs a fresh insert its group costs an edit its group too.
+        rendered.map((r) => ({ ...r, refreshShapes: r.refreshShapes || needsPreGroupRefresh(r.created, r.opts) })),
+      ),
+    );
+  } catch (err) {
+    let failure: unknown = err;
+    for (const [i, first] of ledger.drawnFirst) {
+      const slideId = redraws.get(i)!.it.target.slideId;
+      failure = await abandonDraw(err, slideId, first.before?.ids, first.drawn);
+    }
+    throw failure;
+  }
+  // 6. The new charts are whole, grouped and tagged. NOW the old ones go, each checked gone from a context of its own.
+  for (const [i, first] of ledger.drawnFirst) {
+    const ri = ledger.placed.get(i);
+    const group = ri === undefined ? undefined : tagged[ri]?.target?.id;
+    const newIds = group ? [group] : first.drawn.flatMap((sh) => idOf(sh) ?? []);
+    await removeOldChart(context, redraws.get(i)!, ledger, first, newIds);
+  }
+
+  return tagged;
+}
+
+/**
  * Replace SSF charts in place — see the block above `UpdateWreckage` for the
  * batching and the failure contract. Answers `UpdatedTargets`: the targets of the
  * charts it resolved, and, in `perItem`, one answer for every chart asked.
@@ -1784,9 +1835,7 @@ export async function updateChartsInSlides(
    * to ship. See `reportOrphanedShapes`.
    */
   const watching = tracing();
-  const countsBefore = watching
-    ? (await slideShapeCounts(items.map((i) => i.target.slideId))).counts
-    : new Map<string, number>();
+  const countsBefore = await countsWhenTracing(watching, items);
   const churn = new Map<string, SlideChurn>();
   /**
    * Each returned target's own `tagData`, in the SAME index space as `updated`.
@@ -1802,8 +1851,9 @@ export async function updateChartsInSlides(
   const touchedAs = new Map<number, number>();
   /** The charts (by place in what was asked) the host could not be asked about: see `UpdatedTargets.unconfirmed`. */
   const [unproven, noConfig] = [new Set<number>(), new Set<number>()];
+  const lateWatch = new Map<number, { slideId: string; ids: string[] }>();
   const updated = await ppRun(async (context) => {
-    for (const s of [unproven, noConfig]) s.clear();
+    for (const s of [unproven, noConfig, lateWatch]) s.clear();
     const alive = await resolveChartsToUpdate(context, items, unproven, noConfig);
     if (!alive.length) return [];
 
@@ -1893,6 +1943,21 @@ export async function updateChartsInSlides(
     const movedInPlace = new Map<number, EditTarget>();
     /** The size each chart was redrawn at when it is the person's resize (`keepResizedSize`), by index in `alive`. */
     const keptSize = new Map<number, { width: number; height: number }>();
+    const redraws = new Map<number, RedrawChart>();
+    const ledger: RedrawLedger = {
+      rendered,
+      placed,
+      wrecked,
+      watching,
+      churn,
+      zOrder,
+      notRemoved,
+      keptOld,
+      unverified,
+      pictureLeft,
+      lateWatch,
+      drawnFirst: new Map(),
+    };
     for (const [i, entry] of alive.entries()) {
       // Stop BEFORE this chart's delete, and break rather than throw. Every
       // chart past here is still whole — untouched old shapes, nothing queued —
@@ -1901,7 +1966,7 @@ export async function updateChartsInSlides(
       // keep their old ones, which is exactly what the return below does for a
       // chart that was never reached.
       if (isStopRequested()) break;
-      const { old, parts, listedParts, partIds, at } = entry;
+      const { at } = entry;
       let { it } = entry;
       const frame = frameOriginAt(it.target, at);
       let opts = redrawOptions(it, frame);
@@ -1945,14 +2010,10 @@ export async function updateChartsInSlides(
         opts = redrawOptions(it, frame);
         keptSize.set(i, kept.size);
       }
-      const { listedIds, another, wasConfig } = entry;
       drawn.set(i, drawnChartBox(frame, it.scene));
-      const failure = await redrawChart(
-        context,
-        { it, old, parts, listedParts, partIds, listedIds, another, wasConfig, frame, opts, i },
-        { rendered, placed, wrecked, watching, churn, zOrder, notRemoved, keptOld, unverified, pictureLeft },
-        onFailed,
-      );
+      const redraw: RedrawChart = { ...entry, it, frame, opts, i };
+      redraws.set(i, redraw);
+      const failure = await drawNewChart(context, redraw, ledger, onFailed);
       if (firstFailure === undefined) firstFailure = failure;
     }
     // Nothing landed AT ALL — no redraw finished and no chart updated in place.
@@ -1963,15 +2024,7 @@ export async function updateChartsInSlides(
     // fail, so the single-chart contract is untouched.
     if (!rendered.length && !landedInPlace.size && firstFailure !== undefined) throw firstFailure;
 
-    // 4-5. Group, then tag — one sync each, however many charts.
-    const tagged = await step("grouping and tagging the redrawn charts", () =>
-      groupAndTagAll(
-        context,
-        // An update redraws every shape, so the same multi-batch staleness that
-        // costs a fresh insert its group costs an edit its group too.
-        rendered.map((r) => ({ ...r, refreshShapes: r.refreshShapes || needsPreGroupRefresh(r.created, r.opts) })),
-      ),
-    );
+    const tagged = await groupThenRemoveOld(context, ledger, redraws);
 
     await zOrder.finish(context, placed, tagged);
 
@@ -2011,15 +2064,33 @@ export async function updateChartsInSlides(
    * means the config tag is on that shape — so a route added later is covered
    * without anyone remembering to come back.
    */
-  const recordNamed = (ts: EditTarget[]): EditTarget[] => {
-    for (const t of ts) if (!t.lost) rememberNamedShape(t.slideId, t.shapeId);
-    return ts;
-  };
   // The per-chart answer is attached to what the settle leaves, not to what the
   // run returned: a settle that lands changes the target it answers with.
   const answer = (ts: EditTarget[]) => withPerItemAnswer(recordNamed(ts), touchedAs, items.length, unproven, noConfig);
-  if (!untagged.length) return answer(updated);
-  return answer(await settledTargets(updated, untagged, { untargeted, unconfirmed }));
+  return answer(await finishedTargets(updated, untagged, { untargeted, unconfirmed }, lateWatch));
+}
+
+/** The orphan instrument's before-reading: each item's slide's shape count, only while tracing. */
+async function countsWhenTracing(watching: boolean, items: { target: EditTarget }[]): Promise<Map<string, number>> {
+  if (!watching) return new Map<string, number>();
+  return (await slideShapeCounts(items.map((i) => i.target.slideId))).counts;
+}
+
+function recordNamed(ts: EditTarget[]): EditTarget[] {
+  for (const t of ts) if (!t.lost) rememberNamedShape(t.slideId, t.shapeId);
+  return ts;
+}
+
+/** The very end of an update: the settle's targets, then the watch for a first draw the host shows late. */
+async function finishedTargets(
+  updated: EditTarget[],
+  untagged: ReturnType<typeof chartsToSettle>,
+  k: { untargeted: Set<number>; unconfirmed: Set<number> },
+  lateWatch: Map<number, { slideId: string; ids: string[] }>,
+): Promise<EditTarget[]> {
+  const final = untagged.length ? await settledTargets(updated, untagged, k) : updated;
+  await watchForLateCopies(final, lateWatch);
+  return final;
 }
 
 /** The tail of an update: settle the config tags the drawing context lost, and answer each chart's target as the settle left it. */

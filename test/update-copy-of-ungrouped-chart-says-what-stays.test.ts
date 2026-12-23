@@ -89,8 +89,11 @@ describe("an Update of a Ctrl+D copy of an ungrouped chart says its own shapes m
     const r = await update(true, true);
     expect(r.err, "precondition: the update failed").toBeTruthy();
     expect(live(r.slide) - r.ownShapes, "precondition: the copy's own shapes stay on the slide").toBeGreaterThan(5);
-    expect(r.err).toMatch(/The chart was removed and not redrawn/);
-    expect(r.err).toMatch(MAY_STAY);
+    // CHANGED (draw first, delete after): the copy is no longer deleted before its redraw, so a failed redraw leaves it, its own shapes
+    // included, exactly where it was and says so ("Nothing was changed"); what may remain is the failed draw's own shapes, said with a number.
+    // ("Nothing was changed" itself is added by the pane's action guard, which this direct call does not go through.)
+    expect(r.err).not.toMatch(/was removed and not redrawn/);
+    expect(r.err).toMatch(/may remain on the slide/);
   }, 60000);
 
   it("a redraw that landed says it too, because the copy's own shapes stay beside the new chart", async () => {

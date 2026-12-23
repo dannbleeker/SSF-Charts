@@ -21,7 +21,10 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
   return {
     ...real,
     updateChartsInSlides: async (items: unknown[]) => {
-      host.redraws.push(items);
+      // CHANGED: Same scale hands the renderer ONE CHART PER CALL (each in a context of its own), so the calls are gathered into the one list
+      // this test reads: what it asserts is which charts were handed over, not how many calls it took.
+      if (host.redraws.length) host.redraws[0].push(...items);
+      else host.redraws.push([...items]);
       throw new Error("stop here");
     },
     listChartsInDeck: async () => host.scan,
@@ -83,7 +86,12 @@ async function run(cfgs: ChartConfig[]) {
   host.builds = 0;
   host.extents = 0;
   $("same-scale").click();
-  for (let i = 0; i < 600 && !host.redraws.length; i++) await sleep(10);
+  for (
+    let i = 0;
+    i < 600 && (host.redraws[0]?.length ?? 0) < cfgs.length - (cfgs.some((c) => c.title === "HUGE") ? 1 : 0);
+    i++
+  )
+    await sleep(10);
   return { builds: host.builds, extents: host.extents, redrawn: host.redraws[0]?.length ?? 0 };
 }
 

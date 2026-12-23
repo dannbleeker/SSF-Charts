@@ -170,6 +170,11 @@ const host = vi.hoisted(() => ({
    * "Same scale applied to 6 charts".
    */
   updateChartsDrops: 0,
+  /**
+   * How many charts the pane has asked `updateChartsInSlides` about so far in this test. Same scale asks ONE CHART PER CALL (each in a
+   * request context of its own), so the faults above, keyed by a chart's place in the deck, are looked up by this running index.
+   */
+  updateChartsSeen: 0,
   /** Whether the user has pressed Stop — the flag the render loops read. */
   stopRequested: false,
   /** What slideSize() reports — 16:9 unless a test says otherwise. */
@@ -390,6 +395,10 @@ vi.mock("../src/render/powerpoint", () => {
       err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartWreckage")
         ? (err as Record<string, unknown>).__powerchartWreckage
         : undefined,
+    untouchedOf: (err: unknown) =>
+      err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartUntouched")
+        ? (err as Record<string, unknown>).__powerchartUntouched
+        : undefined,
     deleteShapesById: vi.fn(async (slideId: string, ids: string[]) => {
       host.calls.swept.push({ slideId, ids });
       return ids.length;
@@ -432,10 +441,13 @@ vi.mock("../src/render/powerpoint", () => {
         onFailed?: (item: unknown, err: unknown) => void,
       ) => {
         host.calls.updateCharts.push(items);
+        const offset = host.updateChartsSeen;
+        host.updateChartsSeen += items.length;
         // Report the stalls the test asked for, exactly as the renderer does:
         // the error carries the wreckage, because that is the only channel the
         // caller has for finding out what was left on the slide.
-        for (const [i, strayIds] of host.updateChartsStalls) {
+        for (const [at, strayIds] of host.updateChartsStalls) {
+          const i = at - offset;
           const item = items[i];
           if (!item) continue;
           const err = new Error("host stalled") as Error & Record<string, unknown>;
@@ -454,16 +466,20 @@ vi.mock("../src/render/powerpoint", () => {
         // this array (it comes back carrying its OLD target), which is why the two
         // signals do not double-count. `updateChartsDrops` is how a test arms the
         // silent case.
-        const resolved = items.slice(host.updateChartsDrops).map((it, i) => ({
-          ...(host.updateChartsKept.has(i)
-            ? { ...(it.target as object), size: host.updateChartsKept.get(i) }
-            : it.target),
-          ...(host.updateChartsLost.has(i) ? { lost: host.updateChartsLost.get(i) } : {}),
-        }));
+        const droppedHere = Math.max(0, Math.min(host.updateChartsDrops - offset, items.length));
+        const resolved = items.slice(droppedHere).map((it, k) => {
+          const i = offset + droppedHere + k;
+          return {
+            ...(host.updateChartsKept.has(i)
+              ? { ...(it.target as object), size: host.updateChartsKept.get(i) }
+              : it.target),
+            ...(host.updateChartsLost.has(i) ? { lost: host.updateChartsLost.get(i) } : {}),
+          };
+        });
         // And the per-chart answer the real one attaches (`UpdatedTargets.perItem`):
         // one entry for every chart ASKED, in the order asked, `null` for the ones
         // dropped above — which is how the pane tells its own chart apart.
-        const dropped = Array.from({ length: Math.min(host.updateChartsDrops, items.length) }, () => null);
+        const dropped = Array.from({ length: droppedHere }, () => null);
         return Object.assign(resolved, { perItem: [...dropped, ...resolved] });
       },
     ),
@@ -825,6 +841,7 @@ async function bootHostPane(opts?: {
   host.updateChartsKept.clear();
   host.updateChartsLost.clear();
   host.updateChartsDrops = 0;
+  host.updateChartsSeen = 0;
   host.stopRequested = false;
   host.slideSize = { width: 960, height: 540, source: "pageSetup" };
 
@@ -1246,7 +1263,7 @@ describe("image render mode", () => {
       $("same-scale").click();
       await settle();
       // Both really are pictures — the premise of the complaint.
-      const payloads = host.calls.updateCharts.at(-1) ?? [];
+      const payloads = host.calls.updateCharts.flat();
       expect(payloads.length, "no update was issued").toBeGreaterThan(0);
       expect(
         payloads.every((it) => !!(it.opts as { pictureBase64?: string } | undefined)?.pictureBase64),
@@ -1871,8 +1888,9 @@ describe("Same scale", () => {
     ];
     $("same-scale").click();
     await settle();
-    expect(host.calls.updateCharts).toHaveLength(1);
-    const batch = host.calls.updateCharts[0];
+    // CHANGED: Same scale hands the renderer one chart per call, so the batch is the calls' charts together.
+    expect(host.calls.updateCharts).toHaveLength(2);
+    const batch = host.calls.updateCharts.flat();
     expect(batch).toHaveLength(2);
     // Both charts are re-tagged with the SAME max — the union of the two extents.
     const maxima = batch.map((b) => (JSON.parse(b.opts!.tagData!) as ChartConfig).scale?.max);

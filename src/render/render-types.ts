@@ -151,6 +151,11 @@ export interface UpdateLeft {
    * beside the chart. Absent when none stayed. OUTPUT ONLY, like `size`.
    */
   pictureLeft?: number;
+  /**
+   * How many shapes of a SECOND COPY of the new chart stay on the slide: the first draw was answered, listed as missing, drawn again, and
+   * then showed up late beside the repair. Removed when it can be; this counts what could not be. OUTPUT ONLY, like `size`.
+   */
+  secondCopy?: number;
   /** `pictureLeft` when no listing proven whole could say: the refused picture's rectangle may still be on the slide. OUTPUT ONLY. */
   pictureLeftUnknown?: true;
 }
@@ -170,6 +175,7 @@ export const UPDATE_LEFT_KEYS: Record<keyof UpdateLeft, "answer" | "kept"> = {
   oldUnconfirmed: "answer",
   oldNotRemoved: "answer",
   pictureLeft: "answer",
+  secondCopy: "answer",
   pictureLeftUnknown: "answer",
 };
 const leftKeys = Object.keys(UPDATE_LEFT_KEYS) as (keyof UpdateLeft)[];

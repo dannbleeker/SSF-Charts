@@ -21,7 +21,14 @@ import {
   type UpdateWreckage,
 } from "../render/powerpoint";
 import { chartPicture, rasterizeScene } from "./chart-picture";
-import { explainRefusedLookup, remainsOf, sayChartRemoved, shapesLeftSentences, sweepWreckage } from "./failed-draw";
+import {
+  explainRefusedLookup,
+  remainsOf,
+  sayChartRemoved,
+  sayUntouchedRemains,
+  shapesLeftSentences,
+  sweepWreckage,
+} from "./failed-draw";
 import { adoptKeptSize, dropTarget, paneStillHolds } from "./edit-target";
 import { t } from "./i18n";
 import { state } from "./pane-state";
@@ -126,6 +133,7 @@ async function updateChartResilient(
   } catch (err) {
     console.warn("SSF Charts: in-place redraw stalled — trying the slide swap", err);
     stall = err;
+    sayUntouchedRemains(err);
     wreckage = wreckageOf(err);
   }
 

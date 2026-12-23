@@ -96,6 +96,7 @@ export {
   shapesDrawnOn,
   hostFrictionCounts,
   wreckageOf,
+  untouchedOf,
   takeUnnamedUntaggedInsert,
   takeUnnamedInsertLeft,
 } from "./run-state";

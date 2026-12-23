@@ -23,7 +23,10 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
   return {
     ...real,
     updateChartsInSlides: async (items: unknown[]) => {
-      host.redraws.push(items);
+      // CHANGED: Same scale hands the renderer ONE CHART PER CALL (each in a context of its own), so the calls are gathered into the one list
+      // this test reads: what it asserts is which charts were handed over, not how many calls it took.
+      if (host.redraws.length) host.redraws[0].push(...items);
+      else host.redraws.push([...items]);
       throw new Error("stop here");
     },
     listChartsInDeck: async () => host.scan,

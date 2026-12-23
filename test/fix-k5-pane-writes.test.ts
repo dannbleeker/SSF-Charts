@@ -26,7 +26,10 @@ const hold = vi.hoisted(() => ({
   updateAnswer: undefined as undefined | (() => unknown),
   /** When set, replaces the renderer's answer to `updateChartsInSlides` (given the real one). */
   batchAnswer: undefined as
-    undefined | ((items: { target: unknown }[], real: (items: unknown[]) => Promise<unknown[]>) => unknown),
+    | undefined
+    | ((items: { target: unknown }[], real: (items: unknown[]) => Promise<unknown[]>, offset: number) => unknown),
+  /** How many charts earlier calls of the running action were asked about. */
+  seen: 0,
   /** Every `updateChartInSlide` call, in the order the pane made it. */
   updates: [] as { target: EditTargetLike; tagData?: string }[],
   /** Every `updateChartsInSlides` batch. */
@@ -52,7 +55,10 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
       hold.batches.push(items.map((i) => ({ target: i.target, tagData: i.opts?.tagData })));
       const realBatch = (its: unknown[]) =>
         (real.updateChartsInSlides as (...a: unknown[]) => Promise<unknown[]>)(its, onFailed);
-      if (hold.batchAnswer) return hold.batchAnswer(items, realBatch);
+      // Same scale asks about ONE CHART PER CALL: `seen` is how many charts earlier calls of this action were asked about.
+      const offset = hold.seen;
+      hold.seen += items.length;
+      if (hold.batchAnswer) return hold.batchAnswer(items, realBatch, offset);
       return realBatch(items);
     },
     insertSceneIntoSlide: async (
@@ -207,6 +213,7 @@ beforeEach(() => {
   hold.updateGate = null;
   hold.updateAnswer = undefined;
   hold.batchAnswer = undefined;
+  hold.seen = 0;
   hold.updates.length = 0;
   hold.batches.length = 0;
   hold.inserts.length = 0;
@@ -461,8 +468,12 @@ describe("Same Scale that reaches only some charts leaves the pane on a live tar
     userSelects(deck, "s1", [deck.ids[0]]);
     await loadSelected("A");
     // Of the two on s1 the host answers for one (A2), and for B.
-    hold.batchAnswer = (items, real) =>
-      real([{ ...items[0], target: { ...(items[0].target as object), shapeId: "no-such-shape" } }, items[1], items[2]]);
+    hold.batchAnswer = (items, real, offset) =>
+      real(
+        items.map((it, i) =>
+          offset + i === 0 ? { ...it, target: { ...(it.target as object), shapeId: "no-such-shape" } } : it,
+        ),
+      );
     $("same-scale").click();
     await idle("Same Scale to finish");
     expect(noteText()).toMatch(/Same scale reached 2 of 3 charts/);
@@ -492,8 +503,9 @@ describe("Same scale (deck) leaves out a chart whose config cannot be built and 
     await bootPane();
     $("same-scale").click();
     await idle("Same Scale to finish");
-    expect(hold.batches, "Same Scale stopped before it rescaled anything").toHaveLength(1);
-    expect(hold.batches[0], "the agenda tag was handed to the renderer as a chart").toHaveLength(2);
+    // CHANGED: one chart per call, so the charts handed over are the calls' together.
+    expect(hold.batches, "Same Scale stopped before it rescaled anything").toHaveLength(2);
+    expect(hold.batches.flat(), "the agenda tag was handed to the renderer as a chart").toHaveLength(2);
     expect(noteText()).toMatch(/Same scale applied to 2 charts \(max 30\)/);
     expect(noteText(), "the skipped chart was not named").toMatch(/Skipped 1 it could not read — kind "agenda"\./);
     expect($("host-note").className, "work that did not happen was reported in green").toContain("status-err");
@@ -514,8 +526,8 @@ describe("Same scale (deck) leaves out a chart whose config cannot be built and 
     await bootPane();
     $("same-scale").click();
     await idle("Same Scale to finish");
-    expect(hold.batches).toHaveLength(1);
-    expect(hold.batches[0]).toHaveLength(2);
+    expect(hold.batches).toHaveLength(2);
+    expect(hold.batches.flat()).toHaveLength(2);
     expect(noteText()).toMatch(/Same scale applied to 2 charts/);
     expect(noteText()).toMatch(/Skipped 2 it could not read — an unreadable chart ×2\./);
   });

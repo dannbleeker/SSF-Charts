@@ -490,3 +490,39 @@ export function takeUnnamedInsertLeft(): Partial<UpdateLeft> {
   unnamedLeft = {};
   return was;
 }
+
+/**
+ * A redraw that FAILED BEFORE IT TOUCHED THE OLD CHART: the new chart is drawn first and the old one is taken away only once the new
+ * one is whole, so a stall, a lost batch, a refused group or a Stop leaves the old chart exactly as it was. The error carries that,
+ * and how many shapes of the failed draw may still be on the slide (`mayRemain`), for the note: "Nothing was changed".
+ */
+const UNTOUCHED_KEY = "__powerchartUntouched";
+
+/** What a failure that left the old chart alone says of what the failed draw left. */
+export interface UntouchedInfo {
+  slideId: string;
+  /** Shapes of the failed draw that may still be on the slide (not swept, or not confirmed swept). */
+  mayRemain: number;
+}
+
+/** Mark `err` as a failure that changed nothing; returns the error to throw (a fresh one when `err` cannot carry the mark). */
+export function markUntouched(err: unknown, info: UntouchedInfo): unknown {
+  if (err && typeof err === "object") {
+    try {
+      (err as Record<string, unknown>)[UNTOUCHED_KEY] = info;
+      return err;
+    } catch {
+      /* frozen error: carry it on a fresh one */
+    }
+  }
+  const carrier = new Error(errorText(err)) as Error & Record<string, unknown>;
+  carrier[UNTOUCHED_KEY] = info;
+  return carrier;
+}
+
+/** What a failure said of the old chart being untouched, if it did. */
+export function untouchedOf(err: unknown): UntouchedInfo | undefined {
+  if (!err || typeof err !== "object" || !Object.prototype.hasOwnProperty.call(err, UNTOUCHED_KEY)) return undefined;
+  const v = (err as Record<string, unknown>)[UNTOUCHED_KEY];
+  return v && typeof v === "object" ? (v as UntouchedInfo) : undefined;
+}

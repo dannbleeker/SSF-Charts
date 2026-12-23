@@ -46,8 +46,12 @@ describe("failedChartsSentences for charts that left shapes behind", () => {
   });
 });
 
-describe("Same Scale over an ungrouped chart with no parts list, whose redraw fails after its anchor was deleted", () => {
-  it("says shapes of the chart stay on the slide whenever it is no longer a chart the pane can find", async () => {
+describe("Same Scale over an ungrouped chart with no parts list, whose redraw or old-chart removal fails at any sync", () => {
+  // CHANGED (draw first, delete after): the chart is no longer deleted before its redraw, so "it is no longer a chart the pane can find"
+  // cannot happen: whatever sync fails, the chart is listed (the old one, or the new one, or both). What the old test pinned is kept in
+  // the form that still applies: whenever the slide holds MORE than the new chart and the other chart (the old chart's shapes stayed
+  // because its removal failed or could not be proven), the note says shapes may still be on the slide.
+  it("never loses the chart, and says so when the old chart's shapes stay beside the new one", async () => {
     const bad: string[] = [];
     let hit = 0;
     for (let k = 1; k <= 14; k++) {
@@ -64,10 +68,12 @@ describe("Same Scale over an ungrouped chart with no parts list, whose redraw fa
       R._resetSlideSizeCache();
       const sl = slides[0];
       let own = 0;
+      let own0 = 0;
       for (let i = 0; i < 2; i++) {
         const cfg: any = JSON.parse(JSON.stringify(sampleConfig(i ? "line" : "clustered")));
         cfg.title = "C" + i;
         if (i === 1) own = estimateOfficeShapes(buildStoredScene(cfg));
+        if (i === 0) own0 = estimateOfficeShapes(buildStoredScene(cfg));
         if (i === 0) faults.refuseGroups = 100000;
         await R.insertSceneIntoSlide(buildChart(cfg), {
           tagData: JSON.stringify(cfg),
@@ -88,12 +94,19 @@ describe("Same Scale over an ungrouped chart with no parts list, whose redraw fa
       const note = document.getElementById("host-note")?.textContent ?? "";
       const titles = (await R.listChartsInDeck()).charts.map((c) => JSON.parse(c.configJson).title);
       const live = sl.created.filter((s) => !s.deleted && s.type !== "group").length;
-      if (titles.includes("C0") || live <= own + 1) continue;
+      if (!titles.includes("C0")) bad.push(`k=${k}: the chart was lost (titles ${titles.join(",")})`);
+      if (live <= own0 + own + 1) continue;
       hit++;
-      if (!/shapes could not be (identified|counted)/.test(note) && !/could not be identified/.test(note))
-        bad.push(`k=${k}: ${live} shapes on the slide, C1 owns ${own}: "${note.slice(0, 140)}"`);
+      if (
+        !/may still be on the slide|may remain|still on the slide|could not be removed|could not be (identified|counted)/.test(
+          note,
+        )
+      )
+        bad.push(`k=${k}: ${live} shapes on the slide, the two charts own ${own0 + own}: "${note.slice(0, 140)}"`);
     }
-    expect(hit, "the sweep must reach a failure after the anchor's delete").toBeGreaterThan(0);
+    expect(hit, "the sweep must reach a failure that leaves the old chart's shapes beside the new one").toBeGreaterThan(
+      0,
+    );
     expect(bad).toEqual([]);
   }, 120000);
 });

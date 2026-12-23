@@ -753,7 +753,10 @@ describe("Explode that stops after the picture is gone", () => {
     );
   const live = (s: FakeSlide) => s.created.filter((x) => !x.deleted);
 
-  async function stoppedExplode(when: "after-first-batch" | "after-delete-before-draw") {
+  // CHANGED (draw first, delete after): Explode now draws the native shapes BESIDE the picture and deletes the picture last, so there is
+  // no "after the picture is gone, before the draw" moment and a Stop during the draw finds the picture still there. The Stop is pressed
+  // once the first shapes of the new chart are on the slide beside it.
+  async function stoppedExplode(when: "after-first-batch") {
     const deck = await deckWith([{ slide: "s1", cfg: big("A"), picture: true }], ["s1", "s2"]);
     const [s1] = deck.slides;
     const picture = s1.created.find((s) => s.id === deck.ids[0])!;
@@ -764,11 +767,12 @@ describe("Explode that stops after the picture is gone", () => {
     const ctx = deck.ctx as unknown as { sync: (...a: unknown[]) => Promise<unknown> };
     const origSync = ctx.sync.bind(ctx);
     let pressedWith: number | null = null;
+    const baseline = live(s1).length;
     ctx.sync = async (...args: unknown[]) => {
       const r = await origSync(...args);
-      if (pressedWith === null && picture.deleted) {
+      if (pressedWith === null && !picture.deleted) {
         const n = live(s1).length;
-        if (when === "after-first-batch" ? n > 0 : n === 0) {
+        if (when === "after-first-batch" && n > baseline) {
           pressedWith = n;
           ($("status-stop") as HTMLButtonElement).click();
         }
@@ -779,19 +783,19 @@ describe("Explode that stops after the picture is gone", () => {
     await idle("the stopped Explode to settle");
     ctx.sync = origSync;
     expect(pressedWith, "set-up: Stop was never pressed mid-explode").not.toBeNull();
-    return { s1, picture };
+    return { s1, picture, baseline };
   }
 
-  for (const when of ["after-first-batch", "after-delete-before-draw"] as const) {
-    it(`clears what it drew and lets go of the picture's dead target (${when})`, async () => {
-      const { s1, picture } = await stoppedExplode(when);
-      expect(picture.deleted, "set-up: the picture should have been replaced").toBe(true);
-      expect(live(s1).length, "the stopped Explode left its half-drawn shapes on the slide").toBe(0);
-      expect(noteText()).toMatch(/removed/i);
-      expect(noteText(), "did not say how to get it back").toMatch(/Ctrl\+Z/);
-      expect($("insert").textContent, "the pane still points an Update at the deleted picture").toBe(
-        "Insert into slide",
-      );
+  for (const when of ["after-first-batch"] as const) {
+    it(`clears what it drew and keeps the picture and its target (${when})`, async () => {
+      const { s1, picture, baseline } = await stoppedExplode(when);
+      expect(picture.deleted, "the stopped Explode took the picture").toBe(false);
+      expect(live(s1).length, "the stopped Explode left its half-drawn shapes on the slide").toBe(baseline);
+      // CHANGED from "removed ... Ctrl+Z" and "Insert into slide": nothing was removed, so nothing is said to be, and the pane
+      // keeps the picture as its chart.
+      expect(noteText()).toMatch(/nothing was changed/i);
+      expect(noteText()).not.toMatch(/removed/i);
+      expect($("insert").textContent, "the pane let go of the picture it still holds").toBe("Update chart");
     });
   }
 });

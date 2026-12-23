@@ -1,6 +1,6 @@
 import { appendTo } from "../core/agg";
 import { HOST_STALLED_HELP, isTimeout } from "../render/host-deadline";
-import { deleteShapesById, isStopped, type UpdateWreckage } from "../render/powerpoint";
+import { deleteShapesById, isStopped, untouchedOf, type UpdateWreckage } from "../render/powerpoint";
 import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render-types";
 import { t } from "./i18n";
 
@@ -56,6 +56,55 @@ export function sayRemains(err: unknown, sentence: string): void {
   if (err && typeof err === "object") appendTo(remainsOnError, err, sentence);
   addToError(err, sentence);
 }
+
+/**
+ * What a failure that left the old chart ALONE says: nothing was changed, and how many shapes of the failed draw may still be on the
+ * slide. The new chart is drawn beside the old one and the old one goes only once the new one is whole, so a stall, a lost batch, a
+ * refused group or a Stop costs the user nothing but the wait.
+ */
+export function untouchedSentences(err: unknown, stopped = false): string[] {
+  const u = untouchedOf(err);
+  if (!u) return [];
+  const said = [
+    stopped
+      ? t("Stopped — nothing was changed: the chart on the slide is as it was.")
+      : t("Nothing was changed: the chart on the slide is as it was."),
+  ];
+  if (u.mayRemain)
+    said.push(
+      u.mayRemain === 1
+        ? t("Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).")
+        : t(
+            "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).",
+            { n: u.mayRemain },
+          ),
+    );
+  return said;
+}
+
+/**
+ * Record what a failed draw may have left on the slide as the sweep's "remains" sentences (once), so they ride out beside a later rung's
+ * success, which discards the failure's own message. Called as soon as the failure is caught.
+ */
+export function sayUntouchedRemains(err: unknown): void {
+  const u = untouchedOf(err);
+  if (!u || !u.mayRemain || saidRemains.has(err as object)) return;
+  saidRemains.add(err as object);
+  const [, remains] = untouchedSentences(err);
+  if (remains) sayRemains(err, remains);
+}
+const saidRemains = new WeakSet<object>();
+
+/** Add `Nothing was changed` (and what may remain) to the message of a failure that ends the action, once. */
+export function sayUntouched(err: unknown): void {
+  const u = untouchedOf(err);
+  if (!u || saidUntouched.has(err as object)) return;
+  saidUntouched.add(err as object);
+  sayUntouchedRemains(err);
+  const [changed] = untouchedSentences(err);
+  if (changed) addToError(err, changed);
+}
+const saidUntouched = new WeakSet<object>();
 
 /** What the sweep said still stays on the slide after the run that threw `err`, for a note that is not its message. */
 export function remainsOf(err: unknown): string[] {
@@ -256,6 +305,15 @@ function shapesLeft(next: Partial<UpdateLeft>, ofSeveralCharts: boolean, loose: 
       t(
         "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
       ),
+    );
+  // A first draw PowerPoint showed late stays beside the chart that was drawn again: two copies, said and never "Done.".
+  if (next.secondCopy)
+    said.push(
+      next.secondCopy === 1
+        ? t("PowerPoint kept a second copy of the chart on the slide (1 shape) — delete the extra one by hand.")
+        : t("PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.", {
+            n: next.secondCopy,
+          }),
     );
   // The picture PowerPoint refused left its rectangle behind (or no listing could say it did not).
   if (next.pictureLeft)

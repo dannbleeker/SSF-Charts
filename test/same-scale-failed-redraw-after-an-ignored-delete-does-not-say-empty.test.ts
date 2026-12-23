@@ -70,19 +70,20 @@ describe("Same Scale when a redraw fails after the host ignored the delete", () 
     failDrawing(sl.created, 1, 1);
     const text = await runSameScale();
     expect(text).toMatch(/PowerPoint would not redraw 1 chart\(s\)/);
-    expect(text, "the old chart is still there").toMatch(
-      /1 chart\(s\) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide/,
-    );
+    // CHANGED (draw first, delete after): the new chart is drawn BEFORE the old shapes are deleted, so a refused draw never reaches the
+    // delete; the chart is unchanged whether or not the host takes deletes, and the note names it.
+    expect(text, "the old chart is still there").toMatch(/1 chart\(s\) were not rescaled and are unchanged: C0\./);
     expect(text).not.toMatch(/are now empty/);
   }, 60000);
 
-  it("still says empty when the host took the delete", async () => {
+  it("says the same when the host takes deletes: nothing was deleted, so nothing is empty", async () => {
     const sl = await threeCharts();
     failDrawing(sl.created, 1, 1);
     const text = await runSameScale();
     expect(text).toMatch(/PowerPoint would not redraw 1 chart\(s\)/);
-    expect(text).toMatch(/1 chart\(s\) are now empty; undo \(Ctrl\+Z\) restores them/);
-    expect(text).not.toMatch(/unchanged/);
+    // CHANGED: this used to say "are now empty; undo restores them" because the old shapes had been deleted before the draw failed.
+    expect(text).toMatch(/1 chart\(s\) were not rescaled and are unchanged: C0\./);
+    expect(text).not.toMatch(/are now empty/);
   }, 60000);
 });
 

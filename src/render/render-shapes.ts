@@ -273,6 +273,35 @@ async function renderPictureShape(
 export const SLOW_BATCH_MS = 12_000;
 const MIN_BATCH = 2;
 
+/** The size of the next batch: half after a slow one (never under `MIN_BATCH`), unchanged otherwise. */
+function batchSizeAfter(size: number, ms: number): number {
+  if (ms <= SLOW_BATCH_MS || size <= MIN_BATCH) return size;
+  const next = Math.max(MIN_BATCH, Math.floor(size / 2));
+  trace("draw", "a batch was slow — sending fewer shapes a sync", { ms, from: size, to: next });
+  return next;
+}
+
+/** One queued add per node, a big polygon split into one step per `perStep` edges (each edge is an independent shape). */
+function drawSteps(
+  scene: Scene,
+  left: number,
+  top: number,
+  opts: InsertOptions,
+  perStep: number,
+): ((shapes: PowerPoint.ShapeCollection) => PowerPoint.Shape[])[] {
+  const steps: ((shapes: PowerPoint.ShapeCollection) => PowerPoint.Shape[])[] = [];
+  for (const n of scene.nodes) {
+    if (n.kind === "polygon" && n.points.length > perStep) {
+      for (let from = 0; from < n.points.length; from += perStep) {
+        steps.push((sh) => addPolygonEdges(sh, n, left, top, from, perStep));
+      }
+    } else {
+      steps.push((sh) => addNode(sh, n, left, top, opts));
+    }
+  }
+  return steps;
+}
+
 /**
  * Render a scene onto a slide, committing in small batches.
  *
@@ -348,16 +377,7 @@ export async function renderShapesChunked(
   // the all-rect `stacked` config, where nodes and shapes happen to be 1:1, so
   // none of them saw it.) Big polygons are split across batches too; each edge is
   // an independent shape, so there is nothing to keep together.
-  const steps: ((shapes: PowerPoint.ShapeCollection) => PowerPoint.Shape[])[] = [];
-  for (const n of scene.nodes) {
-    if (n.kind === "polygon" && n.points.length > firstBatchSize) {
-      for (let from = 0; from < n.points.length; from += firstBatchSize) {
-        steps.push((sh) => addPolygonEdges(sh, n, left, top, from, firstBatchSize));
-      }
-    } else {
-      steps.push((sh) => addNode(sh, n, left, top, opts));
-    }
-  }
+  const steps = drawSteps(scene, left, top, opts, firstBatchSize);
 
   const total = estimateOfficeShapes(scene);
   let sent = 0;
@@ -580,11 +600,7 @@ export async function renderShapesChunked(
     prevBatchMs = Date.now() - batchStarted;
     // A slow or crowded slide: send fewer next time, so the next batch does not run into the host's own limit. Real PowerPoint for
     // the web, 2026-12-23: 27 s for ten shapes, then 45 s for the next. Never raised back within this draw.
-    if (prevBatchMs > SLOW_BATCH_MS && batchSize > MIN_BATCH) {
-      const next = Math.max(MIN_BATCH, Math.floor(batchSize / 2));
-      trace("draw", "a batch was slow — sending fewer shapes a sync", { ms: prevBatchMs, from: batchSize, to: next });
-      batchSize = next;
-    }
+    batchSize = batchSizeAfter(batchSize, prevBatchMs);
     shapesDrawnOnSlide.set(slideKey, (shapesDrawnOnSlide.get(slideKey) ?? 0) + (created.length - before));
     bankedHere += created.length - before;
     bankedUnder = slideKey;

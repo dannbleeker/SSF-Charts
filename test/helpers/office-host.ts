@@ -171,6 +171,18 @@ export const faults = {
   duplicateCustomXmlPart: false,
   swallowAdds: 0,
   /**
+   * Draw batches (1-based, counted from the host's install: a sync that carries queued shapes is a batch) the host ANSWERS and never
+   * lands: the sync resolves, ids load, and the shapes are not on the slide. PowerPoint for the web, 2026-12-23 (trace ss2): the first
+   * batch of a chart drawn right after a delete in the same context, "drew 40, matched 30".
+   */
+  loseDrawBatches: [] as number[],
+  /**
+   * Draw batches (1-based, as `loseDrawBatches`) the host answers, with ids, and shows on the slide only `syncs` syncs LATER: until then a
+   * fresh listing AND count agree on the old state (PowerPoint for the web, 2026-12-23, trace d1: a picture answered, then listed and
+   * counted as missing 0.1 s later, then there). The shapes then appear (at the top of the stack) unless something deleted them first.
+   */
+  lateDrawBatches: [] as { batch: number; syncs: number }[],
+  /**
    * Report the deck SHORT by this many slides, for the next
    * `slideCountShortReads` resolutions of `getCount`.
    *
@@ -3136,6 +3148,10 @@ export const blankReadbackAt = new Set<number>();
  * `lastLateSync = "…SUCCEEDED after Ns"` — the signal PR 1 gates on. */
 export const stallSyncOn = new Set<number>();
 const stallSyncDelayMs = 40;
+/** Draw batches the host has been handed since install: see `faults.loseDrawBatches`. */
+let drawBatchesSeen = 0;
+/** Shapes of a `lateDrawBatches` batch, hidden until the sync number `at`. */
+let latentDraws: { s: FakeSlide; shapes: FakeShape[]; at: number }[] = [];
 
 /** When true, addGroup silently drops the group if any member proxy is more
  * than one sync stale — the exact web-host behavior that made multi-batch
@@ -4194,7 +4210,29 @@ export function installHost(
       pendingCounts.length = 0;
       land();
       advanceCommitted();
+      // Shapes whose lateness is over show up now (the sync this one is), unless they were deleted while hidden.
+      latentDraws = latentDraws.filter((l) => {
+        if (trips.syncs < l.at) return true;
+        for (const sh of l.shapes) if (!sh.deleted && !l.s.created.includes(sh)) l.s.created.push(sh);
+        return false;
+      });
+      const lostNow: { s: FakeSlide; shapes: FakeShape[] }[] = [];
+      if (slides.some((sl) => sl.pending.length > 0)) {
+        drawBatchesSeen++;
+        const late = faults.lateDrawBatches.find((b) => b.batch === drawBatchesSeen);
+        if (faults.loseDrawBatches.includes(drawBatchesSeen) || late)
+          for (const sl of slides) {
+            const shapes = [...(sl.pending as FakeShape[])];
+            lostNow.push({ s: sl, shapes });
+            if (late) latentDraws.push({ s: sl, shapes, at: trips.syncs + late.syncs });
+          }
+      }
       commit();
+      for (const { s: sl, shapes } of lostNow)
+        for (const sh of shapes) {
+          const k = sl.created.indexOf(sh);
+          if (k >= 0) sl.created.splice(k, 1);
+        }
       return passThroughValue;
     },
   };
@@ -4225,6 +4263,10 @@ export function installHost(
   // hand — a convention, one `return` away from being forgotten.
   faults.failSyncOn = 0;
   faults.swallowAdds = 0;
+  faults.loseDrawBatches = [];
+  faults.lateDrawBatches = [];
+  latentDraws = [];
+  drawBatchesSeen = 0;
   failSyncsOn.clear();
   stallSyncOn.clear();
   faults.strictGroup = false;
@@ -4509,3 +4551,9 @@ export const selectionHandlerCount = (): number => selectionHandlers.length;
 
 /** A test's view of a shape it seeded through a collection: the shape, not the proxy production would hold. */
 export const hostShape = rawShape;
+
+/** Start counting draw batches from here, so `faults.loseDrawBatches` / `lateDrawBatches` numbers are relative to the action under test. */
+export function resetDrawBatchCount(): void {
+  drawBatchesSeen = 0;
+  latentDraws = [];
+}

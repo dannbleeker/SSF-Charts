@@ -23,15 +23,22 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
       ...rest: unknown[]
     ) => {
       if (!mode.mock) return (real.updateChartsInSlides as (...a: unknown[]) => unknown)(items, onFailed, ...rest);
-      // chart 1 stalls after its delete; chart 2 is Stopped mid-redraw after its delete; chart 3 is redrawn, so it answers.
-      const first = wreck(
-        new Error("GeneralException: the host refused"),
-        true,
-        target("a1"),
-        { left: 10, top: 10 },
-        [],
-      );
-      onFailed(items[0], first);
+      // CHANGED: Same scale asks about ONE CHART PER CALL (and takes a Stop between charts), so the three outcomes are three calls, in the
+      // order the Stop allows: chart 1 is redrawn (so the run does not throw), chart 2 stalls after its delete, chart 3 is Stopped
+      // mid-redraw after its delete. A call whose only chart failed throws, as the renderer does.
+      const id = items[0].target.shapeId;
+      if (id === "a1") return Object.defineProperty([target("a1")], "perItem", { value: [target("a1")] });
+      if (id === "a2") {
+        const first = wreck(
+          new Error("GeneralException: the host refused"),
+          true,
+          target("a2"),
+          { left: 10, top: 10 },
+          [],
+        );
+        onFailed(items[0], first);
+        throw first;
+      }
       requestStop();
       let stopErr: unknown;
       try {
@@ -39,8 +46,9 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
       } catch (e) {
         stopErr = e;
       }
-      onFailed(items[1], wreck(stopErr, true, target("a2"), { left: 10, top: 10 }, []));
-      return Object.defineProperty([target("a3")], "perItem", { value: [null, null, target("a3")] });
+      const stopped = wreck(stopErr, true, target("a3"), { left: 10, top: 10 }, []);
+      onFailed(items[0], stopped);
+      throw stopped;
     },
   };
 });
@@ -70,7 +78,7 @@ const mk = (title: string, shapeId: string, values: number[]) => ({
   target: { slideId: "s1", shapeId, left: 0, top: 0 },
 });
 
-describe("Same Scale: chart 1 stalls, chart 2 is stopped mid-redraw, chart 3 is redrawn", () => {
+describe("Same Scale: chart 1 is redrawn, chart 2 stalls, chart 3 is stopped mid-redraw", () => {
   it("still says both emptied charts are gone", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

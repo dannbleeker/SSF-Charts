@@ -11,6 +11,7 @@ import {
   updateChartInSlide,
   wantsAutoPicture,
   withSlideDeselected,
+  untouchedOf,
   wreckageOf,
   type EditTarget,
 } from "../render/powerpoint";
@@ -226,6 +227,9 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
       dropTarget(found.target);
       throw err;
     }
+    // A redraw that failed BEFORE the picture was touched (the shapes are drawn beside it first): the picture is still there and the
+    // pane keeps it as its chart. The action guard says "Nothing was changed" and what may remain of the failed draw.
+    if (untouchedOf(err)) throw err;
     // A throw that carries no wreckage: the redraw may have landed and a read after it failed (2026-12-23, PowerPoint for the web:
     // all 40 shapes on the slide, and the note said "Failed: InvalidParam passed to GetItem(id)"). Say what the slide holds.
     if (await saySlideAfterAThrow(found.target.slideId, shapes, err)) {

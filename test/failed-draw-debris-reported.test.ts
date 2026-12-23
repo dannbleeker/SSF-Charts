@@ -4,6 +4,7 @@ import {
   CHART_TAG,
   insertSceneIntoSlide,
   listChartsInDeck,
+  untouchedOf,
   updateChartInSlide,
   wreckageOf,
 } from "../src/render/powerpoint";
@@ -88,11 +89,15 @@ describe("a failed draw whose shapes the host will not name", () => {
     );
   });
 
-  it("Update's wreckage names the shapes of the failed redraw, so the pane sweeps them", async () => {
+  // CHANGED (draw first, delete after): an Update draws the new chart BESIDE the old one and removes the old one last, so a draw whose
+  // shapes the host will not name no longer destroys anything. The failed draw's shapes are found by the slide's own listing and swept
+  // by the renderer itself, the old chart is still there whole, and the error says it is untouched instead of carrying wreckage.
+  it("Update's failed redraw sweeps the shapes the host will not name and leaves the old chart whole", async () => {
     const slide = makeSlide("s1");
     installHost([slide], [], slide);
     await insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), left: 20, top: 20 });
     const found = (await listChartsInDeck()).charts[0];
+    const before = live(slide).map((s) => s.id);
     const c2: ChartConfig = { ...cfg, title: "t1", width: 600 };
     faults.refuseShapeIdLoads = 1;
     const err = await updateChartInSlide(buildChart(c2), found.target, { tagData: JSON.stringify(c2) }).then(
@@ -100,34 +105,25 @@ describe("a failed draw whose shapes the host will not name", () => {
       (e: unknown) => e,
     );
     faults.refuseShapeIdLoads = 0;
-    const w = wreckageOf(err);
-    expect(w, "the old chart was deleted, so the error carries wreckage").toBeTruthy();
-    const onSlide = live(slide);
+    expect(err, "the redraw was meant to fail").toBeTruthy();
+    expect(wreckageOf(err), "nothing was deleted, so there is no wreckage").toBeUndefined();
+    expect(untouchedOf(err), "the error does not say the chart is untouched").toBeTruthy();
     expect(
-      onSlide.some((s) => s.tagStore.has(CHART_TAG)),
-      "the old chart is gone",
-    ).toBe(false);
-    expect(w!.strayIds.sort(), "strayIds names exactly what the failed redraw left").toEqual(
-      onSlide.map((s) => s.id).sort(),
-    );
-    expect(w!.strayIds.length).toBeGreaterThan(0);
+      live(slide).map((s) => s.id),
+      "the slide holds exactly the old chart: none of the failed redraw is left, none of the old chart is gone",
+    ).toEqual(before);
+    expect(live(slide).some((s) => s.tagStore.has(CHART_TAG))).toBe(true);
   });
 
   it("the pane's sweep removes what the wreckage names and says what it could not name", async () => {
     const slide = makeSlide("s1");
     installHost([slide], [], slide);
     await insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), left: 20, top: 20 });
-    const found = (await listChartsInDeck()).charts[0];
-    faults.refuseShapeIdLoads = 1;
-    const err = await updateChartInSlide(buildChart({ ...cfg, title: "t1", width: 600 }), found.target, {
-      tagData: JSON.stringify({ ...cfg, title: "t1", width: 600 }),
-    }).then(
-      () => undefined,
-      (e: unknown) => e,
-    );
-    faults.refuseShapeIdLoads = 0;
-    await sweepWreckage(err, wreckageOf(err)!);
-    expect(live(slide).length, "the pane's sweep left the failed redraw on the slide").toBe(0);
+    const strayIds = live(slide).map((s) => s.id);
+    expect(strayIds.length, "set-up: nothing on the slide").toBeGreaterThan(0);
+    const err = new Error("stalled");
+    await sweepWreckage(err, { slideId: "s1", at: { left: 0, top: 0 }, strayIds });
+    expect(live(slide).length, "the pane's sweep left the wreckage on the slide").toBe(0);
     const stub = new Error("host refused");
     await sweepWreckage(stub, { slideId: "s1", at: { left: 0, top: 0 }, strayIds: [], unidentified: 7 });
     expect(stub.message).toMatch(/Up to 7 shapes from the failed draw remain on the slide/);

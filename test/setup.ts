@@ -1,4 +1,5 @@
 import { beforeEach } from "vitest";
+import { settleTiming } from "../src/render/draw-first";
 import {
   _setReReadRetryDelayForTest,
   _setCountSettleDelayForTest,
@@ -28,6 +29,10 @@ import {
  * host that was measured lagging 1.3s.
  */
 beforeEach(() => {
+  // The patient reads of a draw the host may show late (about 10 s on a real host) are counted in reads and in the fake's syncs,
+  // not in seconds: same number of reads, no waiting.
+  settleTiming.pauses = [0, 1, 1, 1, 1, 1];
+  settleTiming.late = [1, 1, 1];
   _setReReadRetryDelayForTest(1);
   // The orphan reading owns a separate, longer settle (COUNT_SETTLE_MS, 4s,
   // sized from the archive). Same argument: the fake answers correctly the

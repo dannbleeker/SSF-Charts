@@ -171,6 +171,16 @@ export const EN = {
 
   // Runtime status — {placeholder} templates (filled by t(key, params)).
   "Failed: {error}": "Failed: {error}",
+  "{n} chart(s) were not rescaled and are unchanged: {which}.":
+    "{n} chart(s) were not rescaled and are unchanged: {which}.",
+  "PowerPoint kept a second copy of the chart on the slide (1 shape) — delete the extra one by hand.":
+    "PowerPoint kept a second copy of the chart on the slide (1 shape) — delete the extra one by hand.",
+  "PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.":
+    "PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.",
+  "Nothing was changed: the chart on the slide is as it was.":
+    "Nothing was changed: the chart on the slide is as it was.",
+  "Stopped — nothing was changed: the chart on the slide is as it was.":
+    "Stopped — nothing was changed: the chart on the slide is as it was.",
   // A style import that kept some fields and dropped others (style-ui.ts).
   "Style imported without {keys}, which could not be used — applied to every chart from this pane.":
     "Style imported without {keys}, which could not be used — applied to every chart from this pane.",
