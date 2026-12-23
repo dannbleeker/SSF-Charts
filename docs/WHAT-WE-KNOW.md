@@ -239,6 +239,18 @@ listings) names nothing: nothing is drawn, nothing is deleted, and the error say
 apart. The thunks are positions, so each is also shown to resolve to one of the new ids before a draw. A deck listing
 that fails is asked once more. An add whose sync was refused may have landed anyway: exactly as many new slides as were asked for, each read back as blank, are taken for the add's and taken back with the rest; any other number is named in the error and left (residual: a co-author's blank slide appended while a one-slide add was refused). Cost (fake host): 1, 4 and 16 chapters (the most the pane takes) = 11, 14 and 26 syncs (the draw of each slide is nearly all of it); one add per chapter had made 10 and 31 for the first two. The function itself is not capped, so 25 and 40 chapters cost 60 and 130 (against 203 and 363), but no pane reaches them.
 
+## A layout must belong to the last slide's master, whatever master is sent with it (2026-12-23)
+
+Real PowerPoint for the web, a deck of two masters: master 0 "Office Theme" (11 layouts, one Blank) used by slide 1, master 1 "Office Theme" (1 layout, "DEFAULT",
+type Custom, no Blank) used by the last slide. `slides.add` with master 0 plus its own Blank layout, with that layout alone, and with that layout plus the last slide's
+master were all refused ("InvalidParam passed to Add(options): layoutId must belong to the slide master used for the new slide"); master 0 alone was taken (it gave "Title
+Slide"); master 1 plus its layout, that layout alone, master 1 alone, the last slide's own layout plus its master, and `add()` with nothing were all taken, on master 1. So a
+layout of any master but the last slide's is refused even with its own master named, which corrects the earlier reading in `blankLayoutTarget` ("the pair resolves where the layout alone did not"):
+the add-in now takes a Blank layout only from the last slide's master (the first master's when the deck has no slides), adds with nothing when that master has none, and adds with
+nothing once more when the host refuses the options for any reason (counting what the refused batch already added, so nothing is added twice). The slide an add with nothing makes inherits the
+last slide's layout, so its empty placeholders are cleared (not the date, footer and slide-number ones, which the web cannot be asked about). The agenda that failed on that deck ran with
+`masters 2, fromMaster 0, matchedTheDeck false`. **Not measured:** what the inherited layout of such a deck holds (placeholders or not), and whether a refused batch of several adds keeps the first ones; both are handled either way.
+
 ## The parts tag is forgeable, and what holds anyway
 
 Update deletes the shapes listed in a chart's `POWERCHART_PARTS` tag, and a deck
