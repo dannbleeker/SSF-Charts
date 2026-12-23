@@ -57,8 +57,9 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 
    Numbers are read the way Excel shows them: `(1,234)` is minus 1,234, so is
    `1,234-` (the trailing minus ERP exports write), a currency sign (`$`, `€`,
-   `£`, `kr.`, or one with letters in front such as `R$` and `US$`) on either
-   side of the number is ignored, `−20` with a true minus sign is minus 20, and a
+   `£`, `kr.`, one with letters in front such as `R$` and `US$`, or an ISO code in capitals such
+   as `DKK 1.234,50` and `1,234 USD`) on either
+   side of the number is ignored, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, and a
    space, no-break space or apostrophe can group thousands (`1 234`,
    `1'234.50`). Indian grouping (`12,34,567.89`) and native digits of any
    script (Arabic-Indic `٢٥` and `٣٫٥`, Bengali `১২`, Devanagari `१२`, Burmese `၁၂`, and
@@ -67,7 +68,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    tells you how many cells it rewrote. Only data cells are converted: a category in
    row 1 or a series name in column A is a label and stays as pasted (`0,5` as a bin
    name stays `0,5`), and labels do not count towards deciding whether the block
-   is European. The same reading applies to a decimal comma you TYPE into a data cell: when you
+   is European. A decimal comma with no digit before it (`,5`) is 0.5, in a paste, a typed cell and an Excel selection alike. The same reading applies to a decimal comma you TYPE into a data cell: when you
    leave a cell holding `12,5`, `0,75` or `1.234,5` it becomes `12.5`, `0.75` or `1234.5` and the pane says
    "Read as European numbers ... Rewrote 1 cell; edit it if it is wrong" (a count of two or more says "cells"), as it does after a paste; Ctrl+Z puts back what
    you had before typing. `1,234` is still read as 1234, and a formula (`=SUM(1,5)`) or a label (row 1, column A) is never

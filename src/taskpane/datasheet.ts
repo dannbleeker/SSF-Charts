@@ -5,6 +5,7 @@ import { maxOf, minOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
 import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
 import { readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
+import { ISO_CURRENCY_PATTERN } from "./currency-codes";
 import { pluralKey } from "./i18n";
 import { tableTextFromHtml } from "./clipboard-html";
 import {
@@ -169,13 +170,15 @@ const LAKH_GROUPED = /^[+-]?[1-9]\d?(,\d{2})+,\d{3}(\.\d+)?$/;
 const EU_GROUPED = /^[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/;
 
 /** "987,5" — a plain comma decimal, no grouping. */
-const EU_DECIMAL = /^[+-]?\d+,\d+$/;
+const EU_DECIMAL = /^[+-]?\d*,\d+$/;
 
 /**
  * ONE CURRENCY SIGN, as Excel prints it: any Unicode currency symbol, or the
  * Nordic "kr" / "kr." that Danish, Swedish and Norwegian Excel put on a currency
- * format. A three-letter ISO code ("USD 1,234") is deliberately not here — it
- * is a word, and a rule that reads "ABC 5" as 5 reads text as data.
+ * format, or an ISO 4217 code in capitals ("DKK 1.234,50", "1,234 USD"), which is what an ERP
+ * export prints. The ISO list is CLOSED (`currency-codes.ts`): a rule that reads any three
+ * letters as a currency reads "ABC 5" as 5 and text as data, so "abc 5", "Total 5" and
+ * "TOP 10" stay words and only a real code is a sign. (It was left out altogether until nit 12.)
  *
  * A SYMBOL MAY CARRY UP TO THREE LETTERS IN FRONT OF IT, which is how Excel
  * prints every dollar that is not THE dollar: "R$ 1.234,50" (pt-BR), "US$ 5",
@@ -186,8 +189,13 @@ const EU_DECIMAL = /^[+-]?\d+,\d+$/;
  * ("1.234") be read 1000x too small with no note, where "€ 1.234,50" beside the
  * same integers converted the whole block.
  */
-const CURRENCY = String.raw`(?:[a-z]{0,3}\p{Sc}|kr\.?)`;
-const CURRENCY_ALL = new RegExp(CURRENCY, "giu");
+// No `i` flag on these patterns: the ISO codes are capitals only, so the letters of "R$" and "kr" are spelled both ways here.
+const CURRENCY = String.raw`(?:[a-zA-Z]{0,3}\p{Sc}|[kK][rR]\.?|${ISO_CURRENCY_PATTERN})`;
+const CURRENCY_ALL = new RegExp(CURRENCY, "gu");
+/** The minus signs a cell may open with: the true minus, the figure dash, the en dash, and the small and full-width hyphen-minus. */
+const MINUS_SIGNS = String.raw`\u{2212}\u{2012}\u{2013}\u{fe63}\u{ff0d}`;
+const LEADING_MINUS = new RegExp(`[${MINUS_SIGNS}-]`, "gu");
+const LEADING_SIGN = new RegExp(`[${MINUS_SIGNS}+-]`, "gu");
 /**
  * What a thousands group may be separated by: a plain, no-break, narrow no-break
  * (fr-FR) or thin space, or the APOSTROPHE de-CH, fr-CH and it-CH print
@@ -250,10 +258,10 @@ const GROUP_GAP_ALL = new RegExp(GROUP_GAP, "gu");
  * any other text. BACKLOG.md had called this sibling unreachable; a cell is free text.
  */
 const DRESSED_NUMBER = new RegExp(
-  String.raw`^([\s(+\u{2212}-]*(?:${CURRENCY}[\s(+\u{2212}-]*)?)` +
-    String.raw`([1-9]\d{0,2}(?:${GROUP_GAP}\d{3})+(?:[.,]\d+)?|\d[\d.,]*|\.\d+)` +
+  String.raw`^([\s(+${MINUS_SIGNS}-]*(?:${CURRENCY}[\s(+${MINUS_SIGNS}-]*)?)` +
+    String.raw`([1-9]\d{0,2}(?:${GROUP_GAP}\d{3})+(?:[.,]\d+)?|\d[\d.,]*|[.,]\d+)` +
     String.raw`([\u{2212}-]?[\s)%]*(?:${CURRENCY}[\s)%]*)?)$`,
-  "iu",
+  "u",
 );
 
 interface ReadNumber {
@@ -326,13 +334,13 @@ function readNumberText(text: string): ReadNumber | null {
   const [, pre, spaced, post] = m;
   const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
   const trailing = count(post, /[-\u{2212}]/gu);
-  const signs = count(pre, /[-+\u{2212}]/gu) + trailing;
+  const signs = count(pre, LEADING_SIGN) + trailing;
   const open = count(pre, /\(/g);
   const percents = count(post, /%/g);
   const currencies = count(pre + post, CURRENCY_ALL);
   if (signs > 1 || open > 1 || open !== count(post, /\)/g) || (open && signs)) return null;
   if (currencies > 1 || percents > 1 || (percents && currencies)) return null;
-  const negative = open > 0 || count(pre, /[-\u{2212}]/gu) + trailing > 0;
+  const negative = open > 0 || count(pre, LEADING_MINUS) + trailing > 0;
   return { sign: negative ? -1 : 1, core: spaced.replace(GROUP_GAP_ALL, ""), pre, post };
 }
 
@@ -874,7 +882,11 @@ export function fromEuropeanNumber(text: string): string {
   const d = readNumberText(text);
   if (!d) return text;
   if (EU_GROUPED.test(d.core)) return d.pre + d.core.replace(/\./g, "").replace(",", ".") + d.post;
-  if (EU_DECIMAL.test(d.core)) return d.pre + d.core.replace(",", ".") + d.post;
+  if (EU_DECIMAL.test(d.core)) {
+    // ",5" has no digit before the comma: it becomes 0.5, which every reader of this sheet takes the same way.
+    const point = d.core.replace(",", ".");
+    return d.pre + (point.startsWith(".") ? `0${point}` : point) + d.post;
+  }
   return text;
 }
 
