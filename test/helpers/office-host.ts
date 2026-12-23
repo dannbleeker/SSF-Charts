@@ -724,6 +724,14 @@ export const faults = {
    */
   stallNextDrawBatch: false,
   /**
+   * The next sync that carries a shape DELETE stalls, once: it settles late, as a `stallSyncOn` sync does, so a short
+   * `_setBatchTimeoutForTest` gives up on it. A redraw draws first and deletes the old chart last, in a sync of its own, so this is
+   * the stall that costs the old chart its delete (name it by what the sync carries, not by its number: how many syncs a redraw
+   * spends before it deletes is a property of the code under test). With `rollsBackOnStall` the delete is undone, and the old chart
+   * is still on the slide under the new one.
+   */
+  stallNextDelete: false,
+  /**
    * THE HOST THAT CRASHES IN A DRAW AND FORGETS WHAT IT ACKNOWLEDGED (real PowerPoint for the web, 2026-12-22, twice in two tries:
    * "Sorry, we ran into a problem"). The syncs before the next draw batch answer as usual, deletes included; the draw batch never
    * answers, its shapes never land, and every delete acknowledged since the fault was armed is undone: the slide shows the state
@@ -1445,6 +1453,8 @@ const pendingShapeLoads: (() => void)[] = [];
  * Flushed by a successful sync, dropped by a refused one, like `pendingTagLoads`.
  */
 const pendingEffects: (() => void)[] = [];
+/** Deletes queued since the last sync that ran: what `faults.stallNextDelete` looks for. */
+let deletesQueued = 0;
 
 /**
  * The key of every tag load that ASKED FOR THE VALUE (a bare `load()` asks for everything), in order. A load of
@@ -1944,6 +1954,7 @@ export function makeShape(
     },
     delete() {
       if (faults.refuseShapeDelete) return;
+      deletesQueued++;
       // Queued, and applied by the sync that carries it: see `pendingEffects`.
       pendingEffects.push(() => {
         shape.deleted = true;
@@ -4233,7 +4244,10 @@ export function installHost(
       }
       const stallDraw = faults.stallNextDrawBatch && slides.some((s) => s.pending.length > 0);
       if (stallDraw) faults.stallNextDrawBatch = false;
-      if (stallSyncOn.has(trips.syncs) || stallDraw) {
+      const stallDelete = faults.stallNextDelete && deletesQueued > 0;
+      if (stallDelete) faults.stallNextDelete = false;
+      deletesQueued = 0;
+      if (stallSyncOn.has(trips.syncs) || stallDraw || stallDelete) {
         rollBackThisContext();
         // Sleep past withTimeout's deadline, then settle successfully. The
         // queued shapes commit at settle time — same as real Office.js where
@@ -4304,6 +4318,7 @@ export function installHost(
   pendingTagLoads.length = 0;
   pendingShapeLoads.length = 0;
   pendingEffects.length = 0;
+  deletesQueued = 0;
   pendingExports.length = 0;
   // Back to 16:9 unless a test says otherwise — a leaked 4:3 would silently
   // change placement for every test after it.
@@ -4356,6 +4371,7 @@ export function installHost(
   faults.slideIdNeverReadable = false;
   faults.stallDrawAfterSelect = false;
   faults.stallNextDrawBatch = false;
+  faults.stallNextDelete = false;
   faults.hostCrashesInDraw = false;
   faults.neverSettlesBatchOver = null;
   faults.rollsBackOnStall = false;

@@ -11,6 +11,9 @@ import { $, bootPane, selectionListener, sleep } from "./helpers/pane-boot";
  * The sweep writes "remains on the slide (N could not be removed)" into the error's message, and a Stop prints
  * `stopNote`, not the message: with a host that ignores the cleanup delete, 30 half-drawn shapes stayed under a note
  * that said only "the chart was removed". Update, Explode and Same Scale all reach the Stop note through that error.
+ *
+ * The new chart is drawn BESIDE the old one now, so a Stop leaves the old chart whole and the note says nothing was changed; the shapes
+ * of the half-drawn new chart that the host would not delete are still on the slide, and the note says they remain, with their count.
  */
 
 afterEach(() => {
@@ -22,6 +25,7 @@ afterEach(() => {
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const REMAINS = /remains on the slide \(\d+ of its shapes could not be removed\)/;
+const UNTOUCHED = /^Stopped — nothing was changed: the chart on the slide is as it was\. /;
 
 /** Stop at the 30th new shape the host creates; from then on the host takes a delete and does nothing. */
 function stopAtThirtiethShape(created: unknown[], requestStop: () => void, at = 30) {
@@ -74,7 +78,12 @@ describe("the Stop note after a Stop mid-draw", () => {
       faults.refuseShapeDelete = false;
       const text = $("host-note").textContent ?? "";
       const partial = slides[0].created.filter((s) => !s.deleted && s.type !== "group" && !before.has(s.id)).length;
-      expect(text).toMatch(/^Stopped — the chart was removed and not redrawn\. Undo \(Ctrl\+Z\) restores it\./);
+      expect(text).toMatch(UNTOUCHED);
+      expect(text, "no Undo is promised: nothing was removed").not.toMatch(/Undo/);
+      expect(
+        slides[0].created.filter((s) => !s.deleted && before.has(s.id)).length,
+        "the old chart is on the slide, every shape of it",
+      ).toBe(before.size);
       expect(partial, "precondition: part of the redrawn chart is still on the slide").toBeGreaterThan(0);
       expect(text).toMatch(REMAINS);
       expect(text).toContain(`(${partial} of its shapes could not be removed)`);
@@ -107,8 +116,10 @@ describe("the Stop note after a Stop mid-draw", () => {
     }
     faults.refuseShapeDelete = false;
     const text = $("host-note").textContent ?? "";
-    expect(text).toMatch(/^Stopped — the chart was removed and not redrawn/);
+    expect(text).toMatch(UNTOUCHED);
     expect(text).toMatch(REMAINS);
+    const picture = (slides[0].created as { id: string; deleted?: boolean }[]).find((x) => x.id === target.shapeId);
+    expect(picture?.deleted, "the picture is still on the slide").toBeFalsy();
   }, 60000);
 
   it("Same Scale says the half-drawn shapes remain", async () => {
@@ -144,7 +155,11 @@ describe("the Stop note after a Stop mid-draw", () => {
     }
     faults.refuseShapeDelete = false;
     const text = $("host-note").textContent ?? "";
-    expect(text).toMatch(/^Stopped — the chart was removed and not redrawn/);
+    expect(text).toMatch(UNTOUCHED);
     expect(text).toMatch(REMAINS);
+    const charts = (slides[0].created as { deleted?: boolean; tagStore?: Map<string, string> }[])
+      .filter((x) => !x.deleted && x.tagStore?.get("POWERCHART_CONFIG"))
+      .map((x) => (JSON.parse(x.tagStore!.get("POWERCHART_CONFIG")!) as { title: string }).title);
+    expect(charts.sort(), "both old charts are on the slide as they were").toEqual(["C0", "C1"]);
   }, 60000);
 });

@@ -10,6 +10,13 @@ import { $, bootPane, sleep } from "./helpers/pane-boot";
  * sentence: the listing read behind the delete showed its shapes gone (removed: Undo restores it), showed them still
  * there (the host ignored the delete), or could not say (short or empty: the old chart may still be on the slide).
  * The third used to print as the first, "The chart was removed and not redrawn".
+ *
+ * A redraw now draws the new chart first and deletes the old one LAST, in a sync of its own, so the new chart is whole on the slide
+ * when the delete is asked and nothing after the delete can fail the redraw. The three facts are therefore the ENDING of a redraw that
+ * landed (the host took the delete, ignored it, or could not be asked), said beside the new chart: they are run here through the delete
+ * itself (taken, ignored, ignored behind a listing that reads empty, and a sync that never answers), and the words that name a failed
+ * redraw's wreckage are still pinned by `chartGoneSentence` below. A failure BEFORE the delete is "Nothing was changed"
+ * (`stop-note-says-what-the-sweep-left`, `failed-redraw-says-old-shapes-left`).
  */
 afterEach(async () => {
   (await import("../src/render/host-timing"))._setBatchTimeoutForTest(45_000);
@@ -70,10 +77,11 @@ async function runSameScale() {
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 /**
- * Update (a grouped chart) or Explode (a picture chart) through the pane's own guard, with the redraw's third shape
- * refused (a stall) or answered by a Stop, the host ignoring the delete or taking it, and its listing whole or empty.
+ * Update (a grouped chart) or Explode (a picture chart) through the pane's own guard, the new chart drawn whole and the delete of the
+ * old one then taken (`taken`), ignored (`ignored`), ignored behind a listing that reads empty (`unreadable`), or never answered
+ * (`silent`: the sync that carries it settles late, and the host rolls it back).
  */
-async function failedRedraw(o: { picture: boolean; how: "stop" | "stall"; ignored: boolean; emptyListing: boolean }) {
+async function redrawEndingAt(o: { picture: boolean; delete: "taken" | "ignored" | "unreadable" | "silent" }) {
   const slides = [makeSlide("s1")];
   const ctx = installHost(slides, [], slides[0]) as { presentation: { setSelectedSlides(ids: string[]): void } };
   faults.groupHidesChildren = true;
@@ -96,17 +104,13 @@ async function failedRedraw(o: { picture: boolean; how: "stop" | "stall"; ignore
   const { createGuard } = await import("../src/taskpane/action-guard");
   const guard = createGuard(document.createElement("button"));
   const oldAnchor = sl.created.find((s) => s.id === target.shapeId)!;
-  faults.refuseShapeDelete = o.ignored;
-  faults.slideReadsEmpty = o.emptyListing ? "now" : null;
-  let pushes = 0;
-  const realPush = sl.created.push.bind(sl.created);
-  (sl.created as unknown as { push: (...a: unknown[]) => number }).push = (...a) => {
-    if (++pushes === 3) {
-      if (o.how === "stop") R.requestStop();
-      else throw new Error("GeneralException: the host refused a queued command");
-    }
-    return realPush(...(a as never[]));
-  };
+  faults.refuseShapeDelete = o.delete === "ignored" || o.delete === "unreadable";
+  faults.slideReadsEmpty = o.delete === "unreadable" ? "now" : null;
+  if (o.delete === "silent") {
+    (await import("../src/render/host-timing"))._setBatchTimeoutForTest(15);
+    faults.rollsBackOnStall = true;
+    faults.stallNextDelete = true;
+  }
   if (o.picture) {
     const EX = await import("../src/taskpane/explode");
     ctx.presentation.setSelectedSlides(["s1"]);
@@ -119,44 +123,55 @@ async function failedRedraw(o: { picture: boolean; how: "stop" | "stall"; ignore
     next.width = (cfg.width ?? 480) - 20;
     await guard(() => UP.updateChartOnSlide(next, target as never, { width: next.width, height: 300 }))();
   }
-  await sleep(30);
-  return { text: $("host-note").textContent ?? "", oldAnchor };
+  // Read at once: a sync that settles late posts its own "answered late" note when it is heard back, over this one.
+  const text = $("host-note").textContent ?? "";
+  await sleep(120);
+  faults.rollsBackOnStall = false;
+  faults.stallNextDelete = false;
+  // The charts on the slide by their settings: the old one is "A", the redraw's is "B" (an Explode keeps the title, and writes shapes).
+  const live = sl.created.filter((x) => !x.deleted);
+  const charts = live
+    .filter((x) => x.tagStore.get("POWERCHART_CONFIG"))
+    .map((x) => JSON.parse(x.tagStore.get("POWERCHART_CONFIG")!) as { title: string; render?: string });
+  return { text, oldAnchor, charts };
 }
 
-const UNSURE = /did not confirm the old chart was removed, so it may still be on the slide — check the slide/;
+const UNSURE =
+  /did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide\./;
 
-describe("a failed redraw behind a listing that cannot be believed, through the pane", () => {
-  for (const [what, picture] of [
-    ["Update of a grouped chart", false],
-    ["Explode of a picture chart", true],
-  ] as const)
-    for (const how of picture ? (["stop", "stall"] as const) : (["stop"] as const))
-      // An Update that stalls climbs the ladder (slide swap, picture) and the slide swap REPLACES the slide, old chart and all,
-      // so its own note is true; the ladder's picture rung carries the fact (see the next describe). Explode has no ladder.
-      it(`${what}, ${how}: not confirmed is not "removed"`, async () => {
-        const { text } = await failedRedraw({ picture, how, ignored: true, emptyListing: true });
-        expect(text).toMatch(UNSURE);
-        expect(text, "no claim that it was removed").not.toMatch(/was removed and not redrawn/);
-        expect(text, "no claim that it is still there").not.toMatch(/did not remove the old one/);
-        expect(text, "Undo is offered for what MAY have gone").toMatch(
-          /If it was removed, Undo \(Ctrl\+Z\) restores it\./,
-        );
-        if (how === "stop") expect(text).toMatch(/^Stopped — /);
-      }, 60000);
-
+describe("a redraw whose delete of the old chart cannot be believed, through the pane", () => {
   for (const [what, picture] of [
     ["Update of a grouped chart", false],
     ["Explode of a picture chart", true],
   ] as const) {
-    it(`${what}: control, a whole listing and a delete taken still says removed`, async () => {
-      const { text } = await failedRedraw({ picture, how: "stop", ignored: false, emptyListing: false });
-      expect(text).toBe("Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it.");
+    for (const how of ["unreadable", "silent"] as const)
+      it(`${what}, delete ${how}: not confirmed is not "removed"`, async () => {
+        const { text, oldAnchor, charts } = await redrawEndingAt({ picture, delete: how });
+        expect(text).toMatch(UNSURE);
+        expect(text, "no claim that it was removed").not.toMatch(/was removed and not redrawn|Undo/);
+        expect(text, "no claim that it is still there").not.toMatch(
+          /could not be removed \(|did not remove the old one/,
+        );
+        expect(text, "no claim that nothing was changed: the new chart IS on the slide").not.toMatch(
+          /Nothing was changed/,
+        );
+        expect(oldAnchor.deleted, "the old chart is on the slide (the host took no delete)").toBeFalsy();
+        expect(charts.length, "and the new chart is beside it").toBe(2);
+      }, 60000);
+
+    it(`${what}: control, a whole listing and a delete taken says nothing of the old chart`, async () => {
+      const { text, oldAnchor, charts } = await redrawEndingAt({ picture, delete: "taken" });
+      expect(text).toBe(picture ? "Exploded to native shapes — edits now update them in place." : "Done.");
+      expect(oldAnchor.deleted).toBe(true);
+      expect(charts.length, "only the new chart is on the slide").toBe(1);
     }, 60000);
-    it(`${what}: control, a whole listing and an ignored delete still says it is there`, async () => {
-      const { text, oldAnchor } = await failedRedraw({ picture, how: "stop", ignored: true, emptyListing: false });
+
+    it(`${what}: control, a whole listing and an ignored delete says it is there`, async () => {
+      const { text, oldAnchor, charts } = await redrawEndingAt({ picture, delete: "ignored" });
+      expect(text).toMatch(/Redrawn, but the old chart could not be removed \(1 shape\) — delete it by hand\./);
       expect(oldAnchor.deleted).toBeFalsy();
-      expect(text).toMatch(/did not remove the old one: it is still on the slide/);
       expect(text).not.toMatch(UNSURE);
+      expect(charts.length).toBe(2);
     }, 60000);
   }
 });
@@ -164,23 +179,61 @@ describe("a failed redraw behind a listing that cannot be believed, through the 
 const NOT_CONFIRMED =
   /did not confirm each old chart was removed, so they may still be on the slide — check the slides/;
 
+/** The charts on the slide, by title. */
+const chartTitles = (sl: { created: { deleted?: boolean; tagStore?: Map<string, string> }[] }) =>
+  sl.created
+    .filter((x) => !x.deleted && x.tagStore?.get("POWERCHART_CONFIG"))
+    .map((x) => (JSON.parse(x.tagStore!.get("POWERCHART_CONFIG")!) as { title: string }).title)
+    .sort();
+
 describe("Same Scale, a redraw that fails, the pane's note, through the DOM", () => {
-  it("control, confirmed removed: still 'empty', Undo restores them", async () => {
+  it("a chart whose draw fails is left as it was: 'unchanged', never 'empty', and no Undo", async () => {
     const sl = await threeCharts();
     failDrawing(sl.created, 1, 1);
     const text = await runSameScale();
-    expect(text).toMatch(/1 chart is now empty; undo \(Ctrl\+Z\) restores it/);
+    expect(text).toMatch(
+      /^Same scale: PowerPoint would not redraw 1 chart — C\d\. It was not rescaled and is unchanged\./,
+    );
     expect(text).not.toMatch(NOT_CONFIRMED);
+    expect(text).not.toMatch(/now empty|[Uu]ndo/);
+    expect(chartTitles(sl), "all three charts are on the slide").toEqual(["C0", "C1", "C2"]);
   }, 60000);
 
-  it("control, confirmed not removed: still 'unchanged'", async () => {
+  it("control, a host that ignores deletes: still 'unchanged', and the three charts stand", async () => {
     const sl = await threeCharts();
     faults.refuseShapeDelete = true;
     failDrawing(sl.created, 1, 1);
     const text = await runSameScale();
-    expect(text).toMatch(/1 chart was not redrawn and is unchanged/);
+    expect(text).toMatch(
+      /^Same scale: PowerPoint would not redraw 1 chart — C\d\. It was not rescaled and is unchanged\./,
+    );
     expect(text).not.toMatch(NOT_CONFIRMED);
     expect(text).not.toMatch(/are now empty/);
+    expect(chartTitles(sl)).toEqual(["C0", "C1", "C2"]);
+  }, 60000);
+
+  it("a delete that never answers is said, for the chart it was asked of, and the old chart is not called removed", async () => {
+    const sl = await threeCharts();
+    (await import("../src/render/host-timing"))._setBatchTimeoutForTest(15);
+    faults.rollsBackOnStall = true;
+    faults.stallNextDelete = true;
+    // The sync that settles late posts its own "answered late" note when it is heard back, after the run's: read the run's.
+    const notes: string[] = [];
+    const watch = setInterval(() => {
+      const now = $("host-note").textContent ?? "";
+      if (notes[notes.length - 1] !== now) notes.push(now);
+    }, 5);
+    await runSameScale();
+    await sleep(300);
+    clearInterval(watch);
+    faults.rollsBackOnStall = false;
+    const text = notes.filter((n) => !/^Host answered late/.test(n)).pop() ?? "";
+    expect(text).toMatch(/^Same scale applied to 3 charts/);
+    expect(text).toMatch(
+      /PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide\./,
+    );
+    expect(text).not.toMatch(/now empty|was removed and not redrawn|[Uu]ndo/);
+    expect(chartTitles(sl), "the old chart is still there beside the new one").toEqual(["C0", "C0", "C1", "C2"]);
   }, 60000);
 });
 
@@ -214,10 +267,10 @@ describe("chartGoneSentence names the three states apart", () => {
   });
 });
 
-describe("a delete whose own sync timed out, and what a sweep may take", () => {
-  it("never reaches the sentence: no wreckage is attached, and what a wreckage names is only what the redraw drew", async () => {
-    const { wreckageOf } = await import("../src/render/run-state");
-    const seen: { k: number; msg: string; wreck: boolean; stray: number; unsure: boolean }[] = [];
+describe("a stall on any one sync of a redraw: before the delete, on it, or after it", () => {
+  it("before the delete the old chart is untouched; on the delete's own sync it is not called removed; no stall is wreckage", async () => {
+    const { untouchedOf, wreckageOf } = await import("../src/render/run-state");
+    const seen: { k: number; msg: string; untouched: boolean; wreck: boolean; oldUnconfirmed: boolean }[] = [];
     try {
       for (let k = 1; k <= 30; k++) {
         const slides = [makeSlide("s1")];
@@ -242,43 +295,53 @@ describe("a delete whose own sync timed out, and what a sweep may take", () => {
         // Sync k of the update times out (it lands late, as a slow host's does).
         _setBatchTimeoutForTest(15);
         stallSyncOn.add(trips.syncs + k);
-        const before = slides[0].created.filter((s) => !s.deleted).length;
+        const oldShapes = slides[0].created.filter((s) => !s.deleted);
+        let target: { oldUnconfirmed?: boolean } | null | undefined;
         const err = await R.updateChartInSlide(buildChart(next), t0, { tagData: JSON.stringify(next) }).then(
-          () => undefined,
+          (t) => {
+            target = t;
+            return undefined;
+          },
           (e: unknown) => e,
         );
         await sleep(120);
         _setBatchTimeoutForTest(45_000);
         stallSyncOn.clear();
-        if (err === undefined) continue;
-        const w = wreckageOf(err);
-        seen.push({
-          k,
-          msg: String((err as Error).message),
-          wreck: !!w,
-          stray: w?.strayIds.length ?? 0,
-          unsure: !!w?.oldUnconfirmed,
-        });
-        // A sweep takes strayIds and nothing else: every one is a shape the failed redraw drew, never one that stood before.
-        if (w) {
-          const old = new Set(slides[0].created.slice(0, before).map((s) => s.id));
+        if (err !== undefined) {
+          seen.push({
+            k,
+            msg: String((err as Error).message),
+            untouched: !!untouchedOf(err),
+            wreck: !!wreckageOf(err),
+            oldUnconfirmed: false,
+          });
+          // A failure that ends the redraw before the delete leaves every shape of the old chart on the slide.
           expect(
-            w.strayIds.some((id) => old.has(id)),
-            `stall at sync ${k}: the sweep would take a shape that stood before the redraw`,
-          ).toBe(false);
+            oldShapes.filter((s) => s.deleted).length,
+            `stall at sync ${k}: a failed redraw deleted a shape that stood before it`,
+          ).toBe(0);
+        } else if (target?.oldUnconfirmed) {
+          seen.push({ k, msg: "", untouched: false, wreck: false, oldUnconfirmed: true });
         }
       }
     } finally {
       stallSyncOn.clear();
     }
-    const atDelete = seen.filter((x) => /deleting the chart being replaced/.test(x.msg));
-    expect(atDelete.length, "a stall landed on the delete's own sync").toBeGreaterThan(0);
+    const onDelete = seen.filter((x) => x.oldUnconfirmed);
     expect(
-      atDelete.filter((x) => x.wreck),
-      "the delete's own timeout is not wreckage: the sentence is never worded from it",
+      onDelete.length,
+      "a stall landed on the delete's own sync, and the answer says it may not have gone",
+    ).toBeGreaterThan(0);
+    const failed = seen.filter((x) => !x.oldUnconfirmed);
+    expect(failed.length, "stalls before the delete fail the redraw").toBeGreaterThan(0);
+    expect(
+      failed.filter((x) => !x.untouched && !/resolving the charts/.test(x.msg)),
+      "every failure says the old chart was left alone (one before the redraw began, in the resolve, touched nothing and carries no mark)",
     ).toEqual([]);
-    const after = seen.filter((x) => x.wreck);
-    expect(after.length, "stalls after the delete carry wreckage").toBeGreaterThan(0);
+    expect(
+      seen.filter((x) => x.wreck),
+      "the delete is the last thing done to the slide, so no stall is wreckage: the sentence is never worded from it",
+    ).toEqual([]);
   }, 120000);
 });
 
