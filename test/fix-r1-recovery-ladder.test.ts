@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import {
-  CHART_ORIGIN_TAG,
   CHART_PARTS_TAG,
   CHART_SCENE_TAG,
   CHART_TAG,

@@ -1,4 +1,5 @@
 import { clampDim, DEFAULT_SIZE } from "../core/chart";
+import { pushAll } from "../core/agg";
 import { estimateOfficeShapes } from "../core/scene";
 import { buildPaneScene } from "./guarded-build";
 import { placeChart } from "../core/placement";
@@ -352,7 +353,7 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
       ),
     );
   }
-  setbacks.push(...wentInButClauses(r));
+  pushAll(setbacks, wentInButClauses(r));
   if (r.left?.length) setbacks.push(shapesLeftIn(r.left));
   const base = !r.landed
     ? t("Nothing inserted.")

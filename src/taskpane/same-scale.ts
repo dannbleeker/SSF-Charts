@@ -453,7 +453,7 @@ async function updateOneByOne(
     }
     try {
       const one = await updateChartsInSlides([item], onFailed);
-      targets.push(...one);
+      pushAll(targets, one);
       perItem.push(one.perItem?.[0] ?? null);
       if (one.unconfirmed?.length) unconfirmed.push(k);
       if (one.settingsGone?.length) settingsGone.push(k);

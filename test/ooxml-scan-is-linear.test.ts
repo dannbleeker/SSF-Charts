@@ -176,10 +176,20 @@ describe("work grows about linearly when the hostile input quadruples", () => {
     it(
       name,
       () => {
+        // The ratio of the SAME work at two sizes, taken again when a busy machine skewed one side: a quadratic scan reads about 16 on every
+        // try, so the best of a few only forgives a pause that landed on the small input (a 10x once, with the whole suite and a browser running).
         const n = 3000;
-        const small = perCall(() => fn(make(n)));
-        const big = perCall(() => fn(make(4 * n)));
-        expect(big / small, `${name}: ${small.toFixed(3)} ms -> ${big.toFixed(3)} ms`).toBeLessThan(LIMIT);
+        let best = Infinity;
+        let seen = "";
+        for (let attempt = 0; attempt < 5 && best >= LIMIT; attempt++) {
+          const small = perCall(() => fn(make(n)));
+          const big = perCall(() => fn(make(4 * n)));
+          if (big / small < best) {
+            best = big / small;
+            seen = `${small.toFixed(3)} ms -> ${big.toFixed(3)} ms`;
+          }
+        }
+        expect(best, `${name}: ${seen}`).toBeLessThan(LIMIT);
       },
       120000,
     );

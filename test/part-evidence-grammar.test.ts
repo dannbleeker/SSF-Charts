@@ -148,6 +148,7 @@ const INDEX_HOLES = new Set([
   "k",
   "li",
   "m.i",
+  "m.slices[i].c",
   "name",
   "names[i]",
   "order[placed.index]",
