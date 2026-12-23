@@ -39,7 +39,8 @@ export interface Placed {
  *
  * An EMPTY body or content placeholder is not an obstacle: the chart fills it (a fresh "Title and
  * Content" slide), unless something already sits over it. An empty title still is one. Elements
- * come through here too, with `fill: false`: only their position is taken.
+ * come through here too, with `fill: false` and `fullSize: true`: only their position is taken, and they are never shrunk, so a place
+ * that fits only scaled down is no place for them (`placeChart`).
  *
  * The slide's real size, not an assumed one: whether a second chart can sit
  * beside the first is entirely a question about the width, and a 4:3 deck is
@@ -66,7 +67,7 @@ export interface Placed {
  */
 export async function placeOnCurrentSlide(
   cfg: Pick<ChartConfig, "width" | "height">,
-  opts: { origin?: { left: number; top: number }; fill?: boolean } = {},
+  opts: { origin?: { left: number; top: number }; fill?: boolean; fullSize?: boolean } = {},
 ): Promise<{ at: Placed; occupied: Rect[] | null }> {
   const origin = opts.origin ?? INSERT_ORIGIN;
   const size = {
@@ -82,7 +83,7 @@ export async function placeOnCurrentSlide(
   const cascade = { left: origin.left + insertOffset, top: origin.top + insertOffset };
   let at: Placed;
   if (slot) at = { left: slot.left, top: slot.top, width: slot.width, height: slot.height };
-  else if (occupied) at = placeChart(occupied, size, origin, cascade, await slideSize());
+  else if (occupied) at = placeChart(occupied, size, origin, cascade, await slideSize(), { fullSize: opts.fullSize });
   else at = { ...cascade, ...size, shrunk: false, moved: "cascade" };
   insertOffset = (insertOffset + 14) % 84;
   return { at, occupied };

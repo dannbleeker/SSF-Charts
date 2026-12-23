@@ -6,11 +6,11 @@ import { phaseNote, type Guard } from "./action-guard";
 import { agendaChapters, agendaDroppedCount } from "./agenda-ui";
 import { pictureForUndrawableMarks } from "./chart-picture";
 import { $ } from "./dom";
-import { pluralKey } from "./i18n";
+import { pluralKey, t } from "./i18n";
 import { checkScene, flowScene, harveyScene, kpiScene } from "./elements-ui";
 import { tableCells } from "./pane-state";
 import { placeOnCurrentSlide } from "./slide-placement";
-import { note } from "./status";
+import { appendToNote, note } from "./status";
 
 /**
  * The Elements tab's insert buttons (Harvey ball, checkbox, process flow, KPI,
@@ -34,6 +34,10 @@ function drawsNothingToRead(scene: Scene): boolean {
   if (scene.nodes.some((n) => n.kind === "symbol" || n.kind === "arrowhead")) return false;
   return texts.every((n) => !n.text.trim());
 }
+
+/** What an element's note says when it had to be placed over what the slide already holds: no free spot of its size anywhere on it. */
+const noRoomSentence = (what: string) =>
+  t("No free room on the slide, so the {what} was placed over what is there. Drag it where you want it.", { what });
 
 /** The Elements tab's insert buttons, each placed like a chart. */
 export function wireElementInserts(guard: Guard): void {
@@ -81,10 +85,15 @@ export function wireElementInserts(guard: Guard): void {
         /**
          * THROUGH THE SAME PLACEMENT AS A CHART — beside, below, or the cascade — and not a fixed
          * point. Two inserts at one fixed point landed exactly on each other. Only the POSITION is
-         * taken: an element cannot be rescaled after it is built, and it is never poured into an
-         * empty body placeholder (a Harvey ball is not a chart).
+         * taken: an element cannot be rescaled after it is built, so a place that fits only scaled
+         * down is not offered (`fullSize`: any free spot of its own size is looked for before the
+         * cascade), and it is never poured into an empty body placeholder (a Harvey ball is not a chart).
          */
-        const { at } = await placeOnCurrentSlide(built, { origin: ELEMENT_ORIGIN, fill: false });
+        const { at, occupied } = await placeOnCurrentSlide(built, {
+          origin: ELEMENT_ORIGIN,
+          fill: false,
+          fullSize: true,
+        });
         await insertSceneIntoSlide(
           built,
           { left: at.left, top: at.top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
@@ -95,7 +104,15 @@ export function wireElementInserts(guard: Guard): void {
         // it. See `chartPicture`'s own comment.
         // A picture is a SUCCESS — the element went in complete — so it settles as
         // "ok"; only the shapes-with-marks-missing case is an error.
+        // ON TOP OF WHAT IS THERE is said, because "Done." over an element that landed on a chart reads as a placement that worked.
+        // Only when the slide was read: a host that would not describe it gets the cascade for want of anything better, and "no free
+        // room" would be a claim about a slide nobody saw.
+        const over = occupied && at.moved === "cascade" ? noRoomSentence(what) : undefined;
         if (undrawable) note(undrawable.warn, undrawable.png ? "ok" : "err");
+        if (over) {
+          if (undrawable) appendToNote(over, undrawable.png ? "ok" : "err");
+          else note(over, "ok");
+        }
       }),
     );
   }
