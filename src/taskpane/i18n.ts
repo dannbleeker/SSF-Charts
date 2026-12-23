@@ -430,6 +430,8 @@ export const EN = {
     "Could not add the slide{took} — inserting here as a picture.",
   "Could not add a slide — inserting here instead.": "Could not add a slide — inserting here instead.",
   "Could not render the picture you chose.": "Could not render the picture you chose.",
+  "The chart has the data from when you pressed Insert, not the edits made since.":
+    "The chart has the data from when you pressed Insert, not the edits made since.",
   "Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":
     "Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it.",
   "This PowerPoint cannot draw {missing}, and cannot insert a picture either (that needs PowerPointApi 1.8). Drawing it as shapes — {missing} will be missing.":

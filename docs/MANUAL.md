@@ -1390,6 +1390,8 @@ progress bar for as long as it takes: the strip reads *Waiting for your choice b
 
 The chart goes where you are when you answer. If you move to another slide while the question is open, "here" means the slide you are looking at then: the place, the size and the note are worked out for that slide, a picture goes onto it, and a slide of its own is still added at the end of the deck. The question is not asked again for the slide you moved to, even if it is crowded too.
 
+The chart has the data from when you pressed Insert. If you change the chart in the pane while the question is open (type in the datasheet, import other JSON, pick another type), those edits are not in the chart that goes onto the slide: its data, settings and size are what the pane held when you pressed the button. When the pane's chart has changed by the time the insert finishes, the note ends with *The chart has the data from when you pressed Insert, not the edits made since.* Press Insert again for a chart with the edits.
+
 It stops at the next safe point rather than instantly. PowerPoint cannot abort
 a round trip already in flight, so the batch being drawn finishes first — the
 button reads *Stopping…* until it does. What that safe point is depends on the
