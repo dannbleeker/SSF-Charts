@@ -10,13 +10,13 @@ import {
   insertSceneIntoSlide,
   isStopped,
   listChartsInDeck,
-  mayNotMatchOf,
   requestStop,
   resetStop,
   untouchedOf,
   updateChartsInSlides,
   type EditTarget,
 } from "../src/render/powerpoint";
+import * as renderer from "../src/render/powerpoint";
 import { _setBatchTimeoutForTest } from "../src/render/host-timing";
 import { settleTiming } from "../src/render/draw-first";
 import { setTracing, traceLog } from "../src/core/trace";
@@ -34,6 +34,13 @@ import { faults, installHost, makeSlide, writeSyncCount, type FakeShape, type Fa
  * whose writes landed, did not land, or land later. Every case below ends in the one invariant that matters: the chart's shapes are ALL
  * one scene's and its tag is that scene's config, OR the error says the chart may not match its data.
  */
+/**
+ * The failure's "may not match" mark, read through the namespace so that a build without it fails on an ASSERTION (the invariant), not
+ * on a missing export.
+ */
+const mayNotMatchOf = (err: unknown): { state: string } | undefined =>
+  (renderer as unknown as { mayNotMatchOf?: (e: unknown) => { state: string } | undefined }).mayNotMatchOf?.(err);
+
 const FRAME = { left: 60, top: 90 };
 
 beforeEach(() => {
