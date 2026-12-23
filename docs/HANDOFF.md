@@ -39,7 +39,7 @@ All scripts are in `.pw-session/` in the main checkout, which git ignores. Run t
 
 1. **Open the browser**, if it is closed: `playwright-cli -s=ms open --browser=chrome --headed --persistent --profile=C:/devtools/pw-profile`
    with the OneDrive "My files" address. A first try may fail; try once more.
-2. `bash r.sh route-only.js 40` sends the add-in's requests for its own site to the local build in `.pw-session/dist`. Needed after every opening.
+2. `bash r.sh route-only.js 40` sends the add-in's requests for its own site to the local build in `.pw-session/dist`. Needed after every opening. When it does not come back, close the browser (`playwright-cli -s=ms close`) and start from step 1.
 3. `bash r.sh od.js 80` opens the test deck "Presentation.pptx". Then `bash r.sh open.js 100`, twice, and `bash r.sh esc.js 30` open the pane.
 4. `bash load.sh <commit>` builds that commit in the `SSF-Charts-live` worktree with tracing on, reloads the deck and opens the pane. The pane shows
    the commit it runs. Reload only when PowerPoint says it has saved.
