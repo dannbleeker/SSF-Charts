@@ -1,0 +1,88 @@
+name: Read straight after setSelectedSlides (office-js 7111)
+description: >-
+  Selects a slide, waits a chosen time, then makes one ordinary read. Shows
+  whether the selection call itself hangs, or whether it answers and the NEXT
+  call hangs. Needs a throwaway deck with at least two slides.
+host: POWERPOINT
+api_set:
+  PowerPointApi: "1.5"
+script:
+  content: |-
+    document.getElementById("pause1000").addEventListener("click", () => test(1000));
+    document.getElementById("pause0").addEventListener("click", () => test(0));
+
+    const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+    // Times one PowerPoint.run and gives up waiting after 30 seconds.
+    async function timed(label: string, body: (context: PowerPoint.RequestContext) => Promise<unknown>) {
+      const start = performance.now();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const result = await Promise.race([
+        PowerPoint.run(body).then(
+          (value) => ({ state: "answered", value }),
+          (error) => ({ state: "threw", value: `${error.code} ${error.message}` })
+        ),
+        new Promise<{ state: string; value: unknown }>((done) => {
+          timer = setTimeout(() => done({ state: "NO ANSWER", value: "gave up after 30 s" }), 30000);
+        }),
+      ]);
+      clearTimeout(timer);
+      console.log(`${label}: ${result.state} in ${Math.round(performance.now() - start)} ms`, JSON.stringify(result.value));
+      return result;
+    }
+
+    async function test(pause: number) {
+      const ids = await timed("read slide ids", async (context) => {
+        const slides = context.presentation.slides;
+        slides.load("items/id");
+        await context.sync();
+        return slides.items.map((slide) => slide.id);
+      });
+      if (ids.state !== "answered") return;
+      const slideIds = ids.value as string[];
+      if (slideIds.length < 2) {
+        console.log("Add a second slide first.");
+        return;
+      }
+      await sleep(2000);
+
+      for (let round = 1; round <= 6; round++) {
+        const move = await timed(`pause ${pause}, round ${round}, select`, async (context) => {
+          context.presentation.setSelectedSlides([slideIds[round % 2]]);
+          await context.sync();
+        });
+        if (move.state === "NO ANSWER") {
+          console.log("RESULT: the selection call itself did not answer.");
+          return;
+        }
+        if (pause > 0) await sleep(pause);
+        const read = await timed(`pause ${pause}, round ${round}, next read`, async (context) => {
+          const shapes = context.presentation.slides.getItemAt(0).shapes;
+          shapes.load("items/id");
+          await context.sync();
+          return shapes.items.length;
+        });
+        if (read.state === "NO ANSWER") {
+          console.log("RESULT: the selection answered or threw, and the read after it did not answer.");
+          return;
+        }
+        await sleep(2000);
+      }
+      console.log(`RESULT: no hang in 6 rounds with a pause of ${pause} ms.`);
+    }
+  language: typescript
+template:
+  content: |-
+    <p>Use a throwaway deck with two slides. Click A first. Reload the browser tab before B.</p>
+    <button id="pause1000">A. Wait 1 second before the read</button>
+    <button id="pause0">B. Read immediately</button>
+  language: html
+style:
+  content: |-
+    button {
+      margin: 4px 8px 4px 0;
+    }
+  language: css
+libraries: |-
+  https://appsforoffice.microsoft.com/lib/1/hosted/office.js
+  @types/office-js

@@ -1,0 +1,141 @@
+name: Shape list on a newly added slide
+description: >-
+  Adds a slide, draws one named rectangle on it, and records when the slide's
+  shape collection first lists that rectangle. Also asks for the slide by the id
+  it reported just after it was added. The control draws on slide 1. Use a
+  throwaway deck.
+host: POWERPOINT
+api_set:
+  PowerPointApi: "1.5"
+script:
+  content: |-
+    document.getElementById("fresh-runs").addEventListener("click", () => test("fresh", false));
+    document.getElementById("same-run").addEventListener("click", () => test("fresh", true));
+    document.getElementById("control").addEventListener("click", () => test("existing", false));
+
+    const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+    // Times one PowerPoint.run and gives up waiting after 30 seconds.
+    async function timed(label: string, body: (context: PowerPoint.RequestContext) => Promise<unknown>) {
+      const start = performance.now();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const result = await Promise.race([
+        PowerPoint.run(body).then(
+          (value) => ({ state: "answered", value }),
+          (error) => ({ state: "threw", value: `${error.code} ${error.message}` })
+        ),
+        new Promise<{ state: string; value: unknown }>((done) => {
+          timer = setTimeout(() => done({ state: "NO ANSWER", value: "gave up after 30 s" }), 30000);
+        }),
+      ]);
+      clearTimeout(timer);
+      console.log(`${label}: ${result.state} in ${Math.round(performance.now() - start)} ms`, JSON.stringify(result.value));
+      return result;
+    }
+
+    type Shapes = { id: string; name: string }[];
+
+    async function readShapes(context: PowerPoint.RequestContext, index: number): Promise<Shapes> {
+      const shapes = context.presentation.slides.getItemAt(index).shapes;
+      shapes.load("items/id,items/name");
+      await context.sync();
+      return shapes.items.map((shape) => ({ id: shape.id, name: shape.name }));
+    }
+
+    async function readSlideIds(context: PowerPoint.RequestContext): Promise<string[]> {
+      const slides = context.presentation.slides;
+      slides.load("items/id");
+      await context.sync();
+      return slides.items.map((slide) => slide.id);
+    }
+
+    function report(start: number, shapes: Shapes, name: string): boolean {
+      const listed = shapes.some((shape) => shape.name === name);
+      const seconds = ((performance.now() - start) / 1000).toFixed(1);
+      console.log(`${seconds} s after the draw: listed=${listed}`, JSON.stringify(shapes));
+      return listed;
+    }
+
+    async function test(where: "fresh" | "existing", pollInSameRun: boolean) {
+      const name = `probe-${Date.now()}`;
+      let index = 0;
+      let firstId = "";
+
+      if (where === "fresh") {
+        const added = await timed("add a slide", async (context) => {
+          const before = await readSlideIds(context);
+          context.presentation.slides.add();
+          await context.sync();
+          const after = await readSlideIds(context);
+          return { before: before.length, after };
+        });
+        if (added.state !== "answered") return;
+        const { before, after } = added.value as { before: number; after: string[] };
+        if (after.length !== before + 1) {
+          console.log("RESULT: the new slide is not in the slide list yet. Stop and note this.");
+          return;
+        }
+        index = after.length - 1;
+        firstId = after[index];
+        await timed(`slides.getItem("${firstId}") with the id read just after the add`, async (context) => {
+          const slide = context.presentation.slides.getItem(firstId);
+          slide.load("id");
+          await context.sync();
+          return slide.id;
+        });
+      }
+
+      await timed("shapes before the draw", (context) => readShapes(context, index));
+
+      let start = 0;
+      let listed = false;
+      const drawn = await timed("draw one rectangle", async (context) => {
+        const shape = context.presentation.slides
+          .getItemAt(index)
+          .shapes.addGeometricShape(PowerPoint.GeometricShapeType.rectangle, { left: 20, top: 20, width: 60, height: 40 });
+        shape.name = name;
+        shape.load("id");
+        await context.sync();
+        start = performance.now();
+        if (pollInSameRun) {
+          for (let i = 0; i < 6 && !listed; i++) {
+            if (i > 0) await sleep(1500);
+            listed = report(start, await readShapes(context, index), name);
+          }
+        }
+        return shape.id;
+      });
+      if (drawn.state !== "answered") return;
+
+      while (!listed && performance.now() - start < 60000) {
+        const read = await timed("read in a new run", (context) => readShapes(context, index));
+        if (read.state === "NO ANSWER") return;
+        if (read.state === "answered") listed = report(start, read.value as Shapes, name);
+        if (!listed) await sleep(2000);
+      }
+      console.log(`RESULT: ${listed ? "the rectangle was listed" : "not listed after 60 s"}.`);
+
+      if (where === "fresh") {
+        await timed("slide id now", async (context) => {
+          const now = (await readSlideIds(context))[index];
+          return { justAfterAdd: firstId, now, same: firstId === now };
+        });
+      }
+    }
+  language: typescript
+template:
+  content: |-
+    <p>Use a throwaway deck. Run each button three times.</p>
+    <button id="fresh-runs">1. New slide, read in new runs</button>
+    <button id="same-run">2. New slide, read in the same run</button>
+    <button id="control">3. Control: existing slide 1</button>
+  language: html
+style:
+  content: |-
+    button {
+      margin: 4px 8px 4px 0;
+    }
+  language: css
+libraries: |-
+  https://appsforoffice.microsoft.com/lib/1/hosted/office.js
+  @types/office-js

@@ -5,6 +5,37 @@ here and submitted by him, or not at all. Nothing in this file has been posted.
 Prepared 2026-09-05 against the answer sheet `test/fixtures/host-answers-web.json`
 (build `8643e2d · 2026-09-01 14:38Z`).
 
+## Read this first: re-checked 2026-12-23
+
+Every draft was read again against the tracker as it stands and against rounds
+431-542 (112 rounds, 2026-09-08 to 2026-10-26). **None of the texts below is
+ready to paste.** Where an older section says "filable", this one wins.
+
+- **Draft C (the comment on #6237): do not post.** #6237 is still open and
+  unfixed, but the comment says a plain re-read of a slide's shape collection is
+  enough. The runs recorded further down contradict that: on an ordinary slide
+  the same steps list 3 of 3 shapes and the tag succeeds, and on an added slide
+  the tag is refused with the re-read removed. The comment also leaves out that
+  the slide has to have been added in the same session.
+- **Draft D: the fault is real, the headline is not.** It says a shape drawn on a
+  new slide is missing from the collection for at least two minutes. In those 112
+  rounds the first read came back short for 1,638 charts on added slides, and
+  1,572 of them (96%) listed every shape after one or two retries 1.5 s apart.
+  The two may differ because the add-in retries inside the run that drew, while
+  Draft D polled from new runs; `docs/repro/new-slide-shape-list.yaml` asks both.
+  File only what it shows, as a NEW issue: #2903 was closed `not planned` with a
+  request to open one. #7049 (2026-11-09) independently mentions a late
+  `slides.add()` and is worth citing.
+- **Drafts A and B stay dead.**
+- **The report worth making now is not below: #7111**, `setSelectedSlides()`
+  leaving `context.sync()` pending (open since 2026-12-14). Our 2026-12-22
+  measurement says the selection answered and the NEXT call hung
+  (`docs/evidence/view-move-then-call-hangs-2026-12-22.json`). It has only been
+  seen in an automated browser, so run `docs/repro/select-then-read.yaml` by hand
+  first.
+
+Neither snippet has been run in PowerPoint yet.
+
 ## What changed since BACKLOG item 5 was written
 
 Item 5 listed three findings. Read back against the answer sheet and the round
@@ -265,7 +296,7 @@ choice is the owner's:
 
 ---
 
-## THE TEXT TO PASTE, if step 1 passes
+## THE TEXT TO PASTE, if step 1 passes — NOT AS WRITTEN, see the top of this file
 
 Everything below this line is the issue body. Nothing above it is.
 
@@ -698,11 +729,13 @@ session
 >
 > Possibly related: #2903 describes a freshly added slide not being usable
 > immediately on Online, and was closed by an inactivity sweep rather than a
-> decision. #4204 is an open re-file of it.
+> decision.
 
 ---
 
-## DRAFT C — a comment on #6237, not a new issue
+## DRAFT C — a comment on #6237, not a new issue — WITHDRAWN 2026-12-23
+
+**Do not post this.** See "Read this first" at the top for what contradicts it.
 
 The cheapest of the three, and the one most likely to be read: #6237 is open,
 labelled a product bug, and had Microsoft activity on 2026-08-31.
@@ -768,7 +801,8 @@ settled host the hunt needed. The missing condition was the slide's PROVENANCE:
 it must have been added by `slides.add()` in an EARLIER `PowerPoint.run`. With
 that stated, the snippet reproduces both failures 3 of 3, and three controls
 narrow it further — it is not the re-read, not the handle, and not the session.
-Draft A above is rewritten around that and is filable as it stands.
+Draft A above is rewritten around that. (It was called filable here; the evening's
+experiment killed it, see Draft D.)
 
 **Draft B was not run.** Its arm did fire incidentally — the same-run case above
 threw `GeneralException` exactly where Draft B predicts — but that was a
@@ -785,9 +819,8 @@ B's own snippet. Treat B as unverified rather than as supported by this.
    and slide ids of the form `257#4103259385`. No name, no email, no file name,
    no URL. Slide ids are meaningless outside that document, but they are from a
    real deck — attach only if you want to.
-3. **File at most two.** Draft C is a comment and costs nothing. If only one new
-   issue is filed, make it **Draft A**: it is stable 3/3, it has a live
-   neighbour, and it is the one that costs this project 46 failures a run.
+3. **What to file is at the top of this file** ("Read this first"). This step used
+   to recommend Draft C and Draft A; both are withdrawn.
 4. **The recurring cost is the real one.** Only the issue author can clear
    `Needs: author feedback`, and the tracker's own bot closes on silence. A
    filed issue wants a one-line reply every few days or it lapses.
