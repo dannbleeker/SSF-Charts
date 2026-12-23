@@ -3322,11 +3322,29 @@ No round was ever clean. What each fix does is in the CHANGELOG and `WHAT-WE-KNO
 
 1. **Edit and Explode on several selected charts** act on the first chart whose settings PowerPoint answered for, which can be a later
    one than the first selected. Refusing instead is a product decision.
-2. **A chart's anchor as a shape binding** (PowerPointApi 1.8). Bindings answered on the web and survived grouping (2026-12-22), and would
-   be a proven anchor where ids and tags are refused. Whether they survive a copy or a reopen was not asked.
+2. **A chart's anchor as a shape binding** (PowerPointApi 1.8). *Closed in round 54 as far as it adds anything* (`anchor-binding.ts`): measured on the web
+   2026-12-23 that a binding survives a reopen (3 of 3) and a Ctrl+D copy, names the twin on a copied slide once the original is gone (2 of 2) and never
+   names a stranger on a reused id (1 of 1); the id now says the slide and the nonce or shape id, and it is an extra proof beside the nonce and owner tags.
+   Remains: not tried with a copy into another deck, undo, co-authoring or the desktop; the in-place bind, the release of a replaced anchor's binding and
+   the sweep of dead ones are tested on the fake host only.
 3. **Shape ids are handed out again after a deck is reopened** (measured 2026-12-22). The nonce covers a chart this build drew; a legacy
-   chart with neither nonce nor owner tags is covered only by what `list-fit.ts` can see.
-4. **An ungrouped legacy chart whose anchor alone was dragged** reads as a copy: it is redrawn and its old shapes stay, and the note says so.
+   chart with neither nonce nor owner tags is covered only by what `list-fit.ts` can see, and, once it has been touched, by its binding, which a stranger
+   on the freed id cannot answer to (the binding threw, 1 of 1). Remains: a listed PART is not bound, so a stranger on a reused part id carrying the exact
+   engine name of that list position is still honoured for a chart with no owner tags, and a part that is not a box (a wedge, a line) has no size to compare.
+4. **An ungrouped legacy chart whose anchor alone was dragged.** *Closed where the binding proves it:* a legacy chart touched in place once (so bound) and then
+   dragged by its anchor alone is redrawn at the anchor and the old shapes the scene vouches for one for one go with it. Remains: a chart never bound (no
+   earlier in-place touch, a host that refused, a deck copied to another file) is still read as a copy, redrawn, and its old shapes stay with the note.
+
+**Round 54** (2026-12-23) measured shape bindings on the real host (`docs/evidence/bindings-2026-12-23.md`, owner's decision: build it, as an extra proof beside the
+nonce and owner tags) and closed "Left open" 2 to 4 as far as they go. A binding's id now says its slide and its nonce (a chart this build draws, taken in the draw's
+batch) or its shape id (a legacy chart, bound at its first in-place Update, in a run of its own after the update); the Update asks it only when a legacy chart's list sits one
+shift from its anchor, in one short sync that costs no note when the host refuses, throws or is silent. When it says "this anchor is the one I was made for", the chart is redrawn
+(never written in place) and the parts the scene vouches for one for one (name, size, the one shift) are deleted, the rest stay and are said. A redraw deletes the replaced
+anchor's binding and a bounded sweep removes dead ones of ours; an id that is not ours is never touched. The honest part: for a chart with owner tags the binding adds nothing,
+and it protects no part. **Round 53's "loose-shape count and Insert note" is closed** (verified in the code, not just the notes): `loose-count-includes-an-untagged-anchor.test.ts`
+(a chart whose settings were refused counts its anchor), `insert-says-loose-shapes-beside-lost-settings.test.ts` and `insert-batch-says-loose-shapes-beside-lost-settings.test.ts`
+(one Insert note says loose shapes, unsaved settings and a rasterizer warning together; the batch counts an uneditable loose chart once), commits `8029c125`, `02a67769`, `78d55ac7`.
+Tests: `test/anchor-binding-proves-a-dragged-anchor-the-original.test.ts`, `test/anchor-binding-housekeeping.test.ts`. **Not seen on the real host:** the bind, the release and the sweep.
 
 **Round 50** (2026-12-22) went through ordinary use instead of faults and found 13 defects, most of them in what a user sees: pie labels, the bubble size
 key, keyboard focus, a set maximum lost to Same Scale. The campaign found none in 200 fresh seeds. Not driven through the pane yet: agenda, the small

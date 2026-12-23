@@ -362,6 +362,27 @@ we did not write can carry any tag. The guards, in the order they act
   reads no id back and the pre-grouping re-read falls to "the last N shapes of the slide", that
   guess may still be grouped but is never written into the parts tag (so never owner-tagged or
   deleted): on a slide where one batch drew two charts it names the second chart's shapes for both.
+- **A chart's anchor as a shape binding is an extra proof, never a replacement (round 54, `anchor-binding.ts`).** Measured on PowerPoint for the web, 2026-12-23
+  (`docs/evidence/bindings-2026-12-23.md`): a binding survives a reopen (3 of 3 shapes, 3 of 3 chart bindings); a Ctrl+D copy on the same slide gets a new shape
+  id and the binding stays on the original; a copied slide keeps the original's shape ids and the binding stays on the original while it exists; once the original
+  is deleted it resolves to the twin on the other slide (2 of 2); a deleted shape's binding throws `GeneralException`, also after a reopen; and when the freed id
+  was handed out again after a reopen the binding did not resolve to the stranger, it still threw (1 of 1). Not tried: a copy into another deck, undo,
+  co-authoring, PowerPoint for the desktop, a reopen that renumbers slides. So a binding names the shape itself, and the id the add-in mints says which chart and
+  which slide: `powerchart-a.<slide>.n<draw nonce>` for a chart this build draws (taken in the draw's own batch, no sync added) and `powerchart-a.<slide>.s<shape id>` for a
+  chart with no nonce, bound at its first proven touch (an in-place Update that landed, in a run of its own after the update, one short sync, no note if the host
+  refuses or is silent). A binding proves an anchor only when it resolves AND the shape it names has the anchor's own id; absent, refused, silent and "names another
+  shape" prove nothing, and none of them is read as proof that the anchor is a copy. **What it adds:** for a legacy chart (no nonce, no owner tags) whose anchor alone
+  was dragged away from its parts, geometry cannot tell it from a Ctrl+D copy (`list-fit.ts`); the binding can (a copy has its own shape id, a twin its own slide id).
+  With it, the Update's redraw deletes the parts the scene vouches for one for one (name, size and the one shift: `provenByPlace`) and leaves the rest, and the
+  chart is redrawn, never written in place. **What it does not add:** nothing for a chart with owner tags (the nonce and owners decide, as before); nothing for a
+  chart never bound (no earlier touch, a host that refused, a deck copied to another file, where slide ids differ): judged as before, the old shapes stay and the note says so;
+  no protection of PARTS (they are not bound: a chart of 100 shapes would add 100 bindings). A listed part id that now names a stranger after a reopen is protected by the
+  owner tag and nonce (a chart this build drew), and for a legacy chart by the name grammar and, for the dragged anchor, by the name, size and shift every deleted part must
+  have. Unprotected, as before: a stranger on a reused id that carries the exact engine name of that list position, and for a part that is not a box (a wedge, a line) no size
+  to compare. **No pile-up:** a redraw deletes the replaced anchor's binding (listed first, so nothing absent is asked for), and a run that finds more than
+  `PILE_LIMIT` (48) bindings of ours asks, `SWEEP_PER_RUN` (2) at a time, whether an old one's shape is still there and deletes it only after two failed reads while the
+  host answered another. Bindings of the older scheme (`powerchart-<n>-<ms>`) cannot be derived from a chart and are only ever swept that way; an id that does not start
+  with `powerchart-` is never read or deleted. Not seen on the real host: the in-place bind, the release and the sweep, how long they take.
 - **An update touches the shape under a remembered id only when it still carries the chart's config tag AND the draw
   nonce the target remembers.** A target is a snapshot (slide id, shape id, and the anchor's `POWERCHART_DRAW` nonce, `EditTarget.nonce`):
   the chart can be deleted and PowerPoint can hand its id to another shape before the update lands, and the redraw's
