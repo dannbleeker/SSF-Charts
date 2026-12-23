@@ -210,6 +210,67 @@ function openTemplate(cfg: ChartConfig): void {
   }
 }
 
+/**
+ * UNDO FOR A DELETE, UNTIL THE NEXT ACTION. A template is the chart the person built, and Delete used to remove it at
+ * once with no way back (a confirmation would be a native modal, which the pane must not call, and a second click for
+ * every delete is a worse default than a way back). The deleted one is held here and a button next to the picker puts it
+ * back; any other click, edit or pick anywhere in the pane ends the offer, so the button is never a stale promise.
+ * Keyboard: the button follows the picker's controls in the tab order, and takes focus back to the picker when it goes.
+ */
+let offered: { name: string; cfg: ChartConfig } | null = null;
+
+function endUndoOffer(): void {
+  if (!offered) return;
+  offered = null;
+  keepFocusWhile(
+    $("template-undo-row"),
+    () => {
+      $("template-undo-row").hidden = true;
+    },
+    [$("template-list"), $("template-save")],
+  );
+}
+
+function offerUndo(name: string, cfg: ChartConfig): void {
+  offered = { name, cfg };
+  $("template-undo-row").hidden = false;
+}
+
+function wireUndoOffer(): void {
+  $("template-undo").addEventListener("click", () => {
+    const back = offered;
+    if (!back) return;
+    const all = loadTemplates();
+    // Whatever was saved under the name since is not ours to overwrite: the offer ends at the next action, and a save is one.
+    all[back.name] = back.cfg;
+    if (
+      !storeTemplates(
+        all,
+        "Couldn't restore that template — this browser is not letting the pane store data ({error}).",
+      )
+    )
+      return;
+    endUndoOffer();
+    renderTemplateList();
+    ($("template-list") as HTMLSelectElement).value = `user:${back.name}`;
+    note("Restored template “{name}”.", "none", { name: back.name });
+  });
+  // Any other action ends the offer. Captured, so a handler that stops the event still counts; a key press alone does not
+  // (Tab to the button is how a keyboard user reaches it), but the click, edit or pick it leads to does.
+  for (const type of ["click", "input", "change"])
+    document.addEventListener(
+      type,
+      (e) => {
+        if (
+          offered &&
+          !($("template-undo-row").contains(e.target as Node) || (e.target as Element).id === "template-delete")
+        )
+          endUndoOffer();
+      },
+      true,
+    );
+}
+
 /** Wire the save / pick / delete buttons and fill the picker. Called once, at boot. */
 export function wireTemplates(): void {
   $("template-save").addEventListener("click", async () => {
@@ -266,14 +327,17 @@ export function wireTemplates(): void {
     }
     const name = value.slice("user:".length);
     const all = loadTemplates();
+    const gone = all[name];
     delete all[name];
     if (
       !storeTemplates(all, "Couldn't delete that template — this browser is not letting the pane store data ({error}).")
     )
       return;
     renderTemplateList();
-    note("Deleted template “{name}”.", "none", { name });
+    note("Deleted template “{name}”. Undo delete brings it back until your next action.", "none", { name });
+    offerUndo(name, gone);
   });
 
+  wireUndoOffer();
   renderTemplateList();
 }

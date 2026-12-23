@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { mountDatasheet, type SheetModel } from "../src/taskpane/datasheet";
+import { tableTextFromHtml } from "../src/taskpane/clipboard-html";
+
+/**
+ * A clipboard with `text/html` and no `text/plain` pasted nothing, and said nothing (nit 6). Its first table is read now, as
+ * the text Excel would have written; HTML with no table says that nothing was pasted.
+ */
+const sheet = (): SheetModel => ({
+  cells: [
+    ["", "A", "B"],
+    ["S1", "1", "2"],
+    ["S2", "3", "4"],
+  ],
+});
+const cell = (host: HTMLElement, r: number, c: number) =>
+  host.querySelector<HTMLInputElement>(`input[data-row="${r}"][data-col="${c}"]`)!;
+
+function paste(flavours: { "text/plain"?: string; "text/html"?: string }, at = [1, 1]) {
+  const host = document.createElement("div");
+  let model = sheet();
+  const said: { msg: string; params?: Record<string, string | number> }[] = [];
+  mountDatasheet(
+    host,
+    model,
+    (m) => (model = m),
+    () => {},
+    (msg, params) => said.push({ msg, params }),
+  );
+  const e = new Event("paste", { cancelable: true }) as ClipboardEvent;
+  Object.defineProperty(e, "clipboardData", {
+    value: { getData: (type: string) => flavours[type as "text/html"] ?? "" },
+  });
+  cell(host, at[0], at[1]).dispatchEvent(e);
+  return { cells: model.cells, said, prevented: e.defaultPrevented };
+}
+
+describe("a clipboard that carries only HTML", () => {
+  it("fills the cells from its table", () => {
+    const html =
+      "<table><tr><th>x</th><th>y</th></tr><tr><td>10</td><td>20</td></tr><tr><td>30</td><td>40</td></tr></table>";
+    const r = paste({ "text/html": html });
+    expect(r.cells.slice(1, 4).map((row) => row.slice(1))).toEqual([
+      ["x", "y"],
+      ["10", "20"],
+      ["30", "40"],
+    ]);
+    expect(r.prevented, "the browser's own paste would have run on top").toBe(true);
+    expect(r.said).toEqual([]);
+  });
+
+  it("says that nothing was pasted when the HTML holds no table", () => {
+    const before = JSON.stringify(sheet().cells);
+    const r = paste({ "text/html": "<p>just <b>words</b></p>" });
+    expect(JSON.stringify(r.cells)).toBe(before);
+    expect(r.said).toHaveLength(1);
+    expect(r.said[0].msg).toMatch(/^Nothing was pasted — the clipboard holds no text and no table/);
+  });
+
+  it("CONTROL: plain text beside HTML is read as before, and the HTML is not looked at", () => {
+    const r = paste({ "text/plain": "7\t8\r\n9\t10\r\n", "text/html": "<table><tr><td>99</td></tr></table>" });
+    expect(r.cells.slice(1, 3).map((row) => row.slice(1))).toEqual([
+      ["7", "8"],
+      ["9", "10"],
+    ]);
+  });
+
+  it("CONTROL: an empty clipboard is left to the browser, with no note", () => {
+    const r = paste({});
+    expect(r.said).toEqual([]);
+    expect(r.prevented).toBe(false);
+  });
+});
+
+describe("tableTextFromHtml", () => {
+  it("writes tabs between cells and a line per row, and keeps a cell's line break inside quotes", () => {
+    expect(tableTextFromHtml("<table><tr><td>a</td><td>b<br>c</td></tr><tr><td>d</td><td>e</td></tr></table>")).toBe(
+      'a\t"b\nc"\r\nd\te\r\n',
+    );
+  });
+  it("quotes a cell holding a quote, doubling it, and reads a tab in the markup as the space it is", () => {
+    expect(tableTextFromHtml('<table><tr><td>say "hi"</td><td>a\tb</td></tr></table>')).toBe('"say ""hi"""\ta b\r\n');
+  });
+  it("keeps the columns after a colspan where they were", () => {
+    expect(tableTextFromHtml('<table><tr><td colspan="2">wide</td><td>z</td></tr></table>')).toBe("wide\t\tz\r\n");
+  });
+  it("is null for no table, an empty table, or no markup", () => {
+    expect(tableTextFromHtml("")).toBeNull();
+    expect(tableTextFromHtml("<p>x</p>")).toBeNull();
+    expect(tableTextFromHtml("<table><tr><td></td></tr></table>")).toBeNull();
+  });
+});

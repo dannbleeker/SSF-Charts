@@ -202,14 +202,14 @@ describe("mountDatasheet", () => {
     expect(said, "rewrote the user's numbers without telling them").toHaveLength(1);
     expect(said[0].msg).toMatch(/European/i);
     // The count travels as a PARAM rather than baked into the sentence —
-    // otherwise "2 cell(s)" and "3 cell(s)" are two catalogue keys and neither
+    // otherwise "2 cells" and "3 cells" are two catalogue keys and neither
     // one ever gets translated.
     expect(said[0].msg, "interpolated the count into the key").toContain("{n}");
     expect(said[0].params, "did not say how many cells moved").toEqual({ n: 3 });
     // And it has to survive the pane's own translator, which is what the user
     // actually reads: an uncatalogued key still passes through, but a
     // placeholder the catalogue entry dropped would reach them raw.
-    expect(t(said[0].msg, said[0].params)).toContain("Rewrote 3 cell(s)");
+    expect(t(said[0].msg, said[0].params)).toContain("Rewrote 3 cells");
     expect(t(said[0].msg, said[0].params), "left a placeholder unfilled").not.toContain("{");
   });
 

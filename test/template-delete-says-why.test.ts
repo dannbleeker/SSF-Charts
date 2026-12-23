@@ -60,7 +60,8 @@ describe("Delete template", () => {
     await save("Margin");
     pick("user:Revenue");
     $("template-delete").click();
-    expect(note()).toBe("Deleted template “Revenue”.");
+    // The note now also offers Undo (nit 8); which template went, and that the others stay, is what this asserts.
+    expect(note()).toBe("Deleted template “Revenue”. Undo delete brings it back until your next action.");
     expect(saved()).toEqual(["Margin"]);
   });
   it("control: a refused write still says what it said before, and deletes nothing", async () => {

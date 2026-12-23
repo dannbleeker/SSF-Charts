@@ -42,7 +42,7 @@ describe("a typed decimal comma", () => {
     expect(cell(1, 1).value).toBe("12.5");
     expect(firstSeries()[0]).toBe(12.5);
     expect(note()).toContain("Read as European numbers");
-    expect(note()).toContain("Rewrote 1 cell(s)");
+    expect(note()).toContain("Rewrote 1 cell;");
   });
 
   it("gives the same cell, the same number and the same note as pasting the same text", async () => {
@@ -76,7 +76,7 @@ describe("a typed decimal comma", () => {
     expect(note()).not.toContain("European");
     cell(1, 1).dispatchEvent(new Event("change", { bubbles: true }));
     expect(cell(1, 1).value).toBe("12.5");
-    expect(note()).toContain("Rewrote 1 cell(s)");
+    expect(note()).toContain("Rewrote 1 cell;");
   });
 
   it("does not turn the 1,2 on the way to 1,234 into 1.2 for good", async () => {
@@ -120,7 +120,7 @@ describe("a typed decimal comma", () => {
     await boot();
     type(1, 1, "1,2");
     expect(cell(1, 1).value).toBe("1.2");
-    expect(note()).toContain("Rewrote 1 cell(s); edit any that are wrong.");
+    expect(note()).toContain("Rewrote 1 cell; edit it if it is wrong.");
   });
 
   it("is one undo step with the typing, and redoes to the number as read", async () => {

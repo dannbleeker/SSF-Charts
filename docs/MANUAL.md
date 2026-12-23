@@ -42,8 +42,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 
 1. **Pick a chart type** from the gallery — the types are grouped by family
    (columns & bars, line & area, parts of a whole, distribution, correlation,
-   matrix & spatial), with a search box to filter by name; thumbnails are live
-   previews.
+   matrix & spatial), with a search box to filter by name (Escape in the box clears it and shows every type again);
+   thumbnails are live previews.
 2. **Type or paste your data** into the datasheet — row 1 is categories,
    column A is series names. Pasting a range from Excel (Ctrl+V) works.
    Text with no tabs that is really CSV — lines that all split into the same
@@ -52,6 +52,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    `1,234`), and so do a column of numbers (also with a unit or currency beside
    them: `3,5 kg`, `DKK 1.234,50`, `1,234 units`), a column of `Last, First` names and
    lines of uneven length. A tab-separated paste is never reinterpreted.
+   A clipboard that holds HTML and no plain text (some web pages, Teams and Outlook) is read from its first table; one with
+   no table in it pastes nothing and says so (*Nothing was pasted — the clipboard holds no text and no table the sheet can read …*).
 
    Numbers are read the way Excel shows them: `(1,234)` is minus 1,234, so is
    `1,234-` (the trailing minus ERP exports write), a currency sign (`$`, `€`,
@@ -67,7 +69,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    name stays `0,5`), and labels do not count towards deciding whether the block
    is European. The same reading applies to a decimal comma you TYPE into a data cell: when you
    leave a cell holding `12,5`, `0,75` or `1.234,5` it becomes `12.5`, `0.75` or `1234.5` and the pane says
-   "Read as European numbers ... Rewrote 1 cell(s); edit any that are wrong", as it does after a paste; Ctrl+Z puts back what
+   "Read as European numbers ... Rewrote 1 cell; edit it if it is wrong" (a count of two or more says "cells"), as it does after a paste; Ctrl+Z puts back what
    you had before typing. `1,234` is still read as 1234, and a formula (`=SUM(1,5)`) or a label (row 1, column A) is never
    rewritten. If you meant `1,2` as one thousand two hundred, the note is your cue to retype it. A cell that is not a number stays a
    gap, and is never taken for a date unless it is spelled like one (see
@@ -846,7 +848,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   (see below). A style whose `"palette"` is null or not a list of colours is
   refused with a message and not stored; leave the key out to say "no palette".
   A file with no usable style field in it (an empty object, or only keys that are not one of the ten style fields) is
-  refused and says so, instead of reporting "Style imported" over nothing.
+  refused and says so, instead of reporting "Style imported" over nothing. The empty object `{}` is what Export writes for
+  the default style, so it gets its own sentence: *Nothing to import — {} is the default style, which every chart already uses …*.
   A colour the charts cannot read (`oklch()`, `lab()`, `hwb()`, `color()`, `currentcolor`,
   `none`) is refused and named in the message. An imported palette keeps its
   first 64 colours; the note says when it was cut. A style stored in the
@@ -895,7 +898,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   under *My templates*; saving under a name already in use replaces that template and
   says so (*Replaced template “…”*); **Delete** removes a saved one (starters stay) and says which one it removed
   (*Deleted template “…”*); pressed with none of your own selected, it says why nothing happened
-  instead of staying silent.
+  instead of staying silent. **Delete** acts at once, and the note offers **Undo delete**, a button under the picker that
+  puts the template back (selected, *Restored template “…”*) until your next action: any other click, pick or edit takes the offer away.
   Applying a starter puts the dropdown back on its placeholder, so the same starter can be applied
   again after you have changed the chart; a saved template stays selected until you pick a chart
   type, because **Delete** acts on the selection.
@@ -1479,7 +1483,8 @@ numbers Excel stores:
   past the corner is a number a header would not hold, the note says so and names the row that was used
   (*The selection has no header row: its first row (Nord, 1, 2) was used as the category labels …*). Years
   such as 2023 and dates are headers and get no such word, nor does any selection whose first row holds text.
-  Transposed, the same is said of the first column.
+  Transposed, the same is said of the first column. A first row of plain numbers shown as percent (10%, 20%, 30%: the steps
+  of a sensitivity table) is read as a header too and gets no such word, unless the percents add up to 100%, which is a row of shares.
 - **Several separate ranges selected** (Ctrl-click) cannot be read together: Excel refuses to hand them over as one range. The note
   says that Generate needs one block of cells and how to get one — hide the columns or rows between them, or copy the ranges side by
   side into one block and select that — and gives Excel's own message in brackets. Any other failure shows Excel's message alone.

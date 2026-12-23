@@ -8,6 +8,7 @@ import type { EditTarget } from "../render/powerpoint";
 import { sceneToSvg } from "../render/svg";
 import { cancelAutoUpdate } from "./auto-update";
 import { gallery } from "./dom";
+import { isImeKey } from "./ime-key";
 import { recordChartSwap, resetHistory, type HeldChart } from "./history";
 import { localizeTree } from "./i18n";
 import { renderOptions } from "./options-panel";
@@ -273,6 +274,23 @@ export function applyTypeFilter() {
   // not make the message announce itself again.
   const noResDisplay = anyVisible ? "none" : "";
   if (noRes && noRes.style.display !== noResDisplay) noRes.style.display = noResDisplay;
+}
+
+/**
+ * Wire the chart-type search box: typing filters the picker, and Escape in a box that holds text clears it and shows every
+ * type again. Escape in an empty box is left alone for whatever else answers it (a menu, the host). A key that belongs to an
+ * input method (Escape cancels a composition) is not ours either.
+ */
+export function wireTypeSearch(): void {
+  const input = document.getElementById("type-search-input") as HTMLInputElement | null;
+  if (!input) return;
+  input.addEventListener("input", applyTypeFilter);
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || isImeKey(e) || !input.value) return;
+    input.value = "";
+    applyTypeFilter();
+    e.preventDefault();
+  });
 }
 
 /** Reflect the selected chart kind in the collapsed "1 · Chart type" summary. */

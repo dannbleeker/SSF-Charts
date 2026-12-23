@@ -5,6 +5,8 @@ import { maxOf, minOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
 import { GANTT_DATE_ROW, localeTag, parseDateToken } from "../core/format";
 import { readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
+import { pluralKey } from "./i18n";
+import { tableTextFromHtml } from "./clipboard-html";
 import {
   blockNote,
   clipChartData,
@@ -876,9 +878,36 @@ export function fromEuropeanNumber(text: string): string {
   return text;
 }
 
+/** What the pane says when a paste carries HTML with no table in it and no plain text. */
+const NO_TABLE_NOTE =
+  "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.";
+
+/**
+ * The text of a paste: the clipboard's plain text, or when it has none and carries HTML, the text of that HTML's first table. `null`
+ * when the paste is answered here: HTML with no table in it, which pastes nothing and says so (it was silently nothing).
+ */
+function pastedText(e: ClipboardEvent, onNote: (message: string) => void): string | null {
+  const text = e.clipboardData?.getData("text/plain") ?? "";
+  const html = text === "" ? (e.clipboardData?.getData("text/html") ?? "") : "";
+  if (!html) return text;
+  const fromTable = tableTextFromHtml(html);
+  if (fromTable === null) {
+    e.preventDefault();
+    onNote(NO_TABLE_NOTE);
+  }
+  return fromTable;
+}
+
 /** What the pane says when it rewrites cells out of the European convention: after a paste, and after a typed cell. */
-const EUROPEAN_NOTE =
-  "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cell(s); edit any that are wrong.";
+const EUROPEAN_NOTE_ONE =
+  "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote 1 cell; edit it if it is wrong.";
+const EUROPEAN_NOTE_MANY =
+  "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cells; edit any that are wrong.";
+/** The note for `n` rewritten cells, as the `[message, params]` an `onNote` takes. */
+const europeanNote = (n: number): [string, { n: number }] => [
+  pluralKey(n, EUROPEAN_NOTE_ONE, EUROPEAN_NOTE_MANY),
+  { n },
+];
 
 /**
  * A DECIMAL COMMA TYPED INTO A CELL, read as the same text pasted as that one cell would be.
@@ -922,7 +951,7 @@ function wireTypedDecimal(
     cells()[ri][ci] = out;
     input.value = showBreaks(out);
     changed();
-    said(EUROPEAN_NOTE, { n: 1 });
+    said(...europeanNote(1));
   });
 }
 
@@ -2300,6 +2329,24 @@ function restoreFocus(host: HTMLElement, cells: string[][], place: NonNullable<R
   host.querySelector<HTMLInputElement>(`input[data-row="${row}"][data-col="${col}"]`)?.focus();
 }
 
+/** A blank column at `at`: the cells, the formulas that point past it, and the owner's per-category lists. */
+function insertColumn(cells: string[][], at: number, onStructure: (change: SheetStructureChange) => void): void {
+  cells.forEach((r) => r.splice(at, 0, ""));
+  shiftFormulas(cells, { axis: "col", op: "insert", at });
+  onStructure({ kind: "category-insert", index: at - 1 });
+}
+
+/**
+ * Put focus on the header of column `col` and bring it into view. A column added to a wide sheet is added at the cursor, which
+ * may be anywhere in a grid that scrolls in a box of its own: it used to appear past the edge of that box and nothing said so.
+ * The header is where the person names it, so that is where focus goes.
+ */
+function focusColumnHeader(host: HTMLElement, col: number): void {
+  const header = host.querySelector<HTMLInputElement>(`input[data-row="0"][data-col="${col}"]`);
+  header?.focus();
+  header?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+}
+
 /** From this many columns (the label column counted) a grid gets readable minimum widths and scrolls in its own box. */
 const WIDE_FROM = 6;
 
@@ -2469,11 +2516,10 @@ export function mountDatasheet(
         const full = growNote(model.cells, "col");
         if (full) return onNote(...full);
         const at = Math.min((cursor?.col ?? model.cells[0].length - 1) + 1, model.cells[0].length);
-        model.cells.forEach((r) => r.splice(at, 0, ""));
-        shiftFormulas(model.cells, { axis: "col", op: "insert", at });
-        onStructure({ kind: "category-insert", index: at - 1 });
+        insertColumn(model.cells, at, onStructure);
         render();
         onChange(model);
+        focusColumnHeader(host, at);
       }),
       button("− Row", () => {
         if (cursor && removeRow(model.cells, cursor.row, onStructure)) {
@@ -2502,7 +2548,8 @@ export function mountDatasheet(
   }
 
   function handlePaste(e: ClipboardEvent, ri: number, ci: number) {
-    const text = e.clipboardData?.getData("text/plain") ?? "";
+    const text = pastedText(e, onNote);
+    if (text === null) return;
     // Quoted TSV, and exactly one trailing terminator — see `parseClipboardGrid`.
     // Interior blanks are kept, because in a single-column copy a blank cell IS
     // an empty line and dropping it pulls every later value onto the wrong
@@ -2529,7 +2576,7 @@ export function mountDatasheet(
     // inferred, and rewrote their cells to match — that is a judgement about
     // their data and it has to be visible. The count is what makes it checkable:
     // it names how many cells moved, and they are all on screen.
-    if (converted) onNote(EUROPEAN_NOTE, { n: converted });
+    if (converted) onNote(...europeanNote(converted));
   }
 
   function button(label: string, onClick: () => void): HTMLButtonElement {

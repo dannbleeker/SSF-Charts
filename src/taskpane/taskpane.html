@@ -100,6 +100,10 @@
               <button id="template-save">Save as template</button>
               <button id="template-delete">Delete</button>
             </div>
+            <!-- Offered after a Delete, until the next thing the person does: see wireTemplates. -->
+            <p class="hint template-undo" id="template-undo-row" hidden>
+              <button id="template-undo" type="button">Undo delete</button>
+            </p>
             <!--
               NAMING A TEMPLATE, INLINE. This used to call `prompt()`, which the
               pane must not do: it runs in an Office iframe, where a native modal

@@ -30,7 +30,7 @@ import {
 import type { UnnamedInsertVerdict } from "../render/powerpoint";
 import type { UpdateLeft } from "../render/render-types";
 import { createGuard, keepDisabled, phaseNote } from "./action-guard";
-import { applyTypeFilter, renderGallery, applyConfig } from "./apply-config";
+import { renderGallery, applyConfig, wireTypeSearch } from "./apply-config";
 import { setAutoUpdatePush, wireAutoUpdateToggle } from "./auto-update";
 import { batchClauses, insertChartBatch } from "./batch-insert";
 import {
@@ -50,7 +50,7 @@ import { wireElementPreviews } from "./elements-ui";
 import { wireAgendaPreview } from "./agenda-ui";
 import { doExplode } from "./explode";
 import { CONFIG_HASH, refusedShape, wireExportIo } from "./export-io";
-import { errorLine, localizePane, t } from "./i18n";
+import { errorLine, localizePane, t, tn } from "./i18n";
 import { updateGroupCounts, renderOptions } from "./options-panel";
 import { wireActionsMenu, wireSizeInputs, wireTabs, wireTitleInput } from "./pane-chrome";
 import { currentConfig, state, styleSources } from "./pane-state";
@@ -85,7 +85,7 @@ function wirePaneControls(): void {
   wireTitleInput();
   wireTabs();
   wireActionsMenu();
-  document.getElementById("type-search-input")?.addEventListener("input", applyTypeFilter);
+  wireTypeSearch();
   optionsHost.addEventListener("change", updateGroupCounts);
   /**
    * THE REMEMBERED PICTURE PREFERENCE, SHOWN.
@@ -488,7 +488,9 @@ function insertHeadline(
     // Every shape of the chart is loose, the anchor too, and the chart cannot be re-opened.
     if (loose.n && ungrouped)
       return {
-        text: t(
+        text: tn(
+          loose.n,
+          "The chart is on the slide as 1 loose shape, and PowerPoint would not save its settings onto it — the pane cannot re-open it. Delete it and insert the chart again.",
           "The chart is on the slide as {n} loose shapes, and PowerPoint would not save its settings onto them — the pane cannot re-open it. Delete them and insert it again, or select them and group them by hand.",
           { n: loose.n },
         ),
@@ -681,12 +683,23 @@ async function wireInsert() {
         const said = sameScaleNote({
           ...batchClauses(ran, configs.length),
           rescued: ran.rescued
-            ? t(
-                '{n} chart(s) were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
+            ? tn(
+                ran.rescued,
+                '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back.',
+                '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
                 { n: ran.rescued },
               )
             : "",
-          degraded: ran.degraded ? t("{n} image chart(s) fell back to native shapes.", { n: ran.degraded }) : "",
+          degraded: ran.degraded
+            ? tn(
+                ran.degraded,
+                "1 image chart fell back to native shapes.",
+                "{n} image charts fell back to native shapes.",
+                {
+                  n: ran.degraded,
+                },
+              )
+            : "",
         });
         note(said.text, said.status);
       }),

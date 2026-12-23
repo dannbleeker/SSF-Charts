@@ -19,7 +19,7 @@ import {
 import { chartPicture } from "./chart-picture";
 import { shapeRefusal, withSafeStyle } from "./config-check";
 import { insertRestOf, looseAsCounted, shapesLeftIn } from "./failed-draw";
-import { errorLine, t } from "./i18n";
+import { errorLine, t, tn } from "./i18n";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
 /**
@@ -243,17 +243,62 @@ function tally(
  * Only the first few skipped charts are named. The note is one line in a narrow
  * pane, and a list of fifty identical host errors is not more informative than
  * three and a count — the trace carries every one.
+ *
+ * Every count says its own number: "1 chart went in" and "2 charts went in" are two catalogue keys (`tn`), never "chart(s)".
  */
-/** The batch clause for exactly one such chart; the plural form takes a count. */
-const UNCONFIRMED_ONE =
-  "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.";
+/** The clauses about what PowerPoint would not save or group for charts that did go in. */
+function wentInButClauses(r: BatchOutcome): string[] {
+  const said: string[] = [];
+  if (r.unconfirmed)
+    said.push(
+      tn(
+        r.unconfirmed,
+        "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.",
+        "{n} charts went in, but PowerPoint would not confirm their settings were saved — if the pane can't reopen them, Undo (Ctrl+Z) and insert them again.",
+        { n: r.unconfirmed },
+      ),
+    );
+  if (r.unlisted)
+    said.push(
+      tn(
+        r.unlisted,
+        "1 chart went in, but PowerPoint would not save the list of its shapes — an Update of it leaves the old shapes beside the new chart.",
+        "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
+        { n: r.unlisted },
+      ),
+    );
+  if (r.unlistedUnknown)
+    said.push(
+      tn(
+        r.unlistedUnknown,
+        "1 chart went in, but PowerPoint did not confirm the list of its shapes was saved — an Update of it may leave the old shapes beside the new chart.",
+        "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.",
+        { n: r.unlistedUnknown },
+      ),
+    );
+  if (r.loose)
+    said.push(
+      tn(
+        r.loose,
+        "1 chart went in, but PowerPoint would not group all of its shapes — some sit loose beside the chart.",
+        "{n} charts went in, but PowerPoint would not group all of their shapes — some sit loose beside the charts.",
+        { n: r.loose },
+      ),
+    );
+  return said;
+}
 
 export function batchClauses(r: BatchOutcome, total: number): { base: string; setback: string } {
   const setbacks: string[] = [];
   if (!total) setbacks.push(t("The JSON box holds an empty list."));
   if (r.crowded)
     setbacks.push(
-      t("{n} chart(s) went on the current slide because PowerPoint would not add a slide for them.", { n: r.crowded }),
+      tn(
+        r.crowded,
+        "1 chart went on the current slide because PowerPoint would not add a slide for it.",
+        "{n} charts went on the current slide because PowerPoint would not add a slide for them.",
+        { n: r.crowded },
+      ),
     );
   if (r.skipped.length) {
     const named = r.skipped.slice(0, 3).map((s) => `chart ${s.n}${s.title ? ` "${s.title}"` : ""}: ${s.why}`);
@@ -267,16 +312,31 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
   }
   if (r.stranded)
     setbacks.push(
-      t("{n} slide(s) added for a skipped chart may be empty or half-drawn — delete them if so.", { n: r.stranded }),
+      tn(
+        r.stranded,
+        "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.",
+        "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.",
+        { n: r.stranded },
+      ),
     );
-  if (r.empty) setbacks.push(t("Nothing was drawn for {n} chart(s) — they have no values to draw.", { n: r.empty }));
+  if (r.empty)
+    setbacks.push(
+      tn(
+        r.empty,
+        "Nothing was drawn for 1 chart — it has no values to draw.",
+        "Nothing was drawn for {n} charts — they have no values to draw.",
+        { n: r.empty },
+      ),
+    );
   const alsoLoose = r.uneditableLoose;
   // Said apart: "insert them again" is the advice for a chart that is one shape or a group, and for a loose one it leaves the first set.
   const plain = r.uneditable - (alsoLoose?.charts.length ?? 0);
   if (plain)
     setbacks.push(
-      t(
-        "{n} chart(s) went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.",
+      tn(
+        plain,
+        "1 chart went in, but PowerPoint would not save its settings onto it — it is not editable from the pane. Insert it again if you need to keep editing it.",
+        "{n} charts went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.",
         { n: plain },
       ),
     );
@@ -284,46 +344,20 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
     const named = alsoLoose.charts.slice(0, 3).join(", ");
     const more = alsoLoose.charts.length - 3;
     setbacks.push(
-      t(
-        "Chart(s) {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.",
+      tn(
+        alsoLoose.charts.length,
+        "Chart {which} went in as {shapes} loose shapes, and PowerPoint would not save its settings — it is not editable from the pane. Delete those shapes before inserting it again, or select them and group them by hand.",
+        "Charts {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.",
         { which: named + (more > 0 ? t("; and {more} more", { more }) : ""), shapes: alsoLoose.shapes },
       ),
     );
   }
-  if (r.unconfirmed)
-    setbacks.push(
-      r.unconfirmed === 1
-        ? t(UNCONFIRMED_ONE)
-        : t(
-            "{n} charts went in, but PowerPoint would not confirm their settings were saved — if the pane can't reopen them, Undo (Ctrl+Z) and insert them again.",
-            { n: r.unconfirmed },
-          ),
-    );
-  if (r.unlisted)
-    setbacks.push(
-      t(
-        "{n} chart(s) went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
-        { n: r.unlisted },
-      ),
-    );
-  if (r.unlistedUnknown)
-    setbacks.push(
-      t(
-        "{n} chart(s) went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.",
-        { n: r.unlistedUnknown },
-      ),
-    );
-  if (r.loose)
-    setbacks.push(
-      t("{n} chart(s) went in, but PowerPoint would not group all of their shapes — some sit loose beside the chart.", {
-        n: r.loose,
-      }),
-    );
+  setbacks.push(...wentInButClauses(r));
   if (r.left?.length) setbacks.push(shapesLeftIn(r.left));
   const base = !r.landed
     ? t("Nothing inserted.")
     : r.skipped.length || r.crowded
-      ? t("Inserted {n} of {total} chart(s).", { n: r.landed, total })
-      : t("Inserted {n} chart(s), one per slide.", { n: r.landed });
+      ? tn(total, "Inserted {n} of 1 chart.", "Inserted {n} of {total} charts.", { n: r.landed, total })
+      : tn(r.landed, "Inserted 1 chart, on its own slide.", "Inserted {n} charts, one per slide.", { n: r.landed });
   return { base, setback: setbacks.join(" ") };
 }

@@ -213,8 +213,6 @@ export const EN = {
   // The one note the datasheet raises on its own. A translator should keep the
   // two worked examples: they are what let a user check the reading at a glance
   // rather than take it on trust, and the digits carry that in any language.
-  "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cell(s); edit any that are wrong.":
-    "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cell(s); edit any that are wrong.",
   // A paste past what a sheet holds (datasheet.ts handlePaste): the rest was left out.
   "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.":
     "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.",
@@ -252,12 +250,21 @@ export const EN = {
     "Pick one of your saved templates first, then press Delete.",
   "You have not saved any templates, so there is nothing to delete.":
     "You have not saved any templates, so there is nothing to delete.",
-  "Deleted template “{name}”.": "Deleted template “{name}”.",
   "Imported style removed — charts now use {now}.": "Imported style removed — charts now use {now}.",
   "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.":
     "Imported style removed for now, but this browser would not delete the stored copy ({error}) — it comes back when the pane reloads. Charts use {now} meanwhile.",
   "this deck's own style": "this deck's own style",
   "the default style": "the default style",
+  "Undo delete": "Undo delete",
+  "Deleted template “{name}”. Undo delete brings it back until your next action.":
+    "Deleted template “{name}”. Undo delete brings it back until your next action.",
+  "Restored template “{name}”.": "Restored template “{name}”.",
+  "Couldn't restore that template — this browser is not letting the pane store data ({error}).":
+    "Couldn't restore that template — this browser is not letting the pane store data ({error}).",
+  "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.":
+    "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.",
+  "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, fontFamily, text or background to change it.":
+    "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, fontFamily, text or background to change it.",
   "Same scale applied to {n} charts (max {max}).": "Same scale applied to {n} charts (max {max}).",
   "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.":
     "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.",
@@ -265,8 +272,6 @@ export const EN = {
     "{n} chart(s) were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
   "{n} chart(s) were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.":
     "{n} chart(s) were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.",
-  "{n} chart(s) went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.":
-    "{n} chart(s) went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.",
   // The two clauses that qualify the line above. Catalogued because they are
   // now composed WITH it: uncatalogued, a localised pane got a sentence that
   // was translated up to the full stop and English after it.
@@ -303,16 +308,12 @@ export const EN = {
     "PowerPoint would not redraw that chart in place, so it was redrawn from scratch.",
   "Drawn as a picture — PowerPoint would not redraw the shapes.":
     "Drawn as a picture — PowerPoint would not redraw the shapes.",
-  "The chart is on the slide as {n} loose shapes, and PowerPoint would not save its settings onto them — the pane cannot re-open it. Delete them and insert it again, or select them and group them by hand.":
-    "The chart is on the slide as {n} loose shapes, and PowerPoint would not save its settings onto them — the pane cannot re-open it. Delete them and insert it again, or select them and group them by hand.",
   "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open this one. Insert it again if you need to keep editing it.":
     "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open this one. Insert it again if you need to keep editing it.",
   "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.":
     "The chart is on the slide, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert again.",
   "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.":
     "1 chart went in, but PowerPoint would not confirm its settings were saved — if the pane can't reopen it, Undo (Ctrl+Z) and insert it again.",
-  "{n} charts went in, but PowerPoint would not confirm their settings were saved — if the pane can't reopen them, Undo (Ctrl+Z) and insert them again.":
-    "{n} charts went in, but PowerPoint would not confirm their settings were saved — if the pane can't reopen them, Undo (Ctrl+Z) and insert them again.",
   "Scaled to fit the space left on the slide — drag or resize it as you like.":
     "Scaled to fit the space left on the slide — drag or resize it as you like.",
   "Building a slide for it…": "Building a slide for it…",
@@ -325,8 +326,6 @@ export const EN = {
   "Nothing to explode — the chart has no values to draw.": "Nothing to explode — the chart has no values to draw.",
   "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.":
     "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.",
-  "Nothing was drawn for {n} chart(s) — they have no values to draw.":
-    "Nothing was drawn for {n} chart(s) — they have no values to draw.",
   "Nothing was drawn — the chart has no values to draw.": "Nothing was drawn — the chart has no values to draw.",
   "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).":
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
@@ -348,8 +347,6 @@ export const EN = {
     "The chart is on the slide, but PowerPoint did not confirm the list of its shapes was saved — an Update may draw the new chart and leave the old shapes where they are. Check the slide afterwards, or insert it again.",
   "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.":
     "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.",
-  "{n} chart(s) went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.":
-    "{n} chart(s) went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
   "The old chart's other {n} shapes could not be identified and were left on the slide.":
     "The old chart's other {n} shapes could not be identified and were left on the slide.",
   "The old chart's other shape could not be identified and was left on the slide.":
@@ -368,18 +365,12 @@ export const EN = {
     "At least 1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.",
   "At least {n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.":
     "At least {n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
-  "Chart(s) {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.":
-    "Chart(s) {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.",
-  "{n} chart(s) went in, but PowerPoint would not group all of their shapes — some sit loose beside the chart.":
-    "{n} chart(s) went in, but PowerPoint would not group all of their shapes — some sit loose beside the chart.",
   "Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.":
     "Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.",
   "Redrawn, but the old chart could not be removed (1 shape) — delete it by hand.":
     "Redrawn, but the old chart could not be removed (1 shape) — delete it by hand.",
   "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.":
     "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
-  "{n} chart(s) went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.":
-    "{n} chart(s) went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.",
   "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.":
     "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
   "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":
@@ -474,19 +465,11 @@ export const EN = {
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, and it could not be turned into a picture either. Drawing it as shapes; if PowerPoint stops responding, that is why.",
   // Insert batch.
   "The JSON box holds an empty list.": "The JSON box holds an empty list.",
-  "{n} chart(s) went on the current slide because PowerPoint would not add a slide for them.":
-    "{n} chart(s) went on the current slide because PowerPoint would not add a slide for them.",
   "Skipped {n} — {which}.": "Skipped {n} — {which}.",
   "; and {more} more": "; and {more} more",
-  "{n} slide(s) added for a skipped chart may be empty or half-drawn — delete them if so.":
-    "{n} slide(s) added for a skipped chart may be empty or half-drawn — delete them if so.",
   "Nothing inserted.": "Nothing inserted.",
-  "Inserted {n} of {total} chart(s).": "Inserted {n} of {total} chart(s).",
-  "Inserted {n} chart(s), one per slide.": "Inserted {n} chart(s), one per slide.",
   "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.":
     "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.",
-  "Inserted the first {max} chapters — {n} more line(s) were left out, as an agenda holds at most {max}.":
-    "Inserted the first {max} chapters — {n} more line(s) were left out, as an agenda holds at most {max}.",
   "Nothing inserted — the {what} is empty, so there is nothing to draw.":
     "Nothing inserted — the {what} is empty, so there is nothing to draw.",
   // Same scale.
@@ -554,6 +537,64 @@ export const EN = {
   "sending to PowerPoint…": "sending to PowerPoint…",
   "grouping…": "grouping…",
   done: "done",
+
+  // Singular and plural pairs: `tn(count, one, many, params)` picks by the count, so a note never says "1 charts" or "(s)".
+  "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote 1 cell; edit it if it is wrong.":
+    "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote 1 cell; edit it if it is wrong.",
+  "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cells; edit any that are wrong.":
+    "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote {n} cells; edit any that are wrong.",
+  "1 chart went in, but PowerPoint would not save its settings onto it — it is not editable from the pane. Insert it again if you need to keep editing it.":
+    "1 chart went in, but PowerPoint would not save its settings onto it — it is not editable from the pane. Insert it again if you need to keep editing it.",
+  "{n} charts went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.":
+    "{n} charts went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.",
+  "The chart is on the slide as 1 loose shape, and PowerPoint would not save its settings onto it — the pane cannot re-open it. Delete it and insert the chart again.":
+    "The chart is on the slide as 1 loose shape, and PowerPoint would not save its settings onto it — the pane cannot re-open it. Delete it and insert the chart again.",
+  "The chart is on the slide as {n} loose shapes, and PowerPoint would not save its settings onto them — the pane cannot re-open it. Delete them and insert it again, or select them and group them by hand.":
+    "The chart is on the slide as {n} loose shapes, and PowerPoint would not save its settings onto them — the pane cannot re-open it. Delete them and insert it again, or select them and group them by hand.",
+  "Nothing was drawn for 1 chart — it has no values to draw.":
+    "Nothing was drawn for 1 chart — it has no values to draw.",
+  "Nothing was drawn for {n} charts — they have no values to draw.":
+    "Nothing was drawn for {n} charts — they have no values to draw.",
+  "1 chart went in, but PowerPoint would not save the list of its shapes — an Update of it leaves the old shapes beside the new chart.":
+    "1 chart went in, but PowerPoint would not save the list of its shapes — an Update of it leaves the old shapes beside the new chart.",
+  "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.":
+    "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
+  "Chart {which} went in as {shapes} loose shapes, and PowerPoint would not save its settings — it is not editable from the pane. Delete those shapes before inserting it again, or select them and group them by hand.":
+    "Chart {which} went in as {shapes} loose shapes, and PowerPoint would not save its settings — it is not editable from the pane. Delete those shapes before inserting it again, or select them and group them by hand.",
+  "Charts {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.":
+    "Charts {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.",
+  "1 chart went in, but PowerPoint would not group all of its shapes — some sit loose beside the chart.":
+    "1 chart went in, but PowerPoint would not group all of its shapes — some sit loose beside the chart.",
+  "{n} charts went in, but PowerPoint would not group all of their shapes — some sit loose beside the charts.":
+    "{n} charts went in, but PowerPoint would not group all of their shapes — some sit loose beside the charts.",
+  "1 chart went in, but PowerPoint did not confirm the list of its shapes was saved — an Update of it may leave the old shapes beside the new chart.":
+    "1 chart went in, but PowerPoint did not confirm the list of its shapes was saved — an Update of it may leave the old shapes beside the new chart.",
+  "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.":
+    "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.",
+  "1 chart went on the current slide because PowerPoint would not add a slide for it.":
+    "1 chart went on the current slide because PowerPoint would not add a slide for it.",
+  "{n} charts went on the current slide because PowerPoint would not add a slide for them.":
+    "{n} charts went on the current slide because PowerPoint would not add a slide for them.",
+  "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.":
+    "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.",
+  "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.":
+    "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.",
+  "Inserted {n} of 1 chart.": "Inserted {n} of 1 chart.",
+  "Inserted {n} of {total} charts.": "Inserted {n} of {total} charts.",
+  "Inserted 1 chart, on its own slide.": "Inserted 1 chart, on its own slide.",
+  "Inserted {n} charts, one per slide.": "Inserted {n} charts, one per slide.",
+  "Inserted the first {max} chapters — 1 more line was left out, as an agenda holds at most {max}.":
+    "Inserted the first {max} chapters — 1 more line was left out, as an agenda holds at most {max}.",
+  "Inserted the first {max} chapters — {n} more lines were left out, as an agenda holds at most {max}.":
+    "Inserted the first {max} chapters — {n} more lines were left out, as an agenda holds at most {max}.",
+  "{n} charts went in, but PowerPoint would not confirm their settings were saved — if the pane can't reopen them, Undo (Ctrl+Z) and insert them again.":
+    "{n} charts went in, but PowerPoint would not confirm their settings were saved — if the pane can't reopen them, Undo (Ctrl+Z) and insert them again.",
+  '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back.':
+    '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back.',
+  '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.':
+    '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
+  "1 image chart fell back to native shapes.": "1 image chart fell back to native shapes.",
+  "{n} image charts fell back to native shapes.": "{n} image charts fell back to native shapes.",
 
   // Engine-injected chart label (threaded into the pure core via ChartConfig.labels.other).
   Other: "Other",
@@ -662,6 +703,23 @@ export function t(key: string, params?: Record<string, string | number>): string
   let s: string = lookup(activeDict, key) ?? lookup(EN as unknown as Record<string, string>, key) ?? key;
   if (params) for (const [k, v] of Object.entries(params)) s = s.split(`{${k}}`).join(String(v));
   return s;
+}
+
+/**
+ * The catalogue key to say for a count: `one` when it is exactly 1, `many` for anything else (0 included, as English has it).
+ *
+ * A note says "1 chart went in" and "2 charts went in" through TWO catalogue keys, never "chart(s)" and never a key built from the
+ * count: a key made at run time cannot be in the catalogue, and a language with other plural rules needs a whole sentence to turn
+ * round, not a suffix. Both arguments are `StringKey`s, so a key that is not in `EN` does not compile. Put the literal 1 in the
+ * singular text and `{n}` in the plural one.
+ */
+export function pluralKey(count: number, one: StringKey, many: StringKey): StringKey {
+  return count === 1 ? one : many;
+}
+
+/** `t` for a sentence about a count: the singular key when `count` is 1, the plural one otherwise (see `pluralKey`). */
+export function tn(count: number, one: StringKey, many: StringKey, params?: Record<string, string | number>): string {
+  return t(pluralKey(count, one, many), params);
 }
 
 /**

@@ -651,6 +651,11 @@ describe("the catalogue holds every string the pane says (r3-64)", () => {
       const texts = (e: ts.Expression): string[] | null => {
         if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return [e.text];
         if (ts.isParenthesizedExpression(e)) return texts(e.expression);
+        // `pluralKey(count, one, many)` is the one of two literal keys: both are read, so a plural pair is held to the catalogue too.
+        if (ts.isCallExpression(e) && ts.isIdentifier(e.expression) && e.expression.text === "pluralKey") {
+          const [a, b] = [e.arguments[1], e.arguments[2]].map((x) => (x ? texts(x) : null));
+          return a && b ? [...a, ...b] : null;
+        }
         if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.PlusToken) {
           const [l, r] = [texts(e.left), texts(e.right)];
           return l && r ? l.flatMap((a) => r.map((b) => a + b)) : null;
@@ -662,16 +667,23 @@ describe("the catalogue holds every string the pane says (r3-64)", () => {
         return null;
       };
       const visit = (n: ts.Node): void => {
-        if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && ["t", "note"].includes(n.expression.text)) {
-          const arg = n.arguments[0];
-          if (arg)
-            found.push({
-              file,
-              line: sf.getLineAndCharacterOfPosition(n.getStart()).line + 1,
-              fn: n.expression.text,
-              keys: texts(arg),
-              template: ts.isTemplateExpression(arg) || (ts.isBinaryExpression(arg) && /`/.test(arg.getText())),
-            });
+        if (
+          ts.isCallExpression(n) &&
+          ts.isIdentifier(n.expression) &&
+          ["t", "note", "tn"].includes(n.expression.text)
+        ) {
+          // `tn(count, one, many, params)` names two keys, at 1 and 2; `t` and `note` name one, at 0.
+          const args = n.expression.text === "tn" ? [n.arguments[1], n.arguments[2]] : [n.arguments[0]];
+          const keys = args.map((a) => (a ? texts(a) : null));
+          for (const arg of args)
+            if (arg)
+              found.push({
+                file,
+                line: sf.getLineAndCharacterOfPosition(n.getStart()).line + 1,
+                fn: n.expression.text,
+                keys: keys[args.indexOf(arg)],
+                template: ts.isTemplateExpression(arg) || (ts.isBinaryExpression(arg) && /`/.test(arg.getText())),
+              });
         }
         ts.forEachChild(n, visit);
       };
@@ -697,8 +709,9 @@ describe("the catalogue holds every string the pane says (r3-64)", () => {
 
   it("has no entry no caller can reach: the batch's old count line was replaced, not kept", () => {
     expect(Object.keys(EN)).not.toContain("Inserted {n} chart(s) on the current slide.");
-    expect(Object.keys(EN)).toContain("Inserted {n} of {total} chart(s).");
-    expect(Object.keys(EN)).toContain("Inserted {n} chart(s), one per slide.");
+    // The plural-aware pair replaced "Inserted {n} of {total} chart(s)." and "Inserted {n} chart(s), one per slide." (nit 9).
+    expect(Object.keys(EN)).toContain("Inserted {n} of {total} charts.");
+    expect(Object.keys(EN)).toContain("Inserted {n} charts, one per slide.");
   });
 
   it("lets a language translate those strings: a dictionary covering EN reaches them", () => {
@@ -709,7 +722,7 @@ describe("the catalogue holds every string the pane says (r3-64)", () => {
     registerLanguage("de", dict);
     localizePane("de-DE");
     expect(t("Nothing inserted.")).toBe("DE<Nothing inserted.>");
-    expect(t("Inserted {n} of {total} chart(s).", { n: 3, total: 4 })).toBe("DE<Inserted 3 of 4 chart(s).>");
+    expect(t("Inserted {n} of {total} charts.", { n: 3, total: 4 })).toBe("DE<Inserted 3 of 4 charts.>");
     expect(t("Skipped {n} it could not read — {which}.", { n: 1, which: "x" })).toBe(
       "DE<Skipped 1 it could not read — x.>",
     );
