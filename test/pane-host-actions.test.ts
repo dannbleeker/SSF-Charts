@@ -1236,7 +1236,7 @@ describe("image render mode", () => {
       await settle();
 
       const said = $("host-note").textContent ?? "";
-      expect(said, `dropped the rescued charts entirely: ${said}`).toMatch(/went in as pictures/i);
+      expect(said, `dropped the rescued charts entirely: ${said}`).toMatch(/went in as a picture/i);
       expect(said, `dropped the charts that fell back: ${said}`).toMatch(/fell back to native shapes/i);
       expect(said, `dropped the count and the shared max: ${said}`).toMatch(/max/i);
     } finally {
@@ -1910,7 +1910,7 @@ describe("Same scale", () => {
     await settle();
     const said = $("host-note").textContent ?? "";
     expect(said, "two charts the settle could not confirm appear nowhere in the summary").toMatch(
-      /2 chart\(s\) were rescaled, but PowerPoint would not confirm/,
+      /2 charts were rescaled, but PowerPoint would not confirm/,
     );
     expect(said).toMatch(/Edit it/);
     expect(said, "a blind settle is not 'no longer editable'").not.toMatch(/no longer editable/);

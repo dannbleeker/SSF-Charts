@@ -169,7 +169,7 @@ describe("Same Scale, a redraw that fails, the pane's note, through the DOM", ()
     const sl = await threeCharts();
     failDrawing(sl.created, 1, 1);
     const text = await runSameScale();
-    expect(text).toMatch(/1 chart\(s\) are now empty; undo \(Ctrl\+Z\) restores them/);
+    expect(text).toMatch(/1 chart is now empty; undo \(Ctrl\+Z\) restores it/);
     expect(text).not.toMatch(NOT_CONFIRMED);
   }, 60000);
 
@@ -178,7 +178,7 @@ describe("Same Scale, a redraw that fails, the pane's note, through the DOM", ()
     faults.refuseShapeDelete = true;
     failDrawing(sl.created, 1, 1);
     const text = await runSameScale();
-    expect(text).toMatch(/1 chart\(s\) were not redrawn and are unchanged/);
+    expect(text).toMatch(/1 chart was not redrawn and is unchanged/);
     expect(text).not.toMatch(NOT_CONFIRMED);
     expect(text).not.toMatch(/are now empty/);
   }, 60000);
@@ -208,8 +208,8 @@ describe("chartGoneSentence names the three states apart", () => {
   it("failedChartsSentences keeps the unconfirmed ones out of 'empty'", async () => {
     const { failedChartsSentences } = await import("../src/taskpane/failed-draw");
     expect(failedChartsSentences([w({}), w({ oldUnconfirmed: true }), w({ oldUnconfirmed: true })])).toEqual([
-      "1 chart(s) are now empty; undo (Ctrl+Z) restores them.",
-      "2 chart(s) were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.",
+      "1 chart is now empty; undo (Ctrl+Z) restores it.",
+      "2 charts were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.",
     ]);
   });
 });

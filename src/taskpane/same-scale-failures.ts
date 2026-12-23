@@ -1,5 +1,5 @@
 import { isStopped, untouchedOf, wreckageOf, type EditTarget, type UpdateWreckage } from "../render/powerpoint";
-import { t } from "./i18n";
+import { t, tn } from "./i18n";
 
 /**
  * What Same scale learns about the charts whose redraw failed, collected by the renderer's `onFailed` callback.
@@ -63,15 +63,27 @@ export function collectRedrawFailures(): RedrawFailures {
   return f;
 }
 
-/** The sentences for the charts that were left as they were, and for what their failed draws may have left on the slides. */
+/**
+ * The sentences for the charts that were left as they were, and for what their failed draws may have left on the slides.
+ *
+ * SAID ONCE. The note's first sentence already names every chart the host would not redraw, so when they were all left as they were this
+ * says only that ("They were not rescaled and are unchanged."), not the same names again. It names them only when some of the named
+ * charts were NOT left as they were, because then the list is what tells the two kinds apart.
+ */
 export function unchangedSentences(f: RedrawFailures): string[] {
   const out: string[] = [];
-  if (f.unchanged.length)
+  if (f.unchanged.length && f.unchanged.length >= f.stalled.length)
     out.push(
-      t("{n} chart(s) were not rescaled and are unchanged: {which}.", {
-        n: f.unchanged.length,
-        which: f.unchanged.join(", "),
-      }),
+      tn(f.unchanged.length, "It was not rescaled and is unchanged.", "They were not rescaled and are unchanged."),
+    );
+  else if (f.unchanged.length)
+    out.push(
+      tn(
+        f.unchanged.length,
+        "1 chart was not rescaled and is unchanged: {which}.",
+        "{n} charts were not rescaled and are unchanged: {which}.",
+        { n: f.unchanged.length, which: f.unchanged.join(", ") },
+      ),
     );
   if (f.remaining === 1)
     out.push(

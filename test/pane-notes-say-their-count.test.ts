@@ -3,63 +3,48 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { EN, pluralKey, t, tn } from "../src/taskpane/i18n";
 import { batchClauses } from "../src/taskpane/batch-insert";
+import { unchangedSentences } from "../src/taskpane/same-scale-failures";
+import { scanGap } from "../src/render/deck-scan";
 
 /**
  * "1 chart(s)", "Chart(s) 1, 2", "Rewrote 1 cell(s)" and "1 shapes" (nit 9): a note says its own count. A sentence about a
- * count is two catalogue keys, picked by `pluralKey` / `tn`; the catalogue holds no "(s)" except for the notes of the files
- * another change owns (listed here, each checked to still be in the file it is listed for, so the list shrinks to nothing
- * as those files are fixed and cannot go stale).
+ * count is two catalogue keys, picked by `pluralKey` / `tn`, and NOTHING is left over: the notes of same-scale.ts, failed-draw.ts
+ * and same-scale-failures.ts, which an earlier list excused, are pairs too, and so are the two sentences the renderer writes
+ * itself (deck-scan.ts, selection-read.ts).
  */
-const OFF_LIMITS: { file: string; prefixes: string[] }[] = [
-  {
-    file: "src/taskpane/same-scale.ts",
-    prefixes: [
-      "{n} chart(s) were rescaled, but PowerPoint would not save their settings back",
-      "{n} chart(s) were rescaled, but PowerPoint would not confirm",
-      "{n} chart(s) were too dense for this host",
-      "{n} image chart(s) fell back to native shapes.",
-      "Same scale: PowerPoint would not redraw {n} chart(s)",
-    ],
-  },
-  {
-    file: "src/taskpane/failed-draw.ts",
-    prefixes: [
-      "{n} chart(s) were removed and not redrawn.",
-      "{n} chart(s) were not redrawn, and some or all of each old chart",
-      "{n} chart(s) were not redrawn: at least 1 shape",
-      "{n} chart(s) were not redrawn: at least {shapes} shapes",
-      "{n} chart(s) were not redrawn and PowerPoint removed only part of each old chart: 1 of its shape",
-      "{n} chart(s) were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes",
-      "{n} chart(s) were not redrawn, and PowerPoint did not confirm each old chart",
-      "{n} chart(s) are now empty",
-      "{n} chart(s) were not redrawn and are unchanged",
-    ],
-  },
+// A "(s)" inside a quoted string; an arrow parameter or a call such as `has(s)` is code and is not one.
+const IN_A_STRING = /["'`][^"'`\n]*[A-Za-z]\(s\)/;
+const NOTE_FILES = [
+  "src/taskpane/same-scale.ts",
+  "src/taskpane/failed-draw.ts",
+  "src/taskpane/same-scale-failures.ts",
+  "src/render/selection-read.ts",
+  "src/render/deck-scan.ts",
 ];
 
 describe("the catalogue says its counts (nit 9)", () => {
   const withS = Object.keys(EN).filter((k) => /\(s\)|\(es\)|\(ies\)/.test(k));
-  const listed = OFF_LIMITS.flatMap((o) => o.prefixes.map((p) => ({ file: o.file, p })));
 
-  it("has no '(s)' key except the ones listed for the files another change owns", () => {
-    const stray = withS.filter((k) => !listed.some((l) => k.startsWith(l.p)));
-    expect(stray).toEqual([]);
+  it("has no '(s)' key at all", () => {
+    expect(withS).toEqual([]);
   });
 
-  it("lists nothing that is gone: each listed note still stands in its file and in the catalogue", () => {
-    for (const { file, p } of listed) {
-      const source = readFileSync(file, "utf8").replace(/"\s*\+\s*\n\s*"/g, "");
-      expect(source, `${file} no longer holds "${p}": drop it from the list`).toContain(p);
+  it("has no '(s)' in a string of any file that writes a note about a count", () => {
+    for (const f of NOTE_FILES) {
+      const code = readFileSync(f, "utf8")
+        .split("\n")
+        .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l));
       expect(
-        withS.some((k) => k.startsWith(p)),
-        `the catalogue no longer holds "${p}"`,
-      ).toBe(true);
+        code.filter((l) => IN_A_STRING.test(l)),
+        f,
+      ).toEqual([]);
     }
   });
 
-  it("is able to say so: a key with '(s)' that is not listed is stray", () => {
-    const probe = [...withS, "{n} slide(s) of nothing"];
-    expect(probe.filter((k) => !listed.some((l) => k.startsWith(l.p)))).toEqual(["{n} slide(s) of nothing"]);
+  it("is able to say so: a key with '(s)' is found, and an arrow parameter is not", () => {
+    expect(["{n} slide(s) of nothing", "plain"].filter((k) => /\(s\)/.test(k))).toEqual(["{n} slide(s) of nothing"]);
+    expect(IN_A_STRING.test("series.map((s) => s)")).toBe(false);
+    expect(IN_A_STRING.test(`"{n} slide(s) here"`)).toBe(true);
   });
 
   it("holds the app's own sentences as singular and plural pairs", () => {
@@ -162,5 +147,48 @@ describe("the batch note counts its charts, slides and shapes (nit 9)", () => {
     expect(said({ landed: 2 }, 2).base).toBe("Inserted 2 charts, one per slide.");
     expect(said({ landed: 1, crowded: 1 }, 1).base).toBe("Inserted 1 of 1 chart.");
     expect(said({ landed: 2, crowded: 1 }, 3).base).toBe("Inserted 2 of 3 charts.");
+  });
+});
+
+describe("same scale says a chart it could not redraw once", () => {
+  const f = (stalled: string[], unchanged: string[]) => ({ stalled, unchanged, remaining: 0 }) as never;
+
+  it("does not name the unchanged charts again when the first sentence already named them all", () => {
+    expect(unchangedSentences(f(["B1"], ["B1"]))).toEqual(["It was not rescaled and is unchanged."]);
+    expect(unchangedSentences(f(["B1", "B2"], ["B1", "B2"]))).toEqual(["They were not rescaled and are unchanged."]);
+  });
+
+  it("names them when only some of the named charts were left as they were, because then the names tell them apart", () => {
+    expect(unchangedSentences(f(["B1", "B2"], ["B2"]))).toEqual(["1 chart was not rescaled and is unchanged: B2."]);
+    expect(unchangedSentences(f(["A", "B", "C"], ["B", "C"]))).toEqual([
+      "2 charts were not rescaled and are unchanged: B, C.",
+    ]);
+  });
+
+  it("says nothing when none were left as they were", () => {
+    expect(unchangedSentences(f(["B1"], []))).toEqual([]);
+  });
+});
+
+describe("the deck scan's gap says its own counts", () => {
+  const scan = (o: Record<string, unknown>) =>
+    ({ charts: [], slides: 4, unread: 0, short: 0, tagsUnread: 0, nested: [], overBudget: 0, ...o }) as never;
+
+  it("says one in the singular", () => {
+    expect(scanGap(scan({ unread: 1 }))).toBe("1 of 4 slides would not answer");
+    expect(scanGap(scan({ slides: 1, unread: 1 }))).toBe("1 of 1 slide would not answer");
+    expect(scanGap(scan({ short: 1 }))).toBe("1 slide answered with fewer shapes than it holds");
+    expect(scanGap(scan({ tagsUnread: 1 }))).toBe("1 shape would not say whether it is a chart");
+    expect(scanGap(scan({ nested: [{ slide: 2 }] }))).toBe(
+      "1 chart sits inside a group you made (slide 2), which a deck-wide read cannot reach — ungroup it first",
+    );
+    expect(scanGap(scan({ overBudget: 1 }))).toMatch(/^1 chart is too large to read with the others/);
+  });
+
+  it("says more than one in the plural", () => {
+    expect(scanGap(scan({ short: 2 }))).toBe("2 slides answered with fewer shapes than they hold");
+    expect(scanGap(scan({ tagsUnread: 3 }))).toBe("3 shapes would not say whether they are charts");
+    expect(scanGap(scan({ nested: [{ slide: 1 }, { slide: 2 }] }))).toMatch(/^2 charts sit inside a group you made/);
+    expect(scanGap(scan({ overBudget: 2 }))).toMatch(/^2 charts are too large to read with the others/);
   });
 });

@@ -2,7 +2,7 @@ import { appendTo } from "../core/agg";
 import { HOST_STALLED_HELP, isTimeout } from "../render/host-deadline";
 import { deleteShapesById, isStopped, untouchedOf, type UpdateWreckage } from "../render/powerpoint";
 import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render-types";
-import { t } from "./i18n";
+import { t, tn } from "./i18n";
 
 /**
  * What the pane says about a redraw that failed AFTER it had deleted the chart.
@@ -532,7 +532,15 @@ export function failedChartsSentences(all: (UpdateWreckage | undefined)[]): stri
   const unsure = failed.filter((w) => w?.oldUnconfirmed && !w.oldNoneRemoved && !w.oldNotRemoved).length;
   const empty = failed.length - kept - part.length - atLeast.length - unsure;
   const said: string[] = [];
-  if (empty) said.push(t("{n} chart(s) are now empty; undo (Ctrl+Z) restores them.", { n: empty }));
+  if (empty)
+    said.push(
+      tn(
+        empty,
+        "1 chart is now empty; undo (Ctrl+Z) restores it.",
+        "{n} charts are now empty; undo (Ctrl+Z) restores them.",
+        { n: empty },
+      ),
+    );
   // "Empty" is true of the anchor and false of the rest: an ungrouped chart with no list of parts lost only its anchor, and the
   // other shapes of the old chart stay (`leftBehind`, or `leftBehindUnknown`). Said for the charts counted as empty only; a chart
   // the host did not (fully) delete already says its old shapes are still on the slide.
@@ -541,15 +549,19 @@ export function failedChartsSentences(all: (UpdateWreckage | undefined)[]): stri
   if (left) said.push(left);
   if (unsure)
     said.push(
-      t(
-        "{n} chart(s) were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.",
+      tn(
+        unsure,
+        "1 chart was not redrawn, and PowerPoint did not confirm its old chart was removed, so it may still be on the slide — check the slide. Where it was removed, Undo (Ctrl+Z) restores it.",
+        "{n} charts were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.",
         { n: unsure },
       ),
     );
   if (kept)
     said.push(
-      t(
-        "{n} chart(s) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+      tn(
+        kept,
+        "1 chart was not redrawn and is unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+        "{n} charts were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
         { n: kept },
       ),
     );
@@ -557,12 +569,16 @@ export function failedChartsSentences(all: (UpdateWreckage | undefined)[]): stri
     const shapes = atLeast.reduce((sum, w) => sum + (w?.oldNotRemoved ?? 0), 0);
     said.push(
       shapes === 1
-        ? t(
-            "{n} chart(s) were not redrawn: at least 1 shape of their old charts is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
+        ? tn(
+            atLeast.length,
+            "1 chart was not redrawn: at least 1 shape of its old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
+            "{n} charts were not redrawn: at least 1 shape of their old charts is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
             { n: atLeast.length },
           )
-        : t(
-            "{n} chart(s) were not redrawn: at least {shapes} shapes of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
+        : tn(
+            atLeast.length,
+            "1 chart was not redrawn: at least {shapes} shapes of its old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
+            "{n} charts were not redrawn: at least {shapes} shapes of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
             { n: atLeast.length, shapes },
           ),
     );
@@ -571,12 +587,16 @@ export function failedChartsSentences(all: (UpdateWreckage | undefined)[]): stri
     const shapes = part.reduce((sum, w) => sum + (w?.oldNotRemoved ?? 0), 0);
     said.push(
       shapes === 1
-        ? t(
-            "{n} chart(s) were not redrawn and PowerPoint removed only part of each old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
+        ? tn(
+            part.length,
+            "1 chart was not redrawn and PowerPoint removed only part of its old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
+            "{n} charts were not redrawn and PowerPoint removed only part of each old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
             { n: part.length },
           )
-        : t(
-            "{n} chart(s) were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+        : tn(
+            part.length,
+            "1 chart was not redrawn and PowerPoint removed only part of its old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+            "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
             { n: part.length, shapes },
           ),
     );
@@ -595,20 +615,29 @@ function timedOutChartsSentences(stalled: UpdateWreckage[]): string[] {
   const gone = stalled.filter((w) => !w.oldNoneRemoved && !w.oldNotRemoved && !w.oldUnconfirmed);
   const kept = stalled.filter((w) => w.oldNoneRemoved);
   const unsure = stalled.length - gone.length - kept.length;
-  if (gone.length) said.push(t("{n} chart(s) were removed and not redrawn.", { n: gone.length }));
+  if (gone.length)
+    said.push(
+      tn(gone.length, "1 chart was removed and not redrawn.", "{n} charts were removed and not redrawn.", {
+        n: gone.length,
+      }),
+    );
   const left = shapesLeftIn(gone);
   if (left) said.push(left);
   if (kept.length)
     said.push(
-      t(
-        "{n} chart(s) were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+      tn(
+        kept.length,
+        "1 chart was not redrawn and is unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
+        "{n} charts were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
         { n: kept.length },
       ),
     );
   if (unsure)
     said.push(
-      t(
-        "{n} chart(s) were not redrawn, and some or all of each old chart may still be on the slide — check the slides.",
+      tn(
+        unsure,
+        "1 chart was not redrawn, and some or all of its old chart may still be on the slide — check the slides.",
+        "{n} charts were not redrawn, and some or all of each old chart may still be on the slide — check the slides.",
         { n: unsure },
       ),
     );

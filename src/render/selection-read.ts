@@ -56,14 +56,14 @@ function unansweredKeys(keys: PowerPoint.Tag[]): number {
 
 /** The sentence for a selection read that found no chart and was not answered for `n` shapes (or, for a list, any). */
 function didNotAnswer(n: number): string {
-  return `Could not read the selected chart's settings: PowerPoint did not answer for ${n} selected shape(s). Try again.`;
+  return `Could not read the selected chart's settings: PowerPoint did not answer for ${n} selected ${n === 1 ? "shape" : "shapes"}. Try again.`;
 }
 
 /** What the selected-chart read says when the selection holds more tag text than one read takes. */
 function tooLargeToRead(shapes: number): string {
   return (
     `The selected chart is too large to read: its settings and tags would pass ${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB ` +
-    `(${shapes} selected shape(s) carry chart settings). Select the chart alone, or fix the shape's tags, and try again.`
+    `(${shapes} selected ${shapes === 1 ? "shape carries" : "shapes carry"} chart settings). Select the chart alone, or fix the shape's tags, and try again.`
   );
 }
 

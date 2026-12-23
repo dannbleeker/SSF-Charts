@@ -179,7 +179,7 @@ describe("what a stall's note says, sentence by sentence", () => {
     ]).join(" ");
     expect(said).not.toMatch(UNDO);
     expect(said.match(/refresh the page/g)).toHaveLength(1);
-    expect(said).toMatch(/1 chart\(s\) were removed and not redrawn/);
+    expect(said).toMatch(/1 chart was removed and not redrawn/);
     expect(said).toMatch(/may still be on the slide/);
     // Control: charts that did not stall keep the sentence they always had.
     const plain = failedChartsSentences([{ slideId: "s1", at: { left: 0, top: 0 }, strayIds: [] }]).join(" ");

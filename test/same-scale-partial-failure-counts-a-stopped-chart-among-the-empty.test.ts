@@ -97,6 +97,6 @@ describe("Same Scale: chart 1 is redrawn, chart 2 stalls, chart 3 is stopped mid
     for (let i = 0; i < 300 && !/would not redraw/.test($("host-note").textContent ?? ""); i++) await sleep(10);
     await sleep(50);
     const text = $("host-note").textContent ?? "";
-    expect(text).toMatch(/2 chart\(s\) are now empty/);
+    expect(text).toMatch(/2 charts are now empty/);
   }, 60000);
 });

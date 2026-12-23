@@ -26,7 +26,7 @@ describe("failedChartsSentences for charts that left shapes behind", () => {
   it("says the left-behind shapes of the charts it counts as empty, summed, after the empty sentence", async () => {
     const { failedChartsSentences } = await import("../src/taskpane/failed-draw");
     expect(failedChartsSentences([w({ leftBehind: 20 }), w({ leftBehind: 3 }), w({})])).toEqual([
-      "3 chart(s) are now empty; undo (Ctrl+Z) restores them.",
+      "3 charts are now empty; undo (Ctrl+Z) restores them.",
       "The old chart's other 23 shapes could not be identified and were left on the slide.",
     ]);
   });

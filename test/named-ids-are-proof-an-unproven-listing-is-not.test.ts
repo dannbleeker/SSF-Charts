@@ -168,13 +168,13 @@ describe("the redraw that failed after its delete (failure path)", () => {
       w({ oldUnconfirmed: true }),
     ]);
     expect(said.join("\n")).toMatch(
-      /1 chart\(s\) were not redrawn: at least 2 shapes of their old charts are still on the slide/,
+      /1 chart was not redrawn: at least 2 shapes of its old chart are still on the slide/,
     );
     expect(said.join("\n")).toMatch(
-      /1 chart\(s\) were not redrawn and PowerPoint removed only part of each old chart: 3 of its shapes/,
+      /1 chart was not redrawn and PowerPoint removed only part of its old chart: 3 of its shapes/,
     );
     expect(said.join("\n")).toMatch(
-      /1 chart\(s\) were not redrawn, and PowerPoint did not confirm each old chart was removed/,
+      /1 chart was not redrawn, and PowerPoint did not confirm its old chart was removed/,
     );
     expect(said.join("\n")).not.toMatch(/are now empty/);
   }, 60000);

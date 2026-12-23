@@ -21,7 +21,7 @@ import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, unchangedSentences } from "./same-scale-failures";
 import { addToError, failedChartsSentences, sayRemains, shapesLeftIn, sweepAllWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, sameChart } from "./edit-target";
-import { t } from "./i18n";
+import { t, tn } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
 import { state } from "./pane-state";
 import { drawPreview } from "./preview";
@@ -417,8 +417,10 @@ export const doSameScale = (scope: "deck" | "selection" = "deck") => inWriteTurn
 function unconfirmedSentence(applied: { lost?: string }[], paneOwnSaid: boolean): string {
   const n = applied.filter((x) => x.lost === "unknown-shape").length - (paneOwnSaid ? 1 : 0);
   return n > 0
-    ? t(
-        "{n} chart(s) were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.",
+    ? tn(
+        n,
+        "1 chart was rescaled, but PowerPoint would not confirm its settings were kept. Click it and press Edit it to check.",
+        "{n} charts were rescaled, but PowerPoint would not confirm their settings were kept. Click one and press Edit it to check.",
         { n },
       )
     : "";
@@ -568,10 +570,12 @@ async function runSameScale(scope: "deck" | "selection") {
   if (stalled.length) {
     note(
       [
-        t("Same scale: PowerPoint would not redraw {n} chart(s) — {which}.", {
-          n: stalled.length,
-          which: stalled.join(", "),
-        }),
+        tn(
+          stalled.length,
+          "Same scale: PowerPoint would not redraw 1 chart — {which}.",
+          "Same scale: PowerPoint would not redraw {n} charts — {which}.",
+          { n: stalled.length, which: stalled.join(", ") },
+        ),
         ...failedChartsSentences([...stalledWreck, ...stoppedWreck]),
         ...unchangedSentences(fails),
         missed > 0 ? t("{missed} more were never reached — the deck is not on one scale.", { missed }) : "",
@@ -653,14 +657,18 @@ async function runSameScale(scope: "deck" | "selection") {
     base: t("Same scale applied to {n} charts (max {max}).", { n: applied.length, max }),
     held,
     rescued: rescued
-      ? t(
-          '{n} chart(s) were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
-          {
-            n: rescued,
-          },
+      ? tn(
+          rescued,
+          '1 chart was too dense for this host and went in as a picture — "Explode to native shapes" turns it back.',
+          '{n} charts were too dense for this host and went in as pictures — "Explode to native shapes" turns them back.',
+          { n: rescued },
         )
       : "",
-    degraded: degraded ? t("{n} image chart(s) fell back to native shapes.", { n: degraded }) : "",
+    degraded: degraded
+      ? tn(degraded, "1 image chart fell back to native shapes.", "{n} image charts fell back to native shapes.", {
+          n: degraded,
+        })
+      : "",
     // Work the user asked for that did not happen: the deck is not entirely on
     // one scale, and a retry will not change that. And charts that WERE
     // rescaled and came back without their config: counted in `applied`, and
@@ -670,8 +678,10 @@ async function runSameScale(scope: "deck" | "selection") {
       leftOver,
       paneLostTrack,
       uneditable
-        ? t(
-            "{n} chart(s) were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
+        ? tn(
+            uneditable,
+            "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores it.",
+            "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
             { n: uneditable },
           )
         : "",

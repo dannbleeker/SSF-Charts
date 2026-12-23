@@ -838,7 +838,7 @@ describe("the everyday paths under a host that answers nothing it was not asked 
       return await read();
     } catch (err) {
       if (
-        /^Could not read the selected chart's settings: PowerPoint did not answer for \d+ selected shape\(s\)\. Try again\.$/.test(
+        /^Could not read the selected chart's settings: PowerPoint did not answer for \d+ selected shapes?\. Try again\.$/.test(
           String((err as Error).message),
         )
       )
