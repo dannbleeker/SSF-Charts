@@ -356,6 +356,24 @@ function overLimits(data: ChartConfig["data"], clip?: SelectedRange["clip"], sto
   return ` Used the first ${Math.min(S, MAX_SERIES)} series and ${Math.min(C, MAX_CATEGORIES)} categories of ${S} × ${C}; a chart holds at most ${MAX_SERIES} series and ${MAX_CATEGORIES} categories.`;
 }
 
+/**
+ * The note for a Generate that threw.
+ *
+ * Excel's own message, after "Failed: ", except for one error it documents: `InvalidSelection`, the code
+ * `getSelectedRange()` answers with when several separate ranges are selected (Ctrl-click). Its message, "The current
+ * selection is invalid for this operation", says nothing a person can act on, so the note says what Generate needs and
+ * how to get there, and keeps Excel's words after it. The code, not the message: the message is translated with Excel.
+ */
+function failedNote(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if ((err as { code?: unknown } | null)?.code !== "InvalidSelection") return `Failed: ${message}`;
+  return (
+    "Failed: Generate needs one block of cells, and the selection is several separate ranges. " +
+    "Hide the columns or rows between them, or copy the ranges side by side into one block, " +
+    `then select that block and press Generate again.${message ? ` (Excel says: ${message})` : ""}`
+  );
+}
+
 async function generate() {
   const note = $("note");
   // Cleared first, so a failure below cannot leave the previous chart's JSON under a "Failed"
@@ -375,7 +393,7 @@ async function generate() {
       note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${overLimits(cfg.data, sel.clip, sel.stopped)}${headerlessSentence(sel, transpose)} Paste into SSF Charts → Automation → Import.`;
     });
   } catch (err) {
-    note.textContent = `Failed: ${err instanceof Error ? err.message : String(err)}`;
+    note.textContent = failedNote(err);
   }
 }
 

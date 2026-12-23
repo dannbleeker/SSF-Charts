@@ -221,7 +221,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline or the group legend is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is); a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
-| Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
+| Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); an outside label is never printed over a slice (beside an exploded slice it hangs out to the exploded edge, and a name that still cannot be put clear is left out); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up |
 | Heatmap | value matrices | series = rows, categories = columns, one global color scale (diverging when data spans zero); marginal row/column totals optional |
@@ -712,6 +712,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   spoke as nested filled bands (part-to-whole across dimensions).
 - **Variable-radius pie** (`pie.variableRadius`, or a `Radius` datasheet row):
   slice angle encodes the first series while radius encodes a second metric.
+  The labels hang from the outer edge of the largest slice, with a leader line
+  back to each slice, so a small slice's name is never printed over a larger one.
 - **Cell-size heatmap** (`heatmap.sizeEncode`): each cell's area encodes the
   value's magnitude (colour still encodes the signed value) — the corrplot view
   for correlation / signed matrices.
@@ -1378,6 +1380,8 @@ run for minutes on the web; Stop is the way out.
 An Insert onto a slide that already holds a crowded chart stops to ask whether to use a slide of its own, and waits for your answer in the box under the
 progress bar for as long as it takes: the strip reads *Waiting for your choice below.* and the silence count stays at zero until you answer. **Stop** closes that question, inserts nothing and says *Stopped*; the question's buttons then do nothing.
 
+The chart goes where you are when you answer. If you move to another slide while the question is open, "here" means the slide you are looking at then: the place, the size and the note are worked out for that slide, a picture goes onto it, and a slide of its own is still added at the end of the deck. The question is not asked again for the slide you moved to, even if it is crowded too.
+
 It stops at the next safe point rather than instantly. PowerPoint cannot abort
 a round trip already in flight, so the batch being drawn finishes first — the
 button reads *Stopping…* until it does. What that safe point is depends on the
@@ -1457,6 +1461,9 @@ numbers Excel stores:
   (*The selection has no header row: its first row (Nord, 1, 2) was used as the category labels …*). Years
   such as 2023 and dates are headers and get no such word, nor does any selection whose first row holds text.
   Transposed, the same is said of the first column.
+- **Several separate ranges selected** (Ctrl-click) cannot be read together: Excel refuses to hand them over as one range. The note
+  says that Generate needs one block of cells and how to get one — hide the columns or rows between them, or copy the ranges side by
+  side into one block and select that — and gives Excel's own message in brackets. Any other failure shows Excel's message alone.
 - **A selection with nothing to chart** — one cell, blank cells, a header row with
   no numbers under it — says so (*There is nothing to chart in …*) and leaves the
   JSON box empty, as does any other failure: the box never holds the previous

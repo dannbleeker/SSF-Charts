@@ -264,6 +264,33 @@ export async function readInsertSelection(): Promise<InsertSelection> {
 }
 
 /**
+ * The id of the slide the user is looking at, or null when the host would not say.
+ *
+ * Read for one purpose: to tell whether the user is still where they were. The id is compared with another read of the
+ * same kind (a selected slide's id carries a `#suffix` that is not the deck's, office-js#2474, so it is never used to
+ * address a slide), and a host that does not answer is "cannot tell", never "moved". Bounded and quiet like the selection
+ * reads beside it: the answer is optional.
+ */
+export async function readSelectedSlideId(): Promise<string | null> {
+  try {
+    return await boundedRun(
+      "reading which slide is showing",
+      async (context) => {
+        const slide = context.presentation.getSelectedSlides().getItemAt(0);
+        slide.load("id");
+        await context.sync();
+        const id = loadedValue(() => slide.id);
+        return typeof id === "string" && id ? id : null;
+      },
+      SELECTION_TIMEOUT_MS,
+      true,
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Bounds of the currently selected shape when it is NOT an SSF chart —
  * used to insert a new chart into a selected placeholder/frame.
  */

@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import JSZip from "jszip";
 import pptxgen from "pptxgenjs";
-import { MAX_DECK_SHAPES, deckRefusal } from "../skill/scripts/pptx-paint.mjs";
+import { MAX_DECK_SHAPES, SLIDE_SHAPES, deckRefusal } from "../skill/scripts/pptx-paint.mjs";
+import { buildChart } from "../src/core/chart";
 import { injectGroupsAndTags, injectGroupsAndTagsToBytes } from "../src/render/ooxml";
 
 /**
@@ -106,9 +107,12 @@ describe("a deck that is too big for one process says so", () => {
     expect(deckRefusal(5, 0, 0, MAX_DECK_SHAPES * 10)).toBeNull();
   });
 
-  it("refuses by the shapes the charts already add up to, at the line and not before", () => {
-    expect(deckRefusal(2, 1, 100, MAX_DECK_SHAPES - 100)).toBeNull();
-    expect(deckRefusal(2, 1, 100, MAX_DECK_SHAPES - 99)).not.toBeNull();
+  it("refuses by what the charts already weigh, at the line and not before", () => {
+    // Two slides by then (the one held and the one asked for), each counted at SLIDE_SHAPES beside its shapes: the line
+    // is the same one, moved by the slides' share.
+    const room = MAX_DECK_SHAPES - 100 - 2 * SLIDE_SHAPES;
+    expect(deckRefusal(2, 1, 100, room)).toBeNull();
+    expect(deckRefusal(2, 1, 100, room + 1)).not.toBeNull();
   });
 
   it("names how many charts were asked for, where it stopped, and what to do", () => {
@@ -117,8 +121,9 @@ describe("a deck that is too big for one process says so", () => {
     expect(why).toContain("charts 1 to 600");
     expect(why).toContain("chart 601");
     expect(why).toMatch(/Split the file/);
-    // 300,000 shapes at 534 a chart: about 561 charts a deck.
-    expect(why).toContain("about 561 charts");
+    // 300,000 at 550 a chart (534 shapes and a slide's 16): about 545 charts a deck.
+    expect(why).toContain("about 545 charts");
+    expect(why, "it says how a slide is counted").toContain(`each slide counts as ${SLIDE_SHAPES} more`);
   });
 
   it("lets every deck that works today through: the showcase, 100 and 300 charts of 40 x 12", () => {
@@ -129,7 +134,7 @@ describe("a deck that is too big for one process says so", () => {
     expect(refusedAt(123, 46)).toBe(-1); // the shipped showcase is 123 charts, 5,577 shapes
     expect(refusedAt(100, 534)).toBe(-1);
     expect(refusedAt(300, 534)).toBe(-1);
-    expect(refusedAt(600, 534)).toBe(561); // 561 charts fit (299,574 shapes); the 562nd, at index 561, would not
+    expect(refusedAt(600, 534)).toBe(545); // 545 charts fit (299,750 with their slides); the 546th, at index 545, would not
   });
 
   it("stops the writer with the message, no file and a plain exit, before it runs out of memory", () => {
@@ -152,6 +157,73 @@ describe("a deck that is too big for one process says so", () => {
     expect(r.stderr).toContain("charts 1 to 1");
     expect(r.stderr).toContain("chart 2 would add");
     expect(r.stderr).not.toMatch(/heap out of memory|at .*\.mjs:\d+/);
+    expect(existsSync(out)).toBe(false);
+  }, 150_000);
+});
+
+describe("a deck is also bounded by its slides, not only by the shapes on them", () => {
+  // What a chart of three bars is in this engine, so the numbers below are the real ones and not a guess.
+  const three = {
+    kind: "clustered",
+    data: { categories: ["a", "b", "c"], series: [{ name: "S", values: [1, 2, 3] }] },
+  };
+  const tiny = buildChart(three as never).nodes.length;
+  const refusedAt = (count: number, each: number) => {
+    for (let i = 0; i < count; i++) if (deckRefusal(count, i, i * each, each)) return i;
+    return -1;
+  };
+
+  it("a chart of three bars is the few shapes the finding said", () => {
+    expect(tiny).toBe(11);
+  });
+
+  it("refuses 20,000 charts of three bars (220,000 shapes): they ended in a heap dump under 1 GB", () => {
+    // Counted by shapes alone this was -1, the whole file went through to the writer and the writer died.
+    expect(refusedAt(20_000, tiny)).toBeGreaterThan(0);
+    expect(refusedAt(20_000, tiny)).toBeLessThan(20_000);
+  });
+
+  it("refuses 60,000 charts with nothing to draw: no shapes at all, and still a deck of 60,000 slides", () => {
+    expect(refusedAt(60_000, 0)).toBeGreaterThan(0);
+    expect(refusedAt(60_000, 0)).toBeLessThan(60_000);
+  });
+
+  it("still lets 8,000 small charts through, as it always did", () => {
+    expect(refusedAt(8_000, tiny)).toBe(-1);
+  });
+
+  it("a slide with no shapes on it still counts", () => {
+    expect(SLIDE_SHAPES).toBeGreaterThan(0);
+    // The first chart is still never refused; the second is, once the first holds the whole deck.
+    expect(deckRefusal(2, 1, MAX_DECK_SHAPES - SLIDE_SHAPES, 0)).not.toBeNull();
+    expect(deckRefusal(2, 1, MAX_DECK_SHAPES - 2 * SLIDE_SHAPES, 0)).toBeNull();
+  });
+
+  it("stops the writer on 60,000 empty charts with the message, no file and a plain exit, under a 1 GB heap", () => {
+    const empty = { kind: "pie", data: { categories: [], series: [] } };
+    const input = writeJson(
+      "empty.json",
+      Array.from({ length: 60_000 }, () => empty),
+    );
+    const out = join(dir, "empty.pptx");
+    const r = render(input, out, ["--max-old-space-size=1024"]);
+    expect(r.stderr, "no V8 dump").not.toMatch(/heap out of memory|FATAL ERROR/);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("this file asks for 60,000 charts");
+    expect(r.stderr).toContain("Split the file");
+    expect(existsSync(out)).toBe(false);
+  }, 150_000);
+
+  it("stops the writer on 20,000 charts of three bars with the message, no file and a plain exit, under a 1 GB heap", () => {
+    const input = writeJson(
+      "tiny.json",
+      Array.from({ length: 20_000 }, () => three),
+    );
+    const out = join(dir, "tiny.pptx");
+    const r = render(input, out, ["--max-old-space-size=1024"]);
+    expect(r.stderr, "no V8 dump").not.toMatch(/heap out of memory|FATAL ERROR/);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("this file asks for 20,000 charts");
     expect(existsSync(out)).toBe(false);
   }, 150_000);
 });

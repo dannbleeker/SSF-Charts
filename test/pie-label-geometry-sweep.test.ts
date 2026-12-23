@@ -6,8 +6,9 @@ import { MIN_LABEL_FS } from "../src/core/layout/frame";
 
 /**
  * The geometry of a pie's outside labels, asserted over a sweep rather than on a
- * picture: 2 to 24 slices, six share patterns, five frames, a pie, a doughnut
- * and an exploded pie, and long Danish names.
+ * picture: 2 to 24 slices, six share patterns, five frames, a pie, a doughnut,
+ * an exploded pie and a variable-radius pie (exploded or not), and long Danish
+ * names.
  *
  * What a reader needs of a label that was moved to make room, and what the first
  * version of the move got wrong:
@@ -19,6 +20,9 @@ import { MIN_LABEL_FS } from "../src/core/layout/frame";
  *  - nothing is drawn under the floor,
  *  - the labels squeezed together read as one group: ONE size ("Category 2" was
  *    full size between 5pt neighbours of the same share),
+ *  - no outside label's ink lies on ANY wedge as drawn, its own included, in every pie and doughnut: an exploded
+ *    slice stands out past the radius its neighbours' labels hung from, and in a variable-radius pie a small slice's name used to hang from its own, smaller,
+ *    edge and print over the larger slice beside it (63 of 200 pies of 3 to 7 slices),
  *  - and an uncrowded pie has none of it: every leader radial.
  */
 const NAMES = ["Nord", "Syd", "Øst", "Vest", "Udland", "Ukendt", "Andet", "Mere", "Sidste", "Ti"];
@@ -46,19 +50,32 @@ const frames: [number, number][] = [
   [120, 300],
   [300, 120],
 ];
-const kinds = ["pie", "doughnut", "exploded"] as const;
+const kinds = ["pie", "doughnut", "exploded", "variable radius", "variable radius, exploded"] as const;
 
-const cfgOf = (kind: (typeof kinds)[number], values: number[], w: number, h: number, long: boolean): ChartConfig =>
-  ({
+/** The radius metric of a variable-radius pie: slice by slice it swings between 1 and 9, so neighbours differ at every step. */
+const radiusOf = (n: number): number[] => Array.from({ length: n }, (_, i) => 1 + ((i * 7 + 3) % 9));
+
+const cfgOf = (kind: (typeof kinds)[number], values: number[], w: number, h: number, long: boolean): ChartConfig => {
+  const varR = kind.startsWith("variable radius");
+  const explode = kind === "exploded" || kind === "variable radius, exploded";
+  return {
     kind: kind === "doughnut" ? "doughnut" : "pie",
     width: w,
     height: h,
     data: {
       categories: values.map((_, i) => (long ? LONG[i % LONG.length] : (NAMES[i] ?? `Kategori ${i + 1}`))),
-      series: [{ name: "V", values }],
+      series: [{ name: "V", values }, ...(varR ? [{ name: "Radius", values: radiusOf(values.length) }] : [])],
     },
-    ...(kind === "exploded" ? { pie: { explode: [0, 3, values.length - 1] } } : {}),
-  }) as ChartConfig;
+    ...(explode || varR
+      ? {
+          pie: {
+            ...(explode ? { explode: [0, 3, values.length - 1] } : {}),
+            ...(varR ? { variableRadius: true } : {}),
+          },
+        }
+      : {}),
+  } as ChartConfig;
+};
 
 const textsOf = (nodes: SceneNode[], re: RegExp) =>
   nodes.filter((n): n is TextNode => n.kind === "text" && re.test(n.name ?? "") && !!n.text);
@@ -123,6 +140,19 @@ function wedgeViolations(nodes: SceneNode[], labels: TextNode[], leaders: LineNo
       !w ||
       [b.x0, (b.x0 + b.x1) / 2, b.x1].some((x) => [b.y0, (b.y0 + b.y1) / 2, b.y1].some((y) => !inWedge(w, x, y, 0.5)));
     if (bad) out.push(`${l.name} "${l.text}" leaves its wedge`);
+  }
+  // An outside label's ink lies on no wedge at all, its own included. Sampled on a grid over the ink box.
+  // Asked of every pie and doughnut. A plain EXPLODED pie used to print a small neighbour's name over the slice pushed out
+  // beside it (about a tenth of the sweep, e.g. n=7 "Ukendt 2%" over slice-3).
+  for (const l of labels) {
+    if (l.align === "center") continue;
+    const b = ink(l);
+    const hit = wedges.find((w) =>
+      [0, 0.25, 0.5, 0.75, 1].some((fx) =>
+        [0, 0.5, 1].some((fy) => inWedge(w, b.x0 + (b.x1 - b.x0) * fx, b.y0 + (b.y1 - b.y0) * fy, 0)),
+      ),
+    );
+    if (hit) out.push(`${l.name} "${l.text}" is printed over ${hit.name}`);
   }
   for (const ld of leaders)
     for (const w of wedges) {

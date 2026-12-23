@@ -246,7 +246,7 @@ function errorSlide(slide, i, err) {
 
 let failed = 0;
 let imageSlides = 0;
-// What the deck is allowed to hold (see `deckRefusal`), and the refusal that ended the loop, if one did.
+// What the deck is allowed to hold (see `deckRefusal`: shapes, and a charge for every slide, `i` of them by now), and the refusal that ended the loop, if one did.
 let shapesSoFar = 0;
 let refusal = null;
 // What to hang on each slide after pptxgenjs is done with it — see the

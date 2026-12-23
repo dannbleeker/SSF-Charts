@@ -17,6 +17,7 @@ import {
 } from "./pie-labels";
 import { MAX_SHIFT_BOXES, placeOutsideLabels, type LabelPlan } from "./pie-spread";
 import { planInside, type InsidePlace, type InsidePlan, type InsideSlice } from "./pie-inside";
+import { pairsOutOfOrder, slicesLabelledOverWedges } from "./pie-collide";
 import { leaderField, routeLeaders, trimLeadersAtLabels, trimLeadersAtWedges, type LeaderJob } from "./pie-leaders";
 import { maxOf, pushAll } from "../agg";
 
@@ -249,10 +250,10 @@ function insideLabelFs(m: PieModel, sliceText: SliceText, r: number, fs: number,
  * wrong slice. The wedges are all still drawn, so no data leaves the chart.
  *
  * AN ESTIMATE, judged from the full radius round the un-moved centre — which
- * is where every label is drawn unless its slice is exploded or the pie has a
- * variable radius. For those two the labels are checked again once they are
- * drawn, by `clearDrawnLabels` at the end of the layout; the budget is left as
- * it is so that a chart it already got right does not move.
+ * is where every label is drawn unless its slice is exploded (a variable-radius pie hangs them on the ring's outer
+ * edge, `outerRadius`, which is that radius). An exploded slice's label is checked again once drawn, by
+ * `clearDrawnLabels` at the end of the layout; the budget is left as it is so that a chart it already got right does
+ * not move.
  */
 function outsideLabelBudget(m: PieModel, f: PieFrame, ctx: SliceCtx): LabelPlan {
   if (!f.outerLabelsFit) return { size: m.slices.map(() => null), dy: m.slices.map(() => 0) };
@@ -363,6 +364,8 @@ interface SliceCtx {
   shiftBoxes: number;
   /** How many labels had to be left out because their leader could not be drawn clear. */
   routeDrops: number;
+  /** The slices whose outside label hangs out past an exploded wedge (`clear`), because it was drawn over one without. */
+  hungOut: Set<string>;
 }
 
 /** One slice as drawn: where it is and how big. */
@@ -375,6 +378,8 @@ interface DrawnSlice {
   ecx: number;
   ecy: number;
   rr: number;
+  /** The radius the OUTSIDE label hangs from: the ring's outer edge, which is `rr` itself except in a variable-radius pie. */
+  labelR: number;
   fill: string;
   /** Where the label sits inside the slice (no leader), or `null` when it hangs outside it. */
   place: InsidePlace | null;
@@ -426,7 +431,7 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   const inside = !!place;
   const other = c === "other";
   const label = ctx.sliceText(v, c);
-  const p = place ? { x: s.ecx + place.dx, y: s.ecy + place.dy } : outsideLabelAt(s, rr + outerFs * 0.8);
+  const p = place ? { x: s.ecx + place.dx, y: s.ecy + place.dy } : outsideLabelAt(s, s.labelR + outerFs * 0.8);
   const rightHalf = isRightHalf(mid);
   let lf = inside ? ctx.insidePlan.fs : (s.budget ?? outerFs);
   let room = inside ? Infinity : Math.max(style.fontSize, (rightHalf ? cfg.width - p.x : p.x) - 4);
@@ -451,7 +456,8 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   // Leader line from the arc edge toward the label, both ends held inside the chart.
   const leaderName = other ? "leader-other" : `leader-${c}`;
   // A label moved off its slice's height has its leader routed once every label is down (`routeLeaders`).
-  if (!inside && !s.dy) nodes.push(leaderNode(cfg, style, s.ecx, s.ecy, rr + 1, rr + outerFs * 0.65, mid, leaderName));
+  if (!inside && !s.dy)
+    nodes.push(leaderNode(cfg, style, s.ecx, s.ecy, rr + 1, s.labelR + outerFs * 0.65, mid, leaderName));
   const node: TextNode = {
     kind: "text",
     x: inside ? p.x - w / 2 : rightHalf ? p.x : p.x - w,
@@ -473,7 +479,7 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
     ctx.leaderJobs.push({
       name: leaderName,
       from: polar(s.ecx, s.ecy, rr + 1, mid),
-      elbow: polar(s.ecx, s.ecy, rr + outerFs * 0.35, mid),
+      elbow: polar(s.ecx, s.ecy, s.labelR + outerFs * 0.35, mid),
       label: node,
       rightHalf,
     });
@@ -492,12 +498,45 @@ function sliceLabel(ctx: SliceCtx, s: DrawnSlice): void {
   });
 }
 
+/**
+ * The outer radius slice `c` is drawn at: the full `r` normally, scaled by the radius metric in variable-radius mode
+ * (floored at half `r` so small slices stay visible).
+ */
+function sliceRadius(m: PieModel, r: number, c: number | "other"): number {
+  const { radius } = m;
+  return radius && c !== "other" ? r * 0.5 + (Math.max(0, radius.vals[c] ?? 0) / radius.max) * (r * 0.5) : r;
+}
+
+/**
+ * The radius the outside labels hang from, which is the edge of the largest slice as drawn: `r` for a plain pie, and
+ * for a variable-radius pie the biggest radius among the slices that have an arc.
+ *
+ * A label hung on its OWN slice's edge sat over a neighbour drawn at a larger radius (63 of 200 pies of 3 to 7 slices):
+ * the small slice's name printed on the big one. On the ring's outer edge every label is clear of every wedge, as the
+ * budget (`outsideLabelBudget`) already assumed, and its leader runs radially from its own slice's edge out to it,
+ * inside that slice's own sector, so it crosses no other wedge either.
+ *
+ * With a slice exploded the neighbours' labels hang 8% further out (`sliceNodes`), which is how far an exploded wedge
+ * stands out from the centre, so none of them sits on it. The exploded slice's own label hangs from its own, moved,
+ * centre and needs no more.
+ */
+function outerRadius(m: PieModel, r: number): number {
+  if (!m.radius) return r;
+  return maxOf(
+    m.slices.filter((s) => s.v > 0).map((s) => sliceRadius(m, r, s.c)),
+    r * 0.5,
+  );
+}
+
 /** The slice wedges and their labels, clockwise from the start angle; returns where "Other" starts. */
 function sliceNodes(ctx: SliceCtx): number {
   const { cfg, style, decor, model, frame, nodes } = ctx;
   const { cx, cy, r, holeR, outerLabelsFit } = frame;
   const { slices, denom, radius } = model;
   const outsideFs = outsideLabelBudget(model, frame, ctx);
+  const edge = outerRadius(model, r);
+  // An exploded slice stands out to 1.08 of its radius, and a label beside it must clear that too: see `outerRadius`.
+  const clear = radius && (cfg.pie?.explode?.length ?? 0) > 0 ? edge * 1.08 : edge;
   let angle = startAngle(model);
   let otherStart = 0;
   slices.forEach(({ v, c }, sliceIndex) => {
@@ -507,7 +546,7 @@ function sliceNodes(ctx: SliceCtx): number {
     if (other) otherStart = angle;
     // Per-slice outer radius: full r normally, scaled by the radius metric in
     // variable-radius mode (floored at half r so small slices stay visible).
-    const rr = radius && !other ? r * 0.5 + (Math.max(0, radius.vals[c as number] ?? 0) / radius.max) * (r * 0.5) : r;
+    const rr = sliceRadius(model, r, c);
     const fill = other ? style.neutral : seriesColor(style, c as number, cfg.data.series[0]?.colors?.[c as number]);
     // Exploding slice: offset the wedge radially to highlight it.
     const exploded = !other && (cfg.pie?.explode?.includes(c as number) ?? false);
@@ -542,6 +581,7 @@ function sliceNodes(ctx: SliceCtx): number {
         ecx,
         ecy,
         rr,
+        labelR: exploded ? edge : ctx.hungOut.has(String(c)) ? edge * 1.08 : clear,
         fill,
         place,
         budget,
@@ -780,6 +820,55 @@ function holeLabelNode(style: ChartStyle, frame: PieFrame, m: PieModel): SceneNo
   };
 }
 
+/** The slices, the breakout bar and the hole's total, drawn once with the labels checked against their neighbours. */
+function drawSlices(ctx: SliceCtx, doughnut: boolean, base: number): SceneNode[] {
+  const { cfg, style, model, frame, nodes } = ctx;
+  nodes.length = base;
+  const otherStart = bestSliceNodes(ctx);
+  if (model.hasBreakout && model.otherSum > 0) pushAll(nodes, breakoutBarNodes(ctx, otherStart));
+  if (doughnut) {
+    const hole = holeLabelNode(style, frame, model);
+    if (hole) nodes.push(hole);
+  }
+  // A copy: where nothing is left out the answer is `nodes` itself, which the next drawing starts again from.
+  return clearDrawnLabels(nodes, ctx.ringLabels, cfg.width).slice();
+}
+
+/**
+ * The scene, with no outside label printed over a wedge that is not its own.
+ *
+ * An exploded slice stands out to 1.08 of its radius, and a neighbour's label hangs at 1 of it, so a name next to it could
+ * end up over the pushed-out wedge and read as that slice's name (about a tenth of exploded pies of 2 to 36 slices). A pie
+ * with none printed over a wedge is drawn once, as it always was. Otherwise the slices whose label collides are drawn
+ * again with it hung out to the exploded edge (`hungOut`) and the label passes, which move and route as they did before,
+ * decide the rest; where that does not clear them the names that are still over a wedge go, the smallest share first.
+ */
+function drawSlicesClearOfExploded(ctx: SliceCtx, doughnut: boolean): SceneNode[] {
+  const base = ctx.nodes.length;
+  const exploded = new Set((ctx.cfg.pie?.explode ?? []).map(String));
+  let scene = drawSlices(ctx, doughnut, base);
+  let over = slicesLabelledOverWedges(scene);
+  if (!over.length) return scene;
+  // A name hung out past its neighbours' can overtake the one before it: those pairs are hung out too, but only the ones
+  // this made (a pie that was out of order before is left as it was).
+  const was = new Set(pairsOutOfOrder(scene, exploded));
+  const madeOutOfOrder = (sc: SceneNode[]) => pairsOutOfOrder(sc, exploded).filter((k) => !was.has(k));
+  let order = madeOutOfOrder(scene);
+  for (let pass = 0; (over.length || order.length) && pass < 6; pass++) {
+    const before = ctx.hungOut.size;
+    [...over, ...order.flatMap((k) => k.split("|"))].forEach((c) => ctx.hungOut.add(c));
+    if (ctx.hungOut.size === before) break;
+    const again = drawSlices(ctx, doughnut, base);
+    const [left, moved] = [slicesLabelledOverWedges(again), madeOutOfOrder(again)];
+    // Never worse than the pass before.
+    if (left.length + moved.length > over.length + order.length) break;
+    [scene, over, order] = [again, left, moved];
+  }
+  if (!over.length) return scene;
+  const gone = new Set(over.flatMap((c) => [`label-${c}`, `leader-${c}`]));
+  return scene.filter((n) => !gone.has(n.name ?? ""));
+}
+
 /**
  * Pie / doughnut chart from the first series; one slice per category,
  * colored by category. Slices start at 12 o'clock, clockwise, largest-first
@@ -824,16 +913,11 @@ export function layoutPie(cfg: ChartConfig, style: ChartStyle, decor: Decoration
     leaderJobs: [],
     shiftBoxes: MAX_SHIFT_BOXES,
     routeDrops: 0,
+    hungOut: new Set(),
   };
-  const otherStart = bestSliceNodes(ctx);
-  if (model.hasBreakout && model.otherSum > 0) pushAll(nodes, breakoutBarNodes(ctx, otherStart));
-  if (doughnut) {
-    const hole = holeLabelNode(style, frame, model);
-    if (hole) nodes.push(hole);
-  }
-
+  const drawn = drawSlicesClearOfExploded(ctx, doughnut);
   return {
-    nodes: clearDrawnLabels(nodes, ctx.ringLabels, cfg.width),
+    nodes: drawn,
     anchors: {
       categoryX: values.map(() => cx),
       categoryWidth: values.map(() => r),

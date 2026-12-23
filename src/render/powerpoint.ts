@@ -145,6 +145,7 @@ export {
   getSelectionBounds,
   listChartsInSelection,
   getSlideShapeBounds,
+  readSelectedSlideId,
 } from "./selection-read";
 export type { InsertSelection } from "./selection-read";
 export { scanIsComplete, scanGap, listChartsInDeck } from "./deck-scan";

@@ -299,13 +299,13 @@ function unifyMovedCrowds(labels: RingLabel[]): void {
  * scene without the ones that had to go.
  *
  * WHY THIS EXISTS. `outsideFs` budgets each label from an anchor on the FULL
- * radius, round the un-moved centre. Two things draw a label somewhere else. A
- * variable-radius slice is drawn at its own radius, anywhere from half of `r` to
- * all of it, and its label goes with it; an exploded slice is pushed out along
- * its own midline, and so is its label. So labels the budget judged clear could
- * meet: "Cat 6 1%" and "Cat 7 7%" on a 480x300 variable-radius pie were 3pt
- * apart and shared 22pt² of ink, and an exploded slice's label on an ordinary
- * pie landed 58pt² into its neighbour's.
+ * radius, round the un-moved centre. An exploded slice is pushed out along its
+ * own midline, and so is its label, so labels the budget judged clear could
+ * meet: an exploded slice's label on an ordinary pie landed 58pt² into its
+ * neighbour's. (A variable-radius slice's label used to go with its own, smaller,
+ * edge and met its neighbour's the same way — "Cat 6 1%" and "Cat 7 7%" were 3pt
+ * apart and shared 22pt² of ink — and now hangs from the ring's outer edge with
+ * the others, `outerRadius` in pie.ts.)
  *
  * Measured on the drawn INK and in both directions, because at different radii
  * two labels on the same side can sit level and still be a label's width apart

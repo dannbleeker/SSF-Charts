@@ -695,7 +695,7 @@ export function rasterWidth(scene) {
 }
 
 /**
- * The most shapes one deck holds, counted over the charts drawn as native shapes (a picture is one).
+ * The most a deck may weigh, in shapes: the shapes the charts draw (a picture is one) plus `SLIDE_SHAPES` for each slide.
  *
  * A chart of 40 categories x 12 series is 534 shapes, and a deck takes about 2 KB of heap for each (about 6 KB of
  * the process's memory at its peak). 300 of those charts are 160,000 shapes and run in under 300 MB now; before
@@ -707,16 +707,32 @@ export function rasterWidth(scene) {
 export const MAX_DECK_SHAPES = 300_000;
 
 /**
+ * What a slide costs beside the shapes on it, in shapes: 16.
+ *
+ * Counted by shapes alone the line let through 20,000 charts of three bars (220,000 shapes) and 60,000 charts with
+ * nothing to draw (none), and both ended in a V8 heap dump under a 1 GB heap. A slide is not nothing: the deck keeps
+ * its part, its relationships, its tag and its group whether or not anything is drawn on it. Measured on the writer
+ * (`node --max-old-space-size`, the smallest heap that finishes, in steps of 32 MB), a deck of 12,000 empty slides
+ * needs 416 MB and an empty one 32, which is about 32 KB for each slide; 4,000 charts of three bars (11 shapes
+ * each) need 256 MB, which is the same 32 KB plus 11 shapes at about 2 KB each. 32 KB is 16 shapes at 2 KB, so the
+ * line is the same 600 MB of heap whichever way a deck reaches it. 8,000 small charts (216,000) still go through.
+ */
+export const SLIDE_SHAPES = 16;
+
+/**
  * Why the chart at 0-based `index`, which adds `next` shapes to the `shapes` the charts before it came to, cannot go
- * into this deck; null when it can. `asked` is how many charts the file holds.
+ * into this deck; null when it can. `asked` is how many charts the file holds. `index` is also how many slides the
+ * deck has by then, and each slide counts `SLIDE_SHAPES` on top of its shapes.
  */
 export function deckRefusal(asked, index, shapes, next) {
-  if (index === 0 || shapes + next <= MAX_DECK_SHAPES) return null;
-  const fit = Math.max(1, Math.floor((index * MAX_DECK_SHAPES) / Math.max(1, shapes)));
+  const held = shapes + index * SLIDE_SHAPES;
+  const adds = next + SLIDE_SHAPES;
+  if (index === 0 || held + adds <= MAX_DECK_SHAPES) return null;
+  const fit = Math.max(1, Math.floor((index * MAX_DECK_SHAPES) / Math.max(1, held)));
   const n = (v) => v.toLocaleString("en-US");
   return (
-    `this file asks for ${n(asked)} charts, but one deck holds at most ${n(MAX_DECK_SHAPES)} shapes: charts 1 to ${n(index)} ` +
-    `come to ${n(shapes)} and chart ${n(index + 1)} would add ${n(next)}. Split the file into decks of about ${n(fit)} ` +
-    "charts or fewer and render each one on its own"
+    `this file asks for ${n(asked)} charts, but one deck holds at most ${n(MAX_DECK_SHAPES)} shapes, and each slide counts as ` +
+    `${SLIDE_SHAPES} more than the shapes on it: charts 1 to ${n(index)} come to ${n(held)} and chart ${n(index + 1)} would add ` +
+    `${n(adds)}. Split the file into decks of about ${n(fit)} charts or fewer and render each one on its own`
   );
 }

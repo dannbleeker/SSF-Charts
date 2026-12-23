@@ -63,6 +63,8 @@ const host = vi.hoisted(() => ({
    * pair of shapes), so the default is the guarded path every older test needs.
    */
   selectionEmpty: false,
+  /** The slide the user is looking at, as `readSelectedSlideId` answers; `null` for a host that would not say. */
+  selectedSlideId: "s1" as string | null,
   /** What is already on the slide the next insert would draw onto. */
   /**
    * What `getSlideShapeBounds` answers — `null` for a host that would not read
@@ -270,7 +272,7 @@ const host = vi.hoisted(() => ({
     insertScene: [] as { tagData?: string; left?: number; top?: number; slideId?: string; pictureBase64?: string }[],
     updateChart: [] as { target: unknown; opts: { tagData?: string; pictureBase64?: string } }[],
     updateCharts: [] as { scene: unknown; target: unknown; opts?: { tagData?: string } }[][],
-    insertFile: [] as { b64: string; expected: number }[],
+    insertFile: [] as { b64: string; expected: number; width?: number; height?: number }[],
     deselected: [] as string[][],
     /** Sweeps of the litter a stalled redraw left behind, per recovery. */
     swept: [] as { slideId: string; ids: string[] }[],
@@ -319,6 +321,7 @@ vi.mock("../src/render/powerpoint", () => {
     // runs the callback and nothing else, because no host call here waits on a view move.
     withoutViewSettle: <T>(fn: () => T): T => fn(),
     getSlideShapeBounds: vi.fn(async () => host.slideShapes),
+    readSelectedSlideId: vi.fn(async () => host.selectedSlideId),
     addSlideForChart: vi.fn(async () => {
       host.addSlideCalls++;
       return host.addSlideResult;
@@ -629,8 +632,13 @@ vi.mock("../src/render/powerpoint", () => {
      * the caller's floor is the picture. A mock that threw instead would make the
      * pane's fallback look broken in exactly the tests written to prove it works.
      */
-    chartOnItsOwnSlideAsFile: vi.fn(async () => {
-      host.calls.insertFile.push({ b64: "generated-one-slide", expected: 1 });
+    chartOnItsOwnSlideAsFile: vi.fn(async (scene?: { width: number; height: number }) => {
+      host.calls.insertFile.push({
+        b64: "generated-one-slide",
+        expected: 1,
+        width: scene?.width,
+        height: scene?.height,
+      });
       if (host.insertFileError) return 0;
       return host.insertFileLands ?? 1;
     }),
@@ -738,6 +746,7 @@ async function bootHostPane(opts?: {
 }) {
   host.selectionBounds = null;
   host.selectionEmpty = false;
+  host.selectedSlideId = "s1";
   host.slideShapes = [];
   host.deckCharts = [];
   host.deckScanUnread = 0;
@@ -4450,6 +4459,30 @@ describe("Explode respects the same budget the insert path enforces", () => {
       expect(host.calls.insertFile, "the accepted offer did not hand over a generated slide").toHaveLength(1);
       expect(host.calls.insertScene, "it drew the shapes anyway, which is the 46-second path").toHaveLength(0);
       expect($("host-note").textContent ?? "").toMatch(/own|editable shapes/i);
+    } finally {
+      raster.restore();
+    }
+  });
+
+  it("sizes the generated slide for the empty slide it goes on, not for the crowded one it was asked about", async () => {
+    // 80 shapes make the pane shrink the chart into the free corner of this slide; a slide of its own has no such corner.
+    const raster = stubRaster();
+    try {
+      host.autoPicture = true;
+      host.canInsertFile = true;
+      host.slideShapes = Array.from({ length: 80 }, (_, i) => ({
+        left: 40 + (i % 4) * 120,
+        top: 70 + Math.floor(i / 4) * 12,
+        width: 110,
+        height: 10,
+      }));
+      $("insert").click();
+      await settle();
+      $("slow-offer-own").click();
+      await settle();
+      expect(host.calls.insertFile).toHaveLength(1);
+      expect(host.calls.insertFile[0].width, "shrunk to the crowded slide's corner").toBe(480);
+      expect(host.calls.insertFile[0].height).toBe(300);
     } finally {
       raster.restore();
     }
