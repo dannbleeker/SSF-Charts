@@ -8,7 +8,7 @@ import { $, bootPane, importConfig } from "./helpers/pane-boot";
  * A wide datasheet scrolls sideways inside a box of its own.
  *
  * Squeezed into a 350 px pane, a sheet of 8 columns had cells 20 px wide and one of 24 columns cells 0 px wide: nothing
- * could be read. From seven columns the grid now has readable minimum column widths and scrolls in its own box (never
+ * could be read. From six columns the grid now has readable minimum column widths and scrolls in its own box (never
  * the pane), its label column and header row sticky. jsdom has no layout, so what is checked here is the structure the
  * stylesheet's rules hang on, and the rules themselves as text; the measured widths, the scrolling and the focus
  * scroll are the real-browser script's.
@@ -39,27 +39,27 @@ describe("the datasheet's own scroll box", () => {
     expect(document.querySelector<HTMLElement>("#datasheet table")!.style.getPropertyValue("--cols")).toBe("12");
   });
 
-  it("leaves a sheet of up to six columns as it was: no wide mode", async () => {
+  it("leaves a sheet of up to five columns as it was: no wide mode", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
+    await importConfig(config(4)); // 5 columns
+    expect(box().classList.contains("wide"), "five columns").toBe(false);
     await importConfig(config(5)); // 6 columns
-    expect(box().classList.contains("wide"), "six columns").toBe(false);
-    await importConfig(config(6)); // 7 columns
-    expect(box().classList.contains("wide"), "seven columns").toBe(true);
+    expect(box().classList.contains("wide"), "six columns").toBe(true);
   });
 
   it("turns wide when a column is added past the threshold, and back when one is removed", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
-    await importConfig(config(5));
+    await importConfig(config(4));
     const press = (label: string) =>
       [...document.querySelectorAll<HTMLButtonElement>("#datasheet .sheet-controls button")]
         .find((b) => b.textContent === label)!
         .click();
-    document.querySelector<HTMLInputElement>('#datasheet input[data-row="1"][data-col="5"]')!.focus();
+    document.querySelector<HTMLInputElement>('#datasheet input[data-row="1"][data-col="4"]')!.focus();
     press("+ Column");
     expect(box().classList.contains("wide")).toBe(true);
-    document.querySelector<HTMLInputElement>('#datasheet input[data-row="1"][data-col="6"]')!.focus();
+    document.querySelector<HTMLInputElement>('#datasheet input[data-row="1"][data-col="5"]')!.focus();
     press("− Column");
     expect(box().classList.contains("wide")).toBe(false);
   });

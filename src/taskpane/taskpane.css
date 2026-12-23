@@ -933,14 +933,14 @@ textarea {
 
 /* ── datasheet ──────────────────────────────────────── */
 /*
- * A WIDE GRID SCROLLS IN A BOX OF ITS OWN, never the pane. From seven columns on (`.wide`, set by `placeGrid`) every
+ * A WIDE GRID SCROLLS IN A BOX OF ITS OWN, never the pane. From six columns on (`.wide`, set by `placeGrid`) every
  * column has a readable minimum width: a sheet of eight or more columns used to be squeezed to 20 px a cell (0 px at
  * 24 columns) and nothing in it could be read. 80 px holds a 6-character number and the longest Danish month name,
  * set in the header's bold ("september"); the row-label column, 92 px, holds a series name. The label column and the
  * header row stay put while the rest scrolls (`position: sticky`; the table is `separate` because collapsed borders
  * do not travel with a sticky cell), and a wide sheet taller than the box scrolls in it too, which is what keeps the
  * header row in view. `scroll-padding` keeps a cell that Tab, the arrows or a paste focus from landing UNDER the
- * sticky edges. Up to six columns the grid is what it always was: equal columns across the pane.
+ * sticky edges. Up to five columns the grid is what it always was: equal columns across the pane.
  */
 .sheet-scroll {
   --sheet-first: 92px;

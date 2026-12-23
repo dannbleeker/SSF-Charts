@@ -254,7 +254,7 @@ does nothing at all, and leaves the chart exactly as it was.
 
 - **Row 1** = category headers; **column A** = series names; the corner cell
   is fixed.
-- **A wide sheet scrolls inside its own box.** From six data columns on (seven with the label column), every column keeps a
+- **A wide sheet scrolls inside its own box.** From five data columns on (six with the label column), every column keeps a
   readable width (about 80 px) and the grid scrolls sideways in a box of its own, so the pane itself never does. The row
   labels (column A) and the category row stay in view while you scroll, and the cell you Tab, arrow or paste into scrolls into view.
   Up to five data columns share the width as before.

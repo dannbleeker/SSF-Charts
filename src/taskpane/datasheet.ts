@@ -2290,7 +2290,7 @@ function restoreFocus(host: HTMLElement, cells: string[][], place: NonNullable<R
 }
 
 /** From this many columns (the label column counted) a grid gets readable minimum widths and scrolls in its own box. */
-const WIDE_FROM = 7;
+const WIDE_FROM = 6;
 
 /** Where the grid's own scroll box is scrolled to, so a rebuilt grid can be put back there. */
 function scrollOf(host: HTMLElement): { left: number; top: number } | null {
