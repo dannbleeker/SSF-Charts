@@ -1,6 +1,7 @@
 import { afterAll, beforeEach } from "vitest";
 import { cancelPendingTimers, trackTimers } from "./helpers/pending-timers";
 import { settleTiming } from "../src/render/draw-first";
+import { slideDrawRate } from "../src/render/run-state";
 import {
   _setReReadRetryDelayForTest,
   _setCountSettleDelayForTest,
@@ -36,6 +37,8 @@ if (typeof document !== "undefined") {
  * host that was measured lagging 1.3s.
  */
 beforeEach(() => {
+  // How fast a slide was seen to draw is kept for the run; a test starts a run, so it starts without a neighbour's measurement.
+  slideDrawRate.clear();
   // The patient reads of a draw the host may show late (about 10 s on a real host) are counted in reads and in the fake's syncs,
   // not in seconds: same number of reads, no waiting.
   settleTiming.pauses = [0, 1, 1, 1, 1, 1];

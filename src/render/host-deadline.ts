@@ -3,7 +3,7 @@
  */
 import { trace } from "../core/trace";
 import { errorText } from "./office-error-text";
-import { resetHostFriction, shapesDrawnOnSlide, slidesWithALostChart } from "./run-state";
+import { resetHostFriction, shapesDrawnOnSlide, slideDrawRate, slidesWithALostChart } from "./run-state";
 import { BATCH_TIMEOUT_MS, READBACK_TIMEOUT_MS } from "./host-timing";
 import { ppRun, step, syncsOf, syncsPerContext } from "./host-run";
 import { creditedTimer, waitCredit } from "./view-settle";
@@ -228,6 +228,7 @@ export function _resetStallContextForTest(): void {
   lastAnsweredMs = 0;
   lastStall = null;
   shapesDrawnOnSlide.clear();
+  slideDrawRate.clear();
   slidesWithALostChart.clear();
   resetHostFriction();
 }

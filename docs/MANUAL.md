@@ -127,6 +127,12 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    are estimates from measured inserts, and neither is called instant: a big
    chart takes a while wherever it goes.
 
+   The chart is drawn a few shapes at a time: the first few, and then as many as
+   the slide is seen to take. On a busy slide you see the shapes arrive in
+   twos and threes, and the progress note counts them; on a quiet one it goes
+   up to ten at a time. Nothing to set: the point is that a busy slide does
+   not stop answering on the first step.
+
    You only see the offer when moving the chart would at least halve the wait.
    A chart that is slow because it is *large* is just as slow on an empty
    slide, and there is no point offering a slide that would not help. If you

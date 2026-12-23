@@ -1361,7 +1361,11 @@ describe("looking away while a chart redraws", () => {
     // the host stops answering from here on.
     faults.wedgeAfterSyncs = 3;
     try {
-      const got = await returnedWithin(400, insertSceneIntoSlide(buildChart(config), { tagData: "{}" }));
+      // Ten a sync, as before a draw started small: the wedge is armed by a SYNC COUNT, and the claim is about the syncs after the draw.
+      const got = await returnedWithin(
+        400,
+        insertSceneIntoSlide(buildChart(config), { tagData: "{}", shapesPerSync: 10 }),
+      );
       expect(got, "the insert never returned once the host went quiet after drawing").not.toBe("never came back");
     } finally {
       faults.wedgeAfterSyncs = null;
@@ -2861,7 +2865,9 @@ describe("Office round-trips do not scale with the chart count", () => {
     // sync that carries shapes, counting from 0), named by what it carries and not by its number.
     // Armed AFTER the charts exist and are committed: setting them up is itself a sync that carries shapes, and the first sync of the
     // update would otherwise be the one that commits them.
-    const items = targetsOn(slide, 3);
+    // Ten a sync, as before a draw started small: `batches` below counts the syncs of a chart at ten, and the claim is about which
+    // chart stalls, not about the size of a batch.
+    const items = targetsOn(slide, 3).map((it) => ({ ...it, opts: { ...it.opts, shapesPerSync: 10 } }));
     await ctx.sync();
     failSyncsCarrying([{ kind: "add", nth: batches }]);
     const failed: string[] = [];
@@ -2907,7 +2913,8 @@ describe("Office round-trips do not scale with the chart count", () => {
     // 0) and the first of chart 3 the next one, named by what they carry and not by their number.
     // Armed AFTER the charts exist and are committed: setting them up is itself a sync that carries shapes, and the first sync of the
     // update would otherwise be the one that commits them.
-    const items = targetsOn(slide, 3);
+    // Ten a sync, as before a draw started small (see the test above): `batches` counts the syncs of a chart at ten.
+    const items = targetsOn(slide, 3).map((it) => ({ ...it, opts: { ...it.opts, shapesPerSync: 10 } }));
     await ctx.sync();
     failSyncsCarrying([
       { kind: "add", nth: batches },

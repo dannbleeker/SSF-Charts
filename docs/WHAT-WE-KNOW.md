@@ -998,6 +998,30 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
   four tries are what is known to work). NOT verified on the real host: that grouping in the new context is accepted (`addGroup` of handles from a
   slide listed in that context). The fake host models the cold listing (`faults.listsEmptyInTheContextThatChangedTheSlide`).
 
+## A draw starts small and grows (round 54, 2026-12-23)
+
+**Measured on PowerPoint for the web, 2026-12-23, one machine and tenant (traces f4, g1, el, tb, k1, z1 in `docs/evidence/live-2026-12-23.md` and the round-53 scratch).**
+
+- **Ten shapes a sync is not safe on a crowded slide, whatever the rule after it.** On a slide of about 60 to 120 shapes (members of groups counted) ten shapes took 15 to 30 s, and the FIRST batch of ten never answered within 45 s
+  several times (a table of 23 shapes on a slide of about 100, twice; chart B1, twice; a redraw): the draw failed at "drawing shapes 1-10" and the halving after a
+  slow batch never ran. The same table went through in 94 s at 10, 5, 2, 2, 2, 2. A shape costs about 0.3 s on an empty slide and 2 to 4.5 s on a crowded one, and
+  the cost grows with what is on the slide: 3.0, 5.5, 8.0, 10.4 s for four batches of ten, about 0.18 s plus 0.0245 s per shape already there.
+- **So the first sync is three shapes, and the size follows the time per shape the last sync measured** (`src/render/batch-pace.ts`): as many as fit in 10 s with a
+  margin of 1.3 for the cost rising as they land, at most three times the batch before, never under 2, never over ten (six for an in-place write). A slow host shrinks
+  the next sync at once (a 15 s batch of three is 5 s a shape: two), a quick one grows it (3, 9, 10). A draw onto a slide this run measured in the last five minutes
+  starts from that measurement: believed at once when slow, and a fast one only up to six, because the person may have filled the slide since. The slide's own shape
+  count is not used: a listing shows a group as one shape.
+- **What it costs on a quick slide**, from the traces' four batches of ten for 40 shapes (3.0, 5.5, 8.0, 10.4 s on an empty slide): the same 27 s in total and 5 syncs
+  instead of 4 (3, 9, 10, 10, 8 on the model of those four numbers), one more sync of about 5 ms. A chart of 24 shapes or of 10 takes one more sync as well. On a crowded
+  slide the total time is the shapes times their cost either way (the table's 94 s), and what changes is that no sync is the one that never answers: three shapes at
+  4.5 s is 14 s, a third of the limit.
+- **What is not known.** Whether three is small enough where a shape costs more than 15 s (nothing measured that; the host then answers nothing anyway and the draw
+  ends at the limit with the same note, now at "drawing shapes 1-3"). The model above is fitted to four batches on an empty slide; the crowded-slide rates are single
+  readings (2.1 to 4.5 s a shape, spread 2x on the same slide).
+- **An in-place write follows the same rule with a ceiling of six** (k1: six writes took 6 to 8 s on the slide of 40, 12 to 15 s on a crowded one and 19 to 22 s at
+  124 to 262 s, so 3 to 6 are written at a time there). Its half-write handling reads the shapes back and does not depend on the chunk, and the tags still ride the
+  last chunk.
+
 ## An in-place write beats a redraw even when most shapes change (round 53, 2026-12-23)
 
 **Measured on PowerPoint for the web, 2026-12-23: one edit of the default stacked chart (40 shapes), drawn once and edited four times in a row (`lim.txt`; evidence in `docs/evidence/live-2026-12-23.md`).** In place, with the share limit lifted: 34 of 40 shapes changed, written in 7 syncs of at most six, 37.5 to 40 s each, 4 of 4 ended "Done." The redraw of the same edit measured 87 to 133 s and failed or swapped the slide 2 of 4 times. The reason the limit gave, that a redraw is the better-tested way to a clean chart, is overturned. The share limit (a constant of 0.8, and its function) is removed: any node-compatible change is written in place. What keeps the host up is `IN_PLACE_WRITES_PER_SYNC` (6), which stays. Not measured: a chart with more than 40 shapes, and 40 of 40 changed.
