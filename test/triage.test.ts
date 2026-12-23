@@ -3331,6 +3331,109 @@ describe("what it took to start each round", () => {
     expect(looked.lookNamedAll).toBe(1);
     expect(looked.lookNamedNone, "a look with no ids of ours to name was read as naming none").toBe(1);
   });
+  // #723: the survivors of the mutation sweep over `poolSettleAsks`. Each block names what a reader of the
+  // round report would see go wrong, not the line that was changed.
+  describe("poolSettleAsks: what the settle-ask counters say about a round (#723)", () => {
+    const SETTLE = "re-reading the slide's shapes again after a settle delay";
+    const ask = (attempt: number) => ({ message: SETTLE, data: { attempt, charts: 1 } });
+    const survivor = { message: "the re-read named none of the chart's shapes", data: {} };
+    const grouped = { message: "grouped the chart's shapes", data: { charts: 1, partial: 0 } };
+    const decline = { message: "not grouping: no member handle this host will accept", data: {} };
+    const some = { message: "the re-read matched only some of the chart's shapes", data: {} };
+    const LOOK = "after its tags, the loose chart's slide lists";
+    const look = (oursListed: number, oursKnown: number) => ({ message: LOOK, data: { oursListed, oursKnown } });
+    const pool = async (entries: unknown[]) => {
+      // @ts-expect-error — plain .mjs tool, no types.
+      const { poolSettleAsks } = await import("../scripts/round-pools.mjs");
+      return poolSettleAsks([{ trace: { entries } }]);
+    };
+
+    it("counts every ask past the second as later, and only the third as the third", async () => {
+      const three = await pool([ask(1), ask(2), ask(3)]);
+      expect(three).toMatchObject({ first: 1, second: 1, third: 1, later: 1 });
+      // A fourth ask is later too, but it is not the third: it must not inflate the third-ask pair.
+      const four = await pool([ask(1), ask(2), ask(3), ask(4)]);
+      expect(four).toMatchObject({ first: 1, second: 1, third: 1, later: 2 });
+    });
+
+    it("books an outcome only to the second or third ask, never to a first or a fourth", async () => {
+      // Nothing after a FIRST ask is a second ask's outcome.
+      const first = await pool([ask(1), survivor]);
+      expect(first.survivors).toBe(1);
+      expect(first.secondAskLost + first.thirdAskLost, "a first ask's loss was booked to a later ask").toBe(0);
+      // And a FOURTH ask has no pair of its own: its loss is nobody's.
+      const fourth = await pool([ask(1), ask(2), ask(3), ask(4), survivor]);
+      expect(fourth.thirdAskLost, "a fourth ask's loss was charged to the third").toBe(0);
+      expect(fourth.secondAskLost).toBe(0);
+    });
+
+    it("does not read an unrelated line after the second ask as a rescue", async () => {
+      // A chart that was declined was not grouped, so it was not rescued.
+      const declined = await pool([ask(1), ask(2), decline]);
+      expect(declined.secondAskRescued, "a line that is not a group was read as the legacy rescue").toBe(0);
+      expect(declined.secondAskLost).toBe(0);
+    });
+
+    it("books a short read after the SECOND ask as partial, as it does after the third", async () => {
+      const partial = await pool([ask(1), ask(2), some, grouped]);
+      expect(partial.secondAskPartial).toBe(1);
+      expect(partial.secondAskRescued).toBe(0);
+      expect(partial.secondAskLost).toBe(0);
+      expect(partial.thirdAskPartial).toBe(0);
+    });
+
+    it("does not take a failed sync's error line for an ask, whatever data it carries", async () => {
+      // `step()` traces a failed retry under the sync's own label, which also says "settle delay". It is not an
+      // ask even if its data names an attempt, so the survivor after it is nobody's loss.
+      const failed = {
+        scope: "error",
+        message: "re-reading the slide's shapes after a settle delay",
+        data: { attempt: 2 },
+      };
+      const r = await pool([ask(1), failed, survivor]);
+      expect(r).toMatchObject({ first: 1, second: 0, unlabelled: 0, survivors: 1 });
+      expect(r.secondAskLost, "an error line was read as a second ask").toBe(0);
+    });
+
+    it("tells each kind of look apart, one at a time", async () => {
+      // THE COUNTS COINCIDED when the kinds were mixed in one list: swapping which look counts as "named none"
+      // moved one look from one bucket to another and left every total unchanged. One look each cannot do that.
+      const all = await pool([look(9, 9)]);
+      expect(all).toMatchObject({ looks: 1, lookNamedAll: 1, lookNamedNone: 0 });
+      const none = await pool([look(0, 9)]);
+      expect(none).toMatchObject({ looks: 1, lookNamedAll: 0, lookNamedNone: 1 });
+      const between = await pool([look(4, 9)]);
+      expect(between).toMatchObject({ looks: 1, lookNamedAll: 0, lookNamedNone: 0 });
+      // No ids of ours known: it can say nothing, so it is neither "named all of them" nor "named none".
+      const blank = await pool([look(0, 0)]);
+      expect(blank).toMatchObject({ looks: 1, lookNamedAll: 0, lookNamedNone: 0 });
+    });
+
+    it("counts only look lines as looks", async () => {
+      const r = await pool([ask(1), grouped, look(9, 9), survivor]);
+      expect(r.looks, "a line that is not a look was counted as one").toBe(1);
+    });
+
+    it("survives entries and rounds that recorded less than the usual fields", async () => {
+      // @ts-expect-error — plain .mjs tool, no types.
+      const { poolSettleAsks } = await import("../scripts/round-pools.mjs");
+      const bare = { message: "re-reading the slide's shapes after a settle delay" }; // no data at all
+      const noMessage = { scope: "group" }; // no message, no data
+      const r = poolSettleAsks([
+        null,
+        {},
+        { trace: {} },
+        { trace: { entries: [bare, noMessage, { message: LOOK }, { message: LOOK, data: {} }] } },
+      ]);
+      expect(r).toMatchObject({ rounds: 1, unlabelled: 1, charts: 0, looks: 2, lookNamedAll: 0, lookNamedNone: 0 });
+      expect(r.second + r.secondAskLost + r.secondAskRescued).toBe(0);
+      // A line with no message between an ask and its outcome is passed over, not a stop and not an outcome.
+      const between = await pool([ask(1), ask(2), noMessage, grouped]);
+      expect(between.secondAskRescued).toBe(1);
+      expect(between.secondAskLost).toBe(0);
+    });
+  });
+
   it("prices an in-place update WITHIN one chart size, never across two", async () => {
     // The in-place update path is the round's largest single cost —
     // `same scale across the deck` is 166s and issues no batches at all — and it

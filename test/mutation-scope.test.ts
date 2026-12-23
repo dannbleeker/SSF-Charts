@@ -155,11 +155,13 @@ describe("deciding which survivors are news", () => {
     expect(scoreByFile(report)).toEqual([{ file: "src/core/chart.ts", killed: 2, total: 3, pct: 66.7 }]);
   });
 
-  it("starts with an EMPTY register, and that is deliberate", () => {
-    // Seeding it from guesses would silence findings nobody has looked at,
-    // which is the exact failure the table exists to prevent. There has never
-    // been a real report to seed it from.
-    expect(KNOWN_SURVIVORS).toEqual({});
+  it("holds only rulings: a well-formed key and a reason, never a bare ok", () => {
+    // It was empty on purpose until there was a real report to rule on (#723, 2026-12-23). An entry made
+    // without a decision silences a finding nobody looked at, so the value must say what was decided.
+    for (const [key, why] of Object.entries(KNOWN_SURVIVORS)) {
+      expect(key, "key is file:line:mutator").toMatch(/^[\w./-]+:\d+:[A-Za-z]+$/);
+      expect(String(why).length, `${key} has no reason`).toBeGreaterThan(40);
+    }
   });
 
   it("says how many survived as well as how many are new", () => {
