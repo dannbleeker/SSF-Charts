@@ -356,6 +356,8 @@ export const EN = {
     "At least 1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.",
   "At least {n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.":
     "At least {n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
+  "Chart(s) {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.":
+    "Chart(s) {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.",
   "{n} chart(s) went in, but PowerPoint would not group all of their shapes — some sit loose beside the chart.":
     "{n} chart(s) went in, but PowerPoint would not group all of their shapes — some sit loose beside the chart.",
   "Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.":

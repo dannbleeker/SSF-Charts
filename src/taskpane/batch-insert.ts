@@ -18,7 +18,7 @@ import {
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { shapeRefusal, withSafeStyle } from "./config-check";
-import { insertRestOf, shapesLeftIn } from "./failed-draw";
+import { insertRestOf, looseAsCounted, shapesLeftIn } from "./failed-draw";
 import { errorLine, t } from "./i18n";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
@@ -58,6 +58,12 @@ interface BatchOutcome {
   unlistedUnknown?: number;
   /** Of the landed charts, the ones whose group holds only part of their shapes: the rest sit loose beside it. Counted in `landed` too. */
   loose?: number;
+  /**
+   * Of the `uneditable` charts, the ones that are ALSO loose shapes (no group held them): where they stood in the list, and how many
+   * shapes they are on the slides, counted as the user would count them. They are said with what to delete, since inserting them
+   * again would leave these where they are.
+   */
+  uneditableLoose?: { charts: number[]; shapes: number };
   /**
    * What the landed charts left on the slide that the counters above do not say, one record per chart that left something: read whole
    * (`insertRestOf`), so a field of `UpdateLeft` added later (a refused picture's leftover rectangle was the first) is said too.
@@ -168,17 +174,11 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // counted it as landed and said nothing. See `batchClauses`.
       // Read once, whatever the branch: a null insert leaves a verdict that the next chart must not inherit.
       const unnamed = inserted ? "tagged" : takeUnnamedUntaggedInsert();
+      const left = inserted ?? takeUnnamedInsertLeft();
       // Checked first: a chart with no marks has no shape to carry a config, and PowerPoint is not to blame.
-      if (estimateOfficeShapes(scene) === 0 && !pic.png) {
-        out.empty = (out.empty ?? 0) + 1;
-      } else if (inserted?.lost === "no-config" || unnamed === "untagged") out.uneditable++;
-      else if (unnamed === "unknown" || inserted?.lost === "unknown-shape")
-        out.unconfirmed = (out.unconfirmed ?? 0) + 1;
-      else if (inserted?.partsUnlisted) out.unlisted = (out.unlisted ?? 0) + 1;
-      else if (inserted?.partsUnlistedUnknown) out.unlistedUnknown = (out.unlistedUnknown ?? 0) + 1;
-      else if (inserted?.looseShapes) out.loose = (out.loose ?? 0) + 1;
+      tally(out, i + 1, { inserted, unnamed, left, drewNothing: estimateOfficeShapes(scene) === 0 && !pic.png });
       // Apart from the counters above, and not in their else-if chain: a chart can be unlisted AND have left a picture behind.
-      const rest = insertRestOf(inserted ?? takeUnnamedInsertLeft());
+      const rest = insertRestOf(left);
       if (Object.keys(rest).length) (out.left ??= []).push(rest);
       if (!slideId) out.crowded++;
       // A warn WITH a png is the rescue succeeding, not failing — see the same
@@ -194,6 +194,46 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
     }
   }
   return out;
+}
+
+/**
+ * Count what became of one landed chart. A chart is said once in what its settings did (uneditable, unconfirmed, list not saved);
+ * its loose shapes are counted APART from that, because a chart can be both and the second used to be hidden by the first. A chart
+ * whose settings were refused AND that no group held is every shape of it loose, the anchor too (`looseAsCounted`).
+ */
+function tally(
+  out: BatchOutcome,
+  n: number,
+  c: {
+    inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>;
+    unnamed: "tagged" | "untagged" | "unknown";
+    left: Partial<UpdateLeft>;
+    drewNothing: boolean;
+  },
+): void {
+  const { inserted, unnamed } = c;
+  if (c.drewNothing) {
+    out.empty = (out.empty ?? 0) + 1;
+    return;
+  }
+  const lost =
+    inserted?.lost ?? (unnamed === "untagged" ? "no-config" : unnamed === "unknown" ? "unknown-shape" : undefined);
+  const loose = looseAsCounted({ ...c.left, ...(lost ? { lost } : {}) });
+  if (lost === "no-config") {
+    out.uneditable++;
+    if (loose.n) {
+      const there = out.uneditableLoose ?? { charts: [], shapes: 0 };
+      there.charts.push(n);
+      // A chart no group held is its `n` shapes; one a group held in part is the group and its `n` others.
+      there.shapes += c.left.looseUngrouped ? loose.n : loose.n + 1;
+      out.uneditableLoose = there;
+    }
+    return;
+  }
+  if (lost === "unknown-shape") out.unconfirmed = (out.unconfirmed ?? 0) + 1;
+  else if (inserted?.partsUnlisted) out.unlisted = (out.unlisted ?? 0) + 1;
+  else if (inserted?.partsUnlistedUnknown) out.unlistedUnknown = (out.unlistedUnknown ?? 0) + 1;
+  if (loose.n) out.loose = (out.loose ?? 0) + 1;
 }
 
 /**
@@ -230,13 +270,26 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
       t("{n} slide(s) added for a skipped chart may be empty or half-drawn — delete them if so.", { n: r.stranded }),
     );
   if (r.empty) setbacks.push(t("Nothing was drawn for {n} chart(s) — they have no values to draw.", { n: r.empty }));
-  if (r.uneditable)
+  const alsoLoose = r.uneditableLoose;
+  // Said apart: "insert them again" is the advice for a chart that is one shape or a group, and for a loose one it leaves the first set.
+  const plain = r.uneditable - (alsoLoose?.charts.length ?? 0);
+  if (plain)
     setbacks.push(
       t(
         "{n} chart(s) went in, but PowerPoint would not save their settings onto them — they are not editable from the pane. Insert them again if you need to keep editing them.",
-        { n: r.uneditable },
+        { n: plain },
       ),
     );
+  if (alsoLoose) {
+    const named = alsoLoose.charts.slice(0, 3).join(", ");
+    const more = alsoLoose.charts.length - 3;
+    setbacks.push(
+      t(
+        "Chart(s) {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.",
+        { which: named + (more > 0 ? t("; and {more} more", { more }) : ""), shapes: alsoLoose.shapes },
+      ),
+    );
+  }
   if (r.unconfirmed)
     setbacks.push(
       r.unconfirmed === 1
