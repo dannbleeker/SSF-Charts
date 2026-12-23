@@ -3344,11 +3344,30 @@ anchor's binding and a bounded sweep removes dead ones of ours; an id that is no
 and it protects no part. **Round 53's "loose-shape count and Insert note" is closed** (verified in the code, not just the notes): `loose-count-includes-an-untagged-anchor.test.ts`
 (a chart whose settings were refused counts its anchor), `insert-says-loose-shapes-beside-lost-settings.test.ts` and `insert-batch-says-loose-shapes-beside-lost-settings.test.ts`
 (one Insert note says loose shapes, unsaved settings and a rasterizer warning together; the batch counts an uneditable loose chart once), commits `8029c125`, `02a67769`, `78d55ac7`.
-Tests: `test/anchor-binding-proves-a-dragged-anchor-the-original.test.ts`, `test/anchor-binding-housekeeping.test.ts`. **Not seen on the real host:** the bind, the release and the sweep.
+Tests: `test/anchor-binding-proves-a-dragged-anchor-the-original.test.ts`, `test/anchor-binding-housekeeping.test.ts`. Run once on the real
+host: a legacy ungrouped chart was bound at its Update, its anchor alone was dragged, and the next Update redrew it there and removed all 40 old shapes, leaving one
+binding. **Not seen there:** the sweep of dead bindings, and the Update of a Ctrl+D copy.
+
+Round 54 also drove the agenda, the small elements and the Excel companion on the real hosts:
+
+- **The agenda failed in a deck with two slide masters** ("layoutId must belong to the slide master used for the new slide"): the Blank layout came from another master than
+  the last slide's. It now comes only from that one, and without one the slide inherits. Three slides went in, in the deck that had failed.
+- **An element could be placed where it only fitted shrunk**, which elements cannot be, or on top of a chart with only "Done." said. It now looks for a free spot of its full size,
+  and says so when there is none.
+- **The first sync of ten shapes went unanswered on a crowded slide**, so the insert failed. A draw starts with three shapes and follows the measured time per shape: three tables in a
+  row went in on a slide growing from 53 to 122 shapes.
+- **Excel for the web passed** with percent, euro and kr. cells, date headers, a hidden row, a hidden column and a real filter. Text cells read as empty are now counted in the note.
+- **HTML-only pastes** (a table on the clipboard with no plain text) are read from their first table. CodeQL flags the parse; the owner ruled it a false positive on 2026-12-23.
+- **Issue #723:** 16 of the 29 surviving mutants in `scripts/round-pools.mjs` are killed by new tests in `test/triage.test.ts`, and 13 are recorded in `KNOWN_SURVIVORS` as
+  equivalent, with the proof. By hand-applied mutation the kill rate goes from 77.2% to 89.8%; the weekly run has not confirmed it. What the file computes is unchanged.
+- **A green run on main failed** on a preview timer that ran after its test's page was gone. `test/setup.ts` cancels such timers.
+
+**Left open after round 54:** a half-written recolour or retitle whose edit is then reverted in the pane leaves nothing to tell it by; a legacy chart never touched by this build has no
+binding, so a part id handed out again after a reopen is protected only by `list-fit.ts`; Excel cells shown in thousands are read raw; the Excel page offers 10 of the 25 chart kinds.
 
 **Round 50** (2026-12-22) went through ordinary use instead of faults and found 13 defects, most of them in what a user sees: pie labels, the bubble size
-key, keyboard focus, a set maximum lost to Same Scale. The campaign found none in 200 fresh seeds. Not driven through the pane yet: agenda, the small
-elements, and percent, currency, hidden and filtered cells through the Excel companion.
+key, keyboard focus, a set maximum lost to Same Scale. The campaign found none in 200 fresh seeds. What it left undriven (agenda, the
+small elements, and percent, currency, hidden and filtered cells through the Excel companion) was driven on the real hosts in round 54.
 
 **Round 51** (2026-12-22) found five defects in ordinary use and fixed them: an answer to the slow-insert question went to the slide the chart was
 asked on and not the one the user was on when they answered, and "a slide of its own" kept the crowded slide's size and the note "Placed beside the
