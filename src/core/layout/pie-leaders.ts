@@ -61,13 +61,40 @@ export function inWedge(w: WedgeNode, x: number, y: number, pad: number): boolea
   return true;
 }
 
+/**
+ * Whether the segment `a`-`b` could enter `w` at all: it comes within the wedge's radius of its centre, and the angles it
+ * is seen under from there meet the wedge's own. Only a filter (a point allowed for the rim either way), so that the
+ * walk along the segment asks the two or three wedges beside it and not all of a hundred.
+ */
+function mayEnter(a: Pt, b: Pt, w: WedgeNode): boolean {
+  const ax = a.x - w.cx;
+  const ay = a.y - w.cy;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.min(Math.max(-(ax * dx + ay * dy) / len2, 0), 1) : 0;
+  const near = Math.hypot(ax + t * dx, ay + t * dy);
+  const slack = 1 - WEDGE_PAD;
+  if (near > w.r + slack) return false;
+  if (near < 2 * slack || w.endAngle - w.startAngle >= 359.99) return true;
+  const deg = (x: number, y: number) => (Math.atan2(x, -y) * 180) / Math.PI;
+  const from = deg(ax, ay);
+  const turn = ((((deg(ax + dx, ay + dy) - from) % 360) + 540) % 360) - 180;
+  const pad = (Math.asin(slack / near) * 180) / Math.PI;
+  const lo = Math.min(from, from + turn) - pad;
+  const into = (((w.startAngle - lo) % 360) + 360) % 360;
+  return into <= Math.abs(turn) + 2 * pad || into + (w.endAngle - w.startAngle) >= 360;
+}
+
 /** How far along `a`-`b` (0 to 1) the first point inside any of `wedges` is, or `null`: the leader of a slice may touch the rim of its own and no other. */
 function firstEntry(a: Pt, b: Pt, wedges: WedgeNode[]): number | null {
+  const beside = wedges.filter((w) => mayEnter(a, b, w));
+  if (!beside.length) return null;
   const steps = Math.max(8, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.5));
   for (let k = 0; k <= steps; k++) {
     const x = a.x + ((b.x - a.x) * k) / steps;
     const y = a.y + ((b.y - a.y) * k) / steps;
-    if (wedges.some((w) => inWedge(w, x, y, WEDGE_PAD))) return k / steps;
+    if (beside.some((w) => inWedge(w, x, y, WEDGE_PAD))) return k / steps;
   }
   return null;
 }
@@ -122,6 +149,8 @@ function endsOf(job: LeaderJob, from: Pt): Pt[] {
 
 /** One way to draw a job's leader, clear of every foreign wedge and of the leaders already drawn, and the labels whose ink it runs through. */
 interface LeaderOption {
+  /** Its place in `LeaderField.meets`. */
+  id: number;
   legs: LineNode[];
   through: TextNode[];
 }
@@ -129,6 +158,9 @@ interface LeaderOption {
 /** What a set of jobs is routed among, worked out once: only which labels and leaders are still there changes between tries. */
 export interface LeaderField {
   options: Map<LeaderJob, LeaderOption[]>;
+  /** Whether two options cross, by `a.id * size + b.id`: 0 not asked yet, 1 no, 2 yes. The tries ask the same pairs over and over. */
+  meets: Uint8Array;
+  size: number;
   /** Search steps left for all the tries together, so a crowded ring costs a bounded time. */
   steps: { left: number };
 }
@@ -164,6 +196,7 @@ export function leaderField(
   const from = (l: LineNode): Pt => ({ x: l.x1, y: l.y1 });
   const to = (l: LineNode): Pt => ({ x: l.x2, y: l.y2 });
   const options = new Map<LeaderJob, LeaderOption[]>();
+  let size = 0;
   for (const job of jobs) {
     const foreign = wedges.filter((w) => w.name !== job.name.replace(/^leader-/, "slice-"));
     // A leader of a moved label is one straight line to the label where that stays clear, and otherwise two legs: radial out
@@ -181,6 +214,7 @@ export function leaderField(
     options.set(
       job,
       clear.map((legs) => ({
+        id: size++,
         legs,
         through: boxes
           .filter(({ box }) => legs.some((l) => hitsBox(from(l), to(l), box, CLEAR)))
@@ -188,7 +222,14 @@ export function leaderField(
       })),
     );
   }
-  return { options, steps: { left: STEPS_PER_RING } };
+  return { options, meets: new Uint8Array(size * size), size, steps: { left: STEPS_PER_RING } };
+}
+
+/** Whether two ways to draw two leaders cross each other. */
+function meet(field: LeaderField, a: LeaderOption, b: LeaderOption): boolean {
+  const at = a.id * field.size + b.id;
+  if (!field.meets[at]) field.meets[at] = a.legs.some((l) => b.legs.some((o) => crosses(l, o))) ? 2 : 1;
+  return field.meets[at] === 2;
 }
 
 /**
@@ -211,18 +252,17 @@ export function routeLeaders(
   field: LeaderField,
 ): { lines: LineNode[]; failed: number[] } {
   const clearOf = jobs.map((job) =>
-    (field.options.get(job) ?? []).filter((o) => !o.through.some((t) => labels.has(t))).map((o) => o.legs),
+    (field.options.get(job) ?? []).filter((o) => !o.through.some((t) => labels.has(t))),
   );
-  const hits = (x: LineNode[], y: LineNode[]) => x.some((l) => y.some((o) => crosses(l, o)));
-  const pick: LineNode[][] = [];
+  const pick: LeaderOption[] = [];
   const allowed = Math.min(STEPS_PER_TRY, field.steps.left);
   let used = 0;
   const dfs = (k: number): boolean => {
     if (k === jobs.length) return true;
-    for (const legs of clearOf[k]) {
+    for (const way of clearOf[k]) {
       if (used++ >= allowed) return false;
-      if (pick.some((o) => hits(legs, o))) continue;
-      pick.push(legs);
+      if (pick.some((o) => meet(field, way, o))) continue;
+      pick.push(way);
       if (dfs(k + 1)) return true;
       pick.pop();
     }
@@ -231,16 +271,16 @@ export function routeLeaders(
   // A job with no clear way at all settles it: there is no set to search for.
   const found = clearOf.every((ways) => ways.length > 0) && dfs(0);
   field.steps.left -= used;
-  if (found) return { lines: pick.flat(), failed: [] };
+  if (found) return { lines: pick.flatMap((o) => o.legs), failed: [] };
   // No clear set: keep the jobs of the larger shares that can be drawn clear of each other, and report the rest.
-  const kept: LineNode[][] = [];
+  const kept: LeaderOption[] = [];
   const failed: number[] = [];
   jobs.forEach((_, k) => {
-    const ok = clearOf[k].find((legs) => !kept.some((o) => hits(legs, o)));
+    const ok = clearOf[k].find((way) => !kept.some((o) => meet(field, way, o)));
     if (ok) kept.push(ok);
     else failed.push(k);
   });
-  return { lines: kept.flat(), failed };
+  return { lines: kept.flatMap((o) => o.legs), failed };
 }
 
 /**
