@@ -75,15 +75,27 @@ describe("number-format controls on a sunburst", () => {
     expect(suffix().value, "the suffix is still in the box").toBe("m");
   });
 
-  it("CONTROL: every other kind has these controls live on its sample", async () => {
+  it("CONTROL: the Thousands separator box of other kinds is on the pane and not disabled", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
-    for (const k of CHART_KINDS.map((c) => c.kind as string).filter((k) => k !== "sunburst")) {
+    for (const kind of ["clustered", "pie", "treemap", "radar", "line"]) {
+      await load(sampleConfig(kind as never));
+      const label = [...document.querySelectorAll<HTMLLabelElement>("#options label")].find((l) =>
+        /Thousands separator/.test(l.textContent ?? ""),
+      );
+      const box = label?.querySelector<HTMLInputElement>("input[type=checkbox]");
+      expect(box, `${kind} has the box`).toBeTruthy();
+      expect(box!.disabled, kind).toBe(false);
+    }
+  });
+
+  it("the reason is asked of the data and the kind only: grouped names on a sunburst, nothing else", () => {
+    for (const k of CHART_KINDS.map((c) => c.kind as string).filter((k) => k !== "sunburst"))
       expect(
         numberFormatDeadReason(k, () => ["A | B"]),
         k,
       ).toBeUndefined();
-    }
     expect(numberFormatDeadReason("sunburst", () => ["A", "B"])).toBeUndefined();
+    expect(numberFormatDeadReason("sunburst", () => ["A | B"])).toMatch(/prints no values/);
   });
 });
