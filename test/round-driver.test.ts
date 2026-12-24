@@ -1461,10 +1461,10 @@ describe("talking to the browser at all", () => {
   });
 
   it("normalises a session directory, because 8.3 short names are a different session", () => {
-    // "C:/Users/DANN~1.PED/..." and "C:/Users/dann.pedersen/..." are one folder
+    // "C:/Users/FIRST~1.LAS/..." and "C:/Users/first.lastname/..." are one folder
     // and two strings, and the daemon keys its sessions by the string — so from
     // the short-name form it answers "(no browsers)" with the browser open.
-    expect(sessionDir("C:/Users/DANN~1.PED/x", () => "C:/Users/dann.pedersen/x")).toBe("C:/Users/dann.pedersen/x");
+    expect(sessionDir("C:/Users/FIRST~1.LAS/x", () => "C:/Users/first.lastname/x")).toBe("C:/Users/first.lastname/x");
   });
 
   it("falls back to the path it was given when it cannot be resolved", () => {

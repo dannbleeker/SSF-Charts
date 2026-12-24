@@ -616,8 +616,8 @@ export function ensureSessionDir(dir) {
 export function sessionDir(dir, real = realpathSync.native) {
   // The daemon keys its sessions by the working directory STRING, and Windows
   // gives the same directory two names. Opened from a shell that resolved
-  // `C:\Users\dann.pedersen\...`, the session is invisible to a process whose cwd
-  // is the 8.3 form `C:\Users\DANN~1.PED\...` — same folder, different string,
+  // `C:\Users\first.lastname\...`, the session is invisible to a process whose cwd
+  // is the 8.3 form `C:\Users\FIRST~1.LAS\...` — same folder, different string,
   // and `list` answers "(no browsers)" while the browser sits on screen. That
   // cost most of an afternoon's debugging on this driver alone.
   try {
