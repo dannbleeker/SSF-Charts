@@ -20,7 +20,7 @@ import {
 import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, unchangedSentences } from "./same-scale-failures";
 import { addToError, failedChartsSentences, sayRemains, shapesLeftIn, sweepAllWreckage } from "./failed-draw";
-import { adoptKeptSize, dropTarget, sameChart } from "./edit-target";
+import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
 import { t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
 import { state } from "./pane-state";
@@ -851,6 +851,11 @@ function followRescale(
   rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"] }[],
   applied: UpdatedTargets,
 ): EditTarget["lost"] | undefined {
+  // Every chart the run redrew, the pane's or not: its undo entries follow it.
+  rescaled.forEach((c, k) => {
+    const to = applied.perItem[k];
+    if (to && !to.lost) followTarget(c.target, to);
+  });
   const i = rescaled.findIndex((c) => sameChart(c.target, state.editTarget));
   if (i < 0) return undefined;
   const back = applied.perItem[i];
