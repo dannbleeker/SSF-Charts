@@ -177,7 +177,8 @@ interface RangeEntry {
  * every row). `frontier` holds the longest range walked down each set of
  * columns, which a longer one extends instead of walking again: a running total
  * (`SUM(B$2:B2)`, `SUM(B$2:B3)`, ...) is then linear in its length and not
- * quadratic. `cells` bounds what `exact` may keep.
+ * quadratic. `cells` counts the values both maps hold, and both are cleared together
+ * when it passes the bound.
  */
 interface RangeCache {
   exact: Map<string, RangeEntry>;
@@ -185,7 +186,7 @@ interface RangeCache {
   cells: number;
 }
 
-/** The most values `RangeCache.exact` keeps: a running total's every prefix is a different range. */
+/** The most values `RangeCache` keeps in `exact` and `frontier` together: a running total's every prefix is a different range. */
 const RANGE_CACHE_CELLS = 4_000_000;
 
 function newRangeCache(): RangeCache {
@@ -378,12 +379,12 @@ function evaluateAlone(cells: string[][], expr: string, budget: ReadBudget): num
  * hundreds of levels short, so it answered cells the lone walk refuses and
  * refused one it answers. fix-k4-pane-data-in.test.ts holds those sheets.
  */
-export function formulaReader(cells: string[][]): (expr: string) => number | null {
+export function formulaReader(cells: string[][]): ((expr: string) => number | null) & { held: () => number } {
   const memo = new Map<number, MemoEntry>();
   const ranges = newRangeCache();
   const budget: ReadBudget = { reads: 0 };
   const lastCol = lastColumnOf(cells);
-  return (expr) => {
+  const read = (expr: string): number | null => {
     // A spent budget answers nothing, however cheap the formula: see `MAX_CELL_READS`.
     if (budget.reads > MAX_CELL_READS) return null;
     const ctx: EvalContext = { visiting: new Set(), memo, ranges, depth: 0, peak: 0, budget, lastCol };
@@ -400,6 +401,15 @@ export function formulaReader(cells: string[][]): (expr: string) => number | nul
     }
     return v === null || ctx.peak <= MAX_NESTING ? v : evaluateAlone(cells, expr, budget);
   };
+  // How many values the range cache holds right now (a list both maps share counts once): what a test bounds.
+  const held = () => {
+    const lists = new Set<(number | null)[]>();
+    for (const e of [...ranges.exact.values(), ...ranges.frontier.values()]) lists.add(e.values);
+    let n = 0;
+    for (const l of lists) n += l.length;
+    return n;
+  };
+  return Object.assign(read, { held });
 }
 
 // A blank cell in a range is `null`, not 0: Excel's MIN/MAX/AVG ignore empty
@@ -459,13 +469,18 @@ function rangeValues(cells: string[][], ctx: EvalContext, met: Set<number>, m: R
     const made: RangeEntry = { values: out, height, rEnd };
     // Full: start again rather than stop remembering. What is asked for NOW is
     // what is likely to be asked again (a running total's old prefixes are not).
-    if (ctx.ranges.cells + out.length > RANGE_CACHE_CELLS) {
+    const front = !prior || prior.rEnd < rEnd;
+    if (ctx.ranges.cells + out.length * 2 > RANGE_CACHE_CELLS) {
       ctx.ranges.exact.clear();
+      ctx.ranges.frontier.clear();
       ctx.ranges.cells = 0;
     }
     ctx.ranges.exact.set(key, made);
     ctx.ranges.cells += out.length;
-    if (!prior || prior.rEnd < rEnd) ctx.ranges.frontier.set(down, made);
+    if (front) {
+      ctx.ranges.frontier.set(down, made);
+      ctx.ranges.cells += out.length;
+    }
     return made;
   }
   return { values: out, height, rEnd };
