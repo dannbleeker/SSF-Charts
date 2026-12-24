@@ -193,12 +193,14 @@ describe("when the pane offers a slide of its own", () => {
   });
 
   it("falls back to the original slide when the add is lost", () => {
-    // This host DROPS `slides.add()`. `addSlideForChart` returns null when even
+    // This host DROPS `slides.add()`. `addSlideForChartOutcome` names no slide when even
     // `addSlides`' retries could not land one, and the insert must then go where
     // the user asked — slowly, but it goes. Losing the offer is a nuisance;
     // losing the chart is not acceptable.
     const src = readFileSync("src/taskpane/insert-new-chart.ts", "utf8");
-    expect(src).toMatch(/run\.ownSlideId = \(await addSlideForChart\(\)\) \?\? undefined/);
+    expect(src).toMatch(
+      /const added = await addSlideForChartOutcome\(\);\s+run\.ownSlideId = added\.slideId \?\? undefined;/,
+    );
     expect(src, "a failed add does not tell the user").toMatch(/Could not add a slide/);
     // And the slideId is only passed when one really exists.
     expect(src).toMatch(/ownSlideId \? \{ slideId: ownSlideId \} : \{\}/);
@@ -214,11 +216,11 @@ describe("when the pane offers a slide of its own", () => {
   });
 
   it("adds the slide through the retrying path, not a bare slides.add", () => {
-    // `addSlideForChart` must go THROUGH `addSlides`, which retries and books
+    // `addSlideForChartOutcome` (what `addSlideForChart` calls) must go THROUGH `addSlides`, which retries and books
     // the shortfall into `lastAddsLost`. A hand-rolled add would silently put a
     // chart nowhere and report success.
-    const src = sourceDeclaring(/export async function addSlideForChart\(/, "src/render");
-    const fn = src.slice(src.indexOf("export async function addSlideForChart"));
+    const src = sourceDeclaring(/export async function addSlideForChartOutcome\(/, "src/render");
+    const fn = src.slice(src.indexOf("export async function addSlideForChartOutcome"));
     const body = fn.slice(0, fn.indexOf("\n}\n"));
     expect(body, "it stopped going through addSlides").toMatch(/await addSlides\(context, 1,/);
     expect(body, "it grew a bare slides.add()").not.toMatch(/slides\.add\(/);
