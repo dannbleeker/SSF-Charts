@@ -105,5 +105,11 @@ export const SLIDE_SHAPES: number;
 export const MAX_CHART_SHAPES: number;
 /** The sentence for one chart (0-based `index` of `asked`) that would draw more than `MAX_CHART_SHAPES` shapes: it is this chart that is too big, and what helps. */
 export function chartRefusal(index: number, asked: number): string;
+/** The most XML nodes the rasteriser reads from one SVG; an image-mode chart past it is refused with `imageRefusal`. */
+export const MAX_IMAGE_NODES: number;
+/** The XML nodes of `svg` as the rasteriser counts them: elements, and each run of text that is not whitespace. */
+export function countXmlNodes(svg: string): number;
+/** The sentence for one image-mode chart (0-based `index` of `asked`) past `MAX_IMAGE_NODES`. */
+export function imageRefusal(index: number, asked: number): string;
 /** Why the chart at 0-based `index` (adding `next` shapes and a slide to the `shapes` and `index` slides before it) cannot go into the deck; null when it can. */
 export function deckRefusal(asked: number, index: number, shapes: number, next: number): string | null;
