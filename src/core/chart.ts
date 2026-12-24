@@ -42,6 +42,7 @@ import {
 import { bandNodes, decorationNodes } from "./decor";
 import {
   clearCallouts,
+  trimCalloutTails,
   clearGrandTotal,
   resolveLabelCollisions,
   settleBandLabels,
@@ -1909,6 +1910,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   removeNodes(nodes, tickLabelsUnderPointLabels(nodes));
 
   if (cfg.labelOffsets) applyLabelOffsets(nodes, cfg.labelOffsets);
+  // Last of the labels to move: a callout's tail stops at the label over its anchor, wherever that ended up.
+  trimCalloutTails(nodes);
   // Last gate before the scene leaves the engine — see `finiteNodes`. The
   // PowerPoint renderers write a file, and a NaN coordinate makes it one
   // PowerPoint may refuse to open.

@@ -587,6 +587,48 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
 const tailStartY = (boxY: number, boxH: number, anchorY: number) =>
   boxY + boxH / 2 > anchorY ? boxY + 1 : boxY + boxH - 1;
 
+/** How far from its anchor a label may start and still be the one that sits over it, and the air left between a tail's end and that label. */
+const TAIL_ANCHOR_REACH = 6;
+const TAIL_END_GAP = 1.5;
+
+/**
+ * A callout's tail ends just short of the label that sits over its anchor.
+ *
+ * The tail runs to the top of its column, and on a stack, a cluster, a combo or a waterfall with totals the total
+ * stands over that very point: the line was drawn straight through "74". `clearCallouts` lets the last `TAIL_TIP` of a
+ * tail touch such a label so the bubble can stay beside its column, and the labels settle after the tail is made, so
+ * the tail is shortened here, last, to where it meets the label: it still points at the column. A label the tail
+ * crosses further from the anchor is not this one's business (`clearCallouts` keeps the tail off those).
+ */
+export function trimCalloutTails(nodes: SceneNode[]): void {
+  let texts: Box[] | undefined;
+  for (const tail of nodes) {
+    if (tail.kind !== "line" || !/^callout-tail-\d+$/.test(tail.name ?? "")) continue;
+    texts ??= nodes
+      .filter((n): n is TextNode => n.kind === "text" && !!n.text && !/^callout-/.test(n.name ?? ""))
+      .map(tightBox);
+    const { x1, y1, x2, y2 } = tail;
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (!(len > 0)) continue;
+    let end = 1;
+    for (const b of texts) {
+      const near = {
+        x: b.x - TAIL_ANCHOR_REACH,
+        y: b.y - TAIL_ANCHOR_REACH,
+        w: b.w + 2 * TAIL_ANCHOR_REACH,
+        h: b.h + 2 * TAIL_ANCHOR_REACH,
+      };
+      if (x2 < near.x || x2 > near.x + near.w || y2 < near.y || y2 > near.y + near.h) continue;
+      const t = segmentEntry(x1, y1, x2, y2, b);
+      // A tail that starts inside the label has nothing in front of it to stop at.
+      if (t !== null && t > 0) end = Math.min(end, t - TAIL_END_GAP / len);
+    }
+    if (end >= 1 || end <= 0) continue;
+    tail.x2 = x1 + (x2 - x1) * end;
+    tail.y2 = y1 + (y2 - y1) * end;
+  }
+}
+
 /** The most obstacles whose edges are tried as places for a bubble, nearest first; the rest still count as in the way. */
 const MAX_CALLOUT_EDGES = 48;
 /** Air between a bubble's border and the label beside it: the text measure is an estimate, the box is opaque. */
@@ -596,8 +638,12 @@ const TAIL_TIP = 3;
 /** The most box-against-label tests one bubble's search may spend, so a crowded chart cannot stall it. */
 const MAX_CALLOUT_TESTS = 1_500_000;
 
-/** Whether the segment (x1,y1)-(x2,y2) passes through `b` (Liang-Barsky). */
-function segmentHitsBox(x1: number, y1: number, x2: number, y2: number, b: Box): boolean {
+/** Whether the segment (x1,y1)-(x2,y2) passes through `b`. */
+const segmentHitsBox = (x1: number, y1: number, x2: number, y2: number, b: Box): boolean =>
+  segmentEntry(x1, y1, x2, y2, b) !== null;
+
+/** Where along the segment (0 at its start, 1 at its end) it first enters `b`, or null when it misses it (Liang-Barsky). */
+function segmentEntry(x1: number, y1: number, x2: number, y2: number, b: Box): number | null {
   let t0 = 0;
   let t1 = 1;
   const dx = x2 - x1;
@@ -609,15 +655,15 @@ function segmentHitsBox(x1: number, y1: number, x2: number, y2: number, b: Box):
     [dy, b.y + b.h - y1],
   ]) {
     if (p === 0) {
-      if (q < 0) return false;
+      if (q < 0) return null;
     } else {
       const r = q / p;
       if (p < 0) t0 = Math.max(t0, r);
       else t1 = Math.min(t1, r);
-      if (t0 > t1) return false;
+      if (t0 > t1) return null;
     }
   }
-  return true;
+  return t0;
 }
 
 /**

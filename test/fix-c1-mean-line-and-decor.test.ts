@@ -30,7 +30,8 @@ const chart = (kind: string, series: Series[], decorations: Record<string, unkno
 
 const node = (scene: Scene, name: string): SceneNode | undefined => scene.nodes.find((n) => n.name === name);
 const text = (scene: Scene, name: string) => (node(scene, name) as TextNode | undefined)?.text;
-const line = (scene: Scene, name: string) => node(scene, name) as unknown as { y1: number; y2: number } | undefined;
+const line = (scene: Scene, name: string) =>
+  node(scene, name) as unknown as { y1: number; x2: number; y2: number } | undefined;
 const names = (scene: Scene, prefix: string) => scene.nodes.filter((n) => n.name?.startsWith(prefix));
 
 /* -------------------------------------------------------------------------- */
@@ -228,7 +229,12 @@ describe("r2-6: a series-qualified decoration names the series it was written fo
     const marker = node(scene, "marker-1-2") as RectNode;
     const tail = line(scene, "callout-tail-0")!;
     expect(marker, "re-point this test: no marker-1-2").toBeTruthy();
-    expect(tail.y2).toBeCloseTo(marker.y + marker.h / 2 - 2, 0);
+    // It stops above the point label that sits on the marker (`trimCalloutTails`), so it ends over the marker, a label's height
+    // at most from it, which is nowhere near Revenue's.
+    const from = marker.y + marker.h / 2 - 2;
+    expect(tail.x2).toBeCloseTo(marker.x + marker.w / 2, 0);
+    expect(tail.y2).toBeLessThanOrEqual(from + 0.5);
+    expect(from - tail.y2).toBeLessThan(20);
   });
 
   it("area: a series below the top one reports ITS level, not the stack total", () => {
