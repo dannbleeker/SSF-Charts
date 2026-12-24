@@ -11,7 +11,7 @@ import type { Rect } from "../core/placement";
 import type { Scene } from "../core/scene";
 import type { ChartConfig } from "../core/types";
 import {
-  addSlideForChart,
+  addSlideForChartOutcome,
   asStopped,
   canInsertPicture,
   canInsertSlidesFromBase64,
@@ -239,8 +239,17 @@ async function askAboutOwnSlide(run: NewChartRun): Promise<void> {
       // `null` when the host dropped the add even after `addSlides` retried. The
       // chart then goes where the user originally asked — slowly, but it goes.
       // Losing the offer is a nuisance; losing the chart is not acceptable.
-      run.ownSlideId = (await addSlideForChart()) ?? undefined;
-      if (!run.ownSlideId) setbacks.push(t("Could not add a slide — inserting here instead."));
+      const added = await addSlideForChartOutcome();
+      run.ownSlideId = added.slideId ?? undefined;
+      // A slide that may be in the deck, unnamed, is said apart: "could not add" would be false over a deck that has a new blank slide.
+      if (!run.ownSlideId)
+        setbacks.push(
+          t(
+            added.mayHaveAdded
+              ? "Could not tell whether a slide was added — inserting here instead, and an empty slide may have been left in the deck."
+              : "Could not add a slide — inserting here instead.",
+          ),
+        );
       else {
         // The chart is drawn on a blank slide: place, size and note are that slide's (`planOnOwnSlide`).
         const own = await planOnOwnSlide(base, plan.cfg);

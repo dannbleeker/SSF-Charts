@@ -119,7 +119,7 @@ export {
   rasteriseTimeoutMs,
 } from "./host-timing";
 export { viewSettleStats, withoutViewSettle, unrelatedToStop, unwinding, _resetViewSettleForTest } from "./view-settle";
-export { insertSceneIntoSlide, addSlideForChart, insertAgendaSlides } from "./insert-chart";
+export { insertSceneIntoSlide, addSlideForChart, addSlideForChartOutcome, insertAgendaSlides } from "./insert-chart";
 export { updateChartInSlide, updateChartsInSlides } from "./update-chart";
 export { targetWithNoTagResult, afterSettle } from "./update-answer";
 export { deleteShapesById } from "./shape-sweep";

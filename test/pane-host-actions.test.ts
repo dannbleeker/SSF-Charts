@@ -220,6 +220,8 @@ const host = vi.hoisted(() => ({
    * to inserting where the user asked has to be reachable from a test.
    */
   addSlideResult: "own-slide-1" as string | null,
+  /** With a `null` result: the add may have landed and no slide could be named (`addSlideForChartOutcome`). */
+  addSlideMayHave: false,
   addSlideCalls: 0,
   /** Whether the host will draw a slide — PowerPointApi 1.8, absent on plenty of hosts. */
   canRaster: true,
@@ -330,6 +332,10 @@ vi.mock("../src/render/powerpoint", () => {
     addSlideForChart: vi.fn(async () => {
       host.addSlideCalls++;
       return host.addSlideResult;
+    }),
+    addSlideForChartOutcome: vi.fn(async () => {
+      host.addSlideCalls++;
+      return { slideId: host.addSlideResult, mayHaveAdded: host.addSlideResult === null && host.addSlideMayHave };
     }),
     insertSceneIntoSlide: vi.fn(
       async (
@@ -796,6 +802,7 @@ async function bootHostPane(opts?: {
   host.deckSlideIdCalls = 0;
   host.deckSlideIdsBeforeFails = false;
   host.addSlideResult = "own-slide-1";
+  host.addSlideMayHave = false;
   host.addSlideCalls = 0;
   host.roundAddsSlides = ["probe-a", "probe-b"];
   host.untaggedSlides = [];
@@ -1702,6 +1709,24 @@ describe("the slow-insert offer", () => {
     expect(host.addSlideCalls).toBe(1);
     expect(host.calls.insertScene, "the chart was dropped when the slide add failed").toHaveLength(1);
     expect(host.calls.insertScene[0].slideId, "addressed a slide that was never created").toBeUndefined();
+  });
+
+  it("says an empty slide may have been left when the add landed and no slide could be found", async () => {
+    // "Could not add a slide" would be false over a deck that has a new blank slide.
+    host.slideShapes = crowd(80);
+    host.addSlideResult = null;
+    host.addSlideMayHave = true;
+    $("insert").click();
+    await untilOffered();
+    $("slow-offer-own").click();
+    await settle();
+    await settle();
+
+    const said = $("host-note").textContent ?? "";
+    expect(said).toMatch(/^Could not tell whether a slide was added/);
+    expect(said).toMatch(/an empty slide may have been left in the deck/);
+    expect(said).not.toMatch(/Could not add a slide/);
+    expect(host.calls.insertScene[0].slideId).toBeUndefined();
   });
 
   it("does not report a failed choice in green just because the placement worked", async () => {
