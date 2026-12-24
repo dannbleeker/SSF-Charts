@@ -294,17 +294,16 @@ async function drawNewChart(run: NewChartRun): Promise<Drawn> {
 /** The finishing note: the setbacks first, then what the draw left, then a clause when the pane has moved on. */
 function sayHowItWent(run: NewChartRun, { inserted, png, warn }: Drawn): void {
   const { base, plan, setbacks } = run;
-  // After the insert, never before: phaseNote would have overwritten it.
-  //
-  // A chart with no config tag is on the slide and is not an SSF chart: click
-  // it and the pane says so, reopen the deck and the settings are gone for
-  // good. The renderer has always known — `groupAndTagAll` returns `tagged` —
-  // and this path threw the whole return away, so `guard()` printed "Done." in
-  // green over it. The demo path has a repair pass for exactly this; the
-  // everyday insert has none, which makes saying so the only thing left.
   /**
    * CHOSEN BELOW, POSTED ONCE, so a setback can lead it. `undefined` is an ordinary insert with
-   * nothing to report. See `insertOutcome`.
+   * nothing to report. See `insertOutcome`. After the insert, never before: phaseNote would have overwritten it.
+   *
+   * A chart with no config tag is on the slide and is not an SSF chart: click
+   * it and the pane says so, reopen the deck and the settings are gone for
+   * good. The renderer has always known — `groupAndTagAll` returns `tagged` —
+   * and this path threw the whole return away, so `guard()` printed "Done." in
+   * green over it. The demo path has a repair pass for exactly this; the
+   * everyday insert has none, which makes saying so the only thing left.
    */
   const outcome = insertOutcome(
     inserted,

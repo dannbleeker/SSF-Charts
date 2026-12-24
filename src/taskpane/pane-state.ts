@@ -365,6 +365,9 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
  */
 export type StyleFile = DeckStyle;
 
+/** The browser-storage key for the corporate style file (the pre-rename key is read through as a fallback). */
+export const STYLE_KEY = "ssf-charts-style";
+
 /**
  * The style inputs the pane merges into every chart, held as ONE object because
  * three modules write them (the style buttons, the deck read at boot, the
@@ -388,9 +391,6 @@ export type StyleFile = DeckStyle;
  *   belongs.
  * - `theme`: deck theme accents loaded via "Use deck theme" (session-scoped).
  */
-/** The browser-storage key for the corporate style file (the pre-rename key is read through as a fallback). */
-export const STYLE_KEY = "ssf-charts-style";
-
 export const styleSources: {
   file: StyleFile;
   deck: DeckStyle | null;

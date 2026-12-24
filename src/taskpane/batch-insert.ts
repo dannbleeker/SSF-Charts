@@ -247,16 +247,6 @@ function tally(
   if (loose.n) out.loose = (out.loose ?? 0) + 1;
 }
 
-/**
- * The two clauses of the batch note that are not about pictures: what was
- * inserted, and what was not.
- *
- * Only the first few skipped charts are named. The note is one line in a narrow
- * pane, and a list of fifty identical host errors is not more informative than
- * three and a count — the trace carries every one.
- *
- * Every count says its own number: "1 chart went in" and "2 charts went in" are two catalogue keys (`tn`), never "chart(s)".
- */
 /** The clauses about what PowerPoint would not save or group for charts that did go in. */
 function wentInButClauses(r: BatchOutcome): string[] {
   const said: string[] = [];
@@ -299,6 +289,16 @@ function wentInButClauses(r: BatchOutcome): string[] {
   return said;
 }
 
+/**
+ * The two clauses of the batch note that are not about pictures: what was
+ * inserted, and what was not.
+ *
+ * Only the first few skipped charts are named. The note is one line in a narrow
+ * pane, and a list of fifty identical host errors is not more informative than
+ * three and a count — the trace carries every one.
+ *
+ * Every count says its own number: "1 chart went in" and "2 charts went in" are two catalogue keys (`tn`), never "chart(s)".
+ */
 export function batchClauses(r: BatchOutcome, total: number): { base: string; setback: string } {
   const setbacks: string[] = [];
   if (!total) setbacks.push(t("The JSON box holds an empty list."));

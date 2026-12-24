@@ -128,15 +128,6 @@ export function markStopSaid(): void {
   stopSaid = true;
 }
 
-/**
- * WHAT THE NOTE SAYS, AND WHETHER IT SPEAKS ABOUT THE INPUT RATHER THAN THE PANE.
- *
- * A note is a statement with a premise, and the premise can stop holding while
- * the words stay on screen: "Chart loaded - edits will update it in place" after
- * a chart-type pick has dropped the target, or a red "Invalid JSON" after the
- * person has gone on to edit something else. `dropNote` takes away a note whose
- * premise just ended; `noteUntilEdit` posts one that ends at the next edit.
- */
 /** The note a successful "Edit selected chart" posts; it holds only while the pane keeps that chart's target. */
 export const CHART_LOADED_NOTE = "Chart loaded — edits will update it in place.";
 /**
@@ -148,6 +139,15 @@ export const CHART_SETTINGS_GONE =
 let shownText = "";
 let clearOnEdit = false;
 
+/**
+ * WHAT THE NOTE SAYS, AND WHETHER IT SPEAKS ABOUT THE INPUT RATHER THAN THE PANE.
+ *
+ * A note is a statement with a premise, and the premise can stop holding while
+ * the words stay on screen: "Chart loaded - edits will update it in place" after
+ * a chart-type pick has dropped the target, or a red "Invalid JSON" after the
+ * person has gone on to edit something else. `dropNote` takes away a note whose
+ * premise just ended; `noteUntilEdit` posts one that ends at the next edit.
+ */
 /** Clear the note if it is showing exactly this (English source) text. */
 export function dropNote(text: string): void {
   if (shownText === text) note("");
