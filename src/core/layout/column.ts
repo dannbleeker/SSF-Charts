@@ -20,7 +20,7 @@ import { segmentOrder } from "./segment-order";
 import { maxOf, minOf, pushAll } from "../agg";
 import { horizontalChrome, sidewaysBaselineNode } from "./column-chrome";
 import { markPaint } from "./column-legend";
-import { dotLabelReach, dotMarkNodes, type Box, type DotLabelContext } from "./column-dots";
+import { dotLabelReach, dotMarkNodes, totalRepeatsDotLabel, type Box, type DotLabelContext } from "./column-dots";
 import {
   clusteredTopValue,
   grandTotalNode,
@@ -701,7 +701,9 @@ function totalsPastLabels(
     return (v / (scale0.max - scale0.min || 1)) * frame0.w;
   };
   return sidewaysTotals(cfg, fmt, stacked, stackIds, fs, centers, slotLen, colThick).map((row, c) =>
-    row.map((st) => ({ ...st, past: stacked ? 0 : dotLabelReach(cfg, decor, fmt, fs, c, alongOf) })),
+    row
+      .filter((st) => stacked || !totalRepeatsDotLabel(cfg, decor, fmt, c, st.text))
+      .map((st) => ({ ...st, past: stacked ? 0 : dotLabelReach(cfg, decor, fmt, fs, c, alongOf) })),
   );
 }
 

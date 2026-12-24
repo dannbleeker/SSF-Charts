@@ -42,6 +42,25 @@ export function dotLabelReach(
 }
 
 /**
+ * Whether the total of category `c` only repeats the one label beside its dot: a sideways dot, lollipop or range with a single
+ * measured cell in the row prints its value beside the mark, and the same number again right after it ("40 40", one per
+ * small-multiples panel) says nothing more.
+ */
+export function totalRepeatsDotLabel(
+  cfg: ChartConfig,
+  decor: Decorations,
+  fmt: NumberFormat,
+  c: number,
+  total: string,
+): boolean {
+  if (!decor.segmentLabels || !decor.barStyle || decor.barStyle === "bar") return false;
+  const cells = cfg.data.series.filter((s) => s.values[c] != null);
+  if (cells.length !== 1) return false;
+  const [s] = cells;
+  return pointLabelText(decor, s.values[c]!, s.name, cfg.data.categories[c], fmt) === total;
+}
+
+/**
  * The air between the centre of a 1.5pt stem or connector and the ink of a label
  * lifted off it: the line's half-width, and as much again.
  */
