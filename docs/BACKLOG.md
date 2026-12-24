@@ -193,7 +193,7 @@ domain (item 43). Deferred until after launch.
 
 - **A time estimate as the gate for dense charts.** The gate counts shapes because it guards against a crash, and shapes are what the
   add-in controls. The time model missed by +99, +24, +23 and -61% on rounds it had not seen. Microsoft publishes no limit, and
-  PowerPoint's API has no `untrack()`. The budget is 105 since 2026-09-06.
+  this host does not offer `untrack()` (`office-proxy-read.ts` calls it where a host has it). The budget is 105 since 2026-09-06.
 - **A binding instead of the settings tags.** Bindings do work here, against what this file said until 2026-12-23. They ship as extra proof
   beside the tags. As a route for writing tags they rescued nothing in 180 rounds.
 - **`Shape.creationId` as the way to match shapes.** See §3, "Retire the positional group-member mapping".

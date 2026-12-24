@@ -1480,7 +1480,7 @@ const KIND_LABEL: Record<ChartKind, string> = {
  * is what the data model calls them). Deliberately concise; it is a summary,
  * not a data table.
  */
-export function describeChart(cfg: ChartConfig): string {
+export function describeChart(cfg: ChartConfig, drawnIndices?: ReadonlySet<number>): string {
   // hasOwnProperty, not a bare lookup: `kind: "constructor"` otherwise reaches
   // Object.prototype and `??` does not catch it, because a function is not
   // nullish. The chart's accessible description then opened with
@@ -1490,7 +1490,7 @@ export function describeChart(cfg: ChartConfig): string {
   // What is DRAWN, counted: a nameless series or category is still one (a list of names alone said
   // "1 data series: B" over two bars). A waterfall's blank spacer columns are gaps, not categories.
   const spacers = new Set(cfg.kind === "waterfall" ? asList(cfg.waterfall?.spacerIndices) : []);
-  const drawn = new Set(drawnCategoryIndices(cfg));
+  const drawn = drawnIndices ?? new Set(drawnCategoryIndices(cfg));
   const allCats = (cfg.data?.categories ?? [])
     .filter((c, i) => drawn.has(i) && !(spacers.has(i) && !c))
     .map((c) => spokenCategory(cfg.kind, c));
@@ -1821,6 +1821,17 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     () => endPassContext(cfg, style, decor),
     () => (LAYOUT_BY_KIND.get(cfg.kind) ?? layoutColumns)(cfg, style, decor),
   );
+
+  // A treemap's layout skips a tile a hairline group has no room for, which the config alone cannot say: the tiles it
+  // DREW are named for their category, so the description counts those instead of running the layout twice.
+  if (cfg.kind === "treemap") {
+    const tiles = new Set<number>();
+    for (const n of result.nodes) {
+      const m = n.kind === "rect" ? /^tile-(\d+)$/.exec(n.name ?? "") : null;
+      if (m) tiles.add(Number(m[1]));
+    }
+    a11y.desc = describeChart(collapsed, tiles);
+  }
 
   const decorless = DECORLESS_KINDS.has(cfg.kind);
   const skipDecor = cfg.horizontal || decorless;

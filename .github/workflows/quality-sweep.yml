@@ -12,9 +12,11 @@ on:
     - cron: "41 6 * * 1"
   workflow_dispatch:
 
+# READ-ONLY, FOR EVERY JOB THAT RUNS DEPENDENCY CODE. `npm ci` and `npx` run other people's install scripts and
+# binaries, and a token that can write issues should not be in the same process. The three sweeps below only find
+# things; the `report` job at the end, which checks nothing out and installs nothing, is the one with `issues: write`.
 permissions:
   contents: read
-  issues: write
 
 jobs:
   # Does the suite pass for the same reasons every time?
@@ -25,6 +27,8 @@ jobs:
   # passes on the run you are looking at is indistinguishable from a good one.
   flake:
     runs-on: ubuntu-latest
+    outputs:
+      found: ${{ steps.hunt.outputs.found }}
     steps:
       # FULL HISTORY — THE THIRD CALL SITE OF ONE FIX, and the reason this job
       # was red on 2026-08-31 and 2026-09-07.
@@ -152,19 +156,13 @@ jobs:
           name: flake-run-reports
           path: /tmp/run-*.json
           if-no-files-found: ignore
-      - name: File or update the flake report
+      # The finding goes to the `report` job, which files it.
+      - name: Hand the flake report to the report job
         if: steps.hunt.outputs.found == 'yes'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          title="flake watch: tests that disagree with themselves"
-          existing=$(gh issue list --state all --search "$title in:title" --json number --jq '.[0].number // empty')
-          if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body-file /tmp/flaky.md
-            gh issue reopen "$existing" || true
-          else
-            gh issue create --title "$title" --body-file /tmp/flaky.md
-          fi
+        uses: actions/upload-artifact@v6
+        with:
+          name: flake-finding
+          path: /tmp/flaky.md
 
   # Does the install path in the README still work?
   #
@@ -181,6 +179,8 @@ jobs:
   # on its own with nobody touching anything.
   published-install:
     runs-on: ubuntu-latest
+    outputs:
+      found: ${{ steps.install.outputs.found }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -212,19 +212,12 @@ jobs:
             exit "$code"
           fi
           if [ "$code" = "3" ]; then echo "found=yes" >> "$GITHUB_OUTPUT"; fi
-      - name: File or update the install-path report
+      - name: Hand the install-path report to the report job
         if: steps.install.outputs.found == 'yes'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          title="install watch: the published manifest is broken or stale"
-          existing=$(gh issue list --state all --search "$title in:title" --json number --jq '.[0].number // empty')
-          if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body-file /tmp/install.md
-            gh issue reopen "$existing" || true
-          else
-            gh issue create --title "$title" --body-file /tmp/install.md
-          fi
+        uses: actions/upload-artifact@v6
+        with:
+          name: install-finding
+          path: /tmp/install.md
 
   # Which assertions are decorative?
   #
@@ -239,6 +232,8 @@ jobs:
   # measure the fake.
   mutation:
     runs-on: ubuntu-latest
+    outputs:
+      found: ${{ steps.triage.outputs.found }}
     steps:
       # FULL HISTORY here too, defensively rather than on a diagnosis.
       #
@@ -326,22 +321,83 @@ jobs:
       # files one, and mutation uploaded an artifact and stopped — which, with
       # `thresholds.break: null`, made it a green check with an attachment
       # nobody opens.
-      - name: File or update the surviving-mutant report
+      - name: Hand the surviving-mutant report to the report job
         if: steps.triage.outputs.found == 'yes'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          title="mutation watch: assertions that let a mutant live"
-          existing=$(gh issue list --state all --search "$title in:title" --json number --jq '.[0].number // empty')
-          if [ -n "$existing" ]; then
-            gh issue comment "$existing" --body-file /tmp/mutants.md
-            gh issue reopen "$existing" || true
-          else
-            gh issue create --title "$title" --body-file /tmp/mutants.md
-          fi
+        uses: actions/upload-artifact@v6
+        with:
+          name: mutation-finding
+          path: /tmp/mutants.md
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: mutation-report
           path: reports/mutation/
           if-no-files-found: ignore
+
+  # Files what the three sweeps found, and does nothing else.
+  #
+  # THE ONLY JOB HERE WITH `issues: write`, AND IT RUNS NO DEPENDENCY CODE: no checkout, no `npm ci`, no `npx`. It
+  # downloads a markdown file each sweep uploaded and hands it to `gh`, which the runner already has. `GH_REPO` stands
+  # in for the checkout `gh` would otherwise read the repository from. `always()` because a sweep that went red after
+  # it found something (a later step failing) still found it; the `if` per step is the sweep's own `found` output.
+  report:
+    needs: [flake, published-install, mutation]
+    if: ${{ always() && (needs.flake.outputs.found == 'yes' || needs.published-install.outputs.found == 'yes' || needs.mutation.outputs.found == 'yes') }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Fetch the flake report
+        if: needs.flake.outputs.found == 'yes'
+        uses: actions/download-artifact@v6
+        with:
+          name: flake-finding
+          path: /tmp/flake
+      - name: File or update the flake report
+        if: needs.flake.outputs.found == 'yes'
+        run: |
+          title="flake watch: tests that disagree with themselves"
+          existing=$(gh issue list --state all --search "$title in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file /tmp/flake/flaky.md
+            gh issue reopen "$existing" || true
+          else
+            gh issue create --title "$title" --body-file /tmp/flake/flaky.md
+          fi
+      - name: Fetch the install-path report
+        if: needs.published-install.outputs.found == 'yes'
+        uses: actions/download-artifact@v6
+        with:
+          name: install-finding
+          path: /tmp/install
+      - name: File or update the install-path report
+        if: needs.published-install.outputs.found == 'yes'
+        run: |
+          title="install watch: the published manifest is broken or stale"
+          existing=$(gh issue list --state all --search "$title in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file /tmp/install/install.md
+            gh issue reopen "$existing" || true
+          else
+            gh issue create --title "$title" --body-file /tmp/install/install.md
+          fi
+      - name: Fetch the surviving-mutant report
+        if: needs.mutation.outputs.found == 'yes'
+        uses: actions/download-artifact@v6
+        with:
+          name: mutation-finding
+          path: /tmp/mutation
+      - name: File or update the surviving-mutant report
+        if: needs.mutation.outputs.found == 'yes'
+        run: |
+          title="mutation watch: assertions that let a mutant live"
+          existing=$(gh issue list --state all --search "$title in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file /tmp/mutation/mutants.md
+            gh issue reopen "$existing" || true
+          else
+            gh issue create --title "$title" --body-file /tmp/mutation/mutants.md
+          fi

@@ -13,6 +13,40 @@ describe("name-value labels keep the value", () => {
     expect(ellipsizeName("South America region long name", "", 12, false, 80)).toMatch(/…$/);
   });
 
+  /** Every width from 0 to 260pt, so no cut can hide between the ones a test thought of. */
+  const sweep = (name: string, value: string): string[] =>
+    Array.from({ length: 261 }, (_, w) => ellipsizeName(name, value, 12, false, w));
+
+  it("never cuts inside a number in the name", () => {
+    const rows = sweep("Revenue 1234567 total", "12%");
+    // A cut after the whole figure is fine; a cut inside it ("Revenue 123…") is another number.
+    expect(rows.filter((r) => /\d…/.test(r) && !/\b1234567…/.test(r))).toEqual([]);
+    expect(rows.some((r) => /^Revenue… 12%$/.test(r))).toBe(true);
+  });
+
+  it("never splits a flag or a joined emoji in the name", () => {
+    const flags = sweep("🇩🇰🇸🇪🇳🇴 Nordic region sales", "9%");
+    for (const r of flags) {
+      const before = r.split("…")[0].match(/[\u{1F1E6}-\u{1F1FF}]/gu) ?? [];
+      expect(before.length % 2, r).toBe(0);
+    }
+    const family = sweep("Team 👨‍👩‍👧 region sales", "9%");
+    expect(family.filter((r) => /\u200d…/.test(r))).toEqual([]);
+  });
+
+  it("keeps the mark a right-to-left name's ellipsis carries", () => {
+    const rows = sweep("مبيعات المنطقة الشمالية", "9%").filter((r) => r.includes("…") && r.endsWith(" 9%"));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      expect(r).toMatch(/[\u0600-\u06ff]…\u200f 9%$/);
+    }
+  });
+
+  it("never leaves a row with a value and no name", () => {
+    const rows = sweep("Alpha beta gamma", "12%");
+    expect(rows.filter((r) => /^…/.test(r))).toEqual([]);
+  });
+
   it("a waffle legend row too wide for a 200pt frame keeps its percentage", () => {
     const cfg = sampleConfig("waffle");
     cfg.width = 200;

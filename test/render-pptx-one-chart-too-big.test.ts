@@ -4,7 +4,13 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import JSZip from "jszip";
-import { MAX_CHART_SHAPES, MAX_DECK_SHAPES, chartRefusal } from "../skill/scripts/pptx-paint.mjs";
+import {
+  MAX_CHART_SHAPES,
+  MAX_DECK_SHAPES,
+  MAX_IMAGE_NODES,
+  chartRefusal,
+  countXmlNodes,
+} from "../skill/scripts/pptx-paint.mjs";
 
 /**
  * ONE CHART THAT IS TOO BIG IS REFUSED, WHEREVER IT SITS IN THE FILE.
@@ -129,4 +135,26 @@ describe("what works still works", () => {
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain("1 slide(s)");
   }, 90_000);
+});
+
+describe("an image-mode chart past the rasteriser's node limit", () => {
+  it("is refused in the chart sentence, not left to the library's own text, and the summary does not call it native shapes", async () => {
+    const out = join(dir, "g.pptx");
+    const small = grid("clustered", 12, 3, { title: "Small" });
+    const r = render(write("g.json", [small, grid("stacked", 4096, 256, { render: "image" })]), out);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("chart 2: this one chart is too big to draw as a picture (chart 2 of 2;");
+    expect(r.stderr).toContain(MAX_IMAGE_NODES.toLocaleString("en-US"));
+    expect(r.stderr).not.toMatch(/nodes limit/);
+    // One slide drawn as shapes, one error slide: the failed chart is in no mode's count.
+    expect(r.stdout).toContain("2 slide(s), 1 native shapes (1 failed");
+    const zip = await JSZip.loadAsync(readFileSync(out));
+    const slide2 = await zip.file("ppt/slides/slide2.xml")!.async("string");
+    expect(slide2).not.toMatch(/nodes limit/);
+    expect(slide2).toContain("too big to draw as a picture");
+  }, 120_000);
+
+  it("counts XML nodes as elements plus text runs, and not the whitespace between", () => {
+    expect(countXmlNodes('<svg a="1">\n<g><text>hi</text><rect/></g>\n</svg>')).toBe(5);
+  });
 });

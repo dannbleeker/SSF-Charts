@@ -34,6 +34,9 @@ const XML_ILLEGAL =
  */
 export const xmlText = (s: string) => String(s ?? "").replace(XML_ILLEGAL, (_, pair?: string) => pair ?? "");
 
+/** Alt text on one line: every line break (CR, LF, VT, FF, NEL, LS, PS) reads as a space, since `xmlText` would delete VT and FF and glue the words. */
+export const altLine = (s: string) => xmlText(String(s ?? "").replace(/\s*[\n\r\v\f\u0085\u2028\u2029]+\s*/g, " "));
+
 const esc = (s: string) =>
   xmlText(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 

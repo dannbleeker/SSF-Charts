@@ -1144,7 +1144,8 @@ function polyTrendNodes(
   const fs = style.fontSize;
   const out: SceneNode[] = [];
   const fit = polyTrend(pts, degree);
-  if (!fit || fit.degree < 2) return out;
+  // Too few distinct x values for the degree asked: the straight fit, as for too few points.
+  if (!fit || fit.degree < 2) return linearTrendNodes(cfg, style, pts, x, y, plot);
   // Sample within the data's x-range (extrapolating a polynomial past the
   // data is meaningless), clamping y to the plot so an overshoot rides the
   // edge instead of drawing over the rest of the chart.

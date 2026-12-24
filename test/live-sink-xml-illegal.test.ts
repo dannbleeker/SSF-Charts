@@ -52,4 +52,11 @@ describe("live Office sink and the characters XML 1.0 forbids", () => {
     expect(shape.altTextDescription).toBe("desc");
     expect(shape.altTextTitle).toBe("title");
   });
+
+  it("alt text reads a vertical tab or a line separator as a space", () => {
+    installHost([makeSlide("s1")]);
+    const shape: Record<string, string> = {};
+    applyAltText(shape as never, { altText: "North\u000bregion\u2028East" } as never);
+    expect(shape.altTextDescription).toBe("North region East");
+  });
 });

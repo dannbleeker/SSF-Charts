@@ -124,7 +124,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
                                       // tick range, max 10%)
               markers?: ("circle"|"square"|"diamond"|"triangle"|"plus")[],
               trendDegree?: number },  // Trend row fit: 1 linear (default) … 4 quartic; a polynomial
-                                      // above 1 draws as a sampled curve, clamped to points−2, R² stated
+                                      // above 1 draws as a sampled curve, clamped to points−2 and distinct x−2 (then the straight fit), R² stated
                                       // point shape per Group row, cycled like the palette; the legend
                                       // draws the shapes. Off => every point a circle. Shape is a
                                       // channel color cannot carry: it survives greyscale printing and

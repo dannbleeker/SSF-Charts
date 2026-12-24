@@ -233,3 +233,74 @@ describe("workflow script text", () => {
     }
   });
 });
+
+describe("a job that can write issues or contents runs no dependency code", () => {
+  /**
+   * `npm ci` and `npx` run other people's install scripts and binaries. `quality-sweep.yml` gave `issues: write` to
+   * the whole workflow, so its three sweeps ran `npm ci` with a token that could write issues; the filing now lives
+   * in a `report` job that installs nothing.
+   */
+  const dir = ".github/workflows";
+  const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+  const WRITES = /^\s+(issues|contents):\s*write\s*$/m;
+  const DEPENDENCY_CODE = /\b(npm\s+(ci|install|i|run)|npx|yarn|pnpm)\b/;
+
+  /** Each job's effective permissions text (its own block, else the workflow's) and its steps, comments removed. */
+  const jobsOf = (text: string) => {
+    const lines = text.split("\n").filter((l) => !/^\s*#/.test(l));
+    const top = lines.findIndex((l) => /^permissions:/.test(l));
+    let workflowPerms = "";
+    if (top >= 0) {
+      for (let i = top + 1; i < lines.length && (lines[i] === "" || /^\s/.test(lines[i])); i++)
+        workflowPerms += lines[i] + "\n";
+    }
+    const at = lines.findIndex((l) => /^jobs:/.test(l));
+    const out: { name: string; perms: string; body: string }[] = [];
+    let cur: { name: string; lines: string[] } | null = null;
+    const jobs: { name: string; lines: string[] }[] = [];
+    for (let i = at + 1; i < lines.length; i++) {
+      const m = /^ {2}([A-Za-z_][\w-]*):\s*$/.exec(lines[i]);
+      if (m) jobs.push((cur = { name: m[1], lines: [] }));
+      else if (cur) cur.lines.push(lines[i]);
+    }
+    for (const j of jobs) {
+      const own = j.lines.findIndex((l) => /^ {4}permissions:/.test(l));
+      let perms = workflowPerms;
+      if (own >= 0) {
+        perms = "";
+        for (let i = own + 1; i < j.lines.length && /^ {5,}\S/.test(j.lines[i]); i++) perms += j.lines[i] + "\n";
+      }
+      out.push({ name: j.name, perms, body: j.lines.join("\n") });
+    }
+    return out;
+  };
+
+  it("holds in every workflow", () => {
+    const offenders: string[] = [];
+    let jobs = 0;
+    let writers = 0;
+    for (const file of files) {
+      for (const j of jobsOf(readFileSync(`${dir}/${file}`, "utf8"))) {
+        jobs++;
+        if (!WRITES.test(j.perms)) continue;
+        writers++;
+        if (DEPENDENCY_CODE.test(j.body)) offenders.push(`${file}: job ${j.name}`);
+      }
+    }
+    expect(offenders, "these jobs can write issues or contents and also run npm or npx").toEqual([]);
+    expect(jobs, "no job found, so the scan matched nothing").toBeGreaterThan(8);
+    expect(writers, "no writing job found, so the scan matched nothing").toBeGreaterThanOrEqual(3);
+  });
+
+  it("the detector sees the pattern it exists for", () => {
+    const bad = "permissions:\n  contents: read\n  issues: write\n\njobs:\n  sweep:\n    steps:\n      - run: npm ci\n";
+    const [job] = jobsOf(bad);
+    expect(WRITES.test(job.perms) && DEPENDENCY_CODE.test(job.body)).toBe(true);
+    const good = bad
+      .replace("  issues: write\n", "")
+      .replace("  sweep:\n", "  sweep:\n    permissions:\n      issues: write\n");
+    const [own] = jobsOf(good.replace("      - run: npm ci", "      - run: gh issue list"));
+    expect(WRITES.test(own.perms) && DEPENDENCY_CODE.test(own.body)).toBe(false);
+    expect(WRITES.test(own.perms)).toBe(true);
+  });
+});
