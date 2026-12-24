@@ -505,8 +505,28 @@ async function settleInsertedChart(
  * `null` on every failure — a dropped add, a slide that will not name itself, a
  * throw — because the caller's fallback is to insert where the user originally
  * asked. Losing the offer is a nuisance; losing the chart is not acceptable.
+ * `addSlideForChartOutcome` says besides whether a slide may be in the deck all the same.
  */
 export async function addSlideForChart(): Promise<string | null> {
+  return (await addSlideForChartOutcome()).slideId;
+}
+
+/** What `addSlideForChartOutcome` found: the new slide's id, or `null`, and then whether the deck may hold a blank slide nobody named. */
+export interface SlideForChart {
+  slideId: string | null;
+  /** The add was committed (or reported landed) and no slide could be named: `false` when nothing was added, or the slide is named. */
+  mayHaveAdded: boolean;
+}
+
+/** `addSlideForChart`, told apart: "no slide was added" from "a slide may have been added and could not be found" (nothing here takes one back). */
+export async function addSlideForChartOutcome(): Promise<SlideForChart> {
+  // `added` is what `addSlides` handed out; a throw before it is told by `progress`: the adds were committed, or refused.
+  const progress = { committed: false };
+  let added: boolean | undefined;
+  const gave = (slideId: string | null): SlideForChart => ({
+    slideId,
+    mayHaveAdded: slideId === null && (added ?? progress.committed),
+  });
   try {
     /**
      * BEFORE the add, deliberately: a deck we cannot list is a deck whose new
@@ -582,13 +602,13 @@ export async function addSlideForChart(): Promise<string | null> {
      * happens instead.
      */
     const before = (await listOnce()) ?? (await listOnce());
-    if (!before) return null;
+    if (!before) return gave(null);
     const known = new Set(before);
-    const added = await ppRun(async (context) => {
-      const thunks = await addSlides(context, 1, await blankLayoutTarget(context));
+    added = await ppRun(async (context) => {
+      const thunks = await addSlides(context, 1, await blankLayoutTarget(context), progress);
       return thunks.length > 0;
     });
-    if (!added) return null;
+    if (!added) return gave(null);
     /**
      * THE ID IS REPORTED, NOT TESTED, AND THE CALLER RESOLVES IT TO AN INDEX.
      *
@@ -630,13 +650,13 @@ export async function addSlideForChart(): Promise<string | null> {
       trace("host", "a slide was added for a chart but the deck would not list afterwards", {
         before: before.length,
       });
-      return null;
+      return gave(null);
     }
     const fresh = after.filter((id) => !known.has(id));
-    if (fresh.length === 1) return fresh[0];
-    return await claimAppendedSlide(before, after);
+    if (fresh.length === 1) return gave(fresh[0]);
+    return gave(await claimAppendedSlide(before, after));
   } catch {
-    return null;
+    return gave(null);
   }
 }
 

@@ -7,7 +7,7 @@ import { trace } from "../core/trace";
 import type { ChartConfig } from "../core/types";
 import type { UpdateLeft } from "../render/render-types";
 import {
-  addSlideForChart,
+  addSlideForChartOutcome,
   dropShapeSelection,
   errorText,
   insertSceneIntoSlide,
@@ -35,6 +35,8 @@ interface BatchOutcome {
   landed: number;
   /** Of those, the ones that went on the user's own slide because no slide could be added. */
   crowded: number;
+  /** Of those, the ones that went there because the slide the add may have made could not be found: an empty slide may be in the deck. */
+  unfoundSlide?: number;
   /** Charts that could not be inserted: where they stood in the list, their title, and why. */
   skipped: { n: number; title: string; why: string }[];
   /** Skipped charts whose slide had already been added when they failed. */
@@ -156,7 +158,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       let cfg: ChartConfig = { ...requested, width: at.width, height: at.height };
       let scene = buildPaneScene(cfg);
       let pic = await chartPicture(cfg, scene);
-      const slideId = (await addSlideForChart()) ?? undefined;
+      const added = await addSlideForChartOutcome();
+      const slideId = added.slideId ?? undefined;
       slideAdded = !!slideId;
       ownSlideId = slideId;
       if (!slideId) {
@@ -186,7 +189,10 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // Apart from the counters above, and not in their else-if chain: a chart can be unlisted AND have left a picture behind.
       const rest = insertRestOf(left);
       if (Object.keys(rest).length) (out.left ??= []).push(rest);
-      if (!slideId) out.crowded++;
+      if (!slideId) {
+        if (added.mayHaveAdded) out.unfoundSlide = (out.unfoundSlide ?? 0) + 1;
+        else out.crowded++;
+      }
       // A warn WITH a png is the rescue succeeding, not failing — see the same
       // distinction in doSameScale.
       if (pic.warn && !pic.png) out.degraded++;
@@ -309,6 +315,15 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
         "1 chart went on the current slide because PowerPoint would not add a slide for it.",
         "{n} charts went on the current slide because PowerPoint would not add a slide for them.",
         { n: r.crowded },
+      ),
+    );
+  if (r.unfoundSlide)
+    setbacks.push(
+      tn(
+        r.unfoundSlide,
+        "1 chart went on the current slide because the slide PowerPoint may have added for it could not be found — an empty slide may have been left in the deck.",
+        "{n} charts went on the current slide because the slides PowerPoint may have added for them could not be found — empty slides may have been left in the deck.",
+        { n: r.unfoundSlide },
       ),
     );
   if (r.skipped.length) {
