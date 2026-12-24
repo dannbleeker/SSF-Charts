@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a plain .mjs tool with no types, deliberately independent
 // of src/ so it cannot inherit anything from the code it watches.
-import { freshIssues, reportBody, KNOWN_ISSUES, WATCHED_APIS } from "../scripts/office-js-watch.mjs";
+import { freshIssues, inertTitle, reportBody, KNOWN_ISSUES, WATCHED_APIS } from "../scripts/office-js-watch.mjs";
 
 /**
  * The tracker sweep.
@@ -139,6 +139,21 @@ describe("watching the office-js tracker", () => {
     const body = reportBody([], 300);
     expect(body).toMatch(/No office-js issue/);
     expect(body).toContain("300");
+  });
+
+  it("shows an outsider's issue title as inert text in the comment the bot posts", () => {
+    // The title is written by anyone with a GitHub account and lands in our bot's comment: a raw
+    // `@name` pings, `![x](url)` loads an image, `[x](url)` links and `#1` cross-references.
+    const nasty = "@octocat ![i](https://evil.example/p.png) [click](https://evil.example) #1 `tick`\nnew line";
+    const f = freshIssues([issue(9100, nasty, "addGroup")]);
+    const body = reportBody(f, 1);
+    const line = body.split("\n").find((l: string) => l.startsWith("### "))!;
+    // One heading line, and everything after the em dash sits inside a code span.
+    const title = line.slice(line.indexOf("— ") + 2);
+    expect(title.startsWith("`") && title.endsWith("`")).toBe(true);
+    expect(title).toContain("@octocat");
+    expect(inertTitle("a ``b`` c")).toBe("``` a ``b`` c ```");
+    expect(inertTitle("x".repeat(500)).length).toBeLessThan(210);
   });
 
   it("records what was DONE about every issue it already knows", () => {
