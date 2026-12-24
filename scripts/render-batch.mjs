@@ -16,7 +16,15 @@
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { basename, join } from "node:path";
-import { buildChart, buildAgendaScene, sceneToSvg, DEFAULT_SIZE } from "../dist-lib/ssf-charts.js";
+import {
+  buildChart,
+  buildAgendaScene,
+  sceneToSvg,
+  DEFAULT_SIZE,
+  NodeBudgetExceeded,
+  withNodeBudget,
+  PREBUILD_ESTIMATE,
+} from "../dist-lib/ssf-charts.js";
 
 const [, self, input, outDir = "out"] = process.argv;
 const usage = `usage: node scripts/${basename(self ?? "render-batch.mjs")} <charts.json> [outDir]`;
@@ -100,8 +108,41 @@ const isAgenda = (cfg) => !!cfg && cfg.kind === "agenda";
  */
 const backgroundFor = (cfg) => (isAgenda(cfg) ? "#ffffff" : (cfg?.style?.background ?? "#ffffff"));
 
+/**
+ * The most ONE preview may draw: 50,000 shapes, about 6 MB of SVG. render-pptx.mjs refuses a chart at once past its own
+ * line (66,000, set by how long the .pptx writer takes); a preview is built in seconds and written whole, so this line
+ * is about the file. Unbounded, a 4,096 x 256 stacked chart (a million shapes) took 10 s and wrote 131 MB.
+ */
+const MAX_PREVIEW_SHAPES = 50_000;
+
+/** The sentence for a chart past `MAX_PREVIEW_SHAPES`, worded as render-pptx.mjs's own (the file ships alone, so it is not shared). */
+const previewRefusal = (index, asked) => {
+  const n = (v) => v.toLocaleString("en-US");
+  const which =
+    asked > 1 ? ` (chart ${n(index + 1)} of ${n(asked)}; the other charts in the file are not the problem)` : "";
+  return (
+    `this one chart is too big for an SVG preview${which}: it would take more than ${n(MAX_PREVIEW_SHAPES)} shapes and a file of tens of megabytes. ` +
+    "Use fewer categories or fewer series"
+  );
+};
+
+/** `buildChart`, refusing a chart past the line without building it where the config alone says so, as render-pptx.mjs does. */
+function boundedChart(cfg, index) {
+  const config = { ...DEFAULT_SIZE, ...cfg };
+  const tooBig = () => new Error(previewRefusal(index, configs.length));
+  if (PREBUILD_ESTIMATE(config) > MAX_PREVIEW_SHAPES) throw tooBig();
+  let scene;
+  try {
+    scene = withNodeBudget(MAX_PREVIEW_SHAPES, () => buildChart(config));
+  } catch (err) {
+    throw err instanceof NodeBudgetExceeded ? tooBig() : err;
+  }
+  if (scene.nodes.length > MAX_PREVIEW_SHAPES) throw tooBig();
+  return scene;
+}
+
 /** Build the scene for one config: an agenda slide, or a chart. Mirrors render-pptx.mjs's sceneFor. */
-function sceneFor(cfg) {
+function sceneFor(cfg, index) {
   if (isAgenda(cfg)) {
     // { kind:"agenda", chapters:[…], highlight?, title? } — buildChart has no
     // such kind, so routing it there threw and took the whole batch with it.
@@ -112,7 +153,7 @@ function sceneFor(cfg) {
       height: cfg.height,
     });
   }
-  return buildChart({ ...DEFAULT_SIZE, ...cfg });
+  return boundedChart(cfg, index);
 }
 
 /** The longest the title-derived part of a preview's file name gets. */
@@ -123,7 +164,7 @@ configs.forEach((cfg, i) => {
   // Isolate each config, as the pptx renderer does: one bad chart in a batch
   // must not throw away the previews of all the others.
   try {
-    const svg = sceneToSvg(sceneFor(cfg), { background: backgroundFor(cfg) });
+    const svg = sceneToSvg(sceneFor(cfg, i), { background: backgroundFor(cfg) });
     // `String(...)`, because a NUMERIC title is what someone writes for a year —
     // `svg.ts` and `chart-hostile-input.test.ts` both name it as ordinary rather
     // than exotic. This line called `.replace` on the raw field, and the chart
