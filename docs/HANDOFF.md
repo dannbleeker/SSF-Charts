@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 58 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736 and #737; this page came on #731). Round 58, a bug hunt and security review, is merged (#737). Round 59 is pull request #738 on `claude/hunt-59`. Round 60, the next one, comes on `claude/hunt-60`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 59 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737 and #738; this page came on #731). Round 60, a bug hunt and security review, comes on `claude/hunt-60`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -19,12 +19,12 @@ Rounds 53 to 58 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 56:** a bug hunt and security review, 11 bugs, 11 security findings and 36 nits fixed or deferred; the counts and the four deferred items are in `HUNT-ROUNDS.md`.
 - **Round 57:** the same again, 19 bugs, 1 security finding and 31 nits. The largest: an update now reads the new chart off the slide before it deletes the old one (`src/render/new-chart-proof.ts`).
 - **Round 58:** 19 bugs, 2 security findings and 13 nits, merged in #737. The largest: an ungrouped chart whose settings PowerPoint lost no longer doubles at the next Update; the skill refuses a preview or picture that is too big, naming the chart.
-- **Round 59** (pull request #738, not merged yet): 12 bugs, 4 security findings and 13 nits. The largest: a chart that PowerPoint grouped after the pane stopped waiting can be found and edited; a callout moves to a place that covers no label.
+- **Round 59:** 12 bugs, 4 security findings and 13 nits, merged in #738. The largest: a chart that PowerPoint grouped after the pane stopped waiting can be found and edited; a callout moves to a place that covers no label.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open
 
-- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 32 and 36 to 38. Rounds 56 to 59's findings are in the CHANGELOG's Unreleased section.
+- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 32 and 36 to 38. Rounds 56 to 60's findings are in the CHANGELOG's Unreleased section.
 - The three questions for the owner were answered on 2026-12-24. Round 55 did two of them (several charts selected, Excel cells in
   thousands); the Excel page's other chart kinds wait until after launch.
 - Not seen on a real host: the read-back after a write that stalls, the sweep of dead bindings, the Update of a Ctrl+D copy of a legacy chart.
