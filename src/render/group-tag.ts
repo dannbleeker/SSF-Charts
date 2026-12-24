@@ -966,6 +966,9 @@ export async function groupAndTagAll(
     nonce?: string;
     loose?: number;
     looseUngrouped?: true;
+    /** The parts list could not be written once the settle wrote the config (`keepPartsListed`), or its write was not answered. */
+    partsUnlisted?: true;
+    partsUnlistedUnknown?: true;
   }[]
 > {
   const tagTargets = items.map((it) => it.created[0] as PowerPoint.Shape | undefined);

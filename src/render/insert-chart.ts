@@ -11,7 +11,7 @@ import { trace, traceAbout } from "../core/trace";
 import { sceneFingerprint } from "../core/scene-diff";
 import { loadedValue } from "./office-proxy-read";
 import type { EditTarget, InsertOptions, InsertPhase, SlideThunk } from "./render-types";
-import { drawKey, noteUnnamedInsert, noteUnnamedInsertLeft } from "./run-state";
+import { drawKey, noteAgendaSlides, noteUnnamedInsert, noteUnnamedInsertLeft } from "./run-state";
 import { explainUnnamedInsert } from "./unnamed-insert";
 import { ppRun, step } from "./host-run";
 import {
@@ -895,6 +895,8 @@ async function takeBackAgendaSlides(err: unknown, made: MadeSlides): Promise<voi
     stuck: stuck.length,
     unattributed: made.unattributed,
   });
+  // The Stop note prints this, not the message below.
+  noteAgendaSlides(err, { added: made.ids.length, stuck: stuck.length, unattributed: made.unattributed });
   if (stuck.length)
     appendToError(
       err,

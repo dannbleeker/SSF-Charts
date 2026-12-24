@@ -505,6 +505,27 @@ export function untouchedOf(err: unknown): UntouchedInfo | undefined {
   return v && typeof v === "object" ? (v as UntouchedInfo) : undefined;
 }
 
+/** What an agenda insert that ended in an error did with the slides it had added, by the error (see `takeBackAgendaSlides`). */
+export interface AgendaSlidesInfo {
+  /** Slides this run's add created. */
+  added: number;
+  /** Of those, the ones whose removal was not confirmed: they may still be in the deck. */
+  stuck: number;
+  /** New slides the run could not tell from the user's own: left in place, neither drawn on nor taken back. */
+  unattributed: number;
+}
+const agendaOnError = new WeakMap<object, AgendaSlidesInfo>();
+
+/** Record on `err` what became of the agenda slides the run had added, for the Stop note. */
+export function noteAgendaSlides(err: unknown, info: AgendaSlidesInfo): void {
+  if (err && typeof err === "object") agendaOnError.set(err, info);
+}
+
+/** What an agenda insert's error says became of its slides, if it was one. */
+export function agendaSlidesOf(err: unknown): AgendaSlidesInfo | undefined {
+  return err && typeof err === "object" ? agendaOnError.get(err) : undefined;
+}
+
 /**
  * A failure after an in-place write STARTED, with the chart on the slide not proven to be either scene.
  *
