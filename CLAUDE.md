@@ -1169,6 +1169,11 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
     the bubble landed on the chart's own name. The ceiling is `titleInkBottom`
     now. Fourth appearance of "a clamp that keeps a label on the canvas is not
     automatically a fix — ask what is at the destination".
+  - a **callout's BOX over a total or a data label.** The sideways step cleared only the sentence's
+    ink and only on the row it sat on, so a mekko's bubble (anchored on the plot ceiling, where its
+    totals are) read "65" as "5" and a line's, a stack's or a cluster's covered a neighbour's label.
+    `clearCallouts` now searches sideways, up and down for the nearest spot where the opaque BOX covers
+    no label and its tail runs through none; over plain marks stays allowed.
   - a **quadrant label** taking `Math.max(20, zone - 8)` — a floor that RAISES a
     width, which is the scatter legend's own bug in another layout. Fitted to its
     zone and dropped past the floor.

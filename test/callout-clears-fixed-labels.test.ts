@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import type { RectNode } from "../src/core/scene";
 import { overlappingPairs } from "./helpers/label-ink";
 
 /**
@@ -16,21 +15,6 @@ const C = (kind: string, w: number, h: number, cats: string[], series: unknown[]
 const cats = (n: number) => Array.from({ length: n }, (_, i) => "C" + (i + 1));
 const withCallout = (pairs: string[]) => pairs.filter((p) => /callout-text-/.test(p));
 const calloutPairs = (cfg: never) => withCallout(overlappingPairs(buildChart(cfg), () => true));
-
-/** The area of the bubble box over data marks (rects that are not bands, bubbles or legend chips). */
-function bubbleOverMarks(cfg: never): number {
-  const nodes = buildChart(cfg).nodes;
-  const box = nodes.find((n) => n.name === "callout-box-0") as RectNode | undefined;
-  if (!box) return 0;
-  let a = 0;
-  for (const m of nodes) {
-    if (m.kind !== "rect" || /^(band|callout-box|legend|plot|bg|background)/.test(m.name ?? "")) continue;
-    const w = Math.min(box.x + box.w, m.x + m.w) - Math.max(box.x, m.x);
-    const h = Math.min(box.y + box.h, m.y + m.h) - Math.max(box.y, m.y);
-    if (w > 0 && h > 0) a += w * h;
-  }
-  return a;
-}
 
 describe("a callout clears the fixed labels it landed on", () => {
   it("boxplot: median label (480x300, one category, two runs of [2])", () => {
@@ -103,7 +87,7 @@ describe("a callout clears the fixed labels it landed on", () => {
   });
 });
 
-describe("a callout moved sideways never lands on more data than it started on", () => {
+describe("a callout over plain marks is allowed, over a label is not", () => {
   const stacked = (w: number, h: number, category: number, text: string) =>
     C(
       "stacked",
@@ -117,34 +101,18 @@ describe("a callout moved sideways never lands on more data than it started on",
       { grandTotal: true, totals: true, callouts: [{ text, category }] },
     );
 
-  it("the reported 405x301 stack with a long callout on the first column", () => {
-    expect(bubbleOverMarks(stacked(405, 301, 0, "A rather long callout label"))).toBeLessThanOrEqual(1);
+  it("the 405x301 stack with a long callout on the first column covers no total", () => {
+    expect(calloutPairs(stacked(405, 301, 0, "A rather long callout label"))).toEqual([]);
   });
 
-  it("is no worse than the same chart without the move, across frames (sweep)", () => {
+  it("covers no label across frames, whatever it has to cover instead (sweep)", () => {
     const bad: string[] = [];
     for (const w of [380, 405, 430, 480, 560])
       for (const h of [280, 301, 320])
         for (const category of [0, 2, 4])
-          for (const text of ["Note this", "A rather long callout label"]) {
-            // Without the clear: put the bubble at its first position by asking for a chart that has no totals to hit.
-            const over = bubbleOverMarks(stacked(w, h, category, text));
-            const plain = bubbleOverMarks(
-              C(
-                "stacked",
-                w,
-                h,
-                cats(5),
-                [
-                  { name: "A", values: [75, 72, 85, 77, 76] },
-                  { name: "B", values: [78, 97, 99, 86, 16] },
-                ],
-                { callouts: [{ text, category }] },
-              ),
-            );
-            if (over > plain + 1)
-              bad.push(`${w}x${h} cat=${category} "${text}" ${over.toFixed(0)} > ${plain.toFixed(0)}`);
-          }
+          for (const text of ["Note this", "A rather long callout label"])
+            for (const p of calloutPairs(stacked(w, h, category, text)))
+              bad.push(`${w}x${h} cat=${category} "${text}" ${p}`);
     expect(bad).toEqual([]);
   });
 });

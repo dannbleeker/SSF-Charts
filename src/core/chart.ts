@@ -31,7 +31,14 @@ import { layoutTreemap } from "./layout/treemap";
 import { layoutSunburst } from "./layout/sunburst";
 import { layoutViolin } from "./layout/violin";
 import { layoutCandlestick } from "./layout/candlestick";
-import { MIN_LABEL_FS, footnoteNode, hundredPercentTotal, titleHeight, titleNode } from "./layout/frame";
+import {
+  MIN_LABEL_FS,
+  footnoteNode,
+  hundredPercentTotal,
+  titleHeight,
+  titleInkBottom,
+  titleNode,
+} from "./layout/frame";
 import { bandNodes, decorationNodes } from "./decor";
 import {
   clearCallouts,
@@ -1870,7 +1877,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     // The one fixed label the pass above cannot move: see `clearGrandTotal`.
     clearGrandTotal(nodes);
     // And the bubble that no label can dodge: see `clearCallouts`.
-    clearCallouts(nodes, cfg.width);
+    clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
   }
 
   // A combo's totals and its line's point labels can both want one band on a
