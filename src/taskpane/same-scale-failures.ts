@@ -6,6 +6,7 @@ import {
   type EditTarget,
   type UpdateWreckage,
 } from "../render/powerpoint";
+import { clipDeckText } from "../core/deck-text";
 import { t, tn } from "./i18n";
 
 /**
@@ -41,6 +42,12 @@ export interface RedrawFailures {
   onFailed: (item: { scene: { title?: string }; target: EditTarget }, err: unknown) => void;
 }
 
+/** Chart names for a note: the first five, then how many more there are. */
+export function namesList(names: string[]): string {
+  const more = names.length - 5;
+  return names.slice(0, 5).join(", ") + (more > 0 ? t(", and {more} more", { more }) : "");
+}
+
 export function collectRedrawFailures(): RedrawFailures {
   const f: RedrawFailures = {
     stalled: [],
@@ -68,7 +75,7 @@ export function collectRedrawFailures(): RedrawFailures {
         }
         return;
       }
-      const title = item.scene.title || t("an untitled chart");
+      const title = clipDeckText(item.scene.title || "") || t("an untitled chart");
       f.stalled.push(title);
       if (mismatch) {
         f.mismatched.push(title);
@@ -102,7 +109,7 @@ export function unchangedSentences(f: RedrawFailures): string[] {
         f.unchanged.length,
         "1 chart was not rescaled and is unchanged: {which}.",
         "{n} charts were not rescaled and are unchanged: {which}.",
-        { n: f.unchanged.length, which: f.unchanged.join(", ") },
+        { n: f.unchanged.length, which: namesList(f.unchanged) },
       ),
     );
   if (f.stayed)
@@ -134,7 +141,7 @@ function mismatchedSentences(f: RedrawFailures): string[] {
       f.mismatched.length,
       "1 chart may no longer match its data: {which}. PowerPoint stopped part-way through rescaling it. Don't use it as it is. Press Same scale again (or Undo).",
       "{n} charts may no longer match their data: {which}. PowerPoint stopped part-way through rescaling them. Don't use them as they are. Press Same scale again (or Undo).",
-      { n: f.mismatched.length, which: f.mismatched.join(", ") },
+      { n: f.mismatched.length, which: namesList(f.mismatched) },
     ),
   ];
 }

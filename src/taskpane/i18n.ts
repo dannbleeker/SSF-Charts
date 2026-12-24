@@ -573,6 +573,7 @@ export const EN = {
   "Skipped 1 chart — {which}.": "Skipped 1 chart — {which}.",
   "Skipped {n} charts — {which}.": "Skipped {n} charts — {which}.",
   "; and {more} more": "; and {more} more",
+  ", and {more} more": ", and {more} more",
   "Nothing inserted.": "Nothing inserted.",
   "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.":
     "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.",
