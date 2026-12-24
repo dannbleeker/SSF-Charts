@@ -550,6 +550,9 @@ export function clearGrandTotal(nodes: SceneNode[]): void {
  * totals span the plot's ceiling, and below them is data); where there is none
  * at all, the spot covering least text, else the present one. A bubble covering
  * no label is not touched.
+ *
+ * The CAGR and difference arrows count too: the head and the start are kept clear like a label (the arrow seemed to
+ * grow out of the comment), and the line between them is kept off where a spot within `reach` allows.
  */
 export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: number, top = 0): void {
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
@@ -561,6 +564,8 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
     const box = boxes.get((t.name ?? "").replace("callout-text-", "callout-box-"));
     return box ? { x: box.x, y: box.y, w: box.w, h: box.h } : tightBox(t);
   };
+  // The CAGR and difference arrows: both ends are opaque-bubble obstacles like a label, the line between is kept off where there is room.
+  const arrows = arrowObstacles(nodes);
   for (const text of texts) {
     const at = /^callout-text-(\d+)$/.exec(text.name ?? "");
     if (!at) continue;
@@ -570,12 +575,27 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
     const box = nodes.find((n) => n.kind === "rect" && n.name === `callout-box-${i}`);
     const tail = nodes.find((n) => n.kind === "line" && n.name === `callout-tail-${i}`);
     const mine: Box = box?.kind === "rect" ? { x: box.x, y: box.y, w: box.w, h: box.h } : { ...text };
-    const others = texts.filter((t) => t !== text).map(obstacle);
+    const others = [...texts.filter((t) => t !== text).map(obstacle), ...arrows.ends];
     const text0 = overlapArea(mine, others);
-    if (text0 <= 1) continue;
+    // On the arrow's line alone, the bubble only moves to a spot that is clear in every way.
+    const lineOnly = text0 <= 1;
+    if (lineOnly && !arrows.lines.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, mine))) continue;
     const mark0 = overlapArea(mine, marks);
     const line = tail?.kind === "line" ? tail : undefined;
-    const spot = nearestClearSpot(mine, line, others, marks, text0, mark0, canvasW, canvasH, top);
+    const spot = nearestClearSpot(
+      mine,
+      line,
+      others,
+      marks,
+      text0,
+      mark0,
+      canvasW,
+      canvasH,
+      top,
+      arrows.lines,
+      lineOnly,
+      arrows.ends.length,
+    );
     if (!spot) continue;
     text.x += spot.dx;
     text.y += spot.dy;
@@ -692,6 +712,9 @@ function nearestClearSpot(
   canvasW: number,
   canvasH: number,
   top: number,
+  lines: Seg[] = [],
+  lineOnly = false,
+  endsN = 0,
 ): { dx: number; dy: number } | undefined {
   const cx = mine.x + mine.w / 2;
   const cy = mine.y + mine.h / 2;
@@ -703,13 +726,27 @@ function nearestClearSpot(
   const dxs = [0, ...edgy.flatMap((o) => [o.x - CALLOUT_GAP - mine.w - mine.x, o.x + o.w + CALLOUT_GAP - mine.x])];
   const dys = [0, ...edgy.flatMap((o) => [o.y - CALLOUT_GAP - mine.h - mine.y, o.y + o.h + CALLOUT_GAP - mine.y])];
   const cands: { dx: number; dy: number; d: number }[] = [];
-  for (const dx of new Set(dxs.map((v) => Math.round(v * 100) / 100)))
-    for (const dy of new Set(dys.map((v) => Math.round(v * 100) / 100))) {
-      if (!dx && !dy) continue;
-      if (mine.x + dx < 0 || mine.x + dx + mine.w > canvasW || mine.y + dy < top || mine.y + dy + mine.h > canvasH)
-        continue;
+  const onCanvas = (dx: number, dy: number) =>
+    !(mine.x + dx < 0 || mine.x + dx + mine.w > canvasW || mine.y + dy < top || mine.y + dy + mine.h > canvasH);
+  const dyUnique = new Set(dys.map((v) => Math.round(v * 100) / 100));
+  for (const dx of new Set(dxs.map((v) => Math.round(v * 100) / 100))) {
+    for (const dy of dyUnique) {
+      if ((!dx && !dy) || !onCanvas(dx, dy)) continue;
       cands.push({ dx, dy, d: Math.hypot(dx, dy) });
     }
+    // Flush above and below the stretch of an arrow's line that runs under the bubble's width at this dx.
+    for (const l of lines) {
+      const x0 = mine.x + dx;
+      const lo = Math.max(x0, Math.min(l.x1, l.x2));
+      const hi = Math.min(x0 + mine.w, Math.max(l.x1, l.x2));
+      if (lo > hi) continue;
+      const yAt = (x: number) => (l.x1 === l.x2 ? l.y1 : l.y1 + ((l.y2 - l.y1) * (x - l.x1)) / (l.x2 - l.x1));
+      const ys = l.x1 === l.x2 ? [l.y1, l.y2] : [yAt(lo), yAt(hi)];
+      for (const dy of [Math.min(...ys) - CALLOUT_GAP - mine.h - mine.y, Math.max(...ys) + CALLOUT_GAP - mine.y]) {
+        if (onCanvas(dx, dy)) cands.push({ dx, dy: Math.round(dy * 100) / 100, d: Math.hypot(dx, dy) });
+      }
+    }
+  }
   cands.sort((p, q) => p.d - q.d);
   const tailHits = (dx: number, dy: number): boolean => {
     if (!tail) return false;
@@ -718,7 +755,14 @@ function nearestClearSpot(
     const len = Math.hypot(tail.x2 - x1, tail.y2 - y1);
     if (len <= TAIL_TIP) return false;
     const k = (len - TAIL_TIP) / len;
-    return others.some((o) => segmentHitsBox(x1, y1, x1 + (tail.x2 - x1) * k, y1 + (tail.y2 - y1) * k, o));
+    // An arrow's start stands right over its column, so a tail to that column cannot avoid it: only labels count.
+    // A label standing on the anchor is the one `trimCalloutTails` stops the tail at, so it is not in the way either.
+    const onAnchor = (o: Box) =>
+      Math.abs(tail.x2 - Math.max(o.x, Math.min(tail.x2, o.x + o.w))) <= TAIL_ANCHOR_REACH &&
+      Math.abs(tail.y2 - Math.max(o.y, Math.min(tail.y2, o.y + o.h))) <= TAIL_ANCHOR_REACH;
+    return others
+      .slice(0, others.length - endsN)
+      .some((o) => !onAnchor(o) && segmentHitsBox(x1, y1, x1 + (tail.x2 - x1) * k, y1 + (tail.y2 - y1) * k, o));
   };
   const reach = mine.w + mine.h;
   let tests = 0;
@@ -730,15 +774,47 @@ function nearestClearSpot(
     const mark = overlapArea(moved, marks);
     const text = overlapArea(moved, others);
     if (text <= 0) {
-      const tier = (tailHits(c.dx, c.dy) ? 2 : 0) + (mark > mark0 + 0.5 ? 1 : 0);
+      const onLine = lines.some((l) => segmentHitsBox(l.x1, l.y1, l.x2, l.y2, moved));
+      const tier = (tailHits(c.dx, c.dy) ? 2 : 0) + (mark > mark0 + 0.5 ? 1 : 0) + (onLine ? 1 : 0);
+      if (lineOnly) {
+        if (tier === 0 && c.d <= reach) return c;
+        continue;
+      }
       if (tier === 0 || c.d > reach) return c;
       // Nearest first, so the earlier of two equal spots stays.
       if (!clear || tier < clear.tier) clear = { dx: c.dx, dy: c.dy, tier };
-    } else if (mark <= mark0 + 0.5 && text < text0 && (!least || text + mark < least.text + least.mark - 0.5)) {
+    } else if (
+      !lineOnly &&
+      mark <= mark0 + 0.5 &&
+      text < text0 &&
+      (!least || text + mark < least.text + least.mark - 0.5)
+    ) {
       least = { ...c, text, mark };
     }
   }
-  return clear ?? least;
+  return clear ?? (lineOnly ? undefined : least);
+}
+
+interface Seg {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+/** The CAGR and difference arrows as a bubble sees them: a small box at each end (the head's full size) and the line itself. */
+function arrowObstacles(nodes: SceneNode[]): { ends: Box[]; lines: Seg[] } {
+  const ends: Box[] = [];
+  const lines: Seg[] = [];
+  for (const n of nodes) {
+    if (n.kind === "line" && (n.name === "cagr-line" || n.name === "diff-line")) {
+      lines.push({ x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 });
+      ends.push({ x: n.x1 - 3, y: n.y1 - 3, w: 6, h: 6 });
+    } else if (n.kind === "arrowhead" && (n.name === "cagr-head" || n.name === "diff-head")) {
+      ends.push({ x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size });
+    }
+  }
+  return { ends, lines };
 }
 
 /** A filled mark the data is drawn with — not a band, a bubble or a legend chip. */
