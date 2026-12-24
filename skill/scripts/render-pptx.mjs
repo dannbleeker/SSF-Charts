@@ -442,6 +442,30 @@ function chapterProblem(chapters) {
   }
   return null;
 }
+/** Why an agenda's highlight would draw nothing, or null: absent or null is the plain overview, else a whole number from -1 (the same) to the last chapter drawn (0 is the first). */
+function highlightProblem(highlight, chapters) {
+  if (highlight === undefined || highlight === null) return null;
+  const last = Math.min(Array.isArray(chapters) ? chapters.length : 0, AGENDA_MAX_CHAPTERS) - 1;
+  if (Number.isInteger(highlight) && highlight >= -1 && highlight <= last) return null;
+  return `highlight ${JSON.stringify(highlight)?.slice(0, 40)} would highlight nothing — use a whole number from -1 (no chapter highlighted) to ${last} (0 is the first chapter)`;
+}
+/** Which of a chart's text fields are an object or a list, so no text: the engine draws them blank. A note naming them, or null. */
+function textProblem(cfg) {
+  const bad = (v) => v !== null && typeof v === "object";
+  const found = [];
+  if (bad(cfg?.title)) found.push("the title");
+  if (bad(cfg?.footnote)) found.push("the footnote");
+  if (bad(cfg?.valueAxisTitle)) found.push("the value axis title");
+  const count = (list, word) => {
+    const n = Array.isArray(list) ? list.filter(bad).length : 0;
+    if (n) found.push(`${n} ${word}${n === 1 ? "" : "s"}`);
+  };
+  count(cfg?.data?.categories, "category name");
+  count(Array.isArray(cfg?.data?.series) ? cfg.data.series.map((x) => x?.name) : [], "series name");
+  return found.length
+    ? `${found.join(", ")} could not be read as text (an object or a list, such as {"text":"Revenue"}) and is drawn blank — write a string`
+    : null;
+}
 // END shared with the other render script
 
 /**
@@ -485,6 +509,8 @@ function agendaScene(cfg) {
         `chapter ${cfg.highlight + 1} is past the ${AGENDA_MAX_CHAPTERS} an agenda holds, so this slide would highlight nothing — only the first ${AGENDA_MAX_CHAPTERS} chapters get a slide`,
       );
   }
+  const lost = highlightProblem(cfg.highlight, chapters);
+  if (lost) throw new Error(lost);
   return buildAgendaScene(chapters, {
     highlight: cfg.highlight,
     title: cfg.title,
@@ -505,6 +531,8 @@ function sceneFor(cfg, index) {
   const values = valueProblem(cfg);
   if (values.fatal) throw new Error(values.fatal);
   if (values.note) console.error(`chart ${index + 1}: note: ${values.note}`);
+  const text = textProblem(cfg);
+  if (text) console.error(`chart ${index + 1}: note: ${text}`);
   const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
   // A chart with no values (an all-zero pie, an empty funnel) draws no mark, only its title and frame: say so, as the pane
   // does ("Nothing was drawn"), rather than write a slide of chrome with no tag that reports success.

@@ -18,7 +18,7 @@ import {
   type UpdatedTargets,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
-import { collectRedrawFailures, unchangedSentences } from "./same-scale-failures";
+import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
 import { addToError, failedChartsSentences, sayRemains, shapesLeftIn, sweepAllWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
 import { t, tn, type StringKey } from "./i18n";
@@ -621,7 +621,7 @@ function sayStalled(fails: RedrawOutcome["fails"], missed: number, skipped: stri
         stalled.length,
         "Same scale: PowerPoint would not redraw 1 chart — {which}.",
         "Same scale: PowerPoint would not redraw {n} charts — {which}.",
-        { n: stalled.length, which: stalled.join(", ") },
+        { n: stalled.length, which: namesList(stalled) },
       ),
       ...failedChartsSentences([...stalledWreck, ...stoppedWreck]),
       ...unchangedSentences(fails),

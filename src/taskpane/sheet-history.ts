@@ -9,6 +9,7 @@ import {
   isShiftable,
   redoStructureStep,
   restoreIndexFields,
+  rolesDiffer,
   shiftIndexFields,
   undoStructureStep,
 } from "./index-shift";
@@ -204,6 +205,8 @@ export function wireDatasheet(): void {
     (change) => {
       // A list or nothing: see `stateFromConfig`. One bad field must not abort a
       // grid edit half-way.
+      // A rename that changed no role is not a structure edit: most keystrokes in a series name.
+      if (change.kind === "series-roles" && !rolesDiffer(state.kind, change.was, change.names)) return;
       // Said to the history first: it keeps the fields as they stand, for the undo.
       noteStructure(change);
       const before = JSON.stringify(indexFieldsOf(state));

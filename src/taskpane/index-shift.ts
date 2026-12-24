@@ -264,6 +264,43 @@ function engineEdit(s: AppState, e: Edit): Edit | null {
   return roles[e.at] ? null : { ...e, at: drawn };
 }
 
+/** `fillBetween` counts what the engine draws, which the engine does not remap. */
+function shiftFill(d: AppState["decorations"], eng: Edit | null) {
+  const f = d.fillBetween;
+  if (!Array.isArray(f) || f.length !== 2) return;
+  const a = typeof f[0] === "number" && eng ? move(f[0], eng) : f[0];
+  const b = typeof f[1] === "number" && eng ? move(f[1], eng) : f[1];
+  if (a === null || b === null) delete d.fillBetween;
+  else d.fillBetween = [a, b] as never;
+}
+
+/** The series rows the engine draws, by the sheet's own index; a row it takes out is false. */
+const drawnRows = (kind: ChartKind, names: string[]) => carriedRowRoles(kind, names).map((r) => !r);
+
+/**
+ * Whether a rename changed which rows the engine draws. One name can change another row's role (Target and A, A
+ * renamed Error: nothing is left to take out), so every row is compared, not only the edited one.
+ */
+export function rolesDiffer(kind: ChartKind, was: string[], names: string[]): boolean {
+  if (was.length !== names.length) return false;
+  const before = drawnRows(kind, was);
+  return drawnRows(kind, names).some((d, i) => d !== before[i]);
+}
+
+/** A rename that changed the roles: each row that came or went from the drawn series moves the engine's numbering like an insert or a remove. */
+function shiftRoles(s: AppState, was: string[], names: string[]) {
+  if (was.length !== names.length) return;
+  const drawn = drawnRows(s.kind, was);
+  const target = drawnRows(s.kind, names);
+  target.forEach((now, i) => {
+    if (drawn[i] === now) return;
+    const eng: Edit = { insert: now, at: drawn.slice(0, i).filter(Boolean).length };
+    shiftOffsets(s, eng, "series");
+    shiftFill(s.decorations, eng);
+    drawn[i] = now;
+  });
+}
+
 function shiftSeriesFields(s: AppState, e: Edit) {
   const d = s.decorations;
   const eng = engineEdit(s, e);
@@ -290,18 +327,15 @@ function shiftSeriesFields(s: AppState, e: Edit) {
     if (actual === null || reference === null) delete d.variance;
     else d.variance = { ...v, actual, reference } as never;
   }
-  const f = d.fillBetween;
-  if (Array.isArray(f) && f.length === 2) {
-    // Counted by the engine, which does not remap it.
-    const a = typeof f[0] === "number" && eng ? move(f[0], eng) : f[0];
-    const b = typeof f[1] === "number" && eng ? move(f[1], eng) : f[1];
-    if (a === null || b === null) delete d.fillBetween;
-    else d.fillBetween = [a, b] as never;
-  }
+  shiftFill(d, eng);
 }
 
 /** A row or column edit the grid reported: carry every index-valued field along with it. */
 export function shiftIndexFields(change: StructureChange): void {
+  if (change.kind === "series-roles") {
+    if (change.names && change.was) shiftRoles(state, change.was, change.names);
+    return;
+  }
   if (change.index === undefined) return;
   const e: Edit = {
     insert: change.kind.endsWith("insert"),
@@ -318,7 +352,7 @@ export function shiftIndexFields(change: StructureChange): void {
 }
 
 /** One structure change the grid reported, as `shiftIndexFields` takes it. */
-export type StructureChange = { kind: string; index?: number; hadPoint?: boolean; names?: string[] };
+export type StructureChange = { kind: string; index?: number; hadPoint?: boolean; names?: string[]; was?: string[] };
 
 const DECORATION_KEYS = ["cagr", "difference", "callouts", "bands", "forecastFrom", "variance", "fillBetween"] as const;
 
@@ -379,16 +413,21 @@ export function restoreIndexFields(snap: unknown): void {
   for (const k of Object.keys(indexFieldsOf(state))) setIndexField(k, snap[k]);
 }
 
-const inverseOf = (c: StructureChange): StructureChange => ({
-  ...c,
-  kind: c.kind.endsWith("insert") ? c.kind.replace("insert", "remove") : c.kind.replace("remove", "insert"),
-});
+const inverseOf = (c: StructureChange): StructureChange =>
+  c.kind === "series-roles"
+    ? { ...c, names: c.was, was: c.names }
+    : {
+        ...c,
+        kind: c.kind.endsWith("insert") ? c.kind.replace("insert", "remove") : c.kind.replace("remove", "insert"),
+      };
 
 /** Whether a step of structure changes can be undone by moving the live fields: every change is a plain insert or remove. */
 export function isShiftable(changes: StructureChange[]): boolean {
   return (
     changes.length > 0 &&
-    changes.every((c) => /^(series|category)-(insert|remove)$/.test(c.kind) && c.index !== undefined)
+    changes.every(
+      (c) => c.kind === "series-roles" || (/^(series|category)-(insert|remove)$/.test(c.kind) && c.index !== undefined),
+    )
   );
 }
 

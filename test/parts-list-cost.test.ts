@@ -4,7 +4,7 @@
  * seconds and 600 MB to parse, one host lookup was queued per listed id, and the
  * overlap check compared every neighbour against the whole list.
  *
- * The bounds are structural. A raw tag over MAX_PARTS_TAG_BYTES is not parsed at
+ * The bounds are structural. A raw tag over MAX_PARTS_TAG_CHARS is not parsed at
  * all; a list is intersected with the ids ON THE SLIDE before any host lookup,
  * so the lookups are bounded by what the slide holds, not by what the tag says;
  * and the overlap check iterates the smaller of the two sets.
@@ -17,7 +17,7 @@ import {
   listChartsInDeck,
   updateChartsInSlides,
 } from "../src/render/powerpoint";
-import { MAX_PARTS_TAG_BYTES, MAX_PART_IDS, partIdsOf } from "../src/render/chart-tags";
+import { MAX_PARTS_TAG_CHARS, MAX_PART_IDS, partIdsOf } from "../src/render/chart-tags";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
 import { installHost, makeSlide } from "./helpers/office-host";
@@ -42,7 +42,7 @@ describe("the parts tag's size", () => {
   it("refuses a raw tag over the byte cap without parsing it", () => {
     // A million ids is ~10 MB of JSON: parsing it and building the Set took over a second.
     const raw = JSON.stringify(Array.from({ length: 1_000_000 }, (_, i) => "h" + i));
-    expect(raw.length).toBeGreaterThan(MAX_PARTS_TAG_BYTES);
+    expect(raw.length).toBeGreaterThan(MAX_PARTS_TAG_CHARS);
     const t0 = Date.now();
     const r = partIdsOf(tagOf(raw), "x");
     const ms = Date.now() - t0;
@@ -52,7 +52,7 @@ describe("the parts tag's size", () => {
 
   it("still reads the largest list a slide can hold, ids of the host's real length", () => {
     // Host ids are small integers; the byte cap leaves 16 bytes for each of MAX_PART_IDS.
-    expect(MAX_PARTS_TAG_BYTES).toBeGreaterThanOrEqual(MAX_PART_IDS * 16);
+    expect(MAX_PARTS_TAG_CHARS).toBeGreaterThanOrEqual(MAX_PART_IDS * 16);
     const ids = Array.from({ length: 100_000 }, (_, i) => String(1000 + i));
     expect(partIdsOf(tagOf(JSON.stringify(ids)))!.length).toBe(100_000);
   });

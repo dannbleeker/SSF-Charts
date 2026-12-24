@@ -3,6 +3,7 @@
  */
 import { rememberConfig } from "./prior-config";
 import { trace } from "../core/trace";
+import { clipDeckText } from "../core/deck-text";
 import { loadedItems, loadedValue, untrack } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { type EditTarget, targetRef } from "./render-types";
@@ -150,7 +151,12 @@ export function scanGap(scan: DeckScan): string {
   if (scan.nested.length) {
     // Named, because "ungroup it" is only an instruction if the reader can find
     // it: the slide, and the title when the stored config has one.
-    const where = scan.nested.map((n) => `slide ${n.slide}${n.title ? ` "${n.title}"` : ""}`).join(", ");
+    // At most five, each title clipped: the deck's text is not ours to repeat at any length.
+    const listed = scan.nested
+      .slice(0, 5)
+      .map((n) => `slide ${n.slide}${n.title ? ` "${clipDeckText(n.title)}"` : ""}`);
+    const more = scan.nested.length - listed.length;
+    const where = listed.join(", ") + (more > 0 ? `, and ${more} more` : "");
     parts.push(
       `${scan.nested.length} ${scan.nested.length === 1 ? "chart sits" : "charts sit"} inside a group you made (${where}), which a deck-wide read cannot reach — ` +
         `ungroup ${scan.nested.length === 1 ? "it" : "them"} first`,

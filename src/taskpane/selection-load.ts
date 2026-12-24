@@ -1,3 +1,4 @@
+import { clipDeckText } from "../core/deck-text";
 import type { ChartConfig } from "../core/types";
 import { loadChartFromSelection } from "../render/powerpoint";
 import { SeveralChartsSelected } from "../render/several-charts";
@@ -20,8 +21,9 @@ import { t } from "./i18n";
  */
 export function tagName(cfg: unknown): string {
   const { title, kind } = (cfg && typeof cfg === "object" ? cfg : {}) as { title?: unknown; kind?: unknown };
-  if (typeof title === "string" && title.trim()) return title.trim();
-  return typeof kind === "string" ? `kind "${kind}"` : t("an unreadable chart");
+  // The tag is the deck's text, of any length: clipped where it enters a note.
+  if (typeof title === "string" && title.trim()) return clipDeckText(title.trim());
+  return typeof kind === "string" ? `kind "${clipDeckText(kind)}"` : t("an unreadable chart");
 }
 
 /**
