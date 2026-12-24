@@ -182,6 +182,9 @@ export interface AppState {
  */
 export const PICTURE_PREF_KEY = "ssf-charts-render-image";
 
+/** What a list of exploded slices may be separated by: a comma, a semicolon or spaces (`1, 3`, `1;3`, `1 3`). */
+export const EXPLODE_SEPARATORS = /[,;\s]+/;
+
 /**
  * The remembered "insert as picture" default, for a NEW chart only.
  *
@@ -570,7 +573,7 @@ export function currentConfig(): ChartConfig {
       ? []
       : undefined;
   const explode = state.pieExplode
-    .split(",")
+    .split(EXPLODE_SEPARATORS)
     .map((v) => Number(v.trim()) - 1)
     .filter((v) => Number.isInteger(v) && v >= 0);
   // pie / waterfall / numberFormat are half pane-driven, half carried in extras:
