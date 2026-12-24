@@ -128,18 +128,6 @@ export function _setDocumentFileTimeoutForTest(ms: number): void {
 }
 
 /**
- * What each slide's shape count is RIGHT NOW, settled, in a context of its own.
- *
- * Its own context on purpose, and the reason is written down twice already in
- * this file: a `getCount()` queued in the same sync as the adds returns the
- * count from BEFORE them. `insertSlidesFromPptx` takes its before-and-after the
- * same way, for the same reason — "a host that silently drops the call reports
- * no error, and the delta is the only evidence either way".
- *
- * Best-effort. A count that cannot be taken is `undefined` and the reading that
- * needed it is simply not reported; nothing here may cost an update.
- */
-/**
  * How long the shape count gets to settle between its two reads.
  *
  * ITS OWN CONSTANT, and measured rather than borrowed. This used

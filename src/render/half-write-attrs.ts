@@ -8,7 +8,7 @@
  *
  * No host calls here: the values (`writtenAttrs`), the loads a read needs (`queueAttrLoads`), what a loaded shape says (`readAttrs`)
  * and the verdicts over them (`judgeNode`, `judgeChart`). The same statements `applyNodeInPlace` writes, kept in step by the test that
- * writes a node and reads it back (`test/half-write-attrs.test.ts`).
+ * writes a node and reads it back (`test/half-written-in-place-update-is-read-back.test.ts`).
  */
 import type { SceneNode } from "../core/scene";
 import type { NodeChange } from "../core/scene-diff";

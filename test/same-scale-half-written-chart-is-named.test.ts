@@ -51,13 +51,13 @@ async function run(fate: "lands" | "dropped") {
   timing._setReadbackTimeoutForTest(25);
   faults.rollsBackOnStall = true;
   faults.stallNextDrawBatch = true;
-  // From the third write sync on, the host loses every write .
+  // From the third write sync on, the host loses four writes (the first chart's write in place and the one that puts it back), then answers again: a host that never wrote again would also fail the SECOND chart's redraw, which the new chart's proof rightly refuses.
   faults.writeFates =
     fate === "dropped"
-      ? Array.from({ length: 40 }, (_, k) => ({ nth: 3 + k, fate: "dropped" as const }))
+      ? Array.from({ length: 4 }, (_, k) => ({ nth: 3 + k, fate: "dropped" as const }))
       : [
           { nth: 3, fate: "lands" as const },
-          ...Array.from({ length: 40 }, (_, k) => ({ nth: 4 + k, fate: "dropped" as const })),
+          ...Array.from({ length: 4 }, (_, k) => ({ nth: 4 + k, fate: "dropped" as const })),
         ];
   const tr = await import("../src/core/trace");
   tr.setTracing(true);

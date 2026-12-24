@@ -196,6 +196,18 @@ async function deckMasterOf(context: PowerPoint.RequestContext): Promise<{ id: s
   }
 }
 
+/**
+ * What each slide's shape count is RIGHT NOW, settled, in a context of its own.
+ *
+ * Its own context on purpose, and the reason is written down twice already in
+ * this file: a `getCount()` queued in the same sync as the adds returns the
+ * count from BEFORE them. `insertSlidesFromPptx` takes its before-and-after the
+ * same way, for the same reason — "a host that silently drops the call reports
+ * no error, and the delta is the only evidence either way".
+ *
+ * Best-effort. A count that cannot be taken is `undefined` and the reading that
+ * needed it is simply not reported; nothing here may cost an update.
+ */
 export async function countSlideShapesOnce(ids: string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   try {
@@ -241,6 +253,48 @@ export async function slideOccupancy(slideIds: string[]): Promise<Map<string, nu
   return (await slideShapeCounts(slideIds)).counts;
 }
 
+/**
+ * TWICE, AND ONLY WHERE THE TWO AGREE — because one read of this host is not a
+ * measurement.
+ *
+ * Round 084 is the whole reason. Four slides reported growing by 23 shapes; the
+ * deck inventory taken at the end of that same round showed each of them holding
+ * ONE shape named `PowerChart`, which is what a group is called. Every one of
+ * them had logged `grouped the chart's shapes {partial:0, by:"ids"}` 1.3 seconds
+ * BEFORE the count was taken, in a sync that had already resolved, from a
+ * context that had already closed.
+ *
+ * The count was 24 — exactly `drewInner`, and 24 rather than 25. That single
+ * digit is the diagnosis: the host had caught up with the delete of the old
+ * group and with all three draw batches, and not with the `addGroup`. So
+ * `getCount()` can lag a commit this code has already awaited, and a single read
+ * inside that window invents a chart-sized leak that never happened.
+ *
+ * A phantom is worse than a gap here. The reading exists to answer whether an
+ * update strands shapes, and a false positive sends someone hunting a bug that
+ * is not there — which is what this instrument did on its first outing, in the
+ * one round it has ever produced a non-zero number.
+ *
+ * Two reads a settle-delay apart. A slide whose reads disagree used to be
+ * dropped entirely — and that threw away the only half that is ever right.
+ *
+ * MEASURED ACROSS THE ARCHIVE: 76 readings were discarded this way, the deck can
+ * adjudicate ALL 76, and
+ *
+ *     the SECOND read matched the deck's final count   48 times
+ *     the FIRST read matched it                         0 times, never once
+ *
+ * (the other 28 are slides whose count changed again afterwards, where neither
+ * read can be checked — not cases where the first was right). The first read is
+ * the known-stale one: it is taken before the host has caught up with an
+ * `addGroup` it has already committed, which is why it reads 24 where the slide
+ * holds 1.
+ *
+ * So the second read is kept and MARKED as unsettled, rather than thrown away.
+ * The pool decides what an unsettled reading is worth; discarding a fifth of the
+ * instrument's output — concentrated on exactly the freshly-added slides it
+ * exists to measure — was deciding that for it.
+ */
 export async function slideShapeCounts(
   slideIds: string[],
   settle = false,
@@ -505,6 +559,14 @@ export async function slideCount(): Promise<number> {
 }
 
 /**
+ * Wait the settle the count reads use, for a caller whose answer has to be taken
+ * again afterwards (a scenario that read the deck straight after deleting from it).
+ */
+export async function settleCountReads(): Promise<void> {
+  await new Promise((r) => setTimeout(r, COUNT_SETTLE_MS));
+}
+
+/**
  * `slideCount()`, re-read once after a settle when it comes back SHORT.
  *
  * THIS HOST REPORTS SLIDES LATE, and that is a different failure from refusing
@@ -525,14 +587,6 @@ export async function slideCount(): Promise<number> {
  * persistent shortfall MEANS belongs to the caller, which knows what it asked
  * the host for.
  */
-/**
- * Wait the settle the count reads use, for a caller whose answer has to be taken
- * again afterwards (a scenario that read the deck straight after deleting from it).
- */
-export async function settleCountReads(): Promise<void> {
-  await new Promise((r) => setTimeout(r, COUNT_SETTLE_MS));
-}
-
 export async function settledSlideCount(atLeast: number): Promise<number> {
   const first = await slideCount();
   if (first >= atLeast) return first;
@@ -550,6 +604,38 @@ export async function settledSlideCount(atLeast: number): Promise<number> {
 /** Every slide id in the deck, in order — or undefined if the host would not list them. */
 export async function deckSlideIds(): Promise<string[] | undefined> {
   return slideIds();
+}
+
+/**
+ * The scratch slide's id as the deck lists it NOW, without adding anything.
+ *
+ * The id `addScratchSlide` hands back is real when it is captured and stops
+ * resolving later. Round 253 measured what that costs: 61 of 64 scratch
+ * replacements happened because `getItemOrNullObject(<held id>)` answered
+ * `isNullObject: true`, and the clean-up then found 107 slides in a deck that
+ * started with one — `returned: 0, swept: 107`, every one of them removed by
+ * POSITION because delete-by-id recovered none.
+ *
+ * The two id lists in that trace are not near-misses, they are different
+ * spaces: the run held `4123571114#123571113` while the deck listed
+ * `256#2587447327`. So the slide is there and the host is not lying when it
+ * says the held id names nothing.
+ *
+ * `slides.add()` APPENDS — the same fact the sweep already relies on — and the
+ * probe is the only thing in a round that adds slides, so the last slide in the
+ * deck IS the scratch slide. Reading its id back costs one listing where the
+ * alternative costs a slide add on a host that takes 0.2-4.0s to do one, and
+ * leaves another slide behind for the sweep.
+ *
+ * Returns undefined when the deck will not list, or when it holds nothing the
+ * run could have added — a deck of one slide has no scratch slide in it, and
+ * claiming the user's own slide as scratch is the one mistake worth more than
+ * every add this saves.
+ */
+export async function scratchSlideIdByPosition(deckAtStart: number): Promise<string | undefined> {
+  const ids = await slideIds();
+  if (!ids || ids.length <= Math.max(0, deckAtStart)) return undefined;
+  return ids[ids.length - 1];
 }
 
 /**
@@ -604,38 +690,6 @@ export async function deckSlideIds(): Promise<string[] | undefined> {
  * Measured, the choice is easy: successful adds in that run ran 0.21s to 4.0s
  * and failures took the full ninety, so the two are nowhere near each other.
  */
-/**
- * The scratch slide's id as the deck lists it NOW, without adding anything.
- *
- * The id `addScratchSlide` hands back is real when it is captured and stops
- * resolving later. Round 253 measured what that costs: 61 of 64 scratch
- * replacements happened because `getItemOrNullObject(<held id>)` answered
- * `isNullObject: true`, and the clean-up then found 107 slides in a deck that
- * started with one — `returned: 0, swept: 107`, every one of them removed by
- * POSITION because delete-by-id recovered none.
- *
- * The two id lists in that trace are not near-misses, they are different
- * spaces: the run held `4123571114#123571113` while the deck listed
- * `256#2587447327`. So the slide is there and the host is not lying when it
- * says the held id names nothing.
- *
- * `slides.add()` APPENDS — the same fact the sweep already relies on — and the
- * probe is the only thing in a round that adds slides, so the last slide in the
- * deck IS the scratch slide. Reading its id back costs one listing where the
- * alternative costs a slide add on a host that takes 0.2-4.0s to do one, and
- * leaves another slide behind for the sweep.
- *
- * Returns undefined when the deck will not list, or when it holds nothing the
- * run could have added — a deck of one slide has no scratch slide in it, and
- * claiming the user's own slide as scratch is the one mistake worth more than
- * every add this saves.
- */
-export async function scratchSlideIdByPosition(deckAtStart: number): Promise<string | undefined> {
-  const ids = await slideIds();
-  if (!ids || ids.length <= Math.max(0, deckAtStart)) return undefined;
-  return ids[ids.length - 1];
-}
-
 export async function addScratchSlide(
   budgetMs?: number,
   /**
@@ -1052,19 +1106,6 @@ async function deleteSlideByIdNow(slideId: string): Promise<boolean> {
 }
 
 /**
- * Whether the slide is confirmed absent — never "probably".
- *
- * The deck's own list is asked first because it is the stronger question: it is
- * one read of one collection, and a real host went on listing an id it had
- * stopped resolving individually. The single-object read is the fallback rather
- * than the primary for exactly that reason, but it stays, because a host that
- * will not describe its whole deck may still answer about one slide — and
- * dropping it would trade one blind spot for another.
- *
- * Both roads end at false when nobody will answer. A caller told "done" stops
- * looking, and every caller of this is cleaning something up.
- */
-/**
  * `slideIsGone`, asked again on the draw's own schedule before it says no: a deck listing right after a delete can still hold the slide
  * (trace h2: a slide's shapes were listed 0.3 s after a delete that had worked). The first read that says gone ends the wait; a Stop ends
  * it at once and says not-confirmed, which the callers word as "may still be there".
@@ -1084,6 +1125,19 @@ async function slideIsGonePatiently(slideId: string): Promise<boolean> {
   return false;
 }
 
+/**
+ * Whether the slide is confirmed absent — never "probably".
+ *
+ * The deck's own list is asked first because it is the stronger question: it is
+ * one read of one collection, and a real host went on listing an id it had
+ * stopped resolving individually. The single-object read is the fallback rather
+ * than the primary for exactly that reason, but it stays, because a host that
+ * will not describe its whole deck may still answer about one slide — and
+ * dropping it would trade one blind spot for another.
+ *
+ * Both roads end at false when nobody will answer. A caller told "done" stops
+ * looking, and every caller of this is cleaning something up.
+ */
 async function slideIsGone(slideId: string): Promise<boolean> {
   const ids = await slideIds().catch(() => undefined);
   if (ids) return !ids.includes(slideId);

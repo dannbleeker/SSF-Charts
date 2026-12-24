@@ -25,6 +25,7 @@ import {
 } from "./deck-slides";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { groupAndTagAll } from "./group-tag";
+import { insertedGroupOnTheSlide } from "./new-chart-proof";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
@@ -348,7 +349,7 @@ async function insertSceneIntoSlideInner(
     // Shapes are committed by now, so grouping/tagging (which some hosts,
     // notably PowerPoint on the web, don't support) can't roll back the chart.
     onPhase?.("group");
-    const [tagged] = await step("grouping and tagging the new chart", () =>
+    const [answered] = await step("grouping and tagging the new chart", () =>
       groupAndTagAll(context, [
         {
           getSlide,
@@ -361,6 +362,11 @@ async function insertSceneIntoSlideInner(
         },
       ]),
     );
+    // ANSWERED IS NOT LANDED: a group the slide does not list is loose shapes (`new-chart-proof.ts`).
+    const tagged = await insertedGroupOnTheSlide(answered, {
+      slideId: loadedValue(() => slide.id),
+      drawnIds: created.flatMap((sh) => loadedValue(() => sh.id) ?? []),
+    });
     onPhase?.("done");
     // Hand back an edit target, so a caller that inserted as a RECOVERY (see
     // updateChartResilient) can keep the chart editable instead of telling the
@@ -503,6 +509,29 @@ async function settleInsertedChart(
 export async function addSlideForChart(): Promise<string | null> {
   try {
     /**
+     * BEFORE the add, deliberately: a deck we cannot list is a deck whose new
+     * slide we could not name afterwards, and adding one anyway would leave a
+     * blank slide nobody asked for behind.
+     *
+     * RETRIED ONCE, because this read is now on the critical path and a single
+     * failed sync is a bad moment rather than a refusal — `addSlides` has
+     * recovered exactly that inside the add since it was written, and moving a
+     * read in front of it must not quietly make the whole offer less tolerant
+     * than it was. One retry, no new machinery; a host that refuses twice is
+     * making a statement.
+     */
+    const listOnce = async (): Promise<string[] | undefined> => {
+      // CAUGHT, not just null-coalesced. `slideIds` does not swallow a failed
+      // sync — it throws — so `(await slideIds()) ?? (await slideIds())` never
+      // reaches its second call and the retry above was decorative. Caught by a
+      // test that had been passing for the wrong reason before this line.
+      try {
+        return await slideIds();
+      } catch {
+        return undefined;
+      }
+    };
+    /**
      * THE ID IS READ FROM A FRESH CONTEXT, BY DIFFING THE DECK — and the version
      * before this one returned an id no caller could use.
      *
@@ -552,29 +581,6 @@ export async function addSlideForChart(): Promise<string | null> {
      * slow insert the offer exists to spare them. `claimAppendedSlide` owns what
      * happens instead.
      */
-    /**
-     * BEFORE the add, deliberately: a deck we cannot list is a deck whose new
-     * slide we could not name afterwards, and adding one anyway would leave a
-     * blank slide nobody asked for behind.
-     *
-     * RETRIED ONCE, because this read is now on the critical path and a single
-     * failed sync is a bad moment rather than a refusal — `addSlides` has
-     * recovered exactly that inside the add since it was written, and moving a
-     * read in front of it must not quietly make the whole offer less tolerant
-     * than it was. One retry, no new machinery; a host that refuses twice is
-     * making a statement.
-     */
-    const listOnce = async (): Promise<string[] | undefined> => {
-      // CAUGHT, not just null-coalesced. `slideIds` does not swallow a failed
-      // sync — it throws — so `(await slideIds()) ?? (await slideIds())` never
-      // reaches its second call and the retry above was decorative. Caught by a
-      // test that had been passing for the wrong reason before this line.
-      try {
-        return await slideIds();
-      } catch {
-        return undefined;
-      }
-    };
     const before = (await listOnce()) ?? (await listOnce());
     if (!before) return null;
     const known = new Set(before);

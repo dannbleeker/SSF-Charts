@@ -6,48 +6,6 @@ import { loadedValue } from "./office-proxy-read";
 import { boundedSync } from "./host-deadline";
 
 /**
- * TWICE, AND ONLY WHERE THE TWO AGREE — because one read of this host is not a
- * measurement.
- *
- * Round 084 is the whole reason. Four slides reported growing by 23 shapes; the
- * deck inventory taken at the end of that same round showed each of them holding
- * ONE shape named `PowerChart`, which is what a group is called. Every one of
- * them had logged `grouped the chart's shapes {partial:0, by:"ids"}` 1.3 seconds
- * BEFORE the count was taken, in a sync that had already resolved, from a
- * context that had already closed.
- *
- * The count was 24 — exactly `drewInner`, and 24 rather than 25. That single
- * digit is the diagnosis: the host had caught up with the delete of the old
- * group and with all three draw batches, and not with the `addGroup`. So
- * `getCount()` can lag a commit this code has already awaited, and a single read
- * inside that window invents a chart-sized leak that never happened.
- *
- * A phantom is worse than a gap here. The reading exists to answer whether an
- * update strands shapes, and a false positive sends someone hunting a bug that
- * is not there — which is what this instrument did on its first outing, in the
- * one round it has ever produced a non-zero number.
- *
- * Two reads a settle-delay apart. A slide whose reads disagree used to be
- * dropped entirely — and that threw away the only half that is ever right.
- *
- * MEASURED ACROSS THE ARCHIVE: 76 readings were discarded this way, the deck can
- * adjudicate ALL 76, and
- *
- *     the SECOND read matched the deck's final count   48 times
- *     the FIRST read matched it                         0 times, never once
- *
- * (the other 28 are slides whose count changed again afterwards, where neither
- * read can be checked — not cases where the first was right). The first read is
- * the known-stale one: it is taken before the host has caught up with an
- * `addGroup` it has already committed, which is why it reads 24 where the slide
- * holds 1.
- *
- * So the second read is kept and MARKED as unsettled, rather than thrown away.
- * The pool decides what an unsettled reading is worth; discarding a fifth of the
- * instrument's output — concentrated on exactly the freshly-added slides it
- * exists to measure — was deciding that for it.
- */
-/**
  * What the COLD re-read said, before the settled retry got its turn.
  *
  * THE HOLE THIS FILLS MADE A SENTENCE UNREADABLE. Every claim of the form "no

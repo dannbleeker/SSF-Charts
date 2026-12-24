@@ -2034,16 +2034,17 @@ describe("updateChartInSlide", () => {
       _setReReadRetryDelayForTest(1);
       setTracing(true);
       try {
-        // Six counts happen for one slide: the before-reading, the ones the
+        // Seven counts happen for one slide: the before-reading, the ones the
         // redraw takes while it draws the new chart first and proves it whole
         // (three of them: they prove its own listing whole and are not the
-        // instrument's readings), the one queued in the sync of its delete, then
-        // the after-reading twice. Lagging the first FIVE leaves the
+        // instrument's readings), the one that proves the new chart is on the slide
+        // before the old one goes (`new-chart-proof.ts`), the one queued in the sync
+        // of its delete, then the after-reading twice. Lagging the first SIX leaves the
         // instrument's two after-reads disagreeing, which is the round-084 shape
         // — the earlier one answering as though the group were still loose
         // shapes. (It was three before the redraw drew first; the reading under
         // test is unchanged.)
-        faults.shapeCountLag = 5;
+        faults.shapeCountLag = 6;
         faults.shapeCountLagBy = 23;
         await updateChartsInSlides([{ scene, target: found[0].target, opts: { tagData: "cfg" } }]);
         // KEPT AND FLAGGED, not dropped. This test used to assert the reading
@@ -2750,14 +2751,14 @@ describe("Office round-trips do not scale with the chart count", () => {
   it("re-renders N charts in a FIXED number of contexts per chart, whatever the chart holds", async () => {
     // A redraw draws the new chart first, proves it whole, and only then deletes the old one, each in a context of its own (a context
     // that deleted and then listed is a cold listing on the web host), so the contexts are one to resolve the charts plus two per chart
-    // (draw, delete): 1 + 2N. The defect the old test guarded is unchanged: doSameScale awaited the single-chart update in a loop and
+    // (draw, delete): 1 + 2N, and one more for the batch that reads every new chart off its slide before any old chart goes (`new-chart-proof.ts`): 2 + 2N. The defect the old test guarded is unchanged: doSameScale awaited the single-chart update in a loop and
     // every chart opened its own PowerPoint.run for EACH of its steps. What is pinned here is that the count follows the charts and
     // nothing else: not the shapes (the SYNC count follows those: shapes commit in batches, SHAPES_PER_SYNC), not the batch.
     for (const n of [1, 2, 10, 20]) {
       const slide = makeSlide("s1");
       installHost([slide]);
       await updateChartsInSlides(targetsOn(slide, n));
-      expect(trips.contexts, `${n} charts`).toBe(1 + 2 * n);
+      expect(trips.contexts, `${n} charts`).toBe(2 + 2 * n);
     }
   });
 
@@ -2799,20 +2800,20 @@ describe("Office round-trips do not scale with the chart count", () => {
 
   it("keeps the single-chart paths to a fixed number of contexts each", async () => {
     // updateChartInSlide is now updateChartsInSlides([one]); the Insert button
-    // opens its own. An Insert opens ONE however many shapes the chart has; an
-    // Update opens three, whatever it draws: resolve, draw the new chart, delete
-    // the old one (see "re-renders N charts" above).
+    // opens its own. An Insert opens TWO however many shapes the chart has (the draw,
+    // then a read that proves its group is on the slide); an Update opens four, whatever it draws: resolve,
+    // draw the new chart, prove it, delete the old one (see "re-renders N charts" above).
     const slide = makeSlide("s1");
     installHost([slide]);
     await insertSceneIntoSlide(buildChart(config), { tagData: "{}" });
-    expect(trips.contexts).toBe(1);
+    expect(trips.contexts).toBe(2);
 
     const slide2 = makeSlide("s2");
     installHost([slide2]);
     const s = hostShape(slide2.shapes.addGeometricShape("rectangle", { left: 0, top: 0, width: 1, height: 1 }));
     s.tags.add(CHART_TAG, "{}");
     await updateChartInSlide(buildChart(config), { slideId: "s2", shapeId: s.id, left: 0, top: 0 }, { tagData: "{}" });
-    expect(trips.contexts).toBe(3);
+    expect(trips.contexts).toBe(4);
   });
 
   it("does nothing, and opens no context, for an empty batch", async () => {
