@@ -135,6 +135,8 @@ export const EN = {
   "Placed beside the last chart and scaled to fit — drag or resize it as you like.":
     "Placed beside the last chart and scaled to fit — drag or resize it as you like.",
   "Stopping…": "Stopping…",
+  "Stopping — waiting for PowerPoint to finish the step it is on.":
+    "Stopping — waiting for PowerPoint to finish the step it is on.",
   "Stopped — anything already drawn was kept.": "Stopped — anything already drawn was kept.",
   "Stopped — the agenda slide it had added was removed.": "Stopped — the agenda slide it had added was removed.",
   "Stopped — the {n} agenda slides it had added were removed.":
