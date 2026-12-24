@@ -201,6 +201,12 @@ export function sayUntouched(err: unknown): void {
 }
 const saidUntouched = new WeakSet<object>();
 
+/** Whether the run that threw `err` left shapes of a failed draw on the slide (said or only possible). */
+export function leftOnSlideBy(err: unknown): boolean {
+  const u = untouchedOf(err);
+  return remainsOf(err).length > 0 || !!(u && (u.stayed || u.mayRemain));
+}
+
 /** What the sweep said still stays on the slide after the run that threw `err`, for a note that is not its message. */
 export function remainsOf(err: unknown): string[] {
   return err && typeof err === "object" ? (remainsOnError.get(err) ?? []) : [];

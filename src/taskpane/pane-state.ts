@@ -311,7 +311,8 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     }
   }
   return {
-    kind: cfg.kind,
+    // A config with no kind is drawn as a stacked column (`layoutColumns`): the pane shows, offers and exports it as one.
+    kind: cfg.kind ?? "stacked",
     sheet,
     decorations: ingestDecorations(cfg.decorations),
     axisUnderDatamarks: false,

@@ -70,6 +70,33 @@ describe("a config whose kind the engine does not know is refused where it comes
     }
   }, 60000);
 
+  it("cuts a long kind name without splitting a surrogate pair", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    // The pair sits across the 40-character cut.
+    for (const kind of ["k".repeat(39) + "\u{1F600}" + "z".repeat(20), "k".repeat(38) + "\u{1F600}" + "z".repeat(20)]) {
+      await importConfig(small(kind));
+      const note = $("host-note").textContent ?? "";
+      expect(note).toContain("is not a chart type SSF Charts knows.");
+      expect(note, "a lone half of a pair").not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
+    }
+  }, 60000);
+
+  it("a config with no kind is shown, offered options and exported as the type it is drawn as", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const noKind = { width: 600, height: 400, data: { categories: ["A"], series: [{ name: "S", values: [3] }] } };
+    await importConfig(noKind as never);
+    expect($("type-sub").textContent, "the Chart type summary is blank").toBe("Stacked");
+    const active = [...document.querySelectorAll<HTMLElement>(".thumb.active")].map((b) => b.dataset.kind);
+    expect(active, "no tile marks the type").toEqual(["stacked"]);
+    const { currentConfig } = await import("../src/taskpane/pane-state");
+    expect(JSON.parse(JSON.stringify(currentConfig())).kind).toBe("stacked");
+    (document.querySelector('.thumb[data-kind="clustered"]') as HTMLElement).click();
+    expect($("type-sub").textContent).toBe("Clustered");
+    expect(JSON.parse(JSON.stringify(currentConfig())).kind).toBe("clustered");
+  }, 60000);
+
   it("every kind of the gallery, and a config with no kind, still pass", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

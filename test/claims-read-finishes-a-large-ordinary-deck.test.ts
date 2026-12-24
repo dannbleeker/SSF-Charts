@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CHART_DRAW_TAG, CHART_OWNER_TAG, CHART_PARTS_TAG, CHART_TAG } from "../src/render/chart-tags";
 import {
   CLAIM_SHAPES_PER_SYNC_MAX,
-  MAX_CLAIM_BYTES_PER_RUN,
+  MAX_CLAIM_CHARS_PER_RUN,
   partsNamedByAnotherChart,
 } from "../src/render/parts-named";
 
@@ -63,7 +63,7 @@ describe("the claims read's sync cap grows with the listed parts, its byte budge
     const big = "1".repeat(32 * MIB);
     const d = deck(50, 60, () => big);
     const v = await partsNamedByAnotherChart(d.context as never, d.entries as never[]);
-    expect(d.counter.bytes).toBeLessThanOrEqual(MAX_CLAIM_BYTES_PER_RUN + CLAIM_SHAPES_PER_SYNC_MAX * 32 * MIB);
+    expect(d.counter.bytes).toBeLessThanOrEqual(MAX_CLAIM_CHARS_PER_RUN + CLAIM_SHAPES_PER_SYNC_MAX * 32 * MIB);
     expect(v.owned.size).toBe(0);
   }, 60000);
 });

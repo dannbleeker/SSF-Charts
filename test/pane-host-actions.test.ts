@@ -548,6 +548,7 @@ vi.mock("../src/render/powerpoint", () => {
     // ... and whether an ungrouped chart's anchor is a picture; the double says it is, as the chart it loads is one.
     anchorIsPicture: vi.fn(async () => true),
     removeOldChartIfBack: vi.fn(async () => "gone"),
+    chartPiecesLeft: vi.fn(async () => 0),
     // Explode with nothing selected reads the pane's own chart by its id; the double finds none, so it ends on its "nothing selected" note as before.
     loadChartFromTarget: vi.fn(async () => null),
     slideOccupancy: vi.fn(async () => new Map<string, number>()),

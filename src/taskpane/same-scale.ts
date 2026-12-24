@@ -168,7 +168,7 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
         unreadableCount,
         "Skipped 1 chart it could not read — {which}.",
         "Skipped {n} charts it could not read — {which}.",
-        { n: unreadableCount, which: names.slice(0, 5).join(", ") + (names.length > 5 ? ", …" : "") },
+        { n: unreadableCount, which: namesList(names) },
       )
     : "";
   return { parsed, skipped, undrawable, tooLarge };
@@ -290,7 +290,7 @@ function heldMaxSentence(max: number, names: string[]): string {
   if (!names.length) return "";
   return t(
     "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.",
-    { max, which: names.slice(0, 3).join(", ") + (names.length > 3 ? ", …" : "") },
+    { max, which: namesList(names, 3) },
   );
 }
 
@@ -301,7 +301,7 @@ function skippedBuild(names: string[]): string {
     "Skipped {n} charts it could not draw — {which}.",
     {
       n: names.length,
-      which: names.slice(0, 5).join(", ") + (names.length > 5 ? ", …" : ""),
+      which: namesList(names),
     },
   );
 }

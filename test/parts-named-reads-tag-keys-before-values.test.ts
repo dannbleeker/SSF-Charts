@@ -3,13 +3,13 @@
  * THE CLAIMS READ ASKS FOR A TAG'S KEY FIRST, AND READS THE TEXT OF THE REST UNDER A BYTE BUDGET.
  *
  * `partsNamedByAnotherChart` transferred the draw tag and the parts tag of EVERY shape on a slide (and the config tag
- * of every listed one) and counted what came back against `MAX_CLAIM_BYTES_PER_SLIDE` afterwards. A 32 MiB tag of
+ * of every listed one) and counted what came back against `MAX_CLAIM_CHARS_PER_SLIDE` afterwards. A 32 MiB tag of
  * repeated bytes is about 32 KB in a .pptx, so a small deck made an update of one ungrouped chart receive gigabytes.
  * Counted by the tag loads that asked for the text, never by the clock.
  */
 import { describe, expect, it } from "vitest";
 import { CHART_DRAW_TAG, CHART_OWNER_TAG, CHART_PARTS_TAG, CHART_TAG } from "../src/render/chart-tags";
-import { MAX_CLAIM_BYTES_PER_SLIDE } from "../src/render/parts-claims";
+import { MAX_CLAIM_CHARS_PER_SLIDE } from "../src/render/parts-claims";
 import { partsNamedByAnotherChart } from "../src/render/parts-named";
 
 const MIB = 1024 * 1024;
@@ -69,7 +69,7 @@ describe("the claims read of a slide", () => {
     const v = await partsNamedByAnotherChart(s.context as never, s.entries as never[]);
     // Far fewer than the 41 parts tags of the slide: the budget plus the one batch that passed it.
     expect(loadsOf(s.valueLoads, CHART_PARTS_TAG)).toBeLessThanOrEqual(1 + 8);
-    expect(loadsOf(s.valueLoads, CHART_PARTS_TAG) * 3 * MIB).toBeGreaterThan(MAX_CLAIM_BYTES_PER_SLIDE);
+    expect(loadsOf(s.valueLoads, CHART_PARTS_TAG) * 3 * MIB).toBeGreaterThan(MAX_CLAIM_CHARS_PER_SLIDE);
     // Failed closed: the part nobody can vouch for is left alone, never deleted.
     expect(v.leave.get(s.entries[0] as never)).toEqual(new Set(["p"]));
   });

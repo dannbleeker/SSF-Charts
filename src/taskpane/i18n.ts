@@ -150,6 +150,8 @@ export const EN = {
   "Up to {n} agenda slides it may have added could not be told apart from yours and were left in the deck.":
     "Up to {n} agenda slides it may have added could not be told apart from yours and were left in the deck.",
   "That chart is no longer on the slide — insert it again.": "That chart is no longer on the slide — insert it again.",
+  "That chart looks ungrouped: its {n} shapes are still on the slide, but its settings went with the group. Delete them before you insert it again — grouping them again does not bring the settings back.":
+    "That chart looks ungrouped: its {n} shapes are still on the slide, but its settings went with the group. Delete them before you insert it again — grouping them again does not bring the settings back.",
   "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.":
     "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.",
   "PowerPoint would not look up one of the chart's shapes, so the update did not finish. Try again.":
@@ -689,6 +691,14 @@ export const EN = {
     "The chart is on the slide as 1 loose shape, and PowerPoint would not save its settings onto it — the pane cannot re-open it. Delete it and insert the chart again.",
   "The chart is on the slide as {n} loose shapes, and PowerPoint would not save its settings onto them — the pane cannot re-open it. Delete them and insert it again, or select them and group them by hand.":
     "The chart is on the slide as {n} loose shapes, and PowerPoint would not save its settings onto them — the pane cannot re-open it. Delete them and insert it again, or select them and group them by hand.",
+  "Nothing was drawn for {n} charts — {first} and {second}.":
+    "Nothing was drawn for {n} charts — {first} and {second}.",
+  "1 has no values to draw": "1 has no values to draw",
+  "{n} have no values to draw": "{n} have no values to draw",
+  "1 is a scatter or bubble chart without rows named X and Y":
+    "1 is a scatter or bubble chart without rows named X and Y",
+  "{n} are scatter or bubble charts without rows named X and Y":
+    "{n} are scatter or bubble charts without rows named X and Y",
   "Nothing was drawn for 1 chart — it has no values to draw.":
     "Nothing was drawn for 1 chart — it has no values to draw.",
   "Nothing was drawn for {n} charts — they have no values to draw.":

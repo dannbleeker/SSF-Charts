@@ -20,7 +20,7 @@ import { createGuard, keepDisabled } from "./action-guard";
 import { renderGallery, applyConfig, wireTypeSearch } from "./apply-config";
 import { setAutoUpdatePush, wireAutoUpdateToggle } from "./auto-update";
 import { batchClauses, insertChartBatch } from "./batch-insert";
-import { strayScratchSentence } from "./failed-draw";
+import { leftOnSlideBy, strayScratchSentence } from "./failed-draw";
 import { takeStrayScratchSlides } from "../render/scratch-leftover";
 import { wireBuildStamp } from "./build-stamp";
 import { boundedRaster, isWebHost, wirePicturePreference } from "./chart-picture";
@@ -54,7 +54,7 @@ import {
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
 import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
-import { takeUpdateLandedClean, updateChartOnSlide } from "./update-chart";
+import { peekUpdateOutcome, takeUpdateLandedClean, updateChartOnSlide } from "./update-chart";
 import { inWriteTurn, stopNote } from "./write-turn";
 
 // Re-exported for the tests that reach them through the pane's entry module.
@@ -106,7 +106,7 @@ function wirePaneControls(): void {
 /**
  * The refusal or failure an automatic push left on the note (the red "Nothing to update", "Auto-update failed", ...). The next
  * push that redraws the chart with nothing to tell takes it away if it is still the note showing: the chart IS on the slide
- * now and the red line would say it is not. Kept only from a push that did not land, and compared by its text, so a note about
+ * now and the red line would say it is not. Kept only from a push that did not redraw the chart and left nothing on the slide (shapes or a slide the note still has to tell of), and compared by its text, so a note about
  * something else (an Explode, a bad JSON box) is never taken.
  */
 let leftByAutoPush: string | undefined;
@@ -119,8 +119,10 @@ let leftByAutoPush: string | undefined;
 setAutoUpdatePush(() => {
   takeUpdateLandedClean();
   const stamp = noteStamp();
+  let failure: unknown;
   return doInsert(false)
     .catch((err: unknown) => {
+      failure = err;
       if (isStopped(err)) {
         if (wreckageOf(err)) note(stopNote(err), "err");
         return;
@@ -135,10 +137,15 @@ setAutoUpdatePush(() => {
       // Where this write ended, however it did (a red note it posted on return too): a call PowerPoint answers late
       // is added to it, as after any guarded action (`createGuard`).
       markActionOutcome();
+      const { redrew, left } = peekUpdateOutcome();
       if (takeUpdateLandedClean()) {
         if (leftByAutoPush !== undefined) dropNote(leftByAutoPush);
         leftByAutoPush = undefined;
-      } else if (noteStamp() !== stamp) leftByAutoPush = standingError();
+      } else if (noteStamp() !== stamp) {
+        // A note that tells of shapes or a slide still standing is not taken away by a later clean push: they are still there.
+        const stays = left || redrew || stray !== undefined || (failure !== undefined && leftOnSlideBy(failure));
+        leftByAutoPush = stays ? undefined : standingError();
+      }
     });
 });
 wirePaneControls();

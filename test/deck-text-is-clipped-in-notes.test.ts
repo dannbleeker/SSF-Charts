@@ -58,4 +58,14 @@ describe("text a deck holds is clipped before a note repeats it", () => {
     f.unchanged.push(...names);
     expect(unchangedSentences({ ...f, stalled: ["x"] }).join(" ").length).toBeLessThan(1000);
   });
+
+  it("a stored title or kind that is not text reads as its digits or as nothing, and names a failed chart", () => {
+    expect(clipDeckText(2024)).toBe("2024");
+    for (const v of [true, false, null, undefined, {}, [1], NaN, Infinity]) expect(clipDeckText(v)).toBe("");
+    const f = collectRedrawFailures();
+    for (const title of [2024, true, { a: 1 }, null]) {
+      f.onFailed({ scene: { title }, target: { slideId: "s", shapeId: "1" } } as never, new Error("x"));
+    }
+    expect(f.stalled).toEqual(["2024", "an untitled chart", "an untitled chart", "an untitled chart"]);
+  });
 });
