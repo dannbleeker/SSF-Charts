@@ -1,6 +1,9 @@
 import type { ChartConfig, Series } from "./types";
 import { drawsCalendar } from "./layout/heatmap";
 
+/** `describeChart` is public and may be handed a config nobody has cleaned. */
+export const asList = <T>(x: T[] | undefined): T[] => (Array.isArray(x) ? x : []);
+
 /**
  * The series a chart DRAWS, which is not always every row of the datasheet: the one-series kinds read
  * `series[0]` and nothing else, so a description that listed the rest told a screen reader about data
@@ -13,7 +16,7 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
       // Angle is the first series; a `Radius` row (or the second series with `variableRadius`) is the radius.
       // A breakout and a doughnut ignore it, as `pieModel` does.
       const first = all[0]?.values ?? [];
-      const breakout = (cfg.pie?.breakout ?? []).some(
+      const breakout = asList(cfg.pie?.breakout).some(
         (c) => c >= 0 && c < (cfg.data?.categories?.length ?? 0) && (first[c] ?? 0) > 0,
       );
       const radius =
@@ -33,7 +36,7 @@ export function drawnSeries(cfg: ChartConfig): Series[] {
     case "butterfly":
       return cfg.butterfly?.split != null ? all : all.slice(0, 2);
     case "heatmap":
-      return drawsCalendar(cfg) ? all.slice(0, 1) : all;
+      return cfg.data && drawsCalendar(cfg) ? all.slice(0, 1) : all;
     default:
       return all;
   }

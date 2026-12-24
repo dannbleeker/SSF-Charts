@@ -15,7 +15,7 @@ import { layoutPie } from "./layout/pie";
 import { boxplotExtent, layoutBoxplot } from "./layout/boxplot";
 import { layoutRadar } from "./layout/radar";
 import { layoutHeatmap } from "./layout/heatmap";
-import { countNamed, drawnSeries } from "./describe-series";
+import { asList, countNamed, drawnSeries } from "./describe-series";
 import { layoutTilemap } from "./layout/tilemap";
 import { layoutCascade } from "./layout/cascade";
 import { layoutFunnel } from "./layout/funnel";
@@ -1482,7 +1482,7 @@ export function describeChart(cfg: ChartConfig): string {
   const label = (Object.prototype.hasOwnProperty.call(KIND_LABEL, cfg.kind) && KIND_LABEL[cfg.kind]) || "chart";
   // What is DRAWN, counted: a nameless series or category is still one (a list of names alone said
   // "1 data series: B" over two bars). A waterfall's blank spacer columns are gaps, not categories.
-  const spacers = new Set(cfg.kind === "waterfall" ? (cfg.waterfall?.spacerIndices ?? []) : []);
+  const spacers = new Set(cfg.kind === "waterfall" ? asList(cfg.waterfall?.spacerIndices) : []);
   const allCats = (cfg.data?.categories ?? []).filter((c, i) => !(spacers.has(i) && !c));
   const cats = allCats.filter(Boolean);
   const series = drawnSeries(cfg);

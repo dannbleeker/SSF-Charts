@@ -16,6 +16,8 @@ const two = (kind: ChartKind, extra: Partial<ChartConfig> = {}): ChartConfig => 
   ...extra,
 });
 
+const ONE = { categories: ["a", "b"], series: [{ name: "x", values: [1, 2] }] };
+
 describe("describeChart lists the series a kind draws, not every row", () => {
   it.each(["pie", "doughnut", "waffle", "funnel", "treemap", "sunburst", "cascade"] as ChartKind[])(
     "%s draws the first series only",
@@ -71,5 +73,18 @@ describe("describeChart counts what is drawn when names are missing", () => {
     const cfg = two("waterfall", { waterfall: { spacerIndices: [1] } });
     cfg.data.categories = ["Start", "", "End"];
     expect(describeChart(cfg)).toContain("2 categories: Start, End");
+  });
+});
+
+describe("describeChart on a config nobody has cleaned", () => {
+  it.each([
+    [{ kind: "heatmap" }, "heatmap."],
+    [{ kind: "pie", data: ONE, pie: { breakout: 5 } }, "pie chart. 1 data series: x. 2 categories: a, b."],
+    [
+      { kind: "waterfall", data: ONE, waterfall: { spacerIndices: 7 } },
+      "waterfall chart. 1 data series: x. 2 categories: a, b.",
+    ],
+  ])("%j is described, not thrown on", (cfg, said) => {
+    expect(describeChart(cfg as unknown as ChartConfig)).toBe(said);
   });
 });
