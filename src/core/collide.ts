@@ -554,6 +554,13 @@ export function clearGrandTotal(nodes: SceneNode[]): void {
 export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: number, top = 0): void {
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
   const marks = nodes.filter(isDataMark).map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h }));
+  // Another callout is an obstacle by its BOX, which is opaque and wider than its sentence.
+  const boxes = new Map<string, Box>();
+  for (const n of nodes) if (n.kind === "rect" && n.name?.startsWith("callout-box-")) boxes.set(n.name, n);
+  const obstacle = (t: TextNode): Box => {
+    const box = boxes.get((t.name ?? "").replace("callout-text-", "callout-box-"));
+    return box ? { x: box.x, y: box.y, w: box.w, h: box.h } : tightBox(t);
+  };
   for (const text of texts) {
     const at = /^callout-text-(\d+)$/.exec(text.name ?? "");
     if (!at) continue;
@@ -563,7 +570,7 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: numb
     const box = nodes.find((n) => n.kind === "rect" && n.name === `callout-box-${i}`);
     const tail = nodes.find((n) => n.kind === "line" && n.name === `callout-tail-${i}`);
     const mine: Box = box?.kind === "rect" ? { x: box.x, y: box.y, w: box.w, h: box.h } : { ...text };
-    const others = texts.filter((t) => t !== text).map(tightBox);
+    const others = texts.filter((t) => t !== text).map(obstacle);
     const text0 = overlapArea(mine, others);
     if (text0 <= 1) continue;
     const mark0 = overlapArea(mine, marks);
