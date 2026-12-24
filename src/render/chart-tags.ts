@@ -174,7 +174,7 @@ export function configTagValue(tag: { isNullObject: boolean; value: string }): s
  * well under a hundred characters; a longer one is not ours, is never compared, and leaves its part (or fails its
  * slide) closed, because a host sends the whole tag before its length can be seen.
  */
-export const MAX_NONCE_TAG_BYTES = 256;
+export const MAX_NONCE_TAG_CHARS = 256;
 
 /**
  * What a draw tag holds: the nonce (a string), `null` when the host answered that there is none (no such tag, or an
@@ -192,7 +192,7 @@ export function drawNonceOf(tag: { isNullObject: boolean; value: string } | unde
 /** The `nonce` field of an edit target read from a shape's draw tag: only a usable nonce, and only under the cap. */
 export function nonceField(draw: PowerPoint.Tag): { nonce?: string } {
   const n = drawNonceOf(draw);
-  return typeof n === "string" && n.length <= MAX_NONCE_TAG_BYTES ? { nonce: n } : {};
+  return typeof n === "string" && n.length <= MAX_NONCE_TAG_CHARS ? { nonce: n } : {};
 }
 
 /** The tags of one shape, queued for the next sync: the config, the parts list, the origin and the draw nonce. */
@@ -287,7 +287,7 @@ function transferred(tags: object): number {
 /**
  * Charge a running budget what one shape's queued tag reads transferred: the length of EVERY tag of `tags`. A host
  * moves the whole value (up to 32 MiB) before this code can see its length, so a tag a reader then refuses (a parts
- * list past `MAX_PARTS_TAG_BYTES`, an origin past `MAX_ORIGIN_TAG_BYTES`) cost as much as one it keeps. False, with
+ * list past `MAX_PARTS_TAG_CHARS`, an origin past `MAX_ORIGIN_TAG_CHARS`) cost as much as one it keeps. False, with
  * the budget closed (`left` 0), when it does not fit.
  */
 function chargeTransferred(budget: TagBudget, tags: object): boolean {
@@ -353,7 +353,7 @@ export async function readChartTagValues<T extends object = ChartTags>(
 }
 
 /**
- * The most part ids a parts tag may carry, and the most bytes it may take.
+ * The most part ids a parts tag may carry, and the most characters it may take.
  *
  * The engine can EMIT up to ~3.1 million nodes (a 4096 x 256 line chart; a
  * 4096 x 256 stacked chart is 1,048,581), but no slide holds that many shapes:
@@ -363,13 +363,13 @@ export async function readChartTagValues<T extends object = ChartTags>(
  * not a chart's own list, and the update then redraws the anchor alone and
  * leaves the parts where they are (a visible stray, never a wrong delete).
  *
- * The BYTE bound is applied to the raw string BEFORE JSON.parse, because the
+ * The CHARACTER bound is applied to the raw string BEFORE JSON.parse, because the
  * parse and the Set cost memory and time in proportion to what the tag says
- * (a 45 MB tag: five seconds and 600 MB). Host ids are short integers; 16 bytes
+ * (a 45 MB tag: five seconds and 600 MB). Host ids are short integers; 16 characters
  * per id (quotes, comma, up to 13 digits) times 131,072 is 2 MiB.
  */
 export const MAX_PART_IDS = 131072;
-export const MAX_PARTS_TAG_BYTES = MAX_PART_IDS * 16;
+export const MAX_PARTS_TAG_CHARS = MAX_PART_IDS * 16;
 export const MAX_PART_ID_LENGTH = 64;
 
 /**
@@ -406,7 +406,7 @@ export const DECK_SCAN_CONFIG_BUDGET = 64 * 1024 * 1024;
  */
 export function partIdsOf(parts: PowerPoint.Tag, anchorId?: string): string[] | undefined {
   const raw = tagValue(parts);
-  if (!raw || raw.length > MAX_PARTS_TAG_BYTES || !isFlatList(raw)) return undefined;
+  if (!raw || raw.length > MAX_PARTS_TAG_CHARS || !isFlatList(raw)) return undefined;
   try {
     const ids: unknown = JSON.parse(raw);
     if (!Array.isArray(ids)) return undefined;
@@ -431,12 +431,12 @@ export function partIdsOf(parts: PowerPoint.Tag, anchorId?: string): string[] | 
 }
 
 /**
- * The most bytes an origin tag may take. A real one is four numbers
- * (`[1234.56789,1234.56789,1234.56789,1234.56789]`, about 50 bytes; the longest
+ * The most characters an origin tag may take. A real one is four numbers
+ * (`[1234.56789,1234.56789,1234.56789,1234.56789]`, about 50 characters; the longest
  * four a finite pair of doubles can print is under 100), so 256 has margin and
  * a longer one is not an origin.
  */
-export const MAX_ORIGIN_TAG_BYTES = 256;
+export const MAX_ORIGIN_TAG_CHARS = 256;
 
 /** Twice the largest slide PowerPoint allows (56 in = 4032 pt). */
 export const MAX_ORIGIN = 8064;
@@ -449,7 +449,7 @@ export const MAX_ORIGIN = 8064;
  */
 export function originOf(origin: PowerPoint.Tag): EditTarget["origin"] {
   const raw = tagValue(origin);
-  if (!raw || raw.length > MAX_ORIGIN_TAG_BYTES) return undefined;
+  if (!raw || raw.length > MAX_ORIGIN_TAG_CHARS) return undefined;
   try {
     const v: unknown = JSON.parse(raw);
     // [originLeft, originTop, anchorLeft, anchorTop]. All four or nothing: without

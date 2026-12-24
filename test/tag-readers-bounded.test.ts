@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHART_TAG, insertSceneIntoSlide, listChartsInDeck } from "../src/render/powerpoint";
 import {
   MAX_CONFIG_TAG_CHARS,
-  MAX_ORIGIN_TAG_BYTES,
+  MAX_ORIGIN_TAG_CHARS,
   configTagValue,
   originOf,
   partIdsOf,
@@ -28,7 +28,7 @@ describe("the origin tag is bounded before it is parsed", () => {
 
   it("an origin hidden in front of megabytes of padding is refused without being parsed", () => {
     const raw = "[1,2,3,4," + "0,".repeat(8_000_000) + "5]";
-    expect(raw.length).toBeGreaterThan(MAX_ORIGIN_TAG_BYTES);
+    expect(raw.length).toBeGreaterThan(MAX_ORIGIN_TAG_CHARS);
     const t0 = Date.now();
     const r = originOf(tag(raw));
     expect(r).toBeUndefined();
@@ -36,7 +36,7 @@ describe("the origin tag is bounded before it is parsed", () => {
   });
 
   it("refuses a short tag that is only padded past the bound", () => {
-    const pad = " ".repeat(MAX_ORIGIN_TAG_BYTES);
+    const pad = " ".repeat(MAX_ORIGIN_TAG_CHARS);
     expect(originOf(tag("[1,2,3,4]" + pad))).toBeUndefined();
   });
 });

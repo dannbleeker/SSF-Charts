@@ -13,7 +13,7 @@ import { CHART_SCENE_TAG, readChartTagValues, type TagBudget } from "./chart-tag
 import { loadedValue, tagValue } from "./office-proxy-read";
 
 /** The longest a scene fingerprint can be (32 bits in base 36 is 7); anything longer is not one. */
-export const MAX_SCENE_TAG_BYTES = 16;
+export const MAX_SCENE_TAG_CHARS = 16;
 
 /** The most scene text, in characters, one update reads: a real fingerprint is 7, so this is thousands of charts. */
 export const SCENE_READ_BUDGET = 64 * 1024;
@@ -53,12 +53,12 @@ export async function readSceneTags(
 ): Promise<void> {
   const carriers = entries.filter((e) => e.wasScene && loadedValue(() => e.wasScene!.isNullObject) === false);
   for (const e of entries) if (!carriers.includes(e)) e.wasScene = undefined;
-  // A batch is ordinary when its fingerprints are (`MAX_SCENE_TAG_BYTES` each), not at the deck scan's 128 KiB a shape.
+  // A batch is ordinary when its fingerprints are (`MAX_SCENE_TAG_CHARS` each), not at the deck scan's 128 KiB a shape.
   const budget: TagBudget = {
     left: SCENE_READ_BUDGET,
     batch: SCENE_FIRST_BATCH,
     max: SCENE_BATCH_MAX,
-    small: MAX_SCENE_TAG_BYTES,
+    small: MAX_SCENE_TAG_CHARS,
   };
   // What the resolve sync already brought is charged first; ordinary text earns the later batches a larger start.
   const early = carriers.filter((e) => textAsked.has(e.wasScene!));
@@ -66,10 +66,10 @@ export async function readSceneTags(
   for (const e of early) {
     const n = tagValue(e.wasScene!)?.length ?? 0;
     earlyBytes += n;
-    if (n > MAX_SCENE_TAG_BYTES) e.wasScene = undefined;
+    if (n > MAX_SCENE_TAG_CHARS) e.wasScene = undefined;
   }
   budget.left -= earlyBytes;
-  if (early.length && earlyBytes <= early.length * MAX_SCENE_TAG_BYTES) budget.batch = SCENE_BATCH_MAX;
+  if (early.length && earlyBytes <= early.length * MAX_SCENE_TAG_CHARS) budget.batch = SCENE_BATCH_MAX;
   const later = carriers.filter((e) => !early.includes(e));
   const byShape = new Map(later.map((e) => [e.old, e]));
   const read = new Set<(typeof carriers)[number]>(early);
@@ -79,7 +79,7 @@ export async function readSceneTags(
     sync,
     (i, { scene }) => {
       read.add(later[i]);
-      if ((tagValue(scene)?.length ?? 0) > MAX_SCENE_TAG_BYTES) later[i].wasScene = undefined;
+      if ((tagValue(scene)?.length ?? 0) > MAX_SCENE_TAG_CHARS) later[i].wasScene = undefined;
       return true;
     },
     undefined,
