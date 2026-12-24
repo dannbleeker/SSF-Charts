@@ -29,7 +29,7 @@ import { deckIdForSelectedSlide } from "../src/render/powerpoint";
 const SRC = sourceDeclaring(/export async function loadChartFromSelection\(/, "src/render");
 
 /**
- * The CODE of a named exported function — comments stripped.
+ * The CODE of a named function (exported or private) — comments stripped.
  *
  * Stripping them is load-bearing, and the first version of this file proved it.
  * Both functions carry a comment EXPLAINING `deckIdForSelectedSlide`, so a
@@ -40,11 +40,11 @@ const SRC = sourceDeclaring(/export async function loadChartFromSelection\(/, "s
  * opposite side.
  */
 function bodyOf(name: string): string {
-  const at = SRC.indexOf(`export async function ${name}`);
+  const at = SRC.search(new RegExp(`(export )?async function ${name}\\(`));
   expect(at, `${name} is gone from the renderer — re-point this test`).toBeGreaterThan(-1);
   const rest = SRC.slice(at);
-  const end = rest.indexOf("\nexport ", 1);
-  const body = end > 0 ? rest.slice(0, end) : rest;
+  const end = rest.indexOf("\n}\n");
+  const body = end > 0 ? rest.slice(0, end + 2) : rest;
   return body
     .split(/\/\*[\s\S]*?\*\//)
     .join("")
@@ -57,18 +57,25 @@ describe("a slide id taken from the selection", () => {
   it.each(["loadChartFromSelection", "listChartsInSelection"])(
     "%s matches the range id against the deck's own list",
     (fn) => {
-      const body = bodyOf(fn);
+      // Both readers take the slide id from ONE shared read (`readSelectedCarriers`), which does the normalising.
+      expect(
+        bodyOf(fn),
+        `${fn} no longer takes its slide id from \`readSelectedCarriers\`, the read that normalises it`,
+      ).toMatch(/await readSelectedCarriers\(context\)/);
+      const body = bodyOf("readSelectedCarriers");
       // The CALL, not the name: a comment mentioning the normaliser is not a
       // use of it, and matching the bare identifier is how the first version
       // of this test passed against code that had stopped calling it.
       expect(
         body,
-        `${fn} builds an EditTarget from the RAW SlideRange id. That id is not roundtrippable ` +
+        `${fn} (through readSelectedCarriers) builds an EditTarget from the RAW SlideRange id. That id is not roundtrippable ` +
           `(office-js#2474), so a later edit resolves it to a null object and silently does nothing.`,
       ).toMatch(/deckIdForSelectedSlide\(\s*rangeId\s*,\s*deckIds\s*\)/);
       // …and it must actually load the deck's ids, or the normaliser has
       // nothing to match against and quietly returns the range id unchanged.
-      expect(body, `${fn} calls the normaliser without loading the deck's ids`).toMatch(/deck\.load\("items\/id"\)/);
+      expect(body, `${fn} (through readSelectedCarriers) calls the normaliser without loading the deck's ids`).toMatch(
+        /deck\.load\("items\/id"\)/,
+      );
     },
   );
 
@@ -97,8 +104,11 @@ describe("a slide id taken from the selection", () => {
 
   it("falls back to the range id only when the deck would not answer at all", () => {
     for (const fn of ["loadChartFromSelection", "listChartsInSelection"]) {
+      expect(bodyOf(fn), `${fn} no longer takes its slide id from \`readSelectedCarriers\``).toMatch(
+        /await readSelectedCarriers\(context\)/,
+      );
       expect(
-        bodyOf(fn),
+        bodyOf("readSelectedCarriers"),
         `${fn} does not keep the range id for a host that will not list the deck — every round on this ` +
           `host has relied on that path`,
       ).toMatch(/deckIds\.length \? deckIdForSelectedSlide\(rangeId, deckIds\) : rangeId/);
