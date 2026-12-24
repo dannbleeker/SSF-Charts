@@ -69,4 +69,11 @@ describe("Insert batch applies the config checks", () => {
     expect(stored.style.junk).toBeUndefined();
     expect(stored.style.palette.length).toBeLessThanOrEqual(64);
   }, 30000);
+
+  it("quotes a skipped chart's title cut, however long it is, and not in the middle of a pair", async () => {
+    const title = "T".repeat(78) + "\u{1F600}" + "x".repeat(5000);
+    const note = await runBatch([{ kind: "notakind", title, width: 480, height: 300, data }], 2500);
+    expect(note).toContain('chart 1 "' + "T".repeat(78) + '…"');
+    expect(note.length, "the note repeated the title in full").toBeLessThan(400);
+  }, 30000);
 });

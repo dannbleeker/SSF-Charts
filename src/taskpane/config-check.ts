@@ -1,5 +1,6 @@
 import { MAX_CATEGORIES } from "../core/chart";
 import { MAX_COLOUR_CHARS } from "../core/color";
+import { clipDeckText } from "../core/deck-text";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
 import { hasStyleKeys, repairStoredStyle } from "./style-check";
@@ -55,10 +56,13 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
   if (one.kind !== undefined && typeof one.kind !== "string")
     return {
       text: 'The chart type ("kind") must be text, such as "column", not {value}.',
-      params: { value: (JSON.stringify(one.kind) ?? String(one.kind)).slice(0, 40) },
+      params: { value: clipDeckText(JSON.stringify(one.kind) ?? String(one.kind), 40) },
     };
   if (one.kind !== undefined && !isChartKind(one.kind))
-    return { text: '"{kind}" is not a chart type SSF Charts knows.', params: { kind: String(one.kind).slice(0, 40) } };
+    return {
+      text: '"{kind}" is not a chart type SSF Charts knows.',
+      params: { kind: clipDeckText(String(one.kind), 40) },
+    };
   return null;
 }
 

@@ -1,5 +1,6 @@
 import { clampDim, DEFAULT_SIZE } from "../core/chart";
 import { pushAll } from "../core/agg";
+import { clipDeckText } from "../core/deck-text";
 import { noMarksReason } from "../core/layout/scatter";
 import { drawsNoMarks } from "../core/scene";
 import { buildPaneScene } from "./guarded-build";
@@ -300,6 +301,39 @@ function wentInButClauses(r: BatchOutcome): string[] {
 }
 
 /**
+ * What a batch says of the charts that had nothing to draw: those with no values and those scatter or bubble charts with no rows
+ * named X and Y. Both at once are one sentence with the count of each, not two "Nothing was drawn" sentences in a row.
+ */
+function nothingDrawnSentence(noValues: number, emptyXY: number): string {
+  if (noValues > 0 && emptyXY)
+    return t("Nothing was drawn for {n} charts — {first} and {second}.", {
+      n: noValues + emptyXY,
+      first: tn(noValues, "1 has no values to draw", "{n} have no values to draw", { n: noValues }),
+      second: tn(
+        emptyXY,
+        "1 is a scatter or bubble chart without rows named X and Y",
+        "{n} are scatter or bubble charts without rows named X and Y",
+        { n: emptyXY },
+      ),
+    });
+  if (noValues > 0)
+    return tn(
+      noValues,
+      "Nothing was drawn for 1 chart — it has no values to draw.",
+      "Nothing was drawn for {n} charts — they have no values to draw.",
+      { n: noValues },
+    );
+  if (emptyXY)
+    return tn(
+      emptyXY,
+      "Nothing was drawn for 1 chart — a scatter or bubble chart needs rows named X and Y.",
+      "Nothing was drawn for {n} charts — a scatter or bubble chart needs rows named X and Y.",
+      { n: emptyXY },
+    );
+  return "";
+}
+
+/**
  * The two clauses of the batch note that are not about pictures: what was
  * inserted, and what was not.
  *
@@ -334,7 +368,7 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
     // Each reason ends in a full stop of its own, and the sentence adds one (and "; " follows a name, not a stop).
     const named = r.skipped
       .slice(0, 3)
-      .map((s) => `chart ${s.n}${s.title ? ` "${s.title}"` : ""}: ${s.why.replace(/\.$/, "")}`);
+      .map((s) => `chart ${s.n}${s.title ? ` "${clipDeckText(s.title)}"` : ""}: ${s.why.replace(/\.$/, "")}`);
     const more = r.skipped.length - named.length;
     setbacks.push(
       tn(r.skipped.length, "Skipped 1 chart — {which}.", "Skipped {n} charts — {which}.", {
@@ -352,25 +386,8 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
         { n: r.stranded },
       ),
     );
-  const noValues = (r.empty ?? 0) - (r.emptyXY ?? 0);
-  if (noValues > 0)
-    setbacks.push(
-      tn(
-        noValues,
-        "Nothing was drawn for 1 chart — it has no values to draw.",
-        "Nothing was drawn for {n} charts — they have no values to draw.",
-        { n: noValues },
-      ),
-    );
-  if (r.emptyXY)
-    setbacks.push(
-      tn(
-        r.emptyXY,
-        "Nothing was drawn for 1 chart — a scatter or bubble chart needs rows named X and Y.",
-        "Nothing was drawn for {n} charts — a scatter or bubble chart needs rows named X and Y.",
-        { n: r.emptyXY },
-      ),
-    );
+  const nothing = nothingDrawnSentence((r.empty ?? 0) - (r.emptyXY ?? 0), r.emptyXY ?? 0);
+  if (nothing) setbacks.push(nothing);
   const alsoLoose = r.uneditableLoose;
   // Said apart: "insert them again" is the advice for a chart that is one shape or a group, and for a loose one it leaves the first set.
   const plain = r.uneditable - (alsoLoose?.charts.length ?? 0);
