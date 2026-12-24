@@ -195,6 +195,8 @@ function thumbButton(kind: ChartKind, label: string): HTMLButtonElement {
   if (!thumbnails.has(kind)) thumbnails.set(kind, thumbnailSvg(kind));
   const pic = document.createElement("span");
   pic.className = "thumb-pic";
+  // The picture has a title of its own ("stacked column chart. 3 data series: ..."): the tile is named by its caption alone.
+  pic.setAttribute("aria-hidden", "true");
   pic.innerHTML = thumbnails.get(kind)!;
   const cap = document.createElement("span");
   cap.className = "thumb-cap";
