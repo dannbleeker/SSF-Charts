@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { clipToWidth } from "../src/core/elements";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
-import { ellipsize, textWidth } from "../src/core/scene";
+import { ellipsize, ellipsizeName, textWidth } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 
 /**
@@ -107,5 +107,40 @@ describe("a numeric label is never truncated with an ellipsis", () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+});
+
+describe("a space between a quarter and a year is not a thousands gap", () => {
+  // "Q3 2024" is a quarter and a year: digit, space, digit, where the digits after the space are not a group of
+  // three. A cut inside the year went back over the space and took the "3" with it ("Q… 45%"), so a roomier label
+  // showed LESS of its name than a narrower one.
+  const kept = (cut: string) => cut.replace(/….*$/, "").replace(/\s+$/, "").length;
+  const sweep = (cut: (room: number) => string, whole: string) => {
+    const lens: number[] = [];
+    for (let room = textWidth("Q…", 10); room < textWidth(whole, 10) * 1.3; room += 0.05) lens.push(kept(cut(room)));
+    return lens;
+  };
+  const rises = (lens: number[]) => lens.every((n, i) => i === 0 || n >= lens[i - 1]);
+
+  it("ellipsize keeps more of the text as the room grows", () => {
+    expect(rises(sweep((room) => ellipsize("Q3 2024 2025", 10, false, room), "Q3 2024 2025"))).toBe(true);
+  });
+
+  it("ellipsizeName cuts inside a year back to the quarter, not past it", () => {
+    // Rooms measured at 10 pt: a cut in the first year, and one in the second.
+    expect(ellipsizeName("Q3 2024 2025", "45%", 10, false, 50)).toBe("Q3… 45%");
+    expect(ellipsizeName("Q3 2024 2025", "45%", 10, false, 80)).toBe("Q3 2024… 45%");
+  });
+
+  it("a cut inside the year keeps the quarter", () => {
+    const room = textWidth("Q3…", 10) + 0.5;
+    expect(ellipsize("Q3 2024 2025", 10, false, room)).toBe("Q3…");
+  });
+
+  it("a space-grouped figure is still dropped whole", () => {
+    for (const s of ["12 345 678", "Q3 12 345"]) {
+      const cut = ellipsize(s, 10, false, textWidth(s, 10) * 0.8);
+      expect(cut.includes("345 6") || /\d…/.test(cut), `${s} -> ${cut}`).toBe(false);
+    }
   });
 });

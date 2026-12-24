@@ -67,6 +67,56 @@ describe("the boxplot, whose dots make it the one per-category kind that can pas
   });
 });
 
+/** A boxplot given as five summary rows (Min, Q1, Median, Q3, Max), one value per category: no samples, so no dots. */
+function summaryRows(C: number): ChartConfig {
+  const categories = Array.from({ length: C }, (_, i) => "C" + i);
+  const series = ["Min", "Q1", "Median", "Q3", "Max"].map((name, k) => ({
+    name,
+    values: categories.map((_, i) => 10 * (k + 1) + (i % 7)),
+  }));
+  return { kind: "boxplot", width: 960, height: 540, data: { categories, series } } as ChartConfig;
+}
+
+describe("the radar and the summary-row boxplot, swept at the sizes where the bound is near", () => {
+  // Measured 2026-12-24: the radar's estimate runs 5.5 to 6.1 times over what it draws from 100 x 100 up to
+  // 4096 x 256 (8 to 30 times over on a few dozen cells, where nothing is near the bound), the summary-row boxplot
+  // 1.02 times at 4096 categories and 2.6 to 3.1 below. A radar of 4096 x 8 draws 77,843 nodes, estimates 63,295
+  // once scaled and is built; 4096 x 18 draws 159,783 and is refused.
+  const radar = sampleConfig("radar");
+  const grid = (C: number, S: number) => resized(radar, C, S);
+  it("radar: the scaled estimate stays under what is drawn, and a grid that fits is not refused", () => {
+    for (const [C, S] of [
+      [100, 100],
+      [1000, 20],
+      [4096, 4],
+      [4096, 8],
+      [4096, 12],
+      [4096, 14],
+    ]) {
+      const cfg = grid(C, S);
+      expect(PREBUILD_ESTIMATE(cfg), `radar ${C}x${S}`).toBeLessThanOrEqual(drawn(cfg));
+      expect(PREBUILD_ESTIMATE(cfg), `radar ${C}x${S} fits`).toBeLessThanOrEqual(MAX_PART_IDS);
+      expect(drawn(cfg), `radar ${C}x${S}`).toBeLessThanOrEqual(MAX_PART_IDS);
+    }
+  });
+  it("radar: what the estimate refuses the exact check refuses too", () => {
+    for (const S of [16, 18, 24]) {
+      const cfg = grid(4096, S);
+      if (PREBUILD_ESTIMATE(cfg) > MAX_PART_IDS) expect(drawn(cfg), `radar 4096x${S}`).toBeGreaterThan(MAX_PART_IDS);
+    }
+    expect(PREBUILD_ESTIMATE(grid(4096, 24))).toBeGreaterThan(MAX_PART_IDS);
+  });
+  it("boxplot with summary rows: never refused, and none can reach the bound", () => {
+    // Its slack (1.5) is the jitter's; here the estimate is 2.6 to 3.1 times over below 2000 categories and 1.02 at
+    // 4096, and what is drawn at the grid cap (24,577) is a fifth of the bound, so there is nothing to refuse.
+    for (const C of [100, 500, 1000, 2000, 4096]) {
+      const cfg = summaryRows(C);
+      expect(PREBUILD_ESTIMATE(cfg), `summary boxplot ${C}`).toBeLessThanOrEqual(MAX_PART_IDS);
+      expect(drawn(cfg), `summary boxplot ${C}`).toBeLessThanOrEqual(MAX_PART_IDS);
+    }
+  });
+});
+
 describe("the pre-build estimate never refuses a chart the exact check accepts", () => {
   it("has a slack for every kind", () => {
     expect(Object.keys(PREBUILD_SLACK).sort()).toEqual([...kinds].sort() as ChartKind[]);
