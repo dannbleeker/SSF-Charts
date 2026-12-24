@@ -305,7 +305,9 @@ does nothing at all, and leaves the chart exactly as it was.
   numbers. Label nudges (`labelOffsets`, keyed `label-<series>-<category>` and so
   on) and a butterfly chart's `split` (a count of series on the left flank) follow
   the same edits. **⇄ Transpose** does
-  not carry them: after a transpose they would point at a different thing.
+  not carry them: they stay as typed, so after a transpose each one names the label or column at the same position, which is
+  now a different thing. A label nudge or a callout left behind then sits on another label (when the new chart has that
+  position): look the labels over after a transpose, and move the nudge back or clear the setting (a callout in the JSON).
   What the grid cannot hold does survive a transpose: per-point colours and a
   Gantt bar's half days swap with their cells, and a series' own colour, combo
   type, pattern and scenario are parked and come back when you transpose again,
