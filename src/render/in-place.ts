@@ -796,7 +796,7 @@ export async function tryInPlaceUpdate(
   // skipped, silently, with a success reported to the user.
   //
   // Refused rather than taught to handle it: the fast path writes a closed set
-  // of `rect` and `text` properties, and a picture fill is neither.
+  // of properties per node kind (rect, text, line, arrowhead), and a picture fill is none of them.
   if (it.opts.pictureBase64) return no("this update draws a picture, which is not in the scene the differ compares");
   if (!tags.config) return no("the chart carries no stored config to diff against");
   const found = findShapesForNodes(entry, no);
