@@ -269,6 +269,11 @@ export const EN = {
     "Pasted the first {rows} and {cols}; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
   "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.":
     "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.",
+  // + Row or + Column refused at the engine's limits (sheet-budget.ts `growNote`).
+  "A chart holds at most {maxSeries} series; nothing was added.":
+    "A chart holds at most {maxSeries} series; nothing was added.",
+  "A chart holds at most {maxCategories} categories; nothing was added.":
+    "A chart holds at most {maxCategories} categories; nothing was added.",
   // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
   "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
     "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",

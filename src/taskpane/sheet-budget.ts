@@ -230,6 +230,11 @@ export function growNote(cells: string[][], axis: "row" | "col"): SheetNote | nu
   if (windowed) return windowed;
   const rows = cells.length;
   const cols = cells.reduce((w, r) => Math.max(w, r.length), 0);
+  // The header row and the name column are cells too: a sheet of 257 rows holds the 256 series a chart does.
+  if (axis === "row" && rows - 1 >= MAX_SERIES)
+    return ["A chart holds at most {maxSeries} series; nothing was added.", { maxSeries: MAX_SERIES }];
+  if (axis === "col" && cols - 1 >= MAX_CATEGORIES)
+    return ["A chart holds at most {maxCategories} categories; nothing was added.", { maxCategories: MAX_CATEGORIES }];
   const after = axis === "row" ? (rows + 1) * cols : rows * (cols + 1);
   if (after <= cellBudget()) return null;
   return [
