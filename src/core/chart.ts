@@ -191,9 +191,9 @@ export function capText(text: unknown): unknown {
  * SAME object comes back for each part that needs no change.
  */
 function capTexts(cfg: ChartConfig): ChartConfig {
-  const top = cleanFields(cfg, ["title", "footnote", "valueAxisTitle"], capText);
-  const labels = cleanFields(top.labels, ["other", "cumulative"], capText);
-  const numberFormat = cleanFields(top.numberFormat, ["suffix"], capText);
+  const top = cleanFields(cfg, ["title", "footnote", "valueAxisTitle"], textField);
+  const labels = cleanFields(top.labels, ["other", "cumulative"], textField);
+  const numberFormat = cleanFields(top.numberFormat, ["suffix"], textField);
   const decorations = capDecorationText(top.decorations);
   if (labels === top.labels && numberFormat === top.numberFormat && decorations === top.decorations) return top;
   return {
@@ -209,7 +209,7 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
   let out: Partial<Decorations> | undefined;
   const entries = <T>(list: T[] | undefined, keys: readonly string[]): T[] | undefined => {
     if (!Array.isArray(list)) return list;
-    const fixed = list.map((e) => cleanFields(e, keys, capText));
+    const fixed = list.map((e) => cleanFields(e, keys, textField));
     return fixed.every((e, i) => e === list[i]) ? list : fixed;
   };
   const callouts = entries(decor.callouts, ["text"]);
@@ -220,7 +220,7 @@ function capDecorationText(decor: Partial<Decorations> | undefined): Partial<Dec
   if (legendAlso !== decor.legendAlso) out = { ...(out ?? decor), legendAlso };
   const q = decor.quadrants;
   if (q && typeof q === "object" && Array.isArray(q.labels)) {
-    const labels = q.labels.map((l) => capText(l)) as typeof q.labels;
+    const labels = q.labels.map((l) => (l !== null && typeof l === "object" ? "" : capText(l))) as typeof q.labels;
     if (labels.some((l, i) => l !== q.labels![i])) out = { ...(out ?? decor), quadrants: { ...q, labels } };
   }
   return out ?? decor;
@@ -267,7 +267,11 @@ export const MAX_DATA_CELL_CHARS = 1024;
  * layout. `String()` gives back the label the author meant; null and undefined
  * become blank, which is what a gap in a category strip should look like.
  */
-const labelText = (v: unknown): string => capText(v == null ? "" : typeof v === "string" ? v : String(v));
+const labelText = (v: unknown): string =>
+  capText(v == null || typeof v === "object" ? "" : typeof v === "string" ? v : String(v));
+
+/** `capText` for a free-text field: an object or a list is no text and is dropped, rather than drawn as "[object Object]". */
+const textField = (v: unknown): unknown => (v !== null && typeof v === "object" ? undefined : capText(v));
 
 function normalizeData(raw: ChartData, locale?: string): ChartData {
   // A config with no data at all is REFUSED, deliberately and by name.

@@ -50,6 +50,20 @@ describe.each(SCRIPTS)("%s on an agenda past the chapter cap", (_name, script, o
     expect(r.stderr).toContain("chapter 17 is past the 16 an agenda holds, so this slide would highlight nothing");
   });
 
+  it("refuses a highlight that is no chapter of the list, and accepts -1, null and none", () => {
+    for (const highlight of [3, -2, 1.5, "1", true]) {
+      const r = run([script, write("lost.json", { kind: "agenda", chapters: chapters(3), highlight }), out("lost")]);
+      expect(r.status, `highlight ${JSON.stringify(highlight)}`).toBe(1);
+      expect(r.stderr).toContain(
+        "would highlight nothing — use a whole number from -1 (no chapter highlighted) to 2 (0 is the first chapter)",
+      );
+    }
+    for (const highlight of [-1, 0, 2, null, undefined]) {
+      const r = run([script, write("fine.json", { kind: "agenda", chapters: chapters(3), highlight }), out("fine")]);
+      expect(r.status, `highlight ${JSON.stringify(highlight)}`).toBe(0);
+    }
+  });
+
   it("says nothing at the cap", () => {
     const r = run([
       script,
