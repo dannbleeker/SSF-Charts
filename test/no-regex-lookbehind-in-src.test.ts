@@ -169,7 +169,7 @@ describe("skill/scripts/pptx-paint.mjs: the same XML filter, in the file that sh
   });
 });
 
-describe("datasheet.ts: a cell reference not glued to a letter, digit or $", () => {
+describe("sheet-formula-shift.ts: a cell reference not glued to a letter, digit or $", () => {
   const REF = "(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])";
   // What the old code did with a match: the whole thing, or nothing when the character before blocked it.
   const OLD_ONE = new RegExp(`(?<![A-Za-z0-9$])${REF}(?:\\:${REF})?(?!\\()`, "g");
@@ -182,7 +182,7 @@ describe("datasheet.ts: a cell reference not glued to a letter, digit or $", () 
   const newMatches = (re: RegExp, s: string) =>
     [...s.matchAll(re)].map((m) => [m.index! + m[1].length, m[0].slice(m[1].length), ...m.slice(2)].join("|"));
   it("the source holds the new patterns", () => {
-    const src = read("src/taskpane/datasheet.ts");
+    const src = read("src/taskpane/sheet-formula-shift.ts");
     expect(src).toContain("`(^|[^A-Za-z0-9$])(\\\\$?)([A-Za-z]{1,3})(\\\\$?)([0-9]{1,4})(?![0-9])`");
     expect(src).toContain("`(^|[^A-Za-z0-9$])${ref}(?:\\\\:${ref})?(?!\\\\()`");
   });

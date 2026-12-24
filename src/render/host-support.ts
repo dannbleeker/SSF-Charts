@@ -108,7 +108,7 @@ export function marksThisHostWillDrop(scene: Scene): { what: string[]; nodes: nu
  * see `test/office-render.test.ts`.
  *
  * ONE of its callers goes unreachable with the floor, and it is worth being
- * precise about which. The UNDRAWABLE-MARKS path (`app.ts`, beside
+ * precise about which. The UNDRAWABLE-MARKS path (`chart-picture.ts`, beside
  * `marksThisHostWillDrop`) cannot fire any more: at a 1.10 floor `canRotate()`
  * is always true, so that function always returns empty. Everything else stays
  * live — the DENSITY rescue in `wantsAutoPicture`, which rasterises a chart

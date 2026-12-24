@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { mountDatasheet, type SheetModel } from "../src/taskpane/datasheet";
+import { mountDatasheet } from "../src/taskpane/datasheet";
+import type { SheetModel } from "../src/taskpane/sheet-model";
 
 const sheet = (): SheetModel => ({
   cells: [

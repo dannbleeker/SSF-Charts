@@ -4,7 +4,7 @@ import { buildAgendaScene, AGENDA_MAX_CHAPTERS } from "../src/core/agenda";
 import { MAX_CATEGORIES, MAX_SERIES } from "../src/core/chart";
 import { ZOrderPlan } from "../src/render/z-order";
 import { MAX_SHEET_CELLS, windowOf } from "../src/taskpane/sheet-budget";
-import { MAX_SHEET_COLS, MAX_SHEET_ROWS } from "../src/taskpane/datasheet";
+import { MAX_SHEET_COLS, MAX_SHEET_ROWS } from "../src/taskpane/clipboard-grid";
 
 /**
  * Numbers a document or a comment states, derived from the code constants they describe. A sentence

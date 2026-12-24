@@ -44,7 +44,7 @@ let closeOpenOffer: (() => void) | null = null;
 /**
  * Close the offer that is open WITHOUT answering it: the box goes, its buttons
  * are let go of, and the promise it returned is left unresolved for the caller
- * that stopped waiting for it (Stop, see `askUser` in `app.ts`). A promise
+ * that stopped waiting for it (Stop, see `askUser` in `insert-new-chart.ts`). A promise
  * nobody awaits costs nothing; a box left up over a stopped insert, with buttons
  * that would insert the chart after all, is the defect this is for.
  */

@@ -12,11 +12,11 @@ import {
   decimalMark,
   fromEuropeanNumber,
   looksEuropean,
-  sheetToData,
   spellNumber,
   splitValueList,
   typedNumber,
-} from "../src/taskpane/datasheet";
+} from "../src/taskpane/cell-number";
+import { sheetToData } from "../src/taskpane/sheet-model";
 import { sceneToSvg } from "../src/render/svg";
 
 /**

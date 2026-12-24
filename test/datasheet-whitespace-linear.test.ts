@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dataToSheet, sheetToData } from "../src/taskpane/datasheet";
+import { dataToSheet, sheetToData } from "../src/taskpane/sheet-model";
 import { sampleConfig } from "../src/core/samples";
 
 /**
@@ -32,7 +32,7 @@ describe("reading a cell is linear in its length", () => {
 
 describe("the paste sniffer is linear too", () => {
   it("a comma number followed by a long run of spaces and a digit", async () => {
-    const { parseClipboardGrid } = await import("../src/taskpane/datasheet");
+    const { parseClipboardGrid } = await import("../src/taskpane/clipboard-grid");
     const line = "3,5" + " ".repeat(80000) + "1";
     const t = performance.now();
     parseClipboardGrid(`${line}\n${line}`);

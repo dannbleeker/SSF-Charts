@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { CHART_KINDS, sampleConfig } from "../src/core/samples";
 import type { ChartConfig } from "../src/core/types";
-import { dataToSheet } from "../src/taskpane/datasheet";
+import { dataToSheet } from "../src/taskpane/sheet-model";
 import { nudgeAxes, shiftIndexFields } from "../src/taskpane/index-shift";
 import { state } from "../src/taskpane/pane-state";
 

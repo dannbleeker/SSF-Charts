@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateFormula } from "../src/taskpane/datasheet";
+import { evaluateFormula } from "../src/taskpane/sheet-formula";
 
 const cells: string[][] = [
   ["", "a"],

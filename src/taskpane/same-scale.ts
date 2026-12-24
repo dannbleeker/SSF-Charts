@@ -472,7 +472,23 @@ async function updateOneByOne(
   return targets as UpdatedTargets;
 }
 
-async function runSameScale(scope: "deck" | "selection") {
+type Rescaled = ReturnType<typeof rescaleCharts>["rescaled"];
+
+/** What the run goes on with once the scan, the read and the rescale have agreed there is something to write. */
+interface RescalePlan {
+  rescaled: Rescaled;
+  /** The charts left out as unbuildable, in words: said on whichever note ends the run. */
+  skipped: string;
+  /** What decided the shared maximum when it was not the data. */
+  held: string;
+  max: number;
+}
+
+/**
+ * Scan, read, refuse and rescale: everything before the first write. `undefined` when the run ends here, and whatever the
+ * person is to be told has already been said.
+ */
+async function prepareSameScale(scope: "deck" | "selection"): Promise<RescalePlan | undefined> {
   // A deck-wide scan that could not see the whole deck cannot be the basis for
   // "the deck now shares one scale" — that sentence is the entire feature, and
   // it was being printed in green over a scan the code already knew was short.
@@ -482,18 +498,35 @@ async function runSameScale(scope: "deck" | "selection") {
   // which does not re-read, would have said 6 of 6.
   const scan = scope === "deck" ? await listChartsInDeck() : null;
   const charts = await chartsToRescale(scan);
-  if (!charts) return;
+  if (!charts) return undefined;
   const read = readChartsToRescale(charts);
-  if (refuseOversizedRun(read)) return;
+  if (refuseOversizedRun(read)) return undefined;
   const built = rescaleCharts(read.parsed, read.undrawable);
   const parsed = built.rescaled;
   const skipped = [read.skipped, built.skipped].filter(Boolean).join(" ");
   if (parsed.length < 2) {
     sayNeedsTwoCharts(scope, skipped);
-    return;
+    return undefined;
   }
   const { max, rescaled } = built;
   const held = heldMaxSentence(max, built.heldMax);
+  return { rescaled, skipped, held, max };
+}
+
+/** What the redraw batch and the sweep after it leave for the notes. */
+interface RedrawOutcome {
+  applied: UpdatedTargets;
+  /** What the sweep below could not clear, in words: said on the note or on the error that ends the run. */
+  debris: string;
+  pictures: Awaited<ReturnType<typeof chartPicture>>[];
+  fails: ReturnType<typeof collectRedrawFailures>;
+}
+
+/**
+ * Rasterise the image-mode charts, redraw every chart one at a time and sweep what a failed redraw left behind. The sweep
+ * is in a `finally`, so it runs when the batch throws too; the throw then goes on to `guard`.
+ */
+async function redrawAndSweep(rescaled: Rescaled): Promise<RedrawOutcome> {
   // Rasterise every image-mode chart before opening the request context — one
   // context for the whole deck is the property doSameScale exists to protect,
   // and awaiting a canvas inside it would be both slower and unsafe.
@@ -502,7 +535,7 @@ async function runSameScale(scope: "deck" | "selection") {
   // deleted is left blank and the user has to be told which. Silence here meant a deck-wide operation could quietly empty charts
   // the user never looked at.
   const fails = collectRedrawFailures();
-  const { stalled, stalledWreck, stoppedWreck, wreckage, destroyed } = fails;
+  const { stalledWreck, stoppedWreck, wreckage, destroyed } = fails;
   let applied: UpdatedTargets;
   /** What the sweep below could not clear, in words: said on the note or on the error that ends the run. */
   let debris: string;
@@ -546,80 +579,57 @@ async function runSameScale(scope: "deck" | "selection") {
     // that delete removed, and a throw skips `followRescale` below.
     for (const t of destroyed) dropTarget(t);
   }
-  // Before any of the early returns below: the pane's chart may have been
-  // redrawn under a new id whichever way this ends.
-  const paneLost = followRescale(rescaled, applied);
-  // What the run left on the slides: the debris of a stalled redraw it could not clear or name, and the
-  // old shapes of a chart it replaced without being able to list them.
-  const leftOver = [debris, shapesLeftIn(applied)].filter(Boolean).join(" ");
-  // Charts the host silently declined to resolve at all.
-  //
-  // `updateChartsInSlides` drops those — its `live`/`alive` filters are early
-  // returns rather than throws, so `onFailed` never fires and `stalled` stays
-  // empty. A stalled chart IS in the returned array (it comes back with its old
-  // target), so these two counts never double-report the same chart. The
-  // success note used to say `parsed.length`, the charts REQUESTED, which is
-  // how a run that rescaled one of six reported six with nothing else said.
-  //
-  // Counted on the list, not on `applied.perItem`, on purpose: the answer's
-  // `null`s are these charts AND the ones a Stop came before and the ones that
-  // stalled before their delete — a Stop is `guard`'s to report and a stall is
-  // already in `stalled` — so counting them all would report one chart twice.
-  // For a run that reaches the success and "reached n of m" notes the two agree.
-  const missed = rescaled.length - applied.length;
-  if (stalled.length) {
-    note(
-      [
-        tn(
-          stalled.length,
-          "Same scale: PowerPoint would not redraw 1 chart — {which}.",
-          "Same scale: PowerPoint would not redraw {n} charts — {which}.",
-          { n: stalled.length, which: stalled.join(", ") },
-        ),
-        ...failedChartsSentences([...stalledWreck, ...stoppedWreck]),
-        ...unchangedSentences(fails),
-        missed > 0 ? t("{missed} more were never reached — the deck is not on one scale.", { missed }) : "",
-        skipped,
-        leftOver,
-      ]
-        .filter(Boolean)
-        .join(" "),
-      "err",
-    );
-    return;
-  }
-  // Stopped part-way: the charts that were rescaled keep their new scale and the
-  // rest keep their old one, so claiming the deck is now on one scale would be
-  // false. `guard()` posts the "Stopped" note; this just declines to overwrite
-  // it with a success message first. A Stop that landed MID-redraw took that
-  // chart with it, which "anything already drawn was kept" does not say, so the
-  // stop itself goes up and `guard` words it from what it carries.
-  if (isStopRequested()) {
-    if (fails.stoppedRedraw) {
-      sayRemains(fails.stoppedRedraw, leftOver);
-      throw fails.stoppedRedraw;
-    }
-    // The old shapes of a chart it replaced are still on the slide whether or not the Stop landed mid-redraw:
-    // say so, and `guard` adds the Stop sentence after it.
-    if (leftOver) note(leftOver, "err");
-    return;
-  }
-  if (missed > 0) {
-    note(
-      [
-        t(
-          "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.",
-          { n: applied.length, total: rescaled.length, missed },
-        ),
-        skipped,
-        leftOver,
-      ]
-        .filter(Boolean)
-        .join(" "),
-      "err",
-    );
-    return;
-  }
+  return { applied, debris, pictures, fails };
+}
+
+/** The note for a run in which PowerPoint would not redraw some charts: which, what they left, and what was never reached. */
+function sayStalled(fails: RedrawOutcome["fails"], missed: number, skipped: string, leftOver: string): void {
+  const { stalled, stalledWreck, stoppedWreck } = fails;
+  note(
+    [
+      tn(
+        stalled.length,
+        "Same scale: PowerPoint would not redraw 1 chart — {which}.",
+        "Same scale: PowerPoint would not redraw {n} charts — {which}.",
+        { n: stalled.length, which: stalled.join(", ") },
+      ),
+      ...failedChartsSentences([...stalledWreck, ...stoppedWreck]),
+      ...unchangedSentences(fails),
+      missed > 0 ? t("{missed} more were never reached — the deck is not on one scale.", { missed }) : "",
+      skipped,
+      leftOver,
+    ]
+      .filter(Boolean)
+      .join(" "),
+    "err",
+  );
+}
+
+/** The note for a run in which the host would not answer for some charts at all. */
+function sayMissed(applied: UpdatedTargets, total: number, missed: number, skipped: string, leftOver: string): void {
+  note(
+    [
+      t(
+        "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.",
+        { n: applied.length, total, missed },
+      ),
+      skipped,
+      leftOver,
+    ]
+      .filter(Boolean)
+      .join(" "),
+    "err",
+  );
+}
+
+/** The success note, composed once: the applied count, then what qualifies it. */
+function saySameScaleApplied(
+  plan: RescalePlan,
+  { applied, pictures }: RedrawOutcome,
+  paneLost: EditTarget["lost"] | undefined,
+  leftOver: string,
+): void {
+  const { held, max, skipped } = plan;
   // `warn` alone is not a failure. `chartPicture` returns a warn WITH a png on
   // its SUCCESS path — the web auto-picture rescue, where a chart too dense for
   // this host was rasterised and inserted as a picture, and the warn is the
@@ -692,6 +702,60 @@ async function runSameScale(scope: "deck" | "selection") {
     unconfirmed: unconfirmedSentence(applied, paneLost === "unknown-shape"),
   });
   note(said.text, said.status);
+}
+
+async function runSameScale(scope: "deck" | "selection") {
+  const plan = await prepareSameScale(scope);
+  if (!plan) return;
+  const { rescaled, skipped } = plan;
+  const outcome = await redrawAndSweep(rescaled);
+  const { applied, debris, fails } = outcome;
+  // Before any of the early returns below: the pane's chart may have been
+  // redrawn under a new id whichever way this ends.
+  const paneLost = followRescale(rescaled, applied);
+  // What the run left on the slides: the debris of a stalled redraw it could not clear or name, and the
+  // old shapes of a chart it replaced without being able to list them.
+  const leftOver = [debris, shapesLeftIn(applied)].filter(Boolean).join(" ");
+  // Charts the host silently declined to resolve at all.
+  //
+  // `updateChartsInSlides` drops those — its `live`/`alive` filters are early
+  // returns rather than throws, so `onFailed` never fires and `stalled` stays
+  // empty. A stalled chart IS in the returned array (it comes back with its old
+  // target), so these two counts never double-report the same chart. The
+  // success note used to say `parsed.length`, the charts REQUESTED, which is
+  // how a run that rescaled one of six reported six with nothing else said.
+  //
+  // Counted on the list, not on `applied.perItem`, on purpose: the answer's
+  // `null`s are these charts AND the ones a Stop came before and the ones that
+  // stalled before their delete — a Stop is `guard`'s to report and a stall is
+  // already in `stalled` — so counting them all would report one chart twice.
+  // For a run that reaches the success and "reached n of m" notes the two agree.
+  const missed = rescaled.length - applied.length;
+  if (fails.stalled.length) {
+    sayStalled(fails, missed, skipped, leftOver);
+    return;
+  }
+  // Stopped part-way: the charts that were rescaled keep their new scale and the
+  // rest keep their old one, so claiming the deck is now on one scale would be
+  // false. `guard()` posts the "Stopped" note; this just declines to overwrite
+  // it with a success message first. A Stop that landed MID-redraw took that
+  // chart with it, which "anything already drawn was kept" does not say, so the
+  // stop itself goes up and `guard` words it from what it carries.
+  if (isStopRequested()) {
+    if (fails.stoppedRedraw) {
+      sayRemains(fails.stoppedRedraw, leftOver);
+      throw fails.stoppedRedraw;
+    }
+    // The old shapes of a chart it replaced are still on the slide whether or not the Stop landed mid-redraw:
+    // say so, and `guard` adds the Stop sentence after it.
+    if (leftOver) note(leftOver, "err");
+    return;
+  }
+  if (missed > 0) {
+    sayMissed(applied, rescaled.length, missed, skipped, leftOver);
+    return;
+  }
+  saySameScaleApplied(plan, outcome, paneLost, leftOver);
 }
 
 /**

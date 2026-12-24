@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseClipboardGrid } from "../src/taskpane/datasheet";
+import { parseClipboardGrid } from "../src/taskpane/clipboard-grid";
 
 // ISO 4217 codes that are also ordinary words are a currency only in capitals: "Top 10,5" is a label and a value.
 describe("a currency code that is also a word needs capitals", () => {

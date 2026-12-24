@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { installHost, makeSlide } from "./helpers/office-host";
 import { MAX_DATA_CELL_CHARS as CORE_CAP } from "../src/core/chart";
 import { MAX_DATA_CELL_CHARS as FROM_EXCEL_READER } from "../src/excel/cell-text";
-import { fromEuropeanNumber, looksEuropean, parseClipboardBlock, sheetToData } from "../src/taskpane/datasheet";
+import { fromEuropeanNumber, looksEuropean } from "../src/taskpane/cell-number";
+import { parseClipboardBlock } from "../src/taskpane/clipboard-grid";
+import { sheetToData } from "../src/taskpane/sheet-model";
 import { bootPane, exportCfg, importConfig, sleep } from "./helpers/pane-boot";
 
 /**

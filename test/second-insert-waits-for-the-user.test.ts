@@ -8,7 +8,7 @@ import { $, bootPane, importConfig, sleep } from "./helpers/pane-boot";
  *
  * The finder saw one sit on "Working…" for 40 seconds against the offline host. Driven
  * through the pane, neither the fake nor the product hangs: a chart's worth of shapes on
- * the slide makes the pane stop at `offerOwnSlide` (`app.ts`, `worthOwnSlide`), which
+ * the slide makes the pane stop at `offerOwnSlide` (`insert-new-chart.ts`, `worthOwnSlide`), which
  * awaits a click on one of its buttons for as long as it takes — by design, a native
  * `confirm()` would freeze PowerPoint. The promise that never resolves is that one, and
  * what resolves it is a click on `#slow-offer-here`, `-own` or `-picture`.

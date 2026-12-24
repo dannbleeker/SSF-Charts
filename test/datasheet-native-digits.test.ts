@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatNumber } from "../src/core/format";
-import { DECIMAL_DIGIT_ZEROS, latinNumerals, typedNumber } from "../src/taskpane/datasheet";
+import { DECIMAL_DIGIT_ZEROS, latinNumerals, typedNumber } from "../src/taskpane/cell-number";
 
 /**
  * formatNumber prints native digits in several locales (bn-BD, mr-IN, ne-NP, my-MM, ...),

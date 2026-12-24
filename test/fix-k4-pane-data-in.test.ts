@@ -7,16 +7,10 @@ import type { SceneNode, TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 import { cellText, trimBlankEdges } from "../src/excel/cell-text";
 import { excelSerialToISO } from "../src/excel/serial-dates";
-import {
-  dataToSheet,
-  evaluateFormula,
-  fromEuropeanNumber,
-  looksEuropean,
-  parseClipboardGrid,
-  sheetToData,
-  splitValueList,
-  typedNumber,
-} from "../src/taskpane/datasheet";
+import { dataToSheet, sheetToData } from "../src/taskpane/sheet-model";
+import { evaluateFormula } from "../src/taskpane/sheet-formula";
+import { fromEuropeanNumber, looksEuropean, splitValueList, typedNumber } from "../src/taskpane/cell-number";
+import { parseClipboardGrid } from "../src/taskpane/clipboard-grid";
 
 /**
  * THE THIRD BUG HUNT, STREAM k4: what the datasheet, the Excel bridge and the

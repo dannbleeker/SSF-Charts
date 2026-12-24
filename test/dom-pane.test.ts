@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
-import { mountDatasheet, sheetToData, type SheetModel } from "../src/taskpane/datasheet";
+import { mountDatasheet } from "../src/taskpane/datasheet";
+import { sheetToData, type SheetModel } from "../src/taskpane/sheet-model";
 import { EN, localizePane, localizeTree, registerLanguage, t, type StringKey } from "../src/taskpane/i18n";
 
 // A synthetic, fully-populated language: every catalogue key mapped to a marker.

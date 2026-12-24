@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { sheetToData } from "../src/taskpane/datasheet";
+import { sheetToData } from "../src/taskpane/sheet-model";
 import { dataShape } from "../src/taskpane/sheet-history";
 
 /**

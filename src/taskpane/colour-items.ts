@@ -1,4 +1,4 @@
-import { categoriesOf, seriesNamesOf } from "./datasheet";
+import { categoriesOf, seriesNamesOf } from "./sheet-model";
 import { state } from "./pane-state";
 
 /**

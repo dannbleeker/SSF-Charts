@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fromEuropeanNumber, looksEuropean } from "../src/taskpane/datasheet";
+import { fromEuropeanNumber, looksEuropean } from "../src/taskpane/cell-number";
 
 /**
  * A EUROPEAN SHARE TABLE IS STILL EUROPEAN.

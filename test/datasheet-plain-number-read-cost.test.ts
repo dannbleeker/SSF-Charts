@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sheetToData } from "../src/taskpane/datasheet";
+import { sheetToData } from "../src/taskpane/sheet-model";
 
 /**
  * Every cell went through the whole number reader: Unicode digit folding, the dressing pattern, six

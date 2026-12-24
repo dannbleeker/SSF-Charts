@@ -5,7 +5,8 @@ import type { SceneNode, TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 import { cellText, isPercentFormat, keepVisible, trimBlankEdges } from "../src/excel/cell-text";
 import { excelSerialToISO, isDate1904, isDateFormat } from "../src/excel/serial-dates";
-import { parseClipboardGrid, sheetToData } from "../src/taskpane/datasheet";
+import { parseClipboardGrid } from "../src/taskpane/clipboard-grid";
+import { sheetToData } from "../src/taskpane/sheet-model";
 
 /**
  * THE EXCEL BRIDGE READ A RANGE AS IF EVERY CELL WERE ITS STORED NUMBER.

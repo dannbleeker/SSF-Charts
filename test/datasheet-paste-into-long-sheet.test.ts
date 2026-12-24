@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { mountDatasheet, transposeSheet, MAX_SHEET_ROWS, type SheetModel } from "../src/taskpane/datasheet";
+import { mountDatasheet } from "../src/taskpane/datasheet";
+import { transposeSheet, type SheetModel } from "../src/taskpane/sheet-model";
+import { MAX_SHEET_ROWS } from "../src/taskpane/clipboard-grid";
 
 function paste(el: HTMLInputElement, text: string) {
   const ev = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { evaluateFormula, formulaReader, sheetToData } from "../src/taskpane/datasheet";
+import { evaluateFormula, formulaReader } from "../src/taskpane/sheet-formula";
+import { sheetToData } from "../src/taskpane/sheet-model";
 
 /** A sheet of `rows` x `cols` cells, each the same formula text. */
 function uniform(rows: number, cols: number, cell: string) {

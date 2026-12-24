@@ -10,7 +10,7 @@ import {
   undoStep,
 } from "../src/taskpane/history";
 import { state } from "../src/taskpane/pane-state";
-import { dataToSheet } from "../src/taskpane/datasheet";
+import { dataToSheet } from "../src/taskpane/sheet-model";
 import { sampleConfig } from "../src/core/samples";
 
 /**

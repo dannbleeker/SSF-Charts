@@ -4,7 +4,7 @@
  * A Danish ERP export prints the code and not a sign, and a cell that read as a gap beside "kr. 1.234" and "€ 1.234,50" was a
  * silent hole in the chart. The list is CLOSED and the code must be in CAPITALS: "abc 5" and "Total 5" are still words, and a
  * rule that read any three letters as a currency would read text as data. The codes that are also English words ("TOP", "ALL",
- * "TRY") are in the list, in capitals only, as they are in the clipboard splitter (`WORDLIKE_CODES` in datasheet.ts), so a
+ * "TRY") are in the list, in capitals only, as they are in the clipboard splitter (`WORDLIKE_CODES` in clipboard-grid.ts), so a
  * pasted "TRY 12,50" is one value there and a number here.
  * `test/datasheet-currency-codes.test.ts` compares the list with the runtime's own, so a code a newer runtime adds is a red
  * test and not a gap.
@@ -174,5 +174,5 @@ export const ISO_CURRENCY_CODES: readonly string[] = [
   "ZWL",
 ];
 
-/** The codes as one regex alternative, for the currency pattern in `datasheet.ts`. */
+/** The codes as one regex alternative, for the currency pattern in `cell-number.ts`. */
 export const ISO_CURRENCY_PATTERN = `(?:${ISO_CURRENCY_CODES.join("|")})`;

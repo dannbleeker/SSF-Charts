@@ -35,7 +35,7 @@ const text = (name: string) => readFileSync(resolve(ROOT, name), "utf8");
 const NOTES = text("docs/STORE-LISTING.md");
 const MANIFEST = text("manifest.xml");
 const PANE = text("src/taskpane/taskpane.html");
-const APP = text("src/taskpane/app.ts");
+const APP = text("src/taskpane/app.ts") + text("src/taskpane/insert-new-chart.ts");
 
 /**
  * The draft lives inside a blockquote in the checklist. Pulling it out means

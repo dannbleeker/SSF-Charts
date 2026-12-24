@@ -30,7 +30,8 @@ import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
 import { listUntilHeld, noteChartWentToTheSelectedSlide } from "./own-slide";
 import { unwinding } from "./view-settle";
-import { afterSettle, deleteShapesById } from "./update-chart";
+import { afterSettle } from "./update-answer";
+import { deleteShapesById } from "./shape-sweep";
 import { assertDrawable } from "./scene-limit";
 import { identifyDrawDebris, pictureLeftover, slideShapeIds } from "./draw-debris";
 import { HOST_STALLED_HELP, isTimeout, joinSentences } from "./host-deadline";
@@ -522,7 +523,7 @@ export async function addSlideForChart(): Promise<string | null> {
      * stop involved — failed the same way on its first run.
      *
      * AND IT IS NOT ONLY THE HARNESS. `offerOwnSlide` ships: when a user accepts
-     * "put it on a slide of its own", `app.ts` passes this id straight into the
+     * "put it on a slide of its own", `insert-new-chart.ts` passes this id straight into the
      * same call. They get an error and an empty slide.
      *
      * DIFFED RATHER THAN RE-READ POSITIONALLY, because the position is not
@@ -536,7 +537,7 @@ export async function addSlideForChart(): Promise<string | null> {
      * REFUSES RATHER THAN GUESSES when it has to: a deck that will not list
      * before the add (nothing is added at all, so no orphan is left), one that
      * will not list after even on a second ask, and a diff whose newest slides
-     * cannot be proved new. Null is what the caller already handles — `app.ts`
+     * cannot be proved new. Null is what the caller already handles — `insert-new-chart.ts`
      * says "Could not add a slide — inserting here instead."
      *
      * A DIFF THAT IS NOT EXACTLY ONE SLIDE USED TO BE A REFUSAL, FULL STOP, and
@@ -613,7 +614,7 @@ export async function addSlideForChart(): Promise<string | null> {
      * `docs/BACKLOG.md`, "The by-index fix works at 16:9 and cannot work at
      * 4:3", for the one measurement that would.
      *
-     * A null here is handled: `app.ts` falls back to the slide the user was on.
+     * A null here is handled: `insert-new-chart.ts` falls back to the slide the user was on.
      */
     // ASKED TWICE, like the listing before the add and for the same reason: a
     // single failed sync here is a bad moment, and the cost of treating it as a

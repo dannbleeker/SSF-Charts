@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { parseClipboardGrid } from "../src/taskpane/datasheet";
+import { parseClipboardGrid } from "../src/taskpane/clipboard-grid";
 
 // A UTF-8 file copied from a text editor, or Excel's "Unicode Text" copy, starts with U+FEFF. It is not part of
 // the first cell: it used to stay in it ("\uFEFFRegion") and stop a quoted first cell from opening its quote.

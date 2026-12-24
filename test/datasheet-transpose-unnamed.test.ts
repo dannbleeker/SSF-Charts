@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dataToSheet, sheetToData, transposeSheet } from "../src/taskpane/datasheet";
+import { dataToSheet, sheetToData, transposeSheet } from "../src/taskpane/sheet-model";
 import type { ChartData } from "../src/core/types";
 
 describe("transposing an unnamed, valueless series", () => {

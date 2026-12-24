@@ -8,7 +8,7 @@ import type { ChartConfig } from "../src/core/types";
  * `replanIfMoved` answers "is the user somewhere else now?" and makes the plan again only if so; `planOnOwnSlide` plans for a
  * blank slide and makes the picture again only when that slide's size is not the one the first picture was made at. A mutation
  * run left four lines of them alive: the `#suffix` split in `sameSlide`, the `now === null` path, the remade picture, and
- * (in app.ts) the use of it, which the pane tests below this file cover.
+ * (in insert-new-chart.ts) the use of it, which the pane tests below this file cover.
  */
 
 const seen = vi.hoisted(() => ({

@@ -1,7 +1,7 @@
 /**
  * Which of an update's listed parts are the updated chart's to rewrite or delete.
  *
- * Split out of `update-chart.ts`; the index and the evidence it reads are pure
+ * Split out of `update-chart.ts` (now `update-resolve.ts`); the index and the evidence it reads are pure
  * and live in `parts-claims.ts`.
  *
  * An ungrouped chart's identity is its parts tag: the anchor carries the ids of

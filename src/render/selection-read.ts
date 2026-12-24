@@ -12,6 +12,7 @@ import { boundedRun } from "./host-deadline";
 import { emptyBodyPlaceholders } from "./free-placeholders";
 import {
   CHART_TAG,
+  type ChartTags,
   configKeyOf,
   configPresent,
   configTagValue,
@@ -103,6 +104,118 @@ export function deckIdForSelectedSlide(rangeId: string | undefined, deckIds: str
   return withSuffix.length === 1 ? withSuffix[0] : undefined;
 }
 
+/** What a selection read hands on: see `readSelectedCarriers`. */
+interface SelectedCarriers {
+  /** The deck's id for the selected slide, or undefined when the host would not name one. */
+  slideId: string | undefined;
+  /** The selected shapes that carry a config tag, in selection order. */
+  carriers: PowerPoint.Shape[];
+  /** How many selected shapes the host would not say whether they carry one for (`unansweredKeys`). */
+  unanswered: number;
+  /** The selected shapes, past the placeholders (the caller may `untrack` them when it is done). */
+  selected: PowerPoint.Shape[];
+}
+
+/**
+ * The first two syncs of both selection reads: the selected slide's id, the deck's ids and the selected shapes, then
+ * the config tag's KEY of every selected shape. Answers the slide's id, the shapes that carry a config, and how many
+ * shapes the host would not answer for; the refusals that follow differ per caller and stay with it.
+ */
+async function readSelectedCarriers(context: PowerPoint.RequestContext): Promise<SelectedCarriers> {
+  const slides = context.presentation.getSelectedSlides();
+  const slide = slides.getItemAt(0);
+  slide.load("id");
+  /**
+   * THE DECK'S IDS TOO, in the sync this read already costs. Both selection reads carry them (`listChartsInSelection`
+   * was the call site that once never got them).
+   *
+   * A SlideRange's id is not roundtrippable (office-js#2474): the deck's id
+   * is the range's id plus a `#suffix`, and `slides.getItem(rangeId)` answers
+   * InvalidArgument where `getItemAt(index)` works. Every target built from this read
+   * is resolved BY ID on a later edit, so an un-normalised id produces the
+   * silent failure `deckIdForSelectedSlide` documents — the update resolves
+   * it with `getItemOrNullObject`, gets a null object, and the chart is
+   * filtered out as "the slide is gone, nothing to do". The user clicks their
+   * chart, edits it, and nothing happens, with no error anywhere.
+   *
+   * The ids happen to round-trip on this web host today, which is precisely
+   * why it must not be left to luck on a host nobody here has run.
+   */
+  const deck = context.presentation.slides;
+  deck.load("items/id");
+  const shapes = context.presentation.getSelectedShapes();
+  shapes.load("items/id,items/left,items/top,items/type");
+  await context.sync();
+
+  // The host may answer a shape-collection read with nothing at all; then
+  // there is no selection to speak of, which is the same answer as "the
+  // selection is not an SSF chart". See `loadedItems`.
+  //
+  // Past the placeholders, as every tag sweep is (`isPlaceholderShape`): a
+  // date placeholder rejects the whole sync of a tag read addressed to it,
+  // and Ctrl+A selects it with everything else.
+  const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
+  // KEY FIRST, FOR EVERY SELECTED SHAPE, THEN THE TEXT OF THE ONE CHART. A tag value is transferred for the only
+  // shape that carries a config, and for none when there are several (refused by the caller) or none at all: Ctrl+A on a
+  // slide of hundreds of shapes with 31 MiB configs transfers keys, and the chart is found wherever it sits in the
+  // order. It used to ask the first 8 shapes only, and a chart past them was not found: Edit, Explode and the
+  // banner did nothing after Ctrl+A. The text of a config is transferred for the shapes that carry one, a batch at a
+  // time and in order, and no more once the budget closes: the charge used to come AFTER every shape's config, parts
+  // and origin had been transferred, so a selection of 32 MiB tags moved all of them to refuse at the second.
+  const keys = selectedKeys(selected);
+  await context.sync();
+  const carriers = selected.filter((_, i) => configPresent(keys[i]) === true);
+  const unanswered = unansweredKeys(keys);
+  for (const k of keys) untrack(k);
+
+  // The selected slide's id, once, matched against the deck's own list rather than trusted: a host that
+  // will not name the slide leaves no target to hand back (the pane's "not an SSF chart" answer, survivable,
+  // rather than a throw out of its most-used read), and one that will not answer for the deck leaves the
+  // range's id as the only thing there is.
+  const rangeId = loadedValue(() => slide.id);
+  const deckIds = (loadedItems(deck) ?? []).map((sl) => loadedValue(() => sl.id)).filter((id): id is string => !!id);
+  const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
+  if (rangeId && slideId !== rangeId)
+    trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
+  return { slideId, carriers, unanswered, selected };
+}
+
+/** A chart read back from a shape's tags: its config text and the edit target that addresses it. */
+type ChartRead = { configJson: string; target: EditTarget };
+
+/**
+ * The chart one shape's tags describe, or null when they do not describe one the pane can edit (no usable config, or a
+ * position the host would not answer for). `accepts` may refuse it after those two, by the shape's draw tag.
+ *
+ * A shape whose position the host would not answer for cannot become an edit target: every later update
+ * resolves it by id and re-renders at that corner. Dropping it reports one chart fewer; keeping it would
+ * report a chart that cannot be edited.
+ */
+function chartFromTags(
+  slideId: string,
+  shape: PowerPoint.Shape,
+  { config, parts, origin, draw }: ChartTags,
+  accepts?: (draw: PowerPoint.Tag) => boolean,
+): ChartRead | null {
+  const configJson = configTagValue(config);
+  const at = targetRef(shape);
+  if (!configJson || !at) return null;
+  if (accepts && !accepts(draw)) return null;
+  rememberConfig(slideId, at.id, configJson);
+  return {
+    configJson,
+    target: {
+      slideId,
+      shapeId: at.id,
+      left: at.left,
+      top: at.top,
+      partIds: partIdsOf(parts, at.id),
+      origin: originOf(origin),
+      ...nonceField(draw),
+    },
+  };
+}
+
 /**
  * Read the SSF Charts config back from the current selection (the tag written
  * at insert time). Returns null when the selection is not an SSF chart, and throws
@@ -118,80 +231,26 @@ export async function loadChartFromSelection(
   // already makes this same read on four seconds, and the archive's 57
   // answered "reading the selected chart" calls took at most 2,323ms.
   budgetMs: number = SELECTION_TIMEOUT_MS,
-): Promise<{ configJson: string; target: EditTarget } | null> {
+): Promise<ChartRead | null> {
   return boundedRun(
     "reading the selected chart",
     async (context) => {
-      const slides = context.presentation.getSelectedSlides();
-      const slide = slides.getItemAt(0);
-      slide.load("id");
-      // The DECK's ids too, in the sync this read already costs. A SlideRange's
-      // id is not roundtrippable (office-js#2474) and the target built below is
-      // resolved by id on every later edit — see `deckIdForSelectedSlide`.
-      const deck = context.presentation.slides;
-      deck.load("items/id");
-      const shapes = context.presentation.getSelectedShapes();
-      shapes.load("items/id,items/left,items/top,items/type");
-      await context.sync();
-
-      // The host may answer a shape-collection read with nothing at all; then
-      // there is no selection to speak of, which is the same answer as "the
-      // selection is not an SSF chart". See `loadedItems`.
-      //
-      // Past the placeholders, as every tag sweep is (`isPlaceholderShape`): a
-      // date placeholder rejects the whole sync of a tag read addressed to it,
-      // and Ctrl+A selects it with everything else.
-      const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
-      // KEY FIRST, FOR EVERY SELECTED SHAPE, THEN THE TEXT OF THE ONE CHART. A tag value is transferred for the only
-      // shape that carries a config, and for none when there are several (refused below) or none at all: Ctrl+A on a
-      // slide of hundreds of shapes with 31 MiB configs transfers keys, and the chart is found wherever it sits in the
-      // order. It used to ask the first 8 shapes only, and a chart past them was not found: Edit, Explode and the
-      // banner did nothing after Ctrl+A.
-      const keys = selectedKeys(selected);
-      await context.sync();
-      const carriers = selected.filter((_, i) => configPresent(keys[i]) === true);
-      const unanswered = unansweredKeys(keys);
-      for (const k of keys) untrack(k);
-
-      // The selected slide's id, once, matched against the deck's own list rather than trusted: a host that
-      // will not name the slide leaves no target to hand back (the pane's "not an SSF chart" answer, survivable,
-      // rather than a throw out of its most-used read), and one that will not answer for the deck leaves the
-      // range's id as the only thing there is.
-      const rangeId = loadedValue(() => slide.id);
-      const deckIds = (loadedItems(deck) ?? [])
-        .map((sl) => loadedValue(() => sl.id))
-        .filter((id): id is string => !!id);
-      const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
-      if (rangeId && slideId !== rangeId)
-        trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
+      const { slideId, carriers, unanswered } = await readSelectedCarriers(context);
       // No slide id, no target: nothing a value read could hand on, so none is asked (30 charts were 30 syncs).
       if (typeof slideId !== "string") return null;
       if (carriers.length > 1) throw new SeveralChartsSelected(carriers.length);
       // A shape the host would not answer for may be the chart, or a second one beside the chart that did answer:
       // either way this did not hear what is selected, and says so rather than guess.
       if (unanswered > 0) throw new Error(didNotAnswer(unanswered));
-      let found = null as { configJson: string; target: EditTarget } | null;
+      let found = null as ChartRead | null;
       const budget = { left: DECK_SCAN_CONFIG_BUDGET };
       const notRead = await readChartTagValues(
         carriers,
         () => context.sync(),
-        (i, { config, parts, origin, draw }) => {
-          const configJson = configTagValue(config);
-          const at = targetRef(carriers[i]);
-          if (!configJson || !at) return true;
-          rememberConfig(slideId, at.id, configJson);
-          found = {
-            configJson,
-            target: {
-              slideId,
-              shapeId: at.id,
-              left: at.left,
-              top: at.top,
-              partIds: partIdsOf(parts, at.id),
-              origin: originOf(origin),
-              ...nonceField(draw),
-            },
-          };
+        (i, tags) => {
+          const read = chartFromTags(slideId, carriers[i], tags);
+          if (!read) return true;
+          found = read;
           return false;
         },
         1,
@@ -218,7 +277,7 @@ export async function loadChartFromSelection(
 export async function loadChartFromTarget(
   target: EditTarget,
   budgetMs: number = SELECTION_TIMEOUT_MS,
-): Promise<{ configJson: string; target: EditTarget } | null> {
+): Promise<ChartRead | null> {
   return boundedRun(
     "reading the pane's chart by its id",
     async (context) => {
@@ -228,29 +287,17 @@ export async function loadChartFromTarget(
       shape.load("id,left,top,type");
       await context.sync();
       if (!isLive(shape)) return null;
-      let found = null as { configJson: string; target: EditTarget } | null;
+      let found = null as ChartRead | null;
       await readChartTagValues(
         [shape],
         () => context.sync(),
-        (_i, { config, parts, origin, draw }) => {
-          const configJson = configTagValue(config);
-          const at = targetRef(shape);
-          if (!configJson || !at) return true;
-          const held = drawNonceOf(draw);
-          if (target.nonce === undefined ? held !== null : held !== target.nonce) return true;
-          rememberConfig(target.slideId, at.id, configJson);
-          found = {
-            configJson,
-            target: {
-              slideId: target.slideId,
-              shapeId: at.id,
-              left: at.left,
-              top: at.top,
-              partIds: partIdsOf(parts, at.id),
-              origin: originOf(origin),
-              ...nonceField(draw),
-            },
-          };
+        (_i, tags) => {
+          const read = chartFromTags(target.slideId, shape, tags, (draw) => {
+            const held = drawNonceOf(draw);
+            return !(target.nonce === undefined ? held !== null : held !== target.nonce);
+          });
+          if (!read) return true;
+          found = read;
           return false;
         },
         1,
@@ -371,7 +418,7 @@ export async function getSelectionBounds(): Promise<InsertSelection["bounds"]> {
  * subset that fit, as `scanIsComplete` makes the deck scan's callers do.
  */
 export async function listChartsInSelection(): Promise<{
-  charts: { configJson: string; target: EditTarget }[];
+  charts: ChartRead[];
   overBudget: number;
 }> {
   // On the selection budget, not the 90s readback default it had: Same Scale
@@ -380,52 +427,7 @@ export async function listChartsInSelection(): Promise<{
   return boundedRun(
     "reading the charts in the selection",
     async (context) => {
-      const slide = context.presentation.getSelectedSlides().getItemAt(0);
-      slide.load("id");
-      /**
-       * THE DECK'S IDS TOO — the same three lines `loadChartFromSelection`
-       * carries, and this was the call site that never got them.
-       *
-       * A SlideRange's id is not roundtrippable (office-js#2474): the deck's id
-       * is the range's id plus a `#suffix`, and `slides.getItem(rangeId)` answers
-       * InvalidArgument where `getItemAt(index)` works. Every target built below
-       * is resolved BY ID on a later edit, so an un-normalised id produces the
-       * silent failure `deckIdForSelectedSlide` documents — the update resolves
-       * it with `getItemOrNullObject`, gets a null object, and the chart is
-       * filtered out as "the slide is gone, nothing to do". The user clicks their
-       * chart, edits it, and nothing happens, with no error anywhere.
-       *
-       * The ids happen to round-trip on this web host today, which is precisely
-       * why it must not be left to luck on a host nobody here has run. Rides the
-       * sync this read already costs.
-       */
-      const deck = context.presentation.slides;
-      deck.load("items/id");
-      const shapes = context.presentation.getSelectedShapes();
-      shapes.load("items/id,items/left,items/top,items/type");
-      await context.sync();
-      // Past the placeholders, as `loadChartFromSelection` reads them.
-      const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
-      // KEY FIRST, as `loadChartFromSelection` reads it: the text of a config is transferred for the shapes that
-      // carry one, a batch at a time and in order, and no more once the budget closes. The charge used to come
-      // AFTER every shape's config, parts and origin had been transferred, so a selection of 32 MiB tags moved
-      // all of them to refuse at the second.
-      const keys = selectedKeys(selected);
-      await context.sync();
-      const carriers = selected.filter((_, i) => configPresent(keys[i]) === true);
-      const unanswered = unansweredKeys(keys);
-      for (const k of keys) untrack(k);
-      // The selected slide's id, once, matched against the deck's own list rather than trusted: a host that
-      // will not name the slide leaves no target to hand back (the pane's "not an SSF chart" answer, survivable,
-      // rather than a throw out of its most-used read), and one that will not answer for the deck leaves the
-      // range's id as the only thing there is.
-      const rangeId = loadedValue(() => slide.id);
-      const deckIds = (loadedItems(deck) ?? [])
-        .map((sl) => loadedValue(() => sl.id))
-        .filter((id): id is string => !!id);
-      const slideId = deckIds.length ? deckIdForSelectedSlide(rangeId, deckIds) : rangeId;
-      if (rangeId && slideId !== rangeId)
-        trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
+      const { slideId, carriers, unanswered, selected } = await readSelectedCarriers(context);
       // No slide id, no target: no value is asked for a chart that could never be handed on.
       if (typeof slideId !== "string") return { charts: [], overBudget: 0 };
       // A selection that holds a shape the host would not answer for is not read as the charts that did answer: the
@@ -433,32 +435,15 @@ export async function listChartsInSelection(): Promise<{
       // from may be a chart. Refused whole, as a selection past the budget is.
       if (unanswered > 0) throw new Error(didNotAnswer(unanswered));
       const budget = { left: DECK_SCAN_CONFIG_BUDGET };
-      const charts: { configJson: string; target: EditTarget }[] = [];
+      const charts: ChartRead[] = [];
       // THE SAME RUNNING BUDGET AS THE DECK SCAN's, in the same order: a chart that does not fit closes it, and
       // it and every one after it is counted, not asked for, not parsed (`partIdsOf`) and not handed on.
       const notAsked = await readChartTagValues(
         carriers,
         () => context.sync(),
-        (i, { config, parts, origin, draw }) => {
-          const configJson = configTagValue(config);
-          const at = targetRef(carriers[i]);
-          // A shape whose position the host would not answer for cannot become an edit target: every later update
-          // resolves it by id and re-renders at that corner. Dropping it reports one chart fewer; keeping it would
-          // report a chart that cannot be edited.
-          if (!configJson || !at) return true;
-          rememberConfig(slideId, at.id, configJson);
-          charts.push({
-            configJson,
-            target: {
-              slideId,
-              shapeId: at.id,
-              left: at.left,
-              top: at.top,
-              partIds: partIdsOf(parts, at.id),
-              origin: originOf(origin),
-              ...nonceField(draw),
-            },
-          });
+        (i, tags) => {
+          const read = chartFromTags(slideId, carriers[i], tags);
+          if (read) charts.push(read);
           return true;
         },
         undefined,

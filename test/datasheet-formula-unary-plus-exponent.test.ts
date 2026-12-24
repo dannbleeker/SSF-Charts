@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { evaluateFormula, transposeSheet } from "../src/taskpane/datasheet";
+import { evaluateFormula } from "../src/taskpane/sheet-formula";
+import { transposeSheet } from "../src/taskpane/sheet-model";
 
 // Excel accepts a unary plus and an exponent literal; both used to read as a blank cell.
 describe("formulas Excel accepts", () => {

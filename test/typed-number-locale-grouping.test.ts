@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { typedNumber } from "../src/taskpane/datasheet";
+import { typedNumber } from "../src/taskpane/cell-number";
 
 /**
  * A box that takes a number reads it in the chart's locale, and a locale's own grouping is part of that:

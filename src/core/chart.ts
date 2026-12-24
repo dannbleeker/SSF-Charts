@@ -101,7 +101,7 @@ const MAX_DIM = 7199;
  * A chart dimension the rest of the engine can rely on.
  *
  * Exported because the PANE needs the same rule before `buildChart` ever sees
- * the config. `app.ts` builds a size for `placeChart` as
+ * the config. `insert-plan.ts` builds a size for `placeChart` as
  * `cfg.width ?? DEFAULT_SIZE.width`, and `??` catches only null and undefined —
  * so `width: NaN` from a pasted config, a saved template or a shape tag written
  * in another deck went straight to the placer, which shrank it to fit and
@@ -229,7 +229,7 @@ const isPlainNumber = (t: string) => t.length <= MAX_NUMBER_CHARS && PLAIN_NUMBE
 /**
  * The most characters a DATA cell's text may have and still be read. A data cell is a number, a date, a percent or a
  * formula the datasheet evaluates, and none of those is a kilobyte long: the longest legal text of a number is
- * under 400 characters, and a formula is read to 1,000 (`MAX_FORMULA_LENGTH`, datasheet.ts). A cell may hold 32,767
+ * under 400 characters, and a formula is read to 1,000 (`MAX_FORMULA_LENGTH`, sheet-formula.ts). A cell may hold 32,767
  * characters of text, and every one of them walks through the European vote and the datasheet reader (about 0.27
  * microseconds a character: a thousand such cells, 6.6 to 14 seconds, in a window that allows 257 x 4,097 cells), so a
  * longer one is a gap, as any other text that is no number is. The Excel companion (`cellText`) and the pane's own
@@ -288,7 +288,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
    * format, the today marker — so without this the axis of a date Gantt was
    * drawn by `niceTicks` and labelled in raw epoch days: "20458", "20486".
    *
-   * Only `datasheet.ts` set the flag, so only a PASTE produced a calendar. The
+   * Only the datasheet (`sheetToData`, now in `sheet-model.ts`) set the flag, so only a PASTE produced a calendar. The
    * skill's own documented config — ISO strings in Start/End rows, which
    * SKILL.md states as a hard rule — came through here, had its dates parsed
    * correctly, and then rendered as a numeric axis. Bars land in the right

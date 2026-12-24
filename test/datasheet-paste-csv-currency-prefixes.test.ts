@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseClipboardGrid } from "../src/taskpane/datasheet";
+import { parseClipboardGrid } from "../src/taskpane/clipboard-grid";
 
 // A column of "<currency> <number with a comma>" is one value per line, whatever the case of the currency
 // and wherever in the world it is written. Each of these split into two columns.

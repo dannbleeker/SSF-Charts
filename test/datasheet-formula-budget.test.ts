@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateFormula, formulaReader } from "../src/taskpane/datasheet";
+import { evaluateFormula, formulaReader } from "../src/taskpane/sheet-formula";
 
 /** A 401-row x 41-column sheet of numbers (a header row and column, then 400 x 40 values): B2:AO401 is the whole of it. */
 function bigSheet(): string[][] {

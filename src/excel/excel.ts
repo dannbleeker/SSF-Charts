@@ -5,7 +5,7 @@
  * whenever the data changes — the feasible substitute for live data links.
  */
 import type { ChartConfig, ChartKind } from "../core/types";
-import { sheetToData, transposeSheet, type SheetReadReport } from "../taskpane/datasheet";
+import { sheetToData, transposeSheet, type SheetReadReport } from "../taskpane/sheet-model";
 import { guardHeldKeys } from "../taskpane/held-key";
 import { CHART_KINDS } from "../core/samples";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";

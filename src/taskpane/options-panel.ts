@@ -5,7 +5,7 @@ import { localeTag } from "../core/format";
 import { CHART_KINDS } from "../core/samples";
 import { optionsHost } from "./dom";
 import { localizeTree, t } from "./i18n";
-import { spellNumber } from "./datasheet";
+import { spellNumber } from "./cell-number";
 import { numberPair, respellNumberBoxes } from "./number-boxes";
 import { readBreaks, showBreaks, wireBreakBox } from "./line-breaks";
 import { sheetData } from "./sheet-data-memo";
