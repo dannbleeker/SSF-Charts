@@ -42,10 +42,10 @@ export interface RedrawFailures {
   onFailed: (item: { scene: { title?: string }; target: EditTarget }, err: unknown) => void;
 }
 
-/** Chart names for a note: the first five, then how many more there are. */
-export function namesList(names: string[]): string {
-  const more = names.length - 5;
-  return names.slice(0, 5).join(", ") + (more > 0 ? t(", and {more} more", { more }) : "");
+/** Chart names for a note: the first `shown` (five), then how many more there are. */
+export function namesList(names: string[], shown = 5): string {
+  const more = names.length - shown;
+  return names.slice(0, shown).join(", ") + (more > 0 ? t(", and {more} more", { more }) : "");
 }
 
 export function collectRedrawFailures(): RedrawFailures {
