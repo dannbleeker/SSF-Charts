@@ -61,13 +61,18 @@ describe("the tag budget charges every tag a read transfers", () => {
     expect(r.overBudget).toBeGreaterThan(0);
   }, 120000);
 
-  it("Ctrl+A over shapes with an empty config and 32 MiB parts and origin tags reads at most one shape past the budget, then says so", async () => {
+  it("Ctrl+A over 40 shapes with 32 MiB parts and origin tags is refused on their keys, and moves no tag value", async () => {
+    // It read at most one shape past the budget until 2026-12-24; several charts selected are now refused before any value is asked.
     const seen = new Map<string, number>();
-    const bytes = () => [...seen.values()].reduce((a, b) => a + b, 0);
-    const slide = makeSlide("s1");
-    installHost([slide], hostile(40, "", seen));
+    installHost([makeSlide("s1")], hostile(40, "", seen));
+    await expect(loadChartFromSelection()).rejects.toThrow(/40 charts are selected/);
+    expect(seen.size).toBe(0);
+  }, 120000);
+
+  it("one selected shape whose tags pass the budget says it is too large to read", async () => {
+    const shapes = hostile(1, BIG, new Map());
+    installHost([makeSlide("s1")], shapes);
     await expect(loadChartFromSelection()).rejects.toThrow(/too large to read/);
-    expect(bytes()).toBeLessThanOrEqual(DECK_SCAN_CONFIG_BUDGET + 3 * 32 * MIB);
   }, 120000);
 
   it("a selection whose slide id cannot be resolved asks for no tag value at all", async () => {
