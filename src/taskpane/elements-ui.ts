@@ -3,8 +3,8 @@
  * A self-contained widget group — it reads its own controls and paints its own
  * SVG previews, with no tie to the chart-editing state (`state`, the datasheet,
  * insert bookkeeping). Split out of app.ts so the pane controller shrinks and
- * this corner is unit-testable on its own. The table element stays in app.ts:
- * it builds from the shared datasheet, unlike these four.
+ * this corner is unit-testable on its own. The inserts, the table's too, are in
+ * `element-inserts.ts`; the table is not here because it builds from the shared datasheet, unlike these four.
  */
 import { buildHarveyBall, buildCheckbox, buildProcessFlow, buildKpiTile, type CheckState } from "../core/elements";
 import { sceneToSvg } from "../render/svg";

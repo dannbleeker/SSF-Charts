@@ -6,9 +6,9 @@
  * charts stay fully editable in PowerPoint (every bar and label is a shape),
  * rather than being pasted as pictures or opaque OLE charts.
  *
- * Requires PowerPointApi 1.4+ (ShapeCollection.addGeometricShape / addLine /
- * addTextBox) — marker symbols are preset geometry, so they need only 1.4 too.
- * Grouping (1.8+) and shape rotation (1.10+) degrade gracefully on older hosts.
+ * Requires PowerPointApi 1.10, the manifest floor: a host below it cannot install the
+ * add-in, so grouping (1.8) and shape rotation (1.10) are there on every host that runs
+ * this. The per-version gates in `host-support` stay as a guard, not as a fallback path.
  *
  * THIS FILE IS THE PUBLIC FAÇADE. The renderer was one 15,700-line file; it now
  * lives in the modules below, and everything it used to export is re-exported
