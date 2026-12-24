@@ -513,6 +513,93 @@ const DATE_WORDS = new Set([
 ]);
 
 /**
+ * THE DATES THAT NAME A MONTH IN WORDS, read here and not by `Date.parse`.
+ *
+ * `Date.parse` reads anything that is not ISO by the engine's own rules, and PowerPoint on the Mac runs WebKit, whose
+ * rules are not V8's: it may answer NaN for `Jan 2026`, and the time axis would then space its categories evenly
+ * there and by time on Windows. So the shapes a person writes are read by this code, for every engine alike:
+ *
+ *   `Jan 2026`  `Jan 5 2026`  `Jan 5, 2026`  `5 Jan 2026`  `5-Jan-2026`  `2026 Jan 5`  `2026-Jan-05`
+ *   `Jan 5` and `5 Jan` (no year: 2001, which V8 assumes and the manual says), a two-digit year last
+ *   (`Jan 5 26`, `5-Jan-26`: 00-49 is 20xx, 50-99 is 19xx, V8's pivot), each led by a weekday (`Mon, 5 Jan 2026`),
+ *   a month with its full name or its three letters and an optional point (`March`, `Mar.`), and followed by a time of
+ *   day (`14:30`, `2:30 PM`, `14:30:15.250`) and a zone (`UTC`, `GMT`, `Z`, `+0200`, `+02:00`, `UTC+0100`), which move the
+ *   instant as `Date.parse` moves it.
+ *
+ * Anything else that got past the word gate (a time after a two-digit year, `Jan 5 2026 T 10:00`, a day of one word and
+ * three digits ...) is not listed, and goes on to `Date.parse` as it did. Answers the instant in ms, NaN for a day, hour
+ * or minute that is not one, or undefined for a shape that is not listed.
+ */
+const MONTH_WORD = "(?<mon>[a-z]{3,9})\\.?";
+const DAY_WORD = "(?<d>\\d{1,2})";
+const WEEKDAY =
+  "(?:(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\\.?,?\\s+)?";
+/** The gap between two parts of a date: spaces, a comma, a hyphen or a slash. */
+const GAP = "(?:\\s*,\\s*|\\s+|[-/])";
+const YEAR4 = "(?<y>[1-9]\\d{3})";
+// A time of day, and a zone after it that is read and set aside: `parseDateToken` hands the engine `${t} UTC`, where a
+// zone of its own never moved the instant, and only the clock time is kept.
+const WORD_DATE_TIME =
+  "(?:(?:,\\s*|\\s+)(?<hh>\\d{1,2}):(?<mi>\\d{2})(?::(?<ss>\\d{2})(?:\\.(?<ms>\\d{1,3}))?)?(?:\\s*(?<ap>[ap]m))?" +
+  "(?:\\s*(?:z|utc|gmt))?(?:\\s*[+-]\\d{2}:?\\d{2})?|\\s*(?:z|utc|gmt)(?:[+-]\\d{1,2}(?::?\\d{2})?)?)?";
+const wordDate = (core: string) => new RegExp("^" + WEEKDAY + core + WORD_DATE_TIME + "$", "i");
+const WORD_DATES = [
+  // Jan 2026, Jan, 2026
+  wordDate(MONTH_WORD + "(?:,?\\s+|[-/])" + YEAR4),
+  // Jan 5 2026, Jan 5, 2026, Jan-5-2026, Jan 5 26
+  wordDate(MONTH_WORD + GAP + DAY_WORD + GAP + "(?:" + YEAR4 + "|(?<y>\\d{2}))"),
+  // 5 Jan 2026, 5-Jan-2026, 5/Jan/2026, 5. Jan 2026, 5 Jan 26
+  wordDate(DAY_WORD + "\\.?" + GAP + MONTH_WORD + GAP + "(?:" + YEAR4 + "|(?<y>\\d{2}))"),
+  // 2026 Jan 5, 2026-Jan-05, 2026, Jan 5, 2026 Jan
+  wordDate(YEAR4 + GAP + MONTH_WORD + "(?:" + GAP + DAY_WORD + ")?"),
+  // Jan 5, Jan-5, 5 Jan, 5-Jan: no year
+  wordDate(MONTH_WORD + "(?:\\s+|[-/])" + DAY_WORD),
+  wordDate(DAY_WORD + "\\.?(?:\\s+|[-/])" + MONTH_WORD),
+];
+const FULL_MONTHS = "january february march april may june july august september october november december".split(" ");
+
+function readWordDate(t: string): number | undefined {
+  let g: Record<string, string | undefined> | undefined;
+  for (const re of WORD_DATES) {
+    const m = re.exec(t);
+    if (m) {
+      g = m.groups;
+      break;
+    }
+  }
+  if (!g) return undefined;
+  const word = (g.mon ?? "").toLowerCase();
+  const month = MONTH_INDEX.get(word.slice(0, 3));
+  // A word of three letters or the whole name, which the gate has let through as a date word, never half of one.
+  if (month == null || (word.length !== 3 && word !== FULL_MONTHS[month])) return undefined;
+  let day = g.d == null ? 1 : Number(g.d);
+  const century = (yy: number) => (yy < 50 ? 2000 + yy : 1900 + yy);
+  let year = 2001;
+  if (g.y != null) year = g.y.length === 4 ? Number(g.y) : century(Number(g.y));
+  // `Mar 49`: a number that is no day of the month is the year, as V8 reads it, and the day is the 1st.
+  else if (day > 31 || (day === 0 && g.d?.length === 2)) {
+    year = century(day);
+    day = 1;
+  }
+  let hour = g.hh == null ? 0 : Number(g.hh);
+  const minute = g.mi == null ? 0 : Number(g.mi);
+  const second = g.ss == null ? 0 : Number(g.ss);
+  if (g.ap) {
+    const pm = g.ap.toLowerCase() === "pm";
+    if (hour > 12 || (hour === 0 && pm)) return undefined;
+    hour = (hour % 12) + (pm ? 12 : 0);
+  }
+  // A day, an hour or a minute the clock does not have is the engine's to answer: V8 rolls some of them over.
+  if (day < 1 || day > 31 || minute > 59 || second > 59 || hour > 24 || (hour === 24 && (minute || second)))
+    return undefined;
+  // `setUTCFullYear`, not `Date.UTC`: a year of 0 to 99 is that year, not 1900 to 1999.
+  const at = new Date(0);
+  at.setUTCFullYear(year, month, day);
+  at.setUTCHours(hour, minute, second, g.ms == null ? 0 : Number(g.ms.padEnd(3, "0")));
+  return at.getTime();
+}
+
+/**
  * Gantt rows whose values are calendar days rather than plain numbers.
  *
  * Lives here, beside `parseDateToken`, because two callers need the same answer:
@@ -783,7 +870,7 @@ export function parseDateToken(raw: string, locale?: string): number | null {
       new Date(0).setUTCFullYear(Number(iso[1]), Number(iso[2]) - 1, iso[3] ? Number(iso[3]) : 1)
     : // Everything else ("Jan 2026", "Mon 5 Jan") still needs the UTC anchor
       // to avoid the same local-timezone drift.
-      Date.parse(`${t} UTC`);
+      (readWordDate(t) ?? Date.parse(`${t} UTC`));
   if (!Number.isFinite(ms)) return null;
   // A day that does not EXIST in its month is not a date, and until now it
   // silently became one in the next month.

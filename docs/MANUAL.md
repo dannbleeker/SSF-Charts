@@ -383,6 +383,10 @@ does nothing at all, and leaves the chart exactly as it was.
   `Feb 29 2023`) reads as empty rather than being moved into the next month. Digits alone are a date only when they carry a year in full or all
   three parts: `1/2`, `1:100` and `5 12` are not dates, and read as empty.
 
+  A month in words (`Jan 2026`, `5 March 2026`, `Mon, 5 Jan 2026`, `5-Jan-2026`) is read by the add-in
+  itself, so it is the same date on Windows, Mac and the web; only a spelling too odd to list (`Jan.5.2026`,
+  `Jan 5 0001`) is left to the browser.
+
   **A date with no year** (`15 Dec`, `Mar 1`) is placed in 2001, the year the browser's
   date reader assumes. Several of them compare correctly inside one calendar year, but
   across New Year they do not: `10 Jan` reads as 11 months BEFORE `15 Dec`, so a Gantt
