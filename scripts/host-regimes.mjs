@@ -394,9 +394,14 @@ function describe(id, r) {
 
 function main(argv) {
   const files = argv.filter((a) => !a.startsWith("--"));
-  if (!files.length) {
-    console.error("usage: node scripts/host-regimes.mjs <round1.json> <round2.json> …");
+  const usage = "usage: node scripts/host-regimes.mjs <round1.json> <round2.json> …";
+  if (argv.includes("--help") || argv.includes("-h")) {
+    console.log(usage);
     return;
+  }
+  if (!files.length) {
+    console.error(usage);
+    process.exit(2);
   }
   for (const round of files.map(readRoundSamples)) {
     console.log(`\n  ${round.build}   (${round.path})`);

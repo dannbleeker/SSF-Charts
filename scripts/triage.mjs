@@ -4155,6 +4155,12 @@ export function traceNovelty(rounds, { minCount = 10, factor = 3, window = 5 } =
 // (`.../not-triage.mjs`), and it compares a decoded filesystem path against a
 // literal, which is what broke on Windows.
 const invokedDirectly = isMain(import.meta.url, process.argv[1]);
+// ONE usage text: the two places that printed it said different things about the second form.
+const USAGE = [
+  "usage: node scripts/triage.mjs <deck.pptx> <run-log.json> [--all] [--json]",
+  "       node scripts/triage.mjs <crashed-run.json>            (no deck needed)",
+  "       node scripts/triage.mjs <round-*.json | rounds-dir>   (self-test and trace, pools the counterbalanced arms; no deck needed)",
+].join("\n");
 if (invokedDirectly) {
   const args = process.argv.slice(2);
   const flags = args.filter((a) => a.startsWith("--"));
@@ -4209,9 +4215,7 @@ if (invokedDirectly) {
   const namedDirectly = paths.some((p) => p.endsWith(".json"));
   const logPath = namedDirectly ? logPaths[0] : logPaths[logPaths.length - 1];
   if (!logPath) {
-    console.error("usage: node scripts/triage.mjs <deck.pptx> <run-log.json> [--all] [--json]");
-    console.error("       node scripts/triage.mjs <crashed-run.json>            (no deck needed)");
-    console.error("       node scripts/triage.mjs <round-*.json>                (pools the counterbalanced arms)");
+    console.error(USAGE);
     process.exit(2);
   }
   let log;
@@ -4284,9 +4288,7 @@ if (invokedDirectly) {
   if (!deckPath) {
     const selftest = selfTestIn(log);
     if (!selftest.length && !log?.trace && !log?.deck) {
-      console.error("usage: node scripts/triage.mjs <deck.pptx> <run-log.json> [--all] [--json]");
-      console.error("       node scripts/triage.mjs <crashed-run.json>            (no deck needed)");
-      console.error("       node scripts/triage.mjs <round.json>                  (self-test / trace half)");
+      console.error(USAGE);
       process.exit(2);
     }
     const runs = runsIn(log).filter((r) => r?.run);
@@ -4346,9 +4348,17 @@ if (invokedDirectly) {
     console.error(`could not read the run: ${err.message}`);
     process.exit(2);
   }
-  const runs = runsIn(log);
+  // A run joins the deck by its `items`: a log with none (no `runs` list, no `items`) has nothing to compare, and used to
+  // be read as a run of no slots, which "agrees" with any deck.
+  const runs = runsIn(log).filter((r) => Array.isArray(r?.items));
   const results = runs.map((run) => ({ run, t: triage(deck, run) }));
   const selftest = selfTestIn(log);
+  if (!runs.length && !selftest.length && !log?.trace && !log?.deck) {
+    console.error(
+      `nothing to compare: ${logPath} holds no run joined to a deck (no "runs" list with "items"), no self-test and no trace`,
+    );
+    process.exit(2);
+  }
   const faults = faultsIn(deck);
   if (flags.includes("--json")) {
     console.log(

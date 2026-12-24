@@ -74,9 +74,26 @@ export function reportBody(found, runCount) {
 }
 
 function main() {
-  const files = process.argv.slice(2);
-  if (files.length < 2) throw new Error("usage: flaky.mjs <run-1.json> <run-2.json> [...]");
-  const runs = files.map((f) => outcomes(JSON.parse(readFileSync(f, "utf8"))));
+  const args = process.argv.slice(2);
+  const files = args.filter((a) => !a.startsWith("--"));
+  const usage = "usage: node scripts/flaky.mjs <run-1.json> <run-2.json> [...]   (two or more vitest JSON reports)";
+  if (args.includes("--help") || args.includes("-h")) {
+    console.log(usage);
+    return;
+  }
+  if (files.length < 2) {
+    console.error(usage);
+    process.exit(2);
+  }
+  // A report that cannot be read is no run: exit 2, not 0 or 3, which say what the runs did.
+  const runs = files.map((f) => {
+    try {
+      return outcomes(JSON.parse(readFileSync(f, "utf8")));
+    } catch (err) {
+      console.error(`could not read ${f}: ${err?.message ?? err}`);
+      process.exit(2);
+    }
+  });
   const found = disagreements(runs);
   process.stdout.write(reportBody(found, runs.length));
   if (found.length) process.exitCode = 3;
