@@ -6,6 +6,7 @@ import { hostWorkFinished, hostWorkStarted } from "./selection-watch";
 import { errorLine, t } from "./i18n";
 import {
   appendToNote,
+  markActionOutcome,
   markStopSaid,
   note,
   noteIsBusy,
@@ -252,6 +253,7 @@ export function createGuard(insertBtn: HTMLButtonElement) {
         // by now: the button went dead for the run, or the Stop they tabbed to went with it. Back to the button, now live.
         if (focusIsLost() && (lock.some((b) => b === focusedAtStart) || document.activeElement?.id === "status-stop"))
           focusFirstUsable([focusedAtStart, insertBtn]);
+        markActionOutcome();
         // Last: this releases the selection watcher, and it must not be let
         // loose while the lines above are still touching the pane.
         hostWorkFinished();

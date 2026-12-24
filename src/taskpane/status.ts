@@ -82,13 +82,27 @@ export function showStop(on: boolean) {
 let shownBusy = false;
 let shownStatus: "ok" | "err" | "busy" | "none" = "none";
 
+/** What `loadChartFromSelection` calls its read: the banner makes it in the background and an action makes it to proceed. */
+const SELECTION_READ = "reading the selected chart";
+
+/** The note showing was posted by an action on the slide and is where it ended: see `markActionOutcome`. */
+let actionOutcome = false;
+
+/** An action has just ended on the note showing: only such a note is added to by a late answer (`noteLateAnswer`). */
+export function markActionOutcome(): void {
+  // Not a note about what the person typed (`noteUntilEdit`), even when the action posted it.
+  actionOutcome = !clearOnEdit;
+}
+
 /**
  * A call the pane had given up on has answered. That is a diagnostic, never an outcome: the run log has it already
  * (`withTimeout` traces it), and the note on screen is what the action ended on and must stay. Only an error outcome is
  * added to, in words that do not say the chart landed; a busy, ok or empty note is left alone.
  */
-export function noteLateAnswer(): void {
-  if (shownStatus !== "err" || shownBusy) return;
+export function noteLateAnswer(msg = ""): void {
+  // Only the note an action on the slide ended on: an input note ("Invalid JSON") is about the box, and adding to it would also stop
+  // it clearing on edit. The banner's read of the selection is no action either (its late answer is the render side's `quiet`).
+  if (!actionOutcome || shownStatus !== "err" || shownBusy || msg.startsWith(SELECTION_READ)) return;
   const said = t("PowerPoint answered late, after the pane had stopped waiting. Check the slide before trying again.");
   // Several calls can come back late; one sentence covers them.
   if (!shownText.includes(said)) appendToNote(said, "err");
@@ -165,6 +179,7 @@ export function note(
   shownBusy = status === "busy";
   shownStatus = status;
   clearOnEdit = false;
+  actionOutcome = false;
   stopSaid = false;
   /**
    * THE STRIP OPENS FIRST, AND THE ORDER IS THE WHOLE POINT.
