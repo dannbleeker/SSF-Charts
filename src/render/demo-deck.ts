@@ -860,11 +860,11 @@ async function runDemoDeck(
 /**
  * The blank-slide report, taken from the repair pass's own snapshot instead of
  * a second readback: a slide with no content shapes, named by the item its
- * slot tag claims. `complete` is true because the snapshot either read a page
- * or skipped it entirely — a page it could not read contributes no slides, and
- * therefore no false "clean" claim about them.
+ * slot tag claims. `complete` is false when the pass left shapes unread
+ * (`outcome.unread`): a page it could not read contributes no slides, so the
+ * list is not a claim that the rest are clean.
  */
-function blanksFromSnapshots(outcome: ReconcileOutcome): {
+export function blanksFromSnapshots(outcome: ReconcileOutcome): {
   positions: number[];
   items: { position: number; title: string | null }[];
   complete: boolean;
@@ -874,7 +874,7 @@ function blanksFromSnapshots(outcome: ReconcileOutcome): {
   return {
     positions: blank.map((s) => s.index + 1),
     items: blank.map((s) => ({ position: s.index + 1, title: s.title })),
-    complete: true,
+    complete: !((outcome.unread ?? 0) > 0),
   };
 }
 
