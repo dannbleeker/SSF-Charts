@@ -42,7 +42,7 @@ async function load() {
       ...real,
       adoptLateGroups: async (...args: Parameters<typeof real.adoptLateGroups>) => {
         hold.looks++;
-        return hold.looks === 1 ? new Map() : real.adoptLateGroups(...args);
+        return hold.looks === 1 ? { found: new Map(), unsure: new Set<number>() } : real.adoptLateGroups(...args);
       },
     };
   });

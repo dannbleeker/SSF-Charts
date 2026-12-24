@@ -23,7 +23,7 @@
  */
 import { trace } from "../core/trace";
 import { ppRun } from "./host-run";
-import { boundedSync } from "./host-deadline";
+import { boundedSync, isTimeout } from "./host-deadline";
 import { loadedValue } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { supports } from "./host-support";
@@ -193,15 +193,18 @@ async function groupOne(context: PowerPoint.RequestContext, chart: LateChart, wr
     trace("group", "late grouping: the host refused the group", { index: chart.index, error: errorText(err) });
     return undefined;
   }
-  return tagTheGroup(context, group, chart, writeTags, getSlide);
+  const got = await tagTheGroup(context, group, chart, writeTags, getSlide);
+  return got && "held" in got ? undefined : got;
 }
 
 /** The most groups on a slide whose members are read to find the one holding a chart: a slide with more is not searched. */
 const MOST_GROUPS_LOOKED_AT = 60;
 
 /**
- * The group that holds EVERY shape the chart drew, when exactly one does and its anchor member still holds the chart's draw nonce
- * (identity by id and nonce, never by name). Undefined for every other answer, a slide that would not list included.
+ * The group whose members are EXACTLY the shapes the chart drew, when exactly one is and its anchor member still holds the chart's
+ * draw nonce (identity by id and nonce, never by name). A group that holds the chart AND other shapes (a caption the person grouped
+ * with it) is not the chart: tagged, its next Update would delete the rest. Undefined for every other answer, a slide that would
+ * not list included.
  */
 async function groupHolding(
   context: PowerPoint.RequestContext,
@@ -220,8 +223,9 @@ async function groupHolding(
   });
   await boundedSync(context, "listing the members of the groups on the slide");
   const holding = groups.filter((_, k) => {
-    const ids = new Set((members[k].items ?? []).map((m) => loadedValue(() => m.id)));
-    return chart.ids.every((id) => ids.has(id));
+    const listed = (members[k].items ?? []).map((m) => loadedValue(() => m.id));
+    const ids = new Set(listed);
+    return listed.length === chart.ids.length && ids.size === listed.length && chart.ids.every((id) => ids.has(id));
   });
   if (holding.length !== 1) return undefined;
   const anchor = (members[groups.indexOf(holding[0])].items ?? []).find(
@@ -234,7 +238,10 @@ async function groupHolding(
   return held === chart.nonce ? loadedValue(() => holding[0].id) : undefined;
 }
 
-/** One chart whose grouping sync was not answered, in one fresh context: tagged through the group that landed, or undefined. */
+/** A group holds the chart and its config did not land on it: the anchor inside still holds the config, and nothing tells the two apart. */
+const HELD = { held: true } as const;
+
+/** One chart whose grouping sync was not answered, in one fresh context: tagged through the group that landed, HELD, or undefined. */
 async function adoptOne(context: PowerPoint.RequestContext, chart: LateChart, writeTags: WriteGroupTags) {
   const getSlide: SlideThunk = () => context.presentation.slides.getItemOrNullObject(chart.slideId);
   const id = await groupHolding(context, chart, getSlide);
@@ -244,20 +251,31 @@ async function adoptOne(context: PowerPoint.RequestContext, chart: LateChart, wr
     index: chart.index,
     group: id,
   });
-  return tagTheGroup(context, group, chart, writeTags, getSlide);
+  return tagTheGroup(context, group, chart, writeTags, getSlide, false);
 }
 
-/** A group that holds the whole chart is made its anchor: tagged like any group, the anchor's own tags dropped. Undefined when its config did not land. */
+/**
+ * A group that holds the whole chart is made its anchor: tagged like any group, the anchor's own tags dropped.
+ * When its config did not land: a group THIS stage made is taken apart again; a group found on the slide (a person's, or one a
+ * sync made) is left as it is, nothing here made it, and is HELD.
+ */
 async function tagTheGroup(
   context: PowerPoint.RequestContext,
   group: PowerPoint.Shape,
   chart: LateChart,
   writeTags: WriteGroupTags,
   getSlide: SlideThunk,
-) {
+  madeHere = true,
+): Promise<LateGrouped | typeof HELD | undefined> {
   const wrote = await writeTags(context, group, chart, getSlide);
   const target = targetRef(group);
   if (!wrote.tagged || !target) {
+    if (!madeHere) {
+      trace("group", "late grouping: the group's config did not land — leaving the group as it is", {
+        index: chart.index,
+      });
+      return HELD;
+    }
     // Grouped and carrying no config: the chart must not be left worse than loose-with-config.
     trace("group", "late grouping: the group's config did not land — taking it apart", { index: chart.index });
     await undoTheGroup(context, group, chart);
@@ -275,23 +293,41 @@ async function tagTheGroup(
 /**
  * For charts whose grouping sync was never answered: look, in a context of its own, whether a group now holds the chart's shapes
  * (the sync landed after all), and if so write the config and the other chart tags on that group. Nothing is grouped here, so
- * a chart can never end as two groups. Answers the charts that ended grouped and tagged, by index; never throws.
+ * a chart can never end as two groups, and a group found here is never taken apart, whoever made it. Answers the charts that ended
+ * grouped and tagged (`found`, by index) and the ones whose state is not known (`unsure`): a group holds the chart and its config
+ * did not land on it, or the host did not answer a look (the first look that times out ends the asking, as a silent host would
+ * otherwise cost one full deadline per chart, and the charts not asked are unsure). A look the host REFUSED does not stop the others.
+ * Never throws.
  */
 export async function adoptLateGroups(
   charts: LateChart[],
   writeTags: WriteGroupTags,
-): Promise<Map<number, LateGrouped>> {
-  const out = new Map<number, LateGrouped>();
-  if (!charts.length || !supports("1.8")) return out;
+): Promise<{ found: Map<number, LateGrouped>; unsure: Set<number> }> {
+  const found = new Map<number, LateGrouped>();
+  const unsure = new Set<number>();
+  if (!charts.length || !supports("1.8")) return { found, unsure };
+  let silent = false;
+  charts.forEach((chart, k) => {
+    if (k >= MAX_LATE_CHARTS) unsure.add(chart.index);
+  });
   for (const chart of charts.slice(0, MAX_LATE_CHARTS)) {
+    if (silent) {
+      unsure.add(chart.index);
+      continue;
+    }
     try {
       const got = await ppRun((context) => adoptOne(context, chart, writeTags));
-      if (got) out.set(chart.index, got);
+      if (got && "held" in got) unsure.add(chart.index);
+      else if (got) found.set(chart.index, got);
     } catch (err) {
       trace("group", "looking for the late group faulted", { index: chart.index, error: errorText(err) });
+      if (isTimeout(err)) {
+        silent = true;
+        unsure.add(chart.index);
+      }
     }
   }
-  return out;
+  return { found, unsure };
 }
 
 /**
@@ -310,6 +346,8 @@ export async function groupLate(charts: LateChart[], writeTags: WriteGroupTags):
         index: chart.index,
         error: errorText(err),
       });
+      // A host that did not answer one chart will not answer the next: the rest stay loose, as they were.
+      if (isTimeout(err)) break;
     }
   }
   return out;

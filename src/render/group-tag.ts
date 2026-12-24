@@ -1290,15 +1290,21 @@ async function adoptUnansweredGroups(
   }
   if (!charts.length) return none;
   const answered = await settledWithin(run.groupSettle ?? null, lateGroupWait.ms);
-  const found = await adoptLateGroups(charts, writeGroupTags);
+  const { found, unsure } = await adoptLateGroups(charts, writeGroupTags);
   const missing = charts.filter((c) => !found.has(c.index));
-  if (answered || !missing.length) return { found, unsure: new Set() };
-  trace("group", "the grouping sync is still unanswered: the chart may be grouped later and may not be editable", {
-    charts: missing.length,
-  });
+  // Answered: a chart is in doubt only where a group holds it without its config, or the look got no answer. Not answered: every one.
+  const doubtful = answered ? missing.filter((c) => unsure.has(c.index)) : missing;
+  if (!doubtful.length) return { found, unsure: new Set() };
+  trace(
+    "group",
+    answered
+      ? "a group holds the chart and its config did not land on it: the chart may not be editable"
+      : "the grouping sync is still unanswered: the chart may be grouped later and may not be editable",
+    { charts: doubtful.length },
+  );
   // The answer may come hours later, with nobody waiting: the same look, once, and the same tags if the group is there.
-  void run.groupSettle?.then(() => adoptLateGroups(missing, writeGroupTags)).catch(() => undefined);
-  return { found, unsure: new Set(missing.map((c) => c.index)) };
+  if (!answered) void run.groupSettle?.then(() => adoptLateGroups(doubtful, writeGroupTags)).catch(() => undefined);
+  return { found, unsure: new Set(doubtful.map((c) => c.index)) };
 }
 
 /** How long the look after the tags waits for its one sync. */
