@@ -59,6 +59,14 @@ export function followTarget(from: EditTarget, to: EditTarget): void {
 export function dropTarget(began: EditTarget | null): void {
   // The chart is gone whatever the pane shows now: the undo entries that held it hold no target (see `followTarget`).
   if (began) retargetHeld(began, null);
+  releaseTarget(began);
+}
+
+/**
+ * Let the pane go of the chart an action began with, which is still on the slide: the undo entries keep it, and Undo and
+ * Redo bring the pane back to it. Insert as new does this, so that the next push cannot overwrite the chart it copied.
+ */
+export function releaseTarget(began: EditTarget | null): void {
   if (!paneStillHolds(began)) return;
   state.editTarget = null;
   dropNote(CHART_LOADED_NOTE);

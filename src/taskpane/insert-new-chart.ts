@@ -28,7 +28,7 @@ import type { UnnamedInsertVerdict } from "../render/powerpoint";
 import type { EditTarget, UpdateLeft } from "../render/render-types";
 import { phaseNote } from "./action-guard";
 import { chartPicture, isWebHost } from "./chart-picture";
-import { dropTarget } from "./edit-target";
+import { releaseTarget } from "./edit-target";
 import {
   insertRestOf,
   looseAsCounted,
@@ -165,7 +165,7 @@ async function askAboutForcedPicture(run: NewChartRun): Promise<boolean> {
     const own = await planOnOwnSlide(base, plan.cfg);
     const landed = await chartOnItsOwnSlideAsFile(own.scene, own.cfg);
     if (landed === 1) {
-      dropTarget(began);
+      releaseTarget(began);
       note("Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.", "ok");
       return true;
     }
@@ -287,7 +287,7 @@ async function drawNewChart(run: NewChartRun): Promise<Drawn> {
   // a chart opened meanwhile into "Insert into slide", and its next push put a
   // duplicate on the slide. A plain Insert began with no target, so it clears
   // nothing.
-  dropTarget(began);
+  releaseTarget(began);
   return { inserted, png, warn };
 }
 
