@@ -544,8 +544,9 @@ export function mountDatasheet(
     // owner's per-series colours and types follow the series BY POSITION — so the
     // rows that changed hands are reported, exactly as the buttons report theirs.
     const was = seriesRows(model.cells);
+    const namesBefore = seriesNamesOf(model);
     const converted = pasteGrid(model.cells, grid, ri, ci);
-    reportRowFlips(was, model.cells, onStructure);
+    reportRowFlips(was, model.cells, onStructure, namesBefore);
     render();
     onChange(model);
     if (cut) onNote(...(budget ? blockNote(grid, !!sheetWindow(model.cells)) : cutNote(grid)));

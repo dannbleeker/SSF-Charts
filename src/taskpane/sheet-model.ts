@@ -7,7 +7,7 @@
  */
 
 import type { ChartData } from "../core/types";
-import { MAX_DATA_CELL_CHARS } from "../core/chart";
+import { MAX_DATA_CELL_CHARS, carriedRowRoles } from "../core/chart";
 import { maxOf } from "../core/agg";
 import { isTotalToken } from "../core/layout/waterfall";
 import { GANTT_DATE_ROW } from "../core/format";
@@ -49,10 +49,11 @@ export function removeColumn(
   // a blank row is a stack separator: that series is gone, and the owner
   // has to hear it or the next series takes its colour and type.
   const was = seriesRows(cells);
+  const namesBefore = seriesNamesOf({ cells });
   cells.forEach((r) => r.splice(at, 1));
   shiftFormulas(cells, { axis: "col", op: "remove", at });
   onStructure({ kind: "category-remove", index: at - 1 });
-  reportRowFlips(was, cells, onStructure);
+  reportRowFlips(was, cells, onStructure, namesBefore);
   return true;
 }
 
@@ -457,7 +458,9 @@ export type SheetStructureChange =
       /** A series edit: the sheet's series names with the row in them, `index` its place. The engine numbers nodes by what it draws (`carriedRowRoles`). */
       names?: string[];
     }
-  | { kind: "reset"; series?: number; categories?: number };
+  | { kind: "reset"; series?: number; categories?: number }
+  /** No row came or went, but a name changed: which rows the engine draws may have (`was` the names before, `names` after). */
+  | { kind: "series-roles"; names: string[]; was: string[] };
 
 /**
  * How many SERIES rows precede sheet row `row` — i.e. the series index a row
@@ -509,22 +512,44 @@ export const seriesRows = (cells: string[][]): boolean[] => cells.map((_, r) => 
  * A row the edit appended is a row that "was" not a series. Rows never go away
  * under an edit (only the row buttons delete them, and they report for
  * themselves). "− Column" deletes none but can blank one, so it asks here too.
+ *
+ * `namesBefore` (`seriesNamesOf` before the edit) gives a row that stopped being a series its real name, so the
+ * engine knows whether it drew it, and lets a rename that flips what the engine draws (Error, Target, Band) be told.
  */
 export function reportRowFlips(
   was: boolean[],
   cells: string[][],
   onStructure: (change: SheetStructureChange) => void,
+  namesBefore?: string[],
 ): void {
   let index = 0;
+  let before = 0;
+  let flipped = false;
   const names = seriesNamesOf({ cells });
   for (let r = 1; r < cells.length; r++) {
     const is = isSeriesRow(cells, r);
-    // A row that stopped being a series has no name left to count by: an ordinary one stands in.
-    if (was[r] && !is)
-      onStructure({ kind: "series-remove", index, names: [...names.slice(0, index), "", ...names.slice(index)] });
-    else if (!was[r] && is) onStructure({ kind: "series-insert", index, names });
+    if (was[r] && !is) {
+      flipped = true;
+      const gone = namesBefore?.[before] ?? "";
+      onStructure({ kind: "series-remove", index, names: [...names.slice(0, index), gone, ...names.slice(index)] });
+    } else if (!was[r] && is) {
+      flipped = true;
+      onStructure({ kind: "series-insert", index, names });
+    }
     if (is) index++;
+    if (was[r]) before++;
   }
+  if (!flipped && namesBefore && rolesMayDiffer(namesBefore, names))
+    onStructure({ kind: "series-roles", names, was: namesBefore });
+}
+
+/** Whether a rename changes which rows ANY kind takes out: clustered (Error, Target), waterfall (Target only), line (and Band). */
+function rolesMayDiffer(was: string[], names: string[]): boolean {
+  if (was.length !== names.length || was.every((n, i) => n === names[i])) return false;
+  return (["clustered", "waterfall", "line"] as const).some((kind) => {
+    const before = carriedRowRoles(kind, was);
+    return carriedRowRoles(kind, names).some((r, i) => r !== before[i]);
+  });
 }
 
 /**
@@ -556,8 +581,9 @@ export function editCell(
   onStructure: (change: SheetStructureChange) => void,
 ): void {
   const was = seriesRows(cells);
+  const namesBefore = seriesNamesOf({ cells });
   cells[ri][ci] = text;
-  reportRowFlips(was, cells, onStructure);
+  reportRowFlips(was, cells, onStructure, namesBefore);
 }
 
 /** A blank column at `at`: the cells, the formulas that point past it, and the owner's per-category lists. */
