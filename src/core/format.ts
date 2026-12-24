@@ -537,6 +537,9 @@ const WEEKDAY =
 /** The gap between two parts of a date: spaces, a comma, a hyphen or a slash. */
 const GAP = "(?:\\s*,\\s*|\\s+|[-/])";
 const YEAR4 = "(?<y>[1-9]\\d{3})";
+// One group for both lengths: a name used twice, even in two alternatives, is a SyntaxError before Chrome 125, Safari 17 and Node 24,
+// and one here stops the whole pane (`no-regex-lookbehind-in-src.test.ts`).
+const YEAR4_OR_2 = "(?<y>[1-9]\\d{3}|\\d{2})";
 // A time of day, and a zone after it that is read and set aside: `parseDateToken` hands the engine `${t} UTC`, where a
 // zone of its own never moved the instant, and only the clock time is kept.
 const WORD_DATE_TIME =
@@ -547,9 +550,9 @@ const WORD_DATES = [
   // Jan 2026, Jan, 2026
   wordDate(MONTH_WORD + "(?:,?\\s+|[-/])" + YEAR4),
   // Jan 5 2026, Jan 5, 2026, Jan-5-2026, Jan 5 26
-  wordDate(MONTH_WORD + GAP + DAY_WORD + GAP + "(?:" + YEAR4 + "|(?<y>\\d{2}))"),
+  wordDate(MONTH_WORD + GAP + DAY_WORD + GAP + YEAR4_OR_2),
   // 5 Jan 2026, 5-Jan-2026, 5/Jan/2026, 5. Jan 2026, 5 Jan 26
-  wordDate(DAY_WORD + "\\.?" + GAP + MONTH_WORD + GAP + "(?:" + YEAR4 + "|(?<y>\\d{2}))"),
+  wordDate(DAY_WORD + "\\.?" + GAP + MONTH_WORD + GAP + YEAR4_OR_2),
   // 2026 Jan 5, 2026-Jan-05, 2026, Jan 5, 2026 Jan
   wordDate(YEAR4 + GAP + MONTH_WORD + "(?:" + GAP + DAY_WORD + ")?"),
   // Jan 5, Jan-5, 5 Jan, 5-Jan: no year
