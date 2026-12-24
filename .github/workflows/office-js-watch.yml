@@ -60,9 +60,9 @@ jobs:
         run: |
           title="office-js watch: issues touching APIs SSF Charts calls"
           set -o pipefail
-          # Only this workflow's own issue: exact title, authored by the Actions bot. A search hit from anyone else (or a locked one) is not ours to update.
+          # Only this workflow's own issue: exact title, authored by the Actions bot (no person's login can hold a slash). A search hit from anyone else (or a locked one) is not ours to update.
           existing=$(gh issue list --state all --limit 100 --search "$title in:title" --json number,title,author \
-            | jq -r --arg t "$title" '[.[] | select(.title == $t and (.author.login | sub("^app/"; "") | sub("\\[bot\\]$"; "")) == "github-actions")] | first | .number // empty')
+            | jq -r --arg t "$title" '[.[] | select(.title == $t and .author.login == "app/github-actions")] | first | .number // empty')
           if [ -n "$existing" ] && gh issue comment "$existing" --body-file /tmp/report.md; then
             gh issue reopen "$existing" || true
           else

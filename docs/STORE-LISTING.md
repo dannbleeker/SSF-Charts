@@ -336,7 +336,7 @@ consulting charts, CAGR, editable charts, data visualization
 ## Submission checklist
 - [x] Partner Center account created (free for Office Store apps). **Confirmed
       by the owner 2026-09-13.**
-- [x] `manifest-prod.xml` validated: `npx office-addin-manifest validate manifest-prod.xml`
+- [x] `manifest-prod.xml` validated: `npx office-addin-manifest@3.0.1 validate manifest-prod.xml`
       — **all four manifests pass** as of 2026-08-27 (both PowerPoint, both Excel).
 - [~] Add-in works on **every** platform the manifest claims (web + Windows +
       Mac — testers check all of them). Do Phase 2 validation first.
