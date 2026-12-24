@@ -12,3 +12,16 @@ export const $ = <T extends HTMLElement>(id: string) => document.getElementById(
 export const gallery = $("gallery");
 export const preview = $("preview");
 export const optionsHost = $("options");
+
+/**
+ * Show or hide a live region (`role="status"`) whose text is already in the markup. Text that appears together WITH the
+ * region is its initial content and is not announced (see `note()`), so on showing, the text is blanked, the region
+ * revealed, and the text written back: a change to a rendered region. Hiding is a plain `display`.
+ */
+export function setLiveDisplay(el: HTMLElement, display: "" | "none"): void {
+  const texts = display === "none" ? [] : [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent?.trim());
+  const saved = texts.map((n) => n.textContent);
+  for (const n of texts) n.textContent = "";
+  el.style.display = display;
+  texts.forEach((n, i) => (n.textContent = saved[i]));
+}
