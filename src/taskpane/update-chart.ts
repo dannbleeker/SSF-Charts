@@ -309,6 +309,21 @@ async function afterTheOldChartMayHaveComeBack(target: EditTarget, w: UpdateWrec
   return back === "still" || back === "unknown" ? { ...left, oldUnconfirmed: true } : left;
 }
 
+/** Whether the last `updateChartOnSlide` redrew the chart and had nothing to tell: Auto-update then takes away the refusal an earlier push left. */
+let landedClean = false;
+/** What the redraw has to say, in red; nothing to say is a clean landing. */
+function sayOutcome(said: string): void {
+  if (said) note(said, "err");
+  else landedClean = true;
+}
+
+/** Read once, and spent: Auto-update takes it before a push too, so a push that never reaches the update cannot read an earlier one's. */
+export function takeUpdateLandedClean(): boolean {
+  const was = landedClean;
+  landedClean = false;
+  return was;
+}
+
 /**
  * The Update half of `runInsert`: redraw `began` (the chart the action started
  * with, read before its first await) from `cfg`, and say what happened to it.
@@ -479,7 +494,7 @@ export async function updateChartOnSlide(
       picture && !png && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);
     const said = insertOutcomeSentence(setbacks, warn ? t(warn) : "");
-    if (said) note(said, "err");
+    sayOutcome(said);
     return;
   }
   if (recovered) {

@@ -8,6 +8,14 @@ import type { StringKey } from "./i18n";
  * does. The headless renderer refuses such a chart on the same test, so the pane and the skill say it of the same charts.
  * Where the config can say why (a scatter or bubble chart without rows named X and Y), the sentence says so.
  */
+/** The notes of an Insert or an Update that found nothing to draw in the PANE's chart: false as soon as the pane draws marks. */
+export const NO_MARKS_NOTES_OF_THE_PANE: StringKey[] = [
+  "Nothing was drawn — the chart has no values to draw.",
+  "Nothing was drawn — a scatter or bubble chart needs rows named X and Y.",
+  "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.",
+  "Nothing to update — a scatter or bubble chart needs rows named X and Y. The chart on the slide is unchanged.",
+];
+
 export function noMarksSentence(
   what: "drawn" | "update" | "explode",
   scene: Scene,
