@@ -136,6 +136,17 @@ export const EN = {
     "Placed beside the last chart and scaled to fit — drag or resize it as you like.",
   "Stopping…": "Stopping…",
   "Stopped — anything already drawn was kept.": "Stopped — anything already drawn was kept.",
+  "Stopped — the agenda slide it had added was removed.": "Stopped — the agenda slide it had added was removed.",
+  "Stopped — the {n} agenda slides it had added were removed.":
+    "Stopped — the {n} agenda slides it had added were removed.",
+  "Stopped — an agenda slide it had added could not be removed and may still be in the deck.":
+    "Stopped — an agenda slide it had added could not be removed and may still be in the deck.",
+  "Stopped — {n} agenda slides it had added could not be removed and may still be in the deck.":
+    "Stopped — {n} agenda slides it had added could not be removed and may still be in the deck.",
+  "An agenda slide it may have added could not be told apart from yours and was left in the deck.":
+    "An agenda slide it may have added could not be told apart from yours and was left in the deck.",
+  "Up to {n} agenda slides it may have added could not be told apart from yours and were left in the deck.":
+    "Up to {n} agenda slides it may have added could not be told apart from yours and were left in the deck.",
   "That chart is no longer on the slide — insert it again.": "That chart is no longer on the slide — insert it again.",
   "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.":
     "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.",

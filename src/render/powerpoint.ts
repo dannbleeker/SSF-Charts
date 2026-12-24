@@ -97,6 +97,7 @@ export {
   hostFrictionCounts,
   wreckageOf,
   untouchedOf,
+  agendaSlidesOf,
   mayNotMatchOf,
   takeUnnamedUntaggedInsert,
   takeUnnamedInsertLeft,

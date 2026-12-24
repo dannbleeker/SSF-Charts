@@ -1,6 +1,6 @@
-import { mayNotMatchOf, untouchedOf, wreckageOf } from "../render/powerpoint";
+import { agendaSlidesOf, mayNotMatchOf, untouchedOf, wreckageOf } from "../render/powerpoint";
 import { chartGoneSentences, mayNotMatchSentences, ownSlideOf, remainsOf, untouchedSentences } from "./failed-draw";
-import { t } from "./i18n";
+import { t, tn } from "./i18n";
 
 /**
  * The write queue: one write to a chart on the slide at a time, and the words for
@@ -97,7 +97,40 @@ export function stopNote(err?: unknown): string {
   return [stopNoteOfChart(err), ...(err !== undefined ? ownSlideOf(err) : [])].join(" ");
 }
 
+/** What a Stop says of an agenda insert's slides: it took back the ones it had added, which "anything drawn was kept" would deny. */
+function stopNoteOfAgenda(err: unknown): string | undefined {
+  const a = agendaSlidesOf(err);
+  if (!a || (!a.added && !a.unattributed)) return undefined;
+  const removed = a.added - a.stuck;
+  const lead = a.stuck
+    ? tn(
+        a.stuck,
+        "Stopped — an agenda slide it had added could not be removed and may still be in the deck.",
+        "Stopped — {n} agenda slides it had added could not be removed and may still be in the deck.",
+        { n: a.stuck },
+      )
+    : removed
+      ? tn(
+          removed,
+          "Stopped — the agenda slide it had added was removed.",
+          "Stopped — the {n} agenda slides it had added were removed.",
+          { n: removed },
+        )
+      : t("Stopped.");
+  const apart = a.unattributed
+    ? tn(
+        a.unattributed,
+        "An agenda slide it may have added could not be told apart from yours and was left in the deck.",
+        "Up to {n} agenda slides it may have added could not be told apart from yours and were left in the deck.",
+        { n: a.unattributed },
+      )
+    : "";
+  return [lead, apart].filter(Boolean).join(" ");
+}
+
 function stopNoteOfChart(err?: unknown): string {
+  const agenda = err !== undefined ? stopNoteOfAgenda(err) : undefined;
+  if (agenda) return agenda;
   const w = err !== undefined ? wreckageOf(err) : undefined;
   if (err !== undefined && mayNotMatchOf(err)) return mayNotMatchSentences(err, true).join(" ");
   if (err !== undefined && untouchedOf(err)) return untouchedSentences(err, true).join(" ");
