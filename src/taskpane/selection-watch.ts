@@ -1,4 +1,5 @@
 import { loadChartFromSelection } from "../render/powerpoint";
+import { SeveralChartsSelected } from "../render/several-charts";
 import { unrelatedToStop } from "../render/view-settle";
 import { setSelectionBanner } from "./selection-banner";
 import { sameChart } from "./edit-target";
@@ -128,9 +129,11 @@ async function refreshSelectionBanner(): Promise<void> {
     // event is a DOM mutation a screen reader may announce again.
     const display = found && !sameChart(found.target, state.editTarget) ? "" : "none";
     setSelectionBanner(display === "");
-  } catch {
-    // A hiccup or a deadline. Leave the banner as it is rather than guessing:
-    // hiding it loses a true offer, showing it makes a false one.
+  } catch (err) {
+    // Several charts: an answer, and "Edit it" would only refuse, so there is nothing to offer.
+    if (err instanceof SeveralChartsSelected) setSelectionBanner(false);
+    // Otherwise a hiccup or a deadline. Leave the banner as it is rather than
+    // guessing: hiding it loses a true offer, showing it makes a false one.
   } finally {
     selectionReadInFlight = false;
     // Through `onSelectionChanged`, so a pane that started writing meanwhile

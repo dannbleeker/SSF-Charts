@@ -28,6 +28,44 @@ export function isPercentFormat(code: unknown): boolean {
 }
 
 /**
+ * HOW MANY TIMES BY A THOUSAND THIS CELL IS SHOWN SMALLER THAN IT IS: 0 for an ordinary number, 1 for one shown in
+ * thousands (`#,##0,` shows 1234567 as 1,235), 2 for millions.
+ *
+ * A comma scales when no digit placeholder follows it before the decimal point or the end; one between placeholders only
+ * groups. The code is read section by section, because the everyday thousands format is conditional
+ * (`[>=1000]#,##0,"K";0`) and shows a 500 in the same column as it is.
+ */
+export function thousandsHidden(value: unknown, code: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value === 0) return 0;
+  if (typeof code !== "string" || !formatPattern(code).includes(",") || isDateFormat(code)) return 0;
+  const sections = code.replace(/"[^"]*"|[\\_*][^]/g, "").split(";");
+  const section = sectionFor(value, sections).replace(/\[[^\]]*\]/g, "");
+  return section.split(".").reduce((n, part) => n + (/[0#?](,+)[^0#?,]*$/.exec(part)?.[1].length ?? 0), 0);
+}
+
+/** The section of a number format Excel shows `value` with: the first whose condition holds, else by sign. */
+function sectionFor(value: number, sections: string[]): string {
+  const conditions = sections.map((s) => /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(s));
+  if (conditions.some(Boolean)) {
+    const holds = (op: string, than: number) =>
+      op === "<"
+        ? value < than
+        : op === ">"
+          ? value > than
+          : op === "<="
+            ? value <= than
+            : op === ">="
+              ? value >= than
+              : op === "="
+                ? value === than
+                : value !== than;
+    const at = conditions.findIndex((c) => !c || holds(c[1], Number(c[2])));
+    return sections[at] ?? "";
+  }
+  return (value < 0 && sections[1]) || sections[0];
+}
+
+/**
  * A fraction as the percentage points Excel shows for it: 0.035 -> 3.5.
  *
  * Rounded to 15 significant digits because a double holds no more than that

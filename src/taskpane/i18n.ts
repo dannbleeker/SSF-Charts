@@ -159,6 +159,8 @@ export const EN = {
   "This deck carries no style — using yours.": "This deck carries no style — using yours.",
   "The selection is not an SSF chart — select an inserted chart group first.":
     "The selection is not an SSF chart — select an inserted chart group first.",
+  "{n} charts are selected — select one chart and try again. Nothing was changed.":
+    "{n} charts are selected — select one chart and try again. Nothing was changed.",
   "Same scale needs at least two value-axis charts in the deck.":
     "Same scale needs at least two value-axis charts in the deck.",
   "Select two or more charts (Ctrl-click), then apply Same scale.":

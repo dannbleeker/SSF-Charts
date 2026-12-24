@@ -16,6 +16,7 @@ import {
   keepVisible,
   leadingBlank,
   readEuropeanText,
+  thousandsHidden,
   trimBlankEdges,
 } from "./cell-text";
 import { isDate1904, isDateFormat } from "./serial-dates";
@@ -109,6 +110,24 @@ function headerlessSentence(selected: SelectedRange, transpose: boolean): string
   return transpose
     ? ` The selection has no header column: its first column (${which}) was used as the category labels and its first row as the series names. If that column holds data, select the header column too.`
     : ` The selection has no header row: its first row (${which}) was used as the category labels and its first column as the series names. If that row holds data, select the header row too.`;
+}
+
+/**
+ * What the note says about data cells shown in thousands or millions (`#,##0,`): the chart gets the number the cell holds,
+ * not the one it shows, so its labels read a thousand times larger than the sheet. The owner's decision (2026-12-24) is to
+ * keep the full number and say so. Labels are not counted: they come through as shown.
+ */
+function scaledCellsSentence(selected: SelectedRange): string {
+  const sel = withoutLeadingBlanks(selected);
+  const scales = sel.values.flatMap((row, r) =>
+    r === 0 ? [] : row.map((v, c) => (c === 0 ? 0 : thousandsHidden(v, sel.numberFormat?.[r]?.[c]))).filter(Boolean),
+  );
+  if (!scales.length) return "";
+  const same = scales.every((s) => s === scales[0]) ? scales[0] : 0;
+  const unit = same === 1 ? "in thousands" : same === 2 ? "in millions" : "in thousands, millions or larger units";
+  return scales.length === 1
+    ? ` 1 data cell is shown ${unit} in Excel; the chart uses its full number.`
+    : ` ${scales.length} data cells are shown ${unit} in Excel; the chart uses their full numbers.`;
 }
 
 function rangeToConfig(
@@ -430,7 +449,7 @@ async function generate() {
         report,
       );
       ($("output") as HTMLTextAreaElement).value = JSON.stringify(cfg, null, 2);
-      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${textCellsSentence(report.textCells)}${overLimits(cfg.data, sel.clip, sel.stopped)}${headerlessSentence(sel, transpose)} Paste into SSF Charts → Automation → Import.`;
+      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${textCellsSentence(report.textCells)}${scaledCellsSentence(sel)}${overLimits(cfg.data, sel.clip, sel.stopped)}${headerlessSentence(sel, transpose)} Paste into SSF Charts → Automation → Import.`;
     });
   } catch (err) {
     note.textContent = failedNote(err);

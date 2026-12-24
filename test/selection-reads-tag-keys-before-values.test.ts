@@ -85,11 +85,10 @@ describe("loadChartFromSelection reads keys first", () => {
     expect(loadsOf(CHART_TAG)).toBe(1);
   });
 
-  it("transfers the first chart's text and no later one's", async () => {
-    const shapes = selectionOf(50, { 9: CONFIG, 20: CONFIG, 30: CONFIG });
-    const found = await loadChartFromSelection();
-    expect(found?.target.shapeId).toBe(shapes[9].id);
-    expect(loadsOf(CHART_TAG)).toBe(1);
+  it("refuses several charts on their keys alone, and transfers no text", async () => {
+    selectionOf(50, { 9: CONFIG, 20: CONFIG, 30: CONFIG });
+    await expect(loadChartFromSelection()).rejects.toThrow("3 charts are selected");
+    expect(tagValueLoads).toEqual([]);
   });
 
   it("transfers nothing when no shape carries a config", async () => {

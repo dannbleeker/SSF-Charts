@@ -17,9 +17,9 @@ Rounds 53 and 54 went to `main` as pull requests #729 and #730. This page came o
 
 ## Open
 
-- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 30 to 32 and 36 to 38.
-- Decisions for the owner: what Edit and Explode should do with several charts selected, whether the Excel page should offer all 25 chart
-  kinds, and how Excel cells shown in thousands should be read.
+- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 32 and 36 to 38.
+- The three questions for the owner were answered on 2026-12-24. Round 55 did two of them (several charts selected, Excel cells in
+  thousands); the Excel page's other chart kinds wait until after launch.
 - Not seen on a real host: the read-back after a write that stalls, the sweep of dead bindings, the Update of a Ctrl+D copy of a legacy chart,
   and the two latest Excel page changes. Desktop PowerPoint and co-authoring were not tried.
 - CodeQL has three older alerts on `main`: two about cache poisoning in `.github/workflows/pages.yml` and one in `scripts/round.mjs`.

@@ -144,7 +144,9 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    options back into the pane, change anything, and **Update chart** to
    replace it in place. Charts remember their configuration in the file. The
    banner appears for every chart except the one already open in the pane —
-   including its copy on another slide after **Duplicate Slide**.
+   including its copy on another slide after **Duplicate Slide**. With several
+   charts selected there is no banner, and **Edit selected chart** and **Explode**
+   change nothing and ask you to select one chart.
 
    An update keeps the chart's place in front of and behind your other shapes: a
    callout you put over the chart stays over it, and a shape behind it stays
@@ -1474,7 +1476,10 @@ asked for.
 
 Sideload `manifest-excel.xml` in Excel, select a range, and **Generate**
 turns it into SSF Charts JSON to paste into the pane's Automation box — the
-practical substitute for live data links.
+practical substitute for live data links. Its **Chart type** list holds ten of
+the types (stacked, clustered, 100%, waterfall, Mekko, line, area, combo, pie and
+Gantt); for another one, pick any here and change the type in the PowerPoint pane
+after the import.
 
 It reads the range the way pasting it into the datasheet would, not the raw
 numbers Excel stores:
@@ -1486,6 +1491,9 @@ numbers Excel stores:
   comes through as its ISO date (`2026-01-05`) instead.
 - **Percent-formatted cells** arrive as percentage points: a cell showing
   `3.5%` is `3.5`, not `0.035`, so a `%` number-format suffix labels it `3.5%`.
+- **Cells shown in thousands or millions** (a number format such as `#,##0,` or `0.0,,"M"`) arrive as the full number the cell
+  holds, not the shortened one it shows: 1,234,567 shown as `1,235` is `1234567`. The note under the JSON says how many there are
+  (*3 data cells are shown in thousands in Excel; the chart uses their full numbers.*).
 - **Dates** in the data become calendar days, which is what a Gantt needs, and
   follow the workbook's date system (1900 or 1904). A date-formatted cell that
   holds a number which is no date (a Unix timestamp, `20260105` — Excel shows
