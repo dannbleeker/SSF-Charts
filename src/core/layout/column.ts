@@ -448,6 +448,7 @@ function segmentLabelNode(
   raw: number,
   v: number,
   paint: string,
+  visible?: number,
 ): SceneNode | null {
   const { cfg, style, decor, shape, fs } = d;
   const s = cfg.data.series[si];
@@ -479,7 +480,9 @@ function segmentLabelNode(
     percentDecimals: authoredDecimals(cfg.numberFormat),
   });
   const along = H ? r.w : r.h; // extent along the value axis
-  const across = H ? r.h : r.w;
+  // A clustered bar the next one overlaps shows only its first `visible` points across the category axis, and the label
+  // is centred on that strip: centred on the whole bar it was half under the neighbour ("42" read "4").
+  const across = Math.min(H ? r.h : r.w, visible ?? Infinity);
   // The upright test has NO slack, and the two points it used to allow are
   // the whole defect. The label is centred on the bar in a box `r.w + 8`
   // wide, so `textWidth <= across + 2` lets its ink stand a point proud of
@@ -500,8 +503,8 @@ function segmentLabelNode(
   return {
     kind: "text",
     x: r.x - 4,
-    y: r.y + r.h / 2 - fs * 0.75,
-    w: r.w + 8,
+    y: H ? r.y + across / 2 - fs * 0.75 : r.y + r.h / 2 - fs * 0.75,
+    w: H ? r.w + 8 : across + 8,
     h: fs * 1.5,
     text: label,
     fontSize: fs,
@@ -612,7 +615,9 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
   if (c === n - 1) d.lastSegMid[si] = H ? r.x + r.w : r.y + r.h / 2;
 
   if (decor.segmentLabels) {
-    const label = segmentLabelNode(d, c, si, r, raw!, v, seg.fill);
+    // Drawn in order, so the next bar of the cluster lies over this one from `barStep` on.
+    const covered = !stacked && d.overlapFrac > 0 && position < cfg.data.series.length - 1;
+    const label = segmentLabelNode(d, c, si, r, raw!, v, seg.fill, covered ? band.barStep : undefined);
     if (label) nodes.push(label);
   }
 }
