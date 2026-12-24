@@ -121,6 +121,9 @@ export function waterfallChain(cfg: ChartConfig): Bar[] {
       continue;
     }
     if (totalSet.has(c)) {
+      // Nothing is summed before the opening column, so a value typed there IS the opening level.
+      const opening = bars.every((b) => !b.segs.length) ? stackColumn(cfg, c, nSeries, 0).end : 0;
+      if (opening !== 0) running = opening;
       bars.push({
         segs: [{ series: 0, from: 0, to: running, value: running }],
         isTotal: true,

@@ -288,6 +288,8 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     const firstSeries = 1 + (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0);
     for (const i of asArray<number>(cfg.waterfall?.totalIndices)) {
       if (!Number.isInteger(i) || i < 0 || i + 1 >= cols) continue;
+      // The first column sums nothing, so a value typed there is the opening level and an "e" would erase it.
+      if (i === 0 && (sheet.cells[firstSeries]?.[1] ?? "") !== "") continue;
       if (sheet.cells[firstSeries]) sheet.cells[firstSeries][i + 1] = "e";
     }
   }

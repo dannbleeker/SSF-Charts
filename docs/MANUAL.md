@@ -241,7 +241,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Stacked | composition over categories | one unified engine — a simple column chart is a stacked chart with one series |
 | Clustered | side-by-side comparison | bar styles: plain bars, lollipop (stem + dot), dot plot, or a two-series dumbbell range |
 | 100% | share of total | `100%=` row lets columns fall short of 100% |
-| Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total; multiple series stack, gains up and losses down from where the column starts |
+| Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total (in the first column there is nothing to sum, so a value typed there is the opening level, drawn as a total column of that value; a bare `e` is an empty total); multiple series stack, gains up and losses down from where the column starts |
 | Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths; only positive cells are drawn: a negative or blank cell draws no segment, and the column totals, percentages and widths are of the positive cells only |
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
@@ -347,7 +347,7 @@ does nothing at all, and leaves the chart exactly as it was.
   from outside (a template, a link, an imported file) cannot freeze the pane
   with a few hundred large ranges.
 - **Blank rows split stacks**: in a stacked chart, series separated by a
-  blank row form side-by-side sub-stacks (clustered-stacked).
+  blank row form side-by-side sub-stacks (clustered-stacked). On such a chart the mean line, the CAGR and difference arrows, error bars and a callout without a series all speak of the tallest sub-stack of each category (the one the axis is scaled to), and a callout naming a series points at that series' own sub-stack.
   Only a row that is blank all the way across is a separator. A series that has
   no name and no values in range is written as a row whose name cell is `""`
   (two double quotes), which reads back as that unnamed, empty series and keeps
@@ -404,7 +404,7 @@ does nothing at all, and leaves the chart exactly as it was.
 | `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area, point groups |
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
-| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar) (symmetric or asymmetric) |
+| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it |
 | `Target` | bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; on waterfalls also a hatched gap-to-target segment |
 | `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
