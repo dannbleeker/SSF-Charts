@@ -75,7 +75,7 @@ export function collectRedrawFailures(): RedrawFailures {
         }
         return;
       }
-      const title = clipDeckText(item.scene.title || "") || t("an untitled chart");
+      const title = clipDeckText(item.scene.title) || t("an untitled chart");
       f.stalled.push(title);
       if (mismatch) {
         f.mismatched.push(title);

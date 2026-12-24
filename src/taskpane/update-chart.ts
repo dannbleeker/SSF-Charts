@@ -311,6 +311,9 @@ async function afterTheOldChartMayHaveComeBack(target: EditTarget, w: UpdateWrec
 
 /** Whether the last `updateChartOnSlide` redrew the chart and had nothing to tell: Auto-update then takes away the refusal an earlier push left. */
 let landedClean = false;
+/** What the last `updateChartOnSlide` did to the slide besides its note: whether a chart was drawn, and whether old shapes or a slide stayed. */
+let redrew = false;
+let leftShapes = false;
 /** What the redraw has to say, in red; nothing to say is a clean landing. */
 function sayOutcome(said: string): void {
   if (said) note(said, "err");
@@ -321,7 +324,20 @@ function sayOutcome(said: string): void {
 export function takeUpdateLandedClean(): boolean {
   const was = landedClean;
   landedClean = false;
+  redrew = false;
+  leftShapes = false;
   return was;
+}
+
+/** What the push did to the slide: a chart was drawn; and shapes or a slide stay (the sweep's sentences, a kept original, the old chart's shapes). */
+function recordOutcome(drew: boolean, swept: string[], slideKept: boolean, left: Partial<UpdateLeft>): void {
+  redrew = drew;
+  leftShapes = swept.length > 0 || slideKept || shapesLeftSentences(left).length > 0;
+}
+
+/** Read before `takeUpdateLandedClean`, which spends it: whether the push drew a chart, and whether it left shapes on the slide. */
+export function peekUpdateOutcome(): { redrew: boolean; left: boolean } {
+  return { redrew, left: leftShapes };
 }
 
 /**
@@ -400,6 +416,7 @@ export async function updateChartOnSlide(
   const stayed = stayedOver ?? {};
   // What the failed redraw's sweep could not clear goes with it (`updateChartResilient` kept it off the discarded error).
   const swept = remains ?? [];
+  recordOutcome(!kept && !!(swapped || next || recovered), swept, !!(stopped || duplicated), { ...next, ...stayed });
   if (stopped || duplicated) return sayOriginalKept(began, !!stopped);
   if (kept) return sayKept(swept, refused);
   if (swapped) {
@@ -512,12 +529,15 @@ export async function updateChartOnSlide(
     );
     return;
   }
-  // null means the target slide or shape is gone — nothing was written. The
-  // caller's guard saw an unchanged note and printed "Done." in green, and the
-  // stale target kept the button reading "Update chart", so every later push
-  // (including every auto-update) no-opped just as silently. Say so, and fall
-  // back to inserting a new chart.
+  return sayChartGone(began);
+}
+
+/**
+ * null means the target slide or shape is gone — nothing was written. The caller's guard saw an unchanged note and printed "Done."
+ * in green, and the stale target kept the button reading "Update chart", so every later push (including every auto-update)
+ * no-opped just as silently. Say so, and fall back to inserting a new chart.
+ */
+function sayChartGone(began: EditTarget): void {
   dropTarget(began);
   note("That chart is no longer on the slide — insert it again.", "err");
-  return;
 }
