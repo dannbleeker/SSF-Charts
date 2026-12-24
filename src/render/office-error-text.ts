@@ -34,6 +34,27 @@ export const STEP_KEY = "__powerchartStep";
 const FULL_STATEMENT_ENDS = 10;
 
 /**
+ * The longest a single statement is allowed to be in a recorded error.
+ *
+ * ONE statement can carry a whole deck. Round 148's `insert on top of an
+ * earlier run` failed with `GeneralException | errorLocation=
+ * Microsoft.Office.PrivateApiService`, and the diagnosis — the location, the
+ * code, the call that failed — arrived behind ~100KB of base64, because
+ * `insertSlidesFromBase64` takes the file as an argument and Office echoes the
+ * argument back in the statement. Trimming the COUNT of statements did nothing
+ * about it: the payload was in one of the ten that were kept.
+ *
+ * The call is the diagnosis. The bytes it was handed are not, and every one of
+ * them was also being written into the round archive.
+ */
+const STATEMENT_MAX_CHARS = 200;
+
+function trimStatement(s: unknown): unknown {
+  if (typeof s !== "string" || s.length <= STATEMENT_MAX_CHARS) return s;
+  return `${s.slice(0, STATEMENT_MAX_CHARS)}… ${s.length - STATEMENT_MAX_CHARS} more char(s)`;
+}
+
+/**
  * Cut `debugInfo.fullStatements` down to something a run log can carry.
  *
  * `extendedErrorLogging` (see `traceEnvironment`) is what makes Office.js fill
@@ -57,27 +78,6 @@ const FULL_STATEMENT_ENDS = 10;
  * Pure, and separate from `errorText`, so the trimming can be tested without a
  * PowerPoint anywhere near it.
  */
-/**
- * The longest a single statement is allowed to be in a recorded error.
- *
- * ONE statement can carry a whole deck. Round 148's `insert on top of an
- * earlier run` failed with `GeneralException | errorLocation=
- * Microsoft.Office.PrivateApiService`, and the diagnosis — the location, the
- * code, the call that failed — arrived behind ~100KB of base64, because
- * `insertSlidesFromBase64` takes the file as an argument and Office echoes the
- * argument back in the statement. Trimming the COUNT of statements did nothing
- * about it: the payload was in one of the ten that were kept.
- *
- * The call is the diagnosis. The bytes it was handed are not, and every one of
- * them was also being written into the round archive.
- */
-const STATEMENT_MAX_CHARS = 200;
-
-function trimStatement(s: unknown): unknown {
-  if (typeof s !== "string" || s.length <= STATEMENT_MAX_CHARS) return s;
-  return `${s.slice(0, STATEMENT_MAX_CHARS)}… ${s.length - STATEMENT_MAX_CHARS} more char(s)`;
-}
-
 export function trimDebugInfo(info: unknown): unknown {
   if (!info || typeof info !== "object") return info;
   const rec = info as Record<string, unknown>;

@@ -2,7 +2,7 @@
  * The agenda-chapters control and its live SVG preview. Like the element
  * widgets, this reads its own textarea and paints its own preview with no tie to
  * the chart-editing state — split out of app.ts to shrink the pane controller.
- * The actual "insert agenda slides" host action stays in app.ts (it needs the
+ * The actual "insert agenda slides" host action is in `element-inserts.ts` (it needs the
  * host renderer); `agendaChapters` is exported so that handler can reuse it.
  */
 import { AGENDA_MAX_CHAPTERS, buildAgendaScene } from "../core/agenda";

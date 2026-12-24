@@ -57,9 +57,15 @@ describe("packaged skill package.json", () => {
   });
 
   it("is what SKILL.md tells the user to install", () => {
+    // The zip ships this package.json beside SKILL.md, so the setup step is a bare `npm install`
+    // that reads it. Naming the packages instead (`npm install pptxgenjs jszip`) ignores the ranges.
     const line = readFileSync("skill/SKILL.md", "utf8")
       .split("\n")
       .find((l) => /One-time setup/.test(l));
-    for (const name of Object.keys(manifest.dependencies)) expect(line, name).toContain(name);
+    expect(line).toMatch(/run `npm install` in this skill's folder/);
+    expect(line, "SKILL.md names packages to install, which skips the ranges in package.json").not.toMatch(
+      /npm install\s+[@\w]/,
+    );
+    expect(Object.keys(manifest.dependencies).length).toBeGreaterThan(0);
   });
 });

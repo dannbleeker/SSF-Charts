@@ -80,6 +80,19 @@ export function showStop(on: boolean) {
  * independent, as the count was.
  */
 let shownBusy = false;
+let shownStatus: "ok" | "err" | "busy" | "none" = "none";
+
+/**
+ * A call the pane had given up on has answered. That is a diagnostic, never an outcome: the run log has it already
+ * (`withTimeout` traces it), and the note on screen is what the action ended on and must stay. Only an error outcome is
+ * added to, in words that do not say the chart landed; a busy, ok or empty note is left alone.
+ */
+export function noteLateAnswer(): void {
+  if (shownStatus !== "err" || shownBusy) return;
+  const said = t("PowerPoint answered late, after the pane had stopped waiting. Check the slide before trying again.");
+  // Several calls can come back late; one sentence covers them.
+  if (!shownText.includes(said)) appendToNote(said, "err");
+}
 
 /** The note showing is a busy one, so nothing has said how the run ended. */
 export function noteIsBusy(): boolean {
@@ -150,6 +163,7 @@ export function note(
 ) {
   shownText = text;
   shownBusy = status === "busy";
+  shownStatus = status;
   clearOnEdit = false;
   stopSaid = false;
   /**
@@ -197,6 +211,7 @@ export function appendToNote(sentence: string, status: "ok" | "err"): void {
   hostNote.textContent = `${hostNote.textContent ?? ""} ${sentence}`.trim();
   hostNote.className = `hint status-${status}`;
   shownBusy = false;
+  shownStatus = status;
   // No longer the English source text `dropNote` compares with, and no longer only about the input.
   shownText = hostNote.textContent;
   clearOnEdit = false;

@@ -244,8 +244,8 @@ export const EN = {
   // two worked examples: they are what let a user check the reading at a glance
   // rather than take it on trust, and the digits carry that in any language.
   // A paste past what a sheet holds (datasheet.ts handlePaste): the rest was left out.
-  "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.":
-    "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.",
+  "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories} categories.":
+    "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories} categories.",
   // A config opened past what a chart holds (sheet-budget.ts, via applyConfig): the first part was kept.
   "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.":
     "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.",
@@ -258,12 +258,12 @@ export const EN = {
   "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.":
     "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.",
   // A paste, + Row or + Column past the cell budget (sheet-budget.ts): the block was cut, or nothing was added.
-  "Pasted the first {rows} rows and {cols} columns; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.":
-    "Pasted the first {rows} rows and {cols} columns; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.",
+  "Pasted the first {rows} and {cols}; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.":
+    "Pasted the first {rows} and {cols}; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.",
   "Preview paused for a chart this large; Insert or Update draws it":
     "Preview paused for a chart this large; Insert or Update draws it",
-  "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.":
-    "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
+  "Pasted the first {rows} and {cols}; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.":
+    "Pasted the first {rows} and {cols}; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
   "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.":
     "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.",
   // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
@@ -273,9 +273,12 @@ export const EN = {
   "Invalid JSON: {error}": "Invalid JSON: {error}",
   "That is valid JSON, but not a chart this pane can open: {error}":
     "That is valid JSON, but not a chart this pane can open: {error}",
-  "Host answered late — {message}": "Host answered late — {message}",
+  "PowerPoint answered late, after the pane had stopped waiting. Check the slide before trying again.":
+    "PowerPoint answered late, after the pane had stopped waiting. Check the slide before trying again.",
   "“{name}” is a starter and can't be deleted — only templates you saved yourself can.":
     "“{name}” is a starter and can't be deleted — only templates you saved yourself can.",
+  "“{name}” was already deleted, so there is nothing to delete.":
+    "“{name}” was already deleted, so there is nothing to delete.",
   "Pick one of your saved templates first, then press Delete.":
     "Pick one of your saved templates first, then press Delete.",
   "You have not saved any templates, so there is nothing to delete.":
@@ -530,7 +533,9 @@ export const EN = {
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, and it could not be turned into a picture either. Drawing it as shapes; if PowerPoint stops responding, that is why.",
   // Insert batch.
   "The JSON box holds an empty list.": "The JSON box holds an empty list.",
-  "Skipped {n} — {which}.": "Skipped {n} — {which}.",
+  "an untitled chart": "an untitled chart",
+  "Skipped 1 chart — {which}.": "Skipped 1 chart — {which}.",
+  "Skipped {n} charts — {which}.": "Skipped {n} charts — {which}.",
   "; and {more} more": "; and {more} more",
   "Nothing inserted.": "Nothing inserted.",
   "Nothing inserted — the agenda chapters box is empty. Put one chapter per line.":
@@ -540,8 +545,14 @@ export const EN = {
   // Same scale.
   "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.":
     "Too many chart shapes for one Same scale — select fewer charts and try again. Nothing was changed.",
+  "1 of the selected charts is too large to read with the others — select fewer charts and try again. Nothing was changed.":
+    "1 of the selected charts is too large to read with the others — select fewer charts and try again. Nothing was changed.",
   "{n} of the selected charts are too large to read with the others — select fewer charts and try again. Nothing was changed.":
     "{n} of the selected charts are too large to read with the others — select fewer charts and try again. Nothing was changed.",
+  "Same scale needs to see the whole deck first — {gap}. Try again once that is done; nothing was changed.":
+    "Same scale needs to see the whole deck first — {gap}. Try again once that is done; nothing was changed.",
+  "Same scale needs to see the whole deck first — {gap}. Select the charts that should share a scale and use Same scale (selection) instead; nothing was changed.":
+    "Same scale needs to see the whole deck first — {gap}. Select the charts that should share a scale and use Same scale (selection) instead; nothing was changed.",
   "Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.":
     "Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.",
   "Same scale: PowerPoint would not redraw 1 chart — {which}.":
@@ -556,12 +567,18 @@ export const EN = {
     "1 chart was not redrawn and PowerPoint removed only part of its old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
   "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
     "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+  "1 more was never reached — the deck is not on one scale.":
+    "1 more was never reached — the deck is not on one scale.",
   "{missed} more were never reached — the deck is not on one scale.":
     "{missed} more were never reached — the deck is not on one scale.",
+  "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other one. The deck is not on one scale; try again.":
+    "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other one. The deck is not on one scale; try again.",
   "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.":
     "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.",
-  "Skipped {n} it could not read — {which}.": "Skipped {n} it could not read — {which}.",
-  "Skipped {n} it could not draw — {which}.": "Skipped {n} it could not draw — {which}.",
+  "Skipped 1 chart it could not read — {which}.": "Skipped 1 chart it could not read — {which}.",
+  "Skipped {n} charts it could not read — {which}.": "Skipped {n} charts it could not read — {which}.",
+  "Skipped 1 chart it could not draw — {which}.": "Skipped 1 chart it could not draw — {which}.",
+  "Skipped {n} charts it could not draw — {which}.": "Skipped {n} charts it could not draw — {which}.",
   "an unreadable chart": "an unreadable chart",
   // Explode.
   "Select an inserted chart first — Explode re-draws it as native shapes.":
@@ -609,6 +626,10 @@ export const EN = {
   "grouping…": "grouping…",
   done: "done",
 
+  "1 row": "1 row",
+  "{n} rows": "{n} rows",
+  "1 column": "1 column",
+  "{n} columns": "{n} columns",
   // Singular and plural pairs: `tn(count, one, many, params)` picks by the count, so a note never says "1 charts" or "(s)".
   "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote 1 cell; edit it if it is wrong.":
     "Read as European numbers — 1.234 as 1234, 987,5 as 987.5. Rewrote 1 cell; edit it if it is wrong.",
@@ -632,6 +653,8 @@ export const EN = {
     "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
   "Chart {which} went in as {shapes} loose shapes, and PowerPoint would not save its settings — it is not editable from the pane. Delete those shapes before inserting it again, or select them and group them by hand.":
     "Chart {which} went in as {shapes} loose shapes, and PowerPoint would not save its settings — it is not editable from the pane. Delete those shapes before inserting it again, or select them and group them by hand.",
+  "Chart {which} went in as 1 loose shape, and PowerPoint would not save its settings — it is not editable from the pane. Delete that shape before inserting it again.":
+    "Chart {which} went in as 1 loose shape, and PowerPoint would not save its settings — it is not editable from the pane. Delete that shape before inserting it again.",
   "Charts {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.":
     "Charts {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.",
   "1 chart went in, but PowerPoint would not group all of its shapes — some sit loose beside the chart.":
@@ -766,7 +789,11 @@ export function localizeTree(root: ParentNode): void {
  */
 export function t(key: string, params?: Record<string, string | number>): string {
   let s: string = lookup(activeDict, key) ?? lookup(EN as unknown as Record<string, string>, key) ?? key;
-  if (params) for (const [k, v] of Object.entries(params)) s = s.split(`{${k}}`).join(String(v));
+  // ONE PASS over the text, so a value that itself holds "{n}" (a chart's title) is not filled again by a later key.
+  if (params)
+    s = s.replace(/\{([^{}]*)\}/g, (whole, k: string) =>
+      Object.prototype.hasOwnProperty.call(params, k) ? String(params[k]) : whole,
+    );
   return s;
 }
 

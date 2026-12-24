@@ -29,7 +29,7 @@ import { pendingViewWait } from "./view-settle";
  */
 let SYNCS = 0;
 
-/** The round's sync count so far. Banked with the outcome; see `app.ts`. */
+/** The round's sync count so far. Banked with the outcome by `harness-ui.ts`. */
 export function syncsSoFar(): number {
   return SYNCS;
 }

@@ -67,15 +67,6 @@ export function rasterizeScene(scene: Scene): Promise<string> {
 }
 
 /**
- * The picture payload for one insert, plus the reason there isn't one.
- *
- * `warn` is returned rather than noted here on purpose: every insert path posts
- * `phaseNote` as its first act, which would immediately overwrite a note posted
- * before the insert. The caller notes it AFTER the insert resolves, where it
- * survives — and where it counts as this action's settlement, so `guard` leaves
- * it standing instead of closing with "Done."
- */
-/**
  * A picture for a scene this host cannot draw, or null when it can draw it.
  *
  * SHARED, because ELEMENTS need it too and they do not go through
@@ -114,6 +105,15 @@ export async function pictureForUndrawableMarks(scene: Scene): Promise<{ png?: s
       };
 }
 
+/**
+ * The picture payload for one insert, plus the reason there isn't one.
+ *
+ * `warn` is returned rather than noted here on purpose: every insert path posts
+ * `phaseNote` as its first act, which would immediately overwrite a note posted
+ * before the insert. The caller notes it AFTER the insert resolves, where it
+ * survives — and where it counts as this action's settlement, so `guard` leaves
+ * it standing instead of closing with "Done."
+ */
 export async function chartPicture(cfg: ChartConfig, scene: Scene): Promise<{ png?: string; warn?: string }> {
   /**
    * MARKS THIS HOST CANNOT DRAW — asked before density, because this one is

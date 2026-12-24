@@ -68,7 +68,7 @@ export function collectRedrawFailures(): RedrawFailures {
         }
         return;
       }
-      const title = item.scene.title || "an untitled chart";
+      const title = item.scene.title || t("an untitled chart");
       f.stalled.push(title);
       if (mismatch) {
         f.mismatched.push(title);

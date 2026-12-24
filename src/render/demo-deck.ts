@@ -187,25 +187,6 @@ async function stampLastSlide(title: string, detail: string, ownedFrom = 0): Pro
   });
 }
 
-/**
- * Testing aid: append one slide per item and render its chart, tagged so each
- * stays re-editable. Returns the indices of any items that were NOT drawn as a
- * real chart — skipped as too dense, or failed mid-render — the caller names
- * them so the user knows what to retry on its own. Every such slide is left with
- * a "NOT COMPLETE" stamp so a placeholder is never mistaken for a real chart.
- *
- * ONE `PowerPoint.run` per slide, for two reasons learned on the real host:
- * - Isolation. A chart the host cannot finish (a dense area chart is ~200 native
- *   shapes, since a filled outline is one line per edge) fails ALONE and is
- *   reported, rather than aborting the whole deck. A timed-out sync leaves its
- *   context unusable, so recovery HAS to be a fresh context — i.e. the next slide.
- * - Weight. A chunk of four dense charts piled 400-500 shapes into one context;
- *   one chart per context keeps each run light, which the host tolerates better.
- *
- * Each slide is drawn `SHAPES_PER_SYNC` shapes at a time, like every other path, so the
- * round-trips are cheap next to reliability. The per-slide sync ORDER still holds (shapes commit before grouping), so a host
- * lacking grouping never rolls back the chart. Requires PowerPointApi 1.3.
- */
 /** One item's outcome from a demo-deck insert — the raw material for self-check. */
 export interface DemoResult {
   /** Chart shapes actually drawn (0 when skipped as too dense, or failed early). */
@@ -536,6 +517,25 @@ export interface DemoRunOptions {
   runId?: string;
 }
 
+/**
+ * Testing aid: append one slide per item and render its chart, tagged so each
+ * stays re-editable. Returns the indices of any items that were NOT drawn as a
+ * real chart — skipped as too dense, or failed mid-render — the caller names
+ * them so the user knows what to retry on its own. Every such slide is left with
+ * a "NOT COMPLETE" stamp so a placeholder is never mistaken for a real chart.
+ *
+ * ONE `PowerPoint.run` per slide, for two reasons learned on the real host:
+ * - Isolation. A chart the host cannot finish (a dense area chart is ~200 native
+ *   shapes, since a filled outline is one line per edge) fails ALONE and is
+ *   reported, rather than aborting the whole deck. A timed-out sync leaves its
+ *   context unusable, so recovery HAS to be a fresh context — i.e. the next slide.
+ * - Weight. A chunk of four dense charts piled 400-500 shapes into one context;
+ *   one chart per context keeps each run light, which the host tolerates better.
+ *
+ * Each slide is drawn `SHAPES_PER_SYNC` shapes at a time, like every other path, so the
+ * round-trips are cheap next to reliability. The per-slide sync ORDER still holds (shapes commit before grouping), so a host
+ * lacking grouping never rolls back the chart. Requires PowerPointApi 1.3.
+ */
 export async function insertDemoDeck(
   items: DemoItem[],
   onProgress?: (done: number, total: number) => void,

@@ -124,6 +124,37 @@ export async function retagSlideChart(
   }
 }
 
+/**
+ * Settle, then tag — the ordinary path's version of the repair pass's `retag`.
+ *
+ * `groupAndTagAll` writes the config tag inside the context that drew the
+ * chart, through a shape proxy that is by then several syncs old. PowerPoint on
+ * the web refuses those: `InvalidParam passed to GetItem(id)`, code 5010, at
+ * `ShapeCollection.getItem` — 46 of them in one 38-item run, and the same
+ * failure is what the self-test's `same scale across the deck` scenario reports
+ * as "3 of 8 charts carry the shared scale; 3 still re-editable".
+ *
+ * The demo path already survives it, because `insertDemoDeck` re-reads the
+ * settled deck afterwards and plans a `retag`. The ordinary insert and update
+ * paths had no such pass, so on that host they simply shipped charts with no
+ * config — visibly charts, and not re-editable, with nothing to recover them.
+ * That is the whole of this function: give those two paths the recovery the
+ * demo path has had all along.
+ *
+ * Not a retry of the write that just failed. The context that failed is gone;
+ * this opens a new one and re-reads the slide, which is the same distinction
+ * `groupAndTagAll`'s "no retry here on purpose" comment draws — a retry against
+ * a host that just dropped a sync is what gave this project duplicate slides,
+ * and a settled re-read is not one.
+ *
+ * The read-then-write shape is copied from `retagSlideChart` deliberately: a
+ * shape handle from an `items` read, used in the batch after it, is the ONE
+ * proxy pattern this host has been observed to honour — the repair pass landed
+ * 23 retags that way in the same run that lost 46 tag writes.
+ *
+ * Best-effort, and silent about a chart it cannot identify: tagging the wrong
+ * shape would make some other chart answer to this one's config.
+ */
 async function settleAndTagChart(
   slideId: string,
   tagData: string,

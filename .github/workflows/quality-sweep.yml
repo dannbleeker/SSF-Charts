@@ -46,6 +46,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -182,6 +183,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -249,6 +252,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -295,9 +299,12 @@ jobs:
       # the one human-readable summary the run produces.
       - name: Run the mutants that changed
         if: steps.scope.outputs.empty != 'yes'
+        # Through `env:`, never pasted into the script text: the scope holds file names.
+        env:
+          SCOPE: ${{ steps.scope.outputs.scope }}
         run: |
           mkdir -p reports/mutation
-          npx stryker run --mutate "${{ steps.scope.outputs.scope }}" | tee reports/mutation/clear-text.txt
+          npx stryker run --mutate "$SCOPE" | tee reports/mutation/clear-text.txt
       - name: Which survivors nobody has ruled on
         id: triage
         if: steps.scope.outputs.empty != 'yes'

@@ -113,7 +113,7 @@ describe("an unbuildable chart among ordinary ones", () => {
     await bootPane();
     $("same-scale").click();
     for (let i = 0; i < 600 && !/Skipped/.test($("host-note").textContent ?? ""); i++) await sleep(10);
-    expect($("host-note").textContent).toMatch(/Skipped 1 it could not draw — HUGE/);
+    expect($("host-note").textContent).toMatch(/Skipped 1 chart it could not draw — HUGE/);
     expect(host.redraws, "one chart is not a scale to share").toHaveLength(0);
   }, 60000);
 });

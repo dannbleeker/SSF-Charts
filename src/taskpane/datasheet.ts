@@ -5,12 +5,14 @@ import { pluralKey } from "./i18n";
 import { tableTextFromHtml } from "./clipboard-html";
 import {
   blockNote,
+  countedRowsAndColumns,
   fitBlockToBudget,
   growNote,
   cellBudget,
   sheetWindow,
   windowNote,
   windowRefusal,
+  type SheetNote,
 } from "./sheet-budget";
 import { fromEuropeanNumber, looksEuropean, typedDecimal } from "./cell-number";
 import { isPlainCell, MAX_SHEET_COLS, MAX_SHEET_ROWS, parseClipboardBlock } from "./clipboard-grid";
@@ -67,12 +69,14 @@ function transposeOverflow(cells: string[][]): [string, Record<string, number>] 
 }
 
 /** The note for a block that was cut: an EN catalogue key and its parameters. */
-function cutNote(grid: string[][]): [string, Record<string, number>] {
+function cutNote(grid: string[][]): SheetNote {
   return [
-    "Pasted the first {rows} rows and {cols} columns; a chart holds at most {series} series and {categories} categories.",
+    "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories} categories.",
     {
-      rows: grid.length,
-      cols: grid.reduce((w, r) => Math.max(w, r.length), 0),
+      ...countedRowsAndColumns(
+        grid.length,
+        grid.reduce((w, r) => Math.max(w, r.length), 0),
+      ),
       series: MAX_SERIES,
       categories: MAX_CATEGORIES,
     },
@@ -263,7 +267,10 @@ function mountedPart(cells: string[][]): { rows: string[][]; shown: { rows: numb
 }
 
 /** Said whenever a sheet that is only shown in part is put in (a chart opened, an undo, a template). */
-function sayWindow(cells: string[][], onNote: (message: string, params?: Record<string, number>) => void): void {
+function sayWindow(
+  cells: string[][],
+  onNote: (message: string, params?: Record<string, string | number>) => void,
+): void {
   const win = sheetWindow(cells);
   if (win) onNote(...windowNote(win));
 }

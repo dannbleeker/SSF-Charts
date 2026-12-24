@@ -1,5 +1,6 @@
 /*
- * A stub standing in for `image-size`, which nothing imports.
+ * A stub standing in for `image-size`, which nothing imports (not even pptxgenjs's
+ * `addImage`, which the skill's `render: "image"` does call).
  *
  * IT THROWS RATHER THAN RETURNING SOMETHING PLAUSIBLE. The whole basis for this
  * override is that no call site exists — verified across the entire dependency

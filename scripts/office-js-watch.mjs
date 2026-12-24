@@ -475,6 +475,21 @@ export function freshIssues(issues, known = KNOWN_ISSUES, apis = WATCHED_APIS) {
   return out.sort((a, b) => String(b.updated ?? "").localeCompare(String(a.updated ?? "")));
 }
 
+/**
+ * An outsider's issue title as inert text. It goes into a comment our bot posts, where raw markdown
+ * would ping people (@name), embed images, draw links and cross-reference issues. Inside a code
+ * span none of that is interpreted, so the title is shown as one, on a single line and capped.
+ */
+export function inertTitle(title) {
+  const flat = String(title ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
+  const longest = Math.max(0, ...(flat.match(/`+/g) ?? []).map((r) => r.length));
+  const fence = "`".repeat(longest + 1);
+  return `${fence} ${flat} ${fence}`;
+}
+
 /** The issue body a run posts. Markdown, and short enough to read on a phone. */
 export function reportBody(fresh, checked) {
   if (!fresh.length) {
@@ -487,7 +502,7 @@ export function reportBody(fresh, checked) {
   const rows = fresh
     .map(
       (f) =>
-        `### [#${f.number}](${f.url}) — ${f.title}\n\n` +
+        `### [#${f.number}](${f.url}) — ${inertTitle(f.title)}\n\n` +
         `\`${f.hits.join("`, `")}\` · ${f.state} · updated ${f.updated}\n\n` +
         f.why.map((w) => `- ${w}`).join("\n"),
     )

@@ -187,7 +187,8 @@ export function wireTitleInput(): void {
  *
  * Seed the inputs from state, then let them WRITE state on edit (state is the
  * source of truth currentConfig reads). A sub-usable value is ignored so the
- * preview holds its last good size instead of snapping to the default.
+ * preview holds its last good size instead of snapping to the default; leaving
+ * the box puts the size in use back.
  */
 export function wireSizeInputs(): void {
   const chartWInput = $("chart-w") as HTMLInputElement | null;
@@ -211,4 +212,8 @@ export function wireSizeInputs(): void {
   };
   chartWInput?.addEventListener("input", syncSizeFromInputs);
   chartHInput?.addEventListener("input", syncSizeFromInputs);
+  // On leaving the box (never on `input`: "5","50" must stay typable on the way to "500") show the size in use, so
+  // an ignored or emptied value does not sit in the box while the chart keeps the old size.
+  chartWInput?.addEventListener("change", () => (chartWInput.value = String(state.width)));
+  chartHInput?.addEventListener("change", () => (chartHInput.value = String(state.height)));
 }

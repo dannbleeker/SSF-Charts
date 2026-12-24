@@ -106,7 +106,7 @@ describe("the selection read's config budget", () => {
     const SS = await import("../src/taskpane/same-scale");
     const parses = bigParses(MIB);
     await SS.doSameScale("selection");
-    expect($("host-note")?.textContent ?? "").toMatch(/1 of the selected charts are too large.*Nothing was changed/);
+    expect($("host-note")?.textContent ?? "").toMatch(/1 of the selected charts is too large.*Nothing was changed/);
     expect(parses(), "configs parsed").toBe(0);
   });
 });

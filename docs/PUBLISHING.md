@@ -732,7 +732,7 @@ trace was on. That file is the right attachment for a Phase-2 regression.
 1. Download `ssf-charts.zip` from the latest release (the rolling
    [`skill-latest`](../../releases/tag/skill-latest) is rebuilt on every
    merge).
-2. claude.ai → Settings → Capabilities → **Skills** → upload the zip.
+2. claude.ai → Customize → **Skills** → upload the zip.
 3. Test from any Claude surface: *"Make me an EBITDA bridge: FY23 86,
    Volume +14, Price +9, Cost −12, FX −4, FY24 total"* → expect a .pptx
    with native shapes. Then test inside **Claude for PowerPoint** (the
@@ -791,19 +791,17 @@ returns 200. What follows is what those gates do not look at.
 - **The 60-second watchdog** pointed an ordinary user at *Download the crashed
   run*, a control that only exists for a harness run.
 
-### Yours, and the first is the one that blocks everything else
+### Yours
 
-1. **Cut a release.** `check-published-install.mjs` now exits 3: the manifests in
-   v0.5.0 are not the committed ones, so **the icon fix reaches nobody until a
-   release is cut**. A tag auto-publishes, which is why this is not done here.
-2. **The pane ships its own test harness to every user.** Automation ▸ Testing —
-   self-test, host probe, download run log, clean up the last round — is live in
-   production, ungated, in harness vocabulary, with buttons that rewrite the
-   reader's deck. `TESTING_UI_NEEDS_OPT_IN` (`src/taskpane/app.ts`) hides it
-   behind `?harness=1` and is committed **false**, because flipping it changes
-   what a user receives. Flip it *and* add a harness manifest together — a test
-   fails if you do one without the other, because otherwise the round loop stops
-   without saying so.
+1. **Cut a release when you want users to have what is merged.** The icon fix is out:
+   v0.7.0 (2026-12-15) carries `icon-64.png` in its manifests, where v0.5.0 had `icon-80.png`.
+   Everything since (the CHANGELOG's Unreleased section) is in no tag. A tag auto-publishes,
+   which is why a person cuts it.
+2. **DONE: the pane no longer ships its test harness to every user.** `TESTING_UI_NEEDS_OPT_IN`
+   (`src/taskpane/app.ts`) is committed `true`: Automation ▸ Testing is hidden unless the pane
+   is opened with `?harness=1`, which only `manifest-harness.xml` sideloads (`scripts/build-manifest.mjs`
+   writes it), and its code is a separate chunk a user's pane never fetches. A test fails if the
+   constant is flipped without the harness manifest.
 3. **SETTLED 2026-09-13 — the floor is PowerPointApi 1.10.** It moved twice that
    day: 1.4 → 1.8 in the morning, then **1.8 → 1.10 on the owner's approval**
    the same evening. The full reasoning sits in `manifest.xml` beside the number
@@ -890,11 +888,10 @@ returns 200. What follows is what those gates do not look at.
    waiting on evidence: **1.10 excludes LTSC permanently; 1.4 keeps it and keeps
    the promise false there.** Middle tier (1.8–1.9) remains unmeasured and is
    reachable — a Windows machine between builds 18730 and 19610 would settle it.
-4. **The default chart is the degraded case.** The pre-selected tile is
-   `stacked`, and its sample carries `cagr: { from: 0, to: 3 }` — an arrowhead,
-   which is exactly what is dropped below 1.10. So the first thing a new user
-   does, one click with no input, is the broken case on every host below 1.10.
-   Changing the default sample is the cheap half of decision 3.
+4. **DONE, and moot: the default chart is no longer a degraded case.** Its sample carries a CAGR
+   arrow, which used to be dropped below 1.10. The floor is 1.10 now, every host the add-in
+   installs on draws it as native shapes, and the Windows run in item 6 inserted exactly that chart
+   with no picture on the slide.
 5. **Screenshots** remain a person's job — the slide canvas does not composite in
    a headless browser. Unchanged from `STORE-LISTING.md`.
 6. **DONE 2026-09-13 — the Windows test ran, and it passed.** `platform: PC`,

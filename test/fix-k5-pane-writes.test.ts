@@ -507,7 +507,9 @@ describe("Same scale (deck) leaves out a chart whose config cannot be built and 
     expect(hold.batches, "Same Scale stopped before it rescaled anything").toHaveLength(2);
     expect(hold.batches.flat(), "the agenda tag was handed to the renderer as a chart").toHaveLength(2);
     expect(noteText()).toMatch(/Same scale applied to 2 charts \(max 30\)/);
-    expect(noteText(), "the skipped chart was not named").toMatch(/Skipped 1 it could not read — kind "agenda"\./);
+    expect(noteText(), "the skipped chart was not named").toMatch(
+      /Skipped 1 chart it could not read — kind "agenda"\./,
+    );
     expect($("host-note").className, "work that did not happen was reported in green").toContain("status-err");
     expect(chartsOn(deck.slides[0])[0].cfg.scale, "A was not rescaled").toEqual({ max: 30, autoMax: 30 });
     expect(chartsOn(deck.slides[1])[0].cfg.scale).toEqual({ max: 30, autoMax: 30 });
@@ -529,7 +531,7 @@ describe("Same scale (deck) leaves out a chart whose config cannot be built and 
     expect(hold.batches).toHaveLength(2);
     expect(hold.batches.flat()).toHaveLength(2);
     expect(noteText()).toMatch(/Same scale applied to 2 charts/);
-    expect(noteText()).toMatch(/Skipped 2 it could not read — an unreadable chart ×2\./);
+    expect(noteText()).toMatch(/Skipped 2 charts it could not read — an unreadable chart ×2\./);
   });
 
   it("says what it skipped when too few charts are left to share a scale", async () => {
@@ -545,7 +547,7 @@ describe("Same scale (deck) leaves out a chart whose config cannot be built and 
     await idle("Same Scale to finish");
     expect(hold.batches).toHaveLength(0);
     expect(noteText()).toMatch(/Same scale needs at least two value-axis charts in the deck\./);
-    expect(noteText()).toMatch(/Skipped 1 it could not read — kind "agenda"\./);
+    expect(noteText()).toMatch(/Skipped 1 chart it could not read — kind "agenda"\./);
   });
 
   it("still passes over a chart with no value axis without a word", async () => {
@@ -724,8 +726,8 @@ describe("a size the pane holds and has not pushed survives Same Scale's kept si
   const keptAt520 = async (items: { target: unknown }[], real: (items: unknown[]) => Promise<unknown[]>) => {
     const r = (await real(items)) as unknown[] & { perItem: (Record<string, unknown> | null)[] };
     const i = r.perItem.findIndex((t) => t?.slideId === "s1");
-    expect(i, "set-up: the pane's chart was not in the batch's answer").toBeGreaterThanOrEqual(0);
-    r.perItem[i] = { ...r.perItem[i], size: { width: 520, height: 338 } };
+    // Same Scale asks one chart at a time: only the call that holds the pane's chart (slide s1) is answered as kept.
+    if (i >= 0) r.perItem[i] = { ...r.perItem[i], size: { width: 520, height: 338 } };
     return r;
   };
 

@@ -18,8 +18,11 @@ npm's own remedy is worse than the disease. `npm audit fix --force` names
   pptxgenjs's code** — no `require("image-size")`, no `from "image-size"`, in
   `dist/` or anywhere else in the package.
 - Nothing else in the whole `node_modules` tree imports it either.
-- This project never calls it, and never calls `addImage`, which is the
-  pptxgenjs API the real package exists to serve.
+- This project never calls it. It does call pptxgenjs's `addImage` (the skill's
+  `render: "image"`, in `skill/scripts/render-pptx.mjs`), but that path does not
+  reach `image-size` either: pptxgenjs 4.0.1 never loads the package (its one size
+  helper requires `sizeof`), and an `addImage` with `w` and `h` set writes a deck
+  with this stub installed. Checked 2026-12-24.
 
 So it is declared-but-unimported metadata: npm installs it, `npm audit` flags it,
 and no code path can reach it. That is what makes replacing it safe — there is no
@@ -41,10 +44,10 @@ Delete the `overrides` entry and this directory as soon as `image-size` ships a
 release outside `<=2.0.2`, or pptxgenjs drops the dependency it does not use.
 Then `npm audit` should be clean on its own.
 
-**And remove it immediately if this project ever calls `addImage`** — putting a
-bitmap into a generated deck makes the real package live, and the stub would
-turn a working feature into a thrown error. That is the intended behaviour, but
-the fix is the real package, not a softer stub.
+**And remove it immediately if a pptxgenjs release starts importing `image-size`**
+(for instance to size a picture given without `w` and `h`): the stub would turn a
+working `addImage` into a thrown error. That is the intended behaviour, but the fix
+is the real package, not a softer stub.
 
 [icns]: https://github.com/advisories/GHSA-w3rx-r6r6-pgpr
 [jxl]: https://github.com/advisories/GHSA-5p2g-fcmc-qvqq

@@ -123,7 +123,6 @@ async function redrawEndingAt(o: { picture: boolean; delete: "taken" | "ignored"
     next.width = (cfg.width ?? 480) - 20;
     await guard(() => UP.updateChartOnSlide(next, target as never, { width: next.width, height: 300 }))();
   }
-  // Read at once: a sync that settles late posts its own "answered late" note when it is heard back, over this one.
   const text = $("host-note").textContent ?? "";
   await sleep(120);
   faults.rollsBackOnStall = false;
@@ -217,7 +216,7 @@ describe("Same Scale, a redraw that fails, the pane's note, through the DOM", ()
     (await import("../src/render/host-timing"))._setBatchTimeoutForTest(15);
     faults.rollsBackOnStall = true;
     faults.stallNextDelete = true;
-    // The sync that settles late posts its own "answered late" note when it is heard back, after the run's: read the run's.
+    // A sync that settles late no longer replaces the run's note (it is traced), so the last note is the run's.
     const notes: string[] = [];
     const watch = setInterval(() => {
       const now = $("host-note").textContent ?? "";
@@ -227,7 +226,7 @@ describe("Same Scale, a redraw that fails, the pane's note, through the DOM", ()
     await sleep(300);
     clearInterval(watch);
     faults.rollsBackOnStall = false;
-    const text = notes.filter((n) => !/^Host answered late/.test(n)).pop() ?? "";
+    const text = notes.pop() ?? "";
     expect(text).toMatch(/^Same scale applied to 3 charts/);
     expect(text).toMatch(
       /PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide\./,

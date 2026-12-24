@@ -372,7 +372,7 @@ body {
 }
 hr.rule {
   border: 0;
-  border-top: 1px solid var(--border, var(--muted));
+  border-top: 1px solid var(--muted);
   opacity: 0.4;
   margin: 8px 0;
 }
@@ -701,6 +701,13 @@ textarea {
  */
 :where(input[type="text"], input[type="number"], select, textarea) {
   background: var(--panel);
+}
+/* A placeholder is text: the UA's own grey is fixed for a light field and not tied to --muted, which is checked
+   in both schemes (4.83:1 on the light panel, 7.2:1 on the dark one). */
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 input:focus,
 select:focus,

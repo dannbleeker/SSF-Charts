@@ -27,59 +27,7 @@ export async function readDeckStyle(): Promise<DeckStyle | null> {
   return (await readDeckStyleWithReason()).style;
 }
 
-/**
- * The same read, saying WHY it came back with nothing.
- *
- * `null` meant three different things and one of them is a lie. A deck that
- * carries no style, a host too old to store one, and a read that FAILED all
- * arrived as the same value — and `style-from-deck` awaits this, so a failed
- * read told the user "This deck carries no style — using yours" about a deck
- * that may well carry one.
- *
- * ROUND 089 IS WHY THIS EXISTS, on the day #583 merged: `reading the deck's
- * style` hung for the full 90s budget on the real host — a trace signature never
- * seen in the 64 rounds before it. The host was NOT wedged: it answered
- * `listing the deck's slides` in 44ms, 89 seconds into this call's own wait.
- * One call stuck, the host fine — see `stallShape`. The pane-load caller is
- * fired and forgotten and was unharmed; the button would have reported an
- * absence it had not established.
- *
- * `unreadable` covers the throw and the timeout. A host too old to have the API
- * is NOT unreadable — that deck genuinely carries no style, and saying so is
- * accurate rather than evasive.
- *
- * IT DOES NOT COVER A DECK HOLDING TWO PARTS, and this comment claimed it did
- * for one day. `@types/office-js` is explicit that `getOnlyItemOrNullObject`
- * returns null for anything other than exactly one item — it is `getOnlyItem`
- * that raises `GeneralException` on "no items or more than one". So a deck that
- * has somehow accumulated two styles reads here as carrying NONE, quietly, and
- * no branch in this function can tell that apart from an unbranded deck. The
- * test fake used to throw for that case and the claim was written from the fake.
- * `writeDeckStyle`'s delete-then-add is what keeps the state from arising.
- */
-/**
- * ONE CHEAPER QUESTION, asked only once the real read has already failed.
- *
- * Rounds 089 and 090 both show `reading the deck's style` using its whole budget
- * and never answering, and the round file cannot say WHICH part of it hung: the
- * namespace lookup, `getOnlyItemOrNullObject`, the `load`, and `getXml` are all
- * queued into ONE batch, so one sync covers all four and the trace can only
- * report the sync.
- *
- * `getCount()` on the same scoped collection needs the namespace lookup and
- * nothing else. So:
- *
- *   it answers    -> the collection is reachable and the fault is in
- *                    getOnlyItemOrNullObject / load / getXml
- *   it also hangs -> the whole customXmlParts surface is unreachable here, and
- *                    #583 cannot work on this host at all
- *
- * Either way the next round decides it, which two rounds so far could not.
- *
- * Costs nothing on a healthy pane: it runs only after a failure, on its own
- * short budget, and it can never throw out of here — a diagnostic that breaks
- * the path it is diagnosing is worse than no diagnostic.
- */
+/** What the last failed deck-style read concluded; see `replayDeckStyleVerdict`. */
 let deckStyleVerdict: { message: string; data: Record<string, unknown> } | null = null;
 
 /**
@@ -106,6 +54,29 @@ export function _resetDeckStyleVerdictForTest(): void {
   deckStyleVerdict = null;
 }
 
+/**
+ * ONE CHEAPER QUESTION, asked only once the real read has already failed.
+ *
+ * Rounds 089 and 090 both show `reading the deck's style` using its whole budget
+ * and never answering, and the round file cannot say WHICH part of it hung: the
+ * namespace lookup, `getOnlyItemOrNullObject`, the `load`, and `getXml` are all
+ * queued into ONE batch, so one sync covers all four and the trace can only
+ * report the sync.
+ *
+ * `getCount()` on the same scoped collection needs the namespace lookup and
+ * nothing else. So:
+ *
+ *   it answers    -> the collection is reachable and the fault is in
+ *                    getOnlyItemOrNullObject / load / getXml
+ *   it also hangs -> the whole customXmlParts surface is unreachable here, and
+ *                    #583 cannot work on this host at all
+ *
+ * Either way the next round decides it, which two rounds so far could not.
+ *
+ * Costs nothing on a healthy pane: it runs only after a failure, on its own
+ * short budget, and it can never throw out of here — a diagnostic that breaks
+ * the path it is diagnosing is worse than no diagnostic.
+ */
 async function probeWhyDeckStyleFailed(failedAt: string): Promise<void> {
   try {
     await ppRun(async (context) => {
@@ -186,6 +157,36 @@ export async function warmCustomXmlSurface(): Promise<void> {
   }
 }
 
+/**
+ * The same read, saying WHY it came back with nothing.
+ *
+ * `null` meant three different things and one of them is a lie. A deck that
+ * carries no style, a host too old to store one, and a read that FAILED all
+ * arrived as the same value — and `style-from-deck` awaits this, so a failed
+ * read told the user "This deck carries no style — using yours" about a deck
+ * that may well carry one.
+ *
+ * ROUND 089 IS WHY THIS EXISTS, on the day #583 merged: `reading the deck's
+ * style` hung for the full 90s budget on the real host — a trace signature never
+ * seen in the 64 rounds before it. The host was NOT wedged: it answered
+ * `listing the deck's slides` in 44ms, 89 seconds into this call's own wait.
+ * One call stuck, the host fine — see `stallShape`. The pane-load caller is
+ * fired and forgotten and was unharmed; the button would have reported an
+ * absence it had not established.
+ *
+ * `unreadable` covers the throw and the timeout. A host too old to have the API
+ * is NOT unreadable — that deck genuinely carries no style, and saying so is
+ * accurate rather than evasive.
+ *
+ * IT DOES NOT COVER A DECK HOLDING TWO PARTS, and this comment claimed it did
+ * for one day. `@types/office-js` is explicit that `getOnlyItemOrNullObject`
+ * returns null for anything other than exactly one item — it is `getOnlyItem`
+ * that raises `GeneralException` on "no items or more than one". So a deck that
+ * has somehow accumulated two styles reads here as carrying NONE, quietly, and
+ * no branch in this function can tell that apart from an unbranded deck. The
+ * test fake used to throw for that case and the claim was written from the fake.
+ * `writeDeckStyle`'s delete-then-add is what keeps the state from arising.
+ */
 export async function readDeckStyleWithReason(): Promise<{ style: DeckStyle | null; unreadable: boolean }> {
   if (!supports("1.7")) return { style: null, unreadable: false };
   // TWICE, BECAUSE THE FIRST CUSTOM-XML CALL AFTER A PANE LOADS DOES NOT WORK.

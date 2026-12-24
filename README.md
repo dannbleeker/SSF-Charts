@@ -67,8 +67,7 @@ uses — here rendered to SVG, in PowerPoint rendered as native editable shapes.
     them into range.
 - **Use it from Claude** (headless chart generation): the
   [`skill-latest`](../../releases/tag/skill-latest) release ships
-  `ssf-charts.zip` — upload it under claude.ai → Settings → Capabilities
-  → Skills.
+  `ssf-charts.zip` — upload it under claude.ai → Customize → Skills.
 
 ## Feature overview
 
@@ -280,9 +279,10 @@ datasheet / config ──▶ layout engine (pure TS) ──▶ scene graph ─�
   Deterministic and fully unit-testable.
 - **`src/render/svg.ts`** — renders a scene to SVG for the live preview, the demo
   gallery, and visual tests.
-- **`src/render/powerpoint.ts`** — renders the same scene as native PowerPoint
-  shapes via the Office.js Shape API (`addGeometricShape`, `addLine`, `addTextBox`),
-  then groups them. Every bar, label and arrow stays editable in PowerPoint.
+- **`src/render/`** — `powerpoint.ts` is the façade over the modules that render the same scene as
+  native PowerPoint shapes via the Office.js Shape API (`addGeometricShape`, `addLine`, `addTextBox`),
+  group and tag them, and update a chart in place. Every bar, label and arrow stays editable in
+  PowerPoint. The host needs PowerPointApi 1.10 or later, which the manifest asks for.
 - **`src/taskpane`** — the add-in UI: chart gallery, editable datasheet (paste
   straight from Excel), decoration toggles, live preview, insert button.
 
@@ -310,7 +310,7 @@ outside PowerPoint the **Download SVG** button replaces slide insertion.
 1. Serve the add-in over HTTPS (`npx office-addin-dev-certs install`, then point
    `server.https` in `vite.config.ts` at the generated certs).
 2. Sideload `manifest.xml`:
-   - **PowerPoint on the web**: Insert → Add-ins → Upload My Add-in.
+   - **PowerPoint on the web**: Home ▸ Add-ins ▸ More add-ins ▸ My Add-ins ▸ Upload My Add-in.
    - **Windows/Mac desktop**: see the
      [Office add-in sideloading docs](https://learn.microsoft.com/office/dev/add-ins/testing/test-debug-office-add-ins).
 3. Open the **SSF Charts** button on the Home tab, pick a chart, paste data,

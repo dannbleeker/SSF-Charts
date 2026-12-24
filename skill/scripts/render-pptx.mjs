@@ -6,7 +6,7 @@
  *   node scripts/render-pptx.mjs charts.json out.pptx
  *
  * charts.json holds one ChartConfig or an array (one chart per slide).
- * Requires: npm install pptxgenjs jszip
+ * Requires: `npm install` in the skill's folder (its package.json lists pptxgenjs and jszip).
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -194,6 +194,8 @@ const SLIDE = { w: 13.333, h: 7.5 };
 const deck = { pres: new pptxgen() };
 deck.pres.defineLayout({ name: "WIDE", width: SLIDE.w, height: SLIDE.h });
 deck.pres.layout = "WIDE";
+// pptxgenjs stamps its own name as title, subject, author and company; a deck written here is ours.
+Object.assign(deck.pres, { title: "SSF Charts", subject: "", author: "SSF Charts", company: "SSF Charts" });
 
 // The engine helpers the node mapping needs, bound once into a pure addNode.
 const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
@@ -239,7 +241,12 @@ function sceneFor(cfg, index) {
       height: cfg.height,
     });
   }
-  return boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
+  const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
+  // A chart with no values (an all-zero pie, an empty funnel) draws no shape at all: say so, as the pane does
+  // ("Nothing was drawn"), rather than write a blank slide with no tag that reports success.
+  if (scene.nodes.length === 0)
+    throw new Error("nothing was drawn — the chart has no values to draw");
+  return scene;
 }
 
 /**
@@ -396,10 +403,18 @@ for (let i = 0; i < configs.length; i++) {
       });
     }
   } catch (err) {
+    // An error slide is a slide too: a file of thousands of failing charts meets the deck's bound as any other does.
+    if (!slide) {
+      refusal = deckRefusal(configs.length, i, shapesSoFar, 1);
+      if (refusal) break;
+      shapesSoFar += 1;
+    }
     failed++;
     // Exactly one slide per config, whichever half of the try failed.
     errorSlide(slide ?? deck.pres.addSlide(), i, err);
-    console.error(`chart ${i + 1}: ${err?.message ?? err}`);
+    // Listed one by one up to a point: thousands of identical lines would bury the sentence that ends a run.
+    if (failed <= 50) console.error(`chart ${i + 1}: ${err?.message ?? err}`);
+    else if (failed === 51) console.error("more charts failed; their error slides name each one");
     // An error slide is not a chart: no group, nothing to re-edit.
     dressing.push({ group: false });
   }

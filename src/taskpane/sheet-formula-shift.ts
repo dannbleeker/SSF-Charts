@@ -15,8 +15,8 @@ import { colLetters, refCell } from "./sheet-formula";
  */
 export function transposeFormula(text: string): string {
   // The `$` markers belong to the ROW or COLUMN they were written on, and those swap,
-  // so `$B2` (column fixed) becomes `2$B`'s transposed twin, `B$2`: the marker that
-  // stood in front of the letters now stands in front of the digits, and back.
+  // so `$B2` (column fixed) becomes `B$2` (row fixed): the marker that stood in
+  // front of the letters now stands in front of the digits, and back.
   // "Not after a letter, digit or $" is the first group, kept in the answer; a lookbehind is not parsed by Safari 16.3 and older.
   const absolute = new RegExp(`(^|[^A-Za-z0-9$])(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])`, "g");
   return text.replace(

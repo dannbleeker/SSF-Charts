@@ -24,7 +24,10 @@ body:
     id: config
     attributes:
       label: Chart config (JSON)
-      description: Automation → Export current, paste here. This makes most bugs reproducible in one step.
+      description: |
+        Automation → Export current, paste here. This makes most bugs reproducible in one step.
+
+        The config holds your chart data (labels, values, titles) and this issue is public. Remove or replace anything confidential before you paste.
       render: json
   - type: input
     id: host

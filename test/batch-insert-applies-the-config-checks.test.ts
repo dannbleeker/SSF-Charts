@@ -48,7 +48,7 @@ describe("Insert batch applies the config checks", () => {
       "a tag stored the unknown kind",
     ).toEqual([]);
     expect(hold.tags.length, "the good chart was inserted").toBe(1);
-    expect(note).toMatch(/Skipped 1/);
+    expect(note).toMatch(/Skipped 1 chart/);
     expect(note).toMatch(/chart 1 "Bad": "notakind" is not a chart type SSF Charts knows/);
   }, 30000);
 

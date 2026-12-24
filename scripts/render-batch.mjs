@@ -47,7 +47,28 @@ try {
   console.error(`Could not read ${input} as JSON: ${err.message}`);
   process.exit(1);
 }
+// The same guards as render-pptx.mjs, worded alike (this file ships alone as render-svg.mjs, so they are not shared):
+// a wrapper like {"charts":[…]} or a primitive is the common LLM mistake, and an empty array wrote no preview and exited 0.
+if (raw == null || typeof raw !== "object") {
+  console.error(
+    "expected a ChartConfig object or an array of them (got " + (raw === null ? "null" : "a " + typeof raw) + ")",
+  );
+  process.exit(1);
+}
+if (!Array.isArray(raw) && !("kind" in raw) && !("data" in raw) && !("chapters" in raw)) {
+  const wrapped = Object.keys(raw).find((k) => Array.isArray(raw[k]));
+  console.error(
+    wrapped
+      ? `expected a ChartConfig or an array — did you mean the "${wrapped}" array inside this object?`
+      : "expected a ChartConfig (with a kind/data) or an array of them",
+  );
+  process.exit(1);
+}
 const configs = Array.isArray(raw) ? raw : [raw];
+if (configs.length === 0) {
+  console.error("no chart configs in that file — nothing to render");
+  process.exit(1);
+}
 try {
   mkdirSync(outDir, { recursive: true });
 } catch (err) {

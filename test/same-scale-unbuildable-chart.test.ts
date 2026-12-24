@@ -70,7 +70,7 @@ describe("Same scale with one chart whose scene will not build", () => {
     );
     const note = $("host-note").textContent ?? "";
     expect(note).toMatch(/Same scale applied to 2 charts/);
-    expect(note).toMatch(/Skipped 1 it could not draw/);
+    expect(note).toMatch(/Skipped 1 chart it could not draw/);
     const scales = slides
       .flatMap((s) => s.created.filter((x) => !x.deleted && x.tagStore?.get("POWERCHART_CONFIG")))
       .map((x) => JSON.parse(x.tagStore.get("POWERCHART_CONFIG")!))

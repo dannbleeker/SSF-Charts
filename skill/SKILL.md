@@ -28,8 +28,9 @@ collision-avoiding labels.
 }
 ```
 
-2. **Render.** One-time setup: `npm install pptxgenjs jszip` (in this skill's folder).
-   For `render: "image"` charts also `npm install @resvg/resvg-js`.
+2. **Render.** One-time setup: run `npm install` in this skill's folder, which reads the `package.json` shipped
+   beside this file. It also fetches `@resvg/resvg-js`, which only `render: "image"` charts need; if your registry
+   cannot serve it, everything else still works, and `npm install @resvg/resvg-js` adds it later.
 
 ```bash
 node scripts/render-pptx.mjs charts.json out.pptx   # native shapes, 1 chart/slide
@@ -39,7 +40,9 @@ node scripts/render-svg.mjs charts.json out/        # quick SVG previews
 ```
 
 `charts.json` may hold one config or an array (one slide each). A bad config in
-an array is isolated: it becomes a visible error slide and the rest still render.
+an array is isolated: it becomes a visible error slide and the rest still render, and the
+run exits 1. A chart with no values to draw (an all-zero untitled pie, an empty funnel) counts as bad:
+its error slide says "nothing was drawn" and names the chart.
 
 **`render` (per config, optional):** `"shapes"` (default) inserts native,
 editable PowerPoint shapes — the think-cell pattern. `"image"` rasterises the

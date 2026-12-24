@@ -328,6 +328,13 @@ export function wireTemplates(): void {
     const name = value.slice("user:".length);
     const all = loadTemplates();
     const gone = all[name];
+    if (!gone) {
+      // Another pane removed it since the list was drawn: nothing to delete, and nothing to offer back (an Undo would say "Restored"
+      // and store nothing).
+      renderTemplateList();
+      note("“{name}” was already deleted, so there is nothing to delete.", "none", { name });
+      return;
+    }
     delete all[name];
     if (
       !storeTemplates(all, "Couldn't delete that template — this browser is not letting the pane store data ({error}).")

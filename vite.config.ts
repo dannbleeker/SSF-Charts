@@ -24,9 +24,10 @@ function buildStamp(): string {
   return `${sha} · ${when}Z`;
 }
 
-// Two entry points:
+// Three entry points:
 //  - index.html          → standalone demo gallery (SVG renderer, no PowerPoint needed)
 //  - src/taskpane/taskpane.html → the Office.js task pane loaded inside PowerPoint
+//  - src/excel/excel.html → the Excel companion pane
 export default defineConfig({
   define: {
     __BUILD_STAMP__: JSON.stringify(buildStamp()),

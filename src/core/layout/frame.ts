@@ -694,7 +694,12 @@ export function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean 
  * the kind.
  */
 export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
-  return printsTotals(cfg, decor) || printsGrandTotal(cfg, decor) || decor.cagr || decor.difference
+  // An untitled upright Pareto's cumulative line ends at the plot top and its 100% label needs the room above the mark (a title is room already).
+  return printsTotals(cfg, decor) ||
+    printsGrandTotal(cfg, decor) ||
+    decor.cagr ||
+    decor.difference ||
+    (cfg.pareto && !cfg.horizontal && !cfg.title)
     ? style.fontSize * 1.5 + 4
     : style.fontSize * 0.8;
 }

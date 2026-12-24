@@ -14,12 +14,13 @@ import {
   isStopped,
   isStopRequested,
   slideSize,
+  takeBackAddedSlide,
   takeUnnamedInsertLeft,
   takeUnnamedUntaggedInsert,
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { shapeRefusal, withSafeStyle } from "./config-check";
-import { insertRestOf, looseAsCounted, shapesLeftIn } from "./failed-draw";
+import { insertRestOf, looseAsCounted, ownSlideSentence, sayBeforeDetails, shapesLeftIn } from "./failed-draw";
 import { errorLine, t, tn } from "./i18n";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
@@ -142,6 +143,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       continue;
     }
     let slideAdded = false;
+    /** The slide added for this chart while nothing is drawn on it; cleared once the chart is in, so a drawn chart's slide is never taken back. */
+    let ownSlideId: string | undefined;
     try {
       // Its style is repaired the way a pasted chart's is (see `withSafeStyle`): a hostile one reached every tag.
       const requested = { ...DEFAULT_SIZE, ...withSafeStyle(c, false) };
@@ -155,6 +158,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       let pic = await chartPicture(cfg, scene);
       const slideId = (await addSlideForChart()) ?? undefined;
       slideAdded = !!slideId;
+      ownSlideId = slideId;
       if (!slideId) {
         at = (await placeOnCurrentSlide(requested)).at;
         if (at.width !== cfg.width || at.height !== cfg.height) {
@@ -171,6 +175,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
         ...(slideId ? { slideId } : {}),
       });
       out.landed++;
+      ownSlideId = undefined;
       // Drawn, and not an SSF chart: the single insert says so in red, and this
       // counted it as landed and said nothing. See `batchClauses`.
       // Read once, whatever the branch: a null insert leaves a verdict that the next chart must not inherit.
@@ -187,7 +192,12 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       if (pic.warn && !pic.png) out.degraded++;
       else if (pic.warn) out.rescued++;
     } catch (err) {
-      if (isStopped(err)) throw err;
+      if (isStopped(err)) {
+        // As the single insert does: the slide added for the chart is taken back when it is proved ours and empty (a fresh count
+        // of 0), and the Stop says what became of it. A slide holding any shape, a drawn chart included, is left.
+        if (ownSlideId) sayBeforeDetails(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
+        throw err;
+      }
       const why = errorLine(err);
       trace("pane", "a batch chart was skipped", { chart: i + 1, why: errorText(err), slideAdded });
       out.skipped.push({ n: i + 1, title: typeof c?.title === "string" ? c.title : "", why });
@@ -305,7 +315,7 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
     const named = r.skipped.slice(0, 3).map((s) => `chart ${s.n}${s.title ? ` "${s.title}"` : ""}: ${s.why}`);
     const more = r.skipped.length - named.length;
     setbacks.push(
-      t("Skipped {n} — {which}.", {
+      tn(r.skipped.length, "Skipped 1 chart — {which}.", "Skipped {n} charts — {which}.", {
         n: r.skipped.length,
         which: named.join("; ") + (more > 0 ? t("; and {more} more", { more }) : ""),
       }),
@@ -344,13 +354,20 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
   if (alsoLoose) {
     const named = alsoLoose.charts.slice(0, 3).join(", ");
     const more = alsoLoose.charts.length - 3;
+    const which = named + (more > 0 ? t("; and {more} more", { more }) : "");
+    // One loose shape is always one chart: its own sentence, so "1 loose shapes" and "Delete those shapes" are never said.
     setbacks.push(
-      tn(
-        alsoLoose.charts.length,
-        "Chart {which} went in as {shapes} loose shapes, and PowerPoint would not save its settings — it is not editable from the pane. Delete those shapes before inserting it again, or select them and group them by hand.",
-        "Charts {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.",
-        { which: named + (more > 0 ? t("; and {more} more", { more }) : ""), shapes: alsoLoose.shapes },
-      ),
+      alsoLoose.shapes === 1
+        ? t(
+            "Chart {which} went in as 1 loose shape, and PowerPoint would not save its settings — it is not editable from the pane. Delete that shape before inserting it again.",
+            { which },
+          )
+        : tn(
+            alsoLoose.charts.length,
+            "Chart {which} went in as {shapes} loose shapes, and PowerPoint would not save its settings — it is not editable from the pane. Delete those shapes before inserting it again, or select them and group them by hand.",
+            "Charts {which} went in as {shapes} loose shapes, and PowerPoint would not save their settings — they are not editable from the pane. Delete those shapes before inserting them again, or select them and group them by hand.",
+            { which, shapes: alsoLoose.shapes },
+          ),
     );
   }
   pushAll(setbacks, wentInButClauses(r));
