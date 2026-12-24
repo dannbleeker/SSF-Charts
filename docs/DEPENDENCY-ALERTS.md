@@ -118,8 +118,9 @@ rather than shrugging at.
   pptxgenjs — already on its newest release — pins `^1.2.1`. `npm audit`'s
   proposed remedy is to move `pptxgenjs` to **1.1.5**, three majors backwards,
   which would take the whole pptx renderer with it. That is not a fix.
-- **It is not reachable.** `image-size` runs when pptxgenjs embeds a picture.
-  This repo calls `addImage` in exactly one place — `skill/scripts/render-pptx.mjs`,
+- **It is not reachable.** In 4.0.1 the code in `pptxgenjs/dist/` never imports `image-size`
+  (it is only a declared dependency; the package's own `browser` map turns it off), so embedding a
+  picture does not run it. Even so: this repo calls `addImage` in exactly one place — `skill/scripts/render-pptx.mjs`,
   on the `render: "image"` path — and what it hands over is a **PNG this code
   rasterised itself** from its own scene graph through resvg. The vulnerable
   parsers are ICNS, JXL and HEIF. No user file, of any format, reaches it.

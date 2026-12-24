@@ -15,6 +15,7 @@ import { layoutPie } from "./layout/pie";
 import { boxplotExtent, layoutBoxplot } from "./layout/boxplot";
 import { layoutRadar } from "./layout/radar";
 import { layoutHeatmap } from "./layout/heatmap";
+import { asList, countNamed, drawnSeries } from "./describe-series";
 import { layoutTilemap } from "./layout/tilemap";
 import { layoutCascade } from "./layout/cascade";
 import { layoutFunnel } from "./layout/funnel";
@@ -1479,15 +1480,19 @@ export function describeChart(cfg: ChartConfig): string {
   // "function Object() { [native code] }" — which is what a screen reader
   // announces, and what the .pptx carries as the shape's alt text.
   const label = (Object.prototype.hasOwnProperty.call(KIND_LABEL, cfg.kind) && KIND_LABEL[cfg.kind]) || "chart";
-  const cats = (cfg.data?.categories ?? []).filter(Boolean);
-  const series = cfg.data?.series ?? [];
+  // What is DRAWN, counted: a nameless series or category is still one (a list of names alone said
+  // "1 data series: B" over two bars). A waterfall's blank spacer columns are gaps, not categories.
+  const spacers = new Set(cfg.kind === "waterfall" ? asList(cfg.waterfall?.spacerIndices) : []);
+  const allCats = (cfg.data?.categories ?? []).filter((c, i) => !(spacers.has(i) && !c));
+  const cats = allCats.filter(Boolean);
+  const series = drawnSeries(cfg);
   const seriesNames = series.map((s) => s.name).filter(Boolean);
   const list = (xs: string[], n = 4) =>
     xs.length <= n ? xs.join(", ") : `${xs.slice(0, n).join(", ")} and ${xs.length - n} more`;
   const bits: string[] = [`${label}${cfg.horizontal ? " (horizontal)" : ""}`];
-  if (seriesNames.length)
-    bits.push(`${seriesNames.length} data ${seriesNames.length === 1 ? "series" : "series"}: ${list(seriesNames)}`);
-  if (cats.length) bits.push(`${cats.length} ${cats.length === 1 ? "category" : "categories"}: ${list(cats)}`);
+  if (series.length) bits.push(countNamed(series.length, "data series", seriesNames, list));
+  if (allCats.length)
+    bits.push(countNamed(allCats.length, allCats.length === 1 ? "category" : "categories", cats, list));
   return bits.join(". ") + ".";
 }
 

@@ -346,7 +346,7 @@ describe("the conversion rate stays inside the gap it is written in", () => {
  * `[1000, null, 250]` before the fix:
  *
  *     funnel    stage-value-1  = "0"
- *     waffle    legend-label-1 = "Signups  0%"
+ *     waffle    legend-label-1 = "Signups 0%"
  *     cascade   drop-label-1   = "Other: 1,000 (100.0%)"
  *
  * The third is the one that shows why this ranks above a crash: cascade did not
@@ -377,7 +377,7 @@ describe("a value nobody supplied is never printed as a measurement", () => {
 
   it("omits the waffle's share for a category with no value", () => {
     const legend = texts(withBlank("waffle"), /^legend-label-/);
-    expect(legend, "stated a 0% share for a category nobody measured").toEqual(["Visits  80%", "Signups", "Paid  20%"]);
+    expect(legend, "stated a 0% share for a category nobody measured").toEqual(["Visits 80%", "Signups", "Paid 20%"]);
   });
 
   it("does not invent a cascade drop out of an empty cell", () => {
@@ -410,7 +410,7 @@ describe("a value nobody supplied is never printed as a measurement", () => {
    * the label as zero. Measured on `[1000, -50, 250]` before this:
    *
    *     funnel    conversion-1 = "▾ 0.0%"
-   *     waffle    legend-label-1 = "B  0%"
+   *     waffle    legend-label-1 = "B 0%"
    *     cascade   drop-label-1 = "Other: 1,000 (100.0%)"
    *
    * Cascade is the worst again, and for the same reason: it dropped the stage,

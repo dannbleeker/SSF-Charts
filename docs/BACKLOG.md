@@ -98,6 +98,8 @@ PowerPoint. Every live result so far comes from one test browser, one account an
 - Pane borders and grid hairlines are under 3:1 contrast in both themes.
 - Formulas typed in the datasheet are not stored with the chart, so reopening it shows their values. The manual says so.
 - With "Category + %", a Pareto's line points show the category and not the cumulative share. That is the line chart's rule.
+- A Pareto's first line marker and its "48%" sit on the first bar's own number when that bar's share is near half of the value axis. A value
+  axis that ends at the total would start the line at the bar's top, as textbooks draw it, and lower every bar. Recommended after launch.
 
 **28. The value-axis unit.** When the band above the plot cannot hold the title, the unit and the top tick, something has to give. The unit
 is cut at 40% of the width and yields to the title. The alternatives are the end of the axis, inside the top tick, or a gutter of its

@@ -147,8 +147,8 @@ export interface SlideDressing {
   /**
    * Token identifying the run that produced this deck, carried in the slot tag
    * so a repair pass can tell these slides from an earlier run's. Omitted
-   * unless the caller supplies one — the skill's own output must stay
-   * byte-deterministic, and a per-build token would not be.
+   * unless the caller supplies one — the ppt/ parts of the skill's own output
+   * must stay byte-deterministic, and a per-build token would not be.
    */
   run?: string;
   /** Group the slide's shapes. Default true; false leaves them loose. */

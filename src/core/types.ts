@@ -687,9 +687,10 @@ export interface ChartConfig {
     /**
      * Degree of the `Trend` row's least-squares fit: 1 (linear, default) through
      * 4 (quartic). A degree above 1 fits a polynomial and draws it as a sampled
-     * curve, still reporting R². Clamped to points − 1 so it never interpolates
-     * noise. Distinct from `decorations.smooth`, which visually smooths a line
-     * series (Catmull-Rom) rather than regressing the scatter.
+     * curve, still reporting R². Clamped to points − 2 (so a polynomial needs four
+     * points; fewer draw the straight fit) and never interpolates noise. Distinct
+     * from `decorations.smooth`, which visually smooths a line series
+     * (Catmull-Rom) rather than regressing the scatter.
      */
     trendDegree?: number;
   };

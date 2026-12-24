@@ -2952,7 +2952,7 @@ about the chart` when the rasteriser is unstable. If that fires, every "the
 
 - The pane rebuilds `ChartConfig` from UI state: new **decoration** keys
   round-trip automatically; new **top-level** config keys need a state field
-  or the `state.extras` passthrough in `src/taskpane/app.ts`. **Forgetting is a
+  or the `state.extras` passthrough in `src/taskpane/pane-state.ts`. **Forgetting is a
   CI failure now, not a silent one** — `test/pane-state.test.ts` reads the key
   list out of the `ChartConfig` interface and carries every one of them through
   import → export, so a new field fails there until it is either given a sample
@@ -2985,7 +2985,7 @@ about the chart` when the rasteriser is unstable. If that fires, every "the
 
   Two things a grep cannot tell you, so they stay written down:
 
-  - **Check the write side too.** The saved-templates table in `app.ts` was
+  - **Check the write side too.** The saved-templates table (now `template-ui.ts`) was
     missed for months: `all[name] = value` where name is `__proto__` hits the
     inherited setter and re-parents the object instead of storing, and the entry
     then vanishes with nothing said. That one is guarded by a null prototype,

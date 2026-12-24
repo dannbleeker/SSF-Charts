@@ -70,7 +70,7 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   const legendW =
     decor.seriesLabels === false
       ? 0
-      : maxOf(legendEntries.map((e) => textWidth(`${e.name}  ${e.pct}`.trimEnd(), fs))) + fs * 2.2;
+      : maxOf(legendEntries.map((e) => textWidth(`${e.name} ${e.pct}`.trimEnd(), fs))) + fs * 2.2;
 
   const footH = footnoteH(cfg, style, decor);
   const availH = cfg.height - titleH - footH - 8;
@@ -198,7 +198,7 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
           h: rowH,
           // Trimmed: a category whose value is unknown has no percentage, and the
           // separator alone would read as a truncated number.
-          text: `${e.name}  ${e.pct}`.trimEnd(),
+          text: `${e.name} ${e.pct}`.trimEnd(),
           fontSize: fs,
           color: style.text,
           align: "left",

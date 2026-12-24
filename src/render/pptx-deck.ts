@@ -114,6 +114,8 @@ export async function buildDeckBase64(
   const size = slideSizePt ? { w: slideSizePt.width / 72, h: slideSizePt.height / 72 } : DECK_SIZE;
   pres.defineLayout({ name: "WIDE", width: size.w, height: size.h });
   pres.layout = "WIDE";
+  // pptxgenjs stamps its own name as title, subject, author and company; a deck written here is ours.
+  Object.assign(pres, { title: "SSF Charts", subject: "", author: "SSF Charts", company: "SSF Charts" });
   const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
 
   const dressing: SlideDressing[] = [];

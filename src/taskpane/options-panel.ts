@@ -435,10 +435,11 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   const emitDiff = () => {
     const s = Number(dSeries.value) - 1;
     d.difference = diffCb.checked
-      ? { from: Number(dFrom.value) - 1, to: Number(dTo.value) - 1, series: s >= 0 ? s : undefined, ...carried() }
+      ? { from: categoryIn(dFrom), to: categoryIn(dTo), series: s >= 0 ? s : undefined, ...carried() }
       : undefined;
     renderPreview();
   };
+  [dFrom, dTo].forEach(putBack);
   [diffCb, dFrom, dTo, dSeries].forEach((el) => el.addEventListener(el === diffCb ? "change" : "input", emitDiff));
   diffCb.setAttribute("aria-label", "Difference arrow");
   dFrom.setAttribute("aria-label", "Difference arrow from category");
@@ -868,6 +869,14 @@ function numInput(value: number, min = 1, max?: number): HTMLInputElement {
   return el;
 }
 
+/**
+ * The zero-based category a from/to box names. An emptied box is the first one, which is where the engine clamps it too; it
+ * used to be stored as -1 and come back as 0 when the chart was opened again. `putBack` shows that when the box is left.
+ */
+const categoryIn = (box: HTMLInputElement): number => Math.max(1, Math.trunc(Number(box.value)) || 1) - 1;
+const putBack = (box: HTMLInputElement): void =>
+  box.addEventListener("change", () => (box.value = String(categoryIn(box) + 1)));
+
 function pairControl(
   label: string,
   current: { from: number; to: number } | undefined,
@@ -884,7 +893,8 @@ function pairControl(
   // ticked one keeps the person's indices under a max that is true.
   const from = numInput((current?.from ?? 0) + 1, 1, nCats);
   const to = numInput((current?.to ?? Math.max(0, nCats - 1)) + 1, 1, nCats);
-  const emit = () => onChange(cb.checked ? { from: Number(from.value) - 1, to: Number(to.value) - 1 } : undefined);
+  const emit = () => onChange(cb.checked ? { from: categoryIn(from), to: categoryIn(to) } : undefined);
+  [from, to].forEach(putBack);
   cb.addEventListener("change", emit);
   from.addEventListener("input", emit);
   to.addEventListener("input", emit);

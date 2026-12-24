@@ -7,7 +7,6 @@ import { $, bootPane } from "./helpers/pane-boot";
 // nothing or "Nothing was changed … Try again". The late answer is a diagnostic: traced, and shown only after an error
 // outcome, in words that do not claim the chart landed.
 describe("a call the pane gave up on answers late", () => {
-  const late = "moving the shape: the host eventually SUCCEEDED after 61s";
   async function boot() {
     installHost([makeSlide("s1")]);
     await bootPane();
@@ -28,16 +27,19 @@ describe("a call the pane gave up on answers late", () => {
   it("leaves a busy note alone: the action has not said how it ended", async () => {
     const S = await boot();
     S.note("Working…", "busy");
-    S.noteLateAnswer(late);
+    S.noteLateAnswer();
     expect(text()).toBe("Working…");
   });
 
   it("keeps an error outcome first and adds the late answer without saying the chart landed", async () => {
     const S = await boot();
     S.note("Nothing was changed. Try again.", "err");
-    S.noteLateAnswer(late);
-    expect(text()).toMatch(/^Nothing was changed\. Try again\. PowerPoint answered a call it had stopped waiting for/);
+    S.noteLateAnswer();
+    expect(text()).toMatch(/^Nothing was changed\. Try again\. PowerPoint answered late, after/);
     expect(text()).toMatch(/Check the slide before trying again/);
-    expect(text()).not.toMatch(/Host answered late/);
+    // A second late answer adds nothing.
+    const once = text();
+    S.noteLateAnswer();
+    expect(text()).toBe(once);
   });
 });

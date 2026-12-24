@@ -66,3 +66,16 @@ describe("waffle chart", () => {
     expect((scaled.nodes.find((n) => n.name === "waffle-big-pct") as TextNode).text).toBe("25%");
   });
 });
+
+describe("waffle legend text", () => {
+  it("joins the name and the percent with one space, which the SVG and PowerPoint both keep", () => {
+    // Two spaces collapse to one in an SVG preview and stay two in PowerPoint, so the two disagreed.
+    const s = buildChart({
+      kind: "waffle",
+      ...DEFAULT_SIZE,
+      data: { categories: ["A", "B"], series: [{ name: "Share", values: [60, 40] }] },
+    });
+    const legend = s.nodes.filter((n): n is TextNode => n.kind === "text" && !!n.name?.startsWith("legend-label-"));
+    expect(legend.map((n) => n.text)).toEqual(["A 60%", "B 40%"]);
+  });
+});

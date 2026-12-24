@@ -1,11 +1,11 @@
-# Handoff, 2026-12-23
+# Handoff, 2026-12-24
 
 Where the work on SSF Charts stands, how the live tests are run, and what exists only on the computer they were run on. What the product
 does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open in `BACKLOG.md`; this page only points at them.
 
 ## Branch
 
-Rounds 53 and 54 went to `main` as pull requests #729 and #730. This page came on `claude/handoff`. The next round starts from `main`.
+Rounds 53, 54 and 55 and the refactor are on `main` (pull requests #729, #730, #733 and #734; this page came on #731). Round 56, the bug hunt, is in progress on `claude/hunt-56` (with `claude/hunt-56b` and `claude/hunt-56c` beside it) and is not merged. The next round starts from `main` after it.
 
 ## Done
 
@@ -15,9 +15,12 @@ Rounds 53 and 54 went to `main` as pull requests #729 and #730. This page came o
   anchor was dragged, shape bindings as an extra proof, notes in the Excel companion, pasting a table from HTML, and issue #723 (16 of 29
   mutants killed, 13 recorded as equivalent).
 
+- **Round 55:** Edit selected chart and Explode refuse a selection of several charts; the Excel page says when cells are shown in thousands or millions.
+- **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
+
 ## Open
 
-- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 32 and 36 to 38.
+- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 32 and 36 to 38. Round 56's findings go into the CHANGELOG's Unreleased section.
 - The three questions for the owner were answered on 2026-12-24. Round 55 did two of them (several charts selected, Excel cells in
   thousands); the Excel page's other chart kinds wait until after launch.
 - Not seen on a real host: the read-back after a write that stalls, the sweep of dead bindings, the Update of a Ctrl+D copy of a legacy chart.

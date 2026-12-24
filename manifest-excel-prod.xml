@@ -32,7 +32,11 @@
 
         RE-DERIVED 2026-09-20 from `src/excel/excel.ts` — the whole companion —
         and confirmed against the built bundle, which adds nothing to it. It
-        reaches the Excel object model in exactly four places:
+        reached the Excel object model in exactly four places then, and the
+        four below are the ORIGINAL ones that set the floor. The surface has
+        grown since (more members, all ExcelApi 1.1, and some read only behind
+        a requirements check); the complete, current list is the audit in
+        `test/excel-companion-manifest.test.ts`, not this comment:
 
           Excel.run(batch)              the Excel object model's entry point. The
                                         `Excel` namespace exists wherever ExcelApi
@@ -58,8 +62,8 @@
         to move.
 
         `test/excel-companion-manifest.test.ts` re-derives that surface from the
-        source instead of citing this comment — so a fifth call fails there,
-        rather than quietly invalidating the number.
+        source instead of citing this comment — so a call outside its audited
+        list fails there, rather than quietly invalidating the number.
       -->
       <Set Name="ExcelApi" MinVersion="1.1" />
     </Sets>

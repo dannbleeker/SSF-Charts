@@ -87,14 +87,11 @@ let shownStatus: "ok" | "err" | "busy" | "none" = "none";
  * (`withTimeout` traces it), and the note on screen is what the action ended on and must stay. Only an error outcome is
  * added to, in words that do not say the chart landed; a busy, ok or empty note is left alone.
  */
-export function noteLateAnswer(message: string): void {
+export function noteLateAnswer(): void {
   if (shownStatus !== "err" || shownBusy) return;
-  appendToNote(
-    t("PowerPoint answered a call it had stopped waiting for ({message}). Check the slide before trying again.", {
-      message,
-    }),
-    "err",
-  );
+  const said = t("PowerPoint answered late, after the pane had stopped waiting. Check the slide before trying again.");
+  // Several calls can come back late; one sentence covers them.
+  if (!shownText.includes(said)) appendToNote(said, "err");
 }
 
 /** The note showing is a busy one, so nothing has said how the run ended. */
