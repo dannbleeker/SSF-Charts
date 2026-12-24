@@ -262,6 +262,8 @@ export function retargetHeld(from: EditTarget, to: EditTarget | null): void {
  */
 export function undoStep(): HistoryMove | undefined {
   typingIn = undefined;
+  // A picker still open goes on firing: its next event is a step of its own, not an overwrite of the one restored here.
+  colourStep = -1;
   if (undoStack.length <= 1) return undefined;
   const undone = undoStack.pop()!;
   redoStack.push(undone);
@@ -272,6 +274,7 @@ export function undoStep(): HistoryMove | undefined {
 /** Step forward: the snapshot to restore, or undefined when nothing was undone. */
 export function redoStep(): HistoryMove | undefined {
   typingIn = undefined;
+  colourStep = -1;
   if (!redoStack.length) return undefined;
   const entry = redoStack.pop()!;
   undoStack.push(entry);
