@@ -28,8 +28,9 @@ collision-avoiding labels.
 }
 ```
 
-2. **Render.** One-time setup: `npm install pptxgenjs jszip` (in this skill's folder).
-   For `render: "image"` charts also `npm install @resvg/resvg-js`.
+2. **Render.** One-time setup: run `npm install` in this skill's folder, which reads the `package.json` shipped
+   beside this file. It also fetches `@resvg/resvg-js`, which only `render: "image"` charts need; if your registry
+   cannot serve it, everything else still works, and `npm install @resvg/resvg-js` adds it later.
 
 ```bash
 node scripts/render-pptx.mjs charts.json out.pptx   # native shapes, 1 chart/slide
