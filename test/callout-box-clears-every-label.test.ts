@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import type { RectNode, TextNode } from "../src/core/scene";
+import type { LineNode, RectNode, TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
+import { sampleConfig } from "../src/core/samples";
 import { inkOf, textsOf } from "./helpers/label-ink";
 
 /**
@@ -115,5 +116,39 @@ describe("a callout's box covers no total and no data label", () => {
         if (box.x < 0 || box.y < 12 || box.x + box.w > w || box.y + box.h > h) bad.push(`${kind} ${w}x${h}`);
       }
     expect(bad).toEqual([]);
+  });
+
+  it("stays beside its anchor: the tail never runs across the chart", () => {
+    // "Peak" on the sample mekko at 960x540 was sent to the far corner, 915 pt away: every nearer spot had its tail graze a total.
+    const far: string[] = [];
+    let seen = 0;
+    for (const kind of ["mekko", "line", "stacked", "stacked100", "clustered", "combo", "waterfall"] as const)
+      for (const [width, height] of [
+        [320, 200],
+        [480, 300],
+        [640, 400],
+        [960, 540],
+      ])
+        for (const category of [0, 1, 2])
+          for (const text of ["Peak", "+8%", "Online grows fastest"])
+            for (const nudge of [{}, { dx: 17, dy: -45 }]) {
+              const cfg = { ...sampleConfig(kind), width, height, footnote: "Source: Company data" };
+              const all = [
+                { text, category, ...nudge },
+                { text: "+8% vs PY", category: category + 1 },
+              ];
+              for (const callouts of [all.slice(0, 1), all]) {
+                const nodes = buildChart({ ...cfg, decorations: { ...cfg.decorations, callouts } }).nodes;
+                const box = nodes.find((n) => n.name === "callout-box-0") as RectNode | undefined;
+                const tail = nodes.find((n) => n.name === "callout-tail-0") as LineNode | undefined;
+                if (!box || !tail) continue;
+                seen++;
+                const len = Math.hypot(tail.x2 - tail.x1, tail.y2 - tail.y1);
+                if (len > 2 * (box.w + box.h))
+                  far.push(`${kind} ${width}x${height} ${category} ${text} ${callouts.length}: ${len.toFixed(0)}`);
+              }
+            }
+    expect(seen).toBeGreaterThan(300);
+    expect(far).toEqual([]);
   });
 });

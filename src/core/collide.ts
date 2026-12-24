@@ -624,6 +624,10 @@ function segmentHitsBox(x1: number, y1: number, x2: number, y2: number, b: Box):
  * Where a bubble should move, nearest first: a spot whose box covers no label, whose tail runs through
  * none either, and which covers no more of the data marks than now; failing that one that gives up the
  * marks, then the tail, then both; failing all of those the one covering least text; else nothing.
+ *
+ * THE BUBBLE STAYS BESIDE ITS ANCHOR: the better kinds of spot are looked for only within the bubble's own width and height of where
+ * it was. Without that bound a Marimekko at 960x540 sent "Peak" to the far corner, 915 pt of tail across every column, because each
+ * nearer spot had its tail graze a total. Farther out, the first label-free spot is taken as it is.
  */
 function nearestClearSpot(
   mine: Box,
@@ -663,17 +667,18 @@ function nearestClearSpot(
     const k = (len - TAIL_TIP) / len;
     return others.some((o) => segmentHitsBox(x1, y1, x1 + (tail.x2 - x1) * k, y1 + (tail.y2 - y1) * k, o));
   };
+  const reach = mine.w + mine.h;
   let tests = 0;
   let clear: { dx: number; dy: number; tier: number } | undefined;
   let least: { dx: number; dy: number; text: number; mark: number } | undefined;
   for (const c of cands) {
-    if ((tests += others.length + marks.length) > MAX_CALLOUT_TESTS) break;
+    if ((clear && c.d > reach) || (tests += others.length + marks.length) > MAX_CALLOUT_TESTS) break;
     const moved = { ...mine, x: mine.x + c.dx, y: mine.y + c.dy };
     const mark = overlapArea(moved, marks);
     const text = overlapArea(moved, others);
     if (text <= 0) {
       const tier = (tailHits(c.dx, c.dy) ? 2 : 0) + (mark > mark0 + 0.5 ? 1 : 0);
-      if (tier === 0) return c;
+      if (tier === 0 || c.d > reach) return c;
       // Nearest first, so the earlier of two equal spots stays.
       if (!clear || tier < clear.tier) clear = { dx: c.dx, dy: c.dy, tier };
     } else if (mark <= mark0 + 0.5 && text < text0 && (!least || text + mark < least.text + least.mark - 0.5)) {
