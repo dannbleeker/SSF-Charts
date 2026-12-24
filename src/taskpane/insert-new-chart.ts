@@ -39,7 +39,8 @@ import {
   wentToTheSelectedSlideSentence,
   type LooseCount,
 } from "./failed-draw";
-import { t, tn } from "./i18n";
+import { t, tn, type StringKey } from "./i18n";
+import { noMarksSentence } from "./no-marks";
 import { planInsert, planOnOwnSlide, replanIfMoved, slideShowing } from "./insert-plan";
 import { currentConfig } from "./pane-state";
 import type { Placed } from "./slide-placement";
@@ -319,7 +320,7 @@ function sayHowItWent(run: NewChartRun, { inserted, png, warn }: Drawn): void {
     warn,
     plan.at,
     inserted ? "tagged" : takeUnnamedUntaggedInsert(),
-    plan.sceneShapes === 0 && !png,
+    png ? null : noMarksSentence("drawn", plan.scene, plan.cfg),
     inserted ? {} : takeUnnamedInsertLeft(),
   );
   /**
@@ -428,7 +429,7 @@ function insertOutcome(
   warn: string | undefined,
   at: Placed,
   unnamed: UnnamedInsertVerdict,
-  drewNothing: boolean,
+  drewNothing: StringKey | null,
   unnamedLeft: Partial<UpdateLeft>,
 ): { text: string; status: "ok" | "err" } | undefined {
   const own = ownInsertOutcome(inserted, warn, at, unnamed, drewNothing, inserted ?? unnamedLeft);
@@ -518,11 +519,11 @@ function ownInsertOutcome(
   warn: string | undefined,
   at: Placed,
   unnamed: UnnamedInsertVerdict,
-  drewNothing: boolean,
+  drewNothing: StringKey | null,
   left: Partial<UpdateLeft>,
 ): { text: string; status: "ok" | "err" } | undefined {
   // First: a chart with no marks has no shape to carry a config, and blaming PowerPoint for that is wrong.
-  if (drewNothing) return { text: "Nothing was drawn — the chart has no values to draw.", status: "err" };
+  if (drewNothing) return { text: drewNothing, status: "err" };
   const lost =
     inserted?.lost ?? (unnamed === "untagged" ? "no-config" : unnamed === "unknown" ? "unknown-shape" : undefined);
   const counted = { ...left, ...(lost ? { lost } : {}) };

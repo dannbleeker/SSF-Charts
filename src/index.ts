@@ -32,4 +32,5 @@ export { injectGroupsAndTags, injectGroupsAndTagsToBytes } from "./render/ooxml"
 export type { SlideDressing } from "./render/ooxml";
 export type { ChartConfig, ChartData, ChartKind, Decorations, Series } from "./core/types";
 export { drawsNoMarks } from "./core/scene";
+export { noMarksReason } from "./core/layout/scatter";
 export type { Scene, SceneNode } from "./core/scene";
