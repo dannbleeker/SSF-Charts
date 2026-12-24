@@ -36,6 +36,9 @@ export const readBreaks = (shown: string): string =>
 
 const HAS_STAND_IN = /[⁠\u{21b5}]/u;
 
+/** Whether `text` holds a character the boxes use as a stand-in (the break glyph, the word joiner): typed into a box it would be read as a break. */
+export const hasStandIn = (text: string): boolean => HAS_STAND_IN.test(text);
+
 /**
  * The text a selection of the SHOWN value stands for: what the user sees, with the stand-ins read back. Done per
  * token over the whole value, not by `readBreaks` over the selected slice, because a selection can start inside a
