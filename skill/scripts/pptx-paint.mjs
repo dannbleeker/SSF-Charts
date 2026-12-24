@@ -697,7 +697,7 @@ export function rasterWidth(scene) {
 /**
  * The most a deck may weigh, in shapes: the shapes the charts draw (a picture is one) plus `SLIDE_SHAPES` for each slide.
  *
- * A chart of 40 categories x 12 series is 534 shapes, and a deck takes about 2 KB of heap for each (about 6 KB of
+ * A clustered chart of 40 categories x 12 series is 534 shapes (a line is about 1,480), and a deck takes about 2 KB of heap for each (about 6 KB of
  * the process's memory at its peak). 300 of those charts are 160,000 shapes and run in under 300 MB now; before
  * the deck was written and read back as bytes they ran out of memory at 1 GB with a raw V8 dump. This is the line
  * between a deck that needs a few hundred megabytes (a showcase of 123 mixed charts is 5,600 shapes) and one that

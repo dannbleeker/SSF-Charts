@@ -72,7 +72,7 @@ org-wide admin deploy (see `PUBLISHING.md` "Distribution beyond sideloading").
 > whoever puts it back must say it in words the OTHER two picture paths do not
 > contradict — the density rescue (`wantsAutoPicture`, which rasterises a chart
 > with more shapes than the host can swallow, and has nothing to do with
-> requirement sets) and the user's own "insert as image" choice. "Never flat
+> requirement sets) and the user's own "Insert as picture" choice. "Never flat
 > pictures" is still wrong for those two. Something like *"charts arrive as
 > native, editable PowerPoint shapes"* is true and does not promise that no
 > picture can ever appear.

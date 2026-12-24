@@ -54,8 +54,10 @@ push the deck past the PowerPoint-web shape wall — a picture sidesteps the
 should stay `"shapes"` so the recipient can edit the chart.
 
 **How big one deck can be.** One run holds at most 300,000 shapes, counting each slide as
-16 more than the shapes on it (a chart of 40 categories x 12 series is about 530, so
-about 545 of them; a chart of three bars is about 11, so about 11,000). A file past that stops
+16 more than the shapes on it. A chart of three bars is about 11, so about 11,000 of them. A chart of
+40 categories x 12 series depends on its kind and its size: clustered columns are about 530 (so about 545
+of them), stacked columns 530 to 1,010 (more where the labels fit), a line about 1,480 (about 200), an area
+1,000 to 2,800 (about 100 to 300). A file past that stops
 with a message that says how many charts it asked for and where it stopped, and
 writes nothing: split it and render each part. A `"image"` chart counts as one
 shape but takes one to two seconds to rasterise (the rasteriser loads the system
@@ -82,7 +84,9 @@ written and the run exits 1. Use fewer categories or fewer series.
 
 `highlight` is the current chapter (0-based; omit or `-1` for an overview). For a
 section-divider before each chapter, pass an array with a different `highlight`
-per slide. An agenda has no `style` and is always drawn on a white slide.
+per slide. An agenda has no `style` and is always drawn on a white slide. It holds at most 16 chapters: the
+scripts print a note and leave the rest out, and a slide whose `highlight` is chapter 17 or later is refused (it
+would highlight nothing), so a divider deck has slides for the first 16 chapters only.
 
 3. **QA visually.** Render the SVGs and inspect them (or convert the pptx to
    images) before delivering: check label overlaps, totals, axis sanity. Fix
