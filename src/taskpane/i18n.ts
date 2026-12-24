@@ -218,6 +218,8 @@ export const EN = {
   // JSON import: valid JSON that is not a chart, said without the JavaScript exception (export-io.ts).
   "That list has no charts in it.": "That list has no charts in it.",
   // A chart config whose "kind" is not one the engine draws (export-io.ts).
+  'The chart type ("kind") must be a text such as "column", not {value}.':
+    'The chart type ("kind") must be a text such as "column", not {value}.',
   '"{kind}" is not a chart type SSF Charts knows.': '"{kind}" is not a chart type SSF Charts knows.',
   'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.':
     'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
