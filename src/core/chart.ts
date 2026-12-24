@@ -1830,11 +1830,12 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   );
 
   // A treemap's layout skips a tile a hairline group has no room for, which the config alone cannot say: the tiles it
-  // DREW are named for their category, so the description counts those instead of running the layout twice.
+  // DREW are named for their category, so the description counts those instead of running the layout twice. A tile
+  // squeezed to nothing is drawn as an empty rect (the layout takes a point off each side), so it does not count.
   if (cfg.kind === "treemap") {
     const tiles = new Set<number>();
     for (const n of result.nodes) {
-      const m = n.kind === "rect" ? /^tile-(\d+)$/.exec(n.name ?? "") : null;
+      const m = n.kind === "rect" && n.w > 0 && n.h > 0 ? /^tile-(\d+)$/.exec(n.name ?? "") : null;
       if (m) tiles.add(Number(m[1]));
     }
     a11y.desc = describeChart(collapsed, tiles);
