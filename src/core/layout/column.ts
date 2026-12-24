@@ -399,6 +399,10 @@ function columnBand(d: ColumnDraw, c: number): ColumnBand {
   };
 }
 
+/** The centre, across the category axis, of stack `sp` of a clustered-stacked category. */
+const stackCentre = (d: ColumnDraw, band: ColumnBand, sp: number) =>
+  d.centers[band.c] - d.colThick / 2 + (sp + 0.5) * band.stackThick;
+
 /** think-cell's Segment Order: the order series are stacked in within category `c`. */
 function segmentOrderOf(cfg: ChartConfig, c: number): number[] {
   return segmentOrder(cfg.segmentOrder, cfg.data.series, c);
@@ -569,6 +573,8 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
   // A range's two dots share one connector, on the category's centre; every other clustered mark stands in its own place.
   if (!stacked && barStyle !== "range")
     band.xs[si] = d.centers[c] - d.colThick / 2 + band.barW / 2 + position * band.barStep;
+  // Clustered-stacked: a series stands on its own stack's centre, not the category's.
+  else if (stacked && shape.nStacks > 1) band.xs[si] = stackCentre(d, band, sp);
   if (!r) {
     // No mark in the last column does not mean no name — see `unmarkedAnchor`.
     if (c === n - 1) d.lastSegMid[si] = unmarkedAnchor(s, fill, H, d.frame, d.qOf, stacked ? ups[sp] : 0);
@@ -675,9 +681,13 @@ function drawColumn(d: ColumnDraw, c: number): void {
       : clusteredTopValue(cfg.data.series.map((s) => s.values[c] ?? 0));
   const topQ = d.qOf(Math.max(0, topV));
   d.columnTop.push(H ? frame.x + topQ : frame.y + frame.h - topQ);
-  d.drawnTopValue.push(topV);
+  // Clustered-stacked: the value is the tallest stack's top (the lowest stack's foot when none rises), as for a clustered category.
+  const stacks = shape.nStacks > 1 && !pct;
+  d.drawnTopValue.push(stacks && topV <= 0 ? minOf(band.downs) : topV);
   const tallest = stacked ? -1 : cfg.data.series.findIndex((s) => (s.values[c] ?? 0) === topV);
-  d.columnTopX.push(tallest >= 0 ? band.xs[tallest] : d.centers[c]);
+  d.columnTopX.push(
+    stacks ? stackCentre(d, band, Math.max(0, band.ups.indexOf(topV))) : tallest >= 0 ? band.xs[tallest] : d.centers[c],
+  );
   pushAll(d.nodes, columnTotalNodes(d, band, topQ));
 }
 
@@ -855,7 +865,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // `decorations.difference`/`cagr` were hit more quietly: their Y came from
       // `columnTop` and their NUMBER from here, so the arrow sat over a +25% rise
       // and read "+29%".
-      columnValue: pct ? shape.posTotals : stacked ? signedTotals : draw.drawnTopValue,
+      columnValue: pct ? shape.posTotals : stacked && shape.nStacks === 1 ? signedTotals : draw.drawnTopValue,
       // WHICH OF THOSE ARE MEASUREMENTS. All three arrays above are built with
       // `?? 0`, so a category nobody filled in is a zero here, indistinguishable
       // from a measured one — and the mean value line averaged it in, and
@@ -869,8 +879,8 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // it needs where the columns started, not where they settled.
       seriesLabelAnchors: draw.lastSegMid,
       seriesLevels: draw.seriesLevels,
-      seriesX: stacked || H ? undefined : draw.seriesX,
-      columnTopX: stacked ? undefined : draw.columnTopX,
+      seriesX: (stacked && shape.nStacks === 1) || H ? undefined : draw.seriesX,
+      columnTopX: stacked && shape.nStacks === 1 ? undefined : draw.columnTopX,
       baselineY: y0,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
       valueToY: pct || H ? undefined : scale.toY,
