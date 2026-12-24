@@ -10,7 +10,14 @@ import { loadedValue } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
 import { sceneFingerprint } from "../core/scene-diff";
 import type { EditTarget, InsertOptions, SlideThunk } from "./render-types";
-import { forgetShapesDrawnOn, replacedShapeCount, markMayNotMatch, markUntouched, untouchedOf } from "./run-state";
+import {
+  forgetShapesDrawnOn,
+  replacedShapeCount,
+  markMayNotMatch,
+  markUntouched,
+  mayNotMatchOf,
+  untouchedOf,
+} from "./run-state";
 import { boundedSync, isTimeout } from "./host-deadline";
 import { forgetNamedShape } from "./named-shape";
 import { step } from "./host-run";
@@ -24,7 +31,7 @@ import { shapesKeptOnTheSlide } from "./parts-list-kept";
 import { identifyDrawDebris, pictureLeftover } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { freshSlideFacts, readUntilGone, readUntilNotMissing, slideFactsHere, type SlideFacts } from "./draw-first";
-import { type ChartBox, drawnChartBox } from "./settle";
+import { type ChartBox, drawnChartBox, settleUntaggedCharts } from "./settle";
 import { ZOrderPlan } from "./z-order";
 import {
   type ResolvedChart,
@@ -34,6 +41,8 @@ import {
   resolveChartsToUpdate,
 } from "./update-resolve";
 import { sweepShapesById } from "./shape-sweep";
+import { proveNewCharts, type NewChart, type NewChartState } from "./new-chart-proof";
+import { supports } from "./host-support";
 
 /** What one slide's redraws replaced and drew, for the orphan instrument. See `reportOrphanedShapes`. */
 export type SlideChurn = { removed: number; drew: number; charts: number; withParts: number; atRisk: number };
@@ -125,6 +134,8 @@ export interface RedrawLedger {
   pictureLeft: Map<number, number | "unknown">;
   /** Chart index to the ids of a first attempt its repair replaced, which the host may still show late: watched at the very end. */
   lateWatch: Map<number, { slideId: string; ids: string[] }>;
+  /** The failures of charts the new-chart proof refused, in order: a batch where nothing else stands throws the first. */
+  failed: unknown[];
   /** Charts drawn and waiting for the old one to go: what the second half needs of the first. */
   drawnFirst: Map<number, DrawnFirst>;
   /** Charts whose in-place write started and did not finish: what a failed redraw must read before it says anything of the old chart. */
@@ -327,11 +338,13 @@ async function abandonDraw(
   before: Set<string> | undefined,
   drawn: PowerPoint.Shape[],
   half?: HalfWrite,
+  /** The id of the new chart's own group, when it is on the slide: the group is cleared by that id, and its members go with it. */
+  groupId?: string,
 ): Promise<unknown> {
   let mayRemain: number;
   let stayed = 0;
   try {
-    const found = await identifyDrawDebris(slideId, before, drawn, isTimeout(err));
+    const found = await identifyDrawDebris(slideId, before, drawn, isTimeout(err), groupId ? [groupId] : []);
     const report = { unconfirmed: 0 };
     const swept = found.ids.length ? await sweepShapesById(slideId, found.ids, report) : 0;
     // What the slide still lists after the delete is THERE; what no answer vouches for, and what could not be named, "may" be.
@@ -424,19 +437,185 @@ async function removeOldChart(
   if (ids.length) ledger.lateWatch.set(i, { slideId, ids });
 }
 
+/** The new chart could not be shown on the slide as a group with its settings: the old chart stays and the new one's shapes are cleared. */
+class NewChartNotThere extends Error {
+  constructor(what: "group" | "config") {
+    super(
+      what === "group"
+        ? "PowerPoint did not keep the new chart's group"
+        : "PowerPoint did not keep the new chart's settings",
+    );
+  }
+}
+
+type Grouped = Awaited<ReturnType<typeof groupAndTagAll>>;
+
+/**
+ * Whether the config is expected on the new chart: the draw tags it, and the grouping said the write landed (or could not say). A write
+ * the host REFUSED is not claimed: that chart is the settle's to tag after the run and the pane says "no config" over it.
+ */
+function configIsClaimed(t: Grouped[number] | undefined, tags: boolean): boolean {
+  return tags && supports("1.3") && !!(t?.tagged || t?.tagUnconfirmed);
+}
+
+/**
+ * A failure that cleared several charts' shapes says what ALL of them left: `abandonDraw` marks the one error per chart, and the
+ * last mark would stand alone. Sums what each chart's clearing reported.
+ */
+function sumUntouched(failure: unknown, parts: { mayRemain: number; stayed: number }[], slideId: string): unknown {
+  if (parts.length < 2) return failure;
+  const mayRemain = parts.reduce((n, p) => n + p.mayRemain, 0);
+  const stayed = parts.reduce((n, p) => n + p.stayed, 0);
+  const info = { slideId, mayRemain, ...(stayed > 0 ? { stayed } : {}) };
+  if (untouchedOf(failure)) return markUntouched(failure, info);
+  const mayNot = mayNotMatchOf(failure);
+  return mayNot ? markMayNotMatch(failure, { ...mayNot, mayRemain }) : failure;
+}
+
+/**
+ * Clear every chart this batch drew beside its old one, for a failure of the grouping and tagging or a Stop while the new charts were
+ * checked: each old chart is untouched. `groups` names the groups already made, which are cleared by their own id.
+ */
+async function abandonAll(
+  err: unknown,
+  ledger: RedrawLedger,
+  redraws: Map<number, RedrawChart>,
+  groups: Map<number, string>,
+): Promise<unknown> {
+  let failure: unknown = err;
+  const parts: { mayRemain: number; stayed: number }[] = [];
+  let slideId = "";
+  for (const [i, first] of ledger.drawnFirst) {
+    slideId = redraws.get(i)!.it.target.slideId;
+    failure = await abandonDraw(err, slideId, first.before?.ids, first.drawn, ledger.halves.get(i), groups.get(i));
+    const u = untouchedOf(failure) ?? mayNotMatchOf(failure);
+    parts.push({ mayRemain: u?.mayRemain ?? 0, stayed: (u && "stayed" in u ? u.stayed : 0) ?? 0 });
+  }
+  return sumUntouched(failure, parts, slideId);
+}
+
+/**
+ * THE LAST LOOK BEFORE THE OLD CHARTS GO (`new-chart-proof.ts`): a fresh context reads each new chart off its slide, and a chart it
+ * CONTRADICTS (own shapes loose and no group, or no config on the group) is not allowed to cost its old chart. A missing config is
+ * written once more by the settle; what is still contradicted keeps its old chart and has its new shapes cleared, as a draw that failed
+ * does. Charts nothing is known of (no answer, a refusal, a short listing) go on. Answers the charts that failed; a Stop throws.
+ */
+async function proveBeforeDelete(
+  ledger: RedrawLedger,
+  redraws: Map<number, RedrawChart>,
+  tagged: Grouped,
+  groups: Map<number, string>,
+  route: Pick<RedrawRoute, "onFailed">,
+): Promise<unknown[]> {
+  const asked: { i: number; chart: NewChart }[] = [];
+  for (const [i, first] of ledger.drawnFirst) {
+    const ri = ledger.placed.get(i);
+    const shapeId = ri === undefined ? undefined : tagged[ri]?.target?.id;
+    if (!shapeId) continue;
+    const { it, opts } = redraws.get(i)!;
+    const drawnIds = first.drawn.flatMap((sh) => idOf(sh) ?? []);
+    asked.push({
+      i,
+      chart: {
+        slideId: it.target.slideId,
+        shapeId,
+        drawnIds,
+        wantConfig: configIsClaimed(tagged[ri!], !!opts.tagData),
+      },
+    });
+    // A group the draw did not make loose is a new shape of its own: cleared by its id when the chart is not allowed to stay.
+    if (!drawnIds.includes(shapeId)) groups.set(i, shapeId);
+  }
+  const states = await proveNewCharts(asked.map((a) => a.chart));
+  const bare = asked.filter((_, k) => states[k] === "bare");
+  if (bare.length) await settleBare(bare, states, asked, redraws, tagged, ledger);
+  const failures: unknown[] = [];
+  for (const [k, { i, chart }] of asked.entries()) {
+    if (states[k] !== "loose" && states[k] !== "bare") continue;
+    const first = ledger.drawnFirst.get(i)!;
+    const { it } = redraws.get(i)!;
+    const err = new NewChartNotThere(states[k] === "loose" ? "group" : "config");
+    trace("draw", "the redrawn chart is not on the slide as a group with its settings — keeping the old chart", {
+      chart: i,
+      state: states[k],
+    });
+    // A group that IS on the slide, bare, is cleared by its id (its members go with it); loose shapes are cleared one by one.
+    const bareGroup = states[k] === "bare" ? groups.get(i) : undefined;
+    const failure = await abandonDraw(
+      err,
+      chart.slideId,
+      first.before?.ids,
+      bareGroup ? [] : first.drawn,
+      ledger.halves.get(i),
+      bareGroup,
+    );
+    ledger.drawnFirst.delete(i);
+    ledger.placed.delete(i);
+    route.onFailed?.(it, failure);
+    failures.push(failure);
+  }
+  return failures;
+}
+
+/**
+ * Write the config once more onto each new chart read as "bare", through the settle (`settle.ts`). A chart it lands is whole: the
+ * grouping's answer is corrected (tagged, with the nonce the settle wrote). One the settle could not tell is read again.
+ */
+async function settleBare(
+  bare: { i: number; chart: NewChart }[],
+  states: NewChartState[],
+  asked: { i: number; chart: NewChart }[],
+  redraws: Map<number, RedrawChart>,
+  tagged: Grouped,
+  ledger: RedrawLedger,
+): Promise<void> {
+  const blind = new Set<string>();
+  const nonces = new Map<string, string>();
+  const settled = await settleUntaggedCharts(
+    bare.map(({ i, chart }) => ({
+      key: String(i),
+      slideId: chart.slideId,
+      tagData: redraws.get(i)!.opts.tagData!,
+      shapeId: chart.shapeId,
+    })),
+    blind,
+    nonces,
+  );
+  const unsure: typeof bare = [];
+  for (const b of bare) {
+    const k = asked.indexOf(b);
+    const ri = ledger.placed.get(b.i)!;
+    if (settled.has(String(b.i))) {
+      const { tagUnconfirmed: _unconfirmed, ...rest } = tagged[ri];
+      tagged[ri] = { ...rest, tagged: true, ...(nonces.has(String(b.i)) ? { nonce: nonces.get(String(b.i)) } : {}) };
+      states[k] = "there";
+    } else if (blind.has(String(b.i))) unsure.push(b);
+  }
+  if (!unsure.length) return;
+  // One read: the contradiction was already believed after the patient reads, and only the settle's own write is in question.
+  const again = await proveNewCharts(
+    unsure.map((u) => u.chart),
+    false,
+  );
+  unsure.forEach((u, n) => (states[asked.indexOf(u)] = again[n]));
+}
+
 /**
  * Steps 4-6 of an update, once every chart is drawn BESIDE its old one: group and tag the new charts (one sync each, however many),
- * and only then take the old ones away. A refusal while grouping clears the new shapes and leaves every old chart as it was.
+ * prove each is on the slide, and only then take the old ones away. A refusal while grouping clears the new shapes and leaves every
+ * old chart as it was; so does a chart the slide contradicts (`proveBeforeDelete`), alone, while the others go on.
  */
 export async function groupThenRemoveOld(
   context: PowerPoint.RequestContext,
   ledger: RedrawLedger,
   redraws: Map<number, RedrawChart>,
-): Promise<Awaited<ReturnType<typeof groupAndTagAll>>> {
+  route: Pick<RedrawRoute, "onFailed">,
+): Promise<Grouped> {
   const { rendered } = ledger;
   // 4-5. Group, then tag — one sync each, however many charts. The OLD charts are all still on the slide: a refusal here
   //    clears the new shapes and leaves them as they were.
-  let tagged: Awaited<ReturnType<typeof groupAndTagAll>>;
+  let tagged: Grouped;
+  const groups = new Map<number, string>();
   try {
     tagged = await step("grouping and tagging the redrawn charts", () =>
       groupAndTagAll(
@@ -446,13 +625,10 @@ export async function groupThenRemoveOld(
         rendered.map((r) => ({ ...r, refreshShapes: r.refreshShapes || needsPreGroupRefresh(r.created, r.opts) })),
       ),
     );
+    // 5b. ANSWERED IS NOT LANDED: read the new charts off the slide before any old chart is deleted.
+    ledger.failed = await proveBeforeDelete(ledger, redraws, tagged, groups, route);
   } catch (err) {
-    let failure: unknown = err;
-    for (const [i, first] of ledger.drawnFirst) {
-      const slideId = redraws.get(i)!.it.target.slideId;
-      failure = await abandonDraw(err, slideId, first.before?.ids, first.drawn, ledger.halves.get(i));
-    }
-    throw failure;
+    throw await abandonAll(err, ledger, redraws, groups);
   }
   // 6. The new charts are whole, grouped and tagged. NOW the old ones go, each checked gone from a context of its own.
   for (const [i, first] of ledger.drawnFirst) {

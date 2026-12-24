@@ -25,6 +25,7 @@ import {
 } from "./deck-slides";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { groupAndTagAll } from "./group-tag";
+import { insertedGroupOnTheSlide } from "./new-chart-proof";
 import { rememberNamedShape } from "./named-shape";
 import { settleUntaggedCharts } from "./settle";
 import { isStopped } from "./run-stop";
@@ -348,7 +349,7 @@ async function insertSceneIntoSlideInner(
     // Shapes are committed by now, so grouping/tagging (which some hosts,
     // notably PowerPoint on the web, don't support) can't roll back the chart.
     onPhase?.("group");
-    const [tagged] = await step("grouping and tagging the new chart", () =>
+    const [answered] = await step("grouping and tagging the new chart", () =>
       groupAndTagAll(context, [
         {
           getSlide,
@@ -361,6 +362,11 @@ async function insertSceneIntoSlideInner(
         },
       ]),
     );
+    // ANSWERED IS NOT LANDED: a group the slide does not list is loose shapes (`new-chart-proof.ts`).
+    const tagged = await insertedGroupOnTheSlide(answered, {
+      slideId: loadedValue(() => slide.id),
+      drawnIds: created.flatMap((sh) => loadedValue(() => sh.id) ?? []),
+    });
     onPhase?.("done");
     // Hand back an edit target, so a caller that inserted as a RECOVERY (see
     // updateChartResilient) can keep the chart editable instead of telling the

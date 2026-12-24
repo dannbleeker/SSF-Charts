@@ -555,11 +555,13 @@ export async function identifyDrawDebris(
    * out that agrees with its own empty count is no evidence against a batch that answered.
    */
   trustFreshListing = false,
+  /** Ids of shapes that are the draw's by their own id (the group its addGroup made, listed on the slide), not read off a drawn shape. */
+  alsoOurs: readonly string[] = [],
 ): Promise<DrawDebris> {
   const readable = drawn
     .map((s) => loadedValue(() => s.id))
     .filter((id): id is string => typeof id === "string" && !!id);
-  const named = new Set(readable);
+  const named = new Set([...readable, ...alsoOurs]);
   const read = slideId && before ? await shapesAddedSince(slideId, before) : undefined;
   const added = read?.added;
   if (added) {
@@ -603,12 +605,16 @@ export async function identifyDrawDebris(
     // that is NOT on it too: a committed shape whose id never came back and that the whole slide does not list is not there, whatever
     // its batch was told. Nothing is "up to" then. (A short baseline can only make an old shape look new, never hide a new one.)
     const unseen = trustFreshListing && read.fresh.whole ? 0 : Math.max(0, committed - (proven.length + unproven));
-    return { ids: [...new Set([...readable, ...proven])], unidentified: unproven + unseen, fresh: read.fresh };
+    return {
+      ids: [...new Set([...readable, ...alsoOurs, ...proven])],
+      unidentified: unproven + unseen,
+      fresh: read.fresh,
+    };
   }
   trace("insert", "could not tell from the slide which shapes a failed draw added", {
     queued: drawn.length,
     readBack: readable.length,
     listed: "unreadable",
   });
-  return { ids: readable, unidentified: Math.max(0, drawn.length - readable.length) };
+  return { ids: [...new Set([...readable, ...alsoOurs])], unidentified: Math.max(0, drawn.length - readable.length) };
 }

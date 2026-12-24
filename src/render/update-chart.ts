@@ -404,6 +404,7 @@ export async function updateChartsInSlides(
       unverified,
       pictureLeft,
       lateWatch,
+      failed: [],
       drawnFirst: new Map(),
       halves: new Map(),
     };
@@ -467,7 +468,9 @@ export async function updateChartsInSlides(
     // fail, so the single-chart contract is untouched.
     if (!rendered.length && !landedInPlace.size && firstFailure !== undefined) throw firstFailure;
 
-    const tagged = await groupThenRemoveOld(context, ledger, redraws);
+    const tagged = await groupThenRemoveOld(context, ledger, redraws, route);
+    // Every chart that was drawn failed its proof and none landed in place: a single chart's failure is the update's.
+    if (ledger.failed.length && !ledger.drawnFirst.size && !landedInPlace.size) throw firstFailure ?? ledger.failed[0];
 
     await zOrder.finish(context, placed, tagged);
 
