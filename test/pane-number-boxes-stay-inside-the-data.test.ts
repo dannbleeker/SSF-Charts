@@ -83,6 +83,7 @@ describe("the pie's explode box", () => {
       i.placeholder.startsWith("e.g. 1"),
     )!;
     expect(input.placeholder).toBe("e.g. 1, 3");
+    expect(input.style.width, "a fixed 48px clipped the placeholder").toMatch(/10ch/);
     const { currentConfig } = await import("../src/taskpane/pane-state");
     for (const [typed, expected] of [
       ["1, 3", [0, 2]],

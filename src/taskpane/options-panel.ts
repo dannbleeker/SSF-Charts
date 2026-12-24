@@ -547,7 +547,8 @@ function addScaleAndLayout(G: Groups): void {
     const exInput = document.createElement("input");
     exInput.type = "text";
     exInput.placeholder = "e.g. 1, 3";
-    exInput.style.width = "48px";
+    // By the pane's own font size (ten of its digits, and the box's padding), so the placeholder "e.g. 1, 3" is not clipped at any zoom.
+    exInput.style.width = "calc(10ch + 14px)";
     exInput.value = state.pieExplode;
     exInput.addEventListener("input", () => {
       state.pieExplode = exInput.value;
