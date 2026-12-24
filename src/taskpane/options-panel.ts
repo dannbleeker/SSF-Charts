@@ -276,6 +276,7 @@ export function numberFormatDeadReason(kind: string, categories: () => readonly 
 
 /** Disable or re-enable the number-format controls for the data now in the sheet, and say why. Called when the panel is built and when the sheet changes. */
 export function syncDataGatedControls(): void {
+  for (const el of optionsHost.querySelectorAll<HTMLInputElement>("input[data-bound]")) setBound(el);
   const reason = numberFormatDeadReason(state.kind, () => sheetData(state.sheet, false).data.categories);
   for (const el of optionsHost.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-nf-control]")) {
     el.disabled = !!reason;
@@ -421,9 +422,9 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   const diffCb = document.createElement("input");
   diffCb.type = "checkbox";
   diffCb.checked = !!d.difference;
-  const dFrom = numInput((d.difference?.from ?? 0) + 1, 1, nCats());
-  const dTo = numInput((d.difference?.to ?? Math.max(0, nCats() - 1)) + 1, 1, nCats());
-  const dSeries = numInput((d.difference?.series ?? -1) + 1, 0, Math.max(0, state.sheet.cells.length - 1));
+  const dFrom = numInput((d.difference?.from ?? 0) + 1, 1, nCats(), "categories");
+  const dTo = numInput((d.difference?.to ?? Math.max(0, nCats() - 1)) + 1, 1, nCats(), "categories");
+  const dSeries = numInput((d.difference?.series ?? -1) + 1, 0, seriesNow(), "series");
   dSeries.title = "0 = column totals, 1+ = level of that series";
   // The two fields of the arrow that no control here sets — see `layOutValueLines`
   // for the anchor. Rebuilding the arrow from the three spinners alone dropped
@@ -861,11 +862,23 @@ export function renderOptions() {
   restoreFocus();
 }
 
-function numInput(value: number, min = 1, max?: number): HTMLInputElement {
+/** The series the sheet holds now: its rows under the header. */
+const seriesNow = (): number => Math.max(0, state.sheet.cells.length - 1);
+const categoriesNow = (): number => Math.max(0, (state.sheet.cells[0]?.length ?? 0) - 1);
+
+/** A box's maximum from the sheet as it is now. */
+const setBound = (el: HTMLInputElement): void => {
+  const bound = el.dataset.bound === "series" ? seriesNow() : categoriesNow();
+  el.max = String(Math.max(Number(el.min), bound));
+};
+
+/** `bound` names what the maximum counts; `syncDataGatedControls` re-reads it as the sheet changes, so a box built before a row was added is not stuck at the old count. */
+function numInput(value: number, min = 1, max?: number, bound?: "categories" | "series"): HTMLInputElement {
   const el = document.createElement("input");
   el.type = "number";
   el.min = String(min);
   if (max !== undefined) el.max = String(Math.max(min, max));
+  if (bound) el.dataset.bound = bound;
   el.value = String(value);
   return el;
 }
@@ -903,8 +916,8 @@ function pairControl(
   // Bounded by the sheet as it is NOW: renderOptions runs again after a category is added or
   // removed or the sheet is transposed, so an unticked pair names the new last category and a
   // ticked one keeps the person's indices under a max that is true.
-  const from = numInput((current?.from ?? 0) + 1, 1, nCats);
-  const to = numInput((current?.to ?? Math.max(0, nCats - 1)) + 1, 1, nCats);
+  const from = numInput((current?.from ?? 0) + 1, 1, nCats, "categories");
+  const to = numInput((current?.to ?? Math.max(0, nCats - 1)) + 1, 1, nCats, "categories");
   const emit = () => onChange(cb.checked ? { from: categoryIn(from), to: categoryIn(to) } : undefined);
   [from, to].forEach(putBack);
   cb.addEventListener("change", emit);
