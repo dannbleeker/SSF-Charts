@@ -586,12 +586,15 @@ function calloutNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a
     // A callout about no category has nowhere to stand (its text would be drawn
     // from `categoryX[NaN]`, every coordinate NaN and every node dropped).
     if (c == null) return;
-    const ax = a.categoryX[c];
+    // A clustered bar stands beside its neighbours: the bubble points at the bar it names, or at the tallest one, and never
+    // at the middle of the cluster. Layouts that publish no such place anchor on the category's centre.
+    const lv = levelOf(a, c, co.series);
+    const namedBar = lv !== undefined && Number.isFinite(lv) ? a.seriesX?.[c]?.[co.series!] : a.columnTopX?.[c];
+    const ax = Number.isFinite(namedBar) ? namedBar! : a.categoryX[c];
     // A callout is a comment, not a claim, so a series with no mark here (NaN —
     // a line on its own axis) keeps its text and points at the column instead of
     // being withheld the way a level ARROW is: the sentence is the author's, and
     // the category is still the thing it is about.
-    const lv = levelOf(a, c, co.series);
     const ay = lv !== undefined && Number.isFinite(lv) ? a.valueToY!(lv) : a.columnTop[c];
     /**
      * FITTED TO THE CHART, then dropped — a callout's text is the one string on

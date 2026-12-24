@@ -656,6 +656,9 @@ function timelineHeaderNodes(
     fs * 2.6,
     span.ticks.reduce((m, t, i) => Math.max(m, textWidth(tickLabel(t, i), headFs)), 0) + 2,
   );
+  // The ink of the last column head ends 6pt inside its gutter (`gutterColumnNodes`); the first label keeps 8pt past that.
+  const headsRight =
+    headFs > 0 && geo.fitted.length ? geo.catW + geo.fitted.reduce((w, col) => w + col.w, 0) - 6 + 8 : -Infinity;
   let lastLabelX = -1e9;
   span.ticks.forEach((t, i) => {
     const x = toX(t);
@@ -679,7 +682,8 @@ function timelineHeaderNodes(
     // second rule.
     const text = tickLabel(t, i);
     const half = textWidth(text, headFs) / 2;
-    const at = Math.min(Math.max(x, half), Math.max(half, width - half));
+    // A label centred on the first tick reaches left into the gutter, where the column heads are: it starts past them.
+    const at = Math.min(Math.max(x, half, headsRight + half), Math.max(half, width - half));
     if (at - lastLabelX >= minLabelGap) {
       // A tick label is CENTRED on its tick, so the last one puts half its width
       // past the end of the timeline and off the chart — from a 14pt font, and

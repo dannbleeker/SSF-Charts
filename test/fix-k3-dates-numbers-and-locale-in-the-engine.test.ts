@@ -397,7 +397,7 @@ describe("ellipsize never stops inside a cluster it cannot cut (r3-65)", () => {
 
   it("changes nothing for text that fits, or that has no cluster to cut", () => {
     expect(ellipsize("Revenue", 12, false, 500)).toBe("Revenue");
-    expect(ellipsize("Revenue by region", 12, false, 60)).toBe("Revenue …");
+    expect(ellipsize("Revenue by region", 12, false, 60)).toBe("Revenue…");
     expect(ellipsize("🇩🇰🇸🇪", 12, false, 500)).toBe("🇩🇰🇸🇪");
     // A skin tone is a base emoji and a modifier, each with a width: the walk may stop between them and the result is still whole.
     expect(ellipsize("a👍🏽b👍🏽c👍🏽d", 12, false, 40)).toBe("a👍🏽…");

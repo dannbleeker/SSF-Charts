@@ -22,6 +22,12 @@ const LABELS = [
   "Jan 1, 8, 15",
   "Jan 1,8,15",
   "Jan 1,8",
+  "Dec 31-Jan 6",
+  "Dec 31–Jan 6",
+  "Dec 31 - Jan 6",
+  "31 Dec-6 Jan",
+  "31 Dec–6 Jan",
+  "Dec 24-30",
 ];
 /** Still dates: the same separator twice, a year of four digits, a two-digit year after a comma. */
 const DATES = ["Jan-5-2026", "5-Jan-26", "Jan-8-14", "Jan 5, 2026", "Jan 5,2026", "Jan 31, 00", "Jan 5, 6:30", "Jan 5"];

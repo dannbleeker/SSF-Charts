@@ -43,6 +43,25 @@ function comboSeriesLevels(
 }
 
 /**
+ * A combo's `seriesX` in the config's indexing, like `comboSeriesLevels`: a column keeps the place the base gave it and a
+ * line's point stands on the category's centre.
+ */
+function comboSeriesX(
+  series: ChartConfig["data"]["series"],
+  cols: ChartConfig["data"]["series"],
+  colXs: number[][],
+  categoryX: number[],
+): number[][] {
+  const colAt = new Map(cols.map((s, i) => [s, i] as const));
+  return colXs.map((row, c) =>
+    series.map((s) => {
+      const k = colAt.get(s);
+      return k !== undefined ? row[k] : categoryX[c];
+    }),
+  );
+}
+
+/**
  * Combo chart, think-cell style: stacked columns plus line series drawn over
  * them on the same value axis. Series with `type: "line"` become lines; if
  * none is marked, the last series does.
@@ -61,6 +80,7 @@ export function layoutCombo(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   const linesShareScale = !H && !secondary && !independent;
   if (anchors.seriesLevels)
     anchors.seriesLevels = comboSeriesLevels(cfg.data.series, cols, anchors.seriesLevels, linesShareScale);
+  if (anchors.seriesX) anchors.seriesX = comboSeriesX(cfg.data.series, cols, anchors.seriesX, anchors.categoryX);
   // No value→q map on the base and no line axis at all → nothing to overlay.
   // Read the map that matches the ORIENTATION: `valueToY` is undefined on every
   // horizontal base, which used to drop each overlay series silently, while the
