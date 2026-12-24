@@ -1913,7 +1913,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   if (errors && markPos)
     clearWhiskers(
       nodes,
-      cfg.kind === "line" || cfg.kind === "area",
+      cfg.kind === "line" ? "first" : cfg.kind === "area" ? "last" : null,
       !!cfg.horizontal,
       cfg.width,
       titleInkBottom(cfg, style),

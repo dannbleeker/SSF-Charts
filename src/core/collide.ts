@@ -919,40 +919,144 @@ function climbIntoGap(node: TextNode, startY: number, reach: number, settled: Bo
  */
 export function clearWhiskers(
   nodes: SceneNode[],
-  pointLabels: boolean,
+  labelOwner: "first" | "last" | null,
   horizontal: boolean,
   canvasW: number,
   top: number,
 ): void {
-  const stems = new Map<string, Extract<SceneNode, { kind: "line" }>>();
-  for (const n of nodes) {
-    const m = n.kind === "line" ? /^error-(\d+)$/.exec(n.name ?? "") : null;
-    if (m && n.kind === "line") stems.set(m[1], n);
+  const whiskers = whiskerParts(nodes);
+  if (!whiskers.size) return;
+  const struck = whiskerLabels(nodes, whiskers, labelOwner, horizontal);
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  // The whisker's own labels first, so what steps aside afterwards sees where they ended up.
+  for (const own of [true, false]) {
+    for (const { node, c, owner } of struck) {
+      if (owner !== own) continue;
+      const w = whiskers.get(c);
+      const box = tightBox(node);
+      if (!w || !w.some((p) => overlaps(box, p))) continue;
+      const reach = unionOf(w);
+      if (owner && !horizontal) {
+        const lifted = reach.y - AIR_GAP - box.h;
+        if (lifted >= top && lifted >= 0) {
+          node.y += lifted - box.y;
+          continue;
+        }
+      }
+      if (owner && horizontal) {
+        // Beyond the upper cap, along the value axis; left alone where that leaves the canvas.
+        const to = reach.x + reach.w + AIR_GAP + 2;
+        if (to + box.w <= canvasW) node.x += to - box.x;
+        continue;
+      }
+      stepBeside(node, box, reach, horizontal, canvasW, owner, texts);
+    }
   }
-  if (!stems.size) return;
+}
+
+type LineNode = Extract<SceneNode, { kind: "line" }>;
+
+/** Each whisker's stem and caps as thin boxes, by category. */
+function whiskerParts(nodes: SceneNode[]): Map<string, Box[]> {
+  const parts = new Map<string, Box[]>();
+  for (const n of nodes) {
+    const m = n.kind === "line" ? /^error-(?:cap-(?:hi|lo)-)?(\d+)$/.exec(n.name ?? "") : null;
+    if (!m || n.kind !== "line") continue;
+    const l: LineNode = n;
+    const x = Math.min(l.x1, l.x2);
+    const y = Math.min(l.y1, l.y2);
+    const isStem = /^error-\d+$/.test(l.name ?? "");
+    // The stem is padded across only; a cap is a line of no length one way, so it gets a point's worth.
+    const pad = isStem ? 1 : 0.5;
+    const box = isStem
+      ? { x: x - pad, y, w: Math.abs(l.x2 - l.x1) + 2 * pad, h: Math.abs(l.y2 - l.y1) }
+      : { x, y: y - pad, w: Math.abs(l.x2 - l.x1), h: Math.abs(l.y2 - l.y1) + 2 * pad };
+    parts.set(m[1], [...(parts.get(m[1]) ?? []), box]);
+  }
+  return parts;
+}
+
+const unionOf = (boxes: Box[]): Box => {
+  const x0 = Math.min(...boxes.map((b) => b.x));
+  const y0 = Math.min(...boxes.map((b) => b.y));
+  const x1 = Math.max(...boxes.map((b) => b.x + b.w));
+  const y1 = Math.max(...boxes.map((b) => b.y + b.h));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+};
+
+/**
+ * The totals and point labels a whisker may stand over, each marked with whether the whisker is its own: the
+ * whisker stands on one series (a line's first, an area's top) and one stack's column, and only that label is lifted
+ * above its cap. A clustered-stacked total belongs to the stack nearest the whisker across the category.
+ */
+function whiskerLabels(
+  nodes: SceneNode[],
+  whiskers: Map<string, Box[]>,
+  labelOwner: "first" | "last" | null,
+  horizontal: boolean,
+): { node: TextNode; c: string; owner: boolean }[] {
+  const out: { node: TextNode; c: string; owner: boolean }[] = [];
+  const stackTotals = new Map<string, { node: TextNode; d: number }[]>();
+  const topSeries = new Map<string, number>();
   for (const n of nodes) {
     if (n.kind !== "text" || !n.text) continue;
-    const m = /^total-(\d+)$/.exec(n.name ?? "") ?? (pointLabels ? /^label-\d+-(\d+)$/.exec(n.name ?? "") : null);
-    const stem = m && stems.get(m[1]);
-    if (!stem) continue;
-    const box = tightBox(n);
-    const x0 = Math.min(stem.x1, stem.x2);
-    const x1 = Math.max(stem.x1, stem.x2);
-    const y0 = Math.min(stem.y1, stem.y2);
-    const y1 = Math.max(stem.y1, stem.y2);
-    if (!overlaps(box, { x: x0 - 1, y: y0, w: x1 - x0 + 2, h: y1 - y0 })) continue;
-    if (horizontal) {
-      // Beyond the upper cap, along the value axis; left alone where that leaves the canvas.
-      const to = x1 + AIR_GAP + 2;
-      if (to + box.w <= canvasW) n.x += to - box.x;
-      continue;
+    const t = /^total-(\d+)(-s\d+)?$/.exec(n.name ?? "");
+    const l = labelOwner ? /^label-(\d+)-(\d+)$/.exec(n.name ?? "") : null;
+    if (t && whiskers.has(t[1])) {
+      if (!t[2]) {
+        out.push({ node: n, c: t[1], owner: true });
+        continue;
+      }
+      const b = tightBox(n);
+      const at = unionOf(whiskers.get(t[1])!);
+      const d = horizontal ? Math.abs(b.y + b.h / 2 - (at.y + at.h / 2)) : Math.abs(b.x + b.w / 2 - (at.x + at.w / 2));
+      stackTotals.set(t[1], [...(stackTotals.get(t[1]) ?? []), { node: n, d }]);
+    } else if (l && whiskers.has(l[2])) {
+      topSeries.set(l[2], Math.max(topSeries.get(l[2]) ?? 0, Number(l[1])));
+      out.push({ node: n, c: l[2], owner: labelOwner === "first" ? l[1] === "0" : false });
     }
-    const lifted = y0 - AIR_GAP - box.h;
-    if (lifted >= top && lifted >= 0) {
-      n.y += lifted - box.y;
-      continue;
-    }
-    const beside = x0 + 6;
-    if (beside + box.w <= canvasW) n.x += beside - box.x;
   }
+  for (const [c, list] of stackTotals) {
+    const nearest = Math.min(...list.map((e) => e.d));
+    let taken = false;
+    for (const e of list) {
+      const own: boolean = !taken && e.d === nearest;
+      if (own) taken = true;
+      out.push({ node: e.node, c, owner: own });
+    }
+  }
+  if (labelOwner === "last")
+    for (const e of out) {
+      const m = /^label-(\d+)-/.exec(e.node.name ?? "");
+      if (m) e.owner = Number(m[1]) === topSeries.get(e.c);
+    }
+  return out;
+}
+
+/**
+ * A label beside the whisker: right or left of it upright, above or below it sideways, whichever is on the canvas and
+ * clear of every other label. The whisker's own label takes the first one on the canvas when none is clear, as it
+ * always did; another's is left where it is.
+ */
+function stepBeside(
+  n: TextNode,
+  box: Box,
+  reach: Box,
+  horizontal: boolean,
+  canvasW: number,
+  owner: boolean,
+  texts: TextNode[],
+): void {
+  // Close by first, then a little further out where the first spots touch a neighbour.
+  const cands = [2, 8, 14].flatMap((gap) =>
+    horizontal
+      ? [reach.y - gap - box.h, reach.y + reach.h + gap].map((y) => ({ x: box.x, y, w: box.w, h: box.h }))
+      : [reach.x + reach.w + gap, reach.x - gap - box.w].map((x) => ({ x, y: box.y, w: box.w, h: box.h })),
+  );
+  const onCanvas = cands.filter((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= canvasW);
+  const free = onCanvas.find((b) => !texts.some((o) => o !== n && overlaps(b, tightBox(o))));
+  const to = free ?? (owner ? onCanvas[0] : undefined);
+  if (!to) return;
+  n.x += to.x - box.x;
+  n.y += to.y - box.y;
 }
