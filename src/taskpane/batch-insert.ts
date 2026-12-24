@@ -389,7 +389,7 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
   if (r.left?.length) setbacks.push(shapesLeftIn(r.left));
   const base = !r.landed
     ? t("Nothing inserted.")
-    : r.skipped.length || r.crowded
+    : r.skipped.length || r.crowded || r.unfoundSlide
       ? tn(total, "Inserted {n} of 1 chart.", "Inserted {n} of {total} charts.", { n: r.landed, total })
       : tn(r.landed, "Inserted 1 chart, on its own slide.", "Inserted {n} charts, one per slide.", { n: r.landed });
   return { base, setback: setbacks.join(" ") };
