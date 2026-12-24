@@ -6,7 +6,7 @@ import { phaseNote, type Guard } from "./action-guard";
 import { agendaChapters, agendaDroppedCount } from "./agenda-ui";
 import { pictureForUndrawableMarks } from "./chart-picture";
 import { $ } from "./dom";
-import { pluralKey, t } from "./i18n";
+import { pluralKey, t, tn } from "./i18n";
 import { checkScene, flowScene, harveyScene, kpiScene } from "./elements-ui";
 import { tableCells } from "./pane-state";
 import { placeOnCurrentSlide } from "./slide-placement";
@@ -149,7 +149,7 @@ export function wireAgendaInsert(guard: Guard): void {
         return;
       }
       const dropped = agendaDroppedCount();
-      await insertAgendaSlides(chapters.map((_, i) => buildAgendaScene(chapters, { highlight: i })));
+      const incomplete = await insertAgendaSlides(chapters.map((_, i) => buildAgendaScene(chapters, { highlight: i })));
       // AFTER the insert, so its own phase notes do not overwrite it. Lines past the cap are not
       // inserted, and a green "Done." over a shorter agenda than was typed would hide that.
       if (dropped) {
@@ -162,6 +162,17 @@ export function wireAgendaInsert(guard: Guard): void {
           "err",
           { max: AGENDA_MAX_CHAPTERS, n: dropped },
         );
+      }
+      // Slides the host kept only part of: ungrouped, nothing else would say so.
+      if (incomplete.length) {
+        const said = tn(
+          incomplete.length,
+          "The agenda slide for chapter {list} is missing some of its shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.",
+          "The agenda slides for chapters {list} are missing some of their shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.",
+          { list: incomplete.map((i) => i + 1).join(", ") },
+        );
+        if (dropped) appendToNote(said, "err");
+        else note(said, "err");
       }
     }),
   );

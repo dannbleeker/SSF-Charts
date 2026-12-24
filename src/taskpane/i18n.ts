@@ -711,6 +711,10 @@ export const EN = {
     "Inserted the first {max} chapters — 1 more line was left out, as an agenda holds at most {max}.",
   "Inserted the first {max} chapters — {n} more lines were left out, as an agenda holds at most {max}.":
     "Inserted the first {max} chapters — {n} more lines were left out, as an agenda holds at most {max}.",
+  "The agenda slide for chapter {list} is missing some of its shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.":
+    "The agenda slide for chapter {list} is missing some of its shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.",
+  "The agenda slides for chapters {list} are missing some of their shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.":
+    "The agenda slides for chapters {list} are missing some of their shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.",
   "{n} charts went in, but PowerPoint would not confirm their settings were saved — if the pane can't reopen them, Undo (Ctrl+Z) and insert them again.":
     "{n} charts went in, but PowerPoint would not confirm their settings were saved — if the pane can't reopen them, Undo (Ctrl+Z) and insert them again.",
 
