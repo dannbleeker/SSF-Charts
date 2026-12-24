@@ -18,7 +18,9 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     categories: string[],             // column headers (x categories / activities / points)
     series: [{
       name: string,
-      values: (number | null)[],      // one per category; null = blank; "10" (plain numeric string) reads as 10
+      values: (number | null)[],      // one per category; null = blank; "10" (plain numeric string) reads as 10;
+                                      // "35%", "1,234", "€5" and objects are blank too: the scripts count them on stderr,
+                                      // and a chart with no readable value at all is refused
                                       // pie/doughnut: only positive cells are slices; a negative one is dropped
                                       // from the shares and the doughnut hole total
       color?: "#rrggbb",              // per-series override (column family, line, area, combo, mekko,
@@ -231,6 +233,10 @@ switches off with it. Calendar timelines only; a no-op on a numeric one.
 | `Mean` | boxplot mean marker (×) |
 | `Open`, `High`, `Low`, `Close` | candlestick OHLC prices per period (category) |
 | `Outlier <n>` | boxplot: extra outlier dots in precomputed mode |
+
+A series called `Error`, `Error+`, `Error-` or `Target` is always read as the row above, in the kinds that read it (stacked,
+clustered, line, area; `Target` in waterfalls too), so it does not appear as a series: name a series of your own otherwise
+(for example `Errors`).
 
 Gantt category conventions: `"Activity | Owner | Remark"` adds responsible and
 remark columns; a leading `">"` indents; a category with no Start/End/Milestone
@@ -533,7 +539,10 @@ a dark-styled config stays readable.
 `"agenda"` config and isolate a failing one, so a single bad entry cannot throw
 away the rest of the batch. An agenda holds at most 16 chapters (the row text would be under 9 pt past that): both
 scripts print a note naming how many were left out, and refuse a slide whose `highlight` is chapter 17 or later,
-since it would highlight nothing. Both take the output as the second word, never a flag (`c.json deck.pptx`, not
+since it would highlight nothing. A chapter is text or a number; an object (`{"title": "Intro"}`) is refused, naming its position.
+Both print, per chart, a note on stderr counting the value cells the engine read as blank ("35%", "1,234", an object; `null` is a deliberate
+blank and is not counted) and quoting the first with its place, and refuse a chart none of whose values can be read, and a gantt
+with no `Start`, `End` or `Milestone` row or no readable date in them. Both take the output as the second word, never a flag (`c.json deck.pptx`, not
 `c.json -o deck.pptx`), and refuse one that starts with `-` or is the input file.
 
 Each chart lands as **one grouped object carrying its own config**, so a deck
