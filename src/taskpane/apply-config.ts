@@ -7,7 +7,7 @@ import type { ChartConfig, ChartKind } from "../core/types";
 import type { EditTarget } from "../render/powerpoint";
 import { sceneToSvg } from "../render/svg";
 import { cancelAutoUpdate } from "./auto-update";
-import { gallery } from "./dom";
+import { gallery, setLiveDisplay } from "./dom";
 import { isImeKey } from "./ime-key";
 import { recordChartSwap, resetHistory, type HeldChart } from "./history";
 import { localizeTree } from "./i18n";
@@ -181,9 +181,10 @@ function thumbButton(kind: ChartKind, label: string): HTMLButtonElement {
    * WHICH ONE IS CHOSEN, said out loud. The selected chart type was carried by
    * a CSS class alone, so a screen-reader user tabbing the gallery heard
    * "Waterfall, button" twenty-five times with nothing to say which was the
-   * current chart. Sighted users were fine — `.thumb.active` changes border,
-   * background AND font-weight, so it was never colour-alone — which is exactly
-   * why it went unnoticed.
+   * current chart. Sighted users were fine — `.thumb.active` changes border and
+   * background (not weight: the caption sets its own), and in Windows high contrast
+   * those are forced away, so taskpane.css's forced-colors rule carries it there —
+   * which is exactly why it went unnoticed.
    *
    * `aria-pressed` rather than a radiogroup: these are buttons that apply a
    * config, and `role="radio"` would promise arrow-key navigation between them
@@ -275,7 +276,7 @@ export function applyTypeFilter() {
   // A live region: written only when it changes, so typing more of a search that still matches nothing does
   // not make the message announce itself again.
   const noResDisplay = anyVisible ? "none" : "";
-  if (noRes && noRes.style.display !== noResDisplay) noRes.style.display = noResDisplay;
+  if (noRes && noRes.style.display !== noResDisplay) setLiveDisplay(noRes, noResDisplay);
 }
 
 /**

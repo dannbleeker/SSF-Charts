@@ -1,4 +1,4 @@
-import { $ } from "./dom";
+import { $, setLiveDisplay } from "./dom";
 import { keepFocusWhile } from "./focus";
 
 /**
@@ -10,10 +10,10 @@ import { keepFocusWhile } from "./focus";
  */
 export function setSelectionBanner(shown: boolean): void {
   const banner = $("selection-banner");
-  const display = shown ? "" : "none";
+  const display = shown ? "" : ("none" as const);
   if (banner.style.display === display) return;
   keepFocusWhile(banner, () => {
-    banner.style.display = display;
+    setLiveDisplay(banner, display);
   }, [
     document.getElementById("chart-title"),
     document.getElementById("insert"),
