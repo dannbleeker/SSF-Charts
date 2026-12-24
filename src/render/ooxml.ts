@@ -406,7 +406,7 @@ export function groupSlideShapes(slideXml: string, groupTagRid?: string, descr?:
  * chart. `<p:nvPr>` is where `custDataLst` belongs on both `<p:sp>` and
  * `<p:pic>`, so the same insertion works for either.
  */
-export function tagFirstShape(slideXml: string, rid: string): string {
+export function tagFirstShape(slideXml: string, rid: string, descr?: string): string {
   const at = slideXml.indexOf("</p:grpSpPr>");
   if (at < 0) return slideXml;
   // And NAME it, because a tag nobody can find is not a chart.
@@ -426,7 +426,14 @@ export function tagFirstShape(slideXml: string, rid: string): string {
   // which reads exactly like a fix and is none.
   const NAMED = new RegExp('(<p:cNvPr[^>]*?name=")[^"]*(")');
   const head = slideXml.slice(0, at);
-  const tail = slideXml.slice(at).replace(NAMED, (_m, open, close) => open + GROUP_NAME + close);
+  // The same alt text `groupSlideShapes` gives a group, replacing any the shape already carries.
+  const alt = descr ? ` descr="${xmlAttr(descr)}"` : "";
+  const tail = slideXml
+    .slice(at)
+    .replace(NAMED, (_m, open, close) => open + GROUP_NAME + close)
+    .replace(/<p:cNvPr\b[^>]*>/, (tag) =>
+      alt ? tag.replace(/\sdescr="[^"]*"/, "").replace(/(\/?>)$/, `${alt}$1`) : tag,
+    );
   slideXml = head + tail;
   const empty = slideXml.indexOf("<p:nvPr/>", at);
   if (empty >= 0) {
@@ -661,7 +668,7 @@ async function dressedDeck(
       // A one-shape slide has nothing to group — an image-mode chart is a
       // single picture — but it still needs its config tag, or it is not
       // re-editable. Hang it on the shape itself.
-      slide = grouped === slide && groupRid ? tagFirstShape(slide, groupRid) : grouped;
+      slide = grouped === slide && groupRid ? tagFirstShape(slide, groupRid, item.desc) : grouped;
     }
 
     if (item.slot !== undefined) {

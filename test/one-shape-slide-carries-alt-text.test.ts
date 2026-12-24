@@ -1,0 +1,34 @@
+import JSZip from "jszip";
+import { describe, expect, it } from "vitest";
+import { buildChart } from "../src/core/chart";
+import { buildDeckBase64 } from "../src/render/pptx-deck";
+import { tagFirstShape } from "../src/render/ooxml";
+import type { ChartConfig } from "../src/core/types";
+
+describe("a slide with exactly one shape carries the chart's alt text", () => {
+  it("tagFirstShape writes an escaped descr, replacing one the shape had", () => {
+    const one =
+      `<p:sld xmlns:p="p" xmlns:r="r"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/></p:nvGrpSpPr><p:grpSpPr></p:grpSpPr>` +
+      `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text 0" descr="old"/><p:nvPr/></p:nvSpPr></p:sp></p:spTree></p:cSld></p:sld>`;
+    const out = tagFirstShape(one, "rId7", `Sales < Plan & "x"`);
+    expect(out).toContain(`name="PowerChart" descr="Sales &lt; Plan &amp; &quot;x&quot;"/>`);
+    expect(out).not.toContain("old");
+    expect(tagFirstShape(one, "rId7")).toContain(`descr="old"`);
+  });
+
+  it("a titled all-zero pie in a deck has one shape and its description on it", async () => {
+    const cfg: ChartConfig = {
+      kind: "pie",
+      width: 480,
+      height: 300,
+      title: "Share",
+      data: { categories: ["A", "B"], series: [{ name: "S", values: [0, 0] }] },
+    };
+    const scene = buildChart(cfg);
+    const built = await buildDeckBase64([{ scene, title: "Share", configJson: JSON.stringify(cfg), slot: 1 }]);
+    const zip = await JSZip.loadAsync(built.base64, { base64: true });
+    const slide = await zip.file("ppt/slides/slide1.xml")!.async("string");
+    expect(slide).not.toContain("<p:grpSp>");
+    expect(slide).toMatch(/<p:cNvPr id="\d+" name="PowerChart" descr="pie chart\. 1 data series: S\."/);
+  }, 30_000);
+});
