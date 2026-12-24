@@ -141,16 +141,11 @@ jobs:
       # to fix, and invisible, because the site would still serve something
       # plausible.
       #
-      # TWO STEPS, one per trigger, so a manual run never evaluates a commit named by another run (CodeQL #15, #16): it
-      # builds the ref it was started on, which is checkout's default.
-      - if: github.event_name == 'workflow_run'
-        uses: actions/checkout@v5
+      # `|| github.ref` is for the manual path, where there is no triggering
+      # run and the dispatch ref is the right answer.
+      - uses: actions/checkout@v5
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
-          persist-credentials: false
-      - if: github.event_name == 'workflow_dispatch'
-        uses: actions/checkout@v5
-        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
           persist-credentials: false
       - uses: actions/setup-node@v5
         with:

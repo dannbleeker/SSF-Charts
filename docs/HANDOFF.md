@@ -27,7 +27,7 @@ Rounds 53, 54, 55 and 56 and the refactor are on `main` (pull requests #729, #73
   thousands); the Excel page's other chart kinds wait until after launch.
 - Not seen on a real host: the read-back after a write that stalls, the sweep of dead bindings, the Update of a Ctrl+D copy of a legacy chart.
   Desktop PowerPoint and co-authoring were not tried.
-- CodeQL's two cache-poisoning alerts on `.github/workflows/pages.yml` (15, 16) were still open after round 56; round 57 split the checkout step for them.
+- CodeQL's two cache-poisoning alerts on `.github/workflows/pages.yml` (15, 16) are still open. They are false positives: item 29 of `BACKLOG.md` says why, and that the owner dismisses them.
 - Issue #723 is still open on GitHub; closing it is the owner's.
 
 ## Next step
