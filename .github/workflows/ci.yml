@@ -146,7 +146,7 @@ jobs:
         run: |
           for m in manifest.xml manifest-excel.xml manifest-prod.xml manifest-excel-prod.xml; do
             echo "--- $m"
-            npx --yes office-addin-manifest validate "$m"
+            npx --yes office-addin-manifest@3.0.1 validate "$m"
           done
 
   # Every merge to main refreshes the rolling "skill-latest" release, giving

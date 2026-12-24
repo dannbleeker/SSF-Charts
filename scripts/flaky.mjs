@@ -18,6 +18,7 @@
 import { readFileSync } from "fs";
 import { basename } from "node:path";
 import { isMain } from "./is-main.mjs";
+import { inertTitle } from "./inert.mjs";
 
 /**
  * Every test in a vitest JSON report, by full name, with what it did.
@@ -62,7 +63,7 @@ export function reportBody(found, runCount) {
   if (!found.length) {
     return `All ${runCount} runs agreed on every test. No flakes.\n`;
   }
-  const rows = found.map((f) => `- \`${f.name}\`\n  - ${f.seen.join(" · ")}`).join("\n");
+  const rows = found.map((f) => `- ${inertTitle(f.name)}\n  - ${f.seen.join(" · ")}`).join("\n");
   return (
     `${found.length} test(s) did not do the same thing in every one of ${runCount} runs, ` +
     `on a deliberately loaded machine.\n\n` +

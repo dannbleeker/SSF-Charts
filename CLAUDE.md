@@ -751,11 +751,12 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   tracker (above), plus three in `.github/workflows/quality-sweep.yml`: a
   **flake hunt** (the suite three times under CPU load, reporting any test that
   disagreed with itself — `scripts/flaky.mjs` tells that apart from a suite that
-  is red the same way every time), a **mutation run** over `src/core`
-  (`npx stryker run`, scoped by `vitest.mutation.config.ts`), and an
-  **install-path check** (`scripts/check-published-install.mjs`). Mutation is
-  the rule below, automated: it answers "which assertions are decorative" for
-  the whole engine at once, where the stash-and-re-run answers it for one. Not
+  is red the same way every time), a **mutation run** over the lines changed in
+  the last 7 days in `src/core` and `scripts/round-pools.mjs` (`npx stryker run`,
+  scoped by `scripts/mutation-scope.mjs`), and an **install-path check**
+  (`scripts/check-published-install.mjs`). Mutation is the rule below,
+  automated: it answers "which assertions are decorative" for
+  a week of changes at once, where the stash-and-re-run answers it for one. Not
   required checks on purpose — minutes-long jobs in front of every merge get
   switched off after the first bad week.
 - **Every gate here reads the working tree; a user downloads the RELEASE.**
@@ -799,9 +800,9 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   CI validates all four manifests with Microsoft's own tool (the `manifest` job,
   kept out of `test` because it calls a Microsoft service and `test` is the only
   required check). It found `<Version>0.1.0` on its first run — Office rejects
-  anything below 1.0 — so the version is `1.0.0.0` and independent of the npm
-  package version; `test/manifest.test.ts` pins that offline, along with the
-  `<Id>` GUIDs and "no localhost in a prod manifest".
+  anything below 1.0 — so the manifest version is independent of the npm
+  package version (read it from `manifest.xml`); `test/manifest.test.ts` pins that
+  offline, along with the `<Id>` GUIDs and "no localhost in a prod manifest".
 
 ## Gotchas
 

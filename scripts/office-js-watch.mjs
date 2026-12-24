@@ -27,6 +27,7 @@
  * matching half is pure and is what the tests drive, through `--from`.
  */
 import { isMain } from "./is-main.mjs";
+import { inertTitle } from "./inert.mjs";
 
 /**
  * The Office.js surface this add-in actually calls.
@@ -475,20 +476,7 @@ export function freshIssues(issues, known = KNOWN_ISSUES, apis = WATCHED_APIS) {
   return out.sort((a, b) => String(b.updated ?? "").localeCompare(String(a.updated ?? "")));
 }
 
-/**
- * An outsider's issue title as inert text. It goes into a comment our bot posts, where raw markdown
- * would ping people (@name), embed images, draw links and cross-reference issues. Inside a code
- * span none of that is interpreted, so the title is shown as one, on a single line and capped.
- */
-export function inertTitle(title) {
-  const flat = String(title ?? "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 200);
-  const longest = Math.max(0, ...(flat.match(/`+/g) ?? []).map((r) => r.length));
-  const fence = "`".repeat(longest + 1);
-  return `${fence} ${flat} ${fence}`;
-}
+export { inertTitle };
 
 /** The issue body a run posts. Markdown, and short enough to read on a phone. */
 export function reportBody(fresh, checked) {

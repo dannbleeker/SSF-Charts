@@ -979,7 +979,7 @@ calls and 121 catalogue entries with no internal vocabulary leaking.
   validator confirmed, on 2026-09-01 and before the raise, that this add-in is
   tested on PowerPoint on the web, on Windows (Microsoft 365), and on Mac (2019+
   and Microsoft 365). Both prod manifests validated clean:
-  `npx office-addin-manifest validate manifest-prod.xml` and the same for
+  `npx office-addin-manifest@3.0.1 validate manifest-prod.xml` and the same for
   `manifest-excel-prod.xml`, "The manifest is valid"; the `manifest` job in
   `ci.yml` runs it on all four manifests.
 - Pages is static HTTPS — exactly what an add-in needs; no server code, no

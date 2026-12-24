@@ -197,6 +197,66 @@ describe("workflow script text", () => {
     expect(blocks, "no run block found, so the scan matched nothing").toBeGreaterThan(20);
   });
 
+  it("files a report only into the workflow's own issue: exact title, authored by the Actions bot", () => {
+    // A fuzzy title search over all authors let an outsider's like-titled issue capture the weekly report, and a
+    // locked one stopped it. The four filing steps are kept alike here rather than shared: the report job has no checkout.
+    let filing = 0;
+    for (const file of files) {
+      for (const b of runBlocks(readFileSync(`${dir}/${file}`, "utf8"))) {
+        if (!/gh issue create/.test(b.body)) continue;
+        filing++;
+        const at = `${file}:${b.line}`;
+        expect(b.body, `${at} takes the first fuzzy hit`).not.toMatch(/--jq '\.\[0\]/);
+        expect(b.body, `${at} must match the title exactly`).toContain("select(.title == $t and");
+        expect(b.body, `${at} must take only the Actions bot's own issue`).toContain(
+          '.author.login == "app/github-actions")',
+        );
+        expect(b.body, `${at} must read author`).toContain("--json number,title,author");
+        expect(b.body, `${at} must pipefail so a failed search is not an empty hit`).toContain("set -o pipefail");
+        expect(b.body, `${at} must file a new issue when the comment fails (a locked issue)`).toMatch(
+          /if \[ -n "\$existing" \] && gh issue comment/,
+        );
+      }
+    }
+    expect(filing, "no filing step found, so the scan matched nothing").toBeGreaterThanOrEqual(4);
+  });
+
+  it("a pipeline in a run block runs under pipefail, or its first command's failure is hidden", () => {
+    const offenders: string[] = [];
+    let piped = 0;
+    for (const file of files) {
+      for (const b of runBlocks(readFileSync(`${dir}/${file}`, "utf8"))) {
+        const lines = b.body.split("\n").filter((l) => l.trim() !== "|" && !/^\s*#/.test(l));
+        if (!lines.some((l) => /(^|[^|])\|([^|]|$)/.test(l))) continue;
+        piped++;
+        if (!/set -o pipefail|set -[a-z]*o pipefail/.test(b.body)) offenders.push(`${file}:${b.line}`);
+      }
+    }
+    expect(offenders, "these pipe without pipefail (Actions' bash -e checks only the last command)").toEqual([]);
+    expect(piped, "no pipeline found, so the scan matched nothing").toBeGreaterThanOrEqual(4);
+  });
+
+  it("never runs an unpinned `npx --yes` of a package the lockfile does not hold", () => {
+    // `npx --yes pkg` installs whatever npm serves that day, unlocked, and runs it. A package in package-lock.json
+    // is the locked copy; any other needs an exact `@x.y.z`.
+    const lock = JSON.parse(readFileSync("package-lock.json", "utf8")).packages as Record<string, unknown>;
+    const offenders: string[] = [];
+    let seen = 0;
+    for (const file of files) {
+      for (const b of runBlocks(readFileSync(`${dir}/${file}`, "utf8"))) {
+        for (const m of b.body.matchAll(/\bnpx\s+(?:--yes|-y)\s+(\S+)/g)) {
+          seen++;
+          const spec = m[1];
+          const name = spec.replace(/(?<=.)@.*$/, "");
+          const pinned = /^(?:@[^/]+\/)?[^@]+@\d+\.\d+\.\d+$/.test(spec);
+          if (!pinned && !lock[`node_modules/${name}`]) offenders.push(`${file}:${b.line}  ${spec}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+    expect(seen, "no `npx --yes` found, so the scan matched nothing").toBeGreaterThanOrEqual(1);
+  });
+
   it("the detector sees the pattern it exists for", () => {
     const sample = '      - run: |\n          npx stryker run --mutate "${{ steps.scope.outputs.scope }}"\n';
     const found = runBlocks(sample).flatMap((b) => [...b.body.matchAll(/\$\{\{[^}]*\}\}/g)].map((m) => m[0]));
@@ -242,8 +302,13 @@ describe("a job that can write issues or contents runs no dependency code", () =
    */
   const dir = ".github/workflows";
   const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
-  const WRITES = /^\s+(issues|contents):\s*write\s*$/m;
-  const DEPENDENCY_CODE = /\b(npm\s+(ci|install|i|run)|npx|yarn|pnpm)\b/;
+  // Any write scope is a writer, bar security-events (CodeQL's upload, which runs the analyser and no repo script),
+  // and so is `write-all`. A Pages deploy's `pages`/`id-token` are writers too; it runs no dependency code.
+  const writes = (perms: string) =>
+    /^\s*write-all\s*$/m.test(perms) ||
+    [...perms.matchAll(/^\s+([\w-]+):\s*write\s*$/gm)].some((m) => m[1] !== "security-events");
+  // Every package-manager command runs someone's code (scripts, binaries, lifecycle hooks), so any `npm <word>` does.
+  const DEPENDENCY_CODE = /\b(?:npm[ \t]+[a-z]|(?:npx|pnpm|pnpx|yarn|bunx?)\b)/;
 
   /** Each job's effective permissions text (its own block, else the workflow's) and its steps, comments removed. */
   const jobsOf = (text: string) => {
@@ -251,6 +316,7 @@ describe("a job that can write issues or contents runs no dependency code", () =
     const top = lines.findIndex((l) => /^permissions:/.test(l));
     let workflowPerms = "";
     if (top >= 0) {
+      workflowPerms = lines[top].replace(/^permissions:/, "") + "\n"; // `permissions: write-all` is one line
       for (let i = top + 1; i < lines.length && (lines[i] === "" || /^\s/.test(lines[i])); i++)
         workflowPerms += lines[i] + "\n";
     }
@@ -267,7 +333,7 @@ describe("a job that can write issues or contents runs no dependency code", () =
       const own = j.lines.findIndex((l) => /^ {4}permissions:/.test(l));
       let perms = workflowPerms;
       if (own >= 0) {
-        perms = "";
+        perms = j.lines[own].replace(/^ {4}permissions:/, "") + "\n";
         for (let i = own + 1; i < j.lines.length && /^ {5,}\S/.test(j.lines[i]); i++) perms += j.lines[i] + "\n";
       }
       out.push({ name: j.name, perms, body: j.lines.join("\n") });
@@ -282,7 +348,7 @@ describe("a job that can write issues or contents runs no dependency code", () =
     for (const file of files) {
       for (const j of jobsOf(readFileSync(`${dir}/${file}`, "utf8"))) {
         jobs++;
-        if (!WRITES.test(j.perms)) continue;
+        if (!writes(j.perms)) continue;
         writers++;
         if (DEPENDENCY_CODE.test(j.body)) offenders.push(`${file}: job ${j.name}`);
       }
@@ -295,12 +361,36 @@ describe("a job that can write issues or contents runs no dependency code", () =
   it("the detector sees the pattern it exists for", () => {
     const bad = "permissions:\n  contents: read\n  issues: write\n\njobs:\n  sweep:\n    steps:\n      - run: npm ci\n";
     const [job] = jobsOf(bad);
-    expect(WRITES.test(job.perms) && DEPENDENCY_CODE.test(job.body)).toBe(true);
+    expect(writes(job.perms) && DEPENDENCY_CODE.test(job.body)).toBe(true);
     const good = bad
       .replace("  issues: write\n", "")
       .replace("  sweep:\n", "  sweep:\n    permissions:\n      issues: write\n");
     const [own] = jobsOf(good.replace("      - run: npm ci", "      - run: gh issue list"));
-    expect(WRITES.test(own.perms) && DEPENDENCY_CODE.test(own.body)).toBe(false);
-    expect(WRITES.test(own.perms)).toBe(true);
+    expect(writes(own.perms) && DEPENDENCY_CODE.test(own.body)).toBe(false);
+    expect(writes(own.perms)).toBe(true);
+  });
+
+  it("counts every write scope but security-events, write-all, and each package-manager command", () => {
+    expect(writes("      pull-requests: write\n")).toBe(true);
+    expect(writes("      id-token: write\n")).toBe(true);
+    expect(writes("  write-all\n")).toBe(true);
+    const [wa] = jobsOf("permissions: write-all\n\njobs:\n  a:\n    steps:\n      - run: x\n");
+    expect(writes(wa.perms)).toBe(true);
+    const [ja] = jobsOf("permissions: {}\n\njobs:\n  a:\n    permissions: write-all\n    steps:\n      - run: x\n");
+    expect(writes(ja.perms)).toBe(true);
+    expect(writes("      security-events: write\n      contents: read\n")).toBe(false);
+    for (const cmd of [
+      "npm test",
+      "npm t",
+      "npm exec x",
+      "npm start",
+      "npm rebuild",
+      "yarn",
+      "pnpm i",
+      "bun install",
+      "bunx x",
+    ])
+      expect(DEPENDENCY_CODE.test(`      - run: ${cmd}`), cmd).toBe(true);
+    expect(DEPENDENCY_CODE.test("          cache: npm\n")).toBe(false);
   });
 });

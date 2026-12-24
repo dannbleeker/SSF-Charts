@@ -601,7 +601,7 @@ describe("mutation-triage counts a mutant no test ran (r2-61)", () => {
     expect(rows[0].uncovered).toBe(true);
     const body = reportBody(rows, rows, []);
     expect(body).toContain("2 surviving mutant(s) nobody has ruled on, of 2");
-    expect(body).toContain("`a > b` — no test runs this line");
+    expect(body).toContain("` a > b ` — no test runs this line");
   });
 
   it("leaves a Survived row exactly as it was", () => {

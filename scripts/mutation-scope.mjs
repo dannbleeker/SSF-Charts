@@ -29,8 +29,8 @@
  *
  * Stryker supports this directly: `mutate` entries may carry a mutation range,
  * `path:startLine[:startColumn]-endLine[:endColumn]`, documented in its own
- * schema. There is no `--since` flag in Stryker 9; the range syntax is the
- * mechanism.
+ * schema. There is no `--since` flag in Stryker 10 (10.2.0 is installed); the range syntax is
+ * the mechanism.
  *
  * Usage:  node scripts/mutation-scope.mjs [--days 7] [--since <ref>]
  * Output: one comma-separated `--mutate` value on stdout, or NOTHING when no

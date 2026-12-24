@@ -725,12 +725,6 @@ export function needsSideload({ pane, canOpenPane, commandPresent, sightings = 0
   return null;
 }
 
-/** Test-only: let a suite arm the latch more than once. */
-export function _resetSideloadLatchForTest() {
-  sideloadAttempted = false;
-  commandWithoutPane = 0;
-}
-
 /**
  * Put the add-in back after a browser death took the sideload with it.
  *
