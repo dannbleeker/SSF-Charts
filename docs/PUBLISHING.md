@@ -732,7 +732,7 @@ trace was on. That file is the right attachment for a Phase-2 regression.
 1. Download `ssf-charts.zip` from the latest release (the rolling
    [`skill-latest`](../../releases/tag/skill-latest) is rebuilt on every
    merge).
-2. claude.ai → Settings → Capabilities → **Skills** → upload the zip.
+2. claude.ai → Customize → **Skills** → upload the zip.
 3. Test from any Claude surface: *"Make me an EBITDA bridge: FY23 86,
    Volume +14, Price +9, Cost −12, FX −4, FY24 total"* → expect a .pptx
    with native shapes. Then test inside **Claude for PowerPoint** (the

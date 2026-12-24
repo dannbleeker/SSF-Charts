@@ -67,8 +67,7 @@ uses — here rendered to SVG, in PowerPoint rendered as native editable shapes.
     them into range.
 - **Use it from Claude** (headless chart generation): the
   [`skill-latest`](../../releases/tag/skill-latest) release ships
-  `ssf-charts.zip` — upload it under claude.ai → Settings → Capabilities
-  → Skills.
+  `ssf-charts.zip` — upload it under claude.ai → Customize → Skills.
 
 ## Feature overview
 
@@ -310,7 +309,7 @@ outside PowerPoint the **Download SVG** button replaces slide insertion.
 1. Serve the add-in over HTTPS (`npx office-addin-dev-certs install`, then point
    `server.https` in `vite.config.ts` at the generated certs).
 2. Sideload `manifest.xml`:
-   - **PowerPoint on the web**: Insert → Add-ins → Upload My Add-in.
+   - **PowerPoint on the web**: Home ▸ Add-ins ▸ More add-ins ▸ My Add-ins ▸ Upload My Add-in.
    - **Windows/Mac desktop**: see the
      [Office add-in sideloading docs](https://learn.microsoft.com/office/dev/add-ins/testing/test-debug-office-add-ins).
 3. Open the **SSF Charts** button on the Home tab, pick a chart, paste data,

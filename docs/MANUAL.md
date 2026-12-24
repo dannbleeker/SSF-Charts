@@ -8,9 +8,10 @@ section and `skill/reference.md`.
 
 ## Getting started
 
-1. Sideload the add-in: in PowerPoint, **Insert → Add-ins → Upload My
-   Add-in** → pick `manifest.xml` (the dev server must be running:
-   `npm run dev`). The **SSF Charts** ribbon group has an **Insert chart**
+1. Sideload the add-in: in PowerPoint, **Home ▸ Add-ins ▸ More add-ins ▸
+   My Add-ins ▸ Upload My Add-in** → pick `manifest.xml`. The dev server must
+   be running (`npm run dev`) and serve HTTPS; the certificate step is in the
+   README's [Sideload into PowerPoint](../README.md#sideload-into-powerpoint). The **SSF Charts** ribbon group has an **Insert chart**
    button and menu (direct entries for the most common chart types) plus an
    **Insert element** menu (Harvey ball, checkbox, process flow, KPI tile,
    table) that opens the pane on the Elements tab with that element highlighted.
@@ -368,9 +369,14 @@ does nothing at all, and leaves the chart exactly as it was.
     you meant.
   - **A two-digit year** (`03-01-26`) follows the same rule, except that a
     day-first reading is never "the only one": `15/01/26` could also be 26
-    January 2015, so it needs the locale too.
+    January 2015, so it needs the locale too. The century comes from a pivot:
+    `00`-`49` are 2000-2049 and `50`-`99` are 1950-1999 (`03-01-49` is 2049, `03-01-50` is
+    1950). A month-and-year label such as `Jan-24` or `Jan/24` pivots at 30 instead, as
+    Excel does: `00`-`29` are 20xx and `30`-`99` are 19xx (`Jan-29` is 2029, `Jan-30` is 1930).
+  - **A dotted date with a two-digit year** (`15.01.26`) is never read as a date: that
+    shape is a version number (`1.2.26`). Write the year in full, `15.01.2026`.
 
-  A year first (`2026/01/15`, `2026-1-5`) has one reading and is always fine. A year written with four digits is read as written, so `0001-01-01` is year 1 and not 1901; only a two-digit year follows the pivot above. A
+  A year first (`2026/01/15`, `2026-1-5`) has one reading and is always fine. A year written with four digits is read as written, so `0001-01-01` is year 1 and not 1901; only a two-digit year follows the pivots above. A
   day that does not exist in its month (`04/31/2026`, `2026-02-30`, `2026-2-30`,
   `Feb 29 2023`) reads as empty rather than being moved into the next month. Digits alone are a date only when they carry a year in full or all
   three parts: `1/2`, `1:100` and `5 12` are not dates, and read as empty.
@@ -893,8 +899,6 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   - **Importing** a style in the pane overrides the deck for the rest of the
     session — it is an explicit act, and the deck should not silently undo it.
     **Use deck style** switches back.
-  - Needs PowerPointApi 1.7. On an older host the button says the deck could not
-    be updated rather than implying it was; your own style still applies.
   - With no style in force (none imported, and none read from the deck) there is
     nothing to save, and **Save style to deck** says so. It never clears a
     style the deck already carries.
@@ -1045,8 +1049,8 @@ of its own and fitted to it (a chart wider than the slide is scaled down, as a
 single Insert would). A config that cannot be drawn is skipped, and the note
 names which one and why while the rest still go in. The same JSON
 drives the CLI (`npm run render`) and the **Claude Agent Skill**
-(`skill-dist/ssf-charts.zip` — upload at claude.ai → Settings →
-Capabilities → Skills, then ask Claude for "a waterfall of …" on any
+(`skill-dist/ssf-charts.zip` — upload at claude.ai → Customize →
+Skills, then ask Claude for "a waterfall of …" on any
 surface, including Claude for PowerPoint).
 
 **`render` (per config, optional):** `"shapes"` (default) inserts native,
@@ -1072,15 +1076,14 @@ costs are real and worth reading before you tick it:
   If PowerPoint will not say whether the selected chart is a picture, Explode changes nothing and asks you to try again
   (guessing wrong on a native chart would draw a second copy beside it).
 - It ignores the deck theme and blurs when rescaled (it is rasterised at 2×).
-- Below PowerPointApi 1.10 it is **invisible to screen readers** — no alt text
-  and no text shapes either. This is the one axis where picture mode is strictly
-  worse than shapes.
-
-If the host can't insert pictures (needs PowerPointApi 1.8) or the browser
-can't rasterise, the chart still lands as native shapes and the pane says which
-happened rather than failing.
+If the browser can't rasterise, the chart still lands as native shapes and the
+pane says so rather than failing.
 
 ### Testing
+
+> **The shipped pane hides this section.** It is for the project's own test runs and appears only when the
+> pane is opened with `?harness=1` in its address, which is what `manifest-harness.xml` sideloads
+> (`manifest.xml` and `manifest-prod.xml` do not carry it). Nothing below is part of the product you use.
 
 **Insert demo deck** appends a fresh slide for every chart kind plus a set of
 feature and element highlights — a fast way to eyeball how everything renders
