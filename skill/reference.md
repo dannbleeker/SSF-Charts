@@ -8,7 +8,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
       | "line" | "area" | "butterfly" | "scatter" | "bubble" | "gantt"
       | "combo" | "pie" | "doughnut" | "boxplot" | "radar" | "heatmap"
       | "tilemap" | "cascade" | "funnel" | "waffle" | "treemap"
-      | "sunburst" | "violin" | "candlestick",
+      | "sunburst" | "violin" | "candlestick",   // required, spelled exactly (lower case); the scripts refuse
+                                          // any other word or a missing kind, naming the nearest one ("agenda" is a slide)
   width?: 480, height?: 300,          // frame size in pt (a larger one is clamped to 7199)
   title?: string,
   horizontal?: boolean,               // rotate columns/waterfall/mekko/boxplot into bars/rows;
@@ -223,7 +224,7 @@ weekday numbers (1=Mon … 7=Sun) sets a custom week, e.g. `[7,1,2,3,4]` for
 Sun–Thu. `Holiday` rows drop out of the scale too, and weekend/holiday shading
 switches off with it. Calendar timelines only; a no-op on a numeric one.
 
-| `Error`, `Error+`, `Error-` | error bars at the column total / line point (± or asymmetric); stacked/clustered/line/area, either orientation |
+| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar) (± or asymmetric); stacked/clustered/line/area, either orientation |
 | `Target` | bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); on waterfalls also a hatched gap-to-target segment + label |
 | `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon (rows never draw as lines) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes |

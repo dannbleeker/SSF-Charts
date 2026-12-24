@@ -39,6 +39,7 @@ import { HOST_STALLED_HELP, isTimeout, joinSentences } from "./host-deadline";
 import { listingWasWhole } from "./listing-whole";
 import { keepPartsListed } from "./parts-list-kept";
 import { pushAll } from "../core/agg";
+import { incompleteAgendaSlides } from "./agenda-landed";
 
 export async function insertSceneIntoSlide(
   scene: Scene,
@@ -764,12 +765,14 @@ async function claimAppendedSlide(before: string[], after: string[]): Promise<st
  * slides.add has no insert-at-position (AddSlideOptions.index is preview-only),
  * and repositioning needs Slide.index (1.8) — so for now they stay appended, the
  * same as the demo deck. Requires PowerPointApi 1.3 (slides.add).
+ *
+ * Returns the positions (0-based, in chapter order) of the slides that hold fewer shapes than were drawn on them.
  */
-export async function insertAgendaSlides(scenes: Scene[]): Promise<void> {
+export async function insertAgendaSlides(scenes: Scene[]): Promise<number[]> {
   // The ids of the slides THIS run's adds created — and only those are ever taken back.
   const made: MadeSlides = { ids: [], unattributed: 0 };
   try {
-    await drawAgendaSlides(scenes, made);
+    return await drawAgendaSlides(scenes, made);
   } catch (err) {
     await takeBackAgendaSlides(err, made);
     throw err;
@@ -876,7 +879,8 @@ async function confirmAgendaThunks(
   }
 }
 
-async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<void> {
+async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<number[]> {
+  const drawn: number[] = [];
   await ppRun(async (context) => {
     const layout = await blankLayoutTarget(context);
     const thunks = await addAgendaSlides(context, scenes.length, layout, made);
@@ -891,14 +895,17 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<void
           `PowerPoint added ${thunks.length} of ${scenes.length} agenda slides — the host dropped the rest and every retry.`,
         );
       }
-      await renderShapesChunked(context, thunks[i], scenes[i], {
+      const shapes = await renderShapesChunked(context, thunks[i], scenes[i], {
         left: 0,
         top: 0,
         group: false,
         tagData: undefined,
       });
+      drawn.push(shapes.length);
     }
   });
+  // Ungrouped and untagged, so nothing else checks that a batch the host answered also landed.
+  return incompleteAgendaSlides(made.ids, drawn);
 }
 
 /**

@@ -1631,7 +1631,8 @@ function errorBarNodes(
     const base = a.columnValue[c];
     // `categoryX` is the category's centre on the CROSS axis — its x on a
     // column chart, its y on a bar. `types.ts` says so where it is declared.
-    const mid = a.categoryX[c];
+    // On a cluster the whisker belongs to the bar whose value it stands at, not to the gap beside it.
+    const mid = a.columnTopX?.[c] ?? a.categoryX[c];
     const capW = Math.min(a.categoryWidth[c] * 0.35, 10);
     const hi = valueToPos(base + (plus ?? 0));
     const lo = valueToPos(base - (minus ?? 0));

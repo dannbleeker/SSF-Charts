@@ -40,7 +40,8 @@ async function syncsFor(n: number): Promise<number> {
  * the draw syncs it contained at 40, plus the draw syncs at 10.
  */
 function bound(oldBound: number, n: number): number {
-  return oldBound - drawSyncs(n, 40) + drawSyncs(n, SHAPES_PER_SYNC);
+  // +1: the one count read that checks every agenda slide kept its shapes (`agenda-landed.ts`).
+  return oldBound - drawSyncs(n, 40) + drawSyncs(n, SHAPES_PER_SYNC) + 1;
 }
 
 describe("agenda insert sync cost", () => {

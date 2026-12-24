@@ -13,15 +13,51 @@ const DOT_R = 4;
  * How far past the END of category `c`'s marks the labels of a sideways RANGE reach. Both its dots share one row, and so
  * does the total, which stands past the end: it begins after the widest label. A dot or a lollipop is on a row of its
  * own, clear of the total's, and upright the total is over the mark. 0 for those, or where no labels are printed.
+ *
+ * Where every dot hangs left of the baseline the total stands at the baseline, not past a dot, and only what a label
+ * spills over it counts: `along` says how far a value lies from the baseline (negative to the left), in points.
  */
-export function dotLabelReach(cfg: ChartConfig, decor: Decorations, fmt: NumberFormat, fs: number, c: number): number {
+export function dotLabelReach(
+  cfg: ChartConfig,
+  decor: Decorations,
+  fmt: NumberFormat,
+  fs: number,
+  c: number,
+  along?: (v: number) => number,
+): number {
   if (!decor.segmentLabels || decor.barStyle !== "range") return 0;
   let w = 0;
+  let spill = -Infinity;
+  let negative = true;
   for (const s of cfg.data.series) {
     const v = s.values[c];
-    if (v != null) w = Math.max(w, textWidth(pointLabelText(decor, v, s.name, cfg.data.categories[c], fmt), fs));
+    if (v == null) continue;
+    const lw = textWidth(pointLabelText(decor, v, s.name, cfg.data.categories[c], fmt), fs);
+    w = Math.max(w, lw);
+    if (v >= 0) negative = false;
+    else if (along) spill = Math.max(spill, along(v) + DOT_R + 2 + lw);
   }
+  if (negative && along && w > 0) return Math.max(0, spill);
   return w > 0 ? w + DOT_R + 2 : 0;
+}
+
+/**
+ * Whether the total of category `c` only repeats the one label beside its dot: a sideways dot, lollipop or range with a single
+ * measured cell in the row prints its value beside the mark, and the same number again right after it ("40 40", one per
+ * small-multiples panel) says nothing more.
+ */
+export function totalRepeatsDotLabel(
+  cfg: ChartConfig,
+  decor: Decorations,
+  fmt: NumberFormat,
+  c: number,
+  total: string,
+): boolean {
+  if (!decor.segmentLabels || !decor.barStyle || decor.barStyle === "bar") return false;
+  const cells = cfg.data.series.filter((s) => s.values[c] != null);
+  if (cells.length !== 1) return false;
+  const [s] = cells;
+  return pointLabelText(decor, s.values[c]!, s.name, cfg.data.categories[c], fmt) === total;
 }
 
 /**
@@ -86,6 +122,9 @@ function dotLineEnd(
  * neighbour's (`pitch`, the nearer of the next bar and the next category) and
  * where that cannot carry a readable number it keeps its place on the line, as it
  * did, rather than vanishing.
+ *
+ * A range's near dot, with the other dot close, has its label meet the label beside that dot. It goes to its own free side
+ * (the connector runs the other way) where the plot has the room, and is dropped, null, where it has not.
  */
 function dotLabel(
   ctx: DotLabelContext,
@@ -98,7 +137,7 @@ function dotLabel(
   cross: number,
   dotR: number,
   pitch: number,
-): Omit<TextNode, "kind" | "name"> {
+): Omit<TextNode, "kind" | "name"> | null {
   const ptX = ctx.sideways ? val : cross;
   const ptY = ctx.sideways ? cross : val;
   const lineEnd = ctx.sideways ? dotLineEnd(barStyle, si, c, ctx.series, ctx.frame, ctx.qOf, ctx.baseline) : null;
@@ -114,6 +153,29 @@ function dotLabel(
       // The ink of a `valign: middle` label reaches 0.57 of its size below the
       // centre of its box (the rule the frame gate measures by).
       y = ptY - LINE_CLEAR - lifted * (0.7 + 0.57);
+    }
+    // The label beside the other dot of a range starts a dot radius and a gap past it; ours, reaching that far, meets it.
+    if (
+      barStyle === "range" &&
+      beside.align === "left" &&
+      lineEnd > ptX &&
+      x0 + (ink * size) / fs > lineEnd + dotR + 2 - LINE_CLEAR
+    ) {
+      const w = Math.max(textWidth(label, fs) + 4, beside.w);
+      const x = ptX - (dotR + 2) - w;
+      return x + w - ink >= ctx.frame.x
+        ? {
+            x,
+            w,
+            align: "right",
+            y: ptY - fs * 0.7,
+            h: fs * 1.4,
+            text: label,
+            fontSize: fs,
+            color: ctx.color,
+            valign: "middle",
+          }
+        : null;
     }
   }
   return { ...beside, y, h: size * 1.4, text: label, fontSize: size, color: ctx.color, valign: "middle" };
@@ -236,14 +298,15 @@ export function dotMarkNodes(
      * a value anyone can read.
      */
     const dotFs = H ? bandFontSize(m.fs, r.h, 1.4) : m.fs;
-    if (dotFs > 0)
+    const label = dotFs > 0 ? dotLabel(ctx, m.label, dotFs, barStyle, si, c, val, cross, dotR, m.pitch) : null;
+    if (label)
       nodes.push({
         kind: "text",
         // Beside the dot along the value axis, centred on it across — and on
         // the other side of it when the canvas ends first, which a dot at the
         // scale maximum always meets; sideways, lifted off its own stem or
         // connector (see `dotLabel`).
-        ...dotLabel(ctx, m.label, dotFs, barStyle, si, c, val, cross, dotR, m.pitch),
+        ...label,
         name: `label-${si}-${c}`,
       });
   }

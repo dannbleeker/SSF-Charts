@@ -48,7 +48,8 @@ describe("ellipsize of text with one answer", () => {
             w -= unit;
             end--;
           }
-          const expected = fits ? s : end > 0 ? `${s.slice(0, end)}…` : "";
+          const cut = s.slice(0, end).trimEnd();
+          const expected = fits ? s : cut ? `${cut}…` : "";
           expect(ellipsize(s, fs, bold, maxW), `${fs}pt bold=${bold} room ${maxW}`).toBe(expected);
         }
   });

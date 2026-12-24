@@ -272,7 +272,12 @@ export function wireStyleButtons(): void {
 
   /** Go back to whatever the deck says, after an import switched to the browser's copy. */
   $("style-from-deck").addEventListener("click", async () => {
-    const { style, unreadable } = await readDeckStyleWithReason();
+    const { style, unreadable, unsupported } = await readDeckStyleWithReason();
+    // A host below API 1.7 cannot say what the deck carries, so "carries no style" would be a claim it never checked.
+    if (unsupported) {
+      note("This host cannot read a deck style (needs PowerPoint API 1.7).", "err");
+      return;
+    }
     // A READ THAT FAILED IS NOT AN ABSENCE. This said "This deck carries no style"
     // whenever the read came back empty for ANY reason, and round 089 caught the
     // reason that makes it a lie: `reading the deck's style` hung for the full 90s

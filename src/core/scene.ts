@@ -781,7 +781,11 @@ export function ellipsize(text: string, fontSize: number, bold: boolean, maxW: n
   }
   end = tidyCutEnd(s, end);
   if (end <= 0) return "";
-  const kept = s.slice(0, end);
+  // A cut right after a space would read "Area …" where another width gives "Area…". After a figure the space stays:
+  // "720,000,000…" would read as a cut number, which this never prints.
+  const trimmed = s.slice(0, end).trimEnd();
+  const kept = trimmed && /[\p{Nd}%]/u.test(trimmed.slice(-1)) ? s.slice(0, end) : trimmed;
+  if (!kept) return "";
   return `${kept}…${ellipsisMark(kept, rtl)}`;
 }
 

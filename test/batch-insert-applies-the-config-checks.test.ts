@@ -50,12 +50,14 @@ describe("Insert batch applies the config checks", () => {
     expect(hold.tags.length, "the good chart was inserted").toBe(1);
     expect(note).toMatch(/Skipped 1 chart/);
     expect(note).toMatch(/chart 1 "Bad": "notakind" is not a chart type SSF Charts knows/);
+    expect(note, "the reason ends in a full stop and the template adds another").not.toMatch(/\.\./);
   }, 30000);
 
   it("skips an entry that is not a chart", async () => {
     const note = await runBatch([null, { kind: "stacked", width: 480, height: 300, data }], 2500);
     expect(hold.tags.length).toBe(1);
     expect(note).toMatch(/chart 1: That is valid JSON, but not a chart/);
+    expect(note).not.toMatch(/\.\./);
   }, 30000);
 
   it("repairs a hostile style before it is stored in the tag", async () => {

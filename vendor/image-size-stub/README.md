@@ -38,6 +38,16 @@ plausible size: the entire justification here is "no call site exists", and if
 that stops being true the correct outcome is a loud failure naming this
 directory, not a wrong dimension flowing quietly into a generated deck.
 
+**Where the link points.** `package-lock.json` records `node_modules/image-size` as a link to
+`node_modules/pptxgenjs/vendor/image-size-stub`: npm appears to have read `file:vendor/image-size-stub` relative to
+pptxgenjs, the package that asks for `image-size`, and not to this repo. That path is in no package. Read from
+the lock alone (nothing was installed to check), a fresh `npm ci` therefore leaves `node_modules/image-size` as a
+link to nothing. The advisories still match nothing, which is the point, and the stub's own message appears only
+when the stub is loaded by its path here. An import of `image-size` from a tree made by `npm ci` would fail as
+"Cannot find module 'image-size'", still loud, but not with this file's wording. `test/vendored-stub.test.ts`
+checks the override and the stub, and that no real copy is installed; it does not check that the link resolves.
+A `npm install` on a developer machine may link to this directory instead.
+
 ## When to remove this
 
 Delete the `overrides` entry and this directory as soon as `image-size` ships a

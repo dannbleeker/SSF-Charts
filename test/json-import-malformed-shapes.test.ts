@@ -89,3 +89,14 @@ describe("a config that is valid JSON but no chart", () => {
     expect($("host-note").textContent).toMatch(/series.*list of values/);
   });
 });
+
+describe("an exported style pasted where a chart goes", () => {
+  it("points to Import style, and leaves other objects with the plain refusal", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importText(JSON.stringify({ palette: ["#1c5cab", "#e07b00"], fontSize: 12 }));
+    expect($("host-note").textContent).toBe("That is a style, not a chart — use Import style instead.");
+    await importText(JSON.stringify({ title: "no data and no style keys" }));
+    expect($("host-note").textContent).toMatch(/valid JSON, but not a chart: a chart is an object/);
+  });
+});

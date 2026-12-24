@@ -166,7 +166,6 @@ kept the half-written colour or text. Also, a Stop during a stalled in-place wri
 - Rotation written in place, on lines and arrowheads.
 - Bindings after a copy into another deck, after undo, with co-authoring, and on the desktop.
 - A resize from another corner, along one axis, or of a chart without bars.
-- Vite's default target is Safari 16.4, so only a test keeps newer regex features out.
 
 **39. The doomed round trip.** When a picture is exploded, the update asks the picture for its group. The host refuses the whole sync, and a second
 read repairs it, about once a round. Explode knows the shape is a picture, so the fix is a flag from that caller. It costs time, not

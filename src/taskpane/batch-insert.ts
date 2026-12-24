@@ -327,7 +327,10 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
       ),
     );
   if (r.skipped.length) {
-    const named = r.skipped.slice(0, 3).map((s) => `chart ${s.n}${s.title ? ` "${s.title}"` : ""}: ${s.why}`);
+    // Each reason ends in a full stop of its own, and the sentence adds one (and "; " follows a name, not a stop).
+    const named = r.skipped
+      .slice(0, 3)
+      .map((s) => `chart ${s.n}${s.title ? ` "${s.title}"` : ""}: ${s.why.replace(/\.$/, "")}`);
     const more = r.skipped.length - named.length;
     setbacks.push(
       tn(r.skipped.length, "Skipped 1 chart — {which}.", "Skipped {n} charts — {which}.", {

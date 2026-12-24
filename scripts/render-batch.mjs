@@ -25,6 +25,7 @@ import {
   NodeBudgetExceeded,
   withNodeBudget,
   PREBUILD_ESTIMATE,
+  CHART_KINDS,
 } from "../dist-lib/ssf-charts.js";
 
 const [, self, input, outDir = "out"] = process.argv;
@@ -106,6 +107,50 @@ try {
 
 /** An agenda is a slide of text, not a chart — see `backgroundFor`. */
 const isAgenda = (cfg) => !!cfg && cfg.kind === "agenda";
+
+/** Words people write for a kind this engine spells otherwise. */
+const KIND_ALIASES = new Map([
+  ["bar", "clustered"],
+  ["column", "clustered"],
+  ["columns", "clustered"],
+  ["donut", "doughnut"],
+]);
+
+/** The edit distance between two short words. */
+function editDistance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+
+/**
+ * Why a config's `kind` cannot be drawn as itself, or null when it can. The engine draws a kind it does not know as a
+ * stacked column chart, silently, so a typo ("Waterfall", "donut") became a different chart with nothing said. This
+ * refuses it, as the pane refuses it ('"x" is not a chart type SSF Charts knows'), naming the nearest kind.
+ * (Shipped in both render scripts, which cannot share a file: render-svg.mjs travels alone.)
+ */
+function kindProblem(cfg) {
+  const known = CHART_KINDS.map((k) => k.kind);
+  const list = `known kinds: ${known.join(", ")}, agenda`;
+  const kind = cfg?.kind;
+  if (kind === undefined) return `no "kind" — set one of the ${list}`;
+  if (typeof kind !== "string") return `"kind" must be text, not ${JSON.stringify(kind)?.slice(0, 40)} — ${list}`;
+  if (known.includes(kind)) return null;
+  const word = kind.trim().toLowerCase();
+  const near =
+    known.find((k) => k === word) ??
+    KIND_ALIASES.get(word) ??
+    known
+      .map((k) => [k, editDistance(k, word)])
+      .sort((x, y) => x[1] - y[1])
+      .find(([, d]) => d <= 2)?.[0];
+  return `"${kind.slice(0, 40)}" is not a chart kind${near ? ` — did you mean "${near}"?` : ""} (${list})`;
+}
 
 /**
  * The canvas a preview is drawn on: the chart's OWN `style.background`, as the
@@ -191,6 +236,8 @@ function sceneFor(cfg, index) {
     // such kind, so routing it there threw and took the whole batch with it.
     return agendaScene(cfg);
   }
+  const problem = kindProblem(cfg);
+  if (problem) throw new Error(problem);
   return boundedChart(cfg, index);
 }
 

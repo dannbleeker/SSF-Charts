@@ -837,6 +837,14 @@ export interface LayoutAnchors {
    */
   seriesLevels?: number[][];
   /**
+   * Per category, per series IN THE CONFIG'S INDEXING: the centre of that series' mark along the category axis, where it
+   * differs from `categoryX`. A clustered bar stands beside its neighbours, so a callout naming it anchors here and not at
+   * the middle of the cluster. Absent: every series stands on `categoryX` (stacked, line, area, anything sideways).
+   */
+  seriesX?: number[][];
+  /** Per category: the centre, across the category axis, of the mark `columnTop` is the top of (the tallest clustered bar, either way round). Absent: `categoryX`. */
+  columnTopX?: number[];
+  /**
    * Where each series' right-margin name was ANCHORED — its last segment's
    * midpoint — before `seriesLabelNodes` spread them apart. Absent when the
    * chart draws no such names.

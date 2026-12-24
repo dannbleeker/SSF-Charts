@@ -55,6 +55,7 @@ const statusStop = document.getElementById("status-stop") as HTMLButtonElement |
  * disabled reading "Stopping…" would greet the next action as already stopping.
  */
 export function showStop(on: boolean) {
+  stopping = false;
   if (!statusStop) return;
   if (on) {
     statusStop.disabled = false;
@@ -138,6 +139,9 @@ export const CHART_SETTINGS_GONE =
   "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.";
 let shownText = "";
 let clearOnEdit = false;
+/** Stop was pressed and the run has not ended: a busy note says so, whoever writes it. A settled note ends it (see `note`). */
+let stopping = false;
+const STOPPING_NOTE = "Stopping — waiting for PowerPoint to finish the step it is on.";
 
 /**
  * WHAT THE NOTE SAYS, AND WHETHER IT SPEAKS ABOUT THE INPUT RATHER THAN THE PANE.
@@ -181,6 +185,7 @@ export function note(
   clearOnEdit = false;
   actionOutcome = false;
   stopSaid = false;
+  if (status !== "busy") stopping = false;
   /**
    * THE STRIP OPENS FIRST, AND THE ORDER IS THE WHOLE POINT.
    *
@@ -209,7 +214,8 @@ export function note(
    * after translation.
    */
   keepFocusWhile(statusStrip, () => statusStrip?.toggleAttribute("hidden", !text), [document.getElementById("insert")]);
-  hostNote.textContent = t(text, params);
+  // A progress tick after Stop says "Stopping" too: the run is not working on what the tick names any more.
+  hostNote.textContent = stopping && status === "busy" ? t(STOPPING_NOTE) : t(text, params);
   hostNote.className = status === "none" ? "hint" : `hint status-${status}`;
   statusBar?.toggleAttribute("hidden", status !== "busy");
   if (status !== "busy") {
@@ -410,6 +416,12 @@ export function stopElapsed() {
 export function onStopRequested(handler: () => void): void {
   statusStop?.addEventListener("click", () => {
     handler();
+    // Said in the note as well as on the button, which a person who is watching the note does not see change. Only over a busy
+    // note: a settled one is a result, and it stays.
+    if (shownBusy) {
+      stopping = true;
+      hostNote.textContent = t(STOPPING_NOTE);
+    }
     if (statusStop) {
       statusStop.disabled = true;
       statusStop.textContent = t("Stopping…");

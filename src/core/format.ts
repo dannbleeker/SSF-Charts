@@ -565,11 +565,14 @@ const DAY_RANGES = [
   new RegExp("^" + WEEKDAY + "([a-z]{3,9})\\.?\\s+\\d{1,2}\\s*[-–]\\s*\\d{1,2}(?![\\d:])", "i"),
   new RegExp("^" + WEEKDAY + "\\d{1,2}\\s*[-–]\\s*\\d{1,2}\\s+([a-z]{3,9})\\.?(?![a-z])", "i"),
   new RegExp("^" + WEEKDAY + "([a-z]{3,9})\\.?\\s+\\d{1,2}\\s*,\\s*(?:\\d{1,2}\\s*,\\s*\\d{1,2}|\\d)(?![\\d:])", "i"),
+  // A week over a month's end: "Dec 31-Jan 6", "31 Dec-6 Jan" (both words must be months).
+  new RegExp("^" + WEEKDAY + "([a-z]{3,9})\\.?\\s+\\d{1,2}\\s*[-–]\\s*([a-z]{3,9})\\.?\\s+\\d{1,2}(?![\\d:])", "i"),
+  new RegExp("^" + WEEKDAY + "\\d{1,2}\\s+([a-z]{3,9})\\.?\\s*[-–]\\s*\\d{1,2}\\s+([a-z]{3,9})\\.?(?![a-z])", "i"),
 ];
 function isDayRangeLabel(t: string): boolean {
   return DAY_RANGES.some((re) => {
-    const word = re.exec(t)?.[1];
-    return word != null && MONTH_INDEX.has(word.slice(0, 3).toLowerCase());
+    const words = re.exec(t)?.slice(1);
+    return !!words?.length && words.every((w) => w != null && MONTH_INDEX.has(w.slice(0, 3).toLowerCase()));
   });
 }
 const FULL_MONTHS = "january february march april may june july august september october november december".split(" ");
