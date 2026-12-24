@@ -697,16 +697,16 @@ deck` already says how many charts in a deck are re-editable, which is the
   were actually ours were 0, 0, 0 and 1.
 
   **"Part-way through" is measured now, and it is not about position — it is
-  **SUPERSEDED 2026-08-25: that 1% is now 36 of 36.** Kept because it is why the
-  — see `scripts/claims.mjs`, claim `fresh-slides-group`, re-checked every round.
-  code exists, not because it describes the host today — see
-  `docs/WHAT-WE-KNOW.md`, checked every round by `scripts/claims.mjs`.
-
   about the SLIDE.** Pooled over 36 rounds (`npm run rounds`, _WHICH SLIDE THE
   CHART LANDED ON_):
 
       slide already had shapes  109 chart(s), 108 grouped = 99%
       freshly added, empty       92 chart(s),   1 grouped =  1%
+
+  **SUPERSEDED 2026-08-25: that 1% is now 36 of 36.** Kept because it is why the
+  code exists, not because it describes the host today — see
+  `docs/WHAT-WE-KNOW.md`, checked every round by `scripts/claims.mjs` (claim
+  `fresh-slides-group`).
 
   A chart drawn onto a slide this run has just added gets a short or empty
   pre-grouping re-read, so it is not grouped; an ungrouped chart's config tag
@@ -1139,8 +1139,8 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   `test/frame-fit.test.ts` is the standing gate: nothing a chart draws leaves
   its own box, over every kind × eight frame sizes × seven fonts, plus no chart
   overlapping its own text at the default font in EITHER orientation, at every
-  one of those frames — 60x300, 80x60, 120x90, 160x120, 200x150, 300x60 and
-  480x300. The overlap sweep and the overflow sweep finally cover the same list.
+  one of those frames — 60x300, 80x60, 120x90, 160x120, 200x150, 300x60,
+  480x300 and 960x540. The overlap sweep and the overflow sweep finally cover the same list.
 
   **And BOTH swept `sampleConfig(kind)`, so every decoration a sample does not
   switch on was swept by nothing — on a product whose selling point is
@@ -1528,10 +1528,10 @@ removed by a positional sweep after delete-by-id took none`, and the deck it
   be identical, and the node count, order, kind and name at every index, because
   shapes are found POSITIONALLY (anchor is node 0, the parts tag lists the rest
   in drawing order) and a structural difference would write a bar's geometry
-  onto a label. Only `rect` and `text` may be written to: they are the two kinds
-  whose whole appearance is a closed set of property writes, where a wedge is a
-  fan of rotated triangles and an arrowhead a rotated triangle, both baked at
-  creation with no freeform path to edit.
+  onto a label. Only `rect`, `text`, `line` and `arrowhead` may be written to (`UPDATABLE`;
+  line and arrowhead since 2026-12-23): each is one shape whose whole appearance is a
+  closed set of property writes, where a wedge is a fan of rotated triangles,
+  baked at creation with no freeform path to edit.
 
   **`CHART_SCENE_TAG` is what makes it sound rather than merely fast.** The
   update rebuilds the OLD scene from the config stored on the chart, and "what
@@ -1540,15 +1540,16 @@ removed by a positional sweep after delete-by-id took none`, and the deck it
   nodes unchanged, skip them, and leave the stale rendering there FOREVER —
   where redraw-everything repairs it on the next edit. So a fingerprint of the
   scene as drawn is written with the config and checked before any diff is
-  trusted. A consequence worth knowing: the first edit of every chart already in
-  a deck is a full redraw that stamps the fingerprint, and only later edits are
-  fast.
+  trusted. A consequence worth knowing: a chart that carries no fingerprint (drawn
+  by a build before the tag, or by the deck writer) is redrawn in full on its
+  first edit, which stamps one; a chart this build inserted is stamped at insert
+  and its first edit can already be fast.
 
-  **It applies to UNGROUPED charts only, which is the case that matters.** A
-  grouped chart's shapes are inside the group and its parts tag does not list
-  them, so there is no node-to-shape mapping at all — and this host ungroups
-  every chart it cannot group, which is where the fifty seconds live. A healthy
-  host keeps its groups and keeps redrawing, which it can afford.
+  **It applies to grouped and ungrouped charts alike.** An ungrouped chart's shapes
+  come from its parts tag; a grouped chart's, in order, from the group's members
+  (the group is the tagged shape and node 0 is its first member). This host ungroups
+  every chart it cannot group, which is where the fifty seconds live; a chart it
+  cannot map one for one is refused and redrawn.
 
   Every refusal falls through to the redraw, and the fast path runs BEFORE the
   delete, so a refusal costs time and nothing else. The tag writes ride in the
@@ -1603,8 +1604,8 @@ from 24 to 24`), but the cost is not the self-test's. The auto-picture fallback
   shapes, so the one path that exists to rescue a struggling host was the path
   being skipped, silently, with success reported to the user.
   `tryInPlaceUpdate` refuses a picture update outright rather than learning to
-  handle one: it writes a closed set of `rect` and `text` properties, and a
-  picture fill is neither.
+  handle one: it writes a closed set of properties (`rect`, `text`, `line`, `arrowhead`), and a
+  picture fill is none of them.
 
   **The guard had to move before it meant anything.** Written against the fake's
   ordinary insert it passed with the fix removed — the fake groups, so the fast
@@ -2395,6 +2396,10 @@ issued` now, which is what the line actually knows, and there is no commit line
   sessions when it had never run). So it is measured now rather than inferred:
   a stalled scenario waits `LATE_ANSWER_WAIT_MS` and its verdict says which
   happened, in words, every time (`stallDetail`). The plumbing behind that had
+  never been tested on the DRAW path either — every existing late-answer test
+  goes through `insertDemoDeck` — so there is now one that stalls a real draw
+  batch and checks the report carries the late answer.
+
   Round 12 is the first round where that measurement did the talking rather
   than an absence: `same scale across the deck` came back
   `the abandoned call had still not answered 3s later`, in the verdict, in
@@ -2404,10 +2409,6 @@ issued` now, which is what the line actually knows, and there is no commit line
   it from a line that is not there. (The count above is not re-tallied here on
   purpose; it is the one number this file owns, and adding to it from a single
   round file is how it would start to drift.)
-
-  never been tested on the DRAW path either — every existing late-answer test
-  goes through `insertDemoDeck` — so there is now one that stalls a real draw
-  batch and checks the report carries the late answer.
 
 - **FAST IS THE BROKEN MODE, not the healthy one.** The draw times are bimodal —
   ~17s per batch or ~3-5s — and this file said until 2026-08-08 that the host
@@ -3137,8 +3138,8 @@ feature table and git for what has shipped.
 
 `docs/PUBLISHING.md` is the go-live runbook. Phases 0, 1 and 4 are done: the
 repo is public and protected, the add-in is hosted at
-<https://ssf-chart.struktureretsundfornuft.dk/>, and **v0.2.0** ships the
-prod manifests, the skill zip and the showcase deck.
+<https://ssf-chart.struktureretsundfornuft.dk/>, and every release ships the
+prod manifests, the skill zip and the showcase deck (the latest tag is the current one).
 
 What is left needs the owner, not the agent:
 
@@ -3188,8 +3189,9 @@ What is left needs the owner, not the agent:
   setup failure. Both directions now treat `notAsked` as unknown.
 
   **Nothing is owed to the owner right now.** The manifest re-install he was
-  asked for was done on 2026-08-06, and nothing since has touched a manifest —
-  do not ask again unless a PR actually changes one. What to ask him to click is
+  asked for was done on 2026-08-06. Manifests have changed since, so the rule is the
+  standing one: a re-install is owed only for a PR that changes a manifest, and not
+  otherwise (see `git log` on the manifest files). What to ask him to click is
   written down: "The standing test run" in `docs/PUBLISHING.md`. Don't improvise
   a new one per session, and don't ask for the deck or a screenshot — the round's
   own file has carried both since the deck-evidence change.

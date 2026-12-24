@@ -251,7 +251,7 @@ Eight decisions, all applied 2026-12-18. The numbers are cited by tests.
 4. Only "100%=" is the denominator row. A series named "100%" is a series.
 5. A series with no name and no values is written with `""` as its name.
 6. A gauge keeps a band for its labels, unless it is too short to pay for it.
-7. A share above zero and under 0.5% prints one decimal, never "0%".
+7. A share above zero and under 0.5% prints one decimal, never "0%". (A share under 0.0005% still prints "0.000%", and a tiny slice's label is left out when it would collide with a neighbour's.)
 8. Same Scale sets the pane's scale only if its two boxes were not changed meanwhile.
 
 Two rules came out of the 49 numbered rounds after it. **A chart is known by its shape id and draw nonce, never by its name.** **Silence is

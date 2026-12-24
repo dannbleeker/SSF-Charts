@@ -114,7 +114,6 @@ still open:
 | `sync()` hangs past ~51 items in one `load()` | [office-js#4272](https://github.com/OfficeDev/office-js/issues/4272) | open — this is why `READBACK_PAGE` is 20 |
 | `setSelectedShapes([])` does not clear the selection on the web | [office-js#3083](https://github.com/OfficeDev/office-js/issues/3083) | open — why `clearShapeSelection` re-selects the *slide* instead |
 | A picture cannot be inserted while a shape is selected | [office-js#3698](https://github.com/OfficeDev/office-js/issues/3698) | open — why every selecting scenario cleans up after itself |
-
 | A deck insert's `sync()` never resolves — **and the slide lands anyway** | [office-js#1650](https://github.com/OfficeDev/office-js/issues/1650) | marked fixed, but see below — the *shape* of it drives the design |
 
 The `hollowReads` fault in `test/helpers/office-host.ts` is not a paranoid

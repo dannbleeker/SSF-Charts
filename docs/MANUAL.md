@@ -613,7 +613,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   refused as not a number. That reading applies to the Axis scale and Axis break boxes only: in the
   Value line box a comma still separates entries (a lakh `1,00,000` is three lines, at 1, 0 and 0), so type
   `100000`, or separate the entries with semicolons, to mean one line at a lakh.
-- **Unit label** (`valueAxisTitle`) — a *short* unit at the top of the value
+- **Axis title** (`valueAxisTitle`) — a *short* unit at the top of the value
   axis: "€m", "%", "$m (log)". It shares the narrow band above the plot with
   the chart title and the topmost tick, so it is drawn at no more than 40% of
   the chart's width and anything longer is clipped. Put the explanation in the
@@ -718,8 +718,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
 - **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
   positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
   does, instead of "0%"; a share too small even for that ("0.03%", "0.001%") gets
-  decimals added until a nonzero digit shows, up to three. A true zero draws no
-  slice and no label.
+  decimals added until a nonzero digit shows, up to three (a share under 0.0005% still prints "0.000%"). A true zero draws no
+  slice and no label. A tiny slice's label is left out when it would collide with a
+  neighbour's.
 - **Pareto** (`pareto`): sorted bars + a cumulative-% line (80/20 view). The line and
   its axis read as percent whatever unit the bars carry; its name, "Cumulative %", can
   be replaced with `labels.cumulative` (as `labels.other` does for the "Other" bucket).
@@ -996,7 +997,7 @@ the reader is looking at. A 300x60 banner at 24pt therefore shows its title and
 its bars, and no category names — give it more height, or a smaller font, and
 they come back.
 
-The **unit label** now follows the same rule, and until 2026-08-29 it was the one
+The **axis title** now follows the same rule, and until 2026-08-29 it was the one
 thing in that band that did not: on a chart with no room for both it was drawn
 straight through the title, so the reader lost the title as well as the unit.
 It is dropped only where its text would land in the title's — measured, that is
@@ -1076,6 +1077,7 @@ costs are real and worth reading before you tick it:
   If PowerPoint will not say whether the selected chart is a picture, Explode changes nothing and asks you to try again
   (guessing wrong on a native chart would draw a second copy beside it).
 - It ignores the deck theme and blurs when rescaled (it is rasterised at 2×).
+
 If the browser can't rasterise, the chart still lands as native shapes and the
 pane says so rather than failing.
 

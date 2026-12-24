@@ -341,12 +341,10 @@ overwrite it, does a deleted shape report itself gone, does
 `scripts/host-diff.mjs` say, per question, what would be wrong if the real host
 disagreed.
 
-One divergence is already known without running it: the fake does not implement
-`untrack`, and Office.js does. So every `untrack()` call in this repo is a no-op
-under test, and the claim that SSF Charts releases proxies to avoid Office.js's
-"too many proxy objects" warning is entirely unverified. That is the kind of
-thing this probe exists to surface, and it surfaced one before ever reaching a
-real host.
+One thing the fake cannot say: it implements `untrack` and counts the calls
+(`test/helpers/office-host.ts`), so a test can see that the code releases proxies, but
+what releasing does on a real host, against Office.js's "too many proxy objects"
+warning, is unverified. That is the kind of thing this probe exists to surface.
 
 **What the first real run said, and what it cost.** PowerPoint on the web
 answered question 1 and then reported *"the host would not resolve the scratch
@@ -440,7 +438,7 @@ Read the pair together or neither.
 
 What to read in the result: the `tagging failed` count (was 28 on the last slow
 run; should be near zero), any line annotated `^ known host bug: office-js#…`
-(Microsoft's, not ours — annotated automatically, don't chase it), the nine
+(Microsoft's, not ours — annotated automatically, don't chase it), the
 self-test verdicts, and — new — the **`phases an error escaped`** block.
 
 That block is the half of a failure that used to be missing. Office.js reports
@@ -685,8 +683,8 @@ host the manual round trip is the *only* coverage the selection path has.
 ### Reading the demo-deck self-check (post-#212–#216)
 
 The **Insert demo deck** button runs every chart kind, appends a results
-slide, and posts a summary in the pane note. Ten harness-reliability PRs
-since v0.2.0 mean the note now carries strictly more signal than "N of M
+slide, and posts a summary in the pane note. Many harness-reliability PRs
+since the first public release mean the note now carries strictly more signal than "N of M
 rendered":
 
 - **`rendered`** — chart landed with every expected shape and was grouped.
@@ -793,9 +791,8 @@ returns 200. What follows is what those gates do not look at.
 
 ### Yours
 
-1. **Cut a release when you want users to have what is merged.** The icon fix is out:
-   v0.7.0 (2026-12-15) carries `icon-64.png` in its manifests, where v0.5.0 had `icon-80.png`.
-   Everything since (the CHANGELOG's Unreleased section) is in no tag. A tag auto-publishes,
+1. **Cut a release when you want users to have what is merged.** What is in no tag is
+   the CHANGELOG's Unreleased section. A tag auto-publishes,
    which is why a person cuts it.
 2. **DONE: the pane no longer ships its test harness to every user.** `TESTING_UI_NEEDS_OPT_IN`
    (`src/taskpane/app.ts`) is committed `true`: Automation ▸ Testing is hidden unless the pane
