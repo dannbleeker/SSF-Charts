@@ -173,9 +173,12 @@ const CHART_GROUPS: { label: string; kinds: ChartKind[] }[] = [
   { label: "Matrix & spatial", kinds: ["heatmap", "tilemap", "radar", "gantt"] },
 ];
 
+/** The kind the pane shows as chosen: a config with no `kind` is drawn as a stacked column (`layoutColumns`), though its export still has none. */
+const shownKind = (): ChartKind => state.kind ?? "stacked";
+
 function thumbButton(kind: ChartKind, label: string): HTMLButtonElement {
   const b = document.createElement("button");
-  const chosen = kind === state.kind;
+  const chosen = kind === shownKind();
   b.className = "thumb" + (chosen ? " active" : "");
   /**
    * WHICH ONE IS CHOSEN, said out loud. The selected chart type was carried by
@@ -299,5 +302,5 @@ export function wireTypeSearch(): void {
 /** Reflect the selected chart kind in the collapsed "1 · Chart type" summary. */
 function updateTypeSummary() {
   const sub = document.getElementById("type-sub");
-  if (sub) sub.textContent = CHART_KINDS.find((k) => k.kind === state.kind)?.label ?? state.kind;
+  if (sub) sub.textContent = CHART_KINDS.find((k) => k.kind === shownKind())?.label ?? shownKind();
 }
