@@ -523,8 +523,8 @@ const DATE_WORDS = new Set([
  *   `Jan 5` and `5 Jan` (no year: 2001, which V8 assumes and the manual says), a two-digit year last
  *   (`Jan 5 26`, `5-Jan-26`: 00-49 is 20xx, 50-99 is 19xx, V8's pivot), each led by a weekday (`Mon, 5 Jan 2026`),
  *   a month with its full name or its three letters and an optional point (`March`, `Mar.`), and followed by a time of
- *   day (`14:30`, `2:30 PM`, `14:30:15.250`) and a zone (`UTC`, `GMT`, `Z`, `+0200`, `+02:00`, `UTC+0100`), which move the
- *   instant as `Date.parse` moves it.
+ *   day (`14:30`, `2:30 PM`, `14:30:15.250`) and a zone (`UTC`, `GMT`, `Z`, `+0200`, `+02:00`, `UTC+0100`), which is read and
+ *   set aside: a category names a day, and the zone never moved it.
  *
  * Anything else that got past the word gate (a time after a two-digit year, `Jan 5 2026 T 10:00`, a day of one word and
  * three digits ...) is not listed, and goes on to `Date.parse` as it did. Answers the instant in ms, NaN for a day, hour
