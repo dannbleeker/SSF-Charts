@@ -103,6 +103,11 @@ describe("tableTextFromHtml", () => {
   it("reads a span as the element does: 1e3 is 1, not a thousand columns", () => {
     expect(tableTextFromHtml('<table><tr><td colspan="1e3">a</td><td>b</td></tr></table>')).toBe("a\tb\r\n");
   });
+  it("counts a rowspan down past a row too short to reach it", () => {
+    const html =
+      "<table><tr><td>a</td><td>b</td><td rowspan=2>c</td></tr><tr><td>short</td></tr><tr><td>d</td><td>e</td><td>f</td></tr></table>";
+    expect(tableTextFromHtml(html)).toBe("a\tb\tc\r\nshort\r\nd\te\tf\r\n");
+  });
   it("a huge rowspan costs nothing: bounded by the rows and columns a sheet holds", () => {
     const start = performance.now();
     const html = "<table><tr><td rowspan=65534>x</td><td>1</td></tr>" + "<tr><td>2</td></tr>".repeat(3000) + "</table>";

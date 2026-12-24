@@ -42,7 +42,7 @@ export function tableTextFromHtml(html: string): string | null {
   const table = new DOMParser().parseFromString(html, "text/html").querySelector("table");
   if (!table) return null;
   const rows: string[][] = [];
-  // Column -> how many more rows a `rowspan` above still covers there. A number per column, whatever the span: a rowspan of a
+  // Column -> the first row a `rowspan` above no longer covers there. A number per column, whatever the span: a rowspan of a
   // million costs one entry, and the walk is bounded by the rows and columns a sheet holds.
   const covered = new Map<number, number>();
   for (let r = 0; r < table.rows.length && rows.length < ROW_BOUND; r++) {
@@ -50,15 +50,7 @@ export function tableTextFromHtml(html: string): string | null {
     const row: string[] = [];
     // The columns a cell above reaches down into are blank here, and the cells of this row go to the right of them.
     const skipCovered = () => {
-      for (
-        let left = covered.get(row.length);
-        left !== undefined && row.length < COL_BOUND;
-        left = covered.get(row.length)
-      ) {
-        if (left <= 1) covered.delete(row.length);
-        else covered.set(row.length, left - 1);
-        row.push("");
-      }
+      while (row.length < COL_BOUND && (covered.get(row.length) ?? 0) > r) row.push("");
     };
     for (let c = 0; c < cells.length && row.length < COL_BOUND; c++) {
       skipCovered();
@@ -70,7 +62,7 @@ export function tableTextFromHtml(html: string): string | null {
       const across = Math.min(Math.max(cell.colSpan || 1, 1), 1000);
       for (let k = 1; k < across && row.length < COL_BOUND; k++) row.push("");
       const down = cell.rowSpan === 0 ? ROW_BOUND : Math.min(cell.rowSpan, ROW_BOUND);
-      if (down > 1) for (let k = 0; k < across && at + k < COL_BOUND; k++) covered.set(at + k, down - 1);
+      if (down > 1) for (let k = 0; k < across && at + k < COL_BOUND; k++) covered.set(at + k, r + down);
     }
     skipCovered();
     rows.push(row);
