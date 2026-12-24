@@ -90,9 +90,11 @@ this is the fallback and the testing path for A.
 The skill lives in `skill/` (SKILL.md, reference.md, `scripts/render-pptx.mjs`).
 `npm run skill` assembles and zips it to `skill-dist/ssf-charts.zip`;
 upload at claude.ai → Customize → Skills, and it becomes available in Claude
-for PowerPoint too. The pptx renderer emits native shapes with **exact**
-adjustable pie geometry (verified in OOXML: `prst="pie"` with correct
-adj1/adj2 angles), validated end-to-end with python-pptx.
+for PowerPoint too. The pptx renderer emits native shapes; a pie or doughnut
+wedge is **custom geometry** (`custGeom`, a sampled outline of the sector)
+without adjust handles: the `pie` preset takes two independently normalised
+angles and draws the wrong wedge for any slice that crosses 3 o'clock, so the
+renderer does not use it (a full turn is an ellipse). Validated end-to-end with python-pptx.
 
 ## What remains
 

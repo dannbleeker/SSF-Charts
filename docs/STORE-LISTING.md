@@ -49,7 +49,7 @@ org-wide admin deploy (see `PUBLISHING.md` "Distribution beyond sideloading").
 > **picture** for any chart carrying marks the host cannot draw, and tells the
 > user so: *"This PowerPoint cannot draw … — that needs a newer Office
 > (PowerPointApi 1.10). Inserted as a picture so it is complete; it stays an
-> image here."* (`pictureForUndrawableMarks`, `src/taskpane/app.ts`). The repo's
+> image here."* (`pictureForUndrawableMarks`, `src/taskpane/chart-picture.ts`). The repo's
 > own measurement: **18 of 123 shipped charts lose ink below 1.10 and 9 lose
 > their subject entirely** — pie 4/4, doughnut 2/2, sunburst 2/2, and the
 > radial-bar radar, showcase #107, whose eight bars ARE eight wedges.
@@ -113,7 +113,7 @@ org-wide admin deploy (see `PUBLISHING.md` "Distribution beyond sideloading").
 > **And it named the web as a safe host when the web is the ONLY host with a
 > picture path left.** `wantsAutoPicture` returns false unless `opts.web`
 > (`src/render/demo-deck.ts`) and `isWebHost()` is `OfficeOnline` alone
-> (`src/taskpane/app.ts`), so the density rescue fires on PowerPoint on the web
+> (`src/taskpane/chart-picture.ts`), so the density rescue fires on PowerPoint on the web
 > and nowhere else. The old qualifier named exactly the wrong platform — and the
 > web is where most reviewers test.
 >
@@ -398,7 +398,8 @@ consulting charts, CAGR, editable charts, data visualization
       >    pane). Click a column and restyle it with PowerPoint's own tools.
       > 3. Click that group on the slide. The pane shows *"An SSF chart is
       >    selected on the slide"* with an **Edit it** button: press it, change a
-      >    number in the data grid, and insert again — the chart updates in place
+      >    number in the data grid, and press **Update chart** (the button that said
+      >    *Insert into slide* now says that) — the chart updates in place
       >    rather than adding a second one.
       > 4. Section **1 · Chart type** holds all 25 kinds. Two of them — **Tile
       >    map** and **Area** — are denser than PowerPoint on the web will draw
@@ -417,7 +418,7 @@ consulting charts, CAGR, editable charts, data visualization
       `taskpane.html` (`selection-banner`); the group name is `GROUP_NAME`, seen
       as one `msoGroup` of 40 shapes in
       `docs/evidence/windows-desktop-2026-09-13.json`; the picture message is
-      `chartPicture` in `app.ts`; and "Tile map and Area" is the measured
+      `chartPicture` in `chart-picture.ts`; and "Tile map and Area" is the measured
       2-of-25 above, not a guess.
 
       **ONE CLAUSE IN IT IS DERIVED AND NOT MEASURED**, and after the 2026-09-28
@@ -425,7 +426,7 @@ consulting charts, CAGR, editable charts, data visualization
       leaving inside a paragraph that says everything is sourced. "They insert
       as native shapes in the desktop apps" comes from `wantsAutoPicture` in
       `src/render/demo-deck.ts`, which returns false on `!opts.web` — the
-      auto-picture rescue is web-only, and all three call sites in `app.ts` pass
+      auto-picture rescue is web-only, and its three call sites (`chart-picture.ts`, `explode.ts`, `insert-new-chart.ts`) pass
       `web: isWebHost()`. On Windows that inference was then CHECKED, one
       reading, `docs/evidence/windows-desktop-2026-09-13.json`. On Mac it stands
       on the code alone. That is a fair sentence to ship — it is what the source
@@ -450,8 +451,8 @@ consulting charts, CAGR, editable charts, data visualization
         pooled over 458 rounds — a grouped chart keeps its config 99% of the
         time), and the gallery's 25 kinds are re-derived in
         `web-density-census.test.ts`.
-      - Step 3 is **half covered**. "Change a number and insert again — it
-        updates in place" is `editOnVisibleSlide`, routine in every round. But
+      - Step 3 is **half covered**. "Change a number and press Update chart —
+        it updates in place" is `editOnVisibleSlide`, routine in every round. But
         that edits through a DECK SCAN. The half a reviewer actually performs —
         *click the group on the slide, and the pane shows "An SSF chart is
         selected on the slide" with an "Edit it" button* — is exercised by no
