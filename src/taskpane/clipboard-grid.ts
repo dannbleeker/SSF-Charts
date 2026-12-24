@@ -9,7 +9,7 @@
  */
 
 import { MAX_CATEGORIES, MAX_DATA_CELL_CHARS, MAX_SERIES } from "../core/chart";
-import { readNumberText } from "./cell-number";
+import { rawCellValue } from "./cell-number";
 
 /**
  * A CLIPBOARD BLOCK READ AS QUOTED TSV, which is what Excel actually writes.
@@ -87,9 +87,9 @@ function csvBlock(text: string, whole: string[][], cut: Cut): string[][] | null 
     const grid = parseDelimited(text, delim, cut);
     const width = grid[0].length;
     if (width < 2 || grid.some((r) => r.length !== width)) continue;
-    if (delim === "," && whole.every((r) => readNumberText((r[0] ?? "").trim()) !== null || isOneValue(r[0] ?? "")))
-      continue;
-    if (delim === "," && grid.every((r) => r.slice(1).every((c) => c.startsWith(" ")))) continue;
+    if (delim === "," && whole.every((r) => isOneNumber(r[0] ?? ""))) continue;
+    // "Smith, John": two fields, the second after a space. With more fields ("Region, 2024, 2025") that is how a CSV is typed.
+    if (delim === "," && width === 2 && grid.every((r) => r[1].startsWith(" "))) continue;
     return grid;
   }
   return null;
@@ -139,6 +139,16 @@ const ONE_VALUE = new RegExp(
  * as two fields, "3" and "5 kg", and split into two columns.
  */
 const isOneValue = (line: string): boolean => line.length <= MAX_DATA_CELL_CHARS && ONE_VALUE.test(line);
+
+/**
+ * The line is ONE number: a value the sheet reads ("1,234"), or a comma number ("10,20" can be 10.2). Not "1,2,3" or
+ * "2023,2024,2025", which `readNumberText` takes whole as a run of digits and commas but are fields of a row.
+ */
+const isOneNumber = (line: string): boolean => {
+  const v = rawCellValue(line.trim());
+  // Not a date: "Jan 5,3" reads as one, and is a label and a value.
+  return (Number.isFinite(v.n) && !v.date) || isOneValue(line);
+};
 
 /** `parseClipboardGrid`'s reader: quoted cells, one terminator, `delim` between cells. */
 function parseDelimited(text: string, delim: string, cut: Cut): string[][] {
