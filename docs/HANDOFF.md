@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53, 54 and 55 and the refactor are on `main` (pull requests #729, #730, #733 and #734; this page came on #731). Round 56, the bug hunt, is in progress on `claude/hunt-56` (with `claude/hunt-56b` and `claude/hunt-56c` beside it) and is not merged. The next round starts from `main` after it.
+Rounds 53, 54 and 55 and the refactor are on `main` (pull requests #729, #730, #733 and #734; this page came on #731). Round 56, a bug hunt and security review, is in progress on `claude/hunt-56` and is not merged. The next round starts from `main` after it.
 
 ## Done
 
