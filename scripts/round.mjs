@@ -2811,6 +2811,37 @@ export async function startFresh(
 export const DECK_HOME_URL = process.env.PW_DECK_HOME ?? "https://onedrive.live.com/";
 
 const AUTH_POPUP_HOSTS = /login\.live\.com|login\.microsoftonline\.com/;
+const AUTH_POPUP_HOSTNAME = /^(?:login\.live\.com|login\.microsoftonline\.com)$/;
+
+/**
+ * The address of one `tab-list` line, `- 1: (current) [Title](https://host/path)`. It is the LAST
+ * parenthesised address: the title is the page's own text and may quote any address at all.
+ */
+export function tabUrl(line) {
+  const all = [...String(line ?? "").matchAll(/\((https?:\/\/[^)\s]*)\)/g)];
+  return all.length ? all[all.length - 1][1] : null;
+}
+
+/** The host of a tab's address, or "" when the line carries none. */
+function tabUrlHost(line) {
+  try {
+    return new URL(tabUrl(line) ?? "").hostname;
+  } catch {
+    return "";
+  }
+}
+
+/** Is this tab on `home`: same origin, and under its path when it has one? Never the title. */
+export function tabIsAt(line, home) {
+  try {
+    const tab = new URL(tabUrl(line) ?? "");
+    const want = new URL(home);
+    if (tab.origin !== want.origin) return false;
+    return want.pathname === "/" || tab.pathname.startsWith(want.pathname);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Is this page a sign-in PROMPT, a sign-in ERROR, or neither?
@@ -2885,7 +2916,7 @@ export function closeStaleAuthPopups(sh, { hostAnswered } = {}) {
   const indices = [];
   for (const line of String(sh("tab-list") ?? "").split("\n")) {
     if (/\(current\)/.test(line)) continue;
-    if (!AUTH_POPUP_HOSTS.test(line)) continue;
+    if (!AUTH_POPUP_HOSTNAME.test(tabUrlHost(line))) continue;
     const n = /^\s*-\s*(\d+):/.exec(line)?.[1];
     if (n !== undefined) indices.push(Number(n));
   }
@@ -3615,7 +3646,7 @@ export async function recover(sh, sleep, profile = PROFILE_DIR) {
        */
       const home = String(sh("tab-list") ?? "")
         .split("\n")
-        .find((l) => l.includes(DECK_HOME_URL));
+        .find((l) => tabIsAt(l, DECK_HOME_URL));
       const homeIndex = home ? /(\d+):/.exec(home)?.[1] : null;
       if (homeIndex) sh("tab-select", homeIndex);
       else {

@@ -2951,6 +2951,37 @@ describe("a sign-in popup that outlived its flow", () => {
     const { fn } = shFor(many);
     expect(driver.closeStaleAuthPopups(fn, { hostAnswered: true })).toEqual([2, 1]);
   });
+
+  it("matches a tab by where it is, never by what its title says", () => {
+    // `l.includes(DECK_HOME_URL)` read the whole line, and the title is the page's own text: a
+    // document called with the address in its name answered for the file list (CodeQL alert 9).
+    const home = "https://onedrive.live.com/";
+    const titled = `- 1: [See ${home} now](https://example.com/page)`;
+    expect(driver.tabIsAt(titled, home), "a title quoting the address was taken for the file list").toBe(false);
+    expect(driver.tabIsAt(`- 0: [Home - OneDrive](${home})`, home)).toBe(true);
+    // A title that holds a parenthesised address does not hide the real one.
+    expect(driver.tabIsAt(`- 2: (current) [x (${home}) y](https://example.com/)`, home)).toBe(false);
+    expect(driver.tabUrl(`- 2: [x (${home}) y](https://example.com/a)`)).toBe("https://example.com/a");
+    // Origin, not prefix: a host that merely starts with ours is another host.
+    expect(driver.tabIsAt("- 0: [x](https://onedrive.live.com.evil.example/)", home)).toBe(false);
+    // A home with a path is held to it.
+    expect(
+      driver.tabIsAt("- 0: [x](https://onedrive.live.com/personal/a/b)", "https://onedrive.live.com/personal/"),
+    ).toBe(true);
+    expect(driver.tabIsAt("- 0: [x](https://onedrive.live.com/other)", "https://onedrive.live.com/personal/")).toBe(
+      false,
+    );
+    expect(driver.tabIsAt("", home)).toBe(false);
+  });
+
+  it("does not close a tab because its TITLE names a sign-in host", () => {
+    const tabs =
+      "- 0: (current) [deck](https://onedrive.live.com/x)\n" +
+      "- 1: [login.live.com notes](https://example.com/notes)\n" +
+      "- 2: [Microsoft account](https://login.live.com/a)";
+    const { fn } = shFor(tabs);
+    expect(driver.closeStaleAuthPopups(fn, { hostAnswered: true })).toEqual([2]);
+  });
 });
 
 describe("a read that could not run", () => {
