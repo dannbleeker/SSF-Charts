@@ -125,6 +125,26 @@ export function queuePartReads(part: PowerPoint.Shape): void {
   part.load("id,name,left,top,width,height,type");
 }
 
+/**
+ * Queue a read of a shape's group members, or nothing if it has no group.
+ *
+ * WHY THIS EXISTS. A grouped chart carries no CHART_PARTS_TAG — correctly, since
+ * its shapes live inside the group and are deleted with it — so the in-place
+ * update refused every grouped chart for want of a parts list. On this host
+ * grouping nearly always succeeds (18 of 21 charts in round 142), which is why
+ * the feature had never run once in 117 archived rounds.
+ *
+ * office-js#3014 says grouped sub-shapes "cannot be reached". THAT NOTE IS FROM
+ * 2022 AND IS OUT OF DATE: `ShapeGroup.shapes` is a `ShapeScopedCollection` in
+ * the current type definitions, reachable through `shape.group` at PowerPointApi
+ * 1.8 — the set this project already requires for `getImageAsBase64`.
+ *
+ * BEST-EFFORT AND SILENT. A shape that is not grouped has no `group`, and on a
+ * host that has not implemented it the property access itself can throw
+ * synchronously. Either way the answer is "no members", and the caller falls
+ * back to the redraw it has always done. This can only ADD updates that were
+ * previously refused; it can never make one that used to work stop working.
+ */
 export function queueGroupMembers(shape: PowerPoint.Shape): PowerPoint.ShapeScopedCollection | undefined {
   if (!supports("1.8")) return undefined;
   // Asked once per session, not once per round. The refusal is a fact about
@@ -146,19 +166,6 @@ export function queueGroupMembers(shape: PowerPoint.Shape): PowerPoint.ShapeScop
   }
 }
 
-/**
- * The group's members as shapes, with the chart's own anchor removed.
- *
- * The mapping the update path uses is positional: node 0 is the anchor, and the
- * remaining nodes line up with the parts in drawing order. A group contains the
- * anchor as well, so it has to come out — by id, because order alone cannot say
- * which member it is.
- *
- * Returns an empty array on anything unexpected. The caller's existing
- * one-for-one check (`prev.nodes.length !== parts.length + 1`) is what makes
- * that safe: a group that does not line up with the scene is refused exactly as
- * a short parts tag already is, so a wrong mapping cannot reach the writer.
- */
 /**
  * May the positional guess be trusted — does its pick name any shape of ours?
  *
@@ -194,6 +201,18 @@ export function positionalGuessNamesOurs(mine: (string | null)[], chose: (string
   return chose.some((id) => id != null && own.has(String(id)));
 }
 
+/**
+ * The group's members as shapes, in drawing order, the chart's own anchor first.
+ *
+ * The mapping the update path uses is positional: node 0 is the anchor, and the
+ * remaining nodes line up with the parts in drawing order. A group contains the
+ * anchor as its first member, so it stays in: the group itself is never node 0.
+ *
+ * Returns an empty array on anything unexpected. The caller's existing
+ * one-for-one check (`prev.nodes.length !== parts.length + 1`) is what makes
+ * that safe: a group that does not line up with the scene is refused exactly as
+ * a short parts tag already is, so a wrong mapping cannot reach the writer.
+ */
 export function groupMembersInOrder(members: PowerPoint.ShapeScopedCollection | undefined): PowerPoint.Shape[] {
   const items = members ? loadedValue(() => members.items) : undefined;
   if (!Array.isArray(items) || items.length < 2) return [];

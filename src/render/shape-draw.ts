@@ -55,23 +55,6 @@ interface SegmentStyle {
 }
 
 /**
- * Draw one straight segment as a native shape, in absolute slide coordinates.
- *
- * PowerPoint's addLine takes only a bounding box, so it can't tell an up-right
- * line from a down-right one — and a zero-thickness box makes the web host
- * substitute a default and draw a giant diagonal. Three cases:
- *
- * - Axis-aligned (baselines, gridlines, connectors, value lines): addLine with
- *   the near-zero dimension clamped. The box is unambiguous.
- * - Dashed diagonal (scatter trend lines, forecast segments, pie breakout
- *   connectors): a real line shape, the only kind that can carry a native dash.
- *   addLine draws the box's top-left→bottom-right diagonal and the lineInverse
- *   geometry draws top-right→bottom-left, so between them the direction is
- *   explicit rather than guessed.
- * - Solid diagonal (line-chart series, the common case): a thin rotated
- *   rectangle, which is direction-correct on every host.
- */
-/**
  * Draw a RANGE of a polygon's edges. No freeform paths in Office.js, so the
  * outline becomes connected line segments (translucent fills degrade to
  * outline-only in PowerPoint). These go through addSegment like any other line —
@@ -108,6 +91,23 @@ export function addPolygonEdges(
   return created;
 }
 
+/**
+ * Draw one straight segment as a native shape, in absolute slide coordinates.
+ *
+ * PowerPoint's addLine takes only a bounding box, so it can't tell an up-right
+ * line from a down-right one — and a zero-thickness box makes the web host
+ * substitute a default and draw a giant diagonal. Three cases:
+ *
+ * - Axis-aligned (baselines, gridlines, connectors, value lines): addLine with
+ *   the near-zero dimension clamped. The box is unambiguous.
+ * - Dashed diagonal (scatter trend lines, forecast segments, pie breakout
+ *   connectors): a real line shape, the only kind that can carry a native dash.
+ *   addLine draws the box's top-left→bottom-right diagonal and the lineInverse
+ *   geometry draws top-right→bottom-left, so between them the direction is
+ *   explicit rather than guessed.
+ * - Solid diagonal (line-chart series, the common case): a thin rotated
+ *   rectangle, which is direction-correct on every host.
+ */
 function addSegment(
   shapes: PowerPoint.ShapeCollection,
   x1: number,
@@ -175,14 +175,6 @@ function addSegment(
 }
 
 /**
- * A colour Office.js will accept. `setSolidColor` / `lineFormat.color` validate
- * only a 6-digit `#RRGGBB` or a named HTML colour — but the engine's allow-list
- * also passes rgb()/hsl()/3-digit/8-digit forms, which would mis-render or be
- * dropped. Colour NAMES the CSS table knows go through verbatim, since Office
- * knows the same ones; everything else — including a bare word that is not a
- * colour at all — normalises to `#RRGGBB`.
- */
-/**
  * A point size PowerPoint will accept, enforced where it is WRITTEN.
  *
  * The third sink again, and the same argument the skill's `fontPt` already
@@ -201,6 +193,14 @@ function addSegment(
  */
 export const officeFontPt = (v: number): number => (Number.isFinite(v) ? Math.min(4000, Math.max(1, v)) : 12);
 
+/**
+ * A colour Office.js will accept. `setSolidColor` / `lineFormat.color` validate
+ * only a 6-digit `#RRGGBB` or a named HTML colour — but the engine's allow-list
+ * also passes rgb()/hsl()/3-digit/8-digit forms, which would mis-render or be
+ * dropped. Colour NAMES the CSS table knows go through verbatim, since Office
+ * knows the same ones; everything else — including a bare word that is not a
+ * colour at all — normalises to `#RRGGBB`.
+ */
 export const officeHex = (color: string): string => {
   // The THIRD colour sink, and the one that runs in a real PowerPoint. The
   // other two — `src/core/color.ts` and the skill's `pptx-paint.mjs` — each had
@@ -299,9 +299,6 @@ function strokeColor(lf: PowerPoint.ShapeLineFormat, color: string, replacing = 
  *
  * Queues only. The caller owns the sync, so a whole chart's changed shapes go
  * out in one batch and a refusal takes the fallback rather than half a chart.
- */
-/**
- * Write a changed node onto the shape already drawing it.
  *
  * `parts` names the property groups that actually differ; omit it and every
  * property is written, which is what this did unconditionally until

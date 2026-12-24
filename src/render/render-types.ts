@@ -200,6 +200,7 @@ export function withoutUpdateAnswer<T extends Partial<UpdateLeft>>(x: T): T {
   return rest as T;
 }
 
+/** Where an existing SSF chart lives on the deck, for in-place update. */
 export interface EditTarget extends UpdateLeft {
   slideId: string;
   shapeId: string;
@@ -270,6 +271,12 @@ export interface EditTarget extends UpdateLeft {
   size?: { width: number; height: number };
 }
 
+/** What an update that returned `null` says about why, beyond "gone": see `UpdatedTargets.unconfirmed` and `.settingsGone`. */
+export interface UpdateAnswer {
+  unconfirmed?: boolean;
+  settingsGone?: boolean;
+}
+
 /**
  * What `updateChartsInSlides` answers: the targets of the charts it resolved,
  * exactly as it has always returned them, and which of the charts it was ASKED
@@ -298,12 +305,6 @@ export interface EditTarget extends UpdateLeft {
  * reads the targets keeps reading them. Not enumerable, so the list is still
  * exactly what a comparison, a spread or `JSON.stringify` sees it as.
  */
-/** What an update that returned `null` says about why, beyond "gone": see `UpdatedTargets.unconfirmed` and `.settingsGone`. */
-export interface UpdateAnswer {
-  unconfirmed?: boolean;
-  settingsGone?: boolean;
-}
-
 export type UpdatedTargets = EditTarget[] & {
   readonly perItem: readonly (EditTarget | null)[];
   /**
@@ -348,23 +349,6 @@ export type InsertPhase = "context" | "queue" | "commit" | "group" | "done";
  */
 export type SlideThunk = () => PowerPoint.Slide;
 
-/**
- * Group the inserted shapes and persist the config tag for ANY number of charts
- * — grouping in one sync, tagging in a second, however many charts there are.
- *
- * Two properties, and the ORDER of these syncs is what buys them:
- * - A host that lacks grouping (e.g. PowerPoint on the web) or tags must never
- *   roll back the already-committed shapes. So the shapes must already be
- *   committed (a prior context.sync) before this runs, and group/tag get their
- *   own syncs after.
- * - Round-trips must not scale with the chart count. Each sync is a trip to
- *   PowerPoint; a per-chart sync is what made Same Scale 4N of them.
- *
- * The cost of batching is granularity: one chart's addGroup throwing now leaves
- * every chart in the batch ungrouped rather than just its own. That is the same
- * outcome the per-chart catch already produced, just wider — and in both cases
- * the charts are on the slide, because their shapes committed a phase earlier.
- */
 /**
  * Where a chart's tagged shape ended up — PLAIN VALUES, read off the proxy
  * while it was still readable.

@@ -509,6 +509,29 @@ async function settleInsertedChart(
 export async function addSlideForChart(): Promise<string | null> {
   try {
     /**
+     * BEFORE the add, deliberately: a deck we cannot list is a deck whose new
+     * slide we could not name afterwards, and adding one anyway would leave a
+     * blank slide nobody asked for behind.
+     *
+     * RETRIED ONCE, because this read is now on the critical path and a single
+     * failed sync is a bad moment rather than a refusal — `addSlides` has
+     * recovered exactly that inside the add since it was written, and moving a
+     * read in front of it must not quietly make the whole offer less tolerant
+     * than it was. One retry, no new machinery; a host that refuses twice is
+     * making a statement.
+     */
+    const listOnce = async (): Promise<string[] | undefined> => {
+      // CAUGHT, not just null-coalesced. `slideIds` does not swallow a failed
+      // sync — it throws — so `(await slideIds()) ?? (await slideIds())` never
+      // reaches its second call and the retry above was decorative. Caught by a
+      // test that had been passing for the wrong reason before this line.
+      try {
+        return await slideIds();
+      } catch {
+        return undefined;
+      }
+    };
+    /**
      * THE ID IS READ FROM A FRESH CONTEXT, BY DIFFING THE DECK — and the version
      * before this one returned an id no caller could use.
      *
@@ -558,29 +581,6 @@ export async function addSlideForChart(): Promise<string | null> {
      * slow insert the offer exists to spare them. `claimAppendedSlide` owns what
      * happens instead.
      */
-    /**
-     * BEFORE the add, deliberately: a deck we cannot list is a deck whose new
-     * slide we could not name afterwards, and adding one anyway would leave a
-     * blank slide nobody asked for behind.
-     *
-     * RETRIED ONCE, because this read is now on the critical path and a single
-     * failed sync is a bad moment rather than a refusal — `addSlides` has
-     * recovered exactly that inside the add since it was written, and moving a
-     * read in front of it must not quietly make the whole offer less tolerant
-     * than it was. One retry, no new machinery; a host that refuses twice is
-     * making a statement.
-     */
-    const listOnce = async (): Promise<string[] | undefined> => {
-      // CAUGHT, not just null-coalesced. `slideIds` does not swallow a failed
-      // sync — it throws — so `(await slideIds()) ?? (await slideIds())` never
-      // reaches its second call and the retry above was decorative. Caught by a
-      // test that had been passing for the wrong reason before this line.
-      try {
-        return await slideIds();
-      } catch {
-        return undefined;
-      }
-    };
     const before = (await listOnce()) ?? (await listOnce());
     if (!before) return null;
     const known = new Set(before);

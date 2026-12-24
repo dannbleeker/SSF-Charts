@@ -30,34 +30,6 @@ import { canRotate } from "./host-support";
 import { nextBatchSize, noteShapeMs, startBatchSize } from "./batch-pace";
 
 /**
- * The gap before rasterising a slide that was JUST rasterised.
- *
- * THE ONE FAULT BEHIND EVERY BLIND VISIBILITY GATE. Across 104 archived rounds
- * the correlation is exact — 40 blind rounds carry a rasterise stall, 64 sighted
- * rounds carry none — and the stall trace says the same thing all 40 times:
- *
- *     WHICH CALL STALLED           WHAT THE HOST LAST ANSWERED
- *      34x rasterising a slide      34x rasterising a slide
- *       6x the visibility CONTROL    6x the visibility BEFORE render
- *
- * (Two rows, one event: the labels only became specific recently.) The stall
- * shape adds `issued immediately after the previous answer`. So the host answers
- * the first rasterise of a slide and then hangs — for the full 20s budget, never
- * returning — on a second rasterise of the SAME slide issued straight after it.
- *
- * A successful render takes 941ms at the median and 1466ms at its worst, so a
- * call still outstanding at 20s is hung, not slow. Three seconds is twice the
- * slowest render that has ever come back.
- *
- * NOT A CURE, A CANDIDATE. Nothing upstream describes this shape — the nearest
- * are office-js#5022 (sync hangs after add-then-read) and #6266 (a Mac/Windows
- * rendering difference) — and the only guidance that exists for the family is
- * to space the calls out. The rounds after this shipped are the test, and the
- * baseline to beat is a 38% blind rate.
- *
- * Costs one wait per round, on the one call this gate cannot do without.
- */
-/**
  * How many shapes an in-place update writes before it syncs.
  *
  * SIX, because nine is the largest write this host has been MEASURED to take.
@@ -649,6 +621,44 @@ async function writeInPlaceAndReport(
   return landed;
 }
 
+/**
+ * Redraw a chart by writing only what changed, or say no.
+ *
+ * The add-in's normal update deletes every shape and adds every shape back. On
+ * PowerPoint for the web that costs ~50 seconds for a 24-shape chart, and the
+ * measured diffs say almost none of it is needed: a retitle changes one node of
+ * twenty-four, a single edited data point changes two.
+ *
+ * Returns the target to hand back only when the chart is now correct on the
+ * slide. Every other answer is false, and false means the caller deletes and
+ * redraws exactly as it always has — so this can only ever make an update
+ * faster, never wrong. It refuses when:
+ *
+ * - the chart carries no stored config, so there is no old scene to diff;
+ * - the stored config does not parse, or renders to a different node count than
+ *   the shapes the chart actually has;
+ * - the scene fingerprint is missing or does not match what the stored config
+ *   renders to NOW — the engine has changed since this chart was drawn, and the
+ *   scene being diffed is not the one on the slide;
+ * - `planSceneUpdate` refuses, or the change is too much of the chart to be
+ *   worth it;
+ * - any shape it would have to write to is one the host will not confirm;
+ * - a shape carries another node's name (a child brought to the front), or —
+ *   only when geometry has to be written — a rect is not the size the stored
+ *   config draws (the user resized the chart). The fingerprint vouches for the
+ *   config and the tags, never for the shapes, so these are asked of the shapes:
+ *   see `checkShapesAgainstScene`.
+ *
+ * Whichever way it says no, `seen` carries what the shapes said about a resize,
+ * so the redraw that follows can be drawn at the person's size and not at the
+ * one the chart was drawn at: see `keepResizedSize`.
+ *
+ * The tag writes ride in the same sync as the property writes, deliberately. A
+ * chart whose picture is new and whose config is old is the worst outcome
+ * available here — re-opening it would silently revert the edit — so if the
+ * host refuses the batch, nothing has been deleted, this returns false, and the
+ * redraw does the whole job.
+ */
 export async function tryInPlaceUpdate(
   context: PowerPoint.RequestContext,
   entry: {

@@ -321,21 +321,6 @@ async function markTaggedSlides(snapshots: SlideSnapshot[]): Promise<void> {
 }
 
 /**
- * One sweep of the tag readback. Returns the slides it could NOT determine.
- *
- * The host has been observed answering this read with collections far shorter
- * than the ones pass A had just counted: on a real 38-slide run, page 2 asked
- * about 19 slides carrying 19 shapes and saw 3. Every shape it did see was
- * interrogated correctly, so the tag lookups are sound — it is the shape
- * collection that arrives hollow.
- *
- * Read naively, a hollow collection has no shapes, therefore no tags,
- * therefore "this chart is not re-editable" — and the repair then rewrites 14
- * tags that were already correct. Pass A's count is the check that catches it:
- * a slide that had shapes a moment ago and reports none now has not been read,
- * whatever else is true.
- */
-/**
  * The slide indices in a page that came back with no config tag, capped.
  *
  * Pure and exported so the cap and the overflow marker can be tested without a
@@ -354,6 +339,21 @@ export function untaggedIndices(
 /** How many untagged slide indices a single trace line names. See `untaggedIndices`. */
 const UNTAGGED_NAMED = 12;
 
+/**
+ * One sweep of the tag readback. Returns the slides it could NOT determine.
+ *
+ * The host has been observed answering this read with collections far shorter
+ * than the ones pass A had just counted: on a real 38-slide run, page 2 asked
+ * about 19 slides carrying 19 shapes and saw 3. Every shape it did see was
+ * interrogated correctly, so the tag lookups are sound — it is the shape
+ * collection that arrives hollow.
+ *
+ * Read naively, a hollow collection has no shapes, therefore no tags,
+ * therefore "this chart is not re-editable" — and the repair then rewrites 14
+ * tags that were already correct. Pass A's count is the check that catches it:
+ * a slide that had shapes a moment ago and reports none now has not been read,
+ * whatever else is true.
+ */
 async function tagPass(snapshots: SlideSnapshot[], attempt: number): Promise<SlideSnapshot[]> {
   const undetermined: SlideSnapshot[] = [];
   for (let start = 0; start < snapshots.length; start += READBACK_PAGE) {

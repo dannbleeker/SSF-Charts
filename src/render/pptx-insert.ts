@@ -68,11 +68,6 @@ function settle(): Promise<void> {
   return SETTLE_MS > 0 ? new Promise((r) => setTimeout(r, SETTLE_MS)) : Promise.resolve();
 }
 
-/**
- * How long one deck insert may take before the host counts as stalled. Scales
- * with the deck, because unlike a shape batch this call's size is not capped —
- * handing over 40 slides is legitimately more work than handing over one.
- */
 /** Allowance per slide in a one-call deck insert. See `DECK_INSERT_TIMEOUT_MS`. */
 let DECK_INSERT_PER_SLIDE_MS = 5_000;
 
@@ -81,6 +76,11 @@ export function _setDeckInsertPerSlideForTest(ms: number): void {
   DECK_INSERT_PER_SLIDE_MS = ms;
 }
 
+/**
+ * How long one deck insert may take before the host counts as stalled. Scales
+ * with the deck, because unlike a shape batch this call's size is not capped —
+ * handing over 40 slides is legitimately more work than handing over one.
+ */
 const DECK_INSERT_TIMEOUT_MS = (slides: number): number =>
   Math.max(BATCH_TIMEOUT_MS, slides * DECK_INSERT_PER_SLIDE_MS);
 

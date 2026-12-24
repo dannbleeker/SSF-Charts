@@ -335,14 +335,6 @@ interface LayoutRef {
 }
 
 /**
- * Add one slide in a FRESH context and either render the item onto it, or — when
- * the scene is too dense for the web host — stamp a placeholder instead of
- * attempting it (which would burn the timeout and push the host toward a crash).
- * Returns the shapes drawn (0 when stamped). Throws on a host stall; the caller
- * decides whether to retry. A fresh context per call is what makes a retry safe —
- * the failed attempt's context is already discarded.
- */
-/**
  * Outcome of one `addAndRenderItem` attempt — the shape count actually drawn,
  * and whether the addGroup landed. The demo self-check surfaces "N landed
  * ungrouped" so a chart that isn't re-editable doesn't silently pass for one
@@ -355,6 +347,14 @@ interface AddAndRenderOutcome {
   tagged: boolean;
 }
 
+/**
+ * Add one slide in a FRESH context and either render the item onto it, or — when
+ * the scene is too dense for the web host — stamp a placeholder instead of
+ * attempting it (which would burn the timeout and push the host toward a crash).
+ * Returns the shapes drawn (0 when stamped). Throws on a host stall; the caller
+ * decides whether to retry. A fresh context per call is what makes a retry safe —
+ * the failed attempt's context is already discarded.
+ */
 async function addAndRenderItem(
   item: { scene: Scene; tagData?: string; slotTag?: string; pictureBase64?: string },
   tooDense: boolean,

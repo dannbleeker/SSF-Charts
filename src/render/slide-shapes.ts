@@ -12,25 +12,6 @@ import { isStopRequested, untilStopped } from "./run-stop";
 import { CHART_DRAW_TAG, drawNonceOf, GROUP_NAME } from "./chart-tags";
 
 /**
- * The names of every shape on a slide, or `null` when the host would not say.
- *
- * Two answers, kept apart on purpose. "The slide holds these shapes" and "the
- * host did not answer for this slide's shapes" are different facts, and this
- * host produces the second constantly — the shape collection is the one thing
- * PowerPoint on the web reliably refuses (`the re-read before grouping came
- * back empty drew=24`), while the slide itself answers fine. A caller that
- * collapses them into a list reads a refusal as an empty slide.
- *
- * `null` covers all of it: the slide would not resolve, the collection did not
- * load, or the list could not be corroborated against the slide's own count.
- * That last one is what catches a collection answering SHORT without throwing
- * — observed on a stalled host as `shapesExpected=19 shapesSeen=15`, and
- * indistinguishable by name alone from a slide that really is that bare.
- * `getCount` is a scalar rather than a load, so it does not count against the
- * >50-item load ceiling (office-js#4272); it can throw outright on a host that
- * does not offer it, which costs the corroboration and nothing else.
- */
-/**
  * A named shape's geometry AS THE HOST HOLDS IT, rotation included.
  *
  * Written for one question nobody could answer after 333 rounds: when this host
@@ -167,6 +148,22 @@ export interface ListedShape {
  * tag only when the lone shape's id (from this same listing) equals it: the swap gate passes the target's id, because a
  * lone chart under another id is not the target whatever its tag holds, and a co-author's chart with a huge draw value
  * must not cost a value transfer (times three per refused swap: the gate and its two rechecks). No extra sync.
+ *
+ * Two answers, kept apart on purpose. "The slide holds these shapes" and "the
+ * host did not answer for this slide's shapes" are different facts, and this
+ * host produces the second constantly — the shape collection is the one thing
+ * PowerPoint on the web reliably refuses (`the re-read before grouping came
+ * back empty drew=24`), while the slide itself answers fine. A caller that
+ * collapses them into a list reads a refusal as an empty slide.
+ *
+ * `null` covers all of it: the slide would not resolve, the collection did not
+ * load, or the list could not be corroborated against the slide's own count.
+ * That last one is what catches a collection answering SHORT without throwing
+ * — observed on a stalled host as `shapesExpected=19 shapesSeen=15`, and
+ * indistinguishable by name alone from a slide that really is that bare.
+ * `getCount` is a scalar rather than a load, so it does not count against the
+ * >50-item load ceiling (office-js#4272); it can throw outright on a host that
+ * does not offer it, which costs the corroboration and nothing else.
  */
 export async function slideShapeList(
   slideId: string,
