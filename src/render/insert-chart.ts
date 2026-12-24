@@ -87,6 +87,11 @@ export async function insertSceneIntoSlide(
   }
 }
 
+/** What the config write says about the chart: not written (`no-config`), or written on an anchor whose grouping nobody answered (`unknown-shape`, see `group-tag.ts`). */
+function configLostOf(tagged: { tagged?: boolean; groupUnconfirmed?: true } | undefined) {
+  if (!tagged?.tagged) return { lost: "no-config" as const };
+  return tagged.groupUnconfirmed ? { lost: "unknown-shape" as const } : {};
+}
 async function insertSceneIntoSlideInner(
   scene: Scene,
   opts: InsertOptions = {},
@@ -430,7 +435,7 @@ async function insertSceneIntoSlideInner(
       partIds: tagged?.partIds,
       ...(tagged?.nonce ? { nonce: tagged.nonce } : {}),
       origin: { left: opts.left ?? 60, top: opts.top ?? 90, anchorLeft: t.left, anchorTop: t.top },
-      ...(tagged?.tagged ? {} : { lost: "no-config" as const }),
+      ...configLostOf(tagged),
       ...looseLeftOf(tagged),
       ...pictureLeftOf(drawn, before),
     };

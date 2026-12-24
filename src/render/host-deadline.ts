@@ -267,6 +267,27 @@ export async function waitForLateSync(maxMs = 5_000): Promise<boolean> {
 }
 
 /**
+ * The settle of the sync abandoned most recently, taken at the moment of the call (so right after a timeout it is THAT sync's), and
+ * whether it settled, success or refusal, within `maxMs`. `null` when nothing was abandoned.
+ */
+export function abandonedSync(): Promise<void> | null {
+  return pendingLateSyncSettle;
+}
+
+/** Whether `settle` (an `abandonedSync()`) settled within `maxMs`; false for none. */
+export async function settledWithin(settle: Promise<void> | null, maxMs: number): Promise<boolean> {
+  if (!settle) return false;
+  let settled = false;
+  await Promise.race([
+    settle.then(() => {
+      settled = true;
+    }),
+    new Promise<void>((r) => setTimeout(r, maxMs)),
+  ]);
+  return settled;
+}
+
+/**
  * Reject if `p` has not settled within `ms` — a hung host must not hang the
  * pane.
  *
