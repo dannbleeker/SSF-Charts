@@ -381,7 +381,7 @@ does nothing at all, and leaves the chart exactly as it was.
   A year first (`2026/01/15`, `2026-1-5`) has one reading and is always fine. A year written with four digits is read as written, so `0001-01-01` is year 1 and not 1901; only a two-digit year follows the pivots above. A
   day that does not exist in its month (`04/31/2026`, `2026-02-30`, `2026-2-30`,
   `Feb 29 2023`) reads as empty rather than being moved into the next month. Digits alone are a date only when they carry a year in full or all
-  three parts: `1/2`, `1:100` and `5 12` are not dates, and read as empty.
+  three parts, and with spaces for separators the year must be in full: `1/2`, `1:100`, `5 12` and `10 20 30` are not dates, and read as empty.
 
   **A date with no year** (`15 Dec`, `Mar 1`) is placed in 2001, the year the browser's
   date reader assumes. Several of them compare correctly inside one calendar year, but
