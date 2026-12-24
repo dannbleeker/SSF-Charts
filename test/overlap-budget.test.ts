@@ -391,7 +391,7 @@ const BUDGET: Record<string, number> = {
    * to the title rather than printing through it. It was the only member of the
    * group no width remedy could touch.
    */
-  "value-axis-title / legend#": 308,
+  "value-axis-title / legend#": 299,
   "value-axis / value-axis-title": 158,
   "value-axis-title / total#": 72,
   "total# / value-axis-title": 43,
