@@ -1051,7 +1051,9 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   lines past the 16th are left out of the preview and the deck, and the note says how many.
   A deck of several slide masters is fine: the slides are built on the master of the deck's last
   slide, on its Blank layout when it has one and otherwise on the layout it already uses (an
-  added slide with no layout inherits it), with the empty placeholders that brings removed.
+  added slide with no layout inherits it), with the empty placeholders that brings removed (one that holds text is never removed).
+  When PowerPoint did not keep everything it was sent, the note names the agenda slides that are missing some of their
+  shapes (a slide's own date, footer and number placeholders are not counted as drawn) and asks you to delete them and insert the agenda again.
 
 ## Automation (JSON)
 

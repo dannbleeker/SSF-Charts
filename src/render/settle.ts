@@ -414,7 +414,7 @@ async function readNameCandidate(
 
 /**
  * What one settle run (`settleUntaggedCharts`) may ask the host to read as config VALUES, across every pending chart and every slide: a
- * value can be 32 MiB (`MAX_CONFIG_TAG_BYTES`) and a decoy a hostile deck plants is read for free by the next chart unless the run
+ * value can be 32 MiB (`MAX_CONFIG_TAG_CHARS`) and a decoy a hostile deck plants is read for free by the next chart unless the run
  * remembers it. A value that matches must equal some pending chart's config, so what is
  * looked for sets what may be read: the budget is twice the pending configs' total length (a grid of 4096 x 256 holds several MB, and
  * its own config is what is being settled) plus `RUN_VALUE_BASE`, so decoys cost at most in proportion to the legitimate data. Without

@@ -704,7 +704,8 @@ export async function addSlideForChartOutcome(): Promise<SlideForChart> {
  * leaves a blank behind on a deck with no blank layout, where the add inherits
  * placeholders; a blank slide in a finished deck is the cheaper mistake.
  *
- * The LAST of the new slides is the one used, as there. The others go through
+ * The FIRST blank one of the new slides is the one used: the add was made at the end, so ours is at the position it was made at, and a
+ * slide someone appends just after is theirs (and is never claimed or deleted when it holds something). The others go through
  * `deleteSlideById`, which re-reads the deck and matches the id before it
  * deletes by position. When one will not go the chart is still put on its own
  * slide — what the user asked for — and the leftover is traced, because a
@@ -722,14 +723,22 @@ async function claimAppendedSlide(before: string[], after: string[]): Promise<st
     });
     return null;
   }
-  const claimed = added[added.length - 1];
-  const extras = added.slice(0, -1);
-  // ONE read for all of them, in a context of its own and taken now — after the
-  // add and its listing, so it is the deck's answer about these slides at the
-  // moment of deleting them. `countSlideShapesOnce` leaves an id it could not
-  // read out of the map, which is not zero: only a count that reads back as
-  // exactly 0 clears a slide for deletion.
-  const counts = extras.length ? await countSlideShapesOnce(extras) : new Map<string, number>();
+  // ONE read for all of them, in a context of its own and taken now — after the add and its listing, so it is the deck's answer about
+  // these slides at the moment of claiming and deleting them. `countSlideShapesOnce` leaves an id it could not read out of the map,
+  // which is not zero: only a count that reads back as exactly 0 clears a slide for claiming or deletion. A lone new slide needs no read.
+  const counts = added.length > 1 ? await countSlideShapesOnce(added) : new Map<string, number>([[added[0], 0]]);
+  // The FIRST blank one: the add was made at the end of the listing taken before it, so ours is the first new slide, and a slide
+  // someone appended just after ours (the last of the new ones) is theirs. One that holds something is never claimed.
+  const claimed = added.find((id) => counts.get(id) === 0);
+  if (claimed === undefined) {
+    trace("host", "none of the deck's newest slides is shown to be the blank one the add made for a chart", {
+      before: before.length,
+      after: after.length,
+      grew,
+    });
+    return null;
+  }
+  const extras = added.filter((id) => id !== claimed);
   const stuck: string[] = [];
   const kept: string[] = [];
   // Highest first, so taking one out cannot move the position of another still
@@ -783,6 +792,8 @@ export async function insertAgendaSlides(scenes: Scene[]): Promise<number[]> {
 interface MadeSlides {
   ids: string[];
   unattributed: number;
+  /** What each new slide held before anything was drawn on it (the placeholders it came with), read in the sync that confirms it. */
+  held?: Map<string, number>;
 }
 
 /**
@@ -819,7 +830,8 @@ async function addAgendaSlides(
       "PowerPoint's slide list changed while the agenda slides were being added (another editor?), so they could not be told apart from the slides that appeared; none was drawn on.",
     );
   }
-  await confirmAgendaThunks(context, thunks, made.ids);
+  made.held = new Map();
+  await confirmAgendaThunks(context, thunks, made.ids, made.held);
   return thunks;
 }
 
@@ -864,18 +876,24 @@ async function confirmAgendaThunks(
   context: PowerPoint.RequestContext,
   thunks: SlideThunk[],
   ids: string[],
+  held: Map<string, number>,
 ): Promise<void> {
+  // The shape count rides the same sync: what the slide holds BEFORE the draw is what `incompleteAgendaSlides` must not count as drawn.
   const slides = thunks.map((thunk) => {
     const slide = thunk();
     slide.load("id");
-    return slide;
+    return { slide, held: slide.shapes.getCount() };
   });
   await context.sync();
   const own = new Set(ids);
-  if (slides.some((slide) => !own.has(String(loadedValue(() => slide.id))))) {
+  if (slides.some(({ slide }) => !own.has(String(loadedValue(() => slide.id))))) {
     throw new Error(
       "PowerPoint's slide positions moved while the agenda slides were being added (another editor?); none was drawn on.",
     );
+  }
+  for (const { slide, held: count } of slides) {
+    const n = loadedValue(() => count.value);
+    if (typeof n === "number") held.set(String(loadedValue(() => slide.id)), n);
   }
 }
 
@@ -905,7 +923,7 @@ async function drawAgendaSlides(scenes: Scene[], made: MadeSlides): Promise<numb
     }
   });
   // Ungrouped and untagged, so nothing else checks that a batch the host answered also landed.
-  return incompleteAgendaSlides(made.ids, drawn);
+  return incompleteAgendaSlides(made.ids, drawn, made.held);
 }
 
 /**

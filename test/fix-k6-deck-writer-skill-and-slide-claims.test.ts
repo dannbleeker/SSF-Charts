@@ -505,10 +505,12 @@ describe("r3-34 — an extra slide is deleted only when a fresh read shows it bl
     faults.addLandsExtra = 1;
     faults.faultShapeGetCount = true;
     const lines = listen();
+    // Nothing is claimed either: a slide whose count was not read is not shown to be the blank one the add made.
     const id = await addSlideForChart();
-    expect(id).toBeTruthy();
+    expect(id).toBeNull();
     expect(deck.length, "a slide was deleted without being shown to be blank").toBe(4);
-    const left = lines.find((l) => l.message.startsWith("left a new-looking slide in the deck"));
-    expect(left?.data?.shapes).toBe("unreadable");
+    expect(
+      lines.some((l) => l.message.startsWith("none of the deck's newest slides is shown to be the blank one")),
+    ).toBe(true);
   });
 });
