@@ -130,7 +130,7 @@ onRestoreChart((chart) => {
     setSheet(state.sheet);
     renderPreview();
   }
-});
+}, holdChart);
 
 /** Miniature preview of a chart kind for the gallery (think-cell's Elements menu). */
 function thumbnailSvg(kind: ChartKind): string {
