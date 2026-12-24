@@ -462,12 +462,18 @@ const inverseOf = (c: StructureChange): StructureChange =>
         kind: c.kind.endsWith("insert") ? c.kind.replace("insert", "remove") : c.kind.replace("remove", "insert"),
       };
 
-/** Whether a step of structure changes can be undone by moving the live fields: every change is a plain insert or remove. */
+/**
+ * Whether a step of structure changes can be undone by moving the live fields: every change is a plain insert or remove, a
+ * rename of roles, or a paste of another table (`replace`, whose one effect on the fields is the opening mark it takes: `pre` gives it back).
+ */
 export function isShiftable(changes: StructureChange[]): boolean {
   return (
     changes.length > 0 &&
     changes.every(
-      (c) => c.kind === "series-roles" || (/^(series|category)-(insert|remove)$/.test(c.kind) && c.index !== undefined),
+      (c) =>
+        c.kind === "series-roles" ||
+        c.kind === "replace" ||
+        (/^(series|category)-(insert|remove)$/.test(c.kind) && c.index !== undefined),
     )
   );
 }
@@ -484,7 +490,7 @@ export function isShiftable(changes: StructureChange[]): boolean {
  */
 export function undoStructureStep(changes: StructureChange[], pre: IndexFields, post: IndexFields): void {
   const now = indexFieldsOf(state);
-  for (const c of [...changes].reverse()) shiftIndexFields(inverseOf(c));
+  for (const c of [...changes].reverse()) if (c.kind !== "replace") shiftIndexFields(inverseOf(c));
   for (const k of new Set([...Object.keys(pre), ...Object.keys(post)])) {
     if (JSON.stringify(now[k]) === JSON.stringify(post[k])) setIndexField(k, pre[k]);
   }

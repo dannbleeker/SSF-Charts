@@ -210,7 +210,7 @@ export function wireDatasheet(): void {
       // grid edit half-way.
       // A rename that changed no role is not a structure edit: most keystrokes in a series name.
       if (change.kind === "series-roles" && !rolesDiffer(state.kind, change.was, change.names)) return;
-      // A paste of another table matters to an opening total alone; said for every chart, its undo could not follow the rows.
+      // A paste of another table matters to an opening total alone.
       if (change.kind === "replace" && !hasOpeningMark(state)) return;
       // Said to the history first: it keeps the fields as they stand, for the undo.
       noteStructure(change);
