@@ -103,6 +103,9 @@ function dotLineEnd(
  * neighbour's (`pitch`, the nearer of the next bar and the next category) and
  * where that cannot carry a readable number it keeps its place on the line, as it
  * did, rather than vanishing.
+ *
+ * A range's near dot, with the other dot close, has its label meet the label beside that dot. It goes to its own free side
+ * (the connector runs the other way) where the plot has the room, and is dropped, null, where it has not.
  */
 function dotLabel(
   ctx: DotLabelContext,
@@ -115,7 +118,7 @@ function dotLabel(
   cross: number,
   dotR: number,
   pitch: number,
-): Omit<TextNode, "kind" | "name"> {
+): Omit<TextNode, "kind" | "name"> | null {
   const ptX = ctx.sideways ? val : cross;
   const ptY = ctx.sideways ? cross : val;
   const lineEnd = ctx.sideways ? dotLineEnd(barStyle, si, c, ctx.series, ctx.frame, ctx.qOf, ctx.baseline) : null;
@@ -131,6 +134,29 @@ function dotLabel(
       // The ink of a `valign: middle` label reaches 0.57 of its size below the
       // centre of its box (the rule the frame gate measures by).
       y = ptY - LINE_CLEAR - lifted * (0.7 + 0.57);
+    }
+    // The label beside the other dot of a range starts a dot radius and a gap past it; ours, reaching that far, meets it.
+    if (
+      barStyle === "range" &&
+      beside.align === "left" &&
+      lineEnd > ptX &&
+      x0 + (ink * size) / fs > lineEnd + dotR + 2 - LINE_CLEAR
+    ) {
+      const w = Math.max(textWidth(label, fs) + 4, beside.w);
+      const x = ptX - (dotR + 2) - w;
+      return x + w - ink >= ctx.frame.x
+        ? {
+            x,
+            w,
+            align: "right",
+            y: ptY - fs * 0.7,
+            h: fs * 1.4,
+            text: label,
+            fontSize: fs,
+            color: ctx.color,
+            valign: "middle",
+          }
+        : null;
     }
   }
   return { ...beside, y, h: size * 1.4, text: label, fontSize: size, color: ctx.color, valign: "middle" };
@@ -253,14 +279,15 @@ export function dotMarkNodes(
      * a value anyone can read.
      */
     const dotFs = H ? bandFontSize(m.fs, r.h, 1.4) : m.fs;
-    if (dotFs > 0)
+    const label = dotFs > 0 ? dotLabel(ctx, m.label, dotFs, barStyle, si, c, val, cross, dotR, m.pitch) : null;
+    if (label)
       nodes.push({
         kind: "text",
         // Beside the dot along the value axis, centred on it across — and on
         // the other side of it when the canvas ends first, which a dot at the
         // scale maximum always meets; sideways, lifted off its own stem or
         // connector (see `dotLabel`).
-        ...dotLabel(ctx, m.label, dotFs, barStyle, si, c, val, cross, dotR, m.pitch),
+        ...label,
         name: `label-${si}-${c}`,
       });
   }
