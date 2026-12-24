@@ -49,14 +49,18 @@ import type { ChartConfig } from "../core/types";
  * Write a chart's parts list by shape id, in a context of its own. True only once the sync committed; "unanswered" when the sync
  * timed out (the host never answered, and a timed-out write may have landed); false when the host refused it or took no write.
  */
-async function writePartsTag(slideId: string, shapeId: string, partIds: string[]): Promise<boolean | "unanswered"> {
+async function writePartsTag(
+  slideId: string,
+  shapeId: string,
+  partIds: string[] | undefined,
+  also: [string, string][] = [],
+): Promise<boolean | "unanswered"> {
   if (!supports("1.3")) return false;
   try {
     return await ppRun(async (context) => {
-      context.presentation.slides
-        .getItemOrNullObject(slideId)
-        .shapes.getItemOrNullObject(shapeId)
-        .tags.add(CHART_PARTS_TAG, JSON.stringify(partIds));
+      const tags = context.presentation.slides.getItemOrNullObject(slideId).shapes.getItemOrNullObject(shapeId).tags;
+      if (partIds) tags.add(CHART_PARTS_TAG, JSON.stringify(partIds));
+      for (const [key, value] of also) tags.add(key, value);
       await boundedSync(context, "writing the chart's parts list by shape id");
       return true;
     });
@@ -70,11 +74,15 @@ async function writePartsTag(slideId: string, shapeId: string, partIds: string[]
  *
  * Only for an UNGROUPED chart (`partIds` is only ever present on one): a grouped chart is one
  * shape and has no list to lose. The list is the one the draw built (the target carries it), and
- * a chart whose retry is refused comes back flagged `partsUnlisted`.
+ * a chart whose retry is refused comes back flagged `partsUnlisted`. `also` rides the same sync: the other tags the refused sync
+ * carried (an update's origin and scene), whose loss is not said (it costs a drag's tracking and a diff, never a delete).
  */
-export async function keepPartsListed(target: EditTarget): Promise<EditTarget> {
-  if (!target.partIds?.length) return target;
-  const wrote = await writePartsTag(target.slideId, target.shapeId, target.partIds);
+export async function keepPartsListed(target: EditTarget, also: [string, string][] = []): Promise<EditTarget> {
+  if (!target.partIds?.length) {
+    if (also.length) await writePartsTag(target.slideId, target.shapeId, undefined, also);
+    return target;
+  }
+  const wrote = await writePartsTag(target.slideId, target.shapeId, target.partIds, also);
   if (wrote === true) {
     trace("group", "wrote the parts list the drawing context could not", { parts: target.partIds.length });
     return target;
