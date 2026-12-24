@@ -403,10 +403,18 @@ for (let i = 0; i < configs.length; i++) {
       });
     }
   } catch (err) {
+    // An error slide is a slide too: a file of thousands of failing charts meets the deck's bound as any other does.
+    if (!slide) {
+      refusal = deckRefusal(configs.length, i, shapesSoFar, 1);
+      if (refusal) break;
+      shapesSoFar += 1;
+    }
     failed++;
     // Exactly one slide per config, whichever half of the try failed.
     errorSlide(slide ?? deck.pres.addSlide(), i, err);
-    console.error(`chart ${i + 1}: ${err?.message ?? err}`);
+    // Listed one by one up to a point: thousands of identical lines would bury the sentence that ends a run.
+    if (failed <= 50) console.error(`chart ${i + 1}: ${err?.message ?? err}`);
+    else if (failed === 51) console.error("more charts failed; their error slides name each one");
     // An error slide is not a chart: no group, nothing to re-edit.
     dressing.push({ group: false });
   }
