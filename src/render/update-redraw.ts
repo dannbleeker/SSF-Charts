@@ -27,7 +27,7 @@ import { throwIfStopped } from "./run-stop";
 import { settleHalfWrite, type Reread, type Settled } from "./half-write";
 import type { SeenOnTheSlide, WriteStarted } from "./shape-evidence";
 import { chartShapesOf, keepResizedSize } from "./in-place";
-import { keepPartsListed, shapesKeptOnTheSlide } from "./parts-list-kept";
+import { keepPartsListedAll, readDrawNonces, shapesKeptOnTheSlide } from "./parts-list-kept";
 import { CHART_DRAW_TAG, CHART_ORIGIN_TAG, CHART_SCENE_TAG } from "./chart-tags";
 import { identifyDrawDebris, pictureLeftover } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
@@ -597,18 +597,20 @@ async function settleBare(
     nonces,
   );
   const unsure: typeof bare = [];
+  const kept: Parameters<typeof keepRolledBackTags>[0] = [];
   for (const b of bare) {
     const k = asked.indexOf(b);
     const ri = ledger.placed.get(b.i)!;
     if (settled.has(String(b.i))) {
-      const { tagUnconfirmed: _unconfirmed, ...rest } = tagged[ri];
-      // The parts already carry the owner tag of the nonce the rolled-back sync wrote, so that one stays (see `keepRolledBackTags`).
-      const own = rest.nonce ?? nonces.get(String(b.i));
+      const { tagUnconfirmed: _unconfirmed, nonce: first, ...rest } = tagged[ri];
+      // The anchor holds the settle's nonce (none when its nonce write was not taken); `keepRolledBackTags` moves it to the first draw's.
+      const own = nonces.get(String(b.i));
       tagged[ri] = { ...rest, tagged: true, ...(own ? { nonce: own } : {}) };
       states[k] = "there";
-      await keepRolledBackTags(tagged[ri], redraws.get(b.i)!);
+      kept.push({ answer: tagged[ri], chart: redraws.get(b.i)!, first });
     } else if (blind.has(String(b.i))) unsure.push(b);
   }
+  await keepRolledBackTags(kept);
   if (!unsure.length) return;
   // One read: the contradiction was already believed after the patient reads, and only the settle's own write is in question.
   const again = await proveNewCharts(
@@ -619,32 +621,60 @@ async function settleBare(
 }
 
 /**
- * The settle wrote the config (and a nonce) alone. The rest of what rode the refused sync is written by id once more, as the post-run
- * settle does (`keepSettledPartsListed`): an ungrouped chart's parts list, and the origin and scene tags the grouping never reached. A
- * list the host refuses again is said on the answer (`partsUnlisted`), because the next Update would delete the anchor alone.
+ * The settle wrote the config (and a nonce of its own) alone. The rest of what rode the refused sync is written by id once more, as the
+ * post-run settle does (`keepSettledPartsListed`), for every chart in ONE sync: an ungrouped chart's parts list, and the origin and scene
+ * tags the grouping never reached. A list the host refuses again is said on the answer (`partsUnlisted`), because the next Update would
+ * delete the anchor alone.
+ *
+ * THE ANSWER NAMES THE NONCE THE ANCHOR HOLDS, or the next Update finds no chart. Only an ungrouped chart's parts carry an owner tag (the
+ * first draw's nonce, and a part is deleted only on a match), so only its by-id write moves the anchor from the settle's nonce to that one;
+ * a grouped chart keeps the settle's. The first nonce is answered once the write is known to have landed, the settle's when it was
+ * refused. A write nobody answered is read back once for all such charts; a read that fails too is answered with the settle's, the only
+ * nonce known to be there (a wrong guess finds no chart and says so, it never takes another chart's shapes), and still said "may".
  */
-async function keepRolledBackTags(answer: Grouped[number], chart: RedrawChart): Promise<void> {
-  const { target } = answer;
-  if (!target) return;
-  const { left, top, sceneTag } = chart.opts;
-  const also: [string, string][] = [
-    [CHART_ORIGIN_TAG, JSON.stringify([left ?? 60, top ?? 90, target.left, target.top])],
-    ...(sceneTag ? [[CHART_SCENE_TAG, sceneTag] as [string, string]] : []),
-    // The settle gave the anchor a nonce of its own, but the parts' owner tags name the first one, and a part is deleted only on a match.
-    ...(answer.nonce ? [[CHART_DRAW_TAG, answer.nonce] as [string, string]] : []),
-  ];
-  const kept = await keepPartsListed(
-    {
-      slideId: chart.it.target.slideId,
-      shapeId: target.id,
-      left: target.left,
-      top: target.top,
-      partIds: answer.partIds,
-    },
-    also,
+async function keepRolledBackTags(
+  charts: { answer: Grouped[number]; chart: RedrawChart; first: string | undefined }[],
+): Promise<void> {
+  const todo = charts.filter((c) => c.answer.target);
+  if (!todo.length) return;
+  const moves = todo.map((c) => !!c.answer.partIds?.length && !!c.first);
+  const kept = await keepPartsListedAll(
+    todo.map(({ answer, chart, first }, n) => {
+      const target = answer.target!;
+      const { left, top, sceneTag } = chart.opts;
+      return {
+        target: {
+          slideId: chart.it.target.slideId,
+          shapeId: target.id,
+          left: target.left,
+          top: target.top,
+          partIds: answer.partIds,
+        },
+        also: [
+          [CHART_ORIGIN_TAG, JSON.stringify([left ?? 60, top ?? 90, target.left, target.top])],
+          ...(sceneTag ? [[CHART_SCENE_TAG, sceneTag] as [string, string]] : []),
+          ...(moves[n] ? [[CHART_DRAW_TAG, first!] as [string, string]] : []),
+        ],
+      };
+    }),
   );
-  if (kept.partsUnlisted) answer.partsUnlisted = true;
-  if (kept.partsUnlistedUnknown) answer.partsUnlistedUnknown = true;
+  const silent = todo.map((_, n) => moves[n] && !!kept[n].partsUnlistedUnknown);
+  const seen = await readDrawNonces(
+    todo.flatMap((c, n) => (silent[n] ? [{ slideId: c.chart.it.target.slideId, shapeId: c.answer.target!.id }] : [])),
+  );
+  let next = 0;
+  todo.forEach(({ answer, first }, n) => {
+    const read = silent[n] ? seen[next++] : undefined;
+    if (moves[n]) {
+      if (silent[n]) {
+        if (typeof read === "string") answer.nonce = read;
+        else if (read === null) delete answer.nonce;
+      } else if (!kept[n].partsUnlisted) answer.nonce = first;
+    }
+    // A read that shows the first nonce shows the whole write landed, the list with it.
+    if (kept[n].partsUnlisted) answer.partsUnlisted = true;
+    if (kept[n].partsUnlistedUnknown && !(silent[n] && read === first)) answer.partsUnlistedUnknown = true;
+  });
 }
 
 /**

@@ -36,7 +36,7 @@ import { priorConfigOf } from "./prior-config";
 import { estimateNodeCount, paddedGridCells } from "../core/node-estimate";
 import { estimateOfficeShapes } from "../core/scene";
 import { trace } from "../core/trace";
-import { CHART_PARTS_TAG, MAX_PART_IDS } from "./chart-tags";
+import { CHART_DRAW_TAG, CHART_PARTS_TAG, drawNonceOf, MAX_PART_IDS } from "./chart-tags";
 import { boundedSync, isTimeout } from "./host-deadline";
 import { ppRun } from "./host-run";
 import { supports } from "./host-support";
@@ -82,9 +82,13 @@ export async function keepPartsListed(target: EditTarget, also: [string, string]
     if (also.length) await writePartsTag(target.slideId, target.shapeId, undefined, also);
     return target;
   }
-  const wrote = await writePartsTag(target.slideId, target.shapeId, target.partIds, also);
+  return partsListOutcome(target, await writePartsTag(target.slideId, target.shapeId, target.partIds, also));
+}
+
+/** `keepPartsListed`'s answer for a list whose write ended as `wrote`. */
+function partsListOutcome(target: EditTarget, wrote: boolean | "unanswered"): EditTarget {
   if (wrote === true) {
-    trace("group", "wrote the parts list the drawing context could not", { parts: target.partIds.length });
+    trace("group", "wrote the parts list the drawing context could not", { parts: target.partIds?.length });
     return target;
   }
   // The host never answered: the list may be there, so neither "listed" nor "would not save" is known. Said as a "may".
@@ -93,15 +97,83 @@ export async function keepPartsListed(target: EditTarget, also: [string, string]
       "group",
       "the parts list write was not answered: it may have landed, and an Update may leave the old shapes",
       {
-        parts: target.partIds.length,
+        parts: target.partIds?.length,
       },
     );
     return { ...target, partsUnlistedUnknown: true };
   }
   trace("group", "the parts list could not be written either: an Update of this chart will leave its old shapes", {
-    parts: target.partIds.length,
+    parts: target.partIds?.length,
   });
   return { ...target, partsUnlisted: true };
+}
+
+/**
+ * `keepPartsListed` for several charts, written in ONE sync: a host that went silent costs one deadline however many charts there are
+ * (6 charts, one after another, waited out 13). A sync the host REFUSES is judged per chart, each alone, as before; once one of those
+ * is not answered either, the rest are not asked (the host is silent), and are said "unanswered".
+ */
+export async function keepPartsListedAll(
+  writes: { target: EditTarget; also: [string, string][] }[],
+): Promise<EditTarget[]> {
+  const items = writes.map(({ target, also }) => ({
+    slideId: target.slideId,
+    shapeId: target.shapeId,
+    partIds: target.partIds?.length ? target.partIds : undefined,
+    also,
+  }));
+  const wrote: (boolean | "unanswered")[] = items.map(() => true);
+  const live = items.map((_, i) => i).filter((i) => items[i].partIds || items[i].also.length);
+  if (live.length && !supports("1.3")) live.forEach((i) => (wrote[i] = false));
+  else if (live.length) {
+    try {
+      await ppRun(async (context) => {
+        for (const i of live) {
+          const { slideId, shapeId, partIds, also } = items[i];
+          const tags = context.presentation.slides
+            .getItemOrNullObject(slideId)
+            .shapes.getItemOrNullObject(shapeId).tags;
+          if (partIds) tags.add(CHART_PARTS_TAG, JSON.stringify(partIds));
+          for (const [key, value] of also) tags.add(key, value);
+        }
+        await boundedSync(context, "writing the charts' parts lists by shape id");
+      });
+    } catch (err) {
+      const silent = isTimeout(err);
+      for (const i of live) {
+        const { slideId, shapeId, partIds, also } = items[i];
+        wrote[i] =
+          silent || wrote.includes("unanswered") ? "unanswered" : await writePartsTag(slideId, shapeId, partIds, also);
+      }
+    }
+  }
+  return writes.map(({ target }, i) => (target.partIds?.length ? partsListOutcome(target, wrote[i]) : target));
+}
+
+/**
+ * The draw nonce each anchor holds now, by index, read in one sync: a string, `null` when the host answered that there is none, and
+ * `undefined` when it did not answer (so also for every chart when the sync did not).
+ */
+export async function readDrawNonces(
+  anchors: { slideId: string; shapeId: string }[],
+): Promise<(string | null | undefined)[]> {
+  if (!anchors.length || !supports("1.3")) return anchors.map(() => undefined);
+  try {
+    return await ppRun(async (context) => {
+      const tags = anchors.map(({ slideId, shapeId }) => {
+        const tag = context.presentation.slides
+          .getItemOrNullObject(slideId)
+          .shapes.getItemOrNullObject(shapeId)
+          .tags.getItemOrNullObject(CHART_DRAW_TAG);
+        tag.load("value");
+        return tag;
+      });
+      await boundedSync(context, "reading the charts' draw nonces by shape id");
+      return tags.map((tag) => drawNonceOf(tag));
+    });
+  } catch {
+    return anchors.map(() => undefined);
+  }
 }
 
 /**
