@@ -13,7 +13,7 @@ describe("the wreckage sweep's account of ids the host will not resolve", () => 
   it("counts them as unconfirmed (may remain), not as shapes that could not be removed", async () => {
     const slides = [makeSlide("s1")];
     installHost(slides, [], slides[0]);
-    const U = await import("../src/render/update-chart");
+    const U = await import("../src/render/shape-sweep");
     const report = { unconfirmed: 0 };
     const swept = await U.deleteShapesById("s1", ["gone-1", "gone-2", "gone-3"], report);
     expect(swept).toBe(0);
@@ -26,7 +26,7 @@ describe("the wreckage sweep's account of ids the host will not resolve", () => 
     const shape = makeShape("Rectangle", "rect", { left: 0, top: 0, width: 10, height: 10 });
     (slides[0] as unknown as { created: { push(s: unknown): void } }).created.push(shape);
     installHost(slides, [], slides[0]);
-    const U = await import("../src/render/update-chart");
+    const U = await import("../src/render/shape-sweep");
     const report = { unconfirmed: 0 };
     const swept = await U.deleteShapesById("s1", [shape.id], report);
     expect(swept).toBe(1);

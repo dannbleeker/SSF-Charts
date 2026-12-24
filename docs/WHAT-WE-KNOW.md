@@ -255,7 +255,7 @@ last slide's layout, so its empty placeholders are cleared (not the date, footer
 
 Update deletes the shapes listed in a chart's `POWERCHART_PARTS` tag, and a deck
 we did not write can carry any tag. The guards, in the order they act
-(`update-chart.ts`, `part-evidence.ts`, `chart-tags.ts`):
+(`update-resolve.ts`, `update-redraw.ts`, `part-evidence.ts`, `chart-tags.ts`):
 
 - **Size first.** A raw parts tag over 2 MiB (`MAX_PARTS_TAG_BYTES`) is refused
   before `JSON.parse`, and so must be a flat array of strings (one bracket, no

@@ -29,7 +29,7 @@ const LISTING_FAULTS: Record<string, () => void> = {
 
 async function drawn() {
   const R = await import("../src/render/powerpoint");
-  const U = await import("../src/render/update-chart");
+  const U = await import("../src/render/shape-sweep");
   const slides = [makeSlide("s1")];
   installHost(slides, [], slides[0]);
   faults.groupHidesChildren = true;

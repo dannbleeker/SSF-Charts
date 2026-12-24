@@ -1622,7 +1622,7 @@ const PROBES: Probe[] = [
     // those three no longer do the thing (corrected 2026-08-22):
     //
     //   - the in-place update path takes a DELIBERATELY FRESH handle for its
-    //     lookups and says so at the call site — see `update-chart.ts`, "A FRESH
+    //     lookups and says so at the call site — see `update-resolve.ts`, "A FRESH
     //     handle for the lookups, not the one the liveness check above just
     //     resolved";
     //   - `setShapeSelection` never resolves a SHAPE through the aged handle at

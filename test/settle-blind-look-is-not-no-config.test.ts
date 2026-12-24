@@ -14,7 +14,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
-import { afterSettle } from "../src/render/update-chart";
+import { afterSettle } from "../src/render/update-answer";
 import { faults, hostSlideSize, installHost, makeSlide } from "./helpers/office-host";
 import { bootPane } from "./helpers/pane-boot";
 
