@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727 and #735.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737 and #738.
 
 ## Rules
 
