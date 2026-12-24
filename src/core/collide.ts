@@ -1,5 +1,6 @@
 import type { SceneNode, TextNode } from "./scene";
 import { textWidth } from "./scene";
+import { maxOf, minOf } from "./agg";
 import { BoxHash, gridCellFor, gridCellRobust } from "./grid";
 import { MIN_LABEL_FS } from "./layout/frame";
 
@@ -977,10 +978,10 @@ function whiskerParts(nodes: SceneNode[]): Map<string, Box[]> {
 }
 
 const unionOf = (boxes: Box[]): Box => {
-  const x0 = Math.min(...boxes.map((b) => b.x));
-  const y0 = Math.min(...boxes.map((b) => b.y));
-  const x1 = Math.max(...boxes.map((b) => b.x + b.w));
-  const y1 = Math.max(...boxes.map((b) => b.y + b.h));
+  const x0 = minOf(boxes.map((b) => b.x));
+  const y0 = minOf(boxes.map((b) => b.y));
+  const x1 = maxOf(boxes.map((b) => b.x + b.w));
+  const y1 = maxOf(boxes.map((b) => b.y + b.h));
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 };
 
@@ -1017,7 +1018,7 @@ function whiskerLabels(
     }
   }
   for (const [c, list] of stackTotals) {
-    const nearest = Math.min(...list.map((e) => e.d));
+    const nearest = minOf(list.map((e) => e.d));
     let taken = false;
     for (const e of list) {
       const own: boolean = !taken && e.d === nearest;
