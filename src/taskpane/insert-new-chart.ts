@@ -34,7 +34,7 @@ import {
   looseAsCounted,
   looseSaid,
   ownSlideSentence,
-  sayBeforeDetails,
+  sayOwnSlide,
   shapesLeftSentences,
   wentToTheSelectedSlideSentence,
   type LooseCount,
@@ -403,7 +403,7 @@ async function insertAndAccountForOwnSlide(
   try {
     inserted = await insertSceneIntoSlide(scene, opts, phaseNote);
   } catch (err) {
-    if (ownSlideId) sayBeforeDetails(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
+    if (ownSlideId) sayOwnSlide(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
     throw err;
   }
   if (ownSlideId && takeChartWentToTheSelectedSlide()) setbacks.push(wentToTheSelectedSlideSentence());

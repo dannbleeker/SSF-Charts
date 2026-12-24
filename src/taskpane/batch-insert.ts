@@ -20,7 +20,7 @@ import {
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { shapeRefusal, withSafeStyle } from "./config-check";
-import { insertRestOf, looseAsCounted, ownSlideSentence, sayBeforeDetails, shapesLeftIn } from "./failed-draw";
+import { insertRestOf, looseAsCounted, ownSlideSentence, sayOwnSlide, shapesLeftIn } from "./failed-draw";
 import { errorLine, t, tn } from "./i18n";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
@@ -195,7 +195,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       if (isStopped(err)) {
         // As the single insert does: the slide added for the chart is taken back when it is proved ours and empty (a fresh count
         // of 0), and the Stop says what became of it. A slide holding any shape, a drawn chart included, is left.
-        if (ownSlideId) sayBeforeDetails(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
+        if (ownSlideId) sayOwnSlide(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
         throw err;
       }
       const why = errorLine(err);
