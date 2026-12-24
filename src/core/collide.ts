@@ -927,9 +927,56 @@ export function clearWhiskers(
 ): void {
   const whiskers = whiskerParts(nodes);
   if (!whiskers.size) return;
-  const struck = whiskerLabels(nodes, whiskers, labelOwner, horizontal);
-  const texts = new TextIndex(nodes);
-  // The whisker's own labels first, so what steps aside afterwards sees where they ended up.
+  // Only the labels that stand on their whisker move, and only they are counted: a long chart has thousands more.
+  const struck = whiskerLabels(nodes, whiskers, labelOwner, horizontal).filter(({ node, c }) => {
+    const box = tightBox(node);
+    return whiskers.get(c)?.some((p) => overlaps(box, p));
+  });
+  if (!struck.length) return;
+  const bars = [...whiskers.values()].flat();
+  const homes = struck.map(({ node }) => ({ node, x: node.x, y: node.y }));
+  const run = (careful: boolean) => {
+    for (const h of homes) {
+      h.node.x = h.x;
+      h.node.y = h.y;
+    }
+    const texts = new TextIndex(nodes, careful ? bars : null);
+    placeStruck(struck, whiskers, horizontal, canvasW, top, texts, careful);
+    // What each stands on where it ended up: the careful way keeps to free spots, and a crowded chart can leave a
+    // neighbour with none, so it stays only where it meets no more labels, whiskers or edges than the plain way.
+    const rank = new Map(homes.map((h, i) => [h.node, i]));
+    // A cap has no width one way, but the stroke does: it counts with half a point of ink round it.
+    const counter = new TextIndex(
+      nodes,
+      bars.map((b) => ({ x: b.x - 0.5, y: b.y - 0.5, w: b.w + 1, h: b.h + 1 })),
+    );
+    const clashes = [0, 0, 0];
+    for (const h of homes) counter.clashes(h.node, canvasW, rank).forEach((k, i) => (clashes[i] += k));
+    return { clashes, at: homes.map((h) => ({ x: h.node.x, y: h.node.y })) };
+  };
+  const free = run(true);
+  if (!free.clashes.some(Boolean)) return;
+  const plain = run(false);
+  if (free.clashes.some((k, i) => k > plain.clashes[i])) return;
+  homes.forEach((h, i) => {
+    h.node.x = free.at[i].x;
+    h.node.y = free.at[i].y;
+  });
+}
+
+/**
+ * Each struck label moved: the whisker's own first, so what steps aside afterwards sees where they ended up. `careful`
+ * asks for a free spot before taking one that is not.
+ */
+function placeStruck(
+  struck: { node: TextNode; c: string; owner: boolean }[],
+  whiskers: Map<string, Box[]>,
+  horizontal: boolean,
+  canvasW: number,
+  top: number,
+  texts: TextIndex,
+  careful: boolean,
+): void {
   for (const own of [true, false]) {
     for (const { node, c, owner } of struck) {
       if (owner !== own) continue;
@@ -939,16 +986,43 @@ export function clearWhiskers(
       const reach = unionOf(w);
       if (owner && !horizontal) {
         const lifted = reach.y - AIR_GAP - box.h;
-        if (lifted >= top && lifted >= 0) {
+        const ok = (y: number) => y >= top && y >= 0;
+        // Above the cap onto a free spot, else a little higher, else beside; only then onto another label as it always did.
+        const free = careful
+          ? [0, 1, 2, 3, 4]
+              .map((k) => lifted - k * (box.h / 2 + AIR_GAP))
+              .find((y) => ok(y) && !texts.hitsAnother({ ...box, y }, node))
+          : undefined;
+        if (free !== undefined) {
+          node.y += free - box.y;
+          texts.moved(node);
+          continue;
+        }
+        if (careful && stepBeside(node, box, reach, horizontal, canvasW, false, texts)) {
+          texts.moved(node);
+          continue;
+        }
+        if (ok(lifted)) {
           node.y += lifted - box.y;
           texts.moved(node);
           continue;
         }
       }
       if (owner && horizontal) {
-        // Beyond the upper cap, along the value axis; left alone where that leaves the canvas.
+        // Beyond the upper cap, along the value axis, on a free spot, else a little further, else beside the whisker;
+        // left alone where none is on the canvas.
         const to = reach.x + reach.w + AIR_GAP + 2;
-        if (to + box.w <= canvasW) {
+        const fits = (x: number) => x + box.w <= canvasW;
+        const free = careful
+          ? [0, 1, 2, 3, 4]
+              .map((k) => to + k * (box.w / 2 + AIR_GAP))
+              .find((x) => fits(x) && !texts.hitsAnother({ ...box, x }, node))
+          : undefined;
+        if (free !== undefined) {
+          node.x += free - box.x;
+          texts.moved(node);
+        } else if (careful && stepBeside(node, box, reach, horizontal, canvasW, false, texts)) texts.moved(node);
+        else if (fits(to)) {
           node.x += to - box.x;
           texts.moved(node);
         }
@@ -961,17 +1035,21 @@ export function clearWhiskers(
 }
 
 /**
- * Where every text of the scene stands, asked by place: 40,000 point labels compared pair by pair took minutes.
- * A label that moves is entered again; its old entry stays in the grid and no longer counts.
+ * Where every text of the scene stands, and every whisker, asked by place: 40,000 point labels compared pair by pair
+ * took minutes. A label that moves is entered again; its old entry stays in the grid and no longer counts.
  */
 class TextIndex {
   private readonly grid: BoxHash<{ node: TextNode; box: Box }>;
+  private readonly bars: BoxHash<Box> | null;
   private readonly now = new Map<TextNode, Box>();
 
-  constructor(nodes: SceneNode[]) {
+  /** With `whiskers`, a spot that meets one is not free. */
+  constructor(nodes: SceneNode[], whiskers: Box[] | null) {
     const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
     this.grid = new BoxHash(gridCellRobust(texts.map(tightBox)));
     for (const t of texts) this.moved(t);
+    this.bars = whiskers && new BoxHash(gridCellRobust(whiskers));
+    for (const w of whiskers ?? []) this.bars?.insert(w, w);
   }
 
   moved(node: TextNode): void {
@@ -980,8 +1058,38 @@ class TextIndex {
     this.grid.insert(box, { node, box });
   }
 
+  /** Does `b` meet another label, or any whisker? */
   hitsAnother(b: Box, self: TextNode): boolean {
-    return this.grid.some(b, (e) => e.node !== self && this.now.get(e.node) === e.box && overlaps(b, e.box));
+    return (
+      this.grid.some(b, (e) => e.node !== self && this.now.get(e.node) === e.box && overlaps(b, e.box)) ||
+      !!this.bars?.some(b, (w) => overlaps(b, w))
+    );
+  }
+
+  /**
+   * What `n` stands on: the labels it meets (a pair of two ranked ones once), the whiskers, and the canvas's left, top
+   * and right edges.
+   */
+  clashes(
+    n: TextNode,
+    canvasW: number,
+    rank: Map<TextNode, number>,
+  ): [labels: number, whiskers: number, edges: number] {
+    const b = tightBox(n);
+    const seen = new Set<unknown>();
+    const k: [number, number, number] = [0, 0, b.x < 0 || b.y < 0 || b.x + b.w > canvasW ? 1 : 0];
+    const visit = (key: unknown, hit: boolean, kind: 0 | 1) => {
+      if (!seen.has(key) && hit) k[kind]++;
+      seen.add(key);
+      return false;
+    };
+    this.grid.some(b, (e) => {
+      const other = rank.get(e.node);
+      if (e.node === n || this.now.get(e.node) !== e.box) return false;
+      return visit(e.node, overlaps(b, e.box) && !(other !== undefined && other < rank.get(n)!), 0);
+    });
+    this.bars?.some(b, (w) => visit(w, overlaps(b, w), 1));
+    return k;
   }
 }
 
@@ -1077,7 +1185,7 @@ function stepBeside(
   canvasW: number,
   owner: boolean,
   texts: TextIndex,
-): void {
+): boolean {
   // Close by first, then a little further out where the first spots touch a neighbour.
   const cands = [2, 8, 14].flatMap((gap) =>
     horizontal
@@ -1087,7 +1195,8 @@ function stepBeside(
   const onCanvas = cands.filter((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= canvasW);
   const free = onCanvas.find((b) => !texts.hitsAnother(b, n));
   const to = free ?? (owner ? onCanvas[0] : undefined);
-  if (!to) return;
+  if (!to) return false;
   n.x += to.x - box.x;
   n.y += to.y - box.y;
+  return true;
 }
