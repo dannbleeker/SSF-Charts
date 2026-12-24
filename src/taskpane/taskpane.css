@@ -1452,7 +1452,10 @@ input[type="checkbox"] {
   position: absolute;
   bottom: calc(100% + 6px);
   right: 0;
-  min-width: 180px;
+  /* Right-aligned on the ⋯ button, which sits 13px (the action bar's padding) in from the pane: never wider than what is left of
+     it, so a 160px pane (320 at 200%) shows the menu whole. min-width is held to the same, or it would win over max-width. */
+  min-width: min(180px, calc(100vw - 13px));
+  max-width: calc(100vw - 13px);
   padding: 5px;
   display: flex;
   flex-direction: column;

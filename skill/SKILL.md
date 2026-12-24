@@ -53,6 +53,7 @@ Each script prints a note per chart on stderr (how many value cells were read as
 `null` is a deliberate blank and is not counted. A chart given values of which none can be read is bad like "nothing was drawn" (error slide, exit 1),
 and so is a gantt with no `Start`, `End` or `Milestone` row, or with no readable date in them. Write numbers, not "35%" or "1,234" (35 and 1234).
 An agenda chapter is text or a number: an object such as `{"title": "Intro"}` is refused, naming its position.
+A title, footnote, category or series name that is an object or a list (`{"title": {"text": "Revenue"}}`) is drawn blank, and the script says which on stderr: write a string.
 
 **`render` (per config, optional):** `"shapes"` (default) inserts native,
 editable PowerPoint shapes — the think-cell pattern. `"image"` rasterises the
@@ -95,8 +96,8 @@ written and the run exits 1. Use fewer categories or fewer series.
 `highlight` is the current chapter (0-based; omit or `-1` for an overview). For a
 section-divider before each chapter, pass an array with a different `highlight`
 per slide. An agenda has no `style` and is always drawn on a white slide. It holds at most 16 chapters: the
-scripts print a note and leave the rest out, and a slide whose `highlight` is chapter 17 or later is refused (it
-would highlight nothing), so a divider deck has slides for the first 16 chapters only.
+scripts print a note and leave the rest out, and a slide whose `highlight` is not a whole number from `-1` to the last chapter
+drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing), so a divider deck has slides for the first 16 chapters only.
 
 3. **QA visually.** Render the SVGs and inspect them (or convert the pptx to
    images) before delivering: check label overlaps, totals, axis sanity. Fix

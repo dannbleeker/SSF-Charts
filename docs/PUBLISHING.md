@@ -687,31 +687,38 @@ slide, and posts a summary in the pane note. Many harness-reliability PRs
 since the first public release mean the note now carries strictly more signal than "N of M
 rendered":
 
-- **`rendered`** — chart landed with every expected shape and was grouped.
-- **`late-settled`** — a sync timed out but the shapes committed anyway;
-  the harness read back the slide and trusted the count (no dup slide, no
-  NOT COMPLETE stamp). Counted as rendered.
-- **`rendered-partial`** — a sync threw with ≥85 % of the expected shapes
-  on the slide. Counted as rendered; the fresh-context rescue groups what
-  landed so the chart is still re-editable.
-- **`ungrouped`** — chart shapes are on the slide but not one group. Not
-  re-editable via the `POWERCHART_CONFIG` tag; a rescue attempt already
-  ran. Flag for investigation.
-- **`failed`** — under the 85 % gate after both attempts AND the
-  unstamp+rescue path could not group what landed; slide carries the red
-  NOT COMPLETE banner.
-- **`BLANK: <title>`** — slide committed but readback showed zero shapes,
-  and the slot tag names which item was on it (host lost the content).
-- **`N of M results pages added`** — the run's own results slide
-  paginated; each page is attempted independently, so a partial landing
-  no longer drops the record.
-- **`addsLostAtCommit=N`** — `addSlides` confirmed N `slides.add()` calls
-  never landed even after its own retry. Correlates with the office-js
-  bug documented in `OFFICE_JS_LOST_ADDS.md`. `addsIssued − slidesAdded`
-  is the wider gap.
+- **`Deck settled: 38 of 38 complete — in 41.2s.`** — the headline, read back off
+  the deck once the run has ended. The parts after the count appear only when
+  they are not zero, joined by " · ": `partial`, `wreckage`, `empty`, `lost`,
+  `skipped`, `duplicate slides removed`, `false NOT COMPLETE banners cleared`,
+  `charts made re-editable again`, `orphan slides`, and `charts the host would
+  not let us check`. A count marked `assumed` is one the host would not count
+  the shapes of. When the read-back did not run the headline is `Inserted R of M
+  in N s.` instead.
+- **`Skipped as too dense (stamped): …`** — the charts stamped as too dense to draw.
+- **`Never landed: …`** — charts the read-back found lost or empty.
+- **`(Could not read N slide(s) — anything on them counts as lost here.)`** — the
+  read-back itself came back short.
+- **`Repaired: removed N slide(s) (X duplicate, Y empty), cleared N false
+  banner(s), re-grouped N chart(s).`** — what the run did to the deck after it
+  read it back. `⚠ N repair step(s) the host refused.` follows when it refused any.
+- **`Host failed on: …`** — with no read-back, the charts the host failed.
+- **`Drew the last N slide(s) as pictures — <reason>.`** — the web host's fallback;
+  "Explode to native shapes" gives real shapes back.
+- **`⚠ N chart(s) landed ungrouped (not re-editable).`** — chart shapes are on
+  the slide but not one group, so the `POWERCHART_CONFIG` tag is not on a
+  group to edit. Flag for investigation.
+- **`⚠ N add(s) did not land — the host lost slides (issued A, deck grew by S).`**
+  — `slides.add()` calls that never landed. Correlates with the office-js bug
+  documented in `OFFICE_JS_LOST_ADDS.md`.
+- **`⚠ N slide(s) came back BLANK: <title> (slide P), …`** — the slide
+  committed but the read-back found no shapes, and the slot tag names the item.
+  `(Blank check did not finish.)` says the check itself did not.
+- **`(results slide not added)`**, **`(K of N results pages added)`** — the run's
+  own results slide did not land, or paginated and only some pages did.
 
-A clean run reports every chart rendered + grouped, no ungrouped/blank/
-`addsLostAtCommit`. The full console.table dump under **F12** carries
+A clean run says every chart complete and none of the `⚠` lines. The full
+console.table dump under **F12** carries
 `shapes`, `status`, `grouped`, `ms`, `abandoned` and `lateOutcome` per
 item. `abandoned` means a deadline fired inside that item — that is the
 column to scan for "which chart did the host stop answering for".

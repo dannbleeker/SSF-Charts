@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-24, 23 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-24, 21 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -68,8 +68,6 @@ numbers.
     43  the Office.js address (owner)
     44  private vulnerability reporting (owner)
     45  sentences the renderer builds in English, outside the catalogue
-    46  a font of your own in charts (owner)
-    47  the live site also answers over plain http (owner)
 
 ### For the owner
 
@@ -121,14 +119,6 @@ old address, which the policy names, and move after approval.
 **44. Private vulnerability reporting.** The owner turns on GitHub's private vulnerability reporting for the repository, then `SECURITY.md`
 is pointed at it. Today it is off, and `SECURITY.md` says so and sends reporters to a public issue.
 
-**46. A font of your own in charts.** A style's `fontFamily` is accepted and stored, but no renderer draws with it: the engine measures every
-label with Segoe UI, so a wider font would break each fit it has been swept for. The pane and the manual no longer promise one, and an import that
-names another font says so. Drawing with one would need the measurements to follow the font, and that is the owner's call on scope.
-
-**47. The live site also answers over plain http.** "Enforce HTTPS" is off in the repository's GitHub Pages settings, though step 1 of
-`PUBLISHING.md` asks for it. The manifests load everything over https, so an installed add-in is not touched; a page opened from an http link
-(privacy, demo, support) could be changed on a hostile network. One tick by the owner, or his word to do it.
-
 ### Product work
 
 **32. The Excel page.** It offers 10 of the pane's 25 chart kinds. Deferred until after launch by the owner on 2026-12-24.
@@ -154,7 +144,8 @@ Close it by giving each node an `objectName` in `skill/scripts/pptx-paint.mjs` f
 - One this build never touched has no binding. If only its anchor was dragged, it reads as a copy: it is redrawn and its old shapes stay,
   with a note.
 - PowerPoint hands out shape ids again after a reopen. A listed part is not bound, so a stranger with a reused id and the same engine name
-  can be taken for a part. Only `list-fit.ts` guards that, and a wedge or a line has no size to compare.
+  can be taken for a part. Only `list-fit.ts` guards that, and a wedge or a line has no size to compare. A chart pasted into another deck can meet the same (round 63, on
+  the fake host: 4 of 36 runs with colliding ids and engine names).
 - A copy pasted to the same place on another slide is not told apart.
 - `withTrueAnchor` does not mend a chart whose by-id read was refused, or a deck chart of one shape. Both move by their ink offset on the
   first edit. Tests pin both, so a change shows.
@@ -229,6 +220,8 @@ domain (item 43). Deferred until after launch.
   the picture once per point. Shape as a category shipped as `scatter.markers`. A logo as a marker would be the only reason to reopen this.
   The skill's `render: "image"` already calls pptxgenjs's `addImage`, and that does not make the `image-size` advisory in
   `DEPENDENCY-ALERTS.md` live: pptxgenjs 4.0.1 never loads that package (checked 2026-12-24).
+- **A font of your own in charts.** Decided by the owner on 2026-12-24 (it was item 46). The engine measures every label with Segoe UI, so a
+  wider font would break each fit it has been swept for. A style's `fontFamily` is stored, no renderer draws with it, and an import says so.
 - **Icons in heatmap cells.** They would need a new datasheet convention. The real gap shipped as `heatmap.symbols`.
 - **An X marker and a five-point star.** The preview and PowerPoint would draw different areas (16% for the star), which breaks "area
   shows size" in the deck only.

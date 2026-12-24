@@ -375,13 +375,14 @@ export async function insertNewChart(base: ChartConfig, began: EditTarget | null
    * Rasterising first costs about 700ms before the question appears. That is the
    * price of the number being true.
    */
-  const pic = await chartPicture(planned.cfg, planned.scene);
-  // Before anything is asked or drawn, as Update and Explode do: a title and axes with no mark are no chart to put on the slide.
-  const nothing = pic.png ? null : noMarksSentence("drawn", planned.scene, planned.cfg);
+  // Before the picture is made (700 ms), the offer or the draw, as Update and Explode do, and whether the chart is to be
+  // shapes or a picture: a picture of a title and axes is as blank as the shapes would be.
+  const nothing = noMarksSentence("drawn", planned.scene, planned.cfg);
   if (nothing) {
     note(nothing, "err");
     return;
   }
+  const pic = await chartPicture(planned.cfg, planned.scene);
   const run: NewChartRun = {
     base,
     began,

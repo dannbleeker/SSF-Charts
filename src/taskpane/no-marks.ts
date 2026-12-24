@@ -31,3 +31,11 @@ export function noMarksSentence(
   };
   return key[what][xy ? 1 : 0];
 }
+
+/** The notes of an Insert or an Update that found nothing to draw in the PANE's chart: false as soon as the pane draws marks. */
+export const NO_MARKS_NOTES_OF_THE_PANE: StringKey[] = [
+  "Nothing was drawn — the chart has no values to draw.",
+  "Nothing was drawn — a scatter or bubble chart needs rows named X and Y.",
+  "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.",
+  "Nothing to update — a scatter or bubble chart needs rows named X and Y. The chart on the slide is unchanged.",
+];

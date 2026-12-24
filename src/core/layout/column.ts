@@ -692,8 +692,10 @@ function drawColumn(d: ColumnDraw, c: number): void {
   const stacks = shape.nStacks > 1 && !pct;
   d.drawnTopValue.push(stacks && topV <= 0 ? minOf(band.downs) : topV);
   const tallest = stacked ? -1 : cfg.data.series.findIndex((s) => (s.values[c] ?? 0) === topV);
+  // The stack that holds the drawn value: the tallest top, or, where none rises, the lowest foot (as `drawnTopValue`).
+  const topStack = topV > 0 ? band.ups.indexOf(topV) : band.downs.indexOf(minOf(band.downs));
   d.columnTopX.push(
-    stacks ? stackCentre(d, band, Math.max(0, band.ups.indexOf(topV))) : tallest >= 0 ? band.xs[tallest] : d.centers[c],
+    stacks ? stackCentre(d, band, Math.max(0, topStack)) : tallest >= 0 ? band.xs[tallest] : d.centers[c],
   );
   pushAll(d.nodes, columnTotalNodes(d, band, topQ));
 }

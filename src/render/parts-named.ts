@@ -112,7 +112,7 @@ import {
   CHART_TAG,
   isFurniturePlaceholder,
   isPlaceholderShape,
-  MAX_NONCE_TAG_BYTES,
+  MAX_NONCE_TAG_CHARS,
   partIdsOf,
 } from "./chart-tags";
 import { bareSync, boundedSync } from "./host-deadline";
@@ -251,7 +251,7 @@ export const MAX_CLAIM_VALUE_SYNCS = 40;
 /** The most tag text, in characters, the claims read receives in all (a slide is held to `MAX_CLAIM_BYTES_PER_SLIDE`). */
 export const MAX_CLAIM_BYTES_PER_RUN = 4 * MAX_CLAIM_BYTES_PER_SLIDE;
 
-export { MAX_NONCE_TAG_BYTES };
+export { MAX_NONCE_TAG_CHARS };
 
 /**
  * The syncs the claims read may spend on tag text: `MAX_CLAIM_VALUE_SYNCS`, and one more per `CLAIM_SHAPES_PER_SYNC_MAX`
@@ -317,7 +317,7 @@ function claimValueItems(slides: SlideClaims[], asked: ClaimAsk[]): ValueItem[] 
  * every other shape in slide order: a batch of `CLAIM_SHAPES_PER_SYNC` shapes that ramps while the tags are ordinary,
  * charged to its slide AND to `MAX_CLAIM_BYTES_PER_RUN`, and at most `claimValueSyncs(items)` syncs in all (`MAX_CLAIM_VALUE_SYNCS` and one more per 64 anchors and owners). What is
  * left is NOT asked and counts as unreadable (`ClaimAsk.unread`, `SlideClaims.unreadOwners`, `unreadDraws`), so its
- * slide fails closed: its charts' parts are left where they are. An owner or draw tag past `MAX_NONCE_TAG_BYTES`
+ * slide fails closed: its charts' parts are left where they are. An owner or draw tag past `MAX_NONCE_TAG_CHARS`
  * is unusable the same way. An ordinary slide is read in the one sync it always was.
  */
 async function readClaimValues(
@@ -356,7 +356,7 @@ async function readClaimValues(
       got[it.kind === 2 ? 1 : 0] += bytes;
       left -= bytes;
       spent.set(it.slide, (spent.get(it.slide) ?? 0) + bytes);
-      if (it.capped.some((t) => (tagValue(t)?.length ?? 0) > MAX_NONCE_TAG_BYTES)) it.unusable();
+      if (it.capped.some((t) => (tagValue(t)?.length ?? 0) > MAX_NONCE_TAG_CHARS)) it.unusable();
     }
     for (const k of [0, 1])
       if (count[k])

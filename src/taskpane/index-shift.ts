@@ -195,6 +195,21 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   s.extras.labelOffsets = next as never;
 }
 
+/** The list without index 0 when the edit changes which column is first (an insert or a removal AT 0). */
+const dropFirst = (list: unknown[], e: Edit): number[] => (e.at === 0 ? list.filter((v) => v !== 0) : list) as number[];
+
+/** Whether a waterfall carries the mark of a first column that is a total with a value (`stateFromConfig`). */
+export const hasOpeningMark = (s: AppState): boolean =>
+  s.kind === "waterfall" && isObj(s.extras.waterfall) && Array.isArray(s.extras.waterfall.totalIndices);
+
+/** That mark, taken away: a new sheet has no opening total yet. */
+function dropOpeningMark(s: AppState) {
+  if (!hasOpeningMark(s)) return;
+  const rest = { ...s.extras.waterfall };
+  delete rest.totalIndices;
+  s.extras.waterfall = rest as never;
+}
+
 function shiftCategoryFields(s: AppState, e: Edit) {
   const d = s.decorations;
   shiftOffsets(s, e, "category");
@@ -223,6 +238,12 @@ function shiftCategoryFields(s: AppState, e: Edit) {
   if (isObj(w)) {
     const next = { ...w };
     if (Array.isArray(w.spacerIndices)) next.spacerIndices = moveList(w.spacerIndices, e);
+    // A waterfall holds only the first column's mark here (the other totals are "e" cells that move with the sheet),
+    // and another column becoming first leaves it behind. A combo's list is all positions.
+    if (Array.isArray(w.totalIndices)) {
+      next.totalIndices = s.kind === "waterfall" ? dropFirst(w.totalIndices, e) : moveList(w.totalIndices, e);
+      if (s.kind === "waterfall" && !next.totalIndices?.length) delete next.totalIndices;
+    }
     if (Array.isArray(w.detailGroups)) {
       next.detailGroups = w.detailGroups.flatMap((g) => {
         if (!isObj(g)) return [g];
@@ -251,23 +272,69 @@ function shiftCategoryFields(s: AppState, e: Edit) {
   }
 }
 
+/** `fillBetween` counts what the engine draws, which the engine does not remap. */
+function shiftFill(d: AppState["decorations"], eng: Edit) {
+  const f = d.fillBetween;
+  if (!Array.isArray(f) || f.length !== 2) return;
+  const a = typeof f[0] === "number" ? move(f[0], eng) : f[0];
+  const b = typeof f[1] === "number" ? move(f[1], eng) : f[1];
+  if (a === null || b === null) delete d.fillBetween;
+  else d.fillBetween = [a, b] as never;
+}
+
+/** The series rows the engine draws, by the sheet's own index; a row it takes out is false. */
+const drawnRows = (kind: ChartKind, names: string[]) => carriedRowRoles(kind, names).map((r) => !r);
+
 /**
- * The edit as the ENGINE counts series, or null when the row is one it takes out (Error, Target, Band rows) and
- * nothing it numbers moves. Node names (label-<series>-<category>, legend-N) and `fillBetween` count what is drawn;
- * the sheet's index (and the decorations the engine remaps itself: callouts, cagr, variance) count every row.
+ * Whether a rename changed which rows the engine draws. One name can change another row's role (Target and A, A
+ * renamed Error: nothing is left to take out), so every row is compared, not only the edited one.
  */
-function engineEdit(s: AppState, e: Edit): Edit | null {
-  if (!e.names || e.at >= e.names.length) return e;
-  let drawn = 0;
-  const roles = carriedRowRoles(s.kind, e.names);
-  for (let i = 0; i < e.at; i++) if (!roles[i]) drawn++;
-  return roles[e.at] ? null : { ...e, at: drawn };
+export function rolesDiffer(kind: ChartKind, was: string[], names: string[]): boolean {
+  if (was.length !== names.length) return false;
+  const before = drawnRows(kind, was);
+  return drawnRows(kind, names).some((d, i) => d !== before[i]);
+}
+
+/**
+ * Move what counts series as the ENGINE does: node names (label-<series>-<category>, legend-N) and `fillBetween` count the rows
+ * drawn, where the sheet's index (and the decorations the engine remaps itself: callouts, cagr, variance) counts every row.
+ * Each row that came or went from the drawn ones, by `was` and `now` over the same rows, is an insert or a remove.
+ */
+function shiftDrawn(s: AppState, was: boolean[], now: boolean[]) {
+  if (was.length !== now.length) return;
+  let at = 0;
+  now.forEach((insert, i) => {
+    if (was[i] !== insert) {
+      shiftOffsets(s, { insert, at }, "series");
+      shiftFill(s.decorations, { insert, at });
+    }
+    if (insert) at++;
+  });
+}
+
+/**
+ * A row that came or went, as the engine counts. It can change another row's role too: "+ Row" beside a lone Target makes that one a
+ * target mark again, so the rows are compared with the row in question and without it.
+ */
+function shiftDrawnForRow(s: AppState, e: Edit) {
+  if (!e.names || e.at >= e.names.length) {
+    shiftOffsets(s, e, "series");
+    shiftFill(s.decorations, e);
+    return;
+  }
+  const withRow = drawnRows(s.kind, e.names);
+  const without = drawnRows(
+    s.kind,
+    e.names.filter((_, i) => i !== e.at),
+  );
+  without.splice(e.at, 0, false);
+  if (e.insert) shiftDrawn(s, without, withRow);
+  else shiftDrawn(s, withRow, without);
 }
 
 function shiftSeriesFields(s: AppState, e: Edit) {
   const d = s.decorations;
-  const eng = engineEdit(s, e);
-  if (eng) shiftOffsets(s, eng, "series");
+  shiftDrawnForRow(s, e);
   // `butterfly.split` is a COUNT of series (the left flank's), not an index: a series added
   // or removed before it changes how many the left flank holds.
   const b = s.extras.butterfly;
@@ -290,18 +357,17 @@ function shiftSeriesFields(s: AppState, e: Edit) {
     if (actual === null || reference === null) delete d.variance;
     else d.variance = { ...v, actual, reference } as never;
   }
-  const f = d.fillBetween;
-  if (Array.isArray(f) && f.length === 2) {
-    // Counted by the engine, which does not remap it.
-    const a = typeof f[0] === "number" && eng ? move(f[0], eng) : f[0];
-    const b = typeof f[1] === "number" && eng ? move(f[1], eng) : f[1];
-    if (a === null || b === null) delete d.fillBetween;
-    else d.fillBetween = [a, b] as never;
-  }
 }
 
 /** A row or column edit the grid reported: carry every index-valued field along with it. */
 export function shiftIndexFields(change: StructureChange): void {
+  if (change.kind === "series-roles") {
+    if (change.names && change.was)
+      shiftDrawn(state, drawnRows(state.kind, change.was), drawnRows(state.kind, change.names));
+    return;
+  }
+  // A transpose, or a paste over the first category, is a new sheet: no column is still the opening total.
+  if (change.kind === "reset" || change.kind === "replace") dropOpeningMark(state);
   if (change.index === undefined) return;
   const e: Edit = {
     insert: change.kind.endsWith("insert"),
@@ -318,7 +384,7 @@ export function shiftIndexFields(change: StructureChange): void {
 }
 
 /** One structure change the grid reported, as `shiftIndexFields` takes it. */
-export type StructureChange = { kind: string; index?: number; hadPoint?: boolean; names?: string[] };
+export type StructureChange = { kind: string; index?: number; hadPoint?: boolean; names?: string[]; was?: string[] };
 
 const DECORATION_KEYS = ["cagr", "difference", "callouts", "bands", "forecastFrom", "variance", "fillBetween"] as const;
 
@@ -336,6 +402,7 @@ export function indexFieldsOf(s: AppState): IndexFields {
   for (const k of DECORATION_KEYS) out["dec." + k] = copy(d[k]);
   out.spacerIndices = copy(isObj(w) ? w.spacerIndices : undefined);
   out.detailGroups = copy(isObj(w) ? w.detailGroups : undefined);
+  out.totalIndices = copy(isObj(w) ? w.totalIndices : undefined);
   out.breakout = copy(isObj(s.extras.pie) ? s.extras.pie.breakout : undefined);
   out.pieExplode = s.pieExplode;
   out.labelOffsets = copy(s.extras.labelOffsets);
@@ -350,7 +417,7 @@ function setIndexField(k: string, v: unknown): void {
     const d = state.decorations as Record<string, unknown>;
     if (value === undefined) delete d[k.slice(4)];
     else d[k.slice(4)] = value;
-  } else if (k === "spacerIndices" || k === "detailGroups") {
+  } else if (k === "spacerIndices" || k === "detailGroups" || k === "totalIndices") {
     const w: Record<string, unknown> = isObj(state.extras.waterfall) ? { ...state.extras.waterfall } : {};
     if (value === undefined) delete w[k];
     else w[k] = value;
@@ -379,16 +446,26 @@ export function restoreIndexFields(snap: unknown): void {
   for (const k of Object.keys(indexFieldsOf(state))) setIndexField(k, snap[k]);
 }
 
-const inverseOf = (c: StructureChange): StructureChange => ({
-  ...c,
-  kind: c.kind.endsWith("insert") ? c.kind.replace("insert", "remove") : c.kind.replace("remove", "insert"),
-});
+/** The first column's mark of a waterfall, put back from a snapshot: a paste or a transpose of the same shape took it without a shift to undo. */
+export function restoreOpeningMark(snap: unknown): void {
+  if (state.kind === "waterfall" && isObj(snap)) setIndexField("totalIndices", snap.totalIndices);
+}
+
+const inverseOf = (c: StructureChange): StructureChange =>
+  c.kind === "series-roles"
+    ? { ...c, names: c.was, was: c.names }
+    : {
+        ...c,
+        kind: c.kind.endsWith("insert") ? c.kind.replace("insert", "remove") : c.kind.replace("remove", "insert"),
+      };
 
 /** Whether a step of structure changes can be undone by moving the live fields: every change is a plain insert or remove. */
 export function isShiftable(changes: StructureChange[]): boolean {
   return (
     changes.length > 0 &&
-    changes.every((c) => /^(series|category)-(insert|remove)$/.test(c.kind) && c.index !== undefined)
+    changes.every(
+      (c) => c.kind === "series-roles" || (/^(series|category)-(insert|remove)$/.test(c.kind) && c.index !== undefined),
+    )
   );
 }
 

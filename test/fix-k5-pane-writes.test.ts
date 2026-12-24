@@ -935,3 +935,77 @@ describe("a late answer after a failed Auto-update", () => {
     expect(noteText()).toMatch(/Auto-update failed: .*PowerPoint answered late/);
   });
 });
+
+/**
+ * A red note an Auto-update left ("Auto-update failed", "Nothing to update ...") stayed on screen after the next push put the
+ * chart on the slide, and the refusal stayed after the pane had drawn marks again, though the chart was no longer empty.
+ */
+describe("the note an Auto-update left behind", () => {
+  const typeCell = (value: string) => {
+    for (const c of document.querySelectorAll<HTMLInputElement>("#datasheet input, table input")) {
+      if (!/^[0-9.]+$/.test(c.value)) continue;
+      c.value = value;
+      c.dispatchEvent(new Event("input", { bubbles: true }));
+      c.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  };
+
+  it("is taken away by the next push that lands, and a note about something else is not", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    await sleep(150);
+    tickAutoUpdate();
+    hold.updateAnswer = () => {
+      throw new Error("boom");
+    };
+    typeTitle("one");
+    await until("the auto-update to be refused", () => /^Nothing was changed/.test(noteText()), 4000);
+    hold.updateAnswer = undefined;
+    const before = hold.updates.length;
+    typeTitle("two");
+    await until("the next push to reach the host", () => hold.updates.length > before, 4000);
+    await idle();
+    await until("the failure note to go", () => noteText() === "", 2000);
+  }, 30000);
+
+  it("a note about something else, put up after the failure, stays through a push that lands", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    await sleep(150);
+    tickAutoUpdate();
+    hold.updateAnswer = () => {
+      throw new Error("boom");
+    };
+    typeTitle("one");
+    await until("the auto-update to be refused", () => /^Nothing was changed/.test(noteText()), 4000);
+    const { note } = await import("../src/taskpane/status");
+    note("Something else went wrong.", "err");
+    hold.updateAnswer = undefined;
+    const before = hold.updates.length;
+    typeTitle("two");
+    await until("the next push to reach the host", () => hold.updates.length > before, 4000);
+    await idle();
+    await sleep(100);
+    expect(noteText()).toBe("Something else went wrong.");
+  }, 30000);
+
+  it("a refusal of an empty pie goes as soon as a value is typed, before the push", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("P", [1, 2], { kind: "pie" }) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("P");
+    await sleep(150);
+    tickAutoUpdate();
+    typeCell("0");
+    await until("the refusal", () => /^Nothing to update/.test(noteText()), 4000);
+    await idle();
+    const before = hold.updates.length;
+    typeCell("5");
+    await until("the note to go", () => noteText() === "", 600);
+    expect(hold.updates.length, "the push had already gone").toBe(before);
+  }, 30000);
+});

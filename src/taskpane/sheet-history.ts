@@ -6,9 +6,12 @@ import { seriesNamesOf } from "./sheet-model";
 import { $ } from "./dom";
 import {
   indexFieldsOf,
+  hasOpeningMark,
   isShiftable,
   redoStructureStep,
   restoreIndexFields,
+  rolesDiffer,
+  restoreOpeningMark,
   shiftIndexFields,
   undoStructureStep,
 } from "./index-shift";
@@ -89,6 +92,7 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
     if (direction === "undo") undoStructureStep(step.changes, step.pre, step.post);
     else redoStructureStep(step.changes);
   } else if (reshaped) restoreIndexFields(idx);
+  else restoreOpeningMark(idx);
   state.sheet = { cells };
   state.seriesColors = seriesColors;
   state.seriesMeta = seriesMeta;
@@ -204,6 +208,10 @@ export function wireDatasheet(): void {
     (change) => {
       // A list or nothing: see `stateFromConfig`. One bad field must not abort a
       // grid edit half-way.
+      // A rename that changed no role is not a structure edit: most keystrokes in a series name.
+      if (change.kind === "series-roles" && !rolesDiffer(state.kind, change.was, change.names)) return;
+      // A paste of another table matters to an opening total alone; said for every chart, its undo could not follow the rows.
+      if (change.kind === "replace" && !hasOpeningMark(state)) return;
       // Said to the history first: it keeps the fields as they stand, for the undo.
       noteStructure(change);
       const before = JSON.stringify(indexFieldsOf(state));

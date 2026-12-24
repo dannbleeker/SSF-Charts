@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 61 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739 and #740; this page came on #731). Round 62, a bug hunt and security review, comes on `claude/hunt-62`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 62 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740 and #741; this page came on #731). Round 63, a bug hunt and security review, comes on `claude/hunt-63`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -25,7 +25,7 @@ Rounds 53 to 61 and the refactor are on `main` (pull requests #729, #730, #733, 
 
 ## Open
 
-- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 32 and 36 to 38. Rounds 56 to 62's findings are in the CHANGELOG's Unreleased section.
+- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 32 and 36 to 38. Rounds 56 to 63's findings are in the CHANGELOG's Unreleased section.
 - The three questions for the owner were answered on 2026-12-24. Round 55 did two of them (several charts selected, Excel cells in
   thousands); the Excel page's other chart kinds wait until after launch.
 - Not seen on a real host: the read-back after a write that stalls, the sweep of dead bindings, the Update of a Ctrl+D copy of a legacy chart.

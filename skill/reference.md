@@ -538,12 +538,13 @@ a dark-styled config stays readable.
 `style.background` too. Both accept an
 `"agenda"` config and isolate a failing one, so a single bad entry cannot throw
 away the rest of the batch. An agenda holds at most 16 chapters (the row text would be under 9 pt past that): both
-scripts print a note naming how many were left out, and refuse a slide whose `highlight` is chapter 17 or later,
+scripts print a note naming how many were left out, and refuse a slide whose `highlight` is not a whole number from `-1` to the last chapter drawn (0 is the first; an absent or null one is the plain overview),
 since it would highlight nothing. A chapter is text or a number; an object (`{"title": "Intro"}`) is refused, naming its position.
 Both print, per chart, a note on stderr counting the value cells the engine read as blank ("35%", "1,234", an object; `null` is a deliberate
 blank and is not counted) and quoting the first with its place, and refuse a chart none of whose values can be read, and a gantt
 with no `Start`, `End` or `Milestone` row or no readable date in them. Both take the output as the second word, never a flag (`c.json deck.pptx`, not
 `c.json -o deck.pptx`), and refuse one that starts with `-` or is the input file.
+They also say, once per chart, which text field is an object or a list (title, footnote, axis title, category names, series names): it is drawn blank, never as "[object Object]".
 
 Each chart lands as **one grouped object carrying its own config**, so a deck
 rendered here opens in the SSF Charts task pane exactly like one the pane drew:

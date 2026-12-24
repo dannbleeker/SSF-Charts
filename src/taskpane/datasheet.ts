@@ -544,8 +544,12 @@ export function mountDatasheet(
     // owner's per-series colours and types follow the series BY POSITION — so the
     // rows that changed hands are reported, exactly as the buttons report theirs.
     const was = seriesRows(model.cells);
+    const namesBefore = seriesNamesOf(model);
+    const firstCategory = model.cells[0]?.[1];
     const converted = pasteGrid(model.cells, grid, ri, ci);
-    reportRowFlips(was, model.cells, onStructure);
+    reportRowFlips(was, model.cells, onStructure, namesBefore);
+    // Another first category with its numbers is another table. The same one with new numbers, or its name alone, is not.
+    if (ri === 0 && grid.length > 1 && model.cells[0]?.[1] !== firstCategory) onStructure({ kind: "replace" });
     render();
     onChange(model);
     if (cut) onNote(...(budget ? blockNote(grid, !!sheetWindow(model.cells)) : cutNote(grid)));

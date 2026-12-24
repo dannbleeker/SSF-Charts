@@ -4,6 +4,8 @@ import { PALETTES } from "../core/style";
 import type { ChartConfig } from "../core/types";
 import { SCENE_TOO_LARGE, SceneTooLargeError } from "../render/scene-limit";
 import { sceneToSvg } from "../render/svg";
+import { drawsNoMarks } from "../core/scene";
+import { NO_MARKS_NOTES_OF_THE_PANE } from "./no-marks";
 import { autoUpdateArmed, maybeAutoUpdate } from "./auto-update";
 import { dropNote, editMade, note } from "./status";
 import { $, preview, optionsHost } from "./dom";
@@ -150,6 +152,8 @@ export function drawPreview() {
     preview.innerHTML = sceneToSvg(scene, { background: canvasColor(cfg) });
     // The preview is current again, so a note that it was paused no longer holds.
     dropNote(PREVIEW_PAUSED_NOTE);
+    // A refusal that the chart had nothing to draw is no longer true once the pane draws something, push or no push.
+    if (!drawsNoMarks(scene)) for (const refusal of NO_MARKS_NOTES_OF_THE_PANE) dropNote(refusal);
   } catch (err) {
     // textContent, not innerHTML: the error message can carry config-derived
     // strings, and an innerHTML sink here would be a second injection path.

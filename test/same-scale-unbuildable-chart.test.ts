@@ -5,6 +5,17 @@ import { installHost, makeSlide } from "./helpers/office-host";
 import { buildChart } from "../src/core/chart";
 import type { ChartConfig } from "../src/core/types";
 
+/** The title the engine is made to throw on, once the pane is loaded. A deck can no longer hold a chart known to throw. */
+const UNBUILDABLE = "this one throws";
+vi.mock("../src/core/chart", async (original) => {
+  const real = await original<typeof import("../src/core/chart")>();
+  const build: typeof real.buildChart = (cfg, ...rest) => {
+    if (cfg.title === UNBUILDABLE) throw new RangeError("the engine threw");
+    return real.buildChart(cfg, ...rest);
+  };
+  return { ...real, buildChart: build };
+});
+
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function until(what: string, cond: () => boolean, ms = 8000) {
@@ -57,11 +68,9 @@ describe("Same scale with one chart whose scene will not build", () => {
     const good = [cfgOf("A", [[0.1], [0.2]]), cfgOf("B", [[0.5]])];
     for (const [i, c] of good.entries())
       await renderer.insertSceneIntoSlide(buildChart(c), { tagData: JSON.stringify(c), slideId: "s" + (i + 1) });
-    // Valid to read (its extent is fine) and impossible to build: a title nested 100,000 levels deep.
+    // Valid to read (its extent is fine) and impossible to build.
     const bad = cfgOf("X", [[0.3]]);
-    const deepTitle = "[".repeat(100_000) + "1" + "]".repeat(100_000);
-    const badJson = JSON.stringify(bad).replace('"title":"X"', `"title":${deepTitle}`);
-    expect(() => buildChart(JSON.parse(badJson))).toThrow(RangeError);
+    const badJson = JSON.stringify({ ...bad, title: UNBUILDABLE });
     await renderer.insertSceneIntoSlide(buildChart(bad), { tagData: badJson, slideId: "s3" });
     await bootPane();
     $("same-scale").click();
@@ -74,7 +83,7 @@ describe("Same scale with one chart whose scene will not build", () => {
     const scales = slides
       .flatMap((s) => s.created.filter((x) => !x.deleted && x.tagStore?.get("POWERCHART_CONFIG")))
       .map((x) => JSON.parse(x.tagStore.get("POWERCHART_CONFIG")!))
-      .filter((c) => typeof c.title === "string")
+      .filter((c) => c.title !== UNBUILDABLE)
       .map((c) => c.scale?.max);
     expect(scales).toEqual([0.3, 0.5].map(() => 0.5));
   });
