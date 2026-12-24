@@ -69,7 +69,7 @@ export const EN = {
   "Insert into slide": "Insert into slide",
   "Insert as new": "Insert as new",
   "Edit selected chart": "Edit selected chart",
-  "Skip the datasheet": "Skip the datasheet",
+  "Skip the grid": "Skip the grid",
   "Same scale (deck)": "Same scale (deck)",
   "Same scale (selection)": "Same scale (selection)",
   "Download SVG": "Download SVG",
@@ -224,13 +224,16 @@ export const EN = {
   "{n} charts may no longer match their data: {which}. PowerPoint stopped part-way through rescaling them. Don't use them as they are. Press Same scale again (or Undo).":
     "{n} charts may no longer match their data: {which}. PowerPoint stopped part-way through rescaling them. Don't use them as they are. Press Same scale again (or Undo).",
   // A style import that kept some fields and dropped others (style-ui.ts).
+  "Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.":
+    "Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.",
+  "Its palette of {n} colours was cut to the first {max}.": "Its palette of {n} colours was cut to the first {max}.",
   "Style imported without {keys}, which could not be used — applied to every chart from this pane.":
     "Style imported without {keys}, which could not be used — applied to every chart from this pane.",
-  // JSON import: valid JSON that is not a chart, said without the JavaScript exception (export-io.ts).
+  // JSON import: valid JSON that is not a chart, said without the JavaScript exception (config-check.ts).
   "That list has no charts in it.": "That list has no charts in it.",
-  // A chart config whose "kind" is not one the engine draws (export-io.ts).
-  'The chart type ("kind") must be a text such as "column", not {value}.':
-    'The chart type ("kind") must be a text such as "column", not {value}.',
+  // A chart config whose "kind" is not one the engine draws (config-check.ts).
+  'The chart type ("kind") must be text, such as "column", not {value}.':
+    'The chart type ("kind") must be text, such as "column", not {value}.',
   '"{kind}" is not a chart type SSF Charts knows.': '"{kind}" is not a chart type SSF Charts knows.',
   'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.':
     'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
@@ -280,6 +283,11 @@ export const EN = {
     "Pasted the first {rows} and {cols}; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
   "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.":
     "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.",
+  // + Row or + Column refused at the engine's limits (sheet-budget.ts `growNote`).
+  "A chart holds at most {maxSeries} series; nothing was added.":
+    "A chart holds at most {maxSeries} series; nothing was added.",
+  "A chart holds at most {maxCategories} categories; nothing was added.":
+    "A chart holds at most {maxCategories} categories; nothing was added.",
   // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
   "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
     "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
@@ -312,8 +320,8 @@ export const EN = {
     "Couldn't restore that template — this browser is not letting the pane store data ({error}).",
   "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.":
     "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.",
-  "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, fontFamily, text or background to change it.":
-    "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, fontFamily, text or background to change it.",
+  "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, text or background to change it.":
+    "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, text or background to change it.",
   "Same scale applied to {n} charts (max {max}).": "Same scale applied to {n} charts (max {max}).",
   "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.":
     "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.",
@@ -498,8 +506,8 @@ export const EN = {
     "{n} charts were not redrawn: at least {shapes} shapes of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
   "1 chart was not redrawn and PowerPoint removed only part of its old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.":
     "1 chart was not redrawn and PowerPoint removed only part of its old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
-  "{n} charts were not redrawn and PowerPoint removed only part of each old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.":
-    "{n} charts were not redrawn and PowerPoint removed only part of each old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
+  "{n} charts were not redrawn and PowerPoint removed only part of each old chart: 1 shape in all is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.":
+    "{n} charts were not redrawn and PowerPoint removed only part of each old chart: 1 shape in all is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
   "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":
     "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.",
   "Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":
@@ -579,8 +587,8 @@ export const EN = {
     "{n} charts were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
   "1 chart was not redrawn and PowerPoint removed only part of its old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
     "1 chart was not redrawn and PowerPoint removed only part of its old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
-  "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
-    "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+  "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} shapes in all are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
+    "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} shapes in all are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
   "1 more was never reached — the deck is not on one scale.":
     "1 more was never reached — the deck is not on one scale.",
   "{missed} more were never reached — the deck is not on one scale.":

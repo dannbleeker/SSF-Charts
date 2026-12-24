@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-24, 21 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-24, 22 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -68,6 +68,7 @@ numbers.
     43  the Office.js address (owner)
     44  private vulnerability reporting (owner)
     45  sentences the renderer builds in English, outside the catalogue
+    46  a font of your own in charts (owner)
 
 ### For the owner
 
@@ -118,6 +119,10 @@ old address, which the policy names, and move after approval.
 
 **44. Private vulnerability reporting.** The owner turns on GitHub's private vulnerability reporting for the repository, then `SECURITY.md`
 is pointed at it. Today it is off, and `SECURITY.md` says so and sends reporters to a public issue.
+
+**46. A font of your own in charts.** A style's `fontFamily` is accepted and stored, but no renderer draws with it: the engine measures every
+label with Segoe UI, so a wider font would break each fit it has been swept for. The pane and the manual no longer promise one, and an import that
+names another font says so. Drawing with one would need the measurements to follow the font, and that is the owner's call on scope.
 
 ### Product work
 

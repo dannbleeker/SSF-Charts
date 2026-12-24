@@ -26,7 +26,7 @@ import { setSelectionBanner } from "./selection-banner";
 import { sayChartRemoved, shapesLeftSentences, sweepWreckage, type LeftOfAChart } from "./failed-draw";
 import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
 import { t, tn } from "./i18n";
-import { adoptKeptSize, dropTarget, paneStillHolds, sameChart } from "./edit-target";
+import { adoptKeptSize, dropTarget, followTarget, paneStillHolds, sameChart } from "./edit-target";
 import { state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
 import { lastLoad, oneSelectedChart, paneFingerprint } from "./selection-load";
@@ -367,6 +367,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // showed when Explode was pressed is what Explode may replace; anything since is
   // the person's, as `paneStillHolds` has every other action treat it. The
   // exploded chart is still one click away.
+  followTarget(found.target, next);
   let behind = false;
   let leftAlone = false;
   // The pane as it last agreed with this chart: when Explode began if it held the

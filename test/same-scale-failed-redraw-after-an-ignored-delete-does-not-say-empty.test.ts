@@ -105,7 +105,7 @@ describe("failedChartsSentences", () => {
     expect(said).toEqual([
       "2 charts are now empty; undo (Ctrl+Z) restores them.",
       "2 charts were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
-      "2 charts were not redrawn and PowerPoint removed only part of each old chart: 4 of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+      "2 charts were not redrawn and PowerPoint removed only part of each old chart: 4 shapes in all are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
     ]);
   });
 });

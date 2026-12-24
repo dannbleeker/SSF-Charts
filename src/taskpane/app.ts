@@ -40,7 +40,7 @@ import { hostWorkFinished, hostWorkStarted, watchSelection } from "./selection-w
 import { wireDatasheet } from "./sheet-history";
 import { insertNewChart } from "./insert-new-chart";
 import { doSameScale, sameScaleNote } from "./same-scale";
-import { appendToNote, note, noteLateAnswer, noteUntilEdit, onStopRequested } from "./status";
+import { appendToNote, markActionOutcome, note, noteLateAnswer, noteUntilEdit, onStopRequested } from "./status";
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
 import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
@@ -102,11 +102,16 @@ setAutoUpdatePush(() =>
   doInsert(false)
     .catch((err: unknown) => {
       if (isStopped(err)) {
-        if (wreckageOf(err)) note(stopNote(err), "err");
+        if (wreckageOf(err)) {
+          note(stopNote(err), "err");
+          markActionOutcome();
+        }
         return;
       }
       trace("pane", "auto-update failed", { error: errorText(err) });
       note("Auto-update failed: {error}", "err", { error: errorLine(err) });
+      // Where this write ended: a call PowerPoint answers late is added to it, as after any guarded action.
+      markActionOutcome();
     })
     .finally(() => {
       // Not under a guard, so the blank slide an off-screen redraw could not remove is said here (see `takeStrayScratchSlides`).

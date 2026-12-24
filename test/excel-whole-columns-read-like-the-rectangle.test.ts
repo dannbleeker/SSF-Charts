@@ -64,4 +64,29 @@ describe("whole columns against the rectangle over the same cells", () => {
       }
     }
   });
+
+  /** Header C0.. from B, rows of numbers under it, column A blank: the blank column counts toward what a chart holds. */
+  function wideHeaded(cols: number) {
+    sheet.reset();
+    for (let c = 0; c < cols; c++) sheet.cells.set(key(0, 1 + c), `C${c}`);
+    for (let r = 1; r <= 2; r++) for (let c = 0; c < cols; c++) sheet.cells.set(key(r, 1 + c), r * 10 + (c % 7));
+  }
+
+  it("at the 4,096-category limit gives the block's categories, not one more for the blank column", async () => {
+    wideHeaded(4100);
+    const rect = await generate({ r0: 0, c0: 0, rows: 3, cols: 4102 });
+    const cols = await generate(whole(0, 4102));
+    expect(rect.cfg?.data.categories.length, "set-up: the block is cut at the limit").toBe(4096);
+    expect(cols.cfg?.data.categories.length).toBe(4096);
+    expect(cols.cfg?.data).toEqual(rect.cfg?.data);
+  }, 60000);
+
+  it("at the 256-series limit, transposed, gives the block's series, not one more", async () => {
+    wideHeaded(300);
+    const rect = await generate({ r0: 0, c0: 0, rows: 3, cols: 302 }, true);
+    const cols = await generate(whole(0, 302), true);
+    expect(rect.cfg?.data.series.length, "set-up: the block is cut at the limit").toBe(256);
+    expect(cols.cfg?.data.series.length).toBe(256);
+    expect(cols.cfg?.data).toEqual(rect.cfg?.data);
+  });
 });

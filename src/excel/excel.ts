@@ -255,11 +255,12 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     leadColumn = await leadColumnOf(context, selected, range, modern);
   }
   const rowNeed = (transpose ? MAX_CATEGORIES : MAX_SERIES) + 1;
-  const colNeed = (transpose ? MAX_SERIES : MAX_CATEGORIES) + 1;
+  // The blank column `withLead` puts in front is one of the columns a chart holds: one fewer is asked for, or the block reads one more.
+  const colNeed = () => (transpose ? MAX_SERIES : MAX_CATEGORIES) + 1 - (leadColumn ? 1 : 0);
   let reading: Reading | null;
   while (
     !(reading = size
-      ? await readSized(context, range, size, modern, rowNeed, colNeed)
+      ? await readSized(context, range, size, modern, rowNeed, colNeed())
       : await readUnsized(context, range, modern))
   ) {
     // A host that reports no size cannot say a selection is unbounded: null values say it.
@@ -271,7 +272,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     leadColumn = await leadColumnOf(context, selected, range, modern);
   }
   const grids = reading.grids;
-  const cut = size ? cutWindow(grids, rowNeed, colNeed) : grids;
+  const cut = size ? cutWindow(grids, rowNeed, colNeed()) : grids;
   const readRows = cut.keepRow.length;
   const readCols = cut.keepCol.length;
   let clip =

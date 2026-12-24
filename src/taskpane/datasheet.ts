@@ -1,6 +1,6 @@
 import { isImeKey } from "./ime-key";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
-import { readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
+import { hasStandIn, readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
 import { pluralKey } from "./i18n";
 import { tableTextFromHtml } from "./clipboard-html";
 import {
@@ -525,7 +525,8 @@ export function mountDatasheet(
     // as one cell was taken over (it carries a terminator) and converted, and
     // the browser's default would leave it as a gap; `looksEuropean` is as sure
     // of one cell as of a column when the cell is "987,5".
-    if (!cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci))) return;
+    // Not text with a real "↵" or word joiner in it: the box would read that back as a line break, as a block paste does not.
+    if (!cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci)) && !hasStandIn(text)) return;
     e.preventDefault();
     // A block can blank a series row, fill a separator or append rows, and the
     // owner's per-series colours and types follow the series BY POSITION — so the

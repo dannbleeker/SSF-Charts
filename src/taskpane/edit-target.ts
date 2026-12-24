@@ -1,4 +1,5 @@
 import type { EditTarget } from "../render/powerpoint";
+import { retargetHeld } from "./history";
 import { drawPreview, renderActionState } from "./preview";
 import { state } from "./pane-state";
 import { CHART_LOADED_NOTE, dropNote } from "./status";
@@ -40,6 +41,14 @@ export function paneStillHolds(began: EditTarget | null): boolean {
 }
 
 /**
+ * A write handed back a new target for the chart `from`: the undo and redo entries that hold `from` follow it, whether or not the
+ * pane still shows that chart. Every write that replaces a chart's shape ids calls this, and `dropTarget` is its other half.
+ */
+export function followTarget(from: EditTarget, to: EditTarget): void {
+  retargetHeld(from, to);
+}
+
+/**
  * Let go of the edit target an action began with — if the pane still holds it.
  *
  * Every outcome that clears the target says the chart it names can no longer be
@@ -48,6 +57,8 @@ export function paneStillHolds(began: EditTarget | null): boolean {
  * its next push put a duplicate of B on the slide instead of updating it.
  */
 export function dropTarget(began: EditTarget | null): void {
+  // The chart is gone whatever the pane shows now: the undo entries that held it hold no target (see `followTarget`).
+  if (began) retargetHeld(began, null);
   if (!paneStillHolds(began)) return;
   state.editTarget = null;
   dropNote(CHART_LOADED_NOTE);

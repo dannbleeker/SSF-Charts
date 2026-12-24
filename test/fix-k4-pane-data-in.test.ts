@@ -230,11 +230,23 @@ describe("number-shaped text the number reader refuses is a gap, never a date (r
       "Jan 2026",
       "15 Jan 2026",
       "Mon, 05 Jan 2026",
+      "15 01 2026",
+      "15. 1. 2026",
+      "1 15 2026",
     ]) {
       const { values, dates } = valuesOf(t);
       expect(values[0], `${t} stopped being a date`).not.toBeNull();
       expect(dates, t).toBe(true);
     }
+  });
+
+  it("keeps a number written with space thousands a number, and not a date", () => {
+    for (const t of ["1 234 567", "12 345 678", "12 345", "1 234"]) {
+      const { values, dates } = valuesOf(t);
+      expect(values[0], t).not.toBeNull();
+      expect(dates, `${t} flipped the chart into date mode`).toBeUndefined();
+    }
+    expect(valuesOf("1 234 567", "12 345 678").values).toEqual([1234567, 12345678]);
   });
 
   it("reads the same through a formula, and through a European paste", () => {

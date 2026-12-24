@@ -685,13 +685,13 @@ export function failedChartsSentences(all: (UpdateWreckage | undefined)[]): stri
         ? tn(
             part.length,
             "1 chart was not redrawn and PowerPoint removed only part of its old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
-            "{n} charts were not redrawn and PowerPoint removed only part of each old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
+            "{n} charts were not redrawn and PowerPoint removed only part of each old chart: 1 shape in all is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
             { n: part.length },
           )
         : tn(
             part.length,
             "1 chart was not redrawn and PowerPoint removed only part of its old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
-            "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
+            "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} shapes in all are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
             { n: part.length, shapes },
           ),
     );

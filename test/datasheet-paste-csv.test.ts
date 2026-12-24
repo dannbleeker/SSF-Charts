@@ -38,6 +38,26 @@ describe("a pasted block with no tabs that is really CSV", () => {
     expect(parseClipboardGrid("1,234\n5,678\n")).toEqual([["1,234"], ["5,678"]]);
     expect(parseClipboardGrid("1,5\n2,5\n3,5")).toEqual([["1,5"], ["2,5"], ["3,5"]]);
   });
+  it("a CSV of digits only splits: they are fields, not one number with commas", () => {
+    expect(parseClipboardGrid("1,2,3\n4,5,6")).toEqual([
+      ["1", "2", "3"],
+      ["4", "5", "6"],
+    ]);
+    expect(parseClipboardGrid("2023,2024,2025\n10,20,30")).toEqual([
+      ["2023", "2024", "2025"],
+      ["10", "20", "30"],
+    ]);
+  });
+  it("two-digit pairs and thousands stay a column: they can be 10.2 and 1,234", () => {
+    expect(parseClipboardGrid("10,20\n30,40")).toEqual([["10,20"], ["30,40"]]);
+    expect(parseClipboardGrid("1,234\n5,678")).toEqual([["1,234"], ["5,678"]]);
+  });
+  it("a CSV typed with a space after every comma splits when it has more than two fields", () => {
+    expect(parseClipboardGrid("Region, 2024, 2025\nNord, 10, 12")).toEqual([
+      ["Region", " 2024", " 2025"],
+      ["Nord", " 10", " 12"],
+    ]);
+  });
   it("a column of names written 'Last, First' stays a column", () => {
     expect(parseClipboardGrid("Smith, John\nDoe, Jane\n")).toEqual([["Smith, John"], ["Doe, Jane"]]);
   });

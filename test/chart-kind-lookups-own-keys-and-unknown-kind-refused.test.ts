@@ -65,7 +65,7 @@ describe("a config whose kind the engine does not know is refused where it comes
     ] as const) {
       await importConfig(small(kind as never));
       const note = $("host-note").textContent ?? "";
-      expect(note).toBe(`The chart type ("kind") must be a text such as "column", not ${shown}.`);
+      expect(note).toBe(`The chart type ("kind") must be text, such as "column", not ${shown}.`);
       expect(note).not.toContain("[object Object]");
     }
   }, 60000);
