@@ -70,8 +70,11 @@ function judgeListing(c: NewChart, listed: Listed | undefined): NewChartState | 
   return own.length && listed.whole ? "loose" : "unknown";
 }
 
+/** What a read saw of a chart's `shapeId`: listed by the slide, or absent from a listing that was whole (a short or empty one says nothing). */
+export type SeenOnSlide = (chart: NewChart, seen: "listed" | "absent") => void;
+
 /** One read, in a context of its own: the slide listings in one sync, then the config keys of the charts found, in as few as fit. Never throws. */
-async function readOnce(charts: NewChart[]): Promise<NewChartState[]> {
+async function readOnce(charts: NewChart[], seen?: SeenOnSlide): Promise<NewChartState[]> {
   const states: NewChartState[] = charts.map(() => "unknown");
   try {
     return await ppRun(async (context) => {
@@ -88,6 +91,11 @@ async function readOnce(charts: NewChart[]): Promise<NewChartState[]> {
       for (const [id, r] of reads)
         listings.set(id, loadedValue(() => r.slide.isNullObject) !== true ? listedOf(r.listing, r.count) : undefined);
       const verdicts = charts.map((c) => judgeListing(c, listings.get(c.slideId)));
+      for (const c of charts) {
+        const listed = listings.get(c.slideId);
+        if (listed?.ids.has(c.shapeId)) seen?.(c, "listed");
+        else if (listed?.whole) seen?.(c, "absent");
+      }
       const check = charts.map((_, i) => i).filter((i) => verdicts[i] === "check");
       for (let at = 0; at < check.length; at += MOST_KEYS_PER_SYNC) {
         const chunk = check.slice(at, at + MOST_KEYS_PER_SYNC);
@@ -121,7 +129,7 @@ async function readOnce(charts: NewChart[]): Promise<NewChartState[]> {
  * `settleTiming.pauses`, and keeps that state only if no later read says "there" (a later read that did not answer does not take it
  * back). A Stop ends the wait by throwing: the caller leaves the old chart and clears the new one.
  */
-export async function proveNewCharts(charts: NewChart[], patient = true): Promise<NewChartState[]> {
+export async function proveNewCharts(charts: NewChart[], patient = true, seen?: SeenOnSlide): Promise<NewChartState[]> {
   const states: NewChartState[] = charts.map(() => "unknown");
   if (!charts.length) return states;
   let todo = charts.map((_, i) => i);
@@ -136,7 +144,10 @@ export async function proveNewCharts(charts: NewChart[], patient = true): Promis
       )
         throwIfStopped();
     }
-    const read = await readOnce(todo.map((i) => charts[i]));
+    const read = await readOnce(
+      todo.map((i) => charts[i]),
+      seen,
+    );
     todo.forEach((i, k) => {
       if (read[k] !== "unknown") states[i] = read[k];
     });

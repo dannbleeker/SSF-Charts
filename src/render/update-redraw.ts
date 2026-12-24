@@ -509,6 +509,7 @@ async function proveBeforeDelete(
   route: Pick<RedrawRoute, "onFailed">,
 ): Promise<unknown[]> {
   const asked: { i: number; chart: NewChart }[] = [];
+  const made = new Map<number, string>();
   for (const [i, first] of ledger.drawnFirst) {
     const ri = ledger.placed.get(i);
     const shapeId = ri === undefined ? undefined : tagged[ri]?.target?.id;
@@ -525,9 +526,22 @@ async function proveBeforeDelete(
       },
     });
     // A group the draw did not make loose is a new shape of its own: cleared by its id when the chart is not allowed to stay.
-    if (!drawnIds.includes(shapeId)) groups.set(i, shapeId);
+    if (!drawnIds.includes(shapeId)) {
+      groups.set(i, shapeId);
+      made.set(i, shapeId);
+    }
   }
-  const states = await proveNewCharts(asked.map((a) => a.chart));
+  // Held from the answer until a WHOLE listing of the slide does not show it: a group that never landed is nothing to clear or count.
+  const indexOf = new Map(asked.map((a) => [a.chart, a.i]));
+  const states = await proveNewCharts(
+    asked.map((a) => a.chart),
+    true,
+    (chart, seen) => {
+      const i = indexOf.get(chart)!;
+      if (seen === "absent") groups.delete(i);
+      else if (made.has(i)) groups.set(i, made.get(i)!);
+    },
+  );
   const bare = asked.filter((_, k) => states[k] === "bare");
   if (bare.length) await settleBare(bare, states, asked, redraws, tagged, ledger);
   const failures: unknown[] = [];
