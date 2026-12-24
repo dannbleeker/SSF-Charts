@@ -75,3 +75,30 @@ describe("render-batch.mjs input guards", () => {
     expect(r.status).toBe(0);
   });
 });
+
+describe("the deck's document properties", () => {
+  it("name SSF Charts, not the writer library", async () => {
+    const out = join(dir, "props.pptx");
+    const r = run(["skill/scripts/render-pptx.mjs", write("p.json", [good]), out]);
+    expect(r.status).toBe(0);
+    const zip = await JSZip.loadAsync(readFileSync(out));
+    const core = await zip.file("docProps/core.xml")!.async("string");
+    const app = await zip.file("docProps/app.xml")!.async("string");
+    expect(core).toContain("<dc:title>SSF Charts</dc:title>");
+    expect(core).toContain("<dc:creator>SSF Charts</dc:creator>");
+    expect(app).toContain("<Company>SSF Charts</Company>");
+    expect(core + app).not.toContain("PptxGenJS");
+  });
+});
+
+describe("the add-in's generated deck carries the same document properties", () => {
+  it("names SSF Charts too", async () => {
+    const { buildChart } = await import("../src/core/chart");
+    const { buildDeckBase64 } = await import("../src/render/pptx-deck");
+    const { base64 } = await buildDeckBase64([{ scene: buildChart(good as never) }]);
+    const zip = await JSZip.loadAsync(base64, { base64: true });
+    const core = await zip.file("docProps/core.xml")!.async("string");
+    expect(core).toContain("<dc:title>SSF Charts</dc:title>");
+    expect(core).not.toContain("PptxGenJS");
+  });
+});

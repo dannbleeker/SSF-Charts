@@ -194,6 +194,8 @@ const SLIDE = { w: 13.333, h: 7.5 };
 const deck = { pres: new pptxgen() };
 deck.pres.defineLayout({ name: "WIDE", width: SLIDE.w, height: SLIDE.h });
 deck.pres.layout = "WIDE";
+// pptxgenjs stamps its own name as title, subject, author and company; a deck written here is ours.
+Object.assign(deck.pres, { title: "SSF Charts", subject: "", author: "SSF Charts", company: "SSF Charts" });
 
 // The engine helpers the node mapping needs, bound once into a pure addNode.
 const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrowheadBox });
