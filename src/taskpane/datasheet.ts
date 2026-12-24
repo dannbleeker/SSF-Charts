@@ -525,8 +525,16 @@ export function mountDatasheet(
     // as one cell was taken over (it carries a terminator) and converted, and
     // the browser's default would leave it as a gap; `looksEuropean` is as sure
     // of one cell as of a column when the cell is "987,5".
-    // Not text with a real "↵" or word joiner in it: the box would read that back as a line break, as a block paste does not.
-    if (!cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci)) && !hasStandIn(text)) return;
+    if (!cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci))) {
+      if (!hasStandIn(text)) return;
+      // Text with a real "↵" or word joiner would be read back by the box as a line break: it goes in as the box shows it,
+      // at the caret like an ordinary paste, through the box's own input listener (one edit, one undo step).
+      e.preventDefault();
+      const box = e.currentTarget as HTMLInputElement;
+      box.setRangeText(showBreaks(grid[0][0]), box.selectionStart ?? 0, box.selectionEnd ?? 0, "end");
+      box.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }));
+      return;
+    }
     e.preventDefault();
     // A block can blank a series row, fill a separator or append rows, and the
     // owner's per-series colours and types follow the series BY POSITION — so the
