@@ -42,7 +42,7 @@ node scripts/render-svg.mjs charts.json out/        # quick SVG previews
 `charts.json` may hold one config or an array (one slide each). A bad config in
 an array is isolated: it becomes a visible error slide and the rest still render, and the
 run exits 1. A chart that draws no mark, only its title and frame (an all-zero or all-negative pie, doughnut, treemap, sunburst or Mekko, an empty funnel), counts as bad:
-its error slide says "nothing was drawn" and names the chart.
+its error slide says "nothing was drawn" and names the chart (a scatter or bubble chart with no rows named X and Y says so).
 A `kind` the engine does not know ("bar", "donut", "Waterfall" with a capital, a typo) or a config with no `kind` is bad in the same way: it is
 never drawn as a different chart. The error names the chart, the nearest kind (did you mean "clustered"?) and the known kinds.
 

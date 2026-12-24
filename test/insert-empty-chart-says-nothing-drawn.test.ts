@@ -36,6 +36,29 @@ describe("an insert that draws nothing", () => {
     expect($("host-note").className).toContain("status-err");
   }, 60000);
 
+  it("a titled chart of only its frame says so too, and a scatter says what rows it needs", async () => {
+    const slides = [makeSlide("s1")];
+    const ctx: any = installHost(slides);
+    await bootPane();
+    ctx.presentation.setSelectedSlides(["s1"]);
+    const scatter = (a: string, b: string) => ({
+      kind: "scatter",
+      title: "Pasted",
+      data: {
+        categories: ["A", "B", "C"],
+        series: [
+          { name: a, values: [1, 2, 3] },
+          { name: b, values: [3, 2, 5] },
+        ],
+      },
+    });
+    await importConfig(scatter("Price", "Margin"));
+    $("insert").click();
+    await settle();
+    expect($("host-note").textContent).toBe("Nothing was drawn — a scatter or bubble chart needs rows named X and Y.");
+    expect($("host-note").className).toContain("status-err");
+  }, 60000);
+
   it("Insert batch says how many drew nothing instead of blaming PowerPoint", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

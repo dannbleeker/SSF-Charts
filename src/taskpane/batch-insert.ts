@@ -1,6 +1,6 @@
 import { clampDim, DEFAULT_SIZE } from "../core/chart";
 import { pushAll } from "../core/agg";
-import { estimateOfficeShapes } from "../core/scene";
+import { drawsNoMarks } from "../core/scene";
 import { buildPaneScene } from "./guarded-build";
 import { placeChart } from "../core/placement";
 import { trace } from "../core/trace";
@@ -185,7 +185,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       const unnamed = inserted ? "tagged" : takeUnnamedUntaggedInsert();
       const left = inserted ?? takeUnnamedInsertLeft();
       // Checked first: a chart with no marks has no shape to carry a config, and PowerPoint is not to blame.
-      tally(out, i + 1, { inserted, unnamed, left, drewNothing: estimateOfficeShapes(scene) === 0 && !pic.png });
+      tally(out, i + 1, { inserted, unnamed, left, drewNothing: !pic.png && drawsNoMarks(scene) });
       // Apart from the counters above, and not in their else-if chain: a chart can be unlisted AND have left a picture behind.
       const rest = insertRestOf(left);
       if (Object.keys(rest).length) (out.left ??= []).push(rest);

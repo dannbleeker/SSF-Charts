@@ -183,7 +183,11 @@ export function resolveFormat(values: number[], format?: Partial<NumberFormat> |
   if (fmt.decimals != null && fmt.decimals !== "auto") {
     return { ...DEFAULT_FORMAT, ...fmt, decimals: fmt.decimals };
   }
-  const maxAbs = maxOf(values.filter((v) => Number.isFinite(v)).map(Math.abs), 0);
+  // `autoFrom` is the whole chart's magnitude where this call sees only one panel of it.
+  const { autoFrom, ...own } = fmt;
+  const seen = values.filter((v) => Number.isFinite(v)).map(Math.abs);
+  if (typeof autoFrom === "number" && Number.isFinite(autoFrom)) seen.push(Math.abs(autoFrom));
+  const maxAbs = maxOf(seen, 0);
   // Below 1, keep widening until the largest value shows two significant digits.
   //
   // The ladder used to stop at 2 decimals however small the data got, so a chart
@@ -201,7 +205,7 @@ export function resolveFormat(values: number[], format?: Partial<NumberFormat> |
   if (maxAbs > 0 && maxAbs < 1) {
     while (decimals < MAX_AUTO_DECIMALS && maxAbs * Math.pow(10, decimals) < 10) decimals++;
   }
-  return { ...DEFAULT_FORMAT, ...fmt, decimals };
+  return { ...DEFAULT_FORMAT, ...own, decimals };
 }
 
 /** The most decimals "auto" will widen to for values under 1. */
@@ -561,13 +565,15 @@ const WORD_DATES = [
 ];
 // A month word with a RANGE or a LIST of days. Every reading is a year ("Jan 8-14" is January 2014), so the range gets
 // no date. Same separator twice (`Jan-8-14`) and a two-item `Jan 31, 00` stay dates: those are pinned in the fixture.
+// A day may carry its point (Danish and German weeks: "1.-7. feb", "29. dec-4. jan"); "1. jan 2026" has no dash and stays a date.
+const D = "\\d{1,2}\\.?";
 const DAY_RANGES = [
-  new RegExp("^" + WEEKDAY + "([a-z]{3,9})\\.?\\s+\\d{1,2}\\s*[-–]\\s*\\d{1,2}(?![\\d:])", "i"),
-  new RegExp("^" + WEEKDAY + "\\d{1,2}\\s*[-–]\\s*\\d{1,2}\\s+([a-z]{3,9})\\.?(?![a-z])", "i"),
-  new RegExp("^" + WEEKDAY + "([a-z]{3,9})\\.?\\s+\\d{1,2}\\s*,\\s*(?:\\d{1,2}\\s*,\\s*\\d{1,2}|\\d)(?![\\d:])", "i"),
+  new RegExp("^" + WEEKDAY + "([a-z]{3,9})\\.?\\s+" + D + "\\s*[-–]\\s*" + D + "(?![\\d:])", "i"),
+  new RegExp("^" + WEEKDAY + D + "\\s*[-–]\\s*" + D + "\\s+([a-z]{3,9})\\.?(?![a-z])", "i"),
+  new RegExp("^" + WEEKDAY + "([a-z]{3,9})\\.?\\s+" + D + "\\s*,\\s*(?:" + D + "\\s*,\\s*\\d{1,2}|\\d)(?![\\d:])", "i"),
   // A week over a month's end: "Dec 31-Jan 6", "31 Dec-6 Jan" (both words must be months).
-  new RegExp("^" + WEEKDAY + "([a-z]{3,9})\\.?\\s+\\d{1,2}\\s*[-–]\\s*([a-z]{3,9})\\.?\\s+\\d{1,2}(?![\\d:])", "i"),
-  new RegExp("^" + WEEKDAY + "\\d{1,2}\\s+([a-z]{3,9})\\.?\\s*[-–]\\s*\\d{1,2}\\s+([a-z]{3,9})\\.?(?![a-z])", "i"),
+  new RegExp("^" + WEEKDAY + "([a-z]{3,9})\\.?\\s+" + D + "\\s*[-–]\\s*([a-z]{3,9})\\.?\\s+" + D + "(?![\\d:])", "i"),
+  new RegExp("^" + WEEKDAY + D + "\\s+([a-z]{3,9})\\.?\\s*[-–]\\s*" + D + "\\s+([a-z]{3,9})\\.?(?![a-z])", "i"),
 ];
 function isDayRangeLabel(t: string): boolean {
   return DAY_RANGES.some((re) => {

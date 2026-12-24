@@ -136,7 +136,9 @@ names another font says so. Drawing with one would need the measurements to foll
 **33. Line breaks in labels.** These still get a one-line box, so the second line falls outside it: the names in butterfly, funnel, gantt,
 mekko and radar; the slope chart's period headers; the tile map's glyph legend; scatter and bubble axes; the ends of the heatmap and tile
 map scales; heatmap row and column names; a combo's secondary ticks and line names; data, segment and pie labels; the title, footnote, callouts and
-waffle legend. The shared tools are `labelLines` and `extraLinesHeight` in `src/core/scene.ts`.
+waffle legend. The shared tools are `labelLines` and `extraLinesHeight` in `src/core/scene.ts`. The other side of the same item: the series
+names in the right margin (`seriesLabels` on stacked, clustered and line charts) are never wrapped. A long name shrinks to about 6 pt to fit the margin
+on one line where two lines of a readable size would fit. Not built.
 
 **34. Scatter.** `spreadCap` works out the ticks a second time instead of taking the layout's. The bubble size key is fitted against
 `chromeTop` where the other legends use `legendTop`. The trajectory joins the undisplaced points when `scatter.spread` has moved the

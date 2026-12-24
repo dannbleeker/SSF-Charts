@@ -823,8 +823,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   browser (see Export style / Import style): repaired, with no note, and cut to 64 palette colours.
 - **Small multiples** (`multiples: {columns?}`, JSON): splits a multi-series
   chart into a grid of single-series panels titled by series name, on one
-  shared value scale (column family, line/area, waterfall, radar; a table of
-  sparklines is the exception — each row scales to itself).
+  shared value scale and one automatic decimals count (column family,
+  line/area, waterfall, radar; a table of sparklines is the exception — each
+  row scales to itself).
 - **IBCS scenario notation** (`series.scenario`, JSON, column family): encodes
   the data's nature in the fill so actual vs plan vs forecast reads without a
   legend — **AC** solid, **PY** lighter, **PL** / **BU** outlined/hollow, **FC**

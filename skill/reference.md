@@ -224,7 +224,7 @@ weekday numbers (1=Mon … 7=Sun) sets a custom week, e.g. `[7,1,2,3,4]` for
 Sun–Thu. `Holiday` rows drop out of the scale too, and weekend/holiday shading
 switches off with it. Calendar timelines only; a no-op on a numeric one.
 
-| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation |
+| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation; a chart with no other series draws the rows as ordinary series (the lib's `carriedRowRoles(kind, names)` says what each row becomes: "error", "target", "band" or null) |
 | `Target` | bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); on waterfalls also a hatched gap-to-target segment + label |
 | `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon (rows never draw as lines) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes |
@@ -477,8 +477,8 @@ share of the grand total.
 
 **Small multiples** (`multiples`): a multi-series chart becomes a grid of
 single-series panels titled by series name, pinned to one shared value
-scale so panels compare honestly (a table of sparklines is the exception: each
-row scales to itself unless `scale` is pinned). Special rows (Error, Target, Band
+scale and one automatic decimals count so panels compare honestly (a table of
+sparklines is the exception: each row scales to itself unless `scale` is pinned). Special rows (Error, Target, Band
 low/high) are carried into every panel. `columns` overrides the grid
 (default: one row up to 3 panels, else a near-square).
 

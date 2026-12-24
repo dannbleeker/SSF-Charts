@@ -444,6 +444,11 @@ export interface NumberFormat {
    * `scatter.ts`, a Gantt `Column` cell in `gantt.ts`) carry `grouping` with them.
    */
   grouping?: boolean;
+  /**
+   * Not for authors: the largest value of the whole chart, which "auto" decimals read besides the panel's own. Set by
+   * the engine on each panel of small multiples, so every panel prints one precision, as the chart drawn whole does.
+   */
+  autoFrom?: number;
 }
 
 export interface ChartStyle {

@@ -227,7 +227,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   pushAll(nodes, ribbonsOf(shape, style, decor, along, nodes.length));
 
   if (area) {
-    // Stacked areas drawn as per-category slabs (renderers have no polygon fill).
+    // Stacked areas drawn as per-category slabs (the live add-in has no polygon fill).
     const { bands, top } = areaBands(shape);
     data.series.forEach((s, si) => {
       checkNodeBudget(nodes.length, nodes);

@@ -89,6 +89,7 @@ const {
   withNodeBudget,
   PREBUILD_ESTIMATE,
   drawsNoMarks,
+  noMarksReason,
   CHART_KINDS,
 } = engine;
 
@@ -106,6 +107,7 @@ for (const [name, fn] of Object.entries({
   withNodeBudget,
   PREBUILD_ESTIMATE,
   drawsNoMarks,
+  noMarksReason,
 })) {
   if (typeof fn !== "function") {
     console.error(`SSF Charts engine is missing export "${name}" — rebuild the lib (npm run build:lib)`);
@@ -351,7 +353,11 @@ function sceneFor(cfg, index) {
   // A chart with no values (an all-zero pie, an empty funnel) draws no mark, only its title and frame: say so, as the pane
   // does ("Nothing was drawn"), rather than write a slide of chrome with no tag that reports success.
   if (drawsNoMarks(scene))
-    throw new Error("nothing was drawn — the chart has no values to draw");
+    throw new Error(
+      noMarksReason(cfg) === "needs-xy-rows"
+        ? "nothing was drawn — a scatter or bubble chart needs rows named X and Y"
+        : "nothing was drawn — the chart has no values to draw",
+    );
   return scene;
 }
 

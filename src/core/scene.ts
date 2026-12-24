@@ -60,7 +60,7 @@ export interface PolygonNode {
   kind: "polygon";
   points: { x: number; y: number }[];
   /** Fill color; rendered translucent via fillOpacity in SVG. PowerPoint
-   * renderers degrade to the stroked outline only (no freeform fills). */
+   * live add-in (Office.js) degrades to the stroked outline only; the skill's pptx fills it. */
   fill?: string;
   fillOpacity?: number;
   stroke?: string;
@@ -164,7 +164,7 @@ export interface ChevronNode {
  * Shape is an encoding channel that survives what color does not: greyscale
  * printing and red-green color blindness both flatten a palette, and a deck
  * gets printed. A PolygonNode would render the same outline in SVG but
- * degrades to an unfilled outline in PowerPoint (no freeform fills there),
+ * degrades to an unfilled outline in the live add-in (Office.js has no freeform fills),
  * so a symbol is its own kind: each shape maps to a native preset geometry
  * and stays filled in all three renderers. See `symbolPoints` / `SYMBOL_PRESET`.
  */
