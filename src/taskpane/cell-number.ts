@@ -559,14 +559,14 @@ export function rawCellValue(raw: string): { n: number; date: boolean } {
 /**
  * A date spelled in digits alone, with the separators `parseDateToken` reads: a
  * year in full first ("2026-01-15", "2026/01", "2026.01.15"), or three numbers
- * ("15.01.2026", "01/15/26", "1/1/2026"), or a month and a year in full
+ * ("15.01.2026", "01/15/26", "1/1/2026", "15 01 2026", "15. 1. 2026": the same separator twice, a space allowed after a dot), or a month and a year in full
  * ("01/2026"), and optionally a time of day and a UTC offset after it. Anything
  * else made of digits and separators is a fraction, a ratio, a pair or a stray
  * sign — "1/2", "1:100", "5 12", "45-" — and is not a date however leniently
  * `Date.parse` reads it.
  */
 const NUMERIC_DATE =
-  /^(?:\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[-/.]\d{4})(?: \d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[+-]\d{2}:?\d{2})?)?$/;
+  /^(?:\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{1,2}([-/.]|\s) ?\d{1,2}\1 ?\d{2,4}|\d{1,2}[-/.]\d{4})(?: \d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[+-]\d{2}:?\d{2})?)?$/;
 
 /** Text with a letter in it names a month, a weekday or a zone and is judged by `parseDateToken`'s own word list. */
 function mayBeDate(raw: string): boolean {
