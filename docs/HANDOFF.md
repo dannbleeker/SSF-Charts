@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53, 54, 55 and 56 and the refactor are on `main` (pull requests #729, #730, #733, #734 and #735; this page came on #731). Round 56, a bug hunt and security review, is merged (#735). Round 57, the next bug hunt, is in progress on `claude/hunt-57`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53, 54, 55 and 56 and the refactor are on `main` (pull requests #729, #730, #733, #734 and #735; this page came on #731). Round 56, a bug hunt and security review, is merged (#735). Round 57, the next one, came on `claude/hunt-57`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -17,16 +17,17 @@ Rounds 53, 54, 55 and 56 and the refactor are on `main` (pull requests #729, #73
 
 - **Round 55:** Edit selected chart and Explode refuse a selection of several charts; the Excel page says when cells are shown in thousands or millions.
 - **Round 56:** a bug hunt and security review, 11 bugs, 11 security findings and 36 nits fixed or deferred; the counts and the four deferred items are in `HUNT-ROUNDS.md`.
+- **Round 57:** the same again, 19 bugs, 1 security finding and 31 nits. The largest: an update now reads the new chart off the slide before it deletes the old one (`src/render/new-chart-proof.ts`).
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open
 
-- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 32 and 36 to 38. Round 56's findings are in the CHANGELOG's Unreleased section, and round 57's go there too.
+- `BACKLOG.md`, §1: the whole open list, with what was left open after rounds 53 and 54 in items 32 and 36 to 38. Round 56's findings are in the CHANGELOG's Unreleased section, as are round 57's.
 - The three questions for the owner were answered on 2026-12-24. Round 55 did two of them (several charts selected, Excel cells in
   thousands); the Excel page's other chart kinds wait until after launch.
 - Not seen on a real host: the read-back after a write that stalls, the sweep of dead bindings, the Update of a Ctrl+D copy of a legacy chart.
   Desktop PowerPoint and co-authoring were not tried.
-- CodeQL has three older alerts on `main`: two about cache poisoning in `.github/workflows/pages.yml` and one in `scripts/round.mjs`.
+- CodeQL's two cache-poisoning alerts on `.github/workflows/pages.yml` (15, 16) were still open after round 56; round 57 split the checkout step for them.
 - Issue #723 is still open on GitHub; closing it is the owner's.
 
 ## Next step

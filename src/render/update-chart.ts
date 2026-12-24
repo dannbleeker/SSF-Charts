@@ -245,7 +245,8 @@ function withoutSize(target: EditTarget): EditTarget {
  * which ride along in a batch for free. Re-rendering charts one at a time (a
  * loop around the single-chart update) cost 4 syncs and a whole PowerPoint.run
  * context EACH: Same Scale across a 20-chart deck was 80 round-trips. This is
- * four, whatever N is.
+ * a fixed number, whatever N is: four, and two in a context of their own that read each new chart on its slide
+ * before the old ones go (`new-chart-proof.ts`).
  *
  * The phases are ordered, and that order is load-bearing: every old shape
  * resolves before any is deleted, and every new shape COMMITS before anything is

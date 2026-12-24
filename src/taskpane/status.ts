@@ -101,7 +101,7 @@ export function markActionOutcome(): void {
  */
 export function noteLateAnswer(msg = ""): void {
   // Only the note an action on the slide ended on: an input note ("Invalid JSON") is about the box, and adding to it would also stop
-  // it clearing on edit. The banner's read of the selection is no action either (its late answer is the render side's `quiet`).
+  // it clearing on edit. A read of the selection changes nothing, so its late answer is no reason to check the slide.
   if (!actionOutcome || shownStatus !== "err" || shownBusy || msg.startsWith(SELECTION_READ)) return;
   const said = t("PowerPoint answered late, after the pane had stopped waiting. Check the slide before trying again.");
   // Several calls can come back late; one sentence covers them.

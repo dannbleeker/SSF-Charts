@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-24, 20 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-24, 21 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -67,6 +67,7 @@ numbers.
     42  a content-security policy for the pages (after launch)
     43  the Office.js address (owner)
     44  private vulnerability reporting (owner)
+    45  sentences the renderer builds in English, outside the catalogue
 
 ### For the owner
 
@@ -162,6 +163,9 @@ correctness.
 
 **40. Crowded slides.** A chart on a new slide goes in as a file, in under a second. On a slide with content it is drawn shape by shape, and every
 shape already there makes the next batch slower. The pane offers the chart a slide of its own instead. The cost itself is not removed.
+
+**45. English built outside the catalogue.** `scanGap` in `src/render/deck-scan.ts`, and the error texts of `src/render`, reach a pane note as
+finished English. It matters only when the pane gets a second language, and is best done then, all at once.
 
 ### The live harness
 

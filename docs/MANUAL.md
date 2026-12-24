@@ -81,6 +81,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    way), which pastes back as one cell with its break, in the grid or in a text box; the title, axis-title, suffix
    and footnote boxes copy the bare text with its real line break, never the `↵`. Pasting text with line breaks
    into one of those single-line boxes shows each as `↵`.
+   Every cell is a Tab stop, as in PowerPoint's own tables. From the keyboard, **Skip the datasheet**, which appears just before the grid when
+   Tab reaches it, jumps to the first control after the grid.
 3. Adjust options; the preview updates live.
 4. **Insert into slide.** If a placeholder or shape is selected, the chart
    fills its bounds. On a slide with an **empty body or content placeholder**
@@ -240,7 +242,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Clustered | side-by-side comparison | bar styles: plain bars, lollipop (stem + dot), dot plot, or a two-series dumbbell range |
 | 100% | share of total | `100%=` row lets columns fall short of 100% |
 | Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total; multiple series stack, gains up and losses down from where the column starts |
-| Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths |
+| Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths; only positive cells are drawn: a negative or blank cell draws no segment, and the column totals, percentages and widths are of the positive cells only |
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale |
@@ -651,7 +653,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   pane does not show the **Label content** control for them.
 - **Footnote / source** — every good chart cites its source; renders
   bottom-left.
-- **Explode slices** (pie/doughnut).
+- **Explode slices** (pie/doughnut): the slices' numbers, counted from 1, separated by commas, semicolons or spaces (`1, 3`).
 - **Stepped line/area** (`stepped: "before"|"after"|"center"`): draws a
   staircase instead of sloped segments — good for rates that hold then jump.
 - **Area with negatives**: area charts now stack positives above the zero
@@ -1413,6 +1415,10 @@ three fallbacks on its own, least disruptive first:
    pane (**Explode to native shapes** turns it back), but what is on the slide is
    a raster.
 
+Before the old chart is deleted, the pane reads the slide afresh. If the slide shows that the new chart arrived without its group or
+without its settings, the settings are written once more; if that does not help either, the new shapes are cleared, the old chart stays, and
+the note says that nothing was changed.
+
 If all three fail you get PowerPoint's own message, not a substitute for it, followed by what the
 failure cost: when the chart had already been taken off the slide it adds *The chart was removed and not
 redrawn. Undo (Ctrl+Z) restores it.*, and when the pane could not clear the half-drawn shapes either, *The
@@ -1522,6 +1528,8 @@ numbers Excel stores:
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate
   ExcelApi 1.2 cannot report them; the note says so and every row is kept.)
+- **Whole columns** (A:D) read like the same cells selected as a block. A blank first column stays the empty name column of a table whose
+  rows have no names, so the series are called "Series 1", "Series 2" and no column of numbers is taken for names.
 - **A selection with no header row** — only data rows (Nord 1 2 / Syd 3 4), or only numbers — is still read
   with its first row as the labels and its first column as the series names. When every cell of that first row
   past the corner is a number a header would not hold, the note says so and names the row that was used

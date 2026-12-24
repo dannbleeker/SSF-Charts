@@ -23,4 +23,4 @@ How many issues each review round found, counted the same way every time. Source
 | 54 | not counted | not counted | not counted | not counted | not counted | |
 | 55 | none | none | none | none | none | No hunt: two product changes. |
 | 56 | 11 | 11 | 36 | not recorded | 4 | Deferred: `BACKLOG.md` item 27's Pareto note, and items 42, 43 and 44. |
-| 57 | in progress | in progress | in progress | in progress | in progress | On `claude/hunt-57`. |
+| 57 | 19 | 1 | 31 | 62 | 1 | Deferred: `BACKLOG.md` item 45 (a nit). |
