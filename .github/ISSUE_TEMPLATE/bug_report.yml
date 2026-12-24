@@ -33,4 +33,4 @@ body:
     id: host
     attributes:
       label: PowerPoint host & version
-      placeholder: e.g. PowerPoint on the web / Windows 2405 / Mac 16.85
+      placeholder: e.g. PowerPoint on the web / Windows 2601 / Mac 16.105

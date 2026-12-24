@@ -15,7 +15,7 @@ on:
   # provoke a `synchronize`.
   workflow_dispatch:
 
-# Read-only by default; release-skill re-grants itself the contents: write it
+# Read-only by default; publish-skill re-grants itself the contents: write it
 # needs for the rolling release.
 permissions:
   contents: read

@@ -13,8 +13,9 @@ import { join } from "node:path";
  *
  * What makes replacing it safe is that nothing imports it: it appears in
  * pptxgenjs's `package.json` and nowhere in pptxgenjs's code, nothing else in
- * the tree requires it, and this project never calls `addImage` — the API the
- * real package exists to serve.
+ * the tree requires it, and nothing the project calls reaches it: the skill's
+ * `render: "image"` does call pptxgenjs's `addImage`, but 4.0.1 never loads
+ * `image-size` on that path either (vendor/image-size-stub/README.md).
  *
  * THESE TESTS ASSERT THE PROPERTY, NOT THE LAYOUT. The first version resolved
  * `image-size` through a hardcoded `node_modules/pptxgenjs/index.js` base. That
