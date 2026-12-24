@@ -457,7 +457,9 @@ export type SheetStructureChange =
       /** A series edit: the sheet's series names with the row in them, `index` its place. The engine numbers nodes by what it draws (`carriedRowRoles`). */
       names?: string[];
     }
-  | { kind: "reset"; series?: number; categories?: number };
+  | { kind: "reset"; series?: number; categories?: number }
+  /** A paste over the first category's header: a new sheet, though no row or column moved. */
+  | { kind: "replace" };
 
 /**
  * How many SERIES rows precede sheet row `row` — i.e. the series index a row

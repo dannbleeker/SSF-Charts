@@ -195,6 +195,18 @@ function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   s.extras.labelOffsets = next as never;
 }
 
+/** The list without index 0 when the edit changes which column is first (an insert or a removal AT 0). */
+const dropFirst = (list: unknown[], e: Edit): number[] => (e.at === 0 ? list.filter((v) => v !== 0) : list) as number[];
+
+/** A waterfall's mark on the first column, taken away: a new sheet has no opening total yet. */
+function dropOpeningMark(s: AppState) {
+  const w = s.extras.waterfall;
+  if (s.kind !== "waterfall" || !isObj(w) || !Array.isArray(w.totalIndices)) return;
+  const rest = { ...w };
+  delete rest.totalIndices;
+  s.extras.waterfall = rest as never;
+}
+
 function shiftCategoryFields(s: AppState, e: Edit) {
   const d = s.decorations;
   shiftOffsets(s, e, "category");
@@ -223,6 +235,12 @@ function shiftCategoryFields(s: AppState, e: Edit) {
   if (isObj(w)) {
     const next = { ...w };
     if (Array.isArray(w.spacerIndices)) next.spacerIndices = moveList(w.spacerIndices, e);
+    // A waterfall holds only the first column's mark here (the other totals are "e" cells that move with the sheet),
+    // and another column becoming first leaves it behind. A combo's list is all positions.
+    if (Array.isArray(w.totalIndices)) {
+      next.totalIndices = s.kind === "waterfall" ? dropFirst(w.totalIndices, e) : moveList(w.totalIndices, e);
+      if (s.kind === "waterfall" && !next.totalIndices?.length) delete next.totalIndices;
+    }
     if (Array.isArray(w.detailGroups)) {
       next.detailGroups = w.detailGroups.flatMap((g) => {
         if (!isObj(g)) return [g];
@@ -302,6 +320,8 @@ function shiftSeriesFields(s: AppState, e: Edit) {
 
 /** A row or column edit the grid reported: carry every index-valued field along with it. */
 export function shiftIndexFields(change: StructureChange): void {
+  // A transpose, or a paste over the first category, is a new sheet: no column is still the opening total.
+  if (change.kind === "reset" || change.kind === "replace") dropOpeningMark(state);
   if (change.index === undefined) return;
   const e: Edit = {
     insert: change.kind.endsWith("insert"),
@@ -336,6 +356,7 @@ export function indexFieldsOf(s: AppState): IndexFields {
   for (const k of DECORATION_KEYS) out["dec." + k] = copy(d[k]);
   out.spacerIndices = copy(isObj(w) ? w.spacerIndices : undefined);
   out.detailGroups = copy(isObj(w) ? w.detailGroups : undefined);
+  out.totalIndices = copy(isObj(w) ? w.totalIndices : undefined);
   out.breakout = copy(isObj(s.extras.pie) ? s.extras.pie.breakout : undefined);
   out.pieExplode = s.pieExplode;
   out.labelOffsets = copy(s.extras.labelOffsets);
@@ -350,7 +371,7 @@ function setIndexField(k: string, v: unknown): void {
     const d = state.decorations as Record<string, unknown>;
     if (value === undefined) delete d[k.slice(4)];
     else d[k.slice(4)] = value;
-  } else if (k === "spacerIndices" || k === "detailGroups") {
+  } else if (k === "spacerIndices" || k === "detailGroups" || k === "totalIndices") {
     const w: Record<string, unknown> = isObj(state.extras.waterfall) ? { ...state.extras.waterfall } : {};
     if (value === undefined) delete w[k];
     else w[k] = value;
@@ -377,6 +398,11 @@ function setIndexField(k: string, v: unknown): void {
 export function restoreIndexFields(snap: unknown): void {
   if (!isObj(snap)) return;
   for (const k of Object.keys(indexFieldsOf(state))) setIndexField(k, snap[k]);
+}
+
+/** The first column's mark of a waterfall, put back from a snapshot: a paste or a transpose of the same shape took it without a shift to undo. */
+export function restoreOpeningMark(snap: unknown): void {
+  if (state.kind === "waterfall" && isObj(snap)) setIndexField("totalIndices", snap.totalIndices);
 }
 
 const inverseOf = (c: StructureChange): StructureChange => ({

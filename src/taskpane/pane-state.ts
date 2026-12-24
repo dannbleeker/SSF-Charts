@@ -268,6 +268,8 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
   // Update and the export write the chart's data back whole.
   const data = contiguousStacks(clipChartData(cfg.data));
   const sheet = dataToSheet(data);
+  let opening = false;
+  let waterfall = cfg.waterfall;
   if (cfg.kind === "waterfall") {
     // Show "e" tokens in the sheet where totals are computed.
     // Bounded as well as coerced. The write had no bound on `i`, so an
@@ -288,9 +290,19 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
     const firstSeries = 1 + (data.hundredPercent ? 1 : 0) + (data.xExtent ? 1 : 0);
     for (const i of asArray<number>(cfg.waterfall?.totalIndices)) {
       if (!Number.isInteger(i) || i < 0 || i + 1 >= cols) continue;
-      // The first column sums nothing, so a value typed there is the opening level and an "e" would erase it.
-      if (i === 0 && (sheet.cells[firstSeries]?.[1] ?? "") !== "") continue;
+      // The first column sums nothing, so a value typed there is the opening level and an "e" would erase it:
+      // the sheet keeps the value and the pane carries the mark (`extras.waterfall.totalIndices: [0]`, see currentConfig).
+      if (i === 0 && (sheet.cells[firstSeries]?.[1] ?? "") !== "") {
+        opening = true;
+        continue;
+      }
       if (sheet.cells[firstSeries]) sheet.cells[firstSeries][i + 1] = "e";
+    }
+    // The rest of the list lives in the sheet's "e" cells; only the first column's mark is carried beside them.
+    if (cfg.waterfall && typeof cfg.waterfall === "object" && !Array.isArray(cfg.waterfall)) {
+      waterfall = { ...cfg.waterfall };
+      if (opening) waterfall.totalIndices = [0];
+      else delete waterfall.totalIndices;
     }
   }
   return {
@@ -351,7 +363,7 @@ export function stateFromConfig(cfg: ChartConfig): Omit<AppState, "editTarget"> 
       secondaryAxis: cfg.secondaryAxis,
       labelOffsets: cfg.labelOffsets,
       pie: cfg.pie,
-      waterfall: cfg.waterfall,
+      waterfall,
       numberFormat: cfg.numberFormat,
       labels: cfg.labels,
     },
@@ -537,6 +549,22 @@ export function paletteNameFor(palette?: string[]): string {
   return Object.entries(PALETTES).find(([, p]) => p.join() === list.join())?.[0] ?? "Default";
 }
 
+/**
+ * The waterfall's totals: the sheet's "e" cells, and the first column when the pane carries its mark
+ * (`extras.waterfall.totalIndices` holds `0`) and the cell still has a value. That column sums nothing, so its value
+ * is the opening level and cannot be an "e"; the mark stays with the column (`index-shift`) and is idle while the cell is blank.
+ */
+function withOpeningTotal(totals: Set<number>, data: ChartData): number[] {
+  const out = [...totals];
+  if (
+    !totals.has(0) &&
+    asArray<number>(state.extras.waterfall?.totalIndices).includes(0) &&
+    data.series[0]?.values[0] != null
+  )
+    out.unshift(0);
+  return out;
+}
+
 export function currentConfig(): ChartConfig {
   const { data, totals } = sheetData(state.sheet, state.kind === "waterfall");
   // Size is state now, not a DOM read — the inputs write state on edit.
@@ -642,7 +670,7 @@ export function currentConfig(): ChartConfig {
     // showcase configs that did not round-trip through the pane.
     waterfall:
       state.kind === "waterfall"
-        ? { ...(state.extras.waterfall ?? {}), totalIndices: [...totals] }
+        ? { ...(state.extras.waterfall ?? {}), totalIndices: withOpeningTotal(totals, data) }
         : state.extras.waterfall,
     segmentOrder: state.segmentOrder === "sheet" ? undefined : state.segmentOrder,
     axisBreak,

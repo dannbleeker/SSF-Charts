@@ -9,6 +9,7 @@ import {
   isShiftable,
   redoStructureStep,
   restoreIndexFields,
+  restoreOpeningMark,
   shiftIndexFields,
   undoStructureStep,
 } from "./index-shift";
@@ -89,6 +90,7 @@ function restore(move: HistoryMove, direction: "undo" | "redo") {
     if (direction === "undo") undoStructureStep(step.changes, step.pre, step.post);
     else redoStructureStep(step.changes);
   } else if (reshaped) restoreIndexFields(idx);
+  else restoreOpeningMark(idx);
   state.sheet = { cells };
   state.seriesColors = seriesColors;
   state.seriesMeta = seriesMeta;

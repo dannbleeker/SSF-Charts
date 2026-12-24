@@ -546,6 +546,8 @@ export function mountDatasheet(
     const was = seriesRows(model.cells);
     const converted = pasteGrid(model.cells, grid, ri, ci);
     reportRowFlips(was, model.cells, onStructure);
+    // A block that lands on the first category's header brings its own categories: nothing of the old first column is left to mark.
+    if (ri === 0 && ci <= 1) onStructure({ kind: "replace" });
     render();
     onChange(model);
     if (cut) onNote(...(budget ? blockNote(grid, !!sheetWindow(model.cells)) : cutNote(grid)));
