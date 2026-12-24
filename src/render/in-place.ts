@@ -78,7 +78,7 @@ const IN_PLACE_WRITES_PER_SYNC = 6;
 
 /**
  * The smallest chart a redraw will adopt from a resize: the pane's own minimum
- * for its Width and Height fields (`syncSizeFromInputs` in `app.ts`). A hand
+ * for its Width and Height fields (`syncSizeFromInputs` in `pane-chrome.ts`). A hand
  * resize below it is a thumbnail the layout has nothing sensible to draw in, and
  * the redraw keeps the config's size as before.
  */
@@ -673,21 +673,21 @@ export async function tryInPlaceUpdate(
   // `syncsPerContext` — and the reason is a correction to the commit before this
   // one.
   //
-  // That commit emitted `syncsOf(context)` on this line to split the first-chart
+  // That commit emitted `syncsOf(context)` on the trace line in `writeInPlaceAndReport` to split the first-chart
   // cost two ways: more syncs, or slower syncs. Round 202 came back with
   // `syncs: 0, contextSyncs: 0` on all eight charts — a 37-second update that
   // issues no syncs is not a finding, it is a broken gauge, and ZERO THERE
   // MEANT NOT MEASURED.
   //
-  // The cause is that this function syncs through `step(…, () => context.sync())`
+  // The cause is that this path synced through `step(…, () => context.sync())`
   // directly, and only `boundedSync` increments the WeakMap. The docstring on
   // `syncsPerContext` says "Every sync in this file goes through boundedSync,
   // which is what makes one counter enough" — there are 27 `boundedSync` call
   // sites and 74 direct `context.sync()` calls, so about three quarters of this
   // file's syncs have never been counted, this path among them.
   //
-  // A local count cannot go blind the same way: it is incremented beside the
-  // calls it counts.
+  // A local count cannot go blind the same way: `run.syncs` is incremented beside the
+  // calls it counts (`writeInPlace`) and read where the trace line is written (`writeInPlaceAndReport`).
   //
   // `syncsPerContext` was built for exactly this question and has only ever
   // been emitted on the GROUPING path (three sites), never here — while the

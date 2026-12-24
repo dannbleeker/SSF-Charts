@@ -4441,6 +4441,7 @@ const editViaRealClick: Scenario = async () => {
     chart: picked,
     sawClick,
     readFailed,
+    several,
   } = await awaitSelectedChart(CLICK_WAIT_MS, selectionBudgetMs(), (left) => {
     prompt?.(`Click an SSF chart on a slide — ${left}s left.`);
     trace("selftest", "still waiting for a click", { secondsLeft: left });
@@ -4451,6 +4452,13 @@ const editViaRealClick: Scenario = async () => {
     // report as one; calling it "nobody clicked" blames the reader for a
     // failure they can see they did not cause, which is how a report stops
     // being trusted.
+    if (several) {
+      return {
+        ok: false,
+        skipped: true,
+        detail: "you selected more than one SSF chart — select one chart and run this again; nothing was checked",
+      };
+    }
     if (readFailed) {
       return {
         ok: false,

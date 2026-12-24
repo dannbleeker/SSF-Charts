@@ -169,8 +169,8 @@ export const canSelectShapes = (): boolean => supports("1.5");
  * does not go through the selection subsystem that a programmatic
  * `setSelectedShapes` was thought to wedge (measured 2026-12-22: the host ignores
  * the NEXT call for about a second after any selection or view move, which
- * `view-settle.ts` now waits out; it is not a permanent wedge). The pane has used it for the "A SSF Charts is
- * selected" banner all along.
+ * `view-settle.ts` now waits out; it is not a permanent wedge). The pane has used it for the
+ * "An SSF chart is selected on the slide." banner all along.
  */
 export function canWatchSelection(): boolean {
   try {

@@ -8,6 +8,7 @@ import { boundedRun, isTimeout, withTimeout } from "./host-deadline";
 import type { EditTarget } from "./render-types";
 import { canSelectShapes, canWatchSelection, supports } from "./host-support";
 import { loadChartFromSelection } from "./selection-read";
+import { SeveralChartsSelected } from "./several-charts";
 import { step } from "./host-run";
 import { syncViewMove, unwinding, waitCredit, withoutViewSettle } from "./view-settle";
 import { READBACK_TIMEOUT_MS, SELECTION_TIMEOUT_MS } from "./host-timing";
@@ -57,6 +58,8 @@ export interface SelectionWait {
   sawClick: boolean;
   /** Whether a read was attempted and the host refused or never answered. */
   readFailed: boolean;
+  /** Whether they selected more than one chart: the host answered, and the answer is theirs to fix. Never with `readFailed`. */
+  several: boolean;
 }
 
 /**
@@ -90,11 +93,12 @@ export async function awaitSelectedChart(
   readBudgetMs: number,
   onWaiting?: (secondsLeft: number) => void,
 ): Promise<SelectionWait> {
-  if (!canWatchSelection()) return { chart: null, sawClick: false, readFailed: false };
+  if (!canWatchSelection()) return { chart: null, sawClick: false, readFailed: false, several: false };
   return new Promise((resolve) => {
     let done = false;
     let sawClick = false;
     let readFailed = false;
+    let several = false;
     /** The read a click started, so the deadline can wait for it to land. */
     let reading: Promise<unknown> | null = null;
     const handler = async () => {
@@ -105,7 +109,12 @@ export async function awaitSelectedChart(
           const found = await loadChartFromSelection(readBudgetMs);
           if (!found || done) return;
           finish(found);
-        } catch {
+        } catch (err) {
+          // More than one chart selected is an ANSWER, and the person's to fix: not "the host did not answer".
+          if (err instanceof SeveralChartsSelected) {
+            several = true;
+            return;
+          }
           // The host was asked and did not answer. Recorded rather than
           // swallowed: "you clicked something that is not a chart" and "the
           // host would not tell us what you clicked" are different findings,
@@ -127,7 +136,7 @@ export async function awaitSelectedChart(
       } catch {
         /* nothing to remove, or a host that will not — the flag stops it anyway */
       }
-      resolve({ chart: value, sawClick, readFailed });
+      resolve({ chart: value, sawClick, readFailed, several: several && !value });
     };
     const startedAt = Date.now();
     // A countdown, because a battery that silently waits is indistinguishable
