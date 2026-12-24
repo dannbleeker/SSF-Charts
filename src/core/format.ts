@@ -1060,7 +1060,10 @@ export function polyTrend(
 ): { at: (x: number) => number; r2: number; degree: number } | null {
   const n = pts.length;
   if (n < 2) return null;
-  const d = Math.max(1, Math.min(Math.floor(degree), n - 2));
+  // A polynomial needs distinct x values, not just points: ten points on three x values
+  // are a singular system. The point count and the distinct-x count both cap the degree.
+  const distinctX = new Set(pts.map((p) => p.x)).size;
+  const d = Math.max(1, Math.min(Math.floor(degree), n - 2, distinctX - 2));
   const mx = pts.reduce((s, p) => s + p.x, 0) / n;
   const my = pts.reduce((s, p) => s + p.y, 0) / n;
   // Unit-scale the centered abscissa. Centering fixes LARGE-x conditioning, but

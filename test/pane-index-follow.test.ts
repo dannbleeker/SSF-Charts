@@ -117,6 +117,25 @@ describe("category-indexed fields follow their column", () => {
     expect(pie?.explode).toEqual([1]);
     expect(pie?.breakout).toEqual([2]);
   });
+  it("an explode list typed with spaces keeps no empty parts when a column moves it", async () => {
+    await bootPane();
+    importConfig({
+      kind: "pie",
+      width: 400,
+      height: 300,
+      data: { categories: ["A", "B", "C", "D"], series: [{ name: "S", values: [1, 2, 3, 4] }] },
+    });
+    const box = [...document.querySelectorAll<HTMLInputElement>("input[type=text]")].find((i) =>
+      i.placeholder.startsWith("e.g. 1"),
+    )!;
+    box.value = " 1, 3";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    press("+ Column", 1, 0);
+    const now = [...document.querySelectorAll<HTMLInputElement>("input[type=text]")].find((i) =>
+      i.placeholder.startsWith("e.g. 1"),
+    )!;
+    expect(now.value).toBe("2,4");
+  });
   it("forecastFrom and an x band follow; undo of the column edit gives them back", async () => {
     await bootPane();
     importConfig(stacked({ forecastFrom: 4, bands: [{ axis: "x", from: 1, to: 2 }] }));

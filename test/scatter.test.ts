@@ -382,6 +382,30 @@ describe("a trend the user asked for is drawn, or is not claimed", () => {
     }
   });
 
+  it("falls back to the straight fit when the x values repeat too much for the degree", () => {
+    // Eight points on three distinct x values: a cubic is a singular system, so the polynomial
+    // drew nothing and said nothing. The straight fit, with its own R², is what the manual promises.
+    const xs = [1, 1, 1, 2, 2, 2, 3, 3];
+    const ys = [2, 3, 2, 5, 4, 5, 8, 7];
+    const c = {
+      kind: "scatter",
+      ...DEFAULT_SIZE,
+      scatter: { trendDegree: 3 },
+      data: {
+        categories: xs.map((_, i) => `p${i}`),
+        series: [
+          { name: "X", values: xs },
+          { name: "Y", values: ys },
+          { name: "Trend", values: xs.map(() => 1) },
+        ],
+      },
+    } as unknown as ChartConfig;
+    const nodes = buildChart(c).nodes;
+    expect(nodes.some((n) => n.name === "trend")).toBe(true);
+    const stats = nodes.find((n) => n.name === "trend-stats") as unknown as { text: string } | undefined;
+    expect(stats?.text).toMatch(/^R² = \d\.\d\d/);
+  });
+
   it("still draws the CURVE once there are enough points for one", () => {
     // The negative control: widening the fallback too far would turn every
     // polynomial request into a straight line.

@@ -766,3 +766,28 @@ export function chartRefusal(index, asked) {
     `without finishing. Use fewer categories or fewer series, or add "render": "image" to draw it as one picture (that takes up to about a million shapes)`
   );
 }
+
+/**
+ * The most XML nodes the rasteriser (resvg) reads from one SVG: 1,000,000. Measured on a stacked 4,096-category chart: 995,333
+ * elements rasterised and 1,003,525 stopped with "nodes limit reached", so a scene's shapes (one element each, a label's text
+ * a second node) are held to this line and not to `MAX_CHART_SHAPES`, which an image-mode chart is exempt from.
+ */
+export const MAX_IMAGE_NODES = 1_000_000;
+
+/** How many XML nodes `svg` holds as resvg counts them: its elements, and each run of text that is not whitespace. */
+export function countXmlNodes(svg) {
+  let n = 0;
+  const re = /<[A-Za-z]|>[^<\s]/g;
+  while (re.exec(svg)) n++;
+  return n;
+}
+
+/** The sentence for ONE image-mode chart past `MAX_IMAGE_NODES`: it names this chart, as `chartRefusal` does, and what helps. */
+export function imageRefusal(index, asked) {
+  const n = (v) => v.toLocaleString("en-US");
+  const which = asked > 1 ? ` (chart ${n(index + 1)} of ${n(asked)}; the other charts in the file are not the problem)` : "";
+  return (
+    `this one chart is too big to draw as a picture${which}: it would hold more than ${n(MAX_IMAGE_NODES)} elements, the most the rasteriser reads. ` +
+    "Use fewer categories or fewer series"
+  );
+}

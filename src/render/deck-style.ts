@@ -315,10 +315,9 @@ async function attemptDeckStyleRead(): Promise<{ style: DeckStyle | null; unread
 /**
  * Write this deck's style, or clear it when handed nothing.
  *
- * Replaces the existing part rather than adding a second, because
- * `getByNamespace(...).getOnlyItemOrNullObject()` — the read above — refuses a
- * collection holding two, and a deck that has quietly accumulated three styles
- * has no style at all.
+ * Replaces the existing part rather than adding a second, because the read above
+ * counts the parts and answers no style for a collection holding anything but one,
+ * and a deck that has quietly accumulated three styles has no style at all.
  *
  * Returns false when the host is below PowerPointApi 1.7 or refuses the write,
  * so the pane can say the deck was not updated rather than implying it was.

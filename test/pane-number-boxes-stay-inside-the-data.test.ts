@@ -61,6 +61,17 @@ describe("the Difference arrow's boxes", () => {
     type(s, "0");
     expect(state.decorations.difference?.series).toBeUndefined();
   });
+
+  it("follows the sheet: a series added with + Row can be named at once", async () => {
+    const state = await boot();
+    const add = [...document.querySelectorAll<HTMLButtonElement>("#datasheet .sheet-controls button")].find(
+      (b) => b.textContent === "+ Row",
+    )!;
+    add.click();
+    expect(box("Difference arrow series").max).toBe("3");
+    type(box("Difference arrow series"), "3");
+    expect(state.decorations.difference?.series, "3 was clamped to the old 2").toBe(2);
+  });
 });
 
 describe("the pie's explode box", () => {
@@ -72,6 +83,7 @@ describe("the pie's explode box", () => {
       i.placeholder.startsWith("e.g. 1"),
     )!;
     expect(input.placeholder).toBe("e.g. 1, 3");
+    expect(input.style.width, "a fixed 48px clipped the placeholder").toMatch(/10ch/);
     const { currentConfig } = await import("../src/taskpane/pane-state");
     for (const [typed, expected] of [
       ["1, 3", [0, 2]],

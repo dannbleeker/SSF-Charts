@@ -98,7 +98,8 @@ const EU_DECIMAL = /^[+-]?\d*,\d+$/;
  * format, or an ISO 4217 code in capitals ("DKK 1.234,50", "1,234 USD"), which is what an ERP
  * export prints. The ISO list is CLOSED (`currency-codes.ts`): a rule that reads any three
  * letters as a currency reads "ABC 5" as 5 and text as data, so "abc 5", "Total 5" and
- * "TOP 10" stay words and only a real code is a sign. (It was left out altogether until nit 12.)
+ * "Top 10" stay words and only a real code, in capitals, is a sign. The codes that are also words ("TOP", "ALL", "TRY")
+ * are in the list (see `currency-codes.ts`), so "TOP 10" reads as 10, as "TRY 12,50" does. (It was left out altogether until nit 12.)
  *
  * A SYMBOL MAY CARRY UP TO THREE LETTERS IN FRONT OF IT, which is how Excel
  * prints every dollar that is not THE dollar: "R$ 1.234,50" (pt-BR), "US$ 5",
@@ -559,14 +560,14 @@ export function rawCellValue(raw: string): { n: number; date: boolean } {
 /**
  * A date spelled in digits alone, with the separators `parseDateToken` reads: a
  * year in full first ("2026-01-15", "2026/01", "2026.01.15"), or three numbers
- * ("15.01.2026", "01/15/26", "1/1/2026"), or a month and a year in full
+ * ("15.01.2026", "01/15/26", "1/1/2026", "15 01 2026", "15. 1. 2026": the same separator twice, a space allowed after a dot), or a month and a year in full
  * ("01/2026"), and optionally a time of day and a UTC offset after it. Anything
  * else made of digits and separators is a fraction, a ratio, a pair or a stray
  * sign — "1/2", "1:100", "5 12", "45-" — and is not a date however leniently
  * `Date.parse` reads it.
  */
 const NUMERIC_DATE =
-  /^(?:\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[-/.]\d{4})(?: \d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[+-]\d{2}:?\d{2})?)?$/;
+  /^(?:\d{4}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{1,2}([-/.]|\s) ?\d{1,2}\1 ?\d{2,4}|\d{1,2}[-/.]\d{4})(?: \d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?\s*(?:[+-]\d{2}:?\d{2})?)?$/;
 
 /** Text with a letter in it names a month, a weekday or a zone and is judged by `parseDateToken`'s own word list. */
 function mayBeDate(raw: string): boolean {

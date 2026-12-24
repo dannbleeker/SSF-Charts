@@ -100,3 +100,21 @@ describe("describeChart on a Gantt with owner lanes describes the tasks", () => 
     expect(scene.desc).not.toMatch(/>|Ann|Bob/);
   });
 });
+
+describe("a treemap's description counts the tiles the layout drew", () => {
+  it("leaves out a tile a hairline group has no room for", () => {
+    // Group G0's total is 0.00001 of 136: a strip too thin for a tile, so the layout skips it. The config alone says
+    // three categories are above zero; the scene holds two tiles.
+    const scene = buildChart({
+      kind: "treemap",
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["G2 | I0", "G0 | I1", "G2 | I2", "G1 | I3", "G0 | I4"],
+        series: [{ name: "V", values: [67, 0.00001, -3, 69, -3] }],
+      },
+    } as ChartConfig);
+    expect(scene.nodes.filter((n) => n.kind === "rect" && /^tile-\d+$/.test(n.name ?? ""))).toHaveLength(2);
+    expect(scene.desc).toBe("treemap. 1 data series: V. 2 categories: I0 in G2, I3 in G1.");
+  });
+});

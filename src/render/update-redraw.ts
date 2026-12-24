@@ -27,7 +27,8 @@ import { throwIfStopped } from "./run-stop";
 import { settleHalfWrite, type Reread, type Settled } from "./half-write";
 import type { SeenOnTheSlide, WriteStarted } from "./shape-evidence";
 import { chartShapesOf, keepResizedSize } from "./in-place";
-import { shapesKeptOnTheSlide } from "./parts-list-kept";
+import { keepPartsListed, shapesKeptOnTheSlide } from "./parts-list-kept";
+import { CHART_DRAW_TAG, CHART_ORIGIN_TAG, CHART_SCENE_TAG } from "./chart-tags";
 import { identifyDrawDebris, pictureLeftover } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
 import { freshSlideFacts, readUntilGone, readUntilNotMissing, slideFactsHere, type SlideFacts } from "./draw-first";
@@ -508,6 +509,7 @@ async function proveBeforeDelete(
   route: Pick<RedrawRoute, "onFailed">,
 ): Promise<unknown[]> {
   const asked: { i: number; chart: NewChart }[] = [];
+  const made = new Map<number, string>();
   for (const [i, first] of ledger.drawnFirst) {
     const ri = ledger.placed.get(i);
     const shapeId = ri === undefined ? undefined : tagged[ri]?.target?.id;
@@ -524,9 +526,22 @@ async function proveBeforeDelete(
       },
     });
     // A group the draw did not make loose is a new shape of its own: cleared by its id when the chart is not allowed to stay.
-    if (!drawnIds.includes(shapeId)) groups.set(i, shapeId);
+    if (!drawnIds.includes(shapeId)) {
+      groups.set(i, shapeId);
+      made.set(i, shapeId);
+    }
   }
-  const states = await proveNewCharts(asked.map((a) => a.chart));
+  // Held from the answer until a WHOLE listing of the slide does not show it: a group that never landed is nothing to clear or count.
+  const indexOf = new Map(asked.map((a) => [a.chart, a.i]));
+  const states = await proveNewCharts(
+    asked.map((a) => a.chart),
+    true,
+    (chart, seen) => {
+      const i = indexOf.get(chart)!;
+      if (seen === "absent") groups.delete(i);
+      else if (made.has(i)) groups.set(i, made.get(i)!);
+    },
+  );
   const bare = asked.filter((_, k) => states[k] === "bare");
   if (bare.length) await settleBare(bare, states, asked, redraws, tagged, ledger);
   const failures: unknown[] = [];
@@ -587,8 +602,11 @@ async function settleBare(
     const ri = ledger.placed.get(b.i)!;
     if (settled.has(String(b.i))) {
       const { tagUnconfirmed: _unconfirmed, ...rest } = tagged[ri];
-      tagged[ri] = { ...rest, tagged: true, ...(nonces.has(String(b.i)) ? { nonce: nonces.get(String(b.i)) } : {}) };
+      // The parts already carry the owner tag of the nonce the rolled-back sync wrote, so that one stays (see `keepRolledBackTags`).
+      const own = rest.nonce ?? nonces.get(String(b.i));
+      tagged[ri] = { ...rest, tagged: true, ...(own ? { nonce: own } : {}) };
       states[k] = "there";
+      await keepRolledBackTags(tagged[ri], redraws.get(b.i)!);
     } else if (blind.has(String(b.i))) unsure.push(b);
   }
   if (!unsure.length) return;
@@ -598,6 +616,35 @@ async function settleBare(
     false,
   );
   unsure.forEach((u, n) => (states[asked.indexOf(u)] = again[n]));
+}
+
+/**
+ * The settle wrote the config (and a nonce) alone. The rest of what rode the refused sync is written by id once more, as the post-run
+ * settle does (`keepSettledPartsListed`): an ungrouped chart's parts list, and the origin and scene tags the grouping never reached. A
+ * list the host refuses again is said on the answer (`partsUnlisted`), because the next Update would delete the anchor alone.
+ */
+async function keepRolledBackTags(answer: Grouped[number], chart: RedrawChart): Promise<void> {
+  const { target } = answer;
+  if (!target) return;
+  const { left, top, sceneTag } = chart.opts;
+  const also: [string, string][] = [
+    [CHART_ORIGIN_TAG, JSON.stringify([left ?? 60, top ?? 90, target.left, target.top])],
+    ...(sceneTag ? [[CHART_SCENE_TAG, sceneTag] as [string, string]] : []),
+    // The settle gave the anchor a nonce of its own, but the parts' owner tags name the first one, and a part is deleted only on a match.
+    ...(answer.nonce ? [[CHART_DRAW_TAG, answer.nonce] as [string, string]] : []),
+  ];
+  const kept = await keepPartsListed(
+    {
+      slideId: chart.it.target.slideId,
+      shapeId: target.id,
+      left: target.left,
+      top: target.top,
+      partIds: answer.partIds,
+    },
+    also,
+  );
+  if (kept.partsUnlisted) answer.partsUnlisted = true;
+  if (kept.partsUnlistedUnknown) answer.partsUnlistedUnknown = true;
 }
 
 /**

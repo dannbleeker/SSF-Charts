@@ -243,6 +243,20 @@ export function recordChartSwap(from: HeldChart, to: HeldChart) {
 }
 
 /**
+ * A write replaced the slide chart `from` with `to` (a redraw gives it a new shape id), or took it away (`to` null): every held
+ * chart that points at it follows. Undo and redo put a held chart back with the target it was recorded with, and a stale one
+ * said "That chart is no longer on the slide" over a chart that was there. Edit targets are compared by slide and shape, as
+ * `sameChart` does (not imported: edit-target.ts imports this file).
+ */
+export function retargetHeld(from: EditTarget, to: EditTarget | null): void {
+  for (const e of [...undoStack, ...redoStack]) {
+    for (const held of e.whole ? [e.whole.from, e.whole.to] : []) {
+      if (held.target && held.target.slideId === from.slideId && held.target.shapeId === from.shapeId) held.target = to;
+    }
+  }
+}
+
+/**
  * Step back: the snapshot to restore, or undefined when there is nothing earlier
  * than the baseline. The step just undone moves to the redo stack.
  */

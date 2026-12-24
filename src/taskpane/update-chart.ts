@@ -35,7 +35,7 @@ import {
   shapesLeftSentences,
   sweepWreckage,
 } from "./failed-draw";
-import { adoptKeptSize, dropTarget, paneStillHolds } from "./edit-target";
+import { adoptKeptSize, dropTarget, followTarget, paneStillHolds } from "./edit-target";
 import { t } from "./i18n";
 import { state } from "./pane-state";
 import { CHART_SETTINGS_GONE, markStopSaid, note } from "./status";
@@ -433,6 +433,7 @@ export async function updateChartOnSlide(
     return;
   }
   if (next) {
+    followTarget(began, next);
     // Only while the pane still shows THIS chart. Adopting `next` over a chart
     // the user opened mid-write re-pointed the pane, now showing B, at A's
     // redrawn shape — and the next push, manual or the timer's, wrote B's

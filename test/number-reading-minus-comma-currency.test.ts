@@ -103,6 +103,11 @@ describe("an ISO currency code reads like a currency sign (nit 12)", () => {
       [...(Intl as unknown as { supportedValuesOf(key: string): string[] }).supportedValuesOf("currency")].sort(),
     );
   });
+  it("a code that is also a word is a currency in capitals only: 'TOP 10' reads as 10, 'Top 10' stays a word", () => {
+    expect(read("TOP 10")).toBe(10);
+    expect(read("TRY 12")).toBe(12);
+    for (const t of ["Top 10", "top 10", "Try 12"]) expect(read(t), t).toBeNull();
+  });
   it("CONTROL: words, lower case, a bare letter and a code with no number are not a currency", () => {
     for (const t of ["abc 5", "Total 5", "dkk 5", "Dkk 5", "R 5", "DKK", "DKK DKK 5", "DKK 5 USD", "XYZ 5", "5 abc"])
       expect(read(t), t).toBeNull();

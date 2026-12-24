@@ -20,6 +20,7 @@ function singularOf(word: string): string | null {
 const COUNT_IS_NEVER_ONE: Record<string, string> = {
   "Style imported — its palette of {n} colours was cut":
     "{n} is the palette's length, and it was cut, so it is past the limit",
+  "Its palette of {n} colours was cut": "{n} is the palette's length, and it was cut, so it is past the limit",
   "Inserted the first {max} chapters": "{max} is the agenda limit (a constant)",
 };
 

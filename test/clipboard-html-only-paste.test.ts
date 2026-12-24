@@ -87,6 +87,35 @@ describe("tableTextFromHtml", () => {
   it("keeps the columns after a colspan where they were", () => {
     expect(tableTextFromHtml('<table><tr><td colspan="2">wide</td><td>z</td></tr></table>')).toBe("wide\t\tz\r\n");
   });
+  it("keeps later rows in their columns under a rowspan", () => {
+    const html =
+      "<table><tr><td rowspan=2>Nord</td><td>1</td></tr><tr><td>2</td></tr><tr><td>Syd</td><td>3</td></tr></table>";
+    expect(tableTextFromHtml(html)).toBe("Nord\t1\r\n\t2\r\nSyd\t3\r\n");
+  });
+  it("lets a rowspan and a colspan cover a block, and a rowspan of 0 run to the end of the table", () => {
+    const html =
+      "<table><tr><td rowspan=2 colspan=2>big</td><td>a</td></tr><tr><td>b</td></tr><tr><td>c</td><td>d</td><td>e</td></tr></table>";
+    expect(tableTextFromHtml(html)).toBe("big\t\ta\r\n\t\tb\r\nc\td\te\r\n");
+    expect(tableTextFromHtml("<table><tr><td rowspan=0>k</td><td>1</td></tr><tr><td>2</td></tr></table>")).toBe(
+      "k\t1\r\n\t2\r\n",
+    );
+  });
+  it("reads a span as the element does: 1e3 is 1, not a thousand columns", () => {
+    expect(tableTextFromHtml('<table><tr><td colspan="1e3">a</td><td>b</td></tr></table>')).toBe("a\tb\r\n");
+  });
+  it("counts a rowspan down past a row too short to reach it", () => {
+    const html =
+      "<table><tr><td>a</td><td>b</td><td rowspan=2>c</td></tr><tr><td>short</td></tr><tr><td>d</td><td>e</td><td>f</td></tr></table>";
+    expect(tableTextFromHtml(html)).toBe("a\tb\tc\r\nshort\r\nd\te\tf\r\n");
+  });
+  it("a huge rowspan costs nothing: bounded by the rows and columns a sheet holds", () => {
+    const start = performance.now();
+    const html = "<table><tr><td rowspan=65534>x</td><td>1</td></tr>" + "<tr><td>2</td></tr>".repeat(3000) + "</table>";
+    const lines = tableTextFromHtml(html)!.split("\r\n").slice(0, -1);
+    expect(lines).toHaveLength(MAX_SHEET_ROWS + 1);
+    expect(lines[5]).toBe("\t2");
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
   it("leaves out script and style text, runs nothing, and keeps the words around them", async () => {
     const page = window as unknown as { ran?: number };
     page.ran = 0;

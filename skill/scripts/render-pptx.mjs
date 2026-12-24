@@ -13,7 +13,19 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 // Pure paint + node mapping (split out so it is unit-testable and measurable —
 // this CLI runs as a subprocess and can't be). Shipped alongside by build-skill.
-import { IN, MAX_CHART_SHAPES, chartRefusal, deckRefusal, hexOr, makeAddNode, rasterWidth, xmlText } from "./pptx-paint.mjs";
+import {
+  IN,
+  MAX_CHART_SHAPES,
+  MAX_IMAGE_NODES,
+  chartRefusal,
+  countXmlNodes,
+  deckRefusal,
+  hexOr,
+  imageRefusal,
+  makeAddNode,
+  rasterWidth,
+  xmlText,
+} from "./pptx-paint.mjs";
 
 // pptxgenjs is loaded here, dynamically, and not with a static `import`, for one
 // reason: a skill folder nobody has run `npm install` in is the FIRST thing a new
@@ -106,7 +118,7 @@ for (const [name, fn] of Object.entries({
  * widescreen slide without ballooning the file.
  */
 let RESVG;
-async function rasterScene(scene, background) {
+async function rasterScene(scene, background, index) {
   if (!RESVG) {
     try {
       ({ Resvg: RESVG } = await import("@resvg/resvg-js"));
@@ -117,7 +129,12 @@ async function rasterScene(scene, background) {
       );
     }
   }
+  // Past the rasteriser's node limit its own error ("SVG data parsing failed cause nodes limit reached") was the text on
+  // the slide: refuse first, in the sentence a too-big native chart gets, before a million shapes are drawn into a string.
+  const tooBig = () => new Error(imageRefusal(index, configs.length));
+  if (scene.nodes.length > MAX_IMAGE_NODES) throw tooBig();
   const svg = sceneToSvg(scene, background ? { background } : undefined);
+  if (countXmlNodes(svg) > MAX_IMAGE_NODES) throw tooBig();
   // 2× oversample: the scene is authored in points (72 dpi native), so a PNG at
   // point-size looks fuzzy on any zoomed slide. 2× = 144 dpi, matching what the
   // pane's PNG download uses via canvas.toDataURL.
@@ -334,7 +351,7 @@ for (let i = 0; i < configs.length; i++) {
       // Rasterise the whole scene into one picture object. Skips the per-node
       // shape flood — the escape hatch for dense charts (violin, area, sunburst)
       // whose native-shape counts trip the PowerPoint-web dense-shape wall.
-      const png = await rasterScene(scene, `#${bgHex}`);
+      const png = await rasterScene(scene, `#${bgHex}`, i);
       const dataUri = `image/png;base64,${png.toString("base64")}`;
       // Named like every other chart object, which is not cosmetic. The repair
       // paths in `powerpoint.ts` find a chart by `name === "PowerChart"` —
@@ -468,9 +485,12 @@ try {
   console.error(`couldn't write ${output}: ${fix}${err?.code ? ` (${err.code})` : ""}`);
   process.exit(1);
 }
-const modeSummary = imageSlides
-  ? `${configs.length - imageSlides} native shapes + ${imageSlides} image`
-  : "native shapes";
+// A failed chart is an error slide, neither native shapes nor a picture, so it is in neither count.
+const nativeSlides = configs.length - failed - imageSlides;
+const modeSummary =
+  imageSlides || failed
+    ? `${nativeSlides} native shapes${imageSlides ? ` + ${imageSlides} image` : ""}`
+    : "native shapes";
 console.log(
   `${output}: ${configs.length} slide(s), ${modeSummary}` + (failed ? ` (${failed} failed — see error slides)` : ""),
 );

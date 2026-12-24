@@ -307,6 +307,9 @@ export function updatedTargetsFor(
       // The size the caller's own copy of the config has to take over, or its
       // next edit is built at the old one. Absent unless the person resized.
       ...(keptSize.has(i) ? { size: keptSize.get(i) } : {}),
+      // The parts list the settle could not write after the config: the next Update would delete the anchor alone.
+      ...(ri !== undefined && tagged[ri]?.partsUnlisted ? { partsUnlisted: true as const } : {}),
+      ...(ri !== undefined && tagged[ri]?.partsUnlistedUnknown ? { partsUnlistedUnknown: true as const } : {}),
       // The old shapes nobody listed stay on the slide; the pane says so. See `parts-list-kept.ts`.
       ...leftover,
     };

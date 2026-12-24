@@ -779,12 +779,19 @@ export function ellipsize(text: string, fontSize: number, bold: boolean, maxW: n
     w -= charWidth(pair ? s.codePointAt(end - 2)! : last, fontSize, bold);
     end -= pair ? 2 : 1;
   }
-  end = wholeClusterEnd(s, end);
-  end = beforeCutNumber(s, end);
+  end = tidyCutEnd(s, end);
   if (end <= 0) return "";
   const kept = s.slice(0, end);
-  return `${kept}…${rtl && endsInRtl(kept) ? RLM : ""}`;
+  return `${kept}…${ellipsisMark(kept, rtl)}`;
 }
+
+/** `end` moved back to a cut that splits neither a grapheme cluster nor a number: the steps every cut of a label takes. */
+function tidyCutEnd(s: string, end: number): number {
+  return beforeCutNumber(s, wholeClusterEnd(s, end));
+}
+
+/** The right-to-left mark an ellipsis carries after `kept` (see `RLM`), or nothing. */
+const ellipsisMark = (kept: string, rtl: boolean): string => (rtl && endsInRtl(kept) ? RLM : "");
 
 /**
  * "Name value" cut to `maxW` by shortening the NAME, so the value stays: the generic end-cut took the percentage off a
@@ -793,15 +800,26 @@ export function ellipsize(text: string, fontSize: number, bold: boolean, maxW: n
 export function ellipsizeName(name: string, value: string, fontSize: number, bold: boolean, maxW: number): string {
   const full = `${name} ${value}`.trimEnd();
   if (!value || textWidth(full, fontSize, bold) <= maxW) return ellipsize(full, fontSize, bold, maxW);
-  const chars = Array.from(String(name ?? ""));
-  const cut = (keep: number) => `${chars.slice(0, keep).join("").trimEnd()}… ${value}`;
+  const text = String(name ?? "");
+  const chars = Array.from(text);
+  const rtl = RTL_LETTER.test(text);
+  const cut = (keep: number) => {
+    const kept = chars.slice(0, keep).join("").trimEnd();
+    return `${kept}…${ellipsisMark(kept, rtl)} ${value}`;
+  };
   let lo = -1;
   for (let hi = chars.length - 1; lo < hi;) {
     const mid = Math.ceil((lo + hi) / 2);
     if (textWidth(cut(mid), fontSize, bold) <= maxW) lo = mid;
     else hi = mid - 1;
   }
-  return lo >= 0 ? cut(lo) : ellipsize(full, fontSize, bold, maxW);
+  if (lo < 0) return ellipsize(full, fontSize, bold, maxW);
+  // The same steps `ellipsize` takes, on the name alone: a cut inside a number, a flag or a joined emoji moves back,
+  // and a name with nothing left is not shown as "… 12%".
+  const end = tidyCutEnd(text, chars.slice(0, lo).join("").length);
+  const kept = text.slice(0, end).trimEnd();
+  const tidy = `${kept}…${ellipsisMark(kept, rtl)} ${value}`;
+  return kept && textWidth(tidy, fontSize, bold) <= maxW ? tidy : ellipsize(full, fontSize, bold, maxW);
 }
 
 /** A character a number is spelled with: digits, grouping and decimal marks, sign, percent, a currency symbol. */
