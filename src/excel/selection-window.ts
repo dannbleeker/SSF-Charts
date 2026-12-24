@@ -195,6 +195,21 @@ async function scanSpans(
   return all.map((p) => p.out);
 }
 
+/**
+ * Whether any column of `range` before its column `to` is visible: the columns a used range leaves out of a selection of
+ * whole columns, which the same cells selected as a rectangle would have read as a blank column in front of the data.
+ */
+export async function anyColumnVisibleBefore(
+  context: Excel.RequestContext,
+  range: Excel.Range,
+  to: number,
+  modern: boolean,
+): Promise<boolean> {
+  if (!(to > 0)) return false;
+  const [flags] = await scanSpans(context, range, [{ axis: "col", from: 0, to }], modern);
+  return flags.some(Boolean);
+}
+
 /** The next look `s` needs to hold `need` visible ones, sized by the density of visible ones seen so far. */
 function nextLook(s: Scan, need: number): Look | undefined {
   const limit = Math.min(s.size, HIDDEN_SCAN_MAX);
