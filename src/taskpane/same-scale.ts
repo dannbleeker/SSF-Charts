@@ -460,9 +460,13 @@ async function updateOneByOne(
       landed++;
     } catch (err) {
       firstFailure ??= err;
-      targets.push(item.target);
       perItem.push(null);
-      if (isStopped(err)) stopped = true;
+      // A Stop is `guard`'s to word, and the chart stays as it was. Any other throw is a chart the host did not answer for: left out of
+      // the targets, so the note counts it as missed instead of applied.
+      if (isStopped(err)) {
+        stopped = true;
+        targets.push(item.target);
+      }
     }
   }
   if (!landed && firstFailure !== undefined) throw firstFailure;
