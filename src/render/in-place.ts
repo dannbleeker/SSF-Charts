@@ -284,6 +284,371 @@ async function writeInPlace(
   return landed;
 }
 
+/** `tryInPlaceUpdate`'s way of declining: traces why and answers false. */
+type Decline = (why: string, extra?: Record<string, unknown>) => false;
+
+/**
+ * THE SHAPES THE SCENE'S NODES ARE WRITTEN TO: the anchor (when the chart is a group) and the parts after it, or false once `no` has
+ * said why the chart has none.
+ */
+function findShapesForNodes(
+  entry: {
+    it: { scene: Scene; target: EditTarget };
+    parts: PowerPoint.Shape[];
+    groupMembers?: PowerPoint.ShapeScopedCollection;
+  },
+  no: Decline,
+): { anchor: PowerPoint.Shape | undefined; parts: PowerPoint.Shape[] } | false {
+  const { it, groupMembers } = entry;
+  let parts = entry.parts;
+  // Grouped charts land here: their shapes are inside the group and the parts
+  // tag does not list them, so there is nothing to write to. Named separately
+  // from a missing fingerprint because it is permanent for that chart, not a
+  // one-off.
+  // NO PARTS TAG IS NOT NO PARTS. A grouped chart never gets a tag — its shapes
+  // live inside the group — so read them off the group instead. This is the one
+  // reason the in-place update never ran: 18 of 21 charts in round 142 were
+  // grouped, and every one of them was refused here.
+  //
+  // The one-for-one check below is unchanged and is what makes this safe: a
+  // group whose members do not line up with the scene is refused exactly as a
+  // short parts tag already is.
+  //
+  // AND THE ANCHOR COMES WITH THEM. For a parts-list chart the tagged shape IS
+  // node 0; for a grouped chart the tagged shape is the GROUP and node 0 is the
+  // group's first member. Using the group as node 0 wrote the anchor's
+  // properties onto the group itself — see `anchorShape` below.
+  let anchor: PowerPoint.Shape | undefined;
+  if (!parts.length) {
+    const members = groupMembersInOrder(groupMembers);
+    if (members.length) [anchor, ...parts] = members;
+  }
+  if (!parts.length)
+    return no("the chart has no parts list and no readable group members, so its nodes cannot be mapped to shapes", {
+      // WHAT WAS OBSERVED, not only what was concluded. This decline has fired
+      // exactly once per round since round 151 — deterministic, reproducible,
+      // and completely undiagnosable, because the trace carried the sentence and
+      // nothing else. Twelve rounds of a known defect with no evidence attached
+      // to any of them.
+      //
+      // `groupMembersInOrder` returns `[]` for three different reasons and this
+      // is where they have to be told apart: the resolve sync queued no member
+      // collection at all (`collection: "absent"` — the chart was not read as
+      // grouped), the host would not load the collection's items
+      // (`members: null`), or it loaded and held fewer than two
+      // (`members: 0` or `1`, which cannot be a chart). Three different next
+      // steps, one silent sentence.
+      collection: groupMembers ? "queued" : "absent",
+      members: groupMembers ? (loadedValue(() => groupMembers.items)?.length ?? null) : null,
+      nodes: it.scene.nodes.length,
+      slideId: it.target.slideId,
+      shapeId: it.target.shapeId,
+    });
+  return { anchor, parts };
+}
+
+/**
+ * THE STORED SCENE: the chart's config tag rebuilt and held against its scene fingerprint and its shapes. The scene the config
+ * drew, and the fingerprint that was stored, or false once `no` has said why this chart's shapes cannot be trusted to be that scene.
+ */
+function checkStoredScene(
+  config: string,
+  sceneTag: string | undefined,
+  parts: PowerPoint.Shape[],
+  no: Decline,
+): { prev: Scene; scene: string } | false {
+  // States the CONDITION, not a story about how it arose. This said "it was
+  // drawn by an older build" for six rounds about charts the current build had
+  // just drawn — the deck writer had never stamped the tag — and the journal
+  // repeated the framing back. A refusal cannot know why the tag is missing.
+  if (!sceneTag) return no("the chart carries no scene fingerprint to compare against");
+  let prev: Scene;
+  try {
+    prev = buildStoredScene(JSON.parse(config) as ChartConfig);
+  } catch {
+    return no("the stored config will not parse");
+  }
+  // The shapes have to line up with the nodes ONE FOR ONE, because that is how
+  // they are found: the anchor is node 0 and the parts tag lists the rest in
+  // drawing order. A chart whose parts tag is short — one the host would not
+  // read back when it was drawn — has no usable mapping at all.
+  if (prev.nodes.length !== parts.length + 1)
+    return no("the parts list does not match the scene one for one", {
+      parts: parts.length + 1,
+      nodes: prev.nodes.length,
+    });
+  if (sceneFingerprint(prev) !== sceneTag) return no("the stored config no longer renders to the scene that was drawn");
+  return { prev, scene: sceneTag };
+}
+
+/** What the planning step decided: the shapes in node order, which of them to write, whether that heals a half write, and what was read. */
+interface InPlacePlan {
+  shapes: PowerPoint.Shape[];
+  plan: SceneUpdatePlan;
+  healed: boolean;
+  read: ReturnType<typeof checkShapesAgainstScene>;
+}
+
+/**
+ * PLANNING: which shapes the edit has to write and whether the shapes on the slide are in a state to be written at all (the
+ * share, heal and resize decisions). Sets `seen.prev`, `seen.host` and `seen.scale` as it reads the shapes; false once `no` has said
+ * why the chart is redrawn instead.
+ */
+function planInPlaceWrite(
+  it: { scene: Scene },
+  old: PowerPoint.Shape,
+  anchor: PowerPoint.Shape | undefined,
+  parts: PowerPoint.Shape[],
+  prev: Scene,
+  seen: SeenOnTheSlide,
+  no: Decline,
+): InPlacePlan | false {
+  // `anchor` for a grouped chart, `old` for a parts-list chart, where the tagged
+  // shape IS node 0. Getting this wrong does not refuse — it writes node 0 onto
+  // the wrong object — so it is chosen once, here, and not re-derived.
+  const anchorShape = anchor ?? old;
+  const shapes = [anchorShape, ...parts];
+  const liveShapes = shapes.map((s) => ({
+    name: loadedValue(() => s.name),
+    width: loadedValue(() => s.width),
+    height: loadedValue(() => s.height),
+  }));
+  // HOW FAR THE PERSON HAS STRETCHED THE CHART, measured HERE and not at the
+  // size check below, because that check is reached by only one of the ways this
+  // function says no. A new category, a second series or a switched kind is
+  // declined as "not node-compatible" or "too much changed" before any size is
+  // looked at, and those are the edits people make most — so reading the factor
+  // only where the size check refuses would keep the resize for a value change
+  // and lose it for an added row. The mapping is vouched for by this point (one
+  // for one, and the fingerprint says the rebuilt scene is the drawn one), and
+  // nothing has been written yet, so the shapes are exactly as the person left
+  // them. Handed back to the caller, which owns the redraw: see
+  // `keepResizedSize`. Pure arithmetic over values already loaded.
+  seen.prev = prev;
+  seen.host = hostEvidence(prev, anchor ? old : undefined, shapes);
+  // THE GROUP'S OWN BOX, but only for a host whose members said nothing about
+  // size (see `groupScaleIfMembersSilent`). The tagged shape is the group exactly
+  // when `anchor` came out of it.
+  const byGroup = groupScaleIfMembersSilent(prev, anchor ? old : undefined, liveShapes);
+  seen.scale = liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined;
+  const planned = planSceneUpdate(prev, it.scene, canRotate());
+  if (!planned) return no("the two scenes are not node-compatible");
+  let plan: SceneUpdatePlan = planned;
+  // NO SHARE LIMIT. Any node-compatible change is written in place, however
+  // many nodes it touches. This used to decline above 80% changed ("a redraw is
+  // the better-tested way"); measured on the real host on 2026-12-23 that is
+  // backwards: 34 of 40 shapes, written in seven syncs of at most six, took 37
+  // to 40 s and finished "Done." 4 of 4, while the redraw of the same edit took
+  // 87 to 133 s and failed or swapped the slide 2 of 4 times. What kept the host
+  // up was always the size of one sync (`IN_PLACE_WRITES_PER_SYNC`), not the
+  // share. Evidence: docs/evidence/live-2026-12-23.md (lim).
+  if (!it.scene.nodes.length) return no("the chart has no parts to write");
+  // Only shapes the host CONFIRMED. `isLive` is the same test the delete path
+  // uses before touching anything, and for the same reason: writing to a shape
+  // the host would not answer for is how an update comes to edit something that
+  // is not ours.
+  // A grouped chart's shapes ALL came out of the group's collection, so they are
+  // confirmed by having an id; an id-resolved parts list is confirmed by not
+  // being a null object. Using the null-object test on a collection item refuses
+  // every write to a grouped chart, which is how this was first written.
+  const confirmed = anchor ? isConfirmedMember : isLive;
+  if (plan.changed.some((n) => !confirmed(shapes[n])))
+    return no("the host would not confirm every shape that had to change", { changed: plan.changed.length });
+  // WHAT IS ACTUALLY ON THE SLIDE, asked of the shapes. Everything above vouches
+  // for the scenes and the tags and for nothing a person can change by hand: the
+  // member count survives a child brought to the front, a bar renamed in the
+  // Selection Pane and a corner drag alike. `writesGeometry` because a resize
+  // only does damage to a shape whose geometry is written — a retitle, a recolour
+  // or a font change leaves a stretched chart consistently stretched, and
+  // redrawing for it would throw the person's resize away for nothing.
+  const writesGeometry = plan.parts.some((p) => p.includes("box"));
+  const read = checkShapesAgainstScene(prev, liveShapes, { sizes: writesGeometry });
+  // A CHART AN EARLIER UPDATE LEFT HALF WRITTEN is not a chart somebody resized: it is rewritten whole, in place (`halfWrittenPlan`).
+  const healed = halfWrittenPlan(prev, it.scene, liveShapes, { plan, read });
+  if (healed) {
+    plan = healed;
+    trace(
+      "draw",
+      "the chart's shapes are part-way between two scenes, as a stopped update leaves them — rewriting every shape",
+      {
+        nodes: plan.changed.length,
+        host: seen.host,
+      },
+    );
+  } else if (read.off)
+    return no(
+      read.off.what === "name"
+        ? "a shape carries another node's name, so the group was reordered and its order no longer maps to the scene"
+        : "the chart was resized since it was drawn, so writing its changed shapes at the stored config's size would mix two scales",
+      { at: read.off.index, node: read.off.node, expected: read.off.expected, found: read.off.found },
+    );
+  if (byGroup && writesGeometry)
+    return no(
+      "the chart was resized since it was drawn — its members did not say how big they are, so the group's own box did, and writing its changed shapes at the stored config's size would mix two scales",
+      { scale: { x: byGroup.x, y: byGroup.y } },
+    );
+  return { shapes, plan, healed: !!healed, read };
+}
+
+/** What the write step needs of the call it belongs to. */
+interface InPlaceCall {
+  context: PowerPoint.RequestContext;
+  it: { scene: Scene; target: EditTarget; opts?: InsertOptions };
+  old: PowerPoint.Shape;
+  opts: InsertOptions;
+  seen: SeenOnTheSlide;
+  no: Decline;
+  run: { syncs: number; ms: number[] };
+  syncMs: number[];
+  syncsAtStart: number;
+  startedAt: number;
+}
+
+/**
+ * WRITING: marks the chart as possibly part-way between two scenes, writes it (`writeInPlace`), and says what it cost. The target the
+ * chart now has, or false when the write threw or the host would not say where the corner went.
+ */
+async function writeInPlaceAndReport(
+  call: InPlaceCall,
+  anchor: PowerPoint.Shape | undefined,
+  planned: InPlacePlan,
+  stored: { prev: Scene; scene: string },
+  config: string,
+): Promise<EditTarget | false> {
+  const { context, it, old, opts, seen, no, run, syncMs, syncsAtStart, startedAt } = call;
+  const { shapes, plan, healed, read } = planned;
+  const { prev, scene: sceneTag } = stored;
+  const { dx, dy } = frameOrigin(opts);
+  // Whether this edit can have moved the corner the origin tag is measured from.
+  // That corner is the tagged shape's own left/top: the GROUP's for a grouped
+  // chart, which is the bounding box of its members, and node 0's otherwise.
+  const cornerMayMove =
+    !!it.target.origin &&
+    (anchor
+      ? plan.parts.some((p) => p.includes("box"))
+      : plan.changed.some((n, k) => n === 0 && plan.parts[k].includes("box")));
+  // FROM HERE THE CHART MAY BE PART-WAY BETWEEN TWO SCENES, whatever this function then answers. Set before the first write is queued:
+  // a batch the host runs and never answers has still run. `half-write.ts` reads the shapes and says which scene they are at.
+  const writing: WriteStarted = {
+    it,
+    prev,
+    plan,
+    dx,
+    dy,
+    opts,
+    was: { config, scene: sceneTag },
+    healing: !!healed,
+    cornerMayMove,
+  };
+  seen.writing = writing;
+  let landed: EditTarget;
+  try {
+    const wrote = await writeInPlace(context, writing, { old, shapes }, run);
+    if (wrote === "unreadable")
+      return no(
+        "the host would not say where the chart's corner is after the edit, so its origin tag cannot be kept true",
+      );
+    landed = wrote;
+  } catch (err) {
+    writing.failure = err;
+    // The message is the one every trace reader and test looks for; what is new is the field: the write may have run on the slide
+    // whatever it answered, so the caller reads the shapes (`half-write.ts`) before it says anything of the old chart.
+    trace("draw", "in-place update refused — redrawing instead", {
+      mayBeHalfWritten: true,
+      changed: plan.changed.length,
+      of: it.scene.nodes.length,
+      error: errorText(err),
+      host: seen.host,
+    });
+    return false;
+  }
+  // `changed` and `of` ONLY. This used to also report
+  // `saved: nodes * 2 - changed`, a cost model asserting that a redraw costs two
+  // host calls per node and an in-place write one call per changed node.
+  //
+  // The host's own statement list refutes the second half. Writing ONE node
+  // emitted roughly twenty statements — left, top, width, height, fill,
+  // fill.clear, lineFormat, textFrame, textRange, text, wordWrap, four font
+  // properties, paragraphFormat, name, tags — so "1 call" was never true, and
+  // nothing ever measured the first half either. Taken at face value the
+  // formula says an in-place update is cheaper whenever `changed < 2 * total`,
+  // which is ALWAYS, and that contradicted the share limit that sat beside
+  // it — itself documented as untuned. Two unmeasured numbers disagreeing.
+  //
+  // A benefit nobody measured should not be printed as data. `changed` of `of`
+  // is the measurement; anyone reading "1 of 24" can see the saving without
+  // being told a number for it.
+  /**
+   * `syncs` HERE MEANS THIS CHART'S SYNCS, and `syncs` on the deck-scan lines
+   * means the ROUND'S RUNNING TOTAL. One key, two quantities.
+   *
+   * Nothing is wrong with either number; the collision is. A query that takes
+   * the last `syncs=` in a crash record mixes them and comes out bimodal —
+   * median 2, p75 1900 — which is two populations, not a distribution. That
+   * cost two wrong readings on 2026-09-09 before the third one scoped to the
+   * message and got the answer.
+   *
+   * ANY QUERY ON THIS KEY MUST SCOPE TO THE MESSAGE. Renaming this one would be
+   * cleaner and is deliberately not done: 400 archived rounds carry it, and a
+   * rename buys tidiness at the price of comparing them.
+   */
+  trace("draw", "updated only the shapes that changed", {
+    changed: plan.changed.length,
+    of: it.scene.nodes.length,
+    // Measured, not inferred. `changed` of `of` says how much work was skipped;
+    // this says what the work that remained actually took. Together they are the
+    // only numbers from which the threshold above could ever be tuned.
+    ms: Date.now() - startedAt,
+    // WHICH SLIDE, because without it one open question cannot be answered by any
+    // number of rounds.
+    //
+    // Round 198 timed `same scale across the deck` and chart 1/8 cost 39355ms
+    // against ~18000ms for charts 4/8-8/8 at identical `changed` and `of` — about
+    // 21s of excess on the first chart of a run. Two explanations survive its own
+    // data. "The first update after a deck scan is cold" is NOT one of them: the
+    // three single-chart updates elsewhere in that round began 1020ms, 581ms and
+    // 3243ms after a scan — nearer one than chart 1/8 was — and every one landed
+    // on the fit with no excess at all.
+    //
+    // What is left is position in the run, which the `chart` field above already
+    // carries, and THE SLIDE ITSELF: a chart on a slide holding more shapes costs
+    // more to touch, which this file measures elsewhere at 4.7x. Without the id
+    // those two are indistinguishable however long the loop runs.
+    slideId: it.target.slideId,
+    // How many syncs THIS update issued. With `IN_PLACE_WRITES_PER_SYNC` at 6,
+    // a chart changing 18 shapes should always issue 3 write syncs plus 1 for
+    // the tags — first chart or not — so if the first chart is dearer at the
+    // same count, its syncs are SLOWER rather than more numerous.
+    //
+    // `contextSyncs` is deliberately gone rather than shipped reading 0: the
+    // global counter cannot see this path at all, and a field that is always
+    // zero is read as a measurement of zero.
+    syncs: run.syncs,
+    // How many syncs the shared context had already spent before this chart.
+    // Counted locally as well, so a future blindness in the WeakMap shows up as
+    // a DISAGREEMENT between the two rather than as a quiet zero.
+    contextSyncs: syncsAtStart,
+    // In order. The last one carries the tags — the config's, or the origin tag's
+    // when the edit moved the chart's corner; with `tagsRideLast` it is the last
+    // shape chunk — and the ones before it are the shape writes, `IN_PLACE_WRITES_PER_SYNC` at a time.
+    syncMs,
+    // WHAT THE SHAPES WERE ASKED BEFORE ANYTHING WAS WRITTEN. `checkShapesAgainstScene`
+    // returns no disagreement both when every shape agreed and when the host
+    // answered for none of them, and a success line that cannot tell those apart
+    // would read a host that never answers as a host that always agrees. These
+    // are the counts compared: 24 names on a 24-node chart is a checked mapping,
+    // 0 is an unchecked one.
+    checked: { names: read.names, sizes: read.sizes },
+    // AND WHAT THE HOST ACTUALLY RETURNED, because `checked` cannot say why it
+    // counted nothing. Zero names is a chart the deck builder drew (default
+    // names are no evidence), a host that withheld them, or a read that threw;
+    // zero sizes is an edit that wrote no geometry and so never asked. The raw
+    // readings, and how many of the shapes answered each, tell those apart.
+    host: seen.host,
+  });
+  return landed;
+}
+
 export async function tryInPlaceUpdate(
   context: PowerPoint.RequestContext,
   entry: {
@@ -299,12 +664,11 @@ export async function tryInPlaceUpdate(
   opts: InsertOptions,
   seen: SeenOnTheSlide,
 ): Promise<EditTarget | false> {
-  const { it, old, groupMembers } = entry;
+  const { it, old } = entry;
   const tags = {
     config: entry.wasConfig && configTagValue(entry.wasConfig),
     scene: entry.wasScene && tagValue(entry.wasScene),
   };
-  let parts = entry.parts;
   // HOW MANY SYNCS THIS UPDATE ISSUES, counted here rather than read from
   // `syncsPerContext` — and the reason is a correction to the commit before this
   // one.
@@ -425,282 +789,18 @@ export async function tryInPlaceUpdate(
   // of `rect` and `text` properties, and a picture fill is neither.
   if (it.opts.pictureBase64) return no("this update draws a picture, which is not in the scene the differ compares");
   if (!tags.config) return no("the chart carries no stored config to diff against");
-  // Grouped charts land here: their shapes are inside the group and the parts
-  // tag does not list them, so there is nothing to write to. Named separately
-  // from a missing fingerprint because it is permanent for that chart, not a
-  // one-off.
-  // NO PARTS TAG IS NOT NO PARTS. A grouped chart never gets a tag — its shapes
-  // live inside the group — so read them off the group instead. This is the one
-  // reason the in-place update never ran: 18 of 21 charts in round 142 were
-  // grouped, and every one of them was refused here.
-  //
-  // The one-for-one check below is unchanged and is what makes this safe: a
-  // group whose members do not line up with the scene is refused exactly as a
-  // short parts tag already is.
-  //
-  // AND THE ANCHOR COMES WITH THEM. For a parts-list chart the tagged shape IS
-  // node 0; for a grouped chart the tagged shape is the GROUP and node 0 is the
-  // group's first member. Using the group as node 0 wrote the anchor's
-  // properties onto the group itself — see `anchorShape` below.
-  let anchor: PowerPoint.Shape | undefined;
-  if (!parts.length) {
-    const members = groupMembersInOrder(groupMembers);
-    if (members.length) [anchor, ...parts] = members;
-  }
-  if (!parts.length)
-    return no("the chart has no parts list and no readable group members, so its nodes cannot be mapped to shapes", {
-      // WHAT WAS OBSERVED, not only what was concluded. This decline has fired
-      // exactly once per round since round 151 — deterministic, reproducible,
-      // and completely undiagnosable, because the trace carried the sentence and
-      // nothing else. Twelve rounds of a known defect with no evidence attached
-      // to any of them.
-      //
-      // `groupMembersInOrder` returns `[]` for three different reasons and this
-      // is where they have to be told apart: the resolve sync queued no member
-      // collection at all (`collection: "absent"` — the chart was not read as
-      // grouped), the host would not load the collection's items
-      // (`members: null`), or it loaded and held fewer than two
-      // (`members: 0` or `1`, which cannot be a chart). Three different next
-      // steps, one silent sentence.
-      collection: groupMembers ? "queued" : "absent",
-      members: groupMembers ? (loadedValue(() => groupMembers.items)?.length ?? null) : null,
-      nodes: it.scene.nodes.length,
-      slideId: it.target.slideId,
-      shapeId: it.target.shapeId,
-    });
-  // States the CONDITION, not a story about how it arose. This said "it was
-  // drawn by an older build" for six rounds about charts the current build had
-  // just drawn — the deck writer had never stamped the tag — and the journal
-  // repeated the framing back. A refusal cannot know why the tag is missing.
-  if (!tags.scene) return no("the chart carries no scene fingerprint to compare against");
-  let prev: Scene;
-  try {
-    prev = buildStoredScene(JSON.parse(tags.config) as ChartConfig);
-  } catch {
-    return no("the stored config will not parse");
-  }
-  // The shapes have to line up with the nodes ONE FOR ONE, because that is how
-  // they are found: the anchor is node 0 and the parts tag lists the rest in
-  // drawing order. A chart whose parts tag is short — one the host would not
-  // read back when it was drawn — has no usable mapping at all.
-  if (prev.nodes.length !== parts.length + 1)
-    return no("the parts list does not match the scene one for one", {
-      parts: parts.length + 1,
-      nodes: prev.nodes.length,
-    });
-  if (sceneFingerprint(prev) !== tags.scene)
-    return no("the stored config no longer renders to the scene that was drawn");
-  // `anchor` for a grouped chart, `old` for a parts-list chart, where the tagged
-  // shape IS node 0. Getting this wrong does not refuse — it writes node 0 onto
-  // the wrong object — so it is chosen once, here, and not re-derived.
-  const anchorShape = anchor ?? old;
-  const shapes = [anchorShape, ...parts];
-  const liveShapes = shapes.map((s) => ({
-    name: loadedValue(() => s.name),
-    width: loadedValue(() => s.width),
-    height: loadedValue(() => s.height),
-  }));
-  // HOW FAR THE PERSON HAS STRETCHED THE CHART, measured HERE and not at the
-  // size check below, because that check is reached by only one of the ways this
-  // function says no. A new category, a second series or a switched kind is
-  // declined as "not node-compatible" or "too much changed" before any size is
-  // looked at, and those are the edits people make most — so reading the factor
-  // only where the size check refuses would keep the resize for a value change
-  // and lose it for an added row. The mapping is vouched for by this point (one
-  // for one, and the fingerprint says the rebuilt scene is the drawn one), and
-  // nothing has been written yet, so the shapes are exactly as the person left
-  // them. Handed back to the caller, which owns the redraw: see
-  // `keepResizedSize`. Pure arithmetic over values already loaded.
-  seen.prev = prev;
-  seen.host = hostEvidence(prev, anchor ? old : undefined, shapes);
-  // THE GROUP'S OWN BOX, but only for a host whose members said nothing about
-  // size (see `groupScaleIfMembersSilent`). The tagged shape is the group exactly
-  // when `anchor` came out of it.
-  const byGroup = groupScaleIfMembersSilent(prev, anchor ? old : undefined, liveShapes);
-  seen.scale = liveScaleOfScene(prev, liveShapes) ?? byGroup ?? undefined;
-  const planned = planSceneUpdate(prev, it.scene, canRotate());
-  if (!planned) return no("the two scenes are not node-compatible");
-  let plan: SceneUpdatePlan = planned;
-  // NO SHARE LIMIT. Any node-compatible change is written in place, however
-  // many nodes it touches. This used to decline above 80% changed ("a redraw is
-  // the better-tested way"); measured on the real host on 2026-12-23 that is
-  // backwards: 34 of 40 shapes, written in seven syncs of at most six, took 37
-  // to 40 s and finished "Done." 4 of 4, while the redraw of the same edit took
-  // 87 to 133 s and failed or swapped the slide 2 of 4 times. What kept the host
-  // up was always the size of one sync (`IN_PLACE_WRITES_PER_SYNC`), not the
-  // share. Evidence: docs/evidence/live-2026-12-23.md (lim).
-  if (!it.scene.nodes.length) return no("the chart has no parts to write");
-  // Only shapes the host CONFIRMED. `isLive` is the same test the delete path
-  // uses before touching anything, and for the same reason: writing to a shape
-  // the host would not answer for is how an update comes to edit something that
-  // is not ours.
-  // A grouped chart's shapes ALL came out of the group's collection, so they are
-  // confirmed by having an id; an id-resolved parts list is confirmed by not
-  // being a null object. Using the null-object test on a collection item refuses
-  // every write to a grouped chart, which is how this was first written.
-  const confirmed = anchor ? isConfirmedMember : isLive;
-  if (plan.changed.some((n) => !confirmed(shapes[n])))
-    return no("the host would not confirm every shape that had to change", { changed: plan.changed.length });
-  // WHAT IS ACTUALLY ON THE SLIDE, asked of the shapes. Everything above vouches
-  // for the scenes and the tags and for nothing a person can change by hand: the
-  // member count survives a child brought to the front, a bar renamed in the
-  // Selection Pane and a corner drag alike. `writesGeometry` because a resize
-  // only does damage to a shape whose geometry is written — a retitle, a recolour
-  // or a font change leaves a stretched chart consistently stretched, and
-  // redrawing for it would throw the person's resize away for nothing.
-  const writesGeometry = plan.parts.some((p) => p.includes("box"));
-  const read = checkShapesAgainstScene(prev, liveShapes, { sizes: writesGeometry });
-  // A CHART AN EARLIER UPDATE LEFT HALF WRITTEN is not a chart somebody resized: it is rewritten whole, in place (`halfWrittenPlan`).
-  const healed = halfWrittenPlan(prev, it.scene, liveShapes, { plan, read });
-  if (healed) {
-    plan = healed;
-    trace(
-      "draw",
-      "the chart's shapes are part-way between two scenes, as a stopped update leaves them — rewriting every shape",
-      {
-        nodes: plan.changed.length,
-        host: seen.host,
-      },
-    );
-  } else if (read.off)
-    return no(
-      read.off.what === "name"
-        ? "a shape carries another node's name, so the group was reordered and its order no longer maps to the scene"
-        : "the chart was resized since it was drawn, so writing its changed shapes at the stored config's size would mix two scales",
-      { at: read.off.index, node: read.off.node, expected: read.off.expected, found: read.off.found },
-    );
-  if (byGroup && writesGeometry)
-    return no(
-      "the chart was resized since it was drawn — its members did not say how big they are, so the group's own box did, and writing its changed shapes at the stored config's size would mix two scales",
-      { scale: { x: byGroup.x, y: byGroup.y } },
-    );
-  const { dx, dy } = frameOrigin(opts);
-  // Whether this edit can have moved the corner the origin tag is measured from.
-  // That corner is the tagged shape's own left/top: the GROUP's for a grouped
-  // chart, which is the bounding box of its members, and node 0's otherwise.
-  const cornerMayMove =
-    !!it.target.origin &&
-    (anchor
-      ? plan.parts.some((p) => p.includes("box"))
-      : plan.changed.some((n, k) => n === 0 && plan.parts[k].includes("box")));
-  // FROM HERE THE CHART MAY BE PART-WAY BETWEEN TWO SCENES, whatever this function then answers. Set before the first write is queued:
-  // a batch the host runs and never answers has still run. `half-write.ts` reads the shapes and says which scene they are at.
-  const writing: WriteStarted = {
-    it,
-    prev,
-    plan,
-    dx,
-    dy,
-    opts,
-    was: { config: tags.config, scene: tags.scene },
-    healing: !!healed,
-    cornerMayMove,
-  };
-  seen.writing = writing;
-  let landed: EditTarget;
-  try {
-    const wrote = await writeInPlace(context, writing, { old, shapes }, run);
-    if (wrote === "unreadable")
-      return no(
-        "the host would not say where the chart's corner is after the edit, so its origin tag cannot be kept true",
-      );
-    landed = wrote;
-  } catch (err) {
-    writing.failure = err;
-    // The message is the one every trace reader and test looks for; what is new is the field: the write may have run on the slide
-    // whatever it answered, so the caller reads the shapes (`half-write.ts`) before it says anything of the old chart.
-    trace("draw", "in-place update refused — redrawing instead", {
-      mayBeHalfWritten: true,
-      changed: plan.changed.length,
-      of: it.scene.nodes.length,
-      error: errorText(err),
-      host: seen.host,
-    });
-    return false;
-  }
-  // `changed` and `of` ONLY. This used to also report
-  // `saved: nodes * 2 - changed`, a cost model asserting that a redraw costs two
-  // host calls per node and an in-place write one call per changed node.
-  //
-  // The host's own statement list refutes the second half. Writing ONE node
-  // emitted roughly twenty statements — left, top, width, height, fill,
-  // fill.clear, lineFormat, textFrame, textRange, text, wordWrap, four font
-  // properties, paragraphFormat, name, tags — so "1 call" was never true, and
-  // nothing ever measured the first half either. Taken at face value the
-  // formula says an in-place update is cheaper whenever `changed < 2 * total`,
-  // which is ALWAYS, and that contradicted the share limit that sat beside
-  // it — itself documented as untuned. Two unmeasured numbers disagreeing.
-  //
-  // A benefit nobody measured should not be printed as data. `changed` of `of`
-  // is the measurement; anyone reading "1 of 24" can see the saving without
-  // being told a number for it.
-  /**
-   * `syncs` HERE MEANS THIS CHART'S SYNCS, and `syncs` on the deck-scan lines
-   * means the ROUND'S RUNNING TOTAL. One key, two quantities.
-   *
-   * Nothing is wrong with either number; the collision is. A query that takes
-   * the last `syncs=` in a crash record mixes them and comes out bimodal —
-   * median 2, p75 1900 — which is two populations, not a distribution. That
-   * cost two wrong readings on 2026-09-09 before the third one scoped to the
-   * message and got the answer.
-   *
-   * ANY QUERY ON THIS KEY MUST SCOPE TO THE MESSAGE. Renaming this one would be
-   * cleaner and is deliberately not done: 400 archived rounds carry it, and a
-   * rename buys tidiness at the price of comparing them.
-   */
-  trace("draw", "updated only the shapes that changed", {
-    changed: plan.changed.length,
-    of: it.scene.nodes.length,
-    // Measured, not inferred. `changed` of `of` says how much work was skipped;
-    // this says what the work that remained actually took. Together they are the
-    // only numbers from which the threshold above could ever be tuned.
-    ms: Date.now() - startedAt,
-    // WHICH SLIDE, because without it one open question cannot be answered by any
-    // number of rounds.
-    //
-    // Round 198 timed `same scale across the deck` and chart 1/8 cost 39355ms
-    // against ~18000ms for charts 4/8-8/8 at identical `changed` and `of` — about
-    // 21s of excess on the first chart of a run. Two explanations survive its own
-    // data. "The first update after a deck scan is cold" is NOT one of them: the
-    // three single-chart updates elsewhere in that round began 1020ms, 581ms and
-    // 3243ms after a scan — nearer one than chart 1/8 was — and every one landed
-    // on the fit with no excess at all.
-    //
-    // What is left is position in the run, which the `chart` field above already
-    // carries, and THE SLIDE ITSELF: a chart on a slide holding more shapes costs
-    // more to touch, which this file measures elsewhere at 4.7x. Without the id
-    // those two are indistinguishable however long the loop runs.
-    slideId: it.target.slideId,
-    // How many syncs THIS update issued. With `IN_PLACE_WRITES_PER_SYNC` at 6,
-    // a chart changing 18 shapes should always issue 3 write syncs plus 1 for
-    // the tags — first chart or not — so if the first chart is dearer at the
-    // same count, its syncs are SLOWER rather than more numerous.
-    //
-    // `contextSyncs` is deliberately gone rather than shipped reading 0: the
-    // global counter cannot see this path at all, and a field that is always
-    // zero is read as a measurement of zero.
-    syncs: run.syncs,
-    // How many syncs the shared context had already spent before this chart.
-    // Counted locally as well, so a future blindness in the WeakMap shows up as
-    // a DISAGREEMENT between the two rather than as a quiet zero.
-    contextSyncs: syncsAtStart,
-    // In order. The last one carries the tags — the config's, or the origin tag's
-    // when the edit moved the chart's corner; with `tagsRideLast` it is the last
-    // shape chunk — and the ones before it are the shape writes, `IN_PLACE_WRITES_PER_SYNC` at a time.
-    syncMs,
-    // WHAT THE SHAPES WERE ASKED BEFORE ANYTHING WAS WRITTEN. `checkShapesAgainstScene`
-    // returns no disagreement both when every shape agreed and when the host
-    // answered for none of them, and a success line that cannot tell those apart
-    // would read a host that never answers as a host that always agrees. These
-    // are the counts compared: 24 names on a 24-node chart is a checked mapping,
-    // 0 is an unchecked one.
-    checked: { names: read.names, sizes: read.sizes },
-    // AND WHAT THE HOST ACTUALLY RETURNED, because `checked` cannot say why it
-    // counted nothing. Zero names is a chart the deck builder drew (default
-    // names are no evidence), a host that withheld them, or a read that threw;
-    // zero sizes is an edit that wrote no geometry and so never asked. The raw
-    // readings, and how many of the shapes answered each, tell those apart.
-    host: seen.host,
-  });
-  return landed;
+  const found = findShapesForNodes(entry, no);
+  if (!found) return false;
+  const { anchor, parts } = found;
+  const stored = checkStoredScene(tags.config, tags.scene, parts, no);
+  if (!stored) return false;
+  const planned = planInPlaceWrite(it, old, anchor, parts, stored.prev, seen, no);
+  if (!planned) return false;
+  return await writeInPlaceAndReport(
+    { context, it, old, opts, seen, no, run, syncMs, syncsAtStart, startedAt },
+    anchor,
+    planned,
+    stored,
+    tags.config,
+  );
 }
