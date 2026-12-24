@@ -908,7 +908,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
     force whenever it changes.
   - **Importing** a style in the pane overrides the deck for the rest of the
     session — it is an explicit act, and the deck should not silently undo it.
-    **Use deck style** switches back.
+    **Use deck style** switches back. On a PowerPoint older than API 1.7, which cannot read a deck style, it says so
+    instead of claiming the deck carries none.
   - With no style in force (none imported, and none read from the deck) there is
     nothing to save, and **Save style to deck** says so. It never clears a
     style the deck already carries.
@@ -922,7 +923,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   edit presets: revenue bridge, growth columns + CAGR, channel mix, market
   share, KPI trend, bullet vs target, programme Gantt) with **My templates**.
   **Save as template** stores the whole current chart (data + options) locally
-  under *My templates*; saving under a name already in use replaces that template and
+  under *My templates* and says so (*Saved template “…”*); saving under a name already in use replaces that template and
   says so (*Replaced template “…”*); **Delete** removes a saved one (starters stay) and says which one it removed
   (*Deleted template “…”*); pressed with none of your own selected, it says why nothing happened
   instead of staying silent. **Delete** acts at once, and the note offers **Undo delete**, a button under the picker that
@@ -1453,7 +1454,7 @@ The chart has the data from when you pressed Insert. If you change the chart in 
 
 It stops at the next safe point rather than instantly. PowerPoint cannot abort
 a round trip already in flight, so the batch being drawn finishes first — the
-button reads *Stopping…* until it does. What that safe point is depends on the
+button reads *Stopping…* and the note says it is stopping until it does. What that safe point is depends on the
 operation:
 
 - **Inserting a deck** stops between slides. Every slide already finished is
