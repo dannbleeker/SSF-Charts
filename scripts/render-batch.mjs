@@ -52,7 +52,9 @@ if (outDir.startsWith("-")) {
   process.exit(1);
 }
 if (sameFile(input, outDir)) {
-  console.error(`the output folder is the input file (${input}) — give a folder: node scripts/${basename(self ?? "render-batch.mjs")} charts.json out`);
+  console.error(
+    `the output folder is the input file (${input}) — give a folder: node scripts/${basename(self ?? "render-batch.mjs")} charts.json out`,
+  );
   process.exit(1);
 }
 

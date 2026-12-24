@@ -1649,6 +1649,9 @@ input[type="checkbox"] {
    still has to finish and a button that vanished would read as "nothing
    happened". */
 .status-stop {
+  /* In sight however far a long note is scrolled. */
+  position: sticky;
+  top: 0;
   margin-left: auto;
   flex: 0 0 auto;
   font-size: 11px;

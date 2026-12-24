@@ -24,6 +24,10 @@ describe("a very long note does not squeeze the working area", () => {
     expect(line).toMatch(/overflow-y:\s*auto/);
   });
 
+  it("Stop stays in sight while the line is scrolled", () => {
+    expect(rule(".status-stop")).toMatch(/position:\s*sticky;\s*top:\s*0/);
+  });
+
   it("the scrolling line is a keyboard stop with a name and a visible focus", () => {
     expect(html).toMatch(/<p class="status-line"[^>]*\btabindex="0"/);
     expect(html).toMatch(/<p class="status-line"[^>]*\baria-label="Status"/);
