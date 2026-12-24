@@ -742,7 +742,10 @@ function nearestClearSpot(
       if (lo > hi) continue;
       const yAt = (x: number) => (l.x1 === l.x2 ? l.y1 : l.y1 + ((l.y2 - l.y1) * (x - l.x1)) / (l.x2 - l.x1));
       const ys = l.x1 === l.x2 ? [l.y1, l.y2] : [yAt(lo), yAt(hi)];
-      for (const dy of [Math.min(...ys) - CALLOUT_GAP - mine.h - mine.y, Math.max(...ys) + CALLOUT_GAP - mine.y]) {
+      for (const dy of [
+        Math.min(ys[0], ys[1]) - CALLOUT_GAP - mine.h - mine.y,
+        Math.max(ys[0], ys[1]) + CALLOUT_GAP - mine.y,
+      ]) {
         if (onCanvas(dx, dy)) cands.push({ dx, dy: Math.round(dy * 100) / 100, d: Math.hypot(dx, dy) });
       }
     }
