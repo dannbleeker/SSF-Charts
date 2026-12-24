@@ -1,5 +1,6 @@
 import { clampDim, DEFAULT_SIZE } from "../core/chart";
 import { pushAll } from "../core/agg";
+import { noMarksReason } from "../core/layout/scatter";
 import { drawsNoMarks } from "../core/scene";
 import { buildPaneScene } from "./guarded-build";
 import { placeChart } from "../core/placement";
@@ -75,6 +76,8 @@ interface BatchOutcome {
   left?: Partial<UpdateLeft>[];
   /** The charts that would draw no mark (no data): nothing was put in the deck for them. Not counted in `landed`. */
   empty?: number;
+  /** Of the `empty` ones, the scatter and bubble charts without rows named X and Y: said apart, as Insert, Update and Explode say it. Counted in `empty` too. */
+  emptyXY?: number;
   /** Stop was pressed. The counts are then not a verdict, and `guard` words the stop. */
   stopped: boolean;
 }
@@ -161,6 +164,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // (neither a slide nor its frame), and no picture is made.
       if (drawsNoMarks(scene)) {
         out.empty = (out.empty ?? 0) + 1;
+        if (noMarksReason(cfg) === "needs-xy-rows") out.emptyXY = (out.emptyXY ?? 0) + 1;
         continue;
       }
       let pic = await chartPicture(cfg, scene);
@@ -348,13 +352,23 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
         { n: r.stranded },
       ),
     );
-  if (r.empty)
+  const noValues = (r.empty ?? 0) - (r.emptyXY ?? 0);
+  if (noValues > 0)
     setbacks.push(
       tn(
-        r.empty,
+        noValues,
         "Nothing was drawn for 1 chart — it has no values to draw.",
         "Nothing was drawn for {n} charts — they have no values to draw.",
-        { n: r.empty },
+        { n: noValues },
+      ),
+    );
+  if (r.emptyXY)
+    setbacks.push(
+      tn(
+        r.emptyXY,
+        "Nothing was drawn for 1 chart — a scatter or bubble chart needs rows named X and Y.",
+        "Nothing was drawn for {n} charts — a scatter or bubble chart needs rows named X and Y.",
+        { n: r.emptyXY },
       ),
     );
   const alsoLoose = r.uneditableLoose;

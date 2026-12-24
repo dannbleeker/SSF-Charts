@@ -74,6 +74,29 @@ describe("an insert that draws nothing", () => {
     expect($("host-note").textContent).not.toMatch(/would not save/);
   }, 60000);
 
+  it("Insert batch says a scatter without X and Y rows needs them, apart from a chart with no values", async () => {
+    const slides = [makeSlide("s1")];
+    installHost(slides);
+    await bootPane();
+    const scatter = {
+      kind: "scatter",
+      data: {
+        categories: ["A", "B"],
+        series: [
+          { name: "Price", values: [1, 2] },
+          { name: "Margin", values: [3, 2] },
+        ],
+      },
+    };
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify([scatter, EMPTY_PIE, scatter]);
+    $("json-insert-batch").click();
+    await settle();
+    const said = $("host-note").textContent ?? "";
+    expect(said).toContain("Nothing was drawn for 2 charts — a scatter or bubble chart needs rows named X and Y.");
+    expect(said).toContain("Nothing was drawn for 1 chart — it has no values to draw.");
+    expect(said).not.toContain("Nothing was drawn for 3 charts");
+  }, 60000);
+
   it("a chart with data still gets no such note", async () => {
     const slides = [makeSlide("s1")];
     const ctx: any = installHost(slides);

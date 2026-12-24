@@ -179,6 +179,8 @@ export const EN = {
     "{n} charts are selected — select one chart and try again. Nothing was changed.",
   "Same scale needs at least two value-axis charts in the deck.":
     "Same scale needs at least two value-axis charts in the deck.",
+  "Same scale needs at least two value-axis charts among the selected.":
+    "Same scale needs at least two value-axis charts among the selected.",
   "Select two or more charts (Ctrl-click), then apply Same scale.":
     "Select two or more charts (Ctrl-click), then apply Same scale.",
   "Couldn't encode the PNG on this browser.": "Couldn't encode the PNG on this browser.",
@@ -690,6 +692,10 @@ export const EN = {
     "Nothing was drawn for 1 chart — it has no values to draw.",
   "Nothing was drawn for {n} charts — they have no values to draw.":
     "Nothing was drawn for {n} charts — they have no values to draw.",
+  "Nothing was drawn for 1 chart — a scatter or bubble chart needs rows named X and Y.":
+    "Nothing was drawn for 1 chart — a scatter or bubble chart needs rows named X and Y.",
+  "Nothing was drawn for {n} charts — a scatter or bubble chart needs rows named X and Y.":
+    "Nothing was drawn for {n} charts — a scatter or bubble chart needs rows named X and Y.",
   "1 chart went in, but PowerPoint would not save the list of its shapes — an Update of it leaves the old shapes beside the new chart.":
     "1 chart went in, but PowerPoint would not save the list of its shapes — an Update of it leaves the old shapes beside the new chart.",
   "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.":
