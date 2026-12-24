@@ -865,13 +865,14 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   box, or per group when its rows are grouped (`Min | A`), a group taking the first
   colour any of its rows names.
 - **Export style / Import style**: a corporate style file (JSON: palette,
-  font, negative/total colors) applied to every chart you make. Export gives you
+  font size, negative/total colors) applied to every chart you make. Export gives you
   the style the pane is currently drawing with — which is not always your own
   (see below). A style whose `"palette"` is null or not a list of colours is
   refused with a message and not stored; leave the key out to say "no palette".
   A file with no usable style field in it (an empty object, or only keys that are not one of the ten style fields) is
   refused and says so, instead of reporting "Style imported" over nothing. The empty object `{}` is what Export writes for
   the default style, so it gets its own sentence: *Nothing to import — {} is the default style, which every chart already uses …*.
+  A `"fontFamily"` in the file is kept as it is, but charts are always drawn in Segoe UI (their labels are measured with it, and another font would break every fit): the import says so when the file names another font.
   A colour the charts cannot read (`oklch()`, `lab()`, `hwb()`, `color()`, `currentcolor`,
   `none`) is refused and named in the message. An imported palette keeps its
   first 64 colours; the note says when it was cut. A style stored in the
@@ -880,8 +881,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   older version may have stored it unchecked. It is **repaired**, not refused: a palette
   entry that is not a colour is replaced by the default colour for its place (a palette
   with no colour at all is dropped), a font size is brought into 2–2,000 pt, and a
-  palette is cut to 64 colours. A font size that is not a positive number, a colour or
-  font name the charts cannot read, and any key that is not one of the ten style
+  palette is cut to 64 colours. A font size that is not a positive number, a colour
+  the charts cannot read, and any key that is not one of the ten style
   fields are **dropped**. Nothing is said about it, since there is no file to point at.
   The same repair is applied to a style written inside a chart's own settings (pasted JSON,
   a shared link, a saved template, a list given to Insert batch). A chart opened from a slide keeps its own palette
@@ -905,8 +906,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   - With no style in force (none imported, and none read from the deck) there is
     nothing to save, and **Save style to deck** says so. It never clears a
     style the deck already carries.
-  - A deck style holds the palette, the fonts and the negative and neutral
-    colours, and nothing else. Saving one that also sets, say, a background
+  - A deck style holds the palette, the font size and the negative and neutral
+    colours, and nothing else (a font name is kept in it, but charts are drawn in Segoe UI). Saving one that also sets, say, a background
     says which keys were left out, and the pane draws without them from then
     on, as it will after a reload. A style with none of those keys is not saved.
   - Chart *data* is unaffected: each chart's config stays in its own shape tag,

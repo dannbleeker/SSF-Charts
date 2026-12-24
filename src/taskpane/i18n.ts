@@ -213,6 +213,8 @@ export const EN = {
   "{n} charts may no longer match their data: {which}. PowerPoint stopped part-way through rescaling them. Don't use them as they are. Press Same scale again (or Undo).":
     "{n} charts may no longer match their data: {which}. PowerPoint stopped part-way through rescaling them. Don't use them as they are. Press Same scale again (or Undo).",
   // A style import that kept some fields and dropped others (style-ui.ts).
+  "Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.":
+    "Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.",
   "Its palette of {n} colours was cut to the first {max}.": "Its palette of {n} colours was cut to the first {max}.",
   "Style imported without {keys}, which could not be used — applied to every chart from this pane.":
     "Style imported without {keys}, which could not be used — applied to every chart from this pane.",
@@ -307,8 +309,8 @@ export const EN = {
     "Couldn't restore that template — this browser is not letting the pane store data ({error}).",
   "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.":
     "Nothing was pasted — the clipboard holds no text and no table the sheet can read. Copy the cells again, or paste them as plain text.",
-  "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, fontFamily, text or background to change it.":
-    "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, fontFamily, text or background to change it.",
+  "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, text or background to change it.":
+    "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, text or background to change it.",
   "Same scale applied to {n} charts (max {max}).": "Same scale applied to {n} charts (max {max}).",
   "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.":
     "The maximum {max} comes from the Axis scale max set on {which}, so the axis does not follow the data — clear that box to let it.",

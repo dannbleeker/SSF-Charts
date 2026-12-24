@@ -52,6 +52,18 @@ describe("style import checks each field", () => {
     expect(note(), "the palette cut went unsaid").toMatch(/palette of 70 colours was cut to the first 64/);
   });
 
+  it("says when the file asks for a font charts do not use, and stays quiet for the font they have", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importStyle('{"palette":["#1c5cab"],"fontFamily":"Calibri"}');
+    expect(note()).toBe(
+      "Style imported — applied to every chart from this pane. Its font, Calibri, was not used: charts keep Segoe UI, because they are measured with it.",
+    );
+    expect(stored()).toEqual({ palette: ["#1c5cab"], fontFamily: "Calibri" });
+    await importStyle(JSON.stringify({ palette: ["#1c5cab"], fontFamily: '"Segoe UI", Arial, sans-serif' }));
+    expect(note()).toBe("Style imported — applied to every chart from this pane.");
+  });
+
   it("accepts every colour spelling the chart draws, and says nothing was left out", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
