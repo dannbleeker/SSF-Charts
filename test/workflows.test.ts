@@ -153,3 +153,83 @@ describe("the source tree stays searchable", () => {
     expect(files.length, "the file list came back empty, so nothing was checked").toBeGreaterThan(100);
   });
 });
+
+describe("workflow script text", () => {
+  const dir = ".github/workflows";
+  const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f));
+
+  /** The text of every `run:` block, with the line it starts on. */
+  const runBlocks = (text: string) => {
+    const lines = text.split("\n");
+    const out: { line: number; body: string }[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^(\s*)(?:-\s+)?run:\s*(.*)$/.exec(lines[i]);
+      if (!m) continue;
+      const indent = m[1].length;
+      const body = [m[2]];
+      for (let j = i + 1; j < lines.length; j++) {
+        const l = lines[j];
+        if (l.trim() !== "" && l.length - l.trimStart().length <= indent) break;
+        body.push(l);
+      }
+      out.push({ line: i + 1, body: body.join("\n") });
+    }
+    return out;
+  };
+  /** Values an outsider can shape: a step output, the event payload, a dispatch input. Name a safe one here. */
+  const UNSAFE = /\$\{\{\s*(?:steps\.|github\.event\.|github\.head_ref|inputs\.)/;
+  const ALLOWED: string[] = [];
+
+  it("never pastes a step output, event field or input into a run block", () => {
+    // `${{ }}` is replaced BEFORE the shell sees the script, so a value holding a quote or `$(`
+    // becomes code. Pass it through `env:` and read `$NAME`.
+    const offenders: string[] = [];
+    let blocks = 0;
+    for (const file of files) {
+      for (const b of runBlocks(readFileSync(`${dir}/${file}`, "utf8"))) {
+        blocks++;
+        for (const m of b.body.matchAll(/\$\{\{[^}]*\}\}/g)) {
+          if (UNSAFE.test(m[0]) && !ALLOWED.includes(m[0])) offenders.push(`${file}:${b.line}  ${m[0]}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+    expect(blocks, "no run block found, so the scan matched nothing").toBeGreaterThan(20);
+  });
+
+  it("the detector sees the pattern it exists for", () => {
+    const sample = '      - run: |\n          npx stryker run --mutate "${{ steps.scope.outputs.scope }}"\n';
+    const found = runBlocks(sample).flatMap((b) => [...b.body.matchAll(/\$\{\{[^}]*\}\}/g)].map((m) => m[0]));
+    expect(found.filter((x) => UNSAFE.test(x))).toEqual(["${{ steps.scope.outputs.scope }}"]);
+  });
+
+  it("the Pages build job uses no npm cache, and no checkout keeps a token", () => {
+    // The build job publishes what it builds; a restored cache is input an earlier run controlled.
+    const pagesText = readFileSync(`${dir}/pages.yml`, "utf8");
+    expect(pagesText.split("\n").filter((l) => /^\s*cache:\s*npm/.test(l))).toEqual([]);
+    for (const file of files) {
+      const lines = readFileSync(`${dir}/${file}`, "utf8").split("\n");
+      lines.forEach((l, i) => {
+        if (!/^\s*-\s*uses:\s*actions\/checkout@/.test(l)) return;
+        const step = lines.slice(i, i + 6).join("\n");
+        expect(step, `${file}:${i + 1} checkout keeps its token for later steps`).toMatch(
+          /persist-credentials:\s*false/,
+        );
+      });
+    }
+  });
+
+  it("only the publish jobs of the two release workflows can write contents", () => {
+    for (const [file, job] of [
+      ["ci.yml", "release-skill"],
+      ["release.yml", "release"],
+    ]) {
+      const text = readFileSync(`${dir}/${file}`, "utf8");
+      const at = text.indexOf(`\n  ${job}:`);
+      const next = text.indexOf("\n  publish", at);
+      expect(at, `${file} lost job ${job}`).toBeGreaterThan(-1);
+      expect(next, `${file} has no publish job after ${job}`).toBeGreaterThan(at);
+      expect(text.slice(at, next), `${job} installs and builds, so it may not write`).not.toMatch(/contents:\s*write/);
+    }
+  });
+});

@@ -63,7 +63,8 @@ import { isMain } from "./is-main.mjs";
  * `test/mutation-scope.test.ts` pins the two to each other.
  */
 export const MUTATED_ROOTS = ["src/core", "scripts/round-pools.mjs"];
-export const MUTATED = /^(?:src\/core\/.*\.ts|scripts\/round-pools\.mjs)$/;
+// Plain path characters only: the value is handed to a shell-run command, so a name with a quote or `$(` must not match.
+export const MUTATED = /^(?:src\/core\/[\w./-]+\.ts|scripts\/round-pools\.mjs)$/;
 export const NOT_MUTATED = [/^src\/core\/types\.ts$/, /^src\/core\/samples\.ts$/];
 
 /**

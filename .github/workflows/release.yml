@@ -14,10 +14,13 @@ on:
         required: true
 
 jobs:
+  # TWO JOBS: `npm ci` and the build run dependency code, so `release` holds only
+  # `contents: read` and no persisted token; `publish` can write releases and
+  # checks nothing out. Job id `release` is kept for the name of the check.
   release:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       # FULL HISTORY, for the same reason `ci.yml` needs it, and this file did
       # not get the fix when that one did.
@@ -36,16 +39,37 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          persist-credentials: false
+      # No npm cache: this job builds what gets published.
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: npm
       - run: npm ci
       - run: npm test
       - run: npm run skill
       - run: npm run showcase
       # Regenerate the production manifests (custom-domain URLs) fresh for the release.
       - run: npm run build:manifest
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-files
+          path: |
+            skill-dist/ssf-charts.zip
+            manifest-prod.xml
+            manifest-excel-prod.xml
+            examples/showcase.pptx
+          if-no-files-found: error
+
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Unpacks into the workspace, so the paths below are the ones the build job had.
+      - uses: actions/download-artifact@v6
+        with:
+          name: release-files
       # Pinned to a full commit SHA (the v3.0.6 tag) — see ci.yml.
       - uses: softprops/action-gh-release@ceb6a26d4ab1ac6773a072d0c1d6130913baae18 # v3.0.6 (Node 24; v2 is Node 20 and unmaintained)
         with:

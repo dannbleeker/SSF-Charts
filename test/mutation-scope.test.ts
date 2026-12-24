@@ -99,6 +99,18 @@ describe("choosing what to mutate from a diff", () => {
       ).toBe(true);
   });
 
+  it("refuses a file name that is not plain path characters, since the scope reaches a shell", () => {
+    for (const name of [
+      'src/core/a"b.ts',
+      "src/core/$(id).ts",
+      "src/core/a b.ts",
+      "src/core/a;b.ts",
+      "src/core/`x`.ts",
+    ])
+      expect(MUTATED.test(name), name).toBe(false);
+    expect(MUTATED.test("src/core/sub-dir/chart_2.ts")).toBe(true);
+  });
+
   it("merges hunks that are close, so one edited function is one range", () => {
     const rs = [
       { file: "a.ts", start: 10, end: 12 },
