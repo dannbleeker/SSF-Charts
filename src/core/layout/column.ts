@@ -681,6 +681,30 @@ function drawColumn(d: ColumnDraw, c: number): void {
   pushAll(d.nodes, columnTotalNodes(d, band, topQ));
 }
 
+/** The totals of a sideways chart, each with the room its dots' labels take before it (`dotLabelReach`). */
+function totalsPastLabels(
+  cfg: ChartConfig,
+  decor: Decorations,
+  shape: ColumnShape,
+  fs: number,
+  centers: number[],
+  slotLen: number,
+  colThick: number,
+  frame0: Frame,
+  scaleOf: (f: Frame) => ValueScale,
+): SideTotal[][] {
+  const { H, pct, stacked, stackIds, fmt } = shape;
+  if (!H || !decor.totals || pct) return [];
+  let scale0: ValueScale | undefined;
+  const alongOf = (v: number) => {
+    scale0 ??= scaleOf(frame0);
+    return (v / (scale0.max - scale0.min || 1)) * frame0.w;
+  };
+  return sidewaysTotals(cfg, fmt, stacked, stackIds, fs, centers, slotLen, colThick).map((row, c) =>
+    row.map((st) => ({ ...st, past: stacked ? 0 : dotLabelReach(cfg, decor, fmt, fs, c, alongOf) })),
+  );
+}
+
 /**
  * Stacked / clustered / 100% column charts — and, following think-cell's
  * "a bar chart is a rotated column chart" model, the same layouts in
@@ -689,7 +713,7 @@ function drawColumn(d: ColumnDraw, c: number): void {
 export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
   const shape = columnShape(cfg);
-  const { n, stacked, pct, H, stackIds, signedTotals, fmt } = shape;
+  const { n, stacked, pct, H, signedTotals, fmt } = shape;
   const fs = style.fontSize;
   const scaleOf = columnScaleOf(cfg, shape);
 
@@ -715,9 +739,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // leaves beside the plot — which gives up the width they ask for (`roomForEnds`).
   // The rows run down y, so the slots above stand whatever the plot's width.
   // A dot's label stands where a total would, so the total starts after it (`dotLabelReach`).
-  const sideTotals = (
-    H && decor.totals && !pct ? sidewaysTotals(cfg, fmt, stacked, stackIds, fs, centers, slotLen, colThick) : []
-  ).map((row, c) => row.map((st) => ({ ...st, past: stacked ? 0 : dotLabelReach(cfg, decor, fmt, fs, c) })));
+  const sideTotals = totalsPastLabels(cfg, decor, shape, fs, centers, slotLen, colThick, frame0, scaleOf);
   const frame = sideTotals.length ? roomForEnds(cfg, frame0, totalEnds(sideTotals.flat(), scaleOf(frame0))) : frame0;
   const scale: ValueScale = scaleOf(frame);
 
