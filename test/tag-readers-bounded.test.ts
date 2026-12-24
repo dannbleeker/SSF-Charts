@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHART_TAG, insertSceneIntoSlide, listChartsInDeck } from "../src/render/powerpoint";
 import {
-  MAX_CONFIG_TAG_BYTES,
+  MAX_CONFIG_TAG_CHARS,
   MAX_ORIGIN_TAG_BYTES,
   configTagValue,
   originOf,
@@ -72,16 +72,16 @@ describe("the config tag is bounded at the one reader", () => {
 
   it("a real config reads, up to the bound", () => {
     expect(configTagValue(cfgTag('{"kind":"stacked"}'))).toBe('{"kind":"stacked"}');
-    expect(configTagValue(cfgTag("x".repeat(MAX_CONFIG_TAG_BYTES)))).toHaveLength(MAX_CONFIG_TAG_BYTES);
+    expect(configTagValue(cfgTag("x".repeat(MAX_CONFIG_TAG_CHARS)))).toHaveLength(MAX_CONFIG_TAG_CHARS);
   });
 
   it("covers the largest legitimate config: 4096 x 256 numbers at their longest", () => {
     // -1.7976931348623157e+308 is 24 characters, plus the comma
-    expect(MAX_CONFIG_TAG_BYTES).toBeGreaterThan(4096 * 256 * 25);
+    expect(MAX_CONFIG_TAG_CHARS).toBeGreaterThan(4096 * 256 * 25);
   });
 
   it("one byte over reads as no config", () => {
-    expect(configTagValue(cfgTag("x".repeat(MAX_CONFIG_TAG_BYTES + 1)))).toBeUndefined();
+    expect(configTagValue(cfgTag("x".repeat(MAX_CONFIG_TAG_CHARS + 1)))).toBeUndefined();
   });
 
   it("a deck scan does not hand an oversized config to its caller", async () => {
@@ -95,7 +95,7 @@ describe("the config tag is bounded at the one reader", () => {
     await insertSceneIntoSlide(buildChart(small), { tagData: JSON.stringify(small) });
     expect((await listChartsInDeck()).charts).toHaveLength(1);
     const anchor = slide.created.find((s) => s.tagStore.get(CHART_TAG))!;
-    anchor.tagStore.set(CHART_TAG, JSON.stringify({ ...small, title: "t".repeat(MAX_CONFIG_TAG_BYTES) }));
+    anchor.tagStore.set(CHART_TAG, JSON.stringify({ ...small, title: "t".repeat(MAX_CONFIG_TAG_CHARS) }));
     expect((await listChartsInDeck()).charts).toHaveLength(0);
   });
 });

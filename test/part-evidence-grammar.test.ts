@@ -190,8 +190,9 @@ function sourceLiterals(): { kebab: Map<string, string>; templates: { text: stri
   return { kebab, templates };
 }
 
-/** Kebab-case literals that are not shape names: the demo deck's own, reconcile's verdict keys, and stems an engine appends numbers to. */
-const NOT_NAMES = /^(build-stamp|results-|no-slot-tag|unknown-slot|another-|keeper-|twin-|band-ribbon$|fill-between$)/;
+/** Kebab-case literals that are not shape names: the demo deck's own, reconcile's verdict keys, why a chart draws no mark, and stems an engine appends numbers to. */
+const NOT_NAMES =
+  /^(build-stamp|results-|no-slot-tag|unknown-slot|another-|keeper-|twin-|needs-xy-rows$|band-ribbon$|fill-between$)/;
 
 /** What a value hole can read as: every form String() gives a finite number. */
 const VALUE_FORMS = ["7", "0", "-3", "0.2", "-1.5", "0.0001", "1e+22", "1e-7", "-1.2345e+21", "123456789012345680000"];

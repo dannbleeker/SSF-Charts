@@ -257,26 +257,39 @@ export function retargetHeld(from: EditTarget, to: EditTarget | null): void {
 }
 
 /**
+ * The chart held now, still pointing at the slide chart it was recorded with when the pane has let go of that one (Insert as new):
+ * the chart is on its slide. One that is gone from the slide has no target left to keep (`retargetHeld` cleared it).
+ */
+const keepTarget = (now: HeldChart, was: HeldChart): HeldChart => ({ ...now, target: now.target ?? was.target });
+
+/**
  * Step back: the snapshot to restore, or undefined when there is nothing earlier
  * than the baseline. The step just undone moves to the redo stack.
  */
-export function undoStep(): HistoryMove | undefined {
+export function undoStep(hold?: () => HeldChart | null): HistoryMove | undefined {
   typingIn = undefined;
   // A picker still open goes on firing: its next event is a step of its own, not an overwrite of the one restored here.
   colourStep = -1;
   if (undoStack.length <= 1) return undefined;
   const undone = undoStack.pop()!;
+  // Redo returns the chart as it stands NOW: the title, options and boxes set after the swap are no steps of their own.
+  const now = undone.whole && hold?.();
+  if (undone.whole && now) undone.whole.to = keepTarget(now, undone.whole.to);
   redoStack.push(undone);
   trimHistory();
   return { snap: undoStack[undoStack.length - 1].text, step: undone.step, chart: undone.whole?.from };
 }
 
 /** Step forward: the snapshot to restore, or undefined when nothing was undone. */
-export function redoStep(): HistoryMove | undefined {
+export function redoStep(hold?: () => HeldChart | null): HistoryMove | undefined {
   typingIn = undefined;
   colourStep = -1;
   if (!redoStack.length) return undefined;
   const entry = redoStack.pop()!;
+  // The same the other way: the next Ctrl+Z returns the earlier chart with what was changed on it since the undo.
+  const now = entry.whole && hold?.();
+  if (entry.whole && now) entry.whole.from = keepTarget(now, entry.whole.from);
   undoStack.push(entry);
+  trimHistory();
   return { snap: entry.text, step: entry.step, chart: entry.whole?.to };
 }

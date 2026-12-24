@@ -27,6 +27,7 @@ import {
   removeColumn,
   removeRow,
   reportRowFlips,
+  seriesNamesOf,
   seriesRows,
   transposeAndReport,
 } from "./sheet-model";
@@ -482,7 +483,7 @@ export function mountDatasheet(
         const at = Math.min((cursor?.row ?? model.cells.length - 1) + 1, model.cells.length);
         const si = insertSeriesRow(model.cells, at);
         shiftFormulas(model.cells, { axis: "row", op: "insert", at });
-        onStructure({ kind: "series-insert", index: si });
+        onStructure({ kind: "series-insert", index: si, names: seriesNamesOf(model) });
         render();
         onChange(model);
       }),

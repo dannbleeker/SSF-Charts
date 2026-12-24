@@ -194,6 +194,136 @@ export interface DotLabelContext {
   color: string;
 }
 
+/** The ink of a mark or label, to hold a cluster's labels apart. */
+interface Ink {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/** One mark or label of the cell (series `si`, category `c`) found at `nodes[at]`. */
+interface CellInk extends Ink {
+  si: number;
+  c: number;
+  kind: "seg" | "stem" | "label";
+  at: number;
+}
+
+const inkOf = (t: TextNode): Ink => {
+  const w = textWidth(t.text, t.fontSize);
+  const x0 = t.align === "right" ? t.x + t.w - w : t.align === "center" ? t.x + (t.w - w) / 2 : t.x;
+  const cy = t.y + t.h / 2;
+  return { x0, x1: x0 + w, y0: cy - t.fontSize * 0.6, y1: cy + t.fontSize * 0.6 };
+};
+
+const meets = (a: Ink, b: Ink) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/** The dots, stems and labels from `from` on, by category. */
+function cellInks(nodes: SceneNode[], from: number): Map<number, CellInk[]> {
+  const byCategory = new Map<number, CellInk[]>();
+  for (let at = from; at < nodes.length; at++) {
+    const n = nodes[at];
+    const m = n.name ? /^(seg|stem|label)-(\d+)-(\d+)$/.exec(n.name) : null;
+    if (!m) continue;
+    const kind = m[1] as CellInk["kind"];
+    let ink: Ink | null = null;
+    if (kind === "label" && n.kind === "text") ink = inkOf(n);
+    else if (kind === "seg" && n.kind === "ellipse")
+      ink = { x0: n.cx - n.rx - 1, x1: n.cx + n.rx + 1, y0: n.cy - n.ry - 1, y1: n.cy + n.ry + 1 };
+    else if (kind === "stem" && n.kind === "line")
+      ink = {
+        x0: Math.min(n.x1, n.x2) - 0.75,
+        x1: Math.max(n.x1, n.x2) + 0.75,
+        y0: Math.min(n.y1, n.y2) - 0.75,
+        y1: Math.max(n.y1, n.y2) + 0.75,
+      };
+    if (!ink) continue;
+    const c = Number(m[3]);
+    const list = byCategory.get(c) ?? [];
+    list.push({ ...ink, si: Number(m[2]), c, kind, at });
+    byCategory.set(c, list);
+  }
+  return byCategory;
+}
+
+/** How many places `elsewhere` offers. */
+const ELSEWHERE = 5;
+
+/**
+ * Where else a dot's label can stand, in the order they are tried: on its free side (the other side of the dot), over
+ * the dot, under it, then a dot's width further over and under.
+ * Beside keeps the label's own height, which a lifted sideways label has set.
+ */
+function elsewhere(t: TextNode, dot: Ink): TextNode[] {
+  const w = textWidth(t.text, t.fontSize) + 4;
+  const cx = (dot.x0 + dot.x1) / 2;
+  const cy = (dot.y0 + dot.y1) / 2;
+  const rise = DOT_R + 2 + t.fontSize * 0.6;
+  const over = { ...t, w, align: "center" as const, x: cx - w / 2 };
+  return [
+    t.align === "left"
+      ? { ...t, w, align: "right", x: cx - (DOT_R + 2) - w }
+      : { ...t, w, align: "left", x: cx + DOT_R + 2 },
+    { ...over, y: cy - rise - t.h / 2 },
+    { ...over, y: cy + rise - t.h / 2 },
+    // Clear of the dots on either side of a middle one, which stand as high as its own.
+    { ...over, y: cy - rise - 2 * DOT_R - t.h / 2 },
+    { ...over, y: cy + rise + 2 * DOT_R - t.h / 2 },
+  ];
+}
+
+/**
+ * A dot's label stands beside it, and in a cluster of close values that is where the next series' dot, stem or label
+ * stands: "1.250" printed over the "1.300" dot beside it. Such a label goes to its free side, or over its dot, or under
+ * it, whichever is clear (and inside the plot), at its size or a fifth smaller; where none is, it is dropped, which is what a range's label does
+ * (`dotLabel`). A dot or a lollipop only: a range has that rule of its own.
+ *
+ * Run once the categories are drawn, over the nodes from `from` on, so a label sees the marks of both its neighbours.
+ */
+export function separateDotLabels(nodes: SceneNode[], from: number, frame: Frame, barStyle: string | undefined): void {
+  if (barStyle !== "dot" && barStyle !== "lollipop") return;
+  const byCategory = cellInks(nodes, from);
+  const inPlot = (i: Ink) =>
+    i.x0 >= frame.x - 1 && i.x1 <= frame.x + frame.w + 1 && i.y0 >= frame.y && i.y1 <= frame.y + frame.h;
+  const dropped = new Set<number>();
+  for (const cells of byCategory.values()) {
+    for (const mine of cells) {
+      const label = nodes[mine.at];
+      const dot = cells.find((o) => o.kind === "seg" && o.si === mine.si);
+      if (mine.kind !== "label" || label.kind !== "text" || !dot) continue;
+      // Its own stem is clear of a label beside the dot, and in the way of one over or under it.
+      const blocked = (t: TextNode, beside: boolean) => {
+        const box = inkOf(t);
+        return [-1, 0, 1]
+          .flatMap((a) => byCategory.get(mine.c + a) ?? [])
+          .some(
+            (o) =>
+              o !== mine &&
+              !dropped.has(o.at) &&
+              !(o.si === mine.si && o.c === mine.c && (o.kind === "seg" || (beside && o.kind === "stem"))) &&
+              meets(box, o),
+          );
+      };
+      if (!blocked(label, true)) continue;
+      // At its own size, then a fifth smaller.
+      const to = [1, 0.8]
+        .flatMap((k) => elsewhere({ ...label, fontSize: label.fontSize * k }, dot))
+        .find((t, i) => inPlot(inkOf(t)) && !blocked(t, i % ELSEWHERE === 0));
+      if (!to) {
+        dropped.add(mine.at);
+        continue;
+      }
+      nodes[mine.at] = to;
+      Object.assign(mine, inkOf(to));
+    }
+  }
+  if (!dropped.size) return;
+  let k = from;
+  for (let i = from; i < nodes.length; i++) if (!dropped.has(i)) nodes[k++] = nodes[i];
+  nodes.length = k;
+}
+
 /** A rectangle, as the column layout lays bars out. */
 export interface Box {
   x: number;

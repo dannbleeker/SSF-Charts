@@ -146,7 +146,8 @@ export const CHART_SCENE_TAG = "POWERCHART_SCENE";
 export const DEMO_SLOT_TAG = "POWERCHART_DEMO_SLOT";
 
 /**
- * The most bytes a config tag may take, checked before anything parses it.
+ * The most CHARACTERS a config tag may hold (UTF-16 code units, what `string.length` counts, not UTF-8 bytes), checked before
+ * anything parses it.
  *
  * The largest config the engine accepts is 4096 categories x 256 series
  * (`MAX_CATEGORIES` x `MAX_SERIES` in core/chart.ts), 1,048,576 numbers. The
@@ -156,7 +157,7 @@ export const DEMO_SLOT_TAG = "POWERCHART_DEMO_SLOT";
  * hundreds of bytes to a few megabytes. A tag over this is a tag nobody wrote
  * with the pane: it reads as no config (not a chart) and is never parsed.
  */
-export const MAX_CONFIG_TAG_BYTES = 32 * 1024 * 1024;
+export const MAX_CONFIG_TAG_CHARS = 32 * 1024 * 1024;
 
 /**
  * The config a chart's config tag carries, or undefined for none or too much.
@@ -165,7 +166,7 @@ export const MAX_CONFIG_TAG_BYTES = 32 * 1024 * 1024;
  */
 export function configTagValue(tag: { isNullObject: boolean; value: string }): string | undefined {
   const v = tagValue(tag);
-  return v !== undefined && v.length <= MAX_CONFIG_TAG_BYTES ? v : undefined;
+  return v !== undefined && v.length <= MAX_CONFIG_TAG_CHARS ? v : undefined;
 }
 
 /**
@@ -383,7 +384,7 @@ function isFlatList(raw: string): boolean {
 
 /**
  * The most config text, in characters, one read of many shapes keeps. Each chart's config tag may be
- * `MAX_CONFIG_TAG_BYTES` (32 MiB) and a deck or a selection may hold many, so without a total the read
+ * `MAX_CONFIG_TAG_CHARS` (32 MiB) and a deck or a selection may hold many, so without a total the read
  * held every one it took (twenty charts of about 30 MiB: 629 MB). Charts are taken in order until the next
  * would pass it; that one and EVERY chart after it, however small, are left out and counted as over budget.
  * A shape is charged EVERYTHING its read transferred (config, parts list and origin), the config text and the parts list because they are held and parsed too. 64 MiB is two of the largest

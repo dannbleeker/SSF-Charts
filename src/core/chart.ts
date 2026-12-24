@@ -5,9 +5,11 @@ import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
 import { isReadableColor } from "./color";
 import { layoutColumns, layoutCombo } from "./layout/column";
-import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
+import { layoutWaterfall, waterfallChain, waterfallExtent } from "./layout/waterfall";
+import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { layoutLine } from "./layout/line";
+import { BAND_ROW, splitBandRows } from "./layout/line-draw";
 import { layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
 import { layoutGantt } from "./layout/gantt";
@@ -42,6 +44,7 @@ import {
 import { bandNodes, decorationNodes } from "./decor";
 import {
   clearCallouts,
+  clearWhiskers,
   trimCalloutTails,
   clearGrandTotal,
   resolveLabelCollisions,
@@ -53,6 +56,7 @@ import {
   formatNumber,
   niceTicks,
   parseDateToken,
+  authoredDecimals,
   resolveFormat,
   yearsBetween,
   tickStepFloor,
@@ -348,7 +352,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
       // give it a name it never had. The first half is true and the second was
       // wrong twice over. `Series.name` is `string`, not `string | undefined`,
       // and five places in this file act on it unguarded —
-      // `CARRIED_ROW.test(s.name.trim())` and its four siblings — so a series
+      // `ERROR_ROW.test(s.name.trim())` and its siblings — so a series
       // written as `{ values: [1, 2, 3] }`, which is the obvious way to write a
       // single-series chart, crashed SEVENTEEN of the twenty-five kinds on
       // `Cannot read properties of undefined (reading 'trim')`. Not a hostile
@@ -961,10 +965,14 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
   // A second year left over from a column chart, or the documented `Radius` row
   // for a variable-radius pie, decided the order — always, for the latter — and
   // "descending" came out A 11% | B 56% | C 33%. Rank by what is drawn.
+  const roles = carriedRowRoles(
+    cfg.kind,
+    data.series.map((s) => s.name),
+  );
   const ranked =
     cfg.kind === "pie" || cfg.kind === "doughnut"
       ? data.series.slice(0, 1)
-      : data.series.filter((s) => !CARRIED_ROW.test(s.name.trim()));
+      : data.series.filter((_, i) => roles[i] == null);
   const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + (s.values[c] ?? 0), 0));
   const sign = cfg.categorySort === "ascending" ? 1 : -1;
   const order = data.categories.map((_, c) => c).sort((a, b) => sign * (totals[a] - totals[b]));
@@ -1060,9 +1068,15 @@ function applyPareto(cfg: ChartConfig): ChartConfig {
   // name, and this runs before `extractErrorRows` takes the special rows out, so
   // it became the bar: the categories were ranked by the target, the cumulative
   // share was computed from it, and the real measure was dropped with no warning.
-  // The same `CARRIED_ROW` that `sortCategories` and the small-multiples path
-  // already skip.
-  const bar = cfg.data.series.find((s) => s.type !== "line" && s.type !== "marker" && !CARRIED_ROW.test(s.name.trim()));
+  // The same rows (`carriedRowRoles`) that `sortCategories` and the small-multiples path already skip, and the band rows, which
+  // are a line's and are left over here: a bound is no measure to rank by.
+  const roles = carriedRowRoles(
+    cfg.kind,
+    cfg.data.series.map((s) => s.name),
+  );
+  const bar = cfg.data.series.find(
+    (s, i) => s.type !== "line" && s.type !== "marker" && roles[i] == null && !BAND_ROW.test(s.name.trim()),
+  );
   if (!bar) return cfg;
   const order = cfg.data.categories.map((_, c) => c).sort((a, b) => (bar.values[b] ?? 0) - (bar.values[a] ?? 0));
   const pick = <T>(arr: T[] | undefined) => (arr ? order.map((c) => arr[c]) : undefined);
@@ -1212,10 +1226,11 @@ function extractErrorRows(cfg: ChartConfig): {
   const targetRow = cfg.data.series.find((s) => TARGET_ROW.test(s.name.trim()));
   if (!rows.length && !targetRow) return { cfg, errors: null, targets: null };
   // The rows that stay, by their position in the list as authored: the rows
-  // taken out leave a gap, and every series below it moves up.
-  const kept = cfg.data.series.flatMap((s, i) =>
-    ERROR_ROW.test(s.name.trim()) || TARGET_ROW.test(s.name.trim()) ? [] : [i],
-  );
+  // taken out leave a gap, and every series below it moves up. Only the rows really taken as marks (a waterfall draws no
+  // error bars, so its "Error" row is a series).
+  const kept = cfg.data.series.flatMap((s, i) => (rows.includes(s) || s === targetRow ? [] : [i]));
+  // A chart whose only rows are these has no series to draw without them: they stay ordinary series (by name, not values).
+  if (!kept.length) return { cfg, errors: null, targets: null };
   const pick = (sign: "+" | "-") =>
     cfg.data.categories.map((_, c) => {
       for (const r of rows) {
@@ -1241,8 +1256,6 @@ function extractErrorRows(cfg: ChartConfig): {
 
 /** Kinds whose multi-series data splits cleanly into per-series panels. */
 const MULTIPLES_KINDS: ChartKind[] = ["stacked", "clustered", "line", "area", "waterfall", "radar"];
-/** Special rows carried into every small-multiples panel (not split). */
-const CARRIED_ROW = /^(error\s*[+\-−]?|target|band\s*(low|high))$/i;
 
 /** Shift a scene's nodes by (dx, dy) and prefix their names. */
 function translateNodes(nodes: SceneNode[], dx: number, dy: number, prefix: string): SceneNode[] {
@@ -1284,6 +1297,17 @@ function translateNodes(nodes: SceneNode[], dx: number, dy: number, prefix: stri
 }
 
 /**
+ * The number format of each panel. "auto" decimals are read from the data, so a panel of 5 and 7 would print "5.0" beside
+ * its neighbour's "10": every panel reads the whole chart's magnitude (an authored count is left alone, and so is a table
+ * of sparklines, whose rows are unlike units).
+ */
+function panelNumberFormat(cfg: ChartConfig, dataSeries: ChartConfig["data"]["series"]): ChartConfig["numberFormat"] {
+  if (authoredDecimals(cfg.numberFormat) !== undefined || cfg.decorations?.sparkline) return cfg.numberFormat;
+  const seen = dataSeries.flatMap((s) => s.values.filter((v): v is number => v != null && Number.isFinite(v)));
+  return { ...cfg.numberFormat, autoFrom: maxOf(seen.map(Math.abs), 0) };
+}
+
+/**
  * Small multiples: one single-series panel per data series, titled by the
  * series name, laid out in a grid and pinned to one shared value scale so
  * panels compare honestly. Null when the config doesn't call for it.
@@ -1295,8 +1319,12 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   // x-axis. (Letting each panel sort itself — it inherits categorySort — ranked
   // each panel by its own single series and gave the panels contradictory axes.)
   const cfg = sortCategories(rawCfg);
-  const carried = cfg.data.series.filter((s) => CARRIED_ROW.test(s.name.trim()));
-  const dataSeries = cfg.data.series.filter((s) => !CARRIED_ROW.test(s.name.trim()));
+  const roles = carriedRowRoles(
+    cfg.kind,
+    cfg.data.series.map((s) => s.name),
+  );
+  const carried = cfg.data.series.filter((_, i) => roles[i] != null);
+  const dataSeries = cfg.data.series.filter((_, i) => roles[i] == null);
   if (dataSeries.length < 2) return null;
 
   const style: ChartStyle = resolveStyle(cfg.style);
@@ -1345,6 +1373,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
    */
   if (!(panelW > 0) || !(panelH > 0)) return null;
 
+  const panelFormat = panelNumberFormat(cfg, dataSeries);
   const panelCfg = (s: (typeof dataSeries)[number], si: number): ChartConfig => ({
     ...cfg,
     multiples: undefined,
@@ -1361,6 +1390,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     height: panelH,
     data: { ...cfg.data, series: [{ ...s, color: seriesColor(style, si, s.color) }, ...carried] },
     decorations: { ...cfg.decorations, seriesLabels: false },
+    numberFormat: panelFormat,
   });
 
   // Per-panel extent that also covers the carried Error whiskers (base ± delta)
@@ -1795,6 +1825,19 @@ function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig[
     if (off && n.kind === "text") {
       n.x += off.dx;
       n.y += off.dy;
+      // A callout's sentence takes its box and the start of its tail along: the bubble moves as one, the tail's tip stays on the mark.
+      const bubble = /^callout-text-(\d+)$/.exec(n.name ?? "");
+      if (bubble) {
+        for (const m of nodes) {
+          if (m.kind === "rect" && m.name === "callout-box-" + bubble[1]) {
+            m.x += off.dx;
+            m.y += off.dy;
+          } else if (m.kind === "line" && m.name === "callout-tail-" + bubble[1]) {
+            m.x1 += off.dx;
+            m.y1 += off.dy;
+          }
+        }
+      }
     }
   }
 }
@@ -1866,6 +1909,15 @@ export function buildChart(rawCfg: ChartConfig): Scene {
       if (targets && markPos) targetTickNodes(nodes, cfg, style, result.anchors, targets, markPos);
     },
   );
+
+  if (errors && markPos)
+    clearWhiskers(
+      nodes,
+      cfg.kind === "line" || cfg.kind === "area",
+      !!cfg.horizontal,
+      cfg.width,
+      titleInkBottom(cfg, style),
+    );
 
   // Footnote line: source citation and/or the "100% = N" note, bottom-left.
   const footParts = footnoteParts(cfg, decor);
@@ -2015,6 +2067,64 @@ function drawnExtent(
 }
 
 /**
+ * The value each category's error whisker stands on, as `a.columnValue` will publish it; null for a kind whose anchor
+ * is not computed here (the caller then reaches conservatively).
+ */
+function whiskerAnchors(cfg: ChartConfig): number[] | null {
+  const { data, kind } = cfg;
+  const at = (s: ChartData["series"][number], c: number) => s.values[c] ?? 0;
+  const cats = data.categories.map((_, c) => c);
+  switch (kind) {
+    case "clustered":
+      return cats.map((c) => clusteredTopValue(data.series.map((s) => at(s, c))));
+    case "line":
+      return cats.map((c) => (data.series[0] ? at(data.series[0], c) : 0));
+    case "area":
+      return cats.map((c) => data.series.reduce((a, s) => a + at(s, c), 0));
+    case "stacked": {
+      const ids = [...new Set(data.series.map((s) => s.stack ?? 0))];
+      if (ids.length < 2) return cats.map((c) => data.series.reduce((a, s) => a + at(s, c), 0));
+      // Clustered-stacked: the tallest stack's top, the lowest stack's foot when none rises.
+      return cats.map((c) => {
+        const ups = ids.map((id) =>
+          data.series.reduce((a, s) => a + ((s.stack ?? 0) === id ? Math.max(0, at(s, c)) : 0), 0),
+        );
+        const downs = ids.map((id) =>
+          data.series.reduce((a, s) => a + ((s.stack ?? 0) === id ? Math.min(0, at(s, c)) : 0), 0),
+        );
+        const top = maxOf(ups, 0);
+        return top > 0 ? top : minOf(downs, 0);
+      });
+    }
+    case "waterfall":
+      return waterfallChain(cfg).map((b) => (b.isTotal ? b.value : b.level));
+    default:
+      return null;
+  }
+}
+
+/** The lowest and highest end of any whisker, or null where there is none or the anchors are unknown. */
+function whiskerReach(
+  cfg: ChartConfig,
+  errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
+): { min: number; max: number } | null {
+  const anchors = errors ? whiskerAnchors(cfg) : null;
+  if (!errors || !anchors) return null;
+  let min = Infinity;
+  let max = -Infinity;
+  anchors.forEach((v, c) => {
+    const plus = errors.plus[c];
+    const minus = errors.minus[c];
+    if (plus == null && minus == null) return;
+    const lo = v - Math.max(0, minus ?? 0);
+    const hi = v + Math.max(0, plus ?? 0);
+    if (Number.isFinite(lo)) min = Math.min(min, lo);
+    if (Number.isFinite(hi)) max = Math.max(max, hi);
+  });
+  return { min, max };
+}
+
+/**
  * Grow an extent to cover the decorations drawn beyond the data: error whiskers,
  * target ticks and threshold lines. Deliberately conservative — whiskers are
  * anchored per category, but taking the largest delta against the extreme value
@@ -2046,12 +2156,37 @@ function widenForAnatomy(
   );
   // A data end that is itself not finite (values that overflow when summed) is
   // dropped like any other non-finite contribution; 0 is always in the range.
-  const low = Number.isFinite(base.min - maxMinus) ? base.min - maxMinus : 0;
-  const high = Number.isFinite(base.max + maxPlus) ? base.max + maxPlus : 0;
+  // What the whiskers REALLY reach: each stands on its own column's value, so a column of 100 with a minus of 10 reaches 90 and
+  // not (0 - 10). Kinds whose anchor is not known here keep the conservative reach of the extreme against the largest delta.
+  const reach = whiskerReach(cfg, errors);
+  const low = reach ? Math.min(base.min, reach.min) : base.min - maxMinus;
+  const high = reach ? Math.max(base.max, reach.max) : base.max + maxPlus;
+  const lowOk = Number.isFinite(low) ? low : 0;
+  const highOk = Number.isFinite(high) ? high : 0;
   return {
-    min: Math.min(low, 0, minOf(targetVals), minOf(lineVals)),
-    max: Math.max(high, 0, maxOf(targetVals), maxOf(lineVals)),
+    min: Math.min(lowOk, 0, minOf(targetVals), minOf(lineVals)),
+    max: Math.max(highOk, 0, maxOf(targetVals), maxOf(lineVals)),
   };
+}
+
+/**
+ * What the engine takes each row of a chart of `kind` for, by what it is called, as "error" (error bars), "target" (target marks), "band" (the value
+ * band of a line or area), or null where the row is an ordinary series. All null where taking them out would leave no series.
+ */
+export function carriedRowRoles(kind: ChartKind, names: string[]): ("error" | "target" | "band" | null)[] {
+  const rows = names.map((name) => ({ name, values: [] as (number | null)[] }));
+  const data = (series: typeof rows): ChartData => ({ categories: [], series });
+  const cfgOf = (series: typeof rows) => ({ kind, data: data(series) }) as ChartConfig;
+  const extracted = extractErrorRows(cfgOf(rows)).cfg.data.series;
+  const drawn = (
+    kind === "line" || kind === "area" ? splitBandRows(data(extracted)).data.series : extracted
+  ) as typeof rows;
+  return rows.map((row) => {
+    if (drawn.includes(row)) return null;
+    if (extracted.includes(row)) return "band";
+    // Taken out by `extractErrorRows`, which takes only these two.
+    return ERROR_ROW.test(row.name.trim()) ? "error" : "target";
+  });
 }
 
 export { layoutColumns, layoutWaterfall, layoutMekko, layoutLine };

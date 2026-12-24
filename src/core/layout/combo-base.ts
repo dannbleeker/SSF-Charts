@@ -64,6 +64,7 @@ function waterfallRange(cfg: ChartConfig, cols: Series[]): { max: number; min: n
   const spacers = new Set(cfg.waterfall?.spacerIndices ?? []);
   const detailOf = detailParents(cfg);
   let running = 0;
+  let started = false;
   let max = 0;
   let min = 0;
   cfg.data.categories.forEach((_, c) => {
@@ -73,8 +74,14 @@ function waterfallRange(cfg: ChartConfig, cols: Series[]): { max: number; min: n
     // here overstated the peak, so the line-overflow stretch never fired and a
     // taller shared-axis line clipped off the top. Every column series
     // contributes to a real step (layoutWaterfall stacks them all).
+    const step = cols.reduce((a, s) => a + (s.values[c] ?? 0), 0);
     if (!totals.has(c) && !spacers.has(c) && !detailOf.has(c)) {
-      running += cols.reduce((a, s) => a + (s.values[c] ?? 0), 0);
+      running += step;
+      started = true;
+    } else if (totals.has(c) && !spacers.has(c) && !started) {
+      // A total with nothing before it is the opening level, as `waterfallChain` draws it.
+      running = step;
+      started = true;
     }
     max = Math.max(max, running);
     min = Math.min(min, running);

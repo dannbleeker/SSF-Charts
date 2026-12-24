@@ -18,7 +18,9 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     categories: string[],             // column headers (x categories / activities / points)
     series: [{
       name: string,
-      values: (number | null)[],      // one per category; null = blank; "10" (plain numeric string) reads as 10
+      values: (number | null)[],      // one per category; null = blank; "10" (plain numeric string) reads as 10;
+                                      // "35%", "1,234", "€5" and objects are blank too: the scripts count them on stderr,
+                                      // and a chart with no readable value at all is refused
                                       // pie/doughnut: only positive cells are slices; a negative one is dropped
                                       // from the shares and the doughnut hole total
       color?: "#rrggbb",              // per-series override (column family, line, area, combo, mekko,
@@ -224,13 +226,17 @@ weekday numbers (1=Mon … 7=Sun) sets a custom week, e.g. `[7,1,2,3,4]` for
 Sun–Thu. `Holiday` rows drop out of the scale too, and weekend/holiday shading
 switches off with it. Calendar timelines only; a no-op on a numeric one.
 
-| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar) (± or asymmetric); stacked/clustered/line/area, either orientation |
+| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation; a chart with no other series draws the rows as ordinary series (the lib's `carriedRowRoles(kind, names)` says what each row becomes: "error", "target", "band" or null) |
 | `Target` | bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); on waterfalls also a hatched gap-to-target segment + label |
 | `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon (rows never draw as lines) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes |
 | `Mean` | boxplot mean marker (×) |
 | `Open`, `High`, `Low`, `Close` | candlestick OHLC prices per period (category) |
 | `Outlier <n>` | boxplot: extra outlier dots in precomputed mode |
+
+A series called `Error`, `Error+`, `Error-` or `Target` beside other series is read as the row above, in the kinds that read it
+(stacked, clustered, line, area; `Target` in waterfalls too), so it does not appear as a series: name a series of your own
+otherwise (for example `Errors`).
 
 Gantt category conventions: `"Activity | Owner | Remark"` adds responsible and
 remark columns; a leading `">"` indents; a category with no Start/End/Milestone
@@ -245,11 +251,15 @@ hand-written JSON. Calendar timelines pick weeks (with
 weekend shading), months, or quarters by span automatically.
 
 **Waterfall semantics**: values are deltas; `waterfall.totalIndices` lists
-categories drawn from the baseline to the running total (think-cell's `e`).
+categories drawn from the baseline to the running total (think-cell's `e`); at
+index 0 there is nothing to sum, so a value given there is the opening level,
+drawn as a total column of that value.
 Multiple series → stacked waterfall (contributions stack per column).
 
 **Clustered-stacked**: give series `stack: 0`, `stack: 1`, … — same index
-stacks together; different indices sit side by side per category.
+stacks together; different indices sit side by side per category. The axis,
+the mean line, CAGR and difference arrows, error bars and an un-named callout
+all speak of the tallest stack.
 
 **Boxplot without summary rows**: a group (the rows sharing a `| group`
 suffix, or all of them) is read as a five-number summary only when it has all
@@ -473,8 +483,8 @@ share of the grand total.
 
 **Small multiples** (`multiples`): a multi-series chart becomes a grid of
 single-series panels titled by series name, pinned to one shared value
-scale so panels compare honestly (a table of sparklines is the exception: each
-row scales to itself unless `scale` is pinned). Special rows (Error, Target, Band
+scale and one automatic decimals count so panels compare honestly (a table of
+sparklines is the exception: each row scales to itself unless `scale` is pinned). Special rows (Error, Target, Band
 low/high) are carried into every panel. `columns` overrides the grid
 (default: one row up to 3 panels, else a near-square).
 
@@ -529,7 +539,10 @@ a dark-styled config stays readable.
 `"agenda"` config and isolate a failing one, so a single bad entry cannot throw
 away the rest of the batch. An agenda holds at most 16 chapters (the row text would be under 9 pt past that): both
 scripts print a note naming how many were left out, and refuse a slide whose `highlight` is chapter 17 or later,
-since it would highlight nothing. Both take the output as the second word, never a flag (`c.json deck.pptx`, not
+since it would highlight nothing. A chapter is text or a number; an object (`{"title": "Intro"}`) is refused, naming its position.
+Both print, per chart, a note on stderr counting the value cells the engine read as blank ("35%", "1,234", an object; `null` is a deliberate
+blank and is not counted) and quoting the first with its place, and refuse a chart none of whose values can be read, and a gantt
+with no `Start`, `End` or `Milestone` row or no readable date in them. Both take the output as the second word, never a flag (`c.json deck.pptx`, not
 `c.json -o deck.pptx`), and refuse one that starts with `-` or is the input file.
 
 Each chart lands as **one grouped object carrying its own config**, so a deck

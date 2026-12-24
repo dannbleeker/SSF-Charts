@@ -36,12 +36,40 @@ describe("an insert that draws nothing", () => {
     expect($("host-note").className).toContain("status-err");
   }, 60000);
 
-  it("Insert batch says how many drew nothing instead of blaming PowerPoint", async () => {
-    installHost([makeSlide("s1")]);
+  it("a titled chart of only its frame says so too, and a scatter says what rows it needs", async () => {
+    const slides = [makeSlide("s1")];
+    const ctx: any = installHost(slides);
     await bootPane();
-    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify([EMPTY_PIE]);
+    ctx.presentation.setSelectedSlides(["s1"]);
+    const scatter = (a: string, b: string) => ({
+      kind: "scatter",
+      title: "Pasted",
+      data: {
+        categories: ["A", "B", "C"],
+        series: [
+          { name: a, values: [1, 2, 3] },
+          { name: b, values: [3, 2, 5] },
+        ],
+      },
+    });
+    await importConfig(scatter("Price", "Margin"));
+    $("insert").click();
+    await settle();
+    // Said truly: the title and the axes are not left on the slide either.
+    expect(live(slides[0]), "a frame with no marks was put on the slide").toBe(0);
+    expect($("host-note").textContent).toBe("Nothing was drawn — a scatter or bubble chart needs rows named X and Y.");
+    expect($("host-note").className).toContain("status-err");
+  }, 60000);
+
+  it("Insert batch says how many drew nothing instead of blaming PowerPoint", async () => {
+    const slides = [makeSlide("s1")];
+    installHost(slides);
+    await bootPane();
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify([{ ...EMPTY_PIE, title: "Shares" }]);
     $("json-insert-batch").click();
     await settle();
+    expect(slides.length, "a slide was added for a chart that draws nothing").toBe(1);
+    expect($("host-note").textContent).toContain("Nothing inserted.");
     expect($("host-note").textContent).toContain("Nothing was drawn for 1 chart — it has no values to draw.");
     expect($("host-note").textContent).not.toMatch(/would not save/);
   }, 60000);

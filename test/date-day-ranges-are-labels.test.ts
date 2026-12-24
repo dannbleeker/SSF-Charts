@@ -28,9 +28,23 @@ const LABELS = [
   "31 Dec-6 Jan",
   "31 Dec–6 Jan",
   "Dec 24-30",
+  // Danish and German weeks: a point follows the day, the dash may be an en dash with spaces.
+  "1.-7. feb",
+  "8.-14. jan",
+  "1. jan-7. jan",
+  "29. dec-4. jan",
+  "29. dec – 4. jan",
+  "1. – 7. feb",
+  "1.–7. feb",
+  "Jan 8.-14.",
+  "Mon 1.-7. feb",
+  "Dec 31.-Jan 6.",
+  "Jan 1., 8., 15",
 ];
 /** Still dates: the same separator twice, a year of four digits, a two-digit year after a comma. */
 const DATES = ["Jan-5-2026", "5-Jan-26", "Jan-8-14", "Jan 5, 2026", "Jan 5,2026", "Jan 31, 00", "Jan 5, 6:30", "Jan 5"];
+/** The point after a day is no range: a date of the same words, and a numeric one. */
+const DOTTED_DATES = ["1. jan 2026", "1.2.2026", "1. jan", "5. feb 2026"];
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -44,7 +58,7 @@ describe("a month word with a range of days is a label, not a date", () => {
     vi.spyOn(Date, "parse").mockReturnValue(Number.NaN);
     expect(parseDateToken(t)).toBeNull();
   });
-  it.each(DATES)("%s stays a date", (t) => {
+  it.each([...DATES, ...DOTTED_DATES])("%s stays a date", (t) => {
     expect(parseDateToken(t)).not.toBeNull();
   });
 });

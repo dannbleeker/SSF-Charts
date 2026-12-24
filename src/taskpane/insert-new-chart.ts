@@ -40,6 +40,7 @@ import {
   type LooseCount,
 } from "./failed-draw";
 import { t, tn } from "./i18n";
+import { noMarksSentence } from "./no-marks";
 import { planInsert, planOnOwnSlide, replanIfMoved, slideShowing } from "./insert-plan";
 import { currentConfig } from "./pane-state";
 import type { Placed } from "./slide-placement";
@@ -263,7 +264,6 @@ async function askAboutOwnSlide(run: NewChartRun): Promise<void> {
 /** What the draw left for the finishing note: what `insertSceneIntoSlide` returned, and the rasterizer's warning. */
 interface Drawn {
   inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>;
-  png: string | undefined;
   warn: string | undefined;
 }
 
@@ -297,11 +297,11 @@ async function drawNewChart(run: NewChartRun): Promise<Drawn> {
   // duplicate on the slide. A plain Insert began with no target, so it clears
   // nothing.
   releaseTarget(began);
-  return { inserted, png, warn };
+  return { inserted, warn };
 }
 
 /** The finishing note: the setbacks first, then what the draw left, then a clause when the pane has moved on. */
-function sayHowItWent(run: NewChartRun, { inserted, png, warn }: Drawn): void {
+function sayHowItWent(run: NewChartRun, { inserted, warn }: Drawn): void {
   const { base, plan, setbacks } = run;
   /**
    * CHOSEN BELOW, POSTED ONCE, so a setback can lead it. `undefined` is an ordinary insert with
@@ -319,7 +319,6 @@ function sayHowItWent(run: NewChartRun, { inserted, png, warn }: Drawn): void {
     warn,
     plan.at,
     inserted ? "tagged" : takeUnnamedUntaggedInsert(),
-    plan.sceneShapes === 0 && !png,
     inserted ? {} : takeUnnamedInsertLeft(),
   );
   /**
@@ -377,6 +376,12 @@ export async function insertNewChart(base: ChartConfig, began: EditTarget | null
    * price of the number being true.
    */
   const pic = await chartPicture(planned.cfg, planned.scene);
+  // Before anything is asked or drawn, as Update and Explode do: a title and axes with no mark are no chart to put on the slide.
+  const nothing = pic.png ? null : noMarksSentence("drawn", planned.scene, planned.cfg);
+  if (nothing) {
+    note(nothing, "err");
+    return;
+  }
   const run: NewChartRun = {
     base,
     began,
@@ -428,11 +433,10 @@ function insertOutcome(
   warn: string | undefined,
   at: Placed,
   unnamed: UnnamedInsertVerdict,
-  drewNothing: boolean,
   unnamedLeft: Partial<UpdateLeft>,
 ): { text: string; status: "ok" | "err" } | undefined {
-  const own = ownInsertOutcome(inserted, warn, at, unnamed, drewNothing, inserted ?? unnamedLeft);
-  const more = drewNothing ? [] : shapesLeftSentences(insertRestOf(inserted ?? unnamedLeft));
+  const own = ownInsertOutcome(inserted, warn, at, unnamed, inserted ?? unnamedLeft);
+  const more = shapesLeftSentences(insertRestOf(inserted ?? unnamedLeft));
   if (!more.length) return own;
   return { text: [own ? t(own.text) : "", ...more].filter(Boolean).join(" "), status: "err" };
 }
@@ -518,11 +522,8 @@ function ownInsertOutcome(
   warn: string | undefined,
   at: Placed,
   unnamed: UnnamedInsertVerdict,
-  drewNothing: boolean,
   left: Partial<UpdateLeft>,
 ): { text: string; status: "ok" | "err" } | undefined {
-  // First: a chart with no marks has no shape to carry a config, and blaming PowerPoint for that is wrong.
-  if (drewNothing) return { text: "Nothing was drawn — the chart has no values to draw.", status: "err" };
   const lost =
     inserted?.lost ?? (unnamed === "untagged" ? "no-config" : unnamed === "unknown" ? "unknown-shape" : undefined);
   const counted = { ...left, ...(lost ? { lost } : {}) };

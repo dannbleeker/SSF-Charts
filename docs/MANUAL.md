@@ -230,7 +230,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    template, loading a JSON and **Edit selected chart** each take the data and options
    in the pane away, and Ctrl+Z puts the previous chart back as it was (type, data,
    options and, for a chart opened from a slide, which slide chart it edits), Ctrl+Y
-   the new one. Two replacements start a fresh history instead, because there is
+   the new one as it stood when you pressed Ctrl+Z, with the title, options and boxes you set on it after the
+   replacement (and Ctrl+Z again brings back the earlier chart with what you changed on it meanwhile). Two replacements start a fresh history instead, because there is
    nothing to go back to: a chart opened from a link when the pane starts, and the
    exploded chart **Explode** opens (it replaces the slide chart the pane held).
 
@@ -241,7 +242,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Stacked | composition over categories | one unified engine — a simple column chart is a stacked chart with one series |
 | Clustered | side-by-side comparison | bar styles: plain bars, lollipop (stem + dot), dot plot, or a two-series dumbbell range |
 | 100% | share of total | `100%=` row lets columns fall short of 100% |
-| Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total; multiple series stack, gains up and losses down from where the column starts |
+| Waterfall | bridges (EBITDA, headcount) | values are deltas; type `e` in a cell for a computed total (in the first column there is nothing to sum, so a value typed there is the opening level, drawn as a total column of that value; a bare `e` is an empty total); multiple series stack, gains up and losses down from where the column starts |
 | Mekko | two-dimensional composition | width ∝ column total; `X extent` row for explicit widths; only positive cells are drawn: a negative or blank cell draws no segment, and the column totals, percentages and widths are of the positive cells only |
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
@@ -304,7 +305,9 @@ does nothing at all, and leaves the chart exactly as it was.
   panel's own boxes (the arrows' from and to, the exploded slices) show the moved
   numbers. Label nudges (`labelOffsets`, keyed `label-<series>-<category>` and so
   on) and a butterfly chart's `split` (a count of series on the left flank) follow
-  the same edits. **⇄ Transpose** does
+  the same edits. A nudge and a fill-between pair count the series the chart draws, so an `Error`, `Target` or
+  `Band` row above the data rows (not a series, see the table below) does not move them; a callout, an arrow or a
+  variance pair count every row of the sheet. **⇄ Transpose** does
   not carry them: they stay as typed, so after a transpose each one names the label or column at the same position, which is
   now a different thing. A label nudge or a callout left behind then sits on another label (when the new chart has that
   position): look the labels over after a transpose, and move the nudge back or clear the setting (a callout in the JSON).
@@ -347,7 +350,7 @@ does nothing at all, and leaves the chart exactly as it was.
   from outside (a template, a link, an imported file) cannot freeze the pane
   with a few hundred large ranges.
 - **Blank rows split stacks**: in a stacked chart, series separated by a
-  blank row form side-by-side sub-stacks (clustered-stacked).
+  blank row form side-by-side sub-stacks (clustered-stacked). On such a chart the mean line, the CAGR and difference arrows, error bars and a callout without a series all speak of the tallest sub-stack of each category (the one the axis is scaled to), and a callout naming a series points at that series' own sub-stack.
   Only a row that is blank all the way across is a separator. A series that has
   no name and no values in range is written as a row whose name cell is `""`
   (two double quotes), which reads back as that unnamed, empty series and keeps
@@ -404,8 +407,8 @@ does nothing at all, and leaves the chart exactly as it was.
 | `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area, point groups |
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
-| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar) (symmetric or asymmetric) |
-| `Target` | bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; on waterfalls also a hatched gap-to-target segment |
+| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
+| `Target` | (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; on waterfalls also a hatched gap-to-target segment |
 | `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
@@ -820,8 +823,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   browser (see Export style / Import style): repaired, with no note, and cut to 64 palette colours.
 - **Small multiples** (`multiples: {columns?}`, JSON): splits a multi-series
   chart into a grid of single-series panels titled by series name, on one
-  shared value scale (column family, line/area, waterfall, radar; a table of
-  sparklines is the exception — each row scales to itself).
+  shared value scale and one automatic decimals count (column family,
+  line/area, waterfall, radar; a table of sparklines is the exception — each
+  row scales to itself).
 - **IBCS scenario notation** (`series.scenario`, JSON, column family): encodes
   the data's nature in the fill so actual vs plan vs forecast reads without a
   legend — **AC** solid, **PY** lighter, **PL** / **BU** outlined/hollow, **FC**
@@ -859,7 +863,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
 - **Palette** presets, per-series color pickers, and **Use deck theme** —
   reads the presentation's Accent 1–6 theme colors (PowerPointApi 1.10). There
   is one picker per series in the datasheet, named for it, on the kinds that
-  colour by series (the "Drawn by" row of the table above); the list follows rows
+  colour by series (the "Drawn by" row of the table above), none for an Error, Target or Band row, which is no series; the list follows rows
   you add, delete, rename or undo, and shows the palette's colour for a series
   you have not picked one for. A kind that colours by something else lists no
   series pickers: scatter, bubble, Gantt, heatmap and candlestick, and the kinds
@@ -1051,7 +1055,9 @@ chart: at the default font on a slide-sized frame every fit is the identity.
   lines past the 16th are left out of the preview and the deck, and the note says how many.
   A deck of several slide masters is fine: the slides are built on the master of the deck's last
   slide, on its Blank layout when it has one and otherwise on the layout it already uses (an
-  added slide with no layout inherits it), with the empty placeholders that brings removed.
+  added slide with no layout inherits it), with the empty placeholders that brings removed (one that holds text is never removed).
+  When PowerPoint did not keep everything it was sent, the note names the agenda slides that are missing some of their
+  shapes (a slide's own date, footer and number placeholders are not counted as drawn) and asks you to delete them and insert the agenda again.
 
 ## Automation (JSON)
 

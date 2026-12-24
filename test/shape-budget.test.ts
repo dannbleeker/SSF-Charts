@@ -127,8 +127,11 @@ const BUDGET: Record<string, number> = {
  *
  * 6393, from 6392, on 2026-12-22, approved by the owner: the bubble size key moves off
  * the bubbles. "Overlap relief" +1 (the label of the bubble the key used to cover).
+ *
+ * 6396, from 6393, on 2026-12-24: error bars no longer pull the axis below 0 on positive data.
+ * "Error bars (Error / Error+ / Error- rows)" +3 (0 to 80 in steps of 20 has more ticks).
  */
-const TOTAL_BUDGET = 6393;
+const TOTAL_BUDGET = 6396;
 
 function measure(): { byKind: Map<string, number>; total: number; worst: Map<string, string> } {
   const items = JSON.parse(readFileSync("examples/showcase.json", "utf8")) as ChartConfig[];

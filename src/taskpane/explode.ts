@@ -1,4 +1,4 @@
-import { estimateOfficeShapes } from "../core/scene";
+import { estimateOfficeShapes, type Scene } from "../core/scene";
 import { trace } from "../core/trace";
 import type { ChartConfig } from "../core/types";
 import {
@@ -26,6 +26,7 @@ import { setSelectionBanner } from "./selection-banner";
 import { sayChartRemoved, shapesLeftSentences, sweepWreckage, type LeftOfAChart } from "./failed-draw";
 import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
 import { t, tn } from "./i18n";
+import { noMarksSentence } from "./no-marks";
 import { adoptKeptSize, dropTarget, followTarget, paneStillHolds, sameChart } from "./edit-target";
 import { state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
@@ -211,9 +212,10 @@ function refusedAsUndrawable(scene: Parameters<typeof marksThisHostWillDrop>[0])
  * Say so and return true when the rebuilt chart has no marks (a pie or treemap whose values are all zero or null).
  * The redraw would delete the picture and leave the slide empty, then blame PowerPoint for the missing settings.
  */
-function refusedAsEmpty(shapes: number): boolean {
-  if (shapes > 0) return false;
-  note("Nothing to explode — the chart has no values to draw.", "err");
+function refusedAsEmpty(scene: Scene, cfg: ChartConfig): boolean {
+  const nothing = noMarksSentence("explode", scene, cfg);
+  if (!nothing) return false;
+  note(nothing, "err");
   return true;
 }
 
@@ -268,7 +270,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
    */
   if (refusedAsUndrawable(scene)) return;
   const shapes = estimateOfficeShapes(scene);
-  if (refusedAsEmpty(shapes)) return;
+  if (refusedAsEmpty(scene, cfg)) return;
   if (
     wantsAutoPicture(shapes, {
       web: isWebHost(),

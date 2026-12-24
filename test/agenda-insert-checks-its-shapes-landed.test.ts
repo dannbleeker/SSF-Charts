@@ -17,6 +17,7 @@ beforeEach(() => {
 afterEach(() => {
   faults.loseDrawBatches = [];
   faults.lateDrawBatches = [];
+  faults.addedSlideFurniture = false;
   settleTiming.pauses = [0, 500, 1000, 2000, 3000, 4000];
 });
 
@@ -48,6 +49,15 @@ describe("an agenda insert checks that its shapes landed", () => {
     const short = r.counts.map((n, i) => (n < full ? i : -1)).filter((i) => i >= 0);
     expect(short.length).toBeGreaterThan(0);
     expect(r.incomplete).toEqual(short);
+  });
+
+  it("does not count the slide's own date, footer and number placeholders as drawn shapes", async () => {
+    // Each slide lands with three of them: a lost batch of three shapes or fewer used to hide behind them.
+    const r = await run(() => {
+      faults.addedSlideFurniture = true;
+      faults.loseDrawBatches = [1];
+    });
+    expect(r.incomplete.length).toBeGreaterThan(0);
   });
 
   it("does not raise the alarm for a slide the host shows short for a moment", async () => {

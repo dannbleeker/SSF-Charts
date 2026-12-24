@@ -60,6 +60,33 @@ describe("render-pptx.mjs on a chart that draws nothing", () => {
   });
 });
 
+describe("render-pptx.mjs on a scatter whose rows are not named X and Y", () => {
+  const table = (names: [string, string]) => ({
+    kind: "scatter",
+    title: "Pasted",
+    data: {
+      categories: ["A", "B", "C"],
+      series: [
+        { name: names[0], values: [1, 2, 3] },
+        { name: names[1], values: [3, 2, 5] },
+      ],
+    },
+  });
+  it("says why nothing was drawn", () => {
+    const r = run([
+      "skill/scripts/render-pptx.mjs",
+      write("xy.json", [table(["Price", "Margin"])]),
+      join(dir, "xy.pptx"),
+    ]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("nothing was drawn — a scatter or bubble chart needs rows named X and Y");
+  });
+  it("draws with rows named X and Y", () => {
+    const r = run(["skill/scripts/render-pptx.mjs", write("xy2.json", [table(["X", "Y"])]), join(dir, "xy2.pptx")]);
+    expect(r.status).toBe(0);
+  });
+});
+
 describe("render-pptx.mjs on sparse charts that do draw something", () => {
   it.each([
     [

@@ -412,6 +412,12 @@ export const EN = {
   "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.":
     "Nothing to update — the chart has no values to draw. The chart on the slide is unchanged.",
   "Nothing was drawn — the chart has no values to draw.": "Nothing was drawn — the chart has no values to draw.",
+  "Nothing was drawn — a scatter or bubble chart needs rows named X and Y.":
+    "Nothing was drawn — a scatter or bubble chart needs rows named X and Y.",
+  "Nothing to update — a scatter or bubble chart needs rows named X and Y. The chart on the slide is unchanged.":
+    "Nothing to update — a scatter or bubble chart needs rows named X and Y. The chart on the slide is unchanged.",
+  "Nothing to explode — a scatter or bubble chart needs rows named X and Y.":
+    "Nothing to explode — a scatter or bubble chart needs rows named X and Y.",
   "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).":
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
   "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).":
@@ -649,6 +655,10 @@ export const EN = {
   "Could not read this deck's style — leaving yours in place. Try again.":
     "Could not read this deck's style — leaving yours in place. Try again.",
   "Could not render: {error}": "Could not render: {error}",
+  'The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.':
+    'The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.',
+  'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.':
+    'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.',
   "Theme unavailable": "Theme unavailable",
   // Insert-phase words (the {phase} fill above).
   "opening PowerPoint…": "opening PowerPoint…",

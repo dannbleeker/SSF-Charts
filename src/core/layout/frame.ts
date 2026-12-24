@@ -693,15 +693,29 @@ export function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean 
  * all the upright kinds), so only the totals and the grand total are asked of
  * the kind.
  */
+/** How many font sizes a line's CAGR arrow is lifted past the point labels standing over its ends. */
+export const LINE_LABEL_LIFT = 1.35;
+
 export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   // An untitled upright Pareto's cumulative line ends at the plot top and its 100% label needs the room above the mark (a title is room already).
-  return printsTotals(cfg, decor) ||
+  const band =
+    printsTotals(cfg, decor) ||
     printsGrandTotal(cfg, decor) ||
     decor.cagr ||
     decor.difference ||
     (cfg.pareto && !cfg.horizontal && !cfg.title)
-    ? style.fontSize * 1.5 + 4
-    : style.fontSize * 0.8;
+      ? style.fontSize * 1.5 + 4
+      : style.fontSize * 0.8;
+  // A 100% column reaches the plot ceiling, so unlike every other stack it has no free axis above it for the CAGR arrow
+  // (lifted 1.6 em, then its caption 1.25 em) and a difference arrow's extra lift: the band pays for them.
+  const arrows = cfg.kind === "stacked100" && !cfg.horizontal && decor.cagr;
+  // A line's CAGR arrow also stands clear of the point labels over its two ends.
+  const labelled = cfg.kind === "line" && !cfg.horizontal && decor.cagr && decor.segmentLabels;
+  return (
+    band +
+    (arrows ? style.fontSize * 1.4 + (decor.difference ? style.fontSize * 1.2 : 0) : 0) +
+    (labelled ? style.fontSize * LINE_LABEL_LIFT : 0)
+  );
 }
 
 /**

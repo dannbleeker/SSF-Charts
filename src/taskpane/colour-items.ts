@@ -1,3 +1,4 @@
+import { carriedRowRoles } from "../core/chart";
 import { categoriesOf, seriesNamesOf } from "./sheet-model";
 import { state } from "./pane-state";
 
@@ -75,13 +76,23 @@ function paletteSlot(i: number, n: number): number {
 
 function seriesItems(): ColourItem[] {
   const names = seriesCaptions();
-  return names.slice(0, seriesRead(names.length)).map((caption, i) => ({
-    caption,
-    shown: (palette) => state.seriesColors[i] ?? wrap(palette, paletteSlot(i, names.length)),
-    set: (colour) => {
-      state.seriesColors[i] = colour;
-    },
-  }));
+  // A row the engine turns into error bars, target marks or a band is not a series and has no colour of its own; the rest
+  // take the palette by their place among the DRAWN series.
+  const roles = carriedRowRoles(state.kind, seriesNamesOf(state.sheet));
+  const slots = roles.map((_, i) => roles.slice(0, i).filter((r) => !r).length);
+  return names.slice(0, seriesRead(names.length)).flatMap((caption, i) =>
+    roles[i]
+      ? []
+      : [
+          {
+            caption,
+            shown: (palette) => state.seriesColors[i] ?? wrap(palette, paletteSlot(slots[i], names.length)),
+            set: (colour) => {
+              state.seriesColors[i] = colour;
+            },
+          },
+        ],
+  );
 }
 
 /** The group a box plot row belongs to: what follows its "|", "" when it has none. */

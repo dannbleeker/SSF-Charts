@@ -1,3 +1,4 @@
+import { carriedRowRoles } from "../core/chart";
 import type { ChartKind } from "../core/types";
 import { sheetToData } from "./sheet-model";
 import { EXPLODE_SEPARATORS, state, type AppState } from "./pane-state";
@@ -20,7 +21,7 @@ import { EXPLODE_SEPARATORS, state, type AppState } from "./pane-state";
  */
 
 /** `point`: for an insert, whether the column it brings back carries a scatter point (the inverse of a removal does). */
-type Edit = { insert: boolean; at: number; point?: boolean };
+type Edit = { insert: boolean; at: number; point?: boolean; names?: string[] };
 
 /** Where index `i` lands after the edit, or null when it pointed at the removed one. Non-integers are not ours to move. */
 function move(i: number, e: Edit): number | null {
@@ -250,9 +251,23 @@ function shiftCategoryFields(s: AppState, e: Edit) {
   }
 }
 
+/**
+ * The edit as the ENGINE counts series, or null when the row is one it takes out (Error, Target, Band rows) and
+ * nothing it numbers moves. Node names (label-<series>-<category>, legend-N) and `fillBetween` count what is drawn;
+ * the sheet's index (and the decorations the engine remaps itself: callouts, cagr, variance) count every row.
+ */
+function engineEdit(s: AppState, e: Edit): Edit | null {
+  if (!e.names || e.at >= e.names.length) return e;
+  let drawn = 0;
+  const roles = carriedRowRoles(s.kind, e.names);
+  for (let i = 0; i < e.at; i++) if (!roles[i]) drawn++;
+  return roles[e.at] ? null : { ...e, at: drawn };
+}
+
 function shiftSeriesFields(s: AppState, e: Edit) {
   const d = s.decorations;
-  shiftOffsets(s, e, "series");
+  const eng = engineEdit(s, e);
+  if (eng) shiftOffsets(s, eng, "series");
   // `butterfly.split` is a COUNT of series (the left flank's), not an index: a series added
   // or removed before it changes how many the left flank holds.
   const b = s.extras.butterfly;
@@ -277,8 +292,9 @@ function shiftSeriesFields(s: AppState, e: Edit) {
   }
   const f = d.fillBetween;
   if (Array.isArray(f) && f.length === 2) {
-    const a = typeof f[0] === "number" ? move(f[0], e) : f[0];
-    const b = typeof f[1] === "number" ? move(f[1], e) : f[1];
+    // Counted by the engine, which does not remap it.
+    const a = typeof f[0] === "number" && eng ? move(f[0], eng) : f[0];
+    const b = typeof f[1] === "number" && eng ? move(f[1], eng) : f[1];
     if (a === null || b === null) delete d.fillBetween;
     else d.fillBetween = [a, b] as never;
   }
@@ -287,7 +303,12 @@ function shiftSeriesFields(s: AppState, e: Edit) {
 /** A row or column edit the grid reported: carry every index-valued field along with it. */
 export function shiftIndexFields(change: StructureChange): void {
   if (change.index === undefined) return;
-  const e: Edit = { insert: change.kind.endsWith("insert"), at: change.index, point: change.hadPoint };
+  const e: Edit = {
+    insert: change.kind.endsWith("insert"),
+    at: change.index,
+    point: change.hadPoint,
+    names: change.names,
+  };
   // Said to the change itself, which the history keeps: a removal knows whether the column it takes had a
   // point (the sheet still holds it, the grid reports the edit first), and its inverse has to be told.
   if (change.kind === "category-remove" && (state.kind === "scatter" || state.kind === "bubble"))
@@ -297,7 +318,7 @@ export function shiftIndexFields(change: StructureChange): void {
 }
 
 /** One structure change the grid reported, as `shiftIndexFields` takes it. */
-export type StructureChange = { kind: string; index?: number; hadPoint?: boolean };
+export type StructureChange = { kind: string; index?: number; hadPoint?: boolean; names?: string[] };
 
 const DECORATION_KEYS = ["cagr", "difference", "callouts", "bands", "forecastFrom", "variance", "fillBetween"] as const;
 
