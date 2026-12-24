@@ -723,8 +723,8 @@ describe("the catalogue holds every string the pane says (r3-64)", () => {
     localizePane("de-DE");
     expect(t("Nothing inserted.")).toBe("DE<Nothing inserted.>");
     expect(t("Inserted {n} of {total} charts.", { n: 3, total: 4 })).toBe("DE<Inserted 3 of 4 charts.>");
-    expect(t("Skipped {n} it could not read — {which}.", { n: 1, which: "x" })).toBe(
-      "DE<Skipped 1 it could not read — x.>",
+    expect(t("Skipped {n} charts it could not read — {which}.", { n: 2, which: "x" })).toBe(
+      "DE<Skipped 2 charts it could not read — x.>",
     );
   });
 

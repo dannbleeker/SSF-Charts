@@ -275,7 +275,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
   const kept = shownGrid(cut, cut.values as unknown[][], BLANK.values) as unknown[][];
   if (reading.stopped && leadingBlank(kept).rows === kept.length) {
     throw new Error(
-      `Stopped reading early: the ${rows} rows by ${cols} columns read from ${address} are blank and the hidden or blank cells that follow were too many to read in one go. Select just the cells that hold the data.`,
+      `Stopped reading early: the ${counted(rows, "row", "rows")} by ${counted(cols, "column", "columns")} read from ${address} ${rows * cols === 1 ? "is" : "are"} blank and the hidden or blank cells that follow were too many to read in one go. Select just the cells that hold the data.`,
     );
   }
   return {
@@ -372,6 +372,11 @@ function cutWindow(g: Grids, rowNeed: number, colNeed: number): Grids {
   };
 }
 
+/** "1 row", "5 rows": a count with its noun, singular for exactly 1. */
+function counted(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
 /**
  * What the note says about data cells that hold text and no number ("n/a", "tbd"): they are gaps in the chart, as the manual
  * says, and a sheet with a few of them looked complete. Said only when there are some.
@@ -400,17 +405,17 @@ function leftOut(sel: SelectedRange): string {
 function overLimits(data: ChartConfig["data"], clip?: SelectedRange["clip"], stopped?: boolean): string {
   // Not the chart's limits: the window ran out first, so say what it did read and why it stopped.
   if (stopped) {
-    return ` Stopped reading early: there are too many hidden, filtered-out or blank cells ahead of the data to read in one go, so only ${data.series.length} series and ${data.categories.length} categories were read. Select just the cells that hold the data.`;
+    return ` Stopped reading early: there are too many hidden, filtered-out or blank cells ahead of the data to read in one go, so only ${data.series.length} series and ${counted(data.categories.length, "category", "categories")} were read. Select just the cells that hold the data.`;
   }
   // Only the top-left corner was read (see `cutWindow`), so `data` is already within the limits and its
   // own size would say nothing about the selection: report the selection's.
   if (clip) {
-    return ` Read only the first ${clip.readRows} of ${clip.rows} rows and the first ${clip.readCols} of ${clip.cols} columns ${clip.used ? "of the data in the selection" : "of the selection"}; a chart holds at most ${MAX_SERIES} series and ${MAX_CATEGORIES} categories (the first row and column are the labels).`;
+    return ` Read only the first ${clip.readRows} of ${counted(clip.rows, "row", "rows")} and the first ${clip.readCols} of ${counted(clip.cols, "column", "columns")} ${clip.used ? "of the data in the selection" : "of the selection"}; a chart holds at most ${MAX_SERIES} series and ${MAX_CATEGORIES} categories (the first row and column are the labels).`;
   }
   const S = data.series.length;
   const C = data.categories.length;
   if (S <= MAX_SERIES && C <= MAX_CATEGORIES) return "";
-  return ` Used the first ${Math.min(S, MAX_SERIES)} series and ${Math.min(C, MAX_CATEGORIES)} categories of ${S} × ${C}; a chart holds at most ${MAX_SERIES} series and ${MAX_CATEGORIES} categories.`;
+  return ` Used the first ${Math.min(S, MAX_SERIES)} series and ${counted(Math.min(C, MAX_CATEGORIES), "category", "categories")} of ${S} × ${C}; a chart holds at most ${MAX_SERIES} series and ${MAX_CATEGORIES} categories.`;
 }
 
 /**

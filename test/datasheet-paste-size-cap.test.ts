@@ -54,7 +54,7 @@ describe("a pasted block past the cell budget", () => {
     const [message, params] = notes[notes.length - 1];
     expect(message).toContain("the datasheet holds at most {maxCells} cells");
     expect(params).toMatchObject({ maxCells: MAX_SHEET_CELLS });
-    expect(Number(params!.rows) * Number(params!.cols)).toBeLessThanOrEqual(MAX_SHEET_CELLS);
+    expect(parseInt(String(params!.rows)) * parseInt(String(params!.cols))).toBeLessThanOrEqual(MAX_SHEET_CELLS);
   }, 60000);
 
   it("a block that fits goes in whole, with no note", () => {

@@ -21,7 +21,7 @@ import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, unchangedSentences } from "./same-scale-failures";
 import { addToError, failedChartsSentences, sayRemains, shapesLeftIn, sweepAllWreckage } from "./failed-draw";
 import { adoptKeptSize, dropTarget, sameChart } from "./edit-target";
-import { t, tn } from "./i18n";
+import { t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
 import { state } from "./pane-state";
 import { drawPreview } from "./preview";
@@ -162,11 +162,14 @@ function readChartsToRescale(charts: { target: EditTarget; configJson: string }[
     }
   }
   const names = [...unreadable].map(([name, n]) => (n > 1 ? `${name} ×${n}` : name));
+  const unreadableCount = [...unreadable.values()].reduce((a, b) => a + b, 0);
   const skipped = unreadable.size
-    ? t("Skipped {n} it could not read — {which}.", {
-        n: [...unreadable.values()].reduce((a, b) => a + b, 0),
-        which: names.slice(0, 5).join(", ") + (names.length > 5 ? ", …" : ""),
-      })
+    ? tn(
+        unreadableCount,
+        "Skipped 1 chart it could not read — {which}.",
+        "Skipped {n} charts it could not read — {which}.",
+        { n: unreadableCount, which: names.slice(0, 5).join(", ") + (names.length > 5 ? ", …" : "") },
+      )
     : "";
   return { parsed, skipped, undrawable, tooLarge };
 }
@@ -292,10 +295,15 @@ function heldMaxSentence(max: number, names: string[]): string {
 }
 
 function skippedBuild(names: string[]): string {
-  return t("Skipped {n} it could not draw — {which}.", {
-    n: names.length,
-    which: names.slice(0, 5).join(", ") + (names.length > 5 ? ", …" : ""),
-  });
+  return tn(
+    names.length,
+    "Skipped 1 chart it could not draw — {which}.",
+    "Skipped {n} charts it could not draw — {which}.",
+    {
+      n: names.length,
+      which: names.slice(0, 5).join(", ") + (names.length > 5 ? ", …" : ""),
+    },
+  );
 }
 
 function sayNeedsTwoCharts(scope: "deck" | "selection", skipped: string): void {
@@ -373,6 +381,19 @@ function refuseOversizedRun(read: { parsed: { cfg: ChartConfig }[]; tooLarge: bo
 }
 
 /**
+ * What to do about a deck scan that was short, by what made it short. A slide or shape that would not answer is the host's and a retry
+ * may get through; a chart inside a group needs ungrouping first; a chart past the read budget is left out again on every retry, so the
+ * advice is the selection, which reads only what is chosen.
+ */
+function deckGapAdvice(scan: DeckScan): StringKey {
+  if (scan.overBudget)
+    return "Same scale needs to see the whole deck first — {gap}. Select the charts that should share a scale and use Same scale (selection) instead; nothing was changed.";
+  if (scan.nested.length)
+    return "Same scale needs to see the whole deck first — {gap}. Try again once that is done; nothing was changed.";
+  return "Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.";
+}
+
+/**
  * The charts this run would rescale, or undefined once it has said why it cannot: a deck scan that could not see the
  * whole deck, or a selection with charts past the read budget. Either is refused whole, never rescaled as the subset
  * that was read. The scale is the union of ALL the charts, so one left out would keep its own axis under a note that
@@ -383,16 +404,18 @@ async function chartsToRescale(
 ): Promise<{ target: EditTarget; configJson: string }[] | undefined> {
   const picked = scan ? undefined : await listChartsInSelection();
   if (scan && !scanIsComplete(scan)) {
-    note("Same scale needs to see the whole deck first — {gap}. Try again; nothing was changed.", "err", {
-      gap: scanGap(scan),
-    });
+    note(deckGapAdvice(scan), "err", { gap: scanGap(scan) });
     return undefined;
   }
   if (picked?.overBudget) {
     note(
-      "{n} of the selected charts are too large to read with the others — select fewer charts and try again. Nothing was changed.",
+      tn(
+        picked.overBudget,
+        "1 of the selected charts is too large to read with the others — select fewer charts and try again. Nothing was changed.",
+        "{n} of the selected charts are too large to read with the others — select fewer charts and try again. Nothing was changed.",
+        { n: picked.overBudget },
+      ),
       "err",
-      { n: picked.overBudget },
     );
     return undefined;
   }
@@ -599,7 +622,14 @@ function sayStalled(fails: RedrawOutcome["fails"], missed: number, skipped: stri
       ),
       ...failedChartsSentences([...stalledWreck, ...stoppedWreck]),
       ...unchangedSentences(fails),
-      missed > 0 ? t("{missed} more were never reached — the deck is not on one scale.", { missed }) : "",
+      missed > 0
+        ? tn(
+            missed,
+            "1 more was never reached — the deck is not on one scale.",
+            "{missed} more were never reached — the deck is not on one scale.",
+            { missed },
+          )
+        : "",
       skipped,
       leftOver,
     ]
@@ -613,7 +643,9 @@ function sayStalled(fails: RedrawOutcome["fails"], missed: number, skipped: stri
 function sayMissed(applied: UpdatedTargets, total: number, missed: number, skipped: string, leftOver: string): void {
   note(
     [
-      t(
+      tn(
+        missed,
+        "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other one. The deck is not on one scale; try again.",
         "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.",
         { n: applied.length, total, missed },
       ),

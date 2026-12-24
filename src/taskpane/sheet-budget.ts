@@ -1,5 +1,6 @@
 import type { ChartData } from "../core/types";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
+import { tn } from "./i18n";
 
 /**
  * HOW MANY CELLS THE DATASHEET MOUNTS, AND WHY THAT IS NOT HOW MUCH DATA A CHART HOLDS.
@@ -37,7 +38,15 @@ export function setCellBudgetForTest(cells: number = MAX_SHEET_CELLS): void {
 }
 
 /** A note: an EN catalogue key with its {placeholders}, and their values. */
-export type SheetNote = [string, Record<string, number>];
+export type SheetNote = [string, Record<string, string | number>];
+
+/** "1 row" / "5 rows" and "1 column" / "5 columns", as the `{rows}` and `{cols}` of a paste note: a count of 1 is never "1 rows". */
+export function countedRowsAndColumns(rows: number, cols: number): { rows: string; cols: string } {
+  return {
+    rows: tn(rows, "1 row", "{n} rows", { n: rows }),
+    cols: tn(cols, "1 column", "{n} columns", { n: cols }),
+  };
+}
 
 /** Rows and columns trimmed to the cell budget. The SHORTER side gives way, so the longer one (the categories, usually) is kept whole. */
 export function fitCellCount(rows: number, cols: number): { rows: number; cols: number } {
@@ -201,12 +210,12 @@ export function blockNote(grid: string[][], windowed = false): SheetNote {
   const cols = grid.reduce((w, r) => Math.max(w, r.length), 0);
   if (windowed)
     return [
-      "Pasted the first {rows} rows and {cols} columns; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.",
-      { rows: grid.length, cols },
+      "Pasted the first {rows} and {cols}; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.",
+      countedRowsAndColumns(grid.length, cols),
     ];
   return [
-    "Pasted the first {rows} rows and {cols} columns; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
-    { rows: grid.length, cols, maxCells: cellBudget() },
+    "Pasted the first {rows} and {cols}; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
+    { ...countedRowsAndColumns(grid.length, cols), maxCells: cellBudget() },
   ];
 }
 

@@ -55,7 +55,12 @@ describe("a pasted block is bounded by what a chart can hold", () => {
     expect(model().cells.length).toBe(ROWS);
     expect(notes.length).toBe(1);
     expect(notes[0].message).toContain("Pasted the first");
-    expect(notes[0].params).toMatchObject({ rows: ROWS - 1, cols: 1, categories: MAX_CATEGORIES, series: MAX_SERIES });
+    expect(notes[0].params).toMatchObject({
+      rows: `${ROWS - 1} rows`,
+      cols: "1 column",
+      categories: MAX_CATEGORIES,
+      series: MAX_SERIES,
+    });
   });
 
   it("a block that fits is pasted whole with no note", () => {

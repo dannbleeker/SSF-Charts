@@ -46,6 +46,12 @@ describe("a selection past the chart's series or category limit", () => {
     expect(note()).toContain("Used the first 256 series and 3 categories of 365 × 3");
   });
 
+  it("365 series of 1 category says '1 category', not '1 categories'", async () => {
+    R = { values: [["", "a"], ...Array.from({ length: 365 }, (_, i) => ["s" + i, 1])] };
+    await generated();
+    expect(note()).toContain("Used the first 256 series and 1 category of 365 × 1");
+  });
+
   it("a table that fits says nothing about limits", async () => {
     R = {
       values: [
