@@ -102,21 +102,19 @@ setAutoUpdatePush(() =>
   doInsert(false)
     .catch((err: unknown) => {
       if (isStopped(err)) {
-        if (wreckageOf(err)) {
-          note(stopNote(err), "err");
-          markActionOutcome();
-        }
+        if (wreckageOf(err)) note(stopNote(err), "err");
         return;
       }
       trace("pane", "auto-update failed", { error: errorText(err) });
       note("Auto-update failed: {error}", "err", { error: errorLine(err) });
-      // Where this write ended: a call PowerPoint answers late is added to it, as after any guarded action.
-      markActionOutcome();
     })
     .finally(() => {
       // Not under a guard, so the blank slide an off-screen redraw could not remove is said here (see `takeStrayScratchSlides`).
       const stray = takeStrayScratchSlides();
       if (stray) appendToNote(strayScratchSentence(stray), "err");
+      // Where this write ended, however it did (a red note it posted on return too): a call PowerPoint answers late
+      // is added to it, as after any guarded action (`createGuard`).
+      markActionOutcome();
     }),
 );
 wirePaneControls();

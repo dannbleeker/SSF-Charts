@@ -629,6 +629,24 @@ describe("r2-15 — an auto-update queued behind a write does not outlive the ed
   });
 });
 
+describe("an auto-update push marks where it ended", () => {
+  it("lets a late PowerPoint answer be added to a red note the push posted on return", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", deck.ids[0]);
+    await loadSelected("A");
+    await tickAutoUpdate();
+    // The write returns normally with a chart the host would not name: the pane posts a red note and does not throw.
+    hold.updateAnswer = () => ({ slideId: "s1", shapeId: "lost-1", left: 10, top: 20, lost: "no-id" });
+    typeTitle("edited");
+    await until("the auto-update to write", () => hold.updates.length === 1, 4000);
+    await until("its red note", () => /would not say where/.test(noteText()));
+    await sleep(50);
+    (await import("../src/taskpane/status")).noteLateAnswer();
+    expect(noteText()).toMatch(/PowerPoint answered late/);
+  });
+});
+
 describe("r2-17 — never two writes to one chart at once", () => {
   it("makes a clicked Update wait for an auto-update's write, then write to the target it returned", async () => {
     const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
