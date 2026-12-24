@@ -14,7 +14,12 @@ import { pauseMs, settleTiming } from "./draw-first";
 import { untilStopped } from "./run-stop";
 
 /** The positions (0-based) of the slides that hold fewer shapes than were drawn on them, as far as the host would say. */
-export async function incompleteAgendaSlides(ids: string[], drawn: number[]): Promise<number[]> {
+export async function incompleteAgendaSlides(
+  ids: string[],
+  drawn: number[],
+  /** What each slide held before the draw (its own date, footer and number placeholders): not part of what was drawn, so added to what is expected. */
+  held?: Map<string, number>,
+): Promise<number[]> {
   const verdict = new Map<number, "short" | "whole">();
   let todo = ids.map((_, i) => i).filter((i) => drawn[i] > 0);
   for (const [n, ms] of settleTiming.pauses.entries()) {
@@ -31,7 +36,7 @@ export async function incompleteAgendaSlides(ids: string[], drawn: number[]): Pr
     const counts = await countSlideShapesOnce(todo.map((i) => ids[i]));
     for (const i of todo) {
       const seen = counts.get(ids[i]);
-      if (seen !== undefined) verdict.set(i, seen < drawn[i] ? "short" : "whole");
+      if (seen !== undefined) verdict.set(i, seen < drawn[i] + (held?.get(ids[i]) ?? 0) ? "short" : "whole");
     }
     todo = todo.filter((i) => verdict.get(i) === "short");
     if (todo.length)

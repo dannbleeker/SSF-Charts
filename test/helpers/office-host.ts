@@ -1016,6 +1016,8 @@ export const faults = {
    * empty body placeholder, as an add on a deck whose master has no Blank layout does.
    */
   inheritedPlaceholders: false,
+  /** Every slide added lands with the layout's own date, footer and slide-number placeholders (they are never cleared). */
+  addedSlideFurniture: false,
   /**
    * How many adds of a REFUSED batch land anyway before the refusal (the host rolls back nothing it has already done). 0 is a
    * batch that is refused whole.
@@ -3905,6 +3907,14 @@ export function installHost(
                 makePlaceholder("Body", { left: 66, top: 144, width: 828, height: 343 }),
               );
             }
+            if (faults.addedSlideFurniture) {
+              const at = { left: 0, top: 500, width: 100, height: 30 };
+              made.created.push(
+                makePlaceholder("Date", at, "", "Date Placeholder 3"),
+                makePlaceholder("Footer", at, "", "Footer Placeholder 4"),
+                makePlaceholder("SlideNumber", at, "", "Slide Number Placeholder 5"),
+              );
+            }
             // Appending renumbers an EXISTING slide — see `faults.renumbersOnAdd`.
             // Done before the push so the new slide is untouched and stays last,
             // which is the whole basis on which `addScratchSlide` claims it.
@@ -4811,6 +4821,7 @@ export function installHost(
   faults.deckMasterHasNoBlank = false;
   faults.refusesSlideOptions = false;
   faults.inheritedPlaceholders = false;
+  faults.addedSlideFurniture = false;
   faults.refusedBatchLands = 0;
   addsLandedInThisRefusedBatch = 0;
   faults.deckInsertNeverAnswers = false;
