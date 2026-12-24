@@ -679,7 +679,7 @@ export function layoutHeatmap(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // Calendar layout: a single daily series with date categories becomes a
   // weekday × week grid (the GitHub-contributions view).
   const calDays = data.categories.map((c) => parseDateToken(c));
-  const calendar = !!opts.calendar && data.series.length >= 1 && fitsCalendar(calDays);
+  const calendar = drawsCalendar(cfg);
   const scale = heatScale(cfg, style, calendar ? data.series.slice(0, 1) : data.series);
   // Sign marks only say something when the data actually has both signs. On
   // one-signed data every cell would carry the same mark — pure noise — so the
@@ -836,6 +836,12 @@ const MAX_CALENDAR_WEEKS = 4096;
 function fitsCalendar(days: (number | null)[]): boolean {
   if (!days.every((d): d is number => d != null)) return false;
   return Math.ceil((maxOf(days) - minOf(days)) / 7) + 1 <= MAX_CALENDAR_WEEKS;
+}
+
+/** Is this heatmap drawn as the calendar, which reads its first series only? `layoutHeatmap` and the description share the answer. */
+export function drawsCalendar(cfg: ChartConfig): boolean {
+  const days = cfg.data.categories.map((c) => parseDateToken(c));
+  return !!cfg.heatmap?.calendar && cfg.data.series.length >= 1 && fitsCalendar(days);
 }
 
 /** The month names above a calendar, thinned so no two overprint. */
