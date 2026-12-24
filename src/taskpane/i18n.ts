@@ -320,6 +320,8 @@ export const EN = {
   "the default style": "the default style",
   "Not used here: a sunburst with parent names (A | B) prints no values.":
     "Not used here: a sunburst with parent names (A | B) prints no values.",
+  "Not used on a sideways chart: switch Horizontal off to use it. What is typed here is kept.":
+    "Not used on a sideways chart: switch Horizontal off to use it. What is typed here is kept.",
   "Undo delete": "Undo delete",
   "Deleted template “{name}”. Undo delete brings it back until your next action.":
     "Deleted template “{name}”. Undo delete brings it back until your next action.",
