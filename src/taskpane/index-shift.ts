@@ -251,25 +251,12 @@ function shiftCategoryFields(s: AppState, e: Edit) {
   }
 }
 
-/**
- * The edit as the ENGINE counts series, or null when the row is one it takes out (Error, Target, Band rows) and
- * nothing it numbers moves. Node names (label-<series>-<category>, legend-N) and `fillBetween` count what is drawn;
- * the sheet's index (and the decorations the engine remaps itself: callouts, cagr, variance) count every row.
- */
-function engineEdit(s: AppState, e: Edit): Edit | null {
-  if (!e.names || e.at >= e.names.length) return e;
-  let drawn = 0;
-  const roles = carriedRowRoles(s.kind, e.names);
-  for (let i = 0; i < e.at; i++) if (!roles[i]) drawn++;
-  return roles[e.at] ? null : { ...e, at: drawn };
-}
-
 /** `fillBetween` counts what the engine draws, which the engine does not remap. */
-function shiftFill(d: AppState["decorations"], eng: Edit | null) {
+function shiftFill(d: AppState["decorations"], eng: Edit) {
   const f = d.fillBetween;
   if (!Array.isArray(f) || f.length !== 2) return;
-  const a = typeof f[0] === "number" && eng ? move(f[0], eng) : f[0];
-  const b = typeof f[1] === "number" && eng ? move(f[1], eng) : f[1];
+  const a = typeof f[0] === "number" ? move(f[0], eng) : f[0];
+  const b = typeof f[1] === "number" ? move(f[1], eng) : f[1];
   if (a === null || b === null) delete d.fillBetween;
   else d.fillBetween = [a, b] as never;
 }
@@ -287,24 +274,46 @@ export function rolesDiffer(kind: ChartKind, was: string[], names: string[]): bo
   return drawnRows(kind, names).some((d, i) => d !== before[i]);
 }
 
-/** A rename that changed the roles: each row that came or went from the drawn series moves the engine's numbering like an insert or a remove. */
-function shiftRoles(s: AppState, was: string[], names: string[]) {
-  if (was.length !== names.length) return;
-  const drawn = drawnRows(s.kind, was);
-  const target = drawnRows(s.kind, names);
-  target.forEach((now, i) => {
-    if (drawn[i] === now) return;
-    const eng: Edit = { insert: now, at: drawn.slice(0, i).filter(Boolean).length };
-    shiftOffsets(s, eng, "series");
-    shiftFill(s.decorations, eng);
-    drawn[i] = now;
+/**
+ * Move what counts series as the ENGINE does: node names (label-<series>-<category>, legend-N) and `fillBetween` count the rows
+ * drawn, where the sheet's index (and the decorations the engine remaps itself: callouts, cagr, variance) counts every row.
+ * Each row that came or went from the drawn ones, by `was` and `now` over the same rows, is an insert or a remove.
+ */
+function shiftDrawn(s: AppState, was: boolean[], now: boolean[]) {
+  if (was.length !== now.length) return;
+  let at = 0;
+  now.forEach((insert, i) => {
+    if (was[i] !== insert) {
+      shiftOffsets(s, { insert, at }, "series");
+      shiftFill(s.decorations, { insert, at });
+    }
+    if (insert) at++;
   });
+}
+
+/**
+ * A row that came or went, as the engine counts. It can change another row's role too: "+ Row" beside a lone Target makes that one a
+ * target mark again, so the rows are compared with the row in question and without it.
+ */
+function shiftDrawnForRow(s: AppState, e: Edit) {
+  if (!e.names || e.at >= e.names.length) {
+    shiftOffsets(s, e, "series");
+    shiftFill(s.decorations, e);
+    return;
+  }
+  const withRow = drawnRows(s.kind, e.names);
+  const without = drawnRows(
+    s.kind,
+    e.names.filter((_, i) => i !== e.at),
+  );
+  without.splice(e.at, 0, false);
+  if (e.insert) shiftDrawn(s, without, withRow);
+  else shiftDrawn(s, withRow, without);
 }
 
 function shiftSeriesFields(s: AppState, e: Edit) {
   const d = s.decorations;
-  const eng = engineEdit(s, e);
-  if (eng) shiftOffsets(s, eng, "series");
+  shiftDrawnForRow(s, e);
   // `butterfly.split` is a COUNT of series (the left flank's), not an index: a series added
   // or removed before it changes how many the left flank holds.
   const b = s.extras.butterfly;
@@ -327,13 +336,13 @@ function shiftSeriesFields(s: AppState, e: Edit) {
     if (actual === null || reference === null) delete d.variance;
     else d.variance = { ...v, actual, reference } as never;
   }
-  shiftFill(d, eng);
 }
 
 /** A row or column edit the grid reported: carry every index-valued field along with it. */
 export function shiftIndexFields(change: StructureChange): void {
   if (change.kind === "series-roles") {
-    if (change.names && change.was) shiftRoles(state, change.was, change.names);
+    if (change.names && change.was)
+      shiftDrawn(state, drawnRows(state.kind, change.was), drawnRows(state.kind, change.names));
     return;
   }
   if (change.index === undefined) return;

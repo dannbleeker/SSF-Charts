@@ -86,6 +86,21 @@ describe("a label nudge follows its series when a rename changes which rows the 
     expect(nudges()).toEqual(["label-1-0"]);
   });
 
+  it("a row added beside a lone Target, and taken away again, changes the Target's role with it", () => {
+    setup("clustered", ["Target"], { "label-0-1": N });
+    // Target alone is drawn; with A beside it, only A is, and the Target's own nudge is of no label.
+    edit((said) => said({ kind: "series-insert", index: 1, names: ["Target", "A"] }));
+    expect(nudges()).toEqual([]);
+    setup("clustered", ["Target", "A"], { "label-0-1": N });
+    // A goes: Target is drawn again, and A's nudge is not its.
+    edit((said) => said({ kind: "series-remove", index: 1, names: ["Target", "A"] }));
+    expect(nudges()).toEqual([]);
+    // An ordinary row beside two ordinary ones still moves only what stands after it.
+    setup("clustered", ["A", "B"], { "label-0-1": N, "label-1-0": N });
+    edit((said) => said({ kind: "series-insert", index: 1, names: ["A", "New", "B"] }));
+    expect(nudges()).toEqual(["label-0-1", "label-2-0"]);
+  });
+
   it("a rename that changes no role is no structure change", () => {
     expect(rolesDiffer("clustered", ["A", "B"], ["A", "Bee"])).toBe(false);
     expect(rolesDiffer("combo", ["A", "B"], ["A", "Error"])).toBe(false);

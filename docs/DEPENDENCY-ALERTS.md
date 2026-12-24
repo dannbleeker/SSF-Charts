@@ -159,12 +159,12 @@ reads — to remove an exposure that is **nil**, in a tool that never runs in CI
 gating path. A clean alert list is not worth a standing lie about what this
 project depends on.
 
+Revisit when Stryker updates its own tree. Nothing to do meanwhile — and
+"nothing to do" here now means *a fix was available and declined*, not *no fix
+existed*.
+
 **Reversed since (2026-08-26 and later): the override is in.** The paragraph above is the 2026-08-23 decision.
 `99ac545b` (2026-08-26) put `"qs": "^6.15.3"` back into `overrides`, and `b42ca33a` (2026-11-23, #715) moved it to
 `^6.16.1` for three more advisories; `package.json` carries `"qs": "^6.16.1"` with its reason in `_overrides_why`, and the
 lock resolves 6.17.1. Stryker is `^10.2.0` since 2026-12-21 (#721), and still reaches qs through `typed-rest-client`. The
 entry's "no exposure" stands; the "not taken" does not.
-
-Revisit when Stryker updates its own tree. Nothing to do meanwhile — and
-"nothing to do" here now means *a fix was available and declined*, not *no fix
-existed*.
