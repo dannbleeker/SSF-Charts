@@ -69,7 +69,7 @@ export const EN = {
   "Insert into slide": "Insert into slide",
   "Insert as new": "Insert as new",
   "Edit selected chart": "Edit selected chart",
-  "Skip the datasheet": "Skip the datasheet",
+  "Skip the grid": "Skip the grid",
   "Same scale (deck)": "Same scale (deck)",
   "Same scale (selection)": "Same scale (selection)",
   "Download SVG": "Download SVG",

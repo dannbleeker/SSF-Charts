@@ -81,8 +81,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    way), which pastes back as one cell with its break, in the grid or in a text box; the title, axis-title, suffix
    and footnote boxes copy the bare text with its real line break, never the `↵`. Pasting text with line breaks
    into one of those single-line boxes shows each as `↵`.
-   Every cell is a Tab stop, as in PowerPoint's own tables. From the keyboard, **Skip the datasheet**, which appears just before the grid when
-   Tab reaches it, jumps to the first control after the grid.
+   Every cell is a Tab stop, as in PowerPoint's own tables. From the keyboard, **Skip the grid**, which appears just before the grid when
+   Tab reaches it, jumps past the cells to the grid's own buttons (+ Row, + Column and the rest).
 3. Adjust options; the preview updates live.
 4. **Insert into slide.** If a placeholder or shape is selected, the chart
    fills its bounds. On a slide with an **empty body or content placeholder**

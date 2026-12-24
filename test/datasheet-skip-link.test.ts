@@ -14,8 +14,8 @@ describe("the datasheet's skip button", () => {
     installHost([makeSlide("s1")]);
     await bootPane();
     const skip = $<HTMLButtonElement>("skip-datasheet");
-    expect(skip.textContent?.trim()).toBe("Skip the datasheet");
-    expect(t("Skip the datasheet")).toBe("Skip the datasheet");
+    expect(skip.textContent?.trim()).toBe("Skip the grid");
+    expect(t("Skip the grid")).toBe("Skip the grid");
     expect(skip.nextElementSibling).toBe($("datasheet"));
   });
 
