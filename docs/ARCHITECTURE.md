@@ -77,9 +77,9 @@ cannot drift apart.
 
 | Constraint | Consequence |
 |---|---|
-| No freeform/path shapes | Arrowheads are triangles; rotation is applied when the host supports `Shape.rotation`, otherwise they stay axis-aligned |
+| No freeform/path shapes | Arrowheads are triangles; rotation needs PowerPointApi 1.10; below it an arrowhead is omitted (and traced), because unrotated its tip would land off the target |
 | No line arrowhead properties in `ShapeLineFormat` | Same — arrowheads are separate shapes |
-| `addGroup` only on newer hosts | Grouping is best-effort in a try/catch |
+| `addGroup` needs PowerPointApi 1.8 | Below 1.8, or where the host refuses the group, the chart stays ungrouped with every part tagged instead |
 | No native chart-object API in PowerPoint Office.js | Exactly why we draw shapes — also what makes output editable |
 | Shape units are points | The whole engine works in points end-to-end |
 | Area fills can't be arbitrary polygons | Stacked areas are approximated with thin vertical slabs |

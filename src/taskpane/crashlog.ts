@@ -69,14 +69,14 @@ const FLUSH_MS = 400;
  * Findings kept, and how big one may be.
  *
  * A round has one answer sheet and about a dozen verdicts, so the count is
- * headroom rather than a limit anything real approaches. The BYTE cap is the
- * one doing work: a finding is caller-supplied, and the store this shares with
+ * headroom rather than a limit anything real approaches. The size cap is the
+ * one doing work (counted in characters of its JSON, what `length` says, not bytes): a finding is caller-supplied, and the store this shares with
  * the 2000-step log is the same ~5 MB that a long crashed run already fills.
  * Over the cap the finding is replaced by a note saying so — losing one
  * oversized value, never the record.
  */
 const MAX_FINDINGS = 40;
-const MAX_FINDING_BYTES = 128 * 1024;
+const MAX_FINDING_CHARS = 128 * 1024;
 
 /** Does this name a crash log, under either name it has had? */
 export function isCrashLogKind(kind: unknown): boolean {
@@ -213,10 +213,9 @@ function flush(): void {
     s.setItem(LIVE_KEY, JSON.stringify(live));
   } catch {
     try {
+      // The COPY is halved, never the record in memory: a store that stays full would otherwise halve it at every flush.
       const half = Math.floor(live.steps.length / 2);
-      live.dropped += half;
-      live.steps = live.steps.slice(half);
-      s.setItem(LIVE_KEY, JSON.stringify(live));
+      s.setItem(LIVE_KEY, JSON.stringify({ ...live, dropped: live.dropped + half, steps: live.steps.slice(half) }));
     } catch {
       /* nothing to be done, and nothing worth failing a run over */
     }
@@ -322,7 +321,7 @@ export function recordCrashFinding(key: string, value: unknown): void {
   let stored: unknown = value;
   try {
     const size = JSON.stringify(value)?.length ?? 0;
-    if (size > MAX_FINDING_BYTES) stored = `[dropped: ${size} bytes, over the ${MAX_FINDING_BYTES}-byte cap]`;
+    if (size > MAX_FINDING_CHARS) stored = `[dropped: ${size} characters, over the ${MAX_FINDING_CHARS}-character cap]`;
   } catch {
     // A value that will not serialise cannot be written to the store at all,
     // and it must not take the record down on its way past.

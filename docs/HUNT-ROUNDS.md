@@ -1,0 +1,26 @@
+# Counting the review rounds
+
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727 and #735.
+
+## Rules
+
+- **BUG**: the product does something wrong or tells the user something untrue.
+- **SECURITY**: something an outsider could use, or a missing protection, whatever its severity.
+- **NIT**: wording, cosmetics, stale documents and comments, or a fault in the harness only.
+- Findings with one cause count once.
+- A finding the reviewers disproved is not counted in the three above. It has its own column.
+- Found means counted whether it was fixed or deferred. Deferred has its own column.
+
+## Rounds
+
+| Round | Bugs | Security | Nits | Disproved | Deferred | Note |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 to 49 | about 440 together | not counted | not counted | not counted | not counted | Not kept per round. |
+| 50 | 13 | not counted | not counted | not counted | not counted | |
+| 51 | 5 | not counted | not counted | not counted | not counted | |
+| 52 | 7 | not counted | not counted | not counted | not counted | |
+| 53 | not counted | not counted | not counted | not counted | not counted | |
+| 54 | not counted | not counted | not counted | not counted | not counted | |
+| 55 | none | none | none | none | none | No hunt: two product changes. |
+| 56 | 11 | 11 | 36 | not recorded | 4 | Deferred: `BACKLOG.md` item 27's Pareto note, and items 42, 43 and 44. |
+| 57 | 19 | 1 | 31 | 62 | 1 | Deferred: `BACKLOG.md` item 45 (a nit). |

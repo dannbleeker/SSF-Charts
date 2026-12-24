@@ -1,6 +1,6 @@
 import type { ChartKind } from "../core/types";
 import { sheetToData } from "./sheet-model";
-import { state, type AppState } from "./pane-state";
+import { EXPLODE_SEPARATORS, state, type AppState } from "./pane-state";
 
 /**
  * Config fields that are an INDEX into the datasheet's categories or series, kept
@@ -237,7 +237,7 @@ function shiftCategoryFields(s: AppState, e: Edit) {
   // The pane holds the exploded slices as the user types them: 1-based, comma-separated.
   if (s.pieExplode) {
     s.pieExplode = s.pieExplode
-      .split(",")
+      .split(EXPLODE_SEPARATORS)
       .flatMap((tok) => {
         const n = Number(tok.trim());
         if (!tok.trim() || !Number.isInteger(n)) return [tok];

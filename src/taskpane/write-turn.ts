@@ -1,5 +1,5 @@
 import { mayNotMatchOf, untouchedOf, wreckageOf } from "../render/powerpoint";
-import { chartGoneSentences, mayNotMatchSentences, remainsOf, untouchedSentences } from "./failed-draw";
+import { chartGoneSentences, mayNotMatchSentences, ownSlideOf, remainsOf, untouchedSentences } from "./failed-draw";
 import { t } from "./i18n";
 
 /**
@@ -93,6 +93,11 @@ export async function inWriteTurn<T>(write: () => Promise<T>): Promise<T> {
  * "removed" over a slide that still holds the debris. Same Scale and Explode reach this through the same error.
  */
 export function stopNote(err?: unknown): string {
+  // What became of a slide added for the chart ends every Stop note: it is on the deck whatever the chart's own fate was.
+  return [stopNoteOfChart(err), ...(err !== undefined ? ownSlideOf(err) : [])].join(" ");
+}
+
+function stopNoteOfChart(err?: unknown): string {
   const w = err !== undefined ? wreckageOf(err) : undefined;
   if (err !== undefined && mayNotMatchOf(err)) return mayNotMatchSentences(err, true).join(" ");
   if (err !== undefined && untouchedOf(err)) return untouchedSentences(err, true).join(" ");

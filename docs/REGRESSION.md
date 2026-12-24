@@ -237,7 +237,7 @@ scene before filing.
 
 - **Filled polygons render as outline only** (radar/violin fills missing) — Office.js
   has no freeform fill; the SVG reference fills them, the host can't.
-- **Dense charts (>~90 shapes) are skipped + stamped** on web (area, tile map,
+- **Dense charts (over the 105-shape `DEMO_SHAPE_BUDGET`) are skipped + stamped** on web (area, tile map,
   waffle, smoothed line) — they exceed the per-slide shape budget.
 - **Freshly-inserted shapes may not repaint** until zoom/navigate (office-js#2699).
 

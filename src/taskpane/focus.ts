@@ -25,6 +25,20 @@ export function canTakeFocus(el: Element | null | undefined): el is HTMLElement 
   return true;
 }
 
+const FOCUSABLE = "a[href], button, input:not([type=hidden]), select, textarea, summary, [tabindex]";
+
+/** Focus the first control that follows `after` in the page and is not inside it (a "skip" link's target); false when there is none. */
+export function focusPast(after: Element): boolean {
+  for (const el of document.querySelectorAll(FOCUSABLE)) {
+    if (el === after || after.contains(el) || !(after.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING))
+      continue;
+    if ((el as HTMLElement).tabIndex < 0 || !canTakeFocus(el)) continue;
+    el.focus();
+    return true;
+  }
+  return false;
+}
+
 /** True when nothing holds focus: the page itself, or an element that can no longer take it. */
 export function focusIsLost(): boolean {
   return !canTakeFocus(document.activeElement);

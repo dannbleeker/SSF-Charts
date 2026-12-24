@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-24, 20 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-24, 21 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -53,7 +53,7 @@ numbers.
     26  release machinery: three choices (owner)
     27  design calls: five small ones (owner)
     28  where a value-axis unit goes on a crowded chart (owner)
-    29  issue #723 and three CodeQL alerts
+    29  issue #723 and two CodeQL alerts (owner)
     32  the Excel page offers 10 of the 25 chart kinds (after launch)
     33  a label with a line break is boxed as one line in some layouts
     34  scatter: three inconsistencies
@@ -67,6 +67,7 @@ numbers.
     42  a content-security policy for the pages (after launch)
     43  the Office.js address (owner)
     44  private vulnerability reporting (owner)
+    45  sentences the renderer builds in English, outside the catalogue
 
 ### For the owner
 
@@ -105,9 +106,10 @@ PowerPoint. Every live result so far comes from one test browser, one account an
 is cut at 40% of the width and yields to the title. The alternatives are the end of the axis, inside the top tick, or a gutter of its
 own, and each redesigns every chart. It is the largest family left in `test/overlap-budget.test.ts`, and one overlap in the showcase.
 
-**29. Issue #723 and CodeQL.** 16 of the 29 surviving mutants are killed and 13 are recorded as equivalent. The weekly run has not confirmed
-it, and closing the issue is the owner's. CodeQL has three older alerts on `main`: two on cache poisoning in `pages.yml`, one in
-`scripts/round.mjs`. Round 56 has fixes for all three on its branch; the alerts close when CodeQL next runs on `main`.
+**29. Issue #723 and two CodeQL alerts.** Closing #723 is the owner's. Of the CodeQL alerts, 9 closed with round 56. Alerts 15 and 16 (cache
+poisoning, `pages.yml`) stay open and are false positives, for the owner to dismiss: they fear a manual run that builds a commit named by
+someone else, but a manual run takes no input, builds the branch it is started on, and needs write access to start. Round 57 split the
+checkout step per trigger; CodeQL reported it all the same, so the split was taken back.
 
 **43. The Office.js address.** This is the owner's decision. Microsoft's CDN page (updated 2026-12-02) tells add-ins to move from
 `appsforoffice.microsoft.com` to `https://officeapis.public.onecdn.static.microsoft/1/office.js` and names the new address for Marketplace
@@ -162,6 +164,9 @@ correctness.
 
 **40. Crowded slides.** A chart on a new slide goes in as a file, in under a second. On a slide with content it is drawn shape by shape, and every
 shape already there makes the next batch slower. The pane offers the chart a slide of its own instead. The cost itself is not removed.
+
+**45. English built outside the catalogue.** `scanGap` in `src/render/deck-scan.ts`, and the error texts of `src/render`, reach a pane note as
+finished English. It matters only when the pane gets a second language, and is best done then, all at once.
 
 ### The live harness
 
@@ -251,7 +256,7 @@ Eight decisions, all applied 2026-12-18. The numbers are cited by tests.
 4. Only "100%=" is the denominator row. A series named "100%" is a series.
 5. A series with no name and no values is written with `""` as its name.
 6. A gauge keeps a band for its labels, unless it is too short to pay for it.
-7. A share above zero and under 0.5% prints one decimal, never "0%".
+7. A share above zero and under 0.5% prints one decimal, never "0%". (A share under 0.0005% still prints "0.000%", and a tiny slice's label is left out when it would collide with a neighbour's.)
 8. Same Scale sets the pane's scale only if its two boxes were not changed meanwhile.
 
 Two rules came out of the 49 numbered rounds after it. **A chart is known by its shape id and draw nonce, never by its name.** **Silence is

@@ -210,15 +210,6 @@ let lastRunLog: RunLogFile | undefined;
 let tidyable: string[] = [];
 
 /**
- * What "Download run log" writes: one file, one or more runs inside it.
- *
- * A single click can now take both insert paths one after the other, and they
- * fail in completely different ways — so they are separate runs with separate
- * identities, sharing only the build and host that produced them. A
- * single-path click writes the same shape with one entry, so nothing reading
- * this file needs to care which it was.
- */
-/**
  * How many slides make a deck too crowded to draw a whole demo onto shape by
  * shape.
  *
@@ -229,6 +220,15 @@ let tidyable: string[] = [];
  */
 const CROWDED_DECK_SLIDES = 10;
 
+/**
+ * What "Download run log" writes: one file, one or more runs inside it.
+ *
+ * A single click can now take both insert paths one after the other, and they
+ * fail in completely different ways — so they are separate runs with separate
+ * identities, sharing only the build and host that produced them. A
+ * single-path click writes the same shape with one entry, so nothing reading
+ * this file needs to care which it was.
+ */
 interface RunLogFile {
   build: string;
   host: string;

@@ -335,14 +335,6 @@ interface LayoutRef {
 }
 
 /**
- * Add one slide in a FRESH context and either render the item onto it, or — when
- * the scene is too dense for the web host — stamp a placeholder instead of
- * attempting it (which would burn the timeout and push the host toward a crash).
- * Returns the shapes drawn (0 when stamped). Throws on a host stall; the caller
- * decides whether to retry. A fresh context per call is what makes a retry safe —
- * the failed attempt's context is already discarded.
- */
-/**
  * Outcome of one `addAndRenderItem` attempt — the shape count actually drawn,
  * and whether the addGroup landed. The demo self-check surfaces "N landed
  * ungrouped" so a chart that isn't re-editable doesn't silently pass for one
@@ -355,6 +347,14 @@ interface AddAndRenderOutcome {
   tagged: boolean;
 }
 
+/**
+ * Add one slide in a FRESH context and either render the item onto it, or — when
+ * the scene is too dense for the web host — stamp a placeholder instead of
+ * attempting it (which would burn the timeout and push the host toward a crash).
+ * Returns the shapes drawn (0 when stamped). Throws on a host stall; the caller
+ * decides whether to retry. A fresh context per call is what makes a retry safe —
+ * the failed attempt's context is already discarded.
+ */
 async function addAndRenderItem(
   item: { scene: Scene; tagData?: string; slotTag?: string; pictureBase64?: string },
   tooDense: boolean,
@@ -860,11 +860,11 @@ async function runDemoDeck(
 /**
  * The blank-slide report, taken from the repair pass's own snapshot instead of
  * a second readback: a slide with no content shapes, named by the item its
- * slot tag claims. `complete` is true because the snapshot either read a page
- * or skipped it entirely — a page it could not read contributes no slides, and
- * therefore no false "clean" claim about them.
+ * slot tag claims. `complete` is false when the pass left shapes unread
+ * (`outcome.unread`): a page it could not read contributes no slides, so the
+ * list is not a claim that the rest are clean.
  */
-function blanksFromSnapshots(outcome: ReconcileOutcome): {
+export function blanksFromSnapshots(outcome: ReconcileOutcome): {
   positions: number[];
   items: { position: number; title: string | null }[];
   complete: boolean;
@@ -874,7 +874,7 @@ function blanksFromSnapshots(outcome: ReconcileOutcome): {
   return {
     positions: blank.map((s) => s.index + 1),
     items: blank.map((s) => ({ position: s.index + 1, title: s.title })),
-    complete: true,
+    complete: !((outcome.unread ?? 0) > 0),
   };
 }
 

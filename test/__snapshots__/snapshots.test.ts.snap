@@ -340,7 +340,7 @@ exports[`SVG snapshots > sample candlestick 1`] = `
 exports[`SVG snapshots > sample cascade 1`] = `
 "<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300" font-family="Segoe UI, Arial, sans-serif" role="img">
 <title>Support volume breakdown — April</title>
-<desc>cascade chart. 1 data series: Volume. 4 categories: Total contacts | | Contacts, Answered | Dropped contacts | Contacts, With a case | Without a case | Incidents &amp; Service Requests, Solved in support | Not solved in support | Incidents &amp; Service Requests.</desc>
+<desc>cascade chart. 1 data series: Volume. 4 categories: Total contacts (Contacts), Answered (Contacts), With a case (Incidents &amp; Service Requests), Solved in support (Incidents &amp; Service Requests).</desc>
 <text x="0" y="12" font-size="12" fill="#0b0b0b" text-anchor="start" font-weight="600" data-name="title">Support volume breakdown — April</text>
 <rect x="7.35" y="22" width="227.29" height="15" fill="#898781" data-name="group-0"/>
 <text x="121" y="33.1" font-size="10" fill="#ffffff" text-anchor="middle" font-weight="600" data-name="group-label-0">Contacts</text>
@@ -889,7 +889,7 @@ exports[`SVG snapshots > sample stacked100 1`] = `
 exports[`SVG snapshots > sample sunburst 1`] = `
 "<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300" font-family="Segoe UI, Arial, sans-serif" role="img">
 <title>Revenue by region and product</title>
-<desc>sunburst chart. 1 data series: Revenue. 7 categories: EMEA | Cloud, EMEA | Licenses, EMEA | Services, Americas | Cloud and 3 more.</desc>
+<desc>sunburst chart. 1 data series: Revenue. 7 categories: Cloud in EMEA, Licenses in EMEA, Services in EMEA, Cloud in Americas and 3 more.</desc>
 <text x="0" y="12" font-size="12" fill="#0b0b0b" text-anchor="start" font-weight="600" data-name="title">Revenue by region and product</text>
 <path d="M 240 86 A 75 75 0 0 1 291.76 215.28 L 267.6 189.95 A 40 40 0 0 0 240 121 Z" fill="#2a78d6" stroke="#ffffff" stroke-width="1" data-name="group-0"/>
 <text x="293.38" y="142.69" font-size="8.5" fill="#ffffff" text-anchor="middle" data-name="group-label-0">EMEA</text>
@@ -1072,7 +1072,7 @@ exports[`SVG snapshots > sample treemap 1`] = `
 exports[`SVG snapshots > sample violin 1`] = `
 "<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300" font-family="Segoe UI, Arial, sans-serif" role="img">
 <title>Response time distribution (ms)</title>
-<desc>violin plot. 10 data series: s1, s2, s3, s4 and 6 more. 3 categories: API, Web, Batch.</desc>
+<desc>violin plot. 10 observations. 3 categories: API, Web, Batch.</desc>
 <text x="0" y="12" font-size="12" fill="#0b0b0b" text-anchor="start" font-weight="600" data-name="title">Response time distribution (ms)</text>
 <text x="81" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-0">API</text>
 <text x="239" y="295" font-size="10" fill="#0b0b0b" text-anchor="middle" data-name="category-1">Web</text>

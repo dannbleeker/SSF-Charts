@@ -59,8 +59,7 @@ const esc = (s: string) =>
  * shapes a paint can legitimately take; anything else falls back to a safe ink.
  * Every colour the engine actually produces (hex, and internally-built url(#…))
  * passes unchanged, so valid charts render byte-identically.
- */
-/**
+ *
  * The `/` is CSS Color 4's alpha separator — `rgb(70 130 180 / 0.5)`, the form
  * MDN now documents first and the one an agent writing a config is most likely
  * to produce. Without it that colour failed this test and fell back to BLACK in
@@ -95,18 +94,6 @@ const esc = (s: string) =>
  */
 const PAINT_OK = /^(#[0-9a-f]{3,8}|(?:rgba?|hsla?)\((?:[\d.,\s%/+-]|deg)+\)|url\(#[\w.-]+\)|[a-z]{1,24})$/i;
 /**
- * A paint the markup can carry, or black.
- *
- * TRIMMED first, which the three other colour parsers in this repo have always
- * done (`paintText` in `src/core/color.ts` and in `skill/scripts/pptx-paint.mjs`,
- * and `officeHex`) and this one did not — so a colour with a stray space around
- * it, exactly what a pasted palette entry or a hand-edited config carries,
- * rendered BLACK in the reference renderer while both PowerPoint renderers
- * rendered it correctly. Non-strings read as empty for the same reason they do
- * there: the type says `string`, and TypeScript checks the code, not the file
- * someone pasted.
- */
-/**
  * A BARE hex string, `#` omitted — OOXML's own spelling, which the pptx sink has
  * always accepted and `toRgb` now does too.
  *
@@ -121,6 +108,18 @@ const PAINT_OK = /^(#[0-9a-f]{3,8}|(?:rgba?|hsla?)\((?:[\d.,\s%/+-]|deg)+\)|url\
  * then goes through the same allow-list as everything else rather than around it.
  */
 const BARE_HEX = /^([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+/**
+ * A paint the markup can carry, or black.
+ *
+ * TRIMMED first, which the three other colour parsers in this repo have always
+ * done (`paintText` in `src/core/color.ts` and in `skill/scripts/pptx-paint.mjs`,
+ * and `officeHex`) and this one did not — so a colour with a stray space around
+ * it, exactly what a pasted palette entry or a hand-edited config carries,
+ * rendered BLACK in the reference renderer while both PowerPoint renderers
+ * rendered it correctly. Non-strings read as empty for the same reason they do
+ * there: the type says `string`, and TypeScript checks the code, not the file
+ * someone pasted.
+ */
 const paintOr = (c: unknown, fallback: string): string => {
   const raw = typeof c === "string" ? c.trim() : "";
   // A named colour wins the string, as it does in `toRgb` — and as there, no CSS

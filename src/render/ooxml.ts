@@ -190,6 +190,9 @@ export function xmlAttr(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
+/** Alt text as an attribute: a line break in a name reads as a space (XML would drop it and join the words). */
+const altAttr = (text: string): string => xmlAttr(text.replace(/\s*[\r\n]+\s*/g, " "));
+
 /** A `ppt/tags/tagN.xml` part holding one or more name/value pairs. */
 export function tagPart(entries: [string, string][]): string {
   const tags = entries.map(([name, val]) => `<p:tag name="${xmlAttr(name)}" val="${xmlAttr(val)}"/>`).join("");
@@ -384,7 +387,7 @@ export function groupSlideShapes(slideXml: string, groupTagRid?: string, descr?:
   // say — an empty `descr=""` is not "no alt text", it is alt text that says
   // nothing, which reads to a screen-reader user as a described object with an
   // empty description.
-  const alt = descr ? ` descr="${xmlAttr(descr)}"` : "";
+  const alt = descr ? ` descr="${altAttr(descr)}"` : "";
   const nvPr = groupTagRid
     ? `<p:nvPr><p:custDataLst><p:tags r:id="${groupTagRid}"/></p:custDataLst></p:nvPr>`
     : "<p:nvPr/>";
@@ -406,7 +409,7 @@ export function groupSlideShapes(slideXml: string, groupTagRid?: string, descr?:
  * chart. `<p:nvPr>` is where `custDataLst` belongs on both `<p:sp>` and
  * `<p:pic>`, so the same insertion works for either.
  */
-export function tagFirstShape(slideXml: string, rid: string): string {
+export function tagFirstShape(slideXml: string, rid: string, descr?: string): string {
   const at = slideXml.indexOf("</p:grpSpPr>");
   if (at < 0) return slideXml;
   // And NAME it, because a tag nobody can find is not a chart.
@@ -426,7 +429,14 @@ export function tagFirstShape(slideXml: string, rid: string): string {
   // which reads exactly like a fix and is none.
   const NAMED = new RegExp('(<p:cNvPr[^>]*?name=")[^"]*(")');
   const head = slideXml.slice(0, at);
-  const tail = slideXml.slice(at).replace(NAMED, (_m, open, close) => open + GROUP_NAME + close);
+  // The same alt text `groupSlideShapes` gives a group, unless the shape already carries its own (the skill's picture does, with line breaks made spaces).
+  const alt = descr ? ` descr="${altAttr(descr)}"` : "";
+  const tail = slideXml
+    .slice(at)
+    .replace(NAMED, (_m, open, close) => open + GROUP_NAME + close)
+    .replace(/<p:cNvPr\b[^>]*>/, (tag) =>
+      alt && !/\sdescr="/.test(tag) ? tag.replace(/\/?>$/, (end) => alt + end) : tag,
+    );
   slideXml = head + tail;
   const empty = slideXml.indexOf("<p:nvPr/>", at);
   if (empty >= 0) {
@@ -661,7 +671,7 @@ async function dressedDeck(
       // A one-shape slide has nothing to group — an image-mode chart is a
       // single picture — but it still needs its config tag, or it is not
       // re-editable. Hang it on the shape itself.
-      slide = grouped === slide && groupRid ? tagFirstShape(slide, groupRid) : grouped;
+      slide = grouped === slide && groupRid ? tagFirstShape(slide, groupRid, item.desc) : grouped;
     }
 
     if (item.slot !== undefined) {

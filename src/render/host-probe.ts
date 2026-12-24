@@ -944,20 +944,6 @@ async function scratchShapes(ctx: ProbeContext, boxes: ProbeBox[], load?: string
 }
 
 /**
- * A shape on the scratch slide, resolved in the batch that is about to use it.
- *
- * The rule that makes the answers below mean anything: **only an id crosses a
- * sync, never a handle.** Four questions on the 2026-08-04 sheet came back with
- * answers that were about the probe rather than the host — a tag written
- * through a group proxy a sync old read back undefined, and a group whose
- * children were counted a sync after it was made reported none. Taken at face
- * value those say no chart in any deck is re-editable, which the same run
- * disproves: its repair pass landed 23 retags on grouped charts.
- *
- * A question whose setup trips the one rule this host is strictest about
- * measures the trip, not the question.
- */
-/**
  * The scratch slide's shape collection, resolved in the batch about to use it.
  *
  * Same guard as `probeShape`, for the probes that reach for the collection
@@ -980,6 +966,20 @@ function probeShapes(ctx: ProbeContext): PowerPoint.ShapeCollection {
   return shapes;
 }
 
+/**
+ * A shape on the scratch slide, resolved in the batch that is about to use it.
+ *
+ * The rule that makes the answers below mean anything: **only an id crosses a
+ * sync, never a handle.** Four questions on the 2026-08-04 sheet came back with
+ * answers that were about the probe rather than the host — a tag written
+ * through a group proxy a sync old read back undefined, and a group whose
+ * children were counted a sync after it was made reported none. Taken at face
+ * value those say no chart in any deck is re-editable, which the same run
+ * disproves: its repair pass landed 23 retags on grouped charts.
+ *
+ * A question whose setup trips the one rule this host is strictest about
+ * measures the trip, not the question.
+ */
 function probeShape(ctx: ProbeContext, id: string): PowerPoint.Shape {
   try {
     return ctx.scratch().shapes.getItemOrNullObject(id);
@@ -1106,13 +1106,6 @@ function unreadable(err: unknown): { answer: string; detail?: string } {
 }
 
 /**
- * The ids of shapes just made — the only thing allowed to outlive their sync.
- *
- * A host that will not read an id back has not answered the question either,
- * so this is a setup failure rather than a finding: `no-scratch-shape`, in the
- * vocabulary no probe can produce as its own answer.
- */
-/**
  * Two shapes to group, and HOW they were obtained.
  *
  * The three group questions were unanswerable on the one host that matters, and
@@ -1152,6 +1145,13 @@ async function groupMembers(
   return { members: await scratchShapes(ctx, boxes), via: "same-batch" };
 }
 
+/**
+ * The ids of shapes just made — the only thing allowed to outlive their sync.
+ *
+ * A host that will not read an id back has not answered the question either,
+ * so this is a setup failure rather than a finding: `no-scratch-shape`, in the
+ * vocabulary no probe can produce as its own answer.
+ */
 function idsOf(made: PowerPoint.Shape[]): string[] {
   const ids = made.map((s) => {
     try {
@@ -3722,14 +3722,6 @@ function short(err: unknown): string {
 }
 
 /**
- * Ask this host every question, and come back with a complete sheet.
- *
- * Complete is the operative word. A probe that throws, times out, or wedges
- * contributes its answer and nothing more — the sheet from a misbehaving host
- * is the one worth having, so it must survive misbehaviour. Each question gets
- * its own context and its own budget for that reason.
- */
-/**
  * Narrow a probe run to some questions, for a caller that has changed the world.
  *
  * A round asks the whole list ONCE, at the top, before the battery has drawn
@@ -3770,15 +3762,10 @@ type ProbeResult = { answer: string; detail?: string; why?: "gone" | "silent" };
 class ProbeRun {
   readonly answers: HostAnswer[] = [];
   /**
-   * Every scratch slide this run has made, so all of them come back out.
+   * Every slide this run put in the deck, usable or not, so all of them come back out.
    *
-   * Plural because the run replaces one it has lost. A diagnostic that leaves
-   * blank slides in someone's deck is one they stop clicking, and the whole
-   * point of replacing a lost slide is to keep going — which means keeping a
-   * list rather than overwriting the id of the thing still to be cleaned up.
-   */
-  /**
-   * Every slide this run put in the deck, usable or not.
+   * A list because the run replaces a scratch slide it has lost: a diagnostic that leaves blank slides in someone's deck is one they
+   * stop clicking, and the whole point of replacing a lost slide is to keep going, which means keeping every id still to be cleaned up.
    *
    * The sweep clamps at "no more than this run added", so this set has to be
    * everything the run LEFT IN THE DECK — including the slides
@@ -3887,10 +3874,7 @@ class ProbeRun {
    * trace lines around it. See `ProbeSample.atMs` for what that cost.
    */
   readonly stampNow = (): number => traceElapsed() ?? Date.now() - this.runStarted;
-  /**
-   * What the run has already watched the host do. Never a guess, never a call.
-   */
-  /** When this run last SAW each thing. Timestamps, not flags — see `regimeFrom`. */
+  /** What the run has already watched the host do (never a guess, never a call): when it last SAW each thing. Timestamps, not flags — see `regimeFrom`. */
   lastRefusalAt: number | undefined;
   lastSlideTroubleAt: number | undefined;
   lastGoodAt: number | undefined;
@@ -4019,7 +4003,6 @@ class ProbeRun {
 
   /** Put every question, pass after pass, until the passes run out or the host is given up on. */
   async askAllPasses(opts: ProbeRunOptions): Promise<void> {
-    /** Questions the current pass will put. Pass 1 is always the whole list. */
     /**
      * The questions this run is allowed to put, before any per-pass shortening.
      *
@@ -4029,6 +4012,7 @@ class ProbeRun {
      */
     const asking = opts.only ? PROBES.filter((pr) => opts.only!.includes(pr.id)) : PROBES;
     const passes = opts.passes ?? PROBE_PASSES;
+    /** Questions the current pass will put. Pass 1 is always the whole list. */
     let list: Probe[] = [...asking];
     for (let pass = 1; pass <= passes; pass++) {
       if (pass > 1) {
@@ -4690,6 +4674,14 @@ function takeScratch(
   return id;
 }
 
+/**
+ * Ask this host every question, and come back with a complete sheet.
+ *
+ * Complete is the operative word. A probe that throws, times out, or wedges
+ * contributes its answer and nothing more — the sheet from a misbehaving host
+ * is the one worth having, so it must survive misbehaviour. Each question gets
+ * its own context and its own budget for that reason.
+ */
 export async function runHostProbes(
   source: string,
   build: string,
@@ -4907,15 +4899,6 @@ const flatten = (p: Probe): Probe[] => [p, ...(p.follow ? flatten(p.follow.probe
 const PROBE_BY_ID = new Map(PROBES.flatMap(flatten).map((p) => [p.id, p]));
 
 /**
- * The cleanup's own row in the sheet.
- *
- * Not a `Probe` — it has no question to put and no scratch slide to put it on,
- * because it IS what happens to the scratch slides. It is still a fact about
- * this host, it still has a fake answer to diverge from, and the sheet is the
- * only place anyone will read it. So it is listed here by hand rather than
- * derived, and the two lists below are where it joins the invariant.
- */
-/**
  * Which slides a positional clean-up sweep may remove — and it is a SAFETY
  * rule before it is a clean-up one.
  *
@@ -4963,31 +4946,6 @@ export function positionalSweepPlan(o: {
   return { from, count };
 }
 
-/**
- * How many scratch slides ACTUALLY went back, from the deck rather than from
- * the deletes' own opinion of themselves.
- *
- * Extracted so it can be checked without a PowerPoint, which is the only way
- * this particular bug is checkable at all: reproducing it through the fake
- * needs three knobs turned together (a delete that no-ops, a host that refuses
- * the id, and a deck listing that id under another string), and a test built
- * out of three coincidences tests the coincidences.
- *
- * `claimed` is what `deleteSlideById` reported. The deck's own count outranks
- * it, because on 2026-08-11 the two disagreed completely: `42 of 42 deleted,
- * left: 0` into a deck that ended the round holding 56 slides it had added, 47
- * of them blank, with the owner's screenshot showing one carrying the 20x20
- * rectangle `shape-add-held-slide-proxy` draws. `deleteSlideByPosition` reads
- * `indexOf(id) < 0` as "already gone", which is sound only while the id we hold
- * and the ids the deck lists are the same strings — and there they were not:
- * scratch ids read `4123571115#123571113`, the deck listed `257#2599158489`.
- *
- * The MINIMUM of the two, never the maximum: a delete that cannot be
- * corroborated is unknown, and reporting an unknown as a success is how a run
- * comes to leave forty blank slides in someone's deck and say it left none.
- * When the deck will not give a count at all the claim is all there is and
- * stands — with `shrankBy` undefined, so nothing pretends otherwise.
- */
 /**
  * Of the slides this run took, which is the clean-up still responsible for?
  *
@@ -5097,6 +5055,31 @@ export function scratchLeftSentence(o: {
   return `; ${o.left} left in the deck`;
 }
 
+/**
+ * How many scratch slides ACTUALLY went back, from the deck rather than from
+ * the deletes' own opinion of themselves.
+ *
+ * Extracted so it can be checked without a PowerPoint, which is the only way
+ * this particular bug is checkable at all: reproducing it through the fake
+ * needs three knobs turned together (a delete that no-ops, a host that refuses
+ * the id, and a deck listing that id under another string), and a test built
+ * out of three coincidences tests the coincidences.
+ *
+ * `claimed` is what `deleteSlideById` reported. The deck's own count outranks
+ * it, because on 2026-08-11 the two disagreed completely: `42 of 42 deleted,
+ * left: 0` into a deck that ended the round holding 56 slides it had added, 47
+ * of them blank, with the owner's screenshot showing one carrying the 20x20
+ * rectangle `shape-add-held-slide-proxy` draws. `deleteSlideByPosition` reads
+ * `indexOf(id) < 0` as "already gone", which is sound only while the id we hold
+ * and the ids the deck lists are the same strings — and there they were not:
+ * scratch ids read `4123571115#123571113`, the deck listed `257#2599158489`.
+ *
+ * The MINIMUM of the two, never the maximum: a delete that cannot be
+ * corroborated is unknown, and reporting an unknown as a success is how a run
+ * comes to leave forty blank slides in someone's deck and say it left none.
+ * When the deck will not give a count at all the claim is all there is and
+ * stands — with `shrankBy` undefined, so nothing pretends otherwise.
+ */
 export function slidesActuallyReturned(o: {
   claimed: number;
   added: number;
@@ -5108,19 +5091,19 @@ export function slidesActuallyReturned(o: {
   return { actually, left: o.added - actually, shrankBy };
 }
 
+/**
+ * The cleanup's own row in the sheet.
+ *
+ * Not a `Probe` — it has no question to put and no scratch slide to put it on,
+ * because it IS what happens to the scratch slides. It is still a fact about
+ * this host, it still has a fake answer to diverge from, and the sheet is the
+ * only place anyone will read it. So it is listed here by hand rather than
+ * derived, and the two lists below are where it joins the invariant.
+ */
 export const SCRATCH_CLEANUP_ID = "scratch-slides-returned";
 
 export const PROBE_IDS: readonly string[] = [...PROBES.flatMap(withFollows), SCRATCH_CLEANUP_ID];
 
-/**
- * The questions that answer with no live scratch slide at all.
- *
- * Exported so the tests can ask the probes rather than carry a copy of this
- * list. The copy is what drifts: a hardcoded `excused` set is why marking five
- * genuinely slide-free questions turned two passing tests red for the right
- * reason, and a list that has to be edited by hand is a list that will one day
- * be edited wrong in the quiet direction.
- */
 /**
  * The shortlist the later passes fall back to when scratch slides are scarce.
  *
@@ -5158,6 +5141,15 @@ export const RESAMPLE_IDS: readonly string[] = PROBES.flatMap(flatten)
   .filter((p) => p.resample)
   .map((p) => p.id);
 
+/**
+ * The questions that answer with no live scratch slide at all.
+ *
+ * Exported so the tests can ask the probes rather than carry a copy of this
+ * list. The copy is what drifts: a hardcoded `excused` set is why marking five
+ * genuinely slide-free questions turned two passing tests red for the right
+ * reason, and a list that has to be edited by hand is a list that will one day
+ * be edited wrong in the quiet direction.
+ */
 export const NO_SLIDE_NEEDED_IDS: readonly string[] = PROBES.flatMap(flatten)
   .filter((p) => p.noSlideNeeded)
   .map((p) => p.id);
@@ -5186,19 +5178,6 @@ export const FOLLOW_UP_IDS: readonly string[] = PROBES.flatMap((p) =>
   p.follow ? flatten(p.follow.probe).map((f) => f.id) : [],
 );
 
-/**
- * What a probe run FOUND, in one line, on screen.
- *
- * Every probe run so far has cost a round trip to establish nothing: download,
- * send, wait for someone to run `host-diff`, hear that the answers are the same
- * as last time. The comparison table is plain data, so the pane can do the diff
- * itself and say whether this run is worth sending at all.
- *
- * Divergences that are already DECLARED are counted separately from new ones.
- * A run that reproduces seven known disagreements is not news; a run with one
- * undeclared answer is the only kind worth anyone's attention, and it should
- * not have to be found by eye in a seventeen-row JSON file.
- */
 /**
  * Whether a question's disagreement is explained by the run falling over.
  *
@@ -5231,6 +5210,19 @@ export function dissentIsDegradation(samples: ProbeSample[] | undefined): boolea
   return dissent.length > 0 && dissent.every((s) => s.regime === "collection-refused");
 }
 
+/**
+ * What a probe run FOUND, in one line, on screen.
+ *
+ * Every probe run so far has cost a round trip to establish nothing: download,
+ * send, wait for someone to run `host-diff`, hear that the answers are the same
+ * as last time. The comparison table is plain data, so the pane can do the diff
+ * itself and say whether this run is worth sending at all.
+ *
+ * Divergences that are already DECLARED are counted separately from new ones.
+ * A run that reproduces seven known disagreements is not news; a run with one
+ * undeclared answer is the only kind worth anyone's attention, and it should
+ * not have to be found by eye in a seventeen-row JSON file.
+ */
 export function summariseHostSheet(sheet: HostAnswerSheet): {
   asked: number;
   neverPut: string[];

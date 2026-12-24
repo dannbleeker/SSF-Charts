@@ -298,13 +298,11 @@ async function attemptDeckStyleRead(): Promise<{ style: DeckStyle | null; unread
       return { style: styleFromXml(xml.value), unreadable: false };
     });
   } catch (err) {
-    // A deck holding SEVERAL parts in our namespace lands here too:
-    // `getOnlyItemOrNullObject` refuses rather than picking one, and picking one
-    // is exactly what nothing here should do — two answers to "what is this
-    // deck's style" is a question for a person.
+    // A deck holding SEVERAL parts in our namespace does NOT land here: the count above reads it as no style, because picking one is
+    // exactly what nothing here should do — two answers to "what is this deck's style" is a question for a person.
     //
-    // And so does the timeout rounds 089 and 090 recorded. Both are "we cannot
-    // tell you", which is the one thing this used to be unable to say.
+    // What lands here is a refused or timed-out read (the timeout rounds 089 and 090 recorded): "we cannot tell you", which is the one
+    // thing this used to be unable to say.
     // The operation the bounded sync names, so the probe reports WHICH call
     // failed instead of asserting one. `boundedSync` puts it in the message as
     // `at=<what>`; anything else is passed through verbatim rather than guessed.

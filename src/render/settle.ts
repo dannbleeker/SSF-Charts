@@ -15,19 +15,6 @@ import { sceneDrawnExtent, sceneInkOffset } from "../core/scene-diff";
 import { proveSlide, type SlideProof } from "./slide-proof";
 
 /**
- * Fresh-context group+tag rescue for a slide whose addAndRenderItem context died
- * with shapes on the slide but no group (a lateSettled render, or a retry whose
- * grouping sync was swallowed). The original context is dead by the time we
- * decide to rescue; open a new one, re-load the slide's shape collection,
- * addGroup them, and write the CHART_TAG so the chart is re-editable.
- *
- * Best-effort: returns false when the host lacks grouping (pre-1.8), addGroup
- * throws, the slide has fewer than 2 shapes, or any sync in the rescue path
- * rejects. Called AFTER the per-item status has been decided — never used to
- * turn a "failed" into a "rendered", only to lift a "rendered" that stayed
- * ungrouped into a re-editable one.
- */
-/**
  * Whether the lone shape named `PowerChart` can be a chart that lost its config, and not somebody else's shape.
  *
  * A name is not proof, and two things the shape says about itself rule a candidate out. It already carries a config tag: it is a
@@ -911,6 +898,18 @@ export async function settleUntaggedCharts(
  * and `harness-ui.ts` drive on a deck the harness built itself. Never call it from a user-facing path (insert, update,
  * Explode, Same Scale, the pane); `test/rescue-group-and-tag-is-harness-only.test.ts` fails if another module imports it.
  * It takes the `proof` the slide at `slideIndex` is the planned one (`slide-proof.ts`), required, and checks it in the write's own run.
+ *
+ * Fresh-context group+tag rescue for a slide whose addAndRenderItem context died
+ * with shapes on the slide but no group (a lateSettled render, or a retry whose
+ * grouping sync was swallowed). The original context is dead by the time we
+ * decide to rescue; open a new one, re-load the slide's shape collection,
+ * addGroup them, and write the CHART_TAG so the chart is re-editable.
+ *
+ * Best-effort: returns false when the host lacks grouping (pre-1.8), addGroup
+ * throws, the slide has fewer than 2 shapes, or any sync in the rescue path
+ * rejects. Called AFTER the per-item status has been decided — never used to
+ * turn a "failed" into a "rendered", only to lift a "rendered" that stayed
+ * ungrouped into a re-editable one.
  */
 export async function rescueGroupAndTag(
   slideIndex: number,

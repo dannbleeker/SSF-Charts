@@ -5,7 +5,6 @@ import { trace } from "../core/trace";
 import { VISIBLE_SLIDE_KEY } from "./run-state";
 import { listChartsInDeck, scanGap, scanIsComplete } from "./deck-scan";
 
-/** Where an existing SSF chart lives on the deck, for in-place update. */
 /**
  * A shape this host has demonstrably consented to name, for the one probe that
  * cannot manufacture one.

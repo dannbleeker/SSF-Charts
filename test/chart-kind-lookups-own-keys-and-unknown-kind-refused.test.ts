@@ -55,6 +55,21 @@ describe("a config whose kind the engine does not know is refused where it comes
     }
   }, 60000);
 
+  it("a kind that is not a text says it must be a text, and shows what it was", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    for (const [kind, shown] of [
+      [{ a: 1 }, '{"a":1}'],
+      [["column"], '["column"]'],
+      [5, "5"],
+    ] as const) {
+      await importConfig(small(kind as never));
+      const note = $("host-note").textContent ?? "";
+      expect(note).toBe(`The chart type ("kind") must be a text such as "column", not ${shown}.`);
+      expect(note).not.toContain("[object Object]");
+    }
+  }, 60000);
+
   it("every kind of the gallery, and a config with no kind, still pass", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

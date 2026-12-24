@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { ChartData } from "../src/core/types";
 import { dataToSheet } from "../src/taskpane/sheet-model";
 import { chartClipNote, clipChartData, MAX_SHEET_CELLS } from "../src/taskpane/sheet-budget";
+import { t } from "../src/taskpane/i18n";
 import { MAX_SERIES } from "../src/core/chart";
 import { $, bootPane, importConfig } from "./helpers/pane-boot";
 import { installHost, makeSlide } from "./helpers/office-host";
@@ -49,8 +50,15 @@ describe("a config larger than the datasheet mounts", () => {
 
   it("the note names what was kept, of what there was", () => {
     const note = chartClipNote(big(50_000, 2))!;
-    expect(note[0]).toContain("Opened the first {series} series and {categories} categories");
-    expect(note[1]).toMatchObject({ series: 2, categories: 4096, wasSeries: 2, wasCategories: 50_000 });
+    expect(note[0]).toContain("Opened the first {series} series and {categories}");
+    expect(note[1]).toMatchObject({ series: 2, categories: "4096 categories", wasSeries: 2, wasCategories: 50_000 });
+  });
+
+  it("one category kept of many series is '1 category', never '1 categories'", () => {
+    const [key, params] = chartClipNote(big(1, 300))!;
+    const said = t(key, params);
+    expect(said).toContain("Opened the first 256 series and 1 category of 300 × 1;");
+    expect(said).not.toMatch(/\b1 categories\b/);
   });
 
   it("Import JSON mounts a bounded grid, fast, and says what it left out", async () => {

@@ -44,7 +44,6 @@ import { CHART_SETTINGS_GONE, markStopSaid, note } from "./status";
 const STOPPED_SWAP_NOTE =
   "Stopped before the original was removed — both slides are kept; delete the one you don't want.";
 
-/** The old chart is as it was and so is its target: the note says nothing was changed, what a failed draw may have left, and to try again. */
 /**
  * What follows "Nothing was changed" when the old chart is still there: a refused lookup says what the host would not do; a host that
  * stopped answering is told what helps, last (it may have lost changes it had acknowledged, and a refresh mends the page).
@@ -55,6 +54,7 @@ function keptTail(stall: unknown): { refused?: string } {
   return { refused: [refused ?? t("Try again."), isTimeout(stall) ? hostStalledHelp() : ""].filter(Boolean).join(" ") };
 }
 
+/** The old chart is as it was and so is its target: the note says nothing was changed, what a failed draw may have left, and to try again. */
 function sayKept(swept: string[], refused?: string): void {
   // A refused lookup says what the host would not do (and ends on "Try again."); the host's own words are not in the note. A host
   // that stopped answering is told what helps, last: it may have lost changes it had acknowledged, and a refresh mends the page.
@@ -162,9 +162,8 @@ async function updateChartResilient(
   remains?: string[];
   /** The old chart is on the slide as it was (read fresh, id and nonce): nothing was changed, and the slide was not replaced. */
   kept?: boolean;
-  /** For `kept`: the sentence for a host that refused an id lookup, when that is what failed. */
+  /** For `kept`: the sentence for a host that refused an id lookup, or that stopped answering (then ending with what helps). */
   refused?: string;
-  /** For `kept`: PowerPoint stopped answering (a timeout), so the note ends with what helps. */
   /** The host could not say whether the chart is still on the slide: it was left as it is, and `next` is null. */
   unconfirmed?: boolean;
   /** The shape is there and holds no chart settings: it was left as it is, `next` is null, and the chart may still be on the slide. */

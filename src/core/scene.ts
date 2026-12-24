@@ -417,6 +417,20 @@ export interface Scene {
   desc?: string;
 }
 
+/** Node names that frame a chart without carrying a value: title, footnote, legends, axes, grid, lane bands, the baseline and series names. A category label is NOT chrome: a one-bar chart whose bar is zero draws only that. */
+const CHROME_NAME =
+  /^(title|footnote|legend|size-legend|value-axis|x-axis|y-axis|timeline|gridline|grid-|tick-|baseline|header-|hole-label|col-|row-|section-|series-label-)/;
+
+/**
+ * Whether a chart scene draws nothing a reader could read a value from: every node is chrome (title, footnote, legend, axis,
+ * grid, baseline or series name). An all-zero, negative-only or all-blank pie, doughnut, treemap, sunburst or Mekko, a funnel
+ * with no stages, a scatter with no points. A bar or line chart keeps its category
+ * labels, so it is never refused. A node with no name counts as a mark.
+ */
+export function drawsNoMarks(scene: Scene): boolean {
+  return scene.nodes.every((n) => typeof n.name === "string" && CHROME_NAME.test(n.name));
+}
+
 /**
  * How many NATIVE shapes a scene becomes on the Office.js host — NOT the node
  * count. A wedge fans out into `wedgeFanSteps` shapes (+2 stroke edges); a polygon
@@ -770,6 +784,24 @@ export function ellipsize(text: string, fontSize: number, bold: boolean, maxW: n
   if (end <= 0) return "";
   const kept = s.slice(0, end);
   return `${kept}…${rtl && endsInRtl(kept) ? RLM : ""}`;
+}
+
+/**
+ * "Name value" cut to `maxW` by shortening the NAME, so the value stays: the generic end-cut took the percentage off a
+ * legend row and kept the name ("South America region long na…"). A row with no value is cut at its end, as ever.
+ */
+export function ellipsizeName(name: string, value: string, fontSize: number, bold: boolean, maxW: number): string {
+  const full = `${name} ${value}`.trimEnd();
+  if (!value || textWidth(full, fontSize, bold) <= maxW) return ellipsize(full, fontSize, bold, maxW);
+  const chars = Array.from(String(name ?? ""));
+  const cut = (keep: number) => `${chars.slice(0, keep).join("").trimEnd()}… ${value}`;
+  let lo = -1;
+  for (let hi = chars.length - 1; lo < hi;) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (textWidth(cut(mid), fontSize, bold) <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo >= 0 ? cut(lo) : ellipsize(full, fontSize, bold, maxW);
 }
 
 /** A character a number is spelled with: digits, grouping and decimal marks, sign, percent, a currency symbol. */

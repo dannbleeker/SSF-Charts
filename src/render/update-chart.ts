@@ -238,9 +238,31 @@ function withoutSize(target: EditTarget): EditTarget {
 }
 
 /**
- * Replace SSF charts in place — see the block above `UpdateWreckage` for the
- * batching and the failure contract. Answers `UpdatedTargets`: the targets of the
- * charts it resolved, and, in `perItem`, one answer for every chart asked.
+ * Replace any number of existing SSF charts in place, in ONE request context.
+ *
+ * Every Office.js sync is a round-trip to PowerPoint, so the thing that must not
+ * scale with the chart count is the number of syncs — not the number of shapes,
+ * which ride along in a batch for free. Re-rendering charts one at a time (a
+ * loop around the single-chart update) cost 4 syncs and a whole PowerPoint.run
+ * context EACH: Same Scale across a 20-chart deck was 80 round-trips. This is
+ * a fixed number, whatever N is: four, and two in a context of their own that read each new chart on its slide
+ * before the old ones go (`new-chart-proof.ts`).
+ *
+ * The phases are ordered, and that order is load-bearing: every old shape
+ * resolves before any is deleted, and every new shape COMMITS before anything is
+ * grouped — so a host without grouping cannot roll back the charts themselves.
+ * Batching happens across charts WITHIN a phase, never across phases.
+ *
+ * The one thing NOT batched across charts is the delete, and that is deliberate
+ * — see the loop below.
+ *
+ * `onFailed` is called for each chart whose redraw did not finish. Charts are
+ * independent here: one that stalls no longer takes the rest of the batch with
+ * it. The call throws only when EVERY chart failed, which is what keeps the
+ * single-chart wrapper's contract — `updateChartResilient` needs that throw to
+ * reach its slide-swap and picture fallbacks.
+ *
+ * Answers `UpdatedTargets`: the targets of the charts it resolved, and, in `perItem`, one answer for every chart asked.
  */
 export async function updateChartsInSlides(
   asked: { scene: Scene; target: EditTarget; opts?: InsertOptions }[],
@@ -404,6 +426,7 @@ export async function updateChartsInSlides(
       unverified,
       pictureLeft,
       lateWatch,
+      failed: [],
       drawnFirst: new Map(),
       halves: new Map(),
     };
@@ -467,7 +490,9 @@ export async function updateChartsInSlides(
     // fail, so the single-chart contract is untouched.
     if (!rendered.length && !landedInPlace.size && firstFailure !== undefined) throw firstFailure;
 
-    const tagged = await groupThenRemoveOld(context, ledger, redraws);
+    const tagged = await groupThenRemoveOld(context, ledger, redraws, route);
+    // Every chart that was drawn failed its proof and none landed in place: a single chart's failure is the update's.
+    if (ledger.failed.length && !ledger.drawnFirst.size && !landedInPlace.size) throw firstFailure ?? ledger.failed[0];
 
     await zOrder.finish(context, placed, tagged);
 

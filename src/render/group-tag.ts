@@ -709,11 +709,6 @@ async function groupChartShapes(
 }
 
 /**
- * Write each chart's config, parts and scene tags, then its origin tag, adding
- * the charts whose config tag COMMITTED to `taggedOk`. Tags are PowerPointApi
- * 1.3+; the caller has checked.
- */
-/**
  * Queue a draw nonce on a chart's anchor, in the config tag's own sync, so it costs none and needs no second lookup of
  * the anchor: the host that refuses a by-id lookup (the web host's usual refusal) still takes it, and the target the
  * run hands back can name it. A chart with a parts list (ungrouped) has its parts tagged with the same nonce afterwards
@@ -730,6 +725,11 @@ function addDrawNonce(
   pending.set(i, nonce);
 }
 
+/**
+ * Write each chart's config, parts and scene tags, then its origin tag, adding
+ * the charts whose config tag COMMITTED to `taggedOk`. Tags are PowerPointApi
+ * 1.3+; the caller has checked.
+ */
 export async function writeChartTags(
   context: PowerPoint.RequestContext,
   run: GroupingRun,
@@ -934,6 +934,23 @@ export async function writeChartTags(
   }
 }
 
+/**
+ * Group the inserted shapes and persist the config tag for ANY number of charts
+ * — grouping in one sync, tagging in a second, however many charts there are.
+ *
+ * Two properties, and the ORDER of these syncs is what buys them:
+ * - A host that lacks grouping (e.g. PowerPoint on the web) or tags must never
+ *   roll back the already-committed shapes. So the shapes must already be
+ *   committed (a prior context.sync) before this runs, and group/tag get their
+ *   own syncs after.
+ * - Round-trips must not scale with the chart count. Each sync is a trip to
+ *   PowerPoint; a per-chart sync is what made Same Scale 4N of them.
+ *
+ * The cost of batching is granularity: one chart's addGroup throwing now leaves
+ * every chart in the batch ungrouped rather than just its own. That is the same
+ * outcome the per-chart catch already produced, just wider — and in both cases
+ * the charts are on the slide, because their shapes committed a phase earlier.
+ */
 export async function groupAndTagAll(
   context: PowerPoint.RequestContext,
   items: Grouping[],

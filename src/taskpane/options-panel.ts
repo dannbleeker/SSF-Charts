@@ -423,7 +423,7 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   diffCb.checked = !!d.difference;
   const dFrom = numInput((d.difference?.from ?? 0) + 1, 1, nCats());
   const dTo = numInput((d.difference?.to ?? Math.max(0, nCats() - 1)) + 1, 1, nCats());
-  const dSeries = numInput((d.difference?.series ?? -1) + 1, 0);
+  const dSeries = numInput((d.difference?.series ?? -1) + 1, 0, Math.max(0, state.sheet.cells.length - 1));
   dSeries.title = "0 = column totals, 1+ = level of that series";
   // The two fields of the arrow that no control here sets — see `layOutValueLines`
   // for the anchor. Rebuilding the arrow from the three spinners alone dropped
@@ -433,13 +433,14 @@ function addAnalysis(G: Groups, d: Decor, nCats: () => number): void {
   const loadedDiff = d.difference;
   const carried = () => ({ percent: loadedDiff?.percent, fromValueLine: valueLineLayout().anchor });
   const emitDiff = () => {
-    const s = Number(dSeries.value) - 1;
+    const s = seriesIn(dSeries);
     d.difference = diffCb.checked
       ? { from: categoryIn(dFrom), to: categoryIn(dTo), series: s >= 0 ? s : undefined, ...carried() }
       : undefined;
     renderPreview();
   };
   [dFrom, dTo].forEach(putBack);
+  dSeries.addEventListener("change", () => (dSeries.value = String(seriesIn(dSeries) + 1)));
   [diffCb, dFrom, dTo, dSeries].forEach((el) => el.addEventListener(el === diffCb ? "change" : "input", emitDiff));
   diffCb.setAttribute("aria-label", "Difference arrow");
   dFrom.setAttribute("aria-label", "Difference arrow from category");
@@ -544,7 +545,7 @@ function addScaleAndLayout(G: Groups): void {
     ex.className = "wide";
     const exInput = document.createElement("input");
     exInput.type = "text";
-    exInput.placeholder = "e.g. 1";
+    exInput.placeholder = "e.g. 1, 3";
     exInput.style.width = "48px";
     exInput.value = state.pieExplode;
     exInput.addEventListener("input", () => {
@@ -873,7 +874,18 @@ function numInput(value: number, min = 1, max?: number): HTMLInputElement {
  * The zero-based category a from/to box names. An emptied box is the first one, which is where the engine clamps it too; it
  * used to be stored as -1 and come back as 0 when the chart was opened again. `putBack` shows that when the box is left.
  */
-const categoryIn = (box: HTMLInputElement): number => Math.max(1, Math.trunc(Number(box.value)) || 1) - 1;
+const categoryIn = (box: HTMLInputElement): number => {
+  const n = Math.max(1, Math.trunc(Number(box.value)) || 1);
+  // Not past the box's own maximum (the categories the sheet holds now). Only the value read out is clamped: a stored one is not
+  // rewritten when the data later shrinks, the engine clamps it as it draws.
+  return (box.max === "" ? n : Math.min(n, Math.max(1, Number(box.max)))) - 1;
+};
+
+/** The zero-based series of the Difference arrow's series box: -1 for 0 or empty (column totals), whole numbers, at most the series there are. */
+const seriesIn = (box: HTMLInputElement): number => {
+  const n = Math.max(0, Math.trunc(Number(box.value)) || 0);
+  return (box.max === "" ? n : Math.min(n, Math.max(0, Number(box.max)))) - 1;
+};
 const putBack = (box: HTMLInputElement): void =>
   box.addEventListener("change", () => (box.value = String(categoryIn(box) + 1)));
 

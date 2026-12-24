@@ -117,6 +117,24 @@ function ringGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, i
 }
 
 /**
+ * The width the ring leaves a label of font size `lf` centred on `p` (on the circle of radius `rr`, in a ring `band`
+ * thick): the stretch of the ring on that side of the hole at the label's height, doubled for the nearer end.
+ */
+function ringRoom(ring: Ring, p: { x: number; y: number }, rr: number, band: number, lf: number): number {
+  const rIn = rr - band / 2;
+  const rOut = rr + band / 2;
+  const dy = Math.abs(p.y - ring.cy);
+  const half = (r: number, d: number) => (d < r ? Math.sqrt(r * r - d * d) : 0);
+  // The label's near and far edges, so its corners clear the hole and stay inside the rim.
+  const inner = half(rIn, Math.max(0, dy - lf * 0.55));
+  const outer = half(rOut, dy + lf * 0.55);
+  const dx = p.x - ring.cx;
+  const near = inner > 0 ? (dx >= 0 ? dx - inner : -dx - inner) : outer - Math.abs(dx);
+  const far = outer - Math.abs(dx);
+  return 2 * Math.max(0, Math.min(near, far) - 2);
+}
+
+/**
  * Size and place one label — or answer null when it is not drawn.
  *
  * An OUTSIDE label runs away from the ring edge with nothing to stop it — the
@@ -158,7 +176,7 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
   // may legitimately stand a little proud of its band — `a sunburst keeps its
   // INSIDE labels when the outer ring will not fit` is that case, and the
   // radial bound dropped exactly the labels that gate exists to protect.
-  const lf = outside
+  let lf = outside
     ? Math.min(fs * LABEL_SCALE, arc / 1.4)
     : Math.min(
         bandFontSize(fs * LABEL_SCALE, 2 * Math.min(p.y, cfg.height - p.y), 1.15),
@@ -172,6 +190,12 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
   // An outside label fitted to a thin wedge may come out under the floor, where an
   // inside one is already 0 or at least the floor (`bandFontSize`): not drawn.
   if (!(lf >= MIN_LABEL_FS)) return null;
+  // An inside label is centred on its anchor and must stay on its RING: wider than the ring is at that height it spills
+  // white text onto the hole. Shrunk within the floor by the engine's own measure, else left out.
+  if (!outside && Number.isFinite(band)) {
+    for (; lf >= MIN_LABEL_FS && textWidth(text, lf) > ringRoom(ring, p, rr, band, lf); lf -= 0.5);
+    if (!(lf >= MIN_LABEL_FS)) return null;
+  }
   const room = outside ? Math.max(lf, (rightHalf ? cfg.width - p.x : p.x) - 2) : Math.max(1, chord);
   const lfScale = lf / (fs * LABEL_SCALE);
   const shown = clipToWidth(text, lf, room);

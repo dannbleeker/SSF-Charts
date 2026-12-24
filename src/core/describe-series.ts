@@ -1,5 +1,6 @@
 import type { ChartConfig, Series } from "./types";
 import { drawsCalendar } from "./layout/heatmap";
+import { boxplotRowsAreObservations } from "./layout/boxplot";
 
 /** `describeChart` is public and may be handed a config nobody has cleaned. */
 export const asList = <T>(x: T[] | undefined): T[] => (Array.isArray(x) ? x : []);
@@ -47,4 +48,55 @@ export function countNamed(n: number, noun: string, names: string[], list: (xs: 
   if (n === 0) return "";
   if (names.length === 0) return `${n} ${noun}`;
   return names.length === n ? `${n} ${noun}: ${list(names)}` : `${n} ${noun}, ${names.length} named: ${list(names)}`;
+}
+
+/**
+ * The categories a layout actually DRAWS, as indices: a pie, doughnut, treemap or sunburst gives a category with a zero,
+ * negative or blank value no slice or tile (the layouts clamp to 0 and keep only what is above it). Every other kind keeps all.
+ */
+export function drawnCategoryIndices(cfg: ChartConfig): number[] {
+  const cats = asList(cfg.data?.categories);
+  const all = cats.map((_, i) => i);
+  if (cfg.kind === "gantt") {
+    // A row with no Start, End or Milestone is a section or lane header, not a task; with no bar data at all keep every row.
+    const rowOf = (re: RegExp) =>
+      asList(cfg.data?.series).find((s) => re.test(String(s.name ?? "").trim()))?.values ?? [];
+    const [st, en, ms] = [/^start$/i, /^end$/i, /^milestone$/i].map(rowOf);
+    const tasks = all.filter((i) => st[i] != null || en[i] != null || ms[i] != null);
+    return tasks.length ? tasks : all;
+  }
+  if (cfg.kind !== "pie" && cfg.kind !== "doughnut" && cfg.kind !== "treemap" && cfg.kind !== "sunburst") return all;
+  const values = asList(cfg.data?.series?.[0]?.values);
+  return all.filter((i) => Math.max(0, values[i] ?? 0) > 0);
+}
+
+/**
+ * A category named in words. Four kinds pack levels into one name with "|": "Group | Item" (sunburst, nested treemap),
+ * "Stage | Drop label | Group" (cascade), "Activity | Owner | Remark" (Gantt). Read aloud the bars are noise.
+ */
+export function spokenCategory(kind: string, name: string): string {
+  if (typeof name !== "string") return name;
+  if (kind === "gantt") name = name.replace(/^\s*>+\s*/, "");
+  if (!name.includes("|")) return name;
+  const p = name.split("|").map((x) => x.trim());
+  switch (kind) {
+    case "sunburst":
+    case "treemap": {
+      const item = p.slice(1).filter(Boolean).join(" ");
+      return item && p[0] ? `${item} in ${p[0]}` : item || p[0];
+    }
+    case "cascade":
+      return p[2] ? `${p[0]} (${p[2]})` : p[0];
+    case "gantt": {
+      const act = p[0].replace(/^>+\s*/, "");
+      return p[1] ? `${act} (${p[1]})` : act;
+    }
+    default:
+      return name;
+  }
+}
+
+/** Whether a chart's datasheet rows are observations (a violin's, a raw-sample box plot's) and not named series. */
+export function rowsAreObservations(cfg: ChartConfig): boolean {
+  return cfg.kind === "violin" || (cfg.kind === "boxplot" && boxplotRowsAreObservations(asList(cfg.data?.series)));
 }

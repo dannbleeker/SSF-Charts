@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations } from "../types";
-import { textWidth, type SceneNode } from "../scene";
+import { ellipsizeName, textWidth, type SceneNode } from "../scene";
 import { formatPercent, shareDecimals } from "../format";
 import { noDataFill } from "../color";
 import { MIN_LABEL_FS, firstSeriesValues, footnoteH, titleHeight, titleNode } from "./frame";
@@ -190,15 +190,16 @@ export function layoutWaffle(cfg: ChartConfig, style: ChartStyle, decor: Decorat
           fill: e.color,
           name: `legend-chip-${c}`,
         });
+        const rowW = cfg.width - lx - fs * 1.3 - 2;
         nodes.push({
           kind: "text",
           x: lx + fs * 1.3,
           y,
-          w: cfg.width - lx - fs * 1.3 - 2,
+          w: rowW,
           h: rowH,
           // Trimmed: a category whose value is unknown has no percentage, and the
-          // separator alone would read as a truncated number.
-          text: `${e.name} ${e.pct}`.trimEnd(),
+          // separator alone would read as a truncated number. Cut in the NAME, so the percentage stays.
+          text: ellipsizeName(e.name, e.pct, fs, false, rowW),
           fontSize: fs,
           color: style.text,
           align: "left",

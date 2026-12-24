@@ -48,7 +48,7 @@ describe("agenda insert sync cost", () => {
     const counts = new Map<number, number>();
     for (const n of [1, 4, 25, 40]) counts.set(n, await syncsFor(n));
     const line = [...counts].map(([n, c]) => `${n} chapters: ${c} syncs`).join("; ");
-    // Measured with the fix: 11, 14, 60, 130 (the draw of each slide is the rest; before the batched add: 4 -> 31, 40 -> 363).
+    // Measured 2026-12-24 at ten shapes a sync: 12, 18, 119, 185 (the draw of each slide is the rest; before the batched add: 4 -> 31, 40 -> 363). The title keeps the 40-shape figures.
     expect(counts.get(1)!, line).toBeLessThanOrEqual(bound(12, 1));
     expect(counts.get(4)!, line).toBeLessThanOrEqual(bound(16, 4));
     expect(counts.get(25)!, line).toBeLessThanOrEqual(bound(66, 25));

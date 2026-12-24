@@ -5,6 +5,7 @@ import { pluralKey } from "./i18n";
 import { tableTextFromHtml } from "./clipboard-html";
 import {
   blockNote,
+  countedCategories,
   countedRowsAndColumns,
   fitBlockToBudget,
   growNote,
@@ -56,29 +57,29 @@ function fitBlock(
 }
 
 /** The note for a transpose that would pass what a chart holds, or null when it fits. */
-function transposeOverflow(cells: string[][]): [string, Record<string, number>] | null {
+function transposeOverflow(cells: string[][]): [string, Record<string, number | string>] | null {
   const width = cells.reduce((w, r) => Math.max(w, r.length), 0);
   const series = Math.max(0, width - 1);
   const categories = Math.max(0, cells.length - 1);
   // The swap keeps the cell count, so it passes the budget only if the sheet already did; said anyway, as growNote does.
   if (series <= MAX_SERIES && categories <= MAX_CATEGORIES && cells.length * width <= cellBudget()) return null;
   return [
-    "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
-    { series, categories, maxSeries: MAX_SERIES, maxCategories: MAX_CATEGORIES },
+    "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
+    { series, categories: countedCategories(categories), maxSeries: MAX_SERIES, maxCategories: MAX_CATEGORIES },
   ];
 }
 
 /** The note for a block that was cut: an EN catalogue key and its parameters. */
 function cutNote(grid: string[][]): SheetNote {
   return [
-    "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories} categories.",
+    "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories}.",
     {
       ...countedRowsAndColumns(
         grid.length,
         grid.reduce((w, r) => Math.max(w, r.length), 0),
       ),
       series: MAX_SERIES,
-      categories: MAX_CATEGORIES,
+      categories: countedCategories(MAX_CATEGORIES),
     },
   ];
 }

@@ -39,6 +39,15 @@ describe("render-pptx.mjs on a chart that draws nothing", () => {
       { kind: "pie", data: { categories: ["A", "B"], series: [{ name: "S", values: [0, 0] }] } },
     ],
     ["an empty funnel", { kind: "funnel", data: { categories: [], series: [] } }],
+    [
+      "a TITLED all-zero pie",
+      { kind: "pie", title: "Share", data: { categories: ["A", "B"], series: [{ name: "S", values: [0, 0] }] } },
+    ],
+    ["a TITLED empty funnel", { kind: "funnel", title: "Funnel", data: { categories: [], series: [] } }],
+    [
+      "a TITLED treemap of negatives",
+      { kind: "treemap", title: "Sizes", data: { categories: ["A", "B"], series: [{ name: "S", values: [-3, -1] }] } },
+    ],
   ])("%s becomes an error slide naming it, and the run exits 1", async (_name, empty) => {
     const out = join(dir, "out.pptx");
     const r = run(["skill/scripts/render-pptx.mjs", write("c.json", [empty, good]), out]);
@@ -48,6 +57,24 @@ describe("render-pptx.mjs on a chart that draws nothing", () => {
     const zip = await JSZip.loadAsync(readFileSync(out));
     expect(await zip.file("ppt/slides/slide1.xml")!.async("string")).toContain("Chart 1 failed: nothing was drawn");
     expect(await zip.file("ppt/slides/slide2.xml")!.async("string")).not.toContain("failed");
+  });
+});
+
+describe("render-pptx.mjs on sparse charts that do draw something", () => {
+  it.each([
+    [
+      "one zero bar",
+      { kind: "waterfall", title: "T", data: { categories: ["A"], series: [{ name: "S", values: [0] }] } },
+    ],
+    [
+      "a line of one point",
+      { kind: "line", title: "T", data: { categories: ["A"], series: [{ name: "S", values: [4] }] } },
+    ],
+    ["an agenda", { kind: "agenda", chapters: ["One", "Two"], highlight: 0 }],
+  ])("%s is written, exit 0", (_name, cfg) => {
+    const r = run(["skill/scripts/render-pptx.mjs", write("s.json", [cfg]), join(dir, "sparse.pptx")]);
+    expect(r.stderr).not.toContain("nothing was drawn");
+    expect(r.status).toBe(0);
   });
 });
 

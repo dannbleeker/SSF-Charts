@@ -9,10 +9,6 @@ import { ppRun, step, syncsOf, syncsPerContext } from "./host-run";
 import { creditedTimer, waitCredit } from "./view-settle";
 
 /**
- * Reported when a timed-out call finally settles — see `withTimeout`.
- * `null` while nothing has been abandoned.
- */
-/**
  * How many bounded waits have hit their deadline since the pane loaded.
  *
  * A COUNT, deliberately, and read by diffing it around a piece of work: "did a
@@ -38,6 +34,10 @@ export function _resetDeadlinesFiredForTest(): void {
   deadlinesFired = 0;
 }
 
+/**
+ * Reported when a timed-out call finally settles — see `withTimeout`.
+ * `null` while nothing has been abandoned.
+ */
 export let lastLateSync: string | null = null;
 
 /**
@@ -378,6 +378,14 @@ export function withTimeout<T>(
   });
 }
 
+/**
+ * A labelled sync WITH a deadline.
+ *
+ * `step` says where an error came from; this also says that an answer has to
+ * come at all. The two were separate for most of this file's life and the gap
+ * between them was the whole post-draw phase — grouping, tagging, the readback
+ * — which had a label on every sync and a deadline on none.
+ */
 export function boundedSync(
   context: PowerPoint.RequestContext,
   what: string,

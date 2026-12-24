@@ -155,6 +155,21 @@ export function sayBeforeDetails(err: unknown, sentence: string): void {
   }
 }
 
+/** The sentence about the slide added for a chart, by the error it was added to: a Stop prints `stopNote`, not the message. */
+const ownSlideOnError = new WeakMap<object, string>();
+
+/** `sayBeforeDetails` for what became of the added slide, also kept for the Stop note (`ownSlideOf`). */
+export function sayOwnSlide(err: unknown, sentence: string): void {
+  if (err && typeof err === "object") ownSlideOnError.set(err, sentence);
+  sayBeforeDetails(err, sentence);
+}
+
+/** What became of the slide added for the chart that `err` ended, as a list for a note that is not the error's message. */
+export function ownSlideOf(err: unknown): string[] {
+  const said = err && typeof err === "object" ? ownSlideOnError.get(err) : undefined;
+  return said ? [said] : [];
+}
+
 /**
  * What the Insert says of the slide it added for a chart ("put it on a slide of its own") when the draw onto it failed, from what
  * `takeBackAddedSlide` proved: taken out again, left empty, left holding shapes, or not known.
