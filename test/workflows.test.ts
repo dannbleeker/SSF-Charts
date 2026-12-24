@@ -208,7 +208,9 @@ describe("workflow script text", () => {
         const at = `${file}:${b.line}`;
         expect(b.body, `${at} takes the first fuzzy hit`).not.toMatch(/--jq '\.\[0\]/);
         expect(b.body, `${at} must match the title exactly`).toContain("select(.title == $t and");
-        expect(b.body, `${at} must take only the Actions bot's own issue`).toContain('.author.login == "app/github-actions")');
+        expect(b.body, `${at} must take only the Actions bot's own issue`).toContain(
+          '.author.login == "app/github-actions")',
+        );
         expect(b.body, `${at} must read author`).toContain("--json number,title,author");
         expect(b.body, `${at} must pipefail so a failed search is not an empty hit`).toContain("set -o pipefail");
         expect(b.body, `${at} must file a new issue when the comment fails (a locked issue)`).toMatch(
