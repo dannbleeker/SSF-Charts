@@ -15,6 +15,11 @@ describe("a slide with exactly one shape carries the chart's alt text", () => {
     expect(out).toContain(`name="PowerChart" descr="Sales &lt; Plan &amp; &quot;x&quot;"/>`);
   });
 
+  it("a dollar sign and a line break in the text stay text", () => {
+    const out = tagFirstShape(slide('<p:cNvPr id="2" name="Text 0"/>'), "rId7", "Over $1M, $& more\nNorth");
+    expect(out).toContain(`descr="Over $1M, $&amp; more North"/>`);
+  });
+
   it("and keeps the alt text a shape already carries (the skill's picture has its own)", () => {
     const out = tagFirstShape(slide('<p:cNvPr id="2" name="Text 0" descr="mine"/>'), "rId7", "other");
     expect(out).toContain(`descr="mine"`);

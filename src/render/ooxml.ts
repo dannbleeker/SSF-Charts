@@ -190,6 +190,9 @@ export function xmlAttr(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
+/** Alt text as an attribute: a line break in a name reads as a space (XML would drop it and join the words). */
+const altAttr = (text: string): string => xmlAttr(text.replace(/\s*[\r\n]+\s*/g, " "));
+
 /** A `ppt/tags/tagN.xml` part holding one or more name/value pairs. */
 export function tagPart(entries: [string, string][]): string {
   const tags = entries.map(([name, val]) => `<p:tag name="${xmlAttr(name)}" val="${xmlAttr(val)}"/>`).join("");
@@ -384,7 +387,7 @@ export function groupSlideShapes(slideXml: string, groupTagRid?: string, descr?:
   // say — an empty `descr=""` is not "no alt text", it is alt text that says
   // nothing, which reads to a screen-reader user as a described object with an
   // empty description.
-  const alt = descr ? ` descr="${xmlAttr(descr)}"` : "";
+  const alt = descr ? ` descr="${altAttr(descr)}"` : "";
   const nvPr = groupTagRid
     ? `<p:nvPr><p:custDataLst><p:tags r:id="${groupTagRid}"/></p:custDataLst></p:nvPr>`
     : "<p:nvPr/>";
@@ -427,11 +430,13 @@ export function tagFirstShape(slideXml: string, rid: string, descr?: string): st
   const NAMED = new RegExp('(<p:cNvPr[^>]*?name=")[^"]*(")');
   const head = slideXml.slice(0, at);
   // The same alt text `groupSlideShapes` gives a group, unless the shape already carries its own (the skill's picture does, with line breaks made spaces).
-  const alt = descr ? ` descr="${xmlAttr(descr)}"` : "";
+  const alt = descr ? ` descr="${altAttr(descr)}"` : "";
   const tail = slideXml
     .slice(at)
     .replace(NAMED, (_m, open, close) => open + GROUP_NAME + close)
-    .replace(/<p:cNvPr\b[^>]*>/, (tag) => (alt && !/\sdescr="/.test(tag) ? tag.replace(/(\/?>)$/, `${alt}$1`) : tag));
+    .replace(/<p:cNvPr\b[^>]*>/, (tag) =>
+      alt && !/\sdescr="/.test(tag) ? tag.replace(/\/?>$/, (end) => alt + end) : tag,
+    );
   slideXml = head + tail;
   const empty = slideXml.indexOf("<p:nvPr/>", at);
   if (empty >= 0) {
