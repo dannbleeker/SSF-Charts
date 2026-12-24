@@ -154,7 +154,7 @@ describe("waffle honors an inconsistent 100%= denominator", () => {
     expect(counts).toEqual([50, 50]);
     // The legend agrees with the picture.
     const labels = s.nodes.filter((n): n is TextNode => n.kind === "text" && !!n.name?.startsWith("legend-label-"));
-    expect(labels.map((l) => l.text)).toEqual(["Region A  50%", "Region B  50%"]);
+    expect(labels.map((l) => l.text)).toEqual(["Region A 50%", "Region B 50%"]);
   });
 
   it("a denominator larger than the parts still leaves no-data cells", () => {
