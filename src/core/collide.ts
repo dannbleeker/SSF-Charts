@@ -908,3 +908,51 @@ function climbIntoGap(node: TextNode, startY: number, reach: number, settled: Bo
   }
   return false;
 }
+
+/**
+ * A column total or a line's point label, moved off the error whisker it stands over.
+ *
+ * The whisker is drawn after the layout, at the value its column stands at, and a total or a point label stands
+ * there too, so the stem ran through the number ("85" read struck out). The label goes ABOVE the whisker's upper
+ * cap (beyond it, sideways), the place a reader looks for it; where that would leave the canvas or meet the title
+ * (`top`), it stands BESIDE the whisker instead. Before the collision pass, so a lifted label settles against the rest.
+ */
+export function clearWhiskers(
+  nodes: SceneNode[],
+  pointLabels: boolean,
+  horizontal: boolean,
+  canvasW: number,
+  top: number,
+): void {
+  const stems = new Map<string, Extract<SceneNode, { kind: "line" }>>();
+  for (const n of nodes) {
+    const m = n.kind === "line" ? /^error-(\d+)$/.exec(n.name ?? "") : null;
+    if (m && n.kind === "line") stems.set(m[1], n);
+  }
+  if (!stems.size) return;
+  for (const n of nodes) {
+    if (n.kind !== "text" || !n.text) continue;
+    const m = /^total-(\d+)$/.exec(n.name ?? "") ?? (pointLabels ? /^label-\d+-(\d+)$/.exec(n.name ?? "") : null);
+    const stem = m && stems.get(m[1]);
+    if (!stem) continue;
+    const box = tightBox(n);
+    const x0 = Math.min(stem.x1, stem.x2);
+    const x1 = Math.max(stem.x1, stem.x2);
+    const y0 = Math.min(stem.y1, stem.y2);
+    const y1 = Math.max(stem.y1, stem.y2);
+    if (!overlaps(box, { x: x0 - 1, y: y0, w: x1 - x0 + 2, h: y1 - y0 })) continue;
+    if (horizontal) {
+      // Beyond the upper cap, along the value axis; left alone where that leaves the canvas.
+      const to = x1 + AIR_GAP + 2;
+      if (to + box.w <= canvasW) n.x += to - box.x;
+      continue;
+    }
+    const lifted = y0 - AIR_GAP - box.h;
+    if (lifted >= top && lifted >= 0) {
+      n.y += lifted - box.y;
+      continue;
+    }
+    const beside = x0 + 6;
+    if (beside + box.w <= canvasW) n.x += beside - box.x;
+  }
+}

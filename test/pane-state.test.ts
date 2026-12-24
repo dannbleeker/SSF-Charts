@@ -369,6 +369,29 @@ describe("task pane — loading a chart config", () => {
    * from its POWERCHART_CONFIG tag, the JSON box or a template — and inserting
    * again dropped the closing total column and the label on it.
    */
+  it("keeps the opening level typed on a total at index 0 instead of overwriting it with an e", () => {
+    importConfig({
+      kind: "waterfall",
+      waterfall: { totalIndices: [0, 4] },
+      data: {
+        categories: ["Open", "A", "B", "C", "Close"],
+        series: [{ name: "EBITDA", values: [40, 10, -5, -8, null] }],
+      },
+    } as unknown as Partial<ChartConfig>);
+    const out = exportConfig();
+    expect(out.data.series[0].values[0]).toBe(40);
+    // the pane's own 'e' cell in the first column is an empty total (nothing before it to sum), and stays one
+    importConfig({
+      kind: "waterfall",
+      waterfall: { totalIndices: [0, 4] },
+      data: {
+        categories: ["Open", "A", "B", "C", "Close"],
+        series: [{ name: "EBITDA", values: [null, 10, -5, -8, null] }],
+      },
+    } as unknown as Partial<ChartConfig>);
+    expect(exportConfig().waterfall?.totalIndices).toEqual([0, 4]);
+  });
+
   it("keeps a combo's waterfall totals, which are not rebuilt from its sheet", () => {
     const cfg = {
       kind: "combo",

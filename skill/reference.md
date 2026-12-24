@@ -224,7 +224,7 @@ weekday numbers (1=Mon … 7=Sun) sets a custom week, e.g. `[7,1,2,3,4]` for
 Sun–Thu. `Holiday` rows drop out of the scale too, and weekend/holiday shading
 switches off with it. Calendar timelines only; a no-op on a numeric one.
 
-| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar) (± or asymmetric); stacked/clustered/line/area, either orientation |
+| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation |
 | `Target` | bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); on waterfalls also a hatched gap-to-target segment + label |
 | `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon (rows never draw as lines) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes |
@@ -245,11 +245,15 @@ hand-written JSON. Calendar timelines pick weeks (with
 weekend shading), months, or quarters by span automatically.
 
 **Waterfall semantics**: values are deltas; `waterfall.totalIndices` lists
-categories drawn from the baseline to the running total (think-cell's `e`).
+categories drawn from the baseline to the running total (think-cell's `e`); at
+index 0 there is nothing to sum, so a value given there is the opening level,
+drawn as a total column of that value.
 Multiple series → stacked waterfall (contributions stack per column).
 
 **Clustered-stacked**: give series `stack: 0`, `stack: 1`, … — same index
-stacks together; different indices sit side by side per category.
+stacks together; different indices sit side by side per category. The axis,
+the mean line, CAGR and difference arrows, error bars and an un-named callout
+all speak of the tallest stack.
 
 **Boxplot without summary rows**: a group (the rows sharing a `| group`
 suffix, or all of them) is read as a five-number summary only when it has all

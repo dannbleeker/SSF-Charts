@@ -5,7 +5,8 @@ import { MAX_DECORATION_ITEMS } from "./node-estimate";
 import { DEFAULT_DECOR, DEFAULT_STYLE, PALETTE, resolveStyle, seriesColor } from "./style";
 import { isReadableColor } from "./color";
 import { layoutColumns, layoutCombo } from "./layout/column";
-import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
+import { layoutWaterfall, waterfallChain, waterfallExtent } from "./layout/waterfall";
+import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { layoutLine } from "./layout/line";
 import { splitBandRows } from "./layout/line-draw";
@@ -43,6 +44,7 @@ import {
 import { bandNodes, decorationNodes } from "./decor";
 import {
   clearCallouts,
+  clearWhiskers,
   trimCalloutTails,
   clearGrandTotal,
   resolveLabelCollisions,
@@ -1796,6 +1798,19 @@ function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig[
     if (off && n.kind === "text") {
       n.x += off.dx;
       n.y += off.dy;
+      // A callout's sentence takes its box and the start of its tail along: the bubble moves as one, the tail's tip stays on the mark.
+      const bubble = /^callout-text-(\d+)$/.exec(n.name ?? "");
+      if (bubble) {
+        for (const m of nodes) {
+          if (m.kind === "rect" && m.name === "callout-box-" + bubble[1]) {
+            m.x += off.dx;
+            m.y += off.dy;
+          } else if (m.kind === "line" && m.name === "callout-tail-" + bubble[1]) {
+            m.x1 += off.dx;
+            m.y1 += off.dy;
+          }
+        }
+      }
     }
   }
 }
@@ -1867,6 +1882,15 @@ export function buildChart(rawCfg: ChartConfig): Scene {
       if (targets && markPos) targetTickNodes(nodes, cfg, style, result.anchors, targets, markPos);
     },
   );
+
+  if (errors && markPos)
+    clearWhiskers(
+      nodes,
+      cfg.kind === "line" || cfg.kind === "area",
+      !!cfg.horizontal,
+      cfg.width,
+      titleInkBottom(cfg, style),
+    );
 
   // Footnote line: source citation and/or the "100% = N" note, bottom-left.
   const footParts = footnoteParts(cfg, decor);
@@ -2016,6 +2040,64 @@ function drawnExtent(
 }
 
 /**
+ * The value each category's error whisker stands on, as `a.columnValue` will publish it; null for a kind whose anchor
+ * is not computed here (the caller then reaches conservatively).
+ */
+function whiskerAnchors(cfg: ChartConfig): number[] | null {
+  const { data, kind } = cfg;
+  const at = (s: ChartData["series"][number], c: number) => s.values[c] ?? 0;
+  const cats = data.categories.map((_, c) => c);
+  switch (kind) {
+    case "clustered":
+      return cats.map((c) => clusteredTopValue(data.series.map((s) => at(s, c))));
+    case "line":
+      return cats.map((c) => (data.series[0] ? at(data.series[0], c) : 0));
+    case "area":
+      return cats.map((c) => data.series.reduce((a, s) => a + at(s, c), 0));
+    case "stacked": {
+      const ids = [...new Set(data.series.map((s) => s.stack ?? 0))];
+      if (ids.length < 2) return cats.map((c) => data.series.reduce((a, s) => a + at(s, c), 0));
+      // Clustered-stacked: the tallest stack's top, the lowest stack's foot when none rises.
+      return cats.map((c) => {
+        const ups = ids.map((id) =>
+          data.series.reduce((a, s) => a + ((s.stack ?? 0) === id ? Math.max(0, at(s, c)) : 0), 0),
+        );
+        const downs = ids.map((id) =>
+          data.series.reduce((a, s) => a + ((s.stack ?? 0) === id ? Math.min(0, at(s, c)) : 0), 0),
+        );
+        const top = maxOf(ups, 0);
+        return top > 0 ? top : minOf(downs, 0);
+      });
+    }
+    case "waterfall":
+      return waterfallChain(cfg).map((b) => (b.isTotal ? b.value : b.level));
+    default:
+      return null;
+  }
+}
+
+/** The lowest and highest end of any whisker, or null where there is none or the anchors are unknown. */
+function whiskerReach(
+  cfg: ChartConfig,
+  errors: { plus: (number | null)[]; minus: (number | null)[] } | null,
+): { min: number; max: number } | null {
+  const anchors = errors ? whiskerAnchors(cfg) : null;
+  if (!errors || !anchors) return null;
+  let min = Infinity;
+  let max = -Infinity;
+  anchors.forEach((v, c) => {
+    const plus = errors.plus[c];
+    const minus = errors.minus[c];
+    if (plus == null && minus == null) return;
+    const lo = v - Math.max(0, minus ?? 0);
+    const hi = v + Math.max(0, plus ?? 0);
+    if (Number.isFinite(lo)) min = Math.min(min, lo);
+    if (Number.isFinite(hi)) max = Math.max(max, hi);
+  });
+  return { min, max };
+}
+
+/**
  * Grow an extent to cover the decorations drawn beyond the data: error whiskers,
  * target ticks and threshold lines. Deliberately conservative — whiskers are
  * anchored per category, but taking the largest delta against the extreme value
@@ -2047,11 +2129,16 @@ function widenForAnatomy(
   );
   // A data end that is itself not finite (values that overflow when summed) is
   // dropped like any other non-finite contribution; 0 is always in the range.
-  const low = Number.isFinite(base.min - maxMinus) ? base.min - maxMinus : 0;
-  const high = Number.isFinite(base.max + maxPlus) ? base.max + maxPlus : 0;
+  // What the whiskers REALLY reach: each stands on its own column's value, so a column of 100 with a minus of 10 reaches 90 and
+  // not (0 - 10). Kinds whose anchor is not known here keep the conservative reach of the extreme against the largest delta.
+  const reach = whiskerReach(cfg, errors);
+  const low = reach ? Math.min(base.min, reach.min) : base.min - maxMinus;
+  const high = reach ? Math.max(base.max, reach.max) : base.max + maxPlus;
+  const lowOk = Number.isFinite(low) ? low : 0;
+  const highOk = Number.isFinite(high) ? high : 0;
   return {
-    min: Math.min(low, 0, minOf(targetVals), minOf(lineVals)),
-    max: Math.max(high, 0, maxOf(targetVals), maxOf(lineVals)),
+    min: Math.min(lowOk, 0, minOf(targetVals), minOf(lineVals)),
+    max: Math.max(highOk, 0, maxOf(targetVals), maxOf(lineVals)),
   };
 }
 
