@@ -255,12 +255,11 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     leadColumn = await leadColumnOf(context, selected, range, modern);
   }
   const rowNeed = (transpose ? MAX_CATEGORIES : MAX_SERIES) + 1;
-  // The blank column `withLead` puts in front is one of the columns a chart holds: one fewer is asked for, or the block reads one more.
-  const colNeed = () => (transpose ? MAX_SERIES : MAX_CATEGORIES) + 1 - (leadColumn ? 1 : 0);
+  const colNeed = (transpose ? MAX_SERIES : MAX_CATEGORIES) + 1;
   let reading: Reading | null;
   while (
     !(reading = size
-      ? await readSized(context, range, size, modern, rowNeed, colNeed())
+      ? await readSized(context, range, size, modern, rowNeed, colNeed)
       : await readUnsized(context, range, modern))
   ) {
     // A host that reports no size cannot say a selection is unbounded: null values say it.
@@ -272,7 +271,13 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     leadColumn = await leadColumnOf(context, selected, range, modern);
   }
   const grids = reading.grids;
-  const cut = size ? cutWindow(grids, rowNeed, colNeed()) : grids;
+  let cut = size ? cutWindow(grids, rowNeed, colNeed) : grids;
+  // The blank column `withLead` puts in front counts toward what a chart holds only where `leadingBlank` keeps it (the series-name
+  // column of an unnamed table); where it is dropped as padding, the block keeps its whole budget.
+  if (size && leadColumn) {
+    const shown = withLead(shownGrid(cut, cut.values as unknown[][], BLANK.values), true, BLANK.values) ?? [];
+    if (leadingBlank(shown).cols === 0) cut = cutWindow(grids, rowNeed, colNeed - 1);
+  }
   const readRows = cut.keepRow.length;
   const readCols = cut.keepCol.length;
   let clip =
@@ -511,8 +516,12 @@ function failedNote(err: unknown): string {
   );
 }
 
+/** The number of the latest Generate: two presses overlap, and only the newer one may write the output, the note or a failure. */
+let latestRun = 0;
+
 async function generate() {
   const note = $("note");
+  const run = ++latestRun;
   // Cleared first, so a failure below cannot leave the previous chart's JSON under a "Failed"
   // note for Copy to hand on.
   ($("output") as HTMLTextAreaElement).value = "";
@@ -520,6 +529,7 @@ async function generate() {
     await Excel.run(async (context) => {
       const transpose = ($("transpose") as HTMLInputElement | null)?.checked ?? false;
       const sel = await readSelection(context, transpose);
+      if (run !== latestRun) return;
       const report: SheetReadReport = { textCells: 0 };
       const cfg = rangeToConfig(
         sel,
@@ -532,7 +542,7 @@ async function generate() {
       note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${textCellsSentence(report.textCells)}${scaledCellsSentence(sel)}${overLimits(cfg.data, sel.clip, sel.stopped)}${headerlessSentence(sel, transpose)} Paste into SSF Charts → Automation → Import.`;
     });
   } catch (err) {
-    note.textContent = failedNote(err);
+    if (run === latestRun) note.textContent = failedNote(err);
   }
 }
 
@@ -606,11 +616,14 @@ function wire() {
       note.textContent = "This browser will not let an add-in write the clipboard — select the JSON above and copy it.";
       return;
     }
+    // A Generate pressed since has cleared the box and owns the note: what this copy says is about JSON that is gone.
+    const current = () => ($("output") as HTMLTextAreaElement).value === out;
     void clipboard.writeText(out).then(
       () => {
-        note.textContent = "Copied. Paste into SSF Charts → Automation → Import.";
+        if (current()) note.textContent = "Copied. Paste into SSF Charts → Automation → Import.";
       },
       (err: unknown) => {
+        if (!current()) return;
         note.textContent =
           "Could not copy — select the JSON above and copy it by hand. " +
           `(${err instanceof Error ? err.message : String(err)})`;

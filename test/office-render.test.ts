@@ -7386,6 +7386,11 @@ describe("the style a deck carries", () => {
     expect(await readDeckStyleWithReason()).toEqual({ style: null, unreadable: false });
   });
 
+  it("says a host below API 1.7 cannot read a style, apart from a deck that carries none", async () => {
+    installHost([makeSlide("s1")], [], undefined, (v) => v !== "1.7");
+    expect(await readDeckStyleWithReason()).toEqual({ style: null, unreadable: false, unsupported: true });
+  });
+
   it("keeps the plain reader's contract, because one caller must not care", async () => {
     // The pane-load caller is fired and forgotten and wants exactly this: a
     // style or nothing, no branch. Widening its return would have made a

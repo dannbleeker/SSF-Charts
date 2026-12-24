@@ -297,7 +297,7 @@ export function wireTemplates(): void {
     )
       return;
     renderTemplateList();
-    if (replaced) note("Replaced template “{name}”.", "none", { name });
+    note(replaced ? "Replaced template “{name}”." : "Saved template “{name}”.", "none", { name });
   });
 
   $("template-list").addEventListener("change", () => {

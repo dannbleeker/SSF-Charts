@@ -304,7 +304,8 @@ const DECORATION_KEYS = ["cagr", "difference", "callouts", "bands", "forecastFro
 /** The index-bearing fields, one entry per field: `dec.<name>` for decorations, the rest by their own name. */
 export type IndexFields = Record<string, unknown>;
 
-const copy = <T>(v: T): T => (v === undefined ? v : structuredClone(v));
+// A JSON copy, not `structuredClone`, which Safari 15.0 to 15.3 lacks; the values are JSON.
+const copy = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
 
 /** The index-bearing fields as a JSON-safe value, for the undo snapshot. */
 export function indexFieldsOf(s: AppState): IndexFields {

@@ -135,6 +135,8 @@ export const EN = {
   "Placed beside the last chart and scaled to fit — drag or resize it as you like.":
     "Placed beside the last chart and scaled to fit — drag or resize it as you like.",
   "Stopping…": "Stopping…",
+  "Stopping — waiting for PowerPoint to finish the step it is on.":
+    "Stopping — waiting for PowerPoint to finish the step it is on.",
   "Stopped — anything already drawn was kept.": "Stopped — anything already drawn was kept.",
   "Stopped — the agenda slide it had added was removed.": "Stopped — the agenda slide it had added was removed.",
   "Stopped — the {n} agenda slides it had added were removed.":
@@ -167,6 +169,8 @@ export const EN = {
     "Nothing to save — no style is in force in this pane. Import one first.",
   "This host cannot store a deck style (needs PowerPoint API 1.7).":
     "This host cannot store a deck style (needs PowerPoint API 1.7).",
+  "This host cannot read a deck style (needs PowerPoint API 1.7).":
+    "This host cannot read a deck style (needs PowerPoint API 1.7).",
   "Using this deck's own style.": "Using this deck's own style.",
   "This deck carries no style — using yours.": "This deck carries no style — using yours.",
   "The selection is not an SSF chart — select an inserted chart group first.":
@@ -234,6 +238,8 @@ export const EN = {
   // A chart config whose "kind" is not one the engine draws (config-check.ts).
   'The chart type ("kind") must be text, such as "column", not {value}.':
     'The chart type ("kind") must be text, such as "column", not {value}.',
+  "That is a style, not a chart — use Import style instead.":
+    "That is a style, not a chart — use Import style instead.",
   '"{kind}" is not a chart type SSF Charts knows.': '"{kind}" is not a chart type SSF Charts knows.',
   'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.':
     'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
@@ -633,6 +639,7 @@ export const EN = {
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it stays a picture. Open it on the desktop app to explode it, or make the chart simpler.",
   // Templates, style and the preview.
   "Replaced template “{name}”.": "Replaced template “{name}”.",
+  "Saved template “{name}”.": "Saved template “{name}”.",
   "That template is not a chart this pane can open: {error}":
     "That template is not a chart this pane can open: {error}",
   "Couldn't save that template — this browser is not letting the pane store data ({error}).":

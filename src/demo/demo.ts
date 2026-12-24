@@ -262,7 +262,8 @@ for (const [caption, scene] of elementScenes) {
 function combineRow(scenes: ReturnType<typeof buildHarveyBall>[], gap: number) {
   let x = 0;
   const nodes = scenes.flatMap((s) => {
-    const shifted = s.nodes.map((n) => shiftNodeX(structuredClone(n), x));
+    // A JSON copy: `structuredClone` is missing from Safari 15.0 to 15.3.
+    const shifted = s.nodes.map((n) => shiftNodeX(JSON.parse(JSON.stringify(n)) as typeof n, x));
     x += s.width + gap;
     return shifted;
   });

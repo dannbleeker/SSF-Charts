@@ -24,7 +24,7 @@ describe("saving a template under a name already in use says it replaced one", (
     };
     setW("640");
     await save("Revenue");
-    expect($("host-note").textContent, "a first save has nothing to say").toBe("");
+    expect($("host-note").textContent, "a first save says it saved").toBe("Saved template “Revenue”.");
     setW("300");
     await save("Revenue");
     expect(JSON.parse(window.localStorage.getItem(TKEY) ?? "{}")["Revenue"].width).toBe(300);
