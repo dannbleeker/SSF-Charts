@@ -7,8 +7,9 @@
  * not an SSF chart", Explode "Select an inserted chart first", the banner hid itself, and Same Scale on a selection
  * rescaled the charts it did hear from as if they were all there were. Retrying worked, which is what the sentence now says.
  *
- * What stays: a chart that DID answer, later in the selection, is still found (the fall-through is a pending owner
- * decision), and a selection the host answered for in full that holds no chart is still "not a chart".
+ * A chart that DID answer beside a shape that did not is refused the same way: the silent one may be a second chart, and
+ * several charts are refused (owner's decision, 2026-12-24). A selection the host answered for in full that holds no chart
+ * is still "not a chart".
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHART_TAG, listChartsInSelection, loadChartFromSelection } from "../src/render/powerpoint";
@@ -71,11 +72,10 @@ describe("loadChartFromSelection", () => {
     await expect(loadChartFromSelection()).rejects.toThrow(NOT_ANSWERED);
   });
 
-  it("a later chart that DID answer is still found, whatever the first one did (pending owner decision)", async () => {
-    const shapes = selection(3);
+  it("one chart that DID answer beside a shape that did not is not taken for the only chart", async () => {
+    selection(2);
     faults.unansweredTagLoads = 1;
-    const found = await loadChartFromSelection();
-    expect(found?.target.shapeId).toBe(shapes[1].id);
+    await expect(loadChartFromSelection()).rejects.toThrow(NOT_ANSWERED);
   });
 });
 

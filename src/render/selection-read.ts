@@ -24,6 +24,7 @@ import {
   readChartTagValues,
 } from "./chart-tags";
 import { getTargetSlide } from "./deck-slides";
+import { SeveralChartsSelected } from "./several-charts";
 
 /**
  * The config tag's KEY of each selected shape, queued (presence only, never the text: see `configKeyOf`); a shape the
@@ -48,23 +49,23 @@ function selectedKeys(selected: PowerPoint.Shape[]): PowerPoint.Tag[] {
 
 /**
  * How many selected shapes the host would not say whether they carry a chart's settings for (`configPresent` undefined:
- * the key read was refused, or never answered). Silence is not "no": such a shape may be a chart, so a read that finds no
- * chart among the others says it did not hear, and does not say the selection is not a chart.
+ * the key read was refused, or never answered). Silence is not "no": such a shape may be a chart, so the read says it did
+ * not hear, and neither calls the selection "not a chart" nor takes the one chart it did hear from for the only one.
  */
 function unansweredKeys(keys: PowerPoint.Tag[]): number {
   return keys.filter((k) => configPresent(k) === undefined).length;
 }
 
-/** The sentence for a selection read that found no chart and was not answered for `n` shapes (or, for a list, any). */
+/** The sentence for a selection read that was not answered for `n` of the selected shapes. */
 function didNotAnswer(n: number): string {
   return `Could not read the selected chart's settings: PowerPoint did not answer for ${n} selected ${n === 1 ? "shape" : "shapes"}. Try again.`;
 }
 
-/** What the selected-chart read says when the selection holds more tag text than one read takes. */
-function tooLargeToRead(shapes: number): string {
+/** What the selected-chart read says when the chart holds more tag text than one read takes. */
+function tooLargeToRead(): string {
   return (
-    `The selected chart is too large to read: its settings and tags would pass ${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB ` +
-    `(${shapes} selected ${shapes === 1 ? "shape carries" : "shapes carry"} chart settings). Select the chart alone, or fix the shape's tags, and try again.`
+    `The selected chart is too large to read: its settings and tags would pass ${DECK_SCAN_CONFIG_BUDGET / (1024 * 1024)} MiB. ` +
+    "Fix the shape's tags and try again."
   );
 }
 
@@ -104,7 +105,9 @@ export function deckIdForSelectedSlide(rangeId: string | undefined, deckIds: str
 
 /**
  * Read the SSF Charts config back from the current selection (the tag written
- * at insert time). Returns null when the selection is not an SSF chart.
+ * at insert time). Returns null when the selection is not an SSF chart, and throws
+ * `SeveralChartsSelected` when it holds more than one: the callers work on ONE chart,
+ * and which of several is the person's to say.
  * Requires PowerPointApi 1.5 (getSelectedShapes).
  */
 export async function loadChartFromSelection(
@@ -139,11 +142,11 @@ export async function loadChartFromSelection(
       // date placeholder rejects the whole sync of a tag read addressed to it,
       // and Ctrl+A selects it with everything else.
       const selected = (loadedItems(shapes) ?? []).filter((x) => !isPlaceholderShape(x));
-      // KEY FIRST, FOR EVERY SELECTED SHAPE, THEN THE TEXT OF THE FIRST CHART ONLY. This returns the first chart it
-      // finds, so a tag value is transferred for the first shape that carries a config (a later one only when that
-      // one is not usable) and for no shape without one: Ctrl+A on a slide of hundreds of shapes with 31 MiB configs
-      // transfers keys, and the chart is found wherever it sits in the order. It used to ask the first 8 shapes
-      // only, and a chart past them was not found: Edit, Explode and the banner did nothing after Ctrl+A.
+      // KEY FIRST, FOR EVERY SELECTED SHAPE, THEN THE TEXT OF THE ONE CHART. A tag value is transferred for the only
+      // shape that carries a config, and for none when there are several (refused below) or none at all: Ctrl+A on a
+      // slide of hundreds of shapes with 31 MiB configs transfers keys, and the chart is found wherever it sits in the
+      // order. It used to ask the first 8 shapes only, and a chart past them was not found: Edit, Explode and the
+      // banner did nothing after Ctrl+A.
       const keys = selectedKeys(selected);
       await context.sync();
       const carriers = selected.filter((_, i) => configPresent(keys[i]) === true);
@@ -163,6 +166,10 @@ export async function loadChartFromSelection(
         trace("pane", "the selected slide's id is not the deck's id for it", { rangeId, slideId: slideId ?? null });
       // No slide id, no target: nothing a value read could hand on, so none is asked (30 charts were 30 syncs).
       if (typeof slideId !== "string") return null;
+      if (carriers.length > 1) throw new SeveralChartsSelected(carriers.length);
+      // A shape the host would not answer for may be the chart, or a second one beside the chart that did answer:
+      // either way this did not hear what is selected, and says so rather than guess.
+      if (unanswered > 0) throw new Error(didNotAnswer(unanswered));
       let found = null as { configJson: string; target: EditTarget } | null;
       const budget = { left: DECK_SCAN_CONFIG_BUDGET };
       const notRead = await readChartTagValues(
@@ -193,9 +200,7 @@ export async function loadChartFromSelection(
       );
       // The budget closed on a shape (all its tags were charged, not only its config) before a chart was found:
       // say so rather than answer "not a chart" for a shape that was never read.
-      if (!found && notRead > 0) throw new Error(tooLargeToRead(carriers.length));
-      // A shape the host would not answer for may be the chart: no chart found among the others is "did not hear".
-      if (!found && unanswered > 0) throw new Error(didNotAnswer(unanswered));
+      if (!found && notRead > 0) throw new Error(tooLargeToRead());
       return found;
     },
     budgetMs,

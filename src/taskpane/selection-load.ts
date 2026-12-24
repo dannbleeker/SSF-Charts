@@ -1,5 +1,6 @@
 import type { ChartConfig } from "../core/types";
 import { loadChartFromSelection } from "../render/powerpoint";
+import { SeveralChartsSelected } from "../render/several-charts";
 import { applyConfig } from "./apply-config";
 import { setSelectionBanner } from "./selection-banner";
 import { currentConfig } from "./pane-state";
@@ -23,8 +24,23 @@ export function tagName(cfg: unknown): string {
   return typeof kind === "string" ? `kind "${kind}"` : t("an unreadable chart");
 }
 
+/**
+ * The one selected chart, for an action that works on one: null when the selection holds none, and `"several"` when it
+ * holds more, with the note already written and nothing changed. Which of several charts is meant is not the pane's to guess.
+ */
+export async function oneSelectedChart(): Promise<Awaited<ReturnType<typeof loadChartFromSelection>> | "several"> {
+  try {
+    return await loadChartFromSelection();
+  } catch (err) {
+    if (!(err instanceof SeveralChartsSelected)) throw err;
+    note("{n} charts are selected — select one chart and try again. Nothing was changed.", "err", { n: err.charts });
+    return "several";
+  }
+}
+
 export async function doLoadSelection() {
-  const found = await loadChartFromSelection();
+  const found = await oneSelectedChart();
+  if (found === "several") return;
   if (!found) {
     note("The selection is not an SSF chart — select an inserted chart group first.", "err");
     return;

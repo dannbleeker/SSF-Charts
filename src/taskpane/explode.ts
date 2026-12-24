@@ -6,7 +6,6 @@ import {
   canInsertPicture,
   chartsOnSlide,
   isTimeout,
-  loadChartFromSelection,
   loadChartFromTarget,
   marksThisHostWillDrop,
   readChartShapes,
@@ -30,7 +29,7 @@ import { t, tn } from "./i18n";
 import { adoptKeptSize, dropTarget, paneStillHolds, sameChart } from "./edit-target";
 import { state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
-import { lastLoad, paneFingerprint } from "./selection-load";
+import { lastLoad, oneSelectedChart, paneFingerprint } from "./selection-load";
 import { CHART_SETTINGS_GONE, note } from "./status";
 import { inWriteTurn } from "./write-turn";
 
@@ -109,6 +108,15 @@ async function chartOfThePane(target: EditTarget | null): Promise<{ configJson: 
   } catch {
     return null;
   }
+}
+
+/** The one chart to explode, selected or held by the pane; null when there is none or there are several, with the note written. */
+async function chartToExplode(held: EditTarget | null): Promise<{ configJson: string; target: EditTarget } | null> {
+  const selected = await oneSelectedChart();
+  if (selected === "several") return null;
+  const found = selected ?? (await chartOfThePane(held));
+  if (!found) note("Select an inserted chart first — Explode re-draws it as native shapes.", "err");
+  return found;
 }
 
 /**
@@ -216,18 +224,15 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   const loadAtStart = lastLoad.seq;
   const sizeAtStart = { width: state.width, height: state.height };
   const targetAtStart = state.editTarget;
-  const found = (await loadChartFromSelection()) ?? (await chartOfThePane(targetAtStart));
+  const found = await chartToExplode(targetAtStart);
+  if (!found) return;
   // Whether the pane HELD this chart when Explode began, which is what makes "the
   // pane differs from how it was" mean "an edit was typed": a pane that picked the
   // chart up mid-run (Edit selected chart) differs from the chart it held before,
   // and nothing was typed. From the target read BEFORE the await above, like
   // `atStart`: asked after it, a pick-up during this very read counted as holding
   // the chart from the start, and the note claimed an edit nobody made.
-  const heldAtStart = !!found && sameChart(targetAtStart, found.target);
-  if (!found) {
-    note("Select an inserted chart first — Explode re-draws it as native shapes.", "err");
-    return;
-  }
+  const heldAtStart = sameChart(targetAtStart, found.target);
   if (await refusedAsNative(found.target)) return;
   const cfg = { ...(JSON.parse(found.configJson) as ChartConfig), render: "shapes" as const };
   // The config came out of the deck: sized before it is built.
