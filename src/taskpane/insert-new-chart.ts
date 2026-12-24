@@ -92,7 +92,7 @@ interface NewChartRun {
    * `note()` is one slot and the last write wins, so a setback posted here was
    * destroyed by `phaseNote` moments later — the insert's first act is a busy
    * note into the same element, which is why "After the insert, never before"
-   * is already written down further down this function. The user's chosen route
+   * is already written down in `sayHowItWent`. The user's chosen route
    * had failed and the pane told them only the outcome.
    *
    * AN ARRAY, NOT A STRING, because two can stack: the generated-slide fallback

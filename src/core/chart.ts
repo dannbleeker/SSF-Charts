@@ -101,7 +101,7 @@ const MAX_DIM = 7199;
  * A chart dimension the rest of the engine can rely on.
  *
  * Exported because the PANE needs the same rule before `buildChart` ever sees
- * the config. `app.ts` builds a size for `placeChart` as
+ * the config. `insert-plan.ts` builds a size for `placeChart` as
  * `cfg.width ?? DEFAULT_SIZE.width`, and `??` catches only null and undefined —
  * so `width: NaN` from a pasted config, a saved template or a shape tag written
  * in another deck went straight to the placer, which shrank it to fit and
