@@ -73,7 +73,7 @@ interface BatchOutcome {
    * (`insertRestOf`), so a field of `UpdateLeft` added later (a refused picture's leftover rectangle was the first) is said too.
    */
   left?: Partial<UpdateLeft>[];
-  /** Of the landed charts, the ones whose scene held no shapes (no data): nothing was drawn, so there is nothing to tag. */
+  /** The charts that would draw no mark (no data): nothing was put in the deck for them. Not counted in `landed`. */
   empty?: number;
   /** Stop was pressed. The counts are then not a verdict, and `guard` words the stop. */
   stopped: boolean;
@@ -158,6 +158,11 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       let cfg: ChartConfig = { ...requested, width: at.width, height: at.height };
       let scene = buildPaneScene(cfg);
       let pic = await chartPicture(cfg, scene);
+      // A title and axes with no mark are no chart: said, and nothing is put in the deck for it, neither a slide nor its frame.
+      if (!pic.png && drawsNoMarks(scene)) {
+        out.empty = (out.empty ?? 0) + 1;
+        continue;
+      }
       const added = await addSlideForChartOutcome();
       const slideId = added.slideId ?? undefined;
       slideAdded = !!slideId;
@@ -184,8 +189,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       // Read once, whatever the branch: a null insert leaves a verdict that the next chart must not inherit.
       const unnamed = inserted ? "tagged" : takeUnnamedUntaggedInsert();
       const left = inserted ?? takeUnnamedInsertLeft();
-      // Checked first: a chart with no marks has no shape to carry a config, and PowerPoint is not to blame.
-      tally(out, i + 1, { inserted, unnamed, left, drewNothing: !pic.png && drawsNoMarks(scene) });
+      tally(out, i + 1, { inserted, unnamed, left });
       // Apart from the counters above, and not in their else-if chain: a chart can be unlisted AND have left a picture behind.
       const rest = insertRestOf(left);
       if (Object.keys(rest).length) (out.left ??= []).push(rest);
@@ -225,14 +229,9 @@ function tally(
     inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>;
     unnamed: "tagged" | "untagged" | "unknown";
     left: Partial<UpdateLeft>;
-    drewNothing: boolean;
   },
 ): void {
   const { inserted, unnamed } = c;
-  if (c.drewNothing) {
-    out.empty = (out.empty ?? 0) + 1;
-    return;
-  }
   const lost =
     inserted?.lost ?? (unnamed === "untagged" ? "no-config" : unnamed === "unknown" ? "unknown-shape" : undefined);
   const loose = looseAsCounted({ ...c.left, ...(lost ? { lost } : {}) });
@@ -392,7 +391,7 @@ export function batchClauses(r: BatchOutcome, total: number): { base: string; se
   if (r.left?.length) setbacks.push(shapesLeftIn(r.left));
   const base = !r.landed
     ? t("Nothing inserted.")
-    : r.skipped.length || r.crowded || r.unfoundSlide
+    : r.skipped.length || r.empty || r.crowded || r.unfoundSlide
       ? tn(total, "Inserted {n} of 1 chart.", "Inserted {n} of {total} charts.", { n: r.landed, total })
       : tn(r.landed, "Inserted 1 chart, on its own slide.", "Inserted {n} charts, one per slide.", { n: r.landed });
   return { base, setback: setbacks.join(" ") };

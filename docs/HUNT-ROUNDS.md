@@ -28,3 +28,4 @@ How many issues each review round found, counted the same way every time. Source
 | 59 | 12 | 4 | 13 | 26 | 1 | Deferred: `BACKLOG.md` item 47, a repository setting that is the owner's. |
 | 60 | 9 | none | 10 | 30 | none | Four of the bugs were made by round 59. |
 | 61 | 10 | none | 13 | 30 | none | |
+| 62 | 18 | none | 11 | 41 | 2 | Deferred: two nits, in `BACKLOG.md` items 33 and 34. |

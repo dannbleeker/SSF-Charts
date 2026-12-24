@@ -234,9 +234,9 @@ switches off with it. Calendar timelines only; a no-op on a numeric one.
 | `Open`, `High`, `Low`, `Close` | candlestick OHLC prices per period (category) |
 | `Outlier <n>` | boxplot: extra outlier dots in precomputed mode |
 
-A series called `Error`, `Error+`, `Error-` or `Target` is always read as the row above, in the kinds that read it (stacked,
-clustered, line, area; `Target` in waterfalls too), so it does not appear as a series: name a series of your own otherwise
-(for example `Errors`).
+A series called `Error`, `Error+`, `Error-` or `Target` beside other series is read as the row above, in the kinds that read it
+(stacked, clustered, line, area; `Target` in waterfalls too), so it does not appear as a series: name a series of your own
+otherwise (for example `Errors`).
 
 Gantt category conventions: `"Activity | Owner | Remark"` adds responsible and
 remark columns; a leading `">"` indents; a category with no Start/End/Milestone
