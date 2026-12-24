@@ -344,6 +344,9 @@ interface ColumnDraw {
    */
   drawnTopValue: number[];
   seriesLevels: number[][];
+  /** Where each series' mark stands along the category axis, per category (clustered upright only: see `LayoutAnchors.seriesX`). */
+  seriesX: number[][];
+  columnTopX: number[];
   /** Segment mid-position of the last category per series, for series labels. */
   lastSegMid: (number | null)[];
   /** Cumulative segment boundaries per column (value units), for connectors. */
@@ -371,6 +374,8 @@ interface ColumnBand {
   downs: number[];
   /** Where each series tops out in this category, by series index. */
   levels: number[];
+  /** The centre of each series' mark along the category axis, by series index. */
+  xs: number[];
 }
 
 function columnBand(d: ColumnDraw, c: number): ColumnBand {
@@ -390,6 +395,7 @@ function columnBand(d: ColumnDraw, c: number): ColumnBand {
     ups: stackIds.map(() => 0),
     downs: stackIds.map(() => 0),
     levels: d.cfg.data.series.map(() => 0),
+    xs: d.cfg.data.series.map(() => d.centers[c]),
   };
 }
 
@@ -557,6 +563,9 @@ function drawSeriesMark(d: ColumnDraw, band: ColumnBand, si: number, position: n
   // it 0 for every series (ups/downs only advance in the stacked branch), so
   // the arrow silently collapsed onto the axis instead of the bar top.
   band.levels[si] = stacked ? ups[sp] + downs[sp] : v;
+  // A range's two dots share one connector, on the category's centre; every other clustered mark stands in its own place.
+  if (!stacked && barStyle !== "range")
+    band.xs[si] = d.centers[c] - d.colThick / 2 + band.barW / 2 + position * band.barStep;
   if (!r) {
     // No mark in the last column does not mean no name — see `unmarkedAnchor`.
     if (c === n - 1) d.lastSegMid[si] = unmarkedAnchor(s, fill, H, d.frame, d.qOf, stacked ? ups[sp] : 0);
@@ -650,6 +659,7 @@ function drawColumn(d: ColumnDraw, c: number): void {
   const band = columnBand(d, c);
   segmentOrderOf(cfg, c).forEach((si, position) => drawSeriesMark(d, band, si, position));
   d.seriesLevels.push(band.levels);
+  d.seriesX.push(band.xs);
 
   const topV = pct
     ? denominators[c] > 0
@@ -661,6 +671,8 @@ function drawColumn(d: ColumnDraw, c: number): void {
   const topQ = d.qOf(Math.max(0, topV));
   d.columnTop.push(H ? frame.x + topQ : frame.y + frame.h - topQ);
   d.drawnTopValue.push(topV);
+  const tallest = stacked ? -1 : cfg.data.series.findIndex((s) => (s.values[c] ?? 0) === topV);
+  d.columnTopX.push(tallest >= 0 ? band.xs[tallest] : d.centers[c]);
   pushAll(d.nodes, columnTotalNodes(d, band, topQ));
 }
 
@@ -751,6 +763,8 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
     columnTop: [],
     drawnTopValue: [],
     seriesLevels: [],
+    seriesX: [],
+    columnTopX: [],
     lastSegMid: data.series.map(() => null),
     posBounds: [],
     negBounds: [],
@@ -826,6 +840,8 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
       // it needs where the columns started, not where they settled.
       seriesLabelAnchors: draw.lastSegMid,
       seriesLevels: draw.seriesLevels,
+      seriesX: stacked || H ? undefined : draw.seriesX,
+      columnTopX: stacked || H ? undefined : draw.columnTopX,
       baselineY: y0,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
       valueToY: pct || H ? undefined : scale.toY,
