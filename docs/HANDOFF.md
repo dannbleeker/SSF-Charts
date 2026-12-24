@@ -1,0 +1,69 @@
+# Handoff, 2026-12-23
+
+Where the work on SSF Charts stands, how the live tests are run, and what exists only on the computer they were run on. What the product
+does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open in `BACKLOG.md`; this page only points at them.
+
+## Branch
+
+Rounds 53 and 54 went to `main` as pull requests #729 and #730. This page came on `claude/handoff`. The next round starts from `main`.
+
+## Done
+
+- **Round 53:** Update, picture Update, Explode and Same Scale in PowerPoint for the web. The new chart is drawn and checked before the old one
+  is deleted, and a change that stops halfway is read back and finished, undone or said.
+- **Round 54:** the agenda in a deck with two slide masters, placement of the small elements, draws on crowded slides, legacy charts whose
+  anchor was dragged, shape bindings as an extra proof, notes in the Excel companion, pasting a table from HTML, and issue #723 (16 of 29
+  mutants killed, 13 recorded as equivalent).
+
+## Open
+
+- `BACKLOG.md`, "Left open after round 54", and the "Left open" list above it.
+- Decisions for the owner: what Edit and Explode should do with several charts selected, whether the Excel page should offer all 25 chart
+  kinds, and how Excel cells shown in thousands should be read.
+- Not seen on a real host: the read-back after a write that stalls, the sweep of dead bindings, the Update of a Ctrl+D copy of a legacy chart,
+  and the two latest Excel page changes. Desktop PowerPoint and co-authoring were not tried.
+- CodeQL has three older alerts on `main`: two about cache poisoning in `.github/workflows/pages.yml` and one in `scripts/round.mjs`.
+- Issue #723 is still open on GitHub; closing it is the owner's.
+
+## Next step
+
+Read "Left open after round 54" with the owner and pick the next items. Then try Update, Explode and Same Scale by hand in an ordinary browser:
+every live result so far comes from one signed-in test browser, one account and one test deck.
+
+## How the live PowerPoint tests are run
+
+They drive a real, signed-in PowerPoint for the web in Chrome through the Playwright command line. They are not the `scripts/cycle.mjs` rounds.
+Sign-in is the owner's alone: if a page asks for it, stop.
+
+All scripts are in `.pw-session/` in the main checkout, which git ignores. Run them from there, in Git Bash.
+
+1. **Open the browser**, if it is closed: `playwright-cli -s=ms open --browser=chrome --headed --persistent --profile=C:/devtools/pw-profile`
+   with the OneDrive "My files" address. A first try may fail; try once more.
+2. `bash r.sh route-only.js 40` sends the add-in's requests for its own site to the local build in `.pw-session/dist`. Needed after every opening. When it does not come back, close the browser (`playwright-cli -s=ms close`) and start from step 1.
+3. `bash r.sh od.js 80` opens the test deck "Presentation.pptx". Then `bash r.sh open.js 100`, twice, and `bash r.sh esc.js 30` open the pane.
+4. `bash load.sh <commit>` builds that commit in the `SSF-Charts-live` worktree with tracing on, reloads the deck and opens the pane. The pane shows
+   the commit it runs. Reload only when PowerPoint says it has saved.
+5. The tests:
+   - `bash final.sh <commit>` is the whole round: insert, update, a chart damaged on purpose, Same Scale twice, Explode, update. About 12 minutes.
+     Its picture step ends in a click timeout from the script; the trace shows that the picture was drawn.
+   - `bash crowd.sh <commit>` inserts elements until the slide is crowded.
+   - `bash bindlive.sh` makes a legacy chart and drags its anchor (it builds the commit written in the script).
+   - `ins.sh <title>`, `upd.sh <value>`, `upd2.sh <value>` (the pane already holds the chart), `picupd.sh <title> <value>` and `ss.sh` are single steps.
+   - `bash go.sh '<operations as JSON>' <seconds>` runs any sequence; `op.js` lists the operations.
+6. `bash tr.sh <name>.txt` saves the pane's trace to `.pw-session/live`. Read it after every run: "Done." alone does not say how it went.
+7. Read the slide itself too. `binds.js` lists the bindings and `ratio.sh` compares the bars of the chart on slide 1 with its data.
+
+Excel: `xl1.js` makes a workbook, `xl2.js` loads the companion from `xl-manifest.xml`, `xl3.js` opens it and `xl4.js` runs the cases.
+
+Things that cost time: a long session gets slow, so reload between rounds; heavy tests on the same machine slow PowerPoint down; an open
+ribbon menu blocks clicks (`esc.js`); a script that prints nothing has tested nothing.
+
+## Only on this computer
+
+- `C:\devtools\pw-profile`: the browser profile that holds the sign-in. Do not copy it anywhere.
+- `C:\devtools\SSF-Charts\.pw-session`: the scripts above, `live/` (all traces of 2026-12-23) and `notes/`.
+- `C:\devtools\SSF-Charts\crashes\`: seven untracked reports from 2026-12-15. They are the owner's to judge; leave them.
+- `C:\devtools\SSF-Charts-backup-2026-12-22.bundle`: the history before it was rewritten.
+- `C:\devtools\SSF-Charts-main`: holds the `node_modules` the other worktrees link to. Remove it last, and remove a link only from PowerShell with
+  `cmd /c rmdir`, never with `rm -rf`.
+- In the test account's OneDrive: "Presentation.pptx" and "Book.xlsx", both made for these tests.
