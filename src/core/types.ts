@@ -842,7 +842,7 @@ export interface LayoutAnchors {
    * the middle of the cluster. Absent: every series stands on `categoryX` (stacked, line, area, anything sideways).
    */
   seriesX?: number[][];
-  /** Per category: the centre of the mark `columnTop` is the top of (the tallest clustered bar). Absent: `categoryX`. */
+  /** Per category: the centre, across the category axis, of the mark `columnTop` is the top of (the tallest clustered bar, either way round). Absent: `categoryX`. */
   columnTopX?: number[];
   /**
    * Where each series' right-margin name was ANCHORED — its last segment's

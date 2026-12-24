@@ -870,7 +870,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
       seriesLabelAnchors: draw.lastSegMid,
       seriesLevels: draw.seriesLevels,
       seriesX: stacked || H ? undefined : draw.seriesX,
-      columnTopX: stacked || H ? undefined : draw.columnTopX,
+      columnTopX: stacked ? undefined : draw.columnTopX,
       baselineY: y0,
       plot: { x: frame.x, y: frame.y, w: frame.w, h: frame.h },
       valueToY: pct || H ? undefined : scale.toY,
