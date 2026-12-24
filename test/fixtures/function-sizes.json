@@ -1,5 +1,5 @@
 {
-  "src/taskpane/datasheet.ts::mountDatasheet": 148,
+  "src/taskpane/datasheet.ts::mountDatasheet": 152,
   "src/taskpane/harness-ui.ts::wireDemoInsert": 148,
   "src/taskpane/harness-ui.ts::wireHarness": 148,
   "src/taskpane/selftest.ts::resizeThenEdit": 144,

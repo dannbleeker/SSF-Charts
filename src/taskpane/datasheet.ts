@@ -140,6 +140,16 @@ function wireTypedDecimal(
 }
 
 /**
+ * Text with a real "↵" or word joiner, pasted into one cell: the box would read it back as a line break, so it goes in as
+ * the box shows it, at the caret and over the selection like an ordinary paste, through the box's own input listener
+ * (one edit, one undo step).
+ */
+function insertShown(box: HTMLInputElement, text: string): void {
+  box.setRangeText(showBreaks(text), box.selectionStart ?? 0, box.selectionEnd ?? 0, "end");
+  box.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }));
+}
+
+/**
  * The pasted block with the cells that land on a LABEL blanked: row 0 is the
  * category names and column 0 the series names, and a name is text. "0,5" as a bin
  * label, "1.000" as a series called that, are words, and rewriting them into
@@ -525,17 +535,10 @@ export function mountDatasheet(
     // as one cell was taken over (it carries a terminator) and converted, and
     // the browser's default would leave it as a gap; `looksEuropean` is as sure
     // of one cell as of a column when the cell is "987,5".
-    if (!cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci))) {
-      if (!hasStandIn(text)) return;
-      // Text with a real "↵" or word joiner would be read back by the box as a line break: it goes in as the box shows it,
-      // at the caret like an ordinary paste, through the box's own input listener (one edit, one undo step).
-      e.preventDefault();
-      const box = e.currentTarget as HTMLInputElement;
-      box.setRangeText(showBreaks(grid[0][0]), box.selectionStart ?? 0, box.selectionEnd ?? 0, "end");
-      box.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }));
-      return;
-    }
+    const oneCell = !cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci));
+    if (oneCell && !hasStandIn(text)) return;
     e.preventDefault();
+    if (oneCell) return insertShown(e.currentTarget as HTMLInputElement, grid[0][0]);
     // A block can blank a series row, fill a separator or append rows, and the
     // owner's per-series colours and types follow the series BY POSITION — so the
     // rows that changed hands are reported, exactly as the buttons report theirs.
