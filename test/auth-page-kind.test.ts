@@ -92,7 +92,7 @@ describe("a spawn that failed because the tool is missing, or because the box wa
     const { spawnFailureIsTransient } = await import("../scripts/round.mjs");
     expect(
       spawnFailureIsTransient(
-        "spawnSync C:\\Users\\dann.pedersen\\AppData\\Local\\Microsoft\\WinGet\\Packages\\node.exe ETIMEDOUT",
+        "spawnSync C:\\Users\\first.lastname\\AppData\\Local\\Microsoft\\WinGet\\Packages\\node.exe ETIMEDOUT",
       ),
     ).toBe(true);
   });

@@ -54,6 +54,9 @@
     <em>Copy</em> places it on your clipboard so you can paste it into SSF Charts in
     PowerPoint. All of that happens <strong>inside your Excel client</strong>. The
     companion does not write to your workbook and stores nothing on your device.
+    The manifest asks for the <em>read/write document</em> permission only because Microsoft
+    requires that level for any Excel add-in that uses <code>Excel.run</code>, even one that
+    only reads; the companion itself only reads your selection.
   </p>
 
   <h2>What we do not do</h2>

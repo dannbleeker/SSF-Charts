@@ -26,7 +26,8 @@
  */
 import { spawnSync } from "child_process";
 
-const CLI = "C:\\Users\\dann_\\AppData\\Roaming\\npm\\node_modules\\@playwright\\cli\\playwright-cli.js";
+const CLI =
+  process.env.PLAYWRIGHT_CLI ?? `${process.env.APPDATA}\\npm\\node_modules\\@playwright\\cli\\playwright-cli.js`;
 const DIR = "C:\\devtools\\SSF-Charts\\.pw-session";
 const TRIALS = Number(process.argv[2] ?? 10);
 const CAP_MS = 120_000;
