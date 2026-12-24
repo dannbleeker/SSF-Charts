@@ -848,7 +848,13 @@ function beforeCutNumber(s: string, end: number): number {
   if (!NUMBER_CHAR.test(s[end - 1]) || !(NUMBER_NEIGHBOUR.test(s[end]) || spaceGroup)) return end;
   while (end > 0) {
     const c = s[end - 1];
-    const gap = /[\s\u00a0\u202f]/.test(c) && end > 1 && /\p{Nd}/u.test(s[end - 2]) && /\p{Nd}/u.test(s[end] ?? "");
+    // A space is a thousands gap only between groups of three: "Q3 2024" and "2024 123" are two numbers.
+    const gap =
+      /[\s\u00a0\u202f]/.test(c) &&
+      end > 1 &&
+      /\p{Nd}/u.test(s[end - 2]) &&
+      GROUP_GAP.test(s.slice(end - 1, end + 4)) &&
+      !/\d{4}$/.test(s.slice(Math.max(0, end - 5), end - 1));
     if (!NUMBER_CHAR.test(c) && !gap) break;
     end--;
   }
