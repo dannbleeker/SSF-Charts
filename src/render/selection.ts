@@ -58,7 +58,7 @@ export interface SelectionWait {
   sawClick: boolean;
   /** Whether a read was attempted and the host refused or never answered. */
   readFailed: boolean;
-  /** Whether they selected more than one chart: the host answered, and the answer is theirs to fix. Never with `readFailed`. */
+  /** Whether their LAST click selected more than one chart: the host answered, and the answer is theirs to fix. A later read that failed leaves it false. */
   several: boolean;
 }
 
@@ -104,6 +104,7 @@ export async function awaitSelectedChart(
     const handler = async () => {
       if (done) return;
       sawClick = true;
+      several = false;
       const read = (async () => {
         try {
           const found = await loadChartFromSelection(readBudgetMs);
