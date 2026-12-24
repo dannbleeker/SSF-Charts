@@ -5,7 +5,6 @@
   "src/render/in-place.ts::tryInPlaceUpdate": 145,
   "src/taskpane/selftest.ts::resizeThenEdit": 144,
   "src/core/layout/waffle.ts::layoutWaffle": 141,
-  "src/taskpane/same-scale.ts::runSameScale": 141,
   "src/core/layout/line.ts::layoutBump": 133,
   "src/core/layout/treemap.ts::layoutTreemap": 133,
   "src/core/layout/heatmap.ts::calendarLayout": 131,
