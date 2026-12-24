@@ -45,6 +45,13 @@ export function tableTextFromHtml(html: string): string | null {
   // Column -> the first row a `rowspan` above no longer covers there. A number per column, whatever the span: a rowspan of a
   // million costs one entry, and the walk is bounded by the rows and columns a sheet holds.
   const covered = new Map<number, number>();
+  // A rowspan ends with its row group (thead, tbody, tfoot): row -> the first row of the next group.
+  const groupEnd: number[] = [];
+  for (let r = table.rows.length - 1, next = r + 1, group: Element | null = null; r >= 0; r--) {
+    const parent = table.rows[r].parentElement;
+    if (parent !== group) [group, next] = [parent, r + 1];
+    groupEnd[r] = next;
+  }
   for (let r = 0; r < table.rows.length && rows.length < ROW_BOUND; r++) {
     const cells = table.rows[r].cells;
     const row: string[] = [];
@@ -58,11 +65,12 @@ export function tableTextFromHtml(html: string): string | null {
       const cell = cells[c] as HTMLTableCellElement;
       const at = row.length;
       row.push(quoted(cellText(cell)));
-      // The element's own reading of the attribute (`colSpan`, `rowSpan`): "1e3" is 1, not 1000. A rowspan of 0 runs to the table's end.
+      // The element's own reading of the attribute (`colSpan`, `rowSpan`): "1e3" is 1, not 1000. A rowspan of 0 runs to the end of its row group.
       const across = Math.min(Math.max(cell.colSpan || 1, 1), 1000);
       for (let k = 1; k < across && row.length < COL_BOUND; k++) row.push("");
       const down = cell.rowSpan === 0 ? ROW_BOUND : Math.min(cell.rowSpan, ROW_BOUND);
-      if (down > 1) for (let k = 0; k < across && at + k < COL_BOUND; k++) covered.set(at + k, r + down);
+      if (down > 1)
+        for (let k = 0; k < across && at + k < COL_BOUND; k++) covered.set(at + k, Math.min(r + down, groupEnd[r]));
     }
     skipCovered();
     rows.push(row);
