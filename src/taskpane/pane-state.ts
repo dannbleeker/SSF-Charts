@@ -101,6 +101,11 @@ export interface AppState {
          * transpose to give back. Spliced with the columns, like `colors`. See
          * `transposeSideChannels`.
          */
+        /**
+         * A waterfall's opening-total mark, parked on the series that was its first category when the sheet was
+         * transposed (a transposed sheet has none), for the next transpose to give back. See `transposeSideChannels`.
+         */
+        opening?: boolean;
         carry?: ({
           color?: string;
           type?: Series["type"];

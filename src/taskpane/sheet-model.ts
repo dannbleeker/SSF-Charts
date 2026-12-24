@@ -60,9 +60,13 @@ export function removeColumn(
 
 /** ⇄ Transpose, saying BEFORE the swap what it replaces: the owner carries its per-series and per-category lists by these counts. */
 export function transposeAndReport(model: SheetModel, onStructure: (change: SheetStructureChange) => void): SheetModel {
-  const was = { series: seriesNamesOf(model).length, categories: Math.max(0, model.cells[0].length - 1) };
+  const was = {
+    series: seriesNamesOf(model).length,
+    categories: Math.max(0, model.cells[0].length - 1),
+    from: seriesRows(model.cells),
+  };
   const next = transposeSheet(model);
-  onStructure({ kind: "reset", ...was });
+  onStructure({ kind: "reset", ...was, to: seriesRows(next.cells) });
   return next;
 }
 
@@ -462,7 +466,8 @@ export type SheetStructureChange =
       /** A series edit: the sheet's series names with the row in them, `index` its place. The engine numbers nodes by what it draws (`carriedRowRoles`). */
       names?: string[];
     }
-  | { kind: "reset"; series?: number; categories?: number }
+  /** A transpose: the counts and the series rows of the sheet before (`from`) and after (`to`), by sheet row. */
+  | { kind: "reset"; series?: number; categories?: number; from?: boolean[]; to?: boolean[] }
   /** No row came or went, but a name changed: which rows the engine draws may have (`was` the names before, `names` after). */
   | { kind: "series-roles"; names: string[]; was: string[] }
   /** A paste that brought another first category and its numbers: a new sheet, though no row or column moved. */

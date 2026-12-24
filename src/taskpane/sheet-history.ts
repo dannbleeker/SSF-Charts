@@ -214,6 +214,8 @@ export function wireDatasheet(): void {
       if (change.kind === "replace" && !hasOpeningMark(state)) return;
       // Said to the history first: it keeps the fields as they stand, for the undo.
       noteStructure(change);
+      // A transpose drops the mark (the swapped sheet has no opening total) and parks it for the way back.
+      const opening = hasOpeningMark(state);
       const before = JSON.stringify(indexFieldsOf(state));
       shiftIndexFields(change);
       if (JSON.stringify(indexFieldsOf(state)) !== before) fieldsMoved = true;
@@ -250,9 +252,12 @@ export function wireDatasheet(): void {
             state.seriesMeta,
             change.series ?? state.seriesMeta.length,
             change.categories ?? 0,
+            change.from && change.to ? { from: change.from, to: change.to } : undefined,
+            opening,
           );
           state.seriesColors = next.seriesColors;
           state.seriesMeta = next.seriesMeta;
+          if (next.opening) restoreOpeningMark({ totalIndices: [0] });
           break;
         }
       }
