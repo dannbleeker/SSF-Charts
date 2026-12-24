@@ -98,7 +98,8 @@ const EU_DECIMAL = /^[+-]?\d*,\d+$/;
  * format, or an ISO 4217 code in capitals ("DKK 1.234,50", "1,234 USD"), which is what an ERP
  * export prints. The ISO list is CLOSED (`currency-codes.ts`): a rule that reads any three
  * letters as a currency reads "ABC 5" as 5 and text as data, so "abc 5", "Total 5" and
- * "TOP 10" stay words and only a real code is a sign. (It was left out altogether until nit 12.)
+ * "Top 10" stay words and only a real code, in capitals, is a sign. The codes that are also words ("TOP", "ALL", "TRY")
+ * are in the list (see `currency-codes.ts`), so "TOP 10" reads as 10, as "TRY 12,50" does. (It was left out altogether until nit 12.)
  *
  * A SYMBOL MAY CARRY UP TO THREE LETTERS IN FRONT OF IT, which is how Excel
  * prints every dollar that is not THE dollar: "R$ 1.234,50" (pt-BR), "US$ 5",
