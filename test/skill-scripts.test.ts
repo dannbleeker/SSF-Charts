@@ -274,7 +274,10 @@ describe("render-pptx.mjs — exotic node kinds and error isolation", () => {
         kind: "scatter", // markers → ellipse / symbol nodes
         data: {
           categories: ["a", "b", "c"],
-          series: [{ name: "P", values: [10, 30, 20], x: [1, 2, 3], marker: "circle" }],
+          series: [
+            { name: "X", values: [1, 2, 3] },
+            { name: "Y", values: [10, 30, 20], marker: "circle" },
+          ],
         },
       },
       {

@@ -75,6 +75,7 @@ const {
   NodeBudgetExceeded,
   withNodeBudget,
   PREBUILD_ESTIMATE,
+  drawsNoMarks,
 } = engine;
 
 // A stale packaged lib (the skill ships no build step) can be missing an export,
@@ -90,6 +91,7 @@ for (const [name, fn] of Object.entries({
   injectGroupsAndTagsToBytes,
   withNodeBudget,
   PREBUILD_ESTIMATE,
+  drawsNoMarks,
 })) {
   if (typeof fn !== "function") {
     console.error(`SSF Charts engine is missing export "${name}" — rebuild the lib (npm run build:lib)`);
@@ -242,9 +244,9 @@ function sceneFor(cfg, index) {
     });
   }
   const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
-  // A chart with no values (an all-zero pie, an empty funnel) draws no shape at all: say so, as the pane does
-  // ("Nothing was drawn"), rather than write a blank slide with no tag that reports success.
-  if (scene.nodes.length === 0)
+  // A chart with no values (an all-zero pie, an empty funnel) draws no mark, only its title and frame: say so, as the pane
+  // does ("Nothing was drawn"), rather than write a slide of chrome with no tag that reports success.
+  if (drawsNoMarks(scene))
     throw new Error("nothing was drawn — the chart has no values to draw");
   return scene;
 }

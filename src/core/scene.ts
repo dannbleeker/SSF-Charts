@@ -417,6 +417,20 @@ export interface Scene {
   desc?: string;
 }
 
+/** Node names that frame a chart without carrying a value: title, footnote, legends, axes, grid, lane bands, the baseline and series names. A category label is NOT chrome: a one-bar chart whose bar is zero draws only that. */
+const CHROME_NAME =
+  /^(title|footnote|legend|size-legend|value-axis|x-axis|y-axis|timeline|gridline|grid-|tick-|baseline|header-|hole-label|col-|row-|section-|series-label-)/;
+
+/**
+ * Whether a chart scene draws nothing a reader could read a value from: every node is chrome (title, footnote, legend, axis,
+ * grid, baseline or series name). An all-zero, negative-only or all-blank pie, doughnut, treemap, sunburst or Mekko, a funnel
+ * with no stages, a scatter with no points. A bar or line chart keeps its category
+ * labels, so it is never refused. A node with no name counts as a mark.
+ */
+export function drawsNoMarks(scene: Scene): boolean {
+  return scene.nodes.every((n) => typeof n.name === "string" && CHROME_NAME.test(n.name));
+}
+
 /**
  * How many NATIVE shapes a scene becomes on the Office.js host — NOT the node
  * count. A wedge fans out into `wedgeFanSteps` shapes (+2 stroke edges); a polygon
