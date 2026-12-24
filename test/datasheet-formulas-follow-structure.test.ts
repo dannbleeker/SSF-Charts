@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterAll, describe, expect, it } from "vitest";
-import { evaluateFormula, mountDatasheet, type SheetModel } from "../src/taskpane/datasheet";
+import { evaluateFormula } from "../src/taskpane/sheet-formula";
+import { mountDatasheet } from "../src/taskpane/datasheet";
+import type { SheetModel } from "../src/taskpane/sheet-model";
 import { installHost, makeSlide } from "./helpers/office-host";
 import { bootPane, sleep } from "./helpers/pane-boot";
 

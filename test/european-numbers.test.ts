@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { looksEuropean, fromEuropeanNumber } from "../src/taskpane/datasheet";
+import { looksEuropean, fromEuropeanNumber } from "../src/taskpane/cell-number";
 
 /**
  * WHEN THE PANE MAY DECIDE THAT A DOT IS A THOUSAND, AND WHEN IT MAY NOT.

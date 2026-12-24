@@ -8,7 +8,7 @@
  */
 import { MAX_DATA_CELL_CHARS } from "../core/chart";
 import { parseDateToken } from "../core/format";
-import { fromEuropeanNumber, looksEuropean } from "../taskpane/datasheet";
+import { fromEuropeanNumber, looksEuropean } from "../taskpane/cell-number";
 import { excelSerialToISO, formatPattern, isDateFormat, precedesFirstDay } from "./serial-dates";
 
 /**

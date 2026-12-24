@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseClipboardGrid } from "../src/taskpane/datasheet";
+import { parseClipboardGrid } from "../src/taskpane/clipboard-grid";
 
 /**
  * THE CLIPBOARD IS QUOTED TSV, AND THIS USED TO SPLIT IT ON NEWLINES.

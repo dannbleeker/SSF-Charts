@@ -1,4 +1,4 @@
-import { decimalMark, spellNumber, splitValueList, typedNumber } from "./datasheet";
+import { decimalMark, spellNumber, splitValueList, typedNumber } from "./cell-number";
 import type { ValueLine } from "./pane-state";
 
 /**

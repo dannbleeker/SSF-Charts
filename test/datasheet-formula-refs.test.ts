@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { evaluateFormula, sheetToData, transposeSheet } from "../src/taskpane/datasheet";
+import { evaluateFormula } from "../src/taskpane/sheet-formula";
+import { sheetToData, transposeSheet } from "../src/taskpane/sheet-model";
 
 const cells = [
   ["", "2024", "2025", "2026"],

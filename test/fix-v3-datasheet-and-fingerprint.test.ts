@@ -3,7 +3,8 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { setTracing } from "../src/core/trace";
 import type { ChartConfig } from "../src/core/types";
-import { fromEuropeanNumber, looksEuropean, sheetToData, typedNumber } from "../src/taskpane/datasheet";
+import { fromEuropeanNumber, looksEuropean, typedNumber } from "../src/taskpane/cell-number";
+import { sheetToData } from "../src/taskpane/sheet-model";
 
 /**
  * THE THIRD BUG HUNT, STREAM v3: two leftovers the m2 review named.

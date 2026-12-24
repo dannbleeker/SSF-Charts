@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { mountDatasheet, parseClipboardGrid, type SheetModel } from "../src/taskpane/datasheet";
+import { mountDatasheet } from "../src/taskpane/datasheet";
+import { parseClipboardGrid } from "../src/taskpane/clipboard-grid";
+import type { SheetModel } from "../src/taskpane/sheet-model";
 import { unquoteCell } from "../src/taskpane/line-breaks";
 import { MAX_CATEGORIES, MAX_SERIES } from "../src/core/chart";
 

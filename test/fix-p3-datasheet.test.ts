@@ -1,16 +1,11 @@
 // @vitest-environment jsdom
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "fs";
-import {
-  evaluateFormula,
-  fromEuropeanNumber,
-  looksEuropean,
-  mountDatasheet,
-  parseClipboardGrid,
-  seriesNamesOf,
-  sheetToData,
-  type SheetModel,
-} from "../src/taskpane/datasheet";
+import { evaluateFormula } from "../src/taskpane/sheet-formula";
+import { fromEuropeanNumber, looksEuropean } from "../src/taskpane/cell-number";
+import { mountDatasheet } from "../src/taskpane/datasheet";
+import { parseClipboardGrid } from "../src/taskpane/clipboard-grid";
+import { seriesNamesOf, sheetToData, type SheetModel } from "../src/taskpane/sheet-model";
 import { waterfallChain } from "../src/core/layout/waterfall";
 import { buildChart, normalizeConfig } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";

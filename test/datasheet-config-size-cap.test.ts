@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import type { ChartData } from "../src/core/types";
-import { dataToSheet } from "../src/taskpane/datasheet";
+import { dataToSheet } from "../src/taskpane/sheet-model";
 import { chartClipNote, clipChartData, MAX_SHEET_CELLS } from "../src/taskpane/sheet-budget";
 import { MAX_SERIES } from "../src/core/chart";
 import { $, bootPane, importConfig } from "./helpers/pane-boot";

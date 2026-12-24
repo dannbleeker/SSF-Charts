@@ -7,7 +7,7 @@ import { estimateOfficeShapes } from "../src/core/scene";
 import { DEMO_SHAPE_BUDGET } from "../src/render/demo-deck";
 import { NO_SLIDE_NEEDED_IDS } from "../src/render/host-probe";
 import { ROUTINE_SCENARIO_NAMES } from "../src/taskpane/selftest";
-import { sheetToData } from "../src/taskpane/datasheet";
+import { sheetToData } from "../src/taskpane/sheet-model";
 
 /**
  * A number written in a doc is a claim about a constant in the code. Each test

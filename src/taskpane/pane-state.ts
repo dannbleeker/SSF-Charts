@@ -8,14 +8,8 @@ import { formatNumber } from "../core/format";
 import { isTotalToken, waterfallChain } from "../core/layout/waterfall";
 import { t } from "./i18n";
 import { repairStoredStyle } from "./style-check";
-import {
-  contiguousStacks,
-  dataToSheet,
-  formulaReader,
-  fractionalDays,
-  restoreFractionalDays,
-  type SheetModel,
-} from "./datasheet";
+import { contiguousStacks, dataToSheet, fractionalDays, restoreFractionalDays, type SheetModel } from "./sheet-model";
+import { formulaReader } from "./sheet-formula";
 import { clipChartData } from "./sheet-budget";
 import { sheetData } from "./sheet-data-memo";
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { sheetToData, dataToSheet, evaluateFormula } from "../src/taskpane/datasheet";
+import { sheetToData, dataToSheet } from "../src/taskpane/sheet-model";
+import { evaluateFormula } from "../src/taskpane/sheet-formula";
 import { parseDateToken } from "../src/core/format";
 
 /**

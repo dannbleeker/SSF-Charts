@@ -30,6 +30,14 @@ renderers: SVG (`src/render/svg.ts`, preview + tests), Office.js
 | `skill/scripts/`                | `render-pptx.mjs` + `pptx-paint.mjs`, the headless renderer. **Outside `tsconfig.include` (`["src", "test"]`), so never typechecked**                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `scripts/`                      | `triage.mjs`, `verify-deck.mjs`, `validate-ooxml.mjs`, `host-baseline.mjs`, `visible-charts.mjs`, `office-js-watch.mjs`, and the `build-*` set                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
+**`datasheet.ts` is the grid UI only** (`mountDatasheet`, cell editing, focus, the paste wiring). The rest of what it
+once held is five siblings in `src/taskpane/`, each with a header saying what it owns, and imports run one way down
+this list: `cell-number.ts` (reading and spelling a typed or pasted number), `sheet-formula.ts` (references and the
+formula evaluator with its budgets), `sheet-formula-shift.ts` (moving or transposing a formula's references),
+`clipboard-grid.ts` (clipboard text to a grid), `sheet-model.ts` (`SheetModel`, sheet <-> `ChartData`, row, column
+and transpose edits). A test that imports one of these names imports it from the module that owns it; there is no
+re-export from `datasheet.ts`.
+
 **`app.ts` and `harness-ui.ts`, and which one a change belongs in.** The pane
 ships its own Testing panel, and until 2026-09-29 it was mixed into `app.ts` —
 `wireInsert` was 1,369 lines wiring the product's controls and the `demo-*` /

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cellText, trimBlankEdges } from "../src/excel/cell-text";
 import { excelSerialToISO } from "../src/excel/serial-dates";
-import { sheetToData } from "../src/taskpane/datasheet";
+import { sheetToData } from "../src/taskpane/sheet-model";
 
 const build = (values: unknown[][], fmt: unknown[][], date1904 = false) =>
   sheetToData({

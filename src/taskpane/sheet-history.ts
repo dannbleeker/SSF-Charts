@@ -1,6 +1,7 @@
 import { isImeKey } from "./ime-key";
-import type { SheetModel } from "./datasheet";
-import { mountDatasheet, seriesNamesOf } from "./datasheet";
+import type { SheetModel } from "./sheet-model";
+import { mountDatasheet } from "./datasheet";
+import { seriesNamesOf } from "./sheet-model";
 import { $ } from "./dom";
 import {
   indexFieldsOf,

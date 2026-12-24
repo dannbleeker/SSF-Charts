@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { dataToSheet } from "../src/taskpane/datasheet";
+import { dataToSheet } from "../src/taskpane/sheet-model";
 import { indexFieldsOf, redoStructureStep, shiftIndexFields, undoStructureStep } from "../src/taskpane/index-shift";
 import { state } from "../src/taskpane/pane-state";
 import type { ChartData } from "../src/core/types";

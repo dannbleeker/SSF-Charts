@@ -10,7 +10,7 @@
  * repeat of it costs a fraction of that.
  */
 import { describe, expect, it } from "vitest";
-import { evaluateFormula, formulaReader } from "../src/taskpane/datasheet";
+import { evaluateFormula, formulaReader } from "../src/taskpane/sheet-formula";
 
 const colName = (c: number) => {
   let s = "";

@@ -8,7 +8,8 @@ import { DEFAULT_DECOR, DEFAULT_STYLE } from "../src/core/style";
 import type { ChartConfig } from "../src/core/types";
 import type { RectNode, TextNode } from "../src/core/scene";
 import { textWidth } from "../src/core/scene";
-import { dataToSheet, evaluateFormula, sheetToData, transposeSheet } from "../src/taskpane/datasheet";
+import { dataToSheet, sheetToData, transposeSheet } from "../src/taskpane/sheet-model";
+import { evaluateFormula } from "../src/taskpane/sheet-formula";
 
 const rects = (nodes: { kind: string }[]) => nodes.filter((n): n is RectNode => n.kind === "rect");
 const byName = (nodes: { name?: string }[], prefix: string) => nodes.filter((n) => n.name?.startsWith(prefix));

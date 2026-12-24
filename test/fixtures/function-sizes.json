@@ -14,7 +14,7 @@
   "src/render/deck-scan.ts::readChartsPage": 120,
   "src/taskpane/options-panel.ts::addLabelsAndColours": 119,
   "src/core/layout/frame.ts::chromeNodes": 114,
-  "src/taskpane/datasheet.ts::evaluateWith": 109,
+  "src/taskpane/sheet-formula.ts::evaluateWith": 109,
   "src/core/layout/funnel.ts::layoutFunnel": 106,
   "src/core/layout/heatmap.ts::heatLegendNodes": 104,
   "src/render/shape-draw.ts::addNode": 104,

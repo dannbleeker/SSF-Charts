@@ -1,5 +1,5 @@
 import type { ChartData } from "../core/types";
-import { sheetToData, type SheetModel } from "./datasheet";
+import { sheetToData, type SheetModel } from "./sheet-model";
 
 /**
  * The datasheet read as chart data, once per sheet rather than once per caller.

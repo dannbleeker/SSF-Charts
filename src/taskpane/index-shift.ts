@@ -1,5 +1,5 @@
 import type { ChartKind } from "../core/types";
-import { sheetToData } from "./datasheet";
+import { sheetToData } from "./sheet-model";
 import { state, type AppState } from "./pane-state";
 
 /**

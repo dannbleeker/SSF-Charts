@@ -7,7 +7,8 @@ import { layoutGantt } from "../src/core/layout/gantt";
 import { layoutScatter } from "../src/core/layout/scatter";
 import { resolveLabelCollisions } from "../src/core/collide";
 import { DEFAULT_DECOR, DEFAULT_STYLE } from "../src/core/style";
-import { evaluateFormula, sheetToData, dataToSheet } from "../src/taskpane/datasheet";
+import { evaluateFormula } from "../src/taskpane/sheet-formula";
+import { sheetToData, dataToSheet } from "../src/taskpane/sheet-model";
 import type { ChartConfig } from "../src/core/types";
 import type { RectNode, SceneNode, TextNode } from "../src/core/scene";
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { dataToSheet, seriesIndexOfRow, seriesNamesOf, sheetToData, type SheetModel } from "../src/taskpane/datasheet";
+import {
+  dataToSheet,
+  seriesIndexOfRow,
+  seriesNamesOf,
+  sheetToData,
+  type SheetModel,
+} from "../src/taskpane/sheet-model";
 import type { ChartData } from "../src/core/types";
 
 /**

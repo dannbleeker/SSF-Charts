@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { mountDatasheet, type SheetModel } from "../src/taskpane/datasheet";
+import { mountDatasheet } from "../src/taskpane/datasheet";
+import type { SheetModel } from "../src/taskpane/sheet-model";
 
 /**
  * "+ Column" on a wide sheet added the column where the cursor is, which can be past the edge of the grid's own scroll box:

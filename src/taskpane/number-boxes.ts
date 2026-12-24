@@ -1,4 +1,4 @@
-import { spellNumber, typedNumber } from "./datasheet";
+import { spellNumber, typedNumber } from "./cell-number";
 import { optionsHost } from "./dom";
 import { state } from "./pane-state";
 import { renderPreview } from "./preview";

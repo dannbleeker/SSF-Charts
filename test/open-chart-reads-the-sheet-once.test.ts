@@ -12,8 +12,8 @@ import type { ChartConfig } from "../src/core/types";
  */
 const reads = vi.hoisted(() => ({ cells: [] as number[] }));
 
-vi.mock("../src/taskpane/datasheet", async (orig) => {
-  const real = await orig<typeof import("../src/taskpane/datasheet")>();
+vi.mock("../src/taskpane/sheet-model", async (orig) => {
+  const real = await orig<typeof import("../src/taskpane/sheet-model")>();
   return {
     ...real,
     sheetToData: (sheet: { cells: string[][] }, totals?: Set<number>) => {
@@ -79,7 +79,7 @@ describe("opening a chart reads its sheet once", () => {
 
 describe("the category names are the header row", () => {
   it("reads what sheetToData reads, down to a blank header cell and the empty-name marker", async () => {
-    const { categoriesOf, sheetToData } = await import("../src/taskpane/datasheet");
+    const { categoriesOf, sheetToData } = await import("../src/taskpane/sheet-model");
     const sheets = [
       {
         cells: [
@@ -104,13 +104,13 @@ describe("the category names are the header row", () => {
 describe("the read is never stale", () => {
   type Pane = typeof import("../src/taskpane/pane-state");
   let pane: Pane;
-  let sheetToData: typeof import("../src/taskpane/datasheet").sheetToData;
+  let sheetToData: typeof import("../src/taskpane/sheet-model").sheetToData;
 
   beforeEach(async () => {
     installHost([makeSlide("s1")], []);
     await bootPane();
     pane = await import("../src/taskpane/pane-state");
-    sheetToData = (await import("../src/taskpane/datasheet")).sheetToData;
+    sheetToData = (await import("../src/taskpane/sheet-model")).sheetToData;
     pane.state.sheet = {
       cells: [
         ["", "A", "B", "C"],

@@ -6,7 +6,8 @@
  * pasted cell is as long as the clipboard says.
  */
 import { describe, expect, it } from "vitest";
-import { sheetToData, typedNumber } from "../src/taskpane/datasheet";
+import { sheetToData } from "../src/taskpane/sheet-model";
+import { typedNumber } from "../src/taskpane/cell-number";
 
 const cell = (s: string) =>
   sheetToData({

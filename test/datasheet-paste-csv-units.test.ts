@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseClipboardGrid } from "../src/taskpane/datasheet";
+import { parseClipboardGrid } from "../src/taskpane/clipboard-grid";
 
 // A column of single values that merely contains one comma each must stay a column. A bare number does
 // (datasheet-paste-csv.test.ts); a unit or a currency next to the same number used to split it in two.

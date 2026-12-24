@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { mountDatasheet, type SheetModel } from "../src/taskpane/datasheet";
+import { mountDatasheet } from "../src/taskpane/datasheet";
+import type { SheetModel } from "../src/taskpane/sheet-model";
 import { readBreaks, unquoteCell, wireBreakBox } from "../src/taskpane/line-breaks";
 
 // Excel copies a cell in quotes whenever it holds a double quote, a line break or a tab (inner quotes doubled). The

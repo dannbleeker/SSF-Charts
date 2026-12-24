@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { evaluateFormula, sheetToData } from "../src/taskpane/datasheet";
+import { evaluateFormula } from "../src/taskpane/sheet-formula";
+import { sheetToData } from "../src/taskpane/sheet-model";
 
 // B2 = 7 and B23 = 99, so a reader that glues "B2 3" into "B23" is told apart from one that refuses it.
 const cells = (() => {
