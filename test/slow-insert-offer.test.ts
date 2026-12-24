@@ -19,7 +19,7 @@ import { sampleConfig } from "../src/core/samples";
  * the two is what made the first draft promise "nearly instant".)
  *
  * The decision points are covered here as pure functions. The DOM half —
- * `offerOwnSlide` resolving on a click — is wired in `app.ts` and exercised by
+ * `offerOwnSlide` resolving on a click — is wired in `insert-new-chart.ts` and exercised by
  * the pane suites; what matters most is that the RULE is right, because a
  * warning that fires on the everyday case is worse than none.
  *
@@ -75,10 +75,10 @@ describe("when the pane offers a slide of its own", () => {
     // `getSlideShapeBounds` answers null when the host will not describe the
     // slide. The pane treats that as UNKNOWN, never as empty or as loaded: a
     // warning that fires because a read FAILED is worse than one that never
-    // fires. The guard is `occupied && …` in app.ts, asserted here as source
+    // fires. The guard is `plan.occupied && …` in insert-new-chart.ts, asserted here as source
     // because the alternative is mounting the whole pane for one boolean.
-    const src = readFileSync("src/taskpane/app.ts", "utf8");
-    expect(src, "the null-occupancy guard is gone").toMatch(/if \(occupied && worthOwnSlide\(/);
+    const src = readFileSync("src/taskpane/insert-new-chart.ts", "utf8");
+    expect(src, "the null-occupancy guard is gone").toMatch(/if \(plan\.occupied && worthOwnSlide\(/);
   });
 
   /**
@@ -124,9 +124,9 @@ describe("when the pane offers a slide of its own", () => {
     // blank slide. That was the right guard while the model was trusted. It is
     // not any more: the curve behind those two numbers had never been scored
     // out of sample and does not survive it. See BACKLOG item 20.
-    const src = readFileSync("src/taskpane/app.ts", "utf8");
+    const src = readFileSync("src/taskpane/insert-new-chart.ts", "utf8");
     expect(src, "the offer is no longer given the slide's real shape count").toMatch(
-      /offerOwnSlide\(\s*occupied\.length,/,
+      /offerOwnSlide\(\s*plan\.occupied\.length,/,
     );
     expect(src, "an estimate went back into the offer's arguments").not.toMatch(
       /offerOwnSlide\([\s\S]{0,160}estimateInsertMs/,
@@ -154,7 +154,7 @@ describe("when the pane offers a slide of its own", () => {
      * SLOW_INSERT_MS on this archive's curve, so "put it on its own slide"
      * remains a real question. Only the number had to stop lying.
      */
-    const src = readFileSync("src/taskpane/app.ts", "utf8");
+    const src = readFileSync("src/taskpane/insert-new-chart.ts", "utf8");
     /**
      * The window grew from 600 to 2600 characters on 2026-09-04, when the
      * too-dense offer (`offerNativeInsteadOfPicture`) was added between these
@@ -165,28 +165,30 @@ describe("when the pane offers a slide of its own", () => {
      * for what was a single `setImage`.
      */
     expect(src, "the picture is still decided after the offer").toMatch(
-      /let pic = await chartPicture\(cfg, scene\);[\s\S]{0,2600}worthOwnSlide\(pricedShapes/,
+      /const pic = await chartPicture\(planned\.cfg, planned\.scene\);[\s\S]{0,2600}await askAboutForcedPicture\(run\)[\s\S]{0,200}await askAboutOwnSlide\(run\)/,
     );
     expect(src, "the priced count does not come from the payload").toMatch(
-      /const pricedShapes = pic\.png \? 1 : sceneShapes/,
+      /pricedShapes: pic\.png \? 1 : planned\.sceneShapes/,
     );
     /**
      * And it must not rasterise the same scene twice for ONE insert — the old
      * second call was 700ms spent producing bytes it already had.
      *
-     * Scoped to the insert path deliberately. `chartPicture` is called four
-     * times in this file — the update path, this one, Same Scale, and the JSON
+     * Scoped to the insert path deliberately. `chartPicture` was called four
+     * times in the file this path lived in — the update path, this one, Same Scale, and the JSON
      * batch — so counting them all reads a healthy file as a fault, which is
      * what the first version of this assertion did.
      */
-    const insertPath = src.slice(src.indexOf("const pricedShapes"), src.indexOf("const inserted = await"));
+    // The insert path is now a module of its own, and the one `chartPicture` that decides the picture first is taken out
+    // of it, as the slice from `pricedShapes` used to leave it out.
+    const insertPath = src.replace("const pic = await chartPicture(planned.cfg, planned.scene);", "");
     expect(insertPath.length, "could not find the insert path to scope the count to").toBeGreaterThan(200);
     expect(
       (insertPath.match(/await chartPicture\(/g) ?? []).length,
       "the insert path rasterises more than the one re-render the third button needs",
     ).toBeLessThanOrEqual(1);
     expect(insertPath, "the picture is re-rendered without the config being changed first").toMatch(
-      /cfg\.render = "image";[\s\S]{0,200}await chartPicture\(/,
+      /plan\.cfg\.render = "image";[\s\S]{0,200}await chartPicture\(/,
     );
   });
 
@@ -195,8 +197,8 @@ describe("when the pane offers a slide of its own", () => {
     // `addSlides`' retries could not land one, and the insert must then go where
     // the user asked — slowly, but it goes. Losing the offer is a nuisance;
     // losing the chart is not acceptable.
-    const src = readFileSync("src/taskpane/app.ts", "utf8");
-    expect(src).toMatch(/ownSlideId = \(await addSlideForChart\(\)\) \?\? undefined/);
+    const src = readFileSync("src/taskpane/insert-new-chart.ts", "utf8");
+    expect(src).toMatch(/run\.ownSlideId = \(await addSlideForChart\(\)\) \?\? undefined/);
     expect(src, "a failed add does not tell the user").toMatch(/Could not add a slide/);
     // And the slideId is only passed when one really exists.
     expect(src).toMatch(/ownSlideId \? \{ slideId: ownSlideId \} : \{\}/);
@@ -205,8 +207,10 @@ describe("when the pane offers a slide of its own", () => {
   it("recomputes placement for the empty slide", () => {
     // `at` was cascaded around the shapes on the CROWDED slide. Carrying it to a
     // blank one would offset the chart from obstacles that are not there.
-    const src = readFileSync("src/taskpane/app.ts", "utf8");
-    expect(src).toMatch(/const place = ownSlideId \? \{ left: 60, top: 90 \} : \{ left: at\.left, top: at\.top \}/);
+    const src = readFileSync("src/taskpane/insert-new-chart.ts", "utf8");
+    expect(src).toMatch(
+      /const place = ownSlideId \? \{ left: 60, top: 90 \} : \{ left: plan\.at\.left, top: plan\.at\.top \}/,
+    );
   });
 
   it("adds the slide through the retrying path, not a bare slides.add", () => {
