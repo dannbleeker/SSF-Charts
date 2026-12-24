@@ -472,8 +472,11 @@ export async function addSlides(
       handingOut: actual,
     });
   }
-  // An add with nothing inherits the last slide's layout, placeholders and all: empty ones are cleared from the slides this add made.
-  if (!options && actual > 0) await clearInheritedPlaceholders(start, actual);
+  // An add with nothing inherits the last slide's layout, placeholders and all: empty ones are cleared from the slides this add made,
+  // and only when the deck grew by exactly what was asked: a different growth means a position may name someone else's slide.
+  if (!options && actual > 0 && have === count) await clearInheritedPlaceholders(start, actual);
+  else if (!options && actual > 0)
+    trace("host", "left the inherited placeholders: the deck grew by other than the slides added", { have, count });
   return Array.from({ length: actual }, (_, i) => () => context.presentation.slides.getItemAt(start + i));
 }
 
@@ -518,10 +521,13 @@ async function addWithoutOptions(count: number, start: number, refused: unknown,
 
 /**
  * Remove the EMPTY placeholders an inherited layout brought onto the slides an add with no layout just made (a title, a body): an
- * agenda or a chart is drawn over them and they would show under it, and a slide holding them does not read as blank. Only
- * slides this add made, and never the date, footer and slide-number placeholders (addressing the date one on the web rejects the
- * whole sync, `isFurniturePlaceholder`). Best effort and in a context of its own: a host that refuses leaves the placeholders, which
- * is what an inherited layout always did.
+ * agenda or a chart is drawn over them and they would show under it, and a slide holding them does not read as blank. Never the date,
+ * footer and slide-number placeholders (addressing the date one on the web rejects the whole sync, `isFurniturePlaceholder`), and
+ * NEVER ONE THAT HOLDS TEXT: the slides are named by position, so one a co-author or the person added in the second between the count
+ * and the add is what a position can name, and its typed title is theirs. Called only when the add made exactly the slides asked for
+ * (`addSlides`), so a position that may be someone else's is not touched at all. The text is read before anything is deleted: one more
+ * round trip, only on a deck with no Blank layout and only when a slide shows a placeholder to clear. Best effort and in a context of its
+ * own: a host that refuses leaves the placeholders, which is what an inherited layout always did.
  */
 async function clearInheritedPlaceholders(start: number, n: number): Promise<void> {
   try {
@@ -529,15 +535,20 @@ async function clearInheritedPlaceholders(start: number, n: number): Promise<voi
       const lists = Array.from({ length: n }, (_, i) => c.presentation.slides.getItemAt(start + i).shapes);
       for (const shapes of lists) shapes.load("items/type,items/name");
       await c.sync();
-      let gone = 0;
+      const empty: PowerPoint.Shape[] = [];
       for (const shapes of lists)
-        for (const shape of loadedItems(shapes) ?? []) {
-          if (!isPlaceholderShape(shape) || isFurniturePlaceholder(shape)) continue;
-          shape.delete();
-          gone++;
-        }
-      if (gone) await c.sync();
-      return gone;
+        for (const shape of loadedItems(shapes) ?? [])
+          if (isPlaceholderShape(shape) && !isFurniturePlaceholder(shape)) empty.push(shape);
+      if (!empty.length) return 0;
+      for (const shape of empty) shape.textFrame.textRange.load("length");
+      await c.sync();
+      // Only a length read back as exactly 0 clears a placeholder: text, or a host that would not say, keeps it.
+      const clear = empty.filter((shape) => loadedValue(() => shape.textFrame.textRange.length) === 0);
+      for (const shape of clear) shape.delete();
+      if (clear.length) await c.sync();
+      if (clear.length < empty.length)
+        trace("host", "kept the placeholders that hold text", { kept: empty.length - clear.length });
+      return clear.length;
     });
     if (removed) trace("host", "cleared the placeholders an inherited layout brought", { slides: n, removed });
   } catch (err) {
