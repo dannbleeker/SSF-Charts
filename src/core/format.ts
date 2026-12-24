@@ -559,6 +559,19 @@ const WORD_DATES = [
   wordDate(MONTH_WORD + "(?:\\s+|[-/])" + DAY_WORD),
   wordDate(DAY_WORD + "\\.?(?:\\s+|[-/])" + MONTH_WORD),
 ];
+// A month word with a RANGE or a LIST of days. Every reading is a year ("Jan 8-14" is January 2014), so the range gets
+// no date. Same separator twice (`Jan-8-14`) and a two-item `Jan 31, 00` stay dates: those are pinned in the fixture.
+const DAY_RANGES = [
+  new RegExp("^" + WEEKDAY + "([a-z]{3,9})\\.?\\s+\\d{1,2}\\s*[-–]\\s*\\d{1,2}(?![\\d:])", "i"),
+  new RegExp("^" + WEEKDAY + "\\d{1,2}\\s*[-–]\\s*\\d{1,2}\\s+([a-z]{3,9})\\.?(?![a-z])", "i"),
+  new RegExp("^" + WEEKDAY + "([a-z]{3,9})\\.?\\s+\\d{1,2}\\s*,\\s*(?:\\d{1,2}\\s*,\\s*\\d{1,2}|\\d)(?![\\d:])", "i"),
+];
+function isDayRangeLabel(t: string): boolean {
+  return DAY_RANGES.some((re) => {
+    const word = re.exec(t)?.[1];
+    return word != null && MONTH_INDEX.has(word.slice(0, 3).toLowerCase());
+  });
+}
 const FULL_MONTHS = "january february march april may june july august september october november december".split(" ");
 
 function readWordDate(t: string): number | undefined {
@@ -805,6 +818,8 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   for (const w of t.match(/[A-Za-z]+/g) ?? []) {
     if (!DATE_WORDS.has(w.toLowerCase())) return null;
   }
+  // "Jan 8-14", "1-7 Jan", "Jan 1, 8, 15" are weeks of a month: a label, and not the years 2014, 2007 and 2008 they read as.
+  if (isDayRangeLabel(t)) return null;
   // `Jan-24` is Excel's `mmm-yy`, the commonest monthly category label there
   // is — and `Date.parse` reads the 24 as a DAY, in whatever year it defaults
   // to (2001 in V8). Relative spacing survives that inside one year, so it

@@ -20,7 +20,7 @@ import { segmentOrder } from "./segment-order";
 import { maxOf, minOf, pushAll } from "../agg";
 import { horizontalChrome, sidewaysBaselineNode } from "./column-chrome";
 import { markPaint } from "./column-legend";
-import { dotMarkNodes, type Box, type DotLabelContext } from "./column-dots";
+import { dotLabelReach, dotMarkNodes, type Box, type DotLabelContext } from "./column-dots";
 import {
   clusteredTopValue,
   grandTotalNode,
@@ -697,8 +697,10 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   // Sideways, the totals stand past the ends of the bars, in the strip the frame
   // leaves beside the plot — which gives up the width they ask for (`roomForEnds`).
   // The rows run down y, so the slots above stand whatever the plot's width.
-  const sideTotals =
-    H && decor.totals && !pct ? sidewaysTotals(cfg, fmt, stacked, stackIds, fs, centers, slotLen, colThick) : [];
+  // A dot's label stands where a total would, so the total starts after it (`dotLabelReach`).
+  const sideTotals = (
+    H && decor.totals && !pct ? sidewaysTotals(cfg, fmt, stacked, stackIds, fs, centers, slotLen, colThick) : []
+  ).map((row, c) => row.map((st) => ({ ...st, past: stacked ? 0 : dotLabelReach(cfg, decor, fmt, fs, c) })));
   const frame = sideTotals.length ? roomForEnds(cfg, frame0, totalEnds(sideTotals.flat(), scaleOf(frame0))) : frame0;
   const scale: ValueScale = scaleOf(frame);
 

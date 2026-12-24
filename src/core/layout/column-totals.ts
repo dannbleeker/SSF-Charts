@@ -101,6 +101,8 @@ export interface SideTotal {
   row: number;
   /** The size it is drawn at, fitted to the row it names; 0 when the row cannot carry one. */
   fs: number;
+  /** Room left past the end of the bar for the labels of its dots, which stand there first. */
+  past?: number;
 }
 
 /**
@@ -178,7 +180,15 @@ export function sideTotalNode(
   canvasW: number,
   style: ChartStyle,
 ): SceneNode | null {
-  return endLabelNode(st.text, frame.x + qOf(Math.max(0, st.top)), st.row, st.fs, canvasW, style, st.name);
+  return endLabelNode(
+    st.text,
+    frame.x + qOf(Math.max(0, st.top)) + (st.past ?? 0),
+    st.row,
+    st.fs,
+    canvasW,
+    style,
+    st.name,
+  );
 }
 
 /** `sidewaysTotals` as the frame wants them: how wide each is, and how far along the plot its bar ends. */
@@ -186,7 +196,7 @@ export function totalEnds(totals: readonly SideTotal[], scale: ValueScale): EndL
   return totals
     .filter((t) => t.fs > 0)
     .map((t) => ({
-      ink: textWidth(t.text, t.fs, true),
+      ink: textWidth(t.text, t.fs, true) + (t.past ?? 0),
       // The same clamp `qOf` applies, as a share of the plot.
       reach: Math.max(0, Math.min(1, (Math.max(0, t.top) - scale.min) / (scale.max - scale.min || 1))),
     }));

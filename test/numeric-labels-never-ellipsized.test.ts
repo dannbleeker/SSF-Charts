@@ -138,9 +138,11 @@ describe("a space between a quarter and a year is not a thousands gap", () => {
   });
 
   it("a space-grouped figure is still dropped whole", () => {
-    for (const s of ["12 345 678", "Q3 12 345"]) {
-      const cut = ellipsize(s, 10, false, textWidth(s, 10) * 0.8);
-      expect(cut.includes("345 6") || /\d…/.test(cut), `${s} -> ${cut}`).toBe(false);
+    for (const [s, want] of [
+      ["12 345 678", ""],
+      ["Q3 12 345", "Q3…"],
+    ]) {
+      expect(ellipsize(s, 10, false, textWidth(s, 10) * 0.8), s).toBe(want);
     }
   });
 });
