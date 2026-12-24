@@ -8,6 +8,7 @@ import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { layoutMekko } from "./layout/mekko";
 import { layoutLine } from "./layout/line";
+import { splitBandRows } from "./layout/line-draw";
 import { layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
 import { layoutGantt } from "./layout/gantt";
@@ -2052,6 +2053,28 @@ function widenForAnatomy(
     min: Math.min(low, 0, minOf(targetVals), minOf(lineVals)),
     max: Math.max(high, 0, maxOf(targetVals), maxOf(lineVals)),
   };
+}
+
+/**
+ * What the engine does with each row of the datasheet's series list for `kind`: "error" and "target" rows become bars and
+ * marks, "band" rows a ribbon, `null` a series that is drawn. Decided by the engine's own passes (`extractErrorRows`,
+ * `splitBandRows`), so the pane counts node names (label-<series>-<category>, legend-N) the way the engine numbers them.
+ */
+export function carriedRowRoles(kind: ChartKind, names: string[]): ("error" | "target" | "band" | null)[] {
+  const rows = names.map((name) => ({ name, values: [] as (number | null)[] }));
+  const data = (series: typeof rows): ChartData => ({ categories: [], series });
+  const cfgOf = (series: typeof rows) => ({ kind, data: data(series) }) as ChartConfig;
+  const extracted = extractErrorRows(cfgOf(rows)).cfg.data.series;
+  const drawn = (
+    kind === "line" || kind === "area" ? splitBandRows(data(extracted)).data.series : extracted
+  ) as typeof rows;
+  return rows.map((row) => {
+    if (drawn.includes(row)) return null;
+    if (extracted.includes(row)) return "band";
+    // Alone, a row is a plain series; beside another it shows what the engine makes of it.
+    const alone = extractErrorRows(cfgOf([row, { name: "x", values: [] }]));
+    return alone.errors ? "error" : "target";
+  });
 }
 
 export { layoutColumns, layoutWaterfall, layoutMekko, layoutLine };

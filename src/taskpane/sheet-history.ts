@@ -42,8 +42,11 @@ let fieldsMoved = false;
 
 /** Puts a whole chart back into the pane; registered by apply-config (which imports this module, not the reverse). */
 let chartRestorer: ((chart: HeldChart) => void) | undefined;
-export function onRestoreChart(fn: (chart: HeldChart) => void): void {
+/** Reads the chart the pane holds now, so an undo or redo can keep it for the way back. */
+let chartHolder: (() => HeldChart | null) | undefined;
+export function onRestoreChart(fn: (chart: HeldChart) => void, hold?: () => HeldChart | null): void {
   chartRestorer = fn;
+  chartHolder = hold;
 }
 
 /**
@@ -159,12 +162,12 @@ export function wireDatasheet(): void {
     // the other standard redo, so Shift decides which way "z" goes.
     const key = e.key.toLowerCase();
     if (key === "z" && !e.shiftKey) {
-      const move = undoStep();
+      const move = undoStep(chartHolder);
       if (move === undefined) return;
       e.preventDefault();
       restore(move, "undo");
     } else if (key === "y" || (key === "z" && e.shiftKey)) {
-      const move = redoStep();
+      const move = redoStep(chartHolder);
       if (move === undefined) return;
       e.preventDefault();
       restore(move, "redo");

@@ -1,4 +1,5 @@
 import { buildPaneScene } from "./guarded-build";
+import { carriedRowRoles } from "../core/chart";
 import { PALETTES } from "../core/style";
 import type { ChartConfig } from "../core/types";
 import { SCENE_TOO_LARGE, SceneTooLargeError } from "../render/scene-limit";
@@ -11,6 +12,7 @@ import { localizeTree, t } from "./i18n";
 import { currentConfig, mergedStyle, state } from "./pane-state";
 import { colourItems } from "./colour-items";
 import { displayHex } from "./colour-display";
+import { seriesNamesOf } from "./sheet-model";
 
 /**
  * The live preview and what hangs off it: the debounced redraw, the Update /
@@ -92,6 +94,38 @@ export function syncSeriesSwatches(): void {
 }
 
 /**
+ * SAY WHEN A ROW OF THE SHEET IS NOT DRAWN AS A SERIES. A series called "Error" or "Target" (a stack of OK / Warning /
+ * Error counts) is the engine's error bars or target marks and vanished from the chart without a word. The line sits
+ * under the preview, quiet, and is rewritten with every redraw: no live region, and the text is touched only when it
+ * changes, so it is read out once and goes with the row. Which rows are taken out is the engine's own decision.
+ */
+export function syncCarriedRowHint(): void {
+  const el = document.getElementById("carried-row-hint");
+  if (!el) return;
+  const names = seriesNamesOf(state.sheet);
+  const roles = carriedRowRoles(state.kind, names);
+  const text = names
+    .flatMap((name, i) => {
+      if (roles[i] === "error")
+        return [
+          t('The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.', {
+            name: name.trim(),
+          }),
+        ];
+      if (roles[i] === "target")
+        return [
+          t('The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.', {
+            name: name.trim(),
+          }),
+        ];
+      return [];
+    })
+    .join(" ");
+  if (el.textContent !== text) el.textContent = text;
+  el.hidden = !text;
+}
+
+/**
  * The canvas colour an SVG is painted on. Forcing white here put a dark-theme
  * config's light text on a white rect (1.13:1 contrast) in the preview AND in
  * both downloads, while insertSceneIntoSlide drops the same shapes onto the real
@@ -110,6 +144,7 @@ export function drawPreview() {
     // Whatever moved the palette or the sheet reaches here, so the pickers are
     // brought level in the one place every such change passes through.
     syncSeriesSwatches();
+    syncCarriedRowHint();
     const cfg = currentConfig();
     const scene = buildPaneScene(cfg);
     preview.innerHTML = sceneToSvg(scene, { background: canvasColor(cfg) });
@@ -170,6 +205,8 @@ export function renderPreviewForEdit() {
   clearTimeout(renderTimer);
   renderTimer = undefined;
   note(PREVIEW_PAUSED_NOTE);
+  // The preview stays as it was, but what the sheet says about its rows is current.
+  syncCarriedRowHint();
 }
 
 export function renderPreview() {
