@@ -82,7 +82,7 @@ describe("a config whose kind the engine does not know is refused where it comes
     }
   }, 60000);
 
-  it("a config with no kind shows the type it is drawn as, and exports no kind until one is picked", async () => {
+  it("a config with no kind is shown, offered options and exported as the type it is drawn as", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
     const noKind = { width: 600, height: 400, data: { categories: ["A"], series: [{ name: "S", values: [3] }] } };
@@ -91,8 +91,7 @@ describe("a config whose kind the engine does not know is refused where it comes
     const active = [...document.querySelectorAll<HTMLElement>(".thumb.active")].map((b) => b.dataset.kind);
     expect(active, "no tile marks the type").toEqual(["stacked"]);
     const { currentConfig } = await import("../src/taskpane/pane-state");
-    expect("kind" in JSON.parse(JSON.stringify(currentConfig())), "the export gained a kind").toBe(false);
-    // Picking a type is what writes one.
+    expect(JSON.parse(JSON.stringify(currentConfig())).kind).toBe("stacked");
     (document.querySelector('.thumb[data-kind="clustered"]') as HTMLElement).click();
     expect($("type-sub").textContent).toBe("Clustered");
     expect(JSON.parse(JSON.stringify(currentConfig())).kind).toBe("clustered");

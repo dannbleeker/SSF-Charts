@@ -337,7 +337,9 @@ describe("a clicked Update that waited behind a write which lost the chart is no
   });
 
   it("inserts nothing when the write ahead of it finds the chart gone", async () => {
-    const { slow } = await updateQueuedBehindAutoUpdate();
+    const { deck, slow } = await updateQueuedBehindAutoUpdate();
+    // Gone with everything it was drawn with; an ungrouped chart's shapes would be said to be still there.
+    for (const s of liveShapes(deck.slides[0])) s.deleted = true;
     hold.updateAnswer = () => null;
     hold.updateGate = null;
     slow.open();

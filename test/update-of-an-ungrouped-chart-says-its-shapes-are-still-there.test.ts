@@ -104,6 +104,23 @@ describe("an Update of a chart that was ungrouped in PowerPoint", () => {
     expect(await updateNote(c.cfg, c.target)).toBe(GONE);
   });
 
+  for (const grouped of [true, false])
+    it(`control: two other whole charts standing where it stood (${grouped ? "grouped" : "loose"}) are not its pieces`, async () => {
+      const c = await chart(true);
+      for (const s of c.created) s.deleted = true;
+      if (!grouped) faults.refuseGroups = 100000;
+      for (const title of ["B", "C"]) {
+        const cfg = { ...JSON.parse(JSON.stringify(sampleConfig("clustered"))), title };
+        await c.R.insertSceneIntoSlide(buildChart(cfg), {
+          tagData: JSON.stringify(cfg),
+          slideId: "s1",
+          left: 30,
+          top: 30,
+        });
+      }
+      expect(await updateNote(c.cfg, c.target)).toBe(GONE);
+    });
+
   it("a failed extra read falls back to the plain sentence", async () => {
     const c = await chart(true);
     c.ungroup();

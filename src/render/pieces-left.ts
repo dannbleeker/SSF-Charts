@@ -9,14 +9,14 @@
  * WHAT COUNTS. A shape is the chart's own when it holds its owner (`<anchorId>:<nonce>`, `CHART_OWNER_TAG`: the parts of a chart that was
  * never grouped, or grouped late), or when it carries a name only the engine gives (`drawnByEngine`), lies where the chart was drawn, and
  * holds no other chart's owner. The members of a group never held an owner tag, so for the usual ungrouped chart the name and the place
- * are all there is; two shapes are the least that is claimed, because one engine-named shape could be anything.
+ * are all there is. A shape that holds a chart's settings is a chart and never a piece: the note says to delete the pieces. Two shapes are the least that is claimed, because one engine-named shape could be anything.
  */
 import { trace } from "../core/trace";
 import { ppRun } from "./host-run";
 import { boundedSync } from "./host-deadline";
 import { loadedValue } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
-import { CHART_OWNER_TAG, isPlaceholderShape } from "./chart-tags";
+import { CHART_OWNER_TAG, CHART_TAG, isPlaceholderShape } from "./chart-tags";
 import { drawnByEngine } from "./part-evidence";
 import { ownerValue } from "./owner-tags";
 
@@ -78,12 +78,15 @@ export async function chartPiecesLeft(chart: ChartFrame): Promise<number> {
       const owners = asked.map((s) => {
         const tag = s.tags.getItemOrNullObject(CHART_OWNER_TAG);
         tag.load("value");
-        return { id: loadedValue(() => s.id) as string, tag };
+        const settings = s.tags.getItemOrNullObject(CHART_TAG);
+        settings.load("key");
+        return { id: loadedValue(() => s.id) as string, tag, settings };
       });
       await boundedSync(context, "reading whose pieces they are");
       const ours = chart.nonce ? ownerValue(chart.shapeId, chart.nonce) : undefined;
       let n = 0;
-      for (const { id, tag } of owners) {
+      for (const { id, tag, settings } of owners) {
+        if (loadedValue(() => settings.isNullObject) !== true) continue;
         const gone = loadedValue(() => tag.isNullObject);
         if (gone === undefined) continue;
         const owner = gone ? undefined : loadedValue(() => tag.value);
