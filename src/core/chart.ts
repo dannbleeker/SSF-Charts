@@ -8,6 +8,7 @@ import { layoutColumns, layoutCombo } from "./layout/column";
 import { layoutWaterfall, waterfallExtent } from "./layout/waterfall";
 import { layoutMekko } from "./layout/mekko";
 import { layoutLine } from "./layout/line";
+import { splitBandRows } from "./layout/line-draw";
 import { layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
 import { layoutGantt } from "./layout/gantt";
@@ -962,10 +963,14 @@ function sortCategories(cfg: ChartConfig): ChartConfig {
   // A second year left over from a column chart, or the documented `Radius` row
   // for a variable-radius pie, decided the order — always, for the latter — and
   // "descending" came out A 11% | B 56% | C 33%. Rank by what is drawn.
+  const roles = carriedRowRoles(
+    cfg.kind,
+    data.series.map((s) => s.name),
+  );
   const ranked =
     cfg.kind === "pie" || cfg.kind === "doughnut"
       ? data.series.slice(0, 1)
-      : data.series.filter((s) => !CARRIED_ROW.test(s.name.trim()));
+      : data.series.filter((_, i) => roles[i] == null);
   const totals = data.categories.map((_, c) => ranked.reduce((a, s) => a + (s.values[c] ?? 0), 0));
   const sign = cfg.categorySort === "ascending" ? 1 : -1;
   const order = data.categories.map((_, c) => c).sort((a, b) => sign * (totals[a] - totals[b]));
@@ -1061,9 +1066,12 @@ function applyPareto(cfg: ChartConfig): ChartConfig {
   // name, and this runs before `extractErrorRows` takes the special rows out, so
   // it became the bar: the categories were ranked by the target, the cumulative
   // share was computed from it, and the real measure was dropped with no warning.
-  // The same `CARRIED_ROW` that `sortCategories` and the small-multiples path
-  // already skip.
-  const bar = cfg.data.series.find((s) => s.type !== "line" && s.type !== "marker" && !CARRIED_ROW.test(s.name.trim()));
+  // The same rows (`carriedRowRoles`) that `sortCategories` and the small-multiples path already skip.
+  const roles = carriedRowRoles(
+    cfg.kind,
+    cfg.data.series.map((s) => s.name),
+  );
+  const bar = cfg.data.series.find((s, i) => s.type !== "line" && s.type !== "marker" && roles[i] == null);
   if (!bar) return cfg;
   const order = cfg.data.categories.map((_, c) => c).sort((a, b) => (bar.values[b] ?? 0) - (bar.values[a] ?? 0));
   const pick = <T>(arr: T[] | undefined) => (arr ? order.map((c) => arr[c]) : undefined);
@@ -1213,10 +1221,11 @@ function extractErrorRows(cfg: ChartConfig): {
   const targetRow = cfg.data.series.find((s) => TARGET_ROW.test(s.name.trim()));
   if (!rows.length && !targetRow) return { cfg, errors: null, targets: null };
   // The rows that stay, by their position in the list as authored: the rows
-  // taken out leave a gap, and every series below it moves up.
-  const kept = cfg.data.series.flatMap((s, i) =>
-    ERROR_ROW.test(s.name.trim()) || TARGET_ROW.test(s.name.trim()) ? [] : [i],
-  );
+  // taken out leave a gap, and every series below it moves up. Only the rows really taken as marks (a waterfall draws no
+  // error bars, so its "Error" row is a series).
+  const kept = cfg.data.series.flatMap((s, i) => (rows.includes(s) || s === targetRow ? [] : [i]));
+  // A chart whose only rows are these has no series to draw without them: they stay ordinary series (by name, not values).
+  if (!kept.length) return { cfg, errors: null, targets: null };
   const pick = (sign: "+" | "-") =>
     cfg.data.categories.map((_, c) => {
       for (const r of rows) {
@@ -1242,8 +1251,6 @@ function extractErrorRows(cfg: ChartConfig): {
 
 /** Kinds whose multi-series data splits cleanly into per-series panels. */
 const MULTIPLES_KINDS: ChartKind[] = ["stacked", "clustered", "line", "area", "waterfall", "radar"];
-/** Special rows carried into every small-multiples panel (not split). */
-const CARRIED_ROW = /^(error\s*[+\-−]?|target|band\s*(low|high))$/i;
 
 /** Shift a scene's nodes by (dx, dy) and prefix their names. */
 function translateNodes(nodes: SceneNode[], dx: number, dy: number, prefix: string): SceneNode[] {
@@ -1285,6 +1292,17 @@ function translateNodes(nodes: SceneNode[], dx: number, dy: number, prefix: stri
 }
 
 /**
+ * The number format of each panel. "auto" decimals are read from the data, so a panel of 5 and 7 would print "5.0" beside
+ * its neighbour's "10": every panel reads the whole chart's magnitude (an authored count is left alone, and so is a table
+ * of sparklines, whose rows are unlike units).
+ */
+function panelNumberFormat(cfg: ChartConfig, dataSeries: ChartConfig["data"]["series"]): ChartConfig["numberFormat"] {
+  if (authoredDecimals(cfg.numberFormat) !== undefined || cfg.decorations?.sparkline) return cfg.numberFormat;
+  const seen = dataSeries.flatMap((s) => s.values.filter((v): v is number => v != null && Number.isFinite(v)));
+  return { ...cfg.numberFormat, autoFrom: maxOf(seen.map(Math.abs), 0) };
+}
+
+/**
  * Small multiples: one single-series panel per data series, titled by the
  * series name, laid out in a grid and pinned to one shared value scale so
  * panels compare honestly. Null when the config doesn't call for it.
@@ -1296,8 +1314,12 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
   // x-axis. (Letting each panel sort itself — it inherits categorySort — ranked
   // each panel by its own single series and gave the panels contradictory axes.)
   const cfg = sortCategories(rawCfg);
-  const carried = cfg.data.series.filter((s) => CARRIED_ROW.test(s.name.trim()));
-  const dataSeries = cfg.data.series.filter((s) => !CARRIED_ROW.test(s.name.trim()));
+  const roles = carriedRowRoles(
+    cfg.kind,
+    cfg.data.series.map((s) => s.name),
+  );
+  const carried = cfg.data.series.filter((_, i) => roles[i] != null);
+  const dataSeries = cfg.data.series.filter((_, i) => roles[i] == null);
   if (dataSeries.length < 2) return null;
 
   const style: ChartStyle = resolveStyle(cfg.style);
@@ -1346,21 +1368,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
    */
   if (!(panelW > 0) || !(panelH > 0)) return null;
 
-  // "auto" decimals are read from the data, so a panel of 5 and 7 would print "5.0" beside its neighbour's "10": every
-  // panel reads the whole chart's magnitude (an authored count is left alone, and so is a table of sparklines, whose
-  // rows are unlike units).
-  const panelFormat =
-    authoredDecimals(cfg.numberFormat) === undefined && !cfg.decorations?.sparkline
-      ? {
-          ...cfg.numberFormat,
-          autoFrom: maxOf(
-            dataSeries.flatMap((s) =>
-              s.values.filter((v): v is number => v != null && Number.isFinite(v)).map(Math.abs),
-            ),
-            0,
-          ),
-        }
-      : cfg.numberFormat;
+  const panelFormat = panelNumberFormat(cfg, dataSeries);
   const panelCfg = (s: (typeof dataSeries)[number], si: number): ChartConfig => ({
     ...cfg,
     multiples: undefined,
@@ -2069,6 +2077,27 @@ function widenForAnatomy(
     min: Math.min(low, 0, minOf(targetVals), minOf(lineVals)),
     max: Math.max(high, 0, maxOf(targetVals), maxOf(lineVals)),
   };
+}
+
+/**
+ * What the engine takes each row of a chart of `kind` for, by its name: "error" (error bars), "target" (target marks), "band" (the value
+ * band of a line or area), or null where the row is an ordinary series. All null where taking them out would leave no series.
+ */
+export function carriedRowRoles(kind: ChartKind, names: string[]): ("error" | "target" | "band" | null)[] {
+  const rows = names.map((name) => ({ name, values: [] as (number | null)[] }));
+  const data = (series: typeof rows): ChartData => ({ categories: [], series });
+  const cfgOf = (series: typeof rows) => ({ kind, data: data(series) }) as ChartConfig;
+  const extracted = extractErrorRows(cfgOf(rows)).cfg.data.series;
+  const drawn = (
+    kind === "line" || kind === "area" ? splitBandRows(data(extracted)).data.series : extracted
+  ) as typeof rows;
+  return rows.map((row) => {
+    if (drawn.includes(row)) return null;
+    if (extracted.includes(row)) return "band";
+    // Alone, a row is a plain series; beside another it shows what the engine makes of it.
+    const alone = extractErrorRows(cfgOf([row, { name: "x", values: [] }]));
+    return alone.errors ? "error" : "target";
+  });
 }
 
 export { layoutColumns, layoutWaterfall, layoutMekko, layoutLine };

@@ -2,7 +2,7 @@
  * SSF Charts library entry: the pure chart engine, consumable outside the
  * add-in (batch SVG rendering, .ppttc-style automation pipelines, tests).
  */
-export { buildChart, valueExtent, DEFAULT_SIZE } from "./core/chart";
+export { buildChart, valueExtent, DEFAULT_SIZE, carriedRowRoles } from "./core/chart";
 export { estimateNodeCount } from "./core/node-estimate";
 // What the headless renderer stops one chart by: a build that passes a bound stops there, and the estimate refuses a chart before it is built.
 export { NodeBudgetExceeded, withNodeBudget } from "./core/node-budget";
