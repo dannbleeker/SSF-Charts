@@ -96,6 +96,8 @@ const host = vi.hoisted(() => ({
   deckStyle: null as null | Record<string, unknown>,
   /** When true, the deck-style READ fails — not the same as a deck carrying none. */
   deckStyleUnreadable: false,
+  /** When true, the host is below PowerPoint API 1.7 and cannot read a deck style at all. */
+  deckStyleUnsupported: false,
   /** When set, readDeckStyle awaits this — the boot read that has taken 10s to 90s on the web host. */
   deckStyleGate: null as null | Promise<void>,
   /** Every style handed to `writeDeckStyle`, in order. */
@@ -612,6 +614,7 @@ vi.mock("../src/render/powerpoint", () => {
     readDeckStyleWithReason: vi.fn(async () => ({
       style: host.deckStyleUnreadable ? null : host.deckStyle,
       unreadable: host.deckStyleUnreadable,
+      ...(host.deckStyleUnsupported ? { unsupported: true } : {}),
     })),
     writeDeckStyle: vi.fn(async (style: unknown) => {
       host.deckStyleWrites.push(style);
@@ -828,6 +831,7 @@ async function bootHostPane(opts?: {
   // test in this file reading a host that will not answer — an ordering-
   // dependent failure, which is the worst kind to debug.
   host.deckStyleUnreadable = false;
+  host.deckStyleUnsupported = false;
   host.demoRuns = 0;
   host.demoDeckCalls = [];
   host.demoDeckOpts = [];
@@ -4099,6 +4103,18 @@ describe("the style a deck carries", () => {
     // AND IT LEFT THE PERSON'S OWN STYLE ALONE. Switching them to the deck on a
     // read that never answered is the half of this that changes their chart.
     expect(await insertedPalette(), "switched away from the imported style on a failed read").toEqual(["#22aa33"]);
+  });
+
+  it("says a host below API 1.7 cannot read a deck style, not that the deck carries none", async () => {
+    await bootHostPane({ deckStyle: { palette: ["#dd1122"] } });
+    await settle();
+    host.deckStyleUnsupported = true;
+    $("style-from-deck").click();
+    await settle();
+    expect($("host-note").textContent, "claimed an absence on a host that cannot read").not.toMatch(
+      /carries no style/i,
+    );
+    expect($("host-note").textContent).toBe("This host cannot read a deck style (needs PowerPoint API 1.7).");
   });
 
   it("saves the style the pane is actually drawing with", async () => {

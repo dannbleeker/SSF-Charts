@@ -167,6 +167,8 @@ export const EN = {
     "Nothing to save — no style is in force in this pane. Import one first.",
   "This host cannot store a deck style (needs PowerPoint API 1.7).":
     "This host cannot store a deck style (needs PowerPoint API 1.7).",
+  "This host cannot read a deck style (needs PowerPoint API 1.7).":
+    "This host cannot read a deck style (needs PowerPoint API 1.7).",
   "Using this deck's own style.": "Using this deck's own style.",
   "This deck carries no style — using yours.": "This deck carries no style — using yours.",
   "The selection is not an SSF chart — select an inserted chart group first.":

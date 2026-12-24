@@ -187,8 +187,13 @@ export async function warmCustomXmlSurface(): Promise<void> {
  * test fake used to throw for that case and the claim was written from the fake.
  * `writeDeckStyle`'s delete-then-add is what keeps the state from arising.
  */
-export async function readDeckStyleWithReason(): Promise<{ style: DeckStyle | null; unreadable: boolean }> {
-  if (!supports("1.7")) return { style: null, unreadable: false };
+export async function readDeckStyleWithReason(): Promise<{
+  style: DeckStyle | null;
+  unreadable: boolean;
+  /** True on a host below PowerPoint API 1.7, which cannot hold or read a style: that is no absence either. */
+  unsupported?: boolean;
+}> {
+  if (!supports("1.7")) return { style: null, unreadable: false, unsupported: true };
   // TWICE, BECAUSE THE FIRST CUSTOM-XML CALL AFTER A PANE LOADS DOES NOT WORK.
   //
   // Six rounds say so and the diagnostic probe has been demonstrating the cure
