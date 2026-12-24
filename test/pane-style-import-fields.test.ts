@@ -43,6 +43,15 @@ describe("style import checks each field", () => {
     expect(stored()).toEqual({ fontSize: 12, negative: "red", fontFamily: "Calibri" });
   });
 
+  it("says both when a field was left out and the palette was cut", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const palette = Array.from({ length: 70 }, (_, i) => `#${(i + 16).toString(16).padStart(2, "0")}5ca0`);
+    await importStyle(JSON.stringify({ palette, negative: "notacolor", fontSize: 12 }));
+    expect(note()).toMatch(/^Style imported without negative/);
+    expect(note(), "the palette cut went unsaid").toMatch(/palette of 70 colours was cut to the first 64/);
+  });
+
   it("accepts every colour spelling the chart draws, and says nothing was left out", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();

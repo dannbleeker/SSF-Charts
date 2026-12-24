@@ -4,7 +4,7 @@ import { $ } from "./dom";
 import { keepFocusWhile } from "./focus";
 import { namedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleFile } from "./pane-state";
 import { drawPreview, renderPreview } from "./preview";
-import { note } from "./status";
+import { appendToNote, note } from "./status";
 import { t } from "./i18n";
 import { checkStyleFields, MAX_PALETTE } from "./style-check";
 
@@ -153,11 +153,17 @@ function importStyleFromBox(): void {
     styleSources.prefer = "mine";
     syncRemoveButton();
     renderPreview();
-    if (dropped.length > 0)
+    if (dropped.length > 0) {
       note("Style imported without {keys}, which could not be used — applied to every chart from this pane.", "ok", {
         keys: named(dropped),
       });
-    else if (trimmed > 0)
+      // Both said: a style with an unusable field AND a palette past the limit was told as the first only.
+      if (trimmed > 0)
+        appendToNote(
+          t("Its palette of {n} colours was cut to the first {max}.", { n: String(trimmed), max: String(MAX_PALETTE) }),
+          "ok",
+        );
+    } else if (trimmed > 0)
       note(
         "Style imported — its palette of {n} colours was cut to the first {max}, applied to every chart from this pane.",
         "ok",
