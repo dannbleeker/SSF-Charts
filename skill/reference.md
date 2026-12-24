@@ -8,7 +8,8 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
       | "line" | "area" | "butterfly" | "scatter" | "bubble" | "gantt"
       | "combo" | "pie" | "doughnut" | "boxplot" | "radar" | "heatmap"
       | "tilemap" | "cascade" | "funnel" | "waffle" | "treemap"
-      | "sunburst" | "violin" | "candlestick",
+      | "sunburst" | "violin" | "candlestick",   // required, spelled exactly (lower case); the scripts refuse
+                                          // any other word or a missing kind, naming the nearest one ("agenda" is a slide)
   width?: 480, height?: 300,          // frame size in pt (a larger one is clamped to 7199)
   title?: string,
   horizontal?: boolean,               // rotate columns/waterfall/mekko/boxplot into bars/rows;

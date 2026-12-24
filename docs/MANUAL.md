@@ -36,7 +36,7 @@ section and `skill/reference.md`.
 ## Inserting and editing a chart
 
 The pane is organised into four **tabs** — **Chart** (the main flow), **Elements**,
-**Agenda**, and **Automation** — and the **Insert / Update** button is pinned to a
+**Agenda**, and **Automation** — and the **Insert into slide** button (**Update chart** while a chart is being edited) is pinned to a
 bar at the bottom so it's always reachable. Within the Chart tab, *Chart type*,
 *Decorations* and *Preview & size* are collapsible sections (click the header);
 picking a type auto-collapses the gallery to a compact "current type" summary.

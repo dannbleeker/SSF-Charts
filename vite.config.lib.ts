@@ -4,6 +4,8 @@ import { resolve } from "node:path";
 // Library build for automation use: `npm run build:lib` → dist-lib/ssf-charts.js
 export default defineConfig({
   build: {
+    // The engine is bundled into the pane as well, so it is lowered for the same oldest browsers.
+    target: ["chrome100", "safari15"],
     outDir: "dist-lib",
     lib: {
       entry: resolve(__dirname, "src/index.ts"),
