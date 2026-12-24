@@ -40,11 +40,21 @@ import { hostWorkFinished, hostWorkStarted, watchSelection } from "./selection-w
 import { wireDatasheet } from "./sheet-history";
 import { insertNewChart } from "./insert-new-chart";
 import { doSameScale, sameScaleNote } from "./same-scale";
-import { appendToNote, markActionOutcome, note, noteLateAnswer, noteUntilEdit, onStopRequested } from "./status";
+import {
+  appendToNote,
+  dropNote,
+  markActionOutcome,
+  note,
+  noteLateAnswer,
+  noteStamp,
+  noteUntilEdit,
+  onStopRequested,
+  standingError,
+} from "./status";
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
 import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
-import { updateChartOnSlide } from "./update-chart";
+import { takeUpdateLandedClean, updateChartOnSlide } from "./update-chart";
 import { inWriteTurn, stopNote } from "./write-turn";
 
 // Re-exported for the tests that reach them through the pane's entry module.
@@ -93,13 +103,23 @@ function wirePaneControls(): void {
   wirePicturePreference();
 }
 
+/**
+ * The refusal or failure an automatic push left on the note (the red "Nothing to update", "Auto-update failed", ...). The next
+ * push that redraws the chart with nothing to tell takes it away if it is still the note showing: the chart IS on the slide
+ * now and the red line would say it is not. Kept only from a push that did not land, and compared by its text, so a note about
+ * something else (an Explode, a bad JSON box) is never taken.
+ */
+let leftByAutoPush: string | undefined;
+
 // The timer's write is the pane's own Update; it is handed over here because the
 // preview that arms it sits below the insert flow in the import graph.
 // A failure here has no clicked control to attribute it to, so it names itself;
 // a stop is the user's own doing and stays silent unless it took the chart with
 // it (see `stopNote`).
-setAutoUpdatePush(() =>
-  doInsert(false)
+setAutoUpdatePush(() => {
+  takeUpdateLandedClean();
+  const stamp = noteStamp();
+  return doInsert(false)
     .catch((err: unknown) => {
       if (isStopped(err)) {
         if (wreckageOf(err)) note(stopNote(err), "err");
@@ -115,8 +135,12 @@ setAutoUpdatePush(() =>
       // Where this write ended, however it did (a red note it posted on return too): a call PowerPoint answers late
       // is added to it, as after any guarded action (`createGuard`).
       markActionOutcome();
-    }),
-);
+      if (takeUpdateLandedClean()) {
+        if (leftByAutoPush !== undefined) dropNote(leftByAutoPush);
+        leftByAutoPush = undefined;
+      } else if (noteStamp() !== stamp) leftByAutoPush = standingError();
+    });
+});
 wirePaneControls();
 
 async function doInsert(asNew: boolean) {

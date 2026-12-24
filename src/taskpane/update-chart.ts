@@ -309,6 +309,21 @@ async function afterTheOldChartMayHaveComeBack(target: EditTarget, w: UpdateWrec
   return back === "still" || back === "unknown" ? { ...left, oldUnconfirmed: true } : left;
 }
 
+/** Whether the last `updateChartOnSlide` redrew the chart and had nothing to tell: Auto-update then takes away the refusal an earlier push left. */
+let landedClean = false;
+/** What the redraw has to say, in red; nothing to say is a clean landing. */
+function sayOutcome(said: string): void {
+  if (said) note(said, "err");
+  else landedClean = true;
+}
+
+/** Read once, and spent: Auto-update takes it before a push too, so a push that never reaches the update cannot read an earlier one's. */
+export function takeUpdateLandedClean(): boolean {
+  const was = landedClean;
+  landedClean = false;
+  return was;
+}
+
 /**
  * The Update half of `runInsert`: redraw `began` (the chart the action started
  * with, read before its first await) from `cfg`, and say what happened to it.
@@ -324,14 +339,14 @@ export async function updateChartOnSlide(
   sizeAtStart: { width: number; height: number },
 ): Promise<void> {
   const scene = buildPaneScene(cfg);
-  const { png, warn } = await chartPicture(cfg, scene);
-  // No marks to draw (all-zero or empty values) and no picture to put in their place: the redraw would delete the
-  // chart and leave the slide empty, then blame PowerPoint for the missing settings. Leave the chart as it is.
-  const nothing = png ? null : noMarksSentence("update", scene, cfg);
+  // No marks to draw (all-zero or empty values): the redraw would delete the chart and leave the slide empty (a picture of
+  // nothing too), then blame PowerPoint for the missing settings. Leave the chart as it is, before the picture is made.
+  const nothing = noMarksSentence("update", scene, cfg);
   if (nothing) {
     note(nothing, "err");
     return;
   }
+  const { png, warn } = await chartPicture(cfg, scene);
   // Adopt the target the update hands back. Every shape was replaced, so the
   // one we just used is dead: keeping it made the SECOND update resolve a
   // shape id that no longer existed, get filtered out as "the user deleted
@@ -479,7 +494,7 @@ export async function updateChartOnSlide(
       picture && !png && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);
     const said = insertOutcomeSentence(setbacks, warn ? t(warn) : "");
-    if (said) note(said, "err");
+    sayOutcome(said);
     return;
   }
   if (recovered) {

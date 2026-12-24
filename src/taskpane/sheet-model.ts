@@ -460,7 +460,9 @@ export type SheetStructureChange =
     }
   | { kind: "reset"; series?: number; categories?: number }
   /** No row came or went, but a name changed: which rows the engine draws may have (`was` the names before, `names` after). */
-  | { kind: "series-roles"; names: string[]; was: string[] };
+  | { kind: "series-roles"; names: string[]; was: string[] }
+  /** A paste that brought another first category and its numbers: a new sheet, though no row or column moved. */
+  | { kind: "replace" };
 
 /**
  * How many SERIES rows precede sheet row `row` — i.e. the series index a row

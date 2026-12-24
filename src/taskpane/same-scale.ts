@@ -306,12 +306,15 @@ function skippedBuild(names: string[]): string {
   );
 }
 
-function sayNeedsTwoCharts(scope: "deck" | "selection", skipped: string): void {
+/** `selected`: how many charts the selection holds, so two selected with one value axis are not told to select two. */
+function sayNeedsTwoCharts(scope: "deck" | "selection", skipped: string, selected = 0): void {
   note(
     [
       scope === "deck"
         ? t("Same scale needs at least two value-axis charts in the deck.")
-        : t("Select two or more charts (Ctrl-click), then apply Same scale."),
+        : selected >= 2
+          ? t("Same scale needs at least two value-axis charts among the selected.")
+          : t("Select two or more charts (Ctrl-click), then apply Same scale."),
       skipped,
     ]
       .filter(Boolean)
@@ -535,7 +538,7 @@ async function prepareSameScale(scope: "deck" | "selection"): Promise<RescalePla
   const parsed = built.rescaled;
   const skipped = [read.skipped, built.skipped].filter(Boolean).join(" ");
   if (parsed.length < 2) {
-    sayNeedsTwoCharts(scope, skipped);
+    sayNeedsTwoCharts(scope, skipped, charts.length);
     return undefined;
   }
   const { max, rescaled } = built;

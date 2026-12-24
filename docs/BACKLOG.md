@@ -154,7 +154,8 @@ Close it by giving each node an `objectName` in `skill/scripts/pptx-paint.mjs` f
 - One this build never touched has no binding. If only its anchor was dragged, it reads as a copy: it is redrawn and its old shapes stay,
   with a note.
 - PowerPoint hands out shape ids again after a reopen. A listed part is not bound, so a stranger with a reused id and the same engine name
-  can be taken for a part. Only `list-fit.ts` guards that, and a wedge or a line has no size to compare.
+  can be taken for a part. Only `list-fit.ts` guards that, and a wedge or a line has no size to compare. A chart pasted into another deck can meet the same (round 63, on
+  the fake host: 4 of 36 runs with colliding ids and engine names).
 - A copy pasted to the same place on another slide is not told apart.
 - `withTrueAnchor` does not mend a chart whose by-id read was refused, or a deck chart of one shape. Both move by their ink offset on the
   first edit. Tests pin both, so a change shows.
