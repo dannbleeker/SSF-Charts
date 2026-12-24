@@ -238,6 +238,8 @@ export const EN = {
   // A chart config whose "kind" is not one the engine draws (config-check.ts).
   'The chart type ("kind") must be text, such as "column", not {value}.':
     'The chart type ("kind") must be text, such as "column", not {value}.',
+  "That is a style, not a chart — use Import style instead.":
+    "That is a style, not a chart — use Import style instead.",
   '"{kind}" is not a chart type SSF Charts knows.': '"{kind}" is not a chart type SSF Charts knows.',
   'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.':
     'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',

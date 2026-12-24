@@ -2,7 +2,7 @@ import { MAX_CATEGORIES } from "../core/chart";
 import { MAX_COLOUR_CHARS } from "../core/color";
 import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
-import { repairStoredStyle } from "./style-check";
+import { hasStyleKeys, repairStoredStyle } from "./style-check";
 
 /**
  * The checks a chart config gets before the pane stores or draws it, in one place so that every way in applies the
@@ -26,6 +26,9 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): ShapeRefusal | null {
   if (Array.isArray(parsed) && parsed.length === 0) return { text: "That list has no charts in it." };
   // Whole sentences, not built from parts: each is a key of the i18n catalogue.
+  // An exported style pasted into the JSON box: the other direction (style-ui.ts) already names the right button.
+  if (!fromLink && isObject(one) && one.data === undefined && one.kind === undefined && hasStyleKeys(one))
+    return { text: "That is a style, not a chart — use Import style instead." };
   if (!isObject(one) || !isObject(one.data))
     return {
       text: fromLink

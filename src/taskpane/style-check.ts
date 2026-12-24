@@ -26,6 +26,16 @@ const STYLE_KEYS = [
   "background",
 ] as const;
 
+/** Whether `raw` is an object with at least one style key: what an exported style looks like, as the JSON box meets it. */
+export function hasStyleKeys(raw: unknown): boolean {
+  return (
+    !!raw &&
+    typeof raw === "object" &&
+    !Array.isArray(raw) &&
+    STYLE_KEYS.some((k) => Object.prototype.hasOwnProperty.call(raw, k))
+  );
+}
+
 /** A fresh object holding only the known style keys `raw` has as its own properties. */
 function knownFields(raw: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
