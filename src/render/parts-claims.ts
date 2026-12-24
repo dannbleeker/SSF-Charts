@@ -24,10 +24,10 @@
  * and a slide that could not be read to the end cannot rule that no other tag
  * names a chart's parts, so none of its charts deletes any (`exhausted`).
  *
- * THE BUDGET IS IN IDS AND IN BYTES. Ids alone left a hole: a tag may be 2 MiB
+ * THE BUDGET IS IN IDS AND IN CHARACTERS. Ids alone left a hole: a tag may be 2 MiB
  * and name one id (the same id over and over), or none (numbers), so 300 decoy
  * shapes cost about 5 s of parsing and spent none of the id budget. A slide's
- * tags may now be read for `MAX_CLAIM_BYTES_PER_SLIDE` in all; what is past it is
+ * tags may now be read for `MAX_CLAIM_CHARS_PER_SLIDE` in all; what is past it is
  * not parsed, and the slide counts as exhausted, which fails closed.
  */
 import { MAX_PART_IDS } from "./chart-tags";
@@ -36,11 +36,11 @@ import { MAX_PART_IDS } from "./chart-tags";
 export const MAX_CLAIM_IDS_PER_SLIDE = MAX_PART_IDS * 2;
 
 /**
- * The most parts-tag text one slide's shapes are read for, in all (8 MiB: the largest legitimate tag is
- * 2 MiB and a slide that needs four of them is not one anyone drew). The count is of what the host sent,
+ * The most parts-tag text one slide's shapes are read for, in all, counted by `.length` (8 Mi characters: the largest legitimate tag is
+ * 2 Mi characters and a slide that needs four of them is not one anyone drew). The count is of what the host sent,
  * before any parse, so a decoy costs its length once and not its parse.
  */
-export const MAX_CLAIM_BYTES_PER_SLIDE = 8 * 1024 * 1024;
+export const MAX_CLAIM_CHARS_PER_SLIDE = 8 * 1024 * 1024;
 
 /** The most index entries one slide's charts are walked through: a bound on the sum, however the tags are shaped. */
 const MAX_CLAIM_WORK_PER_SLIDE = MAX_CLAIM_IDS_PER_SLIDE * 8;
@@ -69,7 +69,7 @@ export interface ClaimingShape {
 export function buildClaimIndex(shapes: Iterable<ClaimingShape>): ClaimIndex {
   const index: ClaimIndex = { claims: new Map(), size: new Map(), exhausted: false, work: MAX_CLAIM_WORK_PER_SLIDE };
   let budget = MAX_CLAIM_IDS_PER_SLIDE;
-  let bytes = MAX_CLAIM_BYTES_PER_SLIDE;
+  let bytes = MAX_CLAIM_CHARS_PER_SLIDE;
   for (const shape of shapes) {
     if (index.exhausted) break;
     const size = shape.bytes();

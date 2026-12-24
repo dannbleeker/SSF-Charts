@@ -87,7 +87,7 @@
  * their own and no more reads than the slide's own shapes (the lists are
  * intersected with the slide before they reach here).
  *
- * BOUNDED: the index is budgeted in ids and bytes (`parts-claims.ts`); a slide
+ * BOUNDED: the index is budgeted in ids and characters (`parts-claims.ts`); a slide
  * past the budget rules out nothing, so its legacy parts are left alone. Owner
  * tags are not behind that budget: a part that names its chart needs no neighbour.
  *
@@ -122,7 +122,7 @@ import { loadedItems, loadedValue, tagValue, untrack } from "./office-proxy-read
 import {
   buildClaimIndex,
   claimsAgainst,
-  MAX_CLAIM_BYTES_PER_SLIDE,
+  MAX_CLAIM_CHARS_PER_SLIDE,
   type ClaimIndex,
   type ClaimsAgainst,
 } from "./parts-claims";
@@ -248,8 +248,8 @@ const CLAIM_SMALL_BYTES = 4 * 1024;
  */
 export const MAX_CLAIM_VALUE_SYNCS = 40;
 
-/** The most tag text, in characters, the claims read receives in all (a slide is held to `MAX_CLAIM_BYTES_PER_SLIDE`). */
-export const MAX_CLAIM_BYTES_PER_RUN = 4 * MAX_CLAIM_BYTES_PER_SLIDE;
+/** The most tag text, in characters, the claims read receives in all (a slide is held to `MAX_CLAIM_CHARS_PER_SLIDE`). */
+export const MAX_CLAIM_CHARS_PER_RUN = 4 * MAX_CLAIM_CHARS_PER_SLIDE;
 
 export { MAX_NONCE_TAG_CHARS };
 
@@ -310,12 +310,12 @@ function claimValueItems(slides: SlideClaims[], asked: ClaimAsk[]): ValueItem[] 
  * The text of the tags the key sync found, and no other, under one budget for the whole read.
  *
  * Every shape's parts tag and draw tag used to be transferred whole and counted against
- * `MAX_CLAIM_BYTES_PER_SLIDE` afterwards, and a 32 MiB tag of repeated bytes is ~32 KB in a .pptx. Then the owners
+ * `MAX_CLAIM_CHARS_PER_SLIDE` afterwards, and a 32 MiB tag of repeated bytes is ~32 KB in a .pptx. Then the owners
  * of the listed parts and the draw tags of the updated anchors were asked whole in the first sync whatever their
  * length (200 owner tags of 32 MiB: 6,400 MiB), and a slide's budget was its own, so twelve slides took twelve
  * (6,144 MiB). Now EVERY tag text goes through the batches below, anchors first, then the listed parts' owners, then
  * every other shape in slide order: a batch of `CLAIM_SHAPES_PER_SYNC` shapes that ramps while the tags are ordinary,
- * charged to its slide AND to `MAX_CLAIM_BYTES_PER_RUN`, and at most `claimValueSyncs(items)` syncs in all (`MAX_CLAIM_VALUE_SYNCS` and one more per 64 anchors and owners). What is
+ * charged to its slide AND to `MAX_CLAIM_CHARS_PER_RUN`, and at most `claimValueSyncs(items)` syncs in all (`MAX_CLAIM_VALUE_SYNCS` and one more per 64 anchors and owners). What is
  * left is NOT asked and counts as unreadable (`ClaimAsk.unread`, `SlideClaims.unreadOwners`, `unreadDraws`), so its
  * slide fails closed: its charts' parts are left where they are. An owner or draw tag past `MAX_NONCE_TAG_CHARS`
  * is unusable the same way. An ordinary slide is read in the one sync it always was.
@@ -327,7 +327,7 @@ async function readClaimValues(
 ): Promise<void> {
   const items = claimValueItems(slides, asked);
   const spent = new Map<SlideClaims, number>();
-  let left = MAX_CLAIM_BYTES_PER_RUN;
+  let left = MAX_CLAIM_CHARS_PER_RUN;
   let syncs = claimValueSyncs(items);
   // Two ramps, one for the anchors and owners and one for every other shape: ordinary owners earn the others nothing.
   const size = [CLAIM_SHAPES_PER_SYNC, CLAIM_SHAPES_PER_SYNC];
@@ -339,7 +339,7 @@ async function readClaimValues(
     for (; at < items.length; at++) {
       const it = items[at];
       const k = it.kind === 2 ? 1 : 0;
-      if (syncs <= 0 || left <= 0 || (spent.get(it.slide) ?? 0) > MAX_CLAIM_BYTES_PER_SLIDE) {
+      if (syncs <= 0 || left <= 0 || (spent.get(it.slide) ?? 0) > MAX_CLAIM_CHARS_PER_SLIDE) {
         it.unusable();
         continue;
       }

@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { CHART_DRAW_TAG, CHART_OWNER_TAG, CHART_PARTS_TAG, CHART_TAG } from "../src/render/chart-tags";
-import { MAX_CLAIM_BYTES_PER_SLIDE } from "../src/render/parts-claims";
+import { MAX_CLAIM_CHARS_PER_SLIDE } from "../src/render/parts-claims";
 import { MAX_CLAIM_VALUE_SYNCS, partsNamedByAnotherChart } from "../src/render/parts-named";
 
 const MIB = 1024 * 1024;
@@ -61,7 +61,7 @@ describe("the claims read's budget is the whole read's, and covers owner and dra
       );
     const d = deck(12, decoys, () => ["p"]);
     const v = await partsNamedByAnotherChart(d.context as never, d.entries as never[]);
-    expect(d.counter.bytes).toBeLessThanOrEqual(MAX_CLAIM_BYTES_PER_SLIDE + 8 * 2 * 32 * MIB);
+    expect(d.counter.bytes).toBeLessThanOrEqual(MAX_CLAIM_CHARS_PER_SLIDE + 8 * 2 * 32 * MIB);
     // The slides it could not read are not called clear: every chart keeps its parts.
     expect(v.owned.size).toBe(0);
   }, 120000);
@@ -74,7 +74,7 @@ describe("the claims read's budget is the whole read's, and covers owner and dra
       () => ids,
     );
     const v = await partsNamedByAnotherChart(d.context as never, d.entries as never[]);
-    expect(d.counter.bytes).toBeLessThanOrEqual(MAX_CLAIM_BYTES_PER_SLIDE + 8 * 32 * MIB);
+    expect(d.counter.bytes).toBeLessThanOrEqual(MAX_CLAIM_CHARS_PER_SLIDE + 8 * 32 * MIB);
     expect(v.owned.size).toBe(0);
     expect([...v.leave.values()][0]?.size).toBe(200);
   }, 120000);
