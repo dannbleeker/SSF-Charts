@@ -34,7 +34,7 @@ export const showBreaks = (cell: string): string =>
 export const readBreaks = (shown: string): string =>
   shown.replace(/\u2060([\u2060\u{21b5}])|\u{21b5}/gu, (_all, escaped?: string) => escaped ?? "\n");
 
-const HAS_STAND_IN = /[⁠\u{21b5}]/u;
+const HAS_STAND_IN = /[\u2060\u{21b5}]/u;
 
 /** Whether `text` holds a character the boxes use as a stand-in (the break glyph, the word joiner): typed into a box it would be read as a break. */
 export const hasStandIn = (text: string): boolean => HAS_STAND_IN.test(text);

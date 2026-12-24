@@ -81,10 +81,10 @@ import { hostFrictionCounts } from "./run-state";
  * 35 completed draws behind it. That is the strongest thing that can be said
  * for it, and it is why 105 rather than a rounder number.
  *
- * IT CHANGES NOTHING ON THE DEMO PATH. Checked rather than assumed: no item in
- * `demoItems()` exceeds 90 shapes at its own frame, so the demo deck was never
- * gated and is not un-gated now. The gate fires on the USER's insert, which is
- * what the table above is about.
+ * ON THE DEMO PATH it admits Waffle (103), Sunburst (101) and Smoothed line (101),
+ * and still skips and stamps Area (111) and Tile map (122), the two `demoItems()`
+ * entries over 105 (counted with `estimateOfficeShapes`), unless the run has
+ * degraded to pictures. The table above is about the USER's insert.
  *
  * AND THE UNIT IS RIGHT EVEN THOUGH THE NUMBER WAS NOT. Microsoft's resource
  * limits "apply to add-ins running in Office clients on Windows and Mac, but

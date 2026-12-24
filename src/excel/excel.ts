@@ -480,7 +480,12 @@ function overLimits(data: ChartConfig["data"], clip?: SelectedRange["clip"], sto
   // Only the top-left corner was read (see `cutWindow`), so `data` is already within the limits and its
   // own size would say nothing about the selection: report the selection's.
   if (clip) {
-    return ` Read only the first ${clip.readRows} of ${counted(clip.rows, "row", "rows")} and the first ${clip.readCols} of ${counted(clip.cols, "column", "columns")} ${clip.used ? "of the data in the selection" : "of the selection"}; a chart holds at most ${MAX_SERIES} series and ${MAX_CATEGORIES} categories (the first row and column are the labels).`;
+    // Only the axis that was cut: "the first 5 of 5 columns" says nothing was left out of them.
+    const cut = [
+      clip.readRows < clip.rows && `${clip.readRows} of ${counted(clip.rows, "row", "rows")}`,
+      clip.readCols < clip.cols && `${clip.readCols} of ${counted(clip.cols, "column", "columns")}`,
+    ].filter(Boolean);
+    return ` Read only the first ${cut.join(" and the first ")} ${clip.used ? "of the data in the selection" : "of the selection"}; a chart holds at most ${MAX_SERIES} series and ${MAX_CATEGORIES} categories (the first row and column are the labels).`;
   }
   const S = data.series.length;
   const C = data.categories.length;

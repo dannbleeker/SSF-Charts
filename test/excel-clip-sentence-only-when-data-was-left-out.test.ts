@@ -26,6 +26,19 @@ describe("the sentence about rows that were not read", () => {
     expect(out.note).toMatch(/Read only the first 257 of 900 rows/);
   });
 
+  it("names only the axis that was cut", async () => {
+    sheet.reset();
+    table(0, 0, 348, 3);
+    const rowsCut = await generate({ r0: 0, c0: 0, rows: 900, cols: 4 });
+    expect(rowsCut.note).toMatch(/Read only the first 257 of 900 rows /);
+    expect(rowsCut.note).not.toMatch(/columns/);
+    sheet.reset();
+    table(0, 0, 3, 4200);
+    const colsCut = await generate({ r0: 0, c0: 0, rows: 4, cols: 4300 });
+    expect(colsCut.note).toMatch(/Read only the first \d+ of 4300 columns /);
+    expect(colsCut.note).not.toMatch(/ rows /);
+  });
+
   it("is said when a value lies far below the table, past the window", async () => {
     sheet.reset();
     table(0, 0, 30, 3);

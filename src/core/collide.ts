@@ -2,7 +2,6 @@ import type { SceneNode, TextNode } from "./scene";
 import { textWidth } from "./scene";
 import { BoxHash, gridCellFor, gridCellRobust } from "./grid";
 import { MIN_LABEL_FS } from "./layout/frame";
-import { minOf } from "./agg";
 
 /**
  * Global label de-collision pass (a lightweight take on think-cell's
@@ -528,26 +527,31 @@ export function clearGrandTotal(nodes: SceneNode[]): void {
 }
 
 /**
- * A callout bubble, stepped sideways off the text it sits on.
+ * A callout bubble, moved off the text it sits on.
  *
  * A bubble hovers 4.2 font sizes over its anchor, and the clamp that keeps it on
  * the canvas (decor `calloutNodes`) pushes it DOWN into whatever else is up there
  * when the anchor is the tallest mark: the column totals first (a 960x540 stack
  * of [100, 40, 20] covered the first column's "100"), and, once those were
  * cleared, a boxplot's median label, a treemap tile's name and a value line's
- * label. Every one of those is a fixed label by now — the passes before this one
- * have settled — and the bubble is the only thing left that can give way.
+ * label. A mekko publishes no `valueToY`, so every bubble hangs on the plot's
+ * ceiling, where its totals are, and a line's bubble lands on a neighbouring
+ * point's label. Every one of those is a fixed label by now — the passes before
+ * this one have settled — and the bubble is the only thing left that can give way.
  *
- * The bubble has room on either side: it is a comment ABOUT its anchor and its
- * tail still points there from a little way along. So the whole bubble (box, text
- * and the tail's start) moves to the spot that overlaps least, text and data marks
- * together, and stays on the canvas. It moves only where that spot is better on
- * the TEXT and no worse on the marks: a spot that clears a label by covering the
- * neighbouring column trades one defect for another (a 405x301 stack went from 0
- * to 121 pt2 over bars that way), so then the bubble stays where it is. A bubble
- * covering no label is not touched.
+ * The bubble has room all round: it is a comment ABOUT its anchor and its tail
+ * still points there from a little way off. The BOX is opaque, so it is the box,
+ * not the sentence's ink, that must clear the text. One rule for every kind: the
+ * whole bubble (box, text and the tail's start) takes the NEAREST spot, sideways
+ * or up or down, where the box covers no label, its tail runs through none, it
+ * stays on the canvas under the title, and it covers no more of the data marks
+ * than it does now. A bubble over plain marks is allowed, so where no such spot
+ * exists the nearest label-free one is taken, over marks or with its tail through a label (a mekko's
+ * totals span the plot's ceiling, and below them is data); where there is none
+ * at all, the spot covering least text, else the present one. A bubble covering
+ * no label is not touched.
  */
-export function clearCallouts(nodes: SceneNode[], canvasW: number): void {
+export function clearCallouts(nodes: SceneNode[], canvasW: number, canvasH: number, top = 0): void {
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
   const marks = nodes.filter(isDataMark).map((n) => ({ x: n.x, y: n.y, w: n.w, h: n.h }));
   for (const text of texts) {
@@ -558,31 +562,130 @@ export function clearCallouts(nodes: SceneNode[], canvasW: number): void {
     const i = at[1];
     const box = nodes.find((n) => n.kind === "rect" && n.name === `callout-box-${i}`);
     const tail = nodes.find((n) => n.kind === "line" && n.name === `callout-tail-${i}`);
-    const mine = tightBox(text);
+    const mine: Box = box?.kind === "rect" ? { x: box.x, y: box.y, w: box.w, h: box.h } : { ...text };
     const others = texts.filter((t) => t !== text).map(tightBox);
-    const rowMarks = marks.filter((m) => m.y < mine.y + mine.h && m.y + m.h > mine.y);
     const text0 = overlapArea(mine, others);
     if (text0 <= 1) continue;
-    const mark0 = overlapArea(mine, rowMarks);
-    const at0 = mine.x;
-    const edges = [...others, ...rowMarks].flatMap((o) => [o.x - AIR_GAP - mine.w - at0, o.x + o.w + AIR_GAP - at0]);
-    const scored = edges
-      // The BOX (text node) is wider than the ink; it is the box that stays on the canvas.
-      .filter((d) => text.x + d >= 0 && text.x + d + text.w <= canvasW)
-      .map((d) => {
-        const moved = { ...mine, x: at0 + d };
-        return { d, text: overlapArea(moved, others), mark: overlapArea(moved, rowMarks) };
-      })
-      .filter((s) => s.text < text0 && s.mark <= mark0 + 0.5);
-    if (!scored.length) continue;
-    const least = minOf(scored.map((s) => s.text + s.mark));
-    const best = scored
-      .filter((s) => s.text + s.mark <= least + 0.5)
-      .sort((a, b) => Math.abs(a.d) - Math.abs(b.d))[0].d;
-    text.x += best;
-    if (box?.kind === "rect") box.x += best;
-    if (tail?.kind === "line") tail.x1 += best;
+    const mark0 = overlapArea(mine, marks);
+    const line = tail?.kind === "line" ? tail : undefined;
+    const spot = nearestClearSpot(mine, line, others, marks, text0, mark0, canvasW, canvasH, top);
+    if (!spot) continue;
+    text.x += spot.dx;
+    text.y += spot.dy;
+    if (box?.kind === "rect") {
+      box.x += spot.dx;
+      box.y += spot.dy;
+    }
+    if (line) {
+      line.x1 += spot.dx;
+      line.y1 = tailStartY(mine.y + spot.dy, mine.h, line.y2);
+    }
   }
+}
+
+/** The tail leaves the edge of the box that faces its anchor. */
+const tailStartY = (boxY: number, boxH: number, anchorY: number) =>
+  boxY + boxH / 2 > anchorY ? boxY + 1 : boxY + boxH - 1;
+
+/** The most obstacles whose edges are tried as places for a bubble, nearest first; the rest still count as in the way. */
+const MAX_CALLOUT_EDGES = 48;
+/** Air between a bubble's border and the label beside it: the text measure is an estimate, the box is opaque. */
+const CALLOUT_GAP = 4;
+/** The last stretch of a tail, at its anchor, which may touch the label that sits on the anchor. */
+const TAIL_TIP = 3;
+/** The most box-against-label tests one bubble's search may spend, so a crowded chart cannot stall it. */
+const MAX_CALLOUT_TESTS = 1_500_000;
+
+/** Whether the segment (x1,y1)-(x2,y2) passes through `b` (Liang-Barsky). */
+function segmentHitsBox(x1: number, y1: number, x2: number, y2: number, b: Box): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  for (const [p, q] of [
+    [-dx, x1 - b.x],
+    [dx, b.x + b.w - x1],
+    [-dy, y1 - b.y],
+    [dy, b.y + b.h - y1],
+  ]) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) t0 = Math.max(t0, r);
+      else t1 = Math.min(t1, r);
+      if (t0 > t1) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Where a bubble should move, nearest first: a spot whose box covers no label, whose tail runs through
+ * none either, and which covers no more of the data marks than now; failing that one that gives up the
+ * marks, then the tail, then both; failing all of those the one covering least text; else nothing.
+ *
+ * THE BUBBLE STAYS BESIDE ITS ANCHOR: the better kinds of spot are looked for only within the bubble's own width and height of where
+ * it was. Without that bound a Marimekko at 960x540 sent "Peak" to the far corner, 915 pt of tail across every column, because each
+ * nearer spot had its tail graze a total. Farther out, the first label-free spot is taken as it is.
+ */
+function nearestClearSpot(
+  mine: Box,
+  tail: { x1: number; x2: number; y2: number } | undefined,
+  others: Box[],
+  marks: Box[],
+  text0: number,
+  mark0: number,
+  canvasW: number,
+  canvasH: number,
+  top: number,
+): { dx: number; dy: number } | undefined {
+  const cx = mine.x + mine.w / 2;
+  const cy = mine.y + mine.h / 2;
+  const edgy = others
+    .map((o) => ({ o, d: Math.hypot(o.x + o.w / 2 - cx, o.y + o.h / 2 - cy) }))
+    .sort((p, q) => p.d - q.d)
+    .slice(0, MAX_CALLOUT_EDGES)
+    .map((p) => p.o);
+  const dxs = [0, ...edgy.flatMap((o) => [o.x - CALLOUT_GAP - mine.w - mine.x, o.x + o.w + CALLOUT_GAP - mine.x])];
+  const dys = [0, ...edgy.flatMap((o) => [o.y - CALLOUT_GAP - mine.h - mine.y, o.y + o.h + CALLOUT_GAP - mine.y])];
+  const cands: { dx: number; dy: number; d: number }[] = [];
+  for (const dx of new Set(dxs.map((v) => Math.round(v * 100) / 100)))
+    for (const dy of new Set(dys.map((v) => Math.round(v * 100) / 100))) {
+      if (!dx && !dy) continue;
+      if (mine.x + dx < 0 || mine.x + dx + mine.w > canvasW || mine.y + dy < top || mine.y + dy + mine.h > canvasH)
+        continue;
+      cands.push({ dx, dy, d: Math.hypot(dx, dy) });
+    }
+  cands.sort((p, q) => p.d - q.d);
+  const tailHits = (dx: number, dy: number): boolean => {
+    if (!tail) return false;
+    const x1 = tail.x1 + dx;
+    const y1 = tailStartY(mine.y + dy, mine.h, tail.y2);
+    const len = Math.hypot(tail.x2 - x1, tail.y2 - y1);
+    if (len <= TAIL_TIP) return false;
+    const k = (len - TAIL_TIP) / len;
+    return others.some((o) => segmentHitsBox(x1, y1, x1 + (tail.x2 - x1) * k, y1 + (tail.y2 - y1) * k, o));
+  };
+  const reach = mine.w + mine.h;
+  let tests = 0;
+  let clear: { dx: number; dy: number; tier: number } | undefined;
+  let least: { dx: number; dy: number; text: number; mark: number } | undefined;
+  for (const c of cands) {
+    if ((clear && c.d > reach) || (tests += others.length + marks.length) > MAX_CALLOUT_TESTS) break;
+    const moved = { ...mine, x: mine.x + c.dx, y: mine.y + c.dy };
+    const mark = overlapArea(moved, marks);
+    const text = overlapArea(moved, others);
+    if (text <= 0) {
+      const tier = (tailHits(c.dx, c.dy) ? 2 : 0) + (mark > mark0 + 0.5 ? 1 : 0);
+      if (tier === 0 || c.d > reach) return c;
+      // Nearest first, so the earlier of two equal spots stays.
+      if (!clear || tier < clear.tier) clear = { dx: c.dx, dy: c.dy, tier };
+    } else if (mark <= mark0 + 0.5 && text < text0 && (!least || text + mark < least.text + least.mark - 0.5)) {
+      least = { ...c, text, mark };
+    }
+  }
+  return clear ?? least;
 }
 
 /** A filled mark the data is drawn with — not a band, a bubble or a legend chip. */

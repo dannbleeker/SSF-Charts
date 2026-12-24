@@ -104,7 +104,7 @@ describe("the backlog's open count", () => {
     const ids = openIds(lines);
     // Pinned by number, so an item cannot leave or join the list by accident. The
     // list held only 5 and 23 while open work sat in the sections below it; the
-    // prune of 2026-12-24 brought all of it here, which is what 25 to 41 are (30 and 31 closed in round 55); 42 to 44 were added in round 56, 45 in round 57, 46 in round 58.
+    // prune of 2026-12-24 brought all of it here, which is what 25 to 41 are (30 and 31 closed in round 55); 42 to 44 were added in round 56, 45 in round 57, 46 in round 58, 47 in round 59.
     // Numbers are never reused: code and tests cite closed ones.
     expect(ids, "section 1's real list").toEqual([
       "5",
@@ -114,7 +114,7 @@ describe("the backlog's open count", () => {
       "27",
       "28",
       "29",
-      ...Array.from({ length: 15 }, (_, i) => String(32 + i)),
+      ...Array.from({ length: 16 }, (_, i) => String(32 + i)),
     ]);
     expect(
       openIds([

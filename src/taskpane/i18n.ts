@@ -532,6 +532,8 @@ export const EN = {
   "Could not add the slide{took} — inserting here as a picture.":
     "Could not add the slide{took} — inserting here as a picture.",
   "Could not add a slide — inserting here instead.": "Could not add a slide — inserting here instead.",
+  "Could not tell whether a slide was added — inserting here instead, and an empty slide may have been left in the deck.":
+    "Could not tell whether a slide was added — inserting here instead, and an empty slide may have been left in the deck.",
   "Could not render the picture you chose.": "Could not render the picture you chose.",
   "The chart has the data from when you pressed Insert, not the edits made since.":
     "The chart has the data from when you pressed Insert, not the edits made since.",
@@ -693,6 +695,10 @@ export const EN = {
     "1 chart went on the current slide because PowerPoint would not add a slide for it.",
   "{n} charts went on the current slide because PowerPoint would not add a slide for them.":
     "{n} charts went on the current slide because PowerPoint would not add a slide for them.",
+  "1 chart went on the current slide because the slide PowerPoint may have added for it could not be found — an empty slide may have been left in the deck.":
+    "1 chart went on the current slide because the slide PowerPoint may have added for it could not be found — an empty slide may have been left in the deck.",
+  "{n} charts went on the current slide because the slides PowerPoint may have added for them could not be found — empty slides may have been left in the deck.":
+    "{n} charts went on the current slide because the slides PowerPoint may have added for them could not be found — empty slides may have been left in the deck.",
   "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.":
     "1 slide added for a skipped chart may be empty or half-drawn — delete it if so.",
   "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.":

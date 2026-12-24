@@ -303,7 +303,12 @@ export function updatedTargetsFor(
       // Redrawn and located, but the config tag did not land — so the chart is
       // on the slide and cannot be re-opened. Same signal the insert path
       // carries, for the same reason.
-      ...(ri !== undefined && tagged[ri]?.tagged ? {} : { lost: "no-config" as const }),
+      // A grouping nobody answered: the group may form later round the anchor, and the chart may not be editable (`group-tag.ts`).
+      ...(ri !== undefined && tagged[ri]?.tagged
+        ? tagged[ri]?.groupUnconfirmed
+          ? { lost: "unknown-shape" as const }
+          : {}
+        : { lost: "no-config" as const }),
       // The size the caller's own copy of the config has to take over, or its
       // next edit is built at the old one. Absent unless the person resized.
       ...(keptSize.has(i) ? { size: keptSize.get(i) } : {}),

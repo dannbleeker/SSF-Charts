@@ -28,12 +28,12 @@ import {
   GROUP_NAME,
 } from "./chart-tags";
 import { applyAltText } from "./shape-draw";
-import { bareSync, boundedSync, isTimeout } from "./host-deadline";
+import { abandonedSync, bareSync, boundedSync, isTimeout, settledWithin } from "./host-deadline";
 import { ungroupedFallback } from "./ungrouped-fallback";
 import { newDrawNonce, tagPartsWithTheirOwner } from "./owner-tags";
 import { drawBindingId } from "./anchor-binding";
 import { bindingShape, bindTagTarget, mintBindingId } from "./tag-binding";
-import { groupLate, type LateChart, type LateGrouped, type WriteGroupTags } from "./group-late";
+import { adoptLateGroups, groupLate, type LateChart, type LateGrouped, type WriteGroupTags } from "./group-late";
 
 /** One chart's committed shapes, awaiting grouping and tagging. */
 export interface Grouping {
@@ -103,6 +103,13 @@ export interface GroupingRun {
    * absent from here and not tagged had its write REFUSED (the add itself threw, or the sync that carried it was rejected).
    */
   unconfirmed: Set<number>;
+  /**
+   * The charts whose grouping sync was never ANSWERED (it timed out): silence is not a refusal, the group may land after the tags are
+   * written on the anchor, and then holds the anchor and the only config in a group nothing finds (`adoptUnansweredGroups`).
+   */
+  groupUnanswered?: Set<number>;
+  /** The settle of that sync, for waiting on its late answer. */
+  groupSettle?: Promise<void> | null;
 }
 
 /**
@@ -676,8 +683,12 @@ async function groupChartShapes(
         by: [...new Set(took.map((t) => t.by))].join(","),
       });
     }
-  } catch {
+  } catch (err) {
     /* grouping failed — shapes stay ungrouped, charts are already on the slide */
+    if (isTimeout(err)) {
+      run.groupUnanswered = new Set(groupable.map(({ i }) => i));
+      run.groupSettle = abandonedSync();
+    }
     // The sync that commits the groups failed: none of the charts queued for it grouped, so each one's shapes sit
     // loose, and the note has to say so (the group that would have held them is gone, so no subset count stands).
     for (const i of grouped) run.loose.set(i, shapesBesideTheAnchor(items[i]));
@@ -964,6 +975,8 @@ export async function groupAndTagAll(
     bindingId?: string;
     /** The draw nonce the anchor now holds: the target's `nonce`. Absent when none was written. */
     nonce?: string;
+    /** The grouping sync was never answered and no group was found: the group may land later, and the chart may not be editable. */
+    groupUnconfirmed?: true;
     loose?: number;
     looseUngrouped?: true;
     /** The parts list could not be written once the settle wrote the config (`keepPartsListed`), or its write was not answered. */
@@ -1145,14 +1158,16 @@ export async function groupAndTagAll(
   // cost is a sync the host is slow to answer, on a chart that is already loose,
   // and a user gains nothing from the answer. A round reads it.
   // GROUP LATE: a chart whose re-read never listed it and that is loose now, tagged, gets one more try in a context of its own.
+  const adopted = await adoptUnansweredGroups(run, { taggedOk, nonces });
   const late = await groupLateWhereTheDrawingContextCouldNot(items, {
-    candidates: reReadFaulted ? [] : refresher,
+    candidates: (reReadFaulted ? [] : refresher).filter(({ i }) => !adopted.found.has(i)),
     tagTargets,
     taggedOk,
     nonces,
     wholeMatch,
     grouped,
   });
+  for (const [i, found] of adopted.found) late.set(i, found);
   for (const [i] of late) {
     // Exactly an ordinary grouped chart from here: the group is the anchor, there is no parts list and no loose shape.
     partsJson[i] = undefined;
@@ -1180,6 +1195,7 @@ export async function groupAndTagAll(
     ...(nonces.has(i) ? { nonce: nonces.get(i) } : {}),
     // The config add was queued and its readback refused: not refused, not confirmed (see `GroupingRun.unconfirmed`).
     ...(unconfirmed.has(i) && !taggedOk.has(i) ? { tagUnconfirmed: true as const } : {}),
+    ...(adopted.unsure.has(i) ? { groupUnconfirmed: true as const } : {}),
     // Carried out so the settle can reach a chart whose tag was refused. Only
     // ever set where the host took the binding; see `bindTagTarget`.
     bindingId: bindingIds[i],
@@ -1227,16 +1243,62 @@ async function groupLateWhereTheDrawingContextCouldNot(
   const charts: LateChart[] = [];
   for (const { it, i } of o.candidates) {
     if (o.wholeMatch.has(i) || o.grouped.has(i) || !o.taggedOk.has(i)) continue;
-    if (it.opts.group === false || it.created.length < 2 || !it.opts.tagData) continue;
-    const nonce = o.nonces.get(i);
-    const anchor = targetRef(o.tagTargets[i]);
-    const slideId = slideKeyFor(it.opts, it.getSlide);
-    const ids = it.created.map((sh) => loadedValue(() => sh.id));
-    if (!nonce || !anchor || slideId === VISIBLE_SLIDE_KEY) continue;
-    if (!ids.every((id): id is string => typeof id === "string" && !!id) || ids[0] !== anchor.id) continue;
-    charts.push({ index: i, slideId, anchorId: anchor.id, nonce, ids: ids as string[], opts: items[i].opts });
+    const chart = lateChartOf(it, i, o.nonces.get(i), o.tagTargets[i]);
+    if (chart) charts.push(chart);
   }
   return groupLate(charts, writeGroupTags);
+}
+
+/** A tagged, loose chart as the late stages take it: its nonce, anchor and every shape's id known, on a slide named by id. */
+function lateChartOf(
+  it: Grouping,
+  i: number,
+  nonce: string | undefined,
+  tagTarget: PowerPoint.Shape | undefined,
+): LateChart | undefined {
+  if (it.opts.group === false || it.created.length < 2 || !it.opts.tagData) return undefined;
+  const anchor = targetRef(tagTarget);
+  const slideId = slideKeyFor(it.opts, it.getSlide);
+  const ids = it.created.map((sh) => loadedValue(() => sh.id));
+  if (!nonce || !anchor || slideId === VISIBLE_SLIDE_KEY) return undefined;
+  if (!ids.every((id): id is string => typeof id === "string" && !!id) || ids[0] !== anchor.id) return undefined;
+  return { index: i, slideId, anchorId: anchor.id, nonce, ids: ids as string[], opts: it.opts };
+}
+
+/** How long a run waits for the late answer of a grouping sync that timed out, before it looks for the group it may have made (a test shortens it). */
+export const lateGroupWait = { ms: 3_000 };
+
+/**
+ * A GROUPING SYNC NOBODY ANSWERED MAY LAND AFTER THE TAGS: the chart was treated as ungrouped and its config written on the anchor,
+ * and then the group formed round them, so the anchor with the only config sat inside a group that carries nothing and no listing of
+ * the deck finds a chart. Once the tags are written, the run waits (bounded) for that sync's late answer and looks whether a group
+ * holds the chart's shapes; if so the config and the other tags are written on it, as for any grouped chart. `found` are those charts.
+ * A chart whose sync is STILL unanswered and that has no group yet is `unsure`: it is looked for again when the answer arrives, and
+ * the answer says it may not be editable. Only charts whose config landed are looked for, and only on the cost of a timeout.
+ */
+async function adoptUnansweredGroups(
+  run: GroupingRun,
+  o: { taggedOk: Set<number>; nonces: Map<number, string> },
+): Promise<{ found: Map<number, LateGrouped>; unsure: Set<number> }> {
+  const none = { found: new Map<number, LateGrouped>(), unsure: new Set<number>() };
+  if (!run.groupUnanswered?.size) return none;
+  const charts: LateChart[] = [];
+  for (const i of run.groupUnanswered) {
+    if (!o.taggedOk.has(i)) continue;
+    const chart = lateChartOf(run.items[i], i, o.nonces.get(i), run.tagTargets[i]);
+    if (chart) charts.push(chart);
+  }
+  if (!charts.length) return none;
+  const answered = await settledWithin(run.groupSettle ?? null, lateGroupWait.ms);
+  const found = await adoptLateGroups(charts, writeGroupTags);
+  const missing = charts.filter((c) => !found.has(c.index));
+  if (answered || !missing.length) return { found, unsure: new Set() };
+  trace("group", "the grouping sync is still unanswered: the chart may be grouped later and may not be editable", {
+    charts: missing.length,
+  });
+  // The answer may come hours later, with nobody waiting: the same look, once, and the same tags if the group is there.
+  void run.groupSettle?.then(() => adoptLateGroups(missing, writeGroupTags)).catch(() => undefined);
+  return { found, unsure: new Set(missing.map((c) => c.index)) };
 }
 
 /** How long the look after the tags waits for its one sync. */

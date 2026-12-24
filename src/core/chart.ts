@@ -31,7 +31,14 @@ import { layoutTreemap } from "./layout/treemap";
 import { layoutSunburst } from "./layout/sunburst";
 import { layoutViolin } from "./layout/violin";
 import { layoutCandlestick } from "./layout/candlestick";
-import { MIN_LABEL_FS, footnoteNode, hundredPercentTotal, titleHeight, titleNode } from "./layout/frame";
+import {
+  MIN_LABEL_FS,
+  footnoteNode,
+  hundredPercentTotal,
+  titleHeight,
+  titleInkBottom,
+  titleNode,
+} from "./layout/frame";
 import { bandNodes, decorationNodes } from "./decor";
 import {
   clearCallouts,
@@ -1823,11 +1830,12 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   );
 
   // A treemap's layout skips a tile a hairline group has no room for, which the config alone cannot say: the tiles it
-  // DREW are named for their category, so the description counts those instead of running the layout twice.
+  // DREW are named for their category, so the description counts those instead of running the layout twice. A tile
+  // squeezed to nothing is drawn as an empty rect (the layout takes a point off each side), so it does not count.
   if (cfg.kind === "treemap") {
     const tiles = new Set<number>();
     for (const n of result.nodes) {
-      const m = n.kind === "rect" ? /^tile-(\d+)$/.exec(n.name ?? "") : null;
+      const m = n.kind === "rect" && n.w > 0 && n.h > 0 ? /^tile-(\d+)$/.exec(n.name ?? "") : null;
       if (m) tiles.add(Number(m[1]));
     }
     a11y.desc = describeChart(collapsed, tiles);
@@ -1870,7 +1878,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     // The one fixed label the pass above cannot move: see `clearGrandTotal`.
     clearGrandTotal(nodes);
     // And the bubble that no label can dodge: see `clearCallouts`.
-    clearCallouts(nodes, cfg.width);
+    clearCallouts(nodes, cfg.width, cfg.height, titleInkBottom(cfg, style));
   }
 
   // A combo's totals and its line's point labels can both want one band on a

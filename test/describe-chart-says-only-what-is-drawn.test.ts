@@ -117,4 +117,16 @@ describe("a treemap's description counts the tiles the layout drew", () => {
     expect(scene.nodes.filter((n) => n.kind === "rect" && /^tile-\d+$/.test(n.name ?? ""))).toHaveLength(2);
     expect(scene.desc).toBe("treemap. 1 data series: V. 2 categories: I0 in G2, I3 in G1.");
   });
+
+  it("leaves out a tile drawn with no height", () => {
+    // 0.0001 of 1500 at 300x200 is a sliver the layout gives no room (its rect is 0 high); the zero is no tile at all.
+    const scene = buildChart({
+      kind: "treemap",
+      width: 300,
+      height: 200,
+      data: { categories: ["A", "B", "C", "D"], series: [{ name: "V", values: [1000, 500, 0.0001, 0] }] },
+    } as ChartConfig);
+    expect(scene.nodes.filter((n) => n.kind === "rect" && /^tile-\d+$/.test(n.name ?? "") && n.h > 0)).toHaveLength(2);
+    expect(scene.desc).toBe("treemap. 1 data series: V. 2 categories: A, B.");
+  });
 });

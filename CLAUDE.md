@@ -751,11 +751,12 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   tracker (above), plus three in `.github/workflows/quality-sweep.yml`: a
   **flake hunt** (the suite three times under CPU load, reporting any test that
   disagreed with itself — `scripts/flaky.mjs` tells that apart from a suite that
-  is red the same way every time), a **mutation run** over `src/core`
-  (`npx stryker run`, scoped by `vitest.mutation.config.ts`), and an
-  **install-path check** (`scripts/check-published-install.mjs`). Mutation is
-  the rule below, automated: it answers "which assertions are decorative" for
-  the whole engine at once, where the stash-and-re-run answers it for one. Not
+  is red the same way every time), a **mutation run** over the lines changed in
+  the last 7 days in `src/core` and `scripts/round-pools.mjs` (`npx stryker run`,
+  scoped by `scripts/mutation-scope.mjs`), and an **install-path check**
+  (`scripts/check-published-install.mjs`). Mutation is the rule below,
+  automated: it answers "which assertions are decorative" for
+  a week of changes at once, where the stash-and-re-run answers it for one. Not
   required checks on purpose — minutes-long jobs in front of every merge get
   switched off after the first bad week.
 - **Every gate here reads the working tree; a user downloads the RELEASE.**
@@ -799,9 +800,9 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
   CI validates all four manifests with Microsoft's own tool (the `manifest` job,
   kept out of `test` because it calls a Microsoft service and `test` is the only
   required check). It found `<Version>0.1.0` on its first run — Office rejects
-  anything below 1.0 — so the version is `1.0.0.0` and independent of the npm
-  package version; `test/manifest.test.ts` pins that offline, along with the
-  `<Id>` GUIDs and "no localhost in a prod manifest".
+  anything below 1.0 — so the manifest version is independent of the npm
+  package version (read it from `manifest.xml`); `test/manifest.test.ts` pins that
+  offline, along with the `<Id>` GUIDs and "no localhost in a prod manifest".
 
 ## Gotchas
 
@@ -1169,6 +1170,11 @@ emptyReReads: 0` — a pure logic bug of ours — while `same scale` failed with
     the bubble landed on the chart's own name. The ceiling is `titleInkBottom`
     now. Fourth appearance of "a clamp that keeps a label on the canvas is not
     automatically a fix — ask what is at the destination".
+  - a **callout's BOX over a total or a data label.** The sideways step cleared only the sentence's
+    ink and only on the row it sat on, so a mekko's bubble (anchored on the plot ceiling, where its
+    totals are) read "65" as "5" and a line's, a stack's or a cluster's covered a neighbour's label.
+    `clearCallouts` now searches sideways, up and down for the nearest spot where the opaque BOX covers
+    no label and its tail runs through none; over plain marks stays allowed.
   - a **quadrant label** taking `Math.max(20, zone - 8)` — a floor that RAISES a
     width, which is the scatter legend's own bug in another layout. Fitted to its
     zone and dropped past the floor.

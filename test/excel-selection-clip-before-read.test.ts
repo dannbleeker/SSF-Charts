@@ -66,7 +66,8 @@ describe("a selection past the chart limits is cut before any cell is read", () 
     expect(data.series.length).toBe(256);
     expect(data.categories.length).toBe(999);
     expect(note).toContain("first 257 of 2000 rows");
-    expect(note).toContain("first 1000 of 1000 columns");
+    // Every column was read: only the axis that was cut is named.
+    expect(note).not.toMatch(/of 1000 columns/);
     expect(note).toContain("a chart holds at most 256 series and 4096 categories");
   });
 

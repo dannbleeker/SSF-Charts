@@ -305,7 +305,9 @@ does nothing at all, and leaves the chart exactly as it was.
   numbers. Label nudges (`labelOffsets`, keyed `label-<series>-<category>` and so
   on) and a butterfly chart's `split` (a count of series on the left flank) follow
   the same edits. **⇄ Transpose** does
-  not carry them: after a transpose they would point at a different thing.
+  not carry them: they stay as typed, so after a transpose each one names the label or column at the same position, which is
+  now a different thing. A label nudge or a callout left behind then sits on another label (when the new chart has that
+  position): look the labels over after a transpose, and move the nudge back or clear the setting (a callout in the JSON).
   What the grid cannot hold does survive a transpose: per-point colours and a
   Gantt bar's half days swap with their cells, and a series' own colour, combo
   type, pattern and scenario are parked and come back when you transpose again,
@@ -381,7 +383,11 @@ does nothing at all, and leaves the chart exactly as it was.
   A year first (`2026/01/15`, `2026-1-5`) has one reading and is always fine. A year written with four digits is read as written, so `0001-01-01` is year 1 and not 1901; only a two-digit year follows the pivots above. A
   day that does not exist in its month (`04/31/2026`, `2026-02-30`, `2026-2-30`,
   `Feb 29 2023`) reads as empty rather than being moved into the next month. Digits alone are a date only when they carry a year in full or all
-  three parts: `1/2`, `1:100` and `5 12` are not dates, and read as empty.
+  three parts, and with spaces for separators the year must be in full: `1/2`, `1:100`, `5 12` and `10 20 30` are not dates, and read as empty.
+
+  A month in words (`Jan 2026`, `5 March 2026`, `Mon, 5 Jan 2026`, `5-Jan-2026`) is read by the add-in
+  itself, so it is the same date on Windows, Mac and the web; only a spelling too odd to list (`Jan.5.2026`,
+  `Jan 5 0001`) is left to the browser.
 
   **A date with no year** (`15 Dec`, `Mar 1`) is placed in 2001, the year the browser's
   date reader assumes. Several of them compare correctly inside one calendar year, but

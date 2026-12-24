@@ -108,6 +108,14 @@ describe("tableTextFromHtml", () => {
       "<table><tr><td>a</td><td>b</td><td rowspan=2>c</td></tr><tr><td>short</td></tr><tr><td>d</td><td>e</td><td>f</td></tr></table>";
     expect(tableTextFromHtml(html)).toBe("a\tb\tc\r\nshort\r\nd\te\tf\r\n");
   });
+  it("ends a rowspan with its row group: the body does not shift under a header cell", () => {
+    const html =
+      "<table><thead><tr><th rowspan=2>Region</th><th>2024</th></tr></thead><tbody><tr><td>Nord</td><td>5</td></tr></tbody></table>";
+    expect(tableTextFromHtml(html)).toBe("Region\t2024\r\nNord\t5\r\n");
+    const zero =
+      "<table><thead><tr><th rowspan=0>R</th><th>Y</th></tr></thead><tbody><tr><td>N</td><td>5</td></tr><tr><td rowspan=0>S</td><td>6</td></tr><tr><td>7</td></tr></tbody></table>";
+    expect(tableTextFromHtml(zero)).toBe("R\tY\r\nN\t5\r\nS\t6\r\n\t7\r\n");
+  });
   it("a huge rowspan costs nothing: bounded by the rows and columns a sheet holds", () => {
     const start = performance.now();
     const html = "<table><tr><td rowspan=65534>x</td><td>1</td></tr>" + "<tr><td>2</td></tr>".repeat(3000) + "</table>";

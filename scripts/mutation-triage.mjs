@@ -38,6 +38,7 @@
 
 import { readFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
+import { inertTitle } from "./inert.mjs";
 
 /**
  * Survivors already ruled on, keyed `file:line:mutatorName`.
@@ -154,7 +155,9 @@ export function reportBody(fresh, all, rows) {
     lines.push("### Not yet ruled on");
     lines.push("");
     for (const s of fresh.slice(0, 50))
-      lines.push(`- \`${s.key}\` → \`${s.replacement}\`${s.uncovered ? " — no test runs this line" : ""}`);
+      lines.push(
+        `- ${inertTitle(s.key)} → ${inertTitle(s.replacement)}${s.uncovered ? " — no test runs this line" : ""}`,
+      );
     if (fresh.length > 50) lines.push(`- …and ${fresh.length - 50} more (see the artifact)`);
   }
   if (rows.length) {
@@ -163,7 +166,8 @@ export function reportBody(fresh, all, rows) {
     lines.push("");
     lines.push("| file | killed | of | % |");
     lines.push("| --- | ---: | ---: | ---: |");
-    for (const r of rows.slice(0, 15)) lines.push(`| \`${r.file}\` | ${r.killed} | ${r.total} | ${r.pct} |`);
+    for (const r of rows.slice(0, 15))
+      lines.push(`| ${inertTitle(r.file).replaceAll("|", "\\|")} | ${r.killed} | ${r.total} | ${r.pct} |`);
     lines.push("");
     lines.push(
       "A file low in that table is the finding. A single overall percentage is not — it moves with the " +

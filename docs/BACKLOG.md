@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-24, 22 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-24, 23 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -69,6 +69,7 @@ numbers.
     44  private vulnerability reporting (owner)
     45  sentences the renderer builds in English, outside the catalogue
     46  a font of your own in charts (owner)
+    47  the live site also answers over plain http (owner)
 
 ### For the owner
 
@@ -123,6 +124,10 @@ is pointed at it. Today it is off, and `SECURITY.md` says so and sends reporters
 **46. A font of your own in charts.** A style's `fontFamily` is accepted and stored, but no renderer draws with it: the engine measures every
 label with Segoe UI, so a wider font would break each fit it has been swept for. The pane and the manual no longer promise one, and an import that
 names another font says so. Drawing with one would need the measurements to follow the font, and that is the owner's call on scope.
+
+**47. The live site also answers over plain http.** "Enforce HTTPS" is off in the repository's GitHub Pages settings, though step 1 of
+`PUBLISHING.md` asks for it. The manifests load everything over https, so an installed add-in is not touched; a page opened from an http link
+(privacy, demo, support) could be changed on a hostile network. One tick by the owner, or his word to do it.
 
 ### Product work
 

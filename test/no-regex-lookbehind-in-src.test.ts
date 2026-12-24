@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { pathToFileURL } from "node:url";
+import { describe, expect, it, vi } from "vitest";
 import { parseDateToken } from "../src/core/format";
 import { xmlText } from "../src/render/svg";
 
@@ -36,6 +37,50 @@ describe("src/ and the skill script it bundles", () => {
           .map(({ at }) => at),
       );
     expect(found).toEqual([]);
+  });
+
+  // A group name used twice in one pattern, even in two alternatives, is new in Chrome 125, Safari 17 and Node 24 and a SyntaxError before
+  // them. `WORD_DATES` held one: every test file failed on CI's Node 22 while Node 24 at the desk ran them all, and an older Mac or
+  // WebView would have had no pane. So it is judged by the pattern's text, never by whether this engine takes it.
+  const twice = (source: string): boolean => {
+    const names = [...source.matchAll(/\(\?<([A-Za-z_$][\w$]*)>/g)].map((m) => m[1]);
+    return new Set(names).size < names.length;
+  };
+
+  it("use no group name twice in one pattern that is built when a module loads", async () => {
+    const seen: string[] = [];
+    const Real = RegExp;
+    const Spy: RegExpConstructor = new Proxy(Real, {
+      construct(target, args, self): object {
+        seen.push(String(args[0] instanceof Real ? args[0].source : args[0]));
+        return Reflect.construct(target, args, self === Spy ? target : self);
+      },
+    });
+    vi.resetModules();
+    vi.stubGlobal("RegExp", Spy);
+    try {
+      for (const f of files("src/core").filter((n) => n.endsWith(".ts") && !n.endsWith(".d.ts")))
+        await import(/* @vite-ignore */ pathToFileURL(f).href);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+    expect(
+      seen.some((p) => p.includes("(?<mon>")),
+      "the date patterns were not seen being built",
+    ).toBe(true);
+    expect(seen.filter(twice)).toEqual([]);
+  });
+
+  it("use no group name twice in one literal", () => {
+    const found = [...files("src"), ...files("skill/scripts")]
+      .filter((f) => /\.(ts|js|mjs)$/.test(f))
+      .flatMap((f) =>
+        [...read(f).matchAll(/\/(?![*/])(?:[^\\/[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])+\/[a-z]*/g)].map((m) => m[0]),
+      )
+      .filter(twice);
+    expect(found).toEqual([]);
+    expect(twice("(?<y>a)|(?<y>b)") && !twice("(?<y>a)|(?<z>b)")).toBe(true);
   });
 });
 

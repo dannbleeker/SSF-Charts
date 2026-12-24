@@ -177,7 +177,8 @@ interface RangeEntry {
  * every row). `frontier` holds the longest range walked down each set of
  * columns, which a longer one extends instead of walking again: a running total
  * (`SUM(B$2:B2)`, `SUM(B$2:B3)`, ...) is then linear in its length and not
- * quadratic. `cells` bounds what `exact` may keep.
+ * quadratic. `cells` counts the values both maps hold, and both are cleared together
+ * when it passes the bound.
  */
 interface RangeCache {
   exact: Map<string, RangeEntry>;
@@ -185,7 +186,7 @@ interface RangeCache {
   cells: number;
 }
 
-/** The most values `RangeCache.exact` keeps: a running total's every prefix is a different range. */
+/** The most values `RangeCache` keeps in `exact` and `frontier` together: a running total's every prefix is a different range. */
 const RANGE_CACHE_CELLS = 4_000_000;
 
 function newRangeCache(): RangeCache {
@@ -378,12 +379,12 @@ function evaluateAlone(cells: string[][], expr: string, budget: ReadBudget): num
  * hundreds of levels short, so it answered cells the lone walk refuses and
  * refused one it answers. fix-k4-pane-data-in.test.ts holds those sheets.
  */
-export function formulaReader(cells: string[][]): (expr: string) => number | null {
+export function formulaReader(cells: string[][]): ((expr: string) => number | null) & { held: () => number } {
   const memo = new Map<number, MemoEntry>();
   const ranges = newRangeCache();
   const budget: ReadBudget = { reads: 0 };
   const lastCol = lastColumnOf(cells);
-  return (expr) => {
+  const read = (expr: string): number | null => {
     // A spent budget answers nothing, however cheap the formula: see `MAX_CELL_READS`.
     if (budget.reads > MAX_CELL_READS) return null;
     const ctx: EvalContext = { visiting: new Set(), memo, ranges, depth: 0, peak: 0, budget, lastCol };
@@ -400,14 +401,25 @@ export function formulaReader(cells: string[][]): (expr: string) => number | nul
     }
     return v === null || ctx.peak <= MAX_NESTING ? v : evaluateAlone(cells, expr, budget);
   };
+  // How many values the range cache holds right now (a list both maps share counts once): what a test bounds.
+  const held = () => {
+    const lists = new Set<(number | null)[]>();
+    for (const e of [...ranges.exact.values(), ...ranges.frontier.values()]) lists.add(e.values);
+    let n = 0;
+    for (const l of lists) n += l.length;
+    return n;
+  };
+  return Object.assign(read, { held });
 }
 
 // A blank cell in a range is `null`, not 0: Excel's MIN/MAX/AVG ignore empty
 // cells (only SUM treats them as 0, which it still does below). Distinguish a
 // blank from a real 0 by looking at the raw cell before cellNumeric coerces it.
 // Rows and columns the SHEET actually has. A reference past the end reads as
-// blank whatever we do, so clamping to the grid changes no answer — it only
-// stops the walk being as large as the reference someone typed. `=SUM(A1:ZZ999)`
+// blank, so clamping to the grid keeps the answer of MIN, MAX and AVG (which
+// ignore blanks) and only stops the walk being as large as the reference someone
+// typed; a range wholly outside the sheet holds no cell at all, and `foldParts`
+// answers SUM of it with 0, as Excel does. `=SUM(A1:ZZ999)`
 // is 702 x 999 cells, and it did not merely take a while: it threw
 // "Maximum call stack size exceeded" out of `sheetToData`, through
 // `currentConfig`, and into the pane's live preview. One typed cell.
@@ -457,13 +469,18 @@ function rangeValues(cells: string[][], ctx: EvalContext, met: Set<number>, m: R
     const made: RangeEntry = { values: out, height, rEnd };
     // Full: start again rather than stop remembering. What is asked for NOW is
     // what is likely to be asked again (a running total's old prefixes are not).
-    if (ctx.ranges.cells + out.length > RANGE_CACHE_CELLS) {
+    const front = !prior || prior.rEnd < rEnd;
+    if (ctx.ranges.cells + out.length * 2 > RANGE_CACHE_CELLS) {
       ctx.ranges.exact.clear();
+      ctx.ranges.frontier.clear();
       ctx.ranges.cells = 0;
     }
     ctx.ranges.exact.set(key, made);
     ctx.ranges.cells += out.length;
-    if (!prior || prior.rEnd < rEnd) ctx.ranges.frontier.set(down, made);
+    if (front) {
+      ctx.ranges.frontier.set(down, made);
+      ctx.ranges.cells += out.length;
+    }
     return made;
   }
   return { values: out, height, rEnd };
@@ -506,7 +523,7 @@ function foldParts(name: string, parts: (RangeEntry | number | null)[], ctx: Eva
       return known;
     }
     charge(ctx, Math.ceil(only.values.length / 32));
-    const v = fold(name, only.values);
+    const v = name === "SUM" && !only.values.length ? 0 : fold(name, only.values);
     (only.folded ??= new Map()).set(name, v);
     return v;
   }
@@ -517,7 +534,8 @@ function foldParts(name: string, parts: (RangeEntry | number | null)[], ctx: Eva
       for (const v of part.values) args.push(v);
     } else args.push(part);
   }
-  return fold(name, args);
+  // SUM of ranges that hold no cell (all outside the sheet) is 0, as SUM of blanks is; SUM() itself is no formula.
+  return name === "SUM" && parts.length && !args.length ? 0 : fold(name, args);
 }
 
 /** `evaluateFormula` on a context that a cell's own formula continues, so the nesting budget is shared. */
