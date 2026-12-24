@@ -20,7 +20,14 @@ import { segmentOrder } from "./segment-order";
 import { maxOf, minOf, pushAll } from "../agg";
 import { horizontalChrome, sidewaysBaselineNode } from "./column-chrome";
 import { markPaint } from "./column-legend";
-import { dotLabelReach, dotMarkNodes, totalRepeatsDotLabel, type Box, type DotLabelContext } from "./column-dots";
+import {
+  dotLabelReach,
+  dotMarkNodes,
+  separateDotLabels,
+  totalRepeatsDotLabel,
+  type Box,
+  type DotLabelContext,
+} from "./column-dots";
 import {
   clusteredTopValue,
   grandTotalNode,
@@ -800,6 +807,7 @@ export function layoutColumns(cfg: ChartConfig, style: ChartStyle, decor: Decora
   };
   const drawStart = nodes.length;
   for (let c = 0; c < n; c++) drawColumn(draw, c);
+  separateDotLabels(nodes, drawStart, frame, stacked ? "bar" : decor.barStyle);
 
   // Grand total (think-cell 14): one label at the top-right showing the sum of
   // every category total. A FIXED anchor in the de-collision pass, so a tall
