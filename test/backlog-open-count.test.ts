@@ -102,39 +102,11 @@ describe("the backlog's open count", () => {
     // shape means "open item" here and "row" three screens down. What actually
     // separates them is POSITION, so that is what this pins.
     const ids = openIds(lines);
-    // Was ["5"] until 2026-09-13, when the register was found a week stale: the
-    // publication work of 8-13 September was tracked in PUBLISHING.md and
-    // STORE-LISTING.md and never walked over here, so this list answered "one"
-    // to a question whose answer was four. 21-23 are the owner-gated remainder.
-    //
-    // 24 was opened 2026-09-17 and CLOSED 2026-09-18, so this is back to four.
-    // It was never a product defect: the probe that found it caused it, by
-    // polling the slide through the draw. Recorded because an item that opens
-    // and closes inside a day is exactly the kind this list has lost before.
-    //
-    // 22 CLOSED 2026-09-28, and it is the first of these to close by WORK
-    // rather than by a decision. It sat as "his screenshots" for two weeks on a
-    // reason that was wrong twice over — first that the slide could not be
-    // captured, then that the pane could not be — and in the end needed one
-    // sign-in from him and nothing else. The two calls it was holding for him,
-    // a profile photo and a deck name, were never real: both live in the Office
-    // header, which the crop removes. An item parked here as owner-gated is
-    // worth re-reading occasionally; this one had stopped being.
-    //
-    // It leaves the list by wearing "CLOSED" rather than by deletion, which the
-    // `[a-z]` in `entry` is what makes work — an entry counts as open only
-    // while its description still reads as one.
-    //
-    // 21 CLOSED the same day, 2026-09-28, and closed the other way: by being
-    // ANSWERED. The owner's call was "submit with Mac unmeasured", which the
-    // entry itself had named as one of the two available outcomes — it said in
-    // its own words that it could not be closed by work. Worth pinning here
-    // because the honest state after it is "decided, still unmeasured", and the
-    // failure mode is someone later reading a closed item as a tested one.
-    //
-    // What is left is 5 and 23, and both are the owner's identity or his hand
-    // on the submit button. Nothing on this list is work any more.
-    expect(ids, "section 1's real list").toEqual(["5", "23"]);
+    // Pinned by number, so an item cannot leave or join the list by accident. The
+    // list held only 5 and 23 while open work sat in the sections below it; the
+    // prune of 2026-12-24 brought all of it here, which is what 25 to 41 are.
+    // Numbers are never reused: code and tests cite closed ones.
+    expect(ids, "section 1's real list").toEqual(["5", "23", ...Array.from({ length: 17 }, (_, i) => String(25 + i))]);
     expect(
       openIds([
         "## 1. Open",
