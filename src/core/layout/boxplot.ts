@@ -181,6 +181,12 @@ function indexBoxplotRows(allSeries: ChartConfig["data"]["series"]) {
   return { groupNames, groupRows, find, outlierRows };
 }
 
+/** Every group is raw samples (none carries all five summary rows): each datasheet row is one observation. */
+export function boxplotRowsAreObservations(series: ChartConfig["data"]["series"]): boolean {
+  const { groupNames, find } = indexBoxplotRows(series);
+  return groupNames.length > 0 && groupNames.every((g) => !SUMMARY_ROWS.every(([, re]) => find(g, re)));
+}
+
 /**
  * Box-and-whisker chart, one box per category. Two datasheet modes:
  *  - Precomputed: rows named Min/Q1/Median/Q3/Max (+ optional Mean,

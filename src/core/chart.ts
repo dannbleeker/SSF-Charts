@@ -15,7 +15,14 @@ import { layoutPie } from "./layout/pie";
 import { boxplotExtent, layoutBoxplot } from "./layout/boxplot";
 import { layoutRadar } from "./layout/radar";
 import { layoutHeatmap } from "./layout/heatmap";
-import { asList, countNamed, drawnSeries } from "./describe-series";
+import {
+  asList,
+  countNamed,
+  drawnCategoryIndices,
+  drawnSeries,
+  rowsAreObservations,
+  spokenCategory,
+} from "./describe-series";
 import { layoutTilemap } from "./layout/tilemap";
 import { layoutCascade } from "./layout/cascade";
 import { layoutFunnel } from "./layout/funnel";
@@ -1483,14 +1490,19 @@ export function describeChart(cfg: ChartConfig): string {
   // What is DRAWN, counted: a nameless series or category is still one (a list of names alone said
   // "1 data series: B" over two bars). A waterfall's blank spacer columns are gaps, not categories.
   const spacers = new Set(cfg.kind === "waterfall" ? asList(cfg.waterfall?.spacerIndices) : []);
-  const allCats = (cfg.data?.categories ?? []).filter((c, i) => !(spacers.has(i) && !c));
+  const drawn = new Set(drawnCategoryIndices(cfg));
+  const allCats = (cfg.data?.categories ?? [])
+    .filter((c, i) => drawn.has(i) && !(spacers.has(i) && !c))
+    .map((c) => spokenCategory(cfg.kind, c));
   const cats = allCats.filter(Boolean);
   const series = drawnSeries(cfg);
   const seriesNames = series.map((s) => s.name).filter(Boolean);
   const list = (xs: string[], n = 4) =>
     xs.length <= n ? xs.join(", ") : `${xs.slice(0, n).join(", ")} and ${xs.length - n} more`;
   const bits: string[] = [`${label}${cfg.horizontal ? " (horizontal)" : ""}`];
-  if (series.length) bits.push(countNamed(series.length, "data series", seriesNames, list));
+  if (series.length && rowsAreObservations(cfg))
+    bits.push(`${series.length} observation${series.length === 1 ? "" : "s"}`);
+  else if (series.length) bits.push(countNamed(series.length, "data series", seriesNames, list));
   if (allCats.length)
     bits.push(countNamed(allCats.length, allCats.length === 1 ? "category" : "categories", cats, list));
   return bits.join(". ") + ".";
