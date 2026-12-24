@@ -89,10 +89,10 @@ async function main() {
   }
 
   const mod = await import(`file://${LIB.replace(/\\/g, "/")}`);
-  samples = mod.CHART_KINDS.map((k) => mod.sampleConfig(k));
+  samples = mod.CHART_KINDS.map((k) => mod.sampleConfig(k.kind));
   const CASES = [
     ...showcase.map((cfg, i) => ({ id: `showcase#${i}`, cfg })),
-    ...samples.map((cfg, i) => ({ id: `sample:${mod.CHART_KINDS[i]}`, cfg })),
+    ...samples.map((cfg, i) => ({ id: `sample:${mod.CHART_KINDS[i].kind}`, cfg })),
   ];
 
   // ---- Node side -----------------------------------------------------------
