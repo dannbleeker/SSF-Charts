@@ -501,6 +501,7 @@ vi.mock("../src/render/powerpoint", () => {
         unread: host.deckScanUnread,
         short: 0,
         tagsUnread: 0,
+        nested: [],
         slides: host.slideCount,
         // Only when asked, exactly like the real one — a mock that always returns
         // the inventory would let a caller that forgot to ask still find it.
