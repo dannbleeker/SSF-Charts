@@ -37,15 +37,48 @@ export function isPercentFormat(code: unknown): boolean {
  */
 export function thousandsHidden(value: unknown, code: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value === 0) return 0;
-  if (typeof code !== "string" || !formatPattern(code).includes(",") || isDateFormat(code)) return 0;
+  const scaling = scalingOf(code);
+  return scaling ? (scaling.hidden[sectionIndex(value, scaling)] ?? 0) : 0;
+}
+
+/**
+ * What a number format says about thousands, taken apart ONCE per code: a selection repeats a handful of codes across
+ * hundreds of thousands of cells, and the section split and the regexes were redone for each. A pure function of the code, held
+ * the way `formatPattern` holds its answers and bounded the same way. `null` for a code with no comma, a date, or no real format.
+ */
+interface Scaling {
+  /** Each section's own condition (`[>=1000]`), or null when it has none. */
+  conditions: (RegExpExecArray | null)[];
+  /** Each section's count of hidden thousands. */
+  hidden: number[];
+  /** Whether a second section is written, so a negative number takes it. */
+  hasNegative: boolean;
+}
+const SCALINGS = new Map<string, Scaling | null>();
+const SCALINGS_MAX = 2000;
+
+function scalingOf(code: unknown): Scaling | null {
+  if (typeof code !== "string" || !formatPattern(code).includes(",") || isDateFormat(code)) return null;
+  const known = SCALINGS.get(code);
+  if (known !== undefined) return known;
   const sections = code.replace(/"[^"]*"|[\\_*][^]/g, "").split(";");
-  const section = sectionFor(value, sections).replace(/\[[^\]]*\]/g, "");
-  return section.split(".").reduce((n, part) => n + (/[0#?](,+)[^0#?,]*$/.exec(part)?.[1].length ?? 0), 0);
+  const scaling: Scaling = {
+    hasNegative: !!sections[1],
+    conditions: sections.map((s) => /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(s)),
+    hidden: sections.map((s) =>
+      s
+        .replace(/\[[^\]]*\]/g, "")
+        .split(".")
+        .reduce((n, part) => n + (/[0#?](,+)[^0#?,]*$/.exec(part)?.[1].length ?? 0), 0),
+    ),
+  };
+  if (SCALINGS.size >= SCALINGS_MAX) SCALINGS.clear();
+  SCALINGS.set(code, scaling);
+  return scaling;
 }
 
 /** The section of a number format Excel shows `value` with: the first whose condition holds, else by sign. */
-function sectionFor(value: number, sections: string[]): string {
-  const conditions = sections.map((s) => /\[(<=|>=|<>|<|>|=)\s*(-?\d+(?:\.\d+)?)\]/.exec(s));
+function sectionIndex(value: number, { conditions, hasNegative }: Scaling): number {
   if (conditions.some(Boolean)) {
     const holds = (op: string, than: number) =>
       op === "<"
@@ -60,9 +93,9 @@ function sectionFor(value: number, sections: string[]): string {
                 ? value === than
                 : value !== than;
     const at = conditions.findIndex((c) => !c || holds(c[1], Number(c[2])));
-    return sections[at] ?? "";
+    return at;
   }
-  return (value < 0 && sections[1]) || sections[0];
+  return value < 0 && hasNegative ? 1 : 0;
 }
 
 /**
