@@ -843,21 +843,17 @@ const NUMBER_NEIGHBOUR = /[\p{Nd}.,%\p{L}\p{Sc}]/u;
  */
 function beforeCutNumber(s: string, end: number): number {
   if (end <= 0 || end >= s.length) return end;
-  // A space-grouped figure ("12 345 678") goes on past a space into a group of three.
+  // A space is a thousands gap only between groups of three: "Q3 2024" and "2024 123" are two numbers.
+  const gapBefore = (e: number) =>
+    /[\s\u00a0\u202f]/.test(s[e - 1]) &&
+    e > 1 &&
+    /\p{Nd}/u.test(s[e - 2]) &&
+    GROUP_GAP.test(s.slice(e - 1, e + 4)) &&
+    !/\d{4}$/.test(s.slice(Math.max(0, e - 5), e - 1));
+  // A space-grouped figure ("12 345 678") goes on past a space into a group of three, and a cut just after that space is inside it too.
   const spaceGroup = GROUP_GAP.test(s.slice(end, end + 5));
-  if (!NUMBER_CHAR.test(s[end - 1]) || !(NUMBER_NEIGHBOUR.test(s[end]) || spaceGroup)) return end;
-  while (end > 0) {
-    const c = s[end - 1];
-    // A space is a thousands gap only between groups of three: "Q3 2024" and "2024 123" are two numbers.
-    const gap =
-      /[\s\u00a0\u202f]/.test(c) &&
-      end > 1 &&
-      /\p{Nd}/u.test(s[end - 2]) &&
-      GROUP_GAP.test(s.slice(end - 1, end + 4)) &&
-      !/\d{4}$/.test(s.slice(Math.max(0, end - 5), end - 1));
-    if (!NUMBER_CHAR.test(c) && !gap) break;
-    end--;
-  }
+  if (!(NUMBER_CHAR.test(s[end - 1]) || gapBefore(end)) || !(NUMBER_NEIGHBOUR.test(s[end]) || spaceGroup)) return end;
+  while (end > 0 && (NUMBER_CHAR.test(s[end - 1]) || gapBefore(end))) end--;
   while (end > 0 && /\s/.test(s[end - 1])) end--;
   return end;
 }

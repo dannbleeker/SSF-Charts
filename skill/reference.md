@@ -526,7 +526,10 @@ a dark-styled config stays readable.
 `scripts/render-svg.mjs` emits SVGs for fast visual QA, on the chart's own
 `style.background` too. Both accept an
 `"agenda"` config and isolate a failing one, so a single bad entry cannot throw
-away the rest of the batch.
+away the rest of the batch. An agenda holds at most 16 chapters (the row text would be under 9 pt past that): both
+scripts print a note naming how many were left out, and refuse a slide whose `highlight` is chapter 17 or later,
+since it would highlight nothing. Both take the output as the second word, never a flag (`c.json deck.pptx`, not
+`c.json -o deck.pptx`), and refuse one that starts with `-` or is the input file.
 
 Each chart lands as **one grouped object carrying its own config**, so a deck
 rendered here opens in the SSF Charts task pane exactly like one the pane drew:

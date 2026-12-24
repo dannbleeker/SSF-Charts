@@ -134,6 +134,13 @@ describe("the batch note", () => {
     expect(two).toMatch(/2 charts went on the current slide because the slides PowerPoint may have added/);
     expect(two).toMatch(/1 chart went on the current slide because PowerPoint would not add a slide for it/);
   });
+
+  it("does not headline 'one per slide' when a chart went on the current slide because its added slide was not found", () => {
+    const said = batchClauses({ ...base, landed: 3, unfoundSlide: 1 }, 3);
+    expect(said.base).toBe("Inserted 3 of 3 charts.");
+    expect(said.base).not.toMatch(/one per slide/);
+    expect(batchClauses({ ...base, landed: 2 }, 2).base).toBe("Inserted 2 charts, one per slide.");
+  });
 });
 
 describe("insertChartBatch", () => {

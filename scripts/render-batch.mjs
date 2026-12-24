@@ -15,10 +15,11 @@
  * user at a file that does not exist in the zip.
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import {
   buildChart,
   buildAgendaScene,
+  AGENDA_MAX_CHAPTERS,
   sceneToSvg,
   DEFAULT_SIZE,
   NodeBudgetExceeded,
@@ -27,6 +28,9 @@ import {
 } from "../dist-lib/ssf-charts.js";
 
 const [, self, input, outDir = "out"] = process.argv;
+// Same file after resolving; case-insensitive on Windows, whose file names are.
+const sameFile = (a, b) =>
+  process.platform === "win32" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
 const usage = `usage: node scripts/${basename(self ?? "render-batch.mjs")} <charts.json> [outDir]`;
 // `--help` was taken for the input file ("Could not read --help as JSON: ENOENT"),
 // the usage line printing only when argv held nothing at all.
@@ -38,6 +42,19 @@ if (input === "--help" || input === "-h") {
 }
 if (!input) {
   console.error(usage);
+  process.exit(1);
+}
+// The word in the output place is taken as the folder name, so `c.json -o out` made a folder called "-o".
+if (outDir.startsWith("-")) {
+  console.error(
+    `"${outDir}" is not a folder name — the folder is the second word, with no flag: node scripts/${basename(self ?? "render-batch.mjs")} charts.json out`,
+  );
+  process.exit(1);
+}
+if (sameFile(input, outDir)) {
+  console.error(
+    `the output folder is the input file (${input}) — give a folder: node scripts/${basename(self ?? "render-batch.mjs")} charts.json out`,
+  );
   process.exit(1);
 }
 
@@ -141,17 +158,38 @@ function boundedChart(cfg, index) {
   return scene;
 }
 
+// An agenda holds at most AGENDA_MAX_CHAPTERS chapters; the engine drops the rest without a word, so say it here, once per
+// list length. A slide whose highlight is one of the dropped chapters would show the list with nothing highlighted: refuse it.
+const agendaNoted = new Set();
+function agendaScene(cfg) {
+  const chapters = Array.isArray(cfg.chapters) ? cfg.chapters : [];
+  const over = chapters.length - AGENDA_MAX_CHAPTERS;
+  if (over > 0) {
+    if (!agendaNoted.has(chapters.length)) {
+      agendaNoted.add(chapters.length);
+      console.error(
+        `note: an agenda holds at most ${AGENDA_MAX_CHAPTERS} chapters; the last ${over} of ${chapters.length} are left out`,
+      );
+    }
+    if (Number.isInteger(cfg.highlight) && cfg.highlight >= AGENDA_MAX_CHAPTERS)
+      throw new Error(
+        `chapter ${cfg.highlight + 1} is past the ${AGENDA_MAX_CHAPTERS} an agenda holds, so this slide would highlight nothing — only the first ${AGENDA_MAX_CHAPTERS} chapters get a slide`,
+      );
+  }
+  return buildAgendaScene(chapters, {
+    highlight: cfg.highlight,
+    title: cfg.title,
+    width: cfg.width,
+    height: cfg.height,
+  });
+}
+
 /** Build the scene for one config: an agenda slide, or a chart. Mirrors render-pptx.mjs's sceneFor. */
 function sceneFor(cfg, index) {
   if (isAgenda(cfg)) {
     // { kind:"agenda", chapters:[…], highlight?, title? } — buildChart has no
     // such kind, so routing it there threw and took the whole batch with it.
-    return buildAgendaScene(Array.isArray(cfg.chapters) ? cfg.chapters : [], {
-      highlight: cfg.highlight,
-      title: cfg.title,
-      width: cfg.width,
-      height: cfg.height,
-    });
+    return agendaScene(cfg);
   }
   return boundedChart(cfg, index);
 }

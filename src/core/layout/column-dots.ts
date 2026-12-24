@@ -2,9 +2,27 @@
  * Dot, lollipop and range marks of a clustered column chart, and the label that
  * sits beside one. Split out of `column.ts`.
  */
-import type { ChartConfig, ChartStyle, Series } from "../types";
+import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
 import { textWidth, type SceneNode, type TextNode } from "../scene";
-import { bandFontSize, labelBesidePoint, type Frame } from "./frame";
+import { bandFontSize, labelBesidePoint, pointLabelText, type Frame } from "./frame";
+
+/** The radius of a dot, lollipop or range mark. */
+const DOT_R = 4;
+
+/**
+ * How far past the END of category `c`'s marks the labels of a sideways RANGE reach. Both its dots share one row, and so
+ * does the total, which stands past the end: it begins after the widest label. A dot or a lollipop is on a row of its
+ * own, clear of the total's, and upright the total is over the mark. 0 for those, or where no labels are printed.
+ */
+export function dotLabelReach(cfg: ChartConfig, decor: Decorations, fmt: NumberFormat, fs: number, c: number): number {
+  if (!decor.segmentLabels || decor.barStyle !== "range") return 0;
+  let w = 0;
+  for (const s of cfg.data.series) {
+    const v = s.values[c];
+    if (v != null) w = Math.max(w, textWidth(pointLabelText(decor, v, s.name, cfg.data.categories[c], fmt), fs));
+  }
+  return w > 0 ? w + DOT_R + 2 : 0;
+}
 
 /**
  * The air between the centre of a 1.5pt stem or connector and the ink of a label
@@ -164,7 +182,7 @@ export function dotMarkNodes(
   const nodes: SceneNode[] = [];
   const cross = barStyle === "range" ? m.centre : H ? r.y + r.h / 2 : r.x + r.w / 2;
   const val = H ? (v >= 0 ? r.x + r.w : r.x) : v >= 0 ? r.y : r.y + r.h;
-  const dotR = 4;
+  const dotR = DOT_R;
   /** A line along the value axis, at `cross` on the category axis. */
   const alongValue = (v1: number, v2: number) =>
     H ? { x1: v1, y1: cross, x2: v2, y2: cross } : { x1: cross, y1: v1, x2: cross, y2: v2 };

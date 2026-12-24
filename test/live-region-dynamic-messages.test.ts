@@ -61,3 +61,49 @@ describe("messages that appear and disappear are announced", () => {
     expect(writes).toEqual([]);
   });
 });
+
+/** Everything `el` shows as text, and what it said at the instant its `display` was last set to "" (revealed). */
+function watchReveal(el: HTMLElement) {
+  const seen = { atReveal: null as string | null };
+  const style = el.style;
+  const proto = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(style), "display")!;
+  Object.defineProperty(style, "display", {
+    configurable: true,
+    get: () => proto.get!.call(style),
+    set: (v: string) => {
+      if (v === "") seen.atReveal = (el.textContent ?? "").replace(/\s+/g, " ").trim();
+      proto.set!.call(style, v);
+    },
+  });
+  return seen;
+}
+
+describe("a live region with static text is revealed first and written after, like #host-note", () => {
+  it("the selection banner has no text at the moment it is revealed, and has it after", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const banner = $("selection-banner");
+    const seen = watchReveal(banner);
+    sel.result = { configJson: chart, target: { slideId: "s1", shapeId: "sel-1", left: 0, top: 0 } };
+    await selectionListener!();
+    await sleep(10);
+    expect(banner.style.display).toBe("");
+    // The button's label is not the announcement; the sentence is.
+    expect(seen.atReveal, "the display was lifted").not.toBeNull();
+    expect(seen.atReveal).toBe("Edit it");
+    expect(banner.textContent).toMatch(/An SSF chart is selected on the slide\./);
+  });
+
+  it("'No chart type matches that search.' has no text at the moment it is revealed, and has it after", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    const noRes = $("type-noresult");
+    const seen = watchReveal(noRes);
+    const input = $<HTMLInputElement>("type-search-input");
+    input.value = "zzzz-no-such-type";
+    input.dispatchEvent(new Event("input"));
+    expect(noRes.style.display).toBe("");
+    expect(seen.atReveal).toBe("");
+    expect(noRes.textContent).toMatch(/No chart type matches that search\./);
+  });
+});

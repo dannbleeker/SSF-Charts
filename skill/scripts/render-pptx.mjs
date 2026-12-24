@@ -9,7 +9,7 @@
  * Requires: `npm install` in the skill's folder (its package.json lists pptxgenjs and jszip).
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 // Pure paint + node mapping (split out so it is unit-testable and measurable —
 // this CLI runs as a subprocess and can't be). Shipped alongside by build-skill.
@@ -77,6 +77,7 @@ if (!engine) {
 const {
   buildChart,
   buildAgendaScene,
+  AGENDA_MAX_CHAPTERS,
   DEFAULT_SIZE,
   arrowheadBox,
   annularSectorPoints,
@@ -109,6 +110,11 @@ for (const [name, fn] of Object.entries({
     console.error(`SSF Charts engine is missing export "${name}" — rebuild the lib (npm run build:lib)`);
     process.exit(1);
   }
+}
+
+if (typeof AGENDA_MAX_CHAPTERS !== "number") {
+  console.error('SSF Charts engine is missing export "AGENDA_MAX_CHAPTERS" — rebuild the lib (npm run build:lib)');
+  process.exit(1);
 }
 
 /**
@@ -157,6 +163,18 @@ if (input === "--help" || input === "-h") {
 }
 if (!input) {
   console.error(USAGE);
+  process.exit(1);
+}
+// The word in the output place is the file name, so `c.json -o deck.pptx` wrote a file called "-o", and an output that
+// is the input overwrote the config. Resolved paths, compared case-insensitively on Windows, whose file names are.
+const samePath = (a, b) =>
+  process.platform === "win32" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
+if (output.startsWith("-")) {
+  console.error(`"${output}" is not a file name — the output file is the second word, with no flag: node scripts/render-pptx.mjs charts.json deck.pptx`);
+  process.exit(1);
+}
+if (samePath(input, output)) {
+  console.error(`the output is the input file (${input}), which would overwrite the config — name another file: node scripts/render-pptx.mjs charts.json deck.pptx`);
   process.exit(1);
 }
 
@@ -248,17 +266,38 @@ function boundedChart(config, index) {
   return scene;
 }
 
+// An agenda holds at most AGENDA_MAX_CHAPTERS chapters; the engine drops the rest without a word, so say it here, once per
+// list length. A slide whose highlight is one of the dropped chapters would show the list with nothing highlighted: refuse it.
+const agendaNoted = new Set();
+function agendaScene(cfg) {
+  const chapters = Array.isArray(cfg.chapters) ? cfg.chapters : [];
+  const over = chapters.length - AGENDA_MAX_CHAPTERS;
+  if (over > 0) {
+    if (!agendaNoted.has(chapters.length)) {
+      agendaNoted.add(chapters.length);
+      console.error(
+        `note: an agenda holds at most ${AGENDA_MAX_CHAPTERS} chapters; the last ${over} of ${chapters.length} are left out`,
+      );
+    }
+    if (Number.isInteger(cfg.highlight) && cfg.highlight >= AGENDA_MAX_CHAPTERS)
+      throw new Error(
+        `chapter ${cfg.highlight + 1} is past the ${AGENDA_MAX_CHAPTERS} an agenda holds, so this slide would highlight nothing — only the first ${AGENDA_MAX_CHAPTERS} chapters get a slide`,
+      );
+  }
+  return buildAgendaScene(chapters, {
+    highlight: cfg.highlight,
+    title: cfg.title,
+    width: cfg.width,
+    height: cfg.height,
+  });
+}
+
 /** Build the scene for one config: an agenda slide, or a chart. */
 function sceneFor(cfg, index) {
   if (isAgenda(cfg)) {
     // { kind:"agenda", chapters:[…], highlight?, title? } → a chapter-list slide
     // (highlight the current chapter, or -1 for an overview). Full-slide size.
-    return buildAgendaScene(Array.isArray(cfg.chapters) ? cfg.chapters : [], {
-      highlight: cfg.highlight,
-      title: cfg.title,
-      width: cfg.width,
-      height: cfg.height,
-    });
+    return agendaScene(cfg);
   }
   const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
   // A chart with no values (an all-zero pie, an empty funnel) draws no mark, only its title and frame: say so, as the pane

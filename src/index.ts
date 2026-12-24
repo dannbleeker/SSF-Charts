@@ -8,7 +8,7 @@ export { estimateNodeCount } from "./core/node-estimate";
 export { NodeBudgetExceeded, withNodeBudget } from "./core/node-budget";
 export { PREBUILD_ESTIMATE } from "./render/scene-limit";
 export { sceneToSvg } from "./render/svg";
-export { buildAgendaScene, SLIDE } from "./core/agenda";
+export { buildAgendaScene, AGENDA_MAX_CHAPTERS, SLIDE } from "./core/agenda";
 export { buildHarveyBall, buildCheckbox, buildProcessFlow, buildTableScene, buildKpiTile } from "./core/elements";
 export { sampleConfig, CHART_KINDS } from "./core/samples";
 export { PALETTE, PALETTES, DEFAULT_STYLE } from "./core/style";
