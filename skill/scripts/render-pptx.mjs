@@ -239,7 +239,12 @@ function sceneFor(cfg, index) {
       height: cfg.height,
     });
   }
-  return boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
+  const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
+  // A chart with no values (an all-zero pie, an empty funnel) draws no shape at all: say so, as the pane does
+  // ("Nothing was drawn"), rather than write a blank slide with no tag that reports success.
+  if (scene.nodes.length === 0)
+    throw new Error("nothing was drawn — the chart has no values to draw");
+  return scene;
 }
 
 /**

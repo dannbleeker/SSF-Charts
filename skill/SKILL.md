@@ -39,7 +39,9 @@ node scripts/render-svg.mjs charts.json out/        # quick SVG previews
 ```
 
 `charts.json` may hold one config or an array (one slide each). A bad config in
-an array is isolated: it becomes a visible error slide and the rest still render.
+an array is isolated: it becomes a visible error slide and the rest still render, and the
+run exits 1. A chart with no values to draw (an all-zero untitled pie, an empty funnel) counts as bad:
+its error slide says "nothing was drawn" and names the chart.
 
 **`render` (per config, optional):** `"shapes"` (default) inserts native,
 editable PowerPoint shapes — the think-cell pattern. `"image"` rasterises the

@@ -1,0 +1,77 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import JSZip from "jszip";
+
+/**
+ * The two shipped renderers say what is wrong with a file instead of exiting 0 over nothing.
+ *
+ * render-pptx.mjs wrote a blank, untagged slide for a chart with no values (an all-zero untitled pie, an empty
+ * funnel) and exited 0; render-batch.mjs (shipped as render-svg.mjs) wrote nothing for `[]` and exited 0, and gave no
+ * hint for a `{"charts": [...]}` wrapper, which render-pptx.mjs already names.
+ */
+
+const LIB = "dist-lib/ssf-charts.js";
+beforeAll(() => {
+  if (existsSync(LIB)) return;
+  const r = spawnSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--config", "vite.config.lib.ts"], {
+    encoding: "utf8",
+  });
+  if (r.status !== 0) throw new Error(`build:lib failed: ${r.stderr}`);
+}, 180_000);
+
+const dir = mkdtempSync(join(tmpdir(), "pc-guards-"));
+const write = (name: string, value: unknown) => {
+  const file = join(dir, name);
+  writeFileSync(file, JSON.stringify(value));
+  return file;
+};
+const run = (args: string[]) => spawnSync(process.execPath, args, { encoding: "utf8" });
+
+const good = { kind: "pie", data: { categories: ["A", "B"], series: [{ name: "S", values: [3, 1] }] } };
+
+describe("render-pptx.mjs on a chart that draws nothing", () => {
+  it.each([
+    [
+      "an all-zero untitled pie",
+      { kind: "pie", data: { categories: ["A", "B"], series: [{ name: "S", values: [0, 0] }] } },
+    ],
+    ["an empty funnel", { kind: "funnel", data: { categories: [], series: [] } }],
+  ])("%s becomes an error slide naming it, and the run exits 1", async (_name, empty) => {
+    const out = join(dir, "out.pptx");
+    const r = run(["skill/scripts/render-pptx.mjs", write("c.json", [empty, good]), out]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("chart 1: nothing was drawn");
+    expect(r.stdout).toContain("1 failed");
+    const zip = await JSZip.loadAsync(readFileSync(out));
+    expect(await zip.file("ppt/slides/slide1.xml")!.async("string")).toContain("Chart 1 failed: nothing was drawn");
+    expect(await zip.file("ppt/slides/slide2.xml")!.async("string")).not.toContain("failed");
+  });
+});
+
+describe("render-batch.mjs input guards", () => {
+  it("an empty array is refused, not a silent success", () => {
+    const r = run(["scripts/render-batch.mjs", write("empty.json", []), join(dir, "o1")]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("no chart configs in that file");
+  });
+
+  it("a wrapper object names the array inside it", () => {
+    const r = run(["scripts/render-batch.mjs", write("wrapped.json", { charts: [good] }), join(dir, "o2")]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('did you mean the "charts" array');
+  });
+
+  it("a primitive is named", () => {
+    const r = run(["scripts/render-batch.mjs", write("num.json", 5), join(dir, "o3")]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("got a number");
+  });
+
+  it("a good file still renders", () => {
+    const r = run(["scripts/render-batch.mjs", write("ok.json", [good]), join(dir, "o4")]);
+    expect(r.status).toBe(0);
+  });
+});
