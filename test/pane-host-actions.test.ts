@@ -395,6 +395,8 @@ vi.mock("../src/render/powerpoint", () => {
       err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartWreckage")
         ? (err as Record<string, unknown>).__powerchartWreckage
         : undefined,
+    // Set only by an agenda insert, which `agenda-stop-says-what-it-took-back.test.ts` runs on the real renderer.
+    agendaSlidesOf: () => undefined,
     untouchedOf: (err: unknown) =>
       err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartUntouched")
         ? (err as Record<string, unknown>).__powerchartUntouched

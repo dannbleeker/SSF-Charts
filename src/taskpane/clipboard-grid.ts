@@ -9,7 +9,7 @@
  */
 
 import { MAX_CATEGORIES, MAX_DATA_CELL_CHARS, MAX_SERIES } from "../core/chart";
-import { rawCellValue } from "./cell-number";
+import { fromEuropeanNumber, rawCellValue } from "./cell-number";
 
 /**
  * A CLIPBOARD BLOCK READ AS QUOTED TSV, which is what Excel actually writes.
@@ -141,13 +141,19 @@ const ONE_VALUE = new RegExp(
 const isOneValue = (line: string): boolean => line.length <= MAX_DATA_CELL_CHARS && ONE_VALUE.test(line);
 
 /**
- * The line is ONE number: a value the sheet reads ("1,234"), or a comma number ("10,20" can be 10.2). Not "1,2,3" or
- * "2023,2024,2025", which `readNumberText` takes whole as a run of digits and commas but are fields of a row.
+ * The line is ONE number: a value the sheet reads ("1,234"), or a comma number ("10,20" can be 10.2), also as Excel displays
+ * a European one ("€1.234,50", "(1.234,50)", "1 234,5"). Not "1,2,3" or "2023,2024,2025", which `readNumberText` takes whole as a run of digits and commas but are fields of a row.
  */
 const isOneNumber = (line: string): boolean => {
-  const v = rawCellValue(line.trim());
   // Not a date: "Jan 5,3" reads as one, and is a label and a value.
-  return (Number.isFinite(v.n) && !v.date) || isOneValue(line);
+  const reads = (text: string) => {
+    const v = rawCellValue(text);
+    return Number.isFinite(v.n) && !v.date;
+  };
+  const t = line.trim();
+  // One comma is a decimal mark, unless a year stands ahead of it ("2023,5" is a row).
+  const european = t.split(",").length === 2 && !/^(?:19|20)\d\d,/.test(t);
+  return reads(t) || isOneValue(line) || (european && reads(fromEuropeanNumber(t)));
 };
 
 /** `parseClipboardGrid`'s reader: quoted cells, one terminator, `delim` between cells. */
