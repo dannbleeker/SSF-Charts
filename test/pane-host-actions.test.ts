@@ -556,6 +556,7 @@ vi.mock("../src/render/powerpoint", () => {
     }),
     insertAgendaSlides: vi.fn(async (scenes: unknown[][]) => {
       host.agendaSlides.push(scenes);
+      return [] as number[];
     }),
     insertDemoDeck: vi.fn(
       async (
