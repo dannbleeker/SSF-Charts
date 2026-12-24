@@ -851,10 +851,12 @@ function followRescale(
   rescaled: { target: EditTarget; cfg: ChartConfig; was: ChartConfig["scale"] }[],
   applied: UpdatedTargets,
 ): EditTarget["lost"] | undefined {
-  // Every chart the run redrew, the pane's or not: its undo entries follow it.
+  // Every chart the run redrew, the pane's or not: its undo entries follow it, or lose it when it is spent. The pane's own is
+  // let go of below, which answers why.
   rescaled.forEach((c, k) => {
     const to = applied.perItem[k];
     if (to && !to.lost) followTarget(c.target, to);
+    else if (to && !sameChart(c.target, state.editTarget)) dropTarget(c.target);
   });
   const i = rescaled.findIndex((c) => sameChart(c.target, state.editTarget));
   if (i < 0) return undefined;

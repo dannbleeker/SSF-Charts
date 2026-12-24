@@ -874,6 +874,39 @@ describe("r2-16 — Same Scale and the chart the pane is editing", () => {
     expect($("insert").textContent, "the pane kept a target Same Scale had destroyed").toBe("Insert into slide");
   });
 
+  it("takes a spent chart out of the undo entries when it is not the pane's own", async () => {
+    const deck = await deckWith(
+      [
+        { slide: "s1", cfg: cfgOf("A", [1, 2, 3]) },
+        { slide: "s2", cfg: cfgOf("B", [10, 20, 30]) },
+      ],
+      ["s1", "s2"],
+    );
+    await bootPane();
+    userSelects(deck, "s1", deck.ids[0]);
+    await loadSelected("A");
+    userSelects(deck, "s2", deck.ids[1]);
+    await loadSelected("B");
+    // A was redrawn and could not be tagged (lost); B, the pane's own, was written.
+    hold.batchAnswer = (items) => {
+      const list = items.map((i, k) =>
+        i.target && (i.target as EditTargetLike).slideId === "s1"
+          ? { ...(i.target as EditTargetLike), lost: "no-config" }
+          : { slideId: "s2", shapeId: `redrawn-${k}`, left: 10, top: 20 },
+      );
+      return Object.assign(list, { perItem: list });
+    };
+    $("same-scale").click();
+    await idle("Same Scale to finish");
+    expect($("insert").textContent, "premise: B is still the pane's").toBe("Update chart");
+    // Back past B's load: the pane returns to A, which no longer exists under that id.
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+    await sleep(100);
+    expect($("insert").textContent, "the undo entry still named the shape Same Scale destroyed").toBe(
+      "Insert into slide",
+    );
+  });
+
   it("leaves the pane alone when the chart it is editing was not part of the rescale", async () => {
     const deck = await deckWith(
       [
