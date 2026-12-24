@@ -170,11 +170,11 @@ if (!input) {
 const samePath = (a, b) =>
   process.platform === "win32" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
 if (output.startsWith("-")) {
-  console.error(`"${output}" is not a file name — the output file is the second word, with no flag: ${USAGE.replace("usage: ", "")} deck.pptx`);
+  console.error(`"${output}" is not a file name — the output file is the second word, with no flag: node scripts/render-pptx.mjs charts.json deck.pptx`);
   process.exit(1);
 }
 if (samePath(input, output)) {
-  console.error(`the output is the input file (${input}), which would overwrite the config — name another file: ${USAGE.replace("usage: ", "")} deck.pptx`);
+  console.error(`the output is the input file (${input}), which would overwrite the config — name another file: node scripts/render-pptx.mjs charts.json deck.pptx`);
   process.exit(1);
 }
 

@@ -47,12 +47,12 @@ if (!input) {
 // The word in the output place is taken as the folder name, so `c.json -o out` made a folder called "-o".
 if (outDir.startsWith("-")) {
   console.error(
-    `"${outDir}" is not a folder name — the folder is the second word, with no flag: ${usage.replace("usage: ", "")} out/`,
+    `"${outDir}" is not a folder name — the folder is the second word, with no flag: node scripts/${basename(self ?? "render-batch.mjs")} charts.json out`,
   );
   process.exit(1);
 }
 if (sameFile(input, outDir)) {
-  console.error(`the output folder is the input file (${input}) — give a folder: ${usage.replace("usage: ", "")} out/`);
+  console.error(`the output folder is the input file (${input}) — give a folder: node scripts/${basename(self ?? "render-batch.mjs")} charts.json out`);
   process.exit(1);
 }
 
