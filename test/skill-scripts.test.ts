@@ -286,8 +286,14 @@ describe("render-pptx.mjs — exotic node kinds and error isolation", () => {
       },
       {
         kind: "gantt", // bars + dependency arrows → chevron / arrowhead nodes
-        data: { categories: ["Design", "Build"], series: [{ name: "T", values: [2, 3] }] },
-        gantt: { start: [0, 2], duration: [2, 3] },
+        // Start / End rows: a gantt with neither is refused as a framed empty chart (see skill-scripts-unreadable-values)
+        data: {
+          categories: ["Design", "Build"],
+          series: [
+            { name: "Start", values: [0, 2] },
+            { name: "End", values: [2, 5] },
+          ],
+        },
       },
       { kind: "pie" }, // no data → throws inside buildChart → error slide
       {

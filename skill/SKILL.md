@@ -44,7 +44,15 @@ an array is isolated: it becomes a visible error slide and the rest still render
 run exits 1. A chart that draws no mark, only its title and frame (an all-zero or all-negative pie, doughnut, treemap, sunburst or Mekko, an empty funnel), counts as bad:
 its error slide says "nothing was drawn" and names the chart.
 A `kind` the engine does not know ("bar", "donut", "Waterfall" with a capital, a typo) or a config with no `kind` is bad in the same way: it is
-never drawn as a different chart. The error names the chart, the nearest kind (did you mean "clustered"?) and the known kinds.
+never drawn as a different chart. The error names the chart, the nearest kind (did you mean "clustered"?) and the known kinds;
+the words written most are understood ("bar chart", "column chart" and "histogram" name `clustered`, "stacked bar" names `stacked` with
+`"horizontal": true`, "pareto" names `clustered` with `"pareto": true`, "pie chart", "donut chart", "scatter plot", "marimekko", "spider" and "candle" name their kinds).
+**Values the engine cannot read are blank cells.** A value is a number, or a string that spells one plainly (`"10"`, `"2.5"`, `"1e2"`);
+`"35%"`, `"1,234"`, `"€5"`, an object, a series that is a string and `values` that is no list are blank, and a blank cell draws nothing.
+Each script prints a note per chart on stderr (how many value cells were read as blank, the first one quoted with its series and category);
+`null` is a deliberate blank and is not counted. A chart given values of which none can be read is bad like "nothing was drawn" (error slide, exit 1),
+and so is a gantt with no `Start`, `End` or `Milestone` row, or with no readable date in them. Write numbers, not "35%" or "1,234" (35 and 1234).
+An agenda chapter is text or a number: an object such as `{"title": "Intro"}` is refused, naming its position.
 
 **`render` (per config, optional):** `"shapes"` (default) inserts native,
 editable PowerPoint shapes — the think-cell pattern. `"image"` rasterises the
@@ -186,7 +194,9 @@ source when you know it.
 ## Rules
 
 - Emit **valid JSON only** for configs; validate values are numbers (dates as
-  ISO strings only in Gantt rows).
+  ISO strings only in Gantt rows). Write `35`, not `"35%"`, and `1234`, not `"1,234"`: a value that is no number is a blank cell.
+- A series called `Error`, `Error+`, `Error-` or `Target` is read as error bars or target marks, not drawn as a series (in
+  stacked, clustered, line and area charts, and `Target` in waterfalls too). A series of your own needs another name there, for example `Errors`.
 - Keep one message of data → one chart. For decks, pass an array.
 - In the headless `.pptx` each chart IS one group carrying its config, exactly
   as the add-in draws it — so a deck rendered here opens re-editable in the

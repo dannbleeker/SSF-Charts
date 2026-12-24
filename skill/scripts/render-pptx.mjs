@@ -90,6 +90,7 @@ const {
   PREBUILD_ESTIMATE,
   drawsNoMarks,
   CHART_KINDS,
+  parseDateToken,
 } = engine;
 
 // A stale packaged lib (the skill ships no build step) can be missing an export,
@@ -106,6 +107,7 @@ for (const [name, fn] of Object.entries({
   withNodeBudget,
   PREBUILD_ESTIMATE,
   drawsNoMarks,
+  parseDateToken,
 })) {
   if (typeof fn !== "function") {
     console.error(`SSF Charts engine is missing export "${name}" — rebuild the lib (npm run build:lib)`);
@@ -250,12 +252,28 @@ const addNode = makeAddNode({ dashKind, annularSectorPoints, symbolPreset, arrow
  */
 const isAgenda = (cfg) => !!cfg && cfg.kind === "agenda";
 
-/** Words people write for a kind this engine spells otherwise. */
+// BEGIN shared with the other render script: one block, word for word the same in scripts/render-batch.mjs (shipped as
+// render-svg.mjs) and skill/scripts/render-pptx.mjs, because render-svg.mjs travels alone. test/skill-scripts-shared-block.test.ts holds them to it.
+
+/** Words people write for a kind this engine spells otherwise: the kind, and the option that makes it the right chart. */
 const KIND_ALIASES = new Map([
-  ["bar", "clustered"],
-  ["column", "clustered"],
-  ["columns", "clustered"],
-  ["donut", "doughnut"],
+  ["bar", ["clustered"]],
+  ["column", ["clustered"]],
+  ["columns", ["clustered"]],
+  ["donut", ["doughnut"]],
+  ["stacked bar", ["stacked", '"horizontal": true']],
+  ["stacked column", ["stacked"]],
+  ["stacked area", ["area"]],
+  ["marimekko", ["mekko"]],
+  ["pareto", ["clustered", '"pareto": true']],
+  ["histogram", ["clustered"]],
+  ["spider", ["radar"]],
+  ["candle", ["candlestick"]],
+  ["ohlc", ["candlestick"]],
+  ["box", ["boxplot"]],
+  ["bridge", ["waterfall"]],
+  ["timeline", ["gantt"]],
+  ["xy", ["scatter"]],
 ]);
 
 /** The edit distance between two short words. */
@@ -271,10 +289,32 @@ function editDistance(a, b) {
 }
 
 /**
+ * The kind (and option, if one is needed) a written word stands for, as the hint's text, or null. "bar chart", "Scatter
+ * plot", "stacked-bars" and "pies" are read as "bar", "scatter", "stacked bar" and "pie": a trailing chart, plot or graph
+ * and a plural s are dropped.
+ */
+function kindHint(known, kind) {
+  const word = kind
+    .trim()
+    .toLowerCase()
+    .replace(/[-_\s]+/g, " ");
+  const bare = word.replace(/ ?(?:chart|plot|graph)s?$/, "");
+  const singular = bare.replace(/s$/, "");
+  for (const w of [word, bare, singular]) {
+    const hit = known.includes(w) ? [w] : KIND_ALIASES.get(w);
+    if (hit) return `"${hit[0]}"${hit[1] ? ` with ${hit[1]}` : ""}`;
+  }
+  const near = known
+    .map((k) => [k, editDistance(k, singular)])
+    .sort((x, y) => x[1] - y[1])
+    .find(([, d]) => d <= 2)?.[0];
+  return near ? `"${near}"` : null;
+}
+
+/**
  * Why a config's `kind` cannot be drawn as itself, or null when it can. The engine draws a kind it does not know as a
  * stacked column chart, silently, so a typo ("Waterfall", "donut") became a different chart with nothing said. This
  * refuses it, as the pane refuses it ('"x" is not a chart type SSF Charts knows'), naming the nearest kind.
- * (Shipped in both render scripts, which cannot share a file: render-svg.mjs travels alone.)
  */
 function kindProblem(cfg) {
   const known = CHART_KINDS.map((k) => k.kind);
@@ -283,13 +323,124 @@ function kindProblem(cfg) {
   if (kind === undefined) return `no "kind" — set one of the ${list}`;
   if (typeof kind !== "string") return `"kind" must be text, not ${JSON.stringify(kind)?.slice(0, 40)} — ${list}`;
   if (known.includes(kind)) return null;
-  const word = kind.trim().toLowerCase();
-  const near =
-    known.find((k) => k === word) ??
-    KIND_ALIASES.get(word) ??
-    known.map((k) => [k, editDistance(k, word)]).sort((x, y) => x[1] - y[1]).find(([, d]) => d <= 2)?.[0];
-  return `"${kind.slice(0, 40)}" is not a chart kind${near ? ` — did you mean "${near}"?` : ""} (${list})`;
+  const hint = kindHint(known, kind);
+  return `"${kind.slice(0, 40)}" is not a chart kind${hint ? ` — did you mean ${hint}?` : ""} (${list})`;
 }
+
+/** The engine's own rule for a value cell (src/core/chart.ts `cell`): a finite number, or a string that spells one in plain decimal or exponent syntax. */
+const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
+const readsAsNumber = (v) => {
+  const n =
+    typeof v === "string" && v.length <= 1600 && v.trim().length <= 400 && PLAIN_NUMBER.test(v.trim()) ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n);
+};
+/** The rows the engine reads as dates (src/core/format.ts `GANTT_DATE_ROW`), and the rows a gantt cannot draw without. */
+const DATE_ROW = /^(?:start|end|milestone|today|holidays?|baseline\s*(?:start|end))$|^bracket\b/i;
+const GANTT_NEEDS = /^(?:start|end|milestone)$/i;
+
+/**
+ * What the engine can read of a chart's value cells, counted as it reads them: a cell is blank when it is `null` (on
+ * purpose, and not counted) or when it is no number ("35%", "1,234", "€5", an object). A series that is no object, and
+ * `values` that is no list, are a blank cell per category. Returns null for a config with no `data` object, which the
+ * engine refuses in its own words.
+ */
+function valueCells(cfg) {
+  const data = cfg?.data;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const categories = Array.isArray(data.categories) ? data.categories.slice(0, 4096) : [];
+  const locale = typeof cfg.numberFormat?.locale === "string" ? cfg.numberFormat.locale : undefined;
+  const series = Array.isArray(data.series) ? data.series.slice(0, 256) : [];
+  const seen = {
+    read: 0,
+    blank: 0,
+    first: null,
+    series: series.length,
+    names: [],
+    need: { read: 0, blank: 0, first: null },
+  };
+  const quote = (v) => JSON.stringify(v)?.slice(0, 40);
+  const add = (target, ok, what, place) => {
+    if (ok) target.read++;
+    else {
+      target.blank++;
+      target.first ??= `${what}, ${place}`;
+    }
+  };
+  series.forEach((s, si) => {
+    const where = `series ${si + 1}`;
+    if (s == null) return;
+    if (typeof s !== "object" || Array.isArray(s)) {
+      const missing = Math.max(1, categories.length);
+      seen.blank += missing;
+      seen.first ??= `${quote(s)} (a series must be an object with name and values), ${where}`;
+      return;
+    }
+    const name = typeof s.name === "string" ? s.name.trim() : "";
+    seen.names.push(name);
+    const place = (c) => `${where} (${quote(name)}), category ${c + 1} (${quote(String(categories[c] ?? ""))})`;
+    if (s.values == null) return;
+    if (!Array.isArray(s.values)) {
+      const missing = Math.max(1, categories.length);
+      seen.blank += missing;
+      seen.first ??= `${quote(s.values)} (values must be a list), ${where} (${quote(name)})`;
+      return;
+    }
+    const needed = GANTT_NEEDS.test(name);
+    for (let c = 0; c < categories.length; c++) {
+      const v = s.values[c];
+      if (v == null) continue;
+      const ok = DATE_ROW.test(name) && typeof v === "string" ? parseDateToken(v, locale) != null : readsAsNumber(v);
+      add(seen, ok, quote(v), place(c));
+      if (needed) add(seen.need, ok, quote(v), place(c));
+    }
+  });
+  return seen;
+}
+
+/**
+ * What to say about a chart's value cells: `note` when some were read as blank, `fatal` when the chart was given values and
+ * none could be read (or, for a gantt, none of the rows it draws from), so it would be a framed empty chart.
+ */
+function valueProblem(cfg) {
+  const seen = valueCells(cfg);
+  if (!seen) return {};
+  const HOW = 'numbers go in as numbers (35, not "35%"; 1234, not "1,234"), and null is the deliberate blank';
+  const cells = (n) => `${n} value cell${n === 1 ? "" : "s"}`;
+  if (cfg.kind === "gantt" && seen.series > 0) {
+    const { need } = seen;
+    if (!seen.names.some((n) => GANTT_NEEDS.test(n)))
+      return {
+        fatal: `a gantt needs series named Start and End (or Milestone), and none of its series is: ${
+          seen.names
+            .slice(0, 5)
+            .map((n) => JSON.stringify(n.slice(0, 30)))
+            .join(", ") || "no series with a name"
+        } — see reference.md for the row names`,
+      };
+    if (need.read === 0 && need.blank > 0)
+      return {
+        fatal: `none of the dates in the Start, End and Milestone rows could be read (the first is ${need.first}) — write ISO dates ("2026-01-15") or day numbers`,
+      };
+  }
+  if (seen.blank > 0 && seen.read === 0)
+    return {
+      fatal: `none of the chart's values could be read: ${cells(seen.blank)} read as blank (the first is ${seen.first}); ${HOW}`,
+    };
+  if (seen.blank > 0) return { note: `${cells(seen.blank)} read as blank (the first is ${seen.first}); ${HOW}` };
+  return {};
+}
+
+/** Why an agenda's chapters cannot be written, or null: a chapter is text or a number, and an object would print "[object Object]". */
+function chapterProblem(chapters) {
+  if (!Array.isArray(chapters)) return null;
+  for (let i = 0; i < Math.min(chapters.length, AGENDA_MAX_CHAPTERS); i++) {
+    const c = chapters[i];
+    if (typeof c === "string" || typeof c === "number") continue;
+    return `chapter ${i + 1} is ${JSON.stringify(c)?.slice(0, 40)}, not text — a chapter is a string such as "Findings"`;
+  }
+  return null;
+}
+// END shared with the other render script
 
 /**
  * Build a chart's scene, refusing one that would draw more than `MAX_CHART_SHAPES` shapes without building it where
@@ -316,6 +467,8 @@ function boundedChart(config, index) {
 // list length. A slide whose highlight is one of the dropped chapters would show the list with nothing highlighted: refuse it.
 const agendaNoted = new Set();
 function agendaScene(cfg) {
+  const wrong = chapterProblem(cfg.chapters);
+  if (wrong) throw new Error(wrong);
   const chapters = Array.isArray(cfg.chapters) ? cfg.chapters : [];
   const over = chapters.length - AGENDA_MAX_CHAPTERS;
   if (over > 0) {
@@ -347,6 +500,9 @@ function sceneFor(cfg, index) {
   }
   const problem = kindProblem(cfg);
   if (problem) throw new Error(problem);
+  const values = valueProblem(cfg);
+  if (values.fatal) throw new Error(values.fatal);
+  if (values.note) console.error(`chart ${index + 1}: note: ${values.note}`);
   const scene = boundedChart({ ...DEFAULT_SIZE, ...cfg }, index);
   // A chart with no values (an all-zero pie, an empty funnel) draws no mark, only its title and frame: say so, as the pane
   // does ("Nothing was drawn"), rather than write a slide of chrome with no tag that reports success.
@@ -354,6 +510,9 @@ function sceneFor(cfg, index) {
     throw new Error("nothing was drawn — the chart has no values to draw");
   return scene;
 }
+
+/** Text for one line of a slide or an attribute: every line break a space (xmlText deletes VT and FF, which would glue the words), then made safe for XML. */
+const oneLine = (s) => xmlText(String(s ?? "").replace(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/g, " "));
 
 /**
  * A visible error slide so a bad config in a batch surfaces instead of vanishing.
@@ -369,7 +528,8 @@ function sceneFor(cfg, index) {
  */
 function errorSlide(slide, i, err) {
   slide.background = { color: "FFFFFF" };
-  slide.addText(`Chart ${i + 1} failed: ${err?.message ?? err}`, {
+  // Through the same cleaning as every other text: a control character in the user's own words (a title the message quotes) is no XML.
+  slide.addText(oneLine(`Chart ${i + 1} failed: ${err?.message ?? err}`), {
     x: 0.4,
     y: 0.4,
     w: SLIDE.w - 0.8,
@@ -467,7 +627,7 @@ for (let i = 0; i < configs.length; i++) {
         // Line breaks first become spaces: xmlText DELETES VT and FF, which
         // glued "North\u000bregion" into "Northregion" (the same set pptx-paint's
         // LINE_BREAK names).
-        altText: xmlText(String(scene.desc ?? "").replace(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/g, " ")),
+        altText: oneLine(scene.desc),
       });
       imageSlides++;
     } else {
