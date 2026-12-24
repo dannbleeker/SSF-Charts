@@ -43,7 +43,7 @@ and opened in desktop PowerPoint was not tried.
 
 ## 1. Open
 
-**As of 2026-12-24, 19 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
+**As of 2026-12-24, 17 are open.** The details are under the list, by number. Work tracked in another document belongs here too: this
 list has gone stale before because work done elsewhere did not reach it. `test/backlog-open-count.test.ts` checks the count and the
 numbers.
 
@@ -54,8 +54,6 @@ numbers.
     27  design calls: five small ones (owner)
     28  where a value-axis unit goes on a crowded chart (owner)
     29  issue #723 and three CodeQL alerts
-    30  edit and Explode with several charts selected (round 55, under way)
-    31  thousands-formatted Excel cells are read raw (round 55, under way)
     32  the Excel page offers 10 of the 25 chart kinds (after launch)
     33  a label with a line break is boxed as one line in some layouts
     34  scatter: three inconsistencies
@@ -107,9 +105,6 @@ it, and closing the issue is the owner's. CodeQL has three older alerts on `main
 `scripts/round.mjs`.
 
 ### Product work
-
-**30 and 31. Round 55, decided by the owner on 2026-12-24.** Edit and Explode refuse with a clear note when several charts are selected. Excel
-cells shown in thousands keep their full value, and the note says so. Remove both when that work is on `main`.
 
 **32. The Excel page.** It offers 10 of the pane's 25 chart kinds. Deferred until after launch by the owner on 2026-12-24.
 
