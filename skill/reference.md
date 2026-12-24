@@ -473,8 +473,8 @@ share of the grand total.
 
 **Small multiples** (`multiples`): a multi-series chart becomes a grid of
 single-series panels titled by series name, pinned to one shared value
-scale so panels compare honestly (a table of sparklines is the exception: each
-row scales to itself unless `scale` is pinned). Special rows (Error, Target, Band
+scale and one automatic decimals count so panels compare honestly (a table of
+sparklines is the exception: each row scales to itself unless `scale` is pinned). Special rows (Error, Target, Band
 low/high) are carried into every panel. `columns` overrides the grid
 (default: one row up to 3 panels, else a near-square).
 

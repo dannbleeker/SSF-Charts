@@ -53,6 +53,7 @@ import {
   formatNumber,
   niceTicks,
   parseDateToken,
+  authoredDecimals,
   resolveFormat,
   yearsBetween,
   tickStepFloor,
@@ -1345,6 +1346,21 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
    */
   if (!(panelW > 0) || !(panelH > 0)) return null;
 
+  // "auto" decimals are read from the data, so a panel of 5 and 7 would print "5.0" beside its neighbour's "10": every
+  // panel reads the whole chart's magnitude (an authored count is left alone, and so is a table of sparklines, whose
+  // rows are unlike units).
+  const panelFormat =
+    authoredDecimals(cfg.numberFormat) === undefined && !cfg.decorations?.sparkline
+      ? {
+          ...cfg.numberFormat,
+          autoFrom: maxOf(
+            dataSeries.flatMap((s) =>
+              s.values.filter((v): v is number => v != null && Number.isFinite(v)).map(Math.abs),
+            ),
+            0,
+          ),
+        }
+      : cfg.numberFormat;
   const panelCfg = (s: (typeof dataSeries)[number], si: number): ChartConfig => ({
     ...cfg,
     multiples: undefined,
@@ -1361,6 +1377,7 @@ function buildMultiples(rawCfg: ChartConfig): Scene | null {
     height: panelH,
     data: { ...cfg.data, series: [{ ...s, color: seriesColor(style, si, s.color) }, ...carried] },
     decorations: { ...cfg.decorations, seriesLabels: false },
+    numberFormat: panelFormat,
   });
 
   // Per-panel extent that also covers the carried Error whiskers (base ± delta)

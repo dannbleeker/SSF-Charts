@@ -183,7 +183,11 @@ export function resolveFormat(values: number[], format?: Partial<NumberFormat> |
   if (fmt.decimals != null && fmt.decimals !== "auto") {
     return { ...DEFAULT_FORMAT, ...fmt, decimals: fmt.decimals };
   }
-  const maxAbs = maxOf(values.filter((v) => Number.isFinite(v)).map(Math.abs), 0);
+  // `autoFrom` is the whole chart's magnitude where this call sees only one panel of it.
+  const { autoFrom, ...own } = fmt;
+  const seen = values.filter((v) => Number.isFinite(v)).map(Math.abs);
+  if (typeof autoFrom === "number" && Number.isFinite(autoFrom)) seen.push(Math.abs(autoFrom));
+  const maxAbs = maxOf(seen, 0);
   // Below 1, keep widening until the largest value shows two significant digits.
   //
   // The ladder used to stop at 2 decimals however small the data got, so a chart
@@ -201,7 +205,7 @@ export function resolveFormat(values: number[], format?: Partial<NumberFormat> |
   if (maxAbs > 0 && maxAbs < 1) {
     while (decimals < MAX_AUTO_DECIMALS && maxAbs * Math.pow(10, decimals) < 10) decimals++;
   }
-  return { ...DEFAULT_FORMAT, ...fmt, decimals };
+  return { ...DEFAULT_FORMAT, ...own, decimals };
 }
 
 /** The most decimals "auto" will widen to for values under 1. */
