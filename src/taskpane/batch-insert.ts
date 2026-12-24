@@ -157,12 +157,13 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       let at: Placed = placeChart([], size, INSERT_ORIGIN, INSERT_ORIGIN, slide);
       let cfg: ChartConfig = { ...requested, width: at.width, height: at.height };
       let scene = buildPaneScene(cfg);
-      let pic = await chartPicture(cfg, scene);
-      // A title and axes with no mark are no chart: said, and nothing is put in the deck for it, neither a slide nor its frame.
-      if (!pic.png && drawsNoMarks(scene)) {
+      // A title and axes with no mark are no chart, as shapes or as a picture: said, and nothing is put in the deck for it
+      // (neither a slide nor its frame), and no picture is made.
+      if (drawsNoMarks(scene)) {
         out.empty = (out.empty ?? 0) + 1;
         continue;
       }
+      let pic = await chartPicture(cfg, scene);
       const added = await addSlideForChartOutcome();
       const slideId = added.slideId ?? undefined;
       slideAdded = !!slideId;
