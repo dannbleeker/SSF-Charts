@@ -40,7 +40,7 @@ import { hostWorkFinished, hostWorkStarted, watchSelection } from "./selection-w
 import { wireDatasheet } from "./sheet-history";
 import { insertNewChart } from "./insert-new-chart";
 import { doSameScale, sameScaleNote } from "./same-scale";
-import { appendToNote, note, noteUntilEdit, onStopRequested } from "./status";
+import { appendToNote, note, noteLateAnswer, noteUntilEdit, onStopRequested } from "./status";
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
 import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
@@ -298,11 +298,9 @@ async function wireInsert() {
     );
     wireElementInserts(guard);
     wireAgendaInsert(guard);
-    // A call we gave up on may still answer. Whatever it says is the only
-    // evidence we get about a host that went quiet, so surface it even though
-    // the action has already failed — the note is stale by then, but the
-    // information is what a bug report needs.
-    onLateSync((msg) => note("Host answered late — {message}", "err", { message: msg }));
+    // A call we gave up on may still answer. The run log has it (`withTimeout` traces it); the note keeps the
+    // action's own outcome and only an error outcome is added to (`noteLateAnswer`).
+    onLateSync(noteLateAnswer);
     /**
      * The Testing panel, loaded ONLY when the pane was opened with `?harness=1`.
      *

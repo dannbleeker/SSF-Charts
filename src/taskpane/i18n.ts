@@ -273,7 +273,8 @@ export const EN = {
   "Invalid JSON: {error}": "Invalid JSON: {error}",
   "That is valid JSON, but not a chart this pane can open: {error}":
     "That is valid JSON, but not a chart this pane can open: {error}",
-  "Host answered late — {message}": "Host answered late — {message}",
+  "PowerPoint answered a call it had stopped waiting for ({message}). Check the slide before trying again.":
+    "PowerPoint answered a call it had stopped waiting for ({message}). Check the slide before trying again.",
   "“{name}” is a starter and can't be deleted — only templates you saved yourself can.":
     "“{name}” is a starter and can't be deleted — only templates you saved yourself can.",
   "Pick one of your saved templates first, then press Delete.":
