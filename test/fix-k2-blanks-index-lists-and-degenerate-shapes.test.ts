@@ -205,9 +205,15 @@ describe("r3-43: a Pareto ranks the measure, not a Target or Error row typed abo
     },
   );
 
-  it("with nothing but special rows there is no bar to rank and the config is left alone", () => {
-    const cfg = pareto([series("Target", [10, 10, 10, 10])]);
+  it("with nothing but a band row there is no bar to rank and the config is left alone", () => {
+    const cfg = pareto([series("Band Low", [10, 10, 10, 10])]);
     expect(texts(cfg)).not.toContain("Cumulative %");
+  });
+
+  it("an only row called Target is an ordinary series, and is ranked", () => {
+    const shown = texts(pareto([series("Target", [5, 40, 12, 3])]));
+    expect(shown).toContain("Cumulative %");
+    expect(shown.slice(0, 4)).toEqual(["Dent", "Paint", "Scratch", "Other"]);
   });
 });
 

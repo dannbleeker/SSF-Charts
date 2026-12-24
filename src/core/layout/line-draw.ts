@@ -73,6 +73,8 @@ export function slabSteps(spanPx: number, stepped?: "before" | "after" | "center
 // Band low/high rows shade an uncertainty ribbon instead of drawing lines.
 const BAND_LOW = /^band\s*low$/i;
 const BAND_HIGH = /^band\s*high$/i;
+/** Either bound of a value band. */
+export const BAND_ROW = /^band\s*(low|high)$/i;
 const isBandRow = (s: Series) => BAND_LOW.test(s.name.trim()) || BAND_HIGH.test(s.name.trim());
 
 /**

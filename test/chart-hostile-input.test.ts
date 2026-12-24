@@ -456,7 +456,7 @@ describe("a decoration of the wrong type cannot take the renderer down", () => {
  * The same question of a SERIES field and a DATA field, which nothing asked.
  *
  * `Series.name` is `string` in the type and five places in `chart.ts` act on it
- * unguarded — `CARRIED_ROW.test(s.name.trim())` and its siblings. A series
+ * unguarded — `ERROR_ROW.test(s.name.trim())` and its siblings. A series
  * written as `{ values: [1, 2, 3] }`, which is the obvious way to write a
  * single-series chart, therefore crashed seventeen of the twenty-five kinds.
  * That is not a hostile input at all; it is the shape a person writes by hand.

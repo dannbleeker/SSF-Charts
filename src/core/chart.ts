@@ -9,7 +9,7 @@ import { layoutWaterfall, waterfallChain, waterfallExtent } from "./layout/water
 import { clusteredTopValue } from "./layout/column-totals";
 import { layoutMekko } from "./layout/mekko";
 import { layoutLine } from "./layout/line";
-import { splitBandRows } from "./layout/line-draw";
+import { BAND_ROW, splitBandRows } from "./layout/line-draw";
 import { layoutButterfly } from "./layout/butterfly";
 import { layoutScatter, spreadCap } from "./layout/scatter";
 import { layoutGantt } from "./layout/gantt";
@@ -352,7 +352,7 @@ function normalizeData(raw: ChartData, locale?: string): ChartData {
       // give it a name it never had. The first half is true and the second was
       // wrong twice over. `Series.name` is `string`, not `string | undefined`,
       // and five places in this file act on it unguarded —
-      // `CARRIED_ROW.test(s.name.trim())` and its four siblings — so a series
+      // `ERROR_ROW.test(s.name.trim())` and its siblings — so a series
       // written as `{ values: [1, 2, 3] }`, which is the obvious way to write a
       // single-series chart, crashed SEVENTEEN of the twenty-five kinds on
       // `Cannot read properties of undefined (reading 'trim')`. Not a hostile
@@ -1068,12 +1068,15 @@ function applyPareto(cfg: ChartConfig): ChartConfig {
   // name, and this runs before `extractErrorRows` takes the special rows out, so
   // it became the bar: the categories were ranked by the target, the cumulative
   // share was computed from it, and the real measure was dropped with no warning.
-  // The same rows (`carriedRowRoles`) that `sortCategories` and the small-multiples path already skip.
+  // The same rows (`carriedRowRoles`) that `sortCategories` and the small-multiples path already skip, and the band rows, which
+  // are a line's and are left over here: a bound is no measure to rank by.
   const roles = carriedRowRoles(
     cfg.kind,
     cfg.data.series.map((s) => s.name),
   );
-  const bar = cfg.data.series.find((s, i) => s.type !== "line" && s.type !== "marker" && roles[i] == null);
+  const bar = cfg.data.series.find(
+    (s, i) => s.type !== "line" && s.type !== "marker" && roles[i] == null && !BAND_ROW.test(s.name.trim()),
+  );
   if (!bar) return cfg;
   const order = cfg.data.categories.map((_, c) => c).sort((a, b) => (bar.values[b] ?? 0) - (bar.values[a] ?? 0));
   const pick = <T>(arr: T[] | undefined) => (arr ? order.map((c) => arr[c]) : undefined);
@@ -2167,7 +2170,7 @@ function widenForAnatomy(
 }
 
 /**
- * What the engine takes each row of a chart of `kind` for, by its name: "error" (error bars), "target" (target marks), "band" (the value
+ * What the engine takes each row of a chart of `kind` for, by what it is called, as "error" (error bars), "target" (target marks), "band" (the value
  * band of a line or area), or null where the row is an ordinary series. All null where taking them out would leave no series.
  */
 export function carriedRowRoles(kind: ChartKind, names: string[]): ("error" | "target" | "band" | null)[] {
@@ -2181,9 +2184,8 @@ export function carriedRowRoles(kind: ChartKind, names: string[]): ("error" | "t
   return rows.map((row) => {
     if (drawn.includes(row)) return null;
     if (extracted.includes(row)) return "band";
-    // Alone, a row is a plain series; beside another it shows what the engine makes of it.
-    const alone = extractErrorRows(cfgOf([row, { name: "x", values: [] }]));
-    return alone.errors ? "error" : "target";
+    // Taken out by `extractErrorRows`, which takes only these two.
+    return ERROR_ROW.test(row.name.trim()) ? "error" : "target";
   });
 }
 
