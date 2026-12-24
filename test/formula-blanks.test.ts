@@ -342,12 +342,20 @@ describe("a range far larger than the sheet", () => {
   });
 
   it("answers from the cells the sheet actually has", () => {
-    // Clamping to the grid changes no answer — a reference past the end reads
-    // as blank either way — so the result must still be the real one.
+    // Clamping to the grid keeps the answer: a reference past the end reads as blank.
     expect(evaluateFormula(sheet(), "SUM(A1:ZZ999)")).toBe(2 + 3 + 4 + 5 + 6);
     expect(evaluateFormula(sheet(), "MAX(A1:ZZ999)")).toBe(6);
     expect(evaluateFormula(sheet(), "MIN(A1:ZZ999)")).toBe(2);
     // …and the blank at A1 is ignored by MIN/AVG, exactly as for a small range.
     expect(evaluateFormula(sheet(), "AVG(A1:ZZ999)")).toBe(20 / 5);
+  });
+
+  it("sums a range wholly outside the sheet to 0 and leaves MIN, MAX and AVG empty", () => {
+    // SUM of blanks is 0 (`SUM(D2)`), and a range that holds no cell is blanks all the way.
+    expect(evaluateFormula(sheet(), "SUM(D2)")).toBe(0);
+    expect(evaluateFormula(sheet(), "SUM(A50:B60)")).toBe(0);
+    expect(evaluateFormula(sheet(), "SUM(A50:B60,D50:E60)")).toBe(0);
+    expect(evaluateFormula(sheet(), "SUM(A50:B60,7)")).toBe(7);
+    for (const f of ["MIN", "MAX", "AVG"]) expect(evaluateFormula(sheet(), f + "(A50:B60)"), f).toBeNull();
   });
 });

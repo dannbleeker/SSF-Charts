@@ -406,8 +406,10 @@ export function formulaReader(cells: string[][]): (expr: string) => number | nul
 // cells (only SUM treats them as 0, which it still does below). Distinguish a
 // blank from a real 0 by looking at the raw cell before cellNumeric coerces it.
 // Rows and columns the SHEET actually has. A reference past the end reads as
-// blank whatever we do, so clamping to the grid changes no answer — it only
-// stops the walk being as large as the reference someone typed. `=SUM(A1:ZZ999)`
+// blank, so clamping to the grid keeps the answer of MIN, MAX and AVG (which
+// ignore blanks) and only stops the walk being as large as the reference someone
+// typed; a range wholly outside the sheet holds no cell at all, and `foldParts`
+// answers SUM of it with 0, as Excel does. `=SUM(A1:ZZ999)`
 // is 702 x 999 cells, and it did not merely take a while: it threw
 // "Maximum call stack size exceeded" out of `sheetToData`, through
 // `currentConfig`, and into the pane's live preview. One typed cell.
@@ -506,7 +508,7 @@ function foldParts(name: string, parts: (RangeEntry | number | null)[], ctx: Eva
       return known;
     }
     charge(ctx, Math.ceil(only.values.length / 32));
-    const v = fold(name, only.values);
+    const v = name === "SUM" && !only.values.length ? 0 : fold(name, only.values);
     (only.folded ??= new Map()).set(name, v);
     return v;
   }
@@ -517,7 +519,8 @@ function foldParts(name: string, parts: (RangeEntry | number | null)[], ctx: Eva
       for (const v of part.values) args.push(v);
     } else args.push(part);
   }
-  return fold(name, args);
+  // SUM of ranges that hold no cell (all outside the sheet) is 0, as SUM of blanks is; SUM() itself is no formula.
+  return name === "SUM" && parts.length && !args.length ? 0 : fold(name, args);
 }
 
 /** `evaluateFormula` on a context that a cell's own formula continues, so the nesting budget is shared. */
