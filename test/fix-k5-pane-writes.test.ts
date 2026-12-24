@@ -910,3 +910,28 @@ describe("Save style to deck with no style in force", () => {
     expect(noteText(), "nothing was saved, and the note said it was").not.toMatch(/saved/);
   });
 });
+
+/**
+ * A failed Auto-update posted its red note without marking it as where an action ended, so a call PowerPoint answered late
+ * afterwards added nothing ("Check the slide before trying again"), as it does after every other failed write.
+ */
+describe("a late answer after a failed Auto-update", () => {
+  it("is added to the note, as it is after a clicked Update", async () => {
+    const deck = await deckWith([{ slide: "s1", cfg: cfgOf("A", [1, 2, 3]) }], ["s1"]);
+    await bootPane();
+    userSelects(deck, "s1", [deck.ids[0]]);
+    await loadSelected("A");
+    await sleep(150);
+    tickAutoUpdate();
+    // A failure the update ladder rethrows (a chart that may not match its data), so it reaches the timer's own catch.
+    const { markMayNotMatch } = await import("../src/render/run-state");
+    hold.updateAnswer = () => {
+      throw markMayNotMatch(new Error("boom"), { slideId: "s1", state: "mixed", mayRemain: 0 });
+    };
+    typeTitle("edited");
+    await until("the auto-update to fail", () => /Auto-update failed/.test(noteText()), 4000);
+    const { noteLateAnswer } = await import("../src/taskpane/status");
+    noteLateAnswer();
+    expect(noteText()).toMatch(/Auto-update failed: .*PowerPoint answered late/);
+  });
+});
