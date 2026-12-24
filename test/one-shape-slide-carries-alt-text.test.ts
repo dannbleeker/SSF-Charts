@@ -20,6 +20,15 @@ describe("a slide with exactly one shape carries the chart's alt text", () => {
     expect(out).toContain(`descr="Over $1M, $&amp; more North"/>`);
   });
 
+  it("every line-break character reads as a space, not as nothing (VT, FF, NEL, LS, PS)", () => {
+    const out = tagFirstShape(
+      slide('<p:cNvPr id="2" name="Text 0"/>'),
+      "rId7",
+      "a\u000bb\u000cc\u0085d\u2028e\u2029f\r\ng",
+    );
+    expect(out).toContain(`descr="a b c d e f g"/>`);
+  });
+
   it("and keeps the alt text a shape already carries (the skill's picture has its own)", () => {
     const out = tagFirstShape(slide('<p:cNvPr id="2" name="Text 0" descr="mine"/>'), "rId7", "other");
     expect(out).toContain(`descr="mine"`);

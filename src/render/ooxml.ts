@@ -28,7 +28,7 @@
  * here instead of silently producing a deck PowerPoint will not open.
  */
 import { lazy } from "./lazy";
-import { xmlText } from "./svg";
+import { altLine, xmlText } from "./svg";
 
 const TAGS_REL_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/tags";
 const TAGS_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.tags+xml";
@@ -191,7 +191,7 @@ export function xmlAttr(value: string): string {
 }
 
 /** Alt text as an attribute: a line break in a name reads as a space (XML would drop it and join the words). */
-const altAttr = (text: string): string => xmlAttr(text.replace(/\s*[\r\n]+\s*/g, " "));
+const altAttr = (text: string): string => xmlAttr(altLine(text));
 
 /** A `ppt/tags/tagN.xml` part holding one or more name/value pairs. */
 export function tagPart(entries: [string, string][]): string {

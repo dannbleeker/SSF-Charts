@@ -17,7 +17,7 @@ import type { NodeChange } from "../core/scene-diff";
 import { trace } from "../core/trace";
 import type { InsertOptions } from "./render-types";
 import { canRotate, supports } from "./host-support";
-import { xmlText } from "./svg";
+import { altLine, xmlText } from "./svg";
 
 const DEFAULT_FONT = "Segoe UI";
 
@@ -36,8 +36,8 @@ export function applyAltText(shape: PowerPoint.Shape, opts: InsertOptions): void
     const a = shape as unknown as { altTextDescription?: string; altTextTitle?: string };
     // Through `xmlText`, the rule the SVG, ooxml and pptx sinks share: Office.js writes the
     // string into the part as it is, and a character XML 1.0 forbids corrupts the slide.
-    if (opts.altText) a.altTextDescription = xmlText(opts.altText);
-    if (opts.altTitle) a.altTextTitle = xmlText(opts.altTitle);
+    if (opts.altText) a.altTextDescription = altLine(opts.altText);
+    if (opts.altTitle) a.altTextTitle = altLine(opts.altTitle);
   } catch {
     /* alt text unsupported on this host */
   }
