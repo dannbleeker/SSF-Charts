@@ -21,6 +21,9 @@ Rounds 53 to 62 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 58:** 19 bugs, 2 security findings and 13 nits, merged in #737. The largest: an ungrouped chart whose settings PowerPoint lost no longer doubles at the next Update; the skill refuses a preview or picture that is too big, naming the chart.
 - **Round 59:** 12 bugs, 4 security findings and 13 nits, merged in #738. The largest: a chart that PowerPoint grouped after the pane stopped waiting can be found and edited; a callout moves to a place that covers no label.
 - **Round 60:** 9 bugs, no security findings and 10 nits, merged in #739. The largest: a group a person made around a loose chart is never taken for the chart itself.
+- **Round 61:** 10 bugs, no security findings and 13 nits, merged in #740. The largest: on a clustered chart a callout points at the bar it names and an error bar stands on the bar it measures; the skill refuses a chart kind it does not know and names the nearest.
+- **Round 62:** 18 bugs, no security findings and 11 nits, merged in #741. The largest: where stacks stand side by side, growth arrows, the mean line, error bars and callouts follow the tallest stack; a slide somebody else adds while the pane adds its own keeps its title and text.
+- **Round 63:** 9 bugs, 1 security finding and 7 nits, merged in #742. The largest: a bridge whose first column is a total keeps it from open to update; a title or chart type out of a deck is cut where a note repeats it, so a made-up deck cannot freeze the pane.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

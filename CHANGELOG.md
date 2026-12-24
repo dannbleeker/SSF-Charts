@@ -9,7 +9,7 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunt of 2026-12-15 to 2026-12-22. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 63. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
