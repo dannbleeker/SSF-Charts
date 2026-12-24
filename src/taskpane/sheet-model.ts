@@ -30,9 +30,10 @@ export function removeRow(
   if (cells.length <= 2 || row <= 0) return false;
   const at = Math.min(row, cells.length - 1);
   const si = isSeriesRow(cells, at) ? seriesIndexOfRow(cells, at) : null;
+  const names = seriesNamesOf({ cells });
   cells.splice(at, 1);
   shiftFormulas(cells, { axis: "row", op: "remove", at });
-  if (si != null) onStructure({ kind: "series-remove", index: si });
+  if (si != null) onStructure({ kind: "series-remove", index: si, names });
   return true;
 }
 
@@ -450,7 +451,12 @@ export function transposeSheet(sheet: SheetModel): SheetModel {
  * after which no positional mapping survives.
  */
 export type SheetStructureChange =
-  | { kind: "series-insert" | "series-remove" | "category-insert" | "category-remove"; index: number }
+  | {
+      kind: "series-insert" | "series-remove" | "category-insert" | "category-remove";
+      index: number;
+      /** A series edit: the sheet's series names with the row in them, `index` its place. The engine numbers nodes by what it draws (`carriedRowRoles`). */
+      names?: string[];
+    }
   | { kind: "reset"; series?: number; categories?: number };
 
 /**
@@ -510,10 +516,13 @@ export function reportRowFlips(
   onStructure: (change: SheetStructureChange) => void,
 ): void {
   let index = 0;
+  const names = seriesNamesOf({ cells });
   for (let r = 1; r < cells.length; r++) {
     const is = isSeriesRow(cells, r);
-    if (was[r] && !is) onStructure({ kind: "series-remove", index });
-    else if (!was[r] && is) onStructure({ kind: "series-insert", index });
+    // A row that stopped being a series has no name left to count by: an ordinary one stands in.
+    if (was[r] && !is)
+      onStructure({ kind: "series-remove", index, names: [...names.slice(0, index), "", ...names.slice(index)] });
+    else if (!was[r] && is) onStructure({ kind: "series-insert", index, names });
     if (is) index++;
   }
 }

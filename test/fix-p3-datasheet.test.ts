@@ -52,7 +52,7 @@ function mount(model: SheetModel) {
     host,
     model,
     () => changed++,
-    (change) => structure.push(change),
+    (change) => structure.push(Object.assign({}, change, { names: undefined })),
     (message, params) => notes.push({ message, params }),
   );
   return { host, notes, structure, changed: () => changed };

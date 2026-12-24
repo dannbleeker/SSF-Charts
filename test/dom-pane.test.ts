@@ -297,7 +297,7 @@ describe("mountDatasheet", () => {
         host,
         threeSeries(),
         () => {},
-        (c) => seen.push(c),
+        (c) => seen.push(Object.assign({}, c, { names: undefined })),
       );
       cell(host, focus.row, focus.col).focus();
       clickButton(host, label);
