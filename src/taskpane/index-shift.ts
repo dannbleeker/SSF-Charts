@@ -146,7 +146,7 @@ function columnHasPoint(s: AppState, at: number): boolean {
 
 /**
  * Where a scatter's point label lands after a column edit, or null when it cannot be told. The label
- * number counts the points that have an X and a Y (see `pointsOf` in `core/layout/scatter`), so it
+ * number counts the points that have an X and a Y (see `readScatterPoints` in `core/layout/scatter`), so it
  * is the column's place among those: read off the sheet as it is BEFORE the edit (the grid reports
  * the edit first). A column the grid inserts is blank, hence no point and no renumbering; one it
  * removes takes its point with it and renumbers the points behind it.
@@ -240,7 +240,9 @@ function shiftCategoryFields(s: AppState, e: Edit) {
       .split(EXPLODE_SEPARATORS)
       .flatMap((tok) => {
         const n = Number(tok.trim());
-        if (!tok.trim() || !Number.isInteger(n)) return [tok];
+        // An empty part (a leading space, a doubled comma) is not a slice and is not carried along.
+        if (!tok.trim()) return [];
+        if (!Number.isInteger(n)) return [tok];
         const m = move(n - 1, e);
         return m === null ? [] : [String(m + 1)];
       })
