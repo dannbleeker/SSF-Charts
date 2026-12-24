@@ -91,8 +91,13 @@ cannot drift apart.
   and a smoke test that every sample builds inside its frame.
 - Demo gallery (`index.html`) — renders every chart kind through the same engine
   for visual review; screenshot it in CI with Playwright if desired.
-- The Office.js renderer is deliberately thin (a switch statement) so nearly all
-  logic is covered by the Node tests.
+- The Office.js renderer is not thin: `src/render/` is about 34,000 lines in
+  dozens of modules (`powerpoint.ts` is only the façade that re-exports them:
+  shape drawing, grouping, config tags, the in-place update, deck scanning,
+  host deadlines and repair). It still decides nothing about layout — it takes
+  a scene — and the Node tests drive it against a fake host
+  (`test/helpers/office-host.ts`), so the layout logic is covered there and the
+  host's behaviour needs a real PowerPoint to confirm.
 
 ## Status
 

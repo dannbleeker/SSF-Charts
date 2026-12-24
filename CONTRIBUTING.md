@@ -11,8 +11,10 @@ npm run typecheck
 ```
 
 The layout engine (`src/core`) is pure TypeScript — most changes are testable
-without PowerPoint. The Office.js renderer (`src/render/powerpoint.ts`) is a
-thin mapping layer; changes there need a sideloaded host to verify.
+without PowerPoint. The Office.js renderer (`src/render/`, fronted by `powerpoint.ts`) is
+large: it draws the scene and also groups, tags, repairs and updates in place. The fake host in
+`test/helpers/office-host.ts` covers most of it; a change to how it talks to PowerPoint needs a
+sideloaded host to verify (PowerPointApi 1.10 or later, which is what the manifest asks for).
 
 ## The lockstep rule
 

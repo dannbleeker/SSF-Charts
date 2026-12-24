@@ -279,9 +279,10 @@ datasheet / config ──▶ layout engine (pure TS) ──▶ scene graph ─�
   Deterministic and fully unit-testable.
 - **`src/render/svg.ts`** — renders a scene to SVG for the live preview, the demo
   gallery, and visual tests.
-- **`src/render/powerpoint.ts`** — renders the same scene as native PowerPoint
-  shapes via the Office.js Shape API (`addGeometricShape`, `addLine`, `addTextBox`),
-  then groups them. Every bar, label and arrow stays editable in PowerPoint.
+- **`src/render/`** — `powerpoint.ts` is the façade over the modules that render the same scene as
+  native PowerPoint shapes via the Office.js Shape API (`addGeometricShape`, `addLine`, `addTextBox`),
+  group and tag them, and update a chart in place. Every bar, label and arrow stays editable in
+  PowerPoint. The host needs PowerPointApi 1.10 or later, which the manifest asks for.
 - **`src/taskpane`** — the add-in UI: chart gallery, editable datasheet (paste
   straight from Excel), decoration toggles, live preview, insert button.
 
