@@ -24,6 +24,9 @@ function buildStamp(): string {
   return `${sha} · ${when}Z`;
 }
 
+/** The oldest browsers the pane must run on (Chrome 100, Safari 15). */
+const BUILD_TARGET = ["chrome100", "safari15"];
+
 // Three entry points:
 //  - index.html          → standalone demo gallery (SVG renderer, no PowerPoint needed)
 //  - src/taskpane/taskpane.html → the Office.js task pane loaded inside PowerPoint
@@ -33,6 +36,8 @@ export default defineConfig({
     __BUILD_STAMP__: JSON.stringify(buildStamp()),
   },
   build: {
+    // Vite's default (Safari 16.4) makes the CSS minifier write `(width<=260px)`, which Chrome 100-103 and Safari 15-16.3 drop.
+    target: BUILD_TARGET,
     rollupOptions: {
       input: {
         demo: resolve(__dirname, "index.html"),
