@@ -6,14 +6,19 @@ import { tagFirstShape } from "../src/render/ooxml";
 import type { ChartConfig } from "../src/core/types";
 
 describe("a slide with exactly one shape carries the chart's alt text", () => {
-  it("tagFirstShape writes an escaped descr, replacing one the shape had", () => {
-    const one =
-      `<p:sld xmlns:p="p" xmlns:r="r"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/></p:nvGrpSpPr><p:grpSpPr></p:grpSpPr>` +
-      `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text 0" descr="old"/><p:nvPr/></p:nvSpPr></p:sp></p:spTree></p:cSld></p:sld>`;
-    const out = tagFirstShape(one, "rId7", `Sales < Plan & "x"`);
+  const slide = (cNvPr: string) =>
+    `<p:sld xmlns:p="p" xmlns:r="r"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/></p:nvGrpSpPr><p:grpSpPr></p:grpSpPr>` +
+    `<p:sp><p:nvSpPr>${cNvPr}<p:nvPr/></p:nvSpPr></p:sp></p:spTree></p:cSld></p:sld>`;
+
+  it("tagFirstShape writes an escaped descr on a shape without one", () => {
+    const out = tagFirstShape(slide('<p:cNvPr id="2" name="Text 0"/>'), "rId7", `Sales < Plan & "x"`);
     expect(out).toContain(`name="PowerChart" descr="Sales &lt; Plan &amp; &quot;x&quot;"/>`);
-    expect(out).not.toContain("old");
-    expect(tagFirstShape(one, "rId7")).toContain(`descr="old"`);
+  });
+
+  it("and keeps the alt text a shape already carries (the skill's picture has its own)", () => {
+    const out = tagFirstShape(slide('<p:cNvPr id="2" name="Text 0" descr="mine"/>'), "rId7", "other");
+    expect(out).toContain(`descr="mine"`);
+    expect(out).not.toContain("other");
   });
 
   it("a titled all-zero pie in a deck has one shape and its description on it", async () => {

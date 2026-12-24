@@ -426,14 +426,12 @@ export function tagFirstShape(slideXml: string, rid: string, descr?: string): st
   // which reads exactly like a fix and is none.
   const NAMED = new RegExp('(<p:cNvPr[^>]*?name=")[^"]*(")');
   const head = slideXml.slice(0, at);
-  // The same alt text `groupSlideShapes` gives a group, replacing any the shape already carries.
+  // The same alt text `groupSlideShapes` gives a group, unless the shape already carries its own (the skill's picture does, with line breaks made spaces).
   const alt = descr ? ` descr="${xmlAttr(descr)}"` : "";
   const tail = slideXml
     .slice(at)
     .replace(NAMED, (_m, open, close) => open + GROUP_NAME + close)
-    .replace(/<p:cNvPr\b[^>]*>/, (tag) =>
-      alt ? tag.replace(/\sdescr="[^"]*"/, "").replace(/(\/?>)$/, `${alt}$1`) : tag,
-    );
+    .replace(/<p:cNvPr\b[^>]*>/, (tag) => (alt && !/\sdescr="/.test(tag) ? tag.replace(/(\/?>)$/, `${alt}$1`) : tag));
   slideXml = head + tail;
   const empty = slideXml.indexOf("<p:nvPr/>", at);
   if (empty >= 0) {
