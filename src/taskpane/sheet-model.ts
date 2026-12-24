@@ -50,9 +50,10 @@ export function removeColumn(
   // has to hear it or the next series takes its colour and type.
   const was = seriesRows(cells);
   const namesBefore = seriesNamesOf({ cells });
+  const points = pointColumns(cells);
   cells.forEach((r) => r.splice(at, 1));
   shiftFormulas(cells, { axis: "col", op: "remove", at });
-  onStructure({ kind: "category-remove", index: at - 1 });
+  onStructure({ kind: "category-remove", index: at - 1, points });
   reportRowFlips(was, cells, onStructure, namesBefore);
   return true;
 }
@@ -456,6 +457,8 @@ export type SheetStructureChange =
   | {
       kind: "series-insert" | "series-remove" | "category-insert" | "category-remove";
       index: number;
+      /** A column edit: `pointColumns` of the sheet BEFORE the splice (the grid reports after it). */
+      points?: boolean[];
       /** A series edit: the sheet's series names with the row in them, `index` its place. The engine numbers nodes by what it draws (`carriedRowRoles`). */
       names?: string[];
     }
@@ -464,6 +467,20 @@ export type SheetStructureChange =
   | { kind: "series-roles"; names: string[]; was: string[] }
   /** A paste that brought another first category and its numbers: a new sheet, though no row or column moved. */
   | { kind: "replace" };
+
+/**
+ * Which categories are a scatter or bubble point (have both an X and a Y), by category, or undefined when the sheet has no X or no Y
+ * row. Read off the cells as they are NOW: a column edit says it BEFORE it splices, because the label numbers count these.
+ */
+export function pointColumns(cells: string[][]): boolean[] | undefined {
+  const names = seriesNamesOf({ cells });
+  if (!names.some((n) => /^x$/i.test(n)) || !names.some((n) => /^y$/i.test(n))) return undefined;
+  const data = sheetToData({ cells });
+  const row = (re: RegExp) => data.series.find((r) => re.test(r.name.trim()))?.values ?? [];
+  const xs = row(/^x$/i);
+  const ys = row(/^y$/i);
+  return data.categories.map((_, c) => xs[c] != null && ys[c] != null);
+}
 
 /**
  * How many SERIES rows precede sheet row `row` — i.e. the series index a row
@@ -591,7 +608,8 @@ export function editCell(
 
 /** A blank column at `at`: the cells, the formulas that point past it, and the owner's per-category lists. */
 export function insertColumn(cells: string[][], at: number, onStructure: (change: SheetStructureChange) => void): void {
+  const points = pointColumns(cells);
   cells.forEach((r) => r.splice(at, 0, ""));
   shiftFormulas(cells, { axis: "col", op: "insert", at });
-  onStructure({ kind: "category-insert", index: at - 1 });
+  onStructure({ kind: "category-insert", index: at - 1, points });
 }
