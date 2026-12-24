@@ -474,8 +474,12 @@ async function updateOneByOne(
       perItem.push(null);
       continue;
     }
+    let named = false;
     try {
-      const one = await updateChartsInSlides([item], onFailed);
+      const one = await updateChartsInSlides([item], (it, e) => {
+        named = true;
+        onFailed(it, e);
+      });
       pushAll(targets, one);
       perItem.push(one.perItem?.[0] ?? null);
       if (one.unconfirmed?.length) unconfirmed.push(k);
@@ -484,12 +488,11 @@ async function updateOneByOne(
     } catch (err) {
       firstFailure ??= err;
       perItem.push(null);
-      // A Stop is `guard`'s to word, and the chart stays as it was. Any other throw is a chart the host did not answer for: left out of
-      // the targets, so the note counts it as missed instead of applied.
-      if (isStopped(err)) {
-        stopped = true;
-        targets.push(item.target);
-      }
+      // A Stop is `guard`'s to word, and the chart stays as it was. A chart `onFailed` named is already in "would not redraw": it comes
+      // back with its old target, as in a batch, so `missed` does not count it a second time. Any other throw is a chart nobody
+      // named: left out of the targets, so the note counts it as missed instead of applied.
+      if (isStopped(err)) stopped = true;
+      if (isStopped(err) || named) targets.push(item.target);
     }
   }
   if (!landed && firstFailure !== undefined) throw firstFailure;

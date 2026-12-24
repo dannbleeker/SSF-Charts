@@ -47,4 +47,15 @@ describe("narrow pane", () => {
       /flex-wrap:\s*nowrap/,
     );
   });
+
+  it("wraps the header, so the Excel page's title and tagline take turns instead of three lines", () => {
+    expect(rule(".pane-header")).toMatch(/flex-wrap:\s*wrap/);
+  });
+
+  it("puts the chart gallery in two columns under 260 px, where three cut every caption", () => {
+    expect(rule(".gallery")).toMatch(/repeat\(3,\s*minmax\(0,\s*1fr\)\)/);
+    expect(css).toMatch(
+      /@media \(max-width:\s*260px\)\s*\{\s*\.gallery\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)\s*;/,
+    );
+  });
 });

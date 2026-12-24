@@ -41,6 +41,10 @@ function readStored(key: string, legacy: string): string | null {
   }
 }
 
+/** Whether the table holds an entry under `name`, whatever it holds: null, 0, "" and false are stored templates too (the build has no `Object.hasOwn`). */
+const hasTemplate = (all: Record<string, ChartConfig>, name: string): boolean =>
+  Object.prototype.hasOwnProperty.call(all, name);
+
 const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
 /**
@@ -200,6 +204,13 @@ function storeTemplates(all: Record<string, ChartConfig>, failure: string): bool
  * nothing because `stateFromConfig` runs before the pane's state does.
  */
 function openTemplate(cfg: ChartConfig): void {
+  // A stored null, 0, "" or false: refused in the sentence a chart that will not open gets (the shape check below is for the rest).
+  if (!cfg) {
+    noteUntilEdit("That template is not a chart this pane can open: {error}", "err", {
+      error: `it holds ${JSON.stringify(cfg)}`,
+    });
+    return;
+  }
   if (refusedShape(cfg, cfg)) return;
   try {
     applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, true);
@@ -295,15 +306,18 @@ export function wireTemplates(): void {
     if (!value) return;
     const sep = value.indexOf(":");
     const [source, name] = [value.slice(0, sep), value.slice(sep + 1)];
-    const cfg = source === "builtin" ? BUILTIN_TEMPLATES.find((t) => t.name === name)?.config : loadTemplates()[name];
-    if (cfg) openTemplate(cfg);
+    const stored = loadTemplates();
+    const listed = source !== "builtin" && hasTemplate(stored, name);
+    const cfg = source === "builtin" ? BUILTIN_TEMPLATES.find((t) => t.name === name)?.config : stored[name];
+    // `listed`, not `cfg`: a stored entry that holds a falsy value is still the person's, and a pick of it says why it will not open.
+    if (cfg || listed) openTemplate(cfg as ChartConfig);
     // A browser fires no `change` for the entry that is already selected, so a starter that stays
     // showing could never be applied twice (after changing the chart, to get it back). A starter
     // has nothing else to select it for. A saved template stays selected: Delete acts on the
     // selection, and picking one and deleting it is the way that works today.
     // applyConfig cleared the picker, as it does for every replacement; the saved template is the one pick that is
     // still named by the chart it just opened.
-    picker.value = source === "builtin" || !cfg ? "" : value;
+    picker.value = source === "builtin" || !(cfg || listed) ? "" : value;
   });
 
   // Picking a chart type elsewhere leaves a saved template's name showing over a chart that is no
@@ -328,7 +342,7 @@ export function wireTemplates(): void {
     const name = value.slice("user:".length);
     const all = loadTemplates();
     const gone = all[name];
-    if (!gone) {
+    if (!hasTemplate(all, name)) {
       // Another pane removed it since the list was drawn: nothing to delete, and nothing to offer back (an Undo would say "Restored"
       // and store nothing).
       renderTemplateList();

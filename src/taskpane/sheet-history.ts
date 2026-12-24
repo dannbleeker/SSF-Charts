@@ -1,6 +1,7 @@
 import { isImeKey } from "./ime-key";
 import type { SheetModel } from "./sheet-model";
 import { mountDatasheet } from "./datasheet";
+import { focusPast } from "./focus";
 import { seriesNamesOf } from "./sheet-model";
 import { $ } from "./dom";
 import {
@@ -172,6 +173,10 @@ export function wireDatasheet(): void {
 
   // Leaving a cell ends its typing step; so does the focus going to the options or anywhere else in the pane.
   $("datasheet").addEventListener("focusout", endTyping);
+  // Every cell is a Tab stop, as in PowerPoint's own tables: a way past the grid for the keyboard, shown only while it has focus.
+  $("skip-datasheet").addEventListener("click", () =>
+    focusPast($("datasheet").querySelector(".sheet-scroll") ?? $("datasheet")),
+  );
 
   sheetApi = mountDatasheet(
     $("datasheet"),

@@ -58,7 +58,7 @@ describe("a pasted block is bounded by what a chart can hold", () => {
     expect(notes[0].params).toMatchObject({
       rows: `${ROWS - 1} rows`,
       cols: "1 column",
-      categories: MAX_CATEGORIES,
+      categories: `${MAX_CATEGORIES} categories`,
       series: MAX_SERIES,
     });
   });

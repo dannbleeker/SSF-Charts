@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { mountDatasheet } from "../src/taskpane/datasheet";
 import type { SheetModel } from "../src/taskpane/sheet-model";
 import { tableTextFromHtml } from "../src/taskpane/clipboard-html";
+import { MAX_SHEET_COLS, MAX_SHEET_ROWS } from "../src/taskpane/clipboard-grid";
 
 /**
  * A clipboard with `text/html` and no `text/plain` pasted nothing, and said nothing (nit 6). Its first table is read now, as
@@ -100,5 +101,27 @@ describe("tableTextFromHtml", () => {
     expect(tableTextFromHtml("")).toBeNull();
     expect(tableTextFromHtml("<p>x</p>")).toBeNull();
     expect(tableTextFromHtml("<table><tr><td></td></tr></table>")).toBeNull();
+  });
+  it("is bounded while it is built: cells of colspan 1000 do not make a hundred million characters", () => {
+    const row = "<tr>" + "<td colspan=1000>x</td>".repeat(20) + "</tr>";
+    const text = tableTextFromHtml("<table>" + row.repeat(300) + "</table>")!;
+    const lines = text.split("\r\n").slice(0, -1);
+    // One row and one column more than a sheet holds, so the paste can still say it was cut.
+    expect(lines).toHaveLength(MAX_SHEET_ROWS + 1);
+    expect(Math.max(...lines.map((l) => l.split("\t").length))).toBe(MAX_SHEET_COLS + 1);
+    expect(text.length).toBeLessThan(5_000_000);
+  });
+  it("still says the paste was cut, for a table past the sheet's rows", () => {
+    const r = paste(
+      { "text/html": "<table>" + "<tr><td>1</td><td>2</td></tr>".repeat(MAX_SHEET_ROWS + 5) + "</table>" },
+      [0, 0],
+    );
+    expect(r.said).toHaveLength(1);
+    expect(r.said[0].msg).toMatch(/^Pasted the first \{rows\} and \{cols\}/);
+  });
+  it("still says the paste was cut, for a table past the sheet's columns", () => {
+    const r = paste({ "text/html": "<table><tr>" + "<td>1</td>".repeat(MAX_SHEET_COLS + 5) + "</tr></table>" }, [0, 0]);
+    expect(r.said).toHaveLength(1);
+    expect(r.said[0].msg).toMatch(/^Pasted the first \{rows\} and \{cols\}/);
   });
 });

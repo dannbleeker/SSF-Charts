@@ -13,6 +13,7 @@
  * it did run when the same table was put on a page. CodeQL flags the parse as cross-site scripting; that is a false positive, and it
  * stays one only while no node of this document is ever put into the pane's own.
  */
+import { MAX_SHEET_COLS, MAX_SHEET_ROWS } from "./clipboard-grid";
 
 /** The cell's own words: line breaks kept, runs of other whitespace made one space, and no script or style text, which nobody saw. */
 function cellText(cell: Element): string {
@@ -27,21 +28,27 @@ function cellText(cell: Element): string {
 /** One cell as the clipboard writes it: quoted when it holds a tab, a line break or a quote. */
 const quoted = (text: string): string => (/[\t\n"]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
 
+/** One row and one column more than a sheet holds: what the reader after this needs to see to say the paste was cut. */
+const ROW_BOUND = MAX_SHEET_ROWS + 1;
+const COL_BOUND = MAX_SHEET_COLS + 1;
+
 /**
  * The first table of `html` as tab-separated text, or `null` when there is none (or it holds no cell). A cell with a
- * `colspan` is followed by that many blanks less one, so the columns after it stay where they were.
+ * `colspan` is followed by that many blanks less one, so the columns after it stay where they were. Bounded WHILE it is built, not
+ * after: a page can put a million cells, or a thousand `colspan`s of 1000, on a clipboard that carries no plain text.
  */
 export function tableTextFromHtml(html: string): string | null {
   if (!html || !/<table[\s>]/i.test(html)) return null;
   const table = new DOMParser().parseFromString(html, "text/html").querySelector("table");
   if (!table) return null;
   const rows: string[][] = [];
-  for (const tr of Array.from(table.rows)) {
+  for (let r = 0; r < table.rows.length && rows.length < ROW_BOUND; r++) {
+    const cells = table.rows[r].cells;
     const row: string[] = [];
-    for (const cell of Array.from(tr.cells)) {
-      row.push(quoted(cellText(cell)));
-      const span = Math.min(Math.max(Number(cell.getAttribute("colspan")) || 1, 1), 1000);
-      for (let k = 1; k < span; k++) row.push("");
+    for (let c = 0; c < cells.length && row.length < COL_BOUND; c++) {
+      row.push(quoted(cellText(cells[c])));
+      const span = Math.min(Math.max(Number(cells[c].getAttribute("colspan")) || 1, 1), 1000);
+      for (let k = 1; k < span && row.length < COL_BOUND; k++) row.push("");
     }
     rows.push(row);
   }

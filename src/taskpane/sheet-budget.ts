@@ -48,6 +48,11 @@ export function countedRowsAndColumns(rows: number, cols: number): { rows: strin
   };
 }
 
+/** "1 category" / "5 categories", as the `{categories}` of a note: a count of 1 is never "1 categories" (series reads the same either way). */
+export function countedCategories(n: number): string {
+  return tn(n, "1 category", "{n} categories", { n });
+}
+
 /** Rows and columns trimmed to the cell budget. The SHORTER side gives way, so the longer one (the categories, usually) is kept whole. */
 export function fitCellCount(rows: number, cols: number): { rows: number; cols: number } {
   if (rows * cols <= cellBudget()) return { rows, cols };
@@ -81,10 +86,10 @@ export function sheetWindow(cells: string[][]): SheetWindow | null {
 }
 
 /** What the person is told about a window: its extent in series and categories (the sheet's rows and columns below the header). */
-function windowParams(w: SheetWindow): Record<string, number> {
+function windowParams(w: SheetWindow): Record<string, number | string> {
   return {
     shownSeries: Math.max(0, w.rows - 1),
-    shownCategories: Math.max(0, w.cols - 1),
+    shownCategories: countedCategories(Math.max(0, w.cols - 1)),
     series: Math.max(0, w.allRows - 1),
     categories: Math.max(0, w.allCols - 1),
   };
@@ -93,7 +98,7 @@ function windowParams(w: SheetWindow): Record<string, number> {
 /** The note for a sheet the grid shows only a window of: the chart still holds, draws and writes all of it. */
 export function windowNote(w: SheetWindow): SheetNote {
   return [
-    "The sheet shows the first {shownSeries} series and {shownCategories} categories of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.",
+    "The sheet shows the first {shownSeries} series and {shownCategories} of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.",
     windowParams(w),
   ];
 }
@@ -104,8 +109,8 @@ export function windowRefusal(cells: string[][]): SheetNote | null {
   if (!w) return null;
   const p = windowParams(w);
   return [
-    "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.",
-    { series: p.series, categories: p.categories },
+    "This chart has more data than the sheet can show ({series} series × {categories}); edit its structure in Excel or reduce it first. Nothing was changed.",
+    { series: p.series, categories: countedCategories(Number(p.categories)) },
   ];
 }
 
@@ -117,10 +122,10 @@ interface Extent {
 /** The note for a config cut to the engine's limits: what was kept, of what there was, and what the limits are. */
 function clipNote(was: Extent, kept: Extent): SheetNote {
   return [
-    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.",
+    "Opened the first {series} series and {categories} of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.",
     {
       series: kept.series,
-      categories: kept.categories,
+      categories: countedCategories(kept.categories),
       wasSeries: was.series,
       wasCategories: was.categories,
       maxSeries: MAX_SERIES,
@@ -134,7 +139,7 @@ function clipWindowNote(was: Extent, kept: Extent, w: SheetWindow): SheetNote {
   const [, clip] = clipNote(was, kept);
   const { shownSeries, shownCategories } = windowParams(w);
   return [
-    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} categories of those; the chart keeps all of them, and Update writes all of them.",
+    "Opened the first {series} series and {categories} of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} of those; the chart keeps all of them, and Update writes all of them.",
     { ...clip, shownSeries, shownCategories },
   ];
 }

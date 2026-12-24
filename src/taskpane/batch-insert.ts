@@ -20,7 +20,7 @@ import {
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { shapeRefusal, withSafeStyle } from "./config-check";
-import { insertRestOf, looseAsCounted, ownSlideSentence, sayBeforeDetails, shapesLeftIn } from "./failed-draw";
+import { insertRestOf, looseAsCounted, ownSlideSentence, sayOwnSlide, shapesLeftIn } from "./failed-draw";
 import { errorLine, t, tn } from "./i18n";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
@@ -195,7 +195,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       if (isStopped(err)) {
         // As the single insert does: the slide added for the chart is taken back when it is proved ours and empty (a fresh count
         // of 0), and the Stop says what became of it. A slide holding any shape, a drawn chart included, is left.
-        if (ownSlideId) sayBeforeDetails(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
+        if (ownSlideId) sayOwnSlide(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
         throw err;
       }
       const why = errorLine(err);
@@ -247,16 +247,6 @@ function tally(
   if (loose.n) out.loose = (out.loose ?? 0) + 1;
 }
 
-/**
- * The two clauses of the batch note that are not about pictures: what was
- * inserted, and what was not.
- *
- * Only the first few skipped charts are named. The note is one line in a narrow
- * pane, and a list of fifty identical host errors is not more informative than
- * three and a count — the trace carries every one.
- *
- * Every count says its own number: "1 chart went in" and "2 charts went in" are two catalogue keys (`tn`), never "chart(s)".
- */
 /** The clauses about what PowerPoint would not save or group for charts that did go in. */
 function wentInButClauses(r: BatchOutcome): string[] {
   const said: string[] = [];
@@ -299,6 +289,16 @@ function wentInButClauses(r: BatchOutcome): string[] {
   return said;
 }
 
+/**
+ * The two clauses of the batch note that are not about pictures: what was
+ * inserted, and what was not.
+ *
+ * Only the first few skipped charts are named. The note is one line in a narrow
+ * pane, and a list of fifty identical host errors is not more informative than
+ * three and a count — the trace carries every one.
+ *
+ * Every count says its own number: "1 chart went in" and "2 charts went in" are two catalogue keys (`tn`), never "chart(s)".
+ */
 export function batchClauses(r: BatchOutcome, total: number): { base: string; setback: string } {
   const setbacks: string[] = [];
   if (!total) setbacks.push(t("The JSON box holds an empty list."));

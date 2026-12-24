@@ -20,7 +20,15 @@ import {
   trimBlankEdges,
 } from "./cell-text";
 import { isDate1904, isDateFormat } from "./serial-dates";
-import { BLANK, leadEdge, readSized, readUnsized, type Grids, type Reading } from "./selection-window";
+import {
+  BLANK,
+  anyColumnVisibleBefore,
+  leadEdge,
+  readSized,
+  readUnsized,
+  type Grids,
+  type Reading,
+} from "./selection-window";
 
 /* global Excel, Office */
 
@@ -218,7 +226,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
   let range = context.workbook.getSelectedRange();
   // The size and address first, and only those: the cells of a selection are not asked for until
   // the selection has been cut to what a chart can hold (see `cutWindow`).
-  range.load("address,rowCount,columnCount");
+  range.load("address,rowCount,columnCount,columnIndex,rowIndex");
   // DATE(2000,1,1) is the one thing that comes out differently on the 1904 date
   // system, and it rides the sync that was already happening.
   const jan2000 = modern ? context.workbook.functions.date(2000, 1, 1) : undefined;
@@ -228,6 +236,9 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
   let address = range.address;
   let size = sizeOf(range, address);
   let usedRange = false;
+  // Set when the used range of a whole-column selection starts right of the selection's own first column (see `leadColumn`).
+  let leadColumn = false;
+  const selected = range;
   /**
    * A WHOLE COLUMN OR ROW HAS NO CELL DATA TO READ, AND ITS TOP-LEFT IS NOT WHERE THE DATA IS.
    * Microsoft's unbounded-range rule: `values`, `numberFormat` and `text` come back null, so
@@ -241,6 +252,7 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     address = range.address;
     size = sizeOf(range, address);
     usedRange = true;
+    leadColumn = await leadColumnOf(context, selected, range, modern);
   }
   const rowNeed = (transpose ? MAX_CATEGORIES : MAX_SERIES) + 1;
   const colNeed = (transpose ? MAX_SERIES : MAX_CATEGORIES) + 1;
@@ -256,19 +268,29 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     address = range.address;
     size = sizeOf(range, address);
     usedRange = true;
+    leadColumn = await leadColumnOf(context, selected, range, modern);
   }
   const grids = reading.grids;
   const cut = size ? cutWindow(grids, rowNeed, colNeed) : grids;
   const readRows = cut.keepRow.length;
   const readCols = cut.keepCol.length;
-  const clip =
+  let clip =
     size && (readRows < size.rows || readCols < size.cols)
       ? { rows: size.rows, cols: size.cols, readRows, readCols, used: usedRange }
       : undefined;
+  // "Read only the first 257 of 900 rows" is for data that was left out. The rest of a selection can be blank, and then it was all read.
+  if (clip && !usedRange && !reading.past && !reading.stopped && !(await dataBeyond(context, selected, clip, modern)))
+    clip = undefined;
 
   // What is visible of the window, less the blank rows before the data and with one blank column
   // standing for the blank columns before it (see `leadEdge`): the cells before them were not built.
   const [rows, cols] = [cut.keepRow.filter(Boolean).length, cut.keepCol.filter(Boolean).length];
+  if ((!rows || !cols) && reading.stopped) {
+    // The scan gave up before it reached a visible cell: that says nothing about the cells it never looked at.
+    throw new Error(
+      `Stopped reading early: no visible cell was found in the first rows and columns of ${address}, and the hidden ones that follow were too many to read in one go. Select just the cells that hold the data.`,
+    );
+  }
   if (!rows || !cols) {
     throw new Error(`Every row or column in ${address} is hidden or filtered out, so there is nothing to chart.`);
   }
@@ -279,9 +301,9 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     );
   }
   return {
-    values: kept,
-    numberFormat: shownGrid(cut, cut.numberFormat, BLANK.numberFormat),
-    text: shownGrid(cut, cut.text, BLANK.text),
+    values: withLead(kept, leadColumn, BLANK.values) as unknown[][],
+    numberFormat: withLead(shownGrid(cut, cut.numberFormat, BLANK.numberFormat), leadColumn, BLANK.numberFormat),
+    text: withLead(shownGrid(cut, cut.text, BLANK.text), leadColumn, BLANK.text),
     address,
     date1904: isDate1904(jan2000?.value),
     hiddenRows: cut.keepRow.filter((k) => !k).length,
@@ -292,6 +314,53 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     past: reading.past,
     span: size ? { rows: size.rows, cols: size.cols } : { rows: readRows, cols: readCols },
   };
+}
+
+/**
+ * WHOLE COLUMNS READ AS THE RECTANGLE OVER THE SAME CELLS. A used range starts at its first value, so A:D over a table in B:D lost
+ * the blank column A that A1:D4 keeps (the series-name column of a table whose rows are unnamed), and the first data column became
+ * the names without a word. One visible column before the used range stands for however many there are, as in `leadEdge`.
+ */
+async function leadColumnOf(
+  context: Excel.RequestContext,
+  selected: Excel.Range,
+  used: Excel.Range,
+  modern: boolean,
+): Promise<boolean> {
+  const skipped = used.columnIndex - selected.columnIndex;
+  return (
+    Number.isSafeInteger(skipped) && skipped > 0 && (await anyColumnVisibleBefore(context, selected, skipped, modern))
+  );
+}
+
+/** Whether the selection holds a value past the rows and columns that were read (its used range reaches further). */
+async function dataBeyond(
+  context: Excel.RequestContext,
+  selected: Excel.Range,
+  read: { readRows: number; readCols: number },
+  modern: boolean,
+): Promise<boolean> {
+  // A question the sentence can do without: whatever goes wrong, the sentence stays, as it always did.
+  try {
+    const used = modern ? selected.getUsedRange(true) : selected.getUsedRange();
+    used.load("rowIndex,rowCount,columnIndex,columnCount");
+    await context.sync();
+    return pastWindow(used, selected, read);
+  } catch (err) {
+    return (err as { code?: string } | null)?.code !== "ItemNotFound";
+  }
+}
+
+function pastWindow(used: Excel.Range, selected: Excel.Range, read: { readRows: number; readCols: number }): boolean {
+  const endRow = used.rowIndex + used.rowCount - selected.rowIndex;
+  const endCol = used.columnIndex + used.columnCount - selected.columnIndex;
+  // A host that does not say where the used range lies cannot clear the sentence: it stays.
+  return !(Number.isFinite(endRow) && Number.isFinite(endCol)) || endRow > read.readRows || endCol > read.readCols;
+}
+
+/** `grid` with one blank column in front when `lead`. */
+function withLead<T>(grid: T[][] | undefined, lead: boolean, blank: T): T[][] | undefined {
+  return lead && grid ? grid.map((row) => [blank, ...row]) : grid;
 }
 
 /** The visible cells of the held grid, with a blank column in front when visible columns lie before it. */
@@ -332,7 +401,7 @@ async function usedWithin(
   asked: string,
 ): Promise<Excel.Range> {
   const used = modern ? range.getUsedRange(true) : range.getUsedRange();
-  used.load("address,rowCount,columnCount");
+  used.load("address,rowCount,columnCount,columnIndex");
   let empty = false;
   try {
     await context.sync();

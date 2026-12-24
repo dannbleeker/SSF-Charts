@@ -320,6 +320,39 @@ describe("the crash-surviving run log", () => {
     expect(found!.dropped, "did not count what halving threw away").toBeGreaterThan(0);
   });
 
+  it("halves only the copy it writes, so a store that stays full does not wipe the record in memory", () => {
+    const real = window.localStorage;
+    const original = Object.getOwnPropertyDescriptor(window, "localStorage");
+    let budget = 1_000_000;
+    const tight = {
+      getItem: (k: string) => real.getItem(k),
+      setItem: (k: string, v: string) => {
+        if (v.length > budget) throw new DOMException("QuotaExceededError", "QuotaExceededError");
+        real.setItem(k, v);
+      },
+      removeItem: (k: string) => real.removeItem(k),
+      clear: () => real.clear(),
+      key: (i: number) => real.key(i),
+      get length() {
+        return real.length;
+      },
+    } as unknown as Storage;
+    Object.defineProperty(window, "localStorage", { value: tight, configurable: true });
+    restoreStorage = () => {
+      if (original) Object.defineProperty(window, "localStorage", original);
+    };
+    beginCrashLog({ ...meta, label: "a store that stays full" });
+    for (let i = 0; i < 200; i++) recordCrashStep(`step ${i} ${"x".repeat(40)}`);
+    budget = 10; // nothing fits, however far it is halved
+    for (let i = 0; i < 12; i++) flushCrashLog();
+    budget = 1_000_000; // room again
+    flushCrashLog();
+    _resetCrashLogForTest();
+    const found = recoverCrashLog();
+    expect(found?.steps.length, "twelve refused writes halved the record away").toBe(200);
+    expect(found?.dropped).toBe(0);
+  });
+
   it("forgets the crashed run once it has been saved", () => {
     beginCrashLog({ ...meta, label: "saved and done" });
     recordCrashStep("   1.0s  selftest  something");

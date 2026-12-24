@@ -69,6 +69,7 @@ export const EN = {
   "Insert into slide": "Insert into slide",
   "Insert as new": "Insert as new",
   "Edit selected chart": "Edit selected chart",
+  "Skip the datasheet": "Skip the datasheet",
   "Same scale (deck)": "Same scale (deck)",
   "Same scale (selection)": "Same scale (selection)",
   "Download SVG": "Download SVG",
@@ -217,6 +218,8 @@ export const EN = {
   // JSON import: valid JSON that is not a chart, said without the JavaScript exception (export-io.ts).
   "That list has no charts in it.": "That list has no charts in it.",
   // A chart config whose "kind" is not one the engine draws (export-io.ts).
+  'The chart type ("kind") must be a text such as "column", not {value}.':
+    'The chart type ("kind") must be a text such as "column", not {value}.',
   '"{kind}" is not a chart type SSF Charts knows.': '"{kind}" is not a chart type SSF Charts knows.',
   'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.':
     'That is valid JSON, but not a chart: a chart is an object with a "data" part holding categories and series.',
@@ -244,19 +247,19 @@ export const EN = {
   // two worked examples: they are what let a user check the reading at a glance
   // rather than take it on trust, and the digits carry that in any language.
   // A paste past what a sheet holds (datasheet.ts handlePaste): the rest was left out.
-  "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories} categories.":
-    "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories} categories.",
+  "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories}.":
+    "Pasted the first {rows} and {cols}; a chart holds at most {series} series and {categories}.",
   // A config opened past what a chart holds (sheet-budget.ts, via applyConfig): the first part was kept.
-  "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.":
-    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.",
+  "Opened the first {series} series and {categories} of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.":
+    "Opened the first {series} series and {categories} of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out.",
   // A chart past what the grid mounts: the sheet shows a window of it and the chart keeps all of it (this one also past the chart's limits).
-  "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} categories of those; the chart keeps all of them, and Update writes all of them.":
-    "Opened the first {series} series and {categories} categories of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} categories of those; the chart keeps all of them, and Update writes all of them.",
-  "The sheet shows the first {shownSeries} series and {shownCategories} categories of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.":
-    "The sheet shows the first {shownSeries} series and {shownCategories} categories of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.",
+  "Opened the first {series} series and {categories} of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} of those; the chart keeps all of them, and Update writes all of them.":
+    "Opened the first {series} series and {categories} of {wasSeries} × {wasCategories}; a chart holds at most {maxSeries} series and {maxCategories} categories, so the rest was left out. The sheet shows the first {shownSeries} series and {shownCategories} of those; the chart keeps all of them, and Update writes all of them.",
+  "The sheet shows the first {shownSeries} series and {shownCategories} of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.":
+    "The sheet shows the first {shownSeries} series and {shownCategories} of {series} × {categories}; the chart keeps all of its data, and Update writes all of it.",
   // + Row, + Column or Transpose on a sheet that is only a window of the chart: refused, nothing changed.
-  "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.":
-    "This chart has more data than the sheet can show ({series} series × {categories} categories); edit its structure in Excel or reduce it first. Nothing was changed.",
+  "This chart has more data than the sheet can show ({series} series × {categories}); edit its structure in Excel or reduce it first. Nothing was changed.":
+    "This chart has more data than the sheet can show ({series} series × {categories}); edit its structure in Excel or reduce it first. Nothing was changed.",
   // A paste, + Row or + Column past the cell budget (sheet-budget.ts): the block was cut, or nothing was added.
   "Pasted the first {rows} and {cols}; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.":
     "Pasted the first {rows} and {cols}; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.",
@@ -267,8 +270,8 @@ export const EN = {
   "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.":
     "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.",
   // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
-  "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
-    "Transpose would make {series} series and {categories} categories; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
+  "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
+    "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
   "Style import failed: {error}": "Style import failed: {error}",
   "Invalid JSON: {error}": "Invalid JSON: {error}",
   "That is valid JSON, but not a chart this pane can open: {error}":
@@ -628,6 +631,8 @@ export const EN = {
 
   "1 row": "1 row",
   "{n} rows": "{n} rows",
+  "1 category": "1 category",
+  "{n} categories": "{n} categories",
   "1 column": "1 column",
   "{n} columns": "{n} columns",
   // Singular and plural pairs: `tn(count, one, many, params)` picks by the count, so a note never says "1 charts" or "(s)".
