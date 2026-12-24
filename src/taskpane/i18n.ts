@@ -150,6 +150,8 @@ export const EN = {
   "Up to {n} agenda slides it may have added could not be told apart from yours and were left in the deck.":
     "Up to {n} agenda slides it may have added could not be told apart from yours and were left in the deck.",
   "That chart is no longer on the slide — insert it again.": "That chart is no longer on the slide — insert it again.",
+  "That chart looks ungrouped: its {n} shapes are still on the slide, but its settings went with the group. Delete them before you insert it again — grouping them again does not bring the settings back.":
+    "That chart looks ungrouped: its {n} shapes are still on the slide, but its settings went with the group. Delete them before you insert it again — grouping them again does not bring the settings back.",
   "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.":
     "The add-in can't find that chart by its settings any more. It may still be on the slide — check the slide before inserting it again.",
   "PowerPoint would not look up one of the chart's shapes, so the update did not finish. Try again.":

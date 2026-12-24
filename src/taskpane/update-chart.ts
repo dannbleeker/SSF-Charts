@@ -6,6 +6,7 @@ import { buildDeckBase64 } from "../render/pptx-deck";
 import { updateLeftOf, type UpdateAnswer, type UpdateLeft } from "../render/render-types";
 import {
   canInsertSlidesFromBase64,
+  chartPiecesLeft,
   chartsOnSlide,
   frameOriginAt,
   insertSceneIntoSlide,
@@ -529,7 +530,7 @@ export async function updateChartOnSlide(
     );
     return;
   }
-  return sayChartGone(began);
+  return sayChartGone(began, scene);
 }
 
 /**
@@ -537,7 +538,15 @@ export async function updateChartOnSlide(
  * in green, and the stale target kept the button reading "Update chart", so every later push (including every auto-update)
  * no-opped just as silently. Say so, and fall back to inserting a new chart.
  */
-function sayChartGone(began: EditTarget): void {
+async function sayChartGone(began: EditTarget, scene: { width: number; height: number }): Promise<void> {
   dropTarget(began);
-  note("That chart is no longer on the slide — insert it again.", "err");
+  // Ungrouped in PowerPoint: the group (and the settings on it) went, its shapes did not, and inserting again would draw a second chart.
+  const n = await chartPiecesLeft({ ...began, width: scene.width, height: scene.height });
+  if (n)
+    note(
+      "That chart looks ungrouped: its {n} shapes are still on the slide, but its settings went with the group. Delete them before you insert it again — grouping them again does not bring the settings back.",
+      "err",
+      { n },
+    );
+  else note("That chart is no longer on the slide — insert it again.", "err");
 }
