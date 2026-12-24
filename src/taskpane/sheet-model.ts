@@ -435,7 +435,8 @@ export function transposeSheet(sheet: SheetModel): SheetModel {
   const cells = Array.from({ length: cols }, (_, c) =>
     Array.from({ length: rows }, (_, r) => {
       const v = sheet.cells[r][c] ?? "";
-      return v.startsWith("=") ? transposeFormula(v) : v;
+      // A label (row 0, column 0) is text, never evaluated; its place is a label's place after the swap too.
+      return r > 0 && c > 0 && v.startsWith("=") ? transposeFormula(v) : v;
     }),
   );
   return { cells };

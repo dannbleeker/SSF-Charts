@@ -117,8 +117,10 @@ function shiftFormula(text: string, edit: ShiftEdit): string {
  * went elsewhere, and removing an unrelated column turned `=D2*2` into a self-reference.
  */
 export function shiftFormulas(cells: string[][], edit: ShiftEdit): void {
-  for (const row of cells) {
-    for (let c = 0; c < row.length; c++) {
+  // Row 0 and column 0 are labels, which are never evaluated ("=C3 plan" is a name): they are not shifted either.
+  for (let r = 1; r < cells.length; r++) {
+    const row = cells[r];
+    for (let c = 1; c < row.length; c++) {
       if (row[c].startsWith("=")) row[c] = shiftFormula(row[c], edit);
     }
   }
