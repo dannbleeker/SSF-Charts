@@ -786,6 +786,24 @@ export function ellipsize(text: string, fontSize: number, bold: boolean, maxW: n
   return `${kept}…${rtl && endsInRtl(kept) ? RLM : ""}`;
 }
 
+/**
+ * "Name value" cut to `maxW` by shortening the NAME, so the value stays: the generic end-cut took the percentage off a
+ * legend row and kept the name ("South America region long na…"). A row with no value is cut at its end, as ever.
+ */
+export function ellipsizeName(name: string, value: string, fontSize: number, bold: boolean, maxW: number): string {
+  const full = `${name} ${value}`.trimEnd();
+  if (!value || textWidth(full, fontSize, bold) <= maxW) return ellipsize(full, fontSize, bold, maxW);
+  const chars = Array.from(String(name ?? ""));
+  const cut = (keep: number) => `${chars.slice(0, keep).join("").trimEnd()}… ${value}`;
+  let lo = -1;
+  for (let hi = chars.length - 1; lo < hi;) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (textWidth(cut(mid), fontSize, bold) <= maxW) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo >= 0 ? cut(lo) : ellipsize(full, fontSize, bold, maxW);
+}
+
 /** A character a number is spelled with: digits, grouping and decimal marks, sign, percent, a currency symbol. */
 const NUMBER_CHAR = /[\p{Nd}.,%+\-−\p{Sc}]/u;
 /** A character that can sit directly against a number and belong to it: a unit or magnitude letter ("1.5m", "40kr"). */

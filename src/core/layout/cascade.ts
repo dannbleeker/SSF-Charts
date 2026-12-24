@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, textWidth, type SceneNode } from "../scene";
+import { contrastInk, ellipsizeName, textWidth, type SceneNode } from "../scene";
 import { clipToWidth } from "../elements";
 import { formatNumber, formatPercent, resolveFormat } from "../format";
 import { titleInkBottom, firstSeriesValues, fitPlot, footnoteH, titleHeight, titleNode } from "./frame";
@@ -132,11 +132,20 @@ function stageNodes(d: CascadeDraw, c: number, stage: string, v: number, x: numb
  * overflow, which is the same pair of moves the gantt's last tick label uses: a caption
  * that already fits is centred on its block as before.
  */
-function captionBelow(d: CascadeDraw, x: number, blockBottom: number, text: string, name: string): SceneNode {
+function captionBelow(
+  d: CascadeDraw,
+  x: number,
+  blockBottom: number,
+  text: string,
+  name: string,
+  numbers = "",
+): SceneNode {
   const { cfg, style, fs, barW, slotW } = d;
   const boxW = barW + slotW * 0.09;
   const lf = fs * 0.85;
-  const shown = clipToWidth(text, lf, Math.min(boxW, cfg.width));
+  // With `numbers`, the caption is what is cut: the value after it stays.
+  const room = Math.min(boxW, cfg.width);
+  const shown = numbers ? ellipsizeName(`${text}:`, numbers, lf, false, room) : clipToWidth(text, lf, room);
   const half = textWidth(shown, lf) / 2;
   const mid = Math.min(Math.max(x + barW / 2, half), Math.max(half, cfg.width - half));
   return {
@@ -234,7 +243,7 @@ function remainderLabels(
   if (segH >= fs * 1.3)
     return [inside(numbers, `drop-value-${c}`), captionBelow(d, x, segY + segH, caption, `drop-label-${c}`)];
   // Segment too thin for any text: full label below the block.
-  return [captionBelow(d, x, segY + segH, oneLine, `drop-label-${c}`)];
+  return [captionBelow(d, x, segY + segH, caption, `drop-label-${c}`, numbers)];
 }
 
 /**
