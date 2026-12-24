@@ -28,7 +28,7 @@ collision-avoiding labels.
 }
 ```
 
-2. **Render.** One-time setup: `npm install pptxgenjs jszip` (in this skill's folder).
+2. **Render.** One-time setup: `npm install` (in this skill's folder; its package.json lists pptxgenjs and jszip).
    For `render: "image"` charts also `npm install @resvg/resvg-js`.
 
 ```bash

@@ -6,7 +6,7 @@
  *   node scripts/render-pptx.mjs charts.json out.pptx
  *
  * charts.json holds one ChartConfig or an array (one chart per slide).
- * Requires: npm install pptxgenjs jszip
+ * Requires: `npm install` in the skill's folder (its package.json lists pptxgenjs and jszip).
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
