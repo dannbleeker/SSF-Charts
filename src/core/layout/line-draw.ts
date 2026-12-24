@@ -21,7 +21,7 @@ import { segmentOrder } from "./segment-order";
 /**
  * Slab count for a filled area/ribbon segment.
  *
- * The renderers have no polygon fill, so a segment is tiled with thin rects.
+ * The live add-in's Office.js has no polygon fill (the skill's pptx has), so a segment is tiled with thin rects.
  * This was a flat 24 regardless of on-screen width, which put sub-pixel rects on
  * narrow charts and multiplied the Office.js shape count ~24× per segment (a
  * 30×5 stacked area is ~3,500 rects, right against the host's shape budget).
@@ -303,8 +303,8 @@ function slabNode(
 }
 
 /**
- * A filled band between two value arrays — the slab technique, because the renderers
- * have no polygon fill: the gap between two lines is drawn as thin rects marching along
+ * A filled band between two value arrays — the slab technique, because the live add-in's
+ * Office.js has no polygon fill: the gap between two lines is drawn as thin rects marching along
  * the CATEGORY axis. `pos` maps a value to its place along the value axis.
  */
 function ribbonNodes(
@@ -429,7 +429,7 @@ export function areaBands(shape: LineShape): { bands: AreaBand[]; top: number[] 
 }
 
 /**
- * The slabs of one area series, as per-category tiles (the renderers have no polygon
+ * The slabs of one area series, as per-category tiles (the live add-in's Office.js has no polygon
  * fill), bottom-up so later series sit on top visually. `pos` maps a value to its place
  * along the value axis.
  */
