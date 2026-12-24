@@ -649,6 +649,10 @@ export const EN = {
   "Could not read this deck's style — leaving yours in place. Try again.":
     "Could not read this deck's style — leaving yours in place. Try again.",
   "Could not render: {error}": "Could not render: {error}",
+  'The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.':
+    'The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.',
+  'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.':
+    'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.',
   "Theme unavailable": "Theme unavailable",
   // Insert-phase words (the {phase} fill above).
   "opening PowerPoint…": "opening PowerPoint…",

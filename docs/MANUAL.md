@@ -230,7 +230,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    template, loading a JSON and **Edit selected chart** each take the data and options
    in the pane away, and Ctrl+Z puts the previous chart back as it was (type, data,
    options and, for a chart opened from a slide, which slide chart it edits), Ctrl+Y
-   the new one. Two replacements start a fresh history instead, because there is
+   the new one as it stood when you pressed Ctrl+Z, with the title, options and boxes you set on it after the
+   replacement (and Ctrl+Z again brings back the earlier chart with what you changed on it meanwhile). Two replacements start a fresh history instead, because there is
    nothing to go back to: a chart opened from a link when the pane starts, and the
    exploded chart **Explode** opens (it replaces the slide chart the pane held).
 
@@ -304,7 +305,9 @@ does nothing at all, and leaves the chart exactly as it was.
   panel's own boxes (the arrows' from and to, the exploded slices) show the moved
   numbers. Label nudges (`labelOffsets`, keyed `label-<series>-<category>` and so
   on) and a butterfly chart's `split` (a count of series on the left flank) follow
-  the same edits. **⇄ Transpose** does
+  the same edits. A nudge and a fill-between pair count the series the chart draws, so an `Error`, `Target` or
+  `Band` row above the data rows (not a series, see the table below) does not move them; a callout, an arrow or a
+  variance pair count every row of the sheet. **⇄ Transpose** does
   not carry them: they stay as typed, so after a transpose each one names the label or column at the same position, which is
   now a different thing. A label nudge or a callout left behind then sits on another label (when the new chart has that
   position): look the labels over after a transpose, and move the nudge back or clear the setting (a callout in the JSON).
@@ -404,8 +407,8 @@ does nothing at all, and leaves the chart exactly as it was.
 | `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area, point groups |
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
-| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar) (symmetric or asymmetric) |
-| `Target` | bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; on waterfalls also a hatched gap-to-target segment |
+| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar) (symmetric or asymmetric). Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it |
+| `Target` | (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; on waterfalls also a hatched gap-to-target segment |
 | `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
@@ -859,7 +862,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
 - **Palette** presets, per-series color pickers, and **Use deck theme** —
   reads the presentation's Accent 1–6 theme colors (PowerPointApi 1.10). There
   is one picker per series in the datasheet, named for it, on the kinds that
-  colour by series (the "Drawn by" row of the table above); the list follows rows
+  colour by series (the "Drawn by" row of the table above), none for an Error, Target or Band row, which is no series; the list follows rows
   you add, delete, rename or undo, and shows the palette's colour for a series
   you have not picked one for. A kind that colours by something else lists no
   series pickers: scatter, bubble, Gantt, heatmap and candlestick, and the kinds
