@@ -1,4 +1,4 @@
-import { isDataMark, tightBox } from "./collide";
+import { isDataMark, overlaps, tightBox } from "./collide";
 import type { SceneNode } from "./scene";
 
 /** The numbers a growth arrow keeps off: a column's total, a value, a gap. Not the names, the axis or the grand total. */
@@ -77,4 +77,13 @@ export function arrowEnds(
   end.y -= lift;
   tilt(Infinity);
   return { ends: high === from ? [top, end] : [end, top], short: Math.max(wish, rise - lift, ceiling - top.y, 0) };
+}
+
+/** The growth caption where other text still stands on it after every legal move: a chart too small for both keeps its numbers. */
+export function coveredGrowthCaption(nodes: readonly SceneNode[]): Set<SceneNode> {
+  const cap = nodes.find((n) => n.kind === "text" && n.name === "cagr-label");
+  if (cap?.kind !== "text") return new Set();
+  const box = tightBox(cap);
+  const covered = nodes.some((n) => n.kind === "text" && n.text && n !== cap && overlaps(box, tightBox(n)));
+  return new Set(covered ? [cap] : []);
 }

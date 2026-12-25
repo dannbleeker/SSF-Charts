@@ -41,6 +41,7 @@ import {
   titleInkBottom,
   titleNode,
 } from "./layout/frame";
+import { coveredGrowthCaption } from "./growth-arrow";
 import { arrowShortfall, bandNodes, cagrArrowNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
 import { settleDifferenceCaption } from "./diff-caption";
@@ -1957,7 +1958,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
       decor = arrowRoom ? { ...decor, arrowRoom } : { ...decor, cagr: undefined };
       drawn = drawBody(cfg, style, decor, errors, targets);
     }
-    drawn.nodes.splice(drawn.arrowAt, 0, ...cagrArrowNodes(cfg, style, decor, drawn.result.anchors, drawn.nodes));
+    const arrow = cagrArrowNodes(cfg, style, decor, drawn.result.anchors, drawn.nodes);
+    arrow.forEach((n, i) => drawn.nodes.splice(drawn.arrowAt + i, 0, n));
   }
   const { result, nodes, skipDecor, tidy } = drawn;
 
@@ -2002,6 +2004,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // needs it as much as an upright one: its line name sits at the line's last
   // point, in the same few points of canvas the last point labels want.
   if (tidy) removeNodes(nodes, unplaceableComboLabels(nodes, decor.tightLabelPriority ?? "columns"));
+
+  if (tidy) removeNodes(nodes, coveredGrowthCaption(nodes));
 
   // The difference caption takes a place the data, the text and the arrows leave clear; a band's name then yields to it.
   if (tidy) settleDifferenceCaption(nodes, cfg.width, cfg.height);

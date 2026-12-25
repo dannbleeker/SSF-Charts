@@ -393,7 +393,7 @@ const BUDGET: Record<string, number> = {
    */
   "value-axis-title / legend#": 299,
   "value-axis / value-axis-title": 158,
-  "value-axis-title / total#": 68,
+  "value-axis-title / total#": 67,
   "total# / value-axis-title": 43,
   "value-axis-title / label#": 27,
   "value-axis-title / median-label#": 6,
@@ -408,7 +408,6 @@ const BUDGET: Record<string, number> = {
   // `tile#-value / tile#-value` (4) is gone: a treemap tile's value is fitted
   // to its tile now, shrunk or dropped where it ran into the next one.
   "title / category#": 3,
-  "label## / cagr-label": 2,
   "total# / title": 2,
   "legend# / footnote": 2,
 };

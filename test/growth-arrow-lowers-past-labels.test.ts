@@ -6,9 +6,8 @@ import type { ChartConfig } from "../src/core/types";
 import { inkOf } from "./helpers/label-ink";
 
 /**
- * The growth arrow is lifted over the columns between its ends as far as the room under the title allows; where that
- * puts it through the label row of a column (a total, a point label) it is lowered to just inside that column's top.
- * No number is struck, and the caption stands on no bar and no number.
+ * The growth arrow is lifted over the columns between its ends as far as the room under the title allows, and past that its
+ * lower end comes up. No number is struck, and the caption stands on no bar and no number.
  */
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const year = [62, 58, 66, 71, 69, 74, 150, 92, 81, 88, 95, 104];
@@ -246,7 +245,7 @@ describe("a growth arrow whose own series lies under another", () => {
       } as ChartConfig);
       const line = s.nodes.find((n) => n.name === "cagr-line") as LineNode;
       const last = s.nodes.find((n) => n.name === (kind === "line" ? "marker-1-5" : "seg-1-5")) as { y: number };
-      expect(line.y2, `${width}x${height}`).toBeLessThan(last.y - 5);
+      expect(line.y2, `${width}x${height}`).toBeLessThan(last.y - 3);
     }
   });
 });

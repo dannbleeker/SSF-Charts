@@ -247,7 +247,7 @@ function cagrGeometry(
   const hasArrow = rate != null || (vFrom > 0 && vTo === 0);
   const tops = a.columnTop.map((y, c) => ({ x: a.categoryX[c], y: y - fs * 0.4 }));
   const placed = arrowEnds(
-    hasArrow ? underArrow(drawn, tops, x1, x2, fs) : [],
+    underArrow(drawn, tops, x1, x2, fs),
     { x: x1, y: fromEnd.y },
     { x: x2, y: toEnd.y },
     a.categoryWidth[from] / 2,

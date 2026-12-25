@@ -148,6 +148,17 @@ function displayNamesTheDay(shown: string, iso: string, format: unknown): boolea
   return true;
 }
 
+/** The time of day a date label shows after its day (" 10:30"), or nothing where its format shows none: hours of one day are different columns. */
+function timeShown(serial: number, format: unknown): string {
+  const pattern = formatPattern(format).toLowerCase();
+  if (!/h/.test(pattern)) return "";
+  const seconds = Math.min(86399, Math.round((serial - Math.floor(serial)) * 86400));
+  return new Date(seconds * 1000)
+    .toISOString()
+    .slice(10, /s/.test(pattern) ? 19 : 16)
+    .replace("T", " ");
+}
+
 // Where the cap is defined and why: core/chart.ts. Re-exported because this reader and its tests have always named it here.
 export { MAX_DATA_CELL_CHARS };
 
@@ -167,7 +178,7 @@ export { MAX_DATA_CELL_CHARS };
  *    The one exception is a DATE label whose text the pane would read as a
  *    different day than the cell holds (`displayNamesTheDay`): there the ISO date
  *    of the serial is delivered instead, because a header that DISPLAYS as
- *    "05-01-2026" is 5 January in Danish Excel and 1 May to the date reader.
+ *    "05-01-2026" is 5 January in Danish Excel and 1 May to the date reader. A format that shows the hour keeps it.
  *    A number in a column too narrow to show it displays "####"; that is read from the cell's
  *    value like any other, not kept as a label.
  *  - A DATE becomes an ISO string, not its serial number, so a Gantt built from
@@ -196,7 +207,7 @@ export function cellText(
   if (how.label && typeof shown === "string" && !tooNarrow) {
     if (!date) return shown;
     const iso = excelSerialToISO(value, how.date1904);
-    return iso && !displayNamesTheDay(shown, iso, format) ? iso : shown;
+    return iso && !displayNamesTheDay(shown, iso, format) ? iso + timeShown(value, format) : shown;
   }
   if (typeof value === "number" && Number.isFinite(value)) {
     if (date) {

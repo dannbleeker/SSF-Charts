@@ -651,7 +651,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   refused as not a number. That reading applies to the Axis scale and Axis break boxes only: in the
   Value line box a comma still separates entries (a lakh `1,00,000` is three lines, at 1, 0 and 0), so type
   `100000`, or separate the entries with semicolons, to mean one line at a lakh.
-- **Axis title** (`valueAxisTitle`) — a *short* unit at the top of the value
+- **Axis title** (`decorations.valueAxisTitle`) — a *short* unit at the top of the value
   axis: "€m", "%", "$m (log)". It shares the narrow band above the plot with
   the chart title and the topmost tick, so it is drawn at no more than 40% of
   the chart's width and anything longer is clipped. Put the explanation in the
@@ -690,25 +690,25 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
 - **Footnote / source** — every good chart cites its source; renders
   bottom-left.
 - **Explode slices** (pie/doughnut): the slices' numbers, counted from 1, separated by commas, semicolons or spaces (`1, 3`).
-- **Stepped line/area** (`stepped: "before"|"after"|"center"`): draws a
+- **Stepped line/area** (`decorations.stepped`: `"before"`, `"after"` or `"center"`): draws a
   staircase instead of sloped segments — good for rates that hold then jump.
 - **Area with negatives**: area charts now stack positives above the zero
   line and negatives below it, so P&L-style series that go negative dip
   under the baseline instead of being clamped to zero.
-- **Scatter trajectory** (`trajectory`): connects scatter/bubble points in
+- **Scatter trajectory** (`decorations.trajectory`): connects scatter/bubble points in
   row order with a direction trail (Gapminder-style path over time).
 - **Continuous colour** (`Color` row): colours scatter/bubble points on a
   sequential ramp by a numeric value, with a gradient legend — a third
   variable beyond X/Y (and Size).
-- **Smoothed lines** (`smooth`): draws line charts as smooth curves instead
+- **Smoothed lines** (`decorations.smooth`): draws line charts as smooth curves instead
   of straight segments.
-- **Waterfall spacers** (`spacerIndices`): blank grouping gaps that split a
+- **Waterfall spacers** (`waterfall.spacerIndices`): blank grouping gaps that split a
   long bridge into sections; the running total and connector bridge across.
-- **Gantt summary bars** (`summaryBars`): a capped summary bar on each
+- **Gantt summary bars** (`decorations.summaryBars`): a capped summary bar on each
   section-header row spanning its child activities' min start → max end.
-- **Notched boxplots** (`notch`): pinch each box at the median confidence
+- **Notched boxplots** (`boxplot.notch`): pinch each box at the median confidence
   interval — non-overlapping notches flag a significant median difference.
-- **Radar band** (`radarBand`): shade the peer min–max envelope and draw the
+- **Radar band** (`decorations.radarBand`): shade the peer min–max envelope and draw the
   last series on top — a "peer range + us" competitive profile.
 - **Other bucket** (`otherBucket`): collapse a long tail of stack segments
   into one "Other" series, keeping the largest few.
@@ -721,7 +721,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   for it would leave the bars no plot.
 - **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its
   own maximum so mixed-unit KPIs compare by shape.
-- **Missing-data bridge** (`bridgeGaps`): connect a line straight across
+- **Missing-data bridge** (`decorations.bridgeGaps`): connect a line straight across
   missing (null) points instead of breaking it.
 - **Floating segments**: a stacked-column series with `color: "transparent"`
   reserves its space without drawing, floating the bars above it.
@@ -798,7 +798,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   similarity so similar rows sit together, with a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order.
 - **Combo area base** (`combo.columns: "area"`): put the line series over a
   stacked-area base instead of columns — trend-of-mix plus a KPI line.
-- **Boxplot jitter** (`jitter`): overlays the raw observations as jittered
+- **Boxplot jitter** (`boxplot.jitter`): overlays the raw observations as jittered
   dots over each box (raw-sample mode).
 - **Gap width & overlap** (`gapWidth`, `overlap`): Excel's two column-spacing
   controls. Gap width (0–500%) sets how wide the columns are — 0 makes them
@@ -1534,7 +1534,8 @@ numbers Excel stores:
   them — `Jan-26`, `10%`, `2024`. A date header whose shown text the pane would
   read as a different day than the cell holds, or not at all — `05-01-2026` in a
   day-first workbook, which could be 5 January or 1 May and so reads as empty —
-  comes through as its ISO date (`2026-01-05`) instead.
+  comes through as its ISO date instead (`2026-01-05`, or `2026-01-05 10:30`
+  where the header shows the hour).
 - **Percent-formatted cells** arrive as percentage points: a cell showing
   `3.5%` is `3.5`, not `0.035`, so a `%` number-format suffix labels it `3.5%`.
 - **Cells shown in thousands or millions** (a number format such as `#,##0,` or `0.0,,"M"`) arrive as the full number the cell
