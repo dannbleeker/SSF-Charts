@@ -330,14 +330,17 @@ describe("a combo with more series than any category can label", () => {
     // correction let the line's END-OF-LINE name yield instead: said twice now,
     // it gives way, and the point label it used to displace survives.
     //
-    // Re-based both times rather than loosened to a bound. An exact number is
+    // 86 since round 66: the column totals step off the line, so seven point labels that stood on a total are no longer
+    // dropped for it.
+    //
+    // Re-based each time rather than loosened to a bound. An exact number is
     // what makes this test worth having, and each commit that moves it says why.
     let drawn = 0;
     for (const [w, h] of FRAMES)
       for (const fontSize of [10, 18])
         for (const horizontal of [false, true])
           drawn += textsOf({ ...plain("combo", w, h, fontSize), horizontal } as ChartConfig, /^combo-label-/).length;
-    expect(drawn, "the everyday combo paid for the ten-series case").toBe(79);
+    expect(drawn, "the everyday combo paid for the ten-series case").toBe(86);
   });
 
   it("keeps every mark, whatever happens to the numbers", () => {
