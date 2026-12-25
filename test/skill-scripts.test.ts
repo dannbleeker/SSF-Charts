@@ -83,7 +83,7 @@ describe("render-batch.mjs — the skill's SVG previewer", () => {
     copyFileSync("scripts/render-batch.mjs", join(pkg, "scripts", "render-svg.mjs"));
     copyFileSync(LIB, join(pkg, "dist-lib", "ssf-charts.js"));
     const r = run([join(pkg, "scripts", "render-svg.mjs")]);
-    expect(r.status).toBe(1);
+    expect(r.status).toBe(2);
     expect(r.stderr).toContain("usage: node scripts/render-svg.mjs");
     expect(r.stderr).not.toContain("render-batch.mjs");
   });
