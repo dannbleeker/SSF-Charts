@@ -547,7 +547,7 @@ if (requestedTab) {
   // selector: ?tab=chart"] made querySelector THROW at module top level, which
   // aborted the rest of boot — no build stamp, no size inputs, and no
   // wireInsert(), leaving the Insert button enabled with no click handler.
-  // An unknown tab is now ignored silently, like a malformed share link.
+  // An unknown tab is ignored silently.
   [...document.querySelectorAll<HTMLButtonElement>(".tabs .tab")]
     .find((el) => el.dataset.tab === requestedTab)
     ?.click();

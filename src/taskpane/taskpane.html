@@ -25,7 +25,7 @@
 
     <!-- Top-level mode switch: charts are the main flow; Elements / Agenda /
          Automation are separate tools that get their own tab. -->
-    <nav class="tabs" id="tabs" role="tablist">
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Tools">
       <button class="tab active" id="tab-chart" data-tab="chart" role="tab" aria-controls="panel-chart">Chart</button>
       <button class="tab" id="tab-elements" data-tab="elements" role="tab" aria-controls="panel-elements">
         Elements
@@ -259,7 +259,10 @@
                   <input type="text" id="kpi-label" value="Revenue" style="width: 84px" aria-label="KPI label" />
                   <input type="text" id="kpi-value" value="€4.2m" style="width: 64px" aria-label="KPI value" />
                   <input type="text" id="kpi-delta" value="+12% vs LY" style="width: 92px" aria-label="KPI delta" />
-                  <label title="Down is good (costs, churn)"><input type="checkbox" id="kpi-down-good" /> ↓ good</label>
+                  <label title="Down is good (costs, churn)"
+                    ><input type="checkbox" id="kpi-down-good" aria-label="↓ good: down is good (costs, churn)" /> ↓
+                    good</label
+                  >
                 </div>
                 <div id="kpi-preview" class="element-tile-preview"></div>
               </div>
