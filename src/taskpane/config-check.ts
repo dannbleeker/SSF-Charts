@@ -55,7 +55,7 @@ export function shapeRefusal(parsed: unknown, one: unknown, fromLink = false): S
   // would put a type in the tag that is not what the slide shows. A config with no kind at all is left to the pane.
   if (one.kind !== undefined && typeof one.kind !== "string")
     return {
-      text: 'The chart type ("kind") must be text, such as "column", not {value}.',
+      text: 'The chart type ("kind") must be text, such as "stacked", not {value}.',
       params: { value: clipDeckText(JSON.stringify(one.kind) ?? String(one.kind), 40) },
     };
   if (one.kind !== undefined && !isChartKind(one.kind))

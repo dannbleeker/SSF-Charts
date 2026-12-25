@@ -1,4 +1,5 @@
 import { clipDeckText } from "../core/deck-text";
+import { isChartKind } from "../core/samples";
 import type { ChartConfig } from "../core/types";
 import { loadChartFromSelection } from "../render/powerpoint";
 import { SeveralChartsSelected } from "../render/several-charts";
@@ -40,6 +41,8 @@ export async function oneSelectedChart(): Promise<Awaited<ReturnType<typeof load
   }
 }
 
+const hasData = (cfg: unknown): boolean => !!(cfg as { data?: unknown } | null)?.data;
+
 export async function doLoadSelection() {
   const found = await oneSelectedChart();
   if (found === "several") return;
@@ -56,11 +59,26 @@ export async function doLoadSelection() {
   let clipped: boolean;
   try {
     cfg = JSON.parse(found.configJson);
+    // A kind this version lacks (a deck from a newer one) is refused whole, as every other way in refuses it: loaded, it was kept
+    // as the kind but drawn as columns, and the next Update would have rewritten the slide's chart as something else.
+    const kind = (cfg as { kind?: unknown } | null)?.kind;
+    if (kind !== undefined && !isChartKind(kind)) {
+      // No data: not a chart at all (an old agenda tag), said by the refusal below.
+      if (!hasData(cfg)) throw new Error("not a chart");
+      note(
+        'This chart is of a type ("{kind}") this version of SSF Charts does not know, perhaps from a newer one. It was not opened and nothing was changed.',
+        "err",
+        { kind: clipDeckText(typeof kind === "string" ? kind : String(JSON.stringify(kind)), 40) },
+      );
+      return;
+    }
     clipped = applyConfig(cfg as ChartConfig, found.target);
   } catch {
     note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
     return;
   }
+  // The chart loads into the Chart tab: with Elements, Agenda or Automation open it is a hidden panel, and focus would go there.
+  document.getElementById("tab-chart")?.click();
   lastLoad = { seq: lastLoad.seq + 1, fingerprint: paneFingerprint() };
   if (!clipped) note(CHART_LOADED_NOTE, "ok");
   // The banner offers to load the selected chart; once it is loaded the offer
