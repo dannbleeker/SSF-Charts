@@ -43,6 +43,7 @@ import {
 } from "./layout/frame";
 import { bandNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
+import { settleDifferenceCaption } from "./diff-caption";
 import {
   clearCallouts,
   clearComboLines,
@@ -1963,6 +1964,9 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // needs it as much as an upright one: its line name sits at the line's last
   // point, in the same few points of canvas the last point labels want.
   removeNodes(nodes, unplaceableComboLabels(nodes, decor.tightLabelPriority ?? "columns"));
+
+  // The difference caption takes a place the data, the text and the arrows leave clear; a band's name then yields to it.
+  settleDifferenceCaption(nodes, cfg.width, cfg.height);
 
   // A band's name is decoration over the data and nothing else moves for it: it takes a place the
   // data, the other text and the arrows leave clear, or goes in front of the data on a plate, or

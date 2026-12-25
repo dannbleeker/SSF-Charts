@@ -168,6 +168,21 @@ function uprightPointLabel(
   };
 }
 
+/** The plot's frame. A point label stands 1.65 em over its mark: a series reaching the top of the axis gets that much room above the plot, or its label lands on the mark. */
+function lineFrame(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  shape: ReturnType<typeof lineShape>,
+  scaleOf: (frame: Frame) => ValueScale,
+): Frame {
+  const names = decor.seriesLabels ? shape.data.series.map((s) => s.name) : [];
+  const { frame } = computeFrame(cfg, style, decor, names, scaleOf);
+  if (shape.area || !decor.segmentLabels) return frame;
+  const short = style.fontSize * 1.65 - scaleOf(frame).toY(shape.dataMax);
+  return short > 0 ? computeFrame(cfg, style, decor, names, scaleOf, short).frame : frame;
+}
+
 /** Line and area charts over categories. Lines are 2pt with ≥3pt markers. */
 export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   if ((cfg.kind === "line" || cfg.kind === "area") && decor.sparkline) {
@@ -187,7 +202,7 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
 
   const logOn = !area && !!cfg.logScale;
   const scaleOf = lineScaleOf(cfg, all, dataMin, dataMax, logOn);
-  const { frame } = computeFrame(cfg, style, decor, decor.seriesLabels ? data.series.map((s) => s.name) : [], scaleOf);
+  const frame = lineFrame(cfg, style, decor, shape, scaleOf);
   const slots = categorySlots(frame, n, 0);
   // Date categories ("2024-03", "Jan 2025", …) space x proportionally to time —
   // while they run forward; see `dateSpacing`.
