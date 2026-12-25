@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
+import { tightBox } from "../src/core/collide";
+import type { TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 import { overlappingPairs } from "./helpers/label-ink";
 
@@ -68,5 +70,36 @@ describe("a combo's point labels of close lines", () => {
     const scene = buildChart(cfg);
     const label = scene.nodes.find((n) => n.name === "combo-label-1-4") as { text: string } | undefined;
     expect(label?.text).toBe("440");
+  });
+});
+
+describe("numbers stacked over a category", () => {
+  it("stand in the order of their lines when the lower line's has no room under its point", () => {
+    // C1: Line0 623 over Line1 497, whose spots below are taken by the column's 280. 497 was put above 623 and read as Line0's.
+    const scene = buildChart({
+      kind: "combo",
+      width: 480,
+      height: 300,
+      style: { fontSize: 18 },
+      decorations: { totals: false, labels: true },
+      data: {
+        categories: ["C1", "C2", "C3", "C4", "C5", "C6", "C7"],
+        series: [
+          { name: "Col0", values: [346, 538, 600, 277, 689, 626, 468] },
+          { name: "Col1", values: [280, 667, 329, 485, 465, 442, 353] },
+          { name: "Line0", type: "line", values: [623.1, 432, 575.8, 460.2, 496.7, 552.1, 555.4] },
+          { name: "Line1", type: "line", values: [497.4, 566.3, 472.8, 544.7, 440.2, 449.9, 559.7] },
+        ],
+      },
+    } as unknown as ChartConfig);
+    const at = (text: string) => {
+      const n = scene.nodes.find(
+        (m) => m.kind === "text" && m.text === text && /^combo-label-.*-0$/.test(m.name ?? ""),
+      );
+      return n && tightBox(n as TextNode).y;
+    };
+    expect(at("623")).toBeDefined();
+    expect(at("497")).toBeDefined();
+    expect(at("623")!).toBeLessThan(at("497")!);
   });
 });

@@ -81,6 +81,16 @@ function firstClearSpot(
   return null;
 }
 
+/** The places a category's labels took, handed out again from the top in the order of the lines: a lower line's number never stands over a higher line's. */
+function inLineOrder(group: TextNode[]): void {
+  const places = group.map((t) => ({ top: tightBox(t).y, y: t.y, valign: t.valign })).sort((a, b) => a.top - b.top);
+  group.forEach((t, i) => {
+    if (t.y !== places[i].y) movedPointLabels.add(t);
+    t.y = places[i].y;
+    t.valign = places[i].valign;
+  });
+}
+
 /**
  * Value labels of lines that run close together, kept off one another.
  *
@@ -150,5 +160,6 @@ export function separatePointLabels(
       }
       placed.push(box);
     }
+    inLineOrder(group);
   }
 }

@@ -357,11 +357,6 @@ export function standingTexts(nodes: SceneNode[]): (b: Box) => boolean {
   return (b) => hash.some(b, (o) => overlaps(b, o));
 }
 
-/**
- * Upright, the numbers of lines close together at one category are separated by `separatePointLabels` and can be
- * nudged back onto one another by the de-collision after it; the lower line's number then goes, not drawn through
- * the other's. Per category and in series order, so a category's cost is its square in the series count (capped).
- */
 /** The area two boxes share: the repo's rule for two numbers drawn through each other is more than a point squared. */
 const sharedArea = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
@@ -370,6 +365,11 @@ const sharedArea = (a: Box, b: Box) =>
 /** The point labels `separatePointLabels` moved off where they hung: of two on each other, these go first. */
 export const movedPointLabels = new WeakSet<TextNode>();
 
+/**
+ * Upright, the numbers of lines close together at one category are separated by `separatePointLabels` and can be
+ * nudged back onto one another by the de-collision after it; the lower line's number then goes, not drawn through
+ * the other's. Per category and in series order, so a category's cost is its square in the series count (capped).
+ */
 function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): void {
   const byCategory = new Map<string, TextNode[]>();
   for (const p of points) {
@@ -546,8 +546,9 @@ export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
       const own = tightBox(band);
       let moved = false;
       const xs = [stripe.x + 3, stripe.x + (stripe.w - own.w) / 2, stripe.x + stripe.w - 3 - own.w];
-      for (let row = 0; row < 20; row++) {
-        const y = stripe.y + 1 + row * own.h;
+      // A quarter of a line at a time, at most twenty lines down.
+      for (let row = 0; row < 80; row++) {
+        const y = stripe.y + 1 + (row * own.h) / 4;
         if (y + own.h > stripe.y + stripe.h) break;
         const x = xs.find((cx) => {
           const b = { x: cx, y, w: own.w, h: own.h };

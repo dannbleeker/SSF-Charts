@@ -47,6 +47,7 @@ describe("a band's name gives way to the totals and the arrows", () => {
     [240, 160],
     [400, 200],
     [360, 200],
+    [300, 200],
   ])("the name is clear of the growth arrow, and still in its band, at %ix%i", (w, h) => {
     const scene = buildChart(cfg(true, w, h));
     const name = scene.nodes.find((n) => n.name === "band-label-0") as TextNode;
