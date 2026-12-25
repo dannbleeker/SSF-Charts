@@ -409,21 +409,21 @@ function shapesLeft(
           }),
     );
   said.push(...pictureSentences(next, ofSeveralCharts));
-  // Shapes the host answered with ids and never kept: not on the slide, so not loose.
+  // Shapes the host answered with ids and then did not list: not called loose.
   if (next.missingShapes) said.push(missingSentence(next.missingShapes));
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
   if (loose.n) said.push(looseSentence(loose));
   return said;
 }
 
-/** What a chart says of shapes the slide's own listing, agreeing with its shape count, does not hold: they never landed. */
+/** New shapes the slide's own listing, agreeing with its shape count, does not hold: they may never have landed. */
 function missingSentence(n: number): string {
   return n === 1
     ? t(
-        "1 shape of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.",
+        "PowerPoint did not list 1 of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.",
       )
     : t(
-        "{n} shapes of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.",
+        "PowerPoint did not list {n} of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.",
         { n },
       );
 }

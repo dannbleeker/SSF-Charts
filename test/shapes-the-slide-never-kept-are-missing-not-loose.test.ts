@@ -34,7 +34,7 @@ describe("a lost draw batch", () => {
     resetDrawBatchCount();
     faults.loseDrawBatches = [2];
     const said = await press("insert-new");
-    expect(said).toMatch(/\d+ shapes? of the chart never reached the slide/);
+    expect(said).toMatch(/PowerPoint did not list \d+ of the new shapes/);
     expect(said).not.toMatch(/sit loose on the slide/);
   }, 60000);
 
@@ -47,7 +47,7 @@ describe("a lost draw batch", () => {
     faults.loseDrawBatches = [1];
     const said = await press("harvey-insert");
     expect(said).not.toMatch(/sit loose on the slide/);
-    expect(said).toMatch(/\d+ shapes? of the chart never reached the slide/);
+    expect(said).toMatch(/PowerPoint did not list \d+ of the new shapes/);
   }, 60000);
 
   it("on Insert batch is said as missing shapes, not as loose ones", async () => {
@@ -58,6 +58,6 @@ describe("a lost draw batch", () => {
     ($("json-io") as HTMLTextAreaElement).value = JSON.stringify([sampleConfig("clustered")]);
     const said = await press("json-insert-batch");
     expect(said).not.toMatch(/sit loose on the slide|sits loose beside/);
-    expect(said).toMatch(/\d+ shapes? of the chart never reached the slide/);
+    expect(said).toMatch(/PowerPoint did not list \d+ of the new shapes/);
   }, 60000);
 });

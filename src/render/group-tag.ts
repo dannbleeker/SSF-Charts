@@ -98,9 +98,9 @@ export interface GroupingRun {
    * ended up ungrouped, all but its anchor. Which of the two is `grouped` (cleared for an ungrouped chart).
    */
   loose: Map<number, number>;
-  /** How many of a chart's shapes its last re-read listed on the slide. Absent when no re-read ran: nothing can then be said of them. */
-  listed: Map<number, number>;
-  /** Of the shapes no group holds, how many the last re-read did NOT list: not on the slide, so not loose (see `splitLoose`). */
+  /** How many of a chart's shapes, known by id, its last re-read did not list, where that listing agreed with the slide's own count. */
+  unlisted: Map<number, number>;
+  /** Of the shapes no group holds, how many the last re-read did not list, so that nothing says they sit loose (see `splitLoose`). */
   missing: Map<number, number>;
   /**
    * The charts whose config tag add the host ACCEPTED (queued without throwing) but whose write was never confirmed: the
@@ -140,7 +140,7 @@ function judgeReRead(
   // one readback asked about 19 shapes and was told 3. Worth its own line
   // because the alternative readings of `refreshed=0` want different
   // fixes, and from a run log they are indistinguishable.
-  noteListing(run, i, items, o.count, 0);
+  run.unlisted.delete(i);
   if (!items?.length && it.created.length) {
     // COUNTED AND TRACED ONLY ONCE THE RETRY HAS RUN OUT. An empty first
     // answer that a settled re-read then fills in is not a fault the
@@ -188,7 +188,10 @@ function judgeReRead(
       return id ? byId.get(id) : undefined;
     })
     .filter(Boolean);
-  noteListing(run, i, items, o.count, matched.length);
+  const unlisted = (id: string | undefined) => !!id && !byId.has(id);
+  // A listing says what is NOT on the slide only if it agrees with the slide's own count, and only of a shape whose id is known.
+  if (shapeCountOf(o.count) === items.length)
+    run.unlisted.set(i, it.created.filter((sh) => unlisted(loadedValue(() => sh.id))).length);
   // A ZERO MATCH IS ALSO WORTH ASKING AGAIN, and it was the one case the
   // retry did not cover. Rounds 066 and 067 both showed five of five
   // single-batch charts declining with `not grouping` and NO settle-delay
@@ -580,27 +583,12 @@ function shapesBesideTheAnchor(it: Grouping): number {
   return Math.max(0, it.created.length - 1);
 }
 
-/** Remember how many of a chart's shapes the listing showed, when the listing agrees with the slide's own count; otherwise forget it. */
-function noteListing(
-  run: GroupingRun,
-  i: number,
-  items: PowerPoint.Shape[] | undefined,
-  count: { value: number } | undefined,
-  shown: number,
-): void {
-  const n = shapeCountOf(count);
-  // An EMPTY listing with a count of 0 is a slide that reads empty or one that is: no telling, so nothing is claimed.
-  if (n !== undefined && items?.length && n === items.length) run.listed.set(i, shown);
-  else run.listed.delete(i);
-}
-
 /**
- * Record `n` shapes no group holds: the ones the chart's last re-read listed are loose on the slide, the ones it did not list are
- * not there at all (a draw the host answered with ids and never kept), and are missing, not loose. No re-read, nothing to tell them by.
+ * Record `n` shapes no group holds: loose on the slide, but for the ones the chart's last re-read did not list. Those may never have
+ * landed (a draw the host answered with ids and never kept), so they are not called loose; a host that lists late looks the same.
  */
 function splitLoose(run: GroupingRun, it: Grouping, i: number, n: number): void {
-  const listed = run.listed.get(i);
-  const missing = listed === undefined ? 0 : Math.min(n, Math.max(0, it.created.length - listed));
+  const missing = Math.min(n, run.unlisted.get(i) ?? 0);
   if (n - missing) run.loose.set(i, n - missing);
   else run.loose.delete(i);
   if (missing) run.missing.set(i, missing);
@@ -1121,7 +1109,7 @@ export async function groupAndTagAll(
     freshMembers,
     wholeMatch,
     loose,
-    listed: new Map(),
+    unlisted: new Map(),
     missing,
     unconfirmed,
   };
@@ -1215,6 +1203,7 @@ export async function groupAndTagAll(
     partsJson[i] = undefined;
     grouped.add(i);
     loose.delete(i);
+    missing.delete(i);
     bindingIds[i] = undefined;
     targetFrom[i] = "late group";
     const n = late.get(i)?.nonce;
@@ -1257,7 +1246,7 @@ const writeGroupTags: WriteGroupTags = async (context, group, chart, getSlide) =
     freshMembers: new Map(),
     wholeMatch: new Set(),
     loose: new Map(),
-    listed: new Map(),
+    unlisted: new Map(),
     missing: new Map(),
     unconfirmed: new Set(),
   };

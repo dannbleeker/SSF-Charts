@@ -159,7 +159,7 @@ export interface UpdateLeft {
   secondCopy?: number;
   /** `pictureLeft` when no listing proven whole could say: the refused picture's rectangle may still be on the slide. OUTPUT ONLY. */
   pictureLeftUnknown?: true;
-  /** The redraw was handed a picture and the host refused it (or took none), so the chart was drawn as shapes. OUTPUT ONLY. */
+  /** 1 when the redraw was handed a picture and the host refused it (or took none), so the chart was drawn as shapes; summed over charts. OUTPUT ONLY. */
   pictureRefused?: number;
   /** Shapes of the new chart that PowerPoint's own list of the slide does not show (a draw it answered and never kept). OUTPUT ONLY. */
   missingShapes?: number;

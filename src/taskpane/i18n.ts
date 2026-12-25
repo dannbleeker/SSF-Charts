@@ -474,10 +474,10 @@ export const EN = {
     "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.",
   "Other old shapes could not be counted, and some may still be on the slide — check the slide.":
     "Other old shapes could not be counted, and some may still be on the slide — check the slide.",
-  "1 shape of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.":
-    "1 shape of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.",
-  "{n} shapes of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.":
-    "{n} shapes of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.",
+  "PowerPoint did not list 1 of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.":
+    "PowerPoint did not list 1 of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.",
+  "PowerPoint did not list {n} of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.":
+    "PowerPoint did not list {n} of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.",
   "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.":
     "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.",
   "{n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.":
