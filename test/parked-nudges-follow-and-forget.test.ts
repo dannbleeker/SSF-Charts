@@ -130,3 +130,18 @@ describe("parked scatter nudges and undo", () => {
     }
   }
 });
+
+describe("an undone ⇄ Transpose of a square sheet", () => {
+  // Its grid keeps its shape, so the undo took it for a typed value and left what the transpose had reset.
+  it("brings the parked nudge back", async () => {
+    await bootPane();
+    const cfg = scatter(3, { "label-2": nudge });
+    cfg.data!.series.push({ name: "Size", values: [1, 2, 3] });
+    importConfig({ ...cfg, kind: "bubble" });
+    type(1, 3, "");
+    press("⇄ Transpose", 1, 3);
+    key("z");
+    type(1, 3, "3");
+    expect(offsets()).toEqual({ "label-2": nudge });
+  });
+});

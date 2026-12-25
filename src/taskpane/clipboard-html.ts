@@ -29,10 +29,15 @@ function cellText(cell: Element): string {
     block.append(EDGE);
   }
   return (cell.textContent ?? "")
-    .replace(/[^\S\n\uE000]+/g, " ")
-    .replace(/\s*\uE000[\s\uE000]*/g, "\n")
-    .replace(/ ?\n ?/g, "\n")
-    .trim();
+    .split(EDGE)
+    .map((part) =>
+      part
+        .replace(/[^\S\n]+/g, " ")
+        .replace(/ ?\n ?/g, "\n")
+        .trim(),
+    )
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** One cell as the clipboard writes it: quoted when it holds a tab, a line break or a quote. */
