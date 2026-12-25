@@ -14,8 +14,7 @@ import { $, bootPane, sleep } from "./helpers/pane-boot";
  * A redraw now draws the new chart first and deletes the old one LAST, in a sync of its own, so the new chart is whole on the slide
  * when the delete is asked and nothing after the delete can fail the redraw. The three facts are therefore the ENDING of a redraw that
  * landed (the host took the delete, ignored it, or could not be asked), said beside the new chart: they are run here through the delete
- * itself (taken, ignored, ignored behind a listing that reads empty, and a sync that never answers), and the words that name a failed
- * redraw's wreckage are still pinned by `chartGoneSentence` below. A failure BEFORE the delete is "Nothing was changed"
+ * itself (taken, ignored, ignored behind a listing that reads empty, and a sync that never answers). A failure BEFORE the delete is "Nothing was changed"
  * (`stop-note-says-what-the-sweep-left`, `failed-redraw-says-old-shapes-left`).
  */
 afterEach(async () => {
@@ -242,40 +241,10 @@ describe("Same Scale, a redraw that fails, the pane's note, through the DOM", ()
   }, 60000);
 });
 
-describe("chartGoneSentence names the three states apart", () => {
-  const w = (more: object) => ({ slideId: "s1", strayIds: [], ...more }) as never;
-  it("removed, not removed (all, part), not confirmed; stopped and not", async () => {
-    const { chartGoneSentence } = await import("../src/taskpane/failed-draw");
-    expect(chartGoneSentence(w({}), false)).toBe("The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.");
-    expect(chartGoneSentence(w({}), true)).toBe(
-      "Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it.",
-    );
-    expect(chartGoneSentence(w({ oldNotRemoved: 3, oldNoneRemoved: true }), false)).toBe(
-      "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.",
-    );
-    expect(chartGoneSentence(w({ oldNotRemoved: 2 }), false)).toMatch(/removed only part of the old chart: 2 of/);
-    const unsure = chartGoneSentence(w({ oldUnconfirmed: true }), false);
-    expect(unsure).toBe(
-      "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide. If it was removed, Undo (Ctrl+Z) restores it.",
-    );
-    expect(unsure).not.toMatch(/was removed and not redrawn/);
-    expect(chartGoneSentence(w({ oldUnconfirmed: true }), true)).toMatch(
-      /^Stopped — the chart was not redrawn, and PowerPoint did not confirm/,
-    );
-  });
-  it("failedChartsSentences keeps the unconfirmed ones out of 'empty'", async () => {
-    const { failedChartsSentences } = await import("../src/taskpane/failed-draw");
-    expect(failedChartsSentences([w({}), w({ oldUnconfirmed: true }), w({ oldUnconfirmed: true })])).toEqual([
-      "1 chart is now empty; undo (Ctrl+Z) restores it.",
-      "2 charts were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.",
-    ]);
-  });
-});
-
 describe("a stall on any one sync of a redraw: before the delete, on it, or after it", () => {
-  it("before the delete the old chart is untouched; on the delete's own sync it is not called removed; no stall is wreckage", async () => {
-    const { untouchedOf, wreckageOf } = await import("../src/render/run-state");
-    const seen: { k: number; msg: string; untouched: boolean; wreck: boolean; oldUnconfirmed: boolean }[] = [];
+  it("before the delete the old chart is untouched; on the delete's own sync it is not called removed", async () => {
+    const { untouchedOf } = await import("../src/render/run-state");
+    const seen: { k: number; msg: string; untouched: boolean; oldUnconfirmed: boolean }[] = [];
     try {
       for (let k = 1; k <= 30; k++) {
         const slides = [makeSlide("s1")];
@@ -317,7 +286,6 @@ describe("a stall on any one sync of a redraw: before the delete, on it, or afte
             k,
             msg: String((err as Error).message),
             untouched: !!untouchedOf(err),
-            wreck: !!wreckageOf(err),
             oldUnconfirmed: false,
           });
           // A failure that ends the redraw before the delete leaves every shape of the old chart on the slide.
@@ -326,7 +294,7 @@ describe("a stall on any one sync of a redraw: before the delete, on it, or afte
             `stall at sync ${k}: a failed redraw deleted a shape that stood before it`,
           ).toBe(0);
         } else if (target?.oldUnconfirmed) {
-          seen.push({ k, msg: "", untouched: false, wreck: false, oldUnconfirmed: true });
+          seen.push({ k, msg: "", untouched: false, oldUnconfirmed: true });
         }
       }
     } finally {
@@ -343,76 +311,5 @@ describe("a stall on any one sync of a redraw: before the delete, on it, or afte
       failed.filter((x) => !x.untouched && !/resolving the charts/.test(x.msg)),
       "every failure says the old chart was left alone (one before the redraw began, in the resolve, touched nothing and carries no mark)",
     ).toEqual([]);
-    expect(
-      seen.filter((x) => x.wreck),
-      "the delete is the last thing done to the slide, so no stall is wreckage: the sentence is never worded from it",
-    ).toEqual([]);
   }, 120000);
-});
-
-describe("every wreckage the redraw can produce, through the Stop note and the thrown error", () => {
-  it("says one thing about the old chart, never two that contradict, never the same sentence twice", async () => {
-    const { wreck, wreckageOf } = await import("../src/render/run-state");
-    const { stopNote } = await import("../src/taskpane/write-turn");
-    const { sayChartRemoved } = await import("../src/taskpane/failed-draw");
-    const target = { slideId: "s1", shapeId: "a1", left: 10, top: 10 };
-    let n = 0;
-    for (const still of [0, 2, 5])
-      for (const unconfirmed of [false, true])
-        for (const unlisted of [undefined, 3, "unknown"] as const) {
-          n++;
-          const make = () =>
-            wreck(
-              new Error("boom"),
-              true,
-              target,
-              { left: 10, top: 10 },
-              [],
-              undefined,
-              unlisted,
-              { still, of: 5 },
-              unconfirmed,
-            );
-          const w = wreckageOf(make())!;
-          const stopped = stopNote(make());
-          const err = new Error("boom");
-          const wrecked = wreck(
-            err,
-            true,
-            target,
-            { left: 10, top: 10 },
-            [],
-            undefined,
-            unlisted,
-            { still, of: 5 },
-            unconfirmed,
-          );
-          sayChartRemoved(wrecked, wreckageOf(wrecked));
-          const thrown = err.message;
-          for (const said of [stopped, thrown]) {
-            const label = JSON.stringify({ still, unconfirmed, unlisted, said });
-            const lead = [
-              /was removed and not redrawn/.test(said),
-              /did not remove the old one|removed only part of the old chart/.test(said),
-              /did not confirm the old chart was removed/.test(said),
-              // The listing named some of the old shapes and is not proven whole: a minimum, said once, in its own words.
-              /At least (1 shape of the old chart is|\d+ shapes of the old chart are) still on the slide/.test(said),
-            ].filter(Boolean).length;
-            expect(lead, `one statement about the old chart: ${label}`).toBe(1);
-            const sentences = said.split(/(?<=\.) /);
-            expect(new Set(sentences).size, `no sentence twice: ${label}`).toBe(sentences.length);
-            if (unconfirmed)
-              expect(said, label).not.toMatch(
-                /(?<!If it was removed, )(?<!If any of it was removed, )Undo \(Ctrl\+Z\) restores it/,
-              );
-          }
-          // Not confirmed carries no count that assumes the delete worked.
-          if (unconfirmed) {
-            expect(w.oldUnconfirmed).toBe(true);
-            expect(w.leftBehind, "no count that assumes the delete worked").toBeUndefined();
-            expect(w.leftBehindUnknown).toBeUndefined();
-          } else expect(w.oldUnconfirmed).toBeUndefined();
-        }
-    expect(n).toBe(18);
-  });
 });

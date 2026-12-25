@@ -77,12 +77,7 @@ export function frameOrigin(opts: InsertOptions): { dx: number; dy: number } {
  * scene's ink margin. A chart with no usable origin tag falls back to `at`,
  * which is the only number left.
  *
- * One reader for the three places that need it — the redraw's `opts`, the
- * origin written back for the next update, and the position an
- * `UpdateWreckage` hands the recovery. The third used to take `at` itself and so
- * re-inserted every recovered chart displaced by the anchor offset (+285pt
- * down, off the slide, for an untitled ungrouped stacked chart), writing that
- * displaced origin into the recovered chart's own tag so it stuck.
+ * One reader for the places that need it — the redraw's `opts` and the origin written back for the next update.
  */
 export function frameOriginAt(target: EditTarget, at: { left: number; top: number }): { left: number; top: number } {
   const o = target.origin;

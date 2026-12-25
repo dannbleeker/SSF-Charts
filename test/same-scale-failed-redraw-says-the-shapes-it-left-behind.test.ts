@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
- * An ungrouped chart with no saved list of parts loses only its anchor when Same Scale deletes it, and the rest of its
- * shapes stay. When the redraw then fails, "1 chart(s) are now empty" was printed over a slide that still held them: the
- * single-chart path (`sayChartRemoved`) said how many stayed, the deck-wide one (`failedChartsSentences`) did not.
+ * An ungrouped chart with no saved list of parts loses only its anchor when Same Scale deletes it, and the rest of its shapes stay.
+ * Whatever sync fails during the redraw or the removal of the old chart, the chart is never lost, and the note says when old shapes stay.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
@@ -18,32 +17,6 @@ afterEach(() => {
   faults.groupHidesChildren = false;
   faults.refuseGroups = 0;
   failSyncsOn.clear();
-});
-
-const w = (more: object) => ({ slideId: "s1", strayIds: [], ...more }) as never;
-
-describe("failedChartsSentences for charts that left shapes behind", () => {
-  it("says the left-behind shapes of the charts it counts as empty, summed, after the empty sentence", async () => {
-    const { failedChartsSentences } = await import("../src/taskpane/failed-draw");
-    expect(failedChartsSentences([w({ leftBehind: 20 }), w({ leftBehind: 3 }), w({})])).toEqual([
-      "3 charts are now empty; undo (Ctrl+Z) restores them.",
-      "23 other old shapes could not be identified and were left on the slide.",
-    ]);
-  });
-  it("says 'could not be counted' when a chart's left-behind count is unknown", async () => {
-    const { failedChartsSentences } = await import("../src/taskpane/failed-draw");
-    const said = failedChartsSentences([w({ leftBehindUnknown: true })]);
-    expect(said).toHaveLength(2);
-    expect(said[1]).toMatch(/could not be counted/);
-  });
-  it("does not count shapes twice for a chart whose delete the host ignored or only partly took", async () => {
-    const { failedChartsSentences } = await import("../src/taskpane/failed-draw");
-    const said = failedChartsSentences([
-      w({ oldNoneRemoved: true, oldNotRemoved: 4, leftBehind: 9 }),
-      w({ oldNotRemoved: 3, leftBehind: 9 }),
-    ]);
-    expect(said.join(" ")).not.toMatch(/\d+ other old shapes/);
-  });
 });
 
 describe("Same Scale over an ungrouped chart with no parts list, whose redraw or old-chart removal fails at any sync", () => {

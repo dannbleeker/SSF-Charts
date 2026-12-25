@@ -72,9 +72,8 @@ async function run(failWith: "refused draw" | "old chart gone") {
   if (failWith === "refused draw") faults.refuseShapeAddsTimes = 1;
   else {
     // A chart inserted in an earlier session: this run has drawn nothing on the slide, so an empty read is believed.
-    const { shapesDrawnOnSlide, slidesWithALostChart } = await import("../src/render/run-state");
+    const { shapesDrawnOnSlide } = await import("../src/render/run-state");
     shapesDrawnOnSlide.clear();
-    slidesWithALostChart.clear();
     hold.failWithOldGone = () => {
       for (const s of sl.created) s.deleted = true;
     };

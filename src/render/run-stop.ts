@@ -42,9 +42,8 @@ export function isStopRequested(): boolean {
 /**
  * The error a stopped render throws.
  *
- * Marked with an own property rather than an `instanceof` check: the same
- * reason `wreckageOf` uses one. `wreck()` may re-carry a stall on a fresh Error
- * of its own, and a marker survives that where a subclass would not.
+ * Marked with an own property rather than an `instanceof` check: a marker survives an error re-carried on a fresh Error
+ * where a subclass would not.
  */
 function stopped(): Error {
   const e = new Error("Stopped.") as Error & Record<string, unknown>;

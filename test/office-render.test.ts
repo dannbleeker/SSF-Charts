@@ -2895,18 +2895,9 @@ describe("Office round-trips do not scale with the chart count", () => {
     }
   });
 
-  it("tells the caller what EVERY stalled chart destroyed, not just the first", async () => {
-    // `onFailed` is the only channel a deck-wide caller has for finding out
-    // that a chart went blank — and, through the wreckage on the error, what
-    // was left on its slide. Same Scale sweeps that debris; it cannot sweep
-    // what it is not told about.
-    //
-    // The bug was subtle because failure #1 looked fine: `wreck()` mutates the
-    // host's error object in place, so the raw `err` handed to `onFailed`
-    // happened to carry the wreckage anyway. But `wreck()` ran INSIDE the
-    // `firstFailure === undefined` test, so failures #2..n were never
-    // annotated at all — and a deck-wide update is exactly the caller that
-    // gets more than one. Hence two stalls here: one would pass either way.
+  it("tells the caller what EVERY stalled chart left, not just the first", async () => {
+    // `onFailed` is the only channel a deck-wide caller has for finding out what each failed chart left on its slide. Every failure
+    // gets it, not only the first: a deck-wide update is exactly the caller that gets more than one, hence two stalls here.
     const slide = makeSlide("s1");
     const ctx = installHost([slide]);
     const batches = Math.ceil(buildChart(cfgFor(0)).nodes.length / 10);

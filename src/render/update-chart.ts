@@ -7,15 +7,13 @@
  *
  * What a redraw leaves is said: shapes the host ignored the delete of (`oldNotRemoved`), the old chart's shapes that the
  * list named and the update could not prove its own or find (`leftKept`, `parts-list-kept.ts`), and the new chart's
- * shapes its group did not take (`looseShapes`). Nothing is deleted to make any of them come out. A redraw that FAILS after
- * its delete carries the same count on its wreckage (`UpdateWreckage.leftBehind`), for the pane to say beside "removed",
- * and the shapes of the delete the host ignored (`UpdateWreckage.oldNotRemoved`), so "removed" is not said over them.
+ * shapes its group did not take (`looseShapes`). Nothing is deleted to make any of them come out.
  */
 import { type Scene } from "../core/scene";
 import { trace, traceAbout, tracing } from "../core/trace";
 import { hasUpdateAnswer, withoutUpdateAnswer } from "./render-types";
 import type { EditTarget, InsertOptions, UpdateAnswer, UpdatedTargets } from "./render-types";
-import { drawKey, hostFrictionCounts, slidesWithALostChart } from "./run-state";
+import { drawKey, hostFrictionCounts } from "./run-state";
 import { forgetGroupReadRefusal, ppRun } from "./host-run";
 import { slideShapeCounts } from "./deck-slides";
 import { frameOriginAt } from "./frame-origin";
@@ -277,7 +275,6 @@ export async function updateChartsInSlides(
   for (const it of asked) assertDrawable(it.scene);
   const items = asked.map((it) => (hasAnAnswer(it.target) ? { ...it, target: withoutSize(it.target) } : it));
   if (!items.length) return withPerItemAnswer([], new Map(), 0);
-  for (const it of items) slidesWithALostChart.delete(it.target.slideId);
   // A REFUSAL IN AN EARLIER BATCH SAYS NOTHING ABOUT THIS ONE — see
   // `forgetGroupReadRefusal`. Latched for the session, one refusal turned every
   // later update in the round into a redraw: 46 of them across the last 25

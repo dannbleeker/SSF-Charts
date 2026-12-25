@@ -24,8 +24,6 @@ const only = (k: keyof UpdateLeft): Partial<UpdateLeft> => ({ [k]: sample(k) });
 const SILENT = new Set<keyof UpdateLeft>(["looseUngrouped"]);
 /** Fields an Explode must not say, and why: it replaces a picture, one shape, so no OTHER shapes of the old chart can stay. */
 const EXPLODE_DROPS = new Set<keyof UpdateLeft>(["leftBehind", "leftBehindUnknown", "looseUngrouped"]);
-/** Fields a failed redraw's wreckage can carry (`UpdateWreckage`). */
-const WRECKAGE = new Set<keyof UpdateLeft>(["leftBehind", "leftBehindUnknown", "oldNotRemoved", "oldUnconfirmed"]);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -78,27 +76,6 @@ describe("every layer that says what an update left says every field it carries"
       if (EXPLODE_DROPS.has(k) || SILENT.has(k)) expect(said, `${k} is not said by Explode`).toEqual([]);
       else expect(said.join(" "), `Explode drops ${k}`).not.toBe("");
     }
-  });
-
-  it("the note of a failed redraw says each field its wreckage can carry", async () => {
-    const { chartGoneSentences } = await import("../src/taskpane/failed-draw");
-    const bare = chartGoneSentences({ slideId: "s1", at: { left: 0, top: 0 }, strayIds: [] }, false).join(" ");
-    for (const k of keys) {
-      if (!WRECKAGE.has(k)) continue;
-      // oldNotRemoved says it with the lead sentence, and leftBehind and leftBehindUnknown after it.
-      const w = { slideId: "s1", at: { left: 0, top: 0 }, strayIds: [], ...only(k) };
-      expect(chartGoneSentences(w as never, false).join(" "), `a wreckage field nothing says: ${k}`).not.toBe(bare);
-    }
-  });
-
-  it("the picture rung of the Update ladder hands on every field of the wreckage whole", () => {
-    const w = {
-      slideId: "s1",
-      at: { left: 0, top: 0 },
-      strayIds: [],
-      ...Object.fromEntries([...WRECKAGE].map((k) => [k, sample(k)])),
-    };
-    expect(Object.keys(updateLeftOf(w as never)).sort()).toEqual([...WRECKAGE].sort());
   });
 });
 

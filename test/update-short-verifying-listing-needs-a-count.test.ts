@@ -128,33 +128,3 @@ describe("the sweep of wreckage (deleteShapesById)", () => {
     expect(r.report.unconfirmed).toBe(0);
   }, 60000);
 });
-
-describe("what the pane says of a sweep that is not confirmed", () => {
-  it("says the shapes MAY remain, and does not say they could not be removed", async () => {
-    const slides = [makeSlide("s1")];
-    installHost(slides, [], slides[0]);
-    await bootPane();
-    const FD = await import("../src/taskpane/failed-draw");
-    const a = makeShape("geometric", "rectangle", { left: 1, top: 1, width: 5, height: 5 });
-    slides[0].created.push(a);
-    F.refuseShapeDelete = true;
-    F.faultShapeCollectionLoad = true;
-    F.faultShapeGetCount = true;
-    const said = await FD.sweepAllWreckage([{ slideId: "s1", strayIds: [a.id] } as never]);
-    expect(said).toMatch(/may remain on the slide \(PowerPoint did not confirm it was removed\)/);
-    expect(said).not.toMatch(/could not be removed/);
-  }, 60000);
-
-  it("CONTROL: an ignored delete behind an honest listing is still said to have stayed", async () => {
-    const slides = [makeSlide("s1")];
-    installHost(slides, [], slides[0]);
-    await bootPane();
-    const FD = await import("../src/taskpane/failed-draw");
-    const a = makeShape("geometric", "rectangle", { left: 1, top: 1, width: 5, height: 5 });
-    slides[0].created.push(a);
-    F.refuseShapeDelete = true;
-    const said = await FD.sweepAllWreckage([{ slideId: "s1", strayIds: [a.id] } as never]);
-    expect(said).toMatch(/could not be removed/);
-    expect(said).not.toMatch(/may remain/);
-  }, 60000);
-});

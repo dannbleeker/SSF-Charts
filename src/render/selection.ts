@@ -475,7 +475,7 @@ export async function withSlideDeselected<T>(slideIds: string[], fn: (deselected
    * dropped, and the redraw run a SECOND time. By then the first attempt had
    * deleted the chart and committed some of its replacement: the second resolved
    * a dead shape id, returned null, and `updateChartResilient` (which is built to
-   * receive the first error with its `UpdateWreckage` attached) never reached
+   * receive the first error) never reached
    * its catch — no sweep, no slide swap, no picture floor, no Stop — and the
    * pane told the user the chart was no longer on the slide, over a slide
    * holding half of it. Only a SETUP failure may fall back; `fn`'s own failure

@@ -95,7 +95,6 @@ export {
   slideKeyFor,
   shapesDrawnOn,
   hostFrictionCounts,
-  wreckageOf,
   untouchedOf,
   agendaSlidesOf,
   mayNotMatchOf,
@@ -103,7 +102,7 @@ export {
   takeUnnamedInsertLeft,
   takePictureRefused,
 } from "./run-state";
-export type { UpdateWreckage, UnnamedInsertVerdict, MayNotMatchInfo } from "./run-state";
+export type { UnnamedInsertVerdict, MayNotMatchInfo } from "./run-state";
 export {
   _setBatchTimeoutForTest,
   _setSelectionTimeoutForTest,

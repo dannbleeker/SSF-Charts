@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChartConfig } from "../src/core/types";
-import { wreck } from "../src/render/run-state";
 import { installHost, makeSlide } from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
@@ -17,11 +16,9 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/render/powerpoint")>();
   return {
     ...real,
-    // A redraw that failed after it deleted the chart: the error carries the wreckage.
     updateChartInSlide: async () => {
-      throw wreck(new Error("GeneralException: the host refused"), true, target, { left: 10, top: 10 }, [] as never);
+      throw new Error("GeneralException: the host refused");
     },
-    deleteShapesById: async () => 0,
     canInsertSlidesFromBase64: () => true,
     slideHoldsOnlyChart: async () => {
       if (calls.gateStop) real.requestStop(); // the user pressed Stop while the gate waited
@@ -55,14 +52,14 @@ const cfg: ChartConfig = {
 };
 
 describe("Stop during the swap gate of an update", () => {
-  it("says Stop, keeps what the stall destroyed in the note, draws no picture and swaps nothing", async () => {
+  it("says Stop, draws no picture and swaps nothing", async () => {
     installHost([makeSlide("s1")]);
     await bootPane();
     const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
     const { createGuard } = await import("../src/taskpane/action-guard");
     const guard = createGuard(document.createElement("button"));
     await guard(() => updateChartOnSlide(cfg, target, { width: 400, height: 260 }))();
-    expect($("host-note").textContent).toMatch(/^Stopped — the chart was removed and not redrawn/);
+    expect($("host-note").textContent).toMatch(/^Stopped — anything already drawn was kept/);
     expect(calls.inserts, "a chart was drawn after Stop").toBe(0);
     expect(calls.swaps, "the slide was swapped after Stop").toBe(0);
   }, 60000);
