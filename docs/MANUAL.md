@@ -807,15 +807,15 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   its own, not yours: when you run it again after the data no longer needs it, it goes back to
   automatic. Typing a minimum into **Axis scale** makes it yours.
   It will refuse rather than half-do the job: if PowerPoint would not describe
-  every slide, or would not answer for some of the charts it was asked to
-  redraw, or a chart sits inside a group you made yourself (say, grouped with
+  every slide, or some of the charts it was asked to redraw are gone from the
+  slide or would not answer, or a chart sits inside a group you made yourself (say, grouped with
   its source note — the pane names the slide and asks you to ungroup it), the
   pane says which and changes nothing rather than reporting a shared scale the
   deck does not have. If the chart open in the pane is one of
   them, the pane follows it to its redrawn shape and takes over the shared
   axis scale, so the next **Update chart** does not undo it — also when the
   run reached only some of the charts, however many others share its slide. If
-  the run did not reach the open chart (PowerPoint would not answer for it, or
+  the run did not reach the open chart (it is no longer on the slide, PowerPoint would not answer for it, or
   you pressed Stop first) the pane stays on it as it was, with the scale it
   still has. A chart whose stored settings cannot be read — a tag that is not
   JSON, or one with no chart data in it, such as an agenda slide an older skill

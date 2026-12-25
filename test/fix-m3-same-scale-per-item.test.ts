@@ -514,7 +514,9 @@ describe("the pane follows its own chart through a Same Scale that reached only 
       answers.flatMap((a) => a.perItem.filter(Boolean)),
       "the answer reached a different number of charts",
     ).toHaveLength(1);
-    expect(noteText()).toMatch(/Same scale reached 1 of 3 charts — PowerPoint would not answer for the other 2\./);
+    expect(noteText()).toMatch(
+      /Same scale reached 1 of 3 charts — the other 2 are no longer on the slide, or PowerPoint would not answer for them\./,
+    );
     expect($("host-note").className).toContain("status-err");
   });
 });
