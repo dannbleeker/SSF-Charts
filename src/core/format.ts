@@ -269,6 +269,9 @@ export function resolveAxisFormat(ticks: number[], format?: Partial<NumberFormat
     stepDecimals++;
   }
   const decimals = typeof resolved.decimals === "number" ? resolved.decimals : 0;
+  // The fallback axis of data with no value to scale (all zero): whole ticks 0 and 1, which the data's labels print as "0".
+  if (stepDecimals === 0 && sorted.length === 2 && sorted[0] === 0 && sorted[1] === 1)
+    return { ...resolved, decimals: 0 };
   return { ...resolved, decimals: Math.max(decimals, stepDecimals) };
 }
 
