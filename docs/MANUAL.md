@@ -257,8 +257,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); an outside label is never printed over a slice (beside an exploded slice it hangs out to the exploded edge, and a name that still cannot be put clear is left out); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up |
-| Heatmap | value matrices | series = rows, categories = columns, one global color scale (diverging when data spans zero); marginal row/column totals optional |
-| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name) |
+| Heatmap | value matrices | series = rows, categories = columns, one global color scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
+| Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `UK` and `EL` read as GB and GR); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
 | Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labeled boxes |
 | Funnel | pipeline / conversion stages | centered bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
@@ -416,7 +416,7 @@ in the boxes and applies again when Horizontal is off. In the JSON, `axisBreak` 
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
 | `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
-| `Target` | (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; on waterfalls also a hatched gap-to-target segment |
+| `Target` | (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; on waterfalls also a hatched gap-to-target segment |
 | `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
@@ -555,8 +555,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
 
 - **Toggles**: Segment labels (a column or bar segment too small for its label
   hides it; a line's point labels are never hidden for size: they keep their size and
-  move out of each other's way, and one is left out only where it would stand outside
-  the chart), Series labels, Column totals, **Grand total** (one label at the top-right of
+  move out of each other's way where the frame has room, and one is left out only where it would stand outside
+  the chart; in a very small frame, such as 120x90, they can still overlap), Series labels, Column totals, **Grand total** (one label at the top-right of
   a stacked/clustered column chart summing every category total — think-cell 14;
   independent of the per-column totals), Category labels, Value axis, Gridlines,
   **Connector lines** (joins stacked-segment boundaries between columns),
