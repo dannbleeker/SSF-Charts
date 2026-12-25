@@ -169,6 +169,7 @@ describe("the blocks of one cell", () => {
     expect(cellOf("<p>Revenue</p><p>(EURm)</p>")).toBe('"Revenue\n(EURm)"\tx\r\n');
     expect(cellOf("<div>Rev</div><div>EUR</div>")).toBe('"Rev\nEUR"\tx\r\n');
     expect(cellOf("<ul><li>a</li><li>b</li></ul>")).toBe('"a\nb"\tx\r\n');
+    expect(cellOf("<table><tr><td>Rev</td><td>EUR</td></tr></table>")).toBe('"Rev\nEUR"\tx\r\n');
     expect(cellOf("Rev<br>EUR")).toBe('"Rev\nEUR"\tx\r\n');
   });
   it("puts none at the start or the end, and one between neighbours", () => {

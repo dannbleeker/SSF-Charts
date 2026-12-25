@@ -16,7 +16,7 @@
 import { MAX_SHEET_COLS, MAX_SHEET_ROWS } from "./clipboard-grid";
 
 const BLOCKS =
-  "p, div, li, ul, ol, dl, dt, dd, blockquote, pre, h1, h2, h3, h4, h5, h6, section, article, figure, table, tr";
+  "p, div, li, ul, ol, dl, dt, dd, blockquote, pre, h1, h2, h3, h4, h5, h6, section, article, figure, table, tr, td, th";
 /** Marks where a block starts or ends in the cell's text; a private-use character no cell holds. */
 const EDGE = "\uE000";
 
