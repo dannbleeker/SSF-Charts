@@ -56,3 +56,41 @@ describe("a paste whose formulas give no number", () => {
     expect(paste("=B2*2\t=SUM(B3:C3)\r\n=C3+1\t=AVERAGE(B2:C2)\r\n")).toEqual([]);
   });
 });
+
+describe("a typed formula that gives no number", () => {
+  function mountSheet() {
+    const host = document.createElement("div");
+    const model: SheetModel = { cells: cells.map((r) => r.slice()) };
+    const said: string[] = [];
+    mountDatasheet(
+      host,
+      model,
+      () => {},
+      () => {},
+      (msg) => said.push(msg),
+    );
+    const type = (r: number, c: number, text: string, leave = true) => {
+      const el = host.querySelector<HTMLInputElement>(`input[data-row="${r}"][data-col="${c}"]`)!;
+      el.value = text;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      if (leave) el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    return { said, type };
+  }
+  it("says so on leaving the cell, not on each keystroke", () => {
+    const { said, type } = mountSheet();
+    type(3, 1, "=ROUND(B2)", false);
+    expect(said).toEqual([]);
+    type(3, 1, "=ROUND(B2)");
+    type(3, 2, "=B2*1,05");
+    expect(said).toHaveLength(2);
+    expect(said[0]).toMatch(/^1 formula gave no number/);
+  });
+  it("says nothing for a formula that reads, for a number, or for a header", () => {
+    const { said, type } = mountSheet();
+    type(3, 1, "=B2*2");
+    type(3, 2, "5");
+    type(0, 1, "=ROUND(B2)");
+    expect(said).toEqual([]);
+  });
+});

@@ -1,7 +1,7 @@
 import { isImeKey } from "./ime-key";
 import { MAX_CATEGORIES, MAX_SERIES } from "../core/chart";
 import { hasStandIn, readBreaks, showBreaks, wireBreakCopy } from "./line-breaks";
-import { pluralKey } from "./i18n";
+import { pluralKey, t } from "./i18n";
 import { tableTextFromHtml } from "./clipboard-html";
 import {
   blockNote,
@@ -119,9 +119,23 @@ const europeanNote = (n: number): [string, { n: number }] => [
 ];
 
 const NO_NUMBER_NOTE_ONE =
-  "1 formula gave no number and its cell counts as empty (it is unreadable, or divides by zero, or names a text cell). Formulas know + - * / % ( ) and SUM, AVERAGE, MIN, MAX.";
+  "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.";
 const NO_NUMBER_NOTE_MANY =
-  "{n} formulas gave no number and their cells count as empty (they are unreadable, or divide by zero, or name a text cell). Formulas know + - * / % ( ) and SUM, AVERAGE, MIN, MAX.";
+  "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.";
+/** The note for `n` formulas that gave no number, as the `[message, params]` an `onNote` takes. */
+const noNumberNote = (n: number): [string, { n: number }] => [
+  pluralKey(n, NO_NUMBER_NOTE_ONE, NO_NUMBER_NOTE_MANY),
+  { n },
+];
+
+/**
+ * What a paste says, as ONE note: the note line holds one note and a later one replaces an earlier, so notes said one after another
+ * hid each other (a cut block's "the rest was left out" went under "rewrote 1 cell"). Said in the order given: data left out first.
+ */
+function sayAll(onNote: (message: string, params?: Record<string, string | number>) => void, notes: SheetNote[]): void {
+  if (notes.length === 1) onNote(...notes[0]);
+  else if (notes.length) onNote(notes.map(([message, params]) => t(message, params)).join(" "));
+}
 
 /** What the sheet keeps of a cell's typed text: its decimal-comma reading where there is one, else the text as it is. */
 function keptText(text: string, ri: number, ci: number): string {
@@ -139,7 +153,11 @@ function wireTypedDecimal(
 ): void {
   input.addEventListener("change", () => {
     const out = typedDecimal(readBreaks(input.value), ri, ci);
-    if (out === null) return;
+    if (out === null) {
+      // A formula that gives no number is a gap in the chart: said on leaving the cell, not on each keystroke.
+      if (countNoNumberFormulas(cells(), ri, ci, 1, 1)) said(...noNumberNote(1));
+      return;
+    }
     cells()[ri][ci] = out;
     input.value = showBreaks(out);
     changed();
@@ -606,16 +624,18 @@ export function mountDatasheet(
     if (ri === 0 && grid.length > 1 && model.cells[0]?.[1] !== firstCategory) onStructure({ kind: "replace" });
     render();
     onChange(model);
-    if (cut) onNote(...(budget ? blockNote(grid, !!sheetWindow(model.cells)) : cutNote(grid)));
+    const notes: SheetNote[] = [];
+    if (cut) notes.push(budget ? blockNote(grid, !!sheetWindow(model.cells)) : cutNote(grid));
     // SAID, not just done. The pane read the user's numbers in a convention it
     // inferred, and rewrote their cells to match — that is a judgement about
     // their data and it has to be visible. The count is what makes it checkable:
     // it names how many cells moved, and they are all on screen.
-    if (converted) onNote(...europeanNote(converted));
-    // A formula that gives no number is a gap in the chart, and a pasted block can hold many: said once, after the paste, not per keystroke.
+    if (converted) notes.push(europeanNote(converted));
+    // A formula that gives no number is a gap in the chart, and a pasted block can hold many: said once, after the paste.
     const wide = grid.reduce((w, r) => Math.max(w, r.length), 0);
     const noNumber = countNoNumberFormulas(model.cells, ri, ci, grid.length, wide);
-    if (noNumber) onNote(pluralKey(noNumber, NO_NUMBER_NOTE_ONE, NO_NUMBER_NOTE_MANY), { n: noNumber });
+    if (noNumber) notes.push(noNumberNote(noNumber));
+    sayAll(onNote, notes);
   }
 
   function removeButton(label: string, axis: "row" | "col"): HTMLButtonElement {

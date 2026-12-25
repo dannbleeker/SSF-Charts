@@ -299,12 +299,12 @@ export const EN = {
     "A chart holds at most {maxSeries} series; nothing was added.",
   "A chart holds at most {maxCategories} categories; nothing was added.":
     "A chart holds at most {maxCategories} categories; nothing was added.",
+  // A paste or a typed cell whose formulas give no number (datasheet.ts).
+  "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.":
+    "1 formula gave no number, so its cell counts as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.",
+  "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.":
+    "{n} formulas gave no number, so their cells count as empty. Formulas can use + - * / % ( ), SUM, AVERAGE, MIN and MAX.",
   // − Row or − Column with no cell chosen (datasheet.ts): a windowed sheet or a fresh grid has no cursor until one is clicked.
-  // A paste that brings formulas giving no number (datasheet.ts).
-  "1 formula gave no number and its cell counts as empty (it is unreadable, or divides by zero, or names a text cell). Formulas know + - * / % ( ) and SUM, AVERAGE, MIN, MAX.":
-    "1 formula gave no number and its cell counts as empty (it is unreadable, or divides by zero, or names a text cell). Formulas know + - * / % ( ) and SUM, AVERAGE, MIN, MAX.",
-  "{n} formulas gave no number and their cells count as empty (they are unreadable, or divide by zero, or name a text cell). Formulas know + - * / % ( ) and SUM, AVERAGE, MIN, MAX.":
-    "{n} formulas gave no number and their cells count as empty (they are unreadable, or divide by zero, or name a text cell). Formulas know + - * / % ( ) and SUM, AVERAGE, MIN, MAX.",
   "Click a cell in the row to remove first.": "Click a cell in the row to remove first.",
   "Click a cell in the column to remove first.": "Click a cell in the column to remove first.",
   // The same buttons when the cursor is on what cannot go, or the sheet is at its smallest.
