@@ -33,6 +33,8 @@ export function underArrow(
       add(b, { x: b.x + b.w, y: b.y }, fs * 0.1);
     } else if (isDataMark(n)) add(n, { x: n.x + n.w, y: n.y }, fs * 0.4);
     else if (n.kind === "line" && STROKE.test(n.name ?? "")) add({ x: n.x1, y: n.y1 }, { x: n.x2, y: n.y2 }, fs * 0.4);
+    else if (n.kind === "polygon" && /^violin-/.test(n.name ?? ""))
+      n.points.forEach((p, i) => add(p, n.points[(i + 1) % n.points.length], fs * 0.4));
   }
   return out;
 }
@@ -56,7 +58,8 @@ export function arrowEnds(
 ): { ends: [Point, Point]; short: number } {
   const [high, low] = from.y <= to.y ? [from, to] : [to, from];
   const own = points.reduce((need, p) => (Math.abs(p.x - high.x) < 0.5 ? Math.max(need, high.y - p.y) : need), 0);
-  const base = Math.max(own, Math.min(want, high.y - ceiling));
+  // Twice the air over its own column where there is room for it: the arrowhead stands there.
+  const base = Math.max(own, Math.min(Math.max(want, own + want / 4), high.y - ceiling));
   const top = { x: high.x, y: high.y - base };
   const end = { x: low.x, y: low.y - base };
   /** Brings the lower end up until the line misses every point within `reach` of the higher one. */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
-import type { LineNode, SceneNode, TextNode } from "../src/core/scene";
+import { sampleConfig } from "../src/core/samples";
+import type { LineNode, PolygonNode, SceneNode, TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 import { inkOf } from "./helpers/label-ink";
 
@@ -80,6 +81,16 @@ const cases: [string, ChartConfig][] = [
 describe("the growth arrow passes over everything between its ends", () => {
   it.each(cases)("%s", (_, cfg) => {
     expect(struck(cfg)).toEqual([]);
+  });
+
+  it("ends over a violin's outline", () => {
+    const base = sampleConfig("violin");
+    const { nodes } = buildChart({ ...base, decorations: { cagr: { from: 0, to: 2 } } });
+    const a = nodes.find((n) => n.name === "cagr-line") as LineNode;
+    const shape = nodes.find((n) => n.kind === "polygon" && n.name === "violin-2") as PolygonNode;
+    const over = shape.points.filter((p) => p.x <= a.x2);
+    expect(over.length).toBeGreaterThan(3);
+    for (const p of over) expect(a.y1 + ((a.y2 - a.y1) * (p.x - a.x1)) / (a.x2 - a.x1)).toBeLessThan(p.y);
   });
 
   it.each([
