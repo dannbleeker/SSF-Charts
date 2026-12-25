@@ -325,7 +325,20 @@ function removeAtCursor(
   }
   const done =
     axis === "row" ? removeRow(cells, cursor.row, onStructure) : removeColumn(cells, cursor.col, onStructure);
-  if (!done) return null;
+  if (!done) {
+    // The only two reasons: the cursor is in the header row or the series-name column, or the sheet is at its minimum.
+    const header = axis === "row" ? cursor.row <= 0 : cursor.col <= 0;
+    onNote(
+      axis === "row"
+        ? header
+          ? "The header row cannot be removed; click a cell in the row to remove first."
+          : "A sheet keeps at least one row of data, so nothing was removed."
+        : header
+          ? "The series-name column cannot be removed; click a cell in the column to remove first."
+          : "A sheet keeps at least one column of data, so nothing was removed.",
+    );
+    return null;
+  }
   return axis === "row"
     ? { ...cursor, row: Math.min(cursor.row, cells.length - 1) }
     : { ...cursor, col: Math.min(cursor.col, cells[0].length - 1) };
