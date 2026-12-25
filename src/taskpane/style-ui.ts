@@ -2,6 +2,7 @@ import { isEmptyStyle, normalizeDeckStyle } from "../core/deck-style";
 import { isPowerPointHost, readDeckStyleWithReason, writeDeckStyle } from "../render/powerpoint";
 import { $ } from "./dom";
 import { keepFocusWhile } from "./focus";
+import { readJsonBox } from "./json-box";
 import { namedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleFile } from "./pane-state";
 import { drawPreview, renderPreview } from "./preview";
 import { appendToNote, note } from "./status";
@@ -95,7 +96,7 @@ function removeImportedStyle(): void {
  */
 function importStyleFromBox(): void {
   try {
-    const parsed = JSON.parse(($("json-io") as HTMLTextAreaElement).value);
+    const parsed = JSON.parse(readJsonBox());
     // A style is one object. A list passed every check below (it has no `kind`),
     // was stored, and was spread into every chart from then on as style
     // {"0": {…the whole batch…}}: the box also takes Insert batch's list.

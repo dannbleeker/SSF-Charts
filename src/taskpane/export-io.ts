@@ -11,6 +11,7 @@ import { canvasColor } from "./preview";
 import { revokeDownloadUrlLater } from "./object-url";
 import { rasterSize } from "./raster-size";
 import { shapeRefusal } from "./config-check";
+import { readJsonBox, showInJsonBox } from "./json-box";
 import { note, noteUntilEdit } from "./status";
 
 /**
@@ -131,10 +132,9 @@ export function wireExportIo(): void {
       await navigator.clipboard.writeText(link);
       note("Shareable chart link copied to the clipboard.", "ok");
     } catch {
-      // Clipboard blocked (no permission / not focused): drop the link into the
-      // JSON box so it can still be copied by hand.
-      ($("json-io") as HTMLTextAreaElement).value = link;
-      note("Clipboard blocked — the link is in the JSON box, copy it from there.", "err");
+      // Clipboard blocked (no permission / not focused): take the person to the JSON box, link selected, to copy it by hand.
+      showInJsonBox(link);
+      note("Clipboard blocked, so the link is selected in the JSON box: copy it from there.", "err");
     }
   });
 
@@ -163,7 +163,7 @@ export function wireExportIo(): void {
      */
     let parsed: unknown;
     try {
-      parsed = JSON.parse(($("json-io") as HTMLTextAreaElement).value);
+      parsed = JSON.parse(readJsonBox());
     } catch (err) {
       noteUntilEdit("Invalid JSON: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
       return;
