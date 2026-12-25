@@ -64,6 +64,17 @@ describe.each(SCRIPTS)("%s", (_name, script, out) => {
     expect(r.status).toBe(0);
     expect(r.stderr.match(/chart 1: note: /g)).toHaveLength(1);
     expect(r.stderr).toContain("the title, 1 category name, 1 series name could not be read as text");
+    expect(r.stderr).toContain("are drawn blank");
+  });
+
+  it("says is for one thing and are for several", () => {
+    const one = run([script, write("one.json", { kind: "clustered", title: { t: 1 }, data }), out("one")]);
+    expect(one.stderr).toContain("the title could not be read as text");
+    expect(one.stderr).toMatch(/and is drawn blank/);
+    const two = { kind: "clustered", data: { categories: [{ a: 1 }, { b: 2 }], series: data.series } };
+    const r = run([script, write("two.json", two), out("two")]);
+    expect(r.stderr).toContain("2 category names could not be read as text");
+    expect(r.stderr).toMatch(/and are drawn blank/);
   });
 
   it("says nothing about text that is text", () => {

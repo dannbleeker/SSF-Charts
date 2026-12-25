@@ -62,7 +62,7 @@ describe("a deck of many charts is written within a small heap", () => {
     const r = render(input, out, ["--max-old-space-size=80"]);
     expect(r.stderr, "no V8 dump").not.toMatch(/heap out of memory|FATAL ERROR/);
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain("30 slide(s)");
+    expect(r.stdout).toContain("30 slides, all as native shapes");
     return JSZip.loadAsync(readFileSync(out)).then(async (zip) => {
       const slides = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
       expect(slides).toHaveLength(30);
@@ -235,7 +235,7 @@ describe("the showcase deck is the one it was", () => {
     const out = join(dir, "showcase.pptx");
     const r = render("examples/showcase.json", out);
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain("123 slide(s)");
+    expect(r.stdout).toContain("123 slides: 122 as native shapes, 1 as a picture");
     const made = await JSZip.loadAsync(readFileSync(out));
     const kept = await JSZip.loadAsync(readFileSync("examples/showcase.pptx"));
     expect(Object.keys(made.files).sort()).toEqual(Object.keys(kept.files).sort());

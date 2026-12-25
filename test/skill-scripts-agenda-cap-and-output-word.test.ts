@@ -43,6 +43,11 @@ describe.each(SCRIPTS)("%s on an agenda past the chapter cap", (_name, script, o
     expect(r.stderr.match(/an agenda holds at most 16 chapters; the last 4 of 20 are left out/g)).toHaveLength(1);
   });
 
+  it("says is for the one chapter left out", () => {
+    const r = run([script, write("one-over.json", { kind: "agenda", chapters: chapters(17) }), out("one-over")]);
+    expect(r.stderr).toContain("the last chapter of 17 is left out");
+  });
+
   it("refuses a slide that would highlight a chapter that was cut", () => {
     const cfg = [16, 15].map((h) => ({ kind: "agenda", chapters: chapters(20), highlight: h }));
     const r = run([script, write("past.json", cfg), out("past")]);

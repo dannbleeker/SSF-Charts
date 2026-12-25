@@ -126,14 +126,14 @@ describe("what works still works", () => {
     const out = join(dir, "e.pptx");
     const r = render(write("e.json", grid("area", 4096, 40, { render: "image" })), out);
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain("1 image");
+    expect(r.stdout).toContain("1 as a picture");
   }, 90_000);
 
   it("an ordinary chart is drawn, at the size its estimate comes nowhere near", () => {
     const out = join(dir, "f.pptx");
     const r = render(write("f.json", grid("stacked", 512, 8)), out);
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain("1 slide(s)");
+    expect(r.stdout).toContain("1 slide, all as native shapes");
   }, 90_000);
 });
 
@@ -147,7 +147,7 @@ describe("an image-mode chart past the rasteriser's node limit", () => {
     expect(r.stderr).toContain(MAX_IMAGE_NODES.toLocaleString("en-US"));
     expect(r.stderr).not.toMatch(/nodes limit/);
     // One slide drawn as shapes, one error slide: the failed chart is in no mode's count.
-    expect(r.stdout).toContain("2 slide(s), 1 native shapes (1 failed");
+    expect(r.stdout).toContain("2 slides: 1 as native shapes (1 failed");
     const zip = await JSZip.loadAsync(readFileSync(out));
     const slide2 = await zip.file("ppt/slides/slide2.xml")!.async("string");
     expect(slide2).not.toMatch(/nodes limit/);
