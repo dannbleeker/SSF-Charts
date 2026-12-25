@@ -22,6 +22,7 @@ const COUNT_IS_NEVER_ONE: Record<string, string> = {
     "{n} is the palette's length, and it was cut, so it is past the limit",
   "Its palette of {n} colours was cut": "{n} is the palette's length, and it was cut, so it is past the limit",
   "Inserted the first {max} chapters": "{max} is the agenda limit (a constant)",
+  "Inserted the first {max} steps": "{max} is the process-flow limit (a constant)",
 };
 
 /** Every placeholder placed before a plural noun that has no "1 <noun>" partner, and the listed reasons that covered some. */

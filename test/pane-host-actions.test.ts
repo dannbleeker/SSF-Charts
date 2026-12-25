@@ -400,6 +400,8 @@ vi.mock("../src/render/powerpoint", () => {
       err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartMayNotMatch")
         ? (err as Record<string, unknown>).__powerchartMayNotMatch
         : undefined,
+    // Only the harness modules import it; without it they throw when the pane loads.
+    deleteShapesById: vi.fn(async (_slideId: string, ids: string[]) => ids.length),
     // The cooperative stop. Modelled with the real semantics — a flag the render
     // loops read — so a test can press Stop mid-action and see what the pane does
     // with it, rather than only that the button exists.

@@ -54,15 +54,27 @@ const COL_BOUND = MAX_SHEET_COLS + 1;
  */
 export function tableTextFromHtml(html: string): string | null {
   if (!html || !/<table[\s>]/i.test(html)) return null;
-  let table: HTMLTableElement | null = new DOMParser().parseFromString(html, "text/html").querySelector("table");
+  const table = new DOMParser().parseFromString(html, "text/html").querySelector("table");
   if (!table) return null;
-  // A layout table (an e-mail's frame) is one cell that holds the real table: it gives way to it. A real table with a small
-  // table in one of several cells stays the outer one. Bounded, for a page that nests a hundred.
+  return tableText(withoutLayout(table));
+}
+
+/**
+ * A layout table (an e-mail's frame) is one cell that holds the real table: it gives way to it. A real table with a small
+ * table in one of several cells stays the outer one. Bounded, for a page that nests a hundred.
+ */
+function withoutLayout(outer: HTMLTableElement): HTMLTableElement {
+  let table = outer;
   for (let depth = 0; depth < 8 && table.rows.length === 1 && table.rows[0].cells.length === 1; depth++) {
-    const inner: HTMLTableElement | null = table.rows[0].cells[0].querySelector("table");
+    const inner = table.rows[0].cells[0].querySelector("table");
     if (!inner) break;
     table = inner;
   }
+  return table;
+}
+
+/** The cells of `table` as tab-separated text, or `null` when none holds anything. */
+function tableText(table: HTMLTableElement): string | null {
   const rows: string[][] = [];
   // Column -> the first row a `rowspan` above no longer covers there. A number per column, whatever the span: a rowspan of a
   // million costs one entry, and the walk is bounded by the rows and columns a sheet holds.
