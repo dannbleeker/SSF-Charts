@@ -231,14 +231,18 @@ function lowerPastLabels(
   const strikes = (lift: number) => {
     let n = 0;
     for (let c = pair.first + 1; c < pair.last; c++)
-      if (sides.some((k) => along(c, k) - lift > a.columnTop[c] - clear && along(c, k) - lift < a.columnTop[c] + below))
+      if (
+        sides.some(
+          (k) => along(c, k) - lift > a.columnTop[c] - clear + 0.5 && along(c, k) - lift < a.columnTop[c] + below,
+        )
+      )
         n++;
     return n;
   };
   const tries = [lift0];
   for (let c = pair.first + 1; c < pair.last && tries.length < 8; c++) {
     const inside = minOf(sides.map((k) => along(c, k))) - a.columnTop[c] - below - 2;
-    if (inside < lift0 && inside >= floor) tries.push(inside);
+    if (inside < lift0 && inside >= Math.max(floor, lift0 - half * 3)) tries.push(inside);
   }
   tries.push(floor);
   let best = lift0;
@@ -249,6 +253,40 @@ function lowerPastLabels(
     if (!fewest) break;
   }
   return best;
+}
+
+/**
+ * How far the growth arrow is lifted: over the columns between its ends as far as the room under the title allows (the
+ * caption needs none under the title where it stands right of the title's ink), lowered past a label row it would strike.
+ * A column carries a label for each of: its total, its point label.
+ */
+function liftBetween(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  a: LayoutAnchors,
+  pair: { from: number; to: number; first: number; last: number },
+  ends: [number, number],
+  wantLift: number,
+  hasRate: boolean,
+  capText: string,
+  tNode: { fontSize: number; text: string } | null,
+): number {
+  const fs = style.fontSize;
+  const rows = Math.max(
+    1,
+    (printsTotals(cfg, decor) ? 1 : 0) + (decor.segmentLabels && (cfg.kind === "line" || cfg.kind === "combo") ? 1 : 0),
+  );
+  const capLeft = (a.categoryX[pair.from] + a.categoryX[pair.to]) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
+  const overTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? tNode.fontSize * 1.21 : 0;
+  const roomUnder = Math.min(ends[0], ends[1]) - overTitle - fs * 1.7;
+  const [yFirst, yLast] = pair.from < pair.to ? ends : [ends[1], ends[0]];
+  const clear = fs * 1.5 * rows + 2;
+  const over = hasRate ? liftOverColumns(a, pair, yFirst, yLast, clear) : 0;
+  const lift0 = Math.max(wantLift, Math.min(over, roomUnder));
+  if (!hasRate || lift0 <= wantLift) return lift0;
+  const below = cfg.kind === "combo" && decor.segmentLabels ? fs * 2.9 : 0;
+  return lowerPastLabels(a, pair, yFirst, yLast, clear, lift0, wantLift, below, fs * 0.9);
 }
 
 /** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */
@@ -319,39 +357,12 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     // callouts with it; each decoration is its own function now, and the flag
     // is what still keeps the arrow and its caption from parting company.
     const arrowFits = fromEnd.measured && toEnd.measured && liftMin <= liftMax;
-    // And over the columns between the two ends, whose labels a straight arrow between the ends would cut: lifted all the
-    // way past them while the caption still fits under the title, else not at all (a part lift would strike the peak's total).
-    // A column carries a label for each of: its total, its point label.
-    const labelRows = Math.max(
-      1,
-      (printsTotals(cfg, decor) ? 1 : 0) +
-        (decor.segmentLabels && (cfg.kind === "line" || cfg.kind === "combo") ? 1 : 0),
-    );
     const capText = rate == null ? "CAGR n/a" : `${formatPercent(rate, 1, true, cfg.numberFormat?.locale)} p.a.`;
     const tNode = titleNode(cfg, style) as { fontSize: number; text: string } | null;
-    // A caption standing right of the title's ink has only the top of the chart over it, not the title.
-    const capLeft = (a.categoryX[from] + a.categoryX[to]) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
-    const overTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? tNode.fontSize * 1.21 : 0;
-    const roomUnder = Math.min(fromEnd.y, toEnd.y) - overTitle - fs * 1.7;
-    const [yFirst, yLast] = from < to ? [fromEnd.y, toEnd.y] : [toEnd.y, fromEnd.y];
-    const over = rate == null ? 0 : liftOverColumns(a, cagrPair, yFirst, yLast, fs * 1.5 * labelRows + 2);
-    const lift0 = Math.max(wantLift, Math.min(over, roomUnder));
     const lift = Math.max(
       liftMin,
       Math.min(
-        rate == null || lift0 <= wantLift
-          ? lift0
-          : lowerPastLabels(
-              a,
-              cagrPair,
-              yFirst,
-              yLast,
-              fs * 1.5 * labelRows + 2,
-              lift0,
-              wantLift,
-              cfg.kind === "combo" && decor.segmentLabels ? fs * 2.5 : 0,
-              fs * 0.9,
-            ),
+        liftBetween(cfg, style, decor, a, cagrPair, [fromEnd.y, toEnd.y], wantLift, rate != null, capText, tNode),
         liftMax,
       ),
     );
