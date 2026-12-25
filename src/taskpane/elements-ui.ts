@@ -36,8 +36,12 @@ function flowSteps(): string[] {
 }
 
 export function flowScene(): Scene {
-  const hl = Number(($("flow-highlight") as HTMLInputElement).value) - 1;
-  return buildProcessFlow(flowSteps(), hl, 480, 40);
+  const steps = flowSteps();
+  // A whole number; past the last drawn step means the last one; 0, empty or text is none. The box keeps what was typed.
+  const typed = Math.trunc(Number(($("flow-highlight") as HTMLInputElement).value));
+  const drawn = Math.min(steps.length, PROCESS_FLOW_MAX_STEPS);
+  const hl = typed >= 1 ? Math.min(typed, drawn) - 1 : -1;
+  return buildProcessFlow(steps, hl, 480, 40);
 }
 
 /**
