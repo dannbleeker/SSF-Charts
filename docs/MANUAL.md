@@ -322,7 +322,7 @@ in the boxes and applies again when Horizontal is off. In the JSON, `axisBreak` 
   What the grid cannot hold does survive a transpose: per-point colours and a
   Gantt bar's half days swap with their cells, and a series' own colour, combo
   type, pattern and scenario are parked and come back when you transpose again,
-  so there and back leaves the chart as it was.
+  so there and back leaves the chart as it was (only while the pane holds the chart: not after an export or a re-open).
 - **Formulas**: cells starting with `=` evaluate A1-style references,
   `+ - * /` (a leading `+`, as in `=+B2` or `=B2*+C2`, is allowed), exponent literals (`=B2*1e3`, `1E-3`, `2.5e+2`), percent literals (`=B2*10%` is B2 times 0.1; `%` binds tighter
   than `*`), and `SUM`/`AVG`/`MIN`/`MAX` over ranges (`=SUM(B2:E2)`). Absolute
@@ -751,7 +751,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   decoration rotates with it — forecast styling, stepped, smooth, the
   plan-vs-actual ribbon, gap bridging and per-point highlights — and so do the
   `Band low`/`Band high` confidence ribbon and the date-proportional category
-  spacing. (`logScale` is the one exception, as on horizontal columns.)
+  spacing. (`logScale` is ignored sideways, as on horizontal columns.)
 - **Critical path** (`decorations.criticalPath` on Gantt): red-outlines the
   longest chain of `After`-dependent tasks — the tasks that drive the finish
   date — and draws its dependency arrows thicker in red.
@@ -957,7 +957,7 @@ font for a poster.
 **Nothing a chart draws leaves its own box.** Neither PowerPoint renderer wraps
 or clips a text box, so a label wider than its frame would be drawn across
 whatever sits next to the chart on the slide. That cannot happen: every kind is
-swept against **8 frame sizes × 7 font sizes** (60x300 through 960x540, 6pt
+swept against **8 frame sizes × 7 font sizes** (80x60 through 960x540, with a 60x300 sidebar among them; 6pt
 through 32pt) in CI, and nothing may put ink outside its own frame.
 
 That sweep covers the decorations too — every annotation on the Decorations tab,
