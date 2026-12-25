@@ -48,6 +48,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
@@ -275,6 +276,8 @@ async function main() {
 }
 
 if (isMain(import.meta.url, process.argv[1])) {
+  // Read first: `--help` or a typo must exit before a browser is launched.
+  readArgs(process.argv.slice(2), { usage: "usage: node scripts/mac-webkit.mjs   (or: npm run mac:webkit)", max: 0 });
   main().catch((err) => {
     console.error(err);
     process.exit(2);

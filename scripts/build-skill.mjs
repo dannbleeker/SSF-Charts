@@ -9,6 +9,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, ex
 import { dirname, join, relative } from "node:path";
 import JSZip from "jszip";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 /**
  * Zip the package in-process, because the interpreter this used to borrow is
@@ -146,4 +147,11 @@ async function main() {
   console.log("skill-dist/ssf-charts.zip");
 }
 
-if (isMain(import.meta.url, process.argv[1])) await main();
+if (isMain(import.meta.url, process.argv[1])) {
+  // Read first: `--help` or a typo must exit before skill-dist/ is deleted.
+  readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/build-skill.mjs   (run `npm run build:lib` first)",
+    max: 0,
+  });
+  await main();
+}

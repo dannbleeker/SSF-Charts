@@ -129,6 +129,14 @@ rather than shrugging at.
   `dist/assets/pptxgen.es-*.js` carries Vite's `__vite-browser-external` stub
   where the Node-only imports were — none of the parsers are in the pane at all.
 
+- **The repository stubs it; the packaged skill does not.** `overrides` in the repository's `package.json` points
+  `image-size` at `vendor/image-size-stub`, so `npm audit` here is clean. Someone who runs `npm install` in the unpacked
+  skill folder (`skill-dist/ssf-charts`, whose `package.json` has no overrides) gets the real `image-size@1.2.1` under
+  `pptxgenjs`, and `npm audit` there lists the two high findings. Nothing changes for them: the pptxgenjs 4.0.1 they
+  install has no `image-size` import in any file of its `dist/` (checked 2026-12-25), and the skill only hands it PNGs
+  it rasterised itself, so the parsers are never run. `npm audit fix --force` offers to move pptxgenjs back to 1.1.5;
+  do not.
+
 Revisit when pptxgenjs takes `image-size@2`. Do not downgrade pptxgenjs.
 
 ### `qs` — 1 × moderate — NO EXPOSURE

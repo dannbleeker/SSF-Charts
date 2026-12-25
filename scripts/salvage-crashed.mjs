@@ -61,7 +61,9 @@
  * every run, for ever.
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, unlinkSync, mkdirSync } from "fs";
+import { resolve } from "path";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 import { archive } from "./round.mjs";
 
 /** The verdicts a crash record kept, in the order it recorded them. */
@@ -283,15 +285,28 @@ export function expectedByBuild(dir = "rounds", read = readFileSync, list = read
   return byBuild;
 }
 
+/** Whether `into` is the round archive: by its resolved path (`rounds/` and `./rounds` are it too), case-insensitively on Windows. */
+export function isRoundsArchive(into, platform = process.platform, cwd = process.cwd()) {
+  const at = (p) => (platform === "win32" ? resolve(cwd, p).toLowerCase() : resolve(cwd, p));
+  return at(into) === at("rounds");
+}
+
 if (isMain(import.meta.url, process.argv[1])) {
-  const dry = process.argv.includes("--dry-run");
+  const { flags } = readArgs(process.argv.slice(2), {
+    usage:
+      "usage: node scripts/salvage-crashed.mjs [--dry-run] [--into <folder>]   (the folder defaults to rounds-salvaged)",
+    flags: { "--dry-run": false, "--into": true },
+    max: 0,
+  });
+  const dry = !!flags["--dry-run"];
   // NOT `rounds` — see the header. Defaulting to the real archive is the one
   // mistake this tool could make that nobody would notice until a drift reading
   // went wrong months later.
-  const intoAt = process.argv.indexOf("--into");
-  const into = intoAt === -1 ? "rounds-salvaged" : process.argv[intoAt + 1];
-  if (into === "rounds") {
-    console.error("  refusing --into rounds: these are old rounds and would claim the newest numbers.");
+  const into = flags["--into"] ?? "rounds-salvaged";
+  if (isRoundsArchive(into)) {
+    console.error(
+      `  refusing --into ${into}: that is rounds/, and these are old rounds and would claim the newest numbers.`,
+    );
     console.error("  See this script's header, and `rounds/README.md` — the archive is oldest-first.");
     process.exit(2);
   }

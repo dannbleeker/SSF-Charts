@@ -25,6 +25,7 @@
 import { accessSync, constants, readFileSync, writeFileSync, mkdirSync } from "fs";
 import { chromium } from "playwright-core";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 /**
  * Where a browser lives. The env var is what CI sets; the rest are what dev
@@ -161,14 +162,13 @@ export function judge(name, m, size, expectedInk) {
   return { name, ok: problems.length === 0, problems, ink: m.ink, colours: m.colours };
 }
 
-async function main() {
+async function main(update) {
   // The built bundle, exactly like `build-showcase.mjs` — one artifact, one
   // entry point, and the same code the skill ships. Run `npm run build:lib`
   // first; a stale bundle here would gate the OLD renderer, which is the trap
   // `CLAUDE.md` already records for `skill-scripts.test.ts`.
   const { buildChart, sampleConfig, CHART_KINDS, sceneToSvg } = await import("../dist-lib/ssf-charts.js");
 
-  const update = process.argv.includes("--update");
   const coverage = update ? {} : JSON.parse(readFileSync(COVERAGE_FILE, "utf8"));
   const size = { w: 720, h: 460 };
   const found = findBrowser();
@@ -218,5 +218,12 @@ async function main() {
 }
 
 if (isMain(import.meta.url, process.argv[1])) {
-  await main();
+  // Read first: `--help` or a typo must exit before a browser is launched or the coverage file is rewritten.
+  const { flags } = readArgs(process.argv.slice(2), {
+    usage:
+      "usage: node scripts/visible-charts.mjs [--update]   (--update rewrites the coverage file instead of checking it)",
+    flags: { "--update": false },
+    max: 0,
+  });
+  await main(!!flags["--update"]);
 }

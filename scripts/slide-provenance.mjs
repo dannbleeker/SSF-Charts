@@ -24,6 +24,7 @@
  */
 import { readdirSync, readFileSync } from "fs";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 /**
  * The id is double-escaped: `debugInfo` is a JSON string INSIDE a data field,
@@ -100,6 +101,7 @@ export function survey(dir = "rounds", list = readdirSync, read = readFileSync) 
 // the script then prints nothing and exits 0, which reads as a pass — the exact
 // failure `is-main.mjs` was written about, committed again on first use.
 if (isMain(import.meta.url, process.argv[1])) {
+  readArgs(process.argv.slice(2), { usage: "usage: node scripts/slide-provenance.mjs", max: 0 });
   const { rounds, events, draws, failures } = survey();
   console.log(`${rounds} archived round(s)\n`);
   console.log("  WHERE THIS ADD-IN DRAWS (batch issued)");

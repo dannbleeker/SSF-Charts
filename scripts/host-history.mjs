@@ -16,9 +16,8 @@
  * So: point this at the rounds.
  *
  *   node scripts/host-history.mjs <round1.json> <round2.json> …
- *   node scripts/host-history.mjs --fixture <round*.json>   # also score each
- *                                                           # against the
- *                                                           # committed sheet
+ *
+ * Every run also scores each round against the committed sheet (the last table it prints).
  *
  * Rounds are not in the repo — they are uploads. Keep them somewhere and pass a
  * glob. Exit 0 always: this reports, it does not gate.

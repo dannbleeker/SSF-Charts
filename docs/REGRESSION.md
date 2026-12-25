@@ -56,8 +56,8 @@ exists to survive.
 ## 0b. The join — deck against run log
 
 ```bash
-npm run triage -- Presentation.pptx powerchart-run-log.json   # --all, --json
-npm run triage -- powerchart-round.json                       # no deck to give
+npm run triage -- Presentation.pptx ssf-charts-run-log.json   # --all, --json
+npm run triage -- ssf-charts-round.json                       # no deck to give
 ```
 
 The two files may be given in either order — the extension says which is which.
