@@ -726,10 +726,12 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
       ? "+000%"
       : "+" + formatNumber(biggest * cfg.data.series.length, resolveFormat([biggest], cfg.numberFormat));
   const lead = 13 + textWidth(caption, fs, true) + 2;
-  // On a small chart the lead would eat the plot: no lead, and the names and the arrow share the strip as before.
+  // On a small chart the lead would eat the plot: only the arrow's own part of it (the names then stand right of the arrow and
+  // the caption finds its place over or under the arrow's end), and none when even that is over a quarter of the plot.
   const labelsW = Math.min(cfg.width * 0.3, maxOf(names.map((x) => textWidth(x, fs))) + 14);
   const plotW = cfg.width - (decor.valueAxis ? VALUE_AXIS_W : 2) - Math.max(labelsW, 28) - 2;
-  return lead > plotW / 4 ? 0 : lead;
+  const arrowOnly = 13 + 2;
+  return lead <= plotW / 4 ? lead : arrowOnly <= plotW / 4 ? arrowOnly : 0;
 }
 
 export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {

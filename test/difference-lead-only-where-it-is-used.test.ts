@@ -40,13 +40,27 @@ describe("the lead the difference arrow takes", () => {
     const cfg = line();
     expect(plotWidth(cfg)).toBeLessThan(noLead(cfg) - 30);
   });
-  it("is not taken on a small chart", () => {
+  it("is only the arrow's own part on a small chart, and the arrow then meets no series name", () => {
     for (const [w, h] of [
       [160, 120],
       [200, 140],
     ]) {
       const cfg = line({ width: w, height: h });
-      expect(plotWidth(cfg)).toBeCloseTo(noLead(cfg), 6);
+      const taken = noLead(cfg) - plotWidth(cfg);
+      expect(taken).toBeGreaterThan(10);
+      expect(taken).toBeLessThan(20);
+      const s = buildChart(cfg);
+      const head = s.nodes.find((n) => n.name === "diff-head") as { x: number; y: number; size: number };
+      const names = s.nodes.filter((n): n is TextNode => n.kind === "text" && /^series-label-/.test(n.name ?? ""));
+      for (const t of names) {
+        const ink = inkOf(t);
+        const struck =
+          head.x + head.size > ink.x0 &&
+          head.x - head.size < ink.x1 &&
+          head.y + head.size > ink.y0 &&
+          head.y - head.size < ink.y1;
+        expect(struck, t.text).toBe(false);
+      }
     }
   });
   it("is not taken when the last value is blank", () => {
