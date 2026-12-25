@@ -280,9 +280,10 @@ those nine kinds only; on the other sixteen a `"horizontal": true` in the JSON
 does nothing at all, and leaves the chart exactly as it was.
 
 **Axis break** and **Log scale** are ignored on a sideways chart too: its value axis is never broken and
-never logarithmic. With Horizontal on, the pane greys both out and says why on hover; what was typed stays
-in the boxes and applies again when Horizontal is off. In the JSON, `axisBreak` and `logScale` on a
-`"horizontal": true` chart do nothing.
+never logarithmic. With Horizontal on, the pane greys out every control a sideways chart ignores (Grand total, CAGR arrow,
+Difference arrow, Value line, Axis break and Log scale) and says why in one line under each group that holds one, as well as
+on hover; what was set stays in the boxes and applies again when Horizontal is off. In the JSON, those options (and `callouts`
+and the `variance` tier) on a `"horizontal": true` chart do nothing.
 
 ## The datasheet
 
