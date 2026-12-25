@@ -69,6 +69,9 @@ const labelOf = (label: string) => (label.includes("|") ? label.split("|").slice
 /** The fraction of the chart font every sunburst label starts from. */
 const LABEL_SCALE = 0.85;
 
+/** The most of the frame the outer names may take beside the ring: the ring gets the rest (but never under six font sizes). */
+const OUTER_LABEL_SHARE = 0.3;
+
 /**
  * The ring's centre and radii for this frame.
  *
@@ -89,7 +92,11 @@ function ringGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, i
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
   const outerLabels = decor.segmentLabels ? items.map((r0) => labelOf(r0.label)) : [];
-  const labelW = outerLabels.reduce((m, t) => Math.max(m, textWidth(t, fs * LABEL_SCALE) + 4), 0);
+  // Bounded, so one long name does not squeeze the ring to a dot: `placeLabel` cuts it to the room it has.
+  const labelW = Math.min(
+    Math.max(cfg.width * OUTER_LABEL_SHARE, fs * 6),
+    outerLabels.reduce((m, t) => Math.max(m, textWidth(t, fs * LABEL_SCALE) + 4), 0),
+  );
   // Only the label's own half-height clears the canvas edge; the rest of the box
   // is centred on the label anchor.
   const marginY = outerLabels.length ? fs * 1.4 : fs * 0.5;

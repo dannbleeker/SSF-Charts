@@ -1,5 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat, Series } from "../types";
-import { polar, textWidth, type SceneNode } from "../scene";
+import { ellipsize, polar, textWidth, type SceneNode } from "../scene";
 import { formatNumber, niceTicks, resolveAxisFormat, tickStepFloor } from "../format";
 import { seriesColor } from "../style";
 import { bandFontSize, fitPlot, footnoteH, legendRowCount, titleHeight, titleNode } from "./frame";
@@ -16,6 +16,9 @@ import { checkNodeBudget } from "../node-budget";
  * them nothing. Kept as a named constant so the two rings cannot drift apart.
  */
 const PERIM_FLOOR_FS = 5;
+
+/** The share of the frame a perimeter name may take beside the web: the heatmap's row-name bound. */
+const PERIM_NAME_SHARE = 0.28;
 
 /** The web's centre and radius, and what was reserved above it — shared by the radar and the radial bars. */
 interface RadarWeb {
@@ -62,7 +65,11 @@ function radarWeb(cfg: ChartConfig, style: ChartStyle, decor: Decorations, legen
   const cx = box.x + box.w / 2;
   const cy = box.y + box.h / 2;
   // Perimeter labels need a margin around the web.
-  const labelW = Math.max(0, maxOf(data.categories.map((c) => textWidth(c, fs))));
+  // Bounded, so one long name does not shrink the web to a dot: it is cut to the same bound where it is drawn.
+  const labelW = Math.max(
+    0,
+    maxOf(data.categories.map((c) => Math.min(textWidth(c, fs), cfg.width * PERIM_NAME_SHARE))),
+  );
   // The vertical term already reserves `fs * 2` for the perimeter label ring,
   // so the web fits its frame — unless the 10pt floor overrides it, which on a
   // small frame is exactly when it does: at 120x90 the fit asks for ~8 and the
@@ -90,11 +97,13 @@ function radarLegendNodes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb): S
 
 /**
  * A perimeter label's box, anchored by which side of the web it sits on: `p` is
- * the anchor on the ring and `a` the label's angle in [0, 360).
+ * the anchor on the ring and `a` the label's angle in [0, 360). The name is cut to `PERIM_NAME_SHARE` of the frame
+ * `frameW`; at the top and bottom spoke it is centred and takes half its width each side, so it may be twice that.
  */
-function perimeterBox(p: { x: number; y: number }, a: number, text: string, size: number) {
-  const align: "center" | "left" | "right" =
-    a < 10 || a > 350 || Math.abs(a - 180) < 10 ? "center" : a < 180 ? "left" : "right";
+function perimeterBox(p: { x: number; y: number }, a: number, name: string, size: number, frameW: number) {
+  const centred = a < 10 || a > 350 || Math.abs(a - 180) < 10;
+  const align: "center" | "left" | "right" = centred ? "center" : a < 180 ? "left" : "right";
+  const text = ellipsize(name, size, false, frameW * PERIM_NAME_SHARE * (centred ? 2 : 1));
   const w = textWidth(text, size) + 4;
   return {
     x: align === "center" ? p.x - w / 2 : align === "left" ? p.x : p.x - w,
@@ -102,6 +111,7 @@ function perimeterBox(p: { x: number; y: number }, a: number, text: string, size
     w,
     h: size * 1.4,
     align,
+    text,
   };
 }
 
@@ -113,15 +123,16 @@ function perimeterLabelNode(
   size: number,
   style: ChartStyle,
   name: string,
+  frameW: number,
 ): SceneNode {
-  const b = perimeterBox(p, a, text, size);
+  const b = perimeterBox(p, a, text, size, frameW);
   return {
     kind: "text",
     x: b.x,
     y: b.y,
     w: b.w,
     h: b.h,
-    text,
+    text: b.text,
     fontSize: size,
     color: style.text,
     align: b.align,
@@ -200,7 +211,7 @@ function perimeterSizes(
    * label cannot travel to another spoke.
    */
   const boxAt = (c: number, size: number) =>
-    perimeterBox(polar(cx, cy, r + fs * 0.6, angle(c)), angle(c) % 360, data.categories[c] ?? "", size);
+    perimeterBox(polar(cx, cy, r + fs * 0.6, angle(c)), angle(c) % 360, data.categories[c] ?? "", size, cfg.width);
   // OVERLAPPING AREA, not overlapping extent on both axes. The first version
   // asked for more than a point of intersection in x AND in y, which let a
   // sliver a third of a point wide and eight tall — plainly two names touching
@@ -400,7 +411,15 @@ function spokeNodes(cfg: ChartConfig, style: ChartStyle, web: RadarWeb, names: b
     const size = sizes[c];
     if (!names || !web.ringFits || size == null) return;
     nodes.push(
-      perimeterLabelNode(polar(cx, cy, r + fs * 0.6, angle(c)), angle(c) % 360, cat, size, style, `category-${c}`),
+      perimeterLabelNode(
+        polar(cx, cy, r + fs * 0.6, angle(c)),
+        angle(c) % 360,
+        cat,
+        size,
+        style,
+        `category-${c}`,
+        cfg.width,
+      ),
     );
   });
   return nodes;
@@ -751,6 +770,7 @@ function layoutRadialBars(cfg: ChartConfig, style: ChartStyle, decor: Decoration
         size,
         style,
         `category-${c}`,
+        cfg.width,
       ),
     );
   });
