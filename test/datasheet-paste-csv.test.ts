@@ -67,6 +67,7 @@ describe("a pasted block with no tabs that is really CSV", () => {
       ["Mon, Jan 5, 2026", "Tue, Jan 6, 2026"],
       ["Mon., Jan 5, 2026", "Tue., Jan 6, 2026"],
       ["Jan 5, 2026, 10:30 AM", "Jan 6, 2026, 11:00 AM"],
+      ["Jan 5, 2026, 10:30 AM GMT+1", "Jan 6, 2026, 10:30:15.250"],
     ])
       expect(parseClipboardGrid(days.join("\r\n") + "\r\n")).toEqual(days.map((d) => [d]));
   });

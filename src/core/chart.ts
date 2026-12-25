@@ -41,7 +41,7 @@ import {
   titleInkBottom,
   titleNode,
 } from "./layout/frame";
-import { arrowShortfall, bandNodes, decorationNodes } from "./decor";
+import { arrowShortfall, bandNodes, cagrArrowNodes, decorationNodes } from "./decor";
 import { settleBandLabels } from "./band-labels";
 import { settleDifferenceCaption } from "./diff-caption";
 import {
@@ -1863,61 +1863,23 @@ function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig[
  */
 const MAX_TIDY_NODES = 15_000;
 
-/** Build a renderer-agnostic scene from a chart config. Pure and synchronous. */
-export function buildChart(rawCfg: ChartConfig): Scene {
-  const cfg0 = normalizeConfig(rawCfg);
-  const multiples = buildMultiples(cfg0);
-  if (multiples) return { ...multiples, title: cfg0.title };
-  const extracted = extractErrorRows(sortCategories(applyPareto(applyGanttLanes(cfg0))));
-  const collapsed = collapseOther(extracted.cfg);
-  // Described from the config the chart is DRAWN from, not the one it arrived
-  // as. Every transform above changes what a reader sees: `sortCategories` and
-  // `applyPareto` reorder the categories, `applyPareto` also turns a clustered
-  // chart into a combo and adds the cumulative line, and `collapseOther` buckets
-  // the tail into "Other". Described from `cfg0`, a pareto announced itself as a
-  // "clustered column chart. 1 data series: V. 4 categories: C0, C1, C2, C3"
-  // while drawing a combo with two series and the categories in the order
-  // C1, C2, C0, C3 — so the one reader who cannot check it against the picture
-  // got the wrong chart, the wrong series count and the wrong order.
-  const a11y = { title: collapsed.title, desc: describeChart(collapsed) };
-  const { errors, targets } = extracted;
-  const cfg = widenScaleForMarks(collapsed, errors, targets);
-  // `resolveStyle` reads every spelling of "no canvas" as one answer for the maths
-  // in the layouts below; the SVG and the slide still take their canvas from
-  // `cfg.style.background` itself.
-  const style: ChartStyle = resolveStyle(cfg.style);
-  let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, arrowRoom: undefined };
-
-  // The layouts count their nodes against the node budget; the context says which of them the end of this
-  // function may still remove (see `end-pass.ts`), so a scene that fits when it is returned is never stopped.
-  const layOut = () =>
-    withEndPass(
-      () => endPassContext(cfg, style, decor),
-      () => (LAYOUT_BY_KIND.get(cfg.kind) ?? layoutColumns)(cfg, style, decor),
-    );
-  let result = layOut();
-  // A growth arrow with a taller column between its ends needs room over it, which only the drawn columns can say how much of:
-  // the chart is laid out once more with that room. Not on a pinned scale, whose charts are compared by height (Same Scale, panels).
-  if (decor.cagr && !cfg.horizontal && !DECORLESS_KINDS.has(cfg.kind) && collapsed.scale?.max == null) {
-    const arrowRoom = arrowShortfall(cfg, style, decor, result.anchors);
-    if (arrowRoom > 0) {
-      decor = { ...decor, arrowRoom };
-      result = layOut();
-    }
-  }
-
-  // A treemap's layout skips a tile a hairline group has no room for, which the config alone cannot say: the tiles it
-  // DREW are named for their category, so the description counts those instead of running the layout twice. A tile
-  // squeezed to nothing is drawn as an empty rect (the layout takes a point off each side), so it does not count.
-  if (cfg.kind === "treemap") {
-    const tiles = new Set<number>();
-    for (const n of result.nodes) {
-      const m = n.kind === "rect" && n.w > 0 && n.h > 0 ? /^tile-(\d+)$/.exec(n.name ?? "") : null;
-      if (m) tiles.add(Number(m[1]));
-    }
-    a11y.desc = describeChart(collapsed, tiles);
-  }
-
+/**
+ * The chart without its growth arrow: bands, the layout's marks and labels, the other decorations, error bars and targets, with
+ * the numbers those move already moved. `arrowAt` is where the arrow's nodes belong among them.
+ */
+function drawBody(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  errors: ReturnType<typeof extractErrorRows>["errors"],
+  targets: ReturnType<typeof extractErrorRows>["targets"],
+) {
+  // The layouts count their nodes against the node budget; the context says which of them the end of `buildChart`
+  // may still remove (see `end-pass.ts`), so a scene that fits when it is returned is never stopped.
+  const result = withEndPass(
+    () => endPassContext(cfg, style, decor),
+    () => (LAYOUT_BY_KIND.get(cfg.kind) ?? layoutColumns)(cfg, style, decor),
+  );
   const decorless = DECORLESS_KINDS.has(cfg.kind);
   const skipDecor = cfg.horizontal || decorless;
   /** The map from a value to its position, whichever way the value axis runs. */
@@ -1957,6 +1919,59 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // A combo's totals off the line that runs through them.
   if (tidy && cfg.kind === "combo")
     clearComboLines(nodes, titleInkBottom(cfg, style), cfg.horizontal ? cfg.width : undefined);
+  return { result, nodes, skipDecor, tidy, arrowAt: bands.length + result.nodes.length };
+}
+
+/** Build a renderer-agnostic scene from a chart config. Pure and synchronous. */
+export function buildChart(rawCfg: ChartConfig): Scene {
+  const cfg0 = normalizeConfig(rawCfg);
+  const multiples = buildMultiples(cfg0);
+  if (multiples) return { ...multiples, title: cfg0.title };
+  const extracted = extractErrorRows(sortCategories(applyPareto(applyGanttLanes(cfg0))));
+  const collapsed = collapseOther(extracted.cfg);
+  // Described from the config the chart is DRAWN from, not the one it arrived
+  // as. Every transform above changes what a reader sees: `sortCategories` and
+  // `applyPareto` reorder the categories, `applyPareto` also turns a clustered
+  // chart into a combo and adds the cumulative line, and `collapseOther` buckets
+  // the tail into "Other". Described from `cfg0`, a pareto announced itself as a
+  // "clustered column chart. 1 data series: V. 4 categories: C0, C1, C2, C3"
+  // while drawing a combo with two series and the categories in the order
+  // C1, C2, C0, C3 — so the one reader who cannot check it against the picture
+  // got the wrong chart, the wrong series count and the wrong order.
+  const a11y = { title: collapsed.title, desc: describeChart(collapsed) };
+  const { errors, targets } = extracted;
+  const cfg = widenScaleForMarks(collapsed, errors, targets);
+  // `resolveStyle` reads every spelling of "no canvas" as one answer for the maths
+  // in the layouts below; the SVG and the slide still take their canvas from
+  // `cfg.style.background` itself.
+  const style: ChartStyle = resolveStyle(cfg.style);
+  let decor: Decorations = { ...DEFAULT_DECOR, ...cfg.decorations, arrowRoom: undefined };
+
+  let drawn = drawBody(cfg, style, decor, errors, targets);
+  // The growth arrow goes over what is drawn between its ends, which only the drawn chart can say the height of: where it lacks
+  // room the chart is drawn once more with it (and once more without the arrow's row where there is no arrow). Not on a pinned
+  // scale, whose charts are compared by height (Same Scale, panels).
+  if (decor.cagr && !drawn.skipDecor) {
+    const arrowRoom = arrowShortfall(cfg, style, decor, drawn.result.anchors, drawn.nodes);
+    if (arrowRoom !== 0 && collapsed.scale?.max == null) {
+      decor = arrowRoom ? { ...decor, arrowRoom } : { ...decor, cagr: undefined };
+      drawn = drawBody(cfg, style, decor, errors, targets);
+    }
+    drawn.nodes.splice(drawn.arrowAt, 0, ...cagrArrowNodes(cfg, style, decor, drawn.result.anchors, drawn.nodes));
+  }
+  const { result, nodes, skipDecor, tidy } = drawn;
+
+  // A treemap's layout skips a tile a hairline group has no room for, which the config alone cannot say: the tiles it
+  // DREW are named for their category, so the description counts those instead of running the layout twice. A tile
+  // squeezed to nothing is drawn as an empty rect (the layout takes a point off each side), so it does not count.
+  if (cfg.kind === "treemap") {
+    const tiles = new Set<number>();
+    for (const n of result.nodes) {
+      const m = n.kind === "rect" && n.w > 0 && n.h > 0 ? /^tile-(\d+)$/.exec(n.name ?? "") : null;
+      if (m) tiles.add(Number(m[1]));
+    }
+    a11y.desc = describeChart(collapsed, tiles);
+  }
 
   // Footnote line: source citation and/or the "100% = N" note, bottom-left.
   const footParts = footnoteParts(cfg, decor);

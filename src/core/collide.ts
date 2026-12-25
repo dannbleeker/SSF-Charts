@@ -885,7 +885,7 @@ function arrowObstacles(nodes: SceneNode[]): { ends: Box[]; lines: Seg[] } {
 }
 
 /** A filled mark the data is drawn with — not a band, a bubble or a legend chip. */
-function isDataMark(n: SceneNode): n is Extract<SceneNode, { kind: "rect" }> {
+export function isDataMark(n: SceneNode): n is Extract<SceneNode, { kind: "rect" }> {
   return n.kind === "rect" && !/^(band|callout-box|legend|plot|bg|background)/.test(n.name ?? "") && n.w > 0 && n.h > 0;
 }
 
