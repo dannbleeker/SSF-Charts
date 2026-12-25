@@ -48,7 +48,7 @@ for (const arg of process.argv.slice(2)) {
       `${usage}\n\n  charts.json  one ChartConfig, or an array of them\n  outDir       where the .svg previews go (created if missing; default out)`,
     );
     process.exit(0);
-  } else if (!flagsDone && arg !== "-" && arg.startsWith("-")) {
+  } else if (!flagsDone && arg.startsWith("-")) {
     console.error(`unknown argument: ${plain(arg)} (a file name that starts with a dash goes after \`--\`)\n${usage}`);
     process.exit(2);
   } else files.push(arg);

@@ -17,7 +17,7 @@ export function parseArgs(argv, spec) {
   let rest = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (rest || arg === "-" || !arg.startsWith("-")) {
+    if (rest || !arg.startsWith("-")) {
       files.push(arg);
     } else if (arg === "--") {
       rest = true;

@@ -121,6 +121,8 @@ describe("cli-args.mjs", () => {
   it("refuses what it does not know instead of letting it through", () => {
     expect(parseArgs(["a", "--day=3"], spec)).toEqual({ problem: `unknown argument: --day=3 ${DASH_HINT}` });
     expect(parseArgs(["a", "-x"], spec)).toEqual({ problem: `unknown argument: -x ${DASH_HINT}` });
+    expect(parseArgs(["a", "-"], spec)).toEqual({ problem: `unknown argument: - ${DASH_HINT}` });
+    expect(parseArgs(["a", "--", "-"], spec)).toEqual({ files: ["a", "-"], flags: {} });
     expect(parseArgs(["a", "--json=1"], spec)).toEqual({ problem: "--json takes no value" });
     expect(parseArgs(["a", "--days"], spec)).toEqual({ problem: "--days needs a value" });
     expect(parseArgs([], spec)).toEqual({ problem: "a file is needed" });

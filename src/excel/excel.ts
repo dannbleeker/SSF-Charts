@@ -8,6 +8,7 @@ import type { ChartConfig, ChartKind } from "../core/types";
 import { sheetToData, transposeSheet, type SheetReadReport } from "../taskpane/sheet-model";
 import { guardHeldKeys } from "../taskpane/held-key";
 import { CHART_KINDS } from "../core/samples";
+import { clipDeckText } from "../core/deck-text";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";
 import {
   cellText,
@@ -112,7 +113,8 @@ function headerlessSentence(selected: SelectedRange, transpose: boolean): string
   if (!quantities || percentStepsLookLikeHeaders(filled)) return "";
   const shown = lead
     .slice(0, 6)
-    .map((v, i) => cellText(v, leadFormat?.[i], undefined, { label: true, date1904: sel.date1904 }))
+    // A cell holds up to 32,767 characters and the note is read out whole: each shown value is cut as other people's text is.
+    .map((v, i) => clipDeckText(cellText(v, leadFormat?.[i], undefined, { label: true, date1904: sel.date1904 })))
     .join(", ");
   const which = `${shown}${lead.length > 6 ? ", …" : ""}`;
   return transpose

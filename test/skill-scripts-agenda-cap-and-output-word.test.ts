@@ -100,6 +100,14 @@ describe.each(SCRIPTS)("%s command line", (_name, script, out) => {
     expect(u.stderr).toContain("unknown argument: --nope");
   });
 
+  it("refuses a lone dash as an unknown argument and writes nothing called that", () => {
+    const input = write("dash.json", { kind: "agenda", chapters: chapters(3) });
+    const r = run([script, input, "-"]);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("unknown argument: -");
+    expect(readdirSync(process.cwd())).not.toContain("-");
+  });
+
   it("refuses a third argument instead of ignoring it", () => {
     const input = write("extra.json", { kind: "agenda", chapters: chapters(3) });
     const r = run([script, input, out("extra"), "stray"]);
