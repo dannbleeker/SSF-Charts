@@ -227,7 +227,7 @@ Sun–Thu. `Holiday` rows drop out of the scale too, and weekend/holiday shading
 switches off with it. Calendar timelines only; a no-op on a numeric one.
 
 | `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest stack) (± or asymmetric); stacked/clustered/line/area, either orientation; a chart with no other series draws the rows as ordinary series (the lib's `carriedRowRoles(kind, names)` says what each row becomes: "error", "target", "band" or null) |
-| `Target` | bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); on waterfalls also a hatched gap-to-target segment + label |
+| `Target` | bullet tick across each column or bar (set `horizontal: true` for a conventional bullet graph — `decorations.bands` follow); a total or point label the tick would strike stands above it; on waterfalls also a hatched gap-to-target segment + label |
 | `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon (rows never draw as lines) |
 | `Min`, `Q1`, `Median`, `Q3`, `Max` | boxplot five-number summary (whiskers to Min/Max, think-cell style); suffix "\| group" ("Min \| 2024") for side-by-side grouped boxes |
 | `Mean` | boxplot mean marker (×) |
@@ -500,14 +500,16 @@ translucent polygons; keep 5–10 spokes and ≤3 series. With no `scale` the ri
 follow the data from zero (or from the lowest negative value) up. **Heatmap**: series =
 rows, categories = columns; one global color scale (diverging through white
 when the data spans zero). **Tilemap**: categories = region codes (US postal,
-ISO-2 for eu/europe, or NA/LATAM/EU/MEA/SSA/CIS/SA/EA/SEA/OCE for world) —
+ISO-2 for eu/europe, `UK` and `EL` read as GB and GR, or NA/LATAM/EU/MEA/SSA/CIS/SA/EA/SEA/OCE for world) —
 `us`, `eu` and `europe` are auto-detected from the codes when at least 90% of
 them match one layout, or pinned with `map:`. **`world` is never
 auto-detected** (its macro codes collide with ISO-2): always set
 `map: "world"`. A pin that matches none of the codes gives way to the layout the
 codes name (US postal codes under `map: "europe"` draw the US grid); a pin that
 matches some of them stays. A set that matches no layout draws no tiles, only
-the hint "No recognized region codes — set map: …".
+the hint "No recognized region codes — set map: …". A category that names no tile of
+the grid drawn (including every one, under a `map` that matches none) is left out, and
+the render scripts say so on stderr, naming the first three and how many.
 
 ## Chart-design formalia (baked-in defaults, per "the good chart" practice)
 

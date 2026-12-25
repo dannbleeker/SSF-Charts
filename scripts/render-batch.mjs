@@ -27,6 +27,7 @@ import {
   PREBUILD_ESTIMATE,
   drawsNoMarks,
   noMarksReason,
+  tilemapUnmatched,
   CHART_KINDS,
   parseDateToken,
 } from "../dist-lib/ssf-charts.js";
@@ -328,6 +329,20 @@ function textProblem(cfg) {
     ? `${found.join(", ")} could not be read as text (an object or a list, such as {"text":"Revenue"}) and is drawn blank — write a string`
     : null;
 }
+/** A tile map's categories that name no tile are left out without a mark: a note naming the first few and how many, or null. */
+function tilemapProblem(cfg) {
+  let names;
+  try {
+    names = tilemapUnmatched(cfg);
+  } catch {
+    return null;
+  }
+  if (!names.length) return null;
+  const shown = names.slice(0, 3).map((n) => JSON.stringify(n.length > 24 ? n.slice(0, 23) + "…" : n));
+  const more = names.length - shown.length;
+  return `${names.length} categor${names.length === 1 ? "y matches" : "ies match"} no tile of the map and ${names.length === 1 ? "is" : "are"} not drawn: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""} — tiles are named by US postal or ISO country code (UK and EL work), or by world region`;
+}
+
 // END shared with the other render script
 
 /**
@@ -428,6 +443,8 @@ function sceneFor(cfg, index) {
   if (values.note) console.error(`chart ${index + 1}: note: ${values.note}`);
   const text = textProblem(cfg);
   if (text) console.error(`chart ${index + 1}: note: ${text}`);
+  const regions = tilemapProblem(cfg);
+  if (regions) console.error(`chart ${index + 1}: note: ${regions}`);
   const scene = boundedChart(cfg, index);
   // Refused as render-pptx.mjs refuses it: a frame with no mark is not a preview of the chart.
   if (drawsNoMarks(scene))

@@ -662,6 +662,10 @@ export const EN = {
   "Could not read this deck's style — leaving yours in place. Try again.":
     "Could not read this deck's style — leaving yours in place. Try again.",
   "Could not render: {error}": "Could not render: {error}",
+  "1 category matches no tile of the map and is not drawn: {which}.":
+    "1 category matches no tile of the map and is not drawn: {which}.",
+  "{n} categories match no tile of the map and are not drawn: {which}.":
+    "{n} categories match no tile of the map and are not drawn: {which}.",
   'The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.':
     'The row "{name}" is drawn as error bars, not as a series. Rename it to draw it as a series.',
   'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.':

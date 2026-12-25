@@ -23,6 +23,8 @@ import {
  */
 const GAUGE_LABEL_OUT = 0.8;
 const GAUGE_LABEL_BOX = 1.5;
+/** The most of the frame the slice names may take beside a semi gauge: the arc gets the rest. */
+const GAUGE_MARGIN_SHARE = 0.3;
 
 /**
  * How big each slice label may be, given the one next to it. `null` drops it.
@@ -82,8 +84,15 @@ function gaugeFrame(
   const footH = footnoteH(cfg, style, decor);
   const availH = cfg.height - titleH - footH;
   const cx = cfg.width / 2;
+  // Capped, so one long name does not squeeze the arc to its floor: the name is fitted to the room beside it, as below.
   const sideMargin = decor.segmentLabels
-    ? Math.max(fs * 3, values.reduce((m, v, c) => Math.max(m, textWidth(labelFor(v, c), fs) + 4), 0) + fs * 0.8)
+    ? Math.max(
+        fs * 3,
+        Math.min(
+          cfg.width * GAUGE_MARGIN_SHARE,
+          values.reduce((m, v, c) => Math.max(m, textWidth(labelFor(v, c), fs) + 4), 0) + fs * 0.8,
+        ),
+      )
     : fs * 3;
   /**
    * THE LABEL BAND. A label for a slice near the top is centred `GAUGE_LABEL_OUT`
@@ -100,7 +109,7 @@ function gaugeFrame(
   const fullBand = fs * GAUGE_LABEL_OUT + hang;
   const banded = !!decor.segmentLabels && availH - fullBand - hang >= 20;
   const band = banded ? fullBand : fs * 0.3;
-  const rMax = banded ? Math.min(availH * 0.82, availH - band - hang) : availH * 0.82;
+  const rMax = banded ? Math.min(availH * 0.82, availH - band - hang) : Math.min(availH * 0.82, availH - band);
   const r = Math.max(20, Math.min(cfg.width / 2 - sideMargin, rMax));
   const cy = titleH + r + band; // arc peak below the label band, flat side at cy
   return { cx, cy, r, innerR: r * 0.58 };

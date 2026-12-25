@@ -1918,7 +1918,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     },
   );
 
-  if (errors && markPos)
+  if ((errors || targets) && markPos)
     clearWhiskers(
       nodes,
       cfg.kind === "line" ? "first" : cfg.kind === "area" ? "last" : null,
