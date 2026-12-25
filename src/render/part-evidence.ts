@@ -111,7 +111,7 @@ const MAX_NAME_LENGTH = 256;
  */
 export const ENGINE_NAME_SHAPES: readonly string[] = (
   "agenda-hl-# agenda-item-# agenda-num-# agenda-rule agenda-title area-#-#-# axis-break axis-break-hi " +
-  "axis-break-lo band-# band-label-# band-max band-min band-ribbon-#-# bar-# bar-#-# bar-label-# baseline body-# box-# " +
+  "axis-break-lo band-# band-label-# band-max band-min band-plate-# band-ribbon-#-# bar-# bar-#-# bar-label-# baseline body-# box-# " +
   "bracket-# bracket-label-# bracket-tick-a-# bracket-tick-b-# breakout-conn-# breakout-conn-0 breakout-conn-1 " +
   "breakout-label-# breakout-seg-# bump-#-# bump-label-l-# bump-label-r-# bump-marker-#-# cagr-head cagr-label " +
   "cagr-line callout-box-# callout-tail-# callout-text-# cap-hi-# cap-lo-# category-# cell-# cell-#-# cell-sign-# cell-sign-#-# cell-hb-#-# " +

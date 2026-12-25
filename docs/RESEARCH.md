@@ -102,7 +102,7 @@ evidence is stronger than the original guess.**
 
 ### Every hard workaround maps to an open Microsoft bug
 
-None of the defensive machinery in `powerpoint.ts` is compensating for our own
+None of the defensive machinery in `src/render/` is compensating for our own
 misuse. Each of these is a PowerPoint-on-the-web defect, reported by others,
 still open:
 

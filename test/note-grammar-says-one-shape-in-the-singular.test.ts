@@ -38,11 +38,11 @@ describe("one old shape left is said in the singular, in every variant", () => {
   it("a redraw that went through but left some of the old chart", () => {
     const one = shapesLeftSentences({ oldNotRemoved: 1, oldUnconfirmed: true }).join(" ");
     expect(one).toMatch(
-      /at least 1 shape of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete it by hand/,
+      /at least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand/,
     );
     expect(one).not.toMatch(/shape\(s\)|1 shapes/);
     expect(shapesLeftSentences({ oldNotRemoved: 4, oldUnconfirmed: true }).join(" ")).toMatch(
-      /at least 4 shapes of the old chart could not be removed/,
+      /at least 4 old shapes could not be removed/,
     );
   });
 

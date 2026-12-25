@@ -21,7 +21,7 @@ import { note, noteUntilEdit } from "./status";
 /**
  * Encode the current chart into a shareable deep link. The config rides in the
  * URL hash (base64 of the JSON) so it never hits a server log, and the hash is
- * decoded on boot — reopening the exact chart on the hosted gallery. Round-trips
+ * decoded on boot — reopening the exact chart in the pane. Round-trips
  * are UTF-8-safe via encodeURIComponent before btoa.
  */
 export const CONFIG_HASH = "#c=";

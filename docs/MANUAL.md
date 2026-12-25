@@ -826,10 +826,13 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   picture's longer side stays within 4,000 px, as in image mode) — handy for email or chat, where the native-shape output
   can't go. The real deliverable is still **Insert into slide** (editable shapes).
 - **Copy chart link** (overflow menu) copies a URL that reopens the exact chart
-  on the hosted gallery — the config rides in the link's `#c=` hash (never a
+  in the pane, in any browser — the config rides in the link's `#c=` hash (never a
   server log). Good for support or sharing a config without a file. The link holds the chart only: nothing of the address the pane was opened with (host, version, language, tab) goes into it. A link that
   does not hold a chart (no `data` with categories and series) is refused with a
-  note that says so, and the pane is left as it was. So is a config, from a link, the JSON box or a
+  note that says so, and the pane is left as it was. A link damaged on the way is read after the characters a chat or
+  mail client sticks to its end (a full stop, a line break, a bracket, a quote) are dropped; one that still cannot be read
+  (cut short when it was copied) says *That link could not be read. It may have been cut short when it was copied.* and
+  the pane keeps its own chart. An empty `#c=` is no link and says nothing. So is a config, from a link, the JSON box or a
   template, whose `kind` is not one of the chart types ("`notakind`" is not a chart type SSF Charts
   knows): the engine would draw it as a plain column chart, so it is not stored as that kind. A config
   with no `kind` is still accepted, from a link as from the JSON box, and opens as a stacked column chart. **Edit it** on a
@@ -974,7 +977,7 @@ whose text is wider than the chart, a band label on a chart with no room below
 the plot, a quadrant label in a narrow zone: each is fitted or dropped by the
 same rules as any other label, rather than drawn over the slide.
 
-A band's name gives way to the totals, the growth arrows and their text: the totals stand where they would without the band, and a name an arrow or a text meets takes the first clear place in its own band (along the top: left, centre, right, then a line lower, above the columns). With none clear it is shrunk, and left out below the label floor, as before. A name that is clear does not move.
+A band's name gives way to the totals, the growth arrows and their text, and to the data: the totals stand where they would without the band, and a name an arrow, a text or a data mark (a column, an area slice, a violin, a box, a marker) meets takes the first clear place in its own band (along the top, over the gap above a low column, then a quarter of a line lower, and so on down). A name a text or an arrow meets everywhere is shrunk, and left out below the label floor, as before. Where data covers the band all the way (a 100% stack, a Mekko) the name is drawn in front of the data at the top left of its band, clear of other text, on a small plate in the band's own colour (a shape named `band-plate-<n>`). A name wider than its band is left where it is. A name that is clear does not move.
 
 The options that change a chart's shape are swept the same way — a broken axis, a
 semi-circle gauge, an exploded slice, a Pareto's second axis, and small multiples,
@@ -1399,7 +1402,7 @@ in storage after you do.
 
 **Download run log** saves the last run as JSON: the run's identity token,
 per-item timings, statuses, what the host did to each slide, and the repair
-pass's verdicts, plus the trace — which opens with a tally of every step and
+pass's verdicts, an inventory of the open deck (every slide's shapes by name and place), plus the trace — which opens with a tally of every step and
 every failure reason, so a long run can be read without reading all of it.
 Attach it to a bug report instead of retyping the summary line, and attach the
 deck with it: the token joins the two, and `npm run triage` reads them together

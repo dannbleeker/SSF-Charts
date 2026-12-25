@@ -1143,10 +1143,41 @@ describe("task pane — shareable chart link", () => {
     expect(out.radar!.perSpoke).toBe(true);
   });
 
-  it("ignores a malformed share link and boots the default chart", async () => {
+  it("says a share link it cannot read could not be read, and boots the default chart", async () => {
     await bootPane("#c=not-valid-base64!!");
+    await new Promise((r) => setTimeout(r, 20));
     expect(() => exportConfig()).not.toThrow();
+    expect($("host-note").className).toContain("status-err");
+    expect($("host-note").textContent).toBe(
+      "That link could not be read. It may have been cut short when it was copied.",
+    );
+  });
+
+  it("says a share link cut short could not be read", async () => {
+    const cfg = { kind: "radar", data: { categories: ["A"], series: [{ name: "S", values: [1] }] } };
+    const full = btoa(encodeURIComponent(JSON.stringify(cfg)));
+    await bootPane("#c=" + full.slice(0, 20));
+    await new Promise((r) => setTimeout(r, 20));
+    expect($("host-note").textContent).toMatch(/^That link could not be read/);
+  });
+
+  it("says nothing of an empty #c= or another hash", async () => {
+    await bootPane("#c=");
+    await new Promise((r) => setTimeout(r, 20));
     expect($("host-note").className).not.toContain("status-err");
+    await bootPane("#somewhere");
+    await new Promise((r) => setTimeout(r, 20));
+    expect($("host-note").className).not.toContain("status-err");
+  });
+
+  it("opens a link with a full stop, a line break or a quote stuck to its end", async () => {
+    const cfg = { kind: "radar", data: { categories: ["A", "B"], series: [{ name: "S", values: [1, 2] }] } };
+    const hash = "#c=" + btoa(encodeURIComponent(JSON.stringify(cfg)));
+    for (const tail of [".", "%0A", ")", ",", ">", '"', "%0D%0A", " "]) {
+      await bootPane(hash + tail);
+      expect(exportConfig().kind, `a link ending in ${JSON.stringify(tail)}`).toBe("radar");
+      expect($("host-note").className).not.toContain("status-err");
+    }
   });
 
   it("ignores a malformed ?tab deep link instead of aborting the rest of boot", async () => {

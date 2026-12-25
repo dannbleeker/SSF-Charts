@@ -201,9 +201,7 @@ source when you know it.
 - Keep one message of data → one chart. For decks, pass an array.
 - In the headless `.pptx` each chart IS one group carrying its config, exactly
   as the add-in draws it — so a deck rendered here opens re-editable in the
-  pane. (This bullet used to say the opposite, and contradicted the usage note
-  in the Workflow section's `render-pptx.mjs` example: grouping shipped in #228, and the committed showcase deck
-  has one `p:grpSp` named `PowerChart` per slide.) An agenda slide is not a
+  pane. An agenda slide is not a
   chart: it is loose, untagged shapes, as the pane inserts one.
 - Prefer `waterfall` over generic columns whenever the story is a change
   decomposition. Prefer `mekko` when both share and size matter.

@@ -4956,6 +4956,34 @@ describe("the questions one Insert can put", () => {
     }
   });
 
+  it("says the pane has moved on when the chart went on a slide of its own as shapes", async () => {
+    const raster = stubRaster();
+    try {
+      host.autoPicture = true;
+      host.canInsertFile = true;
+      host.slideShapes = crowd();
+      $("insert").click();
+      await settle();
+      expect(offerText()).toMatch(tooDense);
+      // The pane is edited while the question is open.
+      ($("json-io") as HTMLTextAreaElement).value = JSON.stringify({
+        kind: "stacked",
+        width: 480,
+        height: 300,
+        data: { categories: ["Edited A", "Edited B"], series: [{ name: "Edited", values: [5, 6] }] },
+      });
+      $("json-import").click();
+      $("slow-offer-own").click();
+      await settle();
+      await settle();
+      expect($("host-note").textContent).toBe(
+        "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data. The chart has the data from when you pressed Insert, not the edits made since.",
+      );
+    } finally {
+      raster.restore();
+    }
+  });
+
   it("control: the same answer without moving puts the second question, for the slide it is on", async () => {
     const raster = stubRaster();
     try {

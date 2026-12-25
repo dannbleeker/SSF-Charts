@@ -11,13 +11,13 @@ import { shapesLeftSentences, sweepWreckage } from "../src/taskpane/failed-draw"
 describe("failed-draw sentences", () => {
   it("one shape that could not be removed is '1 shape'", () => {
     const said = shapesLeftSentences({ oldNotRemoved: 1 }).join(" ");
-    expect(said).toContain("(1 shape)");
+    expect(said).toContain("1 old shape could not be removed");
     expect(said).not.toMatch(/\b1 shapes\b/);
   });
 
   it("one shape that could not be identified is 'other shape', not 'other 1 shapes'", () => {
     const said = shapesLeftSentences({ leftBehind: 1 }).join(" ");
-    expect(said).toBe("The old chart's other shape could not be identified and was left on the slide.");
+    expect(said).toBe("1 other old shape could not be identified and was left on the slide.");
   });
 
   it("one unidentified shape left by a failed draw is '1 shape ... remains'", async () => {
@@ -30,8 +30,8 @@ describe("failed-draw sentences", () => {
 
   it("two or more keep the plural and the number", () => {
     expect(shapesLeftSentences({ oldNotRemoved: 3, leftBehind: 2 })).toEqual([
-      "Redrawn, but the old chart could not be removed (3 shapes) — delete it by hand.",
-      "The old chart's other 2 shapes could not be identified and were left on the slide.",
+      "Redrawn, but 3 old shapes could not be removed — delete them by hand.",
+      "2 other old shapes could not be identified and were left on the slide.",
     ]);
   });
 });

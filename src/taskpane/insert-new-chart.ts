@@ -167,7 +167,15 @@ async function askAboutForcedPicture(run: NewChartRun): Promise<boolean> {
     const landed = await chartOnItsOwnSlideAsFile(own.scene, own.cfg);
     if (landed === 1) {
       releaseTarget(began);
-      note("Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.", "ok");
+      note(
+        [
+          t("Added on a slide of its own, as editable shapes. Select it and this pane reloads its data."),
+          staleClause(run),
+        ]
+          .filter(Boolean)
+          .join(" "),
+        "ok",
+      );
       return true;
     }
     // ANY other outcome falls through to the picture, which is the floor. A
@@ -300,9 +308,14 @@ async function drawNewChart(run: NewChartRun): Promise<Drawn> {
   return { inserted, warn };
 }
 
+/** The clause that says the pane's chart has changed since Insert was pressed and the chart is as pressed; empty when it has not, or no question was asked. */
+function staleClause(run: NewChartRun): string {
+  return run.questioned && JSON.stringify(currentConfig()) !== JSON.stringify(run.base) ? t(CHART_AS_PRESSED) : "";
+}
+
 /** The finishing note: the setbacks first, then what the draw left, then a clause when the pane has moved on. */
 function sayHowItWent(run: NewChartRun, { inserted, warn }: Drawn): void {
-  const { base, plan, setbacks } = run;
+  const { plan, setbacks } = run;
   /**
    * CHOSEN BELOW, POSTED ONCE, so a setback can lead it. `undefined` is an ordinary insert with
    * nothing to report. See `insertOutcome`. After the insert, never before: phaseNote would have overwritten it.
@@ -348,7 +361,7 @@ function sayHowItWent(run: NewChartRun, { inserted, warn }: Drawn): void {
    * That is kept (the alternative is a chart that is neither what was pressed nor what is on screen when it lands),
    * and said, in one clause on the finishing note, only when the pane differs from `base` by then.
    */
-  const stale = run.questioned && JSON.stringify(currentConfig()) !== JSON.stringify(base) ? t(CHART_AS_PRESSED) : "";
+  const stale = staleClause(run);
   const last = stale ? [said || t("Done."), stale].join(" ") : said;
   if (last) note(last, setbacks.length || outcome?.status === "err" ? "err" : "ok");
 }

@@ -514,15 +514,27 @@ function revealTestingSection(): void {
   if (testing) testing.hidden = false;
 }
 
+/** The base64 of a shared link without what a chat or mail client stuck to its end: a line break, a full stop, a bracket, a quote. */
+function linkPayload(hash: string): string {
+  const raw = hash
+    .slice(CONFIG_HASH.length)
+    .replace(/%[0-9a-f]{2}/gi, (code) => String.fromCharCode(parseInt(code.slice(1), 16)));
+  // Walked from the end: a pattern anchored there tries every start, which a long crafted link makes quadratic.
+  let end = raw.length;
+  while (end > 0 && !/[A-Za-z0-9+/=]/.test(raw[end - 1])) end--;
+  return raw.slice(0, end);
+}
+
 const requestedKind = deepLink.get("kind");
 if (requestedKind && CHART_KINDS.some((k) => k.kind === requestedKind)) {
   applyConfig(sampleConfig(requestedKind as ChartKind), null, true, "baseline");
 }
 // A shared chart link (#c=<base64 config>) reopens the exact chart. Applied
-// after ?kind so an explicit link wins; malformed links are ignored silently.
-if (location.hash.startsWith(CONFIG_HASH)) {
+// after ?kind so an explicit link wins. A link damaged on the way (cut short, a full stop or a line break stuck to its end) is
+// read after its trailing non-base64 characters are dropped; one that still cannot be read says so, and an empty "#c=" is no link.
+if (location.hash.startsWith(CONFIG_HASH) && location.hash.length > CONFIG_HASH.length) {
   try {
-    const cfg = JSON.parse(decodeURIComponent(atob(location.hash.slice(CONFIG_HASH.length)))) as ChartConfig;
+    const cfg = JSON.parse(decodeURIComponent(atob(linkPayload(location.hash)))) as ChartConfig;
     // The same shape check as the JSON box and the templates, a config with no kind included (the box takes it as stacked): a link
     // that is no chart says so, in words, and touches nothing. Said again once boot has drawn its first preview, which clears
     // a note that is only about an input; "loaded" goes the same way, or the first preview wipes it before it is read.
@@ -530,7 +542,8 @@ if (location.hash.startsWith(CONFIG_HASH)) {
     else if (!applyConfig({ ...DEFAULT_SIZE, ...cfg }, null, false, "baseline"))
       setTimeout(() => note("Chart loaded from a shared link.", "ok"), 0);
   } catch {
-    /* malformed share link — fall through to the default chart */
+    // The default chart stays, and the person who followed the link is told it is not the one they were sent.
+    setTimeout(() => note("That link could not be read. It may have been cut short when it was copied.", "err"), 0);
   }
 }
 const requestedTab = deepLink.get("tab");

@@ -308,21 +308,16 @@ export function looseAsCounted(x: LeftOfAChart): LooseCount {
 function looseSentence({ n, atLeast }: LooseCount): string {
   if (atLeast)
     return n === 1
-      ? t(
-          "At least 1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.",
-        )
+      ? t("At least 1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.")
       : t(
-          "At least {n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
+          "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
           { n },
         );
   return n === 1
-    ? t("1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.")
-    : t(
-        "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
-        {
-          n,
-        },
-      );
+    ? t("1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.")
+    : t("{n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.", {
+        n,
+      });
 }
 
 /** The sentence about a chart's loose shapes, or none when there are none. */
@@ -336,12 +331,20 @@ export function looseSaid(x: LeftOfAChart): string[] {
  * with no saved list of parts loses only its anchor, and Update never deletes a shape nobody listed, so the rest of
  * the old chart stays beside the new one.
  */
-export function shapesLeftSentences(next: LeftOfAChart, ofSeveralCharts = false): string[] {
-  return shapesLeft(next, ofSeveralCharts, looseAsCounted(next));
+export function shapesLeftSentences(next: LeftOfAChart, ofSeveralCharts = false, ofAPicture = false): string[] {
+  return shapesLeft(next, ofSeveralCharts, looseAsCounted(next), ofAPicture);
 }
 
+/** Whether the old chart is, or may be, still on the slide: a note that says so must not send the person to Undo for it. */
+export const oldMayStay = (x: LeftOfAChart): boolean => !!(x.oldNotRemoved || x.oldUnconfirmed);
+
 /** `shapesLeftSentences` with the loose count already worked out (a deck-wide run counts each chart's own, then adds them). */
-function shapesLeft(next: Partial<UpdateLeft>, ofSeveralCharts: boolean, loose: LooseCount): string[] {
+function shapesLeft(
+  next: Partial<UpdateLeft>,
+  ofSeveralCharts: boolean,
+  loose: LooseCount,
+  ofAPicture = false,
+): string[] {
   const said: string[] = [];
   // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted.
   // Named by a listing that is not proven whole (`oldUnconfirmed` too): a minimum, and nothing is said of the rest but that it is unconfirmed.
@@ -349,18 +352,19 @@ function shapesLeft(next: Partial<UpdateLeft>, ofSeveralCharts: boolean, loose: 
     said.push(
       next.oldNotRemoved === 1
         ? t(
-            "Redrawn, but at least 1 shape of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
+            "Redrawn, but at least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
           )
         : t(
-            "Redrawn, but at least {n} shapes of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
+            "Redrawn, but at least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
             { n: next.oldNotRemoved },
           ),
     );
+  else if (next.oldNotRemoved && ofAPicture) said.push(t("The old picture could not be removed — delete it by hand."));
   else if (next.oldNotRemoved)
     said.push(
       next.oldNotRemoved === 1
-        ? t("Redrawn, but the old chart could not be removed (1 shape) — delete it by hand.")
-        : t("Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.", {
+        ? t("Redrawn, but 1 old shape could not be removed — delete it by hand.")
+        : t("Redrawn, but {n} old shapes could not be removed — delete them by hand.", {
             n: next.oldNotRemoved,
           }),
     );
@@ -372,47 +376,57 @@ function shapesLeft(next: Partial<UpdateLeft>, ofSeveralCharts: boolean, loose: 
   if (left && more)
     said.push(
       t(
-        "At least {n} of the old chart's other shapes could not be identified and were left on the slide, and there may be more — check the slide.",
+        "At least {n} other old shapes could not be identified and were left on the slide, and there may be more — check the slide.",
         { n: left },
       ),
     );
   else if (left)
     said.push(
       left === 1
-        ? t("The old chart's other shape could not be identified and was left on the slide.")
-        : t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: left }),
+        ? t("1 other old shape could not be identified and was left on the slide.")
+        : t("{n} other old shapes could not be identified and were left on the slide.", { n: left }),
     );
   // The delete was not verified: the old chart itself may still be there, which covers its other shapes too.
   if (next.oldUnconfirmed) {
     if (!next.oldNotRemoved)
       said.push(
-        t(
-          "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.",
-        ),
+        ofAPicture
+          ? t(
+              "PowerPoint did not confirm the old picture was removed, so it may still be on the slide under the new shapes — check the slide.",
+            )
+          : t(
+              "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.",
+            ),
       );
   } else if (next.leftBehindUnknown && !(more && left))
-    said.push(
-      t("The old chart's other shapes could not be counted, and some may still be on the slide — check the slide."),
-    );
+    said.push(t("Other old shapes could not be counted, and some may still be on the slide — check the slide."));
   if (next.partsUnlisted)
     said.push(
-      t(
-        "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
-      ),
+      ofSeveralCharts
+        ? t(
+            "PowerPoint would not save the lists of some charts' shapes, so the next Update will leave their old shapes beside the new charts.",
+          )
+        : t(
+            "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
+          ),
     );
   // Only when it did not say it would: a write the host never answered may have landed.
   else if (next.partsUnlistedUnknown)
     said.push(
-      t(
-        "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
-      ),
+      ofSeveralCharts
+        ? t(
+            "PowerPoint did not confirm the lists of some charts' shapes were saved, so the next Update may leave their old shapes beside the new charts.",
+          )
+        : t(
+            "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
+          ),
     );
   // A first draw PowerPoint showed late stays beside the chart that was drawn again: two copies, said and never "Done.".
   if (next.secondCopy)
     said.push(
       next.secondCopy === 1
-        ? t("PowerPoint kept a second copy of the chart on the slide (1 shape) — delete the extra one by hand.")
-        : t("PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.", {
+        ? t("PowerPoint kept 1 extra shape on the slide (a second copy) — delete it by hand.")
+        : t("PowerPoint kept {n} extra shapes on the slide (a second copy) — delete them by hand.", {
             n: next.secondCopy,
           }),
     );
@@ -420,16 +434,15 @@ function shapesLeft(next: Partial<UpdateLeft>, ofSeveralCharts: boolean, loose: 
   if (next.pictureLeft)
     said.push(
       next.pictureLeft === 1
-        ? t("PowerPoint refused the picture and left 1 shape of it on the slide beside the chart — delete it by hand.")
-        : t(
-            "PowerPoint refused the picture and left {n} shapes of it on the slide beside the chart — delete them by hand.",
-            { n: next.pictureLeft },
-          ),
+        ? t("PowerPoint refused the picture and left 1 shape of it on the slide — delete it by hand.")
+        : t("PowerPoint refused the picture and left {n} shapes of it on the slide — delete them by hand.", {
+            n: next.pictureLeft,
+          }),
     );
   else if (next.pictureLeftUnknown)
     said.push(
       t(
-        "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide beside the chart — check the slide.",
+        "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide — check the slide.",
       ),
     );
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
@@ -461,7 +474,7 @@ export function shapesLeftIn(targets: LeftOfAChart[]): string {
     onOneChart.includes(x) ? { ...x, leftBehind: undefined, leftKept: undefined, leftBehindUnknown: undefined } : x,
   );
   // Summed over the charts, field by field, over EVERY field of `UpdateLeft`: a count adds up, a flag is true if any chart has it.
-  const rest = shapesLeft(totalLeft(targets), true, loose);
+  const rest = shapesLeft(totalLeft(targets), targets.length > 1, loose);
   return [...merged, ...rest].join(" ");
 }
 

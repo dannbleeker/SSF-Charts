@@ -55,7 +55,7 @@ describe("a delete the verifying listing could not confirm", () => {
       said.filter((s) => /could not be identified|could not be counted/.test(s)),
       JSON.stringify(said),
     ).toHaveLength(0);
-    expect(said.join(" ")).toMatch(/did not confirm the old chart was removed, so it may still be on the slide/);
+    expect(said.join(" ")).toMatch(/did not confirm the old shapes were removed, so they may still be on the slide/);
   }, 60000);
 
   it("CONTROL: a truthful listing keeps the count and says nothing about the old chart maybe being there", async () => {
@@ -63,7 +63,7 @@ describe("a delete the verifying listing could not confirm", () => {
     expect(back?.leftBehind, "the estimate stands where the delete was verified").toBeGreaterThan(0);
     expect(back?.leftBehindUnknown).toBeUndefined();
     expect(back?.oldUnconfirmed).toBeUndefined();
-    expect(shapesLeftSentences({ ...(back ?? {}) }).join(" ")).toMatch(/other \d+ shapes could not be identified/);
+    expect(shapesLeftSentences({ ...(back ?? {}) }).join(" ")).toMatch(/\d+ other old shapes could not be identified/);
   }, 60000);
 });
 
@@ -92,13 +92,11 @@ describe("shapesLeftSentences over every combination of what a target can carry"
       const where = JSON.stringify({ t, said });
       expect(new Set(said).size, `a sentence repeated: ${where}`).toBe(said.length);
       const counted = said.some((s) =>
-        /other \d+ shapes could not be identified|other shape could not be identified/.test(s),
+        /other old shapes could not be identified|other old shape could not be identified/.test(s),
       );
       const uncounted = said.some((s) => /could not be counted/.test(s));
       expect(counted && uncounted, `a count beside 'could not be counted': ${where}`).toBe(false);
-      const aboutOldChart = said.filter((s) =>
-        /old chart's other|of the old chart's other|may still be on the slide/.test(s),
-      );
+      const aboutOldChart = said.filter((s) => /other old shapes|may still be on the slide/i.test(s));
       expect(aboutOldChart.length, `two sentences about the same leftovers: ${where}`).toBeLessThanOrEqual(
         t.oldUnconfirmed && (t.leftBehind || t.leftKept) ? 2 : 1,
       );
@@ -109,12 +107,12 @@ describe("shapesLeftSentences over every combination of what a target can carry"
 describe("shapesLeftIn over a deck-wide run", () => {
   it("one chart with a count and 'could not be counted' says it once", () => {
     const said = shapesLeftIn([{ leftKept: 2, leftBehindUnknown: true }]);
-    expect(said).toMatch(/At least 2 of the old chart's other shapes/);
+    expect(said).toMatch(/At least 2 other old shapes/);
     expect(said).not.toMatch(/could not be counted/);
   });
   it("CONTROL: two different charts keep a sentence each", () => {
     expect(shapesLeftIn([{ leftBehind: 3 }, { leftBehindUnknown: true }])).toMatch(
-      /other 3 shapes.*other shapes could not be counted/,
+      /3 other old shapes.*Other old shapes could not be counted/,
     );
   });
 });

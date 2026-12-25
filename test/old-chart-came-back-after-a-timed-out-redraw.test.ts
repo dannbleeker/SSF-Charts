@@ -112,7 +112,7 @@ describe("a redraw whose DELETE of the old chart timed out after the new chart w
     ).toBe(true);
     expect(topLevel(slides[0]).length, "the other shape, the old chart and the new chart").toBe(3);
     expect($("host-note").textContent ?? "").toMatch(
-      /^Redrawn, but the old chart could not be removed \(1 shape\) — delete it by hand\.$/,
+      /^Redrawn, but 1 old shape could not be removed — delete it by hand\.$/,
     );
     void PICTURE_FILL;
   }, 60000);

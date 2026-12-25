@@ -56,7 +56,7 @@ describe("a late Stop", () => {
     const newOnes = slides[0].created.filter((s) => !s.deleted && !old.has(s.id) && s.type !== "group").length;
     expect(newOnes, "precondition: the whole new chart was drawn").toBeGreaterThan(60);
     expect(oldLeft, "precondition: the old chart's other shapes are still on the slide").toBeGreaterThan(60);
-    expect(note.textContent).toContain(`The old chart's other ${oldLeft} shapes could not be identified`);
+    expect(note.textContent).toContain(`${oldLeft} other old shapes could not be identified`);
     expect(note.textContent).toMatch(/ Stopped — anything already drawn was kept\.$/);
     expect(note.className).toContain("status-err");
   }, 60000);

@@ -275,7 +275,7 @@ function wentInButClauses(r: BatchOutcome): string[] {
       tn(
         r.unlisted,
         "1 chart went in, but PowerPoint would not save the list of its shapes — an Update of it leaves the old shapes beside the new chart.",
-        "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
+        "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new charts.",
         { n: r.unlisted },
       ),
     );
@@ -284,7 +284,7 @@ function wentInButClauses(r: BatchOutcome): string[] {
       tn(
         r.unlistedUnknown,
         "1 chart went in, but PowerPoint did not confirm the list of its shapes was saved — an Update of it may leave the old shapes beside the new chart.",
-        "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.",
+        "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new charts.",
         { n: r.unlistedUnknown },
       ),
     );
