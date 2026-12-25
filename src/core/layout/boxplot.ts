@@ -251,7 +251,12 @@ export function boxplotBoxes(cfg: ChartConfig): {
       .map((srs) => srs.values[c])
       .filter((v): v is number => v != null)
       .sort((a, b) => a - b);
-    if (sample.length < 2) return null;
+    if (!sample.length) return null;
+    // One reading is a box of no height at its value, so a sheet of one row still shows its numbers.
+    if (sample.length === 1) {
+      const v = sample[0];
+      return { min: v, q1: v, median: v, q3: v, max: v, mean: undefined, outliers: [], samples: sample };
+    }
     // Mean±SD variant: box = mean ± 1·SD, centre = mean, whiskers = mean ± 2·SD.
     if (opts.meanSd) {
       const mean = sample.reduce((a, b) => a + b, 0) / sample.length;

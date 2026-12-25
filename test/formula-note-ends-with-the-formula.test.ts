@@ -82,4 +82,15 @@ describe("a paste's formula note", () => {
     type(1, 3, "9");
     expect(said()).toBe("");
   });
+  it("is there when removing a column leaves a formula with nothing to read", async () => {
+    await bootPane();
+    type(1, 3, "=B2*2", true);
+    expect(said()).not.toMatch(NOTE);
+    cell(1, 1).dispatchEvent(new Event("focus"));
+    [...document.querySelectorAll<HTMLButtonElement>("#datasheet button")]
+      .find((b) => b.textContent === "− Column")!
+      .click();
+    expect(cell(1, 2).value).toContain("#REF!");
+    expect(said()).toMatch(NOTE);
+  });
 });
