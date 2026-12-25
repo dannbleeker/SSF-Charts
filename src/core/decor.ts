@@ -285,7 +285,7 @@ function liftBetween(
   const over = hasRate ? liftOverColumns(a, pair, yFirst, yLast, clear) : 0;
   const lift0 = Math.max(wantLift, Math.min(over, roomUnder));
   if (!hasRate || lift0 <= wantLift) return lift0;
-  const below = cfg.kind === "combo" && decor.segmentLabels ? fs * 2.9 : 0;
+  const below = cfg.kind === "combo" && decor.segmentLabels ? fs * 2.5 : 0;
   return lowerPastLabels(a, pair, yFirst, yLast, clear, lift0, wantLift, below, fs * 0.9);
 }
 
