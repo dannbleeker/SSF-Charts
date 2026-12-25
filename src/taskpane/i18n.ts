@@ -496,8 +496,10 @@ export const EN = {
     "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.",
   "PowerPoint refused the picture, so it was drawn as shapes instead.":
     "PowerPoint refused the picture, so it was drawn as shapes instead.",
-  "PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.":
-    "PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.",
+  "PowerPoint refused the picture of 1 chart, so it was drawn as shapes instead.":
+    "PowerPoint refused the picture of 1 chart, so it was drawn as shapes instead.",
+  "PowerPoint refused the pictures of {n} charts, so they were drawn as shapes instead.":
+    "PowerPoint refused the pictures of {n} charts, so they were drawn as shapes instead.",
   "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.":
     "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
   "A blank slide the add-in used while drawing could not be removed; delete it by hand.":

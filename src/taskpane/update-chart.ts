@@ -394,7 +394,8 @@ export async function updateChartOnSlide(
       ...swept,
       picture && !png && !next.pictureRefused && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);
-    const said = insertOutcomeSentence(setbacks, warn ? t(warn) : "");
+    // A refused picture did not go in, so the rasterizer's "went in as a picture" is not said over the shapes.
+    const said = insertOutcomeSentence(setbacks, warn && !next.pictureRefused ? t(warn) : "");
     sayOutcome(said);
     return;
   }

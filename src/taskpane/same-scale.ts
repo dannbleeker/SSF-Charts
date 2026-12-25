@@ -638,7 +638,8 @@ function saySameScaleApplied(
   // thing had occurred when the guard against it had just worked, and steered
   // the user away from "Explode to native shapes" — the one control that turns
   // a picture back.
-  const rescued = pictures.filter((p) => p.warn && p.png).length;
+  // A chart whose picture the host refused was drawn as shapes: not rescued (its own sentence is in `leftOver`).
+  const rescued = pictures.filter((p, i) => p.warn && p.png && !applied.perItem[i]?.pictureRefused).length;
   const degraded = pictures.filter((p) => p.warn && !p.png).length;
   // `no-config` only. `unknown-shape` here is a chart whose settings DID land
   // (the settle wrote them, or its own look at the slide was blind and could not say they

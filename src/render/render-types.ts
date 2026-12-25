@@ -160,7 +160,7 @@ export interface UpdateLeft {
   /** `pictureLeft` when no listing proven whole could say: the refused picture's rectangle may still be on the slide. OUTPUT ONLY. */
   pictureLeftUnknown?: true;
   /** The redraw was handed a picture and the host refused it (or took none), so the chart was drawn as shapes. OUTPUT ONLY. */
-  pictureRefused?: true;
+  pictureRefused?: number;
 }
 
 /**

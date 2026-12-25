@@ -2,7 +2,7 @@ import { appendTo } from "../core/agg";
 import { HOST_STALLED_HELP, isTimeout, joinSentences } from "../render/host-deadline";
 import { isStopped, mayNotMatchOf, untouchedOf } from "../render/powerpoint";
 import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render-types";
-import { t } from "./i18n";
+import { t, tn } from "./i18n";
 
 /**
  * Sentences added to a failed action's error.
@@ -292,7 +292,12 @@ function pictureSentences(next: Partial<UpdateLeft>, ofSeveralCharts: boolean): 
   if (next.pictureRefused && !next.pictureLeft && !next.pictureLeftUnknown)
     said.push(
       ofSeveralCharts
-        ? t("PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.")
+        ? tn(
+            next.pictureRefused,
+            "PowerPoint refused the picture of 1 chart, so it was drawn as shapes instead.",
+            "PowerPoint refused the pictures of {n} charts, so they were drawn as shapes instead.",
+            { n: next.pictureRefused },
+          )
         : t("PowerPoint refused the picture, so it was drawn as shapes instead."),
     );
   return said;
@@ -477,7 +482,7 @@ export function insertRestOf(x: Partial<UpdateLeft> | undefined): Partial<Update
  * asked for (said unless the sentence about the refused rectangle already says the picture was refused), and the rest of `UpdateLeft`.
  */
 export function insertLeftSentences(left: Partial<UpdateLeft> | undefined, pictureRefused: boolean): string[] {
-  return shapesLeftSentences({ ...insertRestOf(left), ...(pictureRefused ? { pictureRefused: true as const } : {}) });
+  return shapesLeftSentences({ ...insertRestOf(left), ...(pictureRefused ? { pictureRefused: 1 } : {}) });
 }
 
 /** What the user is told when blank slides the add-in used while drawing could not be removed (`takeStrayScratchSlides`). */
