@@ -184,6 +184,11 @@ if (output.startsWith("-")) {
   console.error(`"${plain(output)}" is not a file name — the output file is the second word, with no flag: node scripts/render-pptx.mjs charts.json deck.pptx`);
   process.exit(1);
 }
+const nameProblem = windowsNameProblem(output, "file");
+if (nameProblem) {
+  console.error(nameProblem);
+  process.exit(1);
+}
 if (samePath(input, output)) {
   console.error(`the output is the input file (${plain(input)}), which would overwrite the config — name another file: node scripts/render-pptx.mjs charts.json deck.pptx`);
   process.exit(1);
@@ -274,6 +279,30 @@ function plain(text) {
 /** A value from the input, quoted as JSON and cut to `max` characters, for a note. */
 function quoted(value, max = Infinity) {
   return plain(JSON.stringify(value)?.slice(0, max));
+}
+
+/**
+ * Why Windows cannot make a file (`what` "file") or folder ("folder") of this path, in a sentence that names it, or null. A name
+ * with a colon is not refused there: it writes an empty file and puts the data in a hidden stream behind it, and the other
+ * forbidden characters come back as a false "the folder does not exist". `platform` is passed in so a test can ask on any system.
+ */
+function windowsNameProblem(path, what, platform = process.platform) {
+  if (platform !== "win32") return null;
+  const parts = path
+    .replace(/^\\\\[?.]\\/, "")
+    .replace(/^[a-zA-Z]:/, "")
+    .split(/[\\/]/)
+    .filter((part) => part !== "" && part !== "." && part !== "..");
+  for (const part of parts) {
+    const bad = [...part].find((c) => c.charCodeAt(0) < 32 || '<>:"|?*'.includes(c));
+    const reserved = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(part.split(".")[0].trimEnd());
+    if (bad === undefined && !reserved) continue;
+    const why = reserved
+      ? `"${plain(part.split(".")[0])}" is a reserved device name`
+      : `"${plain(bad)}" is not allowed in a name`;
+    return `Windows cannot make the ${what} "${plain(path)}": in "${plain(part)}", ${why} — ${reserved ? "name it something else" : 'leave out < > : " | ? * and control characters'}`;
+  }
+  return null;
 }
 
 /** Words people write for a kind this engine spells otherwise: the kind, and the option that makes it the right chart. */
@@ -817,6 +846,6 @@ const modeSummary =
     ? `${nativeSlides} native shapes${imageSlides ? ` + ${imageSlides} image` : ""}`
     : "native shapes";
 console.log(
-  `${output}: ${configs.length} slide(s), ${modeSummary}` + (failed ? ` (${failed} failed — see error slides)` : ""),
+  `${plain(output)}: ${configs.length} slide(s), ${modeSummary}` + (failed ? ` (${failed} failed — see error slides)` : ""),
 );
 if (failed) process.exit(1);
