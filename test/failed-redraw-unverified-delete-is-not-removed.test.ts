@@ -135,8 +135,10 @@ async function redrawEndingAt(o: { picture: boolean; delete: "taken" | "ignored"
   return { text, oldAnchor, charts };
 }
 
-const UNSURE =
-  /did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide\./;
+const UNSURE = /did not confirm the old shapes were removed, so they may still be on the slide — check the slide\./;
+/** What an Explode says: what it replaced is a picture. */
+const UNSURE_PICTURE =
+  /did not confirm the old picture was removed, so it may still be on the slide under the new shapes — check the slide\./;
 
 describe("a redraw whose delete of the old chart cannot be believed, through the pane", () => {
   for (const [what, picture] of [
@@ -146,7 +148,7 @@ describe("a redraw whose delete of the old chart cannot be believed, through the
     for (const how of ["unreadable", "silent"] as const)
       it(`${what}, delete ${how}: not confirmed is not "removed"`, async () => {
         const { text, oldAnchor, charts } = await redrawEndingAt({ picture, delete: how });
-        expect(text).toMatch(UNSURE);
+        expect(text).toMatch(picture ? UNSURE_PICTURE : UNSURE);
         expect(text, "no claim that it was removed").not.toMatch(/was removed and not redrawn|Undo/);
         expect(text, "no claim that it is still there").not.toMatch(
           /could not be removed \(|did not remove the old one/,
@@ -167,9 +169,13 @@ describe("a redraw whose delete of the old chart cannot be believed, through the
 
     it(`${what}: control, a whole listing and an ignored delete says it is there`, async () => {
       const { text, oldAnchor, charts } = await redrawEndingAt({ picture, delete: "ignored" });
-      expect(text).toMatch(/Redrawn, but the old chart could not be removed \(1 shape\) — delete it by hand\./);
+      expect(text).toMatch(
+        picture
+          ? /The old picture could not be removed — delete it by hand\./
+          : /Redrawn, but 1 old shape could not be removed — delete it by hand\./,
+      );
       expect(oldAnchor.deleted).toBeFalsy();
-      expect(text).not.toMatch(UNSURE);
+      expect(text).not.toMatch(picture ? UNSURE_PICTURE : UNSURE);
       expect(charts.length).toBe(2);
     }, 60000);
   }
@@ -229,7 +235,7 @@ describe("Same Scale, a redraw that fails, the pane's note, through the DOM", ()
     const text = notes.pop() ?? "";
     expect(text).toMatch(/^Same scale applied to 3 charts/);
     expect(text).toMatch(
-      /PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide\./,
+      /PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide\./,
     );
     expect(text).not.toMatch(/now empty|was removed and not redrawn|[Uu]ndo/);
     expect(chartTitles(sl), "the old chart is still there beside the new one").toEqual(["C0", "C0", "C1", "C2"]);

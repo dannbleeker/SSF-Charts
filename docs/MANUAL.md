@@ -829,7 +829,10 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   in the pane, in any browser — the config rides in the link's `#c=` hash (never a
   server log). Good for support or sharing a config without a file. The link holds the chart only: nothing of the address the pane was opened with (host, version, language, tab) goes into it. A link that
   does not hold a chart (no `data` with categories and series) is refused with a
-  note that says so, and the pane is left as it was. So is a config, from a link, the JSON box or a
+  note that says so, and the pane is left as it was. A link damaged on the way is read after the characters a chat or
+  mail client sticks to its end (a full stop, a line break, a bracket, a quote) are dropped; one that still cannot be read
+  (cut short when it was copied) says *That link could not be read. It may have been cut short when it was copied.* and
+  the pane keeps its own chart. An empty `#c=` is no link and says nothing. So is a config, from a link, the JSON box or a
   template, whose `kind` is not one of the chart types ("`notakind`" is not a chart type SSF Charts
   knows): the engine would draw it as a plain column chart, so it is not stored as that kind. A config
   with no `kind` is still accepted, from a link as from the JSON box, and opens as a stacked column chart. **Edit it** on a
@@ -1399,7 +1402,7 @@ in storage after you do.
 
 **Download run log** saves the last run as JSON: the run's identity token,
 per-item timings, statuses, what the host did to each slide, and the repair
-pass's verdicts, plus the trace — which opens with a tally of every step and
+pass's verdicts, an inventory of the open deck (every slide's shapes by name and place), plus the trace — which opens with a tally of every step and
 every failure reason, so a long run can be read without reading all of it.
 Attach it to a bug report instead of retyping the summary line, and attach the
 deck with it: the token joins the two, and `npm run triage` reads them together

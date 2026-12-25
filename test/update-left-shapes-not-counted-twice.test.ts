@@ -49,7 +49,7 @@ describe("the old shapes an ungrouped chart's failed Update leaves are said once
       const oldLeft = oldShapes.filter(live).length;
       expect(oldLeft, "precondition: old shapes were left (only the anchor was deleted)").toBeGreaterThan(0);
       const said = shapesLeftSentences(v).join(" ");
-      const n = Number(/other (\d+) shapes/.exec(said)?.[1] ?? 0);
+      const n = Number(/(\d+) other old shapes/.exec(said)?.[1] ?? 0);
       expect(n, `the pane says ${n} shapes were left; ${oldLeft} are`).toBe(oldLeft);
     });
 });

@@ -78,12 +78,12 @@ describe("a failed pane Update of an ungrouped chart that had no list of parts",
       if (ends === "failed") {
         expect(stillThere, "every shape of the old chart is still on the slide").toBe(oldIds.size);
         expect(note).toMatch(/Nothing was changed: the chart on the slide is as it was\./);
-        expect(note, "nothing was deleted, so no shape is said to stay").not.toMatch(/other \d+ shapes/);
+        expect(note, "nothing was deleted, so no shape is said to stay").not.toMatch(/\d+ other old shapes/);
         expect($("insert").textContent, "the pane still holds the chart").toBe("Update chart");
       } else {
         expect(stillThere, "the delete took the anchor and nothing else").toBe(oldIds.size - 1);
         expect(note, `${stillThere} of the old chart's shapes are still on the slide and the note must say so`).toMatch(
-          new RegExp(`other ${stillThere} shapes`),
+          new RegExp(`${stillThere} other old shapes`),
         );
         expect(note).not.toMatch(/Nothing was changed/);
       }

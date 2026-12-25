@@ -169,9 +169,7 @@ describe("a legacy chart's list is read against its own anchor", () => {
         expect(r.asked, "no evidence against the list").toBe(false);
         expect(r.gone).toBe(DELETED_BEFORE[`${kind}/${state}`]);
         if (state === "copyorig")
-          expect(r.note).toMatch(
-            /^The old chart's other \d+ shapes could not be identified and were left on the slide\.$/,
-          );
+          expect(r.note).toMatch(/^\d+ other old shapes could not be identified and were left on the slide\.$/);
         else expect(r.note).toBe("");
       });
   }

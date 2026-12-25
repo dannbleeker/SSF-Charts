@@ -70,7 +70,7 @@ describe("the pane", () => {
       await sleep(20);
       if (i > 3 && !$("host-note").className.includes("busy") && !($("insert") as HTMLButtonElement).disabled) break;
     }
-    expect($("host-note").textContent).toMatch(/Redrawn, but the old chart could not be removed \(\d+ shapes?\)/);
+    expect($("host-note").textContent).toMatch(/Redrawn, but \d+ old shapes? could not be removed/);
     expect($("host-note").className, "an error, not the green note").toMatch(/err/);
     expect(chartsOn(slides[0]), "nothing extra was deleted").toBe(2);
   }, 30000);

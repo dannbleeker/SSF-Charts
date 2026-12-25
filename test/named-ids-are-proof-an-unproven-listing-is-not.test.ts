@@ -124,9 +124,7 @@ describe("the Update that redrew (success path)", () => {
     void R;
     const FD = await import("../src/taskpane/failed-draw");
     const said = FD.shapesLeftSentences(back as never).join(" ");
-    expect(said).toMatch(
-      /at least \d+ shapes of the old chart could not be removed, and PowerPoint did not confirm the rest were/,
-    );
+    expect(said).toMatch(/at least \d+ old shapes could not be removed, and PowerPoint did not confirm the rest were/);
     expect(said).not.toMatch(/the rest (was|were) removed\b(?!,)/);
   }, 60000);
 });

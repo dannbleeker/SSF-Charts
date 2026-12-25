@@ -201,10 +201,10 @@ export const EN = {
   "They were not rescaled and are unchanged.": "They were not rescaled and are unchanged.",
   "{n} charts were not rescaled and are unchanged: {which}.":
     "{n} charts were not rescaled and are unchanged: {which}.",
-  "PowerPoint kept a second copy of the chart on the slide (1 shape) — delete the extra one by hand.":
-    "PowerPoint kept a second copy of the chart on the slide (1 shape) — delete the extra one by hand.",
-  "PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.":
-    "PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.",
+  "PowerPoint kept 1 extra shape on the slide (a second copy) — delete it by hand.":
+    "PowerPoint kept 1 extra shape on the slide (a second copy) — delete it by hand.",
+  "PowerPoint kept {n} extra shapes on the slide (a second copy) — delete them by hand.":
+    "PowerPoint kept {n} extra shapes on the slide (a second copy) — delete them by hand.",
   "Try again.": "Try again.",
   "The slide that was added for the chart was empty and has been removed.":
     "The slide that was added for the chart was empty and has been removed.",
@@ -443,12 +443,12 @@ export const EN = {
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
   "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).":
     "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
-  "PowerPoint refused the picture and left 1 shape of it on the slide beside the chart — delete it by hand.":
-    "PowerPoint refused the picture and left 1 shape of it on the slide beside the chart — delete it by hand.",
-  "PowerPoint refused the picture and left {n} shapes of it on the slide beside the chart — delete them by hand.":
-    "PowerPoint refused the picture and left {n} shapes of it on the slide beside the chart — delete them by hand.",
-  "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide beside the chart — check the slide.":
-    "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide beside the chart — check the slide.",
+  "PowerPoint refused the picture and left 1 shape of it on the slide — delete it by hand.":
+    "PowerPoint refused the picture and left 1 shape of it on the slide — delete it by hand.",
+  "PowerPoint refused the picture and left {n} shapes of it on the slide — delete them by hand.":
+    "PowerPoint refused the picture and left {n} shapes of it on the slide — delete them by hand.",
+  "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide — check the slide.":
+    "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide — check the slide.",
   "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).":
     "Up to 1 shape from the failed draw may remain on the slide (PowerPoint did not confirm it was removed).",
   "Up to {n} shapes from the failed draw may remain on the slide (PowerPoint did not confirm they were removed).":
@@ -459,28 +459,28 @@ export const EN = {
     "The chart is on the slide, but PowerPoint did not confirm the list of its shapes was saved — an Update may draw the new chart and leave the old shapes where they are. Check the slide afterwards, or insert it again.",
   "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.":
     "The chart is on the slide, but PowerPoint would not save the list of its shapes — an Update will draw the new chart and leave the old shapes where they are. Delete them by hand afterwards, or insert it again.",
-  "The old chart's other {n} shapes could not be identified and were left on the slide.":
-    "The old chart's other {n} shapes could not be identified and were left on the slide.",
-  "The old chart's other shape could not be identified and was left on the slide.":
-    "The old chart's other shape could not be identified and was left on the slide.",
-  "At least {n} of the old chart's other shapes could not be identified and were left on the slide, and there may be more — check the slide.":
-    "At least {n} of the old chart's other shapes could not be identified and were left on the slide, and there may be more — check the slide.",
-  "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.":
-    "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.",
-  "The old chart's other shapes could not be counted, and some may still be on the slide — check the slide.":
-    "The old chart's other shapes could not be counted, and some may still be on the slide — check the slide.",
-  "1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.":
-    "1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.",
-  "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.":
-    "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
-  "At least 1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.":
-    "At least 1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.",
-  "At least {n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.":
-    "At least {n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
-  "Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.":
-    "Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.",
-  "Redrawn, but the old chart could not be removed (1 shape) — delete it by hand.":
-    "Redrawn, but the old chart could not be removed (1 shape) — delete it by hand.",
+  "{n} other old shapes could not be identified and were left on the slide.":
+    "{n} other old shapes could not be identified and were left on the slide.",
+  "1 other old shape could not be identified and was left on the slide.":
+    "1 other old shape could not be identified and was left on the slide.",
+  "At least {n} other old shapes could not be identified and were left on the slide, and there may be more — check the slide.":
+    "At least {n} other old shapes could not be identified and were left on the slide, and there may be more — check the slide.",
+  "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.":
+    "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.",
+  "Other old shapes could not be counted, and some may still be on the slide — check the slide.":
+    "Other old shapes could not be counted, and some may still be on the slide — check the slide.",
+  "1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.":
+    "1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.",
+  "{n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.":
+    "{n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
+  "At least 1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.":
+    "At least 1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.",
+  "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.":
+    "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
+  "Redrawn, but {n} old shapes could not be removed — delete them by hand.":
+    "Redrawn, but {n} old shapes could not be removed — delete them by hand.",
+  "Redrawn, but 1 old shape could not be removed — delete it by hand.":
+    "Redrawn, but 1 old shape could not be removed — delete it by hand.",
   "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.":
     "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
   "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.":
@@ -507,10 +507,10 @@ export const EN = {
     "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
   "A blank slide the add-in used while drawing could not be removed; delete it by hand.":
     "A blank slide the add-in used while drawing could not be removed; delete it by hand.",
-  "Redrawn, but at least 1 shape of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.":
-    "Redrawn, but at least 1 shape of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
-  "Redrawn, but at least {n} shapes of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":
-    "Redrawn, but at least {n} shapes of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
+  "Redrawn, but at least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.":
+    "Redrawn, but at least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
+  "Redrawn, but at least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":
+    "Redrawn, but at least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
   "Stopped — the chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
     "Stopped — the chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
   "The chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
@@ -686,6 +686,24 @@ export const EN = {
     'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.',
   'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.':
     'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
+  "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane.":
+    "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane.",
+  "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane.":
+    "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane.",
+  "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane.":
+    "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane.",
+  "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane.":
+    "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane.",
+  "The old picture could not be removed — delete it by hand.":
+    "The old picture could not be removed — delete it by hand.",
+  "PowerPoint did not confirm the old picture was removed, so it may still be on the slide under the new shapes — check the slide.":
+    "PowerPoint did not confirm the old picture was removed, so it may still be on the slide under the new shapes — check the slide.",
+  "PowerPoint would not save the lists of some charts' shapes, so the next Update will leave their old shapes beside the new charts.":
+    "PowerPoint would not save the lists of some charts' shapes, so the next Update will leave their old shapes beside the new charts.",
+  "PowerPoint did not confirm the lists of some charts' shapes were saved, so the next Update may leave their old shapes beside the new charts.":
+    "PowerPoint did not confirm the lists of some charts' shapes were saved, so the next Update may leave their old shapes beside the new charts.",
+  "That link could not be read. It may have been cut short when it was copied.":
+    "That link could not be read. It may have been cut short when it was copied.",
   "Theme unavailable": "Theme unavailable",
   // Insert-phase words (the {phase} fill above).
   "opening PowerPoint…": "opening PowerPoint…",
@@ -731,8 +749,8 @@ export const EN = {
     "Nothing was drawn for {n} charts — a scatter or bubble chart needs rows named X and Y.",
   "1 chart went in, but PowerPoint would not save the list of its shapes — an Update of it leaves the old shapes beside the new chart.":
     "1 chart went in, but PowerPoint would not save the list of its shapes — an Update of it leaves the old shapes beside the new chart.",
-  "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.":
-    "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
+  "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new charts.":
+    "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new charts.",
   "Chart {which} went in as {shapes} loose shapes, and PowerPoint would not save its settings — it is not editable from the pane. Delete those shapes before inserting it again, or select them and group them by hand.":
     "Chart {which} went in as {shapes} loose shapes, and PowerPoint would not save its settings — it is not editable from the pane. Delete those shapes before inserting it again, or select them and group them by hand.",
   "Chart {which} went in as 1 loose shape, and PowerPoint would not save its settings — it is not editable from the pane. Delete that shape before inserting it again.":
@@ -745,8 +763,8 @@ export const EN = {
     "{n} charts went in, but PowerPoint would not group all of their shapes — some sit loose beside the charts.",
   "1 chart went in, but PowerPoint did not confirm the list of its shapes was saved — an Update of it may leave the old shapes beside the new chart.":
     "1 chart went in, but PowerPoint did not confirm the list of its shapes was saved — an Update of it may leave the old shapes beside the new chart.",
-  "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.":
-    "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.",
+  "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new charts.":
+    "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new charts.",
   "1 chart went on the current slide because PowerPoint would not add a slide for it.":
     "1 chart went on the current slide because PowerPoint would not add a slide for it.",
   "{n} charts went on the current slide because PowerPoint would not add a slide for them.":

@@ -87,7 +87,7 @@ describe("Same Scale under a listing that is not proven whole", () => {
       F.hollowReadsAfter = 1;
     };
     const text = await runSameScale();
-    expect(text).toMatch(/PowerPoint did not confirm the old chart was removed/);
+    expect(text).toMatch(/PowerPoint did not confirm the old shapes were removed/);
   }, 90000);
 
   it("CONTROL: an ignored delete behind an honest listing still says it could not be removed", async () => {
@@ -97,7 +97,7 @@ describe("Same Scale under a listing that is not proven whole", () => {
     };
     const text = await runSameScale();
     expect(text).toMatch(/could not be removed/);
-    expect(text).not.toMatch(/did not confirm the old chart was removed/);
+    expect(text).not.toMatch(/did not confirm the old shapes were removed/);
   }, 90000);
 
   it("CONTROL: no fault says nothing about leftovers", async () => {

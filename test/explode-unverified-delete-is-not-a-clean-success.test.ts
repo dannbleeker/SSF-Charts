@@ -55,14 +55,14 @@ describe("Explode of a picture chart through the pane", () => {
     const r = await explodeAPicture({ ignored: true, emptyListing: true });
     expect(r.pictureStays, "precondition: the host ignored the delete").toBe(true);
     expect(r.text).toMatch(/^Exploded to native shapes/);
-    expect(r.text).toMatch(/did not confirm the old chart was removed, so it may still be on the slide/);
+    expect(r.text).toMatch(/did not confirm the old picture was removed, so it may still be on the slide/);
     expect(r.cls, "in the error colour, not green").toMatch(/err/);
     expect(r.text, "no claim about other shapes of a one-shape picture").not.toMatch(/other (\d+ )?shapes?/);
   }, 60000);
 
   it("control: a whole listing and an ignored delete says the picture could not be removed", async () => {
     const r = await explodeAPicture({ ignored: true, emptyListing: false });
-    expect(r.text).toMatch(/the old chart could not be removed/);
+    expect(r.text).toMatch(/old picture could not be removed/);
     expect(r.text).not.toMatch(/did not confirm/);
   }, 60000);
 

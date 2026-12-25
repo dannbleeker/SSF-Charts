@@ -120,7 +120,7 @@ describe("the picture fallback of an Update on a host that ignores deletes", () 
       const owesRemains =
         (picture || keptOld) && r.loose ? /(partly drawn chart remains|may remain) on the slide/ : null; // half-drawn shapes too
       // The redraw finished and the grouping stage failed: the new chart's own shapes sit loose, and each is said once.
-      const said = Number(/(\d+) shapes could not be grouped with the chart/.exec(r.text)?.[1] ?? 0);
+      const said = Number(/(\d+) shapes could not be grouped and sit loose/.exec(r.text)?.[1] ?? 0);
       if (!picture && !keptOld && r.loose) ungrouped++;
       if (
         (owes && !owes.test(r.text)) ||
