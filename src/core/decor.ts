@@ -1,4 +1,4 @@
-import { pushAll } from "./agg";
+import { minOf, pushAll } from "./agg";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
@@ -207,6 +207,84 @@ function liftOverColumns(
   return need;
 }
 
+/**
+ * The lift for an arrow that may only be lifted `lift0` over the columns between its ends: where that puts it through the
+ * label row over a column (`clear` high over the column's top, and `below` into it) it is lowered to just inside that column's top, the
+ * smallest lowering that strikes fewest rows, and never under `floor`.
+ */
+function lowerPastLabels(
+  a: LayoutAnchors,
+  pair: { first: number; last: number },
+  y1: number,
+  y2: number,
+  clear: number,
+  lift0: number,
+  floor: number,
+  below: number,
+  half: number,
+): number {
+  const dx = a.categoryX[pair.last] - a.categoryX[pair.first];
+  if (!dx) return lift0;
+  // Read at the middle of the column's label and a label's half width to either side: a steep arrow crosses it slanted.
+  const along = (c: number, side: number) => y1 + ((y2 - y1) * (a.categoryX[c] + side - a.categoryX[pair.first])) / dx;
+  const sides = [-half, 0, half];
+  const struck = (c: number, lift: number) =>
+    sides.some((k) => {
+      const y = along(c, k) - lift;
+      return y > a.columnTop[c] - clear + 0.5 && y < a.columnTop[c] + below;
+    });
+  const between = a.categoryX.map((_, c) => c).slice(pair.first + 1, pair.last);
+  const now = between.filter((c) => struck(c, lift0));
+  // Just inside the top of each column struck now, the smallest lowering first (a handful: a few rows struck are the peaks).
+  const tries = now
+    .slice(0, 20)
+    .map((c) => minOf(sides.map((k) => along(c, k))) - a.columnTop[c] - below - 2)
+    .filter((t) => t < lift0 && t >= Math.max(floor, lift0 - half * 3))
+    .sort((p, q) => q - p);
+  let best = lift0;
+  let fewest = now.length;
+  // The unlifted place last, for a chart so small that no height clears more.
+  for (const t of [...tries, floor]) {
+    const n = between.filter((c) => struck(c, t)).length;
+    if (n < fewest) [best, fewest] = [t, n];
+  }
+  return best;
+}
+
+/**
+ * How far the growth arrow is lifted: over the columns between its ends as far as the room under the title allows (the
+ * caption needs none under the title where it stands right of the title's ink), lowered past a label row it would strike.
+ * A column carries a label for each of: its total, its point label.
+ */
+function liftBetween(
+  cfg: ChartConfig,
+  style: ChartStyle,
+  decor: Decorations,
+  a: LayoutAnchors,
+  pair: { from: number; to: number; first: number; last: number },
+  ends: [number, number],
+  wantLift: number,
+  hasRate: boolean,
+  capText: string,
+  tNode: { fontSize: number; text: string } | null,
+): number {
+  const fs = style.fontSize;
+  const rows = Math.max(
+    1,
+    (printsTotals(cfg, decor) ? 1 : 0) + (decor.segmentLabels && (cfg.kind === "line" || cfg.kind === "combo") ? 1 : 0),
+  );
+  const capLeft = (a.categoryX[pair.from] + a.categoryX[pair.to]) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
+  const overTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? tNode.fontSize * 1.21 : 0;
+  const roomUnder = Math.min(ends[0], ends[1]) - overTitle - fs * 1.7;
+  const [yFirst, yLast] = pair.from < pair.to ? ends : [ends[1], ends[0]];
+  const clear = fs * 1.5 * rows + 2;
+  const over = hasRate ? liftOverColumns(a, pair, yFirst, yLast, clear) : 0;
+  const lift0 = Math.max(wantLift, Math.min(over, roomUnder));
+  if (!hasRate || lift0 <= wantLift) return lift0;
+  const below = cfg.kind === "combo" && decor.segmentLabels ? fs * 2.5 : 0;
+  return lowerPastLabels(a, pair, yFirst, yLast, clear, lift0, wantLift, below, fs * 0.9);
+}
+
 /** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */
 function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
   const nodes: SceneNode[] = [];
@@ -275,13 +353,15 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     // callouts with it; each decoration is its own function now, and the flag
     // is what still keeps the arrow and its caption from parting company.
     const arrowFits = fromEnd.measured && toEnd.measured && liftMin <= liftMax;
-    // And over the columns between the two ends, whose labels a straight arrow between the ends would cut: lifted past
-    // them too while the caption still fits under the title.
-    const titleBottom = (titleNode(cfg, style) as { fontSize: number } | null)?.fontSize ?? 0;
-    const roomUnder = Math.min(fromEnd.y, toEnd.y) - titleBottom * 1.21 - fs * 1.7;
-    const [yFirst, yLast] = from < to ? [fromEnd.y, toEnd.y] : [toEnd.y, fromEnd.y];
-    const over = rate == null ? 0 : liftOverColumns(a, cagrPair, yFirst, yLast, fs * 1.5 + 2);
-    const lift = Math.max(liftMin, Math.min(Math.max(wantLift, Math.min(over, roomUnder)), liftMax));
+    const capText = rate == null ? "CAGR n/a" : `${formatPercent(rate, 1, true, cfg.numberFormat?.locale)} p.a.`;
+    const tNode = titleNode(cfg, style) as { fontSize: number; text: string } | null;
+    const lift = Math.max(
+      liftMin,
+      Math.min(
+        liftBetween(cfg, style, decor, a, cagrPair, [fromEnd.y, toEnd.y], wantLift, rate != null, capText, tNode),
+        liftMax,
+      ),
+    );
     const x1 = a.categoryX[from];
     const y1 = fromEnd.y - lift;
     const x2 = a.categoryX[to];
@@ -315,12 +395,10 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     // drop the caption while KEEPING the arrow. The arrow still shows the growth
     // and its two anchors; a rate drawn through the title is not readable
     // anyway. Same answer the ring, radar, tilemap and pie reservations give.
-    const capText = rate == null ? "CAGR n/a" : `${formatPercent(rate, 1, true, cfg.numberFormat?.locale)} p.a.`;
     // Measured against the title's INK, not against `titleHeight`. The reserved
     // band is taller than the text in it, and the caption has always been free to
     // sit inside that band — bounding by the reservation dropped the caption on
     // 120x90 and 160x120 charts where nothing was overlapping at all.
-    const tNode = titleNode(cfg, style) as { fontSize: number; text: string } | null;
     // A valign-top title's ink runs from its baseline (y + fontSize) down by the
     // descender, so its bottom is `fontSize * 1.21`.
     const titleInkBottom = tNode ? tNode.fontSize * 1.21 : 0;

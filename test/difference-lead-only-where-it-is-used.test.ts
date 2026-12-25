@@ -104,3 +104,22 @@ describe("the lead the difference arrow takes", () => {
       expect(inkOf(n).x0).toBeGreaterThanOrEqual(cap.x1 - 0.5);
   });
 });
+
+describe("the lead of an arrow from a value line", () => {
+  it("is taken at one category, where the arrow is drawn from the line", () => {
+    const cfg = line({
+      decorations: {
+        seriesLabels: true,
+        valueAxis: true,
+        valueLines: [{ mode: "mean" }],
+        difference: { from: 4, to: 4, fromValueLine: 0 },
+      },
+    } as never);
+    const s = buildChart(cfg);
+    expect(s.nodes.some((n) => n.name === "diff-line")).toBe(true);
+    expect(plotWidth(cfg)).toBeLessThan(noLead(cfg) - 30);
+    const line1 = s.nodes.find((n) => n.name === "diff-line") as LineNode;
+    for (const t of s.nodes.filter((n): n is TextNode => n.kind === "text" && /^series-label-/.test(n.name ?? "")))
+      expect(inkOf(t).x0).toBeGreaterThan(line1.x1);
+  });
+});

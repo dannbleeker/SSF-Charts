@@ -267,7 +267,7 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
         if (cand.y + cand.h > canvasH) break;
         if (cand.y > reach) break;
         // Below its own arrow it must still be under it, not a column further down.
-        if (own?.kind === "line" && cand.y - Math.max(own.y1, own.y2) > node.fontSize * 1.5) break;
+        if (own?.kind === "line" && cand.y - Math.max(own.y1, own.y2) > node.fontSize * 3) break;
         if (!settled.some(cand, (s) => overlaps(cand, s)) && !onOwn(cand)) {
           box = cand;
           clear = true;
@@ -1300,7 +1300,8 @@ function stepBeside(
 
 /**
  * A column total a value line (the mean, a target) crosses is read through the line. It moves up to stand just over
- * the line when that place is clear of other text and on the canvas, and stays where it is when there is none.
+ * the line when that place is clear of other text and on the canvas, and stays where it is when there is none. It never
+ * lands on a line, arrowhead or box it does not already touch where it stands.
  */
 export function clearTotalsOfValueLines(nodes: SceneNode[]): void {
   const lines = nodes.filter(
@@ -1311,6 +1312,29 @@ export function clearTotalsOfValueLines(nodes: SceneNode[]): void {
   const boxes = texts.map(tightBox);
   const hash = new BoxHash<{ node: TextNode; box: Box }>(gridCellRobust(boxes));
   texts.forEach((t, i) => hash.insert(boxes[i], { node: t, box: boxes[i] }));
+  const shapes = nodes.flatMap((n) => {
+    if (n.kind === "line" && !lines.includes(n))
+      return [
+        {
+          box: { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
+          hits: (b: Box) => segmentHitsBox(n.x1, n.y1, n.x2, n.y2, b),
+        },
+      ];
+    if (n.kind === "arrowhead")
+      return [
+        {
+          box: { x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size },
+          hits: (b: Box) => overlaps(b, { x: n.x - n.size, y: n.y - n.size, w: 2 * n.size, h: 2 * n.size }),
+        },
+      ];
+    if (n.kind === "rect")
+      return [
+        { box: { x: n.x, y: n.y, w: n.w, h: n.h }, hits: (b: Box) => overlaps(b, { x: n.x, y: n.y, w: n.w, h: n.h }) },
+      ];
+    return [];
+  });
+  const shapeHash = new BoxHash<(typeof shapes)[number]>(gridCellRobust(shapes.map((x) => x.box)));
+  for (const x of shapes) shapeHash.insert(x.box, x);
   for (const t of texts) {
     if (!/^total-\d+$/.test(t.name ?? "")) continue;
     const box = tightBox(t);
@@ -1321,6 +1345,8 @@ export function clearTotalsOfValueLines(nodes: SceneNode[]): void {
     // Clear air of 0.6 em either side, so it never reads as one line with the text beside it ("Ø 92 74").
     const air = { ...moved, x: moved.x - t.fontSize * 0.6, w: moved.w + t.fontSize * 1.2 };
     if (moved.y < 0 || hash.some(air, (o) => o.node !== t && overlaps(air, o.box))) continue;
+    const padded = { x: moved.x - 2, y: moved.y - 2, w: moved.w + 4, h: moved.h + 4 };
+    if (shapeHash.some(padded, (x) => x.hits(padded) && !x.hits(box))) continue;
     t.y += dy;
     hash.insert(moved, { node: t, box: moved });
   }
