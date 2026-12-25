@@ -39,7 +39,7 @@ describe("a long name is cut at the readable size, not shrunk or dropped", () =>
     }
   });
 
-  it("a sunburst's inner group names are cut where they were dropped", () => {
+  it("a sunburst's inner group name is whole down to the floor, and cut only where even that does not fit", () => {
     const cfg = {
       kind: "sunburst",
       width: 480,
@@ -59,6 +59,11 @@ describe("a long name is cut at the readable size, not shrunk or dropped", () =>
     const first = texts(cfg, /^group-label-0$/);
     expect(first).toHaveLength(1);
     expect(first[0].text.endsWith("…")).toBe(true);
+    expect(first[0].text.replace("…", "").length).toBeGreaterThanOrEqual(3);
     expect(first[0].fontSize).toBeGreaterThanOrEqual(8);
+    // a name that fits whole at a smaller size is not cut to be bigger
+    const americas = texts(cfg, /^group-label-1$/);
+    expect(americas).toHaveLength(1);
+    expect(americas[0].text).toBe("Americas");
   });
 });
