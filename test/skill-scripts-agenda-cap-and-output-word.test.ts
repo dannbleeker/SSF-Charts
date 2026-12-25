@@ -80,14 +80,31 @@ describe.each(SCRIPTS)("%s on an agenda past the chapter cap", (_name, script, o
   });
 });
 
-describe.each(SCRIPTS)("%s output word", (_name, script, out) => {
-  it("refuses an output that starts with a dash, and writes nothing called that", () => {
+describe.each(SCRIPTS)("%s command line", (_name, script, out) => {
+  it("refuses a flag in the output place as an unknown argument, and writes nothing called that", () => {
     const input = write("flag.json", { kind: "agenda", chapters: chapters(3) });
     const r = run([script, input, "-o", out("flag")]);
-    expect(r.status).toBe(1);
-    expect(r.stderr).toContain('"-o" is not a ');
-    expect(r.stderr).toContain("no flag");
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("unknown argument: -o");
+    expect(r.stderr).toContain("usage: node scripts/");
     expect(readdirSync(process.cwd())).not.toContain("-o");
+  });
+
+  it("prints the usage for --help after a file, and refuses an unknown flag before it", () => {
+    const input = write("help.json", { kind: "agenda", chapters: chapters(3) });
+    const h = run([script, input, "--help"]);
+    expect(h.status).toBe(0);
+    expect(h.stdout).toContain("usage: node scripts/");
+    const u = run([script, "--nope", input]);
+    expect(u.status).toBe(2);
+    expect(u.stderr).toContain("unknown argument: --nope");
+  });
+
+  it("refuses a third argument instead of ignoring it", () => {
+    const input = write("extra.json", { kind: "agenda", chapters: chapters(3) });
+    const r = run([script, input, out("extra"), "stray"]);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain("unexpected argument: stray");
   });
 });
 

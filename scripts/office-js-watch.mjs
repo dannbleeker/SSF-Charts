@@ -349,8 +349,11 @@ export const KNOWN_ISSUES = {
   6906:
     "No way to select, or reach a TextRange for, text inside a table cell; `Shape.textFrame` throws for table shapes. Open. NO " +
     "EXPOSURE as far as the title says: every `textFrame` call in `src/render/` is on a text box this add-in " +
-    "created, never on a shape that came from the user's slide, and the deck scan loads only `id`, geometry, `name` and `type` " +
-    "from those. It reaches the sweep on `addTextBox`, `setSelectedShapes` and `context.sync`, which the issue merely mentions. " +
+    "created or on a placeholder. On the user's slide only an empty body placeholder is asked (free-placeholders.ts reads " +
+    "`placeholderFormat.containedType` first, so a table is never asked for its text frame). On slides this add-in inserted itself " +
+    "(deck-slides.ts) it asks the inherited placeholders for their text length, inside a try that keeps them if the host refuses: the one place with no containedType guard, and a failure there costs only a leftover empty placeholder. " +
+    "The deck scan loads only `id`, geometry, `name` and `type` " +
+    "from the user's shapes. It reaches the sweep on `addTextBox`, `setSelectedShapes` and `context.sync`, which the issue merely mentions. " +
     "What it does NOT settle is whether a TABLE shape answers a tag read; that question belongs with #6237. Triaged " +
     "2026-12-14 without reading the thread.",
   6891:
