@@ -75,7 +75,7 @@ and AppLocker blocks any npm script that nests `npm run` — so run the two flat
 halves rather than the wrapper.
 
 If the run dies, the evidence is not lost: reopen the pane and take **Download
-the crashed run**, then `node scripts/triage.mjs powerchart-crashed-run.json`.
+the crashed run**, then `node scripts/triage.mjs ssf-charts-crashed-run.json`.
 
 ## What to read, in order
 
