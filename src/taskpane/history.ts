@@ -37,6 +37,13 @@ export interface HeldChart {
   cells?: string;
   /** The nudges of scatter points whose X or Y was blank (`heldNudges`): the config no longer has them. */
   nudges?: [number, unknown][];
+  /**
+   * `state.seriesMeta` as JSON. The config does not hold what a Transpose parks there (`carry`, `opening`), so a restore from the
+   * config alone lost the series colours the next Transpose gives back.
+   */
+  meta?: string;
+  /** `state.axisUnderDatamarks`: the plain value axis a Datamark tick replaced, which the untick gives back. */
+  underDatamarks?: boolean;
 }
 
 /**
@@ -78,7 +85,7 @@ export function setHistoryByteBudgetForTest(bytes: number = HISTORY_BYTE_BUDGET)
 }
 
 /** What a held chart weighs: its config text and, for a chart on a slide, the cells it was read from. */
-const heldBytes = (h: HeldChart) => h.json.length + (h.cells?.length ?? 0);
+const heldBytes = (h: HeldChart) => h.json.length + (h.cells?.length ?? 0) + (h.meta?.length ?? 0);
 
 /**
  * What one step holds. A chart swap carries the chart on BOTH sides of it (`whole`), each its config JSON and
