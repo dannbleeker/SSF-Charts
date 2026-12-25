@@ -1562,9 +1562,8 @@ numbers Excel stores:
   (`1.234,5`, `12,5`) is read as the number it says, by the same rule a paste uses:
   the text cells of the data block must agree on the convention, and a real number in the
   selection takes no part in that vote.
-- **A data cell that holds text and no number** ("n/a", "tbd", "-") is a gap in the chart, and the note under the JSON says how many
-  there were: *1 data cell holds text that is no number and was read as empty.* / *3 data cells hold text that is no number and
-  were read as empty.* Not counted: blank cells, labels, percents, dates, and the marks a waterfall takes as a total (`e`, `Σ`);
+- **A data cell that holds no number** (text such as "n/a", "tbd" or "-", an error such as `#N/A` or `#DIV/0!`, or `TRUE`/`FALSE`) is a gap in the chart, and the note under the JSON says how many
+  there were: *1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty.* / *3 data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.* Not counted: blank cells, labels, percents, dates, and the marks a waterfall takes as a total (`e`, `Σ`);
   nor a text cell that starts with `=` (above), which is a gap by design.
 - **Hidden and filtered-out rows and columns** are left out, as in Excel's own
   charts, and the note under the JSON says how many. (Excel builds that predate

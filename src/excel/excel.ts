@@ -453,14 +453,14 @@ function counted(n: number, one: string, many: string): string {
 }
 
 /**
- * What the note says about data cells that hold text and no number ("n/a", "tbd"): they are gaps in the chart, as the manual
+ * What the note says about data cells that hold no number (text such as "n/a" or "tbd", an error such as #N/A, TRUE/FALSE): they are gaps in the chart, as the manual
  * says, and a sheet with a few of them looked complete. Said only when there are some.
  */
 function textCellsSentence(n: number): string {
   if (!n) return "";
   return n === 1
-    ? " 1 data cell holds text that is no number and was read as empty."
-    : ` ${n} data cells hold text that is no number and were read as empty.`;
+    ? " 1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty."
+    : ` ${n} data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.`;
 }
 
 /** What the note says about the rows and columns the selection did not bring in. */
