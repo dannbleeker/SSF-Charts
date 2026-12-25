@@ -368,8 +368,8 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   (two double quotes), which reads back as that unnamed, empty series and keeps
   its place and colour; type `""` in the name cell to make one yourself. After **⇄ Transpose** that
   cell is in the header row, where `""` reads as an unnamed category.
-- **Dates**: ISO (`2026-01-15`), `15.01.2026`, and `Jan 2026` parse as
-  calendar dates for Gantt timelines. A date written as three numbers with
+- **Dates**: ISO (`2026-01-15`), the year-first dotted form of Korean, Hungarian and Japanese Excel (`2026.01.15`, `2026. 01. 15.`; `2026.01` stays a number), `15.01.2026`, and `Jan 2026` parse as
+  calendar dates for Gantt timelines and time axes (a weekday and a bare number, `Mon 1`, is a label, not a date). A date written as three numbers with
   slashes, hyphens, dots or spaces, optionally followed by a time of day
   (`15/01/2026`, `15-01-2026`, `15.01.2026 08:00`, `15 01 2026`), is read by one
   rule:
