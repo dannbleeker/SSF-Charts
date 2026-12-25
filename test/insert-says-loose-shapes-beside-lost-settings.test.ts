@@ -45,7 +45,7 @@ const config = {
     ],
   },
 };
-const WARN = "Couldn't rasterize the chart — inserted native shapes instead.";
+const WARN = "Couldn't rasterise the chart — inserted native shapes instead.";
 const CANNOT_REOPEN =
   "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open this one. Insert it again if you need to keep editing it.";
 

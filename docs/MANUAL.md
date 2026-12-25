@@ -69,7 +69,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    script (Arabic-Indic `٢٥` and `٣٫٥`, Bengali `১২`, Devanagari `१२`, Burmese `၁၂`, and
    every other Unicode decimal digit) are read too. A paste written the European way
    (`1.234,50`, `987,5`) is converted when the whole block says so, and the pane
-   tells you how many cells it rewrote. Only data cells are converted: a category in
+   tells you how many cells it rewrote. A cell with two or more dot groups (`1.234.567`, `Rp 1.234.568`) can only be a grouped number, so it says so too, in a table of whole numbers and for a single typed cell; one group (`1.234`) does not, and a date (`01.02.2024`) or an address (`192.168.100.200`) is no evidence. Only data cells are converted: a category in
    row 1 or a series name in column A is a label and stays as pasted (`0,5` as a bin
    name stays `0,5`), and labels do not count towards deciding whether the block
    is European. A decimal comma with no digit before it (`,5`) is 0.5, in a paste, a typed cell and an Excel selection alike. The same reading applies to a decimal comma you TYPE into a data cell: when you
@@ -78,7 +78,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    you had before typing. `1,234` is still read as 1234, and a formula (`=SUM(1,5)`) or a label (row 1, column A) is never
    rewritten. If you meant `1,2` as one thousand two hundred, the note is your cue to retype it. A cell that is not a number stays a
    gap, and is never taken for a date unless it is spelled like one (see
-   *Dates* below). A line break inside a pasted cell (Alt+Enter in Excel) shows as `↵` in
+   *Dates* below); a paste says how many of its value cells held text ("2 data cells hold no number ... and were read as empty"), as the Excel page does for a selection, and counts no blank, label, formula or date. A line break inside a pasted cell (Alt+Enter in Excel) shows as `↵` in
    the grid and stays a line break in the label; delete the `↵` to remove it.
    Copying or cutting a grid cell with such a break, a tab or a double quote puts it on the clipboard as one quoted cell (Excel's own
    way), which pastes back as one cell with its break, in the grid or in a text box; the title, axis-title, suffix
@@ -210,7 +210,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    group the chart either, it is loose shapes on the slide, and the note says
    how many: delete them before inserting it again, or select them all and
    group them by hand.
-6. **Auto-update chart** pushes every pane edit to the slide live (debounced). On a chart past 100,000 cells (for example 256 series of 4,096 categories) a datasheet edit does not redraw the preview or push it: the pane says *Preview paused for a chart this large; Insert or Update draws it*; the note goes when the preview draws again, and Update writes the whole, current chart.
+6. **Auto-update chart** pushes every pane edit to the slide live (debounced). On a chart past 100,000 cells (for example 256 series of 4,096 categories) a datasheet edit does not redraw the preview or push it: the pane says *Preview paused for a chart this large; Insert or Update draws it.*; the note goes when the preview draws again, and Update writes the whole, current chart.
    Opening a chart is not an edit: **Edit selected chart**, the banner's **Edit
    it** and **Explode** read the chart off the slide and push nothing back until
    you change something. Writes to the slide take turns: a push, an **Update

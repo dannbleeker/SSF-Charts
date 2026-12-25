@@ -5,9 +5,16 @@
  * whenever the data changes — the feasible substitute for live data links.
  */
 import type { ChartConfig, ChartKind } from "../core/types";
-import { sheetToData, transposeSheet, type SheetReadReport } from "../taskpane/sheet-model";
+import {
+  sheetToData,
+  TEXT_CELLS_MANY,
+  TEXT_CELLS_ONE,
+  transposeSheet,
+  type SheetReadReport,
+} from "../taskpane/sheet-model";
 import { guardHeldKeys } from "../taskpane/held-key";
 import { CHART_KINDS } from "../core/samples";
+import { clipDeckText } from "../core/deck-text";
 import { DEFAULT_SIZE, MAX_CATEGORIES, MAX_SERIES, capText } from "../core/chart";
 import {
   cellText,
@@ -112,7 +119,8 @@ function headerlessSentence(selected: SelectedRange, transpose: boolean): string
   if (!quantities || percentStepsLookLikeHeaders(filled)) return "";
   const shown = lead
     .slice(0, 6)
-    .map((v, i) => cellText(v, leadFormat?.[i], undefined, { label: true, date1904: sel.date1904 }))
+    // A cell holds up to 32,767 characters and the note is read out whole: each shown value is cut as other people's text is.
+    .map((v, i) => clipDeckText(cellText(v, leadFormat?.[i], undefined, { label: true, date1904: sel.date1904 })))
     .join(", ");
   const which = `${shown}${lead.length > 6 ? ", …" : ""}`;
   return transpose
@@ -458,9 +466,7 @@ function counted(n: number, one: string, many: string): string {
  */
 function textCellsSentence(n: number): string {
   if (!n) return "";
-  return n === 1
-    ? " 1 data cell holds no number (text, an error such as #N/A, or TRUE/FALSE) and was read as empty."
-    : ` ${n} data cells hold no number (text, errors such as #N/A, or TRUE/FALSE) and were read as empty.`;
+  return ` ${n === 1 ? TEXT_CELLS_ONE : TEXT_CELLS_MANY.replace("{n}", String(n))}`;
 }
 
 /** What the note says about the rows and columns the selection did not bring in. */

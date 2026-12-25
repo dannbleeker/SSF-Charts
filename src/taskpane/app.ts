@@ -407,7 +407,7 @@ async function wireInsert() {
 }
 
 // Ribbon deep-link: taskpane.html?kind=waterfall preselects a chart type;
-// ?tab=elements opens a tab and ?el=harvey focuses that element's card
+// ?tab=elements opens a tab and ?el=harvey scrolls to that element's card, flashes it and puts the keyboard on its first control
 // (the ribbon's "Insert element" menu uses these).
 const deepLink = new URLSearchParams(location.search);
 
@@ -559,6 +559,12 @@ if (requestedEl) {
   const card = document.getElementById(`${requestedEl}-insert`)?.closest(".el-card");
   if (card) {
     card.scrollIntoView({ block: "center" });
+    // After the scroll, and without a second one: the keyboard starts in the card the ribbon button named.
+    card
+      .querySelector<HTMLElement>(
+        "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)",
+      )
+      ?.focus({ preventScroll: true });
     card.classList.add("el-flash");
     setTimeout(() => card.classList.remove("el-flash"), 1600);
   }

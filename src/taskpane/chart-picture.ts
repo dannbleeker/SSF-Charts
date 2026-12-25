@@ -209,7 +209,7 @@ export async function chartPicture(cfg: ChartConfig, scene: Scene): Promise<{ pn
   const png = await boundedRaster(scene);
   if (png) return { png };
   console.warn("PC-IMG-RASTER could not rasterize the chart in the browser.");
-  return { warn: t("Couldn't rasterize the chart — inserted native shapes instead.") };
+  return { warn: t("Couldn't rasterise the chart — inserted native shapes instead.") };
 }
 
 /**

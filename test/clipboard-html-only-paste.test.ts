@@ -49,7 +49,9 @@ describe("a clipboard that carries only HTML", () => {
       ["30", "40"],
     ]);
     expect(r.prevented, "the browser's own paste would have run on top").toBe(true);
-    expect(r.said).toEqual([]);
+    // The pasted header "x", "y" lands in a series row here (row 1), so those two value cells are text: the one note a paste says.
+    expect(r.said.map((m) => m.params)).toEqual([{ n: 2 }]);
+    expect(r.said[0].msg).toMatch(/data cells hold no number/);
   });
 
   it("says that nothing was pasted when the HTML holds no table", () => {

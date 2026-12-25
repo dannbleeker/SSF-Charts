@@ -17,7 +17,7 @@ const pick = async (kind: string) => {
 };
 
 describe("a note whose premise no longer holds goes away", () => {
-  it("'edits will update it in place' is dropped when a chart-type pick drops the target", async () => {
+  it("'Chart loaded' is dropped when a chart-type pick drops the target", async () => {
     const slides = [makeSlide("s1")];
     const ctx: any = installHost(slides);
     const renderer = await import("../src/render/powerpoint");
@@ -38,12 +38,10 @@ describe("a note whose premise no longer holds goes away", () => {
     void selectionListener?.();
     $("load-selection").click();
     await until("load", () => $("insert").textContent === "Update chart");
-    expect($("host-note").textContent).toMatch(/update it in place/);
+    expect($("host-note").textContent).toMatch(/^Chart loaded/);
     await pick("pie");
     expect($("insert").textContent).toBe("Insert into slide");
-    expect($("host-note").textContent, "note still says edits update the chart in place").not.toMatch(
-      /update it in place/,
-    );
+    expect($("host-note").textContent, "note still speaks of the chart it let go of").not.toMatch(/Chart loaded/);
   });
 
   it("a red 'Invalid JSON' note is gone after the next edit", async () => {

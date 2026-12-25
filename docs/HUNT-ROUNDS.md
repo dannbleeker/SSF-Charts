@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750 and #751.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749, #750, #751 and #752.
 
 ## Rules
 
@@ -39,3 +39,4 @@ How many issues each review round found, counted the same way every time. Source
 | 70 | 9 | none | 20 | 37 | none | All small. Two were left by round 69: a formula note that stayed too long, and an Update that did not say a picture was refused. |
 | 71 | 9 | none | 19 | 49 | none | Every action was run against every fault of the pretend host and against a Stop at twelve moments, which found three. Two came from round 70's note about a refused picture. |
 | 72 | 14 | none | 14 | 52 | none | Every decoration was tried with every other on all 25 kinds for the first time, which found four of the seven drawing bugs. Four bugs of the round came from round 71's fixes; one of them, part codes read as numbers, was fixed before round 71 went out. |
+| 73 | 6 | none | 13 | 53 | none | Four of the six bugs came from round 72's fixes, three of them in drawing. The drawing fixes were counted against round 71's engine on 2,240 charts before they were taken. |

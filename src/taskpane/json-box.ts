@@ -1,4 +1,5 @@
 import { $ } from "./dom";
+import { dropNote } from "./status";
 
 /** The JSON box's text without a leading byte-order mark: a file saved by Notepad and pasted in carries one, and JSON.parse refuses it. */
 export function readJsonBox(): string {
@@ -8,9 +9,19 @@ export function readJsonBox(): string {
 /** The last text the pane itself put in the JSON box: replacing it is not replacing the person's own text. */
 let lastPut = "";
 
+/** The note that describes what the box holds now ("the link is selected", "style exported"): any rewrite of the box ends it. */
+let aboutBox = "";
+
+/** Say that `text` (a note just posted, English source) describes the box's content, so the next rewrite of the box takes it away. */
+export function noteAboutBox(text: string): void {
+  aboutBox = text;
+}
+
 /** Put `text` in the JSON box; answers whether it replaced text of the person's (not blank, not an earlier export or link of ours). */
 export function putInJsonBox(text: string): boolean {
   const box = $("json-io") as HTMLTextAreaElement;
+  if (aboutBox) dropNote(aboutBox);
+  aboutBox = "";
   const replaced = box.value.trim() !== "" && box.value !== text && box.value !== lastPut;
   box.value = text;
   lastPut = text;

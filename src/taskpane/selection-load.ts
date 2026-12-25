@@ -6,7 +6,7 @@ import { SeveralChartsSelected } from "../render/several-charts";
 import { applyConfig } from "./apply-config";
 import { setSelectionBanner } from "./selection-banner";
 import { currentConfig } from "./pane-state";
-import { CHART_LOADED_NOTE, note } from "./status";
+import { CHART_LOADED_MANUAL_NOTE, CHART_LOADED_NOTE, note } from "./status";
 import { t } from "./i18n";
 
 /**
@@ -80,7 +80,9 @@ export async function doLoadSelection() {
   // The chart loads into the Chart tab: with Elements, Agenda or Automation open it is a hidden panel, and focus would go there.
   document.getElementById("tab-chart")?.click();
   lastLoad = { seq: lastLoad.seq + 1, fingerprint: paneFingerprint() };
-  if (!clipped) note(CHART_LOADED_NOTE, "ok");
+  // "Edits will update it" is only so with Auto-update on; off, an edit changes the pane until Update chart is pressed.
+  const autoUpdateOn = (document.getElementById("auto-update") as HTMLInputElement | null)?.checked;
+  if (!clipped) note(autoUpdateOn ? CHART_LOADED_NOTE : CHART_LOADED_MANUAL_NOTE, "ok");
   // The banner offers to load the selected chart; once it is loaded the offer
   // is stale. Hiding it here rather than in the banner's own click handler
   // covers the other way in — the "Edit selected chart" button.

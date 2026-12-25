@@ -1125,7 +1125,7 @@ describe("image render mode", () => {
         // The chart still landed — as shapes, with no payload.
         expect(host.calls.insertScene, JSON.stringify(mode)).toHaveLength(1);
         expect((host.calls.insertScene[0] as { pictureBase64?: string }).pictureBase64).toBeUndefined();
-        expect($("host-note").textContent, JSON.stringify(mode)).toMatch(/rasterize/i);
+        expect($("host-note").textContent, JSON.stringify(mode)).toMatch(/rasteri[sz]e/i);
       } finally {
         raster.restore();
       }

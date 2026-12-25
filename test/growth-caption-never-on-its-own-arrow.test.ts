@@ -3,7 +3,7 @@ import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
 import type { LineNode, TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
-import { inkOf } from "./helpers/label-ink";
+import { inkOf, sharedInk } from "./helpers/label-ink";
 
 /**
  * The growth caption flipped below its arrow looking only for clear text, so with a callout taking the places
@@ -58,4 +58,25 @@ describe("the growth caption of a titled Mekko that also has a difference captio
       const s = buildChart(cfg);
       expect((s.nodes.find((n) => n.name === "cagr-label") as TextNode).fontSize).toBeGreaterThanOrEqual(10);
     });
+});
+
+describe("the growth caption flipped below its arrow", () => {
+  it("may stand a little further under it, where that is the only place clear of the value line's label", () => {
+    const base = sampleConfig("stacked") as ChartConfig;
+    const cfg = {
+      ...base,
+      width: 160,
+      height: 120,
+      data: {
+        categories: ["A", "B", "C", "D", "E", "F", "G", "H"],
+        series: [{ name: "Rev", values: [50, 50, 50, 50, 50, 50, 50, 50] }],
+      },
+      decorations: { ...base.decorations, totals: true, cagr: { from: 0, to: 3 }, valueLines: [{ mode: "mean" }] },
+    } as ChartConfig;
+    delete (cfg as { title?: string }).title;
+    const s = buildChart(cfg);
+    const cap = s.nodes.find((n) => n.name === "cagr-label") as TextNode;
+    const label = s.nodes.find((n) => n.name === "value-line-label-0") as TextNode;
+    expect(sharedInk(cap, label)).toBeLessThanOrEqual(1);
+  });
 });

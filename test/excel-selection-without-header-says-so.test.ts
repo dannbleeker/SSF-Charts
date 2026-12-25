@@ -53,6 +53,17 @@ describe("a selection with no header row says so", () => {
     );
     expect(g.note).toContain("The selection has no header column: its first column (Nord, 1, 2)");
   });
+  it("a corner cell of 32,767 characters is cut in the note, not shown whole", async () => {
+    const g = await generate(
+      fill([
+        ["x".repeat(32767), 1, 2],
+        ["Syd", 3, 4],
+      ]),
+    );
+    expect(g.note).toContain("The selection has no header row: its first row (");
+    expect(g.note.length).toBeLessThan(1000);
+    expect(g.note).toContain("…");
+  });
   it("a long row is cut short in the note", async () => {
     const g = await generate(
       fill([
