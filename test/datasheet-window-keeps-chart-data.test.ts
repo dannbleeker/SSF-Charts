@@ -74,10 +74,11 @@ describe("a chart past the grid's cell budget keeps all of its data", () => {
 
   it("past the engine's limits it is cut to them, and the note says both", async () => {
     await open(5, 300, "clustered");
-    const cfg = exportCfg();
-    expect(cfg.data.series.length).toBe(256);
-    expect(noteText()).toContain("Opened the first 256 series and 5 categories of 300 × 5");
-    expect(noteText()).toContain("the chart keeps all of them");
+    // Read before the export below, which has a note of its own.
+    const opened = noteText();
+    expect(opened).toContain("Opened the first 256 series and 5 categories of 300 × 5");
+    expect(opened).toContain("the chart keeps all of them");
+    expect(exportCfg().data.series.length).toBe(256);
   }, 60000);
 
   it("a cell edited in the window is that cell of the whole data, and nothing else moves", async () => {

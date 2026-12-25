@@ -32,7 +32,7 @@ import {
   parseDateToken,
 } from "../dist-lib/ssf-charts.js";
 
-const self = process.argv[1];
+const [, self] = process.argv;
 // Same file after resolving; case-insensitive on Windows, whose file names are.
 const sameFile = (a, b) =>
   process.platform === "win32" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
