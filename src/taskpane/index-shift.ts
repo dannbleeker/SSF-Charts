@@ -483,6 +483,8 @@ export function indexFieldsOf(s: AppState): IndexFields {
   out.pieExplode = s.pieExplode;
   out.labelOffsets = copy(s.extras.labelOffsets);
   out.butterflySplit = isObj(s.extras.butterfly) ? s.extras.butterfly.split : undefined;
+  // The parked nudges go with their column: a removal or a transpose drops them, and the undo has to bring them back.
+  out.parked = copy(heldNudges());
   return out;
 }
 
@@ -508,6 +510,8 @@ function setIndexField(k: string, v: unknown): void {
   } else if (k === "labelOffsets") {
     if (value === undefined) delete state.extras.labelOffsets;
     else state.extras.labelOffsets = value as never;
+  } else if (k === "parked") {
+    restoreHeldNudges(Array.isArray(value) ? (value as [number, unknown][]) : undefined);
   } else if (k === "butterflySplit") {
     const b: Record<string, unknown> = isObj(state.extras.butterfly) ? { ...state.extras.butterfly } : {};
     if (value === undefined) delete b.split;

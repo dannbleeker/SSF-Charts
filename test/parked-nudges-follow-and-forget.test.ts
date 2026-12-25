@@ -107,3 +107,26 @@ describe("parked scatter nudges", () => {
     expect(offsets()).toEqual({ "label-2": nudge });
   });
 });
+
+describe("parked scatter nudges and undo", () => {
+  for (const [name, label] of [
+    ["removing the column", "− Column"],
+    ["transposing", "⇄ Transpose"],
+  ] as const) {
+    for (const redo of [false, true]) {
+      it(`undoing ${name}${redo ? " after a redo" : ""} brings the parked nudge back`, async () => {
+        await bootPane();
+        importConfig(scatter(4, { "label-2": nudge }));
+        type(1, 3, ""); // C: no point, its nudge is parked
+        press(label, 1, 3);
+        key("z");
+        if (redo) {
+          key("y");
+          key("z");
+        }
+        type(1, 3, "3");
+        expect(offsets()).toEqual({ "label-2": nudge });
+      });
+    }
+  }
+});
