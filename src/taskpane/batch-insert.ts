@@ -241,7 +241,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
 
 /** What a Stop says of the batch before its own sentence: how many went in, then what those charts left unsaid (skipped, unsaved settings, loose shapes). */
 function stopLead(out: BatchOutcome, total: number): string[] {
-  if (!out.landed) return [];
+  if (!out.landed && !out.skipped.length) return [];
   return [stopCountSentence(out.landed, total), batchClauses(out, total).setback].filter(Boolean);
 }
 
