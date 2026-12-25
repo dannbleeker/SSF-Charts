@@ -61,6 +61,8 @@ export async function doLoadSelection() {
     note("This shape's SSF tag is not a chart this pane can open ({name}).", "err", { name: tagName(cfg) });
     return;
   }
+  // The chart loads into the Chart tab: with Elements, Agenda or Automation open it is a hidden panel, and focus would go there.
+  document.getElementById("tab-chart")?.click();
   lastLoad = { seq: lastLoad.seq + 1, fingerprint: paneFingerprint() };
   if (!clipped) note(CHART_LOADED_NOTE, "ok");
   // The banner offers to load the selected chart; once it is loaded the offer

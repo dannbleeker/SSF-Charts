@@ -12,13 +12,15 @@
  *  - to the first control in the list that a browser will give focus to NOW.
  */
 
-/** Whether a browser would give `el` focus now: connected, not the page itself, not disabled, nothing above it hidden or closed. */
+/** Whether a browser would give `el` focus now: connected, not the page itself, not disabled, nothing above it hidden, closed or on a tab that is not showing. */
 export function canTakeFocus(el: Element | null | undefined): el is HTMLElement {
   if (!(el instanceof HTMLElement) || !el.isConnected || el === document.body || el === document.documentElement)
     return false;
   if ((el as HTMLButtonElement).disabled) return false;
   for (let e: HTMLElement | null = el; e; e = e.parentElement) {
     if (e.hidden || e.style.display === "none" || e.inert) return false;
+    // The other tabs' panels are hidden by the stylesheet (`.tab-panel` without `.active`), not by an attribute.
+    if (e.classList.contains("tab-panel") && !e.classList.contains("active")) return false;
     const parent = e.parentElement;
     if (parent instanceof HTMLDetailsElement && !parent.open && e.tagName !== "SUMMARY") return false;
   }
