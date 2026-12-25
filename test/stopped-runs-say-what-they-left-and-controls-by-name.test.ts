@@ -115,13 +115,14 @@ describe("a Same scale stopped inside the second chart's draw", () => {
 });
 
 describe("a stopped Insert batch", () => {
-  const batch = async (n: number) => {
+  const batch = async (n: number, first: unknown[] = []) => {
     installHost([makeSlide("s1")]);
     await bootPane();
     faults.refuseTagNames = ["POWERCHART_CONFIG"];
-    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify(
-      Array.from({ length: n }, () => sampleConfig("clustered")),
-    );
+    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify([
+      ...first,
+      ...Array.from({ length: n }, () => sampleConfig("clustered")),
+    ]);
     return press("json-insert-batch");
   };
   it("between charts says how many went in and what those charts did not get", async () => {
@@ -130,6 +131,12 @@ describe("a stopped Insert batch", () => {
     expect(said).toMatch(/1 of 3 charts went in\./);
     expect(said).toMatch(/not editable from the pane/);
     expect(said.indexOf("not editable")).toBeLessThan(said.indexOf("Stopped"));
+  }, 90000);
+  it("before any chart went in still says what was skipped", async () => {
+    run.batchThrow = true;
+    const said = await batch(2, [{ kind: "no-such-kind", data: { categories: [], series: [] } }]);
+    expect(said).toMatch(/Skipped 1 chart/);
+    expect(said).toMatch(/Stopped/);
   }, 90000);
   it("inside a chart says the same", async () => {
     run.stopBatchAfter = 1;
