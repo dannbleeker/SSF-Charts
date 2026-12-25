@@ -173,7 +173,7 @@ for (const arg of process.argv.slice(2)) {
         "  out.pptx     where to write the deck; its folder must already exist (default ssf-charts.pptx)",
     );
     process.exit(0);
-  } else if (!flagsDone && arg !== "-" && arg.startsWith("-")) {
+  } else if (!flagsDone && arg.startsWith("-")) {
     console.error(`unknown argument: ${plain(arg)} (a file name that starts with a dash goes after \`--\`)\n${USAGE}`);
     process.exit(2);
   } else files.push(arg);
