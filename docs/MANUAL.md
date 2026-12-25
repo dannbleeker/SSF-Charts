@@ -370,8 +370,8 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   (two double quotes), which reads back as that unnamed, empty series and keeps
   its place and colour; type `""` in the name cell to make one yourself. After **⇄ Transpose** that
   cell is in the header row, where `""` reads as an unnamed category.
-- **Dates**: ISO (`2026-01-15`), the year-first dotted form of Korean, Hungarian and Japanese Excel (`2026.01.15`, `2026. 01. 15.`; `2026.01` stays a number), `15.01.2026`, and `Jan 2026` parse as
-  calendar dates for Gantt timelines and time axes (a weekday and a bare number, `Mon 1`, is a label, not a date). A date written as three numbers with
+- **Dates**: ISO (`2026-01-15`), the year-first dotted form of Korean, Hungarian and Japanese Excel, only as Excel writes it (`2026.01.15`, `2026. 1. 15.`, `2026.1.15.`, with a time of day and an offset after it if you like: `2026. 01. 15. 08:00 +02:00`); `2022.3.20` is a version number and a label, and `2026.01` a number; `2026 01 15` is a date too, `15.01.2026`, and `Jan 2026` parse as
+  calendar dates for Gantt timelines and time axes (a weekday followed only by numbers, `Mon 1`, `Mon-1`, `Mon 1, 2`, `Mon 100`, is a label, not a date; `Mon 15.01.2026` and `Mon, 2026-01-15` are dates). A date written as three numbers with
   slashes, hyphens, dots or spaces, optionally followed by a time of day
   (`15/01/2026`, `15-01-2026`, `15.01.2026 08:00`, `15 01 2026`), is read by one
   rule:
@@ -1563,9 +1563,9 @@ numbers Excel stores:
 - **A selection with no header row** — only data rows (Nord 1 2 / Syd 3 4), or only numbers — is still read
   with its first row as the labels and its first column as the series names. When every cell of that first row
   past the corner is a number a header would not hold, the note says so and names the row that was used
-  (*The selection has no header row: its first row (Nord, 1, 2) was used as the category labels …*). Years
-  such as 2023 and dates are headers and get no such word, nor does any selection whose first row holds text.
-  Transposed, the same is said of the first column. When the first row you selected is hidden, the note says so and to unhide it (the first visible row was used). The same test is asked of the first column, which becomes the series names (*The selection has no names column: its first column (…) was used as the series names*): said only when every cell past the corner is such a number, never for years, dates, words or an empty column. A first row of plain numbers shown as percent (10%, 20%, 30%: the steps
+  (*The selection has no header row: its first row (1, 2) was used as the category labels …*); the list leaves the corner cell out. Years
+  such as 2023, dates and times of day (`h:mm`, `hh:mm AM/PM`, `[h]:mm`) are headers and get no such word, nor does any selection whose first row holds text.
+  Transposed, the same is said of the first column. When the first row you selected is hidden, the note says so and to unhide it (the first visible row was used). The same test is asked of the first column, which becomes the series names (*The selection has no names column: its first column (…) was used as the series names*; where the header row is said too, it is not said twice): said only when every cell past the corner is such a number, never for years, dates, words or an empty column. A first row of plain numbers shown as percent (10%, 20%, 30%: the steps
   of a sensitivity table) is read as a header too and gets no such word, unless the percents add up to 100%, which is a row of shares.
 - **Several separate ranges selected** (Ctrl-click) cannot be read together: Excel refuses to hand them over as one range. The note
   says that Generate needs one block of cells and how to get one — hide the columns or rows between them, or copy the ranges side by

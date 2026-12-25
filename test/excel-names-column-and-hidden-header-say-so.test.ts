@@ -20,7 +20,7 @@ describe("a first column of quantities taken as the series names says so", () =>
       ]),
     );
     expect(g.note).toContain(
-      "The selection has no names column: its first column (, 10, 20) was used as the series names. If that column holds data, select the names column too.",
+      "The selection has no names column: its first column (10, 20) was used as the series names. If that column holds data, select the names column too.",
     );
   });
   it("transposed, it is the first row", async () => {
@@ -32,7 +32,7 @@ describe("a first column of quantities taken as the series names says so", () =>
       ]),
       true,
     );
-    expect(g.note).toContain("The selection has no names row: its first row (, 10, 20) was used as the series names.");
+    expect(g.note).toContain("The selection has no names row: its first row (10, 20) was used as the series names.");
   });
   it("years are names, and so are words and dates: nothing is said", async () => {
     for (const rows of [
