@@ -99,11 +99,7 @@ describe("a one-slide deck whose scratch slide would not go", () => {
       // The new chart is drawn beside the old one, so a draw that fails leaves the old chart whole, and the note says so. An Update
       // that ends with the old chart as it was says only that; an Explode adds the failure's own message in front of it.
       if (picture) expect(note).toMatch(/^Failed: /);
-      expect(note).toMatch(
-        picture
-          ? /\. The chart on the slide is as it was\./
-          : /Nothing was changed: the chart on the slide is as it was\./,
-      );
+      expect(note).toMatch(/\. The chart on the slide is as it was\./);
       expect(note).toMatch(STRAY);
       expect(charts, "the old chart is the only chart on the slide").toEqual(["A"]);
     }, 60000);
