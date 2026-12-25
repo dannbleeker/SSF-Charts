@@ -6,8 +6,8 @@
  *   npm run build:lib
  *   node scripts/render-batch.mjs examples/charts.json out/
  *
- * The JSON file holds one ChartConfig or an array of them (see README for
- * the schema; `sampleConfig` in the library produces valid examples).
+ * The JSON file holds one ChartConfig or an array of them (see skill/reference.md for
+ * the schema, `../reference.md` in the skill package; `sampleConfig` in the library produces valid examples).
  *
  * build-skill.mjs copies this file into the skill package as
  * scripts/render-svg.mjs, so every user-facing mention of the script name is
