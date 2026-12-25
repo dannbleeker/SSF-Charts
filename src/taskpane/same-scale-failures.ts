@@ -1,5 +1,6 @@
 import { isStopped, mayNotMatchOf, untouchedOf, type EditTarget } from "../render/powerpoint";
 import { clipDeckText } from "../core/deck-text";
+import { sayPressed } from "./failed-draw";
 import { t, tn } from "./i18n";
 
 /**
@@ -46,6 +47,8 @@ export function collectRedrawFailures(): RedrawFailures {
       // A chart the USER stopped is not a chart the host refused: naming it in "PowerPoint would not redraw…" would blame the host
       // for the user's own decision.
       if (isStopped(err)) {
+        // Its note says which button to press again: this one, not Update chart.
+        sayPressed(err, "Same scale");
         if (untouched || mismatch) f.stoppedRedraw ??= err;
         return;
       }

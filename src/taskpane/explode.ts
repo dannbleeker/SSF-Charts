@@ -25,7 +25,7 @@ import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
 import { setSelectionBanner } from "./selection-banner";
-import { oldMayStay, sayNothingChanged, shapesLeftSentences, type LeftOfAChart } from "./failed-draw";
+import { oldMayStay, sayNothingChanged, sayPressed, shapesLeftSentences, type LeftOfAChart } from "./failed-draw";
 import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
 import { t, tn } from "./i18n";
 import { noMarksSentence } from "./no-marks";
@@ -312,7 +312,10 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }, pha
     // pane keeps it as its chart. The action guard says "Nothing was changed" and what may remain of the failed draw.
     // A picture is never written in place, so a chart that may be half written cannot reach here; if one ever does it ends the action
     // as it is, with its own sentence, and is not covered over by a picture ladder.
-    if (untouchedOf(err) || mayNotMatchOf(err)) throw err;
+    if (untouchedOf(err) || mayNotMatchOf(err)) {
+      sayPressed(err, "Explode to native shapes");
+      throw err;
+    }
     // The redraw may have landed and a read after it failed (2026-12-23, PowerPoint for the web:
     // all 40 shapes on the slide, and the note said "Failed: InvalidParam passed to GetItem(id)"). Say what the slide holds.
     const read = await readAfterAThrow(found.target, cfg, shapes, err);

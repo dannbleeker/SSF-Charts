@@ -76,6 +76,13 @@ export const EN = {
   "Download PNG": "Download PNG",
   "Copy chart link": "Copy chart link",
   "Update chart": "Update chart",
+  "Same scale": "Same scale",
+  "PowerPoint refused pictures and left {n} shapes of them on the slides — delete them by hand.":
+    "PowerPoint refused pictures and left {n} shapes of them on the slides — delete them by hand.",
+  "PowerPoint refused pictures, and did not confirm their shapes were removed, so some may still be on the slides — check the slides.":
+    "PowerPoint refused pictures, and did not confirm their shapes were removed, so some may still be on the slides — check the slides.",
+  "Explode to native shapes": "Explode to native shapes",
+  "Stopped — the chart it was drawing is as it was.": "Stopped — the chart it was drawing is as it was.",
   "Highlight (0 = none)": "Highlight (0 = none)",
   "Chart loaded — press Update chart to change it on the slide.":
     "Chart loaded — press Update chart to change it on the slide.",
@@ -225,14 +232,14 @@ export const EN = {
     "Nothing was changed: the chart on the slide is as it was.",
   "Stopped — nothing was changed: the chart on the slide is as it was.":
     "Stopped — nothing was changed: the chart on the slide is as it was.",
-  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press Update chart again (or Undo).":
-    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press Update chart again (or Undo).",
-  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press Update chart again (or Undo).":
-    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press Update chart again (or Undo).",
-  "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press Update chart again (or Undo).":
-    "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press Update chart again (or Undo).",
-  "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press Update chart again (or Undo).":
-    "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press Update chart again (or Undo).",
+  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press {control} again (or Undo).":
+    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press {control} again (or Undo).",
+  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press {control} again (or Undo).":
+    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press {control} again (or Undo).",
+  "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press {control} again (or Undo).":
+    "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press {control} again (or Undo).",
+  "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press {control} again (or Undo).":
+    "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press {control} again (or Undo).",
   "1 chart may no longer match its data: {which}. PowerPoint stopped part-way through rescaling it. Don't use it as it is. Press Same scale again (or Undo).":
     "1 chart may no longer match its data: {which}. PowerPoint stopped part-way through rescaling it. Don't use it as it is. Press Same scale again (or Undo).",
   "{n} charts may no longer match their data: {which}. PowerPoint stopped part-way through rescaling them. Don't use them as they are. Press Same scale again (or Undo).":
