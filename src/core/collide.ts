@@ -541,9 +541,10 @@ export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
   for (const band of bands) {
     const fs0 = band.fontSize;
     const h0 = band.h;
-    const stripe = nodes.find((n) => n.kind === "rect" && n.name === `band-${band.name!.slice("band-label-".length)}`);
-    if (stripe?.kind === "rect" && struck(tightBox(band))) {
-      const own = tightBox(band);
+    const stripe = nodes.find((n) => n.kind === "rect" && n.name === band.name!.replace("band-label-", "band-"));
+    const own = tightBox(band);
+    // A name wider than its band has no other place in it.
+    if (stripe?.kind === "rect" && own.w + 6 <= stripe.w && struck(own)) {
       let moved = false;
       const xs = [stripe.x + 3, stripe.x + (stripe.w - own.w) / 2, stripe.x + stripe.w - 3 - own.w];
       // A quarter of a line at a time, at most twenty lines down.

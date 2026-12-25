@@ -61,7 +61,7 @@
  * every run, for ever.
  */
 import { readFileSync, writeFileSync, readdirSync, existsSync, unlinkSync, mkdirSync } from "fs";
-import { resolve } from "path";
+import { posix, win32 } from "path";
 import { isMain } from "./is-main.mjs";
 import { readArgs } from "./cli-args.mjs";
 import { archive } from "./round.mjs";
@@ -287,7 +287,7 @@ export function expectedByBuild(dir = "rounds", read = readFileSync, list = read
 
 /** Whether `into` is the round archive: by its resolved path (`rounds/` and `./rounds` are it too), case-insensitively on Windows. */
 export function isRoundsArchive(into, platform = process.platform, cwd = process.cwd()) {
-  const at = (p) => (platform === "win32" ? resolve(cwd, p).toLowerCase() : resolve(cwd, p));
+  const at = (p) => (platform === "win32" ? win32.resolve(cwd, p).toLowerCase() : posix.resolve(cwd, p));
   return at(into) === at("rounds");
 }
 
