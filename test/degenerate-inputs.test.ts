@@ -78,13 +78,13 @@ describe("violin — degenerate columns", () => {
     expectFiniteGeometry(cfg);
   });
 
-  it("handles a single lonely observation per category", () => {
+  it("draws a single lonely observation as one thin body", () => {
     const cfg = base("violin", {
       categories: ["Lonely"],
       series: [{ name: "only", values: [7] }],
     });
     const scene = expectFiniteGeometry(cfg);
-    expect(scene.nodes.filter((n) => n.kind === "polygon")).toHaveLength(0);
+    expect(scene.nodes.filter((n) => n.kind === "polygon")).toHaveLength(1);
   });
 });
 
