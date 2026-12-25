@@ -16,6 +16,12 @@ const MAX_TRAVEL = 4;
  */
 const MAX_SEPARATED = 48;
 
+/**
+ * The most labels in one chart that are still separated: past it they stand closer side by side than a digit is wide, whatever
+ * is done above and below, and 4096 categories x 32 lines cost four seconds here for numbers nobody can read.
+ */
+const MAX_LABELS = 10_000;
+
 /** The gap kept between stacked labels, so touching boxes are not read as overlapping. */
 const AIR = 0.05;
 
@@ -101,6 +107,7 @@ export function separatePointLabels(
   plotBottom: number,
 ): TextNode[] {
   const unplaced: TextNode[] = [];
+  if (marks.size > MAX_LABELS) return unplaced;
   const byCategory = new Map<string, TextNode[]>();
   for (const n of nodes) {
     if (n.kind !== "text" || !n.name || !marks.has(n.name)) continue;
