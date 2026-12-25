@@ -1,6 +1,6 @@
 # Counting the review rounds
 
-How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748 and #749.
+How many issues each review round found, counted the same way every time. Sources: pull requests #724 to #727, #735, #736, #737, #738, #739, #740, #741, #742, #743, #744, #745, #746, #747, #748, #749 and #750.
 
 ## Rules
 
@@ -37,3 +37,4 @@ How many issues each review round found, counted the same way every time. Source
 | 68 | 6 | none | 8 | 23 | none | Two of the bugs were made by rounds 66 and 67. The hidden band name was there from the start. |
 | 69 | 4 | none | 28 | 42 | none | One bug was partly made by round 68: the plate of a long band name. Most nits were in the documents and in code nothing reached. |
 | 70 | 9 | none | 20 | 37 | none | All small. Two were left by round 69: a formula note that stayed too long, and an Update that did not say a picture was refused. |
+| 71 | 9 | none | 19 | 49 | none | Every action was run against every fault of the pretend host and against a Stop at twelve moments, which found three. Two came from round 70's note about a refused picture. |
