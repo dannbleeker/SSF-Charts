@@ -24,6 +24,7 @@ afterEach(() => {
   faults.groupHidesChildren = false;
 });
 
+const LOOSE = /loose chart shapes are\. If you ungrouped it, .* delete its shapes before you insert it again\.$/;
 const GONE = "That chart is no longer on the slide — insert it again.";
 
 async function chart(grouped: boolean) {
@@ -67,14 +68,27 @@ describe("an Update of a chart that was ungrouped in PowerPoint", () => {
       const left = c.created.filter((s) => !s.deleted).length;
       expect(left, "precondition: shapes remain").toBeGreaterThan(5);
       const note = await updateNote(c.cfg, c.target);
-      expect(note).toMatch(/^That chart looks ungrouped: its \d+ shapes are still on the slide/);
-      expect(note).toMatch(/Delete them before you insert it again/);
-      expect(Number(/its (\d+) shapes/.exec(note)![1])).toBe(left);
+      expect(note).toMatch(LOOSE);
       expect(note).not.toBe(GONE);
       expect(
         c.created.filter((s) => !s.deleted),
         "nothing was drawn or deleted",
       ).toHaveLength(left);
+    });
+
+  for (const [how, dx, dy, scale] of [
+    ["dragged far", 700, 400, 1],
+    ["dragged off to the left", -100, -10, 1],
+    ["enlarged", 0, 0, 3],
+  ] as const)
+    it(`a chart ${how} before it was ungrouped is said the same`, async () => {
+      const c = await chart(true);
+      for (const s of c.created) {
+        s.left = s.left * scale + dx;
+        s.top = s.top * scale + dy;
+      }
+      c.ungroup();
+      expect(await updateNote(c.cfg, c.target)).toMatch(LOOSE);
     });
 
   it("grouping the pieces again does not bring the settings back: no shape holds them", async () => {

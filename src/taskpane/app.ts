@@ -54,7 +54,7 @@ import {
 import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
 import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
-import { peekUpdateOutcome, takeUpdateLandedClean, updateChartOnSlide } from "./update-chart";
+import { takeUpdateLandedClean, updateChartOnSlide, updateLeftShapes } from "./update-chart";
 import { inWriteTurn, stopNote } from "./write-turn";
 
 // Re-exported for the tests that reach them through the pane's entry module.
@@ -106,8 +106,8 @@ function wirePaneControls(): void {
 /**
  * The refusal or failure an automatic push left on the note (the red "Nothing to update", "Auto-update failed", ...). The next
  * push that redraws the chart with nothing to tell takes it away if it is still the note showing: the chart IS on the slide
- * now and the red line would say it is not. Kept only from a push that did not redraw the chart and left nothing on the
- * slide (shapes or a slide the note still has to tell of), and compared by its text, so a note about
+ * now and the red line would say it is not. Kept only from a push that left nothing standing on the slide
+ * (shapes or a slide the note still has to tell of), and compared by its text, so a note about
  * something else (an Explode, a bad JSON box) is never taken.
  */
 let leftByAutoPush: string | undefined;
@@ -138,13 +138,13 @@ setAutoUpdatePush(() => {
       // Where this write ended, however it did (a red note it posted on return too): a call PowerPoint answers late
       // is added to it, as after any guarded action (`createGuard`).
       markActionOutcome();
-      const { redrew, left } = peekUpdateOutcome();
+      const left = updateLeftShapes();
       if (takeUpdateLandedClean()) {
         if (leftByAutoPush !== undefined) dropNote(leftByAutoPush);
         leftByAutoPush = undefined;
       } else if (noteStamp() !== stamp) {
         // A note that tells of shapes or a slide still standing is not taken away by a later clean push: they are still there.
-        const stays = left || redrew || stray !== undefined || (failure !== undefined && leftOnSlideBy(failure));
+        const stays = left || stray !== undefined || (failure !== undefined && leftOnSlideBy(failure));
         leftByAutoPush = stays ? undefined : standingError();
       }
     });

@@ -584,6 +584,8 @@ describe("r2-15 — an auto-update queued behind a write does not outlive the ed
     hold.updateAnswer = () => null;
     $("insert").click();
     await until("the update to reach the renderer", () => hold.updates.length === 1);
+    // Gone with everything it was drawn with; an ungrouped chart's shapes would be said to be still there.
+    for (const s of liveShapes(deck.slides[0])) s.deleted = true;
 
     // …and an edit lands while it is, arming the auto-update with the target
     // still set. The write then ends with the chart gone and the target cleared.

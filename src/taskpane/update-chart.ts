@@ -312,8 +312,7 @@ async function afterTheOldChartMayHaveComeBack(target: EditTarget, w: UpdateWrec
 
 /** Whether the last `updateChartOnSlide` redrew the chart and had nothing to tell: Auto-update then takes away the refusal an earlier push left. */
 let landedClean = false;
-/** What the last `updateChartOnSlide` did to the slide besides its note: whether a chart was drawn, and whether old shapes or a slide stayed. */
-let redrew = false;
+/** Whether the last `updateChartOnSlide` left old shapes or a slide standing (the sweep's sentences, a kept original, the old chart's shapes). */
 let leftShapes = false;
 /** What the redraw has to say, in red; nothing to say is a clean landing. */
 function sayOutcome(said: string): void {
@@ -325,21 +324,12 @@ function sayOutcome(said: string): void {
 export function takeUpdateLandedClean(): boolean {
   const was = landedClean;
   landedClean = false;
-  redrew = false;
   leftShapes = false;
   return was;
 }
 
-/** What the push did to the slide: a chart was drawn; and shapes or a slide stay (the sweep's sentences, a kept original, the old chart's shapes). */
-function recordOutcome(drew: boolean, swept: string[], slideKept: boolean, left: Partial<UpdateLeft>): void {
-  redrew = drew;
-  leftShapes = swept.length > 0 || slideKept || shapesLeftSentences(left).length > 0;
-}
-
-/** Read before `takeUpdateLandedClean`, which spends it: whether the push drew a chart, and whether it left shapes on the slide. */
-export function peekUpdateOutcome(): { redrew: boolean; left: boolean } {
-  return { redrew, left: leftShapes };
-}
+/** Read before `takeUpdateLandedClean`, which spends it. */
+export const updateLeftShapes = (): boolean => leftShapes;
 
 /**
  * The Update half of `runInsert`: redraw `began` (the chart the action started
@@ -417,7 +407,7 @@ export async function updateChartOnSlide(
   const stayed = stayedOver ?? {};
   // What the failed redraw's sweep could not clear goes with it (`updateChartResilient` kept it off the discarded error).
   const swept = remains ?? [];
-  recordOutcome(!kept && !!(swapped || next || recovered), swept, !!(stopped || duplicated), { ...next, ...stayed });
+  leftShapes = !!(swept.length || stopped || duplicated || shapesLeftSentences({ ...next, ...stayed }).length);
   if (stopped || duplicated) return sayOriginalKept(began, !!stopped);
   if (kept) return sayKept(swept, refused);
   if (swapped) {
@@ -530,7 +520,7 @@ export async function updateChartOnSlide(
     );
     return;
   }
-  return sayChartGone(began, scene);
+  return sayChartGone(began);
 }
 
 /**
@@ -538,15 +528,13 @@ export async function updateChartOnSlide(
  * in green, and the stale target kept the button reading "Update chart", so every later push (including every auto-update)
  * no-opped just as silently. Say so, and fall back to inserting a new chart.
  */
-async function sayChartGone(began: EditTarget, scene: { width: number; height: number }): Promise<void> {
+async function sayChartGone(began: EditTarget): Promise<void> {
   dropTarget(began);
   // Ungrouped in PowerPoint: the group (and the settings on it) went, its shapes did not, and inserting again would draw a second chart.
-  const n = await chartPiecesLeft({ ...began, width: scene.width, height: scene.height });
-  if (n)
-    note(
-      "That chart looks ungrouped: its {n} shapes are still on the slide, but its settings went with the group. Delete them before you insert it again — grouping them again does not bring the settings back.",
-      "err",
-      { n },
-    );
-  else note("That chart is no longer on the slide — insert it again.", "err");
+  note(
+    (await chartPiecesLeft(began))
+      ? "That chart is no longer on the slide, but loose chart shapes are. If you ungrouped it, its settings went with the group, and grouping the shapes again does not bring them back: delete its shapes before you insert it again."
+      : "That chart is no longer on the slide — insert it again.",
+    "err",
+  );
 }
