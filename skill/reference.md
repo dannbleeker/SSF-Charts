@@ -86,9 +86,9 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
     bands?: [{ axis:"x"|"y", from, to, color?, label? }], // shaded background region
                                       // (y = value range; x = category indices;
                                       //  scatter/bubble: both axes in value units).
-                                      // y bands: the value-line kinds except candlestick, plus scatter and
-                                      // bubble (not 100% stacked or Marimekko); x bands: also those two and
-                                      // candlestick; kinds with no axes (pie, radar, gantt ...) draw none
+                                      // y bands: the value-line kinds, scatter and bubble; x bands: those
+                                      // and 100% stacked and Marimekko; kinds with no axes (pie, radar,
+                                      // gantt ...) draw none
     hundredPercentNote?: boolean,     // "100% = N" note (pie/doughnut/stacked100)
     forecastFrom?: number,            // line: dashed segments + hollow markers from this index
     barStyle?: "bar"|"lollipop"|"dot"|"range",  // clustered: stems+dots / dots / dumbbell

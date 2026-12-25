@@ -88,7 +88,6 @@ PowerPoint. Every live result so far comes from one test browser, one account an
 - Pages publishes whichever tested commit's CI finishes last, so re-running CI on an older `main` commit rolls the live site back. The fix
   would deploy only when the commit is the tip of `main`.
 - The `skill-latest` tag never moves, and a CI re-run on an old commit replaces its zip with an older build.
-- `release.yml` started from another branch tests that branch but tags the head of the default branch.
 
 **27. Design calls.**
 
