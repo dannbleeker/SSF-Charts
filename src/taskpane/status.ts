@@ -143,6 +143,13 @@ export function markStopSaid(): void {
 
 /** The note a successful "Edit selected chart" posts; it holds only while the pane keeps that chart's target. */
 export const CHART_LOADED_NOTE = "Chart loaded — edits will update it in place.";
+/** The same, with Auto-update off: an edit changes the pane only, until Update chart is pressed. */
+export const CHART_LOADED_MANUAL_NOTE = "Chart loaded — press Update chart to change it on the slide.";
+/** The loaded note ends with the target it described, whichever of the two was showing. */
+export function dropChartLoadedNote(): void {
+  dropNote(CHART_LOADED_NOTE);
+  dropNote(CHART_LOADED_MANUAL_NOTE);
+}
 /**
  * What an Update or Explode says when the shape under its target is there and holds no chart settings (a chart whose settings
  * tag write was refused, so it is a picture on the slide that nothing can find). Not "no longer on the slide": it may be there.

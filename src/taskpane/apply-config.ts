@@ -15,7 +15,7 @@ import { forgetParkedNudges, heldNudges, restoreHeldNudges } from "./index-shift
 import { renderOptions } from "./options-panel";
 import { currentConfig, newChartPicturePref, state, stateFromConfig } from "./pane-state";
 import { cancelPendingRender, drawPreview, renderActionState, renderPreview } from "./preview";
-import { CHART_LOADED_NOTE, dropNote, note } from "./status";
+import { dropChartLoadedNote, note } from "./status";
 import { chartClipNote } from "./sheet-budget";
 import { onRestoreChart, setSheet } from "./sheet-history";
 
@@ -69,7 +69,7 @@ export function applyConfig(
   forgetParkedNudges();
   if (fresh && cfg.render == null) state.renderImage = newChartPicturePref();
   // A chart the pane holds no target for is not one "edits will update in place".
-  if (!editTarget) dropNote(CHART_LOADED_NOTE);
+  if (!editTarget) dropChartLoadedNote();
   setSheet(state.sheet);
   // The chart is no longer the one a template picker names (a template pick selects its entry again afterwards).
   const picker = document.getElementById("template-list") as HTMLSelectElement | null;

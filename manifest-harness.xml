@@ -408,7 +408,7 @@
         <bt:String id="El.check.Label" DefaultValue="Checkbox" />
         <bt:String id="El.flow.Label" DefaultValue="Process flow" />
         <bt:String id="El.kpi.Label" DefaultValue="KPI tile" />
-        <bt:String id="El.table.Label" DefaultValue="Table from data" />
+        <bt:String id="El.table.Label" DefaultValue="Table from datasheet" />
       </bt:ShortStrings>
       <bt:LongStrings>
         <bt:String id="OpenPane.Tooltip" DefaultValue="Open the SSF Charts pane to insert waterfall, Mekko and stacked charts as native shapes." />

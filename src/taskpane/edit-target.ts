@@ -2,7 +2,7 @@ import type { EditTarget } from "../render/powerpoint";
 import { retargetHeld } from "./history";
 import { drawPreview, renderActionState } from "./preview";
 import { state } from "./pane-state";
-import { CHART_LOADED_NOTE, dropNote } from "./status";
+import { dropChartLoadedNote } from "./status";
 
 /**
  * Which chart on the slide the pane is bound to (`state.editTarget`), and the
@@ -69,7 +69,7 @@ export function dropTarget(began: EditTarget | null): void {
 export function releaseTarget(began: EditTarget | null): void {
   if (!paneStillHolds(began)) return;
   state.editTarget = null;
-  dropNote(CHART_LOADED_NOTE);
+  dropChartLoadedNote();
   renderActionState();
 }
 

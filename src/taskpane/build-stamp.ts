@@ -46,7 +46,7 @@ async function warnIfStale(stampEl: HTMLElement | null): Promise<void> {
     if (typeof live !== "string" || !live || live === running) return;
     stampEl.textContent = `${running} — ${STALE_TEXT}`;
     stampEl.classList.add("stale");
-    stampEl.title = `This pane is older than the deployed site (${live}). Hard-reload the whole PowerPoint tab (Ctrl+F5).`;
+    stampEl.title = `This pane is older than the deployed site (${live}). Close and reopen the SSF Charts pane (on the web, reload the browser tab).`;
     trace("pane", "the pane is older than the site", { running, live });
   } catch {
     /* offline, blocked, or no such file — say nothing rather than something wrong */

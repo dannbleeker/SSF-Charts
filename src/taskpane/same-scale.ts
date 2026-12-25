@@ -575,7 +575,14 @@ async function redrawAndSweep(rescaled: Rescaled): Promise<RedrawOutcome> {
 }
 
 /** The note for a run in which PowerPoint would not redraw some charts: which, what they left, and what was never reached. */
-function sayStalled(fails: RedrawOutcome["fails"], missed: number, skipped: string, leftOver: string): void {
+function sayStalled(
+  fails: RedrawOutcome["fails"],
+  applied: UpdatedTargets,
+  total: number,
+  missed: number,
+  skipped: string,
+  leftOver: string,
+): void {
   const { stalled } = fails;
   note(
     [
@@ -586,6 +593,7 @@ function sayStalled(fails: RedrawOutcome["fails"], missed: number, skipped: stri
         { n: stalled.length, which: namesList(stalled) },
       ),
       ...unchangedSentences(fails),
+      ...reachedSentences(applied, total, "", false),
       missed > 0
         ? tn(
             missed,
@@ -647,10 +655,6 @@ function saySameScaleApplied(
   // editable by clicking it and the next Same Scale finds it, so the sentence
   // below, which ends in "Undo restores them", would send the person to revert a
   // rescale that worked.
-  const lostSettings = applied.filter((x) => x.lost === "no-config");
-  const uneditable = lostSettings.length;
-  // Where an old chart may still be on the slide, Undo is not what restores it: the promise is left out for all of them.
-  const undoRestores = !lostSettings.some(oldMayStay);
   // But the pane's OWN chart coming back that way is one it has just let go of
   // (see `followRescale`), and that needs saying, as Update and Explode say it.
   // `no-config` for it is already in the sentence above.
@@ -687,32 +691,45 @@ function saySameScaleApplied(
     // one scale, and a retry will not change that. And charts that WERE
     // rescaled and came back without their config: counted in `applied`, and
     // no longer SSF charts, so the next Same Scale cannot find them.
-    setback: [
-      skipped,
-      leftOver,
-      paneLostTrack,
-      uneditable && undoRestores
-        ? tn(
-            uneditable,
-            "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores it.",
-            "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
-            { n: uneditable },
-          )
-        : uneditable
-          ? tn(
-              uneditable,
-              "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane.",
-              "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane.",
-              { n: uneditable },
-            )
-          : "",
-    ]
-      .filter(Boolean)
-      .join(" "),
+    setback: [skipped, leftOver, paneLostTrack, lostSettingsSentence(applied)].filter(Boolean).join(" "),
     // After the setbacks, and no part of them: it must not turn a note that has none into an error.
     unconfirmed: unconfirmedSentence(applied, paneLost === "unknown-shape"),
   });
   note(said.text, said.status);
+}
+
+/**
+ * Charts that were rescaled and came back without their settings: counted in `applied`, and no longer SSF charts, so the next
+ * Same Scale cannot find them. `no-config` only: `unknown-shape` is a chart whose settings landed (see `saySameScaleApplied`).
+ * Every ending that reached a chart says this, so it is built once.
+ */
+function lostSettingsSentence(applied: UpdatedTargets): string {
+  const lostSettings = applied.filter((x) => x.lost === "no-config");
+  const uneditable = lostSettings.length;
+  if (!uneditable) return "";
+  // Where an old chart may still be on the slide, Undo is not what restores it: the promise is left out for all of them.
+  if (lostSettings.some(oldMayStay))
+    return tn(
+      uneditable,
+      "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane.",
+      "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane.",
+      { n: uneditable },
+    );
+  return tn(
+    uneditable,
+    "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores it.",
+    "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
+    { n: uneditable },
+  );
+}
+
+/**
+ * What a run that ended early says about the charts it did reach, in the one order every ending uses: how many were rescaled,
+ * which lost their settings, which were left out. "Nothing was changed." only where `saysNothing`.
+ */
+function reachedSentences(applied: UpdatedTargets, total: number, skipped: string, saysNothing: boolean): string[] {
+  const how = stoppedRunSentence(applied, total);
+  return [saysNothing || how.written ? how.text : "", lostSettingsSentence(applied), skipped].filter(Boolean);
 }
 
 /**
@@ -753,7 +770,7 @@ async function runSameScale(scope: "deck" | "selection") {
   // For a run that reaches the success and "reached n of m" notes the two agree.
   const missed = rescaled.length - applied.length;
   if (fails.stalled.length) {
-    sayStalled(fails, missed, skipped, leftOver);
+    sayStalled(fails, applied, rescaled.length, missed, skipped, leftOver);
     return;
   }
   // Stopped part-way: the charts that were rescaled keep their new scale and the
@@ -763,15 +780,15 @@ async function runSameScale(scope: "deck" | "selection") {
   // chart with it, which "anything already drawn was kept" does not say, so the
   // stop itself goes up and `guard` words it from what it carries.
   if (isStopRequested()) {
-    const how = stoppedRunSentence(applied, rescaled.length);
     if (fails.stoppedRedraw) {
       sayRemains(fails.stoppedRedraw, leftOver);
-      if (how.written) sayOnStop(fails.stoppedRedraw, how.text);
+      const reached = reachedSentences(applied, rescaled.length, skipped, false).join(" ");
+      if (reached) sayOnStop(fails.stoppedRedraw, reached);
       throw fails.stoppedRedraw;
     }
     // The old shapes of a chart it replaced are still on the slide whether or not the Stop landed mid-redraw:
     // say so, and `guard` adds the Stop sentence after it.
-    const said = [how.written || !leftOver ? how.text : "", leftOver].filter(Boolean).join(" ");
+    const said = [...reachedSentences(applied, rescaled.length, skipped, !leftOver), leftOver].join(" ").trim();
     if (said) note(said, "err");
     return;
   }
