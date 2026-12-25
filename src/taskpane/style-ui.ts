@@ -101,7 +101,8 @@ function importStyleFromBox(): void {
     // {"0": {…the whole batch…}}: the box also takes Insert batch's list.
     if (Array.isArray(parsed)) throw new Error("that is a list of charts — use Insert batch instead");
     if (!parsed || typeof parsed !== "object") throw new Error('a style is an object, like {"palette": ["#1c5cab"]}');
-    if (parsed.kind) throw new Error("that is a chart config — use Import instead");
+    // A chart config has a kind, or at least the data every chart has (a config with no kind is accepted as a chart).
+    if (parsed.kind || parsed.data !== undefined) throw new Error("that is a chart config — use Import instead");
     // `{}` is what Export writes for the default style, so it is a style, not a mistake: said as what it is, and not as a failure.
     if (Object.keys(parsed).length === 0) {
       note(

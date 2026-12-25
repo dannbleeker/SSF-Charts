@@ -240,8 +240,8 @@ export const EN = {
   // JSON import: valid JSON that is not a chart, said without the JavaScript exception (config-check.ts).
   "That list has no charts in it.": "That list has no charts in it.",
   // A chart config whose "kind" is not one the engine draws (config-check.ts).
-  'The chart type ("kind") must be text, such as "column", not {value}.':
-    'The chart type ("kind") must be text, such as "column", not {value}.',
+  'The chart type ("kind") must be text, such as "stacked", not {value}.':
+    'The chart type ("kind") must be text, such as "stacked", not {value}.',
   "That is a style, not a chart — use Import style instead.":
     "That is a style, not a chart — use Import style instead.",
   '"{kind}" is not a chart type SSF Charts knows.': '"{kind}" is not a chart type SSF Charts knows.',
@@ -324,6 +324,8 @@ export const EN = {
     "Not used here: a sunburst with parent names (A | B) prints no values.",
   "Greyed-out controls are not used on a sideways chart. Switch Horizontal off to use them; what is set is kept.":
     "Greyed-out controls are not used on a sideways chart. Switch Horizontal off to use them; what is set is kept.",
+  'This chart is of a type ("{kind}") this version of SSF Charts does not know, perhaps from a newer one. It was not opened and nothing was changed.':
+    'This chart is of a type ("{kind}") this version of SSF Charts does not know, perhaps from a newer one. It was not opened and nothing was changed.',
   "Undo delete": "Undo delete",
   "Deleted template “{name}”. Undo delete brings it back until your next action.":
     "Deleted template “{name}”. Undo delete brings it back until your next action.",
