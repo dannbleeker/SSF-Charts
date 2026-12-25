@@ -228,29 +228,25 @@ function lowerPastLabels(
   // Read at the middle of the column's label and a label's half width to either side: a steep arrow crosses it slanted.
   const along = (c: number, side: number) => y1 + ((y2 - y1) * (a.categoryX[c] + side - a.categoryX[pair.first])) / dx;
   const sides = [-half, 0, half];
-  const strikes = (lift: number) => {
-    let n = 0;
-    for (let c = pair.first + 1; c < pair.last; c++)
-      if (
-        sides.some(
-          (k) => along(c, k) - lift > a.columnTop[c] - clear + 0.5 && along(c, k) - lift < a.columnTop[c] + below,
-        )
-      )
-        n++;
-    return n;
-  };
-  const tries = [lift0];
-  for (let c = pair.first + 1; c < pair.last && tries.length < 8; c++) {
-    const inside = minOf(sides.map((k) => along(c, k))) - a.columnTop[c] - below - 2;
-    if (inside < lift0 && inside >= Math.max(floor, lift0 - half * 3)) tries.push(inside);
-  }
-  tries.push(floor);
+  const struck = (c: number, lift: number) =>
+    sides.some((k) => {
+      const y = along(c, k) - lift;
+      return y > a.columnTop[c] - clear + 0.5 && y < a.columnTop[c] + below;
+    });
+  const between = a.categoryX.map((_, c) => c).slice(pair.first + 1, pair.last);
+  const now = between.filter((c) => struck(c, lift0));
+  // Just inside the top of each column struck now, the smallest lowering first (a handful: a few rows struck are the peaks).
+  const tries = now
+    .slice(0, 20)
+    .map((c) => minOf(sides.map((k) => along(c, k))) - a.columnTop[c] - below - 2)
+    .filter((t) => t < lift0 && t >= Math.max(floor, lift0 - half * 3))
+    .sort((p, q) => q - p);
   let best = lift0;
-  let fewest = strikes(lift0);
-  for (const t of tries) {
-    const n = t > lift0 ? Infinity : strikes(t);
-    if (n < fewest || (n === fewest && fewest > 0 && t < best)) [best, fewest] = [t, n];
-    if (!fewest) break;
+  let fewest = now.length;
+  // The unlifted place last, for a chart so small that no height clears more.
+  for (const t of [...tries, floor]) {
+    const n = between.filter((c) => struck(c, t)).length;
+    if (n < fewest) [best, fewest] = [t, n];
   }
   return best;
 }
