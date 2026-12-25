@@ -280,7 +280,7 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     const titleBottom = (titleNode(cfg, style) as { fontSize: number } | null)?.fontSize ?? 0;
     const roomUnder = Math.min(fromEnd.y, toEnd.y) - titleBottom * 1.21 - fs * 1.7;
     const [yFirst, yLast] = from < to ? [fromEnd.y, toEnd.y] : [toEnd.y, fromEnd.y];
-    const over = liftOverColumns(a, cagrPair, yFirst, yLast, fs * 1.5 + 2);
+    const over = rate == null ? 0 : liftOverColumns(a, cagrPair, yFirst, yLast, fs * 1.5 + 2);
     const lift = Math.max(liftMin, Math.min(Math.max(wantLift, Math.min(over, roomUnder)), liftMax));
     const x1 = a.categoryX[from];
     const y1 = fromEnd.y - lift;

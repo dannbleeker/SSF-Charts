@@ -298,8 +298,8 @@ function alongArrow(node: TextNode, arrow: LineNode, settled: BoxHash<Box>, canv
   const run = arrow.x2 - arrow.x1;
   if (!run) return false;
   const yAt = (x: number) => arrow.y1 + ((arrow.y2 - arrow.y1) * (x - arrow.x1)) / run;
-  const lo = Math.min(arrow.x1, arrow.x2) + home.w / 2;
-  const hi = Math.max(arrow.x1, arrow.x2) - home.w / 2;
+  const lo = Math.min(arrow.x1, arrow.x2);
+  const hi = Math.max(arrow.x1, arrow.x2);
   const homeX = home.x + home.w / 2;
   const gap = Math.max(2, Math.abs(yAt(homeX) - (home.y + home.h)));
   const step = node.fontSize * 0.75;
