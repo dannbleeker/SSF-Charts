@@ -19,14 +19,19 @@ const MAX_SEPARATED = 48;
 /** The gap kept between stacked labels, so touching boxes are not read as overlapping. */
 const AIR = 0.05;
 
+/** The half extent of the largest marker (a highlighted point's), which a label must not stand on. */
+const MARK_R = 3.4;
+
 const overlap = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 /**
- * The nearest spot for `label` that no placed label covers: just below its own
- * point, or flush against the top or the bottom of a label already placed
- * (three lines on top of one another stack their numbers rather than print them
- * through each other, above where the foot of the plot leaves no room below).
- * Moves the label there and returns its box, or null with the label anywhere.
+ * The nearest spot for `label` that no placed label covers and no other line's
+ * marker is under: below its own point, or flush under a label already placed
+ * below it. Only when none of those is clear and inside the plot (the foot of
+ * the plot leaves no room) does it go above, flush against the top of a placed
+ * label: a lower line's number stacked above a higher line's reads as the
+ * higher line's. Moves the label there and returns its box, or null with the
+ * label anywhere.
  */
 function firstClearSpot(
   label: TextNode,
@@ -36,6 +41,7 @@ function firstClearSpot(
   fs: number,
   plotBottom: number,
   placed: Box[],
+  struckByMark: (b: Box) => boolean,
 ): Box | null {
   const spots: [number, TextNode["valign"]][] = [[markY + fs * 0.3, "top"]];
   // Never across its own point: a label below it starts under the point, one
@@ -48,13 +54,16 @@ function firstClearSpot(
     spots.push([Math.max(below, o.y + o.h + AIR), "top"], [Math.min(home.y, o.y - AIR - label.h), "bottom"]);
   }
   const near = spots.filter(([y]) => Math.abs(y - home.y) <= reach);
-  near.sort((p, q) => Math.abs(p[0] - home.y) - Math.abs(q[0] - home.y));
+  // Spots below the point first, each group nearest first.
+  near.sort(
+    (p, q) => (p[1] === q[1] ? 0 : p[1] === "top" ? -1 : 1) || Math.abs(p[0] - home.y) - Math.abs(q[0] - home.y),
+  );
   for (const [y, valign] of near) {
     // `tightBox`, by hand: a top label's box starts at its y, a bottom one ends at y + h.
     const top = valign === "top" ? y : y + label.h - base.h;
     const cand = { x: base.x, y: top, w: base.w, h: base.h };
     if (cand.y < 0 || cand.y + cand.h > plotBottom) continue;
-    if (around.some((o) => overlap(cand, o))) continue;
+    if (around.some((o) => overlap(cand, o)) || struckByMark(cand)) continue;
     label.y = y;
     label.valign = valign;
     return cand;
@@ -72,10 +81,11 @@ function firstClearSpot(
  * and that pass only nudges upward, which would put the lower series' number
  * above the upper series' point.
  *
- * So per category, top series first: a label that lands on one already placed
- * goes BELOW its own point instead, which is as true as above it (see
- * `firstClearSpot`). Only a label that collides moves, and only to a spot that
- * is clear and inside the plot, so a chart whose lines are apart is untouched.
+ * So per category, top series first: a label that lands on one already placed,
+ * or on another line's marker, goes BELOW its own point instead, which is as
+ * true as above it (see `firstClearSpot`). Only a label that collides moves,
+ * and only to a spot that is clear and inside the plot, so a chart whose lines
+ * are apart is untouched.
  *
  * `marks` maps a label's node name to the y of the point it names.
  */
@@ -97,12 +107,17 @@ export function separatePointLabels(
     if (group.length > MAX_SEPARATED) continue;
     const markOf = (t: TextNode) => marks.get(t.name!) ?? t.y;
     group.sort((a, b) => markOf(a) - markOf(b));
+    const ys = group.map(markOf);
     const placed: Box[] = [];
     for (const label of group) {
       let box = tightBox(label);
-      if (placed.some((o) => overlap(box, o))) {
+      const markY = markOf(label);
+      // On another line's marker (its own, and one at the very same place, are never under it).
+      const struckByMark = (b: Box) =>
+        ys.some((y) => Math.abs(y - markY) > 0.5 && b.y < y + MARK_R && b.y + b.h > y - MARK_R);
+      if (placed.some((o) => overlap(box, o)) || struckByMark(box)) {
         const home = { y: label.y, valign: label.valign };
-        const found = firstClearSpot(label, box, markOf(label), home, fs, plotBottom, placed);
+        const found = firstClearSpot(label, box, markY, home, fs, plotBottom, placed, struckByMark);
         if (found) box = found;
         else Object.assign(label, home);
       }

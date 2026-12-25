@@ -85,3 +85,63 @@ describe("line point labels of close series", () => {
     expect(Math.abs(centre - my)).toBeLessThan(label.fontSize * 4);
   });
 });
+
+describe("line point labels: which side, and the other lines' markers", () => {
+  const cats4 = ["Q1", "Q2", "Q3", "Q4"];
+  const labelOf = (scene: ReturnType<typeof buildChart>, si: number, c: number) =>
+    scene.nodes.find((n) => n.name === `label-${si}-${c}`) as TextNode;
+  const markerOf = (scene: ReturnType<typeof buildChart>, si: number, c: number) =>
+    scene.nodes.find((n) => n.name === `marker-${si}-${c}`) as RectNode;
+
+  it("a lower line's number goes under its own point, not above the higher line's number", () => {
+    const scene = buildChart({
+      kind: "line",
+      width: 480,
+      height: 300,
+      data: {
+        categories: cats4,
+        series: [
+          { name: "Alpha", values: [40, 41, 42, 43] },
+          { name: "Beta", values: [41, 42, 43, 44] },
+        ],
+      },
+      decorations: { labels: true },
+    } as ChartConfig);
+    for (let c = 0; c < 4; c++) {
+      const lower = inkOf(labelOf(scene, 0, c));
+      const upper = inkOf(labelOf(scene, 1, c));
+      const mark = markerOf(scene, 0, c);
+      expect(lower.y0).toBeGreaterThan(mark.y);
+      expect(upper.y1).toBeLessThan(mark.y);
+    }
+  });
+
+  it("no number stands on the marker of another line in its category", () => {
+    const scene = buildChart({
+      kind: "line",
+      width: 480,
+      height: 240,
+      data: {
+        categories: ["2023", "2025"],
+        series: [
+          { name: "Our brand", values: [18, 23] },
+          { name: "Competitor A", values: [27, 25] },
+          { name: "Competitor B", values: [22, 19] },
+          { name: "Competitor C", values: [12, 12] },
+          { name: "Own label", values: [9, 11] },
+        ],
+      },
+      decorations: { labels: true },
+    } as ChartConfig);
+    const bad: string[] = [];
+    for (const label of scene.nodes.filter((n) => /^label-\d+-\d+$/.test(n.name ?? "")) as TextNode[]) {
+      const [, si, c] = label.name!.split("-").map(Number);
+      const ink = inkOf(label);
+      for (const m of scene.nodes.filter((n) => n.name?.endsWith(`-${c}`) && /^marker-/.test(n.name)) as RectNode[]) {
+        if (m.name === `marker-${si}-${c}`) continue;
+        if (m.y < ink.y1 && m.y + m.h > ink.y0) bad.push(`${label.name} "${label.text}" on ${m.name}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
