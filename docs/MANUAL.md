@@ -599,6 +599,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   level line runs from its tip to that column as well. On 100% stacked and
   Marimekko charts, whose columns all reach the same top, there is no height to
   measure between, so only the caption is drawn.
+  On a line, area or combo chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption. With no arrow drawn the caption stands over the later column, above its total.
   The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place left of the arrow, past its head or past its tail, and stays put where none is clear.
   The CAGR arrow's "p.a." is per year. When every category is a plain calendar
   year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of

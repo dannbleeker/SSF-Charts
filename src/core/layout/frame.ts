@@ -702,6 +702,19 @@ export function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean 
 /** How many font sizes a line's CAGR arrow is lifted past the point labels standing over its ends. */
 export const LINE_LABEL_LIFT = 1.35;
 
+/**
+ * How far right of the plot the series names start when the difference arrow stands past the last category of a
+ * line, area or combo chart: the arrow is 10 pt out, its caption beside it, and the names come after both.
+ * Nothing for any chart without that arrow or without those names.
+ */
+export function differenceLead(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
+  const d = decor.difference;
+  const upright = cfg.kind === "line" || cfg.kind === "area" || cfg.kind === "combo";
+  if (!d || !decor.seriesLabels || !upright || cfg.horizontal) return 0;
+  if (Math.max(d.from, d.to) < cfg.data.categories.length - 1) return 0;
+  return 13 + textWidth("+000%", style.fontSize, true) + 2;
+}
+
 export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   // An untitled upright Pareto's cumulative line ends at the plot top and its 100% label needs the room above the mark (a title is room already).
   const band =
@@ -1332,12 +1345,13 @@ export function computeFrame(
     : 2;
   // Extra headroom when a difference arrow is drawn past the last column.
   const diffW = decor.difference ? 26 : 0;
+  const lead = differenceLead(cfg, decor, style);
   const varianceH = varianceBandHeight(cfg, decor, style);
   const place = (axisW: number): Frame =>
     fitPlot(cfg, {
       x: axisW,
       y: titleH + totalsH,
-      w: cfg.width - axisW - Math.max(seriesLabelsW, diffW + 2) - 2,
+      w: cfg.width - axisW - (lead ? seriesLabelsW + lead : Math.max(seriesLabelsW, diffW + 2)) - 2,
       h: cfg.height - titleH - totalsH - varianceH - categoryAxisH - footnoteH(cfg, style, decor),
     });
   let frame: Frame = place(valueAxisW);

@@ -493,11 +493,18 @@ function differenceArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decora
     // anchors the claim, and the caption says the same thing from either side.
     const labelW = textWidth(label, fs, true) + 2;
     const flip = x + 3 + labelW > cfg.width;
+    // With no arrow the caption is the later column's own: over it, not beside it where the next column stands.
+    const alone = !measurable;
+    const capX = alone
+      ? Math.max(0, Math.min(cfg.width - labelW, a.categoryX[last] - labelW / 2))
+      : flip
+        ? Math.max(0, x - 3 - labelW)
+        : x + 3;
     nodes.push({
       kind: "text",
-      x: flip ? Math.max(0, x - 3 - labelW) : x + 3,
+      x: capX,
       y: (yFrom + yTo) / 2 - fs * 0.75,
-      w: flip ? labelW : Math.max(30, cfg.width - x - 3),
+      w: alone || flip ? labelW : Math.max(30, cfg.width - x - 3),
       h: fs * 1.5,
       text: label,
       fontSize: fs,
