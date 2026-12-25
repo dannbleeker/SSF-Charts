@@ -16,7 +16,7 @@
  *
  * This module is the pure half: the XML the part carries, and which style wins
  * when the deck and the browser disagree. The host calls that read and write it
- * are `readDeckStyle` / `writeDeckStyle` in `src/render/powerpoint.ts`, so the
+ * are `readDeckStyle` / `writeDeckStyle` in `src/render/deck-style.ts`, so the
  * decisions here can be tested without a PowerPoint.
  */
 
