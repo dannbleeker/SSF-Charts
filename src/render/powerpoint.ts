@@ -160,7 +160,6 @@ export type { DemoResult, DemoReport, DemoItem, DemoRunOptions } from "./demo-de
 export { mintBindingId } from "./tag-binding";
 export { moveShapeBy, resizeShapeBy, readChartShapes } from "./chart-shapes";
 export { anchorIsPicture } from "./parts-list-kept";
-export { removeOldChartIfBack } from "./old-chart-back";
 export { chartPiecesLeft } from "./pieces-left";
 export type { ChartReading } from "./chart-shapes";
 export { nameMatchIsACandidate } from "./settle";

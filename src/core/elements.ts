@@ -137,11 +137,10 @@ export function buildCheckbox(state: CheckState, size = 20): Scene {
 }
 
 /**
- * The most steps a process flow holds. In the pane's 480 pt row, 8 chevrons leave each label about 52 pt (a 9-letter step at 11 pt
- * fits), 10 leave 40 pt (the labels reach the 6 pt floor), 20 leave 17 pt (nothing reads) and 200 leave a negative width.
- * Steps past the cap are not drawn.
+ * The most steps a process flow holds, so that a year in months fits. In the pane's 480 pt row, 12 chevrons leave each label about
+ * 32 pt (short words read), 20 leave 17 pt (nothing reads) and 200 leave a negative width. Steps past the cap are not drawn.
  */
-export const PROCESS_FLOW_MAX_STEPS = 8;
+export const PROCESS_FLOW_MAX_STEPS = 12;
 
 /** Process flow: a row of chevrons with the active step highlighted. */
 export function buildProcessFlow(steps: string[], highlight = -1, width = 480, height = 40): Scene {

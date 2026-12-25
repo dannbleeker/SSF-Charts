@@ -463,14 +463,14 @@ export const EN = {
     "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.",
   "Other old shapes could not be counted, and some may still be on the slide — check the slide.":
     "Other old shapes could not be counted, and some may still be on the slide — check the slide.",
-  "1 shape could not be grouped and sits loose on the slide — move or delete it together.":
-    "1 shape could not be grouped and sits loose on the slide — move or delete it together.",
-  "{n} shapes could not be grouped and sit loose on the slide — move or delete them together.":
-    "{n} shapes could not be grouped and sit loose on the slide — move or delete them together.",
-  "At least 1 shape could not be grouped and sits loose on the slide — move or delete it together.":
-    "At least 1 shape could not be grouped and sits loose on the slide — move or delete it together.",
-  "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them together.":
-    "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them together.",
+  "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.":
+    "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.",
+  "{n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.":
+    "{n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
+  "At least 1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.":
+    "At least 1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.",
+  "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.":
+    "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
   "{n} old shapes could not be removed — delete them by hand.":
     "{n} old shapes could not be removed — delete them by hand.",
   "1 old shape could not be removed — delete it by hand.": "1 old shape could not be removed — delete it by hand.",

@@ -240,11 +240,14 @@ export function looseAsCounted(x: LeftOfAChart): LooseCount {
 function looseSentence({ n, atLeast }: LooseCount): string {
   if (atLeast)
     return n === 1
-      ? t("At least 1 shape could not be grouped and sits loose on the slide — move or delete it together.")
-      : t("At least {n} shapes could not be grouped and sit loose on the slide — move or delete them together.", { n });
+      ? t("At least 1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.")
+      : t(
+          "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
+          { n },
+        );
   return n === 1
-    ? t("1 shape could not be grouped and sits loose on the slide — move or delete it together.")
-    : t("{n} shapes could not be grouped and sit loose on the slide — move or delete them together.", {
+    ? t("1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.")
+    : t("{n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.", {
         n,
       });
 }

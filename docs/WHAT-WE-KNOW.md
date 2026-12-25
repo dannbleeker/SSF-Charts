@@ -501,7 +501,7 @@ we did not write can carry any tag. The guards, in the order they act
   answered signal decides (a group, a saved parts list, or an anchor whose type reads image/picture or group, `anchorIsPicture`). It used
   to go ahead and end with "the old chart's other shapes could not be counted" (`leftBehindUnknown`), which on a NATIVE chart was a
   full second copy beside the old one; a duplicate chart is worse than a refusal, and a real picture on such a host is only asked to retry
-  (`test/explode-ungrouped-chart-without-a-list-refused.test.ts`). (`test/same-scale-explode-debris-message.test.ts`).
+  (`test/explode-ungrouped-chart-without-a-list-refused.test.ts`).
 - **The settle writes a chart's config onto a shape it found by NAME only if that shape is provably the chart.**
   A table or any element is also a group named `PowerChart` with no config. A caller that holds an id and does not
   find it in the read takes no name match (the Insert, round 19). An Update whose new shapes were never read back has
@@ -982,13 +982,10 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
 - **After a timeout the old chart is back, though the sync that deleted it had answered.** The host rolled the uncommitted edit back: the deleting sync's
   answer was not a commit. The fake host models it (`faults.rollsBackOnStall`, with `faults.neverSettlesBatchOver` for the oversized batch).
   `faults.hostCrashesInDraw: "stale"` (round 48) models the same loss for one draw; the new fault is per context and persistent.
-  **What the code now does about it** (`src/render/old-chart-back.ts`): when a redraw's draw timed out after an answered delete and a fallback
-  (the picture) then drew, the slide is asked in a fresh context whether a shape with the OLD anchor's id AND draw nonce is there. If so it is
-  deleted, with the parts that hold the old owner tag, and a sync of its own confirms it is gone; only that answer drops the "old chart may
-  still be there" sentences. A chart that cannot be proven (no nonce) or a host that does not answer says the old chart may be under the new
-  one. Not done: the same check after a slide swap (the swap replaces the slide) and for Same scale. Run under a rollback host, three existing
-  tests that model a stall as "slow" (the stalled batch lands late) fail, because the rollback makes the stalled batch land nothing: they are
-  about the stall, not the rollback, so the fault stays off by default.
+  **What the code does about it**: a redraw draws the new chart first and deletes the old one last (`draw-first.ts`), so a stalled draw has no
+  delete before it to roll back. Run under a rollback host, three existing tests that model a stall as "slow" (the stalled batch lands late)
+  fail, because the rollback makes the stalled batch land nothing: they are about the stall, not the rollback, so the fault stays off by
+  default.
 - **With ten a sync the redraw lands, but a listing of the slide in the DELETING context is empty for 5.6 s (four tries)**, so grouping is given up
   ("no member handle this host will accept"); 2 s later, in another context, the same slide lists all 40 of ours (`b10` in `docs/evidence/live-2026-12-23.md`: "after its tags,
   the loose chart's slide lists ... oursListed 40"). The cold listing is a property of the context that deleted, not of the slide.

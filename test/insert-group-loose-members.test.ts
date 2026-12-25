@@ -78,10 +78,10 @@ describe("a chart grouped from a subset", () => {
 
   it("is worded for one shape and for several, in the insert, the update and the deck-wide run", () => {
     expect(shapesLeftSentences({ looseShapes: 1 })).toEqual([
-      "1 shape could not be grouped and sits loose on the slide — move or delete it together.",
+      "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.",
     ]);
     expect(shapesLeftSentences({ looseShapes: 3 })).toEqual([
-      "3 shapes could not be grouped and sit loose on the slide — move or delete them together.",
+      "3 shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
     ]);
     expect(shapesLeftIn([{ looseShapes: 1 }, { looseShapes: 2 }])).toContain("3 shapes could not be grouped");
   });
