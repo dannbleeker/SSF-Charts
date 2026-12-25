@@ -163,7 +163,11 @@ export function dropNote(text: string): void {
 }
 
 /** A note about something the person typed, which is no longer true once they edit anything. */
-export function noteUntilEdit(text: string, status: "ok" | "err", params?: Record<string, string | number>): void {
+export function noteUntilEdit(
+  text: string,
+  status: "ok" | "err" | "none",
+  params?: Record<string, string | number>,
+): void {
   note(text, status, params);
   clearOnEdit = true;
 }
