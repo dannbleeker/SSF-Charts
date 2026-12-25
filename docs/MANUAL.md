@@ -612,7 +612,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   it stands, not what it says: the number of periods is counted between the
   categories as you authored them, so sorting by value never changes a growth
   rate (the difference arrow keeps the direction you set, sorted or not).
-- **Value line**: at the mean (drawn as "Ø") and/or fixed values. The mean is
+- **Value line**: at the mean (drawn as "Ø") and/or fixed values. Only the stacked, clustered, waterfall, line,
+  area, combo, boxplot, violin and candlestick charts draw one; the 100% stacked, Marimekko, scatter and the other kinds
+  draw nothing for it. The mean is
   of the categories that have data: an empty cell is left out of it, not averaged
   in as a zero. The arrows above follow the same rule — one is not drawn to or
   from a category with no data, because an empty cell is not a zero to compare

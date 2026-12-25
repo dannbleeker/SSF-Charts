@@ -5,7 +5,7 @@
 ```bash
 npm install
 npm run dev          # demo gallery at http://localhost:3000, pane at /src/taskpane/taskpane.html
-npm test             # 300+ tests incl. SVG snapshots, fuzzing, and mocked Office.js hosts
+npm test             # the whole suite, incl. SVG snapshots, fuzzing, and mocked Office.js hosts
 npm run coverage     # same suite + report; CI enforces the thresholds in vitest.config.ts
 npm run typecheck
 ```

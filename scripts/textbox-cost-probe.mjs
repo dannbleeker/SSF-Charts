@@ -57,7 +57,7 @@ const DIR = "C:\\devtools\\SSF-Charts\\.pw-session";
 /** What one sync is allowed before the trial is recorded as a non-answer. */
 export const TRIAL_BUDGET_MS = 60_000;
 
-/** The batch size the renderer actually uses — `powerpoint.ts` SHAPES_PER_SYNC. */
+/** The batch size the renderer actually uses — `src/render/host-timing.ts` SHAPES_PER_SYNC. */
 export const BATCH = 10;
 
 /**

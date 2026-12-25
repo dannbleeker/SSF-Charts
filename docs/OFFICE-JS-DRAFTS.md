@@ -631,7 +631,7 @@ that slide arrived
 > id spaces rather than near-misses: `4123571114#123571113` at add time,
 > `256#2587447327` a moment later for the same slide.
 >
-> The rule that came out of it is in `powerpoint.ts` in these words: *a new
+> The rule that came out of it is in `src/render/insert-chart.ts` in these words: *a new
 > slide's id is not durable until the slide settles, and is durable
 > afterwards.* `addSlides` does not return until a FRESH context has confirmed
 > the deck grew.

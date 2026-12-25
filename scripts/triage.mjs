@@ -1787,7 +1787,7 @@ function reportBatchSpanVsGroup(logs) {
 /** The dead questions, named, so a starved probe stops reading as bad luck. */
 
 /**
- * How badly the host renumbers, printed so the paragraph in `powerpoint.ts`
+ * How badly the host renumbers, printed so the comment in `src/render/deck-slides.ts`
  * stops being the only account of it.
  */
 function reportIdChurn(logs) {
@@ -1804,7 +1804,7 @@ function reportIdChurn(logs) {
   console.log(
     `    One id has to leave the list for "grew by 1, ${c.kinds[0]?.fresh ?? 2} read as new" to add up. The
 ` +
-      `    comment in powerpoint.ts was written from SEVEN hand-collected observations before this
+      `    comment in deck-slides.ts was written from SEVEN hand-collected observations before this
 ` +
       `    archive existed and said the count was always two. It is not, and the split is by deck
 ` +

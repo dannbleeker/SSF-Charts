@@ -37,20 +37,21 @@ The engine was built API-first without knowing it:
 
 ### Option A — a **SSF Charts Agent Skill** (recommended start)
 
-Package the engine as a custom skill:
+Package the engine as a custom skill (the zip `npm run skill` builds, as it is today):
 
 ```
-ssf-charts-skill/
+ssf-charts/
 ├── SKILL.md            # triggers: waterfall, Mekko, Gantt, "consulting chart",
 │                       # think-cell-style; the ChartConfig JSON schema in brief
 ├── reference.md        # full config reference: kinds, datasheet-row
-│                       # conventions (e, 100%=, X extent, Start/End, stacks…),
-│                       # decorations, style files
+│                       # conventions (Error, Target, Start/End, stacks…),
+│                       # decorations
+├── package.json        # pptxgenjs and jszip; @resvg/resvg-js optional (render: "image")
 ├── scripts/
-│   ├── render-svg.mjs  # config JSON → SVG (exists: scripts/render-batch.mjs)
-│   └── render-pptx.mjs # config JSON → .pptx with NATIVE shapes (to build:
-│                       # scene → PptxgenJS; ~1 day, mirrors the Office.js renderer)
-└── dist-lib/ssf-charts.js
+│   ├── render-pptx.mjs # config JSON → .pptx with NATIVE shapes (+ pptx-paint.mjs)
+│   └── render-svg.mjs  # config JSON → SVG previews (scripts/render-batch.mjs)
+├── lib/ssf-charts.js   # the engine (dist-lib/ssf-charts.js)
+└── examples/charts.json
 ```
 
 Claude's flow: user asks for "an EBITDA bridge from this Excel" → Claude emits
@@ -59,8 +60,8 @@ via the thumbnail pattern from Anthropic's pptx skill.
 
 **Why first:** one artifact covers *every* Claude surface — claude.ai, Claude
 Code, the API, and (via settings) **Claude for PowerPoint itself**. No hosting,
-no auth, private-by-default, and ~90% of it already exists in this repo.
-**Missing piece:** the scene→pptx converter script (the only new code).
+no auth, private-by-default, and built from this repo's own engine.
+**Nothing is missing:** the scene→pptx converter shipped as `render-pptx.mjs` (see below).
 
 ### Option B — a **remote MCP connector**
 

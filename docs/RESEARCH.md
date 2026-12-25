@@ -178,7 +178,7 @@ office-js#5022 reports the same shape for shape work after an image insert, and
 its only known workaround is a pause: *"I had better result by adding a timer of
 1-2 seconds between the `shape.delete()` and the next `await context.sync()`."*
 
-Every timeout in `powerpoint.ts` used to throw. For a **read** that is correct —
+Every timeout in the renderer (`withTimeout` in `src/render/host-deadline.ts`) used to throw. For a **read** that is correct —
 an unread page is unread, and each caller already has an honest word for it
 (`unread`, `undetermined`, `unmeasured`). For a **write** it is wrong twice: it
 discards work that landed, and it sends the caller off to do the work again,

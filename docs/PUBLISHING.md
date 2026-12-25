@@ -337,7 +337,7 @@ itself (File → Download a copy). The log carries the run's identity token, so
 does a shape proxy survive a sync, does writing the same tag key twice
 overwrite it, does a deleted shape report itself gone, does
 `load('isNullObject')` populate the flag. Each one is a behaviour
-`powerpoint.ts` depends on, so a divergence is never academic: the notes in
+the renderer in `src/render/` depends on, so a divergence is never academic: the notes in
 `scripts/host-diff.mjs` say, per question, what would be wrong if the real host
 disagreed.
 
@@ -433,7 +433,7 @@ a collection load is queued in one batch and read in the next by definition —
 so it got a partner instead. `shapes-items-via-positional-slide` asks the same
 question through `getItemAt(index)`. If that one reads back and the by-id form
 does not, the collection was never the problem and the parent handle was,
-which decides how every readback in `powerpoint.ts` should name its slide.
+which decides how every readback in `src/render/` should name its slide.
 Read the pair together or neither.
 
 What to read in the result: the `tagging failed` count (was 28 on the last slow
@@ -736,7 +736,7 @@ trace was on. That file is the right attachment for a Phase-2 regression.
 ## Phase 3 — Activate the Claude skill ([owner])
 
 1. Download `ssf-charts.zip` from the latest release (the rolling
-   [`skill-latest`](../../releases/tag/skill-latest) is rebuilt on every
+   [`skill-latest`](../../../releases/tag/skill-latest) is rebuilt on every
    merge).
 2. claude.ai → Customize → **Skills** → upload the zip.
 3. Test from any Claude surface: *"Make me an EBITDA bridge: FY23 86,
@@ -750,7 +750,7 @@ trace was on. That file is the right attachment for a Phase-2 regression.
 
 1. **[agent]** ✅ done — `gh workflow run release.yml -f version=v0.2.0`
    (the workflow creates the tag; the git proxy in remote sessions can't push
-   tags). Trigger it from a green `main`: the release job runs `npm test` but
+   tags). The tag lands on the commit the run built (`target_commitish`), whichever branch it was started from, so start it from a green `main`: the release job runs `npm test` but
    **not** typecheck or the coverage thresholds, so it is a weaker gate than
    `ci.yml` and trusts the branch it builds from.
 2. **[agent]** ✅ done — README carries the live gallery link and an install
