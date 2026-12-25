@@ -714,9 +714,21 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
   if (cfg.kind !== "line" && cfg.kind !== "area") return 0;
   const n = cfg.data.categories.length;
   const [from, to] = [d.from, d.to].map((v) => Math.max(0, Math.min(n - 1, Math.round(Number(v)))));
-  // The arrow is drawn between two different, measured categories and only at the last one is it past the plot.
-  const measured = (c: number) => cfg.data.series.some((x) => Number.isFinite(x.values[c]));
-  if (Number.isNaN(from + to) || from === to || Math.max(from, to) < n - 1 || !measured(from) || !measured(to))
+  // Mirrors the conditions of `differenceArrowNodes` in decor.ts: the arrow is drawn between two different measured
+  // categories, or from a value line to one measured category (then from may equal to); only at the last is it past the plot.
+  const vls = decor.valueLines ?? (decor.valueLine ? [decor.valueLine] : []);
+  const fromLine = d.fromValueLine != null && !!vls[d.fromValueLine];
+  const measured = (c: number) =>
+    d.series != null
+      ? Number.isFinite(cfg.data.series[d.series]?.values[c])
+      : cfg.data.series.some((x) => Number.isFinite(x.values[c]));
+  if (
+    Number.isNaN(from + to) ||
+    (from === to && !fromLine) ||
+    Math.max(from, to) < n - 1 ||
+    (!fromLine && !measured(from)) ||
+    !measured(to)
+  )
     return 0;
   const fs = style.fontSize;
   // The caption as wide as its biggest number could be: a percentage, or the largest total with its sign.
