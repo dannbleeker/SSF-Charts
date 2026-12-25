@@ -275,13 +275,23 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     // callouts with it; each decoration is its own function now, and the flag
     // is what still keeps the arrow and its caption from parting company.
     const arrowFits = fromEnd.measured && toEnd.measured && liftMin <= liftMax;
-    // And over the columns between the two ends, whose labels a straight arrow between the ends would cut: lifted past
-    // them too while the caption still fits under the title.
-    const titleBottom = (titleNode(cfg, style) as { fontSize: number } | null)?.fontSize ?? 0;
-    const roomUnder = Math.min(fromEnd.y, toEnd.y) - titleBottom * 1.21 - fs * 1.7;
+    // And over the columns between the two ends, whose labels a straight arrow between the ends would cut: lifted all the
+    // way past them while the caption still fits under the title, else not at all (a part lift would strike the peak's total).
+    // A column carries a label for each of: its total, its point label.
+    const labelRows = Math.max(
+      1,
+      (printsTotals(cfg, decor) ? 1 : 0) +
+        (decor.segmentLabels && (cfg.kind === "line" || cfg.kind === "combo") ? 1 : 0),
+    );
+    const capText = rate == null ? "CAGR n/a" : `${formatPercent(rate, 1, true, cfg.numberFormat?.locale)} p.a.`;
+    const tNode = titleNode(cfg, style) as { fontSize: number; text: string } | null;
+    // A caption standing right of the title's ink has only the top of the chart over it, not the title.
+    const capLeft = (a.categoryX[from] + a.categoryX[to]) / 2 - Math.max(90, textWidth(capText, fs, true)) / 2;
+    const overTitle = tNode && capLeft < textWidth(tNode.text, tNode.fontSize, true) ? tNode.fontSize * 1.21 : 0;
+    const roomUnder = Math.min(fromEnd.y, toEnd.y) - overTitle - fs * 1.7;
     const [yFirst, yLast] = from < to ? [fromEnd.y, toEnd.y] : [toEnd.y, fromEnd.y];
-    const over = rate == null ? 0 : liftOverColumns(a, cagrPair, yFirst, yLast, fs * 1.5 + 2);
-    const lift = Math.max(liftMin, Math.min(Math.max(wantLift, Math.min(over, roomUnder)), liftMax));
+    const over = rate == null ? 0 : liftOverColumns(a, cagrPair, yFirst, yLast, fs * 1.5 * labelRows + 2);
+    const lift = Math.max(liftMin, Math.min(over <= roomUnder ? Math.max(wantLift, over) : wantLift, liftMax));
     const x1 = a.categoryX[from];
     const y1 = fromEnd.y - lift;
     const x2 = a.categoryX[to];
@@ -315,12 +325,10 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     // drop the caption while KEEPING the arrow. The arrow still shows the growth
     // and its two anchors; a rate drawn through the title is not readable
     // anyway. Same answer the ring, radar, tilemap and pie reservations give.
-    const capText = rate == null ? "CAGR n/a" : `${formatPercent(rate, 1, true, cfg.numberFormat?.locale)} p.a.`;
     // Measured against the title's INK, not against `titleHeight`. The reserved
     // band is taller than the text in it, and the caption has always been free to
     // sit inside that band — bounding by the reservation dropped the caption on
     // 120x90 and 160x120 charts where nothing was overlapping at all.
-    const tNode = titleNode(cfg, style) as { fontSize: number; text: string } | null;
     // A valign-top title's ink runs from its baseline (y + fontSize) down by the
     // descender, so its bottom is `fontSize * 1.21`.
     const titleInkBottom = tNode ? tNode.fontSize * 1.21 : 0;

@@ -58,3 +58,31 @@ describe("a lifted total", () => {
     }
   });
 });
+
+describe("a total lifted over a value line", () => {
+  it("does not land on the growth arrow", () => {
+    const base = sampleConfig("combo") as ChartConfig;
+    const cfg = {
+      ...base,
+      width: 320,
+      height: 200,
+      decorations: { ...base.decorations, totals: true, valueLines: [{ mode: "mean" }], cagr: { from: 0, to: 3 } },
+    } as ChartConfig;
+    delete (cfg as { title?: string }).title;
+    const s = buildChart(cfg);
+    const arrow = s.nodes.find((n) => n.name === "cagr-line") as LineNode;
+    const hit = s.nodes
+      .filter((n): n is TextNode => n.kind === "text" && /^total-\d+$/.test(n.name ?? ""))
+      .filter((t) => {
+        const b = inkOf(t);
+        for (let i = 0; i <= 400; i++) {
+          const x = arrow.x1 + ((arrow.x2 - arrow.x1) * i) / 400;
+          const y = arrow.y1 + ((arrow.y2 - arrow.y1) * i) / 400;
+          if (x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1) return true;
+        }
+        return false;
+      })
+      .map((t) => t.text);
+    expect(hit).toEqual([]);
+  });
+});
