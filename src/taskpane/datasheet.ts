@@ -268,6 +268,30 @@ function relabelUnder(host: HTMLElement, cells: string[][], ri: number, ci: numb
 }
 
 /**
+ * "− Row" / "− Column" at the cursor: the cursor to keep, or null when nothing went. Removing the last row or column leaves
+ * it on the last one that is left (past the grid it was dropped, and every later press did nothing and said nothing). With no
+ * cursor it says what to do.
+ */
+function removeAtCursor(
+  cells: string[][],
+  cursor: { row: number; col: number } | null,
+  axis: "row" | "col",
+  onStructure: (change: SheetStructureChange) => void,
+  onNote: (message: string) => void,
+): { row: number; col: number } | null {
+  if (!cursor) {
+    onNote(axis === "row" ? "Click a cell in the row to remove first." : "Click a cell in the column to remove first.");
+    return null;
+  }
+  const done =
+    axis === "row" ? removeRow(cells, cursor.row, onStructure) : removeColumn(cells, cursor.col, onStructure);
+  if (!done) return null;
+  return axis === "row"
+    ? { ...cursor, row: Math.min(cursor.row, cells.length - 1) }
+    : { ...cursor, col: Math.min(cursor.col, cells[0].length - 1) };
+}
+
+/**
  * The part of `cells` the grid mounts, and its extent. Whatever handed the grid a sheet, it MOUNTS at most
  * MAX_SHEET_CELLS of it (a window from the top-left cell) and holds all of it: an edit lands on the same cell of
  * the whole sheet, and nothing is cut from the data.
@@ -383,7 +407,7 @@ export function mountDatasheet(
   /**
    * Last focused cell, so row/column operations act at the cursor. NULL when no mounted cell holds it: a new chart
    * was opened in a window, or the grid was rebuilt smaller than the cell the cursor was on. "− Row" / "− Column"
-   * then do nothing rather than delete a row or column the grid never showed.
+   * then say so rather than delete a row or column the grid never showed.
    */
   let cursor: { row: number; col: number } | null = { row: 1, col: 1 };
   /** The rows and columns of `model` the grid mounts: all of them unless the sheet is past the cell budget (a window). */
@@ -497,18 +521,8 @@ export function mountDatasheet(
         onChange(model);
         focusColumnHeader(host, at);
       }),
-      button("− Row", () => {
-        if (cursor && removeRow(model.cells, cursor.row, onStructure)) {
-          render();
-          onChange(model);
-        }
-      }),
-      button("− Column", () => {
-        if (cursor && removeColumn(model.cells, cursor.col, onStructure)) {
-          render();
-          onChange(model);
-        }
-      }),
+      removeButton("− Row", "row"),
+      removeButton("− Column", "col"),
       button("⇄ Transpose", () => {
         // A transpose past what a chart holds would drop series without a word: refuse it. So is one of a sheet
         // that is only shown in part.
@@ -560,6 +574,16 @@ export function mountDatasheet(
     // their data and it has to be visible. The count is what makes it checkable:
     // it names how many cells moved, and they are all on screen.
     if (converted) onNote(...europeanNote(converted));
+  }
+
+  function removeButton(label: string, axis: "row" | "col"): HTMLButtonElement {
+    return button(label, () => {
+      const at = removeAtCursor(model.cells, cursor, axis, onStructure, onNote);
+      if (!at) return;
+      cursor = at;
+      render();
+      onChange(model);
+    });
   }
 
   function button(label: string, onClick: () => void): HTMLButtonElement {

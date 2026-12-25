@@ -298,6 +298,9 @@ export const EN = {
     "A chart holds at most {maxSeries} series; nothing was added.",
   "A chart holds at most {maxCategories} categories; nothing was added.":
     "A chart holds at most {maxCategories} categories; nothing was added.",
+  // − Row or − Column with no cell chosen (datasheet.ts): a windowed sheet or a fresh grid has no cursor until one is clicked.
+  "Click a cell in the row to remove first.": "Click a cell in the row to remove first.",
+  "Click a cell in the column to remove first.": "Click a cell in the column to remove first.",
   // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
   "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
     "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",
