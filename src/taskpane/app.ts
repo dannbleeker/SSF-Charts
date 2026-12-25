@@ -514,8 +514,16 @@ function revealTestingSection(): void {
   if (testing) testing.hidden = false;
 }
 
-/** What a chat or mail client sticks to the end of a link: whitespace, a line break, punctuation, a quote (also percent-encoded). */
-const STUCK_TO_A_LINK = /(?:%(?:0[ad]|09|20|2c|2e|3b|3e|22|27|29)|[^A-Za-z0-9+/=%])+$/i;
+/** The base64 of a shared link without what a chat or mail client stuck to its end: a line break, a full stop, a bracket, a quote. */
+function linkPayload(hash: string): string {
+  const raw = hash
+    .slice(CONFIG_HASH.length)
+    .replace(/%[0-9a-f]{2}/gi, (code) => String.fromCharCode(parseInt(code.slice(1), 16)));
+  // Walked from the end: a pattern anchored there tries every start, which a long crafted link makes quadratic.
+  let end = raw.length;
+  while (end > 0 && !/[A-Za-z0-9+/=]/.test(raw[end - 1])) end--;
+  return raw.slice(0, end);
+}
 
 const requestedKind = deepLink.get("kind");
 if (requestedKind && CHART_KINDS.some((k) => k.kind === requestedKind)) {
@@ -526,8 +534,7 @@ if (requestedKind && CHART_KINDS.some((k) => k.kind === requestedKind)) {
 // read after its trailing non-base64 characters are dropped; one that still cannot be read says so, and an empty "#c=" is no link.
 if (location.hash.startsWith(CONFIG_HASH) && location.hash.length > CONFIG_HASH.length) {
   try {
-    const payload = location.hash.slice(CONFIG_HASH.length).replace(STUCK_TO_A_LINK, "");
-    const cfg = JSON.parse(decodeURIComponent(atob(payload))) as ChartConfig;
+    const cfg = JSON.parse(decodeURIComponent(atob(linkPayload(location.hash)))) as ChartConfig;
     // The same shape check as the JSON box and the templates, a config with no kind included (the box takes it as stacked): a link
     // that is no chart says so, in words, and touches nothing. Said again once boot has drawn its first preview, which clears
     // a note that is only about an input; "loaded" goes the same way, or the first preview wipes it before it is read.
