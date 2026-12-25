@@ -651,8 +651,8 @@ function sayMissed(applied: UpdatedTargets, total: number, missed: number, skipp
     [
       tn(
         missed,
-        "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other one. The deck is not on one scale; try again.",
-        "Same scale reached {n} of {total} charts — PowerPoint would not answer for the other {missed}. The deck is not on one scale; try again.",
+        "Same scale reached {n} of {total} charts — the other one is no longer on the slide, or PowerPoint would not answer for it. The deck is not on one scale; try again.",
+        "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
         { n: applied.length, total, missed },
       ),
       skipped,

@@ -18,7 +18,7 @@ import { ppRun } from "./host-run";
 import { boundedSync } from "./host-deadline";
 import { loadedValue } from "./office-proxy-read";
 import { errorText } from "./office-error-text";
-import { CHART_DRAW_TAG, CHART_OWNER_TAG } from "./chart-tags";
+import { CHART_DRAW_TAG, CHART_OWNER_TAG, readChartTagValues } from "./chart-tags";
 import { ownerValue } from "./owner-tags";
 
 /** `gone`: it is not on the slide (answered). `removed`: it was back and is gone again, confirmed. `still`: it was back and a delete did not take. `unknown`: nothing could be said. */
@@ -34,6 +34,9 @@ export interface OldChart {
 
 /** The most parts looked at: a chart past this is a deck-wide case, and its parts are the sweep's business. */
 const MOST_PARTS = 200;
+/** The owner text those reads may receive (a real one is ~40 characters: 200 of them are 8 KB); a deck's own tags may hold 32 MiB. */
+const PARTS_BUDGET = 64 * 1024;
+const OWNER_SMALL = 256;
 
 interface Found {
   there: boolean | undefined;
@@ -48,19 +51,31 @@ async function lookForIt(chart: OldChart & { nonce: string }): Promise<Found> {
     anchor.load("id");
     const draw = anchor.tags.getItemOrNullObject(CHART_DRAW_TAG);
     draw.load("value");
-    const want = ownerValue(chart.shapeId, chart.nonce);
-    const parts = (chart.partIds ?? []).slice(0, MOST_PARTS).map((id) => {
-      const tag = shapes.getItemOrNullObject(id).tags.getItemOrNullObject(CHART_OWNER_TAG);
-      tag.load("value");
-      return { id, tag };
-    });
     await boundedSync(context, "looking for the replaced chart's anchor");
     const there = loadedValue(() => (anchor.isNullObject ? false : true));
     const mine = there === true && loadedValue(() => (draw.isNullObject ? undefined : draw.value)) === chart.nonce;
-    const partsMine = parts
-      .filter((p) => loadedValue(() => (p.tag.isNullObject ? undefined : p.tag.value)) === want)
-      .map((p) => p.id);
-    return { there, mine, partsMine };
+    if (!mine) return { there, mine, partsMine: [] };
+    // The deck's own parts list names the shapes: their owner text is read under a budget, a batch per sync.
+    const want = ownerValue(chart.shapeId, chart.nonce);
+    const ids = (chart.partIds ?? []).slice(0, MOST_PARTS);
+    const partsMine: string[] = [];
+    const notRead = await readChartTagValues<{ owner: PowerPoint.Tag }>(
+      ids.map((id) => shapes.getItemOrNullObject(id)),
+      () => boundedSync(context, "reading whose parts the replaced chart's were"),
+      (i, { owner }) => {
+        if (loadedValue(() => (owner.isNullObject ? undefined : owner.value)) === want) partsMine.push(ids[i]);
+        return true;
+      },
+      undefined,
+      (shape) => {
+        const owner = shape.tags.getItemOrNullObject(CHART_OWNER_TAG);
+        owner.load("value");
+        return { owner };
+      },
+      { left: PARTS_BUDGET, small: OWNER_SMALL },
+    );
+    // A read the budget closed is a read that could not be made: nothing is said of the chart.
+    return notRead ? { there: undefined, mine: false, partsMine: [] } : { there, mine, partsMine };
   });
 }
 
