@@ -349,10 +349,10 @@ function shapesLeft(
     said.push(
       next.oldNotRemoved === 1
         ? t(
-            "Redrawn, but at least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
+            "At least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
           )
         : t(
-            "Redrawn, but at least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
+            "At least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
             { n: next.oldNotRemoved },
           ),
     );
@@ -360,8 +360,8 @@ function shapesLeft(
   else if (next.oldNotRemoved)
     said.push(
       next.oldNotRemoved === 1
-        ? t("Redrawn, but 1 old shape could not be removed — delete it by hand.")
-        : t("Redrawn, but {n} old shapes could not be removed — delete them by hand.", {
+        ? t("1 old shape could not be removed — delete it by hand.")
+        : t("{n} old shapes could not be removed — delete them by hand.", {
             n: next.oldNotRemoved,
           }),
     );

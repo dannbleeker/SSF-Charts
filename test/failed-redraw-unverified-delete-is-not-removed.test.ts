@@ -172,7 +172,7 @@ describe("a redraw whose delete of the old chart cannot be believed, through the
       expect(text).toMatch(
         picture
           ? /The old picture could not be removed — delete it by hand\./
-          : /Redrawn, but 1 old shape could not be removed — delete it by hand\./,
+          : /1 old shape could not be removed — delete it by hand\./,
       );
       expect(oldAnchor.deleted).toBeFalsy();
       expect(text).not.toMatch(picture ? UNSURE_PICTURE : UNSURE);

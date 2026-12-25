@@ -30,7 +30,7 @@ describe("failed-draw sentences", () => {
 
   it("two or more keep the plural and the number", () => {
     expect(shapesLeftSentences({ oldNotRemoved: 3, leftBehind: 2 })).toEqual([
-      "Redrawn, but 3 old shapes could not be removed — delete them by hand.",
+      "3 old shapes could not be removed — delete them by hand.",
       "2 other old shapes could not be identified and were left on the slide.",
     ]);
   });

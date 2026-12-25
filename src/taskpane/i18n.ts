@@ -477,10 +477,9 @@ export const EN = {
     "At least 1 shape could not be grouped and sits loose on the slide — move or delete it together.",
   "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them together.":
     "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them together.",
-  "Redrawn, but {n} old shapes could not be removed — delete them by hand.":
-    "Redrawn, but {n} old shapes could not be removed — delete them by hand.",
-  "Redrawn, but 1 old shape could not be removed — delete it by hand.":
-    "Redrawn, but 1 old shape could not be removed — delete it by hand.",
+  "{n} old shapes could not be removed — delete them by hand.":
+    "{n} old shapes could not be removed — delete them by hand.",
+  "1 old shape could not be removed — delete it by hand.": "1 old shape could not be removed — delete it by hand.",
   "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.":
     "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
   "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.":
@@ -509,10 +508,10 @@ export const EN = {
     "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
   "A blank slide the add-in used while drawing could not be removed; delete it by hand.":
     "A blank slide the add-in used while drawing could not be removed; delete it by hand.",
-  "Redrawn, but at least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.":
-    "Redrawn, but at least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
-  "Redrawn, but at least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":
-    "Redrawn, but at least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
+  "At least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.":
+    "At least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
+  "At least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":
+    "At least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
   "Stopped — the chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
     "Stopped — the chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
   "The chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
