@@ -379,7 +379,9 @@ function cagrGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a
  * out once more with it (`Decorations.arrowRoom`): at most a fifth of the chart, past which the arrow is lowered instead.
  */
 export function arrowShortfall(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): number {
-  return Math.min(cagrGeometry(cfg, style, decor, a)?.short ?? 0, cfg.height / 5);
+  const g = cagrGeometry(cfg, style, decor, a);
+  // An arrow that is not drawn (no rate, or an end on a line's own axis) needs no room.
+  return g?.arrowFits && g.rate != null ? Math.min(g.short, cfg.height / 5) : 0;
 }
 
 /** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */

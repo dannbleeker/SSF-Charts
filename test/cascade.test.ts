@@ -156,3 +156,24 @@ describe("group headers are not drawn over the bars they name", () => {
     expect(band, "the group band vanished on a comfortable frame").toBeTruthy();
   });
 });
+
+describe("a stage's number", () => {
+  it.each([
+    [960, 540],
+    [480, 300],
+  ])("is printed at %ix%i however short the last bar is", (width, height) => {
+    const { nodes } = buildChart({
+      kind: "cascade",
+      width,
+      height,
+      data: {
+        categories: ["Visitors", "Signed up | Left before signup", "Activated | Never activated", "Paying | Churned"],
+        series: [{ name: "Users", values: [10000, 3500, 1800, 600] }],
+      },
+    } as ChartConfig);
+    const said = nodes.filter((n): n is TextNode => n.kind === "text" && /^stage-label-3-/.test(n.name ?? ""));
+    const bar = nodes.find((n): n is RectNode => n.kind === "rect" && n.name === "stage-3")!;
+    expect(said.map((n) => n.text).join(" ")).toMatch(/^Paying 600/);
+    for (const n of said) expect(n.h).toBeLessThanOrEqual(bar.h);
+  });
+});

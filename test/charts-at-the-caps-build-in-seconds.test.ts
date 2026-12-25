@@ -33,6 +33,23 @@ describe("work at the size caps is bounded", () => {
     expect(seconds(() => buildChart(cfg))).toBeLessThan(9);
   }, 120000);
 
+  it("256 series with every label, line and callout on", () => {
+    const n = 256;
+    const every = Array.from({ length: n }, (_, i) => i);
+    const cfg = sampleConfig("line");
+    cfg.data = {
+      categories: every.map((i) => `C${i}`),
+      series: every.map((j) => ({ name: `S${j}`, values: every.map((i) => ((i * 37 + j * 91) % 101) - 10) })),
+    };
+    cfg.decorations = {
+      segmentLabels: true,
+      seriesLabels: true,
+      valueLines: every.map((i) => ({ mode: "value" as const, value: i / 3 })),
+      callouts: every.map((i) => ({ category: i, text: `Note ${i}` })),
+    };
+    expect(seconds(() => buildChart(cfg))).toBeLessThan(12);
+  }, 240000);
+
   it("labels of 30,000 points on one spot", () => {
     const requests = Array.from({ length: 30000 }, () => ({ cx: 50, cy: 50, r: 3, w: 20, h: 10 }));
     const markers = requests.map((r) => ({ x: r.cx - 3, y: r.cy - 3, w: 6, h: 6 }));

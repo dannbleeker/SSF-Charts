@@ -90,3 +90,14 @@ describe("violin sample memoization", () => {
     expect(a).toBe(b);
   });
 });
+
+describe("a violin with one reading in a category", () => {
+  it("draws the reading, so a sheet of one row is not an empty chart", () => {
+    const s = buildChart({
+      kind: "violin",
+      ...DEFAULT_SIZE,
+      data: { categories: ["A", "B", "C"], series: [{ name: "Obs 1", values: [10, 20, 30] }] },
+    } as ChartConfig);
+    expect(s.nodes.filter((n) => /^median-\d$/.test(n.name ?? ""))).toHaveLength(3);
+  });
+});

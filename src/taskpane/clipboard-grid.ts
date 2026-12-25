@@ -92,15 +92,16 @@ function csvBlock(text: string, whole: string[][], cut: Cut): string[][] | null 
     if (delim === "," && whole.every((r) => isOneNumber(r[0] ?? ""))) continue;
     // "Smith, John": two fields, the second after a space. With more fields ("Region, 2024, 2025") that is how a CSV is typed.
     if (delim === "," && width === 2 && grid.every((r) => r[1].startsWith(" "))) continue;
-    // "Monday, January 5, 2026": Excel's long date, one cell a line.
-    if (delim === "," && whole.every((r) => WEEKDAY_FIRST.test(r[0] ?? "") && parseDateToken(r[0]) != null)) continue;
+    // "Monday, January 5, 2026" (Excel's long date) or "Jan 5, 2026, 10:30 AM": one cell a line.
+    if (delim === "," && whole.every((r) => DATE_WITH_COMMAS.test(r[0] ?? "") && parseDateToken(r[0]) != null))
+      continue;
     return grid;
   }
   return null;
 }
 
-/** A cell that starts on a weekday and a comma ("Jan, 10, 20" may be a row of a table; a weekday ahead of a whole date is not). */
-const WEEKDAY_FIRST = /^\s*(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,/i;
+/** A cell that starts on a weekday, or on a month and its day, and a comma ("Jan, 10, 20" may be a row of a table; these ahead of a whole date are not). */
+const DATE_WITH_COMMAS = /^\s*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,|[a-z]{3,9}\.? \d{1,2},)/i;
 
 /** A number written with a comma — decimal ("3,5", "1.234,50"), thousands ("1,234") or Swiss ("1'234,50") — and not a year ahead of a comma. */
 const COMMA_NUMBER = String.raw`[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:['’]\d{3})+,\d+|\d{1,3}(?:\.\d{3})*,\d+|(?!(?:19|20)\d\d,)\d+,\d+)`;

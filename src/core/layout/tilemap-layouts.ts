@@ -7,7 +7,7 @@ import type { ChartConfig } from "../types";
  * US: the widely syndicated NYT-lineage 51-tile layout (50 states + DC) —
  * Alaska/Hawaii detached top/bottom-left, Maine top-right, Florida/Texas
  * south, so the silhouette still reads as the US.
- * EUROPE: the geofacet europe_countries_grid1 community layout (40
+ * EUROPE: the geofacet europe_countries_grid1 community layout (41
  * countries). "eu" is the same grid filtered to the 27 EU member states.
  * WORLD: 10 macro-regions preserving real-world relative bearing.
  */

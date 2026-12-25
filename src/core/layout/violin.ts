@@ -261,7 +261,8 @@ export function layoutViolin(cfg: ChartConfig, style: ChartStyle, decor: Decorat
 
   data.categories.forEach((_, c) => {
     const samples = samplesOf(c);
-    if (samples.length < 2) return;
+    // One reading is drawn as equal readings are: a thin body at its value, so a chart of one row still shows its numbers.
+    if (!samples.length) return;
     const sorted = Float64Array.from(samples).sort();
     const kde = kdeLevels(samples, sorted, vmin, vmax);
     if (!kde) return;

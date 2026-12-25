@@ -1857,6 +1857,13 @@ function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig[
 }
 
 /** Build a renderer-agnostic scene from a chart config. Pure and synchronous. */
+/**
+ * A scene of more nodes than this keeps its labels where the layout put them: the passes that move labels apart look at every pair of
+ * neighbours, and nothing in it can be read anyway (a slide takes 5,000 shapes). A line chart of 256 series, every label and 256
+ * callouts took 40 to 70 s before it was refused as too large.
+ */
+const MAX_TIDY_NODES = 30_000;
+
 export function buildChart(rawCfg: ChartConfig): Scene {
   const cfg0 = normalizeConfig(rawCfg);
   const multiples = buildMultiples(cfg0);
@@ -1938,7 +1945,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     },
   );
 
-  if ((errors || targets) && markPos)
+  const tidy = nodes.length <= MAX_TIDY_NODES;
+  if (tidy && (errors || targets) && markPos)
     clearWhiskers(
       nodes,
       cfg.kind === "line" ? "first" : cfg.kind === "area" ? "last" : null,
@@ -1947,7 +1955,8 @@ export function buildChart(rawCfg: ChartConfig): Scene {
       titleInkBottom(cfg, style),
     );
   // A combo's totals off the line that runs through them.
-  if (cfg.kind === "combo") clearComboLines(nodes, titleInkBottom(cfg, style), cfg.horizontal ? cfg.width : undefined);
+  if (tidy && cfg.kind === "combo")
+    clearComboLines(nodes, titleInkBottom(cfg, style), cfg.horizontal ? cfg.width : undefined);
 
   // Footnote line: source citation and/or the "100% = N" note, bottom-left.
   const footParts = footnoteParts(cfg, decor);
@@ -1957,7 +1966,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   }
 
   // Global de-collision for outside labels (vertical cartesian charts).
-  if (!skipDecor) {
+  if (tidy && !skipDecor) {
     resolveLabelCollisions(nodes, cfg.height);
     // The one fixed label the pass above cannot move: see `clearGrandTotal`.
     clearGrandTotal(nodes);
@@ -1977,15 +1986,15 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // that are still unreadable after every legal move — and a horizontal combo
   // needs it as much as an upright one: its line name sits at the line's last
   // point, in the same few points of canvas the last point labels want.
-  removeNodes(nodes, unplaceableComboLabels(nodes, decor.tightLabelPriority ?? "columns"));
+  if (tidy) removeNodes(nodes, unplaceableComboLabels(nodes, decor.tightLabelPriority ?? "columns"));
 
   // The difference caption takes a place the data, the text and the arrows leave clear; a band's name then yields to it.
-  settleDifferenceCaption(nodes, cfg.width, cfg.height);
+  if (tidy) settleDifferenceCaption(nodes, cfg.width, cfg.height);
 
   // A band's name is decoration over the data and nothing else moves for it: it takes a place the
   // data, the other text and the arrows leave clear, or goes in front of the data on a plate, or
   // shrinks, or is left out. After the movable labels have settled, so it yields to where they ended up.
-  removeNodes(nodes, settleBandLabels(nodes, cfg.width, style.background));
+  if (tidy) removeNodes(nodes, settleBandLabels(nodes, cfg.width, style.background));
 
   // The other half of a trade this engine had already decided but not carried
   // out: a scatter or bubble point label is allowed into the strip where the
@@ -1995,11 +2004,11 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // After de-collision and after the combo drop, for the same reason those run
   // in that order: only a tick number still covered once every legal move has
   // been made is worth removing.
-  removeNodes(nodes, tickLabelsUnderPointLabels(nodes));
+  if (tidy) removeNodes(nodes, tickLabelsUnderPointLabels(nodes));
 
   if (cfg.labelOffsets) applyLabelOffsets(nodes, cfg.labelOffsets);
   // Last of the labels to move: a callout's tail stops at the label over its anchor, wherever that ended up.
-  trimCalloutTails(nodes);
+  if (tidy) trimCalloutTails(nodes);
   // Last gate before the scene leaves the engine — see `finiteNodes`. The
   // PowerPoint renderers write a file, and a NaN coordinate makes it one
   // PowerPoint may refuse to open.

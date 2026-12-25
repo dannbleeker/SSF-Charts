@@ -65,6 +65,8 @@ describe("a pasted block with no tabs that is really CSV", () => {
     for (const days of [
       ["Monday, January 5, 2026", "Tuesday, January 6, 2026", "Wednesday, January 7, 2026"],
       ["Mon, Jan 5, 2026", "Tue, Jan 6, 2026"],
+      ["Mon., Jan 5, 2026", "Tue., Jan 6, 2026"],
+      ["Jan 5, 2026, 10:30 AM", "Jan 6, 2026, 11:00 AM"],
     ])
       expect(parseClipboardGrid(days.join("\r\n") + "\r\n")).toEqual(days.map((d) => [d]));
   });
@@ -73,6 +75,7 @@ describe("a pasted block with no tabs that is really CSV", () => {
       ["Mon", "10", "20"],
       ["Tue", "11", "21"],
     ]);
+    expect(parseClipboardGrid("Week 5, 2026, 10\nWeek 6, 2026, 11\n")[0]).toHaveLength(3);
     expect(parseClipboardGrid("Jan,10,20\nFeb,11,21\n")).toEqual([
       ["Jan", "10", "20"],
       ["Feb", "11", "21"],

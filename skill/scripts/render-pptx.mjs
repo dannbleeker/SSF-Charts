@@ -547,20 +547,21 @@ function tilemapProblem(cfg) {
  * Build a chart's scene, refusing one that would draw more than `MAX_CHART_SHAPES` shapes without building it where
  * the config alone says so: the engine's estimate for the kind (`PREBUILD_ESTIMATE`, which never runs over what is drawn)
  * past the line, and a build that passes the line on the way is stopped there. A picture is one shape however many the
- * scene holds, so `render: "image"` is not asked. `index` is the chart's place in the file, for the sentence.
+ * scene holds, so `render: "image"` is held to what the rasteriser reads (`MAX_IMAGE_NODES`). `index` is the chart's place in the file, for the sentence.
  */
 function boundedChart(config, index) {
-  if (config.render === "image") return buildChart(config);
-  const tooBig = () => new Error(chartRefusal(index, configs.length));
-  if (PREBUILD_ESTIMATE(config) > MAX_CHART_SHAPES) throw tooBig();
+  const image = config.render === "image";
+  const most = image ? MAX_IMAGE_NODES : MAX_CHART_SHAPES;
+  const tooBig = () => new Error((image ? imageRefusal : chartRefusal)(index, configs.length));
+  if (PREBUILD_ESTIMATE(config) > most) throw tooBig();
   let scene;
   try {
-    scene = withNodeBudget(MAX_CHART_SHAPES, () => buildChart(config));
+    scene = withNodeBudget(most, () => buildChart(config));
   } catch (err) {
     throw err instanceof NodeBudgetExceeded ? tooBig() : err;
   }
   // A layout the budget does not watch still ends here.
-  if (scene.nodes.length > MAX_CHART_SHAPES) throw tooBig();
+  if (scene.nodes.length > most) throw tooBig();
   return scene;
 }
 
@@ -643,11 +644,13 @@ const oneLine = (s) => xmlText(String(s ?? "").replace(/\r\n|[\n\r\v\f\u0085\u20
 function errorSlide(slide, i, err) {
   slide.background = { color: "FFFFFF" };
   // Through the same cleaning as every other text: a control character in the user's own words (a title the message quotes) is no XML.
-  slide.addText(oneLine(`Chart ${i + 1} failed: ${err?.message ?? err}`), {
+  const text = oneLine(`Chart ${i + 1} failed: ${err?.message ?? err}`);
+  slide.addText(text, {
     x: 0.4,
     y: 0.4,
     w: SLIDE.w - 0.8,
-    h: 0.6,
+    // About 80 of these characters fill a line: the box grows with the message.
+    h: Math.min(SLIDE.h - 0.8, 0.3 + 0.3 * Math.ceil(text.length / 80)),
     fontSize: 18,
     bold: true,
     color: "C0392B",
