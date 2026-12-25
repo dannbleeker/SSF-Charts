@@ -278,6 +278,8 @@ export interface EditTarget extends UpdateLeft {
 export interface UpdateAnswer {
   unconfirmed?: boolean;
   settingsGone?: boolean;
+  /** Nothing was done to the chart (a Stop came before its turn): the target handed back is the one it went in with, not a redraw. */
+  untouched?: boolean;
 }
 
 /**

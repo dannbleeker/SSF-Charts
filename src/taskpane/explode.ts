@@ -15,6 +15,8 @@ import {
   wantsAutoPicture,
   withSlideDeselected,
   untouchedOf,
+  markUntouched,
+  asStopped,
   mayNotMatchOf,
   type EditTarget,
 } from "../render/powerpoint";
@@ -308,6 +310,9 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     throw err;
   });
   if (saidWhatIsThere) return;
+  // A Stop came before the redraw began: the target handed back is the picture's own, not a result. The guard says nothing was changed.
+  if (answer.untouched)
+    throw markUntouched(asStopped(new Error("Stopped.")), { slideId: found.target.slideId, mayRemain: 0 });
   if (!next) {
     sayNoChart(found.target, answer);
     return;

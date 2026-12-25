@@ -11,15 +11,24 @@ import { $, bootPane, sleep } from "./helpers/pane-boot";
  * about (nothing was touched). Explode took both for gone: it said "That chart is no longer on the slide" and let go of
  * the pane's target. It now says PowerPoint would not confirm the chart, that nothing was changed, and keeps its state.
  */
-const host = { selected: null as unknown, unconfirmed: false };
+const host = { selected: null as unknown, unconfirmed: false, untouched: false };
 const target = { slideId: "s1", shapeId: "a1", left: 10, top: 10 };
 
 vi.mock("../src/render/powerpoint", async (importOriginal) => {
   const real = await importOriginal<typeof import("../src/render/powerpoint")>();
   return {
     ...real,
-    updateChartInSlide: async (_s: unknown, _t: unknown, _o: unknown, answer?: { unconfirmed?: boolean }) => {
+    updateChartInSlide: async (
+      _s: unknown,
+      _t: unknown,
+      _o: unknown,
+      answer?: { unconfirmed?: boolean; untouched?: boolean },
+    ) => {
       if (host.unconfirmed && answer) answer.unconfirmed = true;
+      if (host.untouched && answer) {
+        answer.untouched = true;
+        return target;
+      }
       return null;
     },
     canInsertSlidesFromBase64: () => false,
@@ -33,6 +42,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   host.unconfirmed = false;
+  host.untouched = false;
   host.selected = {
     configJson: JSON.stringify({
       kind: "stacked",
@@ -51,7 +61,7 @@ async function explode(): Promise<string> {
   installHost([makeSlide("s1")]);
   await bootPane();
   $("explode").click();
-  for (let i = 0; i < 600 && !/slide/.test(noteText()); i++) await sleep(10);
+  for (let i = 0; i < 600 && !/slide|Stopped/.test(noteText()); i++) await sleep(10);
   await sleep(50);
   return noteText();
 }
@@ -67,5 +77,12 @@ describe("Explode of a chart the host could not confirm", () => {
   it("still says gone when the chart really is gone", async () => {
     const said = await explode();
     expect(said).toMatch(/no longer on the slide/);
+  });
+
+  it("a Stop before the redraw began says nothing was changed, not that it exploded", async () => {
+    host.untouched = true;
+    const said = await explode();
+    expect(said).not.toMatch(/Exploded/);
+    expect(said).toMatch(/Stopped — nothing was changed: the chart on the slide is as it was/);
   });
 });
