@@ -89,6 +89,16 @@ const LAKH_GROUPED = /^[+-]?[1-9]\d?(,\d{2})+,\d{3}(\.\d+)?$/;
  */
 const EU_GROUPED = /^[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/;
 
+/**
+ * "1.234.567" — TWO or more dot groups and no decimal. Nothing but a grouped number is spelled so, which a single group ("1.234",
+ * a US decimal too) is not, so it counts as European evidence. Not a dotted quad: "192.168.100.200" has four parts, each 255 or less.
+ */
+const EU_MANY_GROUPS = /^[+-]?[1-9]\d{0,2}(\.\d{3}){2,}$/;
+const dottedQuad = (t: string): boolean => {
+  const parts = t.replace(/^[+-]/, "").split(".");
+  return parts.length === 4 && parts.every((p) => Number(p) <= 255);
+};
+
 /** "987,5" — a plain comma decimal, no grouping. */
 const EU_DECIMAL = /^[+-]?\d*,\d+$/;
 
@@ -456,6 +466,7 @@ export function looksEuropean(cells: string[][]): boolean {
       const t = bareNumber(cell);
       if (!t) continue;
       if (EU_GROUPED.test(t) && t.includes(",")) european = true;
+      else if (EU_MANY_GROUPS.test(t) && !dottedQuad(t)) european = true;
       else if (EU_DECIMAL.test(t) && !US_GROUPED.test(t)) european = true;
       // A US grouping (or its Indian cousin, "12,34,567.89" — a comma that is a
       // thousands mark all the same), or a dot decimal that CANNOT be a group
@@ -519,7 +530,7 @@ export function fromEuropeanNumber(text: string): string {
  * word whatever it looks like, as it is in a paste.
  */
 export function typedDecimal(text: string, ri: number, ci: number): string | null {
-  if (ri === 0 || ci === 0 || !text.includes(",") || text.trimStart().startsWith("=")) return null;
+  if (ri === 0 || ci === 0 || !/[,.]/.test(text) || text.trimStart().startsWith("=")) return null;
   if (!looksEuropean([[text]])) return null;
   const out = fromEuropeanNumber(text);
   return out === text ? null : out;
