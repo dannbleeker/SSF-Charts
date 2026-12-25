@@ -25,7 +25,8 @@ afterEach(() => {
   faults.refuseGroups = 0;
 });
 
-const GONE = "That chart is no longer on the slide — insert it again.";
+const GONE =
+  "That chart is no longer on the slide. If you undid the last update, select the chart on the slide and press Edit it. Otherwise insert it again.";
 const SETTINGS_GONE =
   /can't find that chart by its settings any more\. It may still be on the slide — check the slide before/;
 

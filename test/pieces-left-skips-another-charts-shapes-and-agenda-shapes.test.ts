@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildChart } from "../src/core/chart";
+import { sampleConfig } from "../src/core/samples";
+import { faults, hostSlideSize, installHost, makeSlide, type FakeShape } from "./helpers/office-host";
+import { $, bootPane, sleep } from "./helpers/pane-boot";
+
+/**
+ * After an Update answered "gone", `chartPiecesLeft` counted any two engine-named shapes with no settings and no owner tag as the gone
+ * chart's pieces. (a) Two old ungrouped charts (no owner tags): the user deleted A, and B's parts were read as A's, so the note
+ * invited deleting B's parts. A shape another chart's parts list names is that chart's. (b) The agenda slides this add-in builds hold
+ * untagged shapes named agenda-title, agenda-rule, agenda-item-N, agenda-num-N and agenda-hl-N, which the engine-name test accepts.
+ */
+
+vi.mock("../src/taskpane/chart-picture", async (orig) => ({
+  ...((await orig()) as object),
+  rasterizeScene: async () =>
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+}));
+
+afterEach(() => {
+  vi.resetModules();
+  vi.unstubAllGlobals();
+  faults.refuseGroups = 0;
+  faults.groupHidesChildren = false;
+});
+
+const LOOSE = /loose chart shapes are\./;
+const GONE = /^That chart is no longer on the slide\. If you undid the last update/;
+
+async function loose(title: string, R: typeof import("../src/render/powerpoint"), left: number) {
+  const cfg = { ...JSON.parse(JSON.stringify(sampleConfig("clustered"))), title };
+  faults.refuseGroups = 100000;
+  await R.insertSceneIntoSlide(buildChart(cfg), { tagData: JSON.stringify(cfg), slideId: "s1", left, top: 30 });
+  faults.refuseGroups = 0;
+  return cfg;
+}
+
+async function setup() {
+  const slides = [makeSlide("s1")];
+  installHost(slides, [], slides[0]);
+  faults.groupHidesChildren = true;
+  hostSlideSize.cx = 12192000;
+  hostSlideSize.cy = 6858000;
+  await bootPane();
+  const R = await import("../src/render/powerpoint");
+  R._resetSlideSizeCache();
+  const created = slides[0].created as FakeShape[];
+  return { R, created };
+}
+
+async function updateNote(cfg: object, target: object): Promise<string> {
+  const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
+  await updateChartOnSlide({ ...cfg, title: "A2" } as never, target as never, { width: 480, height: 300 });
+  await sleep(10);
+  return $("host-note").textContent ?? "";
+}
+
+describe("the pieces of a chart that is gone", () => {
+  it("another old ungrouped chart's parts are not its pieces", async () => {
+    const { R, created } = await setup();
+    const cfgA = await loose("A", R, 30);
+    const target = (await R.listChartsInDeck()).charts[0]!.target;
+    const a = [...created];
+    await loose("B", R, 500);
+    for (const s of a) s.deleted = true;
+    // An older build drew no owner tags.
+    for (const s of created) s.tagStore.delete("POWERCHART_OWNER");
+    const kept = created.filter((s) => !s.deleted).length;
+    expect(kept, "precondition: B's shapes stand").toBeGreaterThan(5);
+    expect(await updateNote(cfgA, target)).toMatch(GONE);
+    expect(created.filter((s) => !s.deleted)).toHaveLength(kept);
+  });
+
+  it("control: a chart whose own anchor is gone still has its pieces said", async () => {
+    const { R, created } = await setup();
+    const cfgA = await loose("A", R, 30);
+    const found = (await R.listChartsInDeck()).charts[0]!.target;
+    for (const s of created) s.tagStore.delete("POWERCHART_OWNER");
+    created.find((s) => s.id === found.shapeId)!.deleted = true;
+    expect(await updateNote(cfgA, found)).toMatch(LOOSE);
+  });
+
+  it("an agenda slide's shapes are not its pieces", async () => {
+    const { R, created } = await setup();
+    const cfgA = await loose("A", R, 30);
+    const found = (await R.listChartsInDeck()).charts[0]!.target;
+    created.find((s) => s.id === found.shapeId)!.deleted = true;
+    let n = 0;
+    for (const s of created.filter((x) => !x.deleted)) {
+      s.tagStore.clear();
+      s.name =
+        n === 0 ? "agenda-title" : n === 1 ? "agenda-rule" : ["agenda-item-", "agenda-num-", "agenda-hl-"][n % 3] + n;
+      n++;
+    }
+    expect(await updateNote(cfgA, found)).toMatch(GONE);
+  });
+});
