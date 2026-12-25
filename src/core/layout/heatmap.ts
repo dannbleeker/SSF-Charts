@@ -634,17 +634,20 @@ function heatLegendNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations
      * half the strip to sit in and uses as much of it as the number needs, so
      * a box test would refuse the tick on almost every chart.
      */
-    const zeroInk = { lo: zx - textWidth("0", fs * 0.85) / 2, hi: zx + textWidth("0", fs * 0.85) / 2 };
+    // Printed in the chart's own number format, like the two ends beside it.
+    const zeroText = formatNumber(0, fmt);
+    const zeroW = textWidth(zeroText, fs * 0.85);
+    const zeroInk = { lo: zx - zeroW / 2, hi: zx + zeroW / 2 };
     const minInk = plot.x + textWidth(formatNumber(min, fmt), endFs);
     const maxInk = plot.x + lw - textWidth(formatNumber(max, fmt), endFs);
     if (zeroInk.lo > minInk + 2 && zeroInk.hi < maxInk - 2)
       nodes.push({
         kind: "text",
-        x: zx - fs,
+        x: zx - Math.max(fs, zeroW / 2 + 1),
         y: ly + fs * 0.95,
-        w: fs * 2,
+        w: Math.max(fs * 2, zeroW + 2),
         h: fs * 1.2,
-        text: "0",
+        text: zeroText,
         fontSize: fs * 0.85,
         color: style.mutedText,
         align: "center",

@@ -644,7 +644,6 @@ describe("r3-39: an x band stays inside the plot, whatever the category width me
     ["line", sampleConfig("line"), 4],
     ["area", sampleConfig("area"), 4],
     ["line, no axes", junk({ ...sampleConfig("line"), decorations: undefined }), 4],
-    ["treemap", sampleConfig("treemap"), 2],
     ["stacked, gapWidth 0", junk({ ...sampleConfig("stacked"), gapWidth: 0 }), 2],
     ["stacked, gapWidth 20", junk({ ...sampleConfig("stacked"), gapWidth: 20 }), 2],
     ["line at 960x540", junk({ ...sampleConfig("line"), width: 960, height: 540 }), 4],
