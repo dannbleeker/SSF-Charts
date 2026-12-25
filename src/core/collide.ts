@@ -541,7 +541,7 @@ export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
   for (const band of bands) {
     const fs0 = band.fontSize;
     const h0 = band.h;
-    const stripe = nodes.find((n) => n.kind === "rect" && n.name === `band-${band.name!.slice("band-label-".length)}`);
+    const stripe = nodes.find((n) => n.kind === "rect" && n.name === band.name!.replace("band-label-", "band-"));
     if (stripe?.kind === "rect" && struck(tightBox(band))) {
       const own = tightBox(band);
       let moved = false;
