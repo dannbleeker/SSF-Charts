@@ -981,7 +981,7 @@ function reportStability(logs) {
  * itself smeared by a dead era, which is the exact defect it was written to
  * fix, one level down and in my own hand.
  *
- * Hence `recentSequence` below. A window is a guess; a sequence is evidence.
+ * Hence `recentFreshSequence` below. A window is a guess; a sequence is evidence.
  */
 export const RECENT_ROUNDS = 20;
 
