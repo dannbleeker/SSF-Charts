@@ -105,11 +105,11 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   //     width, and a name wider than that cap runs off the LEFT edge of the
   //     chart: "Negotiation" by 35.9pt at 28, and 83.4pt at 36.
   //
-  // Both are the same answer the agenda and the process flow already use, and
-  // the one this file's value labels now use for the horizontal case: shrink
-  // until it fits, then clip the remainder. Shrunk TOGETHER so a row's name and
-  // its number stay the same size, and last-resort — at any font that already
-  // fits, `labelFs` is `fs` and nothing moves.
+  // The first is answered by shrinking the label to the band, a row's name and
+  // its number the same size. The second by cutting the NAME to the gutter, not
+  // by shrinking every name and number to the widest one: one long stage name
+  // took the whole chart to 5.5pt. At any font that already fits, `labelFs` is
+  // `fs` and nothing moves.
   //
   // The loop used to stop at 6 whether or not the band could hold a 6pt label,
   // and a funnel's bands go to nothing long before its font does: at 14pt on an
@@ -120,10 +120,7 @@ export function layoutFunnel(cfg: ChartConfig, style: ChartStyle, decor: Decorat
   // — the same answer the radar, sunburst, tilemap and pie reservations give,
   // and the bands themselves still show the shape.
   const labelFs = (() => {
-    const gutter = catW - 4;
-    const tooWide = (f: number) => decor.categoryAxis && data.categories.some((c) => textWidth(c, f) > gutter);
-    let f = Math.min(fs, bandH / 1.15);
-    while (f > MIN_LABEL_FS && tooWide(f)) f = Math.max(MIN_LABEL_FS, f - 0.5);
+    const f = Math.min(fs, bandH / 1.15);
     return f >= MIN_LABEL_FS ? f : 0;
   })();
 
