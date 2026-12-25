@@ -6,8 +6,9 @@ import type { ChartConfig } from "../src/core/types";
 import { inkOf } from "./helpers/label-ink";
 
 /**
- * The growth arrow is lifted over the columns between its ends all the way, with the clearance the labels standing
- * over a column need, or not at all; a part lift ended on the peak's number.
+ * The growth arrow is lifted over the columns between its ends as far as the room under the title allows; where that
+ * puts it through the label row of a column (a total, a point label) it is lowered to just inside that column's top.
+ * No number is struck, and the caption stands on no bar and no number.
  */
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const year = [62, 58, 66, 71, 69, 74, 150, 92, 81, 88, 95, 104];
@@ -50,6 +51,30 @@ const struck = (cfg: ChartConfig) => {
     .map((t) => t.text);
 };
 
+const captionOn = (cfg: ChartConfig) => {
+  const s = buildChart(cfg);
+  const cap = s.nodes.find((n) => n.name === "cagr-label") as TextNode | undefined;
+  if (!cap) return ["no caption"];
+  const b = inkOf(cap);
+  const hit = (x0: number, y0: number, x1: number, y1: number) => b.x0 < x1 && b.x1 > x0 && b.y0 < y1 && b.y1 > y0;
+  const bars = s.nodes.filter((n) => n.kind === "rect" && /^seg-/.test(n.name ?? "")) as {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }[];
+  const nums = s.nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && n !== cap && n.name !== "title");
+  return [
+    ...bars.filter((r) => hit(r.x, r.y, r.x + r.w, r.y + r.h)).map(() => "bar"),
+    ...nums
+      .filter((t) => {
+        const i = inkOf(t);
+        return hit(i.x0, i.y0, i.x1, i.y1);
+      })
+      .map((t) => t.text),
+  ];
+};
+
 describe("the growth arrow over columns with a peak", () => {
   for (const [name, cfg] of [
     ["stacked", make("stacked", year, months, true)],
@@ -59,7 +84,9 @@ describe("the growth arrow over columns with a peak", () => {
     ["a spike of 700", make("clustered", [10, 12, 11, 700, 13, 12, 14, 15], months.slice(0, 8), true)],
     ["untitled 10 / 396 / 10", make("clustered", [10, 396, 10], ["A", "B", "C"], false)],
   ] as const)
-    it(`strikes no number: ${name}`, () => {
+    it(`strikes no number and its caption stands on no bar and no number: ${name}`, () => {
       expect(struck(cfg)).toEqual([]);
+      // An untitled 10 / 396 / 10 has no height over the peak: its caption can only stand on the peak's bar.
+      if (!name.startsWith("untitled")) expect(captionOn(cfg)).toEqual([]);
     });
 });

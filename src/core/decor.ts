@@ -1,4 +1,4 @@
-import { pushAll } from "./agg";
+import { minOf, pushAll } from "./agg";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
@@ -207,6 +207,50 @@ function liftOverColumns(
   return need;
 }
 
+/**
+ * The lift for an arrow that may only be lifted `lift0` over the columns between its ends: where that puts it through the
+ * label row over a column (`clear` high over the column's top, and `below` into it) it is lowered to just inside that column's top, the
+ * smallest lowering that strikes fewest rows, and never under `floor`.
+ */
+function lowerPastLabels(
+  a: LayoutAnchors,
+  pair: { first: number; last: number },
+  y1: number,
+  y2: number,
+  clear: number,
+  lift0: number,
+  floor: number,
+  below: number,
+  half: number,
+): number {
+  const dx = a.categoryX[pair.last] - a.categoryX[pair.first];
+  if (!dx) return lift0;
+  // Read at the middle of the column's label and a label's half width to either side: a steep arrow crosses it slanted.
+  const along = (c: number, side: number) => y1 + ((y2 - y1) * (a.categoryX[c] + side - a.categoryX[pair.first])) / dx;
+  const sides = [-half, 0, half];
+  const strikes = (lift: number) => {
+    let n = 0;
+    for (let c = pair.first + 1; c < pair.last; c++)
+      if (sides.some((k) => along(c, k) - lift > a.columnTop[c] - clear && along(c, k) - lift < a.columnTop[c] + below))
+        n++;
+    return n;
+  };
+  const tries = [lift0];
+  for (let c = pair.first + 1; c < pair.last && tries.length < 8; c++) {
+    const inside = minOf(sides.map((k) => along(c, k))) - a.columnTop[c] - below - 2;
+    if (inside < lift0 && inside >= floor) tries.push(inside);
+  }
+  tries.push(floor);
+  let best = lift0;
+  let fewest = strikes(lift0);
+  for (const t of tries) {
+    const n = t > lift0 ? Infinity : strikes(t);
+    if (n < fewest || (n === fewest && fewest > 0 && t < best)) [best, fewest] = [t, n];
+    if (!fewest) break;
+  }
+  return best;
+}
+
 /** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */
 function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
   const nodes: SceneNode[] = [];
@@ -291,7 +335,26 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
     const roomUnder = Math.min(fromEnd.y, toEnd.y) - overTitle - fs * 1.7;
     const [yFirst, yLast] = from < to ? [fromEnd.y, toEnd.y] : [toEnd.y, fromEnd.y];
     const over = rate == null ? 0 : liftOverColumns(a, cagrPair, yFirst, yLast, fs * 1.5 * labelRows + 2);
-    const lift = Math.max(liftMin, Math.min(over <= roomUnder ? Math.max(wantLift, over) : wantLift, liftMax));
+    const lift0 = Math.max(wantLift, Math.min(over, roomUnder));
+    const lift = Math.max(
+      liftMin,
+      Math.min(
+        rate == null || lift0 <= wantLift
+          ? lift0
+          : lowerPastLabels(
+              a,
+              cagrPair,
+              yFirst,
+              yLast,
+              fs * 1.5 * labelRows + 2,
+              lift0,
+              wantLift,
+              cfg.kind === "combo" && decor.segmentLabels ? fs * 2.5 : 0,
+              fs * 0.9,
+            ),
+        liftMax,
+      ),
+    );
     const x1 = a.categoryX[from];
     const y1 = fromEnd.y - lift;
     const x2 = a.categoryX[to];
