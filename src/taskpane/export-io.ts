@@ -11,8 +11,15 @@ import { canvasColor } from "./preview";
 import { revokeDownloadUrlLater } from "./object-url";
 import { rasterSize } from "./raster-size";
 import { shapeRefusal } from "./config-check";
-import { noteAboutBox, noteAboutBoxUntilEdit, putInJsonBox, readJsonBox, showInJsonBox } from "./json-box";
-import { dropNote, note } from "./status";
+import {
+  noteAboutBox,
+  noteAboutBoxUntilEdit,
+  putInJsonBox,
+  readJsonBox,
+  showInJsonBox,
+  wireJsonBoxInput,
+} from "./json-box";
+import { note } from "./status";
 
 /**
  * Getting a chart out of the pane and a config into it without PowerPoint:
@@ -62,6 +69,7 @@ function sceneForDownload(cfg: ChartConfig): Scene | null {
 
 /** Wire the download, share-link and JSON buttons. Called once, at boot. */
 export function wireExportIo(): void {
+  wireJsonBoxInput();
   $("download").addEventListener("click", () => {
     const cfg = currentConfig();
     const scene = sceneForDownload(cfg);
@@ -138,8 +146,6 @@ export function wireExportIo(): void {
         : "Clipboard blocked, so the link is selected in the JSON box: copy it from there.";
       note(text, "err");
       noteAboutBox(text);
-      // Typing in the box ends it: the link is no longer what is selected there.
-      $("json-io").addEventListener("input", () => dropNote(text), { once: true });
     }
   });
 

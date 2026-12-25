@@ -886,11 +886,16 @@ export function t(key: string, params?: Record<string, string | number>): string
   return s;
 }
 
-/** Whether the pane runs on PowerPoint for Mac: what Office reports, else what the browser's platform says. */
+/**
+ * Whether the pane runs on a Mac. Only Office's "PC" and "Mac" decide: PowerPoint for the web reports "OfficeOnline" whatever the
+ * computer is, and anything else says nothing, so the browser's platform does ("MacIntel" on a Mac, and on an iPad that asks for the
+ * desktop site; "iPad" and "iPhone" take Cmd too).
+ */
 function onMac(): boolean {
   const reported = (globalThis as { Office?: { context?: { platform?: unknown } } }).Office?.context?.platform;
-  if (typeof reported === "string") return reported === "Mac";
-  return typeof navigator !== "undefined" && /^Mac/i.test(navigator.platform ?? "");
+  if (reported === "PC") return false;
+  if (reported === "Mac") return true;
+  return typeof navigator !== "undefined" && /^(Mac|iPad|iPhone|iPod)/i.test(navigator.platform ?? "");
 }
 
 /**

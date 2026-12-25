@@ -1385,8 +1385,10 @@ input[type="checkbox"] {
   color: var(--ink);
   font-size: 12.5px;
 }
+/* `flex-wrap`: the pinned area cannot scroll, so at 200% text a third button on the one line was cut off. */
 .slow-offer-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
