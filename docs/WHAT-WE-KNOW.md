@@ -891,7 +891,7 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   `unnamed-insert-empty-listing-is-unknown`, `unnamed-insert-short-listing`): their stand-ins changed, not their assertions.
   **THE OTHER HALF OF THE RULE: a named id is proof it is there.** A listing that cannot show something is GONE can still show it is
   THERE. An old id the listing answered and NAMES stayed, whether or not the listing is proven whole, so it is counted
-  (`oldNotRemoved`) on the success path, the failure path (`wreck`), the sweep (`idsStillOnSlide`) and the picture's rectangle
+  (`oldNotRemoved`) on the success path, the failure path (`shapesLeft`, `failed-draw.ts`), the sweep (`idsStillOnSlide`) and the picture's rectangle
   (`pictureLeftover`). Four states, said apart: named + whole (N stayed), named + unproven (AT LEAST N stayed; `oldNotRemoved` and
   `oldUnconfirmed` together, and of the rest nothing is known, so no note says or implies the rest was removed and Undo is offered only as
   "if any of it was removed", never for "the part that was removed"), none + whole (gone) and none + unproven (not confirmed). A
@@ -932,7 +932,7 @@ This was seen through the pane's note and the later listings, not through a prob
 - **Help.** Update, Explode, Same Scale, an Insert whose draw failed and the Stop note, when the host timed out, end with "PowerPoint
   stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide." (`HOST_STALLED_HELP`), and never
   promise Undo for a chart that may be there. **So does any other action whose failure was a timeout** (`addStalledHelpOnce`, called by `guard`): an Update, Explode, Same Scale or Edit that timed out
-  BEFORE it deleted anything has no wreckage sentence to carry the help and used to print only "did not respond while ..." (`test/timeout-before-a-delete-says-what-helps.test.ts`);
+  before it had changed anything (the old chart goes last) has no leftovers sentence to carry the help and used to print only "did not respond while ..." (`test/timeout-before-a-delete-says-what-helps.test.ts`);
   a note that already ends with the help is not given it twice.
 - **Fake host.** `faults.hostCrashesInDraw`: `"stale"`, `"silent"` or `"kept"` (the delete really did not take). Tests:
   `test/failed-redraw-after-a-stall-rereads-the-slide.test.ts`.

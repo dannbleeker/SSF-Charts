@@ -82,8 +82,8 @@ export function createGuard(insertBtn: HTMLButtonElement) {
    * "2s" when the second action is not clicked.
    *
    * So the OUTERMOST action owns all three and a nested one leaves them alone.
-   * NOT per-action stop tokens: `isStopRequested()` is asked from eleven
-   * places inside `powerpoint.ts`, and threading a token through them is a far
+   * NOT per-action stop tokens: `isStopRequested()` is asked from many
+   * places inside `src/render/`, and threading a token through them is a far
    * larger change than this defect needs. One consequence worth naming — a
    * pending stop DOES cancel a concurrently started action, because the flag
    * stays global. That is the safe direction: Stop stops work, and nothing

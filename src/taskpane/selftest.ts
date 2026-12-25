@@ -3016,7 +3016,7 @@ const stopMidDraw: Scenario = async (prefix) => {
  * shape of defect this project has been caught by four times.
  *
  * So `chartOnItsOwnSlideAsFile` was lifted out of the click handler into
- * `powerpoint.ts` and this scenario drives THE SHIPPED FUNCTION. Re-writing
+ * `pptx-insert.ts` and this scenario drives THE SHIPPED FUNCTION. Re-writing
  * the two calls here instead would have tested a copy — the same "fake that
  * cannot fail the way the real thing fails" that cost this archive four
  * separate fixes, wearing a different hat.

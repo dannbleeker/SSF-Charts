@@ -785,7 +785,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   value's magnitude (colour still encodes the signed value) — the corrplot view
   for correlation / signed matrices.
 - **Heatmap clustering** (`heatmap.cluster`): reorder rows by average-linkage
-  similarity so similar rows sit together, with a dendrogram in a left gutter.
+  similarity so similar rows sit together, with a dendrogram in a left gutter. Needs 3 to 64 rows and at least 2 columns; otherwise the rows stay in input order.
 - **Combo area base** (`combo.columns: "area"`): put the line series over a
   stacked-area base instead of columns — trend-of-mix plus a KPI line.
 - **Boxplot jitter** (`jitter`): overlays the raw observations as jittered
@@ -1460,12 +1460,8 @@ Before the old chart is deleted, the pane reads the slide afresh. If the slide s
 without its settings, the settings are written once more; if that does not help either, the new shapes are cleared, the old chart stays, and
 the note says that nothing was changed.
 
-If all three fail you get PowerPoint's own message, not a substitute for it, followed by what the
-failure cost: when the chart had already been taken off the slide it adds *The chart was removed and not
-redrawn. Undo (Ctrl+Z) restores it.*, and when the pane could not clear the half-drawn shapes either, *The
-partly drawn chart remains on the slide (n of its shapes could not be removed)*. **Explode to native shapes**
-has no ladder (it was asked for shapes): one refused redraw ends it the same way, with the same two sentences.
-A **Same scale** run in which a redraw fails says what became of that chart: that it is now empty and undo restores it when the old shapes were removed, that it is unchanged and still on the slide when PowerPoint ignored the delete, or how many of its old shapes stay when PowerPoint took only part of them.
+If all three fail you get PowerPoint's own message, followed by what the failure left. Usually that is *Nothing was changed: the chart on the slide is as it was.*, because the old chart goes only once the new one is whole. If the pane could not clear the shapes it had drawn beside the old chart, it adds *The partly drawn chart remains on the slide (n of its shapes could not be removed)* or *Up to n shapes from the failed draw may remain on the slide ...*. **Explode to native shapes** has no ladder (it was asked for shapes): one refused redraw ends it the same way.
+A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *N charts were not rescaled and are unchanged: names*), adds the same leftovers sentences, and names a chart that may no longer match its data when PowerPoint stopped part-way through it.
 
 When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
 
@@ -1493,28 +1489,15 @@ operation:
   complete, grouped and tagged, and is kept.
 - **Same scale** stops between charts. Charts already rescaled keep the new
   scale; the rest are untouched, so the deck is left on two scales — re-run it
-  to finish the job. A chart a Stop catches mid-redraw is cleared exactly as a
+  to finish the job. A chart a Stop catches mid-redraw is handled as a
   single-chart redraw is (below), and the pane says so.
 - **Redrawing one chart** stops between batches. The new chart is drawn beside the old one and the old one is deleted last, so a Stop during the
-  drawing leaves the old chart as it was: *Stopped — nothing was changed: the chart on the slide is as it was.* The rest of this entry is for the
-  runs that had already deleted the old chart. Because an update replaces
-  every shape, a chart caught mid-redraw is left partly drawn — the pane clears
-  what it had drawn so you are not left with debris under a half-chart, and
-  **Ctrl+Z** restores the original. The pane says so — *Stopped — the chart was
-  removed and not redrawn* — and goes back to **Insert into slide**, because
-  there is no chart left on the slide for **Update chart** to write to; the data
-  stays in the pane. A Stop that lands before the chart is touched leaves it
-  exactly as it was, and the pane says *anything already drawn was kept*.
-  If the cleanup cannot remove everything the redraw had drawn, the Stop note
-  says how many shapes remain on the slide.
-  If PowerPoint ignored the delete, so the old chart is still on the slide, the
-  note says *PowerPoint did not remove the old one* (or how many of its shapes
-  stay, when only part went) instead of claiming it was removed.
-  A Stop pressed after the redraw had finished leaves the chart as drawn; the
-  pane keeps what the Update said (for example, that shapes of the old chart
-  remain) and adds *Stopped — anything already drawn was kept*. The Stop is said
-  once: a second action queued behind a long Update that ends on the same Stop
-  adds nothing to a note that already says it.
+  drawing leaves the old chart as it was: *Stopped — nothing was changed: the chart on the slide is as it was.* If the pane could not clear what it had
+  drawn beside the old chart, the note adds how many shapes may remain on the slide. A Stop during an in-place write reads the chart back; if it
+  cannot prove the shapes whole, the note says *Stopped part-way through the update: the chart on the slide may no longer match its data ...
+  Press Update again (or Undo).* A Stop that lands after the redraw had finished leaves the chart as drawn and says *Stopped — anything already
+  drawn was kept.* The Stop is said once: a second action queued behind a long Update that ends on the same Stop adds nothing to a note that
+  already says it.
 - **Inserting one chart** that PowerPoint refuses part-way takes back the shapes
   it had already drawn, so the next **Insert** does not land beside them. If
   PowerPoint will not let them go either, the *Failed* note says the partly drawn
@@ -1659,7 +1642,7 @@ numbers Excel stores:
   chart's own limits (256 series, 4,096 categories) from the JSON box, a share link, a slide's tag or a
   template is cut, to its first series and categories, and a note says "Opened the first N series and M
   categories of S × C". A paste that would take an ordinary sheet past 20,000 cells goes in as far as it fits
-  (the cells already there are never cut) and a note says "Pasted the first N rows and M columns"; **+ Row**
+  (the cells already there are never cut) and a note says "Pasted the first 12 rows and 4 columns; a chart holds at most ... series and ... categories" (with the counts that went in); **+ Row**
   and **+ Column** at the limit add nothing and say so.
 - **Lists you write by hand** — at most **256** entries each of value lines,
   callouts, bands, waterfall "of which" groups (and the indices in each group),
@@ -1682,8 +1665,8 @@ numbers Excel stores:
 - **Chart settings read at once** — a deck-wide read (Same Scale, the deck scan behind it) keeps at
   most **64 MiB** of saved chart settings (and part lists) in memory. A deck from someone else can carry a chart
   whose settings run to tens of megabytes; ordinary charts are a few kilobytes, so thousands fit.
-  Charts are read in deck order until one would pass the budget; that one and every chart after it are left out of the read and named in its note ("N chart(s)
-  are too large to read with the others"), and the run does not call itself complete. Shrink or
+  Charts are read in deck order until one would pass the budget; that one and every chart after it are left out of the read and named in its note ("1 chart is" or "N charts are"
+  too large to read with the others"), and the run does not call itself complete. Shrink or
   delete the oversized charts, or run the command on fewer slides. Saved part lists count towards the 64 MiB, and Same Scale on a
   selection keeps the same budget: past it, it names how many selected charts are too large and changes nothing.
 - **Shapes in one Same scale** — Same scale builds every chart in the run before it redraws any, so the charts together may

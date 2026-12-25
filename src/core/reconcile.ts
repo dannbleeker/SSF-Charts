@@ -30,7 +30,7 @@
  * No Office.js, no I/O, no clock — so every rule below is unit-testable at the
  * speed of a function call, which is the only way any of this gets tested at
  * all (the host it exists to survive cannot be run in CI). `applyReconcilePlan`
- * in `src/render/powerpoint.ts` is the thin part that talks to PowerPoint.
+ * in `src/render/deck-reconcile.ts` is the thin part that talks to PowerPoint.
  */
 
 /**
@@ -40,7 +40,7 @@
  * deck and found again by this exact name — `shapes.items.find(s => s.name ===
  * NOT_COMPLETE_NAME)` — so a rename would strand every banner already out
  * there, and a slide that says it is incomplete would never be cleared.
- * See `CHART_TAG` in `render/powerpoint.ts`.
+ * See `CHART_TAG` in `render/chart-tags.ts`.
  */
 export const NOT_COMPLETE_NAME = "PowerChart:not-complete";
 
@@ -205,8 +205,8 @@ export interface SlotVerdict {
    * perfect. They are assumptions, and nothing in the output said so.
    *
    * THIS USED TO CITE office-js#3014 AND SAY "on every PowerPoint". That issue
-   * was CLOSED AS COMPLETED in March 2025, and `powerpoint.ts` says as much a
-   * few thousand lines away — two statements about the same issue in one repo,
+   * was CLOSED AS COMPLETED in March 2025, and `group-members.ts` says as much
+   * elsewhere — two statements about the same issue in one repo,
    * one of them treating a fixed bug as a current fact. `docs/ROUNDS.md` names
    * this exact citation as the worked example of reasoning from a bug Microsoft
    * fixed eighteen months ago.

@@ -153,7 +153,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
               totals?: "row"|"column"|"both",    // marginal sum strips
               calendar?: boolean,     // weekday × week grid for a daily date series
               sizeEncode?: boolean,   // cell area encodes |value| (corrplot style); colour = signed value
-              cluster?: boolean,      // reorder rows by similarity + draw a dendrogram (≥3 rows)
+              cluster?: boolean,      // reorder rows by similarity + draw a dendrogram (3 to 64 rows, at least 2 columns)
               symbols?: "sign" },     // mark each cell +/− for readers who cannot use the colour. A
                                       // diverging scale says "which way" in hue alone, and greyscale
                                       // printing collapses its strongest + and − to the same tone.
