@@ -61,12 +61,12 @@ describe("Explode", () => {
   it("says how many of the new chart's shapes sit outside its group", async () => {
     const said = await explode({ ...target, looseShapes: 2 });
     expect(said).toMatch(/Exploded to native shapes/);
-    expect(said).toMatch(/2 shapes could not be grouped with the chart and sit loose beside it/);
+    expect(said).toMatch(/2 shapes could not be grouped and sit loose on the slide/);
   });
 
   it("says the old chart's shapes the redraw kept, in the singular for one", async () => {
     const said = await explode({ ...target, leftKept: 1 });
-    expect(said).toMatch(/The old chart's other shape could not be identified and was left on the slide/);
+    expect(said).toMatch(/1 other old shape could not be identified and was left on the slide/);
   });
 
   it("stays plain when nothing was left", async () => {

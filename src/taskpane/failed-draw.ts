@@ -308,21 +308,16 @@ export function looseAsCounted(x: LeftOfAChart): LooseCount {
 function looseSentence({ n, atLeast }: LooseCount): string {
   if (atLeast)
     return n === 1
-      ? t(
-          "At least 1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.",
-        )
+      ? t("At least 1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.")
       : t(
-          "At least {n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
+          "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
           { n },
         );
   return n === 1
-    ? t("1 shape could not be grouped with the chart and sits loose beside it — move or delete it with the chart.")
-    : t(
-        "{n} shapes could not be grouped with the chart and sit loose beside it — move or delete them with the chart.",
-        {
-          n,
-        },
-      );
+    ? t("1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.")
+    : t("{n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.", {
+        n,
+      });
 }
 
 /** The sentence about a chart's loose shapes, or none when there are none. */
@@ -357,10 +352,10 @@ function shapesLeft(
     said.push(
       next.oldNotRemoved === 1
         ? t(
-            "Redrawn, but at least 1 shape of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
+            "Redrawn, but at least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
           )
         : t(
-            "Redrawn, but at least {n} shapes of the old chart could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
+            "Redrawn, but at least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
             { n: next.oldNotRemoved },
           ),
     );
@@ -368,8 +363,8 @@ function shapesLeft(
   else if (next.oldNotRemoved)
     said.push(
       next.oldNotRemoved === 1
-        ? t("Redrawn, but the old chart could not be removed (1 shape) — delete it by hand.")
-        : t("Redrawn, but the old chart could not be removed ({n} shapes) — delete it by hand.", {
+        ? t("Redrawn, but 1 old shape could not be removed — delete it by hand.")
+        : t("Redrawn, but {n} old shapes could not be removed — delete them by hand.", {
             n: next.oldNotRemoved,
           }),
     );
@@ -381,15 +376,15 @@ function shapesLeft(
   if (left && more)
     said.push(
       t(
-        "At least {n} of the old chart's other shapes could not be identified and were left on the slide, and there may be more — check the slide.",
+        "At least {n} other old shapes could not be identified and were left on the slide, and there may be more — check the slide.",
         { n: left },
       ),
     );
   else if (left)
     said.push(
       left === 1
-        ? t("The old chart's other shape could not be identified and was left on the slide.")
-        : t("The old chart's other {n} shapes could not be identified and were left on the slide.", { n: left }),
+        ? t("1 other old shape could not be identified and was left on the slide.")
+        : t("{n} other old shapes could not be identified and were left on the slide.", { n: left }),
     );
   // The delete was not verified: the old chart itself may still be there, which covers its other shapes too.
   if (next.oldUnconfirmed) {
@@ -400,13 +395,11 @@ function shapesLeft(
               "PowerPoint did not confirm the old picture was removed, so it may still be on the slide under the new shapes — check the slide.",
             )
           : t(
-              "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.",
+              "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.",
             ),
       );
   } else if (next.leftBehindUnknown && !(more && left))
-    said.push(
-      t("The old chart's other shapes could not be counted, and some may still be on the slide — check the slide."),
-    );
+    said.push(t("Other old shapes could not be counted, and some may still be on the slide — check the slide."));
   if (next.partsUnlisted)
     said.push(
       ofSeveralCharts
@@ -432,8 +425,8 @@ function shapesLeft(
   if (next.secondCopy)
     said.push(
       next.secondCopy === 1
-        ? t("PowerPoint kept a second copy of the chart on the slide (1 shape) — delete the extra one by hand.")
-        : t("PowerPoint kept a second copy of the chart on the slide ({n} shapes) — delete the extra one by hand.", {
+        ? t("PowerPoint kept 1 extra shape on the slide (a second copy) — delete it by hand.")
+        : t("PowerPoint kept {n} extra shapes on the slide (a second copy) — delete them by hand.", {
             n: next.secondCopy,
           }),
     );
@@ -441,16 +434,15 @@ function shapesLeft(
   if (next.pictureLeft)
     said.push(
       next.pictureLeft === 1
-        ? t("PowerPoint refused the picture and left 1 shape of it on the slide beside the chart — delete it by hand.")
-        : t(
-            "PowerPoint refused the picture and left {n} shapes of it on the slide beside the chart — delete them by hand.",
-            { n: next.pictureLeft },
-          ),
+        ? t("PowerPoint refused the picture and left 1 shape of it on the slide — delete it by hand.")
+        : t("PowerPoint refused the picture and left {n} shapes of it on the slide — delete them by hand.", {
+            n: next.pictureLeft,
+          }),
     );
   else if (next.pictureLeftUnknown)
     said.push(
       t(
-        "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide beside the chart — check the slide.",
+        "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide — check the slide.",
       ),
     );
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
@@ -482,7 +474,7 @@ export function shapesLeftIn(targets: LeftOfAChart[]): string {
     onOneChart.includes(x) ? { ...x, leftBehind: undefined, leftKept: undefined, leftBehindUnknown: undefined } : x,
   );
   // Summed over the charts, field by field, over EVERY field of `UpdateLeft`: a count adds up, a flag is true if any chart has it.
-  const rest = shapesLeft(totalLeft(targets), true, loose);
+  const rest = shapesLeft(totalLeft(targets), targets.length > 1, loose);
   return [...merged, ...rest].join(" ");
 }
 

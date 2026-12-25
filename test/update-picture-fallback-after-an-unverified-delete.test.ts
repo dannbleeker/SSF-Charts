@@ -63,9 +63,7 @@ describe("the picture fallback of an Update after an unverified delete", () => {
   it("says the old chart may still be under the picture, and not 'redrawn from scratch'", async () => {
     const r = await run({ ignored: true, emptyListing: true });
     expect(r.oldStays, "precondition: the host ignored the delete").toBe(true);
-    expect(r.text).toMatch(
-      /did not confirm the old chart was removed, so it may still be on the slide under the new one/,
-    );
+    expect(r.text).toMatch(/did not confirm the old shapes were removed, so they may still be on the slide/);
     expect(r.text).not.toMatch(/redrawn from scratch/);
     expect(r.text).not.toMatch(/could not be removed/);
   }, 60000);

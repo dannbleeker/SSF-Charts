@@ -67,13 +67,13 @@ async function insertThenUpdate(kind: string, fault: () => void) {
 describe("an update that leaves old parts says how many", () => {
   it("words one kept shape and several, and adds them to the estimate's sentence", () => {
     expect(shapesLeftSentences({ leftKept: 1 })).toEqual([
-      "The old chart's other shape could not be identified and was left on the slide.",
+      "1 other old shape could not be identified and was left on the slide.",
     ]);
     expect(shapesLeftSentences({ leftKept: 3 })).toEqual([
-      "The old chart's other 3 shapes could not be identified and were left on the slide.",
+      "3 other old shapes could not be identified and were left on the slide.",
     ]);
     expect(shapesLeftIn([{ leftKept: 2 }, { leftBehind: 1 }])).toBe(
-      "The old chart's other 3 shapes could not be identified and were left on the slide.",
+      "3 other old shapes could not be identified and were left on the slide.",
     );
   });
 

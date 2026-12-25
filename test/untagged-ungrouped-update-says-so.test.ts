@@ -138,7 +138,7 @@ describe("an Update of an ungrouped chart that carries no parts list", () => {
     const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
     await updateChartOnSlide(wider, found.target, { width: wider.width ?? 0, height: wider.height ?? 0 });
     const note = $("host-note");
-    expect(note.textContent).toContain(`other ${others} shapes could not be identified and were left on the slide`);
+    expect(note.textContent).toContain(`${others} other old shapes could not be identified and were left on the slide`);
     expect(note.className).toMatch(/err/);
     expect(slide.created.filter((s) => !s.deleted).length).toBeGreaterThan(others);
   }, 30000);

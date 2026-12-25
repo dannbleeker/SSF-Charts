@@ -64,7 +64,7 @@ describe("an update whose new shape could not be read back still names the old c
         const { next, extra } = await updateWithUnreadableIds(kind, idLoads);
         expect(extra, "the fault was meant to leave the old chart's shapes").toBeGreaterThan(0);
         const said = shapesLeftSentences(next!).join(" ");
-        expect(said).toContain(`other ${extra} shapes could not be identified and were left on the slide`);
+        expect(said).toContain(`${extra} other old shapes could not be identified and were left on the slide`);
       });
     }
   }

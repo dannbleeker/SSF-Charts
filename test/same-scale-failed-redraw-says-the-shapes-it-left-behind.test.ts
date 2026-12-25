@@ -27,7 +27,7 @@ describe("failedChartsSentences for charts that left shapes behind", () => {
     const { failedChartsSentences } = await import("../src/taskpane/failed-draw");
     expect(failedChartsSentences([w({ leftBehind: 20 }), w({ leftBehind: 3 }), w({})])).toEqual([
       "3 charts are now empty; undo (Ctrl+Z) restores them.",
-      "The old chart's other 23 shapes could not be identified and were left on the slide.",
+      "23 other old shapes could not be identified and were left on the slide.",
     ]);
   });
   it("says 'could not be counted' when a chart's left-behind count is unknown", async () => {
@@ -42,7 +42,7 @@ describe("failedChartsSentences for charts that left shapes behind", () => {
       w({ oldNoneRemoved: true, oldNotRemoved: 4, leftBehind: 9 }),
       w({ oldNotRemoved: 3, leftBehind: 9 }),
     ]);
-    expect(said.join(" ")).not.toMatch(/other \d+ shapes/);
+    expect(said.join(" ")).not.toMatch(/\d+ other old shapes/);
   });
 });
 

@@ -69,7 +69,9 @@ describe("a failed redraw says which of the old chart's shapes stay", () => {
       );
       const said = $("host-note").textContent ?? "";
       expect(said).toMatch(/Nothing was changed: the chart on the slide is as it was\./);
-      expect(said, "nothing was deleted, so no old shape is said to be left behind").not.toMatch(/other \d+ shapes/);
+      expect(said, "nothing was deleted, so no old shape is said to be left behind").not.toMatch(
+        /\d+ other old shapes/,
+      );
     }, 60000);
 
   it("an ungrouped chart with no list: the redraw that finishes says how many of the old chart's other shapes stay", async () => {
@@ -77,7 +79,7 @@ describe("a failed redraw says which of the old chart's shapes stay", () => {
     const { updateChartOnSlide } = await import("../src/taskpane/update-chart");
     await updateChartOnSlide(next, target, { width: 480, height: 300 });
     await sleep(50);
-    expect($("host-note").textContent ?? "").toMatch(/other 23 shapes/);
+    expect($("host-note").textContent ?? "").toMatch(/23 other old shapes/);
     expect(slides[0].created.filter(live).length, "they are still on the slide").toBeGreaterThan(23);
   }, 60000);
 
@@ -111,6 +113,6 @@ describe("a failed redraw says which of the old chart's shapes stay", () => {
     const loose = slide.created.filter((x) => !x.deleted && x.type !== "group").length;
     expect(loose, "the old loose shapes are still on the slide").toBeGreaterThanOrEqual(3);
     const { shapesLeftSentences } = await import("../src/taskpane/failed-draw");
-    expect(shapesLeftSentences(done!).join(" ")).toMatch(/other 3 shapes/);
+    expect(shapesLeftSentences(done!).join(" ")).toMatch(/3 other old shapes/);
   }, 60000);
 });
