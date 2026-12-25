@@ -80,7 +80,7 @@ export default defineConfig({
         // under deadline is to lower the number.
         //
         // Do not lower it. The slack is all in ONE file — `host-probe.ts` sits
-        // at 65% branches while `powerpoint.ts` is at 80.16 — and it is there
+        // at 65% branches while the renderer's other files sit near 80 — and it is there
         // for a legible reason: every probe carries a defensive branch for a
         // host that answers oddly, and reaching each one needs its own bespoke
         // fault. Writing twenty tests to hit twenty catch blocks would be

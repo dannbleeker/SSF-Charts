@@ -23,7 +23,7 @@ import type { ChartConfig } from "../src/core/types";
  * chart added, removed or re-decorated fails here and names the document to fix,
  * rather than silently making a published claim false.
  *
- * The gate below 1.10 is `canRotate()` in `src/render/powerpoint.ts`, which
+ * The gate below 1.10 is `canRotate()` in `src/render/host-support.ts`, which
  * makes `addWedgeFan` and the arrowhead case trace and return nothing. The two
  * node kinds counted here are exactly what `marksThisHostWillDrop` counts.
  *

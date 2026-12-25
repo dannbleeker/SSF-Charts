@@ -33,7 +33,7 @@ import type { RectNode, TextNode } from "../src/core/scene";
  * the first version of this file counted thirteen writes for a whole text node
  * and silently tested a path with the margins and alignment missing.
  *
- * With the enums present it counts twenty, which is the figure `powerpoint.ts`
+ * With the enums present it counts twenty, which is the figure `in-place.ts`
  * quotes from the host's own statement list. That agreement is the check that
  * this file is counting the right thing.
  */
@@ -105,7 +105,7 @@ describe("an in-place write sends only the properties that changed", () => {
   it("sends the whole node when no diff is supplied — twenty statements for text", () => {
     // The old behaviour, still the right answer for a caller without a plan,
     // and the baseline every saving below is measured against. Twenty is the
-    // figure `powerpoint.ts` quotes from the host's own statement list, which
+    // figure `in-place.ts` quotes from the host's own statement list, which
     // is how this file knows it is counting the same thing the host charges for.
     expect(wrote(text()), "a whole text node is no longer twenty statements").toHaveLength(20);
     // Eight, not seven, since the applier started writing the fill's alpha even
