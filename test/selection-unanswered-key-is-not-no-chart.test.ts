@@ -13,7 +13,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHART_TAG, listChartsInSelection, loadChartFromSelection } from "../src/render/powerpoint";
-import { CHART_LOADED_NOTE } from "../src/taskpane/status";
+import { CHART_LOADED_MANUAL_NOTE, CHART_LOADED_NOTE } from "../src/taskpane/status";
 import { faults, installHost, makeShape, makeSlide, userClicksShape, type FakeShape } from "./helpers/office-host";
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
@@ -117,6 +117,14 @@ describe("what the pane says", () => {
     selection(1);
     await bootPane();
     const { doLoadSelection } = await import("../src/taskpane/selection-load");
+    expect(await paneNote(() => doLoadSelection())).toBe(CHART_LOADED_MANUAL_NOTE);
+  });
+
+  it("Edit selected chart with Auto-update on says edits update the chart in place; off, to press Update chart", async () => {
+    selection(1);
+    await bootPane();
+    const { doLoadSelection } = await import("../src/taskpane/selection-load");
+    (document.getElementById("auto-update") as HTMLInputElement).checked = true;
     expect(await paneNote(() => doLoadSelection())).toBe(CHART_LOADED_NOTE);
   });
 

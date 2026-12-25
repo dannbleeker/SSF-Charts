@@ -234,7 +234,7 @@ let renderTimer: ReturnType<typeof setTimeout> | undefined;
  */
 export const PREVIEW_PAUSE_CELLS = 100_000;
 /** Worded for both buttons: the pane says "Insert into slide" until a chart is being edited, then "Update chart". */
-export const PREVIEW_PAUSED_NOTE = "Preview paused for a chart this large; Insert or Update draws it";
+export const PREVIEW_PAUSED_NOTE = "Preview paused for a chart this large; Insert or Update draws it.";
 
 /** Whether the sheet is too large to redraw on every edit. Counts the header row's width: cheap, and rows are rectangular. */
 function previewPaused(): boolean {

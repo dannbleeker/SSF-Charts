@@ -76,6 +76,8 @@ export const EN = {
   "Download PNG": "Download PNG",
   "Copy chart link": "Copy chart link",
   "Update chart": "Update chart",
+  "Chart loaded — press Update chart to change it on the slide.":
+    "Chart loaded — press Update chart to change it on the slide.",
   "Insert agenda slides": "Insert agenda slides",
   "Export current": "Export current",
   Import: "Import",
@@ -289,8 +291,8 @@ export const EN = {
   // A paste, + Row or + Column past the cell budget (sheet-budget.ts): the block was cut, or nothing was added.
   "Pasted the first {rows} and {cols}; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.":
     "Pasted the first {rows} and {cols}; the sheet can't grow while only part of the chart is shown, so the rest of the block was left out.",
-  "Preview paused for a chart this large; Insert or Update draws it":
-    "Preview paused for a chart this large; Insert or Update draws it",
+  "Preview paused for a chart this large; Insert or Update draws it.":
+    "Preview paused for a chart this large; Insert or Update draws it.",
   "Pasted the first {rows} and {cols}; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.":
     "Pasted the first {rows} and {cols}; the datasheet holds at most {maxCells} cells, so the rest of the block was left out.",
   "The datasheet holds at most {maxCells} cells and this one has {rows} × {cols}; nothing was added.":
@@ -531,8 +533,8 @@ export const EN = {
     "This PowerPoint cannot draw {missing}, and it could not be turned into a picture either. Drawing it as shapes — {missing} will be missing.",
   "This PowerPoint can't insert pictures (needs PowerPointApi 1.8) — inserted native shapes instead.":
     "This PowerPoint can't insert pictures (needs PowerPointApi 1.8) — inserted native shapes instead.",
-  "Couldn't rasterize the chart — inserted native shapes instead.":
-    "Couldn't rasterize the chart — inserted native shapes instead.",
+  "Couldn't rasterise the chart — inserted native shapes instead.":
+    "Couldn't rasterise the chart — inserted native shapes instead.",
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw onto this slide. It can go on a slide of its own as editable shapes, or stay on this one as a picture.":
     "That chart is {shapes} shapes — too many for PowerPoint on the web to draw onto this slide. It can go on a slide of its own as editable shapes, or stay on this one as a picture.",
   "That chart is {shapes} shapes — too many for PowerPoint on the web to draw, so it went in as a picture. You can still edit it here: select it and this pane reloads its data. Turning it into native shapes needs the desktop app.":
@@ -726,6 +728,8 @@ export const EN = {
   "{n} charts were cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of their data was left out.":
     "{n} charts were cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of their data was left out.",
   "Export replaced what was in the JSON box.": "Export replaced what was in the JSON box.",
+  "Style exported — share the JSON as your corporate style file. It replaced what was in the JSON box.":
+    "Style exported — share the JSON as your corporate style file. It replaced what was in the JSON box.",
   "Rescaled {n} of {total} charts.": "Rescaled {n} of {total} charts.",
   "Explode did not finish: the picture is no longer on the slide, and PowerPoint would not say what the slide holds. Press Undo (Ctrl+Z) to bring the picture back if the slide looks wrong, then check it.":
     "Explode did not finish: the picture is no longer on the slide, and PowerPoint would not say what the slide holds. Press Undo (Ctrl+Z) to bring the picture back if the slide looks wrong, then check it.",

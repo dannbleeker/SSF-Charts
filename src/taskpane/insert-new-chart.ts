@@ -237,7 +237,7 @@ async function askAboutOwnSlide(run: NewChartRun): Promise<void> {
       plan.cfg.render = "image";
       plan.pic = await chartPicture(plan.cfg, plan.scene);
       // NAMES THE CHOICE ONLY. `chartPicture` always returns a `warn` on this
-      // path ("Couldn't rasterize the chart — inserted native shapes instead."),
+      // path ("Couldn't rasterise the chart — inserted native shapes instead."),
       // and the old wording here repeated it almost verbatim — composing the two
       // would have said the same thing twice. This says which choice failed and
       // lets the outcome carry the remedy.
