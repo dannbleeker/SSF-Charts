@@ -68,6 +68,9 @@ interface SelectedRange {
   past?: boolean;
   /** The selection's own size (its used range for whole columns or rows), whatever of it was read. */
   span?: { rows: number; cols: number };
+  /** The selection's first row, or first column, was hidden: the first VISIBLE one became the labels, or the names. */
+  firstRowHidden?: boolean;
+  firstColHidden?: boolean;
 }
 
 /**
@@ -107,10 +110,12 @@ function percentStepsLookLikeHeaders(filled: { v: unknown; format: unknown }[]):
  * number a header would not hold (years and dates are headers), and the sentence names the row that was used.
  * Empty when the row looks like a header, which is every ordinary selection.
  */
-function headerlessSentence(selected: SelectedRange, transpose: boolean): string {
+function headerlessSentence(selected: SelectedRange, transpose: boolean, names = false): string {
   const sel = withoutLeadingBlanks(selected);
-  const lead = transpose ? sel.values.map((row) => row[0]) : (sel.values[0] ?? []);
-  const leadFormat = transpose ? sel.numberFormat?.map((row) => row[0]) : sel.numberFormat?.[0];
+  // The header row (the labels) is the first row; the names column (the series names) is the first column. Transposed, they swap.
+  const byRow = names === transpose;
+  const lead = byRow ? (sel.values[0] ?? []) : sel.values.map((row) => row[0]);
+  const leadFormat = byRow ? sel.numberFormat?.[0] : sel.numberFormat?.map((row) => row[0]);
   const data = lead.map((v, i) => ({ v, format: leadFormat?.[i] })).slice(1);
   const filled = data.filter((c) => c.v != null && String(c.v).trim() !== "");
   const quantities =
@@ -123,9 +128,16 @@ function headerlessSentence(selected: SelectedRange, transpose: boolean): string
     .map((v, i) => clipDeckText(cellText(v, leadFormat?.[i], undefined, { label: true, date1904: sel.date1904 })))
     .join(", ");
   const which = `${shown}${lead.length > 6 ? ", …" : ""}`;
-  return transpose
-    ? ` The selection has no header column: its first column (${which}) was used as the category labels and its first row as the series names. If that column holds data, select the header column too.`
-    : ` The selection has no header row: its first row (${which}) was used as the category labels and its first column as the series names. If that row holds data, select the header row too.`;
+  const hidden = byRow ? selected.firstRowHidden : selected.firstColHidden;
+  const what = names ? (transpose ? "row" : "column") : transpose ? "column" : "row";
+  if (names)
+    return ` The selection has no names ${what}: its first ${what} (${which}) was used as the series names${hidden ? `, and the ${what} you selected first is hidden` : ""}. If that ${what} holds data, ${hidden ? "unhide" : "select"} the names ${what}${hidden ? "" : " too"}.`;
+  const use = transpose
+    ? `its first column (${which}) was used as the category labels and its first row as the series names`
+    : `its first row (${which}) was used as the category labels and its first column as the series names`;
+  return hidden
+    ? ` The selection has no header ${what} that can be seen: the one you selected first is hidden, so ${use}. If that ${what} holds data, unhide the header ${what}.`
+    : ` The selection has no header ${what}: ${use}. If that ${what} holds data, select the header ${what} too.`;
 }
 
 /**
@@ -323,6 +335,8 @@ async function readSelection(context: Excel.RequestContext, transpose: boolean):
     hiddenRows: cut.keepRow.filter((k) => !k).length,
     hiddenCols: cut.keepCol.filter((k) => !k).length,
     hiddenKnown: modern,
+    firstRowHidden: cut.keepRow[0] === false,
+    firstColHidden: cut.keepCol[0] === false,
     clip,
     stopped: reading.stopped,
     past: reading.past,
@@ -545,7 +559,7 @@ async function generate() {
         report,
       );
       ($("output") as HTMLTextAreaElement).value = JSON.stringify(cfg, null, 2);
-      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${textCellsSentence(report.textCells)}${scaledCellsSentence(sel)}${overLimits(cfg.data, sel.clip, sel.stopped)}${headerlessSentence(sel, transpose)} Paste into SSF Charts → Automation → Import.`;
+      note.textContent = `Generated from ${sel.address}${leftOut(sel)}.${textCellsSentence(report.textCells)}${scaledCellsSentence(sel)}${overLimits(cfg.data, sel.clip, sel.stopped)}${headerlessSentence(sel, transpose)}${headerlessSentence(sel, transpose, true)} Paste into SSF Charts → Automation → Import.`;
     });
   } catch (err) {
     if (run === latestRun) note.textContent = failedNote(err);

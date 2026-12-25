@@ -1563,7 +1563,7 @@ numbers Excel stores:
   past the corner is a number a header would not hold, the note says so and names the row that was used
   (*The selection has no header row: its first row (Nord, 1, 2) was used as the category labels …*). Years
   such as 2023 and dates are headers and get no such word, nor does any selection whose first row holds text.
-  Transposed, the same is said of the first column. A first row of plain numbers shown as percent (10%, 20%, 30%: the steps
+  Transposed, the same is said of the first column. When the first row you selected is hidden, the note says so and to unhide it (the first visible row was used). The same test is asked of the first column, which becomes the series names (*The selection has no names column: its first column (…) was used as the series names*): said only when every cell past the corner is such a number, never for years, dates, words or an empty column. A first row of plain numbers shown as percent (10%, 20%, 30%: the steps
   of a sensitivity table) is read as a header too and gets no such word, unless the percents add up to 100%, which is a row of shares.
 - **Several separate ranges selected** (Ctrl-click) cannot be read together: Excel refuses to hand them over as one range. The note
   says that Generate needs one block of cells and how to get one — hide the columns or rows between them, or copy the ranges side by
