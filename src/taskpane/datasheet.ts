@@ -607,7 +607,9 @@ export function mountDatasheet(
     // the browser's default would leave it as a gap; `looksEuropean` is as sure
     // of one cell as of a column when the cell is "987,5".
     const oneCell = !cut && isPlainCell(text, grid) && !looksEuropean(dataCells(grid, ri, ci));
-    if (oneCell && !hasStandIn(text)) return;
+    // The browser pastes the clipboard's plain text, and a clipboard of HTML alone has none: that text is put in here.
+    const fromHtml = !e.clipboardData?.getData("text/plain");
+    if (oneCell && !hasStandIn(text) && !fromHtml) return;
     e.preventDefault();
     if (oneCell) return insertShown(e.currentTarget as HTMLInputElement, grid[0][0]);
     // A block can blank a series row, fill a separator or append rows, and the
