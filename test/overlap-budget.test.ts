@@ -398,9 +398,6 @@ const BUDGET: Record<string, number> = {
   "value-axis-title / label#": 27,
   "value-axis-title / median-label#": 6,
   // The tail.
-  // Three close lines on a combo (the `10 series` shape): their point labels used to be dropped where a total stood on them. The
-  // totals now clear the lines, the labels stay, and nothing yet keeps a combo's labels of close lines off one another.
-  "combo-label## / combo-label##": 14,
   "combo-series-label# / combo-series-label#": 33,
   "label# / label#": 2,
   "title / series-label#": 10,

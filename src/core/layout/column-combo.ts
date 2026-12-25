@@ -8,6 +8,8 @@ import type { ChartConfig, ChartStyle, Decorations, Series } from "../types";
 import { comboBaseLayout, comboPlan } from "./combo-base";
 import { secondaryAxis } from "./combo-axis";
 import { comboOverlay, drawComboLine } from "./combo-overlay";
+import { separatePointLabels } from "./line-labels";
+import type { SceneNode } from "../scene";
 import { applyGutterSpread } from "./combo-names";
 import type { LayoutResult } from "./column";
 import { pushAll } from "../agg";
@@ -97,6 +99,22 @@ export function layoutCombo(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   }
   const overlay = comboOverlay(cfg, style, decor, plan, result, lineToY);
   lines.forEach((s: Series, li) => drawComboLine(overlay, s, li));
+  if (!H) {
+    // Upright, the numbers of close lines are kept off one another as a line chart's are: a label hangs
+    // `fontSize * 1.65` over its point, and one that cannot be placed clear is drawn where it hung.
+    const marks = new Map<string, number>();
+    for (const n of nodes)
+      if (n.kind === "text" && n.name?.startsWith("combo-label-")) marks.set(n.name, n.y + n.fontSize * 1.65);
+    const unplaced = new Set<SceneNode>(
+      separatePointLabels(nodes, marks, style.fontSize, anchors.plot.y + anchors.plot.h),
+    );
+    // One that no clear spot holds is left out, not drawn through another number.
+    if (unplaced.size) {
+      const kept = nodes.filter((n) => !unplaced.has(n));
+      nodes.length = 0;
+      pushAll(nodes, kept);
+    }
+  }
   /**
    * ONE SPREAD OVER THE WHOLE GUTTER, replacing the column-only one.
    *

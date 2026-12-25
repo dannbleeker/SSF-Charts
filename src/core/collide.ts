@@ -338,6 +338,31 @@ export function nearestClearCentre(
 }
 
 /**
+ * Upright, the numbers of lines close together at one category are separated by `separatePointLabels` and can be
+ * nudged back onto one another by the de-collision after it; the lower line's number then goes, not drawn through
+ * the other's. Per category and in series order, so a category's cost is its square in the series count (capped).
+ */
+function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): void {
+  const byCategory = new Map<string, TextNode[]>();
+  for (const p of points) {
+    if (p.valign === "middle") continue; // sideways, a label stands beside its mark
+    const c = (p.name ?? "").slice((p.name ?? "").lastIndexOf("-") + 1);
+    const g = byCategory.get(c);
+    if (g) g.push(p);
+    else byCategory.set(c, [p]);
+  }
+  for (const g of byCategory.values()) {
+    if (g.length > 48) continue;
+    const kept: ReturnType<typeof tightBox>[] = [];
+    for (const p of g) {
+      const b = tightBox(p);
+      if (kept.some((k) => overlaps(b, k))) drop.add(p);
+      else kept.push(b);
+    }
+  }
+}
+
+/**
  * A combo chart's two families of value labels — the column totals and the
  * line's point labels — can both want the same band on a short frame, and on a
  * short frame neither can move.
@@ -369,6 +394,7 @@ export function unplaceableComboLabels(nodes: SceneNode[], priority: "columns" |
   const totals = texts.filter((t) => /^total-/.test(t.name ?? ""));
   const points = texts.filter((t) => /^combo-label-/.test(t.name ?? ""));
   const drop = new Set<SceneNode>();
+  dropPointLabelsOnEachOther(points, drop);
   // The loser is dropped, the winner is left exactly as de-collision settled it.
   const [losers, keepers] = priority === "line" ? [totals, points] : [points, totals];
   // Only "is there anything to drop". This used to also require the KEEPER
@@ -1018,8 +1044,17 @@ function topOver(p: LinePart, x0: number, x1: number): number {
  * line's own number at that category, so it still reads as the column's by its bold type and by standing near the
  * column. Where that is more than `MAX_LINE_LIFT` font sizes off the column, or would meet the title (`top`), it
  * stays. Before the collision pass, so what steps aside afterwards sees where it ended up.
+ *
+ * Sideways (`right`, the frame's right edge, is given) the totals stand beside their bars and the line crosses
+ * them across the page, so "above" is "to the right of": every box is turned into the upright picture
+ * (`x, y` -> `y, -x`, so that moving right is moving up), solved there, and the move turned back.
  */
-export function clearComboLines(nodes: SceneNode[], top: number): void {
+export function clearComboLines(nodes: SceneNode[], top: number, right?: number): void {
+  const side = right !== undefined;
+  const turn = (b: Box): Box => (side ? { x: b.y, y: -(b.x + b.w), w: b.h, h: b.w } : b);
+  const turnSeg = (g: { x1: number; y1: number; x2: number; y2: number }) =>
+    side ? { x1: g.y1, y1: -g.x1, x2: g.y2, y2: -g.x2 } : g;
+  const limit = side ? -right : top;
   const totals: TextNode[] = [];
   const parts: LinePart[] = [];
   let drawn = false;
@@ -1027,27 +1062,34 @@ export function clearComboLines(nodes: SceneNode[], top: number): void {
     if (n.kind === "text") {
       if (!n.text) continue;
       if (/^total-/.test(n.name ?? "")) totals.push(n);
-      else if (/^combo-label-/.test(n.name ?? "")) parts.push({ box: tightBox(n) });
+      else if (/^combo-label-/.test(n.name ?? "")) parts.push({ box: turn(tightBox(n)) });
     } else if (n.kind === "line" && /^combo-line-/.test(n.name ?? "")) {
-      const seg = { x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 };
+      const seg = turnSeg({ x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 });
       parts.push({
-        box: { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
+        box: turn({
+          x: Math.min(n.x1, n.x2),
+          y: Math.min(n.y1, n.y2),
+          w: Math.abs(n.x2 - n.x1),
+          h: Math.abs(n.y2 - n.y1),
+        }),
         seg,
       });
       drawn = true;
     } else if (n.kind === "rect" && /^combo-marker-/.test(n.name ?? "")) {
-      parts.push({ box: { x: n.x, y: n.y, w: n.w, h: n.h } });
+      parts.push({ box: turn({ x: n.x, y: n.y, w: n.w, h: n.h }) });
       drawn = true;
     }
   }
   if (!totals.length || !drawn) return;
-  const hash = new BoxHash<LinePart>(gridCellRobust([...totals.map(tightBox), ...parts.map((p) => p.box)]));
+  const hash = new BoxHash<LinePart>(
+    gridCellRobust([...totals.map((t) => turn(tightBox(t))), ...parts.map((p) => p.box)]),
+  );
   for (const p of parts) hash.insert(p.box, p);
   const hits = (b: Box, p: LinePart) =>
     p.seg ? segmentHitsBox(p.seg.x1, p.seg.y1, p.seg.x2, p.seg.y2, b) : overlaps(b, p.box);
   for (const node of totals) {
-    const home = tightBox(node);
-    const floor = Math.max(top, 0, home.y - MAX_LINE_LIFT * node.fontSize);
+    const home = turn(tightBox(node));
+    const floor = Math.max(limit, side ? -Infinity : 0, home.y - MAX_LINE_LIFT * node.fontSize);
     let y = home.y;
     for (let step = 0; step < 16 && y >= floor; step++) {
       const cand = { ...home, y };
@@ -1062,7 +1104,10 @@ export function clearComboLines(nodes: SceneNode[], top: number): void {
     // Struck at the start, and a clear spot inside the reach found.
     if (y < home.y && y >= floor) {
       const cand = { ...home, y };
-      if (!hash.some(cand, (p) => hits(cand, p))) node.y += y - home.y;
+      if (!hash.some(cand, (p) => hits(cand, p))) {
+        if (side) node.x -= y - home.y;
+        else node.y += y - home.y;
+      }
     }
   }
 }
