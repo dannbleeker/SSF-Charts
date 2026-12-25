@@ -404,14 +404,15 @@ const sharedArea = (a: Box, b: Box) =>
 export const movedPointLabels = new WeakSet<TextNode>();
 
 /**
- * Upright, the numbers of lines close together at one category are separated by `separatePointLabels` and can be
- * nudged back onto one another by the de-collision after it; the lower line's number then goes, not drawn through
- * the other's. Per category and in series order, so a category's cost is its square in the series count (capped).
+ * The numbers of lines close together at one category (upright they are separated by `separatePointLabels` and can be
+ * nudged back onto one another by the de-collision after it; sideways they stand beside their marks and meet when the
+ * values are close): of two on each other the one that was moved goes first, and otherwise the later line's, so the
+ * first is not drawn through. Per category and in series order, so a category's cost is its square in the series
+ * count (capped).
  */
 function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): void {
   const byCategory = new Map<string, TextNode[]>();
   for (const p of points) {
-    if (p.valign === "middle") continue; // sideways, a label stands beside its mark
     const c = (p.name ?? "").slice((p.name ?? "").lastIndexOf("-") + 1);
     const g = byCategory.get(c);
     if (g) g.push(p);

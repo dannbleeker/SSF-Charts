@@ -101,7 +101,8 @@ export function layoutCombo(cfg: ChartConfig, style: ChartStyle, decor: Decorati
   lines.forEach((s: Series, li) => drawComboLine(overlay, s, li));
   if (!H) {
     // Upright, the numbers of close lines are kept off one another as a line chart's are: a label hangs
-    // `fontSize * 1.65` over its point, and one that cannot be placed clear is drawn where it hung (a pair still on each other after the de-collision loses the later line's, `unplaceableComboLabels`).
+    // `fontSize * 1.65` over its point, and one that cannot be placed clear is drawn where it hung (of a pair still
+    // on each other after the de-collision the moved number goes, else the later line's: `unplaceableComboLabels`).
     const marks = new Map<string, number>();
     for (const n of nodes)
       if (n.kind === "text" && n.name?.startsWith("combo-label-")) marks.set(n.name, n.y + n.fontSize * 1.65);
