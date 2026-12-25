@@ -38,7 +38,7 @@ Rounds 53 to 77 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 75:** 8 small bugs, no security finding and 12 nits, merged in #754. The most visible: a version number such as 2022.3.20 is a label again, and the published site carries the licence notices of the libraries it bundles.
 - **Round 76:** 3 small bugs, no security finding and 6 nits, merged in #755. The most visible: the growth arrow of a waterfall stands over the bars.
 - **Round 77:** 4 small bugs, 1 low security finding and 10 nits, merged in #756. The most visible: the chart makes room for its growth arrow, so the arrow passes over every column between its ends.
-- **Round 78:** 5 small bugs, 2 low security findings and 7 nits, on `claude/hunt-78`. The most visible: a short stage of a cascade says its number.
+- **Round 78:** 5 small bugs, 2 low security findings and 8 nits, on `claude/hunt-78`. The most visible: a short stage of a cascade says its number.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open

@@ -44,4 +44,4 @@ How many issues each review round found, counted the same way every time. Source
 | 75 | 8 | none | 12 | 52 | none | Three of the bugs came from the fixes of rounds 73 and 74. No bug in the code that writes to the slide. A slow pattern in this round's own date fix was caught by CodeQL and corrected before the merge. |
 | 76 | 3 | none | 6 | 45 | none | Two of the bugs came from the fixes of rounds 74 and 75. The pane and the security review came back empty. |
 | 77 | 4 | 1 low | 10 | 49 | none | The growth arrow, found again in rounds 72 to 76, got a fix at its root: the plot makes room for it. The security item is a pane frozen for seconds by a config at the size caps. |
-| 78 | 5 | 2 low | 7 | 65 | none | COUNTS78 |
+| 78 | 5 | 2 low | 8 | 81 | 1 | Deferred: a measured zero in a column or a waterfall prints no number, kept as a judgement call in `BACKLOG.md` §3. One bug, room made for an arrow that is not drawn, came from round 77's fix. Both security items are work without a bound at the size caps. |
