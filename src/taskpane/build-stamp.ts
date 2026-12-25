@@ -6,7 +6,7 @@ import { trace } from "../core/trace";
 declare const __BUILD_STAMP__: string;
 
 /** What the header says when the site has moved on. Plain words, no build ids: the ids are in the tooltip and the trace. */
-export const STALE_TEXT = "A newer version is available: reload";
+export const STALE_TEXT = "A newer version is available: reopen the pane";
 
 /**
  * Say so when this pane is older than the site it came from.

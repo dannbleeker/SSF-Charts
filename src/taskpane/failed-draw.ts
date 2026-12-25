@@ -111,17 +111,17 @@ export function mayNotMatchSentences(err: unknown, stopped = false): string[] {
     stopped
       ? mixed
         ? t(
-            "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press Update again (or Undo).",
+            "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press Update chart again (or Undo).",
           )
         : t(
-            "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press Update again (or Undo).",
+            "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press Update chart again (or Undo).",
           )
       : mixed
         ? t(
-            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press Update again (or Undo).",
+            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press Update chart again (or Undo).",
           )
         : t(
-            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press Update again (or Undo).",
+            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press Update chart again (or Undo).",
           ),
   ];
   return [...said, ...failedDrawLeft(m)];

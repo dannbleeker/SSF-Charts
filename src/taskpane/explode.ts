@@ -33,7 +33,7 @@ import { adoptKeptSize, dropTarget, followTarget, paneStillHolds, sameChart } fr
 import { state } from "./pane-state";
 import { autoUpdateOnItsWay } from "./preview";
 import { lastLoad, oneSelectedChart, paneFingerprint } from "./selection-load";
-import { CHART_SETTINGS_GONE, note } from "./status";
+import { CHART_SETTINGS_GONE, inPlaceNote, note } from "./status";
 import { inWriteTurn } from "./write-turn";
 
 /**
@@ -400,7 +400,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }, pha
       ? autoUpdating
         ? "Exploded to native shapes — the edit you made while it ran is being applied by Auto-update."
         : "Exploded to native shapes — the edit you made while it ran has not been applied yet. Press Update chart to apply it."
-      : "Exploded to native shapes — edits now update them in place.",
+      : inPlaceNote("exploded"),
     next,
   );
 }

@@ -380,7 +380,7 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     expect(($("chart-w") as HTMLInputElement).value).toBe("520");
     expect(($("chart-h") as HTMLInputElement).value).toBe("300");
     expect(exportConfig()).toMatchObject({ width: 520, height: 300 });
-    expect(noteText()).toBe("Exploded to native shapes — edits now update them in place.");
+    expect(noteText()).toBe("Exploded to native shapes — press Update chart to change them on the slide.");
   });
 
   it("does not tell the person to press Update when Auto-update is applying the edit itself", async () => {
@@ -440,7 +440,7 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     await idle("Explode to finish");
     expect(titleBox()).toBe("A");
     expect(noteText(), "claimed an edit nobody made").toBe(
-      "Exploded to native shapes — edits now update them in place.",
+      "Exploded to native shapes — press Update chart to change them on the slide.",
     );
   });
 
@@ -472,7 +472,7 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     await idle("Explode to finish");
     expect(titleBox()).toBe("A");
     expect(noteText(), "claimed an edit nobody made").toBe(
-      "Exploded to native shapes — edits now update them in place.",
+      "Exploded to native shapes — press Update chart to change them on the slide.",
     );
   });
 
@@ -521,7 +521,7 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     await idle("Explode to finish");
     const exploded = chartsOn(deck.slides[0]);
     expect(titleBox(), "Explode of another chart should show that chart").toBe("A");
-    expect(noteText()).toBe("Exploded to native shapes — edits now update them in place.");
+    expect(noteText()).toBe("Exploded to native shapes — press Update chart to change them on the slide.");
     $("insert").click();
     await idle("Update to finish");
     expect(hold.updates[1].target.slideId).toBe("s1");
@@ -537,7 +537,7 @@ describe("V2a: Explode keeps what was typed while it ran", () => {
     await idle("Explode to finish");
     expect(titleBox()).toBe("A");
     expect($("insert").textContent).toBe("Update chart");
-    expect(noteText()).toBe("Exploded to native shapes — edits now update them in place.");
+    expect(noteText()).toBe("Exploded to native shapes — press Update chart to change them on the slide.");
   });
 
   /**
@@ -907,7 +907,7 @@ describe("V2c: an i18n string nothing reads", () => {
   });
 
   it("keeps the Explode strings the closing step now chooses between", () => {
-    expect(Object.keys(EN)).toContain("Exploded to native shapes — edits now update them in place.");
+    expect(Object.keys(EN)).toContain("Exploded to native shapes — press Update chart to change them on the slide.");
     expect(Object.keys(EN)).toContain(
       "Exploded to native shapes — the edit you made while it ran has not been applied yet. Press Update chart to apply it.",
     );

@@ -1,5 +1,6 @@
 import { isPowerPointHost } from "../render/powerpoint";
 import { $ } from "./dom";
+import { swapStandingNote } from "./status";
 import { state } from "./pane-state";
 import { writeInFlight } from "./write-turn";
 
@@ -110,5 +111,6 @@ export const autoUpdateArmed = (): boolean => autoUpdateTimer !== undefined;
 export function wireAutoUpdateToggle(): void {
   $("auto-update").addEventListener("change", () => {
     if (!($("auto-update") as HTMLInputElement).checked) cancelAutoUpdate();
+    swapStandingNote();
   });
 }
