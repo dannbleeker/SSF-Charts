@@ -1,7 +1,7 @@
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
-import { contrastRatio, zoneFill } from "./color";
+import { contrastRatio, flatOver, zoneFill } from "./color";
 import { LINE_LABEL_LIFT, MIN_LABEL_FS, printsTotals, titleInkBottom, titleNode } from "./layout/frame";
 
 /**
@@ -810,7 +810,7 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
           h: bf * (1.3 / 0.9),
           text: band.label,
           fontSize: bf,
-          color: bandInk(style, fill),
+          color: bandInk(style, flatOver(fill, style.background)),
           align: "left",
           valign: "top",
           name: `band-label-${i}`,

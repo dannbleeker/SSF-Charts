@@ -1612,6 +1612,9 @@ const DECORLESS_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>([
   "waffle",
 ]);
 
+/** Kinds that keep the decoration stage but have no axis a band could stand on: a band would be a rectangle over the whole chart. */
+const BANDLESS_KINDS: ReadonlySet<ChartKind> = new Set<ChartKind>(["treemap", "sunburst"]);
+
 /** The Error / Error+ / Error− rows' per-category deltas, as `extractErrorRows` leaves them. */
 type ErrorDeltas = { plus: (number | null)[]; minus: (number | null)[] };
 
@@ -1905,7 +1908,10 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // data (scatter/bubble draw their own, in value units).
   // Bands are the other half of the bullet recipe and follow the same rule:
   // `bandNodes` reads the orientation itself now, so only the kind gates them.
-  const bands = !decorless && decor.bands?.length ? bandNodes(cfg, style, decor, result.anchors) : [];
+  const bands =
+    !decorless && !BANDLESS_KINDS.has(cfg.kind) && decor.bands?.length
+      ? bandNodes(cfg, style, decor, result.anchors)
+      : [];
   const nodes = skipDecor
     ? [...bands, ...result.nodes]
     : [...bands, ...result.nodes, ...decorationNodes(cfg, style, decor, result.anchors)];
@@ -1958,10 +1964,10 @@ export function buildChart(rawCfg: ChartConfig): Scene {
   // point, in the same few points of canvas the last point labels want.
   removeNodes(nodes, unplaceableComboLabels(nodes, decor.tightLabelPriority ?? "columns"));
 
-  // A band's name is decoration over the data: it shrinks to clear every other
-  // text and is left out where it cannot, and nothing else moves. After the
-  // movable labels have settled, so it yields to where they ended up.
-  removeNodes(nodes, settleBandLabels(nodes));
+  // A band's name is decoration over the data and nothing else moves for it: it takes a place the
+  // data, the other text and the arrows leave clear, or goes in front of the data on a plate, or
+  // shrinks, or is left out. After the movable labels have settled, so it yields to where they ended up.
+  removeNodes(nodes, settleBandLabels(nodes, cfg.width, style.background));
 
   // The other half of a trade this engine had already decided but not carried
   // out: a scatter or bubble point label is allowed into the strip where the
