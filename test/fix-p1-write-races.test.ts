@@ -1145,7 +1145,7 @@ describe("KILLED-stop — Stop during Same Scale", () => {
     expect(stop.pressed(), "set-up: Stop was never pressed mid-redraw").not.toBeNull();
     // CHANGED: Y's old chart is still there whole and the note says nothing was changed (it was "removed ... Undo").
     expect(liveShapes(s2).length, "the stopped redraw left a half-drawn chart on the slide").toBe(yBaseline);
-    expect(noteText()).toMatch(/nothing was changed/i);
+    expect(noteText()).toMatch(/Rescaled 1 of 2 charts\..*the chart it was drawing is as it was/i);
     expect(noteText()).not.toMatch(/removed/i);
     expect($("insert").textContent, "the pane lost the chart Same Scale did not touch").toBe("Update chart");
     // The chart that had already landed keeps the shared scale, as documented.

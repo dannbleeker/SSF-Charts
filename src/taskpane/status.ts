@@ -145,6 +145,25 @@ export function markStopSaid(): void {
 export const CHART_LOADED_NOTE = "Chart loaded — edits will update it in place.";
 /** The same, with Auto-update off: an edit changes the pane only, until Update chart is pressed. */
 export const CHART_LOADED_MANUAL_NOTE = "Chart loaded — press Update chart to change it on the slide.";
+/** What an Explode says of the shapes it made, when edits update them in place; the same with Auto-update off. */
+export const EXPLODED_IN_PLACE_NOTE = "Exploded to native shapes — edits now update them in place.";
+export const EXPLODED_MANUAL_NOTE = "Exploded to native shapes — press Update chart to change them on the slide.";
+const autoUpdateOn = (): boolean =>
+  (document.getElementById("auto-update") as HTMLInputElement | null)?.checked === true;
+/** The "edits update it in place" sentence that is true now: with Auto-update on, the old one; off, the one that names Update chart. */
+export function inPlaceNote(of: "loaded" | "exploded"): string {
+  if (of === "loaded") return autoUpdateOn() ? CHART_LOADED_NOTE : CHART_LOADED_MANUAL_NOTE;
+  return autoUpdateOn() ? EXPLODED_IN_PLACE_NOTE : EXPLODED_MANUAL_NOTE;
+}
+/** Auto-update was ticked or unticked: a standing note about what edits do now says the other thing. */
+export function swapStandingNote(): void {
+  for (const of of ["loaded", "exploded"] as const) {
+    const now = inPlaceNote(of);
+    const other =
+      of === "loaded" ? [CHART_LOADED_NOTE, CHART_LOADED_MANUAL_NOTE] : [EXPLODED_IN_PLACE_NOTE, EXPLODED_MANUAL_NOTE];
+    if (shownText !== now && other.includes(shownText)) note(now, shownStatus === "err" ? "err" : "ok");
+  }
+}
 /** The loaded note ends with the target it described, whichever of the two was showing. */
 export function dropChartLoadedNote(): void {
   dropNote(CHART_LOADED_NOTE);

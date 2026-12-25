@@ -587,6 +587,11 @@ vi.mock("../src/render/powerpoint", () => {
       host.deckStyleWrites.push(style);
       return host.deckStyleWritable;
     }),
+    // A host that cannot store one is the one below API 1.7 here (the refused write has its own tests).
+    writeDeckStyleWithReason: vi.fn(async (style: unknown) => {
+      host.deckStyleWrites.push(style);
+      return host.deckStyleWritable ? { saved: true } : { saved: false, unsupported: true };
+    }),
     onLateSync: vi.fn(),
     errorText: (e: unknown) => String(e),
     // The one-shot deck path. Off by default so the existing cases keep

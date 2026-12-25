@@ -328,9 +328,16 @@ async function attemptDeckStyleRead(): Promise<{ style: DeckStyle | null; unread
  * so the pane can say the deck was not updated rather than implying it was.
  */
 export async function writeDeckStyle(style: DeckStyle | null): Promise<boolean> {
-  if (!supports("1.7")) return false;
+  return (await writeDeckStyleWithReason(style)).saved;
+}
+
+/** `writeDeckStyle`, saying which kind of "no" it was, as the read does: a host that cannot hold a style, or one that would not take this write. */
+export async function writeDeckStyleWithReason(
+  style: DeckStyle | null,
+): Promise<{ saved: boolean; unsupported?: boolean }> {
+  if (!supports("1.7")) return { saved: false, unsupported: true };
   try {
-    return await ppRun(async (context) => {
+    const saved = await ppRun(async (context) => {
       const parts = (
         context.presentation as unknown as {
           customXmlParts: {
@@ -345,13 +352,18 @@ export async function writeDeckStyle(style: DeckStyle | null): Promise<boolean> 
       // Every one of them, not just the first: a deck that already carries two
       // is a deck the read above cannot answer for, and leaving one behind
       // would keep it that way.
-      for (const p of scoped.items) p.delete();
+      // The new part is queued BEFORE the deletes, in the same sync: the host stops at the first command it refuses, so a refused add
+      // leaves the old style where it was, where delete-then-add left the deck with none.
+      // The old parts are taken first: `items` is read again after the add on a host that keeps the list live, and the new part is not to be deleted.
+      const old = [...scoped.items];
       if (!isEmptyStyle(style)) parts.add(styleToXml(style as DeckStyle));
+      for (const p of old) p.delete();
       await boundedSync(context, "writing the deck's style", READBACK_TIMEOUT_MS);
       return true;
     });
+    return { saved };
   } catch {
-    return false;
+    return { saved: false };
   }
 }
 

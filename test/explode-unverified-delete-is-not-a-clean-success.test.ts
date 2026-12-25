@@ -68,7 +68,7 @@ describe("Explode of a picture chart through the pane", () => {
 
   it("control: no fault is a clean success", async () => {
     const r = await explodeAPicture({ ignored: false, emptyListing: false });
-    expect(r.text).toBe("Exploded to native shapes — edits now update them in place.");
+    expect(r.text).toBe("Exploded to native shapes — press Update chart to change them on the slide.");
     expect(r.cls).not.toMatch(/err/);
   }, 60000);
 });

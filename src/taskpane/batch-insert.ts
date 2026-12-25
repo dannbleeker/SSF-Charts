@@ -144,7 +144,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
     if (isStopRequested()) {
       out.stopped = true;
       // The Stop note follows this one (`guard` appends it): how far the batch got.
-      if (out.landed) note(stopCountSentence(out.landed, configs.length), "err");
+      const lead = stopLead(out, configs.length);
+      if (lead.length) note(lead.join(" "), "err");
       break;
     }
     // The checks every other way in applies (the JSON box, a link, a template): a list entry that is not a chart, or
@@ -226,7 +227,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
         // As the single insert does: the slide added for the chart is taken back when it is proved ours and empty (a fresh count
         // of 0), and the Stop says what became of it. A slide holding any shape, a drawn chart included, is left.
         if (ownSlideId) sayOwnSlide(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
-        if (out.landed) sayOnStop(err, stopCountSentence(out.landed, configs.length));
+        for (const sentence of stopLead(out, configs.length)) sayOnStop(err, sentence);
         throw err;
       }
       const why = errorLine(err);
@@ -236,6 +237,12 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
     }
   }
   return out;
+}
+
+/** What a Stop says of the batch before its own sentence: how many went in, then what those charts left unsaid (skipped, unsaved settings, loose shapes). */
+function stopLead(out: BatchOutcome, total: number): string[] {
+  if (!out.landed) return [];
+  return [stopCountSentence(out.landed, total), batchClauses(out, total).setback].filter(Boolean);
 }
 
 /** How far a stopped batch got: "1 of 3 charts went in." */

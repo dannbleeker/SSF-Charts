@@ -11,8 +11,8 @@ import { canvasColor } from "./preview";
 import { revokeDownloadUrlLater } from "./object-url";
 import { rasterSize } from "./raster-size";
 import { shapeRefusal } from "./config-check";
-import { noteAboutBox, putInJsonBox, readJsonBox, showInJsonBox } from "./json-box";
-import { dropNote, note, noteUntilEdit } from "./status";
+import { noteAboutBox, noteAboutBoxUntilEdit, putInJsonBox, readJsonBox, showInJsonBox } from "./json-box";
+import { dropNote, note } from "./status";
 
 /**
  * Getting a chart out of the pane and a config into it without PowerPoint:
@@ -41,7 +41,7 @@ export const CONFIG_HASH = "#c=";
 export function refusedShape(parsed: unknown, one: unknown, fromLink = false): boolean {
   const refusal = shapeRefusal(parsed, one, fromLink);
   if (!refusal) return false;
-  noteUntilEdit(refusal.text, "err", refusal.params);
+  noteAboutBoxUntilEdit(refusal.text, "err", refusal.params);
   return true;
 }
 
@@ -147,8 +147,8 @@ export function wireExportIo(): void {
 
   $("json-export").addEventListener("click", () => {
     if (putInJsonBox(JSON.stringify(currentConfig(), null, 2))) {
-      note("Export replaced what was in the JSON box.", "none");
-      noteAboutBox("Export replaced what was in the JSON box.");
+      note("Export current replaced what was in the JSON box.", "none");
+      noteAboutBox("Export current replaced what was in the JSON box.");
     }
   });
 
@@ -173,7 +173,9 @@ export function wireExportIo(): void {
     try {
       parsed = JSON.parse(readJsonBox());
     } catch (err) {
-      noteUntilEdit("Invalid JSON: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
+      noteAboutBoxUntilEdit("Invalid JSON: {error}", "err", {
+        error: err instanceof Error ? err.message : String(err),
+      });
       return;
     }
     const one = (Array.isArray(parsed) ? parsed[0] : parsed) as ChartConfig;
@@ -187,7 +189,7 @@ export function wireExportIo(): void {
       else note("Chart config loaded.", "ok");
     } catch (err) {
       // The JSON parsed; the chart it describes is not one this pane can open.
-      noteUntilEdit("That is valid JSON, but not a chart this pane can open: {error}", "err", {
+      noteAboutBoxUntilEdit("That is valid JSON, but not a chart this pane can open: {error}", "err", {
         error: err instanceof Error ? err.message : String(err),
       });
     }

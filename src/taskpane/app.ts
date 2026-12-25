@@ -34,7 +34,7 @@ import { updateGroupCounts, renderOptions } from "./options-panel";
 import { wireActionsMenu, wireSizeInputs, wireTabs, wireTitleInput } from "./pane-chrome";
 import { currentConfig, state, styleSources } from "./pane-state";
 import { drawPreview, renderActionState, renderPreview } from "./preview";
-import { readJsonBox } from "./json-box";
+import { noteAboutBoxUntilEdit, readJsonBox } from "./json-box";
 import { doLoadSelection } from "./selection-load";
 import { hostWorkFinished, hostWorkStarted, watchSelection } from "./selection-watch";
 import { wireDatasheet } from "./sheet-history";
@@ -47,7 +47,6 @@ import {
   note,
   noteLateAnswer,
   noteStamp,
-  noteUntilEdit,
   onStopRequested,
   standingError,
 } from "./status";
@@ -211,7 +210,7 @@ function batchConfigsFromBox(): ChartConfig[] | undefined {
   try {
     parsed = JSON.parse(readJsonBox());
   } catch (err) {
-    noteUntilEdit("Invalid JSON: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
+    noteAboutBoxUntilEdit("Invalid JSON: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
     return undefined;
   }
   return (Array.isArray(parsed) ? parsed : [parsed]) as ChartConfig[];

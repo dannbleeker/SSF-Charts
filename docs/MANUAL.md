@@ -228,7 +228,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    picture** after pressing it: then the pane stays as you left it. An **Update chart** click that waited behind a push which
    lost the chart (the note says why) does nothing more: it never turns into an
    **Insert**, which would leave a second copy beside the first.
-7. Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z, with Caps Lock on or off) undo and redo datasheet edits, including the rows, columns
+7. Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z, with Caps Lock on or off) undo and redo datasheet edits (on a Mac the pane's notes say Cmd+Z and Cmd-click where this manual says Ctrl+Z and Ctrl-click), including the rows, columns
    and series colours that go with them; typing in one cell is one step (it ends when you leave the cell, edit the structure or paste), so Ctrl+Z after typing "Revenue" restores the old value in one go; picking a series colour is a step of
    its own (one drag of the picker is one step). Undo keeps the last 100 steps, fewer for a very large chart: every step holds the whole sheet, and a swap of the whole chart (a type pick, a template) holds the chart on both sides of it, so the undo and redo history together are capped at about 64 MB and the oldest steps go first (the latest step always stays). Inside any other text box — the chart
    title, the Agenda box, the Automation JSON box — they undo that box's own
@@ -916,7 +916,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   A colour the charts cannot read (`oklch()`, `lab()`, `hwb()`, `color()`, `currentcolor`,
   `none`) is refused and named in the message. An imported palette keeps its
   first 64 colours; the note says when it was cut. A style stored in the
-  presentation keeps at most 48, so a longer one is cut when the deck is read.
+  presentation keeps at most 48, so a longer one is cut when it is saved into the deck, and the note says so.
   A style stored in your browser is re-checked each time the pane loads, because an
   older version may have stored it unchecked. It is **repaired**, not refused: a palette
   entry that is not a colour is replaced by the default colour for its place (a palette
@@ -1470,7 +1470,7 @@ the note says that nothing was changed.
 If all three fail you get PowerPoint's own message, followed by what the failure left. Usually that is *Nothing was changed: the chart on the slide is as it was.*, because the old chart goes only once the new one is whole. If the pane could not clear the shapes it had drawn beside the old chart, it adds *The partly drawn chart remains on the slide (n of its shapes could not be removed)* or *Up to n shapes from the failed draw may remain on the slide ...*. **Explode to native shapes** has no ladder (it was asked for shapes): one refused redraw ends it the same way.
 A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *N charts were not rescaled and are unchanged: names*), adds the same leftovers sentences, and names a chart that may no longer match its data when PowerPoint stopped part-way through it.
 
-When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
+When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update chart again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
 
 ### Stopping a long operation
 
@@ -1502,7 +1502,7 @@ operation:
   drawing leaves the old chart as it was: *Stopped — nothing was changed: the chart on the slide is as it was.* If the pane could not clear what it had
   drawn beside the old chart, the note adds how many shapes may remain on the slide. A Stop during an in-place write reads the chart back; if it
   cannot prove the shapes whole, the note says *Stopped part-way through the update: the chart on the slide may no longer match its data ...
-  Press Update again (or Undo).* A Stop that lands after the redraw had finished leaves the chart as drawn and says *Stopped — anything already
+  Press Update chart again (or Undo).* A Stop that lands after the redraw had finished leaves the chart as drawn and says *Stopped — anything already
   drawn was kept.* The Stop is said once: a second action queued behind a long Update that ends on the same Stop adds nothing to a note that
   already says it.
 - **Inserting one chart** that PowerPoint refuses part-way takes back the shapes

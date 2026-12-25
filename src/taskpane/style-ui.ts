@@ -1,5 +1,5 @@
 import { isEmptyStyle, normalizeDeckStyle } from "../core/deck-style";
-import { readDeckStyleWithReason, writeDeckStyle } from "../render/powerpoint";
+import { readDeckStyleWithReason, writeDeckStyleWithReason } from "../render/powerpoint";
 import { $ } from "./dom";
 import { keepFocusWhile } from "./focus";
 import { noteAboutBox, putInJsonBox, readJsonBox } from "./json-box";
@@ -87,6 +87,9 @@ function importStyleFromBox(): void {
         "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, text or background to change it.",
         "err",
       );
+      noteAboutBox(
+        "Nothing to import — {} is the default style, which every chart already uses. Add palette, fontSize, text or background to change it.",
+      );
       return;
     }
     // Refused BEFORE it is kept or stored. `"palette": null` is what a serialiser
@@ -168,7 +171,19 @@ function importStyleFromBox(): void {
       );
   } catch (err) {
     note("Style import failed: {error}", "err", { error: err instanceof Error ? err.message : String(err) });
+    noteAboutBox("Style import failed: {error}");
   }
+}
+
+/**
+ * After a save the host refused, the deck may hold the old style, none, or the new one: the pane takes what a read says rather than keep
+ * claiming the style it last knew. A read that does not answer leaves things as they are, and the note stands.
+ */
+async function believeTheDeck(): Promise<void> {
+  const { style, unreadable, unsupported } = await readDeckStyleWithReason();
+  if (unreadable || unsupported) return;
+  styleSources.deck = style;
+  drawPreview();
 }
 
 /** Wire the style buttons, and disable the deck ones off PowerPoint. Called once, at boot. */
@@ -231,9 +246,14 @@ export function wireStyleButtons(): void {
       );
       return;
     }
-    const ok = await writeDeckStyle(held);
-    if (!ok) {
+    const saved = await writeDeckStyleWithReason(held);
+    if (saved.unsupported) {
       note("This host cannot store a deck style (needs PowerPoint API 1.7).", "err");
+      return;
+    }
+    if (!saved.saved) {
+      note("Could not save the style into this deck. Try again.", "err");
+      await believeTheDeck();
       return;
     }
     // And the pane draws with what was saved. It kept the whole style in force, so
@@ -243,7 +263,10 @@ export function wireStyleButtons(): void {
     styleSources.prefer = "deck";
     // Drawn, not rendered: saving is not an edit of the chart that is open, and
     // renderPreview would arm Auto-update to push it.
-    if (dropped.length) drawPreview();
+    // A deck holds a shorter palette than an import does: the colours past its limit are not saved, and the charts now use what was.
+    const cutFrom = style.palette?.length ?? 0;
+    const cutTo = held.palette?.length ?? 0;
+    if (dropped.length || cutFrom > cutTo) drawPreview();
     if (dropped.length)
       note(
         "Style saved into this deck — it travels with the file. A deck style cannot hold {keys}, so they are left out.",
@@ -253,6 +276,14 @@ export function wireStyleButtons(): void {
         },
       );
     else note("Style saved into this deck — it travels with the file.", "ok");
+    if (cutFrom > cutTo)
+      appendToNote(
+        t("Its palette of {n} colours was cut to the first {max}, which is what a deck style holds.", {
+          n: String(cutFrom),
+          max: String(cutTo),
+        }),
+        "ok",
+      );
   });
 
   syncHostOnlyButtons();

@@ -970,8 +970,8 @@ function pairControl(
   from.addEventListener("input", emit);
   to.addEventListener("input", emit);
   cb.setAttribute("aria-label", label);
-  from.setAttribute("aria-label", "From category");
-  to.setAttribute("aria-label", "To category");
+  from.setAttribute("aria-label", `${label} from category`);
+  to.setAttribute("aria-label", `${label} to category`);
   wrap.append(cb, label, " from ", from, " to ", to);
   return wrap;
 }

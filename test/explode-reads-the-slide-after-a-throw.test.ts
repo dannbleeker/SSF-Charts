@@ -88,7 +88,7 @@ describe("an Explode that threw after the redraw started reads the slide before 
       throw new Error(REFUSED);
     };
     const text = await explode();
-    expect(text).toBe("Exploded to native shapes — edits now update them in place.");
+    expect(text).toBe("Exploded to native shapes — press Update chart to change them on the slide.");
     expect($("host-note").className, "a success is not red").not.toMatch(/err/);
     expect(text).not.toMatch(/stopped answering|shapes;|1 shapes/);
     expect(sl.created.find((s) => s.id === target.shapeId)!.deleted, "the picture is gone").toBe(true);
@@ -161,7 +161,7 @@ describe("Explode with nothing selected explodes the chart the pane is editing",
     expect(found, "the read by id found no chart").toBeTruthy();
     state.editTarget = found.target;
     const text = await explode();
-    expect(text).toBe("Exploded to native shapes — edits now update them in place.");
+    expect(text).toBe("Exploded to native shapes — press Update chart to change them on the slide.");
     expect(sl.created.find((s) => s.id === target.shapeId)!.deleted).toBe(true);
   }, 60000);
 

@@ -1,5 +1,5 @@
 import { $ } from "./dom";
-import { dropNote } from "./status";
+import { dropNote, noteUntilEdit } from "./status";
 
 /** The JSON box's text without a leading byte-order mark: a file saved by Notepad and pasted in carries one, and JSON.parse refuses it. */
 export function readJsonBox(): string {
@@ -15,6 +15,19 @@ let aboutBox = "";
 /** Say that `text` (a note just posted, English source) describes the box's content, so the next rewrite of the box takes it away. */
 export function noteAboutBox(text: string): void {
   aboutBox = text;
+}
+
+/**
+ * A note about what the box holds that also ends at the next edit: an import refusal says "that text is not a chart", so it is not
+ * true once Export has put the current chart there, nor once the person types.
+ */
+export function noteAboutBoxUntilEdit(
+  text: string,
+  status: "ok" | "err" | "none",
+  params?: Record<string, string | number>,
+): void {
+  noteUntilEdit(text, status, params);
+  noteAboutBox(text);
 }
 
 /** Put `text` in the JSON box; answers whether it replaced text of the person's (not blank, not an earlier export or link of ours). */

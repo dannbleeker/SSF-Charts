@@ -176,7 +176,7 @@
               >
               <label><input type="checkbox" id="auto-update" /> Auto-update chart</label>
               <label
-                title="Insert one picture instead of native shapes. Use only for very dense charts that PowerPoint on the web can't draw as shapes — the picture is not editable, ignores the deck theme, and blurs when rescaled. Explode to native shapes turns it back."
+                title="Insert one picture instead of native shapes. Use only for very dense charts that PowerPoint on the web can't draw as shapes — the picture is not editable in PowerPoint itself (edit it here in the pane), ignores the deck theme, and blurs when rescaled. Explode to native shapes turns it back."
                 ><input type="checkbox" id="render-image" /> Insert as picture</label
               >
             </div>
@@ -192,7 +192,7 @@
         <section class="section">
           <h2>Elements</h2>
           <div class="el-grid">
-            <div class="el-card">
+            <div class="el-card" role="group" aria-labelledby="harvey-name">
               <div class="el-top">
                 <span class="el-name" id="harvey-name">Harvey ball</span
                 ><button id="harvey-insert" class="el-insert" aria-labelledby="harvey-insert harvey-name" disabled>
@@ -207,7 +207,7 @@
                 <span id="harvey-preview" class="element-preview"></span>
               </div>
             </div>
-            <div class="el-card">
+            <div class="el-card" role="group" aria-labelledby="check-name">
               <div class="el-top">
                 <span class="el-name" id="check-name">Checkbox</span
                 ><button id="check-insert" class="el-insert" aria-labelledby="check-insert check-name" disabled>
@@ -226,7 +226,7 @@
                 <span id="check-preview" class="element-preview"></span>
               </div>
             </div>
-            <div class="el-card">
+            <div class="el-card" role="group" aria-labelledby="flow-name">
               <div class="el-top">
                 <span class="el-name" id="flow-name">Process flow</span
                 ><button id="flow-insert" class="el-insert" aria-labelledby="flow-insert flow-name" disabled>
@@ -243,14 +243,14 @@
                     aria-label="Process-flow steps"
                   />
                   <label
-                    >highlight (0 = none)
+                    >Highlight (0 = none)
                     <input type="number" id="flow-highlight" min="0" value="2" style="width: 38px"
                   /></label>
                 </div>
                 <div id="flow-preview" class="element-flow-preview"></div>
               </div>
             </div>
-            <div class="el-card">
+            <div class="el-card" role="group" aria-labelledby="kpi-name">
               <div class="el-top">
                 <span class="el-name" id="kpi-name">KPI tile</span
                 ><button id="kpi-insert" class="el-insert" aria-labelledby="kpi-insert kpi-name" disabled>
@@ -270,7 +270,7 @@
                 <div id="kpi-preview" class="element-tile-preview"></div>
               </div>
             </div>
-            <div class="el-card">
+            <div class="el-card" role="group" aria-labelledby="table-name">
               <div class="el-top">
                 <span class="el-name" id="table-name">Table from datasheet</span
                 ><button id="table-insert" class="el-insert" aria-labelledby="table-insert table-name" disabled>
@@ -536,7 +536,7 @@
             Export the current chart as JSON, edit or generate it programmatically, and import it back — or paste an
             array of configs and insert them all. Same schema as <code>npm run render</code>.
           </p>
-          <textarea id="json-io" rows="5" spellcheck="false" aria-label="Chart configuration JSON"></textarea>
+          <textarea id="json-io" rows="5" spellcheck="false" aria-label="Chart or style JSON"></textarea>
           <div class="actions">
             <button id="json-export">Export current</button>
             <button id="json-import">Import</button>
@@ -573,7 +573,7 @@
              sidesteps the cost the sentence above describes — but it is not
              editable in PowerPoint, which is why it is the third button and
              never the default. -->
-        <button id="slow-offer-picture" hidden>Insert as a picture</button>
+        <button id="slow-offer-picture" hidden>Insert as picture</button>
       </div>
     </div>
 

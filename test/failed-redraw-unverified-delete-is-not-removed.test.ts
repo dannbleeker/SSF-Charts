@@ -161,7 +161,9 @@ describe("a redraw whose delete of the old chart cannot be believed, through the
 
     it(`${what}: control, a whole listing and a delete taken says nothing of the old chart`, async () => {
       const { text, oldAnchor, charts } = await redrawEndingAt({ picture, delete: "taken" });
-      expect(text).toBe(picture ? "Exploded to native shapes — edits now update them in place." : "Done.");
+      expect(text).toBe(
+        picture ? "Exploded to native shapes — press Update chart to change them on the slide." : "Done.",
+      );
       expect(oldAnchor.deleted).toBe(true);
       expect(charts.length, "only the new chart is on the slide").toBe(1);
     }, 60000);
