@@ -83,7 +83,7 @@ describe("user manual coverage", () => {
       "Area with negatives",
       "Scatter trajectory",
       "Boxplot jitter",
-      "Continuous color",
+      "Continuous colour",
       "Smoothed lines",
       "Waterfall spacers",
       "Gantt summary bars",

@@ -27,7 +27,7 @@ section and `skill/reference.md`.
    needs 1.8 (below it a chart is about forty loose shapes), chart re-editing
    (tags) 1.3, and shape rotation 1.10: pie, doughnut, sunburst, gauge, radial
    bars and CAGR arrows are built from rotated shapes and cannot be drawn
-   without it. Deck-theme colors need 1.10 too. Every host the add-in installs
+   without it. Deck-theme colours need 1.10 too. Every host the add-in installs
    on has all of these, so nothing is skipped or swapped for a picture on
    account of the host's version.
 3. No host? The pane also runs as a plain web page (`npm run dev` →
@@ -156,6 +156,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    to edit again: the group holds its settings, and they go with it. **Update chart**
    then says that loose shapes are left; delete them before you insert the chart
    again.
+   **Insert as new** (first entry of the **⋯** menu, shown only while a chart is being edited) puts what the pane now holds on the slide as a second
+   chart and leaves the one you were editing as it was; the pane then lets go of that chart, so the next **Insert into slide** does not overwrite it. Ctrl+Z in the pane can bring the pane back to it.
 
    An update keeps the chart's place in front of and behind your other shapes: a
    callout you put over the chart stays over it, and a shape behind it stays
@@ -253,17 +255,17 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale |
-| Scatter | correlation | `X`/`Y` rows; `Group` colors points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p, or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix |
+| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p, or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix |
 | Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline or the group legend is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is); a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
 | Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); an outside label is never printed over a slice (beside an exploded slice it hangs out to the exploded edge, and a name that still cannot be put clear is left out); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up |
-| Heatmap | value matrices | series = rows, categories = columns, one global color scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
+| Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
 | Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `UK` and `EL` read as GB and GR); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
-| Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labeled boxes |
-| Funnel | pipeline / conversion stages | centered bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
+| Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes |
+| Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
 | Treemap | part-to-whole with many items | squarified rectangles, area ∝ value; categories named `"Group \| Item"` nest into two levels (group headers + child tiles) |
 | Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring |
@@ -477,10 +479,10 @@ readings at once.
 **Marker symbols** (`scatter.markers` on scatter/bubble): give each `Group` a
 point shape — `["circle", "diamond", "triangle"]` makes group 1 circles, group
 2 diamonds, group 3 triangles, cycling if there are more groups than shapes.
-Shape carries what color cannot: a printed deck is often greyscale, and ~8% of
+Shape carries what colour cannot: a printed deck is often greyscale, and ~8% of
 men cannot separate red from green, either of which flattens a palette back to
 one group. The legend draws the shapes, so the channel is always explained —
-including alongside a `Color` row, where color means something else. Shapes are
+including alongside a `Color` row, where colour means something else. Shapes are
 area-matched to the circle they replace, so a bubble's "area tracks Size"
 survives: without that a group drawn as stars would read as a quarter the
 magnitude of the same value drawn as squares. Available: `circle`, `square`,
@@ -692,7 +694,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   under the baseline instead of being clamped to zero.
 - **Scatter trajectory** (`trajectory`): connects scatter/bubble points in
   row order with a direction trail (Gapminder-style path over time).
-- **Continuous color** (`Color` row): colors scatter/bubble points on a
+- **Continuous colour** (`Color` row): colours scatter/bubble points on a
   sequential ramp by a numeric value, with a gradient legend — a third
   variable beyond X/Y (and Size).
 - **Smoothed lines** (`smooth`): draws line charts as smooth curves instead
@@ -714,7 +716,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   series on each side of a butterfly chart. The series legend above them wraps
   onto more rows when the names do not fit one, and is left out when the room
   for it would leave the bars no plot.
-- **Radar per-spoke scales** (`radar.perSpoke`): normalize each spoke to its
+- **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its
   own maximum so mixed-unit KPIs compare by shape.
 - **Missing-data bridge** (`bridgeGaps`): connect a line straight across
   missing (null) points instead of breaking it.
@@ -868,10 +870,10 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   (default true) colours the sign green (favourable) / red (not); set it false
   for cost-like metrics.
 - Advanced (JSON-only, survive re-editing): callouts (speech bubbles),
-  background bands, per-cell highlight colors, pattern fills, log scale
+  background bands, per-cell highlight colours, pattern fills, log scale
   presets — see `skill/reference.md` for the full schema.
 
-## Colors and style
+## Colours & style
 
 - **Series values written as strings** (JSON): a string that spells a finite number in
   plain decimal or exponent syntax (`"10"`, `" 2.5 "`, `"1e2"`) is read as that number,
@@ -888,8 +890,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   | `series.colors` (per cell, first series where there is one mark per category) | stacked, clustered, 100% stacked, line, combo, pie, doughnut, cascade, funnel, waffle, Mekko, butterfly, boxplot (ungrouped), violin, tilemap (tile fill), radar (only as `radar.bars` with one series), treemap and sunburst (flat, not grouped with `Group \| Item`) | area, the radar polygon, waterfall, scatter, bubble, Gantt, heatmap, candlestick |
 
   A broken-out pie slice keeps the colour its category has in the plain pie.
-- **Palette** presets, per-series color pickers, and **Use deck theme** —
-  reads the presentation's Accent 1–6 theme colors (PowerPointApi 1.10). There
+- **Palette** presets, per-series colour pickers, and **Use deck theme** —
+  reads the presentation's Accent 1–6 theme colours (PowerPointApi 1.10). There
   is one picker per series in the datasheet, named for it, on the kinds that
   colour by series (the "Drawn by" row of the table above), none for an Error, Target or Band row, which is no series; the list follows rows
   you add, delete, rename or undo, and shows the palette's colour for a series
@@ -903,7 +905,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   box, or per group when its rows are grouped (`Min | A`), a group taking the first
   colour any of its rows names.
 - **Export style / Import style**: a corporate style file (JSON: palette,
-  font size, negative/total colors) applied to every chart you make. Export gives you
+  font size, negative/total colours) applied to every chart you make. Export gives you
   the style the pane is currently drawing with — which is not always your own
   (see below). A style whose `"palette"` is null or not a list of colours is
   refused with a message and not stored; leave the key out to say "no palette".
@@ -1066,12 +1068,12 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 - **Process flow** — chevron step bar with a highlighted step. It holds at most 12 steps (past that
   the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
-  semantic colors from the delta's sign, and **↓ good** flips them for
+  semantic colours from the delta's sign, and **↓ good** flips them for
   metrics where falling is better (costs, churn).
 - **Table from datasheet** — rule-based table (lines top/header/bottom only,
   never side borders, a gap every 5 rows, optional bold **Total row**).
   Cells accept effect tokens: `[hb:0.75]` mini harvey ball, `[up]` `[down]`
-  `[flat]` trend arrows, `[good]` `[bad]` semantic colors. A formula
+  `[flat]` trend arrows, `[good]` `[bad]` semantic colours. A formula
   (`=SUM(B2:B3)`) and a waterfall's computed total (`e`) print as the number the
   chart shows, not as typed; every other cell prints exactly as typed.
 - An element with nothing to show is not inserted: an empty process-flow box, a KPI tile with
@@ -1687,7 +1689,7 @@ numbers Excel stores:
   before 16.105, volume-licensed/LTSC Office, or iPad. Nothing in the pane can
   change that; update PowerPoint or use PowerPoint on the web (see
   *Requirements* under Getting started).
-- **Chart not recognized for editing** — it must carry the SSF Charts tag;
+- **Chart not recognised for editing** — it must carry the SSF Charts tag;
   charts inserted before tagging existed can't be re-opened.
 - **"Part of SSF Charts … could not be loaded"** — either the connection
   dropped, or a new version was published while your pane was open, so the pane

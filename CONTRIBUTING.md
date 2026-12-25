@@ -26,7 +26,7 @@ Three artifacts must always match the feature set, and CI enforces all of them:
 2. **The showcase deck** (`examples/showcase.pptx`) — extend
    `scripts/build-showcase.mjs` for new features, run `npm run showcase`, and
    commit the regenerated json+pptx. `test/showcase.test.ts` checks coverage
-   and CI diffs the slide XML against a fresh build.
+   and CI compares every part under `ppt/` against a fresh build (pictures under `ppt/media/` by name only).
 3. **The user manual** (`docs/MANUAL.md`) — `test/manual.test.ts` fails if a
    chart kind, datasheet row, pane control, or element is missing from it.
 

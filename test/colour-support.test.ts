@@ -5,7 +5,7 @@ import type { ChartConfig } from "../src/core/types";
 
 /**
  * `series.color` and per-cell `series.colors` are documented per kind (README,
- * MANUAL "Colors and style", skill/reference.md). This is the matrix that
+ * MANUAL "Colours & style", skill/reference.md). This is the matrix that
  * documentation states: a kind listed there must draw the colour it is given.
  */
 const paints = (cfg: ChartConfig, col: string) =>
