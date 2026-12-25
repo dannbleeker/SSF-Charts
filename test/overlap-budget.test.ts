@@ -393,7 +393,7 @@ const BUDGET: Record<string, number> = {
    */
   "value-axis-title / legend#": 299,
   "value-axis / value-axis-title": 158,
-  "value-axis-title / total#": 72,
+  "value-axis-title / total#": 68,
   "total# / value-axis-title": 43,
   "value-axis-title / label#": 27,
   "value-axis-title / median-label#": 6,

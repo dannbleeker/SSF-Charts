@@ -3,7 +3,7 @@ import { contrastInk, polar, textWidth, type SceneNode, type TextNode } from "..
 import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
 import { lerpColor } from "../color";
-import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS } from "./frame";
+import { bandFontSize, fitPlot, footnoteH, titleHeight, titleNode, MIN_LABEL_FS, READABLE_FS } from "./frame";
 import { PALETTE, paletteColor } from "../style";
 import type { LayoutResult } from "./column";
 
@@ -198,14 +198,25 @@ function placeLabel(ctx: RingCtx, spec: LabelSpec): OutsideLabel | null {
   // inside one is already 0 or at least the floor (`bandFontSize`): not drawn.
   if (!(lf >= MIN_LABEL_FS)) return null;
   // An inside label is centred on its anchor and must stay on its RING: wider than the ring is at that height it spills
-  // white text onto the hole. Shrunk within the floor by the engine's own measure, else left out.
+  // white text onto the hole. The whole name is shrunk to the floor by the engine's own measure; only where even that
+  // does not fit it is cut, at the largest size from READABLE_FS down that keeps three letters of it, else left out.
+  let room = outside ? Math.max(lf, (rightHalf ? cfg.width - p.x : p.x) - 2) : Math.max(1, chord);
   if (!outside && Number.isFinite(band)) {
-    for (; lf >= MIN_LABEL_FS && textWidth(text, lf) > ringRoom(ring, p, rr, band, lf); lf -= 0.5);
-    if (!(lf >= MIN_LABEL_FS)) return null;
+    let f = lf;
+    for (; f >= MIN_LABEL_FS && textWidth(text, f) > ringRoom(ring, p, rr, band, f); f -= 0.5);
+    if (f >= MIN_LABEL_FS) lf = f;
+    else {
+      const cut = (g: number) => clipToWidth(text, g, Math.max(1, Math.min(chord, ringRoom(ring, p, rr, band, g))));
+      f = Math.min(READABLE_FS, lf);
+      for (; f >= MIN_LABEL_FS && cut(f).replace("…", "").length < 3; f -= 0.5);
+      if (f < MIN_LABEL_FS) return null;
+      lf = f;
+      room = Math.max(1, Math.min(chord, ringRoom(ring, p, rr, band, f)));
+    }
   }
-  const room = outside ? Math.max(lf, (rightHalf ? cfg.width - p.x : p.x) - 2) : Math.max(1, chord);
   const lfScale = lf / (fs * LABEL_SCALE);
   const shown = clipToWidth(text, lf, room);
+  if (!outside && !shown) return null;
   const w = textWidth(shown, lf) + 4;
   const node: TextNode = {
     kind: "text",

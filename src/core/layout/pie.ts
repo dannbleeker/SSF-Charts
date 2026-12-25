@@ -9,15 +9,15 @@ import {
   type TextNode,
   type WedgeNode,
 } from "../scene";
-import { clipToWidth } from "../elements";
 import { formatNumber, resolveFormat } from "../format";
-import { MIN_LABEL_FS, footnoteH, titleHeight, titleNode } from "./frame";
+import { MIN_LABEL_FS, READABLE_FS, footnoteH, titleHeight, titleNode } from "./frame";
 import type { LayoutResult } from "./column";
 import { seriesColor } from "../style";
 import { layoutGauge } from "./pie-gauge";
 import {
   breakoutLabelSizes,
   clearDrawnLabels,
+  fitSliceLabel,
   isRightHalf,
   leaderNode,
   ringAnchors,
@@ -301,9 +301,6 @@ function outsideLabelBudget(m: PieModel, f: PieFrame, ctx: SliceCtx): LabelPlan 
   return placeOutsideLabels(anchors, f.outerFs, 1.25, f.cy - radius, f.cy + radius, outside, fits, cap, ctx.shiftBoxes);
 }
 
-/** An inside label is drawn at least this big (or at the chart's own label size, if that is smaller), else it goes outside. */
-const READABLE_FS = 8;
-
 /**
  * Which labels go inside their wedge, at what size and where (`planInside`), and which hang outside: only a slice of a
  * plain pie that is at least 30 degrees wide is a candidate, and one whose label cannot be made to lie inside it goes
@@ -351,20 +348,8 @@ function insidePlanner(
  * number. A label with no number in it is cut at its end, as ever.
  */
 function fitOutside(ctx: SliceCtx, s: { v: number; c: number | "other" }, lf: number, room: number): string {
-  const full = ctx.sliceText(s.v, s.c);
-  if (textWidth(full, lf) <= room) return full;
-  const content = ctx.decor.labelContent ?? ["category", "percent"];
-  if (!content.some((k) => k !== "category" && k !== "series") || !content.includes("category"))
-    return clipToWidth(full, lf, room);
   const name = s.c === "other" ? (ctx.cfg.labels?.other ?? "Other") : ctx.cfg.data.categories[s.c as number];
-  const cut = (keep: number) => ctx.sliceText(s.v, s.c, `${name.slice(0, keep).trimEnd()}…`);
-  let lo = -1;
-  for (let hi = name.length - 1; lo < hi;) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (textWidth(cut(mid), lf) <= room) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo >= 0 ? cut(lo) : "";
+  return fitSliceLabel(ctx.decor, name, (n) => ctx.sliceText(s.v, s.c, n), lf, room);
 }
 
 /** What the slice loop shares across slices. */

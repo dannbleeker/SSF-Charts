@@ -416,8 +416,8 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 | `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area, point groups |
 | `X line`, `Y line` | scatter partition lines |
 | `Trend` | OLS trend line with R² and p-value |
-| `Error`, `Error+`, `Error-` | error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
-| `Target` | (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; on waterfalls also a hatched gap-to-target segment |
+| `Error`, `Error+`, `Error-` | read by the stacked, clustered, line and area charts (in any other kind, a waterfall included, the row is an ordinary series): error bars at the column total / line point (clustered: the tallest bar; clustered-stacked: the tallest sub-stack) (symmetric or asymmetric); the axis widens to the ends of the whiskers and a total or point label stands above a whisker's upper cap, not struck by it. Not a series: a stack of OK / Warning / Error counts loses its Error row, so the pane says so under the preview (*The row "Error" is drawn as error bars, not as a series. Rename it to draw it as a series.*) and lists no colour picker for it. A chart whose only rows are Error / Target draws them as ordinary series |
+| `Target` | read by the stacked, clustered, line, area and waterfall charts (in any other kind the row is an ordinary series); (named under the preview the same way, as target marks) bullet tick across each column — or across each bar with **Horizontal** on, which is how a bullet graph is usually drawn; a total or point label the tick would strike stands above it (beyond it, sideways), as above a whisker; on waterfalls also a hatched gap-to-target segment |
 | `Band low`, `Band high` | line charts: shaded confidence/uncertainty ribbon |
 | `Min`, `Q1`, `Median`, `Q3`, `Max`, `Mean` | boxplot five-number summary (+ mean marker) |
 | `Outlier <n>` | extra boxplot outlier dots |
@@ -556,7 +556,11 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
 
 - **Toggles**: Segment labels (a column or bar segment too small for its label
   hides it; a line's point labels are never hidden for size: they keep their size and
-  move out of each other's way where the frame has room, and one is left out only where it would stand outside
+  move out of each other's way where the frame has room (the lower line's number goes under its own point, and
+  above the stack only where there is no room below; so does a number that would stand on another line's marker;
+  a pack of close lines is numbered under the pack, in the order of the lines; a combo's numbers of close lines are kept
+  apart the same way, and one that no clear spot holds is left out),
+  and one is left out only where it would stand outside
   the chart; in a very small frame, such as 120x90, they can still overlap), Series labels, Column totals, **Grand total** (one label at the top-right of
   a stacked/clustered column chart summing every category total — think-cell 14;
   independent of the per-column totals), Category labels, Value axis, Gridlines,
@@ -720,7 +724,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   on a 60pt-tall frame neither has anywhere to move. `"columns"` (the default)
   keeps the totals; `"line"` keeps the point labels. Only labels still
   overlapping after the de-collision pass are dropped, so a chart with room
-  keeps both and nothing changes at ordinary sizes.
+  keeps both and nothing changes at ordinary sizes. A column total the line (or its marker) runs
+  through is lifted above the line and above the line's own number when that is within about three font sizes of
+  its column and under the title; otherwise it stays. Sideways the total moves to the right, past the line, the marker and the line's number, up to 6 font sizes and inside the frame.
 - **Hex tile maps** (`tilemap.shape: "hex"`): draw the cartogram with
   hexagonal tiles instead of squares.
 - **Tilemap mini-glyphs** (`tilemap.glyph: "bars"`): a mini bar chart per
@@ -734,8 +740,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   label, so a label for a slice near the top never sits on the arc and two labels
   on one side are never drawn onto each other. A gauge with no slice labels, or
   one too short to pay for the band, keeps the old tighter layout. A name is
-  shrunk to the room between its arc and the frame's edge and dropped if the label
-  floor will not fit it; the centre total wins where they meet. A name that is
+  shrunk to the room between its arc and the frame's edge, to 8pt at the least; below that the name is
+  cut with an ellipsis and its percentage kept, and the label is dropped only if not even that fits; the centre total wins where they meet. A name that is
   dropped takes its leader line with it.
 - **Small slices** (pie, doughnut, gauge, breakout): a drawn slice whose share is
   positive but under 0.5% is labelled with one decimal ("0.3%"), as the waffle
