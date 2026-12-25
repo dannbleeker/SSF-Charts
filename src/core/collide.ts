@@ -991,6 +991,82 @@ function placeStruck(
   }
 }
 
+/** How far, in font sizes, a column total may be lifted off a combo's line and still read as its column's. */
+const MAX_LINE_LIFT = 3;
+
+/** What a combo's total must not stand on: a segment of the line (`seg`), a marker, or the line's own number. */
+interface LinePart {
+  box: Box;
+  seg?: { x1: number; y1: number; x2: number; y2: number };
+}
+
+/** The highest point of `p` over the strip `x0..x1`, in the coordinates the scene is drawn in. */
+function topOver(p: LinePart, x0: number, x1: number): number {
+  const s = p.seg;
+  if (!s || s.x1 === s.x2) return p.box.y;
+  const at = (x: number) => s.y1 + ((s.y2 - s.y1) * (x - s.x1)) / (s.x2 - s.x1);
+  const lo = Math.max(x0, Math.min(s.x1, s.x2));
+  const hi = Math.min(x1, Math.max(s.x1, s.x2));
+  return Math.min(at(lo), at(hi));
+}
+
+/**
+ * A combo's column total lifted over the line that runs through it.
+ *
+ * The line (usually on the secondary axis) is drawn at its own scale, so it crosses the band where a column's
+ * total stands, and its stroke and markers ran through the number. The total goes ABOVE the line, and above the
+ * line's own number at that category, so it still reads as the column's by its bold type and by standing near the
+ * column. Where that is more than `MAX_LINE_LIFT` font sizes off the column, or would meet the title (`top`), it
+ * stays. Before the collision pass, so what steps aside afterwards sees where it ended up.
+ */
+export function clearComboLines(nodes: SceneNode[], top: number): void {
+  const totals: TextNode[] = [];
+  const parts: LinePart[] = [];
+  let drawn = false;
+  for (const n of nodes) {
+    if (n.kind === "text") {
+      if (!n.text) continue;
+      if (/^total-/.test(n.name ?? "")) totals.push(n);
+      else if (/^combo-label-/.test(n.name ?? "")) parts.push({ box: tightBox(n) });
+    } else if (n.kind === "line" && /^combo-line-/.test(n.name ?? "")) {
+      const seg = { x1: n.x1, y1: n.y1, x2: n.x2, y2: n.y2 };
+      parts.push({
+        box: { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
+        seg,
+      });
+      drawn = true;
+    } else if (n.kind === "rect" && /^combo-marker-/.test(n.name ?? "")) {
+      parts.push({ box: { x: n.x, y: n.y, w: n.w, h: n.h } });
+      drawn = true;
+    }
+  }
+  if (!totals.length || !drawn) return;
+  const hash = new BoxHash<LinePart>(gridCellRobust([...totals.map(tightBox), ...parts.map((p) => p.box)]));
+  for (const p of parts) hash.insert(p.box, p);
+  const hits = (b: Box, p: LinePart) =>
+    p.seg ? segmentHitsBox(p.seg.x1, p.seg.y1, p.seg.x2, p.seg.y2, b) : overlaps(b, p.box);
+  for (const node of totals) {
+    const home = tightBox(node);
+    const floor = Math.max(top, 0, home.y - MAX_LINE_LIFT * node.fontSize);
+    let y = home.y;
+    for (let step = 0; step < 16 && y >= floor; step++) {
+      const cand = { ...home, y };
+      let over = Infinity;
+      hash.some(cand, (p) => {
+        if (hits(cand, p)) over = Math.min(over, topOver(p, cand.x, cand.x + cand.w));
+        return false;
+      });
+      if (over === Infinity) break;
+      y = over - AIR_GAP - home.h;
+    }
+    // Struck at the start, and a clear spot inside the reach found.
+    if (y < home.y && y >= floor) {
+      const cand = { ...home, y };
+      if (!hash.some(cand, (p) => hits(cand, p))) node.y += y - home.y;
+    }
+  }
+}
+
 /**
  * Where every text of the scene stands, and every whisker, asked by place: 40,000 point labels compared pair by pair
  * took minutes. A label that moves is entered again; its old entry stays in the grid and no longer counts.
