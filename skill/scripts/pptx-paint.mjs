@@ -195,6 +195,8 @@ export const hexOr = (c, fallbackHex) => {
 
 const readHex = (c) => {
   const raw = paintText(c);
+  // Without its #, a hex is read only where `toRgb` reads it: 3 or 6 digits. `abcd` and `aabbcc80` are colours in no other sink.
+  if (/^(?:[0-9a-fA-F]{4}|[0-9a-fA-F]{8})$/.test(raw)) return undefined;
   const h = raw.replace("#", "");
   if (/^[0-9a-fA-F]{3,4}$/.test(h))
     return h
