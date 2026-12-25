@@ -9,9 +9,10 @@ import { $, bootPane, importConfig, selectionListener, sleep, typeInto } from ".
  * said it already (picture-refused-by-the-host-is-not-said-to-have-landed.test.ts); the redraw did not read the answer.
  */
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const RESCUE = "That chart is 300 shapes, too many for PowerPoint on the web to draw, so it went in as a picture.";
 vi.mock("../src/taskpane/chart-picture", async (orig) => {
   const real = await orig<typeof import("../src/taskpane/chart-picture")>();
-  const pic = { png: "data:image/png;base64," + PNG, warn: undefined };
+  const pic = { png: "data:image/png;base64," + PNG, warn: RESCUE };
   return { ...real, chartPicture: async () => pic };
 });
 const F = faults as Record<string, unknown>;
@@ -49,7 +50,7 @@ describe("an Update whose picture the host refused", () => {
   it("says the chart was drawn as shapes, in red", async () => {
     const { text, cls } = await insertThenUpdate(1);
     expect(text).toMatch(/refused the picture/);
-    expect(text).not.toMatch(/Redrawn as a picture|Drawn as a picture/);
+    expect(text).not.toMatch(/Redrawn as a picture|Drawn as a picture|went in as a picture/);
     expect(cls).toContain("status-err");
   }, 120000);
 
@@ -81,8 +82,35 @@ describe("Same scale over picture charts whose pictures the host refused", () =>
     F.refuseShapeIdLoads = 1;
     await press("same-scale");
     const text = $("host-note").textContent ?? "";
-    expect(text).toMatch(/refused/);
-    expect(text).toMatch(/drawn as shapes instead/);
+    expect(text).toMatch(/PowerPoint refused the picture of 1 chart, so it was drawn as shapes instead/);
+    // The refused chart is not a rescued one: only the other chart went in as a picture.
+    expect(text).toMatch(/1 chart was too dense for this host and went in as a picture/);
     expect($("host-note").className).toContain("status-err");
+  }, 120000);
+
+  it("counts the refusals: two refused pictures of two charts", async () => {
+    const slide = makeSlide("s1");
+    const ctx: any = installHost([slide]);
+    ctx.presentation.setSelectedSlides(["s1"]);
+    await bootPane();
+    $("render-image").click();
+    for (const scale of [1, 100]) {
+      const cfg = JSON.parse(JSON.stringify(sampleConfig("clustered")));
+      for (const s of cfg.data.series) s.values = s.values.map((v: number) => v * scale);
+      await importConfig(cfg);
+      const b = $<HTMLButtonElement>("insert-new");
+      b.click();
+      await sleep(30);
+      for (let i = 0; i < 600 && b.disabled; i++) await sleep(10);
+    }
+    F.refusePictureFill = true;
+    const b = $<HTMLButtonElement>("same-scale");
+    b.click();
+    await sleep(30);
+    for (let i = 0; i < 600 && b.disabled; i++) await sleep(10);
+    expect($("host-note").textContent).toMatch(
+      /refused the pictures of 2 charts, so they were drawn as shapes instead/,
+    );
+    F.refusePictureFill = false;
   }, 120000);
 });

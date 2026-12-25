@@ -2,7 +2,7 @@ import { appendTo, pushAll } from "../core/agg";
 import { HOST_STALLED_HELP, isTimeout, joinSentences } from "../render/host-deadline";
 import { isStopped, mayNotMatchOf, untouchedOf } from "../render/powerpoint";
 import { updateLeftOf, type EditTarget, type UpdateLeft } from "../render/render-types";
-import { t } from "./i18n";
+import { t, tn } from "./i18n";
 
 /**
  * Sentences added to a failed action's error.
@@ -155,19 +155,28 @@ function sayBeforeDetails(err: unknown, sentence: string): void {
   }
 }
 
+/** An action that failed before it wrote anything says so, in front of the technical part of the error. */
+export function sayNothingChanged(err: unknown): void {
+  sayBeforeDetails(err, t("Nothing was changed."));
+}
+
 /** The sentence about the slide added for a chart, by the error it was added to: a Stop prints `stopNote`, not the message. */
-const ownSlideOnError = new WeakMap<object, string>();
+const ownSlideOnError = new WeakMap<object, string[]>();
 
 /** `sayBeforeDetails` for what became of the added slide, also kept for the Stop note (`ownSlideOf`). */
 export function sayOwnSlide(err: unknown, sentence: string): void {
-  if (err && typeof err === "object") ownSlideOnError.set(err, sentence);
+  if (err && typeof err === "object") ownSlideOnError.set(err, [sentence, ...(ownSlideOnError.get(err) ?? [])]);
   sayBeforeDetails(err, sentence);
+}
+
+/** A sentence the Stop note carries after what became of the added slide: how far a batch got before it was stopped. */
+export function sayOnStop(err: unknown, sentence: string): void {
+  if (err && typeof err === "object") ownSlideOnError.set(err, [...(ownSlideOnError.get(err) ?? []), sentence]);
 }
 
 /** What became of the slide added for the chart that `err` ended, as a list for a note that is not the error's message. */
 export function ownSlideOf(err: unknown): string[] {
-  const said = err && typeof err === "object" ? ownSlideOnError.get(err) : undefined;
-  return said ? [said] : [];
+  return (err && typeof err === "object" ? ownSlideOnError.get(err) : undefined) ?? [];
 }
 
 /**
@@ -292,7 +301,12 @@ function pictureSentences(next: Partial<UpdateLeft>, ofSeveralCharts: boolean): 
   if (next.pictureRefused && !next.pictureLeft && !next.pictureLeftUnknown)
     said.push(
       ofSeveralCharts
-        ? t("PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.")
+        ? tn(
+            next.pictureRefused,
+            "PowerPoint refused the picture of 1 chart, so it was drawn as shapes instead.",
+            "PowerPoint refused the pictures of {n} charts, so they were drawn as shapes instead.",
+            { n: next.pictureRefused },
+          )
         : t("PowerPoint refused the picture, so it was drawn as shapes instead."),
     );
   return said;
@@ -395,9 +409,23 @@ function shapesLeft(
           }),
     );
   pushAll(said, pictureSentences(next, ofSeveralCharts));
+  // Shapes the host answered with ids and then did not list: not called loose.
+  if (next.missingShapes) said.push(missingSentence(next.missingShapes));
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
   if (loose.n) said.push(looseSentence(loose));
   return said;
+}
+
+/** New shapes the slide's own listing, agreeing with its shape count, does not hold: they may never have landed. */
+function missingSentence(n: number): string {
+  return n === 1
+    ? t(
+        "PowerPoint did not list 1 of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.",
+      )
+    : t(
+        "PowerPoint did not list {n} of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.",
+        { n },
+      );
 }
 
 /** The fields of every target in `xs` added up: a count is summed, a flag is true when any has it. */
@@ -477,7 +505,7 @@ export function insertRestOf(x: Partial<UpdateLeft> | undefined): Partial<Update
  * asked for (said unless the sentence about the refused rectangle already says the picture was refused), and the rest of `UpdateLeft`.
  */
 export function insertLeftSentences(left: Partial<UpdateLeft> | undefined, pictureRefused: boolean): string[] {
-  return shapesLeftSentences({ ...insertRestOf(left), ...(pictureRefused ? { pictureRefused: true as const } : {}) });
+  return shapesLeftSentences({ ...insertRestOf(left), ...(pictureRefused ? { pictureRefused: 1 } : {}) });
 }
 
 /** What the user is told when blank slides the add-in used while drawing could not be removed (`takeStrayScratchSlides`). */

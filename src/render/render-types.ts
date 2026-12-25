@@ -159,8 +159,10 @@ export interface UpdateLeft {
   secondCopy?: number;
   /** `pictureLeft` when no listing proven whole could say: the refused picture's rectangle may still be on the slide. OUTPUT ONLY. */
   pictureLeftUnknown?: true;
-  /** The redraw was handed a picture and the host refused it (or took none), so the chart was drawn as shapes. OUTPUT ONLY. */
-  pictureRefused?: true;
+  /** 1 when the redraw was handed a picture and the host refused it (or took none), so the chart was drawn as shapes; summed over charts. OUTPUT ONLY. */
+  pictureRefused?: number;
+  /** Shapes of the new chart that PowerPoint's own list of the slide does not show (a draw it answered and never kept). OUTPUT ONLY. */
+  missingShapes?: number;
 }
 
 /**
@@ -171,6 +173,7 @@ export const UPDATE_LEFT_KEYS: Record<keyof UpdateLeft, "answer" | "kept"> = {
   partsUnlisted: "answer",
   partsUnlistedUnknown: "answer",
   looseShapes: "kept",
+  missingShapes: "answer",
   looseUngrouped: "kept",
   leftBehind: "answer",
   leftKept: "answer",
@@ -278,6 +281,8 @@ export interface EditTarget extends UpdateLeft {
 export interface UpdateAnswer {
   unconfirmed?: boolean;
   settingsGone?: boolean;
+  /** Nothing was done to the chart (a Stop came before its turn): the target handed back is the one it went in with, not a redraw. */
+  untouched?: boolean;
 }
 
 /**

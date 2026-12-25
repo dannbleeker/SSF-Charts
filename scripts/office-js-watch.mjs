@@ -115,7 +115,7 @@ function mentionsPowerPoint(title, body) {
  * checked, which is otherwise indistinguishable from nobody having looked.
  */
 export const KNOWN_ISSUES = {
-  1650: "A slide add whose sync never resolves though the slide lands. Every slide-add in powerpoint.ts is bounded and verified by re-reading the deck rather than by trusting the promise.",
+  1650: "A slide add whose sync never resolves though the slide lands. Every slide-add in src/render/ (deck-slides.ts, insert-chart.ts) is bounded and verified by re-reading the deck rather than by trusting the promise.",
   2328: "SlideMaster.shapes throws GeneralException on the web. Asked by the `layouts-readable` probe; blankLayoutId already degrades to the inherited layout.",
   2699: "A blank slide that is only blank to the eye. Handled by the demo path's blank re-read.",
   2775: "Adding a text box deletes the SELECTED shape, web only. Guarded by `dropShapeSelection` on the insert path, and asked by the self-test's `a selected shape survives an insert`.",
@@ -277,9 +277,8 @@ export const KNOWN_ISSUES = {
     "`addLine` comes out bent when the box handed to it has a zero height or width, and the workaround Microsoft gave is to " +
     "RE-ASSIGN the dimension after creation (`const line = shapes.addLine(..., {height: 0, ...}); line.height = 0;`). Closed " +
     "for inactivity, not fixed. NOT EXPOSED, AND AN EARLIER VERSION OF THIS ENTRY SAID IT WAS — corrected 2026-09-17 by a " +
-    "review that read the code the entry was describing. `addSegment` clamps before it calls anything: the box is " +
-    "`{ width: Math.max(w, 0.5), height: Math.max(h, 0.5) }` (`powerpoint.ts:11794`, unchanged since 78afcc9 on " +
-    "2026-07-06), seven lines above the branch, and `powerpoint.ts:11839` is the ONLY `shapes.addLine` call site in `src/`. " +
+    "review that read the code the entry was describing. `addSegment` (shape-draw.ts) clamps before it calls anything: the box comes from `segmentShape` (src/core/geometry.ts), " +
+    "`{ width: Math.max(w, 0.5), height: Math.max(h, 0.5) }`, and `addSegment` is the ONLY `shapes.addLine` call site in `src/`. " +
     "So no zero dimension is ever handed to `addLine` and the issue's trigger cannot occur. The struck claim also " +
     'misquoted the branch: it is `w < 0.5 || h < 0.5 || dashStyle !== "none" || !canRotate()`, not the first pair alone. ' +
     "What the entry got right and keeps: a horizontal rule really does reach `addLine` with a 0.5pt height, the workaround " +
@@ -287,7 +286,7 @@ export const KNOWN_ISSUES = {
     "is written by our own OOXML writer and never goes near `addLine`.",
   4222:
     "`getSelectedShapes()` sometimes answers an EMPTY array while a shape is selected on the slide, web and desktop. Closed " +
-    "COMPLETED. Live exposure on the pane's newest path: `loadChartFromSelection` (`powerpoint.ts:3565`) reads the " +
+    "COMPLETED. Live exposure on the pane's newest path: `loadChartFromSelection` (selection-read.ts) reads the " +
     "selection the user made with a click, " +
     "and an empty answer there is indistinguishable from 'nothing is selected' — the user clicks a chart, presses Edit, and " +
     "is told to select a chart. Already reported rather than swallowed (`edit the chart the user selected` is routine and " +
@@ -303,7 +302,7 @@ export const KNOWN_ISSUES = {
     "`insertSlidesFromBase64` loses CENTRE ALIGNMENT on inserted text boxes. PowerPoint, web and desktop. Closed COMPLETED. " +
     "NO EXPOSURE ON THE PATH WE TAKE, and the distinction is one argument wide: the repro passes " +
     "`formatting: useDestinationTheme`, and both of our call sites use `KeepSourceFormatting` — the `insertSlidesFromPptx` " +
-    "wrapper defaults to it (`powerpoint.ts:7626`) and `replaceSlideWithDeck` passes it explicitly (`powerpoint.ts:9575`). " +
+    "wrapper (pptx-insert.ts) defaults to it and `replaceSlideWithDeck` (pptx-insert.ts) passes it explicitly. " +
     "Centred text is not incidental here — every chart title the fast path ships is centred — so if that default is ever " +
     "changed to follow the deck's theme, this issue is the cost of doing it. Checked rather than assumed on 2026-09-17.",
   6130:
@@ -349,7 +348,7 @@ export const KNOWN_ISSUES = {
     "PowerPoint table anywhere in this add-in, so there is no table cell text to modify. Checked 2026-12-14.",
   6906:
     "No way to select, or reach a TextRange for, text inside a table cell; `Shape.textFrame` throws for table shapes. Open. NO " +
-    "EXPOSURE as far as the title says: every `textFrame` call in `src/render/powerpoint.ts` is on a text box this add-in " +
+    "EXPOSURE as far as the title says: every `textFrame` call in `src/render/` is on a text box this add-in " +
     "created, never on a shape that came from the user's slide, and the deck scan loads only `id`, geometry, `name` and `type` " +
     "from those. It reaches the sweep on `addTextBox`, `setSelectedShapes` and `context.sync`, which the issue merely mentions. " +
     "What it does NOT settle is whether a TABLE shape answers a tag read; that question belongs with #6237. Triaged " +

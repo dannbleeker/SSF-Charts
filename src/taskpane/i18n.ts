@@ -189,6 +189,8 @@ export const EN = {
   "Couldn't encode the PNG on this browser.": "Couldn't encode the PNG on this browser.",
   "Couldn't render the preview to PNG.": "Couldn't render the preview to PNG.",
   "Shareable chart link copied to the clipboard.": "Shareable chart link copied to the clipboard.",
+  "Clipboard blocked, so the link replaced what was in the JSON box and is selected there: copy it from there.":
+    "Clipboard blocked, so the link replaced what was in the JSON box and is selected there: copy it from there.",
   "Clipboard blocked, so the link is selected in the JSON box: copy it from there.":
     "Clipboard blocked, so the link is selected in the JSON box: copy it from there.",
   "Not running inside PowerPoint — use Download SVG, or sideload the manifest to insert native shapes.":
@@ -472,6 +474,10 @@ export const EN = {
     "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.",
   "Other old shapes could not be counted, and some may still be on the slide — check the slide.":
     "Other old shapes could not be counted, and some may still be on the slide — check the slide.",
+  "PowerPoint did not list 1 of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.":
+    "PowerPoint did not list 1 of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.",
+  "PowerPoint did not list {n} of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.":
+    "PowerPoint did not list {n} of the new shapes, so part of the drawing may be missing — check the slide, and if so press Undo (Ctrl+Z) and try again.",
   "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.":
     "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.",
   "{n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.":
@@ -494,8 +500,10 @@ export const EN = {
     "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.",
   "PowerPoint refused the picture, so it was drawn as shapes instead.":
     "PowerPoint refused the picture, so it was drawn as shapes instead.",
-  "PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.":
-    "PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.",
+  "PowerPoint refused the picture of 1 chart, so it was drawn as shapes instead.":
+    "PowerPoint refused the picture of 1 chart, so it was drawn as shapes instead.",
+  "PowerPoint refused the pictures of {n} charts, so they were drawn as shapes instead.":
+    "PowerPoint refused the pictures of {n} charts, so they were drawn as shapes instead.",
   "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.":
     "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
   "A blank slide the add-in used while drawing could not be removed; delete it by hand.":
@@ -713,6 +721,8 @@ export const EN = {
   "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.":
     "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.",
   "Inserted {n} of 1 chart.": "Inserted {n} of 1 chart.",
+  "Nothing was changed.": "Nothing was changed.",
+  "{n} of {total} charts went in.": "{n} of {total} charts went in.",
   "Inserted {n} of {total} charts.": "Inserted {n} of {total} charts.",
   "Inserted 1 chart, on its own slide.": "Inserted 1 chart, on its own slide.",
   "Inserted {n} charts, one per slide.": "Inserted {n} charts, one per slide.",

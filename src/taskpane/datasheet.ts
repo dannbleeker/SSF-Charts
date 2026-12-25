@@ -611,7 +611,12 @@ export function mountDatasheet(
     const fromHtml = !e.clipboardData?.getData("text/plain") && !!e.clipboardData?.getData("text/html");
     if (oneCell && !hasStandIn(text) && !fromHtml) return;
     e.preventDefault();
-    if (oneCell) return insertShown(e.currentTarget as HTMLInputElement, grid[0][0]);
+    if (oneCell) {
+      insertShown(e.currentTarget as HTMLInputElement, grid[0][0]);
+      // setRangeText fires no change event, which is where a typed cell says it: the sheet has the text now (the input listener).
+      if (countNoNumberFormulas(model.cells, ri, ci, 1, 1)) onNote(...noNumberNote(1), true);
+      return;
+    }
     // A block can blank a series row, fill a separator or append rows, and the
     // owner's per-series colours and types follow the series BY POSITION — so the
     // rows that changed hands are reported, exactly as the buttons report theirs.

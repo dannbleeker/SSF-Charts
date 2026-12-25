@@ -3,6 +3,7 @@
  */
 import { trace, tracing } from "../core/trace";
 import { loadedValue } from "./office-proxy-read";
+import { shapeCountOf } from "./draw-debris";
 import { errorText } from "./office-error-text";
 import { type InsertOptions, type SlideThunk, targetRef, type TargetRef } from "./render-types";
 import {
@@ -97,6 +98,10 @@ export interface GroupingRun {
    * ended up ungrouped, all but its anchor. Which of the two is `grouped` (cleared for an ungrouped chart).
    */
   loose: Map<number, number>;
+  /** How many of a chart's shapes, known by id, its last re-read did not list, where that listing agreed with the slide's own count. */
+  unlisted: Map<number, number>;
+  /** Of the shapes no group holds, how many the last re-read did not list, so that nothing says they sit loose (see `splitLoose`). */
+  missing: Map<number, number>;
   /**
    * The charts whose config tag add the host ACCEPTED (queued without throwing) but whose write was never confirmed: the
    * readback queued after it was refused, so nothing says the tag committed, and nothing says it was refused either. A chart
@@ -125,7 +130,7 @@ function judgeReRead(
   run: GroupingRun,
   entry: { it: Grouping; i: number },
   items: PowerPoint.Shape[],
-  o: { attempt: number; lastAttempt: boolean; readFacts: ReReadFacts },
+  o: { attempt: number; lastAttempt: boolean; readFacts: ReReadFacts; count?: { value: number } },
 ): boolean {
   const { it, i } = entry;
   const { attempt, lastAttempt, readFacts } = o;
@@ -135,6 +140,7 @@ function judgeReRead(
   // one readback asked about 19 shapes and was told 3. Worth its own line
   // because the alternative readings of `refreshed=0` want different
   // fixes, and from a run log they are indistinguishable.
+  run.unlisted.delete(i);
   if (!items?.length && it.created.length) {
     // COUNTED AND TRACED ONLY ONCE THE RETRY HAS RUN OUT. An empty first
     // answer that a settled re-read then fills in is not a fault the
@@ -182,6 +188,10 @@ function judgeReRead(
       return id ? byId.get(id) : undefined;
     })
     .filter(Boolean);
+  const unlisted = (id: string | undefined) => !!id && !byId.has(id);
+  // A listing says what is NOT on the slide only if it agrees with the slide's own count, and only of a shape whose id is known.
+  if (shapeCountOf(o.count) === items.length)
+    run.unlisted.set(i, it.created.filter((sh) => unlisted(loadedValue(() => sh.id))).length);
   // A ZERO MATCH IS ALSO WORTH ASKING AGAIN, and it was the one case the
   // retry did not cover. Rounds 066 and 067 both showed five of five
   // single-batch charts declining with `not grouping` and NO settle-delay
@@ -489,9 +499,13 @@ async function reReadBeforeGrouping(
       // above a line that contradicted it for four months. The suite pins the
       // current rule: `never loads a bare items`.
       for (const c of collections) c.load("items/id");
+      // The slide's own count, in the same sync: a listing is evidence of what is NOT on the slide only if it agrees with it.
+      const counts = pending.map(({ it }) => it.getSlide().shapes.getCount());
       const readFacts = await timedReReadSync(context, attempt, startedAt, pending.length);
       pending.forEach((entry, k) => {
-        if (judgeReRead(context, run, entry, collections[k].items, { attempt, lastAttempt, readFacts }))
+        if (
+          judgeReRead(context, run, entry, collections[k].items, { attempt, lastAttempt, readFacts, count: counts[k] })
+        )
           retry.push(entry);
       });
       // WHAT THE PAUSE BOUGHT, counted in production. Everything that came
@@ -570,6 +584,17 @@ function shapesBesideTheAnchor(it: Grouping): number {
 }
 
 /**
+ * Record `n` shapes no group holds: loose on the slide, but for the ones the chart's last re-read did not list. Those may never have
+ * landed (a draw the host answered with ids and never kept), so they are not called loose; a host that lists late looks the same.
+ */
+function splitLoose(run: GroupingRun, it: Grouping, i: number, n: number): void {
+  const missing = Math.min(n, run.unlisted.get(i) ?? 0);
+  if (n - missing) run.loose.set(i, n - missing);
+  else run.loose.delete(i);
+  if (missing) run.missing.set(i, missing);
+}
+
+/**
  * Group each chart's shapes, and make the group (or, where the host would not
  * group, the best handle left) its tag target. Grouping is PowerPointApi 1.8+;
  * the caller has checked.
@@ -631,12 +656,12 @@ async function groupChartShapes(
           // string already in hand.
           slide: slideKeyFor(it.opts, it.getSlide),
         });
-        run.loose.set(i, shapesBesideTheAnchor(it));
+        splitLoose(run, it, i, shapesBesideTheAnchor(it));
         continue;
       }
       const queued = queueAddGroup(it, choice, i);
       if (!queued) {
-        run.loose.set(i, shapesBesideTheAnchor(it));
+        splitLoose(run, it, i, shapesBesideTheAnchor(it));
         continue;
       }
       const { group, members } = queued;
@@ -650,7 +675,7 @@ async function groupChartShapes(
       took.push({ index: i, drew: it.created.length, took: members.length, by: choice.use });
       // A group that holds fewer shapes than the chart drew leaves the rest loose beside it, whatever the chart
       // then reports: counted here, where both numbers are known, and carried out for the caller to say.
-      if (members.length < it.created.length) run.loose.set(i, it.created.length - members.length);
+      if (members.length < it.created.length) splitLoose(run, it, i, it.created.length - members.length);
     }
     await boundedSync(context, "grouping the chart's shapes");
     // AFTER the sync, so the name is an outcome the line knows — the mistake
@@ -691,7 +716,7 @@ async function groupChartShapes(
     }
     // The sync that commits the groups failed: none of the charts queued for it grouped, so each one's shapes sit
     // loose, and the note has to say so (the group that would have held them is gone, so no subset count stands).
-    for (const i of grouped) run.loose.set(i, shapesBesideTheAnchor(items[i]));
+    for (const i of grouped) splitLoose(run, items[i], i, shapesBesideTheAnchor(items[i]));
     // RE-RESOLVED by id off a slide handle taken now, which is the same trick
     // the grouping loop above uses and the one this recovery forgot.
     //
@@ -979,6 +1004,8 @@ export async function groupAndTagAll(
     groupUnconfirmed?: true;
     loose?: number;
     looseUngrouped?: true;
+    /** Shapes of the chart the slide's listing did not show: not loose, not there (`splitLoose`). */
+    missing?: number;
     /** The parts list could not be written once the settle wrote the config (`keepPartsListed`), or its write was not answered. */
     partsUnlisted?: true;
     partsUnlistedUnknown?: true;
@@ -1071,6 +1098,7 @@ export async function groupAndTagAll(
   const startedAt = Date.now();
 
   const loose = new Map<number, number>();
+  const missing = new Map<number, number>();
   const unconfirmed = new Set<number>();
   const run: GroupingRun = {
     items,
@@ -1081,6 +1109,8 @@ export async function groupAndTagAll(
     freshMembers,
     wholeMatch,
     loose,
+    unlisted: new Map(),
+    missing,
     unconfirmed,
   };
   const reReadFaulted = refresher.length ? await reReadBeforeGrouping(context, run, refresher, startedAt) : false;
@@ -1173,6 +1203,7 @@ export async function groupAndTagAll(
     partsJson[i] = undefined;
     grouped.add(i);
     loose.delete(i);
+    missing.delete(i);
     bindingIds[i] = undefined;
     targetFrom[i] = "late group";
     const n = late.get(i)?.nonce;
@@ -1191,6 +1222,7 @@ export async function groupAndTagAll(
     // `looseUngrouped` says which: the shapes of an ungrouped chart are on its parts list (or flagged `partsUnlisted`),
     // so they are for THIS operation's note and are not unlisted leftovers a later Update should count.
     ...(loose.get(i) ? { loose: loose.get(i), ...(grouped.has(i) ? {} : { looseUngrouped: true as const }) } : {}),
+    ...(missing.get(i) ? { missing: missing.get(i) } : {}),
     tagged: taggedOk.has(i),
     ...(nonces.has(i) ? { nonce: nonces.get(i) } : {}),
     // The config add was queued and its readback refused: not refused, not confirmed (see `GroupingRun.unconfirmed`).
@@ -1214,6 +1246,8 @@ const writeGroupTags: WriteGroupTags = async (context, group, chart, getSlide) =
     freshMembers: new Map(),
     wholeMatch: new Set(),
     loose: new Map(),
+    unlisted: new Map(),
+    missing: new Map(),
     unconfirmed: new Set(),
   };
   const taggedOk = new Set<number>();

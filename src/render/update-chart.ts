@@ -88,6 +88,7 @@ async function updateChartInSlideInner(
   const [next] = updated;
   if (answer && updated.unconfirmed.length) answer.unconfirmed = true;
   if (answer && updated.settingsGone.length) answer.settingsGone = true;
+  if (answer && next && updated.perItem[0] === null) answer.untouched = true;
   // SAY SO WHEN NOTHING COMES BACK. `explode a degraded picture` fails by
   // reaching exactly this null — and until 2026-08-16 the round said nothing at
   // all between the deck scan and the verdict, so five failures across eight

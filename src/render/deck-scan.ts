@@ -58,6 +58,8 @@ export interface DeckScan {
   tagsUnread: number;
   /** Slides in the deck, so a caller can say "7 of 8" rather than "7". */
   slides: number;
+  /** The host never answered how many slides the deck has: nothing was read, and an empty scan says nothing of the deck. */
+  countUnknown?: true;
   /**
    * Charts that sit INSIDE a group the user made, one entry per chart: its
    * 1-based slide number and the title its stored config carries.
@@ -128,12 +130,20 @@ export { DECK_SCAN_CONFIG_BUDGET };
  * ask this first. "No charts here" and "I could not look" are the same array.
  */
 export function scanIsComplete(scan: DeckScan): boolean {
-  return scan.unread === 0 && scan.short === 0 && scan.tagsUnread === 0 && scan.nested.length === 0 && !scan.overBudget;
+  return (
+    !scan.countUnknown &&
+    scan.unread === 0 &&
+    scan.short === 0 &&
+    scan.tagsUnread === 0 &&
+    scan.nested.length === 0 &&
+    !scan.overBudget
+  );
 }
 
 /** What a scan missed, in words, or "" when it missed nothing. */
 export function scanGap(scan: DeckScan): string {
   const parts: string[] = [];
+  if (scan.countUnknown) parts.push("PowerPoint would not say how many slides the deck has");
   if (scan.unread)
     parts.push(`${scan.unread} of ${scan.slides} ${scan.slides === 1 ? "slide" : "slides"} would not answer`);
   if (scan.short)
@@ -597,7 +607,10 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
    * of the recent 4:3 crash records have.
    */
   trace("pane", "deck scan — asking how many slides", { withInventory: !!opts.withInventory, syncs: syncsSoFar() });
-  const total = await slideCount();
+  const answered = await slideCount();
+  // A count that never came back is not an empty deck: the scan reads nothing and says so (`countUnknown`).
+  const countKnown = typeof answered === "number" && Number.isFinite(answered);
+  const total = countKnown ? answered : 0;
   const charts: { configJson: string; target: EditTarget }[] = [];
   const inventory: SlideInventory[] = [];
   let unread = 0;
@@ -669,6 +682,7 @@ export async function listChartsInDeck(opts: { withInventory?: boolean } = {}): 
     nested,
     ...(overBudget ? { overBudget } : {}),
     slides: total,
+    ...(countKnown ? {} : { countUnknown: true as const }),
     ...(opts.withInventory ? { inventory } : {}),
   };
   // ALWAYS, not only when the scan came back short.

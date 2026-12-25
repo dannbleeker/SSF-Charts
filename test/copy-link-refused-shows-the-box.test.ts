@@ -33,6 +33,29 @@ describe("Copy chart link with the clipboard refused", () => {
   });
 });
 
+describe("Copy chart link over text already in the JSON box", () => {
+  it("says the link replaced it, and the note goes at the next edit", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error("denied")) },
+    });
+    try {
+      $<HTMLTextAreaElement>("json-io").value = "[{ my batch }]";
+      $("copy-link").click();
+      await sleep(20);
+      expect(note()).toContain("replaced what was in the JSON box");
+      $("json-io").dispatchEvent(new Event("input", { bubbles: true }));
+      await sleep(20);
+      expect(note()).toBe("");
+    } finally {
+      // @ts-expect-error remove the stub
+      delete navigator.clipboard;
+    }
+  });
+});
+
 describe("A byte-order mark in the JSON box", () => {
   it("is dropped before Import, Insert batch and Import style read the box", async () => {
     installHost([makeSlide("s1")]);

@@ -280,8 +280,9 @@ describe("the number reader takes the groupings and currencies Excel prints in m
     expect(read("-1'000")).toBe(-1000);
     expect(read("2'500.50")).toBe(2500.5);
     expect(read("12'345'678")).toBe(12345678);
-    // A word in front is still a word.
-    expect(read("Fr. 1'234.50")).toBeNull();
+    // The Swiss franc's own abbreviation is a currency sign (one list with the clipboard splitter); any other word is still a word.
+    expect(read("Fr. 1'234.50")).toBe(1234.5);
+    expect(read("Franken 1'234.50")).toBeNull();
   });
 
   it("reads the Indian lakh grouping (en-IN, hi-IN)", () => {

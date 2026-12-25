@@ -141,7 +141,7 @@ describe("what the reference renderer does with an imperfect paint", () => {
 describe("what the reference renderer does with an out-of-range font", () => {
   /**
    * A scene node reaches all three renderers, and each guards its own bytes —
-   * `pptx-paint.mjs` has `fontPt`, `powerpoint.ts` has `officeFontPt`. This one
+   * `pptx-paint.mjs` has `fontPt`, `shape-draw.ts` has `officeFontPt`. This one
    * substituted for a NON-FINITE size and nothing else, so zero and negative
    * went into the markup verbatim.
    *

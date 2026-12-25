@@ -58,9 +58,12 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 
    Numbers are read the way Excel shows them: `(1,234)` is minus 1,234, so is
    `1,234-` (the trailing minus ERP exports write), a currency sign (`$`, `€`,
-   `£`, `kr.`, one with letters in front such as `R$` and `US$`, or an ISO code in capitals such
+   `£`, `kr.`, one with letters in front such as `R$` and `US$`, the words Excel prints for a country with no symbol of its
+   own (`zł`, `Kč`, `лв.`, `ден.`, `Ksh`, `ر.س.` in any case, and `Ft`, `Br`, `Bs`, `RM`, `Fr` and a few more only as spelt here, since `ft`, `RS-232`
+   and `Rm 101` are a unit, a port and a room; a hyphen and a digit straight after such a word, as in `RM-101`, make it a part code and the cell text; not `R`, `K`, `Q`, `KM` or `kn`, which are also a row, a
+   thousand, a quarter, kilometres and knots), or an ISO code in capitals such
    as `DKK 1.234,50` and `1,234 USD`) on either
-   side of the number is ignored, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, and a
+   side of the number is ignored, a percent sign in front (`%50`, as Turkish Excel writes it) counts as one behind, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, and a
    space, no-break space or apostrophe can group thousands (`1 234`,
    `1'234.50`). Indian grouping (`12,34,567.89`) and native digits of any
    script (Arabic-Indic `٢٥` and `٣٫٥`, Bengali `১২`, Devanagari `१२`, Burmese `၁၂`, and
@@ -292,7 +295,7 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
 - **A wide sheet scrolls inside its own box.** From five data columns on (six with the label column), every column keeps a
   readable width (about 80 px) and the grid scrolls sideways in a box of its own, so the pane itself never does. The row
   labels (column A) and the category row stay in view while you scroll, and the cell you Tab, arrow or paste into scrolls into view.
-  Up to five data columns share the width as before.
+  Up to four data columns share the width as before.
 - **Navigation**: Enter/↓, ↑, and ←/→ at the text edges move between cells,
   Excel-style. Shift+Enter goes up; Ctrl, Alt or Meta with a key, and Shift with an arrow, stay in the cell (caret and selection). **+ Row / + Column** insert at the cursor; **− Row / −
   Column** delete at the cursor; **⇄ Transpose** swaps rows and columns.
@@ -599,7 +602,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   level line runs from its tip to that column as well. On 100% stacked and
   Marimekko charts, whose columns all reach the same top, there is no height to
   measure between, so only the caption is drawn.
-  The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place left of the arrow, past its head or past its tail, and stays put where none is clear.
+  The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place: right of the arrow at other heights, then left of it at each height, then past its head or its tail. It stays put where none is clear.
+  On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption. With no arrow drawn the caption stands over the later column, above its total.
   The CAGR arrow's "p.a." is per year. When every category is a plain calendar
   year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of
   the two years. On a line chart whose categories are dates it divides by the
@@ -1665,8 +1669,7 @@ numbers Excel stores:
 - **Chart settings read at once** — a deck-wide read (Same Scale, the deck scan behind it) keeps at
   most **64 MiB** of saved chart settings (and part lists) in memory. A deck from someone else can carry a chart
   whose settings run to tens of megabytes; ordinary charts are a few kilobytes, so thousands fit.
-  Charts are read in deck order until one would pass the budget; that one and every chart after it are left out of the read and named in its note ("1 chart is" or "N charts are"
-  too large to read with the others"), and the run does not call itself complete. Shrink or
+  Charts are read in deck order until one would pass the budget; that one and every chart after it are left out of the read and named in its note ("1 chart is too large to read with the others" or "N charts are too large to read with the others"), and the run does not call itself complete. Shrink or
   delete the oversized charts, or run the command on fewer slides. Saved part lists count towards the 64 MiB, and Same Scale on a
   selection keeps the same budget: past it, it names how many selected charts are too large and changes nothing.
 - **Shapes in one Same scale** — Same scale builds every chart in the run before it redraws any, so the charts together may

@@ -51,7 +51,8 @@ import {
   onStopRequested,
   standingError,
 } from "./status";
-import { syncHostOnlyButtons, wireStyleButtons } from "./style-ui";
+import { syncHostOnlyButtons } from "./host-buttons";
+import { wireStyleButtons } from "./style-ui";
 import { guardHeldKeys } from "./held-key";
 import { wireTemplates } from "./template-ui";
 import { takeUpdateLandedClean, updateChartOnSlide, updateLeftShapes } from "./update-chart";

@@ -446,9 +446,12 @@ async function insertSceneIntoSlideInner(
 }
 
 /** The loose shapes a chart's grouping left (`looseShapes`, and `looseUngrouped` when no group held it), as the fields of `UpdateLeft`. */
-function looseLeftOf(tagged: { loose?: number; looseUngrouped?: boolean } | undefined): Partial<EditTarget> {
-  if (!tagged?.loose) return {};
-  return { looseShapes: tagged.loose, ...(tagged.looseUngrouped ? { looseUngrouped: true as const } : {}) };
+function looseLeftOf(
+  tagged: { loose?: number; looseUngrouped?: boolean; missing?: number } | undefined,
+): Partial<EditTarget> {
+  const missing = tagged?.missing ? { missingShapes: tagged.missing } : {};
+  if (!tagged?.loose) return missing;
+  return { looseShapes: tagged.loose, ...(tagged.looseUngrouped ? { looseUngrouped: true as const } : {}), ...missing };
 }
 
 /**

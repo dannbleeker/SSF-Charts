@@ -176,3 +176,40 @@ export const ISO_CURRENCY_CODES: readonly string[] = [
 
 /** The codes as one regex alternative, for the currency pattern in `cell-number.ts`. */
 export const ISO_CURRENCY_PATTERN = `(?:${ISO_CURRENCY_CODES.join("|")})`;
+
+/**
+ * The abbreviations and words that stand for a currency, besides a symbol and an ISO code: what Excel prints on a currency format
+ * of a country with no symbol of its own ("12,50 kr", "99,00 zł", "1 234,50 Kč"). ONE LIST AND ONE PATTERN for the clipboard splitter
+ * (`clipboard-grid.ts`) and the number reader (`cell-number.ts`): two lists had drifted, and "99,00 zł" split right and read as a gap.
+ *
+ * TWO KINDS, by what else the letters are. A word that is nothing else is read in ANY case. A short one that is also a unit, a part
+ * code or a word ("Ft" and "ft", "Rs" and the RS-232 port, "RM", "Br", "Fr", "Bs", "Gs", "Tk", "Rp", "Kc") is read only AS WRITTEN HERE.
+ * Those are also a CODE when a hyphen and a digit follow with no point between ("RM-101", "Fr-4"), and then the cell is text.
+ */
+export const ANY_CASE_WORDS: readonly string[] = [
+  ...["kr", "Sfr", "zł", "zl", "Kč", "Lei"],
+  // What the runtime's own currency formats print for the locales Office has (found by formatting every country's currency,
+  // symbol and narrow symbol, positive and negative): bg, mk, sq, es-VE, uz, tg, ky, am, fa, ar.
+  ...["лв", "ден", "Lekë", "Ksh", "Bs.S", "сом", "сўм", "soʻm", "so'm"],
+  ...["ر.س", "ج.م", "د.إ", "د.م", "د.ج", "د.ت", "ریال", "ብር", "රු", "रू", "नेरू"],
+];
+export const AS_WRITTEN_WORDS: readonly string[] = ["Rs", "Fr", "Ft", "Kc", "Rp", "RM", "Tk", "Br", "Bs", "Gs", "S/"];
+// NOT listed, because the same letters are a unit or a label: "kn" (the kuna went when Croatia took the euro in 2023; knots,
+// kilonewtons), "R" (rand; a row, a ratio), "K" (kyat; a thousand), "Q" (guatemalan quetzal; a quarter), "KM" (convertible mark;
+// kilometres).
+export const CURRENCY_ABBREVIATIONS: readonly string[] = [...ANY_CASE_WORDS, ...AS_WRITTEN_WORDS];
+
+/** A word as a pattern that reads it exactly as written. */
+const asWritten = (word: string): string => word.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
+/** "kč" as a pattern that reads either case of every letter: [kK][čČ]. Other characters are escaped for a pattern. */
+export const anyCase = (word: string): string =>
+  [...word]
+    .map((c) => (c.toLowerCase() !== c.toUpperCase() ? `[${c.toLowerCase()}${c.toUpperCase()}]` : asWritten(c)))
+    .join("");
+
+/**
+ * The words as one regex alternative, each with its optional point. A word read only as written takes a point, or must not be
+ * followed by a hyphen and a digit (a part code: "RM-101"); "Fr.-5.00" and "kr-5" are the word and a minus.
+ */
+export const CURRENCY_ABBREVIATION_PATTERN = `(?:(?:${ANY_CASE_WORDS.map(anyCase).join("|")})\\.?|(?:${AS_WRITTEN_WORDS.map(asWritten).join("|")})(?:\\.|(?![-\u2212]\\d)))`;

@@ -162,11 +162,12 @@ function leftoversOf(c: {
     // The new chart's own shapes the group did not take: the same sentence the insert says.
     ...(newLoose ? { looseShapes: newLoose } : {}),
     ...(newLoose && newTag?.looseUngrouped ? { looseUngrouped: true as const } : {}),
+    ...(newTag?.missing ? { missingShapes: newTag.missing } : {}),
     // The old chart is still on the slide under this one: the delete was ignored.
     ...(notRemoved ? { oldNotRemoved: notRemoved } : {}),
     ...(c.pictureLeft === "unknown" ? { pictureLeftUnknown: true as const } : {}),
     ...(typeof c.pictureLeft === "number" && c.pictureLeft > 0 ? { pictureLeft: c.pictureLeft } : {}),
-    ...(c.pictureRefused ? { pictureRefused: true as const } : {}),
+    ...(c.pictureRefused ? { pictureRefused: 1 } : {}),
   };
 }
 
@@ -263,9 +264,7 @@ export function updatedTargetsFor(
     // — the new one was never read back — so the signal is the fix, not the
     // value.
     //
-    // `wrecked` is what keeps this honest. A chart the stop broke out BEFORE
-    // still has its shapes and its target; only one whose delete committed has
-    // lost them. An existing test caught a version of this that marked both.
+    // A chart that never drew (a stop, or a draw that failed) still has its shapes and its target, and goes back untouched.
     //
     // The OLD chart's leftovers are said on this answer too: a redraw whose new shape could not be read back still
     // left the old chart's other shapes on the slide, and the pane reads them off whichever target comes back.
@@ -280,7 +279,8 @@ export function updatedTargetsFor(
       another,
       unverified: unverified.has(i),
       pictureLeft: pictureLeft.get(i),
-      pictureRefused: pictureRefused.has(i),
+      // Only for a chart whose new drawing stands: one that failed its proof was dropped from `placed` and keeps its old chart.
+      pictureRefused: ri !== undefined && pictureRefused.has(i),
     });
     if (!t) {
       const back = targetWithNoTagResult(it.target, placed.has(i));

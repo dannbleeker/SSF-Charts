@@ -53,15 +53,30 @@ export function settleDifferenceCaption(nodes: SceneNode[], width: number, heigh
   const lo = Math.min(tail, tip);
   const hi = Math.max(tail, tip);
   const at: { x: number; y: number }[] = [];
-  const mid = (tail + tip) / 2;
-  const step = h / 4;
-  const reach = Math.max(0, (hi - lo - h) / 2);
-  for (let d = 0; d <= reach + 1e-6; d += step)
-    for (const side of d === 0 ? [0] : [-1, 1]) at.push({ x: ax + 3, y: mid + side * d - h / 2 });
-  for (let d = 0; d <= reach + 1e-6; d += step)
-    for (const side of d === 0 ? [0] : [-1, 1]) at.push({ x: ax - 3 - w, y: mid + side * d - h / 2 });
-  const past = (y: number, upward: boolean) => (upward ? y - h - AIR - 6 : y + AIR + 6);
-  for (const y of [past(tip, up), past(tail, !up)]) for (const x of [ax - w / 2, ax - w + 4, ax - 4]) at.push({ x, y });
+  if (line?.kind !== "line") {
+    // No arrow: the caption is the later column's, so it stays in that column's span (its total's box is the span):
+    // above the column first, then beside its total, then below.
+    const total = texts.find(
+      (t) => /^total-\d+$/.test(t.node.name ?? "") && t.box.x <= own.x + w / 2 && own.x + w / 2 <= t.box.x + t.box.w,
+    );
+    const [s0, s1] = total ? [total.box.x, total.box.x + total.box.w] : [own.x, own.x + w];
+    for (let d = h / 4; d <= own.y; d += h / 4) at.push({ x: own.x, y: own.y - d });
+    for (let dx = 3; own.x + dx + w <= s1 || own.x - dx >= s0; dx += 3) {
+      if (own.x + dx + w <= s1) at.push({ x: own.x + dx, y: own.y });
+      if (own.x - dx >= s0) at.push({ x: own.x - dx, y: own.y });
+    }
+    for (let d = h / 4; d <= h * 3; d += h / 4) at.push({ x: own.x, y: own.y + d });
+  } else {
+    const mid = (tail + tip) / 2;
+    const step = h / 4;
+    const reach = Math.max(0, (hi - lo - h) / 2);
+    for (const dx of [3, -3 - w])
+      for (let d = 0; d <= reach + 1e-6; d += step)
+        for (const side of d === 0 ? [0] : [-1, 1]) at.push({ x: ax + dx, y: mid + side * d - h / 2 });
+    const past = (y: number, upward: boolean) => (upward ? y - h - AIR - 6 : y + AIR + 6);
+    for (const y of [past(tip, up), past(tail, !up)])
+      for (const x of [ax - w / 2, ax - w + 4, ax - 4]) at.push({ x, y });
+  }
   const spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }));
   if (!spot) return;
   cap.align = "left";
