@@ -368,6 +368,7 @@ export async function updateChartsInSlides(
     const keptOld = new Map<number, number>();
     const unverified = new Set<number>();
     const pictureLeft = new Map<number, number | "unknown">();
+    const pictureRefused = new Set<number>();
     let firstFailure: unknown;
     /**
      * CHARTS THAT LANDED WITHOUT BEING REDRAWN, which `rendered` cannot count.
@@ -422,6 +423,7 @@ export async function updateChartsInSlides(
       keptOld,
       unverified,
       pictureLeft,
+      pictureRefused,
       lateWatch,
       failed: [],
       drawnFirst: new Map(),
@@ -507,6 +509,7 @@ export async function updateChartsInSlides(
       keptOld,
       unverified,
       pictureLeft,
+      pictureRefused,
     });
     // LAST, in the run's own context (no context is added to an update), and best effort: nothing it does can change what the update returns.
     await tidyBindings(context, bindingChores(alive, landedInPlace, placed));

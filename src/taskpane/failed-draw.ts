@@ -377,6 +377,13 @@ function shapesLeft(
         "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide — check the slide.",
       ),
     );
+  // Said unless the sentence about the refused rectangle already says the picture was refused.
+  if (next.pictureRefused && !next.pictureLeft && !next.pictureLeftUnknown)
+    said.push(
+      ofSeveralCharts
+        ? t("PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.")
+        : t("PowerPoint refused the picture, so it was drawn as shapes instead."),
+    );
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
   if (loose.n) said.push(looseSentence(loose));
   return said;
@@ -459,11 +466,7 @@ export function insertRestOf(x: Partial<UpdateLeft> | undefined): Partial<Update
  * asked for (said unless the sentence about the refused rectangle already says the picture was refused), and the rest of `UpdateLeft`.
  */
 export function insertLeftSentences(left: Partial<UpdateLeft> | undefined, pictureRefused: boolean): string[] {
-  const refused =
-    pictureRefused && !left?.pictureLeft && !left?.pictureLeftUnknown
-      ? [t("PowerPoint refused the picture, so it was drawn as shapes instead.")]
-      : [];
-  return [...refused, ...shapesLeftSentences(insertRestOf(left))];
+  return shapesLeftSentences({ ...insertRestOf(left), ...(pictureRefused ? { pictureRefused: true as const } : {}) });
 }
 
 /** What the user is told when blank slides the add-in used while drawing could not be removed (`takeStrayScratchSlides`). */

@@ -138,6 +138,8 @@ function leftoversOf(c: {
   unverified: boolean;
   /** What the host's refused picture left on the slide (`pictureLeftover`). */
   pictureLeft: number | "unknown" | undefined;
+  /** The chart was handed a picture and drawn as shapes. */
+  pictureRefused: boolean;
 }): Partial<EditTarget> {
   const { it, old, wasConfig, ri, tagged, keptOld, notRemoved } = c;
   // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
@@ -171,6 +173,7 @@ function leftoversOf(c: {
     ...(notRemoved ? { oldNotRemoved: notRemoved } : {}),
     ...(c.pictureLeft === "unknown" ? { pictureLeftUnknown: true as const } : {}),
     ...(typeof c.pictureLeft === "number" && c.pictureLeft > 0 ? { pictureLeft: c.pictureLeft } : {}),
+    ...(c.pictureRefused ? { pictureRefused: true as const } : {}),
   };
 }
 
@@ -201,6 +204,7 @@ export function updatedTargetsFor(
     keptOld: Map<number, number>;
     unverified: Set<number>;
     pictureLeft: Map<number, number | "unknown">;
+    pictureRefused: Set<number>;
   },
 ): EditTarget[] {
   const {
@@ -217,6 +221,7 @@ export function updatedTargetsFor(
     keptOld,
     unverified,
     pictureLeft,
+    pictureRefused,
   } = run;
   // 6. Hand back the NEW targets. An update replaces every shape, so the
   //    caller's target is dead as soon as this returns: the pane used to keep
@@ -282,6 +287,7 @@ export function updatedTargetsFor(
       another,
       unverified: unverified.has(i),
       pictureLeft: pictureLeft.get(i),
+      pictureRefused: pictureRefused.has(i),
     });
     if (!t) {
       const back = targetWithNoTagResult(it.target, { drew: placed.has(i), wrecked: wrecked.has(i) });
