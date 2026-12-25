@@ -110,8 +110,9 @@ const EU_DECIMAL = /^[+-]?\d*,\d+$/;
  * ("1.234") be read 1000x too small with no note, where "€ 1.234,50" beside the
  * same integers converted the whole block.
  */
-// No `i` flag on these patterns: the ISO codes are capitals only, so the letters of "R$" and "kr" are spelled both ways here.
-const CURRENCY = String.raw`(?:[a-zA-Z]{0,3}\p{Sc}|${CURRENCY_ABBREVIATION_PATTERN}\.?|${ISO_CURRENCY_PATTERN})`;
+// No `i` flag on these patterns: the ISO codes are capitals only, so the letters of "R$" and of the words that are nothing else ("kr", "zł") are spelled both ways here;
+// the short ones that are also a unit or a code ("Ft", "RM") are spelled as listed only (`currency-codes.ts`).
+const CURRENCY = String.raw`(?:[a-zA-Z]{0,3}\p{Sc}|${CURRENCY_ABBREVIATION_PATTERN}|${ISO_CURRENCY_PATTERN})`;
 const CURRENCY_ALL = new RegExp(CURRENCY, "gu");
 /** The minus signs a cell may open with: the true minus, the figure dash, the en dash, and the small and full-width hyphen-minus. */
 const MINUS_SIGNS = String.raw`\u{2212}\u{2012}\u{2013}\u{fe63}\u{ff0d}`;

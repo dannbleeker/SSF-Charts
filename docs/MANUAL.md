@@ -59,8 +59,9 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    Numbers are read the way Excel shows them: `(1,234)` is minus 1,234, so is
    `1,234-` (the trailing minus ERP exports write), a currency sign (`$`, `€`,
    `£`, `kr.`, one with letters in front such as `R$` and `US$`, the words Excel prints for a country with no symbol of its
-   own (`zł`, `Kč`, `Ft`, `лв.`, `ден.`, `Br`, `Ksh`, `Bs`, `ر.س.` and more; not `R`, `K`, `Q` or `KM`, which are also a row, a
-   thousand, a quarter and kilometres), or an ISO code in capitals such
+   own (`zł`, `Kč`, `лв.`, `ден.`, `Ksh`, `ر.س.` in any case, and `Ft`, `Br`, `Bs`, `RM`, `Fr` and a few more only as spelt here, since `ft`, `RS-232`
+   and `Rm 101` are a unit, a port and a room; a hyphen and a digit straight after such a word, as in `RM-101`, make it a part code and the cell text; not `R`, `K`, `Q`, `KM` or `kn`, which are also a row, a
+   thousand, a quarter, kilometres and knots), or an ISO code in capitals such
    as `DKK 1.234,50` and `1,234 USD`) on either
    side of the number is ignored, a percent sign in front (`%50`, as Turkish Excel writes it) counts as one behind, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, and a
    space, no-break space or apostrophe can group thousands (`1 234`,

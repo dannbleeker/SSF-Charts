@@ -4,7 +4,7 @@ import { mountDatasheet } from "../src/taskpane/datasheet";
 import { sheetToData, type SheetModel } from "../src/taskpane/sheet-model";
 import { parseClipboardBlock } from "../src/taskpane/clipboard-grid";
 import { readNumberText } from "../src/taskpane/cell-number";
-import { CURRENCY_ABBREVIATIONS } from "../src/taskpane/currency-codes";
+import { ANY_CASE_WORDS, AS_WRITTEN_WORDS } from "../src/taskpane/currency-codes";
 
 /**
  * The clipboard splitter and the number reader each had a list of currency words, and they had drifted: "99,00 zł" split as one
@@ -45,8 +45,9 @@ describe("one list of currency words", () => {
     }
   });
   it("every word of the list splits as one value and reads as a number, in any case", () => {
-    for (const word of CURRENCY_ABBREVIATIONS)
-      for (const w of [word, word.toUpperCase(), word.toLowerCase()]) {
+    // The words that are nothing else read in any case; the short ones that are also a unit or a code only as written.
+    for (const word of [...ANY_CASE_WORDS, ...AS_WRITTEN_WORDS])
+      for (const w of ANY_CASE_WORDS.includes(word) ? [word, word.toUpperCase(), word.toLowerCase()] : [word]) {
         expect(parseClipboardBlock(`12,50 ${w}\r\n7,5 ${w}\r\n`).grid[0], w).toHaveLength(1);
         expect(readNumberText(`12,50 ${w}`)?.core, w).toBe("12,50");
         expect(readNumberText(`${w} 12,50`)?.core, `${w} first`).toBe("12,50");
