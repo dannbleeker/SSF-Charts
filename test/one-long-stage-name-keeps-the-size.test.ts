@@ -59,6 +59,24 @@ describe("one long name does not shrink the others", () => {
       (buildChart(cfg).nodes.find((n) => n.name === "category-1") as TextNode).fontSize;
     expect(other(long)).toBe(other(short));
     const name = buildChart(long).nodes.find((n) => n.name === "category-0") as TextNode;
-    expect(name.text.endsWith("…")).toBe(true);
+    // The name is cut and its share kept: "Europe, Middle E… (44%)", not "Europe, Middle East and…".
+    expect(name.text).toMatch(/^.+…\s\(\d+%\)$/);
+  });
+});
+
+describe("a Mekko's cut name keeps its share", () => {
+  it("under a narrow column too", () => {
+    const cfg = {
+      kind: "mekko",
+      width: 300,
+      height: 200,
+      data: {
+        categories: ["Europe, Middle East and Africa", "Benelux", "APAC"],
+        series: [{ name: "Revenue", values: [30, 44, 26] }],
+      },
+      decorations: { segmentLabels: true },
+    } as ChartConfig;
+    const name = buildChart(cfg).nodes.find((n) => n.name === "category-0") as TextNode;
+    expect(name.text).toMatch(/…\s\(\d+%\)$/);
   });
 });
