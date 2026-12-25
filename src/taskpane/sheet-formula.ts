@@ -669,7 +669,8 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
     }
     // An exponent (`1e1`, `1E-3`, `2.5e+2`) is part of the literal. The reference patterns already refuse an
     // `E5` that follows a digit, so `1E5` was never a cell; it was an unreadable token.
-    const num = /^[0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?/.exec(s.slice(i));
+    // "5." is a number, as in Excel.
+    const num = /^(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/.exec(s.slice(i));
     if (num) {
       i += num[0].length;
       return finite(Number(num[0]));
