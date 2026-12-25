@@ -249,6 +249,8 @@ async function drawNewChart(
       // The first attempt may still land, late: remember what it was (see `clearLateCopies`).
       superseded = drawn;
       drawn = newAttempt();
+      // The attempt that stands decides whether the picture was refused.
+      notePictureRefused(false);
       created = await step("redrawing the chart's shapes once more", () =>
         renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
       );

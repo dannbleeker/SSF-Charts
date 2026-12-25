@@ -15,6 +15,9 @@ import {
   wantsAutoPicture,
   withSlideDeselected,
   untouchedOf,
+  markUntouched,
+  asStopped,
+  isStopped,
   mayNotMatchOf,
   type EditTarget,
 } from "../render/powerpoint";
@@ -22,7 +25,7 @@ import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
 import { setSelectionBanner } from "./selection-banner";
-import { oldMayStay, shapesLeftSentences, type LeftOfAChart } from "./failed-draw";
+import { oldMayStay, sayNothingChanged, shapesLeftSentences, type LeftOfAChart } from "./failed-draw";
 import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
 import { t, tn } from "./i18n";
 import { noMarksSentence } from "./no-marks";
@@ -63,7 +66,12 @@ export const doExplode = () => {
   // fingerprint leaves out (see `paneFingerprint`): ticking "Insert as picture"
   // for the pane's own chart is a change too.
   const pressed = { fingerprint: paneFingerprint(), render: state.renderImage };
-  return inWriteTurn(() => runExplode(pressed));
+  // Set when the redraw is about to begin: a failure before it (the reads that find and check the picture) changed nothing, and says so.
+  const phase = { writing: false };
+  return inWriteTurn(() => runExplode(pressed, phase)).catch((err: unknown) => {
+    if (!phase.writing && !isStopped(err)) sayNothingChanged(err);
+    throw err;
+  });
 };
 
 /**
@@ -218,7 +226,7 @@ function refusedAsEmpty(scene: Scene, cfg: ChartConfig): boolean {
   return true;
 }
 
-async function runExplode(pressed: { fingerprint: string; render: boolean }) {
+async function runExplode(pressed: { fingerprint: string; render: boolean }, phase: { writing: boolean }) {
   // The pane as it is NOW, before the first await: what the closing step compares
   // against to tell an edit typed while this ran from a pane that simply stayed put.
   const atStart = paneFingerprint();
@@ -287,6 +295,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
   // Same live-canvas wall as an ordinary update: exploding a picture draws
   // every shape onto the slide in view. Look away while it happens.
   const answer: UpdateAnswer = {};
+  phase.writing = true;
   let saidWhatIsThere = false;
   const next = await withSlideDeselected([found.target.slideId], () =>
     updateChartInSlide(scene, found.target, { tagData: JSON.stringify(cfg) }, answer),
@@ -308,6 +317,9 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     throw err;
   });
   if (saidWhatIsThere) return;
+  // A Stop came before the redraw began: the target handed back is the picture's own, not a result. The guard says nothing was changed.
+  if (answer.untouched)
+    throw markUntouched(asStopped(new Error("Stopped.")), { slideId: found.target.slideId, mayRemain: 0 });
   if (!next) {
     sayNoChart(found.target, answer);
     return;

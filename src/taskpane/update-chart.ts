@@ -12,6 +12,7 @@ import {
   isStopped,
   isStopRequested,
   asStopped,
+  markUntouched,
   replaceSlideWithDeck,
   slideHoldsOnlyChart,
   slideSize,
@@ -164,6 +165,9 @@ async function updateChartResilient(
   try {
     const next = await withSlideDeselected([target.slideId], () => updateChartInSlide(scene, target, opts, answer));
     if (answer.settingsGone) return { next: null, settingsGone: true };
+    // A Stop came before the chart's turn: nothing was drawn, and the target handed back is the one it went in with.
+    if (answer.untouched)
+      throw markUntouched(asStopped(new Error("Stopped.")), { slideId: target.slideId, mayRemain: 0 });
     return answer.unconfirmed ? { next: null, unconfirmed: true } : { next };
   } catch (err) {
     console.warn("SSF Charts: in-place redraw stalled — trying the slide swap", err);
@@ -394,7 +398,8 @@ export async function updateChartOnSlide(
       ...swept,
       picture && !png && !next.pictureRefused && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);
-    const said = insertOutcomeSentence(setbacks, warn ? t(warn) : "");
+    // A refused picture did not go in, so the rasterizer's "went in as a picture" is not said over the shapes.
+    const said = insertOutcomeSentence(setbacks, warn && !next.pictureRefused ? t(warn) : "");
     sayOutcome(said);
     return;
   }

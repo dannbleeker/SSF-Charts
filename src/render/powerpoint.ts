@@ -96,6 +96,7 @@ export {
   shapesDrawnOn,
   hostFrictionCounts,
   untouchedOf,
+  markUntouched,
   agendaSlidesOf,
   mayNotMatchOf,
   takeUnnamedUntaggedInsert,

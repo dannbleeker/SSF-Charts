@@ -2,7 +2,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
-import { faults, hostSlideSize, installHost, makeSlide, type FakeShape } from "./helpers/office-host";
+import {
+  failSyncsOn,
+  trips,
+  faults,
+  hostSlideSize,
+  installHost,
+  makeSlide,
+  type FakeShape,
+} from "./helpers/office-host";
 import { $, bootPane } from "./helpers/pane-boot";
 import { CHART_DRAW_TAG } from "../src/render/chart-tags";
 
@@ -170,5 +178,14 @@ describe("Explode with nothing selected explodes the chart the pane is editing",
     expect(await R.loadChartFromTarget({ ...mine.target, shapeId: "999" })).toBeNull();
     // A target with no nonce is a legacy chart: a shape that holds a draw tag is not it.
     expect(await R.loadChartFromTarget({ ...mine.target, nonce: undefined })).toBeNull();
+  }, 60000);
+
+  it("says nothing was changed when it was refused at the reads before the redraw", async () => {
+    const { sl, target } = await pictureChart(true);
+    failSyncsOn.add(trips.syncs + 1);
+    const text = await explode();
+    failSyncsOn.clear();
+    expect(text).toMatch(/^Failed: .*Nothing was changed\./);
+    expect(live(sl.created.find((s) => s.id === target.shapeId)!), "the picture is still there").toBe(true);
   }, 60000);
 });

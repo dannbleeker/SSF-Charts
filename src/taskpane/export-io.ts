@@ -12,7 +12,7 @@ import { revokeDownloadUrlLater } from "./object-url";
 import { rasterSize } from "./raster-size";
 import { shapeRefusal } from "./config-check";
 import { readJsonBox, showInJsonBox } from "./json-box";
-import { note, noteUntilEdit } from "./status";
+import { dropNote, note, noteUntilEdit } from "./status";
 
 /**
  * Getting a chart out of the pane and a config into it without PowerPoint:
@@ -133,8 +133,12 @@ export function wireExportIo(): void {
       note("Shareable chart link copied to the clipboard.", "ok");
     } catch {
       // Clipboard blocked (no permission / not focused): take the person to the JSON box, link selected, to copy it by hand.
-      showInJsonBox(link);
-      note("Clipboard blocked, so the link is selected in the JSON box: copy it from there.", "err");
+      const text = showInJsonBox(link)
+        ? "Clipboard blocked, so the link replaced what was in the JSON box and is selected there: copy it from there."
+        : "Clipboard blocked, so the link is selected in the JSON box: copy it from there.";
+      note(text, "err");
+      // Typing in the box ends it: the link is no longer what is selected there.
+      $("json-io").addEventListener("input", () => dropNote(text), { once: true });
     }
   });
 
