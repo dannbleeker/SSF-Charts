@@ -190,6 +190,17 @@ function anchorsDiffer(a: LayoutAnchors, from: number, to: number): boolean {
   return a.categoryX[from] !== a.categoryX[to];
 }
 
+/**
+ * The categories a growth arrow passes over marks of its own at: every one between its ends (at `y1` and `y2`), and an end where
+ * another mark stands higher than the arrow's own (a line under another line).
+ */
+function passedOver(a: LayoutAnchors, pair: { first: number; last: number }, y1: number, y2: number): number[] {
+  const all = a.categoryX.map((_, c) => c).slice(pair.first, pair.last + 1);
+  return all.filter(
+    (c) => (c !== pair.first || a.columnTop[c] < y1 - 1) && (c !== pair.last || a.columnTop[c] < y2 - 1),
+  );
+}
+
 /** How far a straight arrow between two ends (at `y1` for the pair's first category, `y2` for its last) must lift to stand `clear` over every column between them, a label's `half` width to either side of its middle too: a steep arrow crosses it slanted. */
 function liftOverColumns(
   a: LayoutAnchors,
@@ -202,7 +213,8 @@ function liftOverColumns(
   let need = 0;
   const dx = a.categoryX[pair.last] - a.categoryX[pair.first];
   const slant = dx ? Math.abs((y2 - y1) / dx) * half : 0;
-  for (let c = pair.first + 1; c < pair.last && dx; c++) {
+  if (!dx) return 0;
+  for (const c of passedOver(a, pair, y1, y2)) {
     const along = y1 + ((y2 - y1) * (a.categoryX[c] - a.categoryX[pair.first])) / dx;
     need = Math.max(need, along - a.columnTop[c] + clear + slant);
   }
@@ -235,7 +247,7 @@ function lowerPastLabels(
       const y = along(c, k) - lift;
       return y > a.columnTop[c] - clear + 0.5 && y < a.columnTop[c] + below;
     });
-  const between = a.categoryX.map((_, c) => c).slice(pair.first + 1, pair.last);
+  const between = passedOver(a, pair, y1, y2);
   const now = between.filter((c) => struck(c, lift0));
   // Just inside the top of each column struck now, the smallest lowering first (a handful: a few rows struck are the peaks).
   const tries = now

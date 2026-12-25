@@ -219,3 +219,31 @@ describe("room for an arrow that is not there, or that a Mekko has no title's ro
     expect(cap.y + cap.h).toBeLessThanOrEqual(Math.min(line.y1, line.y2));
   });
 });
+
+describe("a growth arrow whose own series lies under another", () => {
+  it.each(["line", "stacked", "clustered"] as const)("ends over the highest mark at its two ends: %s", (kind) => {
+    for (const [width, height] of [
+      [480, 300],
+      [640, 400],
+      [960, 540],
+    ]) {
+      const s = buildChart({
+        kind,
+        width,
+        height,
+        title: "Cost first",
+        data: {
+          categories: ["2019", "2020", "2021", "2022", "2023", "2024"],
+          series: [
+            { name: "Cost", values: [80, 90, 100, 110, 115, 120] },
+            { name: "Revenue", values: [100, 120, 150, 140, 180, 210] },
+          ],
+        },
+        decorations: { segmentLabels: true, cagr: { from: 0, to: 5, series: 0 } },
+      } as ChartConfig);
+      const line = s.nodes.find((n) => n.name === "cagr-line") as LineNode;
+      const last = s.nodes.find((n) => n.name === (kind === "line" ? "marker-1-5" : "seg-1-5")) as { y: number };
+      expect(line.y2, `${width}x${height}`).toBeLessThan(last.y - 5);
+    }
+  });
+});
