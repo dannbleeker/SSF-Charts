@@ -93,9 +93,7 @@ describe("an Update of a Ctrl+D copy of an ungrouped chart says its own shapes m
     // included, exactly where it was and says so; what may remain is the failed draw's own shapes, said with a number. The failure does
     // not throw: it ends in the note, with the old chart whole and the host's own words left out.
     expect(r.err, "the update ends in a note, not a throw").toBeUndefined();
-    expect(r.note, "precondition: the update failed").toMatch(
-      /Nothing was changed: the chart on the slide is as it was\./,
-    );
+    expect(r.note, "precondition: the update failed").toMatch(/\. The chart on the slide is as it was\./);
     expect(live(r.slide), "the original and the copy, every shape of both, and none of the refused draw").toBe(
       2 * r.ownShapes,
     );
@@ -114,7 +112,7 @@ describe("an Update of a Ctrl+D copy of an ungrouped chart says its own shapes m
 
   it("CONTROL: the original, whose list is its own, says nothing of the kind, failed or landed", async () => {
     const failed = await update(false, true);
-    expect(failed.note, "precondition: the update failed").toMatch(/Nothing was changed/);
+    expect(failed.note, "precondition: the update failed").toMatch(/The chart on the slide is as it was/);
     expect(failed.note).not.toMatch(MAY_STAY);
     expect(live(failed.slide), "nothing of the old chart was deleted").toBeGreaterThanOrEqual(failed.before);
     const landed = await update(false, false);

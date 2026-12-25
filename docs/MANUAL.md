@@ -1454,7 +1454,7 @@ three fallbacks on its own, least disruptive first:
    and found on it neither your old chart nor a whole new one, because the
    replacement is a new slide and does not carry the old one's speaker notes or
    transitions. While your old chart is still whole nothing is replaced: the
-   note says *Nothing was changed: the chart on the slide is as it was. Try again.*
+   note says *Nothing was changed: the chart on the slide is as it was. Try again.* (*The chart on the slide is as it was* where shapes of the failed draw stayed beside it)
    A redraw that landed whole before something later failed counts as done. A
    rebuilt slide keeps the chart's left and top, and a chart that is a picture is
    never rebuilt as shapes. The pane tells you when a rebuild happens; select the

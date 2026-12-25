@@ -68,6 +68,18 @@ describe("the list of what was used leaves the corner out", () => {
     );
     expect(g.note).toContain("its first row (1, 2) was used as the category labels");
   });
+  it("each value is shown in its own cell's format, and blank cells at the row's end are not listed", async () => {
+    const g = await generate(
+      fill(
+        [
+          ["Nord", 0.3, 0.7, "", ""],
+          ["Syd", 3, 4, 5, 6],
+        ],
+        { [key(0, 1)]: "0.0%", [key(0, 2)]: "0.0%" },
+      ),
+    );
+    expect(g.note).toContain("its first row (30, 70) was used as the category labels");
+  });
   it("both sentences: 'the series names' is said once", async () => {
     const g = await generate(
       fill([

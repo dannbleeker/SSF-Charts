@@ -203,7 +203,7 @@ Everything the SSF Charts engine accepts. All lengths in points (1pt = 1/72").
 |---|---|
 | `100%=` | per-category denominator for `stacked100` (columns can stay short of 100%) |
 | `X extent` | Mekko-with-units: explicit column widths |
-| `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area (a negative `Size` draws as an outline at the size of its magnitude), point coloring (1..k) |
+| `X`, `Y`, `Size`, `Group` | scatter/bubble coordinates, bubble area (a negative `Size` draws as an outline at the size of its magnitude), point colouring (1..k) |
 | `Color` | scatter/bubble: numeric third variable on a sequential colour ramp (with a gradient legend); supersedes `Group` colouring |
 | `X line`, `Y line` | scatter partition lines at those values |
 | `Trend` | any value present → OLS trend line, labelled with its R² and p-value |

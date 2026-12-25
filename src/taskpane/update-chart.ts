@@ -57,7 +57,11 @@ function keptTail(stall: unknown): { refused?: string } {
 function sayKept(swept: string[], refused?: string): void {
   // A refused lookup says what the host would not do (and ends on "Try again."); the host's own words are not in the note. A host
   // that stopped answering is told what helps, last: it may have lost changes it had acknowledged, and a refresh mends the page.
-  const said = `${t("Nothing was changed: the chart on the slide is as it was.")} ${refused ?? t("Try again.")}`;
+  // With something left beside the chart, "nothing was changed" would deny it.
+  const kept = swept.length
+    ? t("The chart on the slide is as it was.")
+    : t("Nothing was changed: the chart on the slide is as it was.");
+  const said = `${kept} ${refused ?? t("Try again.")}`;
   note(insertOutcomeSentence(swept, said), "err");
 }
 

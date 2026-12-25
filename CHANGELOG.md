@@ -9,12 +9,14 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 75. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 76. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 76, drawing.** The growth arrow of a waterfall is no longer put down among the bars with its caption on one of them. A column total crossed by the dotted level of a difference arrow stands just over it. Tests: `test/growth-arrow-lowers-past-labels.test.ts`, `test/total-stands-clear-of-a-value-line.test.ts`.
+- **Round 76, the pane and the Excel page.** A failed Update that left shapes on the slide no longer says that nothing was changed. The Excel page's note about a missing header shows each value in its own cell's format (a percent could be 100 times off). Test: `test/excel-header-times-and-note-corner.test.ts`.
 - **Round 75, licences.** The published site carries the licence notices of the libraries it bundles (`third-party-notices.txt`), written by the build, which fails when a bundled package has no licence text. Test: `test/third-party-notices.test.ts`.
 - **Round 75, drawing.** On a line or combo chart with little room above, the growth arrow stays over the points instead of dropping among them with its caption on the line. Test: `test/growth-arrow-over-a-line-stays-off-it.test.ts`.
 - **Round 75, the datasheet.** A version number such as 2022.3.20 is a label, not a date (round 74 read it as one, and a line chart lost labels); year-first dotted dates may carry a time of day. The Excel page takes times of day as headers. Tests: `test/year-first-dots-only-in-excels-forms.test.ts`, `test/excel-header-times-and-note-corner.test.ts`.

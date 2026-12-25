@@ -86,3 +86,28 @@ describe("a total lifted over a value line", () => {
     expect(hit).toEqual([]);
   });
 });
+
+describe("a total and the dotted level of a difference arrow", () => {
+  it("are not drawn through each other", () => {
+    const cfg: ChartConfig = {
+      kind: "stacked",
+      width: 480,
+      height: 300,
+      title: "Sales",
+      data: {
+        categories: ["2020", "2021", "2022", "2023"],
+        series: [
+          { name: "A", values: [40, 39, 50, 55] },
+          { name: "B", values: [28, 26, 35, 35] },
+        ],
+      },
+      decorations: { totals: true, difference: { from: 0, to: 3 } },
+    };
+    const s = buildChart(cfg);
+    const line = s.nodes.find((n) => n.name === "diff-level") as LineNode;
+    const total = s.nodes.find((n) => n.kind === "text" && n.text === "65") as TextNode;
+    const ink = inkOf(total);
+    expect(line.x1 < ink.x0 && line.x2 > ink.x1, "the level passes the column").toBe(true);
+    expect(ink.y1).toBeLessThanOrEqual(line.y1);
+  });
+});
