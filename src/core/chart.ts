@@ -852,6 +852,12 @@ export function normalizeConfig(cfg: ChartConfig): ChartConfig {
 
 const SORTABLE: ChartKind[] = ["stacked", "clustered", "stacked100", "mekko", "pie", "doughnut", "butterfly"];
 
+/** Old category index → new one, after `order` has been applied. */
+function positionMap(order: number[]): (i: number) => number {
+  const pos = new Map(order.map((oldIdx, newIdx) => [oldIdx, newIdx]));
+  return (i: number) => pos.get(i) ?? i;
+}
+
 /**
  * Move every per-category decoration through a category permutation.
  *
@@ -867,12 +873,6 @@ const SORTABLE: ChartKind[] = ["stacked", "clustered", "stacked100", "mekko", "p
  * contiguous; its endpoints are moved and re-ordered, which is the best a
  * span can do.
  */
-/** Old category index → new one, after `order` has been applied. */
-function positionMap(order: number[]): (i: number) => number {
-  const pos = new Map(order.map((oldIdx, newIdx) => [oldIdx, newIdx]));
-  return (i: number) => pos.get(i) ?? i;
-}
-
 function remapDecorations<T extends Partial<Decorations> | undefined>(
   decor: T,
   order: number[],

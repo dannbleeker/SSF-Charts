@@ -6,7 +6,7 @@ import { $ } from "./dom";
 import { keepFocusWhile } from "./focus";
 import { currentConfig, state } from "./pane-state";
 import { refusedShape } from "./export-io";
-import { note, noteUntilEdit } from "./status";
+import { dropNote, note, noteUntilEdit } from "./status";
 import { BUILTIN_TEMPLATES } from "./templates";
 
 /**
@@ -134,12 +134,14 @@ function askTemplateName(suggested: string): Promise<string | null> {
     input.focus();
     return Promise.resolve(null);
   }
+  const NO_NAME = "A template needs a name.";
   input.value = suggested;
   row.hidden = false;
   input.focus();
   input.select();
   return new Promise((resolve) => {
     const done = (value: string | null) => {
+      dropNote(NO_NAME);
       ok.removeEventListener("click", onOk);
       cancel.removeEventListener("click", onCancel);
       input.removeEventListener("keydown", onKey);
@@ -152,7 +154,7 @@ function askTemplateName(suggested: string): Promise<string | null> {
     const onOk = () => {
       const name = input.value.trim();
       if (name) return done(name);
-      note("A template needs a name.", "err");
+      note(NO_NAME, "err");
       input.focus();
     };
     const onCancel = () => done(null);

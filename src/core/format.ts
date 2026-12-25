@@ -358,10 +358,6 @@ export function shareDecimals(fraction: number, decimals = 0, below = ROUNDS_TO_
   return d;
 }
 
-/**
- * "Nice" axis ticks covering [min, max] with roughly `count` steps.
- * Returns the tick values including the padded ends.
- */
 /** More gridlines than any axis can show. A ceiling, not a target. */
 const MAX_TICKS = 1000;
 
@@ -381,6 +377,10 @@ export function tickStepFloor(fmt?: Partial<NumberFormat> | null): number | unde
   return d === undefined ? undefined : Math.pow(10, -d);
 }
 
+/**
+ * "Nice" axis ticks covering [min, max] with roughly `count` steps.
+ * Returns the tick values including the padded ends.
+ */
 export function niceTicks(min: number, max: number, count = 5, minStep?: number): number[] {
   // A non-finite bound (from a NaN in the data extent) or an inverted range
   // (a reversed manual scale.min>max) makes `Math.log10(span)` NaN and turns

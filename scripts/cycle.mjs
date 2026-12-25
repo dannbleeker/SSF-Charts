@@ -127,6 +127,16 @@ export function readReceipt(path = RECEIPT_PATH, exists = existsSync, read = rea
 }
 
 /**
+ * Did this receipt come from a round that RAN, as opposed to one that refused?
+ *
+ * `--check` also exits 0, and it archives nothing by design. Keying the
+ * archived-nothing stop on the reason keeps it aimed at the case that matters.
+ */
+function reasonFinished(receipt) {
+  return receipt?.reason === "finished";
+}
+
+/**
  * Carry on, or stop and fetch a person?
  *
  * The three stopping conditions are different in kind and the messages have to
@@ -139,16 +149,6 @@ export function readReceipt(path = RECEIPT_PATH, exists = existsSync, read = rea
  * throw away the second half of the pair, which is the only thing that could
  * tell a real fault from this host's 1-in-5 mood.
  */
-/**
- * Did this receipt come from a round that RAN, as opposed to one that refused?
- *
- * `--check` also exits 0, and it archives nothing by design. Keying the
- * archived-nothing stop on the reason keeps it aimed at the case that matters.
- */
-function reasonFinished(receipt) {
-  return receipt?.reason === "finished";
-}
-
 export function nextStep({ exitCode, receipt, gateStatus }) {
   /**
    * A GATE VERDICT ON AN ARCHIVE THIS LEG DID NOT ADD TO IS OLD NEWS, and

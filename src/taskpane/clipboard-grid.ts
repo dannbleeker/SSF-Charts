@@ -100,8 +100,9 @@ function csvBlock(text: string, whole: string[][], cut: Cut): string[][] | null 
   return null;
 }
 
-/** A cell that starts on a weekday, or on a month and its day, and a comma ("Jan, 10, 20" may be a row of a table; these ahead of a whole date are not). */
-const DATE_WITH_COMMAS = /^\s*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,|[a-z]{3,9}\.? \d{1,2},)/i;
+/** A cell that is a whole date with commas in it: a weekday first, or a month, its day and a year of four digits, and after that at most a time ("Mar 1, 2026, 150" and "Jan 5,100" are rows of a table). */
+const DATE_WITH_COMMAS =
+  /^\s*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,|[a-z]{3,9}\.? \d{1,2}, \d{4}(?:,? \d{1,2}:\d\d(?::\d\d)?(?: ?[ap]m)?)?\s*$)/i;
 
 /** A number written with a comma — decimal ("3,5", "1.234,50"), thousands ("1,234") or Swiss ("1'234,50") — and not a year ahead of a comma. */
 const COMMA_NUMBER = String.raw`[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d{1,3}(?:['’]\d{3})+,\d+|\d{1,3}(?:\.\d{3})*,\d+|(?!(?:19|20)\d\d,)\d+,\d+)`;

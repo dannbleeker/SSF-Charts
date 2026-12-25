@@ -188,18 +188,6 @@ export function boxplotRowsAreObservations(series: ChartConfig["data"]["series"]
 }
 
 /**
- * Box-and-whisker chart, one box per category. Two datasheet modes:
- *  - Precomputed: rows named Min/Q1/Median/Q3/Max (+ optional Mean,
- *    Outlier …) carry the summary directly — whiskers run to Min/Max. A group
- *    is a summary only when it has all five of those rows.
- *  - Raw samples: every row is an observation; quartiles are computed
- *    (exclusive method) and whiskers use Tukey 1.5×IQR fences with
- *    outliers drawn as dots.
- * Grouped boxplots: suffix rows with "| <group>" ("Min | 2024",
- * "Q1 | 2024", … "Min | 2025", …) — each group gets a side-by-side box
- * per category, colored from the palette, with a legend.
- */
-/**
  * Every box the chart draws, in group-major order, plus the flat list of values
  * they span. The layout scales to these, and boxplotExtent reports them, so the
  * two can't drift apart — the mean±SD variant's whiskers reach beyond the raw
@@ -696,6 +684,18 @@ function boxNodes(
   return nodes;
 }
 
+/**
+ * Box-and-whisker chart, one box per category. Two datasheet modes:
+ *  - Precomputed: rows named Min/Q1/Median/Q3/Max (+ optional Mean,
+ *    Outlier …) carry the summary directly — whiskers run to Min/Max. A group
+ *    is a summary only when it has all five of those rows.
+ *  - Raw samples: every row is an observation; quartiles are computed
+ *    (exclusive method) and whiskers use Tukey 1.5×IQR fences with
+ *    outliers drawn as dots.
+ * Grouped boxplots: suffix rows with "| <group>" ("Min | 2024",
+ * "Q1 | 2024", … "Min | 2025", …) — each group gets a side-by-side box
+ * per category, colored from the palette, with a legend.
+ */
 export function layoutBoxplot(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const { data } = cfg;
   const n = data.categories.length;

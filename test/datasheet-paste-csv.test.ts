@@ -75,6 +75,13 @@ describe("a pasted block with no tabs that is really CSV", () => {
       ["Mon", "10", "20"],
       ["Tue", "11", "21"],
     ]);
+    for (const table of [
+      "Jan 5,100,200\nJan 12,110,210",
+      "Mar 1, 2026, 150\nMar 2, 2026, 160",
+      "May 5,2026,1\nMay 6,2026,2",
+    ])
+      expect(parseClipboardGrid(table + "\n")[0]).toHaveLength(3);
+    expect(parseClipboardGrid("Jan 5,10\nJan 12,11\nJan 19,12\n")[0]).toHaveLength(2);
     expect(parseClipboardGrid("Week 5, 2026, 10\nWeek 6, 2026, 11\n")[0]).toHaveLength(3);
     expect(parseClipboardGrid("Jan,10,20\nFeb,11,21\n")).toEqual([
       ["Jan", "10", "20"],

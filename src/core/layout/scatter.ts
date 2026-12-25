@@ -43,13 +43,6 @@ import type { LayoutResult } from "./column";
 import { maxOf, minOf, pushAll } from "../agg";
 
 /**
- * Scatter / bubble chart, think-cell datasheet convention: categories are
- * point labels; rows named X, Y (and Size for bubbles) carry coordinates.
- * A row named Group (values 1..k) colors points by group.
- * Point labels are placed by the greedy collision-avoiding placer and hidden
- * when the chart gets too dense.
- */
-/**
  * The overlap-relief cap, in DATA UNITS of the spread axis — or null when
  * spread is off. Exported so the footnote quotes exactly the number the layout
  * enforces: a disclosure that drifts from the cap is worse than no disclosure.
@@ -2029,6 +2022,13 @@ function bubbleClearFrame(
   return pad.x > 0 || pad.y > 0 ? scatterFrame(cfg, style, decor, pts, enc.colorScale, pad) : first;
 }
 
+/**
+ * Scatter / bubble chart, think-cell datasheet convention: categories are
+ * point labels; rows named X, Y (and Size for bubbles) carry coordinates.
+ * A row named Group (values 1..k) colors points by group.
+ * Point labels are placed by the greedy collision-avoiding placer and hidden
+ * when the chart gets too dense.
+ */
 export function layoutScatter(cfg: ChartConfig, style: ChartStyle, decor: Decorations): LayoutResult {
   const fs = style.fontSize;
   const { pts, xLines, yLines, wantTrend } = readScatterPoints(cfg);

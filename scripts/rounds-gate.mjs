@@ -119,22 +119,6 @@ export function bundleChanged(fromBuild, toBuild, run = execFileSync) {
 }
 
 /**
- * Every archived round, oldest first — the order `scenarioRegressions` expects.
- *
- * A FILE THAT WILL NOT PARSE IS NAMED, NOT THROWN OVER, and the difference
- * decides what a night does next. `archive` writes straight to the final path
- * rather than writing-then-renaming, so an interrupted write leaves a truncated
- * round behind; unguarded, one of those took the whole gate down with a
- * SyntaxError, node exited 1, and `cycle.mjs` reads any non-zero gate as a
- * REGRESSION. A corrupt download would have stopped the night reporting a fall
- * that never happened.
- *
- * Skipping it silently would be the other half of the same mistake: a round
- * missing from the comparison is a round whose regression cannot be seen, so
- * the caller is told which files were dropped and decides what that is worth.
- * `triage.mjs` already takes exactly this line for the same reason.
- */
-/**
  * How many crash reports the driver wrote, whether or not a round survived.
  *
  * THE HALF OF THE CRASH RECORD THAT IS NOT IN `rounds/`. A round the driver
@@ -307,6 +291,22 @@ export function loadCrashRecords(dir = "crashes", list = readdirSync, read = rea
   return Object.assign(records, { unreadable, duplicates });
 }
 
+/**
+ * Every archived round, oldest first — the order `scenarioRegressions` expects.
+ *
+ * A FILE THAT WILL NOT PARSE IS NAMED, NOT THROWN OVER, and the difference
+ * decides what a night does next. `archive` writes straight to the final path
+ * rather than writing-then-renaming, so an interrupted write leaves a truncated
+ * round behind; unguarded, one of those took the whole gate down with a
+ * SyntaxError, node exited 1, and `cycle.mjs` reads any non-zero gate as a
+ * REGRESSION. A corrupt download would have stopped the night reporting a fall
+ * that never happened.
+ *
+ * Skipping it silently would be the other half of the same mistake: a round
+ * missing from the comparison is a round whose regression cannot be seen, so
+ * the caller is told which files were dropped and decides what that is worth.
+ * `triage.mjs` already takes exactly this line for the same reason.
+ */
 export function loadRounds(dir = "rounds", list = readdirSync, read = readFileSync) {
   const unreadable = [];
   const rounds = list(dir)

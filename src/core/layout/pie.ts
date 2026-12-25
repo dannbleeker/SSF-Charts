@@ -74,7 +74,6 @@ interface PieFrame {
   outerLabelsFit: boolean;
 }
 
-/** The slice label for a value and a category (or "other"). */
 /** A slice's label; `name` stands in for the category name (a name cut short to make the label fit). */
 type SliceText = (v: number, c: number | "other", name?: string) => string;
 

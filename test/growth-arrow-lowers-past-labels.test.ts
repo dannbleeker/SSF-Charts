@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildChart } from "../src/core/chart";
 import { sampleConfig } from "../src/core/samples";
-import type { LineNode, TextNode } from "../src/core/scene";
+import type { LineNode, RectNode, TextNode } from "../src/core/scene";
 import type { ChartConfig } from "../src/core/types";
 import { inkOf } from "./helpers/label-ink";
 
@@ -206,18 +206,21 @@ describe("room for an arrow that is not there, or that a Mekko has no title's ro
     expect(top(true)).toBeCloseTo(top(false), 5);
   });
 
-  it("an untitled Mekko's caption stands clear over its arrow", () => {
-    const s = buildChart({
-      kind: "mekko",
-      width: 480,
-      height: 300,
-      data: { categories: ["A", "B", "C"], series: [{ name: "x", values: [84, 110, 70] }] },
-      decorations: { cagr: { from: 0, to: 2 } },
-    } as ChartConfig);
-    const line = s.nodes.find((n) => n.name === "cagr-line") as LineNode;
-    const cap = s.nodes.find((n) => n.name === "cagr-label") as { y: number; h: number };
-    expect(cap.y + cap.h).toBeLessThanOrEqual(Math.min(line.y1, line.y2));
-  });
+  it.each([undefined, { from: 0, to: 2 }])(
+    "an untitled Mekko's caption stands clear over its arrow, difference %j",
+    (difference) => {
+      const s = buildChart({
+        kind: "mekko",
+        width: 480,
+        height: 300,
+        data: { categories: ["A", "B", "C"], series: [{ name: "x", values: [84, 110, 70] }] },
+        decorations: { cagr: { from: 0, to: 2 }, difference },
+      } as ChartConfig);
+      const line = s.nodes.find((n) => n.name === "cagr-line") as LineNode;
+      const cap = s.nodes.find((n) => n.name === "cagr-label") as { y: number; h: number };
+      expect(cap.y + cap.h).toBeLessThanOrEqual(Math.min(line.y1, line.y2));
+    },
+  );
 });
 
 describe("a growth arrow whose own series lies under another", () => {
@@ -245,5 +248,21 @@ describe("a growth arrow whose own series lies under another", () => {
       const last = s.nodes.find((n) => n.name === (kind === "line" ? "marker-1-5" : "seg-1-5")) as { y: number };
       expect(line.y2, `${width}x${height}`).toBeLessThan(last.y - 5);
     }
+  });
+});
+
+describe("a growth arrow onto a measured zero", () => {
+  it.each(["line", "stacked", "clustered"] as const)("passes over the columns between: %s", (kind) => {
+    const s = buildChart({
+      kind,
+      width: 480,
+      height: 300,
+      data: { categories: ["A", "B", "C", "D"], series: [{ name: "S", values: [100, 140, 90, 0] }] },
+      decorations: { cagr: { from: 0, to: 3 } },
+    } as ChartConfig);
+    const a = s.nodes.find((n) => n.name === "cagr-line") as LineNode;
+    const mark = s.nodes.find((n) => n.name === (kind === "line" ? "marker-0-1" : "seg-0-1")) as RectNode;
+    const x = mark.x + mark.w / 2;
+    expect(a.y1 + ((a.y2 - a.y1) * (x - a.x1)) / (a.x2 - a.x1)).toBeLessThan(mark.y);
   });
 });

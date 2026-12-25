@@ -49,14 +49,6 @@ const CLI = process.env.PLAYWRIGHT_CLI_JS;
 const DIR = "C:\\devtools\\SSF-Charts\\.pw-session";
 
 /**
- * The five the manifest ships, with what their `desc` should say.
- *
- * The patterns are deliberately loose — `elements.ts` builds these from
- * sanitised user input ("Harvey ball, 75% filled.", "Table, 2 rows by 3
- * columns.") and pinning the exact string here would make this a change
- * detector for copy rather than a check that the description ARRIVED.
- */
-/**
  * The name the renderer gives the group it forms, and where the description is
  * written. A LOOKUP KEY rather than a label — `chart-tags.ts` and `ooxml.ts`
  * each hold their own private copy, so this third one is checked against the
@@ -114,6 +106,14 @@ export async function settleReads(read, busy, sleep, opts = {}) {
   return { after: await read(), waitedMs: now() - started, settled };
 }
 
+/**
+ * The five the manifest ships, with what their `desc` should say.
+ *
+ * The patterns are deliberately loose — `elements.ts` builds these from
+ * sanitised user input ("Harvey ball, 75% filled.", "Table, 2 rows by 3
+ * columns.") and pinning the exact string here would make this a change
+ * detector for copy rather than a check that the description ARRIVED.
+ */
 export const ELEMENTS = [
   { el: "harvey", expect: /harvey/i },
   { el: "check", expect: /checkbox/i },

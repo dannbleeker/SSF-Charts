@@ -273,16 +273,6 @@ export function trace(scope: string, message: string, data?: Record<string, unkn
 }
 
 /**
- * A marker for "everything from here on", so a caller can later ask for only
- * the entries its own operation produced.
- *
- * The buffer spans every operation since tracing was switched on, separated by
- * nothing but a `pane: action started` line. A run log that carried the whole
- * buffer therefore carried other runs too — and pairing the wrong run's trace
- * with a report's per-item numbers is exactly the wrong turn that costs an
- * hour. It cost one.
- */
-/**
  * Something that wants to SEE each step as it happens, not afterwards.
  *
  * The log is the record; this is the window. They are not the same need: a run
@@ -302,6 +292,16 @@ export function onTrace(cb: ((e: TraceEntry) => void) | undefined): void {
   watcher = cb;
 }
 
+/**
+ * A marker for "everything from here on", so a caller can later ask for only
+ * the entries its own operation produced.
+ *
+ * The buffer spans every operation since tracing was switched on, separated by
+ * nothing but a `pane: action started` line. A run log that carried the whole
+ * buffer therefore carried other runs too — and pairing the wrong run's trace
+ * with a report's per-item numbers is exactly the wrong turn that costs an
+ * hour. It cost one.
+ */
 export function traceMark(): number {
   return entries.length + dropped;
 }

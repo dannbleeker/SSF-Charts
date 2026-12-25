@@ -113,24 +113,6 @@ export function labelsClear(centres: readonly number[], inks: readonly number[],
 }
 
 /**
- * The size a label centred in a band of `band` points may be drawn at, in a box
- * `band / boxRatio` tall — or ZERO, meaning there is no room and the caller
- * must not draw it.
- *
- * `Math.min(fs, band / ratio)` is the whole of "fit the label to the mark it
- * sits on", and written inline it has no floor: a band of zero returns a font
- * of zero. That is not a small label, it is an INVALID one — OOXML's `sz` is
- * hundredths of a point with a minimum of 100, so a chart whose data is all
- * zeroes (a template nobody has filled in yet, the commonest thing there is)
- * writes a deck PowerPoint offers to repair. Found by sweeping degenerate data
- * for non-positive font sizes the day the inline form was introduced.
- *
- * Returning 0 rather than clamping to the floor is deliberate and is the answer
- * the radar, sunburst, tilemap and pie reservations already give: a label too
- * small to read is not there, so do not spend the band drawing it. Callers
- * branch on it, which is also what stops the invalid size reaching a renderer.
- */
-/**
  * How much of its size a strip of TICK LABELS may keep, given the gap between
  * its own ticks. `0` means there is no room and the strip is not drawn.
  *
@@ -165,6 +147,24 @@ export function tickGapScale(
   return drawnFs * scale < MIN_LABEL_FS ? 0 : scale;
 }
 
+/**
+ * The size a label centred in a band of `band` points may be drawn at, in a box
+ * `band / boxRatio` tall — or ZERO, meaning there is no room and the caller
+ * must not draw it.
+ *
+ * `Math.min(fs, band / ratio)` is the whole of "fit the label to the mark it
+ * sits on", and written inline it has no floor: a band of zero returns a font
+ * of zero. That is not a small label, it is an INVALID one — OOXML's `sz` is
+ * hundredths of a point with a minimum of 100, so a chart whose data is all
+ * zeroes (a template nobody has filled in yet, the commonest thing there is)
+ * writes a deck PowerPoint offers to repair. Found by sweeping degenerate data
+ * for non-positive font sizes the day the inline form was introduced.
+ *
+ * Returning 0 rather than clamping to the floor is deliberate and is the answer
+ * the radar, sunburst, tilemap and pie reservations already give: a label too
+ * small to read is not there, so do not spend the band drawing it. Callers
+ * branch on it, which is also what stops the invalid size reaching a renderer.
+ */
 export function bandFontSize(fs: number, band: number, boxRatio: number): number {
   const f = Math.min(fs, band / boxRatio);
   return Number.isFinite(f) && f >= MIN_LABEL_FS ? f : 0;
@@ -198,32 +198,6 @@ export function aboveMarkFontSize(fs: number, markTop: number, titleInk: number,
   return bandFontSize(fs, markTop - titleInk, boxRatio);
 }
 
-/**
- * Clamp a plot rectangle into the chart frame.
- *
- * Every layout computes its plot by subtracting its chrome — title, legend,
- * axis, footnote — from the frame, and each of those is a fixed number of
- * points. On a frame too small to pay for them the subtraction goes NEGATIVE,
- * and a negative height is not merely a small one: `toY` maps the value domain
- * through it, so the axis INVERTS and the plot's own bottom edge lands below the
- * frame. Scatter at 120x90 — a thumbnail — computed `h: -8`, which put its y
- * tick labels 5pt past the bottom of the chart and mapped larger values
- * downward.
- *
- * The floor is what stops the inversion. Where the recovered height comes from
- * is the other half: the plot grows UP from the bottom edge the layout gave it,
- * never down. That edge is the category axis and the value baseline — moving it
- * moves what the chart claims — while everything above it is chrome, and chrome
- * is exactly what a frame this small cannot pay for. Anchoring the other way
- * round was tried and is worse: it pins the plot to the bottom of the frame and
- * every label drawn beneath a mark spills out of it (14pt on a 120x90 bubble).
- *
- * The plot then overlaps its own title, which is ugly and honest — the
- * alternative is a chart drawn upside down and spilling onto the slide.
- *
- * A plot that already fits is returned with every field bit-identical, so this
- * is unreachable for any chart at a sane size.
- */
 /**
  * The half-extent a mark centred at (cx, cy) may be drawn at, or 0.
  *
@@ -308,6 +282,32 @@ export function labelBesidePoint(
   return { x: ptX - gap - w, w, align: "right" };
 }
 
+/**
+ * Clamp a plot rectangle into the chart frame.
+ *
+ * Every layout computes its plot by subtracting its chrome — title, legend,
+ * axis, footnote — from the frame, and each of those is a fixed number of
+ * points. On a frame too small to pay for them the subtraction goes NEGATIVE,
+ * and a negative height is not merely a small one: `toY` maps the value domain
+ * through it, so the axis INVERTS and the plot's own bottom edge lands below the
+ * frame. Scatter at 120x90 — a thumbnail — computed `h: -8`, which put its y
+ * tick labels 5pt past the bottom of the chart and mapped larger values
+ * downward.
+ *
+ * The floor is what stops the inversion. Where the recovered height comes from
+ * is the other half: the plot grows UP from the bottom edge the layout gave it,
+ * never down. That edge is the category axis and the value baseline — moving it
+ * moves what the chart claims — while everything above it is chrome, and chrome
+ * is exactly what a frame this small cannot pay for. Anchoring the other way
+ * round was tried and is worse: it pins the plot to the bottom of the frame and
+ * every label drawn beneath a mark spills out of it (14pt on a 120x90 bubble).
+ *
+ * The plot then overlaps its own title, which is ugly and honest — the
+ * alternative is a chart drawn upside down and spilling onto the slide.
+ *
+ * A plot that already fits is returned with every field bit-identical, so this
+ * is unreachable for any chart at a sane size.
+ */
 export function fitPlot<T extends Frame>(cfg: ChartConfig, plot: T): T {
   const w = Math.max(MIN_PLOT_SIDE, Math.min(plot.w, cfg.width));
   const h = Math.max(MIN_PLOT_SIDE, Math.min(plot.h, cfg.height));
@@ -379,10 +379,6 @@ export interface ValueScale {
 }
 
 /**
- * Linear scale mapping [min, max] onto the plot height, snapped to nice ticks.
- * `override` pins either end manually (think-cell's axis-handle dragging).
- */
-/**
  * The floor a LOG axis should be given.
  *
  * Every caller derives `dataMin` with a zero seed (`minOf(all, 0)`) because a
@@ -400,6 +396,10 @@ export const logFloor = (values: readonly number[], dataMin: number): number => 
   return Number.isFinite(lo) ? lo : dataMin;
 };
 
+/**
+ * Linear scale mapping [min, max] onto the plot height, snapped to nice ticks.
+ * `override` pins either end manually (think-cell's axis-handle dragging).
+ */
 export function valueScale(
   frame: Frame,
   dataMin: number,
@@ -691,14 +691,6 @@ export function printsGrandTotal(cfg: ChartConfig, decor: Decorations): boolean 
   return !!decor.grandTotal && !cfg.horizontal && column;
 }
 
-/**
- * Height of the band above the plot that carries the totals row, or the gap
- * that stands in for it. Extracted so the frame and everything that has to
- * measure the height budget against it read one number. The CAGR and difference
- * arrows are drawn on every kind that gets this band (`decorationNodes` runs for
- * all the upright kinds), so only the totals and the grand total are asked of
- * the kind.
- */
 /** How many font sizes a line's CAGR arrow is lifted past the point labels standing over its ends. */
 export const LINE_LABEL_LIFT = 1.35;
 
@@ -746,6 +738,14 @@ export function differenceLead(cfg: ChartConfig, decor: Decorations, style: Char
   return lead <= plotW / 4 ? lead : arrowOnly <= plotW / 4 ? arrowOnly : 0;
 }
 
+/**
+ * Height of the band above the plot that carries the totals row, or the gap
+ * that stands in for it. Extracted so the frame and everything that has to
+ * measure the height budget against it read one number. The CAGR and difference
+ * arrows are drawn on every kind that gets this band (`decorationNodes` runs for
+ * all the upright kinds), so only the totals and the grand total are asked of
+ * the kind.
+ */
 export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: ChartStyle): number {
   // An untitled upright Pareto's cumulative line ends at the plot top and its 100% label needs the room above the mark (a title is room already).
   const band =
@@ -759,10 +759,7 @@ export function totalsBandHeight(cfg: ChartConfig, decor: Decorations, style: Ch
   // A 100% column reaches the plot ceiling, so unlike every other stack it has no free axis above it for the CAGR arrow
   // (lifted 1.6 em, then its caption 1.25 em) and a difference arrow's extra lift: the band pays for them.
   // So does a Mekko, where no title's row is above it.
-  const arrows =
-    (cfg.kind === "stacked100" || (cfg.kind === "mekko" && !cfg.title && !decor.difference)) &&
-    !cfg.horizontal &&
-    decor.cagr;
+  const arrows = (cfg.kind === "stacked100" || (cfg.kind === "mekko" && !cfg.title)) && !cfg.horizontal && decor.cagr;
   // A line's CAGR arrow also stands clear of the point labels over its two ends.
   const labelled = cfg.kind === "line" && !cfg.horizontal && decor.cagr && decor.segmentLabels;
   // A Mekko's difference caption (no arrow is drawn) stands over its column's total: an untitled chart has no row above the
@@ -957,21 +954,6 @@ export function titleFontSize(cfg: ChartConfig, style: ChartStyle): number {
 }
 
 /**
- * How far down the title's INK reaches — not the band reserved for it.
- *
- * The two differ by more than they look: `titleHeight` is `fs * 1.6 + 6` while
- * the title is drawn at `fs * 1.2` from y=0, so the reservation runs some eight
- * points below the last of the title's ink at the default font. Anything asking
- * "would this label be drawn ON the title" has to ask about the ink, and the
- * first version of `aboveMarkFontSize` asked about the band instead: it shrank a
- * combo's top point label from 10pt to 6.2pt on two showcase slides where the
- * label had never touched the title at all. The deck diff is what caught it —
- * an ordinary chart at an ordinary size must not move.
- *
- * The reservation is still the right question for a plot or a band, which is
- * why both exist.
- */
-/**
  * Would a label whose ink starts at `inkTop` be printed ON the title?
  *
  * `fitPlot` grows a squeezed plot UP from its bottom edge, and the bands below
@@ -996,6 +978,21 @@ export function printsOnTitle(cfg: ChartConfig, style: ChartStyle, inkTop: numbe
   return inkTop < titleInkBottom(cfg, style);
 }
 
+/**
+ * How far down the title's INK reaches — not the band reserved for it.
+ *
+ * The two differ by more than they look: `titleHeight` is `fs * 1.6 + 6` while
+ * the title is drawn at `fs * 1.2` from y=0, so the reservation runs some eight
+ * points below the last of the title's ink at the default font. Anything asking
+ * "would this label be drawn ON the title" has to ask about the ink, and the
+ * first version of `aboveMarkFontSize` asked about the band instead: it shrank a
+ * combo's top point label from 10pt to 6.2pt on two showcase slides where the
+ * label had never touched the title at all. The deck diff is what caught it —
+ * an ordinary chart at an ordinary size must not move.
+ *
+ * The reservation is still the right question for a plot or a band, which is
+ * why both exist.
+ */
 export function titleInkBottom(cfg: ChartConfig, style: ChartStyle): number {
   if (!cfg.title) return 0;
   const tf = titleFontSize(cfg, style);
@@ -1409,11 +1406,6 @@ export function computeFrame(
 }
 
 /**
- * Plot rectangle for horizontal (bar) orientation: category labels on the
- * left, value axis at the bottom, totals to the right of the bar ends,
- * series legend row at the top.
- */
-/**
  * Can this horizontal frame pay for its series legend?
  *
  * ONE predicate, read by the reservation in `computeFrameHorizontal` and by the
@@ -1540,6 +1532,11 @@ export function endLabelNode(
   };
 }
 
+/**
+ * Plot rectangle for horizontal (bar) orientation: category labels on the
+ * left, value axis at the bottom, totals to the right of the bar ends,
+ * series legend row at the top.
+ */
 export function computeFrameHorizontal(cfg: ChartConfig, style: ChartStyle, decor: Decorations): Frame {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);

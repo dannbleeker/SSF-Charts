@@ -278,7 +278,7 @@ function liftBetween(
   pair: { from: number; to: number; first: number; last: number },
   ends: [number, number],
   wantLift: number,
-  hasRate: boolean,
+  drawn: boolean,
   capText: string,
   tNode: { fontSize: number; text: string } | null,
 ): { lift: number; short: number } {
@@ -292,7 +292,7 @@ function liftBetween(
   const [yFirst, yLast] = pair.from < pair.to ? ends : [ends[1], ends[0]];
   const clear = fs * 1.5 * rows + 2;
   const half = fs * 0.9;
-  const over = hasRate ? liftOverColumns(a, pair, yFirst, yLast, clear, half) : 0;
+  const over = drawn ? liftOverColumns(a, pair, yFirst, yLast, clear, half) : 0;
   const lift0 = Math.max(wantLift, Math.min(over, roomUnder));
   const hasNumbers = numbers > 0 || cfg.kind === "waterfall";
   const short = Math.max(0, over - lift0);
@@ -370,20 +370,13 @@ function cagrGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a
   const arrowFits = fromEnd.measured && toEnd.measured && liftMin <= liftMax;
   const capText = rate == null ? "CAGR n/a" : `${formatPercent(rate, 1, true, cfg.numberFormat?.locale)} p.a.`;
   const tNode = titleNode(cfg, style) as { fontSize: number; text: string } | null;
-  const between = liftBetween(
-    cfg,
-    style,
-    decor,
-    a,
-    cagrPair,
-    [fromEnd.y, toEnd.y],
-    wantLift,
-    rate != null,
-    capText,
-    tNode,
-  );
+  // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it tells the reader why), but an arrow over it claims
+  // growth the caption denies, and on a mekko of zeros its anchors are placeholders. The one n/a that keeps its arrow is a
+  // measured positive start that falls to a measured zero: there the arrow really does reach the baseline.
+  const drawn = arrowFits && (rate != null || (vFrom > 0 && vTo === 0));
+  const between = liftBetween(cfg, style, decor, a, cagrPair, [fromEnd.y, toEnd.y], wantLift, drawn, capText, tNode);
   const lift = Math.max(liftMin, Math.min(between.lift, liftMax));
-  return { from, to, vFrom, vTo, rate, fromEnd, toEnd, arrowFits, capText, tNode, lift, short: between.short };
+  return { from, to, fromEnd, toEnd, arrowFits, drawn, capText, tNode, lift, short: between.short };
 }
 
 /**
@@ -393,7 +386,7 @@ function cagrGeometry(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a
 export function arrowShortfall(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): number {
   const g = cagrGeometry(cfg, style, decor, a);
   // An arrow that is not drawn (no rate, or an end on a line's own axis) needs no room.
-  return g?.arrowFits && g.rate != null ? Math.min(g.short, cfg.height / 5) : 0;
+  return g?.drawn ? Math.min(g.short, cfg.height / 5) : 0;
 }
 
 /** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */
@@ -403,20 +396,13 @@ function cagrArrowNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations,
   // --- CAGR arrow: diagonal arrow between two column tops with "+x.x% p.a." ---
   const geometry = cagrGeometry(cfg, style, decor, a);
   if (geometry) {
-    const { from, to, vFrom, vTo, rate, fromEnd, toEnd, arrowFits, capText, tNode, lift } = geometry;
+    const { from, to, fromEnd, toEnd, arrowFits, drawn, capText, tNode, lift } = geometry;
     const x1 = a.categoryX[from];
     const y1 = fromEnd.y - lift;
     const x2 = a.categoryX[to];
     const y2 = toEnd.y - lift;
     const angle = (Math.atan2(y2 - y1, x2 - x1) * 180) / Math.PI;
-    // The ARROW needs a rate as well: a caption that says "CAGR n/a" stays (it
-    // tells the reader why), but an arrow over it claims growth the caption denies,
-    // and on a mekko of zeros its anchors are placeholders, the head 3-5pt off the
-    // left edge. The one n/a that keeps its arrow is a measured positive start that
-    // falls to a measured zero: there the arrow really does reach the baseline, which
-    // is the honest picture of it (the caption says why there is no rate).
-    const fallsToZero = vFrom > 0 && vTo === 0;
-    if (arrowFits && (rate != null || fallsToZero))
+    if (drawn)
       nodes.push(
         { kind: "line", x1, y1, x2, y2, stroke: style.text, strokeWidth: 1.25, name: "cagr-line" },
         { kind: "arrowhead", x: x2, y: y2, angle, size: ARROW, fill: style.text, name: "cagr-head" },

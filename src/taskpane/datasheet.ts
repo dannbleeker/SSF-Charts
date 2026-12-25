@@ -663,15 +663,21 @@ export function mountDatasheet(
 
   function removeButton(label: string, axis: "row" | "col"): HTMLButtonElement {
     return button(label, () => {
-      const lost = () => model.cells.flat().filter((c) => c?.startsWith("=") && c.includes("#REF!")).length;
-      const before = lost();
+      // The formulas with nothing to read, beside the row or column that goes.
+      const gone = cursor;
+      const lost = (stays: (r: number, c: number) => boolean) =>
+        model.cells.reduce(
+          (n, row, r) => n + row.filter((t, c) => stays(r, c) && /^\s*=.*#REF!/.test(t ?? "")).length,
+          0,
+        );
+      const before = lost((r, c) => (axis === "row" ? r !== gone?.row : c !== gone?.col));
       const at = removeAtCursor(model.cells, cursor, axis, onStructure, onNote);
       if (!at) return;
       cursor = at;
       render();
       onChange(model);
       // A formula that named what was removed gives no number now, and its cell reads as a gap.
-      const broken = lost() - before;
+      const broken = lost(() => true) - before;
       if (broken > 0) onNote(...noNumberNote(broken), true);
     });
   }

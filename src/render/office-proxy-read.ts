@@ -18,6 +18,7 @@
  * 155 call sites in the one file (then `powerpoint.ts`) and none anywhere else, so nothing is
  * re-exported: the import list at the top of that file is the whole change.
  */
+
 /**
  * Release a proxy object's client-side memory once its loaded values have been
  * read. Office.js keeps every proxy touched in a `run` alive until the context

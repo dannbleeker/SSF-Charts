@@ -254,16 +254,6 @@ export function selfTestIn(log) {
 }
 
 /**
- * A crash log — the steps a run wrote before it stopped existing.
- *
- * Not a run log and not a self-test log: it holds no slots, no verdicts and no
- * structured trace, because it is written a line at a time to browser storage
- * by a run that may be about to die. It carries the one thing the other two
- * cannot: what a run that never ENDED was doing. Both files this tool was
- * built for are produced at the end of a run, and the runs worth reading are
- * the ones that do not get there.
- */
-/**
  * One banked finding in a line: a scenario verdict as its verdict, an answer
  * sheet as its count, anything else as JSON.
  *
@@ -283,6 +273,16 @@ export function describeFinding(value) {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
+/**
+ * A crash log — the steps a run wrote before it stopped existing.
+ *
+ * Not a run log and not a self-test log: it holds no slots, no verdicts and no
+ * structured trace, because it is written a line at a time to browser storage
+ * by a run that may be about to die. It carries the one thing the other two
+ * cannot: what a run that never ENDED was doing. Both files this tool was
+ * built for are produced at the end of a run, and the runs worth reading are
+ * the ones that do not get there.
+ */
 export function crashLogIn(log) {
   return (log?.kind === "ssf-charts-crash-log" || log?.kind === "powerchart-crash-log") && Array.isArray(log.steps)
     ? log
@@ -423,7 +423,6 @@ function reportTrace(trace) {
   }
 }
 
-/** The self-test verdicts, with the host bugs their own words give away. */
 /**
  * Pool the rasterise/cheap-read arms across MANY rounds.
  *
@@ -455,6 +454,7 @@ function reportTrace(trace) {
  * why it is not called that any more — but round files saved before 2026-08-11
  * still carry the old name, and this function reads neither, by design.
  */
+
 /**
  * The two populations a draw batch falls into, computed rather than eyeballed.
  *
@@ -801,7 +801,6 @@ function stampDate(log, buildOf) {
   return m ? m[1] : "";
 }
 
-/** Open predictions, judged against the newest round given. */
 /**
  * Is this entry stamped with a day and no time, on a claim that has no build in
  * the archive to anchor it?
@@ -833,6 +832,7 @@ export function stakedWithoutATime(prediction, logs, buildOf) {
   return !(logs ?? []).some((l) => buildOf(l) === prediction.afterBuild);
 }
 
+/** Open predictions, judged against the newest round given. */
 function reportPredictions(logs, load = readFileSync) {
   let ledger;
   try {
@@ -1258,6 +1258,7 @@ function reportOriginTagLosses(logs) {
  * where 16:9 scored 13 of 13 twice, so the difference is large enough to swamp
  * anything a pooled number would say.
  */
+
 /**
  * Rounds whose two independent slide-size readings disagree.
  *
@@ -1273,6 +1274,7 @@ function reportOriginTagLosses(logs) {
  * archived before `driverSlideSize` existed is in that state, and reporting 116
  * of them as "consistent" would be a lie told by a denominator.
  */
+
 /**
  * Is the SECOND round of a pair systematically worse than the first?
  *
@@ -1289,6 +1291,7 @@ function reportOriginTagLosses(logs) {
  * vote twice — and if it is ever run three times deliberately, that is the
  * experiment this finding asks for.
  */
+
 /**
  * How long a round's own trace says it took, in seconds — or null.
  *
@@ -1338,6 +1341,7 @@ export function roundSpanSeconds(log) {
  * `rounds` is the rounds that CARRY the field; anything older is not a clean
  * round, it is an unmeasured one.
  */
+
 /**
  * Trace signals a round RECORDS that no tool READS.
  *
@@ -1948,6 +1952,39 @@ export function scenarioRuns(rounds, crashes) {
 }
 
 /**
+ * The most deaths a scenario may show before the rise is more than noise.
+ *
+ * A RATE SEEDED AT THE POINT ESTIMATE IS STILL A HAIR TRIGGER, which is the
+ * trap the count version fell into and the reason this is not simply
+ * `rate > ceiling`. `stop a run mid-draw` sits at 8 deaths in 25 runs; a ninth
+ * takes it to 346 per 1000 against a ceiling of 330 — red, on a scenario doing
+ * exactly what it has done all week. Killing the host a third of the time
+ * PRODUCES eight-and-nine-death stretches. That is the baseline, not a rise.
+ *
+ * So the gate asks the question a person would: is this more than a scenario at
+ * the accepted rate would produce anyway? Normal approximation to the binomial,
+ * two standard deviations:
+ *
+ *     allowed = p*n + 2*sqrt(p*(1-p)*n)      p = ceiling/1000, n = runs
+ *
+ * A ceiling of 0 gives p=0, sd=0 and allowed=0, so a scenario that has never
+ * killed the host trips on its FIRST death. That case needs no statistics and
+ * does not get any.
+ *
+ * THE COST IS HONEST AND WORTH STATING: at eleven runs this cannot tell 45% from
+ * 80%. `a big chart on a slide of its own` would need nine deaths in eleven runs
+ * to trip. That is a property of eleven samples, not a choice — a tighter bound
+ * would not be more sensitive, it would just be wrong more often. The printed
+ * table is the surveillance; the gate is for what the evidence can carry.
+ */
+export function fatalDeathsAllowed(ceilingPer1000, runs) {
+  const p = Math.max(0, Math.min(1, (ceilingPer1000 ?? 0) / 1000));
+  const n = Math.max(0, runs ?? 0);
+  if (p === 0 || n === 0) return 0;
+  return p * n + 2 * Math.sqrt(p * (1 - p) * n);
+}
+
+/**
  * Scenarios killing the host MORE OFTEN than the archive says they do.
  *
  * A RATE, in deaths per 1000 runs, and the change from a raw count is the whole
@@ -1983,39 +2020,6 @@ export function scenarioRuns(rounds, crashes) {
  * death is a rise from zero and is reported. That is still the case most worth
  * catching, and it is the one thing the count version got right.
  */
-/**
- * The most deaths a scenario may show before the rise is more than noise.
- *
- * A RATE SEEDED AT THE POINT ESTIMATE IS STILL A HAIR TRIGGER, which is the
- * trap the count version fell into and the reason this is not simply
- * `rate > ceiling`. `stop a run mid-draw` sits at 8 deaths in 25 runs; a ninth
- * takes it to 346 per 1000 against a ceiling of 330 — red, on a scenario doing
- * exactly what it has done all week. Killing the host a third of the time
- * PRODUCES eight-and-nine-death stretches. That is the baseline, not a rise.
- *
- * So the gate asks the question a person would: is this more than a scenario at
- * the accepted rate would produce anyway? Normal approximation to the binomial,
- * two standard deviations:
- *
- *     allowed = p*n + 2*sqrt(p*(1-p)*n)      p = ceiling/1000, n = runs
- *
- * A ceiling of 0 gives p=0, sd=0 and allowed=0, so a scenario that has never
- * killed the host trips on its FIRST death. That case needs no statistics and
- * does not get any.
- *
- * THE COST IS HONEST AND WORTH STATING: at eleven runs this cannot tell 45% from
- * 80%. `a big chart on a slide of its own` would need nine deaths in eleven runs
- * to trip. That is a property of eleven samples, not a choice — a tighter bound
- * would not be more sensitive, it would just be wrong more often. The printed
- * table is the surveillance; the gate is for what the evidence can carry.
- */
-export function fatalDeathsAllowed(ceilingPer1000, runs) {
-  const p = Math.max(0, Math.min(1, (ceilingPer1000 ?? 0) / 1000));
-  const n = Math.max(0, runs ?? 0);
-  if (p === 0 || n === 0) return 0;
-  return p * n + 2 * Math.sqrt(p * (1 - p) * n);
-}
-
 export function fatalRateBreaches(deaths, runs, ceilings) {
   const over = [];
   for (const [name, count] of Object.entries(deaths ?? {})) {
@@ -2353,7 +2357,6 @@ function reportClaims(pooled) {
   console.log(`    A stale claim is not a failure — it is a fact that moved while nobody was looking.`);
 }
 
-/** Print the dormant instruments, loudest first, or say nothing when there are none. */
 /**
  * Do draws stall more on a slide that already holds things?
  *
@@ -2712,6 +2715,7 @@ function reportPassBias(pooled) {
   console.log("    This is the shape of the HARNESS, not of PowerPoint. Read a single answer accordingly.");
 }
 
+/** Print the dormant instruments, loudest first, or say nothing when there are none. */
 function reportDormant(pooled) {
   const rows = dormantInstruments(pooled);
   if (!rows.length) return;
@@ -2847,25 +2851,6 @@ export function rateOrSilence(count, total, minN = MIN_RATE_N) {
   return `${Math.round((100 * count) / total)}%`;
 }
 
-/**
- * Trace lines this archive USED to see and has not seen for a long time.
- *
- * A zero in a report is two different facts — the fault stopped happening, or
- * nothing can produce that line any more — and the reader cannot tell them
- * apart. Thread 3 waited on `a chart's tag could not even be queued` to
- * "accumulate rounds"; the rounds accumulated and the line had last fired in
- * round 065, 160 rounds earlier. Nothing said so.
- *
- * ARCHIVE-ONLY ON PURPOSE. The obvious refinement is to grep `src/` and report
- * whether the build can still emit the line — and the first attempt at that said
- * `rasterising a slide` was still emittable when the only occurrences left are
- * three COMMENTS about it. A tool that answers "is this reachable?" by string
- * search is the same defect it exists to catch, so this one does not claim to
- * answer it. It reports the silence and names both readings.
- *
- * Counted in ROUNDS, not in events: a line that fired 155 times and then stopped
- * is the interesting shape, and an event count alone hides when it stopped.
- */
 /**
  * Only what the source can actually SAY — the contents of its string literals.
  *
@@ -3046,6 +3031,25 @@ export function passPositionBias(logs, minN = MIN_RATE_N, minDelta = 5) {
   return rows.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
 }
 
+/**
+ * Trace lines this archive USED to see and has not seen for a long time.
+ *
+ * A zero in a report is two different facts — the fault stopped happening, or
+ * nothing can produce that line any more — and the reader cannot tell them
+ * apart. Thread 3 waited on `a chart's tag could not even be queued` to
+ * "accumulate rounds"; the rounds accumulated and the line had last fired in
+ * round 065, 160 rounds earlier. Nothing said so.
+ *
+ * ARCHIVE-ONLY ON PURPOSE. The obvious refinement is to grep `src/` and report
+ * whether the build can still emit the line — and the first attempt at that said
+ * `rasterising a slide` was still emittable when the only occurrences left are
+ * three COMMENTS about it. A tool that answers "is this reachable?" by string
+ * search is the same defect it exists to catch, so this one does not claim to
+ * answer it. It reports the silence and names both readings.
+ *
+ * Counted in ROUNDS, not in events: a line that fired 155 times and then stopped
+ * is the interesting shape, and an event count alone hides when it stopped.
+ */
 export function dormantInstruments(logs, minGap = 40, source = undefined) {
   const last = new Map();
   const total = new Map();
@@ -3118,26 +3122,6 @@ export function selfTestHeadline(selftest) {
 export const ROUTINE_RECOVERIES = new Set(["not-ready:pane-closed", "not-ready:pane-stale"]);
 
 /**
- * What the driver went through to produce this round, in one line.
- *
- * Every field here was already archived and none of it was ever printed. A round
- * that took three attempts and cleared a PowerPoint crash on the way rendered
- * identically to one that walked straight through — and on 2026-08-24 that cost
- * two consecutive wrong reports of the same ten-round block: first "nothing
- * failed, the host just slowed down" when the host had crashed three times, then
- * a correction that attributed the crashes to the wrong rounds and claimed the
- * round files did not record them. `recovered` says `crashed` in plain text on
- * exactly the three rounds concerned.
- *
- * The session fields are the other half — see `sessionPosition`. `laterMed`
- * doubles across a session, so a round's position in one is as load-bearing as
- * its build, and until now only the build was visible.
- *
- * Returns "" rather than a placeholder line for the rounds archived before any
- * of this existed: 190 of them, and a row of question marks on every one is
- * noise, not information.
- */
-/**
  * WHICH DOCUMENT, WHICH PROFILE, AND HOW MUCH IT ASKED OF THE HOST.
  *
  * Three fields landed on 2026-09-02 and 09-03 and NOTHING printed any of them,
@@ -3178,6 +3162,26 @@ export function roundIdentityLine(log) {
   return bits.length ? `\n  ${bits.join(" · ")}` : "";
 }
 
+/**
+ * What the driver went through to produce this round, in one line.
+ *
+ * Every field here was already archived and none of it was ever printed. A round
+ * that took three attempts and cleared a PowerPoint crash on the way rendered
+ * identically to one that walked straight through — and on 2026-08-24 that cost
+ * two consecutive wrong reports of the same ten-round block: first "nothing
+ * failed, the host just slowed down" when the host had crashed three times, then
+ * a correction that attributed the crashes to the wrong rounds and claimed the
+ * round files did not record them. `recovered` says `crashed` in plain text on
+ * exactly the three rounds concerned.
+ *
+ * The session fields are the other half — see `sessionPosition`. `laterMed`
+ * doubles across a session, so a round's position in one is as load-bearing as
+ * its build, and until now only the build was visible.
+ *
+ * Returns "" rather than a placeholder line for the rounds archived before any
+ * of this existed: 190 of them, and a row of question marks on every one is
+ * noise, not information.
+ */
 export function driverRunLine(dr) {
   if (!dr || typeof dr !== "object") return "";
   const bits = [];
@@ -3224,27 +3228,6 @@ export function driverRunLine(dr) {
 }
 
 /**
- * A run of ONE, read against the two arms it sits between.
- *
- * The first chart of a multi-chart run costs ~2.2x a later chart of the same
- * size, with the two distributions not overlapping across 14 and 70 samples. The
- * slide, a cold host, our sync count and the deck scan are all excluded. What is
- * left is that the cost attaches to a run's FIRST chart, and a run of one splits
- * the two readings of that:
- *
- *   pays like a FIRST chart  → the run is the unit; the cost is per-run set-up
- *                              that chart 1 happens to absorb.
- *   pays like a LATER chart  → the cost needs the rest of the queue to exist,
- *                              and "first" was standing in for "has work behind
- *                              it".
- *
- * Says which of the two it is nearer, and REFUSES to call it at n=1 — the same
- * discipline the first-chart line above learned. Nearness is judged on the log
- * scale so "2.2x above" and "2.2x below" are the same distance; on a linear
- * midpoint a 37s reading against arms at 17s and 37s would look ambiguous when
- * it is exactly one of them.
- */
-/**
  * The same updates, split by how much this run had already drawn on their slide.
  *
  * NOT "occupancy", and the distinction is this repo's own: `onSlide` counts what
@@ -3288,6 +3271,27 @@ export function occupancySplit(rows, of, changed) {
   ];
 }
 
+/**
+ * A run of ONE, read against the two arms it sits between.
+ *
+ * The first chart of a multi-chart run costs ~2.2x a later chart of the same
+ * size, with the two distributions not overlapping across 14 and 70 samples. The
+ * slide, a cold host, our sync count and the deck scan are all excluded. What is
+ * left is that the cost attaches to a run's FIRST chart, and a run of one splits
+ * the two readings of that:
+ *
+ *   pays like a FIRST chart  → the run is the unit; the cost is per-run set-up
+ *                              that chart 1 happens to absorb.
+ *   pays like a LATER chart  → the cost needs the rest of the queue to exist,
+ *                              and "first" was standing in for "has work behind
+ *                              it".
+ *
+ * Says which of the two it is nearer, and REFUSES to call it at n=1 — the same
+ * discipline the first-chart line above learned. Nearness is judged on the log
+ * scale so "2.2x above" and "2.2x below" are the same distance; on a linear
+ * midpoint a 37s reading against arms at 17s and 37s would look ambiguous when
+ * it is exactly one of them.
+ */
 export function aloneVerdict(c) {
   const { alone, first, rest, aloneN } = c;
   const near = Math.abs(Math.log(alone / first)) < Math.abs(Math.log(alone / rest)) ? "a FIRST chart" : "a LATER chart";
@@ -3850,6 +3854,7 @@ export function reportBatchCost(log) {
   }
 }
 
+/** The self-test verdicts, with the host bugs their own words give away. */
 export function reportSelfTest(selftest) {
   if (!selftest.length) return 0;
   const failed = selftest.filter((s) => !s.ok && !s.skipped).length;
