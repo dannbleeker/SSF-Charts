@@ -1,3 +1,4 @@
+import { pushAll } from "./agg";
 import type { ChartConfig, ChartStyle, Decorations, LayoutAnchors, NumberFormat } from "./types";
 import { contrastInk, textWidth, type SceneNode } from "./scene";
 import { cagr, formatNumber, formatPercent, resolveFormat, yearsBetween } from "./format";
@@ -721,6 +722,8 @@ export function decorationNodes(
  */
 export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decorations, a: LayoutAnchors): SceneNode[] {
   const nodes: SceneNode[] = [];
+  // Every stripe first and then every name: a later stripe would paint over an earlier name.
+  const names: SceneNode[] = [];
   const fs = style.fontSize;
   decor.bands?.forEach((band, i) => {
     // A dark canvas gets the mirrored tint, as scatter bands do: the light literal
@@ -800,7 +803,7 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       let bf = Math.min(fs * 0.9, below / 1.3);
       while (bf > MIN_LABEL_FS && textWidth(band.label, bf) > room) bf -= 0.5;
       if (bf >= MIN_LABEL_FS && room > 0 && textWidth(band.label, bf) <= room) {
-        nodes.push({
+        names.push({
           kind: "text",
           x: r.x + 3,
           y: r.y + 1,
@@ -818,6 +821,7 @@ export function bandNodes(cfg: ChartConfig, style: ChartStyle, decor: Decoration
       }
     }
   });
+  pushAll(nodes, names);
   return nodes;
 }
 

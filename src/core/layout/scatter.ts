@@ -384,6 +384,8 @@ function bandNodes(
   fs: number,
 ): SceneNode[] {
   const out: SceneNode[] = [];
+  // Every stripe first and then every name: a later stripe would paint over an earlier name.
+  const names: SceneNode[] = [];
   bands.forEach((band, i) => {
     const clampX = (v: number) => Math.max(plot.x, Math.min(plot.x + plot.w, x.to(v)));
     const clampY = (v: number) => Math.max(plot.y, Math.min(plot.y + plot.h, y.to(v)));
@@ -404,7 +406,7 @@ function bandNodes(
     if (r.w <= 0 || r.h <= 0) return;
     out.push({ kind: "rect", ...r, fill: band.color ?? zoneFill(style.background, "#f2f1ec"), name: `band-${i}` });
     if (band.label) {
-      out.push({
+      names.push({
         kind: "text",
         x: r.x + 3,
         y: r.y + 1,
@@ -419,6 +421,7 @@ function bandNodes(
       });
     }
   });
+  pushAll(out, names);
   return out;
 }
 
