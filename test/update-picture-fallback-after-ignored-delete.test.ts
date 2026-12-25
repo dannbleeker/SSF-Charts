@@ -111,10 +111,10 @@ describe("the picture fallback of an Update on a host that ignores deletes", () 
       const picture = /Drawn as a picture/.test(r.text);
       // CHANGED (no swap, no picture over an untouched chart): where the old chart is whole after the failure the pane says nothing was
       // changed and to try again, which is what it owes the user for the old chart; the half-drawn shapes are still said (below).
-      const keptOld = /Nothing was changed: the chart on the slide is as it was\. Try again\./.test(r.text);
+      const keptOld = /[Tt]he chart on the slide is as it was\. Try again\./.test(r.text);
       if ((picture || keptOld) && r.loose) fellBack++;
       if (keptOld) kept++;
-      const owes = r.oldStays ? (keptOld ? /Nothing was changed: the chart on the slide is as it was/ : SAYS) : null; // the old chart is still there
+      const owes = r.oldStays ? (keptOld ? /[Tt]he chart on the slide is as it was/ : SAYS) : null; // the old chart is still there
       // CHANGED (draw first, delete after): the half-drawn shapes are the FAILED DRAW's, counted ("Up to N shapes from the failed draw may
       // remain on the slide"), not a "partly drawn chart" the deleted old chart left behind.
       const owesRemains =

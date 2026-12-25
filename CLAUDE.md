@@ -416,8 +416,8 @@ threw`, `tags-on-fresh-shape: yes`, `untrack-available: no` among them — into
   there: the last change to the fixture is #419 (`3d984d9`), and nothing since
   has touched it.
 
-  So the committed sheet is **`1789749`, answering 26 of 31**, and the five it
-  never put are `binding-names-shape-later`, `grouped-child-by-id-from-slide`,
+  So the committed sheet was then **`1789749`, answering 26 of 31**, and the five it
+  never put were `binding-names-shape-later`, `grouped-child-by-id-from-slide`,
   `shape-resolve-held-slide-proxy`, `tag-on-group-survives` and
   `tags-add-same-key-twice` — including the very question the swap was supposed
   to bank. Count the fixture yourself before quoting either number; the round

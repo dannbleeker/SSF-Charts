@@ -41,8 +41,10 @@ domain serves the project site from its **root**, the bundle base is `/`
    (`scripts/pages-postbuild.mjs`): runs the prod-manifest gen, `tsc`, a
    root-base `vite build`, then copies the manifest-referenced ribbon icons
    into `dist/assets/`. Emits `index.html`, `src/taskpane/taskpane.html`,
-   `src/excel/excel.html`, `assets/icon-*.png`, and the static `public/` files
-   (`CNAME`, `privacy.html`, `terms.html`) which Vite copies verbatim.
+   `src/excel/excel.html`, `assets/icon-*.png`, `build.json` (the build stamp),
+   `third-party-notices.txt` (the licence notices of the bundled libraries), and
+   the static `public/` files (`CNAME`, `privacy.html`, `terms.html`) which Vite
+   copies verbatim.
    > Gotcha found & fixed: Vite doesn't bundle `assets/icon-*.png` (they're
    > referenced only by the manifests), so without the copy step the hosted
    > icon URLs 404. `pages-postbuild.mjs` copies them; the `CNAME` and legal

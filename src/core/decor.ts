@@ -224,7 +224,6 @@ function lowerPastLabels(
   floor: number,
   below: number,
   half: number,
-  overLine: boolean,
 ): number {
   const dx = a.categoryX[pair.last] - a.categoryX[pair.first];
   if (!dx) return lift0;
@@ -246,8 +245,7 @@ function lowerPastLabels(
     .sort((p, q) => q - p);
   let best = lift0;
   let fewest = now.length;
-  // The unlifted place last, for a chart so small that no height clears more: over bars, since over a line it is down among the points.
-  for (const t of overLine ? tries : [...tries, floor]) {
+  for (const t of tries) {
     const n = between.filter((c) => struck(c, t)).length;
     if (n < fewest) [best, fewest] = [t, n];
   }
@@ -287,18 +285,7 @@ function liftBetween(
   const hasNumbers = numbers > 0 || cfg.kind === "waterfall";
   if (over <= lift0 || lift0 <= wantLift || !hasNumbers) return lift0;
   const below = cfg.kind === "combo" && decor.segmentLabels ? fs * 2.5 : 0;
-  return lowerPastLabels(
-    a,
-    pair,
-    yFirst,
-    yLast,
-    clear,
-    lift0,
-    wantLift,
-    below,
-    half,
-    cfg.kind === "line" || cfg.kind === "combo",
-  );
+  return lowerPastLabels(a, pair, yFirst, yLast, clear, lift0, wantLift, below, half);
 }
 
 /** The CAGR arrow: a diagonal between two column tops, captioned with the rate. */

@@ -90,3 +90,32 @@ describe("the growth arrow over columns with a peak", () => {
       if (!name.startsWith("untitled")) expect(captionOn(cfg)).toEqual([]);
     });
 });
+
+describe("the growth arrow over a waterfall", () => {
+  for (const [title, values] of [
+    [undefined, [50, 60, -5, -10, -3, 0]],
+    ["Bridge", [48, 25, 7, 19, -20, 0]],
+    ["Bridge", [40, 35, -17, 0]],
+  ] as [string | undefined, number[]][])
+    it(`keeps its caption off the bars, and is not put down among them: ${values.join(", ")}`, () => {
+      const cfg: ChartConfig = {
+        kind: "waterfall",
+        width: 480,
+        height: 300,
+        title,
+        data: { categories: values.map((_, i) => `C${i}`), series: [{ name: "Delta", values }] },
+        waterfall: { totalIndices: [0, values.length - 1] },
+        decorations: { cagr: { from: 0, to: values.length - 1 } },
+      };
+      const s = buildChart(cfg);
+      const cap = inkOf(s.nodes.find((n) => n.name === "cagr-label") as TextNode);
+      const bars = s.nodes.filter((n) => n.kind === "rect" && n.w > 10 && n.h > 1) as {
+        x: number;
+        y: number;
+        w: number;
+        h: number;
+      }[];
+      expect(bars.length).toBeGreaterThanOrEqual(values.length);
+      expect(bars.filter((r) => cap.x0 < r.x + r.w && cap.x1 > r.x && cap.y0 < r.y + r.h && cap.y1 > r.y)).toEqual([]);
+    });
+});

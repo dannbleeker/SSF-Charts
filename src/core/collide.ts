@@ -1299,13 +1299,14 @@ function stepBeside(
 }
 
 /**
- * A column total a value line (the mean, a target) crosses is read through the line. It moves up to stand just over
+ * A column total a value line (the mean, a target) or a difference arrow's dotted level crosses is read through the line. It moves up to stand just over
  * the line when that place is clear of other text and on the canvas, and stays where it is when there is none. It never
  * lands on a line, arrowhead or box it does not already touch where it stands.
  */
-export function clearTotalsOfValueLines(nodes: SceneNode[]): void {
+export function clearTotalsOfLevelLines(nodes: SceneNode[]): void {
   const lines = nodes.filter(
-    (n): n is LineNode => n.kind === "line" && /^value-line-\d+$/.test(n.name ?? "") && n.y1 === n.y2,
+    (n): n is LineNode =>
+      n.kind === "line" && /^(value-line-\d+|diff-level(-to)?)$/.test(n.name ?? "") && n.y1 === n.y2,
   );
   if (!lines.length) return;
   const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
@@ -1313,7 +1314,7 @@ export function clearTotalsOfValueLines(nodes: SceneNode[]): void {
   const hash = new BoxHash<{ node: TextNode; box: Box }>(gridCellRobust(boxes));
   texts.forEach((t, i) => hash.insert(boxes[i], { node: t, box: boxes[i] }));
   const shapes = nodes.flatMap((n) => {
-    if (n.kind === "line" && !lines.includes(n))
+    if (n.kind === "line")
       return [
         {
           box: { x: Math.min(n.x1, n.x2), y: Math.min(n.y1, n.y2), w: Math.abs(n.x2 - n.x1), h: Math.abs(n.y2 - n.y1) },
