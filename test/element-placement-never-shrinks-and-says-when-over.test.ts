@@ -63,7 +63,8 @@ describe("an element on an empty, a half-full and a full slide", () => {
       it(`${what} on ${state.name}`, async () => {
         const got = await press(id, state.shapes);
         expect(got.drawn, "nothing was drawn").toBeGreaterThan(0);
-        const over = `No free room on the slide, so the ${what} was placed over what is there. Drag it where you want it.`;
+        const placed = what === "process flow steps box" ? "process flow" : what;
+        const over = `No free room on the slide, so the ${placed} was placed over what is there. Drag it where you want it.`;
         if (state.full) {
           expect(got.note).toContain(over);
           return;

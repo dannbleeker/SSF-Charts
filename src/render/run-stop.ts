@@ -66,7 +66,7 @@ export function untilStopped<T>(work: Promise<T>, whenStopped: T): Promise<T> {
   return Promise.race([work, stop]).finally(() => stopWaiters.delete(wake));
 }
 
-/** `err` marked as the user's own stop, whatever else it carries (a wreckage, what a sweep left); a fresh stop when it cannot be marked. */
+/** `err` marked as the user's own stop, whatever else it carries (what a sweep left); a fresh stop when it cannot be marked. */
 export function asStopped(err: unknown): Error {
   if (err && typeof err === "object") {
     try {

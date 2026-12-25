@@ -189,8 +189,8 @@ export const EN = {
   "Couldn't encode the PNG on this browser.": "Couldn't encode the PNG on this browser.",
   "Couldn't render the preview to PNG.": "Couldn't render the preview to PNG.",
   "Shareable chart link copied to the clipboard.": "Shareable chart link copied to the clipboard.",
-  "Clipboard blocked — the link is in the JSON box, copy it from there.":
-    "Clipboard blocked — the link is in the JSON box, copy it from there.",
+  "Clipboard blocked, so the link is selected in the JSON box: copy it from there.":
+    "Clipboard blocked, so the link is selected in the JSON box: copy it from there.",
   "Not running inside PowerPoint — use Download SVG, or sideload the manifest to insert native shapes.":
     "Not running inside PowerPoint — use Download SVG, or sideload the manifest to insert native shapes.",
 
@@ -264,8 +264,7 @@ export const EN = {
   [SCENE_TOO_LARGE]: SCENE_TOO_LARGE,
   // Auto-update is the one write path with no button behind it, so a failure
   // there has no clicked control to report against. It names itself, because a
-  // user who pressed nothing needs to know WHICH thing failed — and because the
-  // first act of the update it was running is destructive. See `maybeAutoUpdate`.
+  // user who pressed nothing needs to know WHICH thing failed. See `maybeAutoUpdate`.
   "Auto-update failed: {error}": "Auto-update failed: {error}",
   "Couldn't render PNG: {error}": "Couldn't render PNG: {error}",
   // The one note the datasheet raises on its own. A translator should keep the
@@ -377,8 +376,11 @@ export const EN = {
   "Inserting demo slides… {done} of {total}": "Inserting demo slides… {done} of {total}",
   'Loaded chart 1 of {total} — use "Insert batch" for all.': 'Loaded chart 1 of {total} — use "Insert batch" for all.',
   "Working… {phase}": "Working… {phase}",
-  "PowerPoint has not answered for {secs}s. Look at the slide area: if PowerPoint is showing *Sorry, we ran into a problem*, click Refresh there — nothing behind that dialog can answer. If a test run was in progress, its steps are saved and *Download the crashed run* will offer them.":
-    "PowerPoint has not answered for {secs}s. Look at the slide area: if PowerPoint is showing *Sorry, we ran into a problem*, click Refresh there — nothing behind that dialog can answer. If a test run was in progress, its steps are saved and *Download the crashed run* will offer them.",
+  "Needs PowerPoint: this pane is open in a browser.": "Needs PowerPoint: this pane is open in a browser.",
+  "PowerPoint has not answered for {secs}s. Look at the slide area: if PowerPoint is showing “Sorry, we ran into a problem”, click Refresh there — nothing behind that dialog can answer.":
+    "PowerPoint has not answered for {secs}s. Look at the slide area: if PowerPoint is showing “Sorry, we ran into a problem”, click Refresh there — nothing behind that dialog can answer.",
+  "PowerPoint has not answered for {secs}s. Look at the slide area: if PowerPoint is showing “Sorry, we ran into a problem”, click Refresh there — nothing behind that dialog can answer. If a test run was in progress, its steps are saved and “Download the crashed run” will offer them.":
+    "PowerPoint has not answered for {secs}s. Look at the slide area: if PowerPoint is showing “Sorry, we ran into a problem”, click Refresh there — nothing behind that dialog can answer. If a test run was in progress, its steps are saved and “Download the crashed run” will offer them.",
 
   // Runtime status — what an Update, an Insert, Insert batch, Same scale, Explode
   // and the agenda say about what happened to the chart. Added when
@@ -462,6 +464,8 @@ export const EN = {
     "{n} other old shapes could not be identified and were left on the slide.",
   "1 other old shape could not be identified and was left on the slide.":
     "1 other old shape could not be identified and was left on the slide.",
+  "At least 1 other old shape could not be identified and was left on the slide, and there may be more — check the slide.":
+    "At least 1 other old shape could not be identified and was left on the slide, and there may be more — check the slide.",
   "At least {n} other old shapes could not be identified and were left on the slide, and there may be more — check the slide.":
     "At least {n} other old shapes could not be identified and were left on the slide, and there may be more — check the slide.",
   "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.":
@@ -490,6 +494,8 @@ export const EN = {
     "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.",
   "PowerPoint refused the picture, so it was drawn as shapes instead.":
     "PowerPoint refused the picture, so it was drawn as shapes instead.",
+  "PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.":
+    "PowerPoint refused some of the pictures, so those charts were drawn as shapes instead.",
   "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.":
     "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
   "A blank slide the add-in used while drawing could not be removed; delete it by hand.":

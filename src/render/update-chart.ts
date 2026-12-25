@@ -367,7 +367,6 @@ export async function updateChartsInSlides(
     const notRemoved = new Map<number, number>();
     const keptOld = new Map<number, number>();
     const unverified = new Set<number>();
-    const pictureLeft = new Map<number, number | "unknown">();
     let firstFailure: unknown;
     /**
      * CHARTS THAT LANDED WITHOUT BEING REDRAWN, which `rendered` cannot count.
@@ -421,7 +420,8 @@ export async function updateChartsInSlides(
       notRemoved,
       keptOld,
       unverified,
-      pictureLeft,
+      pictureLeft: new Map(),
+      pictureRefused: new Set(),
       lateWatch,
       failed: [],
       drawnFirst: new Map(),
@@ -481,8 +481,8 @@ export async function updateChartsInSlides(
     }
     // Nothing landed AT ALL — no redraw finished and no chart updated in place.
     // That is the single-chart case, and its caller recovers by catching;
-    // swallowing it would strand `updateChartResilient` on layer 1 with a chart
-    // it just deleted. `landedInPlace` is what stops a partly-successful batch
+    // swallowing it would strand `updateChartResilient` on layer 1 with a
+    // failure it never saw. `landedInPlace` is what stops a partly-successful batch
     // taking this exit: with one item a chart cannot both land in place and
     // fail, so the single-chart contract is untouched.
     if (!rendered.length && !landedInPlace.size && firstFailure !== undefined) throw firstFailure;
@@ -506,7 +506,8 @@ export async function updateChartsInSlides(
       notRemoved,
       keptOld,
       unverified,
-      pictureLeft,
+      pictureLeft: ledger.pictureLeft,
+      pictureRefused: ledger.pictureRefused,
     });
     // LAST, in the run's own context (no context is added to an update), and best effort: nothing it does can change what the update returns.
     await tidyBindings(context, bindingChores(alive, landedInPlace, placed));

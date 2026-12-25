@@ -139,7 +139,7 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           //
           // A Stop already on the note is not said again: a second action queued behind a long Update returns early
           // on the same flag, and its sentence ("anything already drawn was kept") contradicted the first action's
-          // ("the chart was removed and not redrawn").
+          // ("nothing was changed: the chart on the slide is as it was").
           if (!stopSaid) {
             if (!noteIsBusy()) appendToNote(stopNote(), "err");
             else note(stopNote(), "err");
