@@ -25,7 +25,8 @@ afterEach(() => {
 });
 
 const LOOSE = /loose chart shapes are\. If you ungrouped it, .* delete its shapes before you insert it again\.$/;
-const GONE = "That chart is no longer on the slide — insert it again.";
+const GONE =
+  "That chart is no longer on the slide. If you undid the last update, select the chart on the slide and press Edit it. Otherwise insert it again.";
 
 async function chart(grouped: boolean) {
   const slides = [makeSlide("s1")];
