@@ -158,6 +158,56 @@ function movePoint(points: boolean[], n: number, e: Edit): number | null {
   return n - (e.at < col && points[e.at] ? 1 : 0);
 }
 
+/**
+ * The nudge of a scatter point that is none for now (its X or Y was cleared), by its category, until it is a point again: a cell
+ * reports every keystroke, and clearing X and typing a new one passes through "no point". Moved with the columns, gone with a
+ * new chart (`forgetParkedNudges`).
+ */
+const parked = new Map<number, unknown>();
+
+/** A new chart: no cell of the last one is waiting for its point. */
+export function forgetParkedNudges(): void {
+  parked.clear();
+}
+
+const POINT_KEY = /^label-(\d+)$/;
+
+/** Whether a scatter or bubble chart holds a nudge that a change of its points has to carry. */
+export const followsPoints = (s: AppState): boolean =>
+  (s.kind === "scatter" || s.kind === "bubble") &&
+  (parked.size > 0 ||
+    (isObj(s.extras.labelOffsets) && Object.keys(s.extras.labelOffsets).some((k) => POINT_KEY.test(k))));
+
+/** The categories that are points, in order: what a scatter's `label-N` counts. */
+const pointCategories = (points: boolean[]): number[] => points.flatMap((p, c) => (p ? [c] : []));
+
+/**
+ * A typed cell or a paste changed which columns are points: every `label-N` moves to its point's new place among them. A point that is
+ * none now parks its nudge by column, one that is back takes it again. Applied the same way for undo and redo (`from` and `to` swapped).
+ */
+function followPoints(s: AppState, from: boolean[], to: boolean[]): void {
+  if (!followsPoints(s)) return;
+  const was = pointCategories(from);
+  const place = new Map(pointCategories(to).map((c, n) => [c, n]));
+  const offsets = isObj(s.extras.labelOffsets) ? s.extras.labelOffsets : {};
+  const next: Record<string, unknown> = {};
+  const moved: [number, unknown][] = [];
+  for (const [key, value] of Object.entries(offsets)) {
+    const m = POINT_KEY.exec(key);
+    const col = m ? was[Number(m[1])] : undefined;
+    if (col === undefined) next[key] = value;
+    else if (place.has(col)) moved.push([place.get(col)!, value]);
+    else parked.set(col, value);
+  }
+  for (const [n, value] of moved) next[`label-${n}`] = value;
+  for (const [col, value] of [...parked]) {
+    if (!place.has(col)) continue;
+    next[`label-${place.get(col)}`] = value;
+    parked.delete(col);
+  }
+  s.extras.labelOffsets = next as never;
+}
+
 /** The nudges, with every key that counts along `axis` moved by the edit, and those on the removed one dropped. */
 function shiftOffsets(s: AppState, e: Edit, axis: Axis): void {
   const offsets = s.extras.labelOffsets;
@@ -205,6 +255,11 @@ function dropOpeningMark(s: AppState) {
 function shiftCategoryFields(s: AppState, e: Edit) {
   const d = s.decorations;
   shiftOffsets(s, e, "category");
+  for (const [col, value] of [...parked]) {
+    parked.delete(col);
+    const to = move(col, e);
+    if (to !== null) parked.set(to, value);
+  }
   shiftArrow(d, "cagr", "category", e);
   shiftArrow(d, "difference", "category", e);
   if (Array.isArray(d.callouts)) {
@@ -358,8 +413,13 @@ export function shiftIndexFields(change: StructureChange): void {
       shiftDrawn(state, drawnRows(state.kind, change.was), drawnRows(state.kind, change.names));
     return;
   }
+  if (change.kind === "points") {
+    if (change.from && change.to) followPoints(state, change.from, change.to);
+    return;
+  }
   // A transpose, or a paste over the first category, is a new sheet: no column is still the opening total.
   if (change.kind === "reset" || change.kind === "replace") dropOpeningMark(state);
+  if (change.kind === "reset") parked.clear();
   if (change.index === undefined) return;
   const e: Edit = {
     insert: change.kind.endsWith("insert"),
@@ -385,6 +445,9 @@ export type StructureChange = {
   points?: boolean[];
   names?: string[];
   was?: string[];
+  /** A `points` change: `pointColumns` before and after a typed cell or a paste. */
+  from?: boolean[];
+  to?: boolean[];
 };
 
 const DECORATION_KEYS = ["cagr", "difference", "callouts", "bands", "forecastFrom", "variance", "fillBetween"] as const;
@@ -455,12 +518,14 @@ export function restoreOpeningMark(snap: unknown): void {
 const inverseOf = (c: StructureChange): StructureChange =>
   c.kind === "series-roles"
     ? { ...c, names: c.was, was: c.names }
-    : {
-        ...c,
-        // The sheet an undo moves the fields over is the one AFTER the edit, not the one the grid read.
-        points: undefined,
-        kind: c.kind.endsWith("insert") ? c.kind.replace("insert", "remove") : c.kind.replace("remove", "insert"),
-      };
+    : c.kind === "points"
+      ? { ...c, from: c.to, to: c.from }
+      : {
+          ...c,
+          // The sheet an undo moves the fields over is the one AFTER the edit, not the one the grid read.
+          points: undefined,
+          kind: c.kind.endsWith("insert") ? c.kind.replace("insert", "remove") : c.kind.replace("remove", "insert"),
+        };
 
 /**
  * Whether a step of structure changes can be undone by moving the live fields: every change is a plain insert or remove, a
@@ -472,6 +537,7 @@ export function isShiftable(changes: StructureChange[]): boolean {
     changes.every(
       (c) =>
         c.kind === "series-roles" ||
+        c.kind === "points" ||
         c.kind === "replace" ||
         (/^(series|category)-(insert|remove)$/.test(c.kind) && c.index !== undefined),
     )

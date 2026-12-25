@@ -39,6 +39,13 @@ const press = (label: string, r: number, c: number) => {
   cell(r, c).dispatchEvent(new Event("focus"));
   [...document.querySelectorAll<HTMLButtonElement>("#datasheet button")].find((b) => b.textContent === label)!.click();
 };
+/** One keystroke's worth of typing: the cell holds `text`, and says so. */
+const type = (r: number, c: number, text: string) => {
+  const el = cell(r, c);
+  el.dispatchEvent(new Event("focus"));
+  el.value = text;
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+};
 const key = (k: string) =>
   document.dispatchEvent(new KeyboardEvent("keydown", { key: k, ctrlKey: true, bubbles: true, cancelable: true }));
 const keys = () => Object.keys(exportConfig().labelOffsets ?? {}).sort();
@@ -102,6 +109,69 @@ describe("scatter point nudges follow their point through a column edit, undo an
     expect(keys()).toEqual(["label-2"]);
     key("y");
     expect(keys()).toEqual(["label-2"]);
+  });
+
+  it("a typed or cleared cell that changes which columns are points moves the nudge to its point's new number; undo and redo too", async () => {
+    await bootPane();
+    importConfig(scatter(full, full, "label-3")); // D
+    type(1, 1, ""); // X of A: A is no point, D is the third
+    expect(keys()).toEqual(["label-2"]);
+    key("z");
+    expect(keys()).toEqual(["label-3"]);
+    key("y");
+    expect(keys()).toEqual(["label-2"]);
+  });
+
+  it("a column added before the point and filled in X and Y renumbers the nudge when it becomes a point", async () => {
+    await bootPane();
+    importConfig(scatter(full, full, "label-3"));
+    press("+ Column", 1, 2); // after B
+    type(1, 3, "9");
+    expect(keys()).toEqual(["label-3"]); // no Y yet: no point
+    type(2, 3, "9");
+    expect(keys()).toEqual(["label-4"]);
+    key("z");
+    expect(keys()).toEqual(["label-3"]);
+    key("y");
+    expect(keys()).toEqual(["label-4"]);
+  });
+
+  it("clearing the X of the nudged point and typing a new one keeps its nudge, and the export is right at every keystroke", async () => {
+    await bootPane();
+    importConfig(scatter(full, full, "label-3")); // D, label 3 of A..E; E is label-4
+    type(1, 4, ""); // D: no point, nothing to nudge
+    expect(keys()).toEqual([]);
+    type(1, 4, "4");
+    expect(keys()).toEqual(["label-3"]);
+    expect(exportConfig().labelOffsets).toEqual({ "label-3": nudge });
+    key("z");
+    expect(keys()).toEqual([]);
+    key("z");
+    expect(keys()).toEqual(["label-3"]);
+    key("y");
+    expect(keys()).toEqual([]);
+    key("y");
+    expect(keys()).toEqual(["label-3"]);
+  });
+
+  it("the nudge of a point that comes back later is still its own, after another point moved", async () => {
+    await bootPane();
+    importConfig(scatter(full, full, "label-3")); // D
+    type(1, 4, ""); // D is no point
+    type(2, 1, ""); // so is A
+    type(1, 4, "4"); // D is back, now the second point of B C D E
+    expect(keys()).toEqual(["label-2"]);
+  });
+
+  it("a paste of an X row whose first cell is empty renumbers the nudge", async () => {
+    await bootPane();
+    importConfig(scatter(full, full, "label-3"));
+    const e = new Event("paste", { cancelable: true, bubbles: true }) as ClipboardEvent;
+    Object.defineProperty(e, "clipboardData", { value: { getData: () => "\t2\t3\t4\t5" } });
+    cell(1, 1).dispatchEvent(e);
+    expect(keys()).toEqual(["label-2"]);
+    key("z");
+    expect(keys()).toEqual(["label-3"]);
   });
 
   it("a bubble chart is numbered the same way", async () => {

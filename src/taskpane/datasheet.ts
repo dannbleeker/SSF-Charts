@@ -26,6 +26,7 @@ import {
   insertSeriesRow,
   removeColumn,
   removeRow,
+  reportingPointFlips,
   reportRowFlips,
   seriesNamesOf,
   seriesRows,
@@ -546,7 +547,8 @@ export function mountDatasheet(
     const was = seriesRows(model.cells);
     const namesBefore = seriesNamesOf(model);
     const firstCategory = model.cells[0]?.[1];
-    const converted = pasteGrid(model.cells, grid, ri, ci);
+    // A block can blank an X or a Y, or fill one: the scatter labels are numbered among the points.
+    const converted = reportingPointFlips(model.cells, onStructure, () => pasteGrid(model.cells, grid, ri, ci));
     reportRowFlips(was, model.cells, onStructure, namesBefore);
     // Another first category with its numbers is another table. The same one with new numbers, or its name alone, is not.
     if (ri === 0 && grid.length > 1 && model.cells[0]?.[1] !== firstCategory) onStructure({ kind: "replace" });

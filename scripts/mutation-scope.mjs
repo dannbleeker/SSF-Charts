@@ -40,6 +40,7 @@
 
 import { execFileSync } from "node:child_process";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 /**
  * Only these are mutated — kept in step with `stryker.config.json`'s `mutate`.
@@ -134,26 +135,27 @@ export function mergeRanges(ranges, gap = 5) {
 /** `src/core/chart.ts:120-160` — the spelling Stryker's `mutate` accepts. */
 export const toMutateArg = (ranges) => ranges.map((r) => `${r.file}:${r.start}-${r.end}`).join(",");
 
+const USAGE = "usage: node scripts/mutation-scope.mjs [--days N] [--since <ref>]";
+
 function main(argv) {
   // A bad value was read as 7 without a word, and the job went on mutating the wrong week: refused, exit 2.
-  const value = (flag) => {
-    const at = argv.indexOf(flag);
-    if (at === -1) return undefined;
-    const v = argv[at + 1];
-    if (v === undefined || v.startsWith("--")) {
-      console.error(`${flag} needs a value`);
-      process.exit(2);
-    }
-    return v;
-  };
-  const daysArg = value("--days");
+  const { flags } = readArgs(argv, { usage: USAGE, flags: { "--days": true, "--since": true }, max: 0 });
+  const daysArg = flags["--days"];
   if (daysArg !== undefined && !/^[1-9]\d*$/.test(daysArg)) {
     console.error(`--days needs a whole number of days, 1 or more, not "${daysArg}"`);
     process.exit(2);
   }
   const days = daysArg === undefined ? 7 : Number(daysArg);
-  const sinceArg = value("--since") ?? null;
+  const sinceArg = flags["--since"] ?? null;
   const git = (...a) => execFileSync("git", a, { encoding: "utf8", maxBuffer: 64e6 });
+  if (sinceArg !== null) {
+    try {
+      git("rev-parse", "--verify", "--quiet", `${sinceArg}^{commit}`);
+    } catch {
+      console.error(`--since needs a commit, a branch or a tag that this repository has, not "${sinceArg}"`);
+      process.exit(2);
+    }
+  }
 
   // A COMMIT, NOT `@{7.days.ago}`. The reflog form resolves against a LOCAL
   // reflog that a fresh CI clone does not have, and silently yields HEAD — so

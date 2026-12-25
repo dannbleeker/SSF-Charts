@@ -51,11 +51,12 @@
  * that failure's explanation.
  *
  * Usage:  node scripts/red-in-every-run.mjs /tmp/run-1.json /tmp/run-2.json ...
- * Exit:   always 0 — it explains a failure, it does not add one.
+ * Exit:   0 whatever the reports hold — it explains a failure, it does not add one; 2 for a bad command line.
  */
 
 import { readFileSync } from "node:fs";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 /**
  * The first stack frame that lands in this repo rather than in a dependency.
@@ -102,8 +103,12 @@ export function redInEveryRun(reports) {
 }
 
 function main(argv) {
+  const { files } = readArgs(argv, {
+    usage: "usage: node scripts/red-in-every-run.mjs <run-1.json> [<run-2.json> …]",
+    min: 1,
+  });
   const reports = [];
-  for (const path of argv) {
+  for (const path of files) {
     try {
       reports.push(JSON.parse(readFileSync(path, "utf8")));
     } catch {

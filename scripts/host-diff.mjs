@@ -36,6 +36,7 @@ import {
   pendingAlreadyAnswered,
 } from "./host-baseline.mjs";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 // Re-exported so the tables have ONE home and every existing importer keeps
 // working: two copies of this data is how a claim quietly stops matching its
@@ -55,11 +56,13 @@ export {
 };
 
 if (isMain(import.meta.url, process.argv[1])) {
-  const [realPath, fakePath] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-  if (!realPath) {
-    console.error("usage: node scripts/host-diff.mjs <real-host-answers.json> [fake-answers.json]");
-    process.exit(2);
-  }
+  const {
+    files: [realPath, fakePath],
+  } = readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/host-diff.mjs <real-host-answers.json> [fake-answers.json]",
+    min: 1,
+    max: 2,
+  });
   let realSheet, fakeSheet;
   try {
     realSheet = JSON.parse(readFileSync(realPath, "utf8"));
