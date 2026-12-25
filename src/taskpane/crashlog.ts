@@ -296,6 +296,11 @@ export function beginCrashLog(meta: { build: string; host: string; label: string
  * entry: one formatter, so the file and the screen cannot describe the same run
  * differently, and a caller that has not switched tracing on writes nothing.
  */
+/** Whether a test run is being recorded now: only then is there a crashed run to download. */
+export function crashLogRunning(): boolean {
+  return live !== null;
+}
+
 export function recordCrashStep(line: string): void {
   if (!live) return;
   live.steps.push(line);
