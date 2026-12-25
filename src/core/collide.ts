@@ -174,6 +174,11 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
     const startY = node.y;
     let box = tightBox(node);
     let tries = 0;
+    // The growth caption never settles on its own arrow, wherever else it goes.
+    const own = node.name === "cagr-label" ? nodes.find((n) => n.kind === "line" && n.name === "cagr-line") : undefined;
+    const onOwn = (b: Box) =>
+      own?.kind === "line" &&
+      segmentHitsBox(own.x1, own.y1, own.x2, own.y2, { x: b.x - 2, y: b.y - 2, w: b.w + 4, h: b.h + 4 });
     let clear = !settled.some(box, (s) => overlaps(box, s));
     // How far a label anchored to a SINGLE MARK may travel before it stops being
     // that mark's label. The budget below is ten steps of 0.55 em, so without a
@@ -261,7 +266,9 @@ export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): vo
         const cand = tightBox(node);
         if (cand.y + cand.h > canvasH) break;
         if (cand.y > reach) break;
-        if (!settled.some(cand, (s) => overlaps(cand, s))) {
+        // Below its own arrow it must still be under it, not a column further down.
+        if (own?.kind === "line" && cand.y - Math.max(own.y1, own.y2) > node.fontSize * 1.5) break;
+        if (!settled.some(cand, (s) => overlaps(cand, s)) && !onOwn(cand)) {
           box = cand;
           clear = true;
           break;
