@@ -188,7 +188,7 @@ TOP LEVEL of the config, beside `decorations`, not inside it: `scale {min,max}`,
 `axisBreak {from,to}`, `logScale`, `gapWidth`/`overlap` (Excel-style column
 spacing), `categorySort`, `segmentOrder`, `footnote` (source line) and
 `pie {explode}`; per-cell `colors` highlights go on a series. A key put in the
-wrong object is ignored without an error. Defaults are
+wrong object is ignored without an error, and so are `axisBreak` and `logScale` on a `"horizontal": true` chart. Defaults are
 think-cell-like: labels on, axis off; always set `footnote` with the data
 source when you know it.
 

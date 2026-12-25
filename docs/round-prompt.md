@@ -1,4 +1,4 @@
-# Prompt for a local round session (owner's Windows box)
+# History, not in use: the prompt for a local round session in August (owner's Windows box)
 
 Paste everything below the line into a Claude Code session running in the
 SSF Charts repo on the machine that has PowerPoint on the web signed in and the

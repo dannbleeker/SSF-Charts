@@ -49,6 +49,9 @@ export function textInk(color: string | null | undefined): { color: string; tran
 /** Text with XML-illegal characters removed (C0 controls, unpaired surrogates). */
 export function xmlText(s: unknown): string;
 
+/** A font name safe in an attribute: `xmlText`, and the characters that close an attribute (< > & " ') removed. */
+export function xmlFontName(s: unknown): string;
+
 /** True only for a present, non-transparent paint. */
 export function visible(paint: string | null | undefined): boolean;
 

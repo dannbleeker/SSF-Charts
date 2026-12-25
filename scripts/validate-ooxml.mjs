@@ -63,6 +63,9 @@ const known = (e) => BASELINE.find((b) => b.path === e.path && b.xPath === e.xPa
 export async function unexpectedFindings(file) {
   const result = await validateFile(file);
   const errors = result?.errors ?? [];
+  // A missing file or one that is no zip comes back as ONE finding of type Exception with no id and no place, not as a throw.
+  const unreadable = errors.find((e) => e.errorType === "Exception" && !e.path);
+  if (unreadable) throw new Error(unreadable.description);
   return { all: errors, unexpected: errors.filter((e) => !known(e)) };
 }
 
@@ -75,6 +78,7 @@ async function main(argv) {
   }
   const report = [];
   let bad = 0;
+  let unreadable = 0;
   for (const file of files) {
     let found;
     try {
@@ -82,9 +86,9 @@ async function main(argv) {
     } catch (err) {
       // A file the validator cannot even open is the worst outcome, not an
       // excuse to pass: that is what PowerPoint's repair dialog looks like
-      // from the outside.
-      console.error(`  ${file}: could not be validated — ${err.message}`);
-      bad++;
+      // from the outside. Exit 2, as verify-deck.mjs does for a file it cannot read.
+      console.error(`  ${file}: could not be read — ${err.message}`);
+      unreadable++;
       continue;
     }
     report.push({ file, ...found });
@@ -102,7 +106,7 @@ async function main(argv) {
     }
   }
   if (json) console.log(JSON.stringify(report, null, 2));
-  return bad ? 1 : 0;
+  return unreadable ? 2 : bad ? 1 : 0;
 }
 
 // The FOURTH spelling of this guard, and the fourth one wrong on Windows:

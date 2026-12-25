@@ -432,9 +432,14 @@ function valueProblem(cfg) {
   return {};
 }
 
-/** Why an agenda's chapters cannot be written, or null: a chapter is text or a number, and an object would print "[object Object]". */
+/** Why an agenda's chapters cannot be written, or null: a list of at least one, each text or a number (an object would print "[object Object]"). */
 function chapterProblem(chapters) {
-  if (!Array.isArray(chapters)) return null;
+  if (chapters === undefined)
+    return `the agenda has no "chapters" — add a list such as "chapters": ["Findings", "Next steps"] (check how the key is spelled)`;
+  if (!Array.isArray(chapters))
+    return `"chapters" is ${JSON.stringify(chapters)?.slice(0, 40)}, not a list — write it as a list of strings such as ["Findings", "Next steps"]`;
+  if (!chapters.length)
+    return `the agenda has no chapters: "chapters" is an empty list — write at least one, such as ["Findings"]`;
   for (let i = 0; i < Math.min(chapters.length, AGENDA_MAX_CHAPTERS); i++) {
     const c = chapters[i];
     if (typeof c === "string" || typeof c === "number") continue;
@@ -513,7 +518,8 @@ function agendaScene(cfg) {
   if (lost) throw new Error(lost);
   return buildAgendaScene(chapters, {
     highlight: cfg.highlight,
-    title: cfg.title,
+    // An object or a list is no text: drawn blank, as a chart's title is (`textProblem` names it), not as "[object Object]".
+    title: cfg.title !== null && typeof cfg.title === "object" ? "" : cfg.title,
     width: cfg.width,
     height: cfg.height,
   });
@@ -524,6 +530,8 @@ function sceneFor(cfg, index) {
   if (isAgenda(cfg)) {
     // { kind:"agenda", chapters:[…], highlight?, title? } → a chapter-list slide
     // (highlight the current chapter, or -1 for an overview). Full-slide size.
+    const text = textProblem(cfg);
+    if (text) console.error(`chart ${index + 1}: note: ${text}`);
     return agendaScene(cfg);
   }
   const problem = kindProblem(cfg);
@@ -685,7 +693,8 @@ for (let i = 0; i < configs.length; i++) {
       // place in a generated deck that can carry one.
       dressing.push({
         configJson: JSON.stringify(cfg),
-        title: cfg?.title ?? `Chart ${i + 1}`,
+        // Not an object or a list, which would read "[object Object]" as the shape's name.
+        title: (cfg?.title !== null && typeof cfg?.title === "object" ? undefined : cfg?.title) ?? `Chart ${i + 1}`,
         desc: scene.desc,
         // Where the live renderer would have put the chart's frame, in points —
         // the same `[dx / IN, dy / IN]` the add-in's own deck builder hands the

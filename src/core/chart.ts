@@ -1741,6 +1741,8 @@ function targetGapNodes(
   ];
 }
 
+const TARGET_TICK_WIDTH = 2.25;
+
 /**
  * Bullet-chart target ticks: a bold marker across each column at the target
  * value (combine with decorations.bands for the range zones). Added to `nodes` and counted against the node
@@ -1760,14 +1762,16 @@ function targetTickNodes(
     const t = targets[c];
     if (t == null) return;
     const mid = a.categoryX[c];
-    const half = Math.min(a.categoryWidth[c] * 0.62, 26);
+    // A line's first and last point stand nearer the edge than the tick is long: shorten it, evenly, to stay on the canvas.
+    const room = Math.min(mid, (H ? cfg.height : cfg.width) - mid) - TARGET_TICK_WIDTH / 2;
+    const half = Math.max(0, Math.min(a.categoryWidth[c] * 0.62, 26, room));
     const v = valueToPos(t);
     // ACROSS the bar at the target value: a horizontal rule on a column
     // chart, a vertical one on a bar. Same mark, same meaning, turned.
     const tick = H
       ? { x1: v, y1: mid - half, x2: v, y2: mid + half }
       : { x1: mid - half, y1: v, x2: mid + half, y2: v };
-    nodes.push({ kind: "line", ...tick, stroke: style.text, strokeWidth: 2.25, name: `target-${c}` });
+    nodes.push({ kind: "line", ...tick, stroke: style.text, strokeWidth: TARGET_TICK_WIDTH, name: `target-${c}` });
     if (cfg.kind === "waterfall") pushAll(nodes, targetGapNodes(cfg, style, a, c, t, valueToPos));
   });
 }

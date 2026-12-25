@@ -135,8 +135,24 @@ export function mergeRanges(ranges, gap = 5) {
 export const toMutateArg = (ranges) => ranges.map((r) => `${r.file}:${r.start}-${r.end}`).join(",");
 
 function main(argv) {
-  const days = Number(argv[argv.indexOf("--days") + 1]) || 7;
-  const sinceArg = argv.includes("--since") ? argv[argv.indexOf("--since") + 1] : null;
+  // A bad value was read as 7 without a word, and the job went on mutating the wrong week: refused, exit 2.
+  const value = (flag) => {
+    const at = argv.indexOf(flag);
+    if (at === -1) return undefined;
+    const v = argv[at + 1];
+    if (v === undefined || v.startsWith("--")) {
+      console.error(`${flag} needs a value`);
+      process.exit(2);
+    }
+    return v;
+  };
+  const daysArg = value("--days");
+  if (daysArg !== undefined && !/^[1-9]\d*$/.test(daysArg)) {
+    console.error(`--days needs a whole number of days, 1 or more, not "${daysArg}"`);
+    process.exit(2);
+  }
+  const days = daysArg === undefined ? 7 : Number(daysArg);
+  const sinceArg = value("--since") ?? null;
   const git = (...a) => execFileSync("git", a, { encoding: "utf8", maxBuffer: 64e6 });
 
   // A COMMIT, NOT `@{7.days.ago}`. The reflog form resolves against a LOCAL
