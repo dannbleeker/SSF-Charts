@@ -1441,7 +1441,7 @@ describe("what the settle says when it comes up empty", () => {
   // `bindTagTarget` (the WRITE) is deliberately kept: its value was never this
   // route but an upstream side effect — binding a shape in the drawing batch
   // stabilises its identity, and `cfg5010` went from 8 a round to 0 when it
-  // arrived. See the epitaph on `settleByBinding` in powerpoint.ts.
+  // arrived. See the epitaph on `settleByBinding` in chart-shapes.ts.
 
   it("traces an empty re-read instead of returning silently", async () => {
     const slide = makeSlide("s1");

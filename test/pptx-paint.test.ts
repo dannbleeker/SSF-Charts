@@ -361,7 +361,7 @@ describe("addNode — maps each scene node kind to PptxgenJS", () => {
    * The seam, made loud — this is the third of the three CLAUDE.md lists as
    * silent when a `SceneNode` kind is added.
    *
-   * Every OTHER renderer fails to build: `nodeToSvg` and `powerpoint.ts`'s
+   * Every OTHER renderer fails to build: `nodeToSvg` and `shape-draw.ts`'s
    * `addNode` are exhaustive switches TypeScript checks, and `translateNodes`
    * carries an explicit `never`. This mapping is neither — it lives outside
    * `tsconfig.include`, so nothing typechecks it, and its switch has no default

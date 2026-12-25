@@ -86,6 +86,8 @@ export function skillPackageJson() {
   return {
     name: "ssf-charts-skill",
     private: true,
+    // The repository's own license: the package ships the engine, so it carries the terms too.
+    license: JSON.parse(readFileSync("package.json", "utf8")).license,
     type: "module",
     dependencies: {
       jszip: "^3.10.1",
@@ -129,6 +131,7 @@ async function main() {
   cpSync("scripts/render-batch.mjs", `${root}/scripts/render-svg.mjs`);
   cpSync("dist-lib/ssf-charts.js", `${root}/lib/ssf-charts.js`);
   cpSync("examples/charts.json", `${root}/examples/charts.json`);
+  cpSync("LICENSE", `${root}/LICENSE`);
   writeFileSync(`${root}/package.json`, JSON.stringify(skillPackageJson(), null, 2));
 
   // render-svg.mjs was written for the repo layout — point it at the bundled lib.

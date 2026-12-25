@@ -216,7 +216,7 @@ describe('render-pptx.mjs — render:"image" mode', () => {
   });
 
   it("names the picture SSF Charts, like every other chart object", async () => {
-    // Not cosmetic. Every repair path in powerpoint.ts finds a chart by
+    // Not cosmetic. Every repair path in src/render/ finds a chart by
     // `name === "PowerChart"` — retagSlideChart, rescueGroupAndTag,
     // slideHoldsOnlyChart — so a picture left with pptxgenjs's default
     // "Image 0" carries its config tag and is invisible to all of them. The

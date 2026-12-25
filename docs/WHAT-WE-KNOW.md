@@ -584,9 +584,9 @@ we did not write can carry any tag. The guards, in the order they act
 - **A failed draw's debris is found by the slide's listing, not by the ids the draw read back.**
   `renderShapesChunked` reads each batch's ids on that batch's own sync; a host that commits
   the shapes and answers `InvalidParam passed to GetItem(id)` (5010) to that read left the
-  sweep with nothing to name, so the first batch stayed and an Update's wreckage said
+  sweep with nothing to name, so the first batch stayed and a failed redraw said
   `strayIds: []`. The draw now has the slide's ids from before its first shape (`draw-debris.ts`;
-  an Insert asks in a sync of its own, an Update rides its delete's sync), and after a failure the
+  an Insert and an Update each ask in a sync of their own, `slideFactsHere` in `draw-first.ts`), and after a failure the
   ids on the slide that were not there are CANDIDATES, and a candidate is swept only on positive evidence the
   draw made it: its id was read back, or it carries an engine part name AND the exact box (0.05 pt) of a part the
   draw queued (`recordQueuedBoxes` remembers each box handed to `addGeometricShape`/`addTextBox`/`addLine`;

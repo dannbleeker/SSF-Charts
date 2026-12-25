@@ -68,4 +68,11 @@ describe("packaged skill package.json", () => {
     );
     expect(Object.keys(manifest.dependencies).length).toBeGreaterThan(0);
   });
+
+  it("carries the repository's license and ships the LICENSE file", () => {
+    const root = JSON.parse(readFileSync("package.json", "utf8")).license;
+    expect(root).toBeTruthy();
+    expect(manifest.license).toBe(root);
+    expect(readFileSync("scripts/build-skill.mjs", "utf8")).toContain('cpSync("LICENSE"');
+  });
 });
