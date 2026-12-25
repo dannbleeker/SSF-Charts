@@ -27,6 +27,7 @@
  * matching half is pure and is what the tests drive, through `--from`.
  */
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 import { inertTitle } from "./inert.mjs";
 
 /**
@@ -527,14 +528,17 @@ async function fetchIssues(pages = 3, perPage = 100) {
 }
 
 async function main() {
-  const args = process.argv.slice(2);
-  const fromAt = args.indexOf("--from");
+  const { flags } = readArgs(process.argv.slice(2), {
+    usage: "usage: node scripts/office-js-watch.mjs [--from <saved-page.json>] [--json]",
+    flags: { "--from": true, "--json": false },
+    max: 0,
+  });
   const issues =
-    fromAt >= 0
-      ? JSON.parse(await (await import("fs/promises")).readFile(args[fromAt + 1], "utf8"))
+    "--from" in flags
+      ? JSON.parse(await (await import("fs/promises")).readFile(flags["--from"], "utf8"))
       : await fetchIssues();
   const fresh = freshIssues(issues);
-  if (args.includes("--json")) {
+  if (flags["--json"]) {
     process.stdout.write(JSON.stringify({ checked: issues.length, fresh }, null, 2));
     return;
   }

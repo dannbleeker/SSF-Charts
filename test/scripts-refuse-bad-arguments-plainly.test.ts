@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -111,15 +111,25 @@ describe("cli-args.mjs", () => {
 });
 
 describe("every tool script reads its command line the same way", () => {
+  // Every one of these exits on `--help` or an unknown flag before it writes, polls, opens a browser or starts a round.
   const tools = [
+    "await-deploy.mjs",
+    "build-icons.mjs",
+    "build-manifest.mjs",
     "check-published-install.mjs",
+    "cycle.mjs",
+    "experiment.mjs",
     "flaky.mjs",
     "host-diff.mjs",
     "host-history.mjs",
     "host-regimes.mjs",
+    "issue-status.mjs",
     "mutation-scope.mjs",
     "mutation-triage.mjs",
+    "office-js-watch.mjs",
     "red-in-every-run.mjs",
+    "render-gallery.mjs",
+    "round.mjs",
     "test-count.mjs",
     "triage.mjs",
     "validate-ooxml.mjs",
@@ -140,6 +150,31 @@ describe("every tool script reads its command line the same way", () => {
       expect(bad.stderr).not.toContain("    at ");
     });
   }
+
+  it("render-gallery.mjs makes no folder out of --help or a mistyped flag, and a typo of --check rewrites no file", () => {
+    for (const flag of ["--help", "--hlep"]) {
+      run("render-gallery.mjs", flag);
+      expect(existsSync(flag), flag).toBe(false);
+    }
+    const before = ["manifest-prod.xml", "manifest-harness.xml", "assets/icon-80.png"].map((p) => statSync(p).mtimeMs);
+    expect(run("build-manifest.mjs", "--chek").status).toBe(2);
+    expect(run("build-icons.mjs", "--chek").status).toBe(2);
+    expect(["manifest-prod.xml", "manifest-harness.xml", "assets/icon-80.png"].map((p) => statSync(p).mtimeMs)).toEqual(
+      before,
+    );
+  });
+
+  it("await-deploy.mjs and cycle.mjs refuse a bad value or a stray word before they ask anyone or start a round", () => {
+    for (const bad of ["abc", "0", "-3", "1.5"]) {
+      const r = run("await-deploy.mjs", `--timeout-min=${bad}`);
+      expect(r.status, bad).toBe(2);
+      expect(r.stderr).toContain("--timeout-min needs a whole number of minutes");
+    }
+    expect(run("await-deploy.mjs", "stray").stderr).toContain("unexpected argument: stray");
+    expect(run("cycle.mjs", "--dir").stderr).toContain("--dir needs a value");
+    expect(run("round.mjs", "--fresh=1").stderr).toContain("--fresh takes no value");
+    expect(run("round.mjs", "--archive").stderr).toContain("--archive needs a value");
+  });
 
   it("mutation-scope.mjs takes --days=N, prints no scope for --help, and names a --since that is no commit", () => {
     expect(run("mutation-scope.mjs", "--days=3").status).toBe(0);

@@ -24,6 +24,7 @@
  */
 import { writeFileSync, readFileSync, existsSync } from "node:fs";
 import { deflateSync } from "node:zlib";
+import { readArgs } from "./cli-args.mjs";
 
 const NAVY = [0x00, 0x25, 0x4c];
 const WHITE = [0xff, 0xff, 0xff];
@@ -124,7 +125,12 @@ function png(size, px) {
   ]);
 }
 
-const check = process.argv.includes("--check");
+const { flags } = readArgs(process.argv.slice(2), {
+  usage: "usage: node scripts/build-icons.mjs [--check]",
+  flags: { "--check": false },
+  max: 0,
+});
+const check = flags["--check"] === true;
 let stale = 0;
 const outputs = [
   ...SIZES.map((size) => ({ size, path: `assets/icon-${size}.png` })),

@@ -30,6 +30,7 @@ import { readFileSync, readdirSync, statSync } from "fs";
 import { join, extname } from "path";
 import { spawnSync } from "child_process";
 import { isMain } from "./is-main.mjs";
+import { readArgs } from "./cli-args.mjs";
 
 const ROOTS = ["src", "scripts", "docs", "test"];
 const FILES = [".ts", ".mjs", ".js", ".md"];
@@ -115,7 +116,12 @@ export function issueState(n, run = spawnSync) {
 }
 
 function main(argv) {
-  const check = argv.includes("--check");
+  const { flags } = readArgs(argv, {
+    usage: "usage: node scripts/issue-status.mjs [--check]",
+    flags: { "--check": false },
+    max: 0,
+  });
+  const check = flags["--check"] === true;
   const cited = citedIssues();
   if (!cited.size) {
     console.log("no office-js issues cited anywhere — nothing to check");
