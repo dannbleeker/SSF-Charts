@@ -698,6 +698,10 @@ export const EN = {
     "The old picture could not be removed — delete it by hand.",
   "PowerPoint did not confirm the old picture was removed, so it may still be on the slide under the new shapes — check the slide.":
     "PowerPoint did not confirm the old picture was removed, so it may still be on the slide under the new shapes — check the slide.",
+  "PowerPoint would not save the lists of some charts' shapes, so the next Update will leave their old shapes beside the new charts.":
+    "PowerPoint would not save the lists of some charts' shapes, so the next Update will leave their old shapes beside the new charts.",
+  "PowerPoint did not confirm the lists of some charts' shapes were saved, so the next Update may leave their old shapes beside the new charts.":
+    "PowerPoint did not confirm the lists of some charts' shapes were saved, so the next Update may leave their old shapes beside the new charts.",
   "Theme unavailable": "Theme unavailable",
   // Insert-phase words (the {phase} fill above).
   "opening PowerPoint…": "opening PowerPoint…",
@@ -743,8 +747,8 @@ export const EN = {
     "Nothing was drawn for {n} charts — a scatter or bubble chart needs rows named X and Y.",
   "1 chart went in, but PowerPoint would not save the list of its shapes — an Update of it leaves the old shapes beside the new chart.":
     "1 chart went in, but PowerPoint would not save the list of its shapes — an Update of it leaves the old shapes beside the new chart.",
-  "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.":
-    "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
+  "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new charts.":
+    "{n} charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new charts.",
   "Chart {which} went in as {shapes} loose shapes, and PowerPoint would not save its settings — it is not editable from the pane. Delete those shapes before inserting it again, or select them and group them by hand.":
     "Chart {which} went in as {shapes} loose shapes, and PowerPoint would not save its settings — it is not editable from the pane. Delete those shapes before inserting it again, or select them and group them by hand.",
   "Chart {which} went in as 1 loose shape, and PowerPoint would not save its settings — it is not editable from the pane. Delete that shape before inserting it again.":
@@ -757,8 +761,8 @@ export const EN = {
     "{n} charts went in, but PowerPoint would not group all of their shapes — some sit loose beside the charts.",
   "1 chart went in, but PowerPoint did not confirm the list of its shapes was saved — an Update of it may leave the old shapes beside the new chart.":
     "1 chart went in, but PowerPoint did not confirm the list of its shapes was saved — an Update of it may leave the old shapes beside the new chart.",
-  "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.":
-    "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new chart.",
+  "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new charts.":
+    "{n} charts went in, but PowerPoint did not confirm the list of their shapes was saved — an Update of them may leave the old shapes beside the new charts.",
   "1 chart went on the current slide because PowerPoint would not add a slide for it.":
     "1 chart went on the current slide because PowerPoint would not add a slide for it.",
   "{n} charts went on the current slide because PowerPoint would not add a slide for them.":

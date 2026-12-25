@@ -409,16 +409,24 @@ function shapesLeft(
     );
   if (next.partsUnlisted)
     said.push(
-      t(
-        "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
-      ),
+      ofSeveralCharts
+        ? t(
+            "PowerPoint would not save the lists of some charts' shapes, so the next Update will leave their old shapes beside the new charts.",
+          )
+        : t(
+            "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
+          ),
     );
   // Only when it did not say it would: a write the host never answered may have landed.
   else if (next.partsUnlistedUnknown)
     said.push(
-      t(
-        "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
-      ),
+      ofSeveralCharts
+        ? t(
+            "PowerPoint did not confirm the lists of some charts' shapes were saved, so the next Update may leave their old shapes beside the new charts.",
+          )
+        : t(
+            "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
+          ),
     );
   // A first draw PowerPoint showed late stays beside the chart that was drawn again: two copies, said and never "Done.".
   if (next.secondCopy)

@@ -113,7 +113,7 @@ describe("the batch note counts its charts, slides and shapes (nit 9)", () => {
     [
       "unlisted",
       2,
-      "2 charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new chart.",
+      "2 charts went in, but PowerPoint would not save the list of their shapes — an Update of them leaves the old shapes beside the new charts.",
     ],
     [
       "unlistedUnknown",
