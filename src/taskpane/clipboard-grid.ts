@@ -10,6 +10,7 @@
 
 import { MAX_CATEGORIES, MAX_DATA_CELL_CHARS, MAX_SERIES } from "../core/chart";
 import { fromEuropeanNumber, rawCellValue } from "./cell-number";
+import { anyCase, CURRENCY_ABBREVIATIONS, ISO_CURRENCY_CODES } from "./currency-codes";
 
 /**
  * A CLIPBOARD BLOCK READ AS QUOTED TSV, which is what Excel actually writes.
@@ -112,19 +113,7 @@ const WORDLIKE_CODES = new Set(
  * they match in capitals only. A whole list rather than "any short word", because "Week 1,5" and "Jan 5,3"
  * are a label and a value, and must still split.
  */
-const CURRENCY_WORDS = [
-  ...`AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC
-  CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD
-  JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO
-  NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS
-  TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWL`
-    .split(/\s+/)
-    .filter((c) => !WORDLIKE_CODES.has(c)),
-  ...["kr", "Rs", "Fr", "Sfr", "Ft", "zł", "zl", "Kč", "Kc", "Lei", "Rp", "RM", "kn", "Tk"],
-];
-/** "kč" as a pattern that reads either case of every letter: [kK][čČ]. (The regex is case-sensitive elsewhere.) */
-const anyCase = (word: string): string =>
-  [...word].map((c) => (c.toLowerCase() !== c.toUpperCase() ? `[${c.toLowerCase()}${c.toUpperCase()}]` : c)).join("");
+const CURRENCY_WORDS = [...ISO_CURRENCY_CODES.filter((c) => !WORDLIKE_CODES.has(c)), ...CURRENCY_ABBREVIATIONS];
 const CURRENCY_PREFIX = [...CURRENCY_WORDS.map(anyCase), "[A-Z]{3}"].join("|");
 const ONE_VALUE = new RegExp(
   // A currency sign, or a currency CODE or abbreviation ("DKK 1.234,50", "kr. 12,50", "Kč 12,50"), then the number, then

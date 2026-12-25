@@ -58,9 +58,11 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 
    Numbers are read the way Excel shows them: `(1,234)` is minus 1,234, so is
    `1,234-` (the trailing minus ERP exports write), a currency sign (`$`, `€`,
-   `£`, `kr.`, one with letters in front such as `R$` and `US$`, or an ISO code in capitals such
+   `£`, `kr.`, one with letters in front such as `R$` and `US$`, the words Excel prints for a country with no symbol of its
+   own (`zł`, `Kč`, `Ft`, `лв.`, `ден.`, `Br`, `Ksh`, `Bs`, `ر.س.` and more; not `R`, `K`, `Q` or `KM`, which are also a row, a
+   thousand, a quarter and kilometres), or an ISO code in capitals such
    as `DKK 1.234,50` and `1,234 USD`) on either
-   side of the number is ignored, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, and a
+   side of the number is ignored, a percent sign in front (`%50`, as Turkish Excel writes it) counts as one behind, `−20` with a true minus sign, `–20` with an en dash and `‒20` with a figure dash are minus 20, and a
    space, no-break space or apostrophe can group thousands (`1 234`,
    `1'234.50`). Indian grouping (`12,34,567.89`) and native digits of any
    script (Arabic-Indic `٢٥` and `٣٫٥`, Bengali `১২`, Devanagari `१२`, Burmese `၁၂`, and

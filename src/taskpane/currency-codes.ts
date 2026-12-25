@@ -176,3 +176,32 @@ export const ISO_CURRENCY_CODES: readonly string[] = [
 
 /** The codes as one regex alternative, for the currency pattern in `cell-number.ts`. */
 export const ISO_CURRENCY_PATTERN = `(?:${ISO_CURRENCY_CODES.join("|")})`;
+
+/**
+ * The abbreviations and words that stand for a currency, besides a symbol and an ISO code: what Excel prints on a currency format
+ * of a country with no symbol of its own ("12,50 kr", "99,00 zł", "1 234,50 Kč"). ONE LIST for the clipboard splitter (`clipboard-grid.ts`)
+ * and the number reader (`cell-number.ts`): two lists had drifted, and "99,00 zł" split right and read as a gap. Read in ANY case and
+ * with an optional point after, both places. Only what is not also a plausible label or unit.
+ */
+export const CURRENCY_ABBREVIATIONS: readonly string[] = [
+  ...["kr", "Rs", "Fr", "Sfr", "Ft", "zł", "zl", "Kč", "Kc", "Lei", "Rp", "RM", "kn", "Tk"],
+  // What the runtime's own currency formats print for the locales Office has (found by formatting every country's currency,
+  // symbol and narrow symbol, positive and negative): bg, mk, be, sq, bs, es-BO, -PE, -PY, -VE, sw-KE, uz, tg, ky, ne, si, am, fa, ar.
+  ...["лв", "ден", "Br", "Lekë", "Ksh", "Bs.S", "Bs", "Gs", "S/", "сом", "soʻm", "so'm"],
+  ...["ر.س", "ج.م", "د.إ", "د.م", "د.ج", "د.ت", "ریال", "ብር", "රු", "रू", "नेरू"],
+  // NOT listed, because the same letters are a unit or a label: "R" (rand; a row, a ratio), "K" (kyat; a thousand), "Q" (guatemalan
+  // quetzal; a quarter) and "KM" (convertible mark; kilometres).
+];
+
+/** "kč" as a pattern that reads either case of every letter: [kK][čČ]. (The patterns using it are case-sensitive.) */
+export const anyCase = (word: string): string =>
+  [...word]
+    .map((c) =>
+      c.toLowerCase() !== c.toUpperCase()
+        ? `[${c.toLowerCase()}${c.toUpperCase()}]`
+        : c.replace(/[.*+?^${}()|[\]\\/]/, "\\$&"),
+    )
+    .join("");
+
+/** The abbreviations as one regex alternative, any case. */
+export const CURRENCY_ABBREVIATION_PATTERN = `(?:${CURRENCY_ABBREVIATIONS.map(anyCase).join("|")})`;
