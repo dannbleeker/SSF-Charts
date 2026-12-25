@@ -2,6 +2,7 @@ import { isEmptyStyle, normalizeDeckStyle } from "../core/deck-style";
 import { isPowerPointHost, readDeckStyleWithReason, writeDeckStyle } from "../render/powerpoint";
 import { $ } from "./dom";
 import { keepFocusWhile } from "./focus";
+import { readJsonBox } from "./json-box";
 import { namedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleFile } from "./pane-state";
 import { drawPreview, renderPreview } from "./preview";
 import { appendToNote, note } from "./status";
@@ -33,11 +34,37 @@ import { checkStyleFields, MAX_PALETTE } from "./style-check";
 // So #583's whole user-facing feature was unreachable on PowerPoint web, and no
 // round could see it: thirteen scenarios drive charts, and none clicks these.
 export function syncHostOnlyButtons(): void {
+  const host = isPowerPointHost();
   for (const id of ["style-to-deck", "style-from-deck", "style-deck-theme"]) {
     const el = document.getElementById(id) as HTMLButtonElement | null;
-    if (el) el.disabled = !isPowerPointHost();
+    if (el) el.disabled = !host;
+  }
+  // The buttons that cannot work in a browser say why, in one place; with the host there each gets its own title back.
+  for (const id of NEEDS_POWERPOINT) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.dataset.ownTitle ??= el.title;
+    el.title = host ? el.dataset.ownTitle : t("Needs PowerPoint: this pane is open in a browser.");
   }
 }
+
+const NEEDS_POWERPOINT = [
+  "insert",
+  "load-selection",
+  "explode",
+  "same-scale",
+  "same-scale-sel",
+  "json-insert-batch",
+  "agenda-insert",
+  "harvey-insert",
+  "check-insert",
+  "flow-insert",
+  "kpi-insert",
+  "table-insert",
+  "style-to-deck",
+  "style-from-deck",
+  "style-deck-theme",
+];
 
 /**
  * Show "Remove style" only while the browser holds a style of the person's own (`styleSources.file`): with none, there is
@@ -95,7 +122,7 @@ function removeImportedStyle(): void {
  */
 function importStyleFromBox(): void {
   try {
-    const parsed = JSON.parse(($("json-io") as HTMLTextAreaElement).value);
+    const parsed = JSON.parse(readJsonBox());
     // A style is one object. A list passed every check below (it has no `kind`),
     // was stored, and was spread into every chart from then on as style
     // {"0": {…the whole batch…}}: the box also takes Insert batch's list.

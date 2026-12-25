@@ -114,6 +114,13 @@ export function noteLateAnswer(msg = ""): void {
   if (!shownText.includes(said)) appendToNote(said, "err");
 }
 
+let testRunRecording: () => boolean = () => false;
+
+/** The test harness, once loaded, says whether a run is being recorded (it is a dynamic import, so the pane cannot import it). */
+export function setTestRunProbe(probe: () => boolean): void {
+  testRunRecording = probe;
+}
+
 /** The note showing is a busy one, so nothing has said how the run ended. */
 export function noteIsBusy(): boolean {
   return shownBusy;
@@ -124,7 +131,7 @@ export function noteIsBusy(): boolean {
  *
  * A Stop is said once. Two actions can end on the same stop flag — a second one queued behind a long Update returns
  * early on it — and the second one's guard used to append its own "Stopped — anything already drawn was kept." to the
- * first one's "Stopped — the chart was removed and not redrawn.", two sentences that contradict each other. `note`
+ * first one's "Stopped — nothing was changed: the chart on the slide is as it was.", two sentences that contradict each other. `note`
  * clears this (any new note is a new statement); `markStopSaid` sets it when the guard posts or appends a Stop note.
  */
 export let stopSaid = false;
@@ -163,7 +170,11 @@ export function dropNote(text: string): void {
 }
 
 /** A note about something the person typed, which is no longer true once they edit anything. */
-export function noteUntilEdit(text: string, status: "ok" | "err", params?: Record<string, string | number>): void {
+export function noteUntilEdit(
+  text: string,
+  status: "ok" | "err" | "none",
+  params?: Record<string, string | number>,
+): void {
   note(text, status, params);
   clearOnEdit = true;
 }
@@ -380,17 +391,12 @@ export function startElapsed() {
     // otherwise over a merely slow host is the mistake in the other direction.
     if (!saidSilent && silentMs >= SILENT_RUN_MS) {
       saidSilent = true;
+      // Only a test run records a crashed run, so the sentence about downloading it is said only during one: `guard()` wraps
+      // every pane action, and an ordinary Insert has no such button to point at.
       note(
-        // "IF a test run was in progress" — this fires from `guard()`, which
-        // wraps EVERY pane action, an ordinary Insert included. It used to end
-        // "The run's steps are saved either way and *Download the crashed run*
-        // will offer them", which names a run an ordinary user never started and
-        // a button they cannot see: `beginCrashLog` is called only from the
-        // three harness paths, and the control lives in Automation ▸ Testing.
-        // Being pointed at a missing button while your slide is frozen is worse
-        // than being told nothing. The first two sentences are the ones that
-        // help, and they are unchanged.
-        "PowerPoint has not answered for {secs}s. Look at the slide area: if PowerPoint is showing *Sorry, we ran into a problem*, click Refresh there — nothing behind that dialog can answer. If a test run was in progress, its steps are saved and *Download the crashed run* will offer them.",
+        testRunRecording()
+          ? "PowerPoint has not answered for {secs}s. Look at the slide area: if PowerPoint is showing “Sorry, we ran into a problem”, click Refresh there — nothing behind that dialog can answer. If a test run was in progress, its steps are saved and “Download the crashed run” will offer them."
+          : "PowerPoint has not answered for {secs}s. Look at the slide area: if PowerPoint is showing “Sorry, we ran into a problem”, click Refresh there — nothing behind that dialog can answer.",
         "busy",
         { secs: Math.round(silentMs / 1000) },
       );

@@ -31,6 +31,7 @@ import { keepPartsListedAll, readDrawNonces, shapesKeptOnTheSlide } from "./part
 import { CHART_DRAW_TAG, CHART_ORIGIN_TAG, CHART_SCENE_TAG } from "./chart-tags";
 import { identifyDrawDebris, pictureLeftover } from "./draw-debris";
 import { needsPreGroupRefresh, renderShapesChunked } from "./render-shapes";
+import { notePictureRefused, takePictureRefused } from "./run-state";
 import { freshSlideFacts, readUntilGone, readUntilNotMissing, slideFactsHere, type SlideFacts } from "./draw-first";
 import { type ChartBox, drawnChartBox, settleUntaggedCharts } from "./settle";
 import { ZOrderPlan } from "./z-order";
@@ -133,6 +134,8 @@ export interface RedrawLedger {
   unverified: Set<number>;
   /** Chart index to what its refused picture's rectangle left on the slide: a count, or "unknown" (`pictureLeftover`). */
   pictureLeft: Map<number, number | "unknown">;
+  /** Charts handed a picture that were drawn as shapes: the host refused it, or takes none. */
+  pictureRefused: Set<number>;
   /** Chart index to the ids of a first attempt its repair replaced, which the host may still show late: watched at the very end. */
   lateWatch: Map<number, { slideId: string; ids: string[] }>;
   /** The failures of charts the new-chart proof refused, in order: a batch where nothing else stands throws the first. */
@@ -227,6 +230,8 @@ async function drawNewChart(
     before = await slideFactsHere(context, getSlide, "counting the slide before drawing the new chart");
     const drewAt = Date.now();
     let drawn = newAttempt();
+    // The draw says whether it fell back from a picture on the run's one flag: read here, after each chart's own draw, so the answer is per chart.
+    notePictureRefused(false);
     let created = await step("redrawing the chart's shapes", () =>
       renderShapesChunked(context, getSlide, it.scene, opts, undefined, drawn),
     );
@@ -257,6 +262,7 @@ async function drawNewChart(
       whole: judged.verdict,
       drawing: estimateOfficeShapes(it.scene),
     });
+    if (takePictureRefused()) ledger.pictureRefused.add(i);
     ledger.drawnFirst.set(i, { drawn, superseded, before, after, getSlide });
     placed.set(i, rendered.length);
     rendered.push({ getSlide, created, opts });

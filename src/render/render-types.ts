@@ -159,6 +159,8 @@ export interface UpdateLeft {
   secondCopy?: number;
   /** `pictureLeft` when no listing proven whole could say: the refused picture's rectangle may still be on the slide. OUTPUT ONLY. */
   pictureLeftUnknown?: true;
+  /** The redraw was handed a picture and the host refused it (or took none), so the chart was drawn as shapes. OUTPUT ONLY. */
+  pictureRefused?: true;
 }
 
 /**
@@ -178,6 +180,7 @@ export const UPDATE_LEFT_KEYS: Record<keyof UpdateLeft, "answer" | "kept"> = {
   pictureLeft: "answer",
   secondCopy: "answer",
   pictureLeftUnknown: "answer",
+  pictureRefused: "answer",
 };
 const leftKeys = Object.keys(UPDATE_LEFT_KEYS) as (keyof UpdateLeft)[];
 

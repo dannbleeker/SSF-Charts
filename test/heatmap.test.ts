@@ -635,3 +635,19 @@ describe("a multi-year calendar heatmap fits its canvas", () => {
     expect(Math.max(...cells.map((c) => c.w))).toBeGreaterThanOrEqual(4);
   });
 });
+
+describe("the diverging legend's middle", () => {
+  it("prints its zero in the chart's number format, like the two ends", () => {
+    const cfg: ChartConfig = {
+      kind: "heatmap",
+      width: 640,
+      height: 400,
+      heatmap: { mode: "diverging" },
+      numberFormat: { decimals: 1, suffix: " €m" },
+      data: { categories: ["A", "B", "C"], series: [{ name: "r", values: [-58, 0, 51] }] },
+    };
+    const zero = buildChart(cfg).nodes.find((n) => n.name === "legend-zero") as TextNode | undefined;
+    expect(zero).toBeDefined();
+    expect(zero!.text).toMatch(/^0[.,]0 €m$/);
+  });
+});

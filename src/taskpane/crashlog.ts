@@ -1,3 +1,5 @@
+import { setTestRunProbe } from "./status";
+
 /**
  * The record that survives the runs which do not end.
  *
@@ -197,6 +199,8 @@ function read(key: string): CrashLog | null {
 
 /** Live state. Held in memory and mirrored to storage on the flush timer. */
 let live: CrashLog | null = null;
+// Only a run being recorded has a crashed run to download, which the pane's note about a silent host says.
+setTestRunProbe(() => live !== null);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /**

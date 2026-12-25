@@ -40,6 +40,14 @@ export function flowScene(): Scene {
   return buildProcessFlow(flowSteps(), hl, 480, 40);
 }
 
+/**
+ * The highlight box goes up to the number of steps drawn. What it holds is left alone: this runs on every key in the steps box, and
+ * emptying that box to type it anew would lose the highlight for good.
+ */
+function boundFlowHighlight(): void {
+  ($("flow-highlight") as HTMLInputElement).max = String(Math.min(flowSteps().length, PROCESS_FLOW_MAX_STEPS));
+}
+
 /** How many steps the process-flow box holds past the cap (they are left out of the drawing). */
 export function flowStepsLeftOut(): number {
   return Math.max(0, flowSteps().length - PROCESS_FLOW_MAX_STEPS);
@@ -56,6 +64,7 @@ export function kpiScene(): Scene {
 
 /** Repaint all four element previews from the current control values. */
 export function renderElementPreviews(): void {
+  boundFlowHighlight();
   $("harvey-val").textContent = `${($("harvey-pct") as HTMLInputElement).value}%`;
   $("harvey-preview").innerHTML = sceneToSvg(harveyScene());
   $("check-preview").innerHTML = sceneToSvg(checkScene());

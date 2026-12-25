@@ -392,7 +392,7 @@ export async function updateChartOnSlide(
     const setbacks = [
       ...shapesLeftSentences(next),
       ...swept,
-      picture && !png && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
+      picture && !png && !next.pictureRefused && t("Drawn as a picture — PowerPoint would not redraw the shapes."),
     ].filter((s): s is string => !!s);
     const said = insertOutcomeSentence(setbacks, warn ? t(warn) : "");
     sayOutcome(said);

@@ -22,9 +22,9 @@ import { watchForLateCopies } from "./shape-sweep";
 
 /**
  * What an update hands back for a chart whose group-and-tag step produced no
- * target at all — three different situations that look identical from here.
+ * target at all — two different situations that look identical from here.
  *
- * Extracted because getting one of the three wrong is invisible in a green
+ * Extracted because getting one of the two wrong is invisible in a green
  * suite and expensive on a real host, and because the state that produces it
  * needs four simultaneous host failures to reproduce end-to-end. The rule is
  * pure; it should be checkable without a PowerPoint.
@@ -40,18 +40,11 @@ import { watchForLateCopies } from "./shape-sweep";
  *   before it could even trace. Five "tagging failed" events in one run and not
  *   one settle attempt, which from outside looked exactly like a settle that
  *   had tried and failed. Two entirely different bugs; only one was real.
- * - **Wrecked before it drew.** A stop broke in after the delete committed, so
- *   the shapes are gone and the old `shapeId` names something deleted:
- *   `unknown-shape`. Returning it bare was the original trap — the pane kept it
- *   as the live edit target, printed "Done." in green, and the next push
- *   resolved a dead id and told the user their chart was gone.
- * - **Neither.** A stop broke in BEFORE the delete committed. The chart still
- *   has its shapes and its old target is still true, so it comes back untouched.
+ * - **Never drew.** A stop or a failed draw came before the old chart was deleted (the new chart is drawn first, and the old one
+ *   goes only after it is whole), so the chart still has its shapes and its old target is still true: it comes back untouched.
  */
-export function targetWithNoTagResult(old: EditTarget, o: { drew: boolean; wrecked: boolean }): EditTarget {
-  if (o.wrecked && !o.drew) return { ...old, lost: "unknown-shape" };
-  if (o.drew) return { ...old, lost: "no-config" };
-  return old;
+export function targetWithNoTagResult(old: EditTarget, drew: boolean): EditTarget {
+  return drew ? { ...old, lost: "no-config" } : old;
 }
 
 /**
@@ -138,6 +131,8 @@ function leftoversOf(c: {
   unverified: boolean;
   /** What the host's refused picture left on the slide (`pictureLeftover`). */
   pictureLeft: number | "unknown" | undefined;
+  /** The chart was handed a picture and drawn as shapes. */
+  pictureRefused: boolean;
 }): Partial<EditTarget> {
   const { it, old, wasConfig, ri, tagged, keptOld, notRemoved } = c;
   // Redrawn, and an ungrouped chart with no list of parts: only its anchor could be deleted.
@@ -171,6 +166,7 @@ function leftoversOf(c: {
     ...(notRemoved ? { oldNotRemoved: notRemoved } : {}),
     ...(c.pictureLeft === "unknown" ? { pictureLeftUnknown: true as const } : {}),
     ...(typeof c.pictureLeft === "number" && c.pictureLeft > 0 ? { pictureLeft: c.pictureLeft } : {}),
+    ...(c.pictureRefused ? { pictureRefused: true as const } : {}),
   };
 }
 
@@ -201,6 +197,7 @@ export function updatedTargetsFor(
     keptOld: Map<number, number>;
     unverified: Set<number>;
     pictureLeft: Map<number, number | "unknown">;
+    pictureRefused: Set<number>;
   },
 ): EditTarget[] {
   const {
@@ -217,6 +214,7 @@ export function updatedTargetsFor(
     keptOld,
     unverified,
     pictureLeft,
+    pictureRefused,
   } = run;
   // 6. Hand back the NEW targets. An update replaces every shape, so the
   //    caller's target is dead as soon as this returns: the pane used to keep
@@ -242,7 +240,7 @@ export function updatedTargetsFor(
     // single run.
     planned[i] = it.opts?.tagData;
     // TOUCHED means written: landed in place, or its old shapes are committed
-    // gone — `wrecked` holds a redraw that finished as well as one that failed.
+    // gone (`wrecked`: the redraw finished and the old chart was deleted).
     // A chart a Stop came before, or whose redraw failed before the delete
     // committed, is in neither, and its entry below is the target it went in with.
     if (landedInPlace.has(i) || wrecked.has(i)) touchedAs.set(i, k);
@@ -282,9 +280,10 @@ export function updatedTargetsFor(
       another,
       unverified: unverified.has(i),
       pictureLeft: pictureLeft.get(i),
+      pictureRefused: pictureRefused.has(i),
     });
     if (!t) {
-      const back = targetWithNoTagResult(it.target, { drew: placed.has(i), wrecked: wrecked.has(i) });
+      const back = targetWithNoTagResult(it.target, placed.has(i));
       if (back.lost === "no-config") untargeted.add(i);
       return Object.keys(leftover).length ? { ...back, ...leftover } : back;
     }

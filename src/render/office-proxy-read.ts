@@ -15,7 +15,7 @@
  * increments `deadlinesFired`, which `host-probe.ts` also reads, so moving it
  * would have put a mutable counter across three modules.
  *
- * 155 call sites in `powerpoint.ts` and none anywhere else, so nothing is
+ * 155 call sites in the one file (then `powerpoint.ts`) and none anywhere else, so nothing is
  * re-exported: the import list at the top of that file is the whole change.
  */
 /**

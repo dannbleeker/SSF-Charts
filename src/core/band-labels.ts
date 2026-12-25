@@ -19,7 +19,7 @@ const MAX_TRIES = 1000;
 const inkBox = (n: TextNode): Box => ({ ...tightBox(n), w: textWidth(n.text, n.fontSize, n.bold) });
 
 /** A filled shape drawn after the bands, which can hide a name: where it is in the draw order and its exact hit. */
-interface Mark {
+export interface Mark {
   box: Box;
   at: number;
   hits: (b: Box) => boolean;
@@ -53,20 +53,46 @@ function polygonHitsBox(pts: { x: number; y: number }[], b: Box): boolean {
  * What a name paints inside its text box: the box is a line and a quarter tall for the ascenders and descenders, and a
  * shape that only brushes its edge (a column's top against the line's foot) does not hide a letter.
  */
-const paint = (b: Box): Box => ({
+export const paint = (b: Box): Box => ({
   x: b.x + 0.5,
   y: b.y + 0.16 * b.h + 0.5,
   w: Math.max(0, b.w - 1),
   h: Math.max(0, 0.81 * b.h - 1),
 });
 
+/** Lines that are not the data's: the axes and gridlines, the guides, the arrows (settled apart) and the spokes. */
+const NOT_DATA_LINE =
+  /^(?:gridline|baseline|tick|spoke|x-line|y-line|diff-level|cagr-line|diff-line|callout-tail)|axis/;
+
 const boxMark = (box: Box, at: number): Mark => ({ box, at, hits: (b) => overlaps(b, box) });
 
-/** The shapes of a scene that hide what is under them, in draw order. A band stripe and what is not painted are not. */
-function dataMarks(nodes: SceneNode[]): Mark[] {
+/** The shapes and lines of a scene that hide what is under them, in draw order. A band stripe and what is not painted are not. */
+export function dataMarks(nodes: SceneNode[]): Mark[] {
   const out: Mark[] = [];
   nodes.forEach((n, at) => {
     if (/^band-\d+$/.test(n.name ?? "")) return;
+    if (n.kind === "line") {
+      if (NOT_DATA_LINE.test(n.name ?? "")) return;
+      const half = (n.strokeWidth ?? 1) / 2;
+      const box = {
+        x: Math.min(n.x1, n.x2) - half,
+        y: Math.min(n.y1, n.y2) - half,
+        w: Math.abs(n.x2 - n.x1) + 2 * half,
+        h: Math.abs(n.y2 - n.y1) + 2 * half,
+      };
+      out.push({
+        box,
+        at,
+        hits: (b) =>
+          segmentHitsBox(n.x1, n.y1, n.x2, n.y2, {
+            x: b.x - half,
+            y: b.y - half,
+            w: b.w + 2 * half,
+            h: b.h + 2 * half,
+          }),
+      });
+      return;
+    }
     if (n.kind === "rect" && paints(n.fill) && n.w > 0 && n.h > 0) out.push(boxMark(n, at));
     else if (n.kind === "chevron" && paints(n.fill)) out.push(boxMark(n, at));
     else if (n.kind === "ellipse" && paints(n.fill))

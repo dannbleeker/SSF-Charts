@@ -11,7 +11,7 @@
  *
  * This is not a call log. A recording of what the add-in did is what the trace
  * already gives, and joining two of them proves nothing. This is a fixed list
- * of QUESTIONS — each one a behaviour `powerpoint.ts` actually depends on —
+ * of QUESTIONS — each one a behaviour the renderer actually depends on —
  * asked identically of a real host and of the fake, so the two answer sheets
  * can be diffed. Every divergence is exactly one of two things:
  *
@@ -1259,7 +1259,7 @@ export function groupGeometryVerdict(o: {
 /**
  * The questions.
  *
- * Each one corresponds to something `powerpoint.ts` relies on. That is the bar
+ * Each one corresponds to something the renderer relies on. That is the bar
  * for adding one: not "this is interesting about Office.js" but "if the answer
  * were different, code in this repo would be wrong". A probe that no code
  * depends on is a fact nobody will act on.
@@ -2026,7 +2026,7 @@ const PROBES: Probe[] = [
     // The three shape-add questions already proved a positional handle works
     // where a held by-id one does not. If this reads back and the one above
     // does not, the collection is fine and the parent handle was the whole
-    // story — which is a fact about every readback in `powerpoint.ts`, since
+    // story — which is a fact about every readback in `src/render/`, since
     // the repair pass reads by index and the probe reads by id.
     ask: async (ctx) => {
       // Its own five, not the previous question's. Probes share a scratch

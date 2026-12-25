@@ -54,3 +54,28 @@ describe("a paste that has more than one thing to say", () => {
     expect(paste("=ROUND(B2)\t5\r\n")[0]).toMatch(/^1 formula gave no number, so its cell counts as empty/);
   });
 });
+
+describe("which notes end at the next edit", () => {
+  function pasteWithFlag(text: string) {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const flags: (boolean | undefined)[] = [];
+    mountDatasheet(
+      host,
+      { cells: base() },
+      () => {},
+      () => {},
+      (_msg, _params, untilEdit) => flags.push(untilEdit),
+    );
+    const ev = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
+    ev.clipboardData = { getData: (t: string) => (t === "text/plain" ? text : "") };
+    host.querySelector<HTMLInputElement>('input[data-row="1"][data-col="1"]')!.dispatchEvent(ev);
+    return flags;
+  }
+  it("a formula note alone does; joined with a cut it does not, so that the cut stays", () => {
+    expect(pasteWithFlag("=ROUND(B2)\t5\r\n")).toEqual([true]);
+    setCellBudgetForTest(12);
+    const rows = Array.from({ length: 6 }, (_, r) => (r ? "7\t7\t7\t7" : "=ROUND(B2)\t7\t7\t7")).join("\n");
+    expect(pasteWithFlag(rows)).toEqual([undefined]);
+  });
+});

@@ -406,7 +406,7 @@ async function main(outDir) {
     /**
      * NO GROUP, NO CAPTURE — AND THAT RULE WAS REMOVED ONCE AND PUT BACK.
      *
-     * The argument for removing it sounded good: `powerpoint.ts` traces "the
+     * The argument for removing it sounded good: `src/render/settle.ts` traces "the
      * host refused addGroup", a refusal costs re-editing rather than
      * appearance, and a listing image is only an appearance. So the check was
      * softened to a printed note and the shot was written anyway.

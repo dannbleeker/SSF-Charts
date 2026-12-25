@@ -1320,10 +1320,11 @@ export function computeFrame(
   decor: Decorations,
   seriesNames: string[],
   scaleOf?: (frame: Frame) => ValueScale,
+  extraTop = 0,
 ): { frame: Frame; res: FrameReservations } {
   const fs = style.fontSize;
   const titleH = titleHeight(cfg, style);
-  const totalsH = totalsBandHeight(cfg, decor, style);
+  const totalsH = totalsBandHeight(cfg, decor, style) + extraTop;
   const categoryAxisH = categoryStripHeight(cfg, decor, style);
   let valueAxisW = decor.valueAxis ? VALUE_AXIS_W : 2;
   const seriesLabelsW = decor.seriesLabels

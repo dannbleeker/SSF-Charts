@@ -44,7 +44,8 @@ const mayNotMatchOf = (err: unknown): { state: string } | undefined =>
 const FRAME = { left: 60, top: 90 };
 
 beforeEach(() => {
-  _setBatchTimeoutForTest(60);
+  // Room for a healthy read on a busy computer: at 60 ms one of those counted as a second lost sync, and the chart was redrawn.
+  _setBatchTimeoutForTest(300);
   settleTiming.pauses = [0];
   settleTiming.late = [];
   settleTiming.none = [];

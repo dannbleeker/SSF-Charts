@@ -40,7 +40,7 @@ Scene { nodes: SceneNode[] }                   src/core/scene.ts
         │                  │                       │
         ▼                  ▼                       ▼
 sceneToSvg()       insertSceneIntoSlide()   buildDeckBase64()
-src/render/svg.ts  src/render/powerpoint.ts src/render/pptx-deck.ts
+src/render/svg.ts  src/render/insert-chart.ts src/render/pptx-deck.ts
                    (shape by shape,         (a whole .pptx, handed
                     live add-in)             over in one host call)
 ```

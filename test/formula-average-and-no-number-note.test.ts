@@ -52,6 +52,11 @@ describe("a paste whose formulas give no number", () => {
     const said = paste("=ROUND(B2)\t=SUM(B2:C2)\r\n1\t2\r\n");
     expect(said.map((s) => s.msg)).toEqual([expect.stringMatching(/^1 formula gave no number/)]);
   });
+  it("names what a Danish or German hand gets wrong: ; between arguments and a comma as the decimal sign", () => {
+    expect(paste("=SUM(B2;C2)\t5\r\n")[0].msg).toMatch(
+      /commas between arguments \(not ;\) and a point as the decimal sign/,
+    );
+  });
   it("says nothing for formulas that read, over blank cells too", () => {
     expect(paste("=B2*2\t=SUM(B3:C3)\r\n=C3+1\t=AVERAGE(B2:C2)\r\n")).toEqual([]);
   });

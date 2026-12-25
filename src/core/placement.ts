@@ -37,7 +37,7 @@ export interface Rect {
  * set. That was wrong: `PageSetup.slideWidth`/`slideHeight` land it directly in
  * 1.10, an exported slide's `<p:sldSz>` carries it at 1.8, and the Common API's
  * `getFileAsync` carries it on any host at all — see `slideSize` in
- * `src/render/powerpoint.ts`, which works down exactly that ladder.
+ * `src/render/slide-size.ts`, which works down exactly that ladder.
  *
  * The number survives as a DEFAULT because it is a good one: every standard
  * PowerPoint slide is 7.5in tall, 4:3 (720x540) and 16:9 (960x540) alike.

@@ -82,8 +82,8 @@ export function createGuard(insertBtn: HTMLButtonElement) {
    * "2s" when the second action is not clicked.
    *
    * So the OUTERMOST action owns all three and a nested one leaves them alone.
-   * NOT per-action stop tokens: `isStopRequested()` is asked from eleven
-   * places inside `powerpoint.ts`, and threading a token through them is a far
+   * NOT per-action stop tokens: `isStopRequested()` is asked from many
+   * places inside `src/render/`, and threading a token through them is a far
    * larger change than this defect needs. One consequence worth naming — a
    * pending stop DOES cancel a concurrently started action, because the flag
    * stays global. That is the safe direction: Stop stops work, and nothing
@@ -139,7 +139,7 @@ export function createGuard(insertBtn: HTMLButtonElement) {
           //
           // A Stop already on the note is not said again: a second action queued behind a long Update returns early
           // on the same flag, and its sentence ("anything already drawn was kept") contradicted the first action's
-          // ("the chart was removed and not redrawn").
+          // ("nothing was changed: the chart on the slide is as it was").
           if (!stopSaid) {
             if (!noteIsBusy()) appendToNote(stopNote(), "err");
             else note(stopNote(), "err");

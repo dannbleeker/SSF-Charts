@@ -29,7 +29,7 @@ import {
 import { renderOptions, syncDataGatedControls } from "./options-panel";
 import { renderPreview, renderPreviewForEdit, syncSeriesSwatches } from "./preview";
 import { state, type AppState } from "./pane-state";
-import { note } from "./status";
+import { note, noteUntilEdit } from "./status";
 import { transposeSideChannels } from "./transpose-meta";
 
 /**
@@ -279,7 +279,7 @@ export function wireDatasheet(): void {
     // progress bar and skips the settled count, so the pane would have implied
     // work in flight for a paste that had already finished. A neutral hint says
     // the one true thing — this happened, look at it — and claims nothing else.
-    (message, params) => note(message, "none", params),
+    (message, params, untilEdit) => (untilEdit ? noteUntilEdit : note)(message, "none", params),
     () => followsPoints(state),
   );
 

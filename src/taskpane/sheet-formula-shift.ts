@@ -17,8 +17,8 @@ export function transposeFormula(text: string): string {
   // The `$` markers belong to the ROW or COLUMN they were written on, and those swap,
   // so `$B2` (column fixed) becomes `B$2` (row fixed): the marker that stood in
   // front of the letters now stands in front of the digits, and back.
-  // "Not after a letter, digit or $" is the first group, kept in the answer; a lookbehind is not parsed by Safari 16.3 and older.
-  const absolute = new RegExp(`(^|[^A-Za-z0-9$])(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])`, "g");
+  // What stands before the reference is the first group, kept in the answer (`BEFORE_REF`).
+  const absolute = new RegExp(`${BEFORE_REF}(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])`, "g");
   return text.replace(
     absolute,
     (m, before: string, colAbs: string, letters: string, rowAbs: string, digits: string) => {
@@ -39,6 +39,12 @@ export function transposeFormula(text: string): string {
  * rather than a number from some other cell.
  */
 const REF_ERROR = "#REF!";
+
+/**
+ * What may stand before a reference, as the first group (none at the start): not a letter, digit, `$` or point. A lookbehind is not
+ * parsed by Safari 16.3 and older, and this is the same test. The point is the number `1.E3`, whose `E3` is its exponent, not a cell.
+ */
+const BEFORE_REF = "(^|[^A-Za-z0-9$.])";
 
 /** One row or column edit as the formulas see it: `at` is the 0-based row or column that moved. */
 interface ShiftEdit {
@@ -100,9 +106,8 @@ function shiftRange(m: RegExpExecArray, edit: ShiftEdit): string {
 function shiftFormula(text: string, edit: ShiftEdit): string {
   const ref = "(\\$?)([A-Za-z]{1,3})(\\$?)([0-9]{1,4})(?![0-9])";
   // `(?!\()` keeps a function name that ends in digits from being read as a cell.
-  // The character before the reference (none at the start) is the first group and goes back as it was: a lookbehind is not
-  // parsed by Safari 16.3 and older, and "not after a letter, digit or $" is the same test.
-  const re = new RegExp(`(^|[^A-Za-z0-9$])${ref}(?:\\:${ref})?(?!\\()`, "g");
+  // The character before the reference (none at the start) is the first group and goes back as it was (`BEFORE_REF`).
+  const re = new RegExp(`${BEFORE_REF}${ref}(?:\\:${ref})?(?!\\()`, "g");
   return text.replace(
     re,
     (whole: string, before: string, ...rest: unknown[]) =>

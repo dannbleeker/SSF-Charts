@@ -709,7 +709,7 @@ for (let i = 0; i < configs.length; i++) {
       const png = await rasterScene(scene, `#${bgHex}`, i);
       const dataUri = `image/png;base64,${png.toString("base64")}`;
       // Named like every other chart object, which is not cosmetic. The repair
-      // paths in `powerpoint.ts` find a chart by `name === "PowerChart"` —
+      // paths in `src/render/` find a chart by `name === "PowerChart"` —
       // `retagSlideChart`, `rescueGroupAndTag`, `slideHoldsOnlyChart` — so a
       // picture left with pptxgenjs's default `Image 0` carries its config tag
       // and is still unreachable by every one of them. The Office.js picture

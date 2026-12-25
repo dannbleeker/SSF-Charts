@@ -247,7 +247,7 @@ interface RunLogFile {
    * counter — and absent must read as "never counted", never as zero, which is
    * a number this field can genuinely take on a round that did nothing.
    *
-   * See `syncsSoFar` in `src/render/powerpoint.ts` for why syncs rather than
+   * See `syncsSoFar` in `src/render/host-run.ts` for why syncs rather than
    * shapes: office-js#6329 reports that each one forces a full presentation
    * save on the web host, which would make this the load figure that matters
    * and every shape count in this archive the wrong index.
