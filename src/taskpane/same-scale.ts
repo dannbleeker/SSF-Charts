@@ -19,7 +19,7 @@ import {
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
-import { oldMayStay, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
+import { oldMayStay, sayNothingChanged, sayOnStop, sayRemains, shapesLeftIn } from "./failed-draw";
 import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
 import { t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
@@ -757,7 +757,10 @@ function stoppedRunSentence(applied: UpdatedTargets, total: number): { text: str
 }
 
 async function runSameScale(scope: "deck" | "selection") {
-  const plan = await prepareSameScale(scope);
+  const plan = await prepareSameScale(scope).catch((err: unknown) => {
+    if (!isStopped(err)) sayNothingChanged(err);
+    throw err;
+  });
   if (!plan) return;
   const { rescaled, skipped } = plan;
   const outcome = await redrawAndSweep(rescaled);
