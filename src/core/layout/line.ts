@@ -22,6 +22,7 @@ import {
   valueScale,
   type Frame,
   type ValueScale,
+  differenceLead,
 } from "./frame";
 import { horizontalChrome, namesWithoutMark, seriesLabelNodes, type LayoutResult } from "./column";
 import { columnHasData } from "./totals";
@@ -168,6 +169,12 @@ function uprightPointLabel(
   };
 }
 
+/** The plot as the series names see it: they start past the difference arrow and its caption. */
+const nameGutter = (frame: Frame, cfg: ChartConfig, style: ChartStyle, decor: Decorations): Frame => ({
+  ...frame,
+  w: frame.w + differenceLead(cfg, decor, style),
+});
+
 /** The plot's frame. A point label stands 1.65 em over its mark: a series reaching the top of the axis gets that much room above the plot, or its label lands on the mark. */
 function lineFrame(
   cfg: ChartConfig,
@@ -308,7 +315,8 @@ export function layoutLine(cfg: ChartConfig, style: ChartStyle, decor: Decoratio
   // a chart whose `Band low` / `Band high` rows came first labelled its one
   // drawn line "Band low" — a row the reference says is never drawn as a line
   // at all.
-  if (decor.seriesLabels) pushAll(nodes, seriesLabelNodes(drawn, style, frame, lastSegMid));
+  if (decor.seriesLabels)
+    pushAll(nodes, seriesLabelNodes(drawn, style, nameGutter(frame, cfg, style, decor), lastSegMid));
 
   return {
     nodes,

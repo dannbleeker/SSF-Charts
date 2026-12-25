@@ -600,6 +600,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   Marimekko charts, whose columns all reach the same top, there is no height to
   measure between, so only the caption is drawn.
   The caption stands right of the arrow; where the next column, candle or text is there it takes the first clear place: right of the arrow at other heights, then left of it at each height, then past its head or its tail. It stays put where none is clear.
+  On a line or area chart with series names at the right, an arrow at the last category pushes the names out past the arrow and its caption. With no arrow drawn the caption stands over the later column, above its total.
   The CAGR arrow's "p.a." is per year. When every category is a plain calendar
   year (1800 to 2200, rising: 2018, 2020, 2025) it divides by the difference of
   the two years. On a line chart whose categories are dates it divides by the
