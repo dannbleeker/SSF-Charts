@@ -141,7 +141,8 @@ export function tightBox(n: TextNode): Box {
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 export function resolveLabelCollisions(nodes: SceneNode[], canvasH?: number): void {
-  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  // A band's name settles last (`settleBandLabels`) and finds its own place: nothing here moves for it.
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text && !/^band-label-/.test(n.name ?? ""));
   const fixed: Box[] = [];
   const movable: { node: TextNode; rank: number }[] = [];
   for (const t of texts) {
@@ -338,6 +339,33 @@ export function nearestClearCentre(
 }
 
 /**
+ * Whether a box meets text that stands where it is for a combo's point labels: the column totals, every label that
+ * does not move for anyone (column labels, axes, names) and the line's own name. A spot a number is moved to must
+ * clear these, or the de-collision after it drops the number for standing there.
+ */
+export function standingTexts(nodes: SceneNode[]): (b: Box) => boolean {
+  const boxes = nodes
+    .filter(
+      (n): n is TextNode =>
+        n.kind === "text" &&
+        !!n.text &&
+        (/^(?:total|combo-series-label)-/.test(n.name ?? "") || movableRank(n.name) < 0),
+    )
+    .map(tightBox);
+  const hash = new BoxHash<Box>(gridCellRobust(boxes));
+  for (const b of boxes) hash.insert(b, b);
+  return (b) => hash.some(b, (o) => overlaps(b, o));
+}
+
+/** The area two boxes share: the repo's rule for two numbers drawn through each other is more than a point squared. */
+const sharedArea = (a: Box, b: Box) =>
+  Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
+  Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+/** The point labels `separatePointLabels` moved off where they hung: of two on each other, these go first. */
+export const movedPointLabels = new WeakSet<TextNode>();
+
+/**
  * Upright, the numbers of lines close together at one category are separated by `separatePointLabels` and can be
  * nudged back onto one another by the de-collision after it; the lower line's number then goes, not drawn through
  * the other's. Per category and in series order, so a category's cost is its square in the series count (capped).
@@ -354,9 +382,13 @@ function dropPointLabelsOnEachOther(points: TextNode[], drop: Set<SceneNode>): v
   for (const g of byCategory.values()) {
     if (g.length > 48) continue;
     const kept: ReturnType<typeof tightBox>[] = [];
+    // The ones still where they hung come first and are kept; then the moved ones, each series after the last.
+    g.sort((p, q) => Number(movedPointLabels.has(p)) - Number(movedPointLabels.has(q)));
     for (const p of g) {
-      const b = tightBox(p);
-      if (kept.some((k) => overlaps(b, k))) drop.add(p);
+      // The paint, not the line box (which is a quarter taller): two numbers whose boxes touch are not on each other.
+      const t = tightBox(p);
+      const b = { x: t.x, y: t.y + p.fontSize * 0.2, w: t.w, h: p.fontSize * 1.01 };
+      if (kept.some((k) => sharedArea(b, k) > 1)) drop.add(p);
       else kept.push(b);
     }
   }
@@ -480,15 +512,18 @@ export function tickLabelsUnderPointLabels(nodes: SceneNode[]): Set<SceneNode> {
  * stacked sample with a y band from 7 to 22 drew "Target zone" straight through
  * the first category's value label.
  *
- * The data text wins and nothing moves. Moving the name would take it off its
- * stripe (the stripe is what it names), so it is made SMALLER until it clears
- * every other text, down to the label floor, and where it cannot it is left out
- * - the same answer the CAGR caption and the tick numbers give. A name is also
- * a casualty to another band's name: of two that meet, the one that settles
- * later yields.
+ * The data text, the arrows and their captions come first and nothing of theirs
+ * moves for a name. A name struck by one of them takes the first clear place in
+ * its own stripe, along the top (left, centre, right) and then a line lower, and
+ * so on down, clear of the columns too (it stays on its stripe, which is what it
+ * names). Only where there is none, or where it is struck by text alone, it is
+ * made SMALLER until it clears every other text, down to the label floor, and
+ * where it cannot it is left out - the same answer the CAGR caption and the tick
+ * numbers give. A name is also a casualty to another band's name: of two that
+ * meet, the one that settles later yields. A name that is clear stays where it is.
  *
- * Mutates the surviving names' font size in place (their box moves with it, like
- * the layout's own fit) and returns the ones to drop.
+ * Mutates the surviving names' position and font size in place (their box moves
+ * with it, like the layout's own fit) and returns the ones to drop.
  */
 export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
   const drop = new Set<SceneNode>();
@@ -496,9 +531,38 @@ export function settleBandLabels(nodes: SceneNode[]): Set<SceneNode> {
   const bands = texts.filter((t) => /^band-label-/.test(t.name ?? ""));
   if (!bands.length) return drop;
   const obstacles = texts.filter((t) => !/^band-label-/.test(t.name ?? "")).map(tightBox);
+  const arrows = nodes.filter(
+    (n) => n.kind === "line" && /^(?:cagr-line|diff-line|callout-tail-\d+)$/.test(n.name ?? ""),
+  );
+  const columns = nodes.filter((n) => n.kind === "rect" && /^seg-/.test(n.name ?? ""));
+  const struck = (b: Box) =>
+    obstacles.some((o) => overlaps(b, o)) ||
+    arrows.some((l) => l.kind === "line" && segmentHitsBox(l.x1, l.y1, l.x2, l.y2, b));
   for (const band of bands) {
     const fs0 = band.fontSize;
     const h0 = band.h;
+    const stripe = nodes.find((n) => n.kind === "rect" && n.name === `band-${band.name!.slice("band-label-".length)}`);
+    if (stripe?.kind === "rect" && struck(tightBox(band))) {
+      const own = tightBox(band);
+      let moved = false;
+      const xs = [stripe.x + 3, stripe.x + (stripe.w - own.w) / 2, stripe.x + stripe.w - 3 - own.w];
+      // A quarter of a line at a time, at most twenty lines down.
+      for (let row = 0; row < 80; row++) {
+        const y = stripe.y + 1 + (row * own.h) / 4;
+        if (y + own.h > stripe.y + stripe.h) break;
+        const x = xs.find((cx) => {
+          const b = { x: cx, y, w: own.w, h: own.h };
+          return !struck(b) && !columns.some((c) => c.kind === "rect" && overlaps(b, c));
+        });
+        if (x === undefined) continue;
+        band.x = x;
+        band.y = y;
+        obstacles.push({ x, y, w: own.w, h: own.h });
+        moved = true;
+        break;
+      }
+      if (moved) continue;
+    }
     const clear = () => {
       const b = tightBox(band);
       return !obstacles.some((o) => overlaps(b, o));

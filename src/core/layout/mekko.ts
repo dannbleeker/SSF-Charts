@@ -1,6 +1,5 @@
 import type { ChartConfig, ChartStyle, Decorations, NumberFormat } from "../types";
-import { contrastInk, textWidth, type SceneNode } from "../scene";
-import { clipToWidth } from "../elements";
+import { contrastInk, ellipsizeName, textWidth, type SceneNode } from "../scene";
 import { authoredDecimals, formatNumber, formatPercent, resolveFormat, segmentLabel, shareDecimals } from "../format";
 import { seriesColor } from "../style";
 import {
@@ -351,11 +350,13 @@ function categoryNameNodes(
   const n = data.categories.length;
   const fs = style.fontSize;
   const nodes: SceneNode[] = [];
-  const catLabels = data.categories.map((cat, c) =>
+  // The share a name carries ("(44%)"), kept apart so that a name cut to its gutter keeps it.
+  const shares = data.categories.map((_, c) =>
     units
-      ? cat
-      : `${cat} (${formatPercent(extents[c] / grand, shareDecimals(extents[c] / grand), false, cfg.numberFormat?.locale)})`,
+      ? ""
+      : `(${formatPercent(extents[c] / grand, shareDecimals(extents[c] / grand), false, cfg.numberFormat?.locale)})`,
   );
+  const catLabels = data.categories.map((cat, c) => (shares[c] ? `${cat} ${shares[c]}` : cat));
   // A Mekko's category label sits under its own COLUMN and is as wide as it
   // needs to be, so a label wider than its column overflows the box
   // symmetrically — into the neighbouring label, and off the left edge of the
@@ -382,7 +383,6 @@ function categoryNameNodes(
   const overflows = (f: number) => catLabels.some((l, c) => textWidth(l, f) > catRoom(c));
   while (!H && catFs > 6 && overflows(catFs)) catFs -= 0.5;
   for (let c = 0; c < n; c++) {
-    const label = catLabels[c];
     if (H) {
       // Bounded by the gutter (width, shared) AND by the row it names
       // (height, per-row — a Mekko's rows are proportional to their totals,
@@ -397,7 +397,7 @@ function categoryNameNodes(
           y: centers[c] - nameFs * 0.75,
           w: gutter,
           h: nameFs * 1.5,
-          text: clipToWidth(label, nameFs, gutter),
+          text: ellipsizeName(data.categories[c], shares[c], nameFs, false, gutter),
           fontSize: nameFs,
           color: style.text,
           align: "right",
@@ -413,7 +413,7 @@ function categoryNameNodes(
         y: frame.y + frame.h + 3,
         w: catRoom(c),
         h: catFs * 1.4,
-        text: clipToWidth(label, catFs, catRoom(c)),
+        text: ellipsizeName(data.categories[c], shares[c], catFs, false, catRoom(c)),
         fontSize: catFs,
         color: style.text,
         align: "center",
