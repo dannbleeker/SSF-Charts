@@ -244,7 +244,7 @@ describe("r1-2: numbers written the way Excel DISPLAYS them are numbers, not gap
     expect(waterfallChain(cfg)[2].value).toBe(80);
   });
 
-  it("reads a pasted Excel block of currency and accounting cells, and says nothing", () => {
+  it("reads a pasted Excel block of currency and accounting cells, and says nothing of them", () => {
     const model: SheetModel = {
       cells: [
         ["", "Start", "Cost", "End"],
@@ -254,7 +254,8 @@ describe("r1-2: numbers written the way Excel DISPLAYS them are numbers, not gap
     const { notes } = paste(model, ["\tStart\tCost\tEnd", "S\t$100\t(20)\te"].join("\r\n") + "\r\n", { r: 0, c: 0 });
     expect(model.cells[1]).toEqual(["S", "$100", "(20)", "e"]);
     expect(sheetToData(model, new Set()).series[0].values).toEqual([100, -20, 0]);
-    expect(notes).toEqual([]);
+    // The pasted sheet here is no waterfall, so its one word, the `e`, is a text cell; the currency cells are not.
+    expect(notes.map((n) => n.params)).toEqual([{ n: 1 }]);
   });
 
   it("converts a European block that carries currency, keeping the currency in the cell", () => {
