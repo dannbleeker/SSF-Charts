@@ -76,6 +76,14 @@ export const EN = {
   "Download PNG": "Download PNG",
   "Copy chart link": "Copy chart link",
   "Update chart": "Update chart",
+  "Same scale": "Same scale",
+  "PowerPoint refused pictures and left {n} shapes of them on the slides — delete them by hand.":
+    "PowerPoint refused pictures and left {n} shapes of them on the slides — delete them by hand.",
+  "PowerPoint refused pictures, and did not confirm their shapes were removed, so some may still be on the slides — check the slides.":
+    "PowerPoint refused pictures, and did not confirm their shapes were removed, so some may still be on the slides — check the slides.",
+  "Explode to native shapes": "Explode to native shapes",
+  "Stopped — the chart it was drawing is as it was.": "Stopped — the chart it was drawing is as it was.",
+  "Highlight (0 = none)": "Highlight (0 = none)",
   "Chart loaded — press Update chart to change it on the slide.":
     "Chart loaded — press Update chart to change it on the slide.",
   "Insert agenda slides": "Insert agenda slides",
@@ -224,14 +232,14 @@ export const EN = {
     "Nothing was changed: the chart on the slide is as it was.",
   "Stopped — nothing was changed: the chart on the slide is as it was.":
     "Stopped — nothing was changed: the chart on the slide is as it was.",
-  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press Update again (or Undo).":
-    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press Update again (or Undo).",
-  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press Update again (or Undo).":
-    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press Update again (or Undo).",
-  "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press Update again (or Undo).":
-    "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press Update again (or Undo).",
-  "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press Update again (or Undo).":
-    "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press Update again (or Undo).",
+  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press {control} again (or Undo).":
+    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press {control} again (or Undo).",
+  "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press {control} again (or Undo).":
+    "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press {control} again (or Undo).",
+  "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press {control} again (or Undo).":
+    "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press {control} again (or Undo).",
+  "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press {control} again (or Undo).":
+    "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press {control} again (or Undo).",
   "1 chart may no longer match its data: {which}. PowerPoint stopped part-way through rescaling it. Don't use it as it is. Press Same scale again (or Undo).":
     "1 chart may no longer match its data: {which}. PowerPoint stopped part-way through rescaling it. Don't use it as it is. Press Same scale again (or Undo).",
   "{n} charts may no longer match their data: {which}. PowerPoint stopped part-way through rescaling them. Don't use them as they are. Press Same scale again (or Undo).":
@@ -239,6 +247,9 @@ export const EN = {
   // A style import that kept some fields and dropped others (style-ui.ts).
   "Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.":
     "Its font, {font}, was not used: charts keep Segoe UI, because they are measured with it.",
+  "Its palette of {n} colours was cut to the first {max}, which is what a deck style holds.":
+    "Its palette of {n} colours was cut to the first {max}, which is what a deck style holds.",
+  "Could not save the style into this deck. Try again.": "Could not save the style into this deck. Try again.",
   "Its palette of {n} colours was cut to the first {max}.": "Its palette of {n} colours was cut to the first {max}.",
   "Style imported without {keys}, which could not be used — applied to every chart from this pane.":
     "Style imported without {keys}, which could not be used — applied to every chart from this pane.",
@@ -604,6 +615,8 @@ export const EN = {
     "Style saved into this deck — it travels with the file. A deck style cannot hold {keys}, so they are left out.",
   "This shape's SSF tag is not a chart this pane can open ({name}).":
     "This shape's SSF tag is not a chart this pane can open ({name}).",
+  "Exploded to native shapes — press Update chart to change them on the slide.":
+    "Exploded to native shapes — press Update chart to change them on the slide.",
   "Exploded to native shapes — edits now update them in place.":
     "Exploded to native shapes — edits now update them in place.",
   "Exploded to native shapes — the edit you made while it ran has not been applied yet. Press Update chart to apply it.":
@@ -732,7 +745,7 @@ export const EN = {
     "1 chart was cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of its data was left out.",
   "{n} charts were cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of their data was left out.":
     "{n} charts were cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of their data was left out.",
-  "Export replaced what was in the JSON box.": "Export replaced what was in the JSON box.",
+  "Export current replaced what was in the JSON box.": "Export current replaced what was in the JSON box.",
   "Style exported — share the JSON as your corporate style file. It replaced what was in the JSON box.":
     "Style exported — share the JSON as your corporate style file. It replaced what was in the JSON box.",
   "Rescaled {n} of {total} charts.": "Rescaled {n} of {total} charts.",
@@ -863,12 +876,21 @@ export function localizeTree(root: ParentNode): void {
  */
 export function t(key: string, params?: Record<string, string | number>): string {
   let s: string = lookup(activeDict, key) ?? lookup(EN as unknown as Record<string, string>, key) ?? key;
+  // The one place a keyboard shortcut is worded for the host: the catalogue says the PC's, a Mac's are the same keys with Cmd.
+  if (onMac()) s = s.replace(/Ctrl\+Z\b/g, "Cmd+Z").replace(/Ctrl-click\b/g, "Cmd-click");
   // ONE PASS over the text, so a value that itself holds "{n}" (a chart's title) is not filled again by a later key.
   if (params)
     s = s.replace(/\{([^{}]*)\}/g, (whole, k: string) =>
       Object.prototype.hasOwnProperty.call(params, k) ? String(params[k]) : whole,
     );
   return s;
+}
+
+/** Whether the pane runs on PowerPoint for Mac: what Office reports, else what the browser's platform says. */
+function onMac(): boolean {
+  const reported = (globalThis as { Office?: { context?: { platform?: unknown } } }).Office?.context?.platform;
+  if (typeof reported === "string") return reported === "Mac";
+  return typeof navigator !== "undefined" && /^Mac/i.test(navigator.platform ?? "");
 }
 
 /**

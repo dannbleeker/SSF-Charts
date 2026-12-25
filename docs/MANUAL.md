@@ -27,7 +27,7 @@ section and `skill/reference.md`.
    needs 1.8 (below it a chart is about forty loose shapes), chart re-editing
    (tags) 1.3, and shape rotation 1.10: pie, doughnut, sunburst, gauge, radial
    bars and CAGR arrows are built from rotated shapes and cannot be drawn
-   without it. Deck-theme colors need 1.10 too. Every host the add-in installs
+   without it. Deck-theme colours need 1.10 too. Every host the add-in installs
    on has all of these, so nothing is skipped or swapped for a picture on
    account of the host's version.
 3. No host? The pane also runs as a plain web page (`npm run dev` →
@@ -156,6 +156,8 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    to edit again: the group holds its settings, and they go with it. **Update chart**
    then says that loose shapes are left; delete them before you insert the chart
    again.
+   **Insert as new** (first entry of the **⋯** menu, shown only while a chart is being edited) puts what the pane now holds on the slide as a second
+   chart and leaves the one you were editing as it was; the pane then lets go of that chart, so the next **Insert into slide** does not overwrite it. Ctrl+Z in the pane can bring the pane back to it.
 
    An update keeps the chart's place in front of and behind your other shapes: a
    callout you put over the chart stays over it, and a shape behind it stays
@@ -226,7 +228,7 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    picture** after pressing it: then the pane stays as you left it. An **Update chart** click that waited behind a push which
    lost the chart (the note says why) does nothing more: it never turns into an
    **Insert**, which would leave a second copy beside the first.
-7. Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z, with Caps Lock on or off) undo and redo datasheet edits, including the rows, columns
+7. Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z, with Caps Lock on or off) undo and redo datasheet edits (on a Mac the pane's notes say Cmd+Z and Cmd-click where this manual says Ctrl+Z and Ctrl-click), including the rows, columns
    and series colours that go with them; typing in one cell is one step (it ends when you leave the cell, edit the structure or paste), so Ctrl+Z after typing "Revenue" restores the old value in one go; picking a series colour is a step of
    its own (one drag of the picker is one step). Undo keeps the last 100 steps, fewer for a very large chart: every step holds the whole sheet, and a swap of the whole chart (a type pick, a template) holds the chart on both sides of it, so the undo and redo history together are capped at about 64 MB and the oldest steps go first (the latest step always stays). Inside any other text box — the chart
    title, the Agenda box, the Automation JSON box — they undo that box's own
@@ -253,17 +255,17 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
 | Line | trends | date categories ("2025-01", "Jan 2025", Excel's "Jan-25") space proportionally to time while they run oldest to newest (a list that does not — newest first, out of order, a year-less "28 Dec" then "4 Jan" — is spaced evenly in the order given); forecast periods draw dashed with hollow markers; `decorations.slope: true` turns two-period data into a slope chart (end rails, "Name value" labels both ends, no axis) |
 | Area | stacked trends | |
 | Butterfly | two-sided comparison (pyramids) | first two series, back to back, one scale |
-| Scatter | correlation | `X`/`Y` rows; `Group` colors points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p, or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix |
+| Scatter | correlation | `X`/`Y` rows; `Group` colours points; `X line`/`Y line` partitions; `Trend` fits an OLS line labelled with R² and p, or a **polynomial** curve (`scatter.trendDegree` 2–4, quadratic/cubic/quartic); quadrants shade a 2×2 matrix |
 | Bubble | scatter + size | add a `Size` row; a size legend with reference circles appears automatically, top right unless a bubble, the trendline or the group legend is under it there, then the first of top left, bottom right and bottom left that is clear (the one with least under it if none is); a negative `Size` is drawn as an outline (pale body, solid ring) at the size of its magnitude |
 | Gantt | project plans | `Start`/`End`/`Milestone` rows; see [Gantt](#gantt) |
 | Combo | columns + line | mark a series with type "line"; secondary axis optional; columns can be stacked, clustered, or 100% |
 | Pie / Doughnut | simple shares | slices from 12 o'clock, clockwise; only positive cells are slices (a negative or blank cell draws nothing, and the shares and a doughnut hole's total are of the positive cells only); a doughnut is a real ring, so the slide behind its centre shows through; explode slices to highlight; `pie.breakout: [indices]` collapses categories into an "Other" slice detailed in a bar beside the pie (bar-of-pie); a label inside a slice always lies wholly inside it (it is moved within the slice, drawn smaller, or put outside; a name too long for the room is cut with an ellipsis, never the number); an outside label is never printed over a slice (beside an exploded slice it hangs out to the exploded edge, and a name that still cannot be put clear is left out); where outside labels crowd, the largest share keeps its label, a label with no room slides a little along its side with its leader line (never past a neighbour; the line never crosses a label or another line), the labels of such a crowd share one size (no larger than the names inside the slices), the smallest are dropped only when they still collide, and none is drawn under the minimum size |
 | Boxplot | distributions | all five `Min`/`Q1`/`Median`/`Q3`/`Max` rows, or raw samples → automatic Tukey whiskers and outliers; suffix rows with `\| group` for side-by-side grouped boxes |
 | Radar | multi-dimension profiles | categories = spokes, series = translucent polygons; keep ≤ 3 series; with no fixed scale the rings follow the data, from zero (or the lowest negative value) up |
-| Heatmap | value matrices | series = rows, categories = columns, one global color scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
+| Heatmap | value matrices | series = rows, categories = columns, one global colour scale (diverging when data spans zero); marginal row/column totals optional; a blank cell is grey, with a "no data" key beside the colour scale |
 | Tile map | values by geography | categories = region codes (US postal / ISO-2 / world regions; `UK` and `EL` read as GB and GR); the US, EU and Europe layouts are auto-detected, World needs `map: "world"` (and a `map` that matches none of the codes gives way to the layout they name). A category that names no tile is not drawn, and the pane says so under the preview, naming the first few and how many |
-| Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labeled boxes |
-| Funnel | pipeline / conversion stages | centered bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
+| Cascade | stage-by-stage breakdown of a total | categories `"Stage \| Drop label \| Group"`; each bar is a subset of the previous, remainders hang as labelled boxes |
+| Funnel | pipeline / conversion stages | centred bands, width ∝ value, conversion % between stages; order values ascending for a pyramid |
 | Waffle | one dominant share ("68% of…") | 10×10 unit grid, 1 cell = 1%, filled from the bottom-left; a single category ≤ 100 reads as a literal % with a big-number legend; `100%=` overrides the denominator |
 | Treemap | part-to-whole with many items | squarified rectangles, area ∝ value; categories named `"Group \| Item"` nest into two levels (group headers + child tiles) |
 | Sunburst | a hierarchy as nested rings | `"Group \| Item"` categories → groups on the inner ring, items on the outer ring |
@@ -368,8 +370,8 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   (two double quotes), which reads back as that unnamed, empty series and keeps
   its place and colour; type `""` in the name cell to make one yourself. After **⇄ Transpose** that
   cell is in the header row, where `""` reads as an unnamed category.
-- **Dates**: ISO (`2026-01-15`), `15.01.2026`, and `Jan 2026` parse as
-  calendar dates for Gantt timelines. A date written as three numbers with
+- **Dates**: ISO (`2026-01-15`), the year-first dotted form of Korean, Hungarian and Japanese Excel (`2026.01.15`, `2026. 01. 15.`; `2026.01` stays a number), `15.01.2026`, and `Jan 2026` parse as
+  calendar dates for Gantt timelines and time axes (a weekday and a bare number, `Mon 1`, is a label, not a date). A date written as three numbers with
   slashes, hyphens, dots or spaces, optionally followed by a time of day
   (`15/01/2026`, `15-01-2026`, `15.01.2026 08:00`, `15 01 2026`), is read by one
   rule:
@@ -477,10 +479,10 @@ readings at once.
 **Marker symbols** (`scatter.markers` on scatter/bubble): give each `Group` a
 point shape — `["circle", "diamond", "triangle"]` makes group 1 circles, group
 2 diamonds, group 3 triangles, cycling if there are more groups than shapes.
-Shape carries what color cannot: a printed deck is often greyscale, and ~8% of
+Shape carries what colour cannot: a printed deck is often greyscale, and ~8% of
 men cannot separate red from green, either of which flattens a palette back to
 one group. The legend draws the shapes, so the channel is always explained —
-including alongside a `Color` row, where color means something else. Shapes are
+including alongside a `Color` row, where colour means something else. Shapes are
 area-matched to the circle they replace, so a bubble's "area tracks Size"
 survives: without that a group drawn as stars would read as a quarter the
 magnitude of the same value drawn as squares. Available: `circle`, `square`,
@@ -692,7 +694,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   under the baseline instead of being clamped to zero.
 - **Scatter trajectory** (`trajectory`): connects scatter/bubble points in
   row order with a direction trail (Gapminder-style path over time).
-- **Continuous color** (`Color` row): colors scatter/bubble points on a
+- **Continuous colour** (`Color` row): colours scatter/bubble points on a
   sequential ramp by a numeric value, with a gradient legend — a third
   variable beyond X/Y (and Size).
 - **Smoothed lines** (`smooth`): draws line charts as smooth curves instead
@@ -714,7 +716,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   series on each side of a butterfly chart. The series legend above them wraps
   onto more rows when the names do not fit one, and is left out when the room
   for it would leave the bars no plot.
-- **Radar per-spoke scales** (`radar.perSpoke`): normalize each spoke to its
+- **Radar per-spoke scales** (`radar.perSpoke`): normalise each spoke to its
   own maximum so mixed-unit KPIs compare by shape.
 - **Missing-data bridge** (`bridgeGaps`): connect a line straight across
   missing (null) points instead of breaking it.
@@ -868,10 +870,10 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   (default true) colours the sign green (favourable) / red (not); set it false
   for cost-like metrics.
 - Advanced (JSON-only, survive re-editing): callouts (speech bubbles),
-  background bands, per-cell highlight colors, pattern fills, log scale
+  background bands, per-cell highlight colours, pattern fills, log scale
   presets — see `skill/reference.md` for the full schema.
 
-## Colors and style
+## Colours & style
 
 - **Series values written as strings** (JSON): a string that spells a finite number in
   plain decimal or exponent syntax (`"10"`, `" 2.5 "`, `"1e2"`) is read as that number,
@@ -888,8 +890,8 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   | `series.colors` (per cell, first series where there is one mark per category) | stacked, clustered, 100% stacked, line, combo, pie, doughnut, cascade, funnel, waffle, Mekko, butterfly, boxplot (ungrouped), violin, tilemap (tile fill), radar (only as `radar.bars` with one series), treemap and sunburst (flat, not grouped with `Group \| Item`) | area, the radar polygon, waterfall, scatter, bubble, Gantt, heatmap, candlestick |
 
   A broken-out pie slice keeps the colour its category has in the plain pie.
-- **Palette** presets, per-series color pickers, and **Use deck theme** —
-  reads the presentation's Accent 1–6 theme colors (PowerPointApi 1.10). There
+- **Palette** presets, per-series colour pickers, and **Use deck theme** —
+  reads the presentation's Accent 1–6 theme colours (PowerPointApi 1.10). There
   is one picker per series in the datasheet, named for it, on the kinds that
   colour by series (the "Drawn by" row of the table above), none for an Error, Target or Band row, which is no series; the list follows rows
   you add, delete, rename or undo, and shows the palette's colour for a series
@@ -903,7 +905,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   box, or per group when its rows are grouped (`Min | A`), a group taking the first
   colour any of its rows names.
 - **Export style / Import style**: a corporate style file (JSON: palette,
-  font size, negative/total colors) applied to every chart you make. Export gives you
+  font size, negative/total colours) applied to every chart you make. Export gives you
   the style the pane is currently drawing with — which is not always your own
   (see below). A style whose `"palette"` is null or not a list of colours is
   refused with a message and not stored; leave the key out to say "no palette".
@@ -914,7 +916,7 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   A colour the charts cannot read (`oklch()`, `lab()`, `hwb()`, `color()`, `currentcolor`,
   `none`) is refused and named in the message. An imported palette keeps its
   first 64 colours; the note says when it was cut. A style stored in the
-  presentation keeps at most 48, so a longer one is cut when the deck is read.
+  presentation keeps at most 48, so a longer one is cut when it is saved into the deck, and the note says so.
   A style stored in your browser is re-checked each time the pane loads, because an
   older version may have stored it unchecked. It is **repaired**, not refused: a palette
   entry that is not a colour is replaced by the default colour for its place (a palette
@@ -1066,12 +1068,12 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 - **Process flow** — chevron step bar with a highlighted step. It holds at most 12 steps (past that
   the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
-  semantic colors from the delta's sign, and **↓ good** flips them for
+  semantic colours from the delta's sign, and **↓ good** flips them for
   metrics where falling is better (costs, churn).
 - **Table from datasheet** — rule-based table (lines top/header/bottom only,
   never side borders, a gap every 5 rows, optional bold **Total row**).
   Cells accept effect tokens: `[hb:0.75]` mini harvey ball, `[up]` `[down]`
-  `[flat]` trend arrows, `[good]` `[bad]` semantic colors. A formula
+  `[flat]` trend arrows, `[good]` `[bad]` semantic colours. A formula
   (`=SUM(B2:B3)`) and a waterfall's computed total (`e`) print as the number the
   chart shows, not as typed; every other cell prints exactly as typed.
 - An element with nothing to show is not inserted: an empty process-flow box, a KPI tile with
@@ -1468,7 +1470,7 @@ the note says that nothing was changed.
 If all three fail you get PowerPoint's own message, followed by what the failure left. Usually that is *Nothing was changed: the chart on the slide is as it was.*, because the old chart goes only once the new one is whole. If the pane could not clear the shapes it had drawn beside the old chart, it adds *The partly drawn chart remains on the slide (n of its shapes could not be removed)* or *Up to n shapes from the failed draw may remain on the slide ...*. **Explode to native shapes** has no ladder (it was asked for shapes): one refused redraw ends it the same way.
 A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *N charts were not rescaled and are unchanged: names*), adds the same leftovers sentences, and names a chart that may no longer match its data when PowerPoint stopped part-way through it.
 
-When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
+When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update chart again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
 
 ### Stopping a long operation
 
@@ -1500,7 +1502,7 @@ operation:
   drawing leaves the old chart as it was: *Stopped — nothing was changed: the chart on the slide is as it was.* If the pane could not clear what it had
   drawn beside the old chart, the note adds how many shapes may remain on the slide. A Stop during an in-place write reads the chart back; if it
   cannot prove the shapes whole, the note says *Stopped part-way through the update: the chart on the slide may no longer match its data ...
-  Press Update again (or Undo).* A Stop that lands after the redraw had finished leaves the chart as drawn and says *Stopped — anything already
+  Press Update chart again (or Undo).* A Stop that lands after the redraw had finished leaves the chart as drawn and says *Stopped — anything already
   drawn was kept.* The Stop is said once: a second action queued behind a long Update that ends on the same Stop adds nothing to a note that
   already says it.
 - **Inserting one chart** that PowerPoint refuses part-way takes back the shapes
@@ -1563,7 +1565,7 @@ numbers Excel stores:
   past the corner is a number a header would not hold, the note says so and names the row that was used
   (*The selection has no header row: its first row (Nord, 1, 2) was used as the category labels …*). Years
   such as 2023 and dates are headers and get no such word, nor does any selection whose first row holds text.
-  Transposed, the same is said of the first column. A first row of plain numbers shown as percent (10%, 20%, 30%: the steps
+  Transposed, the same is said of the first column. When the first row you selected is hidden, the note says so and to unhide it (the first visible row was used). The same test is asked of the first column, which becomes the series names (*The selection has no names column: its first column (…) was used as the series names*): said only when every cell past the corner is such a number, never for years, dates, words or an empty column. A first row of plain numbers shown as percent (10%, 20%, 30%: the steps
   of a sensitivity table) is read as a header too and gets no such word, unless the percents add up to 100%, which is a row of shares.
 - **Several separate ranges selected** (Ctrl-click) cannot be read together: Excel refuses to hand them over as one range. The note
   says that Generate needs one block of cells and how to get one — hide the columns or rows between them, or copy the ranges side by
@@ -1687,7 +1689,7 @@ numbers Excel stores:
   before 16.105, volume-licensed/LTSC Office, or iPad. Nothing in the pane can
   change that; update PowerPoint or use PowerPoint on the web (see
   *Requirements* under Getting started).
-- **Chart not recognized for editing** — it must carry the SSF Charts tag;
+- **Chart not recognised for editing** — it must carry the SSF Charts tag;
   charts inserted before tagging existed can't be re-opened.
 - **"Part of SSF Charts … could not be loaded"** — either the connection
   dropped, or a new version was published while your pane was open, so the pane

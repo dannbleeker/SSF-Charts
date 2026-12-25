@@ -235,5 +235,6 @@ export {
   warmCustomXmlSurface,
   readDeckStyleWithReason,
   writeDeckStyle,
+  writeDeckStyleWithReason,
   loadThemePalette,
 } from "./deck-style";

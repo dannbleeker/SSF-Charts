@@ -575,14 +575,7 @@ async function redrawAndSweep(rescaled: Rescaled): Promise<RedrawOutcome> {
 }
 
 /** The note for a run in which PowerPoint would not redraw some charts: which, what they left, and what was never reached. */
-function sayStalled(
-  fails: RedrawOutcome["fails"],
-  applied: UpdatedTargets,
-  total: number,
-  missed: number,
-  skipped: string,
-  leftOver: string,
-): void {
+function sayStalled(fails: RedrawOutcome["fails"], facts: RunFacts, missed: number): void {
   const { stalled } = fails;
   note(
     [
@@ -593,7 +586,6 @@ function sayStalled(
         { n: stalled.length, which: namesList(stalled) },
       ),
       ...unchangedSentences(fails),
-      ...reachedSentences(applied, total, "", false),
       missed > 0
         ? tn(
             missed,
@@ -602,8 +594,7 @@ function sayStalled(
             { missed },
           )
         : "",
-      skipped,
-      leftOver,
+      ...reachedSentences(facts, "stalled"),
     ]
       .filter(Boolean)
       .join(" "),
@@ -612,7 +603,8 @@ function sayStalled(
 }
 
 /** The note for a run in which the host would not answer for some charts at all. */
-function sayMissed(applied: UpdatedTargets, total: number, missed: number, skipped: string, leftOver: string): void {
+function sayMissed(facts: RunFacts, missed: number): void {
+  const { applied, total } = facts;
   note(
     [
       tn(
@@ -621,8 +613,7 @@ function sayMissed(applied: UpdatedTargets, total: number, missed: number, skipp
         "Same scale reached {n} of {total} charts — the other {missed} are no longer on the slide, or PowerPoint would not answer for them. The deck is not on one scale; try again.",
         { n: applied.length, total, missed },
       ),
-      skipped,
-      leftOver,
+      ...reachedSentences(facts, "missed"),
     ]
       .filter(Boolean)
       .join(" "),
@@ -658,12 +649,6 @@ function saySameScaleApplied(
   // But the pane's OWN chart coming back that way is one it has just let go of
   // (see `followRescale`), and that needs saying, as Update and Explode say it.
   // `no-config` for it is already in the sentence above.
-  const paneLostTrack =
-    paneLost === "unknown-shape"
-      ? t(
-          "The chart open in the pane was rescaled, but PowerPoint would not say where it landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.",
-        )
-      : "";
   /**
    * ONE NOTE, NOT THREE. These used to be posted one after another into a
    * single slot, so the last silently erased the others — and each opened with
@@ -691,7 +676,7 @@ function saySameScaleApplied(
     // one scale, and a retry will not change that. And charts that WERE
     // rescaled and came back without their config: counted in `applied`, and
     // no longer SSF charts, so the next Same Scale cannot find them.
-    setback: [skipped, leftOver, paneLostTrack, lostSettingsSentence(applied)].filter(Boolean).join(" "),
+    setback: [skipped, leftOver, paneLostSentence(paneLost), lostSettingsSentence(applied)].filter(Boolean).join(" "),
     // After the setbacks, and no part of them: it must not turn a note that has none into an error.
     unconfirmed: unconfirmedSentence(applied, paneLost === "unknown-shape"),
   });
@@ -723,13 +708,41 @@ function lostSettingsSentence(applied: UpdatedTargets): string {
   );
 }
 
+/** The pane's own chart was rescaled and PowerPoint would not say where it landed: its button turns to Insert, and a press would add a copy. */
+function paneLostSentence(paneLost: EditTarget["lost"] | undefined): string {
+  return paneLost === "unknown-shape"
+    ? t(
+        "The chart open in the pane was rescaled, but PowerPoint would not say where it landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.",
+      )
+    : "";
+}
+
+/** What every ending of a run knows of the charts it reached: said by `reachedSentences`, once, whichever way the run ended. */
+interface RunFacts {
+  applied: UpdatedTargets;
+  total: number;
+  skipped: string;
+  leftOver: string;
+  paneLost: EditTarget["lost"] | undefined;
+}
+
 /**
- * What a run that ended early says about the charts it did reach, in the one order every ending uses: how many were rescaled,
- * which lost their settings, which were left out. "Nothing was changed." only where `saysNothing`.
+ * What a run says about the charts it reached, in the one order every ending uses: how many were rescaled (a stall says it only when
+ * some were, a Stop also "Nothing was changed." when nothing was and nothing was left on the slide, the "reached n of m" note has its own
+ * count), what was left out, what the run left on the slide, the pane's own chart it lost track of, the charts that lost their settings
+ * and those that were not confirmed. The success note composes the same facts (`saySameScaleApplied`).
  */
-function reachedSentences(applied: UpdatedTargets, total: number, skipped: string, saysNothing: boolean): string[] {
-  const how = stoppedRunSentence(applied, total);
-  return [saysNothing || how.written ? how.text : "", lostSettingsSentence(applied), skipped].filter(Boolean);
+function reachedSentences(f: RunFacts, count: "stopped" | "stalled" | "missed"): string[] {
+  const how = stoppedRunSentence(f.applied, f.total);
+  const counted = count !== "missed" && (how.written || (count === "stopped" && !f.leftOver));
+  return [
+    counted ? how.text : "",
+    f.skipped,
+    f.leftOver,
+    paneLostSentence(f.paneLost),
+    lostSettingsSentence(f.applied),
+    unconfirmedSentence(f.applied, f.paneLost === "unknown-shape"),
+  ].filter(Boolean);
 }
 
 /**
@@ -769,8 +782,9 @@ async function runSameScale(scope: "deck" | "selection") {
   // already in `stalled` — so counting them all would report one chart twice.
   // For a run that reaches the success and "reached n of m" notes the two agree.
   const missed = rescaled.length - applied.length;
+  const facts: RunFacts = { applied, total: rescaled.length, skipped, leftOver, paneLost };
   if (fails.stalled.length) {
-    sayStalled(fails, applied, rescaled.length, missed, skipped, leftOver);
+    sayStalled(fails, facts, missed);
     return;
   }
   // Stopped part-way: the charts that were rescaled keep their new scale and the
@@ -780,20 +794,19 @@ async function runSameScale(scope: "deck" | "selection") {
   // chart with it, which "anything already drawn was kept" does not say, so the
   // stop itself goes up and `guard` words it from what it carries.
   if (isStopRequested()) {
+    // The old shapes of a chart it replaced are still on the slide whether or not the Stop landed mid-redraw, and the pane's own chart
+    // may have been moved: said first, and `guard` adds the Stop sentence after it (a Stop inside a chart carries them in its lead).
+    const reached = reachedSentences(facts, "stopped");
     if (fails.stoppedRedraw) {
       sayRemains(fails.stoppedRedraw, leftOver);
-      const reached = reachedSentences(applied, rescaled.length, skipped, false).join(" ");
-      if (reached) sayOnStop(fails.stoppedRedraw, reached);
+      for (const sentence of reached) sayOnStop(fails.stoppedRedraw, sentence);
       throw fails.stoppedRedraw;
     }
-    // The old shapes of a chart it replaced are still on the slide whether or not the Stop landed mid-redraw:
-    // say so, and `guard` adds the Stop sentence after it.
-    const said = [...reachedSentences(applied, rescaled.length, skipped, !leftOver), leftOver].join(" ").trim();
-    if (said) note(said, "err");
+    if (reached.length) note(reached.join(" "), "err");
     return;
   }
   if (missed > 0) {
-    sayMissed(applied, rescaled.length, missed, skipped, leftOver);
+    sayMissed(facts, missed);
     return;
   }
   saySameScaleApplied(plan, outcome, paneLost, leftOver);

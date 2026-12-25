@@ -73,7 +73,10 @@ export function untouchedSentences(err: unknown, stopped = false): string[] {
   if (!u) return [];
   const said = [
     stopped
-      ? t("Stopped — nothing was changed: the chart on the slide is as it was.")
+      ? // After a lead that says charts WERE changed ("Rescaled 1 of 3 charts."), this is about the chart it was drawing.
+        stopLeadOf(err).length
+        ? t("Stopped — the chart it was drawing is as it was.")
+        : t("Stopped — nothing was changed: the chart on the slide is as it was.")
       : t("Nothing was changed: the chart on the slide is as it was."),
   ];
   return [...said, ...failedDrawLeft(u)];
@@ -98,6 +101,18 @@ function failedDrawLeft(u: { stayed?: number; mayRemain: number }): string[] {
   return said;
 }
 
+const pressedOnError = new WeakMap<object, string>();
+
+/** The control a run was started from, when it is not Update chart: the error says "Press Same scale again", not "Press Update chart again". */
+export function sayPressed(err: unknown, control: "Same scale" | "Explode to native shapes"): void {
+  if (err && typeof err === "object") pressedOnError.set(err, control);
+}
+
+/** The name of the control to press again, as it is on the button. */
+function pressedOn(err: unknown): string {
+  return t((err && typeof err === "object" ? pressedOnError.get(err) : undefined) ?? "Update chart");
+}
+
 /**
  * What a failure that left the chart POSSIBLY HALF WRITTEN says: the shapes may no longer match the data, and what to do about it.
  * Said whenever an in-place write had started and a fresh read of the shapes did not prove them whole at either scene. Never "unchanged"
@@ -106,22 +121,27 @@ function failedDrawLeft(u: { stayed?: number; mayRemain: number }): string[] {
 export function mayNotMatchSentences(err: unknown, stopped = false): string[] {
   const m = mayNotMatchOf(err);
   if (!m) return [];
+  const control = pressedOn(err);
   const mixed = m.state === "mixed";
   const said = [
     stopped
       ? mixed
         ? t(
-            "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press Update again (or Undo).",
+            "Stopped part-way through the update: the chart on the slide may no longer match its data (some of its shapes are old and some new). Don't use it as it is. Press {control} again (or Undo).",
+            { control },
           )
         : t(
-            "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press Update again (or Undo).",
+            "Stopped part-way through the update: the chart on the slide may no longer match its data (PowerPoint would not say how far it got). Don't use it as it is. Press {control} again (or Undo).",
+            { control },
           )
       : mixed
         ? t(
-            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press Update again (or Undo).",
+            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press {control} again (or Undo).",
+            { control },
           )
         : t(
-            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press Update again (or Undo).",
+            "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it and would not say how far it got. Don't use it as it is. Press {control} again (or Undo).",
+            { control },
           ),
   ];
   return [...said, ...failedDrawLeft(m)];
@@ -149,7 +169,10 @@ function sayBeforeDetails(err: unknown, sentence: string): void {
   try {
     const message = String(e.message ?? "");
     const at = message.indexOf(" | ");
-    e.message = at < 0 ? `${message} ${sentence}`.trim() : `${message.slice(0, at)} ${sentence}${message.slice(at)}`;
+    // A message that ends in no mark ("Failed: host refused a queued command") gets one before the sentence, so they do not run together.
+    const head = at < 0 ? message : message.slice(0, at);
+    const joined = `${head}${/[.!?:]$/.test(head.trimEnd()) || !head ? " " : ". "}${sentence}`.trim();
+    e.message = at < 0 ? joined : `${joined}${message.slice(at)}`;
   } catch {
     /* a frozen error: the trace of the failure is what says so */
   }
@@ -169,17 +192,16 @@ export function sayOwnSlide(err: unknown, sentence: string): void {
   sayBeforeDetails(err, sentence);
 }
 
-const stopLeadOnError = new WeakMap<object, string>();
+const stopLeadOnError = new WeakMap<object, string[]>();
 
-/** A sentence the Stop note opens with: how far a batch or a Same scale got before it was stopped. */
+/** A sentence the Stop note opens with: how far a batch or a Same scale got before it was stopped, and what it left behind. */
 export function sayOnStop(err: unknown, sentence: string): void {
-  if (err && typeof err === "object") stopLeadOnError.set(err, sentence);
+  if (sentence && err && typeof err === "object") appendTo(stopLeadOnError, err, sentence);
 }
 
 /** What `sayOnStop` put on the error that ended the action, as a list for the Stop note. */
 export function stopLeadOf(err: unknown): string[] {
-  const said = err && typeof err === "object" ? stopLeadOnError.get(err) : undefined;
-  return said ? [said] : [];
+  return (err && typeof err === "object" ? stopLeadOnError.get(err) : undefined) ?? [];
 }
 
 /** What became of the slide added for the chart that `err` ended, as a list for a note that is not the error's message. */
@@ -291,19 +313,28 @@ export const oldMayStay = (x: LeftOfAChart): boolean => !!(x.oldNotRemoved || x.
 function pictureSentences(next: Partial<UpdateLeft>, ofSeveralCharts: boolean): string[] {
   const said: string[] = [];
   // The picture PowerPoint refused left its rectangle behind (or no listing could say it did not).
+  // Of several charts these are several pictures, on several slides: "the picture" and "the slide" would name one.
   if (next.pictureLeft)
     said.push(
       next.pictureLeft === 1
         ? t("PowerPoint refused the picture and left 1 shape of it on the slide — delete it by hand.")
-        : t("PowerPoint refused the picture and left {n} shapes of it on the slide — delete them by hand.", {
-            n: next.pictureLeft,
-          }),
+        : ofSeveralCharts
+          ? t("PowerPoint refused pictures and left {n} shapes of them on the slides — delete them by hand.", {
+              n: next.pictureLeft,
+            })
+          : t("PowerPoint refused the picture and left {n} shapes of it on the slide — delete them by hand.", {
+              n: next.pictureLeft,
+            }),
     );
   else if (next.pictureLeftUnknown)
     said.push(
-      t(
-        "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide — check the slide.",
-      ),
+      ofSeveralCharts
+        ? t(
+            "PowerPoint refused pictures, and did not confirm their shapes were removed, so some may still be on the slides — check the slides.",
+          )
+        : t(
+            "PowerPoint refused the picture, and did not confirm its shape was removed, so one may still be on the slide — check the slide.",
+          ),
     );
   // Said unless the sentence about the refused rectangle already says the picture was refused.
   if (next.pictureRefused && !next.pictureLeft && !next.pictureLeftUnknown)

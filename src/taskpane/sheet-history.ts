@@ -281,6 +281,7 @@ export function wireDatasheet(): void {
     // the one true thing — this happened, look at it — and claims nothing else.
     (message, params, untilEdit) => (untilEdit ? noteUntilEdit : note)(message, "none", params),
     () => followsPoints(state),
+    () => state.kind === "waterfall",
   );
 
   snapshot();

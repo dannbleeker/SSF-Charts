@@ -350,7 +350,7 @@ body.page-flow {
 }
 .steps:empty::before {
   content: "Steps appear here while a run is going.";
-  color: var(--muted);
+  color: var(--ink-2);
 }
 
 .hint {
@@ -435,8 +435,6 @@ code {
 }
 
 /* Collapsible (accordion) sections via native <details> */
-details.acc {
-}
 details.acc > summary {
   list-style: none;
   cursor: pointer;
@@ -1306,8 +1304,11 @@ input[type="checkbox"] {
   gap: 7px;
   flex-wrap: wrap;
 }
+/* The slow-insert offer's buttons and "Undo delete" are buttons like these: they had no rule of their own and showed as the browser's. */
 .actions button,
-.element-row button {
+.element-row button,
+.slow-offer-row button,
+.template-undo button {
   font: inherit;
   font-size: 12px;
   font-weight: 550;
@@ -1319,25 +1320,33 @@ input[type="checkbox"] {
   cursor: pointer;
 }
 .actions button:hover,
-.element-row button:hover {
+.element-row button:hover,
+.slow-offer-row button:hover,
+.template-undo button:hover {
   border-color: var(--accent-line);
 }
 .actions button:focus-visible,
-.element-row button:focus-visible {
+.element-row button:focus-visible,
+.slow-offer-row button:focus-visible,
+.template-undo button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
-.actions button.primary {
+.actions button.primary,
+.slow-offer-row button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: #fff;
   font-weight: 650;
 }
-.actions button.primary:hover {
+.actions button.primary:hover,
+.slow-offer-row button.primary:hover {
   background: var(--accent-ink);
 }
 .actions button:disabled,
-.element-row button:disabled {
+.element-row button:disabled,
+.slow-offer-row button:disabled,
+.template-undo button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -1550,6 +1559,7 @@ input[type="checkbox"] {
   }
   .action-bar .primary,
   .actions button.primary,
+  .slow-offer-row button.primary,
   .banner button {
     color: #0b1a2b;
   }

@@ -5,7 +5,7 @@ import { bootPane } from "./helpers/pane-boot";
 
 // An emptied from/to box stored category -1 with the chart, and the box came back as 0 when it was opened again.
 describe("an emptied category box of a pair", () => {
-  it.each(["Difference arrow from category", "From category"])(
+  it.each(["Difference arrow from category", "CAGR arrow from category"])(
     "%s: stores the first category and shows it when left",
     async (name) => {
       installHost([makeSlide("s1")]);

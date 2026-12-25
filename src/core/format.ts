@@ -805,6 +805,17 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // could not reach that answer without crashing first.
   const t = String(raw ?? "").trim();
   if (!t) return null;
+  // Year first with dots, as Korean, Hungarian and Japanese Excel write it ("2026.01.15", "2026. 01. 15."): the ISO date of the same numbers.
+  // Two parts ("2026.01") are a number still.
+  const yearFirst = /^(\d{4})\.\s?(\d{1,2})\.\s?(\d{1,2})\.?$/.exec(t);
+  if (yearFirst) return parseDateToken(`${yearFirst[1]}-${yearFirst[2]}-${yearFirst[3]}`, locale);
+  // A weekday and a bare number ("Mon 1") is a label; `Date.parse` reads it as a day of 2001.
+  if (
+    /^(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\.?,?\s+\d{1,2}$/i.test(
+      t,
+    )
+  )
+    return null;
   const numeric = THREE_NUMBER_DATE.exec(t);
   if (!numeric && /^[-+]?[\d,.]+$/.test(t)) return null; // plain numbers are not dates
   // A percentage is never a date. Without this `Date.parse("50% UTC")` yields a

@@ -9,12 +9,15 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 73. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 74. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 74, drawing.** A growth arrow is lowered into a column only where the room above ends, so it no longer runs through the line of a line chart (a fault of round 73's fix, caught before it was merged). A difference arrow for a series that is gone keeps its room beside the series names. The skill's deck reads a hex colour without its `#` as the preview does. Tests: `test/growth-arrow-over-a-line-stays-off-it.test.ts`, `test/bare-hex-same-in-every-sink.test.ts`.
+- **Round 74, the datasheet.** The note about pasted text cells ends when the cells change, counts only what the paste brought, and counts `e` and `=` as text except on a waterfall. A date written 2026.01.15 is read as one; "Mon 1" is not. The Excel page says when the header row is hidden and when a column of numbers was used as names. Tests: `test/paste-text-cells-note-scope.test.ts`, `test/year-first-dotted-dates-and-weekday-numbers.test.ts`, `test/excel-names-column-and-hidden-header-say-so.test.ts`.
+- **Round 74, the pane.** A stopped, stalled or cut-short Same scale says everything the finished one says: shapes left behind, a chart the pane lost track of, settings not kept. A stopped Insert batch says what was skipped and what a chart lost. Notes name the button that was pressed, follow the Auto-update box, and on a Mac say Cmd+Z. A style the deck refused is reported as that, and the old one stays. Tests: `test/stopped-runs-say-what-they-left-and-controls-by-name.test.ts`, `test/deck-style-save-says-why-and-small-wording.test.ts`.
 - **Round 73, drawing.** A growth arrow over a peak no longer runs through the peak's number: it is lifted as far as the room allows and stands just inside the column's top where it cannot pass over the number. A total moved over a value line never lands on another line, an arrow or a callout. A difference arrow that starts at a value line has its room beside the series names again. Tests: `test/growth-arrow-lowers-past-labels.test.ts`, `test/total-stands-clear-of-a-value-line.test.ts`, `test/difference-lead-only-where-it-is-used.test.ts`.
 - **Round 73, the datasheet.** A table of whole numbers with points between the thousands (1.234.567) is read as such; those cells were left empty and 987.654 was read a thousand times too small. A paste says how many of its value cells held text. Tests: `test/european-two-dot-groups.test.ts`, `test/paste-says-text-cells.test.ts`.
 - **Round 73, the pane.** Export style says when it replaced text of your own in the JSON box. A stopped or stalled Same scale says how many charts were rescaled, which lost their settings and which were left out. With Auto-update off, a loaded chart says to press Update chart. The Excel page's note about a missing header row cuts long cells. Tests: `test/same-scale-every-ending-says-the-same-clauses.test.ts`, `test/excel-selection-without-header-says-so.test.ts`.

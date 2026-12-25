@@ -76,6 +76,6 @@ describe("which notes end at the next edit", () => {
     expect(pasteWithFlag("=ROUND(B2)\t5\r\n")).toEqual([true]);
     setCellBudgetForTest(12);
     const rows = Array.from({ length: 6 }, (_, r) => (r ? "7\t7\t7\t7" : "=ROUND(B2)\t7\t7\t7")).join("\n");
-    expect(pasteWithFlag(rows)).toEqual([undefined]);
+    expect(pasteWithFlag(rows)).toEqual([false]);
   });
 });

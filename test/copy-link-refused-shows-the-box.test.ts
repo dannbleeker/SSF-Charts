@@ -93,7 +93,7 @@ describe("Export after a refused link, and over text in the JSON box", () => {
       expect(note(), "a second Export does not nag").not.toContain("replaced");
       $<HTMLTextAreaElement>("json-io").value = "my own notes";
       $("json-export").click();
-      expect(note()).toBe("Export replaced what was in the JSON box.");
+      expect(note()).toBe("Export current replaced what was in the JSON box.");
     } finally {
       // @ts-expect-error remove the stub
       delete navigator.clipboard;

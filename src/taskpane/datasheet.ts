@@ -141,7 +141,7 @@ function sayAll(
   untilEdit = false,
 ): void {
   if (notes.length === 1) onNote(...notes[0], untilEdit);
-  else if (notes.length) onNote(notes.map(([message, params]) => t(message, params)).join(" "));
+  else if (notes.length) onNote(notes.map(([message, params]) => t(message, params)).join(" "), undefined, untilEdit);
 }
 
 /** What the sheet keeps of a cell's typed text: its decimal-comma reading where there is one, else the text as it is. */
@@ -493,6 +493,8 @@ export function mountDatasheet(
   onNote: (message: string, params?: Record<string, string | number>, untilEdit?: boolean) => void = () => {},
   /** Whether the owner follows which columns are scatter points (a nudge numbered among them); asked before every edit, since finding them reads the whole sheet. */
   tracksPoints: () => boolean = () => true,
+  /** Whether the chart is a waterfall, the one kind that takes `e`, `=` and `σ` in a cell as totals rather than text. */
+  isWaterfall: () => boolean = () => false,
 ): { setSheet(next: SheetModel): void } {
   let model = sheet;
   /**
@@ -649,12 +651,14 @@ export function mountDatasheet(
     const wide = grid.reduce((w, r) => Math.max(w, r.length), 0);
     const noNumber = countNoNumberFormulas(model.cells, ri, ci, grid.length, wide);
     if (noNumber) notes.push(noNumberNote(noNumber));
-    // The formula note speaks of the sheet as it is NOW, so it ends at the next edit or undo. Alone it is said so; joined with a cut or a
-    // rewrite (which are about the paste, and must stay) the whole note stays, because "the rest was left out" must not go early.
     // A value cell that holds text becomes a gap: said as the Excel page says it (`sheet-model.ts`), once, after the other notes.
-    const textCells = countTextCells(model.cells, ri, ci, grid.length, wide);
+    const textCells = countTextCells(model.cells, grid, ri, ci, isWaterfall());
     if (textCells) notes.push([pluralKey(textCells, TEXT_CELLS_ONE, TEXT_CELLS_MANY), { n: textCells }]);
-    sayAll(onNote, notes, noNumber > 0 && notes.length === 1);
+    // The formula note and the text-cells note speak of the sheet as it is NOW, so they end at the next edit or undo. Said alone (or the two
+    // together) they are so; joined with a cut or a rewrite (which are about the paste, and must stay) the whole note stays, because "the
+    // rest was left out" must not go early.
+    const aboutNow = (noNumber > 0 ? 1 : 0) + (textCells > 0 ? 1 : 0);
+    sayAll(onNote, notes, aboutNow > 0 && notes.length === aboutNow);
   }
 
   function removeButton(label: string, axis: "row" | "col"): HTMLButtonElement {
