@@ -5,7 +5,7 @@ does is in `MANUAL.md`, what was measured in `WHAT-WE-KNOW.md`, and what is open
 
 ## Branch
 
-Rounds 53 to 63 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741 and #742; this page came on #731). Round 64, a bug hunt and security review, comes on `claude/hunt-64`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
+Rounds 53 to 64 and the refactor are on `main` (pull requests #729, #730, #733, #734, #735, #736, #737, #738, #739, #740, #741, #742 and #743; this page came on #731). Round 65, a bug hunt and security review, comes on `claude/hunt-65`. How each round's findings are counted is in `HUNT-ROUNDS.md`.
 
 ## Done
 
@@ -25,6 +25,7 @@ Rounds 53 to 63 and the refactor are on `main` (pull requests #729, #730, #733, 
 - **Round 62:** 18 bugs, no security findings and 11 nits, merged in #741. The largest: where stacks stand side by side, growth arrows, the mean line, error bars and callouts follow the tallest stack; a slide somebody else adds while the pane adds its own keeps its title and text.
 - **Round 63:** 9 bugs, 1 security finding and 7 nits, merged in #742. The largest: a bridge whose first column is a total keeps it from open to update; a title or chart type out of a deck is cut where a note repeats it, so a made-up deck cannot freeze the pane.
 - **Round 64:** 11 bugs, no security findings and 15 nits, merged in #743. The largest: a chart ungrouped in PowerPoint is recognised at the next Update instead of being drawn twice; moved labels of a scatter chart follow their points when a column comes or goes.
+- **Round 65:** 10 bugs, no security findings and 14 nits, on `claude/hunt-65`. The largest: a tile map names the categories it cannot place; one long name no longer shrinks a radar or gauge to a dot; a moved scatter label follows its point while the sheet is typed in.
 - **The refactor:** `app.ts`, `datasheet.ts` and `update-chart.ts` were split into the modules `CLAUDE.md` lists under "Where things live" (the new-chart insert is in `insert-new-chart.ts`, the grid's logic in `cell-number.ts`, `sheet-formula.ts`, `clipboard-grid.ts` and `sheet-model.ts`), and the long functions were cut into named steps.
 
 ## Open
@@ -49,7 +50,7 @@ Sign-in is the owner's alone: if a page asks for it, stop.
 
 All scripts are in `.pw-session/` in the main checkout, which git ignores. Run them from there, in Git Bash.
 
-1. **Open the browser**, if it is closed: `playwright-cli -s=ms open --browser=chrome --headed --persistent --profile=C:/devtools/pw-profile`
+1. **Open the browser**, if it is closed, from inside `.pw-session` (from the repository's own folder a settings file there fixes the page at 512 by 900, and the scripts miss): `playwright-cli -s=ms open --browser=chrome --headed --persistent --profile=C:/devtools/pw-profile`
    with the OneDrive "My files" address. A first try may fail; try once more.
 2. `bash r.sh route-only.js 40` sends the add-in's requests for its own site to the local build in `.pw-session/dist`. Needed after every opening. When it does not come back, close the browser (`playwright-cli -s=ms close`) and start from step 1.
 3. `bash r.sh od.js 80` opens the test deck "Presentation.pptx". Then `bash r.sh open.js 100`, twice, and `bash r.sh esc.js 30` open the pane.
