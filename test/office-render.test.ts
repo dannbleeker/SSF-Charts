@@ -2034,17 +2034,18 @@ describe("updateChartInSlide", () => {
       _setReReadRetryDelayForTest(1);
       setTracing(true);
       try {
-        // Seven counts happen for one slide: the before-reading, the ones the
+        // Eight counts happen for one slide: the before-reading, the one the grouping
+        // re-read asks in its own sync (a listing shows what is NOT on the slide only if it agrees with it), the ones the
         // redraw takes while it draws the new chart first and proves it whole
         // (three of them: they prove its own listing whole and are not the
         // instrument's readings), the one that proves the new chart is on the slide
         // before the old one goes (`new-chart-proof.ts`), the one queued in the sync
-        // of its delete, then the after-reading twice. Lagging the first SIX leaves the
+        // of its delete, then the after-reading twice. Lagging the first SEVEN leaves the
         // instrument's two after-reads disagreeing, which is the round-084 shape
         // — the earlier one answering as though the group were still loose
         // shapes. (It was three before the redraw drew first; the reading under
         // test is unchanged.)
-        faults.shapeCountLag = 6;
+        faults.shapeCountLag = 7;
         faults.shapeCountLagBy = 23;
         await updateChartsInSlides([{ scene, target: found[0].target, opts: { tagData: "cfg" } }]);
         // KEPT AND FLAGGED, not dropped. This test used to assert the reading

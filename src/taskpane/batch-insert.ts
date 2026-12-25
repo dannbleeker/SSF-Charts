@@ -23,8 +23,9 @@ import {
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { shapeRefusal, withSafeStyle } from "./config-check";
-import { insertRestOf, looseAsCounted, ownSlideSentence, sayOwnSlide, shapesLeftIn } from "./failed-draw";
+import { insertRestOf, looseAsCounted, ownSlideSentence, sayOnStop, sayOwnSlide, shapesLeftIn } from "./failed-draw";
 import { errorLine, t, tn } from "./i18n";
+import { note } from "./status";
 import { INSERT_ORIGIN, placeOnCurrentSlide, type Placed } from "./slide-placement";
 
 /**
@@ -138,6 +139,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
   for (const [i, c] of configs.entries()) {
     if (isStopRequested()) {
       out.stopped = true;
+      // The Stop note follows this one (`guard` appends it): how far the batch got.
+      if (out.landed) note(stopCountSentence(out.landed, configs.length), "err");
       break;
     }
     // The checks every other way in applies (the JSON box, a link, a template): a list entry that is not a chart, or
@@ -214,6 +217,7 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
         // As the single insert does: the slide added for the chart is taken back when it is proved ours and empty (a fresh count
         // of 0), and the Stop says what became of it. A slide holding any shape, a drawn chart included, is left.
         if (ownSlideId) sayOwnSlide(err, ownSlideSentence(await takeBackAddedSlide(ownSlideId)));
+        if (out.landed) sayOnStop(err, stopCountSentence(out.landed, configs.length));
         throw err;
       }
       const why = errorLine(err);
@@ -223,6 +227,11 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
     }
   }
   return out;
+}
+
+/** How far a stopped batch got: "1 of 3 charts went in." */
+export function stopCountSentence(landed: number, total: number): string {
+  return landed ? t("{n} of {total} charts went in.", { n: landed, total }) : "";
 }
 
 /**

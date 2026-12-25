@@ -161,6 +161,8 @@ export interface UpdateLeft {
   pictureLeftUnknown?: true;
   /** The redraw was handed a picture and the host refused it (or took none), so the chart was drawn as shapes. OUTPUT ONLY. */
   pictureRefused?: number;
+  /** Shapes of the new chart that PowerPoint's own list of the slide does not show (a draw it answered and never kept). OUTPUT ONLY. */
+  missingShapes?: number;
 }
 
 /**
@@ -171,6 +173,7 @@ export const UPDATE_LEFT_KEYS: Record<keyof UpdateLeft, "answer" | "kept"> = {
   partsUnlisted: "answer",
   partsUnlistedUnknown: "answer",
   looseShapes: "kept",
+  missingShapes: "answer",
   looseUngrouped: "kept",
   leftBehind: "answer",
   leftKept: "answer",

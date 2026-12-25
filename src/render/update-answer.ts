@@ -162,6 +162,7 @@ function leftoversOf(c: {
     // The new chart's own shapes the group did not take: the same sentence the insert says.
     ...(newLoose ? { looseShapes: newLoose } : {}),
     ...(newLoose && newTag?.looseUngrouped ? { looseUngrouped: true as const } : {}),
+    ...(newTag?.missing ? { missingShapes: newTag.missing } : {}),
     // The old chart is still on the slide under this one: the delete was ignored.
     ...(notRemoved ? { oldNotRemoved: notRemoved } : {}),
     ...(c.pictureLeft === "unknown" ? { pictureLeftUnknown: true as const } : {}),

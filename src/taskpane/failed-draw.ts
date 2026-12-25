@@ -155,19 +155,28 @@ function sayBeforeDetails(err: unknown, sentence: string): void {
   }
 }
 
+/** An action that failed before it wrote anything says so, in front of the technical part of the error. */
+export function sayNothingChanged(err: unknown): void {
+  sayBeforeDetails(err, t("Nothing was changed."));
+}
+
 /** The sentence about the slide added for a chart, by the error it was added to: a Stop prints `stopNote`, not the message. */
-const ownSlideOnError = new WeakMap<object, string>();
+const ownSlideOnError = new WeakMap<object, string[]>();
 
 /** `sayBeforeDetails` for what became of the added slide, also kept for the Stop note (`ownSlideOf`). */
 export function sayOwnSlide(err: unknown, sentence: string): void {
-  if (err && typeof err === "object") ownSlideOnError.set(err, sentence);
+  if (err && typeof err === "object") ownSlideOnError.set(err, [sentence, ...(ownSlideOnError.get(err) ?? [])]);
   sayBeforeDetails(err, sentence);
+}
+
+/** A sentence the Stop note carries after what became of the added slide: how far a batch got before it was stopped. */
+export function sayOnStop(err: unknown, sentence: string): void {
+  if (err && typeof err === "object") ownSlideOnError.set(err, [...(ownSlideOnError.get(err) ?? []), sentence]);
 }
 
 /** What became of the slide added for the chart that `err` ended, as a list for a note that is not the error's message. */
 export function ownSlideOf(err: unknown): string[] {
-  const said = err && typeof err === "object" ? ownSlideOnError.get(err) : undefined;
-  return said ? [said] : [];
+  return (err && typeof err === "object" ? ownSlideOnError.get(err) : undefined) ?? [];
 }
 
 /**
@@ -400,9 +409,23 @@ function shapesLeft(
           }),
     );
   said.push(...pictureSentences(next, ofSeveralCharts));
+  // Shapes the host answered with ids and never kept: not on the slide, so not loose.
+  if (next.missingShapes) said.push(missingSentence(next.missingShapes));
   // The new chart's group holds only the shapes PowerPoint named: the rest sit beside it, loose.
   if (loose.n) said.push(looseSentence(loose));
   return said;
+}
+
+/** What a chart says of shapes the slide's own listing, agreeing with its shape count, does not hold: they never landed. */
+function missingSentence(n: number): string {
+  return n === 1
+    ? t(
+        "1 shape of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.",
+      )
+    : t(
+        "{n} shapes of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.",
+        { n },
+      );
 }
 
 /** The fields of every target in `xs` added up: a count is summed, a flag is true when any has it. */

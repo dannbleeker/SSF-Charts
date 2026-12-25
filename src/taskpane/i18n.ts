@@ -474,6 +474,10 @@ export const EN = {
     "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.",
   "Other old shapes could not be counted, and some may still be on the slide — check the slide.":
     "Other old shapes could not be counted, and some may still be on the slide — check the slide.",
+  "1 shape of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.":
+    "1 shape of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.",
+  "{n} shapes of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.":
+    "{n} shapes of the chart never reached the slide, so it is missing part of itself — Undo (Ctrl+Z) and insert it again.",
   "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.":
     "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.",
   "{n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.":
@@ -717,6 +721,8 @@ export const EN = {
   "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.":
     "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.",
   "Inserted {n} of 1 chart.": "Inserted {n} of 1 chart.",
+  "Nothing was changed.": "Nothing was changed.",
+  "{n} of {total} charts went in.": "{n} of {total} charts went in.",
   "Inserted {n} of {total} charts.": "Inserted {n} of {total} charts.",
   "Inserted 1 chart, on its own slide.": "Inserted 1 chart, on its own slide.",
   "Inserted {n} charts, one per slide.": "Inserted {n} charts, one per slide.",
