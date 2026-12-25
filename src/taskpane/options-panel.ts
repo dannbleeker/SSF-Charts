@@ -1,9 +1,10 @@
 import { DEFAULT_DECOR, PALETTES } from "../core/style";
 import type { Decorations } from "../core/types";
-import { isPowerPointHost, loadThemePalette } from "../render/powerpoint";
+import { loadThemePalette } from "../render/powerpoint";
 import { localeTag } from "../core/format";
 import { CHART_KINDS } from "../core/samples";
 import { optionsHost } from "./dom";
+import { syncHostOnlyButtons } from "./host-buttons";
 import { localizeTree, t } from "./i18n";
 import { spellNumber } from "./cell-number";
 import { numberPair, respellNumberBoxes } from "./number-boxes";
@@ -788,15 +789,9 @@ function addLabelsAndColours(G: Groups, d: Decor): void {
   // Read the deck's theme accent colors (PowerPointApi 1.10) as a palette.
   const themeBtn = document.createElement("button");
   themeBtn.type = "button";
-  // THE SAME TRAP AS THE TWO DECK-STYLE BUTTONS, and found by sweeping for it:
-  // `renderOptions()` is called at module scope, so this gate is first evaluated
-  // before `Office.context` exists and answers false inside PowerPoint. It is
-  // less visible than those two only because an incidental re-render can undo
-  // it — which makes it worse to diagnose, not better. An id puts it under
-  // `syncHostOnlyButtons` with its siblings.
+  // Greyed out and titled by `syncHostOnlyButtons`, which `renderOptions` calls after every rebuild.
   themeBtn.id = "style-deck-theme";
   themeBtn.textContent = "Use deck theme";
-  themeBtn.disabled = !isPowerPointHost();
   themeBtn.addEventListener("click", async () => {
     const loaded = await loadThemePalette();
     if (!loaded) {
@@ -909,6 +904,7 @@ export function renderOptions() {
   localizeTree(optionsHost);
   updateGroupCounts();
   syncSeriesSwatches();
+  syncHostOnlyButtons();
   restoreFocus();
 }
 

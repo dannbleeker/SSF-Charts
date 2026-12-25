@@ -1,8 +1,9 @@
 import { isEmptyStyle, normalizeDeckStyle } from "../core/deck-style";
-import { isPowerPointHost, readDeckStyleWithReason, writeDeckStyle } from "../render/powerpoint";
+import { readDeckStyleWithReason, writeDeckStyle } from "../render/powerpoint";
 import { $ } from "./dom";
 import { keepFocusWhile } from "./focus";
 import { readJsonBox } from "./json-box";
+import { syncHostOnlyButtons } from "./host-buttons";
 import { namedPalette, STYLE_KEY, state, styleInForce, styleSources, type StyleFile } from "./pane-state";
 import { drawPreview, renderPreview } from "./preview";
 import { appendToNote, note } from "./status";
@@ -15,56 +16,6 @@ import { checkStyleFields, MAX_PALETTE } from "./style-check";
  * travels with the file). What the style MEANS lives in `core/deck-style.ts`;
  * what is in force lives in `pane-state.ts` (`styleSources`).
  */
-
-// Host-only, like "Use deck theme" beside the palette: outside PowerPoint there
-// is no deck to store a style in, and a button that can only ever report its own
-// impossibility is worse than one that is visibly unavailable.
-//
-// AND IT HAS TO RUN AGAIN WHEN OFFICE IS READY. This line is at module scope, so
-// it runs while `Office.context` is still undefined — `isPowerPointHost()` reads
-// `!!Office.context?.host` and answers FALSE for every load inside PowerPoint.
-// Both buttons were then disabled forever, because nothing ever asked again.
-//
-// Measured in the pane after round 091, on the real host:
-//
-//     Office.context.host  "PowerPoint"     <- would answer true NOW
-//     style-from-deck      disabled: true
-//     style-to-deck        disabled: true
-//
-// So #583's whole user-facing feature was unreachable on PowerPoint web, and no
-// round could see it: thirteen scenarios drive charts, and none clicks these.
-export function syncHostOnlyButtons(): void {
-  const host = isPowerPointHost();
-  for (const id of ["style-to-deck", "style-from-deck", "style-deck-theme"]) {
-    const el = document.getElementById(id) as HTMLButtonElement | null;
-    if (el) el.disabled = !host;
-  }
-  // The buttons that cannot work in a browser say why, in one place; with the host there each gets its own title back.
-  for (const id of NEEDS_POWERPOINT) {
-    const el = document.getElementById(id);
-    if (!el) continue;
-    el.dataset.ownTitle ??= el.title;
-    el.title = host ? el.dataset.ownTitle : t("Needs PowerPoint: this pane is open in a browser.");
-  }
-}
-
-const NEEDS_POWERPOINT = [
-  "insert",
-  "load-selection",
-  "explode",
-  "same-scale",
-  "same-scale-sel",
-  "json-insert-batch",
-  "agenda-insert",
-  "harvey-insert",
-  "check-insert",
-  "flow-insert",
-  "kpi-insert",
-  "table-insert",
-  "style-to-deck",
-  "style-from-deck",
-  "style-deck-theme",
-];
 
 /**
  * Show "Remove style" only while the browser holds a style of the person's own (`styleSources.file`): with none, there is
