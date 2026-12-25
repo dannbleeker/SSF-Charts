@@ -80,7 +80,7 @@ describe("a stopped Same scale", () => {
     run.calls = 0;
     run.stopAfter = 1;
     const said = await press("same-scale");
-    expect(said).toMatch(/1 of 2 charts were rescaled\..*Stopped/);
+    expect(said).toMatch(/Rescaled 1 of 2 charts\..*Stopped/);
   }, 90000);
   it("before any chart says nothing was changed", async () => {
     await twoCharts();
