@@ -1,0 +1,72 @@
+import type { SceneNode, TextNode } from "./scene";
+import { BoxHash, gridCellRobust } from "./grid";
+import { overlaps, segmentHitsBox, tightBox, type Box } from "./collide";
+import { dataMarks, paint } from "./band-labels";
+
+/** The air kept between the caption and what it stands beside, in points. */
+const AIR = 2;
+
+/**
+ * The difference arrow's caption reads to the right of the arrow, and the column or candle after the arrow's is
+ * often right there. It takes the first place clear of the data, the other text and the arrows: right of the
+ * arrow at each height along it, left of it, then past its head and past its tail. Where none is clear it stays
+ * where the layout put it, and a caption that is clear already does not move.
+ */
+export function settleDifferenceCaption(nodes: SceneNode[], width: number, height: number): void {
+  const cap = nodes.find((n): n is TextNode => n.kind === "text" && n.name === "diff-label");
+  if (!cap || !cap.text) return;
+  const own = tightBox(cap);
+  const line = nodes.find((n) => n.kind === "line" && n.name === "diff-line");
+  const head = nodes.find((n) => n.kind === "arrowhead" && n.name === "diff-head");
+
+  const texts: { box: Box; node: TextNode }[] = [];
+  for (const n of nodes) if (n.kind === "text" && n.text && n !== cap) texts.push({ box: tightBox(n), node: n });
+  const standing = new BoxHash<Box>(gridCellRobust(texts.map((t) => t.box)));
+  for (const t of texts) standing.insert(t.box, t.box);
+  const marks = dataMarks(nodes);
+  const covering = new BoxHash<(typeof marks)[number]>(gridCellRobust(marks.map((m) => m.box)));
+  for (const m of marks) covering.insert(m.box, m);
+  const arrows = nodes.filter(
+    (n) => n.kind === "line" && /^(?:cagr-line|diff-line|callout-tail-\d+)$/.test(n.name ?? ""),
+  );
+  const heads = nodes.filter((n) => n.kind === "arrowhead");
+
+  const struck = (b: Box) => {
+    if (b.x < 0 || b.y < 0 || b.x + b.w > width || b.y + b.h > height) return true;
+    const pad = { x: b.x - AIR, y: b.y - AIR, w: b.w + 2 * AIR, h: b.h + 2 * AIR };
+    if (standing.some(pad, (o) => overlaps(pad, o))) return true;
+    const ink = paint(b);
+    if (covering.some(ink, (m) => overlaps(ink, m.box) && m.hits(ink))) return true;
+    if (arrows.some((l) => l.kind === "line" && segmentHitsBox(l.x1, l.y1, l.x2, l.y2, pad))) return true;
+    return heads.some(
+      (h) =>
+        h.kind === "arrowhead" && overlaps(pad, { x: h.x - h.size, y: h.y - h.size, w: 2 * h.size, h: 2 * h.size }),
+    );
+  };
+  if (!struck(own)) return;
+
+  // The arrow's x and its two ends; a caption standing alone (no value axis to measure against) is its own anchor.
+  const ax = line?.kind === "line" ? line.x1 : own.x - 3;
+  const cy = own.y + own.h / 2;
+  const [tail, tip] = line?.kind === "line" ? [line.y1, line.y2] : [cy, cy];
+  const up = head?.kind === "arrowhead" ? head.y < tail : true;
+  const { w, h } = own;
+  const lo = Math.min(tail, tip);
+  const hi = Math.max(tail, tip);
+  const at: { x: number; y: number }[] = [];
+  const mid = (tail + tip) / 2;
+  const step = h / 4;
+  const reach = Math.max(0, (hi - lo - h) / 2);
+  for (let d = 0; d <= reach + 1e-6; d += step)
+    for (const side of d === 0 ? [0] : [-1, 1]) at.push({ x: ax + 3, y: mid + side * d - h / 2 });
+  for (let d = 0; d <= reach + 1e-6; d += step)
+    for (const side of d === 0 ? [0] : [-1, 1]) at.push({ x: ax - 3 - w, y: mid + side * d - h / 2 });
+  const past = (y: number, upward: boolean) => (upward ? y - h - AIR - 6 : y + AIR + 6);
+  for (const y of [past(tip, up), past(tail, !up)]) for (const x of [ax - w / 2, ax - w + 4, ax - 4]) at.push({ x, y });
+  const spot = at.find((p) => !struck({ x: p.x, y: p.y, w, h }));
+  if (!spot) return;
+  cap.align = "left";
+  cap.w = w + 2;
+  cap.x = spot.x;
+  cap.y = spot.y - (cap.h - h) / 2;
+}
