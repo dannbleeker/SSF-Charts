@@ -26,8 +26,9 @@ const overlap = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < 
 
 /**
  * The nearest spot for `label` that no placed label covers and no other line's
- * marker is under: below its own point, or flush under a label already placed
- * below it. Only when none of those is clear and inside the plot (the foot of
+ * marker is under: below its own point, just under the markers that lie below
+ * it (so a pack of close lines is numbered under the pack, in the lines'
+ * order), or flush under a label already placed below it. Only when none of those is clear and inside the plot (the foot of
  * the plot leaves no room) does it go above, flush against the top of a placed
  * label: a lower line's number stacked above a higher line's reads as the
  * higher line's. Moves the label there and returns its box, or null with the
@@ -42,12 +43,15 @@ function firstClearSpot(
   plotBottom: number,
   placed: Box[],
   struckByMark: (b: Box) => boolean,
+  marksBelow: number[],
 ): Box | null {
   const spots: [number, TextNode["valign"]][] = [[markY + fs * 0.3, "top"]];
   // Never across its own point: a label below it starts under the point, one
   // above it ends over the spot where it hung.
   const below = markY + fs * 0.3;
-  const reach = fs * MAX_TRAVEL;
+  // Each label already placed under the pack is one more box to travel past.
+  const reach = fs * MAX_TRAVEL + placed.length * label.h;
+  for (const y of marksBelow) spots.push([Math.max(below, y + MARK_R + AIR), "top"]);
   // Only labels within reach can be flush against, or in the way of, a spot.
   const around = placed.filter((o) => o.y < home.y + label.h + reach && o.y + o.h > home.y - reach);
   for (const o of around) {
@@ -87,14 +91,16 @@ function firstClearSpot(
  * and only to a spot that is clear and inside the plot, so a chart whose lines
  * are apart is untouched.
  *
- * `marks` maps a label's node name to the y of the point it names.
+ * `marks` maps a label's node name to the y of the point it names. Returns the labels that could be placed nowhere
+ * clear (they stay where they hung; a caller that would rather not draw one through another drops them).
  */
 export function separatePointLabels(
   nodes: SceneNode[],
   marks: ReadonlyMap<string, number>,
   fs: number,
   plotBottom: number,
-): void {
+): TextNode[] {
+  const unplaced: TextNode[] = [];
   const byCategory = new Map<string, TextNode[]>();
   for (const n of nodes) {
     if (n.kind !== "text" || !n.name || !marks.has(n.name)) continue;
@@ -117,11 +123,25 @@ export function separatePointLabels(
         ys.some((y) => Math.abs(y - markY) > 0.5 && b.y < y + MARK_R && b.y + b.h > y - MARK_R);
       if (placed.some((o) => overlap(box, o)) || struckByMark(box)) {
         const home = { y: label.y, valign: label.valign };
-        const found = firstClearSpot(label, box, markY, home, fs, plotBottom, placed, struckByMark);
+        const found = firstClearSpot(
+          label,
+          box,
+          markY,
+          home,
+          fs,
+          plotBottom,
+          placed,
+          struckByMark,
+          ys.filter((y) => y > markY + 0.5),
+        );
         if (found) box = found;
-        else Object.assign(label, home);
+        else {
+          Object.assign(label, home);
+          unplaced.push(label);
+        }
       }
       placed.push(box);
     }
   }
+  return unplaced;
 }

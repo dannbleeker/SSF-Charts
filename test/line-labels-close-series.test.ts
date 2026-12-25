@@ -144,4 +144,28 @@ describe("line point labels: which side, and the other lines' markers", () => {
     }
     expect(bad).toEqual([]);
   });
+
+  it("a pack of close lines is numbered under the pack, in the order of the lines", () => {
+    const scene = buildChart({
+      kind: "line",
+      width: 480,
+      height: 300,
+      data: {
+        categories: cats4,
+        series: [
+          { name: "A", values: [40, 41, 42, 43] },
+          { name: "B", values: [41, 42, 43, 44] },
+          { name: "C", values: [42, 43, 44, 45] },
+          { name: "D", values: [39, 40, 41, 42] },
+        ],
+      },
+      decorations: { labels: true },
+    } as ChartConfig);
+    for (let c = 0; c < 4; c++) {
+      // Top down: the line that is highest first, whatever its series order.
+      const byValue = [0, 1, 2, 3].sort((a, b) => markerOf(scene, a, c).y - markerOf(scene, b, c).y);
+      const tops = byValue.map((si) => inkOf(labelOf(scene, si, c)).y0);
+      expect(tops, `category ${c}`).toEqual([...tops].sort((a, b) => a - b));
+    }
+  });
 });
