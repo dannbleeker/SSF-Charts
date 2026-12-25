@@ -460,6 +460,20 @@ export function noteUnnamedInsertLeft(left: Partial<UpdateLeft>): void {
   unnamedLeft = left;
 }
 
+let pictureRefused = false;
+
+/** Record that the draw now running was handed a picture and drew shapes instead (the host refused it, or this host takes none). */
+export function notePictureRefused(refused: boolean): void {
+  pictureRefused = refused;
+}
+
+/** Whether the Insert that just returned drew shapes where it was handed a picture, read once. */
+export function takePictureRefused(): boolean {
+  const was = pictureRefused;
+  pictureRefused = false;
+  return was;
+}
+
 /** What the Insert that just returned `null` left on the slide, read once. */
 export function takeUnnamedInsertLeft(): Partial<UpdateLeft> {
   const was = unnamedLeft;

@@ -308,14 +308,11 @@ export function looseAsCounted(x: LeftOfAChart): LooseCount {
 function looseSentence({ n, atLeast }: LooseCount): string {
   if (atLeast)
     return n === 1
-      ? t("At least 1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.")
-      : t(
-          "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
-          { n },
-        );
+      ? t("At least 1 shape could not be grouped and sits loose on the slide — move or delete it together.")
+      : t("At least {n} shapes could not be grouped and sit loose on the slide — move or delete them together.", { n });
   return n === 1
-    ? t("1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.")
-    : t("{n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.", {
+    ? t("1 shape could not be grouped and sits loose on the slide — move or delete it together.")
+    : t("{n} shapes could not be grouped and sit loose on the slide — move or delete them together.", {
         n,
       });
 }
@@ -784,6 +781,18 @@ export function insertRestOf(x: Partial<UpdateLeft> | undefined): Partial<Update
   const rest: Record<string, unknown> = { ...updateLeftOf(x) };
   for (const k of INSERT_SAYS_ITSELF) delete rest[k];
   return rest as Partial<UpdateLeft>;
+}
+
+/**
+ * What an Insert says beyond its own result of the picture it was handed and the shapes it left: shapes drawn where a picture was
+ * asked for (said unless the sentence about the refused rectangle already says the picture was refused), and the rest of `UpdateLeft`.
+ */
+export function insertLeftSentences(left: Partial<UpdateLeft> | undefined, pictureRefused: boolean): string[] {
+  const refused =
+    pictureRefused && !left?.pictureLeft && !left?.pictureLeftUnknown
+      ? [t("PowerPoint refused the picture, so it was drawn as shapes instead.")]
+      : [];
+  return [...refused, ...shapesLeftSentences(insertRestOf(left))];
 }
 
 /** What the user is told when blank slides the add-in used while drawing could not be removed (`takeStrayScratchSlides`). */

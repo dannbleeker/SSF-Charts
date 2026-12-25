@@ -1,11 +1,17 @@
 import { AGENDA_MAX_CHAPTERS, buildAgendaScene } from "../core/agenda";
 import { buildTableScene } from "../core/elements";
 import type { Scene } from "../core/scene";
-import { insertAgendaSlides, insertSceneIntoSlide } from "../render/powerpoint";
+import {
+  insertAgendaSlides,
+  insertSceneIntoSlide,
+  takePictureRefused,
+  takeUnnamedInsertLeft,
+} from "../render/powerpoint";
 import { phaseNote, type Guard } from "./action-guard";
 import { agendaChapters, agendaDroppedCount } from "./agenda-ui";
 import { pictureForUndrawableMarks } from "./chart-picture";
 import { $ } from "./dom";
+import { insertLeftSentences, looseSaid } from "./failed-draw";
 import { pluralKey, t, tn } from "./i18n";
 import { checkScene, flowScene, harveyScene, kpiScene } from "./elements-ui";
 import { tableCells } from "./pane-state";
@@ -94,7 +100,7 @@ export function wireElementInserts(guard: Guard): void {
           fill: false,
           fullSize: true,
         });
-        await insertSceneIntoSlide(
+        const inserted = await insertSceneIntoSlide(
           built,
           { left: at.left, top: at.top, ...(undrawable?.png ? { pictureBase64: undrawable.png } : {}) },
           phaseNote,
@@ -108,9 +114,16 @@ export function wireElementInserts(guard: Guard): void {
         // Only when the slide was read: a host that would not describe it gets the cascade for want of anything better, and "no free
         // room" would be a claim about a slide nobody saw.
         const over = occupied && at.moved === "cascade" ? noRoomSentence(what) : undefined;
-        if (undrawable) note(undrawable.warn, undrawable.png ? "ok" : "err");
+        // What the draw left, in the words every flow uses; an element has no settings, so none of those are said of it.
+        const pictureRefused = takePictureRefused();
+        const left = inserted ?? takeUnnamedInsertLeft();
+        const leftSaid = [...insertLeftSentences(left, pictureRefused), ...looseSaid(left)];
+        // The rescue's warning says a picture went in: only when one did.
+        const said = [undrawable && !pictureRefused ? undrawable.warn : "", ...leftSaid].filter(Boolean);
+        const status = leftSaid.length || (undrawable && !undrawable.png) ? "err" : "ok";
+        if (said.length) note(said.join(" "), status);
         if (over) {
-          if (undrawable) appendToNote(over, undrawable.png ? "ok" : "err");
+          if (said.length) appendToNote(over, status);
           else note(over, "ok");
         }
       }),

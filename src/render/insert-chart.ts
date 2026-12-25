@@ -11,7 +11,7 @@ import { trace, traceAbout } from "../core/trace";
 import { sceneFingerprint } from "../core/scene-diff";
 import { loadedValue } from "./office-proxy-read";
 import type { EditTarget, InsertOptions, InsertPhase, SlideThunk } from "./render-types";
-import { drawKey, noteAgendaSlides, noteUnnamedInsert, noteUnnamedInsertLeft } from "./run-state";
+import { drawKey, noteAgendaSlides, notePictureRefused, noteUnnamedInsert, noteUnnamedInsertLeft } from "./run-state";
 import { explainUnnamedInsert } from "./unnamed-insert";
 import { ppRun, step } from "./host-run";
 import {
@@ -49,6 +49,7 @@ export async function insertSceneIntoSlide(
   assertDrawable(scene);
   noteUnnamedInsert("tagged");
   noteUnnamedInsertLeft({});
+  notePictureRefused(false);
   try {
     return await traceAbout(drawKey(), () => insertSceneIntoSlideInner(scene, opts, onPhase));
   } catch (err) {

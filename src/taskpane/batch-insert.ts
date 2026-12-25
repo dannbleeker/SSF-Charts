@@ -17,6 +17,7 @@ import {
   isStopRequested,
   slideSize,
   takeBackAddedSlide,
+  takePictureRefused,
   takeUnnamedInsertLeft,
   takeUnnamedUntaggedInsert,
 } from "../render/powerpoint";
@@ -205,7 +206,8 @@ export async function insertChartBatch(configs: ChartConfig[]): Promise<BatchOut
       }
       // A warn WITH a png is the rescue succeeding, not failing — see the same
       // distinction in doSameScale.
-      if (pic.warn && !pic.png) out.degraded++;
+      // A picture the host refused was drawn as shapes: fallen back, not rescued, whatever the rasterizer's warning says.
+      if (takePictureRefused() || (pic.warn && !pic.png)) out.degraded++;
       else if (pic.warn) out.rescued++;
     } catch (err) {
       if (isStopped(err)) {

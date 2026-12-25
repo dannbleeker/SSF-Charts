@@ -20,7 +20,7 @@ import {
   type PictureCleanup,
 } from "./draw-debris";
 import { throwIfStopped } from "./run-stop";
-import { forgetShapesDrawnOn, shapesDrawnOnSlide, slideKeyFor } from "./run-state";
+import { forgetShapesDrawnOn, notePictureRefused, shapesDrawnOnSlide, slideKeyFor } from "./run-state";
 import { idleSinceLastAnswer, lastAnsweredCall, lastAnsweredMs, withTimeout } from "./host-deadline";
 import { BATCH_TIMEOUT_MS } from "./host-timing";
 import { MIN_BATCH, nextBatchSize, noteShapeMs, startBatchSize } from "./batch-pace";
@@ -354,6 +354,8 @@ export async function renderShapesChunked(
     trace("draw", "the picture was refused — drawing the nodes instead", { ms: Date.now() - picStartedAt });
     // Refused: fall through and draw the nodes instead, in this same context.
   }
+  // Handed a picture and drawing shapes: the pane must not say a picture went in (`wantsPicture` said why, in the console).
+  if (opts.pictureBase64) notePictureRefused(true);
   const { dx: left, dy: top } = frameOrigin(opts);
   /** The most a sync may carry: ten, or what a caller asked for to go smaller (a caller's own size is also where it starts). */
   const ceiling = opts.shapesPerSync ?? SHAPES_PER_SYNC;

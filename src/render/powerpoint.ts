@@ -101,6 +101,7 @@ export {
   mayNotMatchOf,
   takeUnnamedUntaggedInsert,
   takeUnnamedInsertLeft,
+  takePictureRefused,
 } from "./run-state";
 export type { UpdateWreckage, UnnamedInsertVerdict, MayNotMatchInfo } from "./run-state";
 export {

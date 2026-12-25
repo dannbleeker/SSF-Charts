@@ -469,14 +469,14 @@ export const EN = {
     "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.",
   "Other old shapes could not be counted, and some may still be on the slide — check the slide.":
     "Other old shapes could not be counted, and some may still be on the slide — check the slide.",
-  "1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.":
-    "1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.",
-  "{n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.":
-    "{n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
-  "At least 1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.":
-    "At least 1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.",
-  "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.":
-    "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
+  "1 shape could not be grouped and sits loose on the slide — move or delete it together.":
+    "1 shape could not be grouped and sits loose on the slide — move or delete it together.",
+  "{n} shapes could not be grouped and sit loose on the slide — move or delete them together.":
+    "{n} shapes could not be grouped and sit loose on the slide — move or delete them together.",
+  "At least 1 shape could not be grouped and sits loose on the slide — move or delete it together.":
+    "At least 1 shape could not be grouped and sits loose on the slide — move or delete it together.",
+  "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them together.":
+    "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them together.",
   "Redrawn, but {n} old shapes could not be removed — delete them by hand.":
     "Redrawn, but {n} old shapes could not be removed — delete them by hand.",
   "Redrawn, but 1 old shape could not be removed — delete it by hand.":
@@ -503,6 +503,8 @@ export const EN = {
     "{n} charts were not redrawn, and some or all of each old chart may still be on the slide — check the slides.",
   "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.":
     "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.",
+  "PowerPoint refused the picture, so it was drawn as shapes instead.":
+    "PowerPoint refused the picture, so it was drawn as shapes instead.",
   "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.":
     "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
   "A blank slide the add-in used while drawing could not be removed; delete it by hand.":

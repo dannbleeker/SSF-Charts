@@ -19,6 +19,7 @@ import {
   insertSceneIntoSlide,
   takeBackAddedSlide,
   takeChartWentToTheSelectedSlide,
+  takePictureRefused,
   takeUnnamedInsertLeft,
   takeUnnamedUntaggedInsert,
   untilStopped,
@@ -30,12 +31,11 @@ import { phaseNote } from "./action-guard";
 import { chartPicture, isWebHost } from "./chart-picture";
 import { releaseTarget } from "./edit-target";
 import {
-  insertRestOf,
+  insertLeftSentences,
   looseAsCounted,
   looseSaid,
   ownSlideSentence,
   sayOwnSlide,
-  shapesLeftSentences,
   wentToTheSelectedSlideSentence,
   type LooseCount,
 } from "./failed-draw";
@@ -273,6 +273,8 @@ async function askAboutOwnSlide(run: NewChartRun): Promise<void> {
 interface Drawn {
   inserted: Awaited<ReturnType<typeof insertSceneIntoSlide>>;
   warn: string | undefined;
+  /** The draw was handed a picture and drew shapes: the rasterizer's warning, which says the picture went in, is dropped. */
+  pictureRefused: boolean;
 }
 
 /** The draw itself, and letting go of the chart this Insert copied. */
@@ -305,7 +307,8 @@ async function drawNewChart(run: NewChartRun): Promise<Drawn> {
   // duplicate on the slide. A plain Insert began with no target, so it clears
   // nothing.
   releaseTarget(began);
-  return { inserted, warn };
+  const pictureRefused = takePictureRefused();
+  return { inserted, warn: pictureRefused ? undefined : warn, pictureRefused };
 }
 
 /** The clause that says the pane's chart has changed since Insert was pressed and the chart is as pressed; empty when it has not, or no question was asked. */
@@ -314,7 +317,7 @@ function staleClause(run: NewChartRun): string {
 }
 
 /** The finishing note: the setbacks first, then what the draw left, then a clause when the pane has moved on. */
-function sayHowItWent(run: NewChartRun, { inserted, warn }: Drawn): void {
+function sayHowItWent(run: NewChartRun, { inserted, warn, pictureRefused }: Drawn): void {
   const { plan, setbacks } = run;
   /**
    * CHOSEN BELOW, POSTED ONCE, so a setback can lead it. `undefined` is an ordinary insert with
@@ -333,6 +336,7 @@ function sayHowItWent(run: NewChartRun, { inserted, warn }: Drawn): void {
     plan.at,
     inserted ? "tagged" : takeUnnamedUntaggedInsert(),
     inserted ? {} : takeUnnamedInsertLeft(),
+    pictureRefused,
   );
   /**
    * SETBACK FIRST, and RED whenever there is one.
@@ -448,9 +452,10 @@ function insertOutcome(
   at: Placed,
   unnamed: UnnamedInsertVerdict,
   unnamedLeft: Partial<UpdateLeft>,
+  pictureRefused: boolean,
 ): { text: string; status: "ok" | "err" } | undefined {
   const own = ownInsertOutcome(inserted, warn, at, unnamed, inserted ?? unnamedLeft);
-  const more = shapesLeftSentences(insertRestOf(inserted ?? unnamedLeft));
+  const more = insertLeftSentences(inserted ?? unnamedLeft, pictureRefused);
   if (!more.length) return own;
   return { text: [own ? t(own.text) : "", ...more].filter(Boolean).join(" "), status: "err" };
 }
