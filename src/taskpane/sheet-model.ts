@@ -386,6 +386,12 @@ export function countNoNumberFormulas(cells: string[][], row: number, col: numbe
   return n;
 }
 
+/** How many formulas name a cell that is gone, without those in row or column `at`. */
+export function countLostReferences(cells: string[][], axis?: "row" | "col", at?: number): number {
+  const counts = (t: string, r: number, c: number) => at !== (axis === "row" ? r : c) && /^\s*=.*#REF!/.test(t ?? "");
+  return cells.reduce((n, row, r) => n + row.filter((t, c) => counts(t, r, c)).length, 0);
+}
+
 export function sheetToData(sheet: SheetModel, waterfallTotals?: Set<number>, report?: SheetReadReport): ChartData {
   const [head = [], ...rows] = sheet.cells;
   const nCats = Math.max(0, head.length - 1);

@@ -70,7 +70,7 @@ import { clipTextToFrame, finiteNodes } from "./scene";
 import type { LayoutResult } from "./layout/column";
 import { keepInCanvas } from "./multiples-fit";
 import { endPassContext } from "./end-pass";
-import { checkNodeBudget, withEndPass, withNodesHeld } from "./node-budget";
+import { checkNodeBudget, nodesHeldBefore, withEndPass, withNodesHeld } from "./node-budget";
 
 export const DEFAULT_SIZE = { width: 480, height: 300 };
 
@@ -1859,9 +1859,9 @@ function applyLabelOffsets(nodes: SceneNode[], offsets: NonNullable<ChartConfig[
 /**
  * A scene of more nodes than this keeps its labels where the layout put them: the passes that move labels apart look at every pair of
  * neighbours, and nothing in it can be read anyway (a slide takes 5,000 shapes). A line chart of 256 series, every label and 256
- * callouts took 40 to 70 s before it was refused as too large.
+ * callouts took 40 to 70 s before it was refused as too large. The panels of small multiples count together.
  */
-const MAX_TIDY_NODES = 30_000;
+const MAX_TIDY_NODES = 15_000;
 
 /** Build a renderer-agnostic scene from a chart config. Pure and synchronous. */
 export function buildChart(rawCfg: ChartConfig): Scene {
@@ -1945,7 +1945,7 @@ export function buildChart(rawCfg: ChartConfig): Scene {
     },
   );
 
-  const tidy = nodes.length <= MAX_TIDY_NODES;
+  const tidy = nodesHeldBefore() + nodes.length <= MAX_TIDY_NODES;
   if (tidy && (errors || targets) && markPos)
     clearWhiskers(
       nodes,

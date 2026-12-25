@@ -3,6 +3,7 @@ import { buildChart } from "../src/core/chart";
 import { placeLabels } from "../src/core/labels";
 import { sampleConfig } from "../src/core/samples";
 import { spreadAlongAxis } from "../src/core/spread";
+import type { ChartConfig } from "../src/core/types";
 
 /**
  * A config at the size caps comes from other people's decks and links. Three passes grew with the square of its size: 256 callouts
@@ -48,6 +49,33 @@ describe("work at the size caps is bounded", () => {
       callouts: every.map((i) => ({ category: i, text: `Note ${i}` })),
     };
     expect(seconds(() => buildChart(cfg))).toBeLessThan(12);
+  }, 240000);
+
+  it("256 callouts, lines and bands and a grand total over 25,000 shapes, in one chart and in 48 panels", () => {
+    const every = Array.from({ length: 256 }, (_, i) => i);
+    const build = (kind: "clustered" | "line", cats: number, series: number, multiples?: ChartConfig["multiples"]) =>
+      buildChart({
+        ...sampleConfig(kind),
+        multiples,
+        data: {
+          categories: every.slice(0, cats).map((i) => `C${i}`),
+          series: every.slice(0, series).map((j) => ({
+            name: `S${j}`,
+            values: every.slice(0, cats).map((i) => ((i * 37 + j * 91) % 101) - 10),
+          })),
+        },
+        decorations: {
+          segmentLabels: true,
+          totals: true,
+          grandTotal: true,
+          barStyle: "range",
+          callouts: every.map((i) => ({ category: Math.floor((i * cats) / 256), text: `Note ${i}` })),
+          valueLines: every.map((i) => ({ mode: "value", value: i / 3, label: `v${i}` })),
+          bands: every.map((i) => ({ axis: i % 2 ? "x" : "y", from: i / 3, to: i / 3 + 1, label: `band${i}` })),
+        },
+      });
+    expect(seconds(() => build("clustered", 128, 96))).toBeLessThan(4);
+    expect(seconds(() => build("line", 256, 48, { columns: 4 }))).toBeLessThan(5);
   }, 240000);
 
   it("labels of 30,000 points on one spot", () => {

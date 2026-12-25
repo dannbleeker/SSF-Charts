@@ -9,12 +9,17 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 78. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 79. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 79, the growth arrow.** The arrow clears the marks and labels at its own two ends, where another series stands higher than the one it measures. An arrow down to a zero passes over the columns between, and an untitled Mekko with both arrows keeps its caption clear. Test: `test/growth-arrow-lowers-past-labels.test.ts`.
+- **Round 79, other drawing.** A small variance is written with the decimals it needs instead of "+0", and a shortened pie name never ends in half an emoji. Tests: `test/variance-delta-is-never-a-false-zero.test.ts`, `test/pie-label-largest-first.test.ts`.
+- **Round 79, security.** A drawing of over 15,000 shapes is not tidied, and the panels of small multiples count together, so a chart at the caps with 256 callouts builds in 2 seconds and not 8. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
+- **Round 79, the pane.** A pasted table whose rows start on a date (`Jan 5,100,200`) keeps its columns. The note about a formula that gives no number also comes when the removed row or column held one itself. The request for a template name goes away with the question. Tests: `test/datasheet-paste-csv.test.ts`, `test/formula-note-ends-with-the-formula.test.ts`, `test/template-name-row-open.test.ts`.
+- **Round 79, the code.** 72 comments that described another function than the one below them stand on their own again. Test: `test/doc-comment-stands-on-its-code.test.ts`.
 - **Round 78, numbers that were missing.** A cascade's stage too short for three lines says its name, number and share on two or one. A violin and a box plot draw a category with a single reading. Tests: `test/cascade.test.ts`, `test/violin.test.ts`, `test/boxplot.test.ts`.
 - **Round 78, other drawing.** A waterfall's and a line's numbers step off a value line. A chart whose growth arrow is not drawn keeps its plot; an untitled Mekko makes room for its arrow's caption. The tile map's message fits a small chart. Tests: `test/total-stands-clear-of-a-value-line.test.ts`, `test/growth-arrow-lowers-past-labels.test.ts`.
 - **Round 78, security.** A drawing of over 30,000 shapes, which nobody can read and PowerPoint gets no part of, is not tidied, so 256 series take 3 seconds and not 41. The skill's picture mode refuses a chart too big for it before drawing it. Test: `test/charts-at-the-caps-build-in-seconds.test.ts`.
