@@ -61,6 +61,23 @@ describe("a pasted block with no tabs that is really CSV", () => {
   it("a column of names written 'Last, First' stays a column", () => {
     expect(parseClipboardGrid("Smith, John\nDoe, Jane\n")).toEqual([["Smith, John"], ["Doe, Jane"]]);
   });
+  it("a column of Excel's long dates stays one column", () => {
+    for (const days of [
+      ["Monday, January 5, 2026", "Tuesday, January 6, 2026", "Wednesday, January 7, 2026"],
+      ["Mon, Jan 5, 2026", "Tue, Jan 6, 2026"],
+    ])
+      expect(parseClipboardGrid(days.join("\r\n") + "\r\n")).toEqual(days.map((d) => [d]));
+  });
+  it("CONTROL: a table whose rows start on a weekday or a month still splits", () => {
+    expect(parseClipboardGrid("Mon,10,20\nTue,11,21\n")).toEqual([
+      ["Mon", "10", "20"],
+      ["Tue", "11", "21"],
+    ]);
+    expect(parseClipboardGrid("Jan,10,20\nFeb,11,21\n")).toEqual([
+      ["Jan", "10", "20"],
+      ["Feb", "11", "21"],
+    ]);
+  });
   it("ragged lines are not a table", () => {
     expect(parseClipboardGrid("a,b,c\nd,e\n")).toEqual([["a,b,c"], ["d,e"]]);
   });
