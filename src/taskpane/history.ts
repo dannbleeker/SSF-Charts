@@ -1,5 +1,5 @@
 import type { EditTarget } from "../render/powerpoint";
-import { indexFieldsOf, type IndexFields, type StructureChange } from "./index-shift";
+import { forgetParkedNudges, indexFieldsOf, type IndexFields, type StructureChange } from "./index-shift";
 import { state } from "./pane-state";
 
 /**
@@ -224,6 +224,7 @@ export function resetHistory() {
   redoStack.length = 0;
   colourStep = -1;
   pending = undefined;
+  forgetParkedNudges();
   undoStack.push({ text: snapshotText() });
 }
 

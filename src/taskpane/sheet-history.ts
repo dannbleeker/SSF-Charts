@@ -5,6 +5,7 @@ import { focusPast } from "./focus";
 import { seriesNamesOf } from "./sheet-model";
 import { $ } from "./dom";
 import {
+  followsPoints,
   indexFieldsOf,
   hasOpeningMark,
   isShiftable,
@@ -212,6 +213,8 @@ export function wireDatasheet(): void {
       if (change.kind === "series-roles" && !rolesDiffer(state.kind, change.was, change.names)) return;
       // A paste of another table matters to an opening total alone.
       if (change.kind === "replace" && !hasOpeningMark(state)) return;
+      // Which columns are points matters to the nudges numbered among them; a chart with none keeps its undo steps whole.
+      if (change.kind === "points" && !followsPoints(state)) return;
       // Said to the history first: it keeps the fields as they stand, for the undo.
       noteStructure(change);
       // A transpose drops the mark (the swapped sheet has no opening total) and parks it for the way back.
