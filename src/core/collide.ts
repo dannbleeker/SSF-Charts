@@ -911,12 +911,13 @@ function climbIntoGap(node: TextNode, startY: number, reach: number, settled: Bo
 }
 
 /**
- * A column total or a line's point label, moved off the error whisker it stands over.
+ * A column total or a line's point label, moved off the error whisker or the Target tick it stands over.
  *
- * The whisker is drawn after the layout, at the value its column stands at, and a total or a point label stands
- * there too, so the stem ran through the number ("85" read struck out). The label goes ABOVE the whisker's upper
- * cap (beyond it, sideways), the place a reader looks for it; where that would leave the canvas or meet the title
- * (`top`), it stands BESIDE the whisker instead. Before the collision pass, so a lifted label settles against the rest.
+ * The whisker and the tick are drawn after the layout, at the value their column stands at, and a total or a point
+ * label stands there too, so the stem ran through the number ("85" read struck out). The label goes ABOVE the
+ * whisker's upper cap or the tick (beyond it, sideways), the place a reader looks for it; where that would leave the
+ * canvas or meet the title (`top`), it stands BESIDE it instead. A tick belongs to no series, so every label it
+ * strikes is lifted, not only the first line's. Before the collision pass, so a lifted label settles against the rest.
  */
 export function clearWhiskers(
   nodes: SceneNode[],
@@ -925,15 +926,17 @@ export function clearWhiskers(
   canvasW: number,
   top: number,
 ): void {
-  const whiskers = whiskerParts(nodes);
+  const { whiskers, ticks } = whiskerParts(nodes);
   if (!whiskers.size) return;
   // Only the labels that stand on their whisker move, and only they are counted: a long chart has thousands more.
-  const struck = whiskerLabels(nodes, whiskers, labelOwner, horizontal).filter(({ node, c }) => {
-    const box = tightBox(node);
-    return whiskers.get(c)?.some((p) => overlaps(box, p));
-  });
+  const struck = whiskerLabels(nodes, whiskers, labelOwner, horizontal)
+    .filter(({ node, c }) => {
+      const box = tightBox(node);
+      return whiskers.get(c)?.some((p) => overlaps(box, p));
+    })
+    .map((e) => ({ ...e, owner: e.owner || !!ticks.get(e.c)?.some((p) => overlaps(tightBox(e.node), p)) }));
   if (!struck.length) return;
-  placeStruck(struck, whiskers, horizontal, canvasW, top, new TextIndex(nodes, [...whiskers.values()].flat()));
+  placeStruck(struck, whiskers, ticks, horizontal, canvasW, top, new TextIndex(nodes, [...whiskers.values()].flat()));
 }
 
 /**
@@ -943,6 +946,7 @@ export function clearWhiskers(
 function placeStruck(
   struck: { node: TextNode; c: string; owner: boolean }[],
   whiskers: Map<string, Box[]>,
+  ticks: Map<string, Box[]>,
   horizontal: boolean,
   canvasW: number,
   top: number,
@@ -979,7 +983,9 @@ function placeStruck(
         texts.moved(node);
         continue;
       }
-      stepBeside(node, box, reach, horizontal, canvasW, owner, texts);
+      // A label that only the whisker strikes stands beside the whisker, not out past the tick's far end.
+      const bars = w.filter((p) => !ticks.get(c)?.includes(p));
+      stepBeside(node, box, bars.length ? unionOf(bars) : reach, horizontal, canvasW, owner, texts);
       texts.moved(node);
     }
   }
@@ -1019,15 +1025,23 @@ class TextIndex {
 
 type LineNode = Extract<SceneNode, { kind: "line" }>;
 
-/** Each whisker's stem and caps as thin boxes, by category. */
-function whiskerParts(nodes: SceneNode[]): Map<string, Box[]> {
+/** Each whisker's stem and caps, and each Target tick, as thin boxes by category; `ticks` holds the ticks alone. */
+function whiskerParts(nodes: SceneNode[]): { whiskers: Map<string, Box[]>; ticks: Map<string, Box[]> } {
   const parts = new Map<string, Box[]>();
+  const ticks = new Map<string, Box[]>();
   for (const n of nodes) {
-    const m = n.kind === "line" ? /^error-(?:cap-(?:hi|lo)-)?(\d+)$/.exec(n.name ?? "") : null;
+    const m = n.kind === "line" ? /^(?:error-(?:cap-(?:hi|lo)-)?|target-)(\d+)$/.exec(n.name ?? "") : null;
     if (!m || n.kind !== "line") continue;
     const l: LineNode = n;
     const x = Math.min(l.x1, l.x2);
     const y = Math.min(l.y1, l.y2);
+    if (l.name?.startsWith("target-")) {
+      const pad = (l.strokeWidth ?? 1) / 2;
+      const tick = { x: x - pad, y: y - pad, w: Math.abs(l.x2 - l.x1) + 2 * pad, h: Math.abs(l.y2 - l.y1) + 2 * pad };
+      parts.set(m[1], [...(parts.get(m[1]) ?? []), tick]);
+      ticks.set(m[1], [tick]);
+      continue;
+    }
     const isStem = /^error-\d+$/.test(l.name ?? "");
     // The stem is padded across only; a cap is a line of no length one way, so it gets a point's worth.
     const pad = isStem ? 1 : 0.5;
@@ -1036,7 +1050,7 @@ function whiskerParts(nodes: SceneNode[]): Map<string, Box[]> {
       : { x, y: y - pad, w: Math.abs(l.x2 - l.x1), h: Math.abs(l.y2 - l.y1) + 2 * pad };
     parts.set(m[1], [...(parts.get(m[1]) ?? []), box]);
   }
-  return parts;
+  return { whiskers: parts, ticks };
 }
 
 const unionOf = (boxes: Box[]): Box => {
