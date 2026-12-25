@@ -302,6 +302,15 @@ export const EN = {
   // − Row or − Column with no cell chosen (datasheet.ts): a windowed sheet or a fresh grid has no cursor until one is clicked.
   "Click a cell in the row to remove first.": "Click a cell in the row to remove first.",
   "Click a cell in the column to remove first.": "Click a cell in the column to remove first.",
+  // The same buttons when the cursor is on what cannot go, or the sheet is at its smallest.
+  "The header row cannot be removed; click a cell in the row to remove first.":
+    "The header row cannot be removed; click a cell in the row to remove first.",
+  "The series-name column cannot be removed; click a cell in the column to remove first.":
+    "The series-name column cannot be removed; click a cell in the column to remove first.",
+  "A sheet keeps at least one row of data, so nothing was removed.":
+    "A sheet keeps at least one row of data, so nothing was removed.",
+  "A sheet keeps at least one column of data, so nothing was removed.":
+    "A sheet keeps at least one column of data, so nothing was removed.",
   // ⇄ Transpose refused (datasheet.ts): it would turn more categories into series than a chart holds.
   "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.":
     "Transpose would make {series} series and {categories}; a chart holds at most {maxSeries} series and {maxCategories} categories. Nothing was changed.",

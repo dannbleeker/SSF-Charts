@@ -1646,7 +1646,7 @@ numbers Excel stores:
   window changes that same cell of the chart. **+ Row**, **+ Column** and **⇄ Transpose** need the whole sheet
   in view, so on a chart like this they change nothing and say "This chart has more data than the sheet can
   show; edit its structure in Excel or reduce it first". **− Row** and **− Column** work on the whole sheet,
-  at the cell you last clicked (with no clicked cell in view, as after opening a new chart, they change nothing and say "Click a cell in the row to remove first" or "Click a cell in the column to remove first"),
+  at the cell you last clicked (with no clicked cell in view, as after opening a new chart, they change nothing and say "Click a cell in the row to remove first" or "Click a cell in the column to remove first"; on the header row, the series-name column or a sheet at its smallest they say why nothing was removed),
   and a paste goes in as far as the sheet already reaches (it never grows it, and the note says the sheet can't grow while only part of the chart is shown). Only a config past the
   chart's own limits (256 series, 4,096 categories) from the JSON box, a share link, a slide's tag or a
   template is cut, to its first series and categories, and a note says "Opened the first N series and M
