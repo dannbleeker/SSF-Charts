@@ -686,6 +686,18 @@ export const EN = {
     'The row "{name}" is drawn as target marks, not as a series. Rename it to draw it as a series.',
   'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.':
     'The row "{name}" is not drawn: a line chart shades a band from a "Band low" and a "Band high" row. Rename it to draw it as a series.',
+  "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane.":
+    "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no longer editable from the pane.",
+  "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane.":
+    "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane.",
+  "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane.":
+    "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane.",
+  "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane.":
+    "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane.",
+  "The old picture could not be removed — delete it by hand.":
+    "The old picture could not be removed — delete it by hand.",
+  "PowerPoint did not confirm the old picture was removed, so it may still be on the slide under the new shapes — check the slide.":
+    "PowerPoint did not confirm the old picture was removed, so it may still be on the slide under the new shapes — check the slide.",
   "Theme unavailable": "Theme unavailable",
   // Insert-phase words (the {phase} fill above).
   "opening PowerPoint…": "opening PowerPoint…",

@@ -30,6 +30,7 @@ import {
   explainRefusedLookup,
   hostStalledHelp,
   refusedLookupSentence,
+  oldMayStay,
   remainsOf,
   sayChartRemoved,
   sayUntouchedRemains,
@@ -450,8 +451,12 @@ export async function updateChartOnSlide(
     dropTarget(began);
     const lostText =
       next.lost === "no-config"
-        ? "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable " +
-          "from the pane. Undo (Ctrl+Z) restores the version that was."
+        ? // The old chart may still be on the slide: Undo would not be what restores it.
+          oldMayStay({ ...next, ...stayed })
+          ? "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable " +
+            "from the pane."
+          : "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable " +
+            "from the pane. Undo (Ctrl+Z) restores the version that was."
         : "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. " +
           "Click the chart and press Edit it to carry on.";
     note(insertOutcomeSentence([...shapesLeftSentences({ ...next, ...stayed }), ...swept], t(lostText)), "err");

@@ -336,12 +336,20 @@ export function looseSaid(x: LeftOfAChart): string[] {
  * with no saved list of parts loses only its anchor, and Update never deletes a shape nobody listed, so the rest of
  * the old chart stays beside the new one.
  */
-export function shapesLeftSentences(next: LeftOfAChart, ofSeveralCharts = false): string[] {
-  return shapesLeft(next, ofSeveralCharts, looseAsCounted(next));
+export function shapesLeftSentences(next: LeftOfAChart, ofSeveralCharts = false, ofAPicture = false): string[] {
+  return shapesLeft(next, ofSeveralCharts, looseAsCounted(next), ofAPicture);
 }
 
+/** Whether the old chart is, or may be, still on the slide: a note that says so must not send the person to Undo for it. */
+export const oldMayStay = (x: LeftOfAChart): boolean => !!(x.oldNotRemoved || x.oldUnconfirmed);
+
 /** `shapesLeftSentences` with the loose count already worked out (a deck-wide run counts each chart's own, then adds them). */
-function shapesLeft(next: Partial<UpdateLeft>, ofSeveralCharts: boolean, loose: LooseCount): string[] {
+function shapesLeft(
+  next: Partial<UpdateLeft>,
+  ofSeveralCharts: boolean,
+  loose: LooseCount,
+  ofAPicture = false,
+): string[] {
   const said: string[] = [];
   // PowerPoint took the delete and the old chart is still there, under the new one. Nothing more is deleted.
   // Named by a listing that is not proven whole (`oldUnconfirmed` too): a minimum, and nothing is said of the rest but that it is unconfirmed.
@@ -356,6 +364,7 @@ function shapesLeft(next: Partial<UpdateLeft>, ofSeveralCharts: boolean, loose: 
             { n: next.oldNotRemoved },
           ),
     );
+  else if (next.oldNotRemoved && ofAPicture) said.push(t("The old picture could not be removed — delete it by hand."));
   else if (next.oldNotRemoved)
     said.push(
       next.oldNotRemoved === 1
@@ -386,9 +395,13 @@ function shapesLeft(next: Partial<UpdateLeft>, ofSeveralCharts: boolean, loose: 
   if (next.oldUnconfirmed) {
     if (!next.oldNotRemoved)
       said.push(
-        t(
-          "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.",
-        ),
+        ofAPicture
+          ? t(
+              "PowerPoint did not confirm the old picture was removed, so it may still be on the slide under the new shapes — check the slide.",
+            )
+          : t(
+              "PowerPoint did not confirm the old chart was removed, so it may still be on the slide under the new one — check the slide.",
+            ),
       );
   } else if (next.leftBehindUnknown && !(more && left))
     said.push(

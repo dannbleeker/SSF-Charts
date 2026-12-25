@@ -23,7 +23,7 @@ import { buildStoredScene } from "../render/scene-limit";
 import { applyConfig } from "./apply-config";
 import { isWebHost } from "./chart-picture";
 import { setSelectionBanner } from "./selection-banner";
-import { sayChartRemoved, shapesLeftSentences, sweepWreckage, type LeftOfAChart } from "./failed-draw";
+import { oldMayStay, sayChartRemoved, shapesLeftSentences, sweepWreckage, type LeftOfAChart } from "./failed-draw";
 import { updateLeftOf, type UpdateAnswer } from "../render/render-types";
 import { t, tn } from "./i18n";
 import { noMarksSentence } from "./no-marks";
@@ -345,7 +345,11 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
     setSelectionBanner(false);
     exploded(
       next.lost === "no-config"
-        ? "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no " +
+        ? // The picture may still be there: Undo would not be what restores it.
+          oldMayStay(next)
+          ? "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no " +
+            "longer editable from the pane."
+          : "Exploded to native shapes, but PowerPoint would not save the chart's settings onto them — it is no " +
             "longer editable from the pane. Undo (Ctrl+Z) restores the picture."
         : "Exploded to native shapes, but PowerPoint would not say where they landed, so the pane has lost track " +
             "of them. Click the chart and press Edit it to carry on.",
@@ -414,7 +418,7 @@ async function runExplode(pressed: { fingerprint: string; render: boolean }) {
 export function explodeSentences(next: LeftOfAChart): string[] {
   const { leftBehind: _noOtherShapes, leftBehindUnknown: _noneToCount, ...left } = updateLeftOf(next);
   // `lost` rides along: whether the new anchor carries its settings decides whether it is one of the loose shapes counted.
-  return shapesLeftSentences(next.lost ? { ...left, lost: next.lost } : left);
+  return shapesLeftSentences(next.lost ? { ...left, lost: next.lost } : left, false, true);
 }
 
 /**

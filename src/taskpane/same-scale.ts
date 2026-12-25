@@ -19,7 +19,14 @@ import {
 } from "../render/powerpoint";
 import { chartPicture } from "./chart-picture";
 import { collectRedrawFailures, namesList, unchangedSentences } from "./same-scale-failures";
-import { addToError, failedChartsSentences, sayRemains, shapesLeftIn, sweepAllWreckage } from "./failed-draw";
+import {
+  addToError,
+  failedChartsSentences,
+  oldMayStay,
+  sayRemains,
+  shapesLeftIn,
+  sweepAllWreckage,
+} from "./failed-draw";
 import { adoptKeptSize, dropTarget, followTarget, sameChart } from "./edit-target";
 import { t, tn, type StringKey } from "./i18n";
 import { refreshNumberBoxes } from "./number-boxes";
@@ -688,7 +695,10 @@ function saySameScaleApplied(
   // editable by clicking it and the next Same Scale finds it, so the sentence
   // below, which ends in "Undo restores them", would send the person to revert a
   // rescale that worked.
-  const uneditable = applied.filter((x) => x.lost === "no-config").length;
+  const lostSettings = applied.filter((x) => x.lost === "no-config");
+  const uneditable = lostSettings.length;
+  // Where an old chart may still be on the slide, Undo is not what restores it: the promise is left out for all of them.
+  const undoRestores = !lostSettings.some(oldMayStay);
   // But the pane's OWN chart coming back that way is one it has just let go of
   // (see `followRescale`), and that needs saying, as Update and Explode say it.
   // `no-config` for it is already in the sentence above.
@@ -729,14 +739,21 @@ function saySameScaleApplied(
       skipped,
       leftOver,
       paneLostTrack,
-      uneditable
+      uneditable && undoRestores
         ? tn(
             uneditable,
             "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores it.",
             "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane. Undo (Ctrl+Z) restores them.",
             { n: uneditable },
           )
-        : "",
+        : uneditable
+          ? tn(
+              uneditable,
+              "1 chart was rescaled, but PowerPoint would not save its settings back onto it — it is no longer editable from the pane.",
+              "{n} charts were rescaled, but PowerPoint would not save their settings back onto them — they are no longer editable from the pane.",
+              { n: uneditable },
+            )
+          : "",
     ]
       .filter(Boolean)
       .join(" "),
