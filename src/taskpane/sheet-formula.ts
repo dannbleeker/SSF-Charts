@@ -487,16 +487,22 @@ function rangeValues(cells: string[][], ctx: EvalContext, met: Set<number>, m: R
 }
 
 /**
+ * An overflow or a division by zero is an error where it happens (NaN, as a text cell or a cycle already is): Infinity carried on
+ * through MIN, MAX, a division or a comparison and came out as a number, where Excel says #DIV/0! or #NUM!.
+ */
+const finite = (v: number): number => (Number.isFinite(v) ? v : NaN);
+
+/**
  * SUM, AVG, MIN or MAX of the values a function's arguments came to.
  */
 function fold(name: string, args: (number | null)[]): number {
   if (!args.length) return NaN;
   // SUM counts a blank range cell as 0 (Excel convention); MIN/MAX/AVG ignore
   // it — an all-negative range with a gap must not report a max of 0.
-  if (name === "SUM") return args.reduce((a: number, b) => a + (b ?? 0), 0);
+  if (name === "SUM") return finite(args.reduce((a: number, b) => a + (b ?? 0), 0));
   const nums = args.filter((v): v is number => v != null);
   if (!nums.length) return NaN;
-  if (name === "AVG") return nums.reduce((a, b) => a + b, 0) / nums.length;
+  if (name === "AVG") return finite(nums.reduce((a, b) => a + b, 0) / nums.length);
   // Folded, not spread, for the same reason as the append above: a big
   // enough range makes `Math.min(...nums)` an argument list. Folded with the
   // two-argument `Math.min`/`Math.max` (`minOf`/`maxOf`) and not a hand-written
@@ -570,7 +576,7 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
     while (s[i] === "+" || s[i] === "-") {
       const op = s[i++];
       const r = term();
-      v = op === "+" ? v + r : v - r;
+      v = finite(op === "+" ? v + r : v - r);
     }
     return v;
   }
@@ -579,7 +585,7 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
     while (s[i] === "*" || s[i] === "/") {
       const op = s[i++];
       const r = factor();
-      v = op === "*" ? v * r : v / r;
+      v = finite(op === "*" ? v * r : v / r);
     }
     return v;
   }
@@ -663,7 +669,7 @@ function evaluateWith(cells: string[][], expr: string, ctx: EvalContext): number
     const num = /^[0-9]*\.?[0-9]+(?:[eE][+-]?[0-9]+)?/.exec(s.slice(i));
     if (num) {
       i += num[0].length;
-      return Number(num[0]);
+      return finite(Number(num[0]));
     }
     const r = ref();
     if (r != null) return r;
