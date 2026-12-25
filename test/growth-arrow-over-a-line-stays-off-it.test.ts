@@ -30,6 +30,23 @@ describe("a growth arrow with room to pass over every number", () => {
     expect(heightAt(arrow, label.x + label.w / 2)).toBeLessThan(label.y + label.h - label.fontSize);
   });
 
+  it("does not drop among the points of an untitled line chart whose peak it cannot clear", () => {
+    const cfg: ChartConfig = {
+      kind: "line",
+      width: 480,
+      height: 300,
+      data: {
+        categories: ["C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8"],
+        series: [{ name: "A", values: [47, 95, 61, 89, 132, 46, 138, 98] }],
+      },
+      decorations: { segmentLabels: true, cagr: { from: 0, to: 7 } },
+    };
+    const arrow = line(cfg, "cagr-line");
+    const label = buildChart(cfg).nodes.find((n) => n.kind === "text" && n.text === "95");
+    if (label?.kind !== "text") throw new Error("no label");
+    expect(heightAt(arrow, label.x + label.w / 2)).toBeLessThan(label.y);
+  });
+
   it("stands over the totals of a stacked chart", () => {
     const cfg: ChartConfig = {
       kind: "stacked",
