@@ -47,7 +47,7 @@ describe("tile map codes", () => {
   it("is silent when every category is drawn, for another kind, and when the chart says it itself", () => {
     expect(tilemapUnmatched(map(["DE", "FR"]))).toEqual([]);
     expect(tilemapUnmatched({ ...map(["Germany"]), kind: "clustered" })).toEqual([]);
-    // No map pinned and none found: the chart's own "No recognized region codes" line is the answer.
+    // No map pinned and none found: the chart's own "No recognised region codes" line is the answer.
     expect(tilemapUnmatched(map(["Germany", "France"], { map: undefined }))).toEqual([]);
     expect(tiles(map(["DE"]))).toContain("DE");
   });

@@ -119,10 +119,10 @@ drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing
 | Side-by-side comparison per category | `clustered` |
 | Distribution per category | `boxplot` (Min/Q1/Median/Q3/Max rows, or raw samples → Tukey whiskers) |
 | Multi-dimension profile / score | `radar` (translucent polygons, ≤3 series) |
-| Matrix of values (region × period) | `heatmap` (one global color scale) |
+| Matrix of values (region × period) | `heatmap` (one global colour scale) |
 | Values by geography | `tilemap` (tile-grid cartogram: `map: "us"/"eu"/"europe"/"world"`; `world` is never auto-detected, so always set it) |
 | Stage-by-stage breakdown of a total (contacts → answered → solved) | `cascade` ("Stage | Drop label | Group" categories) |
-| Pipeline / conversion stages | `funnel` (centered bands + conversion %) |
+| Pipeline / conversion stages | `funnel` (centred bands + conversion %) |
 | One dominant share ("68% of…") | `waffle` (10×10 unit grid; single category reads as a literal %) |
 | Part-to-whole with many items / 2 levels | `treemap` (area ∝ value; `"Group \| Item"` categories nest) |
 | Hierarchy as nested rings | `sunburst` (`"Group \| Item"` → inner + outer ring) |
@@ -135,7 +135,7 @@ drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing
 | Rates that hold then jump (policy rate, tiers) | `line`/`area` + `decorations.stepped: "after"` (staircase) |
 | P&L / net value over time that can go negative | `area` (negatives dip below the zero baseline) |
 | One entity's path through an X/Y space over time | `scatter`/`bubble` + `decorations.trajectory: true` (Gapminder trail) |
-| A third variable on a scatter/bubble (by color) | add a numeric `Color` row (sequential ramp + gradient legend) |
+| A third variable on a scatter/bubble (by colour) | add a numeric `Color` row (sequential ramp + gradient legend) |
 | Smooth trend curve instead of straight segments | `line` + `decorations.smooth: true` |
 | Grouping a long waterfall into sections | `waterfall.spacerIndices` (blank gap columns) |
 | Breaking one bridge step into "of which" sub-columns | `waterfall.detailGroups: [{ of: 2, indices: [3,4,5] }]` (off-chain; totals unaffected) |
@@ -148,7 +148,7 @@ drawn (chapter 17 or later, `"1"`, `1.5`) is refused (it would highlight nothing
 | Plan where a bar's length means working days | `gantt` (dates) + `gantt.workdays: true` (or ISO weekday numbers for a custom week) |
 | Where are the points concentrated (distribution beside a scatter) | `scatter`/`bubble` + `decorations.marginals: "x" \| "y" \| "both"` |
 | Bubbles covering each other | `bubble` + `scatter.spread: "y"` (nudges along ONE axis, capped and disclosed in the footnote) |
-| Groups must survive greyscale printing or color blindness | `scatter.markers: ["circle", "diamond", "triangle"]` (shape per `Group` row, cycled like the palette) |
+| Groups must survive greyscale printing or colour blindness | `scatter.markers: ["circle", "diamond", "triangle"]` (shape per `Group` row, cycled like the palette) |
 | Diverging heatmap must survive greyscale printing | `heatmap.symbols: "sign"` (+/− per cell, where no value label carries it) |
 | Benchmark / consensus / target per category over columns | `combo` + `"type": "marker"` on that series (points, no line — keep it on the columns' scale) |
 | "Us vs the peer range" on a radar | `radar` (peers then us) + `decorations.radarBand: true` |

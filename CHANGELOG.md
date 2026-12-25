@@ -9,12 +9,16 @@ fact would produce a document nobody could trust.
 
 ## Unreleased
 
-Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 74. Each was
+Fixes from the bug, performance and security hunts from 2026-12-15 on, rounds up to 75. Each was
 reproduced before it was touched and carries a test that fails without it;
 `docs/BACKLOG.md` ("The fourth bug hunt, 2026-12-15") has the detail.
 
 ### Changed
 
+- **Round 75, licences.** The published site carries the licence notices of the libraries it bundles (`third-party-notices.txt`), written by the build, which fails when a bundled package has no licence text. Test: `test/third-party-notices.test.ts`.
+- **Round 75, drawing.** On a line or combo chart with little room above, the growth arrow stays over the points instead of dropping among them with its caption on the line. Test: `test/growth-arrow-over-a-line-stays-off-it.test.ts`.
+- **Round 75, the datasheet.** A version number such as 2022.3.20 is a label, not a date (round 74 read it as one, and a line chart lost labels); year-first dotted dates may carry a time of day. The Excel page takes times of day as headers. Tests: `test/year-first-dots-only-in-excels-forms.test.ts`, `test/excel-header-times-and-note-corner.test.ts`.
+- **Round 75, the pane.** Notes say Cmd+Z on a Mac in PowerPoint for the web too. The note after Explode ends when another chart is picked. The three buttons of the slow-insert offer wrap instead of being cut off at large text. A Stop before anything was written says so in one sentence. Test: `test/mac-web-shortcuts-and-stale-pane-notes.test.ts`.
 - **Round 74, drawing.** A growth arrow is lowered into a column only where the room above ends, so it no longer runs through the line of a line chart (a fault of round 73's fix, caught before it was merged). A difference arrow for a series that is gone keeps its room beside the series names. The skill's deck reads a hex colour without its `#` as the preview does. Tests: `test/growth-arrow-over-a-line-stays-off-it.test.ts`, `test/bare-hex-same-in-every-sink.test.ts`.
 - **Round 74, the datasheet.** The note about pasted text cells ends when the cells change, counts only what the paste brought, and counts `e` and `=` as text except on a waterfall. A date written 2026.01.15 is read as one; "Mon 1" is not. The Excel page says when the header row is hidden and when a column of numbers was used as names. Tests: `test/paste-text-cells-note-scope.test.ts`, `test/year-first-dotted-dates-and-weekday-numbers.test.ts`, `test/excel-names-column-and-hidden-header-say-so.test.ts`.
 - **Round 74, the pane.** A stopped, stalled or cut-short Same scale says everything the finished one says: shapes left behind, a chart the pane lost track of, settings not kept. A stopped Insert batch says what was skipped and what a chart lost. Notes name the button that was pressed, follow the Auto-update box, and on a Mac say Cmd+Z. A style the deck refused is reported as that, and the old one stays. Tests: `test/stopped-runs-say-what-they-left-and-controls-by-name.test.ts`, `test/deck-style-save-says-why-and-small-wording.test.ts`.

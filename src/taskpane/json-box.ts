@@ -19,7 +19,7 @@ export function noteAboutBox(text: string): void {
 
 /**
  * A note about what the box holds that also ends at the next edit: an import refusal says "that text is not a chart", so it is not
- * true once Export has put the current chart there, nor once the person types.
+ * true once Export has put the current chart there, nor once the person types (`wireJsonBoxInput`).
  */
 export function noteAboutBoxUntilEdit(
   text: string,
@@ -28,6 +28,14 @@ export function noteAboutBoxUntilEdit(
 ): void {
   noteUntilEdit(text, status, params);
   noteAboutBox(text);
+}
+
+/** Typing in the box ends the note about what it held before: "Invalid JSON" is stale the moment the person starts correcting it. */
+export function wireJsonBoxInput(): void {
+  $("json-io").addEventListener("input", () => {
+    if (aboutBox) dropNote(aboutBox);
+    aboutBox = "";
+  });
 }
 
 /** Put `text` in the JSON box; answers whether it replaced text of the person's (not blank, not an earlier export or link of ours). */

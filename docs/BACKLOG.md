@@ -121,7 +121,7 @@ is pointed at it. Today it is off, and `SECURITY.md` says so and sends reporters
 
 **33. Line breaks in labels.** These still get a one-line box, so the second line falls outside it: the names in butterfly, funnel, gantt,
 mekko and radar; the slope chart's period headers; the tile map's glyph legend; scatter and bubble axes; the ends of the heatmap and tile
-map scales; heatmap row and column names; a combo's secondary ticks and line names; data, segment and pie labels; the title, footnote, callouts and
+map scales; heatmap row and column names; a combo's secondary ticks and line names; data, segment and pie labels; callouts and the
 waffle legend. The shared tools are `labelLines` and `extraLinesHeight` in `src/core/scene.ts`. The other side of the same item: the series
 names in the right margin (`seriesLabels` on stacked, clustered and line charts) are never wrapped. A long name shrinks to about 6 pt to fit the margin
 on one line where two lines of a readable size would fit. Not built.

@@ -139,7 +139,7 @@ describe("the redraw that failed after part of the new chart was drawn (failure 
         expect(left, "precondition: the draw failed before the delete").toBeTruthy();
         const FD = await import("../src/taskpane/failed-draw");
         const said = FD.untouchedSentences(failure).join(" ");
-        expect(said).toMatch(/^Nothing was changed: the chart on the slide is as it was\./);
+        expect(said).toMatch(/^The chart on the slide is as it was\./);
         expect(said).not.toMatch(/Undo/);
         switch (state) {
           case "named+whole":

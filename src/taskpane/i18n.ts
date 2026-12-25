@@ -230,6 +230,9 @@ export const EN = {
     "The slide added for the chart did not show up in the deck, so the chart went on the slide you had selected. If the added slide is there, it is empty — delete it.",
   "Nothing was changed: the chart on the slide is as it was.":
     "Nothing was changed: the chart on the slide is as it was.",
+  "The chart on the slide is as it was.": "The chart on the slide is as it was.",
+  "Stopped — the chart on the slide is as it was.": "Stopped — the chart on the slide is as it was.",
+  "Stopped — nothing was changed.": "Stopped — nothing was changed.",
   "Stopped — nothing was changed: the chart on the slide is as it was.":
     "Stopped — nothing was changed: the chart on the slide is as it was.",
   "The chart on the slide may no longer match its data: PowerPoint stopped part-way through updating it, so some of its shapes are old and some new. Don't use it as it is. Press {control} again (or Undo).":
@@ -886,11 +889,16 @@ export function t(key: string, params?: Record<string, string | number>): string
   return s;
 }
 
-/** Whether the pane runs on PowerPoint for Mac: what Office reports, else what the browser's platform says. */
+/**
+ * Whether the pane runs on a Mac. Only Office's "PC" and "Mac" decide: PowerPoint for the web reports "OfficeOnline" whatever the
+ * computer is, and anything else says nothing, so the browser's platform does ("MacIntel" on a Mac, and on an iPad that asks for the
+ * desktop site; "iPad" and "iPhone" take Cmd too).
+ */
 function onMac(): boolean {
   const reported = (globalThis as { Office?: { context?: { platform?: unknown } } }).Office?.context?.platform;
-  if (typeof reported === "string") return reported === "Mac";
-  return typeof navigator !== "undefined" && /^Mac/i.test(navigator.platform ?? "");
+  if (reported === "PC") return false;
+  if (reported === "Mac") return true;
+  return typeof navigator !== "undefined" && /^(Mac|iPad|iPhone|iPod)/i.test(navigator.platform ?? "");
 }
 
 /**

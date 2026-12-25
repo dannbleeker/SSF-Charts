@@ -370,8 +370,8 @@ and the `variance` tier) on a `"horizontal": true` chart do nothing.
   (two double quotes), which reads back as that unnamed, empty series and keeps
   its place and colour; type `""` in the name cell to make one yourself. After **⇄ Transpose** that
   cell is in the header row, where `""` reads as an unnamed category.
-- **Dates**: ISO (`2026-01-15`), the year-first dotted form of Korean, Hungarian and Japanese Excel (`2026.01.15`, `2026. 01. 15.`; `2026.01` stays a number), `15.01.2026`, and `Jan 2026` parse as
-  calendar dates for Gantt timelines and time axes (a weekday and a bare number, `Mon 1`, is a label, not a date). A date written as three numbers with
+- **Dates**: ISO (`2026-01-15`), the year-first dotted form of Korean, Hungarian and Japanese Excel, only as Excel writes it (`2026.01.15`, `2026. 1. 15.`, `2026.1.15.`, with a time of day and an offset after it if you like: `2026. 01. 15. 08:00 +02:00`); `2022.3.20` is a version number and a label, and `2026.01` a number; `2026 01 15` is a date too, `15.01.2026`, and `Jan 2026` parse as
+  calendar dates for Gantt timelines and time axes (a weekday followed only by numbers, `Mon 1`, `Mon-1`, `Mon 1, 2`, `Mon 100`, is a label, not a date; `Mon 15.01.2026` and `Mon, 2026-01-15` are dates). A date written as three numbers with
   slashes, hyphens, dots or spaces, optionally followed by a time of day
   (`15/01/2026`, `15-01-2026`, `15.01.2026 08:00`, `15 01 2026`), is read by one
   rule:
@@ -1467,7 +1467,7 @@ Before the old chart is deleted, the pane reads the slide afresh. If the slide s
 without its settings, the settings are written once more; if that does not help either, the new shapes are cleared, the old chart stays, and
 the note says that nothing was changed.
 
-If all three fail you get PowerPoint's own message, followed by what the failure left. Usually that is *Nothing was changed: the chart on the slide is as it was.*, because the old chart goes only once the new one is whole. If the pane could not clear the shapes it had drawn beside the old chart, it adds *The partly drawn chart remains on the slide (n of its shapes could not be removed)* or *Up to n shapes from the failed draw may remain on the slide ...*. **Explode to native shapes** has no ladder (it was asked for shapes): one refused redraw ends it the same way.
+If all three fail you get PowerPoint's own message, followed by what the failure left. Usually that is *Nothing was changed: the chart on the slide is as it was.*, because the old chart goes only once the new one is whole. If the pane could not clear the shapes it had drawn beside the old chart, it says only *The chart on the slide is as it was.* and adds *The partly drawn chart remains on the slide (n of its shapes could not be removed)* or *Up to n shapes from the failed draw may remain on the slide ...*. **Explode to native shapes** has no ladder (it was asked for shapes): one refused redraw ends it the same way.
 A **Same scale** run in which a redraw fails says which charts were not rescaled and are unchanged (*It was not rescaled and is unchanged.*, or *N charts were not rescaled and are unchanged: names*), adds the same leftovers sentences, and names a chart that may no longer match its data when PowerPoint stopped part-way through it.
 
 When PowerPoint stops answering **part-way through updating a chart in place**, the pane reads the chart back before it says anything about it. If every shape is new, the update is done; if every shape is old, the chart is unchanged. If some are old and some new, the pane carries the update on, or writes the old chart back, and reads again. If that cannot be proven, the note says *The chart on the slide may no longer match its data ... Don't use it as it is. Press Update chart again (or Undo).* (Same scale names the chart and says *Press Same scale again*). A chart left like that is repaired in place by the next Update or Same scale.
@@ -1500,7 +1500,7 @@ operation:
   single-chart redraw is (below), and the pane says so.
 - **Redrawing one chart** stops between batches. The new chart is drawn beside the old one and the old one is deleted last, so a Stop during the
   drawing leaves the old chart as it was: *Stopped — nothing was changed: the chart on the slide is as it was.* If the pane could not clear what it had
-  drawn beside the old chart, the note adds how many shapes may remain on the slide. A Stop during an in-place write reads the chart back; if it
+  drawn beside the old chart, the note says *Stopped — the chart on the slide is as it was.* and how many shapes may remain on the slide. A Stop during an in-place write reads the chart back; if it
   cannot prove the shapes whole, the note says *Stopped part-way through the update: the chart on the slide may no longer match its data ...
   Press Update chart again (or Undo).* A Stop that lands after the redraw had finished leaves the chart as drawn and says *Stopped — anything already
   drawn was kept.* The Stop is said once: a second action queued behind a long Update that ends on the same Stop adds nothing to a note that
@@ -1563,9 +1563,9 @@ numbers Excel stores:
 - **A selection with no header row** — only data rows (Nord 1 2 / Syd 3 4), or only numbers — is still read
   with its first row as the labels and its first column as the series names. When every cell of that first row
   past the corner is a number a header would not hold, the note says so and names the row that was used
-  (*The selection has no header row: its first row (Nord, 1, 2) was used as the category labels …*). Years
-  such as 2023 and dates are headers and get no such word, nor does any selection whose first row holds text.
-  Transposed, the same is said of the first column. When the first row you selected is hidden, the note says so and to unhide it (the first visible row was used). The same test is asked of the first column, which becomes the series names (*The selection has no names column: its first column (…) was used as the series names*): said only when every cell past the corner is such a number, never for years, dates, words or an empty column. A first row of plain numbers shown as percent (10%, 20%, 30%: the steps
+  (*The selection has no header row: its first row (1, 2) was used as the category labels …*); the list leaves the corner cell out. Years
+  such as 2023, dates and times of day (`h:mm`, `hh:mm AM/PM`, `[h]:mm`) are headers and get no such word, nor does any selection whose first row holds text.
+  Transposed, the same is said of the first column. When the first row you selected is hidden, the note says so and to unhide it (the first visible row was used). The same test is asked of the first column, which becomes the series names (*The selection has no names column: its first column (…) was used as the series names*; where the header row is said too, it is not said twice): said only when every cell past the corner is such a number, never for years, dates, words or an empty column. A first row of plain numbers shown as percent (10%, 20%, 30%: the steps
   of a sensitivity table) is read as a header too and gets no such word, unless the percents add up to 100%, which is a row of shares.
 - **Several separate ranges selected** (Ctrl-click) cannot be read together: Excel refuses to hand them over as one range. The note
   says that Generate needs one block of cells and how to get one — hide the columns or rows between them, or copy the ranges side by
@@ -1697,7 +1697,7 @@ numbers Excel stores:
   error for both, so the message names both. Close the pane and open it again.
   Your slides are untouched; nothing was lost, and the chart you were working on
   is still on the slide.
-- **Other languages** — the pane is translation-ready and localizes itself from
+- **Other languages** — the pane is translation-ready and localises itself from
   `Office.context.displayLanguage`, but **no dictionary ships today**: every
   string is English. Adding one is a single entry in `DICTS` in
   `src/taskpane/i18n.ts`, and it reaches the pane's status and error messages,

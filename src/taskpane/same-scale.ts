@@ -26,7 +26,7 @@ import { refreshNumberBoxes } from "./number-boxes";
 import { state } from "./pane-state";
 import { drawPreview } from "./preview";
 import { tagName } from "./selection-load";
-import { note } from "./status";
+import { markStopSaid, note } from "./status";
 import { inWriteTurn } from "./write-turn";
 import { maxOf, minOf, pushAll } from "../core/agg";
 
@@ -802,7 +802,11 @@ async function runSameScale(scope: "deck" | "selection") {
       for (const sentence of reached) sayOnStop(fails.stoppedRedraw, sentence);
       throw fails.stoppedRedraw;
     }
-    if (reached.length) note(reached.join(" "), "err");
+    // A run stopped before it wrote anything says it in one sentence: the guard's "anything already drawn was kept" would contradict it.
+    if (reached[0] === t("Nothing was changed.")) {
+      note([t("Stopped — nothing was changed."), ...reached.slice(1)].join(" "), "err");
+      markStopSaid();
+    } else if (reached.length) note(reached.join(" "), "err");
     return;
   }
   if (missed > 0) {

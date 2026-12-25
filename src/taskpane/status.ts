@@ -164,10 +164,11 @@ export function swapStandingNote(): void {
     if (shownText !== now && other.includes(shownText)) note(now, shownStatus === "err" ? "err" : "ok");
   }
 }
-/** The loaded note ends with the target it described, whichever of the two was showing. */
+/** The four texts that say what an edit does to the chart on the slide: one list for the swap and for the drop. */
+const STANDING_NOTES = [CHART_LOADED_NOTE, CHART_LOADED_MANUAL_NOTE, EXPLODED_IN_PLACE_NOTE, EXPLODED_MANUAL_NOTE];
+/** The loaded and exploded notes end with the target they described (a gallery pick, a template, an import, Insert as new), whichever was showing. */
 export function dropChartLoadedNote(): void {
-  dropNote(CHART_LOADED_NOTE);
-  dropNote(CHART_LOADED_MANUAL_NOTE);
+  for (const text of STANDING_NOTES) dropNote(text);
 }
 /**
  * What an Update or Explode says when the shape under its target is there and holds no chart settings (a chart whose settings

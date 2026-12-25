@@ -56,7 +56,7 @@ export interface Series {
    * ramp's hue) and waterfall (the increase colour); not by the kinds that
    * colour by category or by value (pie, doughnut, funnel, cascade, waffle,
    * treemap, sunburst, heatmap), scatter/bubble (`Group`, `Color`), gantt or
-   * candlestick. See "Colors and style" in the manual for the matrix.
+   * candlestick. See "Colours & style" in the manual for the matrix.
    */
   color?: string;
   /**

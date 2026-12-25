@@ -805,15 +805,26 @@ export function parseDateToken(raw: string, locale?: string): number | null {
   // could not reach that answer without crashing first.
   const t = String(raw ?? "").trim();
   if (!t) return null;
-  // Year first with dots, as Korean, Hungarian and Japanese Excel write it ("2026.01.15", "2026. 01. 15."): the ISO date of the same numbers.
-  // Two parts ("2026.01") are a number still.
-  const yearFirst = /^(\d{4})\.\s?(\d{1,2})\.\s?(\d{1,2})\.?$/.exec(t);
-  if (yearFirst) return parseDateToken(`${yearFirst[1]}-${yearFirst[2]}-${yearFirst[3]}`, locale);
-  // A weekday and a bare number ("Mon 1") is a label; `Date.parse` reads it as a day of 2001.
-  if (
-    /^(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\.?,?\s+\d{1,2}$/i.test(
+  // Year first with dots, as Korean, Hungarian and Japanese Excel write it ("2026.01.15", "2026. 1. 15.", "2026.01.15 08:00 +02:00"): the ISO
+  // text of the same numbers, read like any other ISO date (never `Date.parse` with dots). A date only in the forms Excel writes: month and day
+  // both two digits, or a space after a point, or the closing point. "2022.3.20" is a version, and a label; "2026.01" is a number.
+  const yearFirst =
+    /^(\d{4})\.( ?)(\d{1,2})\.( ?)(\d{1,2})(\.?)(?:[T ] ?(\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*([+-]\d{2}:?\d{2})?)?$/.exec(
       t,
-    )
+    );
+  if (yearFirst) {
+    const [, y, sp1, m, sp2, d, point, time, offset] = yearFirst;
+    const excelForm = (m.length === 2 && d.length === 2) || sp1 || sp2 || point;
+    return excelForm ? parseDateToken(`${y}-${m}-${d}${time ? `T${time}${offset ?? ""}` : ""}`, locale) : null;
+  }
+  // A weekday followed only by digits and marks ("Mon 1", "Mon-1", "Mon 1, 2", "Mon 100") is a label, which `Date.parse` would read as a day of
+  // 2001. A weekday with a year-month-day after it is a date still ("Mon, 2026-01-15"), as is a three-number date (read below).
+  if (
+    !THREE_NUMBER_DATE.test(t) &&
+    /^(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\.?[\s,\-/][\d\s.,/\-–:]+$/i.test(
+      t,
+    ) &&
+    !/\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(t)
   )
     return null;
   const numeric = THREE_NUMBER_DATE.exec(t);

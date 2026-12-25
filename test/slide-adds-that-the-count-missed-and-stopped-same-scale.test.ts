@@ -87,6 +87,7 @@ describe("a stopped Same scale", () => {
     run.calls = 0;
     run.stopAtScan = true;
     const said = await press("same-scale");
-    expect(said).toMatch(/Nothing was changed\..*Stopped/);
+    // One sentence: "anything already drawn was kept" after it would contradict it.
+    expect(said).toBe("Stopped — nothing was changed.");
   }, 90000);
 });

@@ -12,7 +12,7 @@ import { $, bootPane, selectionListener, sleep } from "./helpers/pane-boot";
  * `stopNote`, not the message: with a host that ignores the cleanup delete, 30 half-drawn shapes stayed under a note
  * that said only "the chart was removed". Update, Explode and Same Scale all reach the Stop note through that error.
  *
- * The new chart is drawn BESIDE the old one now, so a Stop leaves the old chart whole and the note says nothing was changed; the shapes
+ * The new chart is drawn BESIDE the old one now, so a Stop leaves the old chart whole and the note says the chart is as it was; the shapes
  * of the half-drawn new chart that the host would not delete are still on the slide, and the note says they remain, with their count.
  */
 
@@ -29,7 +29,7 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwA
 // the same; the claim is weaker, because after a Stop nobody waited to see whether the host's listing was only late.
 const REMAINS =
   /Up to \d+ shapes from the failed draw may remain on the slide \(PowerPoint did not confirm they were removed\)/;
-const UNTOUCHED = /^Stopped — nothing was changed: the chart on the slide is as it was\. /;
+const UNTOUCHED = /^Stopped — the chart on the slide is as it was\. /;
 
 /** Stop at the 30th new shape the host creates; from then on the host takes a delete and does nothing. */
 function stopAtThirtiethShape(created: unknown[], requestStop: () => void, at = 30) {

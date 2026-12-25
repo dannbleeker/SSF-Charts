@@ -222,7 +222,7 @@ spending a session on it.
 **The pane now checks itself, so the stamp turns RED when it is out of date.**
 It reads `build.json` off the site on every boot and compares it to the build it
 is running; if they differ it says so in place —
-`abc1234 · … — A newer version is available: reload` (the site's own stamp is in the tooltip) — and that is your signal to hard-reload
+`abc1234 · … — A newer version is available: reopen the pane` (the site's own stamp is in the tooltip) — and that is your signal to hard-reload
 before doing anything else. Reading the stamp only ever helped if you already
 knew which commit it should say, and that number is on GitHub, not in the pane.
 
