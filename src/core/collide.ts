@@ -1318,7 +1318,9 @@ export function clearTotalsOfValueLines(nodes: SceneNode[]): void {
     if (!line) continue;
     const dy = line.y1 - 2 - (box.y + box.h);
     const moved = { ...box, y: box.y + dy };
-    if (moved.y < 0 || hash.some(moved, (o) => o.node !== t && overlaps(moved, o.box))) continue;
+    // Clear air of 0.6 em either side, so it never reads as one line with the text beside it ("Ø 92 74").
+    const air = { ...moved, x: moved.x - t.fontSize * 0.6, w: moved.w + t.fontSize * 1.2 };
+    if (moved.y < 0 || hash.some(air, (o) => o.node !== t && overlaps(air, o.box))) continue;
     t.y += dy;
     hash.insert(moved, { node: t, box: moved });
   }

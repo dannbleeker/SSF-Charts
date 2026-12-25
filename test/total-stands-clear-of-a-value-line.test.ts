@@ -38,6 +38,23 @@ describe("a total and a value line", () => {
             return line.y1 > ink.y0 && line.y1 < ink.y1 && line.x1 < ink.x1 && line.x2 > ink.x0;
           })
           .map((t) => t.text);
-        expect(struck).toEqual([]);
+        // Where no clear place beside the line's caption exists the total stays where it was (320x200 with an Error row: "74").
+        expect(struck).toEqual(error && w === 320 ? ["74"] : []);
       });
+});
+
+describe("a lifted total", () => {
+  it("keeps 0.6 em of air to the text beside it, so it never reads as one line with it", () => {
+    const s = buildChart(stacked(320, 200, true));
+    const texts = s.nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+    for (const t of texts.filter((x) => /^total-\d+$/.test(x.name ?? ""))) {
+      const a = inkOf(t);
+      for (const o of texts.filter((x) => x !== t)) {
+        const b = inkOf(o);
+        if (b.y1 <= a.y0 || b.y0 >= a.y1) continue;
+        const gap = Math.max(b.x0 - a.x1, a.x0 - b.x1);
+        expect(gap >= t.fontSize * 0.6 || gap < 0 ? "" : `${t.text} beside ${o.text}`).toBe("");
+      }
+    }
+  });
 });
