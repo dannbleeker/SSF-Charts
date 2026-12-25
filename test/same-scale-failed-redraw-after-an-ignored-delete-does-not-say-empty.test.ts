@@ -5,10 +5,9 @@ import { faults, hostSlideSize, installHost, makeSlide } from "./helpers/office-
 import { $, bootPane, sleep } from "./helpers/pane-boot";
 
 /**
- * Same Scale deletes each chart's old shapes and redraws them. A host that IGNORES `delete()` throws nothing, so when
- * the redraw then fails (a stalled sync, not a Stop) the old chart is still on the slide, and the note that said the
- * charts "are now empty; undo restores them" sent the user to Undo for a chart that was there. The slide's listing, read
- * behind the delete, says what went: the note says "empty" only of a chart whose old shapes all went.
+ * Same Scale draws each chart's new shapes and then deletes the old ones. When the redraw fails (a stalled sync, not a Stop) the old
+ * chart is still on the slide, and the note must not say the charts "are now empty; undo restores them", whether or not the host
+ * takes deletes.
  */
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -88,24 +87,4 @@ describe("Same Scale when a redraw fails after the host ignored the delete", () 
     expect(text.split("C0").length - 1, "the same chart was named twice").toBe(1);
     expect(text).not.toMatch(/are now empty/);
   }, 60000);
-});
-
-describe("failedChartsSentences", () => {
-  it("counts each kind of failure on its own when the charts failed differently", async () => {
-    const { failedChartsSentences } = await import("../src/taskpane/failed-draw");
-    const w = (more: object) => ({ slideId: "s1", strayIds: [], ...more }) as never;
-    const said = failedChartsSentences([
-      w({}),
-      w({ oldNoneRemoved: true, oldNotRemoved: 4 }),
-      w({ oldNoneRemoved: true, oldNotRemoved: 2 }),
-      w({ oldNotRemoved: 3 }),
-      w({ oldNotRemoved: 1 }),
-      undefined,
-    ]);
-    expect(said).toEqual([
-      "2 charts are now empty; undo (Ctrl+Z) restores them.",
-      "2 charts were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
-      "2 charts were not redrawn and PowerPoint removed only part of each old chart: 4 shapes in all are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
-    ]);
-  });
 });

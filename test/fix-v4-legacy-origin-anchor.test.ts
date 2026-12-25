@@ -11,7 +11,6 @@ import {
   updateChartInSlide,
   updateChartsInSlides,
   untouchedOf,
-  wreckageOf,
   type EditTarget,
 } from "../src/render/powerpoint";
 import { setTracing, traceLog } from "../src/core/trace";
@@ -337,10 +336,7 @@ describe("a legacy tag on a chart whose ink starts inside the frame", () => {
 
 describe("a legacy chart whose redraw stalls", () => {
   /**
-   * CHANGED (draw first, delete after): the redraw used to delete the chart first and name the frame it had been drawn at
-   * (`UpdateWreckage.at`) for the slide swap and the picture fallback to use, which is why this test read that frame off a legacy tag.
-   * The new chart is now drawn beside the old one and the old one goes last, so a stalled redraw deletes nothing and there is no
-   * wreckage to carry a frame: the chart is simply where it was, dragged or not, and the error says it is untouched. The legacy tag is
+   * The new chart is drawn beside the old one and the old one goes last, so a stalled redraw deletes nothing: the chart is simply where it was, dragged or not, and the error says it is untouched. The legacy tag is
    * still read (the draw's position comes from it), which the redraw tests above pin.
    */
   it("leaves the chart where it was, at the frame it was drawn at plus the drag, and says it is untouched", async () => {
@@ -362,7 +358,6 @@ describe("a legacy chart whose redraw stalls", () => {
         faults.refuseShapeAdds = false;
       }
       expect(stall, "the redraw did not fail").toBeTruthy();
-      expect(wreckageOf(stall), "a redraw that deleted nothing carried wreckage").toBeUndefined();
       expect(untouchedOf(stall), "the failure does not say the chart is untouched").toBeTruthy();
       expect(group.deleted).toBe(false);
       expect([group.left, group.top]).toEqual(placed);

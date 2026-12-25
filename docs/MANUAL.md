@@ -834,9 +834,9 @@ grouped box plot's Series labels, a glyph tile map's, a clustered combo's log sc
   note that says so, and the pane is left as it was. A link damaged on the way is read after the characters a chat or
   mail client sticks to its end (a full stop, a line break, a bracket, a quote) are dropped; one that still cannot be read
   (cut short when it was copied) says *That link could not be read. It may have been cut short when it was copied.* and
-  the pane keeps its own chart. An empty `#c=` is no link and says nothing. So is a config, from a link, the JSON box or a
+  the pane keeps its own chart. An empty `#c=` is no link and says nothing. A config, from a link, the JSON box or a
   template, whose `kind` is not one of the chart types ("`notakind`" is not a chart type SSF Charts
-  knows): the engine would draw it as a plain column chart, so it is not stored as that kind. A config
+  knows) is refused too: the engine would draw it as a plain column chart, so it is not stored as that kind. A config
   with no `kind` is still accepted, from a link as from the JSON box, and opens as a stacked column chart. **Edit it** on a
   slide chart whose `kind` this version lacks (a deck from a newer one) refuses in words and leaves the pane as it was.
   **Insert batch** applies the same checks to each config in its list: one that is not a chart, or whose `kind` is
@@ -1058,7 +1058,8 @@ chart: at the default font on a slide-sized frame every fit is the identity.
 
 - **Harvey ball** — fraction-filled circle; a Fill slider sets how much is filled, and the ball is always 24pt.
 - **Checkbox** — ✓ / ✗ / − status marks.
-- **Process flow** — chevron step bar with a highlighted step.
+- **Process flow** — chevron step bar with a highlighted step. It holds at most 12 steps (past that
+  the labels cannot be read); the rest are not drawn, and the note after Insert says how many were left out.
 - **KPI tile** — big number + delta arrow + caption; the arrow takes
   semantic colors from the delta's sign, and **↓ good** flips them for
   metrics where falling is better (costs, churn).

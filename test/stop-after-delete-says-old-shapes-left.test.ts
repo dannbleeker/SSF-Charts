@@ -56,7 +56,6 @@ describe("the Stop note after the delete", () => {
       R.resetStop();
     }
     expect(R.isStopped(thrown)).toBe(true);
-    expect(R.wreckageOf(thrown), "nothing was deleted, so there is no wreckage of a deleted chart").toBeUndefined();
     expect(
       old.filter((x) => x.deleted),
       "every shape of the old chart is still on the slide",

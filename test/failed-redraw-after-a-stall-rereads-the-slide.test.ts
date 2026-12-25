@@ -20,8 +20,7 @@ import { $, bootPane } from "./helpers/pane-boot";
  *
  * A redraw now draws FIRST and deletes last, so there is no acknowledged delete before the draw for the host to lose: a draw that never
  * answers leaves the old chart exactly where it was (on a crashed host too), and the note says nothing was changed, never that anything
- * was removed or can be undone, and ends with what helps. The sentences for a delete that the host may have lost stay pinned below
- * (they still word what a delete that came back or went unanswered says).
+ * was removed or can be undone, and ends with what helps.
  */
 afterEach(async () => {
   (await import("../src/render/host-timing"))._setBatchTimeoutForTest(45_000);
@@ -136,8 +135,7 @@ describe("the same stall when the host keeps everything it acknowledged", () => 
       () => undefined,
       (e: unknown) => e,
     );
-    const { wreckageOf, untouchedOf } = await import("../src/render/run-state");
-    expect(wreckageOf(err), "no wreckage: nothing of the old chart was deleted").toBeUndefined();
+    const { untouchedOf } = await import("../src/render/run-state");
     expect(untouchedOf(err), "the failure says the old chart was left alone").toBeDefined();
     expect(
       before.filter((x) => x.deleted),
@@ -151,52 +149,6 @@ describe("the same stall when the host keeps everything it acknowledged", () => 
 });
 
 describe("what a stall's note says, sentence by sentence", () => {
-  it("every lead says what is known of the old chart, none promises Undo, each ends with what helps; a Stop is worded alike", async () => {
-    const { chartGoneSentences } = await import("../src/taskpane/failed-draw");
-    const base = { slideId: "s1", at: { left: 0, top: 0 }, strayIds: [], hostTimedOut: true as const };
-    const cases = [
-      [{}, /was removed and not redrawn/],
-      [{ oldNotRemoved: 3, oldNoneRemoved: true as const }, /did not remove the old one: it is still on the slide/],
-      [{ oldNotRemoved: 2 }, /removed only part of the old chart/],
-      [{ oldNotRemoved: 2, oldUnconfirmed: true as const }, /At least 2 shape/],
-      [{ oldUnconfirmed: true as const }, /did not confirm the old chart was removed/],
-    ] as const;
-    for (const [extra, lead] of cases)
-      for (const stopped of [false, true]) {
-        const said = chartGoneSentences({ ...base, ...extra }, stopped).join(" ");
-        expect(said).toMatch(lead);
-        expect(said).not.toMatch(UNDO);
-        expect(said).toMatch(HELP);
-        expect(said.startsWith("Stopped.")).toBe(stopped);
-      }
-    // Control: without a timeout every one of them still promises Undo where it always did.
-    expect(chartGoneSentences({ ...base, hostTimedOut: undefined }, false).join(" ")).toMatch(UNDO);
-  });
-
-  it("a deck-wide run says its stalled charts apart, without Undo, and what helps once", async () => {
-    const { failedChartsSentences } = await import("../src/taskpane/failed-draw");
-    const w = (x: object) => ({
-      slideId: "s1",
-      at: { left: 0, top: 0 },
-      strayIds: [],
-      hostTimedOut: true as const,
-      ...x,
-    });
-    const said = failedChartsSentences([
-      w({}),
-      w({ oldUnconfirmed: true }),
-      w({ oldNotRemoved: 2, oldNoneRemoved: true }),
-    ]).join(" ");
-    expect(said).not.toMatch(UNDO);
-    expect(said.match(/refresh the page/g)).toHaveLength(1);
-    expect(said).toMatch(/1 chart was removed and not redrawn/);
-    expect(said).toMatch(/may still be on the slide/);
-    // Control: charts that did not stall keep the sentence they always had.
-    const plain = failedChartsSentences([{ slideId: "s1", at: { left: 0, top: 0 }, strayIds: [] }]).join(" ");
-    expect(plain).toMatch(/undo \(Ctrl\+Z\)/i);
-    expect(plain).not.toMatch(HELP);
-  });
-
   it("the render layer's help is the pane's, word for word", async () => {
     const { HOST_STALLED_HELP } = await import("../src/render/host-deadline");
     const { hostStalledHelp } = await import("../src/taskpane/failed-draw");

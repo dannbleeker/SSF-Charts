@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import type { ChartConfig } from "../src/core/types";
-import { wreck } from "../src/render/run-state";
 import { installHost, makeSlide } from "./helpers/office-host";
 import { $, bootPane } from "./helpers/pane-boot";
 
@@ -11,7 +10,7 @@ vi.mock("../src/render/powerpoint", async (importOriginal) => {
   return {
     ...real,
     updateChartInSlide: async () => {
-      throw wreck(new Error("GeneralException: the host refused"), false, target, { left: 10, top: 10 }, [] as never);
+      throw new Error("GeneralException: the host refused");
     },
     canInsertSlidesFromBase64: () => true,
     slideHoldsOnlyChart: async () => true,

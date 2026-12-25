@@ -398,10 +398,6 @@ export const EN = {
     "Redrawn, but PowerPoint would not save the chart's settings back onto it — it is no longer editable from the pane. Undo (Ctrl+Z) restores the version that was.",
   "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.":
     "Redrawn, but PowerPoint would not say where the new chart landed, so the pane has lost track of it. Click the chart and press Edit it to carry on.",
-  "Redrawn as a picture — PowerPoint would not redraw it in place. Select the chart to keep editing.":
-    "Redrawn as a picture — PowerPoint would not redraw it in place. Select the chart to keep editing.",
-  "PowerPoint would not redraw that chart in place, so it was redrawn from scratch.":
-    "PowerPoint would not redraw that chart in place, so it was redrawn from scratch.",
   "Drawn as a picture — PowerPoint would not redraw the shapes.":
     "Drawn as a picture — PowerPoint would not redraw the shapes.",
   "The chart is on the slide, but PowerPoint would not save its settings onto it — the pane cannot re-open this one. Insert it again if you need to keep editing it.":
@@ -446,8 +442,6 @@ export const EN = {
     "Nothing to explode — a scatter or bubble chart needs rows named X and Y.",
   "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).":
     "The partly drawn chart remains on the slide ({n} of its shapes could not be removed).",
-  "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).":
-    "Up to {n} shapes from the failed draw remain on the slide (they could not be identified, so they were not removed).",
   "PowerPoint refused the picture and left 1 shape of it on the slide — delete it by hand.":
     "PowerPoint refused the picture and left 1 shape of it on the slide — delete it by hand.",
   "PowerPoint refused the picture and left {n} shapes of it on the slide — delete them by hand.":
@@ -474,96 +468,36 @@ export const EN = {
     "PowerPoint did not confirm the old shapes were removed, so they may still be on the slide — check the slide.",
   "Other old shapes could not be counted, and some may still be on the slide — check the slide.":
     "Other old shapes could not be counted, and some may still be on the slide — check the slide.",
-  "1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.":
-    "1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.",
-  "{n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.":
-    "{n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
-  "At least 1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.":
-    "At least 1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.",
-  "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.":
-    "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
-  "Redrawn, but {n} old shapes could not be removed — delete them by hand.":
-    "Redrawn, but {n} old shapes could not be removed — delete them by hand.",
-  "Redrawn, but 1 old shape could not be removed — delete it by hand.":
-    "Redrawn, but 1 old shape could not be removed — delete it by hand.",
+  "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.":
+    "1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.",
+  "{n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.":
+    "{n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
+  "At least 1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.":
+    "At least 1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.",
+  "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.":
+    "At least {n} shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
+  "{n} old shapes could not be removed — delete them by hand.":
+    "{n} old shapes could not be removed — delete them by hand.",
+  "1 old shape could not be removed — delete it by hand.": "1 old shape could not be removed — delete it by hand.",
   "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.":
     "PowerPoint did not confirm the list of this chart's shapes was saved, so the next Update may leave the old shapes beside the new chart.",
   "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.":
     "PowerPoint would not save the list of this chart's shapes, so the next Update will leave the old shapes beside the new chart.",
-  "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":
-    "The chart was removed and not redrawn. Undo (Ctrl+Z) restores it.",
   "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.":
     "PowerPoint stopped answering. If it shows an error or stays unresponsive, refresh the page, then check the slide.",
   "Stopped.": "Stopped.",
-  "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand.":
-    "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand.",
-  "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide.":
-    "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide.",
-  "The chart was removed and not redrawn.": "The chart was removed and not redrawn.",
-  "1 chart was removed and not redrawn.": "1 chart was removed and not redrawn.",
-  "{n} charts were removed and not redrawn.": "{n} charts were removed and not redrawn.",
-  "1 chart was not redrawn, and some or all of its old chart may still be on the slide — check the slides.":
-    "1 chart was not redrawn, and some or all of its old chart may still be on the slide — check the slides.",
-  "{n} charts were not redrawn, and some or all of each old chart may still be on the slide — check the slides.":
-    "{n} charts were not redrawn, and some or all of each old chart may still be on the slide — check the slides.",
   "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.":
     "{n} blank slides the add-in used while drawing could not be removed; delete them by hand.",
+  "PowerPoint refused the picture, so it was drawn as shapes instead.":
+    "PowerPoint refused the picture, so it was drawn as shapes instead.",
   "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.":
     "A blank slide the add-in used while drawing could not be removed. It is the last slide; delete it by hand.",
   "A blank slide the add-in used while drawing could not be removed; delete it by hand.":
     "A blank slide the add-in used while drawing could not be removed; delete it by hand.",
-  "Redrawn, but at least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.":
-    "Redrawn, but at least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
-  "Redrawn, but at least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":
-    "Redrawn, but at least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
-  "Stopped — the chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
-    "Stopped — the chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
-  "The chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
-    "The chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
-  "Stopped — the chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
-    "Stopped — the chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
-  "The chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.":
-    "The chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide. If any of it was removed, Undo (Ctrl+Z) restores it.",
-  "Stopped — the chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.":
-    "Stopped — the chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
-  "The chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.":
-    "The chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
-  "The chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide.":
-    "The chart was not redrawn. At least 1 shape of the old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slide.",
-  "The chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide.":
-    "The chart was not redrawn. At least {n} shapes of the old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slide.",
-  "The chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand.":
-    "The chart was not redrawn. PowerPoint removed only part of the old chart: 1 of its shapes is still on the slide — delete it by hand.",
-  "1 chart was not redrawn: at least 1 shape of its old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.":
-    "1 chart was not redrawn: at least 1 shape of its old chart is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
-  "{n} charts were not redrawn: at least 1 shape of their old charts is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.":
-    "{n} charts were not redrawn: at least 1 shape of their old charts is still on the slide, and PowerPoint did not confirm the rest were removed — delete it by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
-  "1 chart was not redrawn: at least {shapes} shapes of its old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.":
-    "1 chart was not redrawn: at least {shapes} shapes of its old chart are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
-  "{n} charts were not redrawn: at least {shapes} shapes of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.":
-    "{n} charts were not redrawn: at least {shapes} shapes of their old charts are still on the slide, and PowerPoint did not confirm the rest were removed — delete those by hand and check the slides. Where any was removed, Undo (Ctrl+Z) restores it.",
-  "1 chart was not redrawn and PowerPoint removed only part of its old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.":
-    "1 chart was not redrawn and PowerPoint removed only part of its old chart: 1 of its shapes is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
-  "{n} charts were not redrawn and PowerPoint removed only part of each old chart: 1 shape in all is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.":
-    "{n} charts were not redrawn and PowerPoint removed only part of each old chart: 1 shape in all is still on the slide — delete it by hand. Undo (Ctrl+Z) restores the part that was removed.",
-  "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":
-    "The chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.",
-  "Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.":
-    "Stopped — the chart was not redrawn, and PowerPoint did not remove the old one: it is still on the slide.",
-  "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
-    "The chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
-  "Stopped — the chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
-    "Stopped — the chart was not redrawn. PowerPoint removed only part of the old chart: {n} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
-  "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide. If it was removed, Undo (Ctrl+Z) restores it.":
-    "The chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide. If it was removed, Undo (Ctrl+Z) restores it.",
-  "Stopped — the chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide. If it was removed, Undo (Ctrl+Z) restores it.":
-    "Stopped — the chart was not redrawn, and PowerPoint did not confirm the old chart was removed, so it may still be on the slide — check the slide. If it was removed, Undo (Ctrl+Z) restores it.",
-  "1 chart was not redrawn, and PowerPoint did not confirm its old chart was removed, so it may still be on the slide — check the slide. Where it was removed, Undo (Ctrl+Z) restores it.":
-    "1 chart was not redrawn, and PowerPoint did not confirm its old chart was removed, so it may still be on the slide — check the slide. Where it was removed, Undo (Ctrl+Z) restores it.",
-  "{n} charts were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.":
-    "{n} charts were not redrawn, and PowerPoint did not confirm each old chart was removed, so they may still be on the slide — check the slides. Where one was removed, Undo (Ctrl+Z) restores it.",
-  "1 chart is now empty; undo (Ctrl+Z) restores it.": "1 chart is now empty; undo (Ctrl+Z) restores it.",
-  "{n} charts are now empty; undo (Ctrl+Z) restores them.": "{n} charts are now empty; undo (Ctrl+Z) restores them.",
+  "At least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.":
+    "At least 1 old shape could not be removed, and PowerPoint did not confirm the rest were — delete it by hand and check the slide.",
+  "At least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.":
+    "At least {n} old shapes could not be removed, and PowerPoint did not confirm the rest were — delete those by hand and check the slide.",
   "Adding a slide…": "Adding a slide…",
   "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.":
     "Added on a slide of its own, as editable shapes. Select it and this pane reloads its data.",
@@ -575,8 +509,6 @@ export const EN = {
   "Could not render the picture you chose.": "Could not render the picture you chose.",
   "The chart has the data from when you pressed Insert, not the edits made since.":
     "The chart has the data from when you pressed Insert, not the edits made since.",
-  "Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it.":
-    "Stopped — the chart was removed and not redrawn. Undo (Ctrl+Z) restores it.",
   "This PowerPoint cannot draw {missing}, and cannot insert a picture either (that needs PowerPointApi 1.8). Drawing it as shapes — {missing} will be missing.":
     "This PowerPoint cannot draw {missing}, and cannot insert a picture either (that needs PowerPointApi 1.8). Drawing it as shapes — {missing} will be missing.",
   "This PowerPoint cannot draw {missing} — that needs a newer Office (PowerPointApi 1.10). Inserted as a picture so it is complete; it stays an image here.":
@@ -622,14 +554,6 @@ export const EN = {
     "Same scale: PowerPoint would not redraw 1 chart — {which}.",
   "Same scale: PowerPoint would not redraw {n} charts — {which}.":
     "Same scale: PowerPoint would not redraw {n} charts — {which}.",
-  "1 chart was not redrawn and is unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.":
-    "1 chart was not redrawn and is unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
-  "{n} charts were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.":
-    "{n} charts were not redrawn and are unchanged: PowerPoint did not remove the old shapes, so they are still on the slide.",
-  "1 chart was not redrawn and PowerPoint removed only part of its old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
-    "1 chart was not redrawn and PowerPoint removed only part of its old chart: {shapes} of its shapes are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
-  "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} shapes in all are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.":
-    "{n} charts were not redrawn and PowerPoint removed only part of each old chart: {shapes} shapes in all are still on the slide — delete them by hand. Undo (Ctrl+Z) restores the part that was removed.",
   "1 more was never reached — the deck is not on one scale.":
     "1 more was never reached — the deck is not on one scale.",
   "{missed} more were never reached — the deck is not on one scale.":
@@ -790,6 +714,10 @@ export const EN = {
     "Inserted the first {max} chapters — 1 more line was left out, as an agenda holds at most {max}.",
   "Inserted the first {max} chapters — {n} more lines were left out, as an agenda holds at most {max}.":
     "Inserted the first {max} chapters — {n} more lines were left out, as an agenda holds at most {max}.",
+  "Inserted the first {max} steps — 1 more was left out, as a process flow holds at most {max}.":
+    "Inserted the first {max} steps — 1 more was left out, as a process flow holds at most {max}.",
+  "Inserted the first {max} steps — {n} more were left out, as a process flow holds at most {max}.":
+    "Inserted the first {max} steps — {n} more were left out, as a process flow holds at most {max}.",
   "The agenda slide for chapter {list} is missing some of its shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.":
     "The agenda slide for chapter {list} is missing some of its shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.",
   "The agenda slides for chapters {list} are missing some of their shapes, because PowerPoint did not keep everything it was sent. Delete the agenda slides and insert the agenda again.":

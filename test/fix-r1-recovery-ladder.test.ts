@@ -5,7 +5,6 @@ import {
   CHART_SCENE_TAG,
   CHART_TAG,
   canInsertSlidesFromBase64,
-  deleteShapesById,
   insertSceneIntoSlide,
   listChartsInDeck,
   replaceSlideWithDeck,
@@ -14,7 +13,6 @@ import {
   updateChartInSlide,
   updateChartsInSlides,
   withSlideDeselected,
-  wreckageOf,
 } from "../src/render/powerpoint";
 import { buildDeckBase64 } from "../src/render/pptx-deck";
 import { buildChart, DEFAULT_SIZE } from "../src/core/chart";
@@ -89,11 +87,9 @@ async function failedRedraw(
     // does not.
     faults.refuseShapeAdds = false;
   }
-  // CHANGED (draw first, delete after): a redraw that fails no longer destroys the chart, so there is no wreckage to sweep: the
-  // failure carries "nothing was changed" and the new draw's litter was cleared by the redraw itself.
-  const wreckage = wreckageOf(stall);
-  if (wreckage?.strayIds.length) await deleteShapesById(wreckage.slideId, wreckage.strayIds);
-  return { stall, wreckage, untouched: untouchedOf(stall) };
+  // A failed redraw does not destroy the chart: the failure carries "nothing was changed" and the new draw's litter was cleared by
+  // the redraw itself.
+  return { stall, untouched: untouchedOf(stall) };
 }
 
 /** Layer 2 of the same ladder: ask the gate, and swap the slide if it says yes. */
@@ -135,10 +131,9 @@ describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER
     expect(tA, "the setup produced no target for chart A").toBeTruthy();
 
     const next = edited(cfgA);
-    const { wreckage, untouched } = await failedRedraw(buildChart(next), tA!, JSON.stringify(next));
-    // CHANGED: chart A is not destroyed any more (the new chart is drawn beside it, and the failed draw is cleared), so the slide
+    const { untouched } = await failedRedraw(buildChart(next), tA!, JSON.stringify(next));
+    // Chart A is not destroyed (the new chart is drawn beside it, and the failed draw is cleared), so the slide
     // still holds A AND B: the gate must refuse the swap because the slide holds more than the chart being updated.
-    expect(wreckage, "a failed redraw destroyed the chart").toBeUndefined();
     expect(untouched, "the failure does not say the chart is untouched").toBeTruthy();
     expect(chartsOn(two).sort(), "the failed draw's litter was not cleared, or a chart went").toEqual([
       "Chart A",
@@ -173,9 +168,8 @@ describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER
       top: 40,
     });
     const next = edited(cfgA);
-    const { wreckage, untouched } = await failedRedraw(buildChart(next), tA!, JSON.stringify(next));
-    // CHANGED: chart A stays (see the first test), so two groups are top-level on the slide, not one.
-    expect(wreckage, "a failed redraw destroyed the chart").toBeUndefined();
+    const { untouched } = await failedRedraw(buildChart(next), tA!, JSON.stringify(next));
+    // Chart A stays (see the first test), so two groups are top-level on the slide, not one.
     expect(untouched).toBeTruthy();
     const hidden = new Set(
       live(two).flatMap((g) => ((g.grouped ?? []) as { id?: string }[]).map((c) => String(c?.id))),
@@ -203,9 +197,8 @@ describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER
       top: 40,
     });
     const next = edited(cfgA);
-    const { wreckage, untouched } = await failedRedraw(buildChart(next), tA!, JSON.stringify(next));
-    // CHANGED: the redraw failed and chart A is still there, whole and alone; the swap is the next rung and still offered.
-    expect(wreckage).toBeUndefined();
+    const { untouched } = await failedRedraw(buildChart(next), tA!, JSON.stringify(next));
+    // The redraw failed and chart A is still there, whole and alone; the swap is the next rung and still offered.
     expect(untouched).toBeTruthy();
     expect(chartsOn(solo)).toEqual(["Solo"]);
     const { gate, swap } = await trySwap("r24-solo", buildChart(next), JSON.stringify(next), tA!);
@@ -214,7 +207,7 @@ describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER
   });
 
   it("still swaps when layer 1 failed BEFORE it deleted anything and chart A is the lone shape", async () => {
-    // No wreckage: the host stalled on the very first sync, so the chart is
+    // The host stalled on the very first sync, so the chart is
     // still there and the lone `PowerChart` really is the one being updated.
     // Refusing here would kill the swap for the stall it was written for.
     const solo = makeSlide("r24-intact");
@@ -240,7 +233,6 @@ describe("r2-4: the slide swap must not replace a slide that still holds ANOTHER
       faults.failSyncOn = 0;
     }
     expect(stall, "the first sync did not fail, so layer 1 was not stalled").toBeTruthy();
-    expect(wreckageOf(stall), "nothing had been deleted yet").toBeUndefined();
     expect(chartsOn(solo)).toEqual(["Intact"]);
     const { gate } = await trySwap("r24-intact", buildChart(next), JSON.stringify(next), tA!);
     expect(gate, "refused the swap for a chart that is intact and alone").toBe(true);
@@ -486,10 +478,8 @@ describe("r1-23: a refused resolve still deletes the whole of an ungrouped chart
 });
 
 describe("r1-24: a failed redraw leaves the chart where the person put it", () => {
-  // CHANGED (draw first, delete after). These tests were "the wreckage names the origin the redraw used": a redraw that failed after its
-  // delete left the pane to put a picture back at the frame origin, not at the anchor's box. The redraw now draws BESIDE the old chart and
-  // deletes it last, so a failed redraw destroys nothing, there is no wreckage, and nothing is put back: the chart simply stays where it
-  // was (a drag included) and the failed draw's litter is cleared.
+  // The redraw draws BESIDE the old chart and deletes it last, so a failed redraw destroys nothing and nothing is put back: the chart
+  // simply stays where it was (a drag included) and the failed draw's litter is cleared.
   async function failAnUpdate(name: string, cfg: ChartConfig, grouped: boolean, drag?: [number, number]) {
     const slide = makeSlide(`r124-${name}-${grouped}-${drag ? "drag" : "still"}`);
     installHost([slide]);
@@ -529,7 +519,6 @@ describe("r1-24: a failed redraw leaves the chart where the person put it", () =
     it(`leaves the untitled ${kind} (${grouped ? "grouped" : "ungrouped"}) whole where it was`, async () => {
       const { slide, anchor, before, stall, placedAt } = await failAnUpdate(kind, cfg, grouped);
       expect(stall, "the redraw did not fail").toBeTruthy();
-      expect(wreckageOf(stall), "a failed redraw destroyed the chart").toBeUndefined();
       expect(untouchedOf(stall), "the failure does not say the chart is untouched").toBeTruthy();
       expect(anchor.deleted).toBe(false);
       expect(live(slide).length, "the failed draw left shapes behind, or the chart lost some").toBe(before);
@@ -637,8 +626,7 @@ describe("r1-25: withSlideDeselected runs the redraw once, and a failure reaches
     expect(calls, "the redraw was attempted twice").toBe(1);
     expect(outcome, "the failure was swallowed and the caller was told the chart is gone").not.toBeNull();
     expect(outcome).toBeInstanceOf(Error);
-    // CHANGED (draw first, delete after): nothing was destroyed, so the error carries "untouched", not wreckage.
-    expect(wreckageOf(outcome), "a failed redraw destroyed the chart").toBeUndefined();
+    // Nothing was destroyed: the error carries "untouched".
     expect(untouchedOf(outcome), "the error lost that the chart is untouched").toBeTruthy();
   });
 });

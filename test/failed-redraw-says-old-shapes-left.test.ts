@@ -98,15 +98,11 @@ describe("a failed redraw says which of the old chart's shapes stay", () => {
     faults.readsMissing = 0;
     expect(first?.looseShapes, "precondition").toBe(3);
     const next = { ...sampleConfig("stacked"), title: "Q", width: 480, height: 300 };
-    // A redraw that fails touches none of it: the group and its three loose shapes are all still there, and nothing is wreckage.
+    // A redraw that fails touches none of it: the group and its three loose shapes are all still there.
     const before = slide.created.filter((x) => !x.deleted).length;
     faults.refuseShapeAdds = true;
-    let thrown: unknown;
-    await R.updateChartInSlide(buildChart(next), first!, { tagData: JSON.stringify(next) }).catch(
-      (e: unknown) => (thrown = e),
-    );
+    await R.updateChartInSlide(buildChart(next), first!, { tagData: JSON.stringify(next) }).catch(() => undefined);
     faults.refuseShapeAdds = false;
-    expect(R.wreckageOf(thrown), "nothing was deleted, so nothing is wreckage").toBeUndefined();
     expect(slide.created.filter((x) => !x.deleted).length).toBe(before);
     // The redraw that finishes deletes the group; its three loose shapes are not the group's, and stay, and are said.
     const done = await R.updateChartInSlide(buildChart(next), first!, { tagData: JSON.stringify(next) });

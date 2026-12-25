@@ -1,5 +1,5 @@
-import { agendaSlidesOf, mayNotMatchOf, untouchedOf, wreckageOf } from "../render/powerpoint";
-import { chartGoneSentences, mayNotMatchSentences, ownSlideOf, remainsOf, untouchedSentences } from "./failed-draw";
+import { agendaSlidesOf, mayNotMatchOf, untouchedOf } from "../render/powerpoint";
+import { mayNotMatchSentences, ownSlideOf, untouchedSentences } from "./failed-draw";
 import { t, tn } from "./i18n";
 
 /**
@@ -69,28 +69,10 @@ export async function inWriteTurn<T>(write: () => Promise<T>): Promise<T> {
   }
 }
 /**
- * What the pane says once a Stop has taken effect. Two different things are true
- * behind the one button.
- *
- * A stop that lands BEFORE a chart's old shapes are deleted leaves the chart
- * exactly as it was, and "anything already drawn was kept" is right. A stop that
- * lands AFTER leaves nothing: an update deletes the old chart and commits that
- * before it draws the first new shape, and the sweep that keeps Stop from
- * leaving debris under a half-drawn chart removes the half-drawn chart as well.
- * That is documented behaviour (the manual, "Stopping a long operation": a chart
- * caught mid-redraw is cleared and Ctrl+Z restores the original) and it is not
- * what "kept" says. Measured against the real renderer on the fake host: a Stop
- * after the first batch, and one during the delete's own sync, both ended with
- * no shapes and no group on the slide, the note saying "kept" and the button
- * still reading "Update chart".
- *
- * The error says which. `wreck()` in the renderer attaches the wreckage only
- * once the delete has committed, so its presence is the proof the delete was SENT, not that the host took it: a host that
- * ignores `delete()` leaves the old chart, and `oldNotRemoved` / `oldNoneRemoved` (read off the slide's listing behind
- * the delete) make `chartGoneSentence` say so instead of "removed". Its `leftBehind` says how many of the
- * old chart's other shapes the delete did not take (`shapesLeftSentences`): "removed" is then only its anchor. The sweep
- * of the half-drawn new chart may not clear it either (`remainsOf`): those sentences end the note, so a Stop never says
- * "removed" over a slide that still holds the debris. Same Scale and Explode reach this through the same error.
+ * What the pane says once a Stop has taken effect. A redraw draws the new chart beside the old one and deletes the old one
+ * last, so a Stop leaves the chart as it was: "anything already drawn was kept", with what the failed draw left on the slide
+ * (`untouchedSentences`), or, for a chart that may not match its data, that (`mayNotMatchSentences`). An agenda insert says which
+ * of its slides it took back. Same Scale and Explode reach this through the same error.
  */
 export function stopNote(err?: unknown): string {
   // What became of a slide added for the chart ends every Stop note: it is on the deck whatever the chart's own fate was.
@@ -131,16 +113,7 @@ function stopNoteOfAgenda(err: unknown): string | undefined {
 function stopNoteOfChart(err?: unknown): string {
   const agenda = err !== undefined ? stopNoteOfAgenda(err) : undefined;
   if (agenda) return agenda;
-  const w = err !== undefined ? wreckageOf(err) : undefined;
   if (err !== undefined && mayNotMatchOf(err)) return mayNotMatchSentences(err, true).join(" ");
   if (err !== undefined && untouchedOf(err)) return untouchedSentences(err, true).join(" ");
-  if (!w) return t("Stopped — anything already drawn was kept.");
-  // An ungrouped chart with no list of parts lost only its anchor, and a grouped one's loose shapes were never in the
-  // group: the rest of the old chart is still on the slide, and "removed" alone would say otherwise.
-  return [
-    ...chartGoneSentences(w, true),
-    // What the sweep of the half-drawn chart could not clear or name: the Stop path prints this note, not the error's
-    // message the sweep wrote it into.
-    ...remainsOf(err),
-  ].join(" ");
+  return t("Stopped — anything already drawn was kept.");
 }

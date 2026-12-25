@@ -67,7 +67,6 @@ async function ungroupedUpdate(state: State, failDraw = false) {
     };
   }
   let back = null as Record<string, unknown> | null;
-  let wreck = undefined as Record<string, unknown> | undefined;
   let failure: unknown;
   try {
     back = (await R.updateChartInSlide(buildChart(next), found.target, {
@@ -77,10 +76,9 @@ async function ungroupedUpdate(state: State, failDraw = false) {
       shapesPerSync: 10,
     })) as never;
   } catch (e) {
-    wreck = R.wreckageOf(e) as never;
     failure = e;
   }
-  return { R, back, wreck, failure };
+  return { R, back, failure };
 }
 
 describe("the Update that redrew (success path)", () => {
@@ -124,7 +122,7 @@ describe("the Update that redrew (success path)", () => {
     void R;
     const FD = await import("../src/taskpane/failed-draw");
     const said = FD.shapesLeftSentences(back as never).join(" ");
-    expect(said).toMatch(/at least \d+ old shapes could not be removed, and PowerPoint did not confirm the rest were/);
+    expect(said).toMatch(/At least \d+ old shapes could not be removed, and PowerPoint did not confirm the rest were/);
     expect(said).not.toMatch(/the rest (was|were) removed\b(?!,)/);
   }, 60000);
 });
@@ -136,8 +134,7 @@ describe("the redraw that failed after part of the new chart was drawn (failure 
     it(
       state,
       async () => {
-        const { wreck, failure, R } = await ungroupedUpdate(state, true);
-        expect(wreck, "no wreckage: the old chart was never deleted").toBeUndefined();
+        const { failure, R } = await ungroupedUpdate(state, true);
         const left = R.untouchedOf(failure);
         expect(left, "precondition: the draw failed before the delete").toBeTruthy();
         const FD = await import("../src/taskpane/failed-draw");
@@ -167,26 +164,6 @@ describe("the redraw that failed after part of the new chart was drawn (failure 
       },
       60000,
     );
-
-  it("a deck-wide run says 'at least' for such a chart and still counts the others apart", async () => {
-    const FD = await import("../src/taskpane/failed-draw");
-    const w = (more: object) => ({ slideId: "s1", strayIds: [], ...more }) as never;
-    const said = FD.failedChartsSentences([
-      w({ oldNotRemoved: 2, oldUnconfirmed: true }),
-      w({ oldNotRemoved: 3 }),
-      w({ oldUnconfirmed: true }),
-    ]);
-    expect(said.join("\n")).toMatch(
-      /1 chart was not redrawn: at least 2 shapes of its old chart are still on the slide/,
-    );
-    expect(said.join("\n")).toMatch(
-      /1 chart was not redrawn and PowerPoint removed only part of its old chart: 3 of its shapes/,
-    );
-    expect(said.join("\n")).toMatch(
-      /1 chart was not redrawn, and PowerPoint did not confirm its old chart was removed/,
-    );
-    expect(said.join("\n")).not.toMatch(/are now empty/);
-  }, 60000);
 });
 
 describe("the sweep of wreckage (deleteShapesById)", () => {

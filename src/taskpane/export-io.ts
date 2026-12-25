@@ -26,7 +26,6 @@ import { note, noteUntilEdit } from "./status";
  */
 export const CONFIG_HASH = "#c=";
 
-/** Wire the download, share-link and JSON buttons. Called once, at boot. */
 /**
  * THE SHAPE A CHART CONFIG MUST HAVE BEFORE THE PANE TRIES TO READ IT, said in plain words.
  *
@@ -60,6 +59,7 @@ function sceneForDownload(cfg: ChartConfig): Scene | null {
   }
 }
 
+/** Wire the download, share-link and JSON buttons. Called once, at boot. */
 export function wireExportIo(): void {
   $("download").addEventListener("click", () => {
     const cfg = currentConfig();

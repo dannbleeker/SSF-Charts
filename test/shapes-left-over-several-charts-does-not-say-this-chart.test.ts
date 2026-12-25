@@ -50,3 +50,16 @@ describe("every sentence of a note over several charts", () => {
     expect(shapesLeftIn([{ partsUnlisted: true }])).toMatch(/this chart's shapes/);
   });
 });
+
+describe("several charts that each carry a count and 'could not be counted'", () => {
+  it("say it once, with the sum", () => {
+    const said = shapesLeftIn([
+      { leftBehind: 2, leftBehindUnknown: true },
+      { leftKept: 3, leftBehindUnknown: true },
+      {},
+    ]);
+    expect(said).toBe(
+      "At least 5 other old shapes could not be identified and were left on the slide, and there may be more — check the slide.",
+    );
+  });
+});

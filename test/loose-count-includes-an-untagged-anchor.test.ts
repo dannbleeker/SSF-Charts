@@ -89,34 +89,34 @@ describe("the sentence for a chart's loose shapes, from what is known of its anc
 
   it("settings saved: the anchor is the chart and is not counted (control)", () => {
     expect(shapesLeftSentences(ungrouped)).toEqual([
-      "23 shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
+      "23 shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
     ]);
   });
 
   it("settings refused: the anchor is one more loose shape", () => {
     expect(shapesLeftSentences({ ...ungrouped, lost: "no-config" })).toEqual([
-      "24 shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
+      "24 shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
     ]);
   });
 
   it("settings not confirmed: at least the others, and one is singular", () => {
     expect(shapesLeftSentences({ ...ungrouped, lost: "unknown-shape" })).toEqual([
-      "At least 23 shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
+      "At least 23 shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
     ]);
     expect(shapesLeftSentences({ looseShapes: 1, looseUngrouped: true, lost: "unknown-shape" })).toEqual([
-      "At least 1 shape could not be grouped and sits loose on the slide — move or delete it with its chart.",
+      "At least 1 shape could not be grouped and sits loose on the slide — move or delete it along with the rest.",
     ]);
   });
 
   it("a chart a group holds has its group for an anchor, which is never loose, whatever its settings did (control)", () => {
     expect(shapesLeftSentences({ looseShapes: 3, lost: "no-config" })).toEqual([
-      "3 shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
+      "3 shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
     ]);
   });
 
   it("a deck-wide run counts each chart by its own anchor, and one unconfirmed makes the total a minimum", () => {
     expect(shapesLeftIn([ungrouped, { ...ungrouped, lost: "no-config" }])).toBe(
-      "47 shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
+      "47 shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
     );
     expect(
       shapesLeftIn([
@@ -124,7 +124,7 @@ describe("the sentence for a chart's loose shapes, from what is known of its anc
         { ...ungrouped, lost: "unknown-shape" },
       ]),
     ).toBe(
-      "At least 47 shapes could not be grouped and sit loose on the slide — move or delete them with their chart.",
+      "At least 47 shapes could not be grouped and sit loose on the slide — move or delete them along with the rest.",
     );
   });
 });

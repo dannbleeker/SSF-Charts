@@ -441,8 +441,8 @@ we did not write can carry any tag. The guards, in the order they act
   an update of the original never reaches it, but if the original is deleted and the copy takes its id, the copy IS an
   identical chart and is updated. A chart whose config write was refused (`lost: "no-config"`) is not editable anyway and
   the settle pass that repairs it never deletes by id. Residual: the proof is as old as the sync that read it, so an id
-  taken over in the few round trips between that read and the delete is still deleted. Residual, separate: the wreckage
-  sweep of a failed redraw (`deleteShapesById`, `run-state.ts` `wreck()`, `failed-draw.ts`) deletes the ids the failed
+  taken over in the few round trips between that read and the delete is still deleted. Residual, separate: the sweep
+  of a failed redraw (`deleteShapesById`, `shape-sweep.ts`) deletes the ids the failed
   redraw itself drew with no ownership check, because the sweep resolves ids by a null check only and a tag proof would be a
   read the stalled context cannot be trusted with; the window is the stall's length, so a user shape that takes one of
   those freed ids meanwhile is deleted. **The slide swap** (the recovery ladder's second rung, which replaces the slide by
@@ -501,9 +501,7 @@ we did not write can carry any tag. The guards, in the order they act
   answered signal decides (a group, a saved parts list, or an anchor whose type reads image/picture or group, `anchorIsPicture`). It used
   to go ahead and end with "the old chart's other shapes could not be counted" (`leftBehindUnknown`), which on a NATIVE chart was a
   full second copy beside the old one; a duplicate chart is worse than a refusal, and a real picture on such a host is only asked to retry
-  (`test/explode-ungrouped-chart-without-a-list-refused.test.ts`). Same Scale also says what the sweep of
-  its stalled redraws could not remove or name ("Up to N shapes ... remain", `sweepAllWreckage`) instead of only
-  logging it (`test/same-scale-explode-debris-message.test.ts`).
+  (`test/explode-ungrouped-chart-without-a-list-refused.test.ts`).
 - **The settle writes a chart's config onto a shape it found by NAME only if that shape is provably the chart.**
   A table or any element is also a group named `PowerChart` with no config. A caller that holds an id and does not
   find it in the read takes no name match (the Insert, round 19). An Update whose new shapes were never read back has
@@ -599,28 +597,18 @@ we did not write can carry any tag. The guards, in the order they act
   `slideReadsEmpty`; or short) cannot clear the rest: the shapes of batches that resolved (or were refused with the
   unnameable answer) and whose ids never came back, less what the listing accounts for, are added to `unidentified`
   (`test/failed-draw-empty-baseline-reported.test.ts`). When the listing cannot help the error says "Up to N shapes from the failed draw remain on the slide" (the pane's Update
-  note does too, from `UpdateWreckage.unidentified`). A failure whose ids were never read back
+  note does too). A failure whose ids were never read back
   costs one slide read; `office-render.test.ts` carries the sync index it moved.
-  The same wreckage carries what the failed redraw left of the OLD chart (`UpdateWreckage.leftBehind` / `leftBehindUnknown`: the
-  `unlistedOldShapes` estimate for an ungrouped chart with no list, else the listed ids the delete did not take). An ungrouped chart's
-  failed Update deletes only its anchor, so "The chart was removed and not redrawn" is followed by "The old chart's other N shapes
-  ... were left on the slide" (`sayChartRemoved(err, wreckage)`, `test/failed-update-says-what-stays.test.ts`). Same Scale's deck-wide
-  sweep does not say it yet. A host that IGNORES the delete (`faults.refuseShapeDelete`) throws nothing, so "removed" is only true when the
-  slide's listing, queued behind the delete and answered by its sync (`verify` in `redrawChart`, held for the catch), no longer holds the
-  deleted ids: otherwise `wreck()` carries `oldNotRemoved` (and `oldNoneRemoved` when every one stayed) and `chartGoneSentence`
-  (`failed-draw.ts`, used by `stopNote` and `sayChartRemoved`) says the old chart is still on the slide, or that only part of it went
-  (`test/stop-after-an-ignored-delete-does-not-say-removed.test.ts`). Same Scale's non-Stop note says it too: `failedChartsSentences` (`failed-draw.ts`) words each failed chart from its own wreckage, so "now empty" is said only of charts whose old shapes all went, "not redrawn and unchanged" of those the host ignored the delete of, and a count of what stays for those it took in part, on both the batch-throws path and the partial path; a chart that failed before its delete has no wreckage and still counts as empty (`test/same-scale-failed-redraw-after-an-ignored-delete-does-not-say-empty.test.ts`). A chart counted as empty that was an ungrouped chart with no parts list lost only its anchor, so the sentence is followed by the old chart's other shapes that stay, from the summed `leftBehind` (or "could not be counted" from `leftBehindUnknown`) of those charts only, never of the "unchanged" or partly-removed ones, whose own sentences already say shapes are still on the slide (`test/same-scale-failed-redraw-says-the-shapes-it-left-behind.test.ts`). The sweep sentence (`sweepAllWreckage`) only counts the half-drawn shapes it could not clear and is unaffected. The count includes the old group's `looseShapes` when it was a subset group (never in the group the delete took; an ungrouped chart's are on its parts list, `looseUngrouped`, and are not counted a second time; "unknown"
-  stays unknown) and it is said on EVERY way out of a failed in-place redraw: when the picture fallback replaces the chart,
-  `updateChartResilient` carries `leftBehind`/`leftBehindUnknown` out beside `recovered` and the pane's note says the old shapes
-  stay under the picture (`test/failed-redraw-says-old-shapes-left.test.ts`). On a host that ignores deletes it also carries out
-  `oldNotRemoved` and the sweep's own sentences (`remainsOf(stall)`, which the discarded stall error held), and the note says the old chart is
-  still on the slide and what half-drawn shapes stay, instead of "redrawn from scratch" over both
-  (`test/update-picture-fallback-after-ignored-delete.test.ts`); a Stop after the delete says it too (`stopNote` appends the
-  same sentences from `wreckageOf(err)`; Explode's Stop goes this route, and a picture is one shape, so it adds none there;
-  `test/stop-after-delete-says-old-shapes-left.test.ts`). A Stop prints `stopNote`, not the error's message, so the sweep's own "remains on the slide" / "Up to N" sentences (written into the
-  message by `sweepWreckage`) were never printed on that path (30 half-drawn shapes stayed under "the chart was removed"): `sayRemains` also
-  records them by error and `stopNote` ends with `remainsOf(err)`; Update, Explode and Same Scale (`sweepAllWreckage`'s string) share it
-  (`test/stop-note-says-what-the-sweep-left.test.ts`).
+  A redraw draws the new chart first and deletes the old one last (`draw-first.ts`), so a failed or stopped redraw leaves the old chart whole
+  and says "Nothing was changed: the chart on the slide is as it was" with what of the half-drawn new chart the sweep could not clear
+  (`untouchedSentences`, `test/stop-after-an-ignored-delete-does-not-say-removed.test.ts`). A Stop prints `stopNote`, not the error's
+  message, so the sweep's own "remains on the slide" / "Up to N" sentences are also recorded by error (`sayRemains`, `remainsOf`) and
+  said by `stopNote` (`test/stop-note-says-what-the-sweep-left.test.ts`). The notes that used to say "the chart was removed and not
+  redrawn" (and the mark on the error they were read from) were reachable only from a delete that came BEFORE the draw; nothing has set
+  the mark since the redraw order changed, and they are gone.
+  What a redraw that LANDED leaves of the old chart (a delete the host ignored, a listing that could not prove it) is said by
+  `shapesLeftSentences`, over the whole `UpdateLeft` (`test/failed-redraw-says-old-shapes-left.test.ts`,
+  `test/update-picture-fallback-after-ignored-delete.test.ts`).
   A Stop noticed only when the action ends (pressed after the last batch) used to have `guard` replace the Update's own note, which said
   the old chart's other N shapes stay, with the bare Stop note; when the action posted a settled note, `guard` now appends the Stop
   sentence to it (`appendToNote`, `test/late-stop-keeps-the-update-note.test.ts`). A busy note is still replaced. A Stop is said once: `stopSaid`
@@ -833,18 +821,13 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   `leftBehindUnknown`, `oldUnconfirmed`, `oldNotRemoved`, `partsUnlisted`, `partsUnlistedUnknown`, `looseShapes`: the others never
   contradict or repeat; `oldNotRemoved` (a whole listing) and `oldUnconfirmed` (a short one) are never set together. Not changed: the
   failed-redraw path, which the next bullet covers (`test/left-behind-sentences-do-not-contradict.test.ts`).
-- **A failed redraw after a short or unanswered listing no longer says "removed".** `wreck()` read "none of the old shapes are listed" off
-  the listing behind the delete, and a listing that cannot be the whole slide (the anchor was not in the listing from before the
-  delete, or it never answered) says nothing of the kind. The wreckage now carries `oldUnconfirmed` and the note has three states:
-  removed (whole listing, none left: "removed and not redrawn. Undo restores it"), not removed (`oldNoneRemoved` or `oldNotRemoved`, wording
-  unchanged), and not confirmed ("did not confirm the old chart was removed, so it may still be on the slide ... if it was removed, Undo
-  restores it"). Undo is offered as a promise only in the first state, as "the part that was removed" in the partial one, and as a
-  condition in the third. Not confirmed carries no `leftBehind`: a count that assumes the delete worked. Readers: the Update note and the
-  Stop note (`chartGoneSentence`), the picture rung of the Update ladder (carries `oldUnconfirmed` out, and does not say "redrawn from
-  scratch" over it), Same Scale's "now empty" count (`failedChartsSentences`: its own third sentence, not counted as empty), Explode (same
-  sentence). The sweep takes `strayIds` only (what the failed redraw drew), so nothing is deleted on the strength of the flag; the slide
-  swap rung replaces the slide whole, so its own note is true. A delete whose OWN sync timed out never reaches the sentence: `deleted` is
-  set after that sync, so no wreckage is attached and the timeout's own message is what is shown
+- **A redraw whose delete cannot be confirmed does not say "removed".** The listing read behind the old chart's delete is not the whole slide
+  when the anchor was not in the listing from before the delete, or when it never answered, and it then proves nothing of the kind. The
+  target a redraw hands back carries `oldUnconfirmed`, and the note has three states: removed (whole listing, none left: nothing said),
+  not removed (`oldNotRemoved`), and not confirmed ("could not be removed, and PowerPoint did not confirm the rest
+  were"). Not confirmed carries no `leftBehind`: a count that assumes the delete worked. Readers: the Update note, the picture rung of the
+  Update ladder, Same Scale (`shapesLeftIn`) and Explode (same sentence). The sweep takes only the ids the failed redraw drew, so
+  nothing is deleted on the strength of the flag; the slide swap rung replaces the slide whole, so its own note is true
   (`test/failed-redraw-unverified-delete-is-not-removed.test.ts`, `test/update-picture-fallback-after-an-unverified-delete.test.ts`).
 - **A short slide list proves nothing about a slide.** `slideIdsListed` queues `slides.getCount()` in its own sync (asked only after a null
   answer) and answers undefined when the list is shorter than the count or the count is unanswered (`test/slide-list-short-is-not-gone.test.ts`).
@@ -855,8 +838,7 @@ may have landed: office-js#1650, `withTimeoutOrVerify`), and the look saw nothin
   `EditTarget` extends it, `UPDATE_LEFT_KEYS` lists them and the compiler holds the list to the interface, and every layer that
   reports them takes the whole target (`updateLeftOf`) instead of naming fields: the answers a stripped target drops
   (`hasUpdateAnswer`, `withoutUpdateAnswer`; `looseShapes` and `looseUngrouped` stay, the next update reads them), the deck-wide
-  totals (`shapesLeftIn`, summed over every field), the Stop note and the thrown error (`chartGoneSentences`), the picture rung of the
-  Update ladder (`stayed`), and Explode. Explode's note named five of the eight fields (not `oldUnconfirmed`, not `leftBehindUnknown`,
+  totals (`shapesLeftIn`, summed over every field), and Explode. Explode's note named five of the eight fields (not `oldUnconfirmed`, not `leftBehindUnknown`,
   not `leftBehind`) and so printed "Exploded to native shapes" in green over a picture whose delete nobody had verified
   (`test/explode-unverified-delete-is-not-a-clean-success.test.ts`). Two fields are NOT said after an Explode, and the reason is the
   point: `leftBehind` and `leftBehindUnknown` count the old chart's OTHER shapes, and what Explode replaces is a picture, one shape.
@@ -1000,13 +982,10 @@ arrow).** The step traces are in `docs/evidence/redraw-batches-rollback-cold-lis
 - **After a timeout the old chart is back, though the sync that deleted it had answered.** The host rolled the uncommitted edit back: the deleting sync's
   answer was not a commit. The fake host models it (`faults.rollsBackOnStall`, with `faults.neverSettlesBatchOver` for the oversized batch).
   `faults.hostCrashesInDraw: "stale"` (round 48) models the same loss for one draw; the new fault is per context and persistent.
-  **What the code now does about it** (`src/render/old-chart-back.ts`): when a redraw's draw timed out after an answered delete and a fallback
-  (the picture) then drew, the slide is asked in a fresh context whether a shape with the OLD anchor's id AND draw nonce is there. If so it is
-  deleted, with the parts that hold the old owner tag, and a sync of its own confirms it is gone; only that answer drops the "old chart may
-  still be there" sentences. A chart that cannot be proven (no nonce) or a host that does not answer says the old chart may be under the new
-  one. Not done: the same check after a slide swap (the swap replaces the slide) and for Same scale. Run under a rollback host, three existing
-  tests that model a stall as "slow" (the stalled batch lands late) fail, because the rollback makes the stalled batch land nothing: they are
-  about the stall, not the rollback, so the fault stays off by default.
+  **What the code does about it**: a redraw draws the new chart first and deletes the old one last (`draw-first.ts`), so a stalled draw has no
+  delete before it to roll back. Run under a rollback host, three existing tests that model a stall as "slow" (the stalled batch lands late)
+  fail, because the rollback makes the stalled batch land nothing: they are about the stall, not the rollback, so the fault stays off by
+  default.
 - **With ten a sync the redraw lands, but a listing of the slide in the DELETING context is empty for 5.6 s (four tries)**, so grouping is given up
   ("no member handle this host will accept"); 2 s later, in another context, the same slide lists all 40 of ours (`b10` in `docs/evidence/live-2026-12-23.md`: "after its tags,
   the loose chart's slide lists ... oursListed 40"). The cold listing is a property of the context that deleted, not of the slide.
