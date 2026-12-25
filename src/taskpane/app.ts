@@ -106,7 +106,8 @@ function wirePaneControls(): void {
 /**
  * The refusal or failure an automatic push left on the note (the red "Nothing to update", "Auto-update failed", ...). The next
  * push that redraws the chart with nothing to tell takes it away if it is still the note showing: the chart IS on the slide
- * now and the red line would say it is not. Kept only from a push that did not redraw the chart and left nothing on the slide (shapes or a slide the note still has to tell of), and compared by its text, so a note about
+ * now and the red line would say it is not. Kept only from a push that did not redraw the chart and left nothing on the
+ * slide (shapes or a slide the note still has to tell of), and compared by its text, so a note about
  * something else (an Explode, a bad JSON box) is never taken.
  */
 let leftByAutoPush: string | undefined;

@@ -49,6 +49,25 @@ describe("a point label lifted off its error whisker", () => {
     expect(touching(buildChart(chart({ horizontal: true, width: 420, height: 360 })).nodes)).toEqual([]);
   });
 
+  it("never climbs past the label of a line above it, whose number it would seem to be", () => {
+    const three = chart({
+      height: 330,
+      data: {
+        categories: ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+        series: [
+          { name: "North", values: [60, 72, 65, 80, 78, 90] },
+          { name: "South", values: [74, 86, 80, 95, 93, 104] },
+          { name: "Error", values: [8, 8, 9, 9, 8, 8] },
+        ],
+      },
+    });
+    const ls = labels(buildChart(three).nodes);
+    for (let c = 0; c < 6; c++) {
+      const y = (s: number) => tightBox(ls.find((t) => t.name === `label-${s}-${c}`)!).y;
+      expect(y(0), `North's label over South's at category ${c}`).toBeGreaterThan(y(1));
+    }
+  });
+
   it("is still lifted above the cap where the way is clear", () => {
     const solo = chart({
       data: {

@@ -149,7 +149,10 @@ picking a type auto-collapses the gallery to a compact "current type" summary.
    banner appears for every chart except the one already open in the pane —
    including its copy on another slide after **Duplicate Slide**. With several
    charts selected there is no banner, and **Edit selected chart** and **Explode**
-   change nothing and ask you to select one chart.
+   change nothing and ask you to select one chart. Don't ungroup a chart you want
+   to edit again: the group holds its settings, and they go with it. **Update chart**
+   then says how many of its shapes are left; delete them before you insert the
+   chart again.
 
    An update keeps the chart's place in front of and behind your other shapes: a
    callout you put over the chart stays over it, and a shape behind it stays
