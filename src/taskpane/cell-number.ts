@@ -179,7 +179,7 @@ const GROUP_GAP_ALL = new RegExp(GROUP_GAP, "gu");
  * any other text. BACKLOG.md had called this sibling unreachable; a cell is free text.
  */
 const DRESSED_NUMBER = new RegExp(
-  String.raw`^([\s(+${MINUS_SIGNS}-]*(?:${CURRENCY}[\s(+${MINUS_SIGNS}-]*)?)` +
+  String.raw`^([\s(+${MINUS_SIGNS}-]*(?:%[\s(+${MINUS_SIGNS}-]*)?(?:${CURRENCY}[\s(+${MINUS_SIGNS}-]*)?)` +
     String.raw`([1-9]\d{0,2}(?:${GROUP_GAP}\d{3})+(?:[.,]\d+)?|\d[\d.,]*|[.,]\d+)` +
     String.raw`([\u{2212}-]?[\s)%]*(?:${CURRENCY}[\s)%]*)?)$`,
   "u",
@@ -257,7 +257,8 @@ export function readNumberText(text: string): ReadNumber | null {
   const trailing = count(post, /[-\u{2212}]/gu);
   const signs = count(pre, LEADING_SIGN) + trailing;
   const open = count(pre, /\(/g);
-  const percents = count(post, /%/g);
+  // A percent sign ahead of the digits is Turkish ("%50", "-%0,2"): read where a trailing one is, and not both.
+  const percents = count(pre + post, /%/g);
   const currencies = count(pre + post, CURRENCY_ALL);
   if (signs > 1 || open > 1 || open !== count(post, /\)/g) || (open && signs)) return null;
   if (currencies > 1 || percents > 1 || (percents && currencies)) return null;
