@@ -1297,3 +1297,29 @@ function stepBeside(
   n.y += to.y - box.y;
   return true;
 }
+
+/**
+ * A column total a value line (the mean, a target) crosses is read through the line. It moves up to stand just over
+ * the line when that place is clear of other text and on the canvas, and stays where it is when there is none.
+ */
+export function clearTotalsOfValueLines(nodes: SceneNode[]): void {
+  const lines = nodes.filter(
+    (n): n is LineNode => n.kind === "line" && /^value-line-\d+$/.test(n.name ?? "") && n.y1 === n.y2,
+  );
+  if (!lines.length) return;
+  const texts = nodes.filter((n): n is TextNode => n.kind === "text" && !!n.text);
+  const boxes = texts.map(tightBox);
+  const hash = new BoxHash<{ node: TextNode; box: Box }>(gridCellRobust(boxes));
+  texts.forEach((t, i) => hash.insert(boxes[i], { node: t, box: boxes[i] }));
+  for (const t of texts) {
+    if (!/^total-\d+$/.test(t.name ?? "")) continue;
+    const box = tightBox(t);
+    const line = lines.find((l) => l.y1 > box.y && l.y1 < box.y + box.h && l.x1 < box.x + box.w && l.x2 > box.x);
+    if (!line) continue;
+    const dy = line.y1 - 2 - (box.y + box.h);
+    const moved = { ...box, y: box.y + dy };
+    if (moved.y < 0 || hash.some(moved, (o) => o.node !== t && overlaps(moved, o.box))) continue;
+    t.y += dy;
+    hash.insert(moved, { node: t, box: moved });
+  }
+}
