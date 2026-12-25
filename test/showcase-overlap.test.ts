@@ -66,8 +66,6 @@ const BUDGET: Record<string, number> = {
   // The dumbbell's two end labels at one category.
   "label## / label##": 1,
   // The bump chart's period heading over a rank label at the same end.
-  "period# / bump-label-l#": 1,
-  "period# / bump-label-r#": 1,
   // The open decision: where a unit belongs when the band above the plot
   // cannot hold the chart title, the unit and the topmost tick all three.
   "value-axis / value-axis-title": 1,
