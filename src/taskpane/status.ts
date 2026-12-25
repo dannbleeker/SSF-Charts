@@ -28,7 +28,6 @@
  * than being part of it. Everything below is DOM plus the decisions about what
  * the DOM is allowed to say.
  */
-import { crashLogRunning } from "./crashlog";
 import { keepFocusWhile } from "./focus";
 import { t } from "./i18n";
 import { onTracePulse } from "../core/trace";
@@ -115,6 +114,13 @@ export function noteLateAnswer(msg = ""): void {
   if (!shownText.includes(said)) appendToNote(said, "err");
 }
 
+let testRunRecording: () => boolean = () => false;
+
+/** The test harness, once loaded, says whether a run is being recorded (it is a dynamic import, so the pane cannot import it). */
+export function setTestRunProbe(probe: () => boolean): void {
+  testRunRecording = probe;
+}
+
 /** The note showing is a busy one, so nothing has said how the run ended. */
 export function noteIsBusy(): boolean {
   return shownBusy;
@@ -125,7 +131,7 @@ export function noteIsBusy(): boolean {
  *
  * A Stop is said once. Two actions can end on the same stop flag — a second one queued behind a long Update returns
  * early on it — and the second one's guard used to append its own "Stopped — anything already drawn was kept." to the
- * first one's "Stopped — the chart was removed and not redrawn.", two sentences that contradict each other. `note`
+ * first one's "Stopped — nothing was changed: the chart on the slide is as it was.", two sentences that contradict each other. `note`
  * clears this (any new note is a new statement); `markStopSaid` sets it when the guard posts or appends a Stop note.
  */
 export let stopSaid = false;
@@ -384,7 +390,7 @@ export function startElapsed() {
       // Only a test run records a crashed run, so the sentence about downloading it is said only during one: `guard()` wraps
       // every pane action, and an ordinary Insert has no such button to point at.
       note(
-        crashLogRunning()
+        testRunRecording()
           ? "PowerPoint has not answered for {secs}s. Look at the slide area: if PowerPoint is showing “Sorry, we ran into a problem”, click Refresh there — nothing behind that dialog can answer. If a test run was in progress, its steps are saved and “Download the crashed run” will offer them."
           : "PowerPoint has not answered for {secs}s. Look at the slide area: if PowerPoint is showing “Sorry, we ran into a problem”, click Refresh there — nothing behind that dialog can answer.",
         "busy",
