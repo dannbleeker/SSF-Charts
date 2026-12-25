@@ -702,6 +702,8 @@ export const EN = {
     "PowerPoint would not save the lists of some charts' shapes, so the next Update will leave their old shapes beside the new charts.",
   "PowerPoint did not confirm the lists of some charts' shapes were saved, so the next Update may leave their old shapes beside the new charts.":
     "PowerPoint did not confirm the lists of some charts' shapes were saved, so the next Update may leave their old shapes beside the new charts.",
+  "That link could not be read. It may have been cut short when it was copied.":
+    "That link could not be read. It may have been cut short when it was copied.",
   "Theme unavailable": "Theme unavailable",
   // Insert-phase words (the {phase} fill above).
   "opening PowerPoint…": "opening PowerPoint…",
