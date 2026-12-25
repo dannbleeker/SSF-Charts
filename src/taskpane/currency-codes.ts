@@ -239,16 +239,14 @@ export const AS_WRITTEN_WORDS: readonly string[] = [
 // kilometres), "Ar" (the Malagasy ariary; argon, an are) and "RF" (the Rwandan franc as Kinyarwanda prints it, "FRw" is listed; radio frequency).
 export const CURRENCY_ABBREVIATIONS: readonly string[] = [...ANY_CASE_WORDS, ...AS_WRITTEN_WORDS];
 
+/** A word as a pattern that reads it exactly as written. */
+const asWritten = (word: string): string => word.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+
 /** "kč" as a pattern that reads either case of every letter: [kK][čČ]. Other characters are escaped for a pattern. */
 export const anyCase = (word: string): string =>
   [...word]
-    .map((c) =>
-      c.toLowerCase() !== c.toUpperCase()
-        ? `[${c.toLowerCase()}${c.toUpperCase()}]`
-        : c.replace(/[.*+?^${}()|[\]\\/]/, "\\$&"),
-    )
+    .map((c) => (c.toLowerCase() !== c.toUpperCase() ? `[${c.toLowerCase()}${c.toUpperCase()}]` : asWritten(c)))
     .join("");
-const asWritten = (word: string): string => word.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 /**
  * The words as one regex alternative, each with its optional point. A word read only as written takes a point, or must not be

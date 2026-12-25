@@ -394,6 +394,7 @@ vi.mock("../src/render/powerpoint", () => {
       err && typeof err === "object" && Object.prototype.hasOwnProperty.call(err, "__powerchartUntouched")
         ? (err as Record<string, unknown>).__powerchartUntouched
         : undefined,
+    markUntouched: (err: unknown, info: unknown) => Object.assign(err as object, { __powerchartUntouched: info }),
     // The renderer's other mark on a failure (the chart may no longer match its data): modelled like `untouchedOf`, and nothing in
     // these tests sets it.
     mayNotMatchOf: (err: unknown) =>
