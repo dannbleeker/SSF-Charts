@@ -721,6 +721,11 @@ export const EN = {
   "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.":
     "{n} slides added for a skipped chart may be empty or half-drawn — delete them if so.",
   "Inserted {n} of 1 chart.": "Inserted {n} of 1 chart.",
+  "1 chart was cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of its data was left out.":
+    "1 chart was cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of its data was left out.",
+  "{n} charts were cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of their data was left out.":
+    "{n} charts were cut to what a chart holds ({maxSeries} series, {maxCategories} categories) — the rest of their data was left out.",
+  "Export replaced what was in the JSON box.": "Export replaced what was in the JSON box.",
   "Nothing was changed.": "Nothing was changed.",
   "{n} of {total} charts went in.": "{n} of {total} charts went in.",
   "Inserted {n} of {total} charts.": "Inserted {n} of {total} charts.",

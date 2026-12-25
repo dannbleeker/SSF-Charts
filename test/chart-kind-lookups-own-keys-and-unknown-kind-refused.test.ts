@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { bootPane, sleep, importConfig, $ } from "./helpers/pane-boot";
+import { bootPane, sleep, importConfig, importText, $ } from "./helpers/pane-boot";
 import { installHost, makeSlide } from "./helpers/office-host";
 import { estimateNodeCount } from "../src/core/node-estimate";
 import { buildStoredScene, PREBUILD_ESTIMATE } from "../src/render/scene-limit";
@@ -53,6 +53,13 @@ describe("a config whose kind the engine does not know is refused where it comes
       const note = $("host-note").textContent ?? "";
       expect(note).toContain(`"${kind}" is not a chart type SSF Charts knows.`);
     }
+  }, 60000);
+
+  it("names a kind of 1e999 as Infinity, not null", async () => {
+    installHost([makeSlide("s1")]);
+    await bootPane();
+    await importText('{"kind":1e999,"data":{"categories":["A"],"series":[{"name":"S","values":[1]}]}}');
+    expect($("host-note").textContent).toBe('The chart type ("kind") must be text, such as "stacked", not Infinity.');
   }, 60000);
 
   it("a kind that is not a text says it must be a text, and shows what it was", async () => {

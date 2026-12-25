@@ -1642,9 +1642,9 @@ numbers Excel stores:
   show; edit its structure in Excel or reduce it first". **− Row** and **− Column** work on the whole sheet,
   at the cell you last clicked (with no clicked cell in view, as after opening a new chart, they change nothing and say "Click a cell in the row to remove first" or "Click a cell in the column to remove first"; on the header row, the series-name column or a sheet at its smallest they say why nothing was removed),
   and a paste goes in as far as the sheet already reaches (it never grows it, and the note says the sheet can't grow while only part of the chart is shown). Only a config past the
-  chart's own limits (256 series, 4,096 categories) from the JSON box, a share link, a slide's tag or a
-  template is cut, to its first series and categories, and a note says "Opened the first N series and M
-  categories of S × C". A paste that would take an ordinary sheet past 20,000 cells goes in as far as it fits
+  chart's own limits (256 series, 4,096 categories) from the JSON box, a share link, a slide's tag, a
+  template or an **Insert batch** list is cut, to its first series and categories, and a note says "Opened the first N series and M
+  categories of S × C" (an Insert batch says it once, "N charts were cut to what a chart holds"). A paste that would take an ordinary sheet past 20,000 cells goes in as far as it fits
   (the cells already there are never cut) and a note says "Pasted the first 12 rows and 4 columns; a chart holds at most ... series and ... categories" (with the counts that went in); **+ Row**
   and **+ Column** at the limit add nothing and say so.
 - **Lists you write by hand** — at most **256** entries each of value lines,

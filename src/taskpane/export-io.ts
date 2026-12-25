@@ -11,7 +11,7 @@ import { canvasColor } from "./preview";
 import { revokeDownloadUrlLater } from "./object-url";
 import { rasterSize } from "./raster-size";
 import { shapeRefusal } from "./config-check";
-import { readJsonBox, showInJsonBox } from "./json-box";
+import { putInJsonBox, readJsonBox, showInJsonBox } from "./json-box";
 import { dropNote, note, noteUntilEdit } from "./status";
 
 /**
@@ -124,6 +124,8 @@ export function wireExportIo(): void {
     img.src = url;
   });
 
+  /** The note a refused clipboard left about the link in the JSON box, while it still stands. */
+  let linkNote = "";
   $("copy-link").addEventListener("click", async () => {
     const json = JSON.stringify(currentConfig());
     // No query: Office adds ?_host_Info= (host, OS, version, language) and the ribbon ?tab=&el=; the chart is all in the hash.
@@ -137,6 +139,7 @@ export function wireExportIo(): void {
         ? "Clipboard blocked, so the link replaced what was in the JSON box and is selected there: copy it from there."
         : "Clipboard blocked, so the link is selected in the JSON box: copy it from there.";
       note(text, "err");
+      linkNote = text;
       // Typing in the box ends it: the link is no longer what is selected there.
       $("json-io").addEventListener("input", () => dropNote(text), { once: true });
     }
@@ -145,7 +148,11 @@ export function wireExportIo(): void {
   // --- Automation (JSON in / out, the open .ppttc idea) -------------------------
 
   $("json-export").addEventListener("click", () => {
-    ($("json-io") as HTMLTextAreaElement).value = JSON.stringify(currentConfig(), null, 2);
+    // Export rewrites the box, so "the link is selected in it" is no longer true.
+    if (linkNote) dropNote(linkNote);
+    linkNote = "";
+    if (putInJsonBox(JSON.stringify(currentConfig(), null, 2)))
+      note("Export replaced what was in the JSON box.", "none");
   });
 
   $("json-import").addEventListener("click", () => {
