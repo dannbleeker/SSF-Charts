@@ -634,9 +634,9 @@ describe("IBCS variance tier (decorations.variance)", () => {
       expect([0, 1, 2].map((c) => label(nodes, c)!.text)).toEqual(["-0.3%", "+0.4%", "+5.0%"]);
     });
 
-    it("control: whole percent in en-US, and a zero delta still says +0%", () => {
+    it("control: whole percent in en-US, with a decimal only where a small delta would read as zero", () => {
       const nodes = deltas({});
-      expect([0, 1, 2].map((c) => label(nodes, c)!.text)).toEqual(["0%", "+0%", "+5%"]);
+      expect([0, 1, 2].map((c) => label(nodes, c)!.text)).toEqual(["-0.3%", "+0.4%", "+5%"]);
     });
   });
 

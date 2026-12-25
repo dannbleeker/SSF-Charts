@@ -333,13 +333,12 @@ describe("r2-9: a series CAGR on a stack is anchored on that series' segment", (
     expect(line(scene, "cagr-line")!.y2).toBeLessThanOrEqual(line(scene, "diff-line")!.y2);
   });
 
-  it("a clustered series is unchanged: its level IS its own value", () => {
+  it("a clustered series beside a taller one: the arrow passes over both and still rises", () => {
     const withSeries = buildChart(chart("clustered", [base, added], { cagr: { from: 0, to: 2, series: 1 } }));
     const own = line(withSeries, "cagr-line")!;
-    // The New bars are 20 and 40 against a 100-high Base: the arrow starts at
-    // the SHORT bar, far below the Base tops, and rises by the same amount.
+    // The New bars are 20 and 40 beside a 100-high Base, which stands between the arrow's ends.
     const baseTop = (node(withSeries, "seg-0-0") as RectNode).y;
-    expect(own.y1).toBeGreaterThan(baseTop);
+    expect(own.y1).toBeLessThan(baseTop);
     expect(own.y2).toBeLessThan(own.y1);
   });
 });
